@@ -49,7 +49,12 @@ describe("today, live", () => {
 
   it("refuses a body without a name, and needs the CSRF token", async () => {
     expect((await post("/api/automations/builder/today", {})).statusCode).toBe(400);
-    const bare = await app.inject({ method: "POST", url: "/api/automations/builder/today", payload: { name: "mine" }, headers: { host: "127.0.0.1:5070" } });
+    const bare = await app.inject({
+      method: "POST",
+      url: "/api/automations/builder/today",
+      payload: { name: "mine" },
+      headers: { host: "127.0.0.1:5070" },
+    });
     expect(bare.statusCode).toBe(403);
     expect(seen).toEqual([]);
   });
@@ -59,17 +64,37 @@ describe("the payoff under the legs", () => {
   it("sends the name and an unsaved edit, nothing else, and returns the module's answer", async () => {
     setBridgeCaller((req) => {
       seen.push(req);
-      return { ok: true, name: "mine", state: "placed", curve: [[1, -2], [3, 4]] } as BridgeResult;
+      return {
+        ok: true,
+        name: "mine",
+        state: "placed",
+        curve: [
+          [1, -2],
+          [3, 4],
+        ],
+      } as BridgeResult;
     });
     const res = await post("/api/automations/builder/payoff", { name: "mine", automation: { symbol: "SPX" }, strikes: [1] });
     expect(res.statusCode).toBe(200);
     expect(seen).toEqual([{ op: "automation_payoff", name: "mine", automation: { symbol: "SPX" } }]);
-    expect(res.json()).toEqual({ name: "mine", state: "placed", curve: [[1, -2], [3, 4]] });
+    expect(res.json()).toEqual({
+      name: "mine",
+      state: "placed",
+      curve: [
+        [1, -2],
+        [3, 4],
+      ],
+    });
   });
 
   it("refuses a body without a name, and needs the CSRF token", async () => {
     expect((await post("/api/automations/builder/payoff", {})).statusCode).toBe(400);
-    const bare = await app.inject({ method: "POST", url: "/api/automations/builder/payoff", payload: { name: "mine" }, headers: { host: "127.0.0.1:5070" } });
+    const bare = await app.inject({
+      method: "POST",
+      url: "/api/automations/builder/payoff",
+      payload: { name: "mine" },
+      headers: { host: "127.0.0.1:5070" },
+    });
     expect(bare.statusCode).toBe(403);
     expect(seen).toEqual([]);
   });
@@ -92,7 +117,12 @@ describe("the strategy selector", () => {
     expect((await post("/api/automations/builder/strategy", { strategy: "../x" })).statusCode).toBe(400);
     expect((await post("/api/automations/builder/strategy", { strategy: "vertical", settings: { width: { a: 1 } } })).statusCode).toBe(400);
     expect((await post("/api/automations/builder/strategy", { strategy: "vertical", settings: [] })).statusCode).toBe(400);
-    const bare = await app.inject({ method: "POST", url: "/api/automations/builder/strategy", payload: { strategy: "vertical" }, headers: { host: "127.0.0.1:5070" } });
+    const bare = await app.inject({
+      method: "POST",
+      url: "/api/automations/builder/strategy",
+      payload: { strategy: "vertical" },
+      headers: { host: "127.0.0.1:5070" },
+    });
     expect(bare.statusCode).toBe(403);
     expect(seen).toEqual([]);
   });
@@ -131,8 +161,15 @@ describe("the entry presets", () => {
     expect((await post("/api/automations/builder/entry", { entry: "orb", settings: { at: { a: 1 } } })).statusCode).toBe(400);
     expect((await post("/api/automations/builder/entry", { entry: "orb", filters: {} })).statusCode).toBe(400);
     expect((await post("/api/automations/builder/entry", { entry: "orb", filters: [{ filter: "X" }] })).statusCode).toBe(400);
-    expect((await post("/api/automations/builder/entry", { entry: "orb", filters: [{ filter: "vix_band", settings: [] }] })).statusCode).toBe(400);
-    const bare = await app.inject({ method: "POST", url: "/api/automations/builder/entry", payload: { entry: "orb" }, headers: { host: "127.0.0.1:5070" } });
+    expect(
+      (await post("/api/automations/builder/entry", { entry: "orb", filters: [{ filter: "vix_band", settings: [] }] })).statusCode,
+    ).toBe(400);
+    const bare = await app.inject({
+      method: "POST",
+      url: "/api/automations/builder/entry",
+      payload: { entry: "orb" },
+      headers: { host: "127.0.0.1:5070" },
+    });
     expect(bare.statusCode).toBe(403);
     expect(seen).toEqual([]);
   });

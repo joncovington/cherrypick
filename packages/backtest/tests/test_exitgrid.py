@@ -273,7 +273,8 @@ def test_declare_only_a_survivor_and_test_it_once(stored):
     assert gridfiles.declare("fly", rid, "noise=0")["ok"] is False
     got = gridfiles.declare("fly", rid, "good")
     assert got["ok"] and got["row"]["settings_grid"]["split"] and got["row"]["id"] is None
-    assert gridfiles.declare("fly", rid, "good")["ok"] is False, "once"
+    repeat = gridfiles.declare("fly", rid, "good")
+    assert repeat["ok"] is False and repeat["row"] == got["row"], "once, the stored draft handed back"
     first = gridfiles.holdout("fly", rid, "good", {})
     assert first["ok"] and first["verdict"] == "passed" and first["uses"] == 1
     assert gridfiles.holdout("fly", rid, "good", {})["ok"] is False, "the held-out part is read once"
@@ -315,7 +316,7 @@ def test_the_driver_replays_the_run_and_every_setting_under_their_own_names(tmp_
         return book
 
     monkeypatch.setattr(drv.ab, "prepare", prepare)
-    monkeypatch.setattr(drv.driver, "run", run)
+    monkeypatch.setattr(drv.ab.driver, "run", run)
     monkeypatch.setattr(drv.settings, "load", lambda _p: {})
     monkeypatch.setattr(drv.licensing, "status", lambda _s: {"active": True})
     monkeypatch.setattr(drv.ens_config, "load_config", lambda: {})
@@ -330,6 +331,70 @@ def test_the_driver_replays_the_run_and_every_setting_under_their_own_names(tmp_
     assert out["base_matches_run"] is True and out["base_mismatch"] is None
     assert set(out["trades"]) == {"base", *out["grid"]}
     assert all(t["arm"] == "fly" for t in out["trades"]["base"])
+
+
+class _Reboot(Exception):
+    """A stop partway through the replay: the run ends as a reboot would end it."""
+
+
+def test_a_grid_cut_short_carries_on_and_ends_with_the_uncut_result(tmp_path, monkeypatch):
+    from cherrypick.backtest import replayresume
+
+    own = tmp_path / "own"
+    own.mkdir()
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: own)
+    monkeypatch.setattr(replayresume, "EVERY_S", 0.0)  # every session saved, so the cut is exact
+    monkeypatch.setattr(replayresume, "code_pin", lambda trees: "pinned")
+    sessions = _sessions(30)
+    arm = {k: v for k, v in FLY.items() if k != "gates"}
+    doc = {"name": "builder-fly-2611161730", "symbol": "SPX", "source": "x",
+           "sessions": [sessions[0], sessions[-1]], "arms": {"fly": arm},
+           "trades": [{"arm": "fly", "session": d, "net": {"verdict": 1.0}} for d in sessions],
+           "generated_at": "2026-11-16T17:30:00"}  # fmt: skip
+    (own / "builder-fly-2611161730.json").write_text(json.dumps(doc), encoding="utf-8")
+    h = type("H", (), {"sessions": sessions})()
+    replayed, stop_at = [], [None]
+
+    def prepare(chosen, symbol, start, end, named, s, *, min_density, rep=None):
+        return type("Src", (), {"name": "x", "licensed": False})(), Path("x"), h, {}, {}
+
+    def run(chosen, history, days, *, book, **_kw):
+        if days[0] == stop_at[0]:
+            raise _Reboot
+        replayed.append(days[0])
+        for name in sorted(chosen):
+            book.trades.append(
+                {"arm": name, "session": days[0], "net": {"verdict": 2.0 if "~" in name else 1.0}}
+            )
+        return book
+
+    monkeypatch.setattr(drv.ab, "prepare", prepare)
+    monkeypatch.setattr(drv.ab.driver, "run", run)
+    monkeypatch.setattr(drv.settings, "load", lambda _p: {})
+    monkeypatch.setattr(drv.licensing, "status", lambda _s: {"active": True})
+    monkeypatch.setattr(drv.ens_config, "load_config", lambda: {})
+    monkeypatch.setattr(drv.events, "load_calendar", lambda path=None: None)
+    split = ideasearch.split_date(sessions[0], sessions[-1])
+
+    def grid(out: str) -> dict:
+        assert drv.main(["run", "--name", "fly", "--run", "builder-fly-2611161730", "--split", split,
+                         "--out", out, "--draws", "50"]) == 0  # fmt: skip
+        return json.loads((own / f"{out}.json").read_text(encoding="utf-8"))
+
+    whole = grid("grid-fly-whole")
+    assert not list(replayresume.pending_dir().glob("*.pkl")), "a finished run leaves no saved state"
+    replayed.clear()
+    stop_at[0] = sessions[12]
+    with pytest.raises(_Reboot):
+        grid("grid-fly-cut")
+    assert replayed == sessions[:12] and list(replayresume.pending_dir().glob("exit_grid-run-*.pkl"))
+    replayed.clear()
+    stop_at[0] = None
+    again = grid("grid-fly-cut")
+    assert replayed == sessions[12:], "the retry carries on from the session it stopped at"
+    assert again["trades"] == whole["trades"]
+    assert {k: again[k] for k in ("tried", "survivors")} == {k: whole[k] for k in ("tried", "survivors")}
+    assert not list(replayresume.pending_dir().glob("*.pkl"))
 
 
 def _t(session: str, net: float) -> dict:

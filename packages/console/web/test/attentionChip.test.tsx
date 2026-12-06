@@ -11,8 +11,18 @@ import { AttentionChip, kindWords } from "../src/pages/Live/AttentionChip";
  */
 
 const ITEMS: LiveTodayPayload["attention"] = [
-  { loop: "meic", kind: "daily_loss_breaker", detail: "daily-loss breaker tripped: -412 against a 400 limit; no new entries today", to: "/live/meic" },
-  { loop: "ladder", kind: "held_submission", detail: "1 held submission: no broker answer, or a fill the ledger never recorded", to: "/live/ladder" },
+  {
+    loop: "meic",
+    kind: "daily_loss_breaker",
+    detail: "daily-loss breaker tripped: -412 against a 400 limit; no new entries today",
+    to: "/live/meic",
+  },
+  {
+    loop: "ladder",
+    kind: "held_submission",
+    detail: "1 held submission: no broker answer, or a fill the ledger never recorded",
+    to: "/live/ladder",
+  },
 ];
 
 const render = (items: LiveTodayPayload["attention"], hasCard: (l: string) => boolean, initiallyOpen = false) =>

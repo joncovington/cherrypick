@@ -38,10 +38,7 @@ import { ModuleSummary } from "../../components/summary/ModuleSummary";
  * ids are typed against it too, which is what stops a tab being added here and never appearing in
  * the rail.
  */
-const FLIES_LABEL = Object.fromEntries(FLIES_SLIDES.map((s) => [s.id, s.label])) as Record<
-  FliesSlideId,
-  string
->;
+const FLIES_LABEL = Object.fromEntries(FLIES_SLIDES.map((s) => [s.id, s.label])) as Record<FliesSlideId, string>;
 
 interface FliesLoopStatus {
   state: "live" | "idle" | "no-data";
@@ -68,7 +65,15 @@ interface FliesAnalytics {
     medianCompletionMin?: number | null;
   };
   byArm: Array<{ arm: string; trades: number; net: number; winPct: number | null; avg: number | null; profitFactor: number | null }>;
-  feeDrag: Array<{ arm: string; premium: number; gross: number; fees: number; settlementFees: number | null; net: number; dragPct: number | null }>;
+  feeDrag: Array<{
+    arm: string;
+    premium: number;
+    gross: number;
+    fees: number;
+    settlementFees: number | null;
+    net: number;
+    dragPct: number | null;
+  }>;
 }
 
 function useFliesAnalytics(mode: TradingMode, filter: FliesFilter) {
@@ -140,28 +145,12 @@ export function FliesLightbox({ slide }: { slide: string }) {
       // The page header owns the scope: its arm/symbol/era narrow the summary, and its date select
       // and the summary's day arrows step the same session. Before this the summary ignored all
       // four and read its own ?day=, so the header looked dead on this tab.
-      render: () => (
-        <ModuleSummary
-          module="flies"
-          mode={mode}
-          scope={{ arm, symbol, era }}
-          day={date}
-          onDay={(d) => setDate(d)}
-        />
-      ),
+      render: () => <ModuleSummary module="flies" mode={mode} scope={{ arm, symbol, era }} day={date} onDay={(d) => setDate(d)} />,
     },
     {
       id: "session",
       label: FLIES_LABEL.session,
-      render: () => (
-        <FliesSession
-          mode={mode}
-          filter={filter}
-          arm={arm}
-          analytics={a}
-          loading={analytics.isLoading}
-        />
-      ),
+      render: () => <FliesSession mode={mode} filter={filter} arm={arm} analytics={a} loading={analytics.isLoading} />,
     },
     {
       id: "forest",
@@ -177,9 +166,7 @@ export function FliesLightbox({ slide }: { slide: string }) {
       // tabs' genuinely unbounded per-event content would.
       id: "attempts",
       label: FLIES_LABEL.attempts,
-      render: () => (
-        <AttemptsTab module="flies" mode={mode} date={filter.date} scope={{ arm, symbol, era }} />
-      ),
+      render: () => <AttemptsTab module="flies" mode={mode} date={filter.date} scope={{ arm, symbol, era }} />,
     },
     { id: "timeline", label: FLIES_LABEL.timeline, render: () => <TimelineCard mode={mode} filter={filter} arm={arm} /> },
     { id: "openingrange", label: FLIES_LABEL.openingrange, render: () => <OpeningRangeCard filter={filter} /> },
@@ -200,12 +187,30 @@ export function FliesLightbox({ slide }: { slide: string }) {
     {
       id: "books",
       label: FLIES_LABEL.books,
-      render: () => <BooksCard data={data} paging={booksPage} loading={isLoading} isError={isError} busy={isPlaceholderData} narrowed={arm !== null || date !== null} />,
+      render: () => (
+        <BooksCard
+          data={data}
+          paging={booksPage}
+          loading={isLoading}
+          isError={isError}
+          busy={isPlaceholderData}
+          narrowed={arm !== null || date !== null}
+        />
+      ),
     },
     {
       id: "positions",
       label: FLIES_LABEL.positions,
-      render: () => <PositionsCard data={data} paging={positionsPage} loading={isLoading} isError={isError} busy={isPlaceholderData} narrowed={arm !== null || date !== null} />,
+      render: () => (
+        <PositionsCard
+          data={data}
+          paging={positionsPage}
+          loading={isLoading}
+          isError={isError}
+          busy={isPlaceholderData}
+          narrowed={arm !== null || date !== null}
+        />
+      ),
     },
     {
       id: "history",

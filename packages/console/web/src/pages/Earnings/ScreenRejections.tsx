@@ -69,61 +69,58 @@ export function ScreenRejections({ mode, era }: { mode: TradingMode; era: string
         <>
           <p className="muted" style={{ fontSize: 12, margin: "0 0 0.6rem", lineHeight: 1.5 }}>
             {m.funnel.screened_decisions.toLocaleString()} decisions across {m.funnel.screened_symbols} symbols
-            {m.since !== null && <> since {m.since}</>} — {m.funnel.accepted} accepted, {m.funnel.opened} opened.{" "}
-            <strong>Sole</strong> is the only column a threshold change can act on: a name failing six gates still
-            fails five, so a gate that never fires alone is shadowed by another and tuning it changes nothing.
+            {m.since !== null && <> since {m.since}</>} — {m.funnel.accepted} accepted, {m.funnel.opened} opened. <strong>Sole</strong> is
+            the only column a threshold change can act on: a name failing six gates still fails five, so a gate that never fires alone is
+            shadowed by another and tuning it changes nothing.
           </p>
 
           <div className="table-scroll">
-          <table className="data-table num-from-2">
-            <thead>
-              <tr>
-                <SortTh label="reason" k="reason" sort={sort} />
-                <th style={{ width: "40%" }} />
-                <SortTh label="total" k="total" sort={sort} />
-                <SortTh label="sole" k="sole" sort={sort} title="the only column a threshold change can act on" />
-              </tr>
-            </thead>
-            <tbody>
-              {reasons.map((r) => (
-                <tr key={r.reason}>
-                  <td style={{ whiteSpace: "nowrap" }}>{r.reason}</td>
-                  <td>
-                    <div style={{ height: 8, background: "var(--track)", borderRadius: 2, position: "relative" }}>
-                      <div
-                        style={{
-                          width: `${(r.total / max) * 100}%`,
-                          height: "100%",
-                          background: "var(--text-muted)",
-                          opacity: 0.35,
-                          borderRadius: 2,
-                        }}
-                      />
-                      {/* The actionable share, drawn over the total rather than beside it. */}
-                      <div
-                        style={{
-                          position: "absolute",
-                          inset: 0,
-                          width: `${(r.sole / max) * 100}%`,
-                          height: "100%",
-                          background: "var(--accent)",
-                          opacity: 0.75,
-                          borderRadius: 2,
-                        }}
-                      />
-                    </div>
-                  </td>
-                  <td style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: 11.5 }}>{r.total}</td>
-                  <td
-                    className={r.sole > 0 ? "" : "muted"}
-                    style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: 11.5 }}
-                  >
-                    {r.sole}
-                  </td>
+            <table className="data-table num-from-2">
+              <thead>
+                <tr>
+                  <SortTh label="reason" k="reason" sort={sort} />
+                  <th style={{ width: "40%" }} />
+                  <SortTh label="total" k="total" sort={sort} />
+                  <SortTh label="sole" k="sole" sort={sort} title="the only column a threshold change can act on" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {reasons.map((r) => (
+                  <tr key={r.reason}>
+                    <td style={{ whiteSpace: "nowrap" }}>{r.reason}</td>
+                    <td>
+                      <div style={{ height: 8, background: "var(--track)", borderRadius: 2, position: "relative" }}>
+                        <div
+                          style={{
+                            width: `${(r.total / max) * 100}%`,
+                            height: "100%",
+                            background: "var(--text-muted)",
+                            opacity: 0.35,
+                            borderRadius: 2,
+                          }}
+                        />
+                        {/* The actionable share, drawn over the total rather than beside it. */}
+                        <div
+                          style={{
+                            position: "absolute",
+                            inset: 0,
+                            width: `${(r.sole / max) * 100}%`,
+                            height: "100%",
+                            background: "var(--accent)",
+                            opacity: 0.75,
+                            borderRadius: 2,
+                          }}
+                        />
+                      </div>
+                    </td>
+                    <td style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: 11.5 }}>{r.total}</td>
+                    <td className={r.sole > 0 ? "" : "muted"} style={{ textAlign: "right", fontFamily: "var(--num-face)", fontSize: 11.5 }}>
+                      {r.sole}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           {(m.excluded ?? []).length > 0 && (
@@ -135,8 +132,7 @@ export function ScreenRejections({ mode, era }: { mode: TradingMode; era: string
                   {e.label} ({e.rows.toLocaleString()})
                 </span>
               ))}
-              . scan_log has carried four incompatible reason vocabularies, and mixing them produces
-              confidently wrong numbers.
+              . scan_log has carried four incompatible reason vocabularies, and mixing them produces confidently wrong numbers.
             </p>
           )}
         </>

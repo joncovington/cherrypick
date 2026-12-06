@@ -28,16 +28,85 @@ beforeAll(() => {
     "entry_forward, entry_mid, entry_delta, entry_value, entry_fees, entry_slippage, notional, status, settle_session, " +
     "settle_price, exit_value, exit_reason, settlement, gross_pnl, fees, slippage, net_pnl, net_bp, " +
     "long_strike, long_streamer_symbol, long_mid, long_delta, capital";
-  const ins = db.prepare(`INSERT INTO weeklyput_positions (${cols}) VALUES (${cols.split(",").map(() => "?").join(",")})`);
+  const ins = db.prepare(
+    `INSERT INTO weeklyput_positions (${cols}) VALUES (${cols
+      .split(",")
+      .map(() => "?")
+      .join(",")})`,
+  );
   // Sold the 661P at 0.71 and bought the 652P at 0.16: a 0.55 credit, 55 for one contract; capital
   // 900 - 55 = 845. Expired: 55 + 0 = 55 gross; 55 - 1.30 - 0 - 1.00 = 52.70 net.
-  ins.run("spread-long3:SPY:2026-11-13", "spread-long3", "SPY", "SPY", "physical", "2026-11-13", "2026-11-06", ".SPY261113P661",
-    661, 1, 680, 0.71, -0.099, 55, 1.3, 1, 68000, "closed", "2026-11-13", 684.2, 0, "expired", 0, 55, 1.3, 1, 52.7, 7.75,
-    652, ".SPY261113P652", 0.16, -0.031, 845);
+  ins.run(
+    "spread-long3:SPY:2026-11-13",
+    "spread-long3",
+    "SPY",
+    "SPY",
+    "physical",
+    "2026-11-13",
+    "2026-11-06",
+    ".SPY261113P661",
+    661,
+    1,
+    680,
+    0.71,
+    -0.099,
+    55,
+    1.3,
+    1,
+    68000,
+    "closed",
+    "2026-11-13",
+    684.2,
+    0,
+    "expired",
+    0,
+    55,
+    1.3,
+    1,
+    52.7,
+    7.75,
+    652,
+    ".SPY261113P652",
+    0.16,
+    -0.031,
+    845,
+  );
   // The naked put on the same name: no long leg, no stored capital.
-  ins.run("unhedged:SPY:2026-11-20", "unhedged", "SPY", "SPY", "physical", "2026-11-20", "2026-11-13", ".SPY261120P660",
-    660, 1, 681, 0.7, -0.1, 70, 0.65, 1, 68100, "open", null, null, null, null, null, null, null, null, null, null,
-    null, null, null, null, null);
+  ins.run(
+    "unhedged:SPY:2026-11-20",
+    "unhedged",
+    "SPY",
+    "SPY",
+    "physical",
+    "2026-11-20",
+    "2026-11-13",
+    ".SPY261120P660",
+    660,
+    1,
+    681,
+    0.7,
+    -0.1,
+    70,
+    0.65,
+    1,
+    68100,
+    "open",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  );
   db.close();
   config = { paths: { weeklyputDir: dir } } as unknown as ConsoleConfig;
 });

@@ -17,7 +17,17 @@ function bridge(results: boolean) {
   invalidateFeatures();
   setBridgeCaller((req) => {
     if (req.op === "automation_groups") {
-      return { ok: true, groups: [{ name: "default", enabled: false, members: [member("iron-condor-1345"), member("long-put-1030"), member("iron-fly-1000", "2026-11-21")] }], ungrouped: [] } as unknown as BridgeResult;
+      return {
+        ok: true,
+        groups: [
+          {
+            name: "default",
+            enabled: false,
+            members: [member("iron-condor-1345"), member("long-put-1030"), member("iron-fly-1000", "2026-11-21")],
+          },
+        ],
+        ungrouped: [],
+      } as unknown as BridgeResult;
     }
     return { ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } } as unknown as BridgeResult;
   });
@@ -26,7 +36,11 @@ function bridge(results: boolean) {
 function builder(refs: Record<string, string | null>) {
   setAutomationsBuilderCaller(() => ({
     ok: true,
-    json: { ok: true, date: "2026-11-21", automations: Object.entries(refs).map(([name, reference]) => ({ name, symbol: "SPX", blocks: [], reference, forward: null })) },
+    json: {
+      ok: true,
+      date: "2026-11-21",
+      automations: Object.entries(refs).map(([name, reference]) => ({ name, symbol: "SPX", blocks: [], reference, forward: null })),
+    },
     error: null,
   }));
 }
@@ -35,7 +49,11 @@ let spawned: BacktestRequest[] = [];
 function backtest(licensed: boolean) {
   setBacktestCaller(async (req) => {
     spawned.push(req);
-    return { ok: true, error: null, json: { ok: true, licensed, max_risk: 1300, shares: { "iron-condor-1345": 77, "long-put-1030": 23.1 }, members: [] } };
+    return {
+      ok: true,
+      error: null,
+      json: { ok: true, licensed, max_risk: 1300, shares: { "iron-condor-1345": 77, "long-put-1030": 23.1 }, members: [] },
+    };
   });
 }
 

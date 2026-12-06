@@ -40,20 +40,139 @@ const cfg = (dir: string) => ({ paths: { weeklyputDir: dir } }) as unknown as Co
 beforeAll(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "console-weeklyput-summary-"));
   const { dir, db } = ledger("full");
-  const ins = db.prepare(`INSERT INTO weeklyput_positions (${COLS}, streamer_symbol) VALUES (${COLS.split(",").map(() => "?").join(",")}, 'x')`);
+  const ins = db.prepare(
+    `INSERT INTO weeklyput_positions (${COLS}, streamer_symbol) VALUES (${COLS.split(",")
+      .map(() => "?")
+      .join(",")}, 'x')`,
+  );
   // SPX expired worthless: 184 + 0 = 184 gross; 184 - 0.65 - 0 - 5 = 178.35 net.
-  ins.run("unhedged:SPX:2026-11-06", "unhedged", "SPX", "SPXW", "cash", DAY, "2026-10-30", 6350, 1, 6500, 6501,
-    1.84, 0.1, 184, 0.65, 5, 650100, "closed", DAY, 6512.3, 0, "expired", 0, 184, 0.65, 5, 178.35, 2.7, null);
+  ins.run(
+    "unhedged:SPX:2026-11-06",
+    "unhedged",
+    "SPX",
+    "SPXW",
+    "cash",
+    DAY,
+    "2026-10-30",
+    6350,
+    1,
+    6500,
+    6501,
+    1.84,
+    0.1,
+    184,
+    0.65,
+    5,
+    650100,
+    "closed",
+    DAY,
+    6512.3,
+    0,
+    "expired",
+    0,
+    184,
+    0.65,
+    5,
+    178.35,
+    2.7,
+    null,
+  );
   // SPY assigned the same week: 90 - 240 = -150 gross; -150 - 0.65 - 2 - 3 = -155.65 net.
-  ins.run("unhedged:SPY:2026-11-06", "unhedged", "SPY", "SPY", "physical", DAY, "2026-10-30", 640, 1, 650,
-    650, 0.9, 0.1, 90, 0.65, 3, 65000, "closed", "2026-11-09", 637.6, -240, "assigned", 2, -150, 0.65, 3, -155.65, -23.9,
-    "2026-11-05T15:00:00");
+  ins.run(
+    "unhedged:SPY:2026-11-06",
+    "unhedged",
+    "SPY",
+    "SPY",
+    "physical",
+    DAY,
+    "2026-10-30",
+    640,
+    1,
+    650,
+    650,
+    0.9,
+    0.1,
+    90,
+    0.65,
+    3,
+    65000,
+    "closed",
+    "2026-11-09",
+    637.6,
+    -240,
+    "assigned",
+    2,
+    -150,
+    0.65,
+    3,
+    -155.65,
+    -23.9,
+    "2026-11-05T15:00:00",
+  );
   // QQQ a fortnight earlier: 120 gross; 120 - 0.65 - 0 - 2 = 117.35 net.
-  ins.run("unhedged:QQQ:2026-10-23", "unhedged", "QQQ", "QQQ", "physical", "2026-10-23", "2026-10-16", 500, 1, 520,
-    520, 1.2, 0.1, 120, 0.65, 2, 52000, "closed", "2026-10-23", 530, 0, "expired", 0, 120, 0.65, 2, 117.35, 22.6, null);
+  ins.run(
+    "unhedged:QQQ:2026-10-23",
+    "unhedged",
+    "QQQ",
+    "QQQ",
+    "physical",
+    "2026-10-23",
+    "2026-10-16",
+    500,
+    1,
+    520,
+    520,
+    1.2,
+    0.1,
+    120,
+    0.65,
+    2,
+    52000,
+    "closed",
+    "2026-10-23",
+    530,
+    0,
+    "expired",
+    0,
+    120,
+    0.65,
+    2,
+    117.35,
+    22.6,
+    null,
+  );
   // Open put, expiry still ahead.
-  ins.run("unhedged:IWM:2026-11-20", "unhedged", "IWM", "IWM", "physical", "2026-11-20", "2026-11-13", 200, 1, 210,
-    210, 0.5, 0.09, 50, 0.65, 1, 21000, "open", null, null, null, null, null, null, null, null, null, null, null);
+  ins.run(
+    "unhedged:IWM:2026-11-20",
+    "unhedged",
+    "IWM",
+    "IWM",
+    "physical",
+    "2026-11-20",
+    "2026-11-13",
+    200,
+    1,
+    210,
+    210,
+    0.5,
+    0.09,
+    50,
+    0.65,
+    1,
+    21000,
+    "open",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  );
   db.close();
   config = cfg(dir);
   emptyConfig = cfg(ledger("empty").dir);
@@ -62,8 +181,7 @@ beforeAll(() => {
 
 afterAll(() => closePooledDbs());
 
-const summary = (range: string | undefined, day: string | null, c = config) =>
-  readWeeklyputSummary(c, { mode: "paper", range, day });
+const summary = (range: string | undefined, day: string | null, c = config) => readWeeklyputSummary(c, { mode: "paper", range, day });
 
 describe("weeklyput summary", () => {
   it("is registered for /api/summary/weeklyput", () => {

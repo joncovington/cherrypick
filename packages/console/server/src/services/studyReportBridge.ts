@@ -3,9 +3,13 @@ import type {
   BridgedResult,
   StudyAdvice,
   StudyAdviceKind,
+  StudyAgainstBills,
   StudyDigest,
   StudyDigestRow,
   StudyGate,
+  StudyLongRun,
+  StudyLongRunArm,
+  StudyLongRunYear,
   StudyMeasure,
   StudyMeasureKey,
   StudyParagraph,
@@ -169,6 +173,64 @@ function nonNull<T>(x: T | null): x is T {
   return x !== null;
 }
 
+function toAgainst(v: unknown): StudyAgainstBills | null {
+  const r = rec(v);
+  const words = s(r["words"]);
+  const held = r["held"];
+  if (words === null || !(held === null || typeof held === "boolean")) return null;
+  return { words, held };
+}
+
+function toBills(v: unknown): StudyLongRun["bills"] {
+  const r = rec(v);
+  const baseline = s(r["baseline"]);
+  const minTrades = n(r["min_trades"]);
+  return baseline === null || minTrades === null ? null : { baseline, minTrades };
+}
+
+function toYear(v: unknown): StudyLongRunYear | null {
+  const r = rec(v);
+  const year = n(r["year"]);
+  const net = n(r["net"]);
+  if (year === null || net === null) return null;
+  return {
+    year,
+    sessions: s(r["sessions"]) ?? "",
+    n: n(r["n"]),
+    net,
+    drawdown: n(r["drawdown"]),
+    market: s(r["market"]),
+    against: toAgainst(r["against"]),
+  };
+}
+
+function toLongRunArm(v: unknown): StudyLongRunArm | null {
+  const r = rec(v);
+  const arm = s(r["arm"]);
+  const years = list(r["years"]).map(toYear).filter(nonNull);
+  const all = rec(r["all"]);
+  const net = n(all["net"]);
+  if (arm === null || years.length === 0 || net === null) return null;
+  return {
+    arm,
+    years,
+    all: {
+      years: n(all["years"]) ?? years.length,
+      n: n(all["n"]),
+      net,
+      drawdown: n(all["drawdown"]),
+      against: toAgainst(all["against"]),
+    },
+    leftOut: list(r["left_out"]).map((p) => ({ from: s(rec(p)["from"]), before: s(rec(p)["before"]) })),
+  };
+}
+
+function toLongRun(v: unknown): StudyLongRun | null {
+  const r = rec(v);
+  const arms = list(r["arms"]).map(toLongRunArm).filter(nonNull);
+  return arms.length === 0 ? null : { file: s(r["file"]) ?? "", arms, bills: toBills(r["bills"]) };
+}
+
 function failed(res: SpawnedJson): string | null {
   if (!res.ok || res.json === null) return res.error ?? UNAVAILABLE;
   if (res.json["ok"] !== true) return String(res.json["error"] ?? UNAVAILABLE);
@@ -193,6 +255,7 @@ export function shapeReport(res: SpawnedJson): BridgedResult<StudyReport> {
       reading: list(j["reading"]).map(toParagraph).filter(nonNull),
       advice: list(j["advice"]).map(toAdvice).filter(nonNull),
       failedSteps: strings(j["failed_steps"]),
+      longRun: list(j["long_run"]).map(toLongRun).filter(nonNull),
     },
     error: null,
   };

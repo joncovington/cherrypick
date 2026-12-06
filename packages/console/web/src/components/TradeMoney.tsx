@@ -15,7 +15,9 @@ import { fmtCash, fmtMoney, fmtPrice, singular } from "../lib/format";
  * These modules take fills at mid and CHARGE slippage as a cost, so `slip` is subtracted; its title
  * says so. flies and meic are the other model (slippage inside the fill price) and declare their own.
  */
-export function tradeMoneyColumns<R extends TradeMoney>(priceTitle: string): {
+export function tradeMoneyColumns<R extends TradeMoney>(
+  priceTitle: string,
+): {
   describe: ColumnDef<R>[];
   money: ColumnDef<R>[];
 } {
@@ -72,9 +74,7 @@ export function tradeMoneyColumns<R extends TradeMoney>(priceTitle: string): {
         kind: "money",
         className: "muted",
         render: (r) => (
-          <span title={r.settlementFees === null ? "includes settlement: its share was not recorded" : undefined}>
-            {fmtMoney(r.fees)}
-          </span>
+          <span title={r.settlementFees === null ? "includes settlement: its share was not recorded" : undefined}>{fmtMoney(r.fees)}</span>
         ),
         sortValue: (r) => r.fees,
       },
@@ -126,7 +126,8 @@ export function TradeTotalsChip({
       title={`Over every ${singular(noun)} matching these filters — not just this page. Gross − fees − settlement − slippage = net: this module charges slippage as a cost.`}
     >
       net <PnlCell v={totals.net} /> · {totals.positions.toLocaleString()} {noun} · gross {fmtMoney(totals.gross)} · fees{" "}
-      {fmtMoney(totals.fees)} · settlement {settlementRecorded ? fmtMoney(totals.settlementFees) : "n/r"} · slippage {fmtMoney(totals.slippage)}
+      {fmtMoney(totals.fees)} · settlement {settlementRecorded ? fmtMoney(totals.settlementFees) : "n/r"} · slippage{" "}
+      {fmtMoney(totals.slippage)}
     </span>
   );
 }

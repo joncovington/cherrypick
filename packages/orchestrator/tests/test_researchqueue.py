@@ -332,7 +332,7 @@ class _Proc:
         self.returncode = code
         self._out = out
 
-    def communicate(self):
+    def communicate(self, timeout=None):
         return self._out, None
 
 
@@ -366,6 +366,23 @@ def test_one_run_takes_the_oldest_ready_row_and_notifies(files, tmp_path, monkey
     assert sent == [("INFO", "Research task done: item17/first")]
     statuses = {r["step"]: r["status"] for r in rq.rows(db)}
     assert statuses == {"first": "done", "second": "queued"}
+
+
+def test_a_nightly_refresh_row_finishes_quietly_with_or_without_gaps(files, tmp_path, monkeypatch):
+    """The full set's nightly refresh (`fullsetrefresh`) is logged, never announced (the user's call,
+    2026-12-05): no notice for a done row, nor for one done with gaps. Another study's still speaks."""
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
+    db = tmp_path / "q.db"
+    rq.add("fullset-refresh", "fetch-chains", {"requests": str(files["req"])}, step="clean", path=db)
+    rq.add("fullset-refresh", "fetch-chains", {"requests": str(files["req"])}, step="gaps", path=db)
+    rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="by-hand", path=db)
+    result, _, sent = _run(db, "2026-10-24T20:00")
+    assert result["status"] == "done" and sent == []
+    result, _, sent = _run(db, "2026-10-24T20:00", out='{"complete": 1, "empty": 9}')
+    assert result["status"] == "done" and sent == []
+    result, _, sent = _run(db, "2026-10-24T20:00", out='{"complete": 1, "empty": 9}')
+    assert sent == [("WARNING", "Research task done with gaps: fullset/by-hand")]
 
 
 def test_each_task_is_opted_out_of_power_throttling_at_its_spawn(files, tmp_path, monkeypatch):
@@ -475,7 +492,7 @@ def test_a_script_must_write_its_declared_output_to_be_done(files, tmp_path, mon
     _, _, sent = _run(db, "2026-10-26T10:00", out="")
     row = rq.rows(db)[0]
     assert row["status"] == "failed" and "was not written" in row["note"]
-    assert sent == [("WARNING", "Research task failed: item17/study")]
+    assert sent == []  # the watchdog's standing list says it (`attention`), not the runner
     # Written this time: done, and the row points at it.
     report.parent.mkdir()
     report.write_text("verdict", encoding="utf-8")
@@ -502,13 +519,13 @@ def test_a_script_must_write_its_declared_output_to_be_done(files, tmp_path, mon
     )
 
 
-def test_a_failure_notifies_and_a_stopped_fetch_goes_back_to_the_queue(files, tmp_path, monkeypatch):
+def test_a_failure_is_recorded_and_a_stopped_fetch_goes_back_to_the_queue(files, tmp_path, monkeypatch):
     monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
     monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
     db = tmp_path / "q.db"
     rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="bad", path=db)
     _, _, sent = _run(db, "2026-10-26T10:00", code=1, out="")
-    assert sent == [("WARNING", "Research task failed: item17/bad")]
+    assert sent == [] and rq.rows(db)[0]["status"] == "failed"
     rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="long", path=db)
     _, _, sent = _run(db, "2026-10-26T10:00", out='{\n "stopped": true\n}\n')
     assert sent == []  # stopped for the window: no news, it resumes
@@ -612,16 +629,25 @@ def test_a_session_fetch_that_fetched_another_symbol_fails(queue):
     _sessions(queue, "QQQ")
     row, sent = _ran(queue, '{"symbol": "SPX", "sessions": 21, "fetched": 0, "refused": 0, "skipped": 21}')
     assert row["status"] == "failed" and "SPX" in row["note"] and "QQQ" in row["note"]
-    assert sent[0][:2] == ("WARNING", "Research task failed: item68/fetch")
+    assert sent == []
+
+
+def _ran_twice(db, out):
+    """A fetch's first pass and the one repeat it is given by itself (`repeat_pass`), ten minutes on."""
+    first, _ = _ran(db, out)
+    assert first["status"] == "queued" and "queued once more to ask again" in first["note"]
+    return _ran(db, out, now="2026-10-24T20:10")
 
 
 def test_a_fetch_that_fetched_nothing_it_was_asked_for_fails(queue, files):
     rq.add("item54", "fetch-chains", {"requests": str(files["req"])}, path=queue)
-    row, _ = _ran(queue, '{"asked": 40, "already": 0, "todo": 40, "complete": 0, "empty": 12, "refused": 28}')
+    row, _ = _ran_twice(
+        queue, '{"asked": 40, "already": 0, "todo": 40, "complete": 0, "empty": 12, "refused": 28}'
+    )
     assert row["status"] == "failed" and "nothing fetched" in row["note"]
     rq.add("item68", "fetch-sessions", {"store_tag": "wide", "from": "2024-01-02", "to": "2024-01-31",
            "dataset": "NDX"}, step="all-refused", path=queue)  # fmt: skip
-    row, _ = _ran(queue, '{"symbol": "NDX", "sessions": 21, "fetched": 0, "refused": 21, "skipped": 0}')
+    row, _ = _ran_twice(queue, '{"symbol": "NDX", "sessions": 21, "fetched": 0, "refused": 21, "skipped": 0}')
     assert row["status"] == "failed" and "nothing fetched" in row["note"]
 
 
@@ -656,7 +682,7 @@ def test_a_repeat_pass_refused_only_as_before_is_done_and_said_so(queue, files):
 )
 def test_a_repeat_pass_with_anything_but_settled_refusals_still_fails(queue, files, counts):
     rq.add("item57", "fetch-chain-paths", {"requests": str(files["req"])}, path=queue)
-    row, _ = _ran(queue, '{"asked": 4, "already": 2, "todo": 2, "complete": 0, ' + counts + "}")
+    row, _ = _ran_twice(queue, '{"asked": 4, "already": 2, "todo": 2, "complete": 0, ' + counts + "}")
     assert row["status"] == "failed" and "nothing fetched" in row["note"]
 
 
@@ -739,7 +765,8 @@ def test_a_failure_says_the_last_thing_the_task_wrote(queue, files, tmp_path):
                 notify=lambda level, title, msg: sent.append((level, title, msg)))  # fmt: skip
     row = rq.rows(queue)[0]
     assert row["status"] == "failed" and "TypeError: '<' not supported" in row["note"]
-    assert "TypeError" in sent[0][2] and str(log) in sent[0][2]
+    # The note is where the standing list reads why from; the runner sends no notice of its own.
+    assert sent == [] and json.loads(row["result"])["log"] == str(log)
 
 
 # --- the job restarts itself on new code ---------------------------------------------------------
@@ -1074,3 +1101,190 @@ def test_only_the_studys_result_is_recorded(files, tmp_path, monkeypatch, regist
     _register(register_rows, status="failed")
     said = _finish(files, tmp_path, monkeypatch, "study", tmp_path / "data" / "item90" / "results.json")
     assert "the register already records item90 (failed): not recorded" in said
+
+
+# --------------------------------------------------------------------------- a locked store
+LOCKED = '{"error": "sqlite3.OperationalError: database is locked"}'
+
+
+def test_a_fetch_that_found_its_store_locked_is_queued_once_more(queue, files):
+    # 2026-11-27: a full-set fetch met another writer on its store, failed, and held everything
+    # queued behind it until someone re-queued it by hand. A fetch resumes where it stopped.
+    rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="near", path=queue)
+    row, sent = _ran(queue, LOCKED, code=1)
+    assert row["status"] == "queued" and row["finished_at"] is None and row["lock_retries"] == 1
+    assert "locked" in row["note"] and "once more" in row["note"]
+    assert sent == []
+    # Not at once: the writer that held the store is likely still at it a minute later.
+    assert row["not_before"] == "2026-10-24T20:10"
+    _, spawned, _ = _run(queue, "2026-10-24T20:09")
+    assert spawned == []
+    _, spawned, _ = _run(queue, "2026-10-24T20:10")
+    assert len(spawned) == 1
+
+
+def test_only_a_run_that_exited_badly_is_a_lock_failure():
+    row = {"kind": "fetch-chains", "lock_retries": 0}
+    said = "exit 1: sqlite3.OperationalError: database is locked"
+    assert rq.lock_retry(row, said, 1)
+    # A run that exited cleanly and was failed for what it reported is not a lock, whatever it quotes.
+    assert not rq.lock_retry(row, "nothing fetched: 2 of 2 refused (database is locked)", 0)
+
+
+def test_a_second_lock_fails_for_good(queue, files):
+    rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="near", path=queue)
+    _ran(queue, LOCKED, code=1)
+    row, _ = _ran(queue, LOCKED, code=1, now="2026-10-24T20:10")
+    assert row["status"] == "failed" and row["lock_retries"] == 1
+    assert (
+        row["note"] == "exit 1: sqlite3.OperationalError: database is locked (after being queued once more)"
+    )
+
+
+def test_any_other_failure_of_a_fetch_is_not_retried(queue, files):
+    rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="near", path=queue)
+    row, _ = _ran(queue, '{"error": "the terminal is not running"}', code=1)
+    assert row["status"] == "failed" and row["lock_retries"] == 0
+
+
+def test_a_script_that_found_a_store_locked_is_not_retried(queue, files, monkeypatch):
+    # A script is not known to be safe to run twice, so it fails and waits for someone.
+    monkeypatch.setattr(rq, "build_argv", lambda *a, **k: ["x"])
+    rq.add("item17", "script", {}, step="study", path=queue)
+    row, _ = _ran(queue, LOCKED, code=1)
+    assert row["status"] == "failed" and row["lock_retries"] == 0
+    assert row["note"] == "exit 1: sqlite3.OperationalError: database is locked"  # never queued again
+
+
+def test_the_lock_is_known_however_it_is_cased(queue, files):
+    rq.add("fullset", "fetch-chains", {"requests": str(files["req"])}, step="near", path=queue)
+    row, _ = _ran(queue, '{"error": "OperationalError: Database Is Locked"}', code=1)
+    assert row["status"] == "queued" and row["lock_retries"] == 1
+
+
+def test_an_older_queue_gains_the_lock_retry_count(tmp_path):
+    import sqlite3
+
+    p = tmp_path / "old.db"
+    con = sqlite3.connect(p)
+    con.executescript(rq.SCHEMA.replace("    lock_retries INTEGER NOT NULL DEFAULT 0,\n", ""))
+    con.close()
+    with rq.connect(p) as conn:
+        assert "lock_retries" in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+
+
+# --------------------------------------------------------------------------- a pass that fetched nothing
+REFUSED_ALL = (
+    '{"asked": 230, "already": 229, "todo": 1, "complete": 0, "empty": 0, "refused": 1, "settled": 0}'
+)
+REFUSED_AGAIN = (
+    '{"asked": 230, "already": 229, "todo": 1, "complete": 0, "empty": 0, "refused": 1, "settled": 1}'
+)
+
+
+def test_a_pass_that_fetched_nothing_is_run_once_more_by_itself(queue, files):
+    # Items 57 and 116: the last request was refused, the pass failed, and it took someone queuing
+    # it again for the vendor to give the same answer twice and the row to end done.
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    row, sent = _ran(queue, REFUSED_ALL)
+    assert row["status"] == "queued" and row["finished_at"] is None and row["repeat_passes"] == 1
+    assert row["note"] == "nothing fetched: 1 of 1 requests empty or refused; queued once more to ask again"
+    assert row["not_before"] == "2026-10-24T20:10" and sent == []
+    # The same answer again: nothing is left the vendor will serve, and the row is done.
+    row, _ = _ran(queue, REFUSED_AGAIN, now="2026-10-24T20:10")
+    assert row["status"] == "done" and "nothing left the vendor will serve" in row["note"]
+
+
+def test_a_second_pass_that_fetched_nothing_fails_for_good(queue, files):
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    _ran(queue, REFUSED_ALL)
+    row, _ = _ran(queue, REFUSED_ALL, now="2026-10-24T20:10")
+    assert row["status"] == "failed" and row["repeat_passes"] == 1
+    assert row["note"] == "nothing fetched: 1 of 1 requests empty or refused (asked twice)"
+
+
+def test_a_repeat_pass_is_for_a_fetch_that_fetched_nothing_and_no_other_failure():
+    row = {"kind": "fetch-chain-paths", "repeat_passes": 0}
+    said, refused = "nothing fetched: 1 of 1 requests empty or refused", {"refused": 1}
+    assert rq.repeat_pass(row, said, 0, refused)
+    assert not rq.repeat_pass(row, "fetched SPX, not the row's dataset QQQ", 0, refused)
+    assert not rq.repeat_pass(row, "exit 1: nothing fetched: the terminal is not running", 1, refused)
+    assert not rq.repeat_pass(row, said, 1, refused)  # a run that exited badly, whatever its note says
+    assert not rq.repeat_pass({**row, "repeat_passes": 1}, said, 0, refused)
+    assert not rq.repeat_pass({**row, "kind": "script"}, said, 0, refused)
+
+
+def test_a_pass_whose_answers_were_all_empty_fails_at_once(queue, files):
+    # An empty answer is final: a second pass would have nothing left to ask and end done in
+    # silence, so the pass that fetched nothing is said the first time.
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    row, _ = _ran(queue, '{"asked": 4, "already": 0, "todo": 4, "complete": 0, "empty": 4, "refused": 0}')
+    assert row["status"] == "failed" and row["repeat_passes"] == 0
+    assert row["note"] == "nothing fetched: 4 of 4 requests empty or refused"
+
+
+def test_the_two_reasons_to_run_again_are_counted_apart(queue, files):
+    rq.add("item17", "fetch-chain-paths", {"requests": str(files["req"])}, step="fetch", path=queue)
+    _ran(queue, LOCKED, code=1)
+    row, _ = _ran(queue, REFUSED_ALL, now="2026-10-24T20:10")
+    assert row["status"] == "queued" and (row["lock_retries"], row["repeat_passes"]) == (1, 1)
+
+
+def test_an_older_queue_gains_the_repeat_pass_count(tmp_path):
+    import sqlite3
+
+    p = tmp_path / "old.db"
+    con = sqlite3.connect(p)
+    con.executescript(rq.SCHEMA.replace("    repeat_passes INTEGER NOT NULL DEFAULT 0,\n", ""))
+    con.close()
+    with rq.connect(p) as conn:
+        assert "repeat_passes" in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}
+
+
+def test_a_finish_notice_names_the_study_and_says_what_it_is_for(files, tmp_path, monkeypatch, register_rows):
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
+    card = {
+        "purpose": "Find out whether the rule pays.",
+        "hypothesis": "h",
+        "hope": "o",
+        "if_pass": "p",
+        "if_fail": "f",
+    }
+    register_rows(
+        [{"id": 17, "study": "item17", "title": "A rule at the open", "status": "declared", "card": card}]
+    )
+    db = tmp_path / "q.db"
+    rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="first", path=db)
+    sent = []
+    rq.run_next(
+        path=db,
+        now=lambda: _at("2026-10-24T20:00"),
+        is_trading_day=_weekday,
+        spawn=lambda argv, **kw: _Proc(0, '{\n "complete": 2,\n "stopped": false\n}\n'),
+        notify=lambda level, title, msg: sent.append((title, msg)),
+    )
+    [(title, msg)] = sent
+    assert title == "Research task done: A rule at the open (item17/first)"
+    assert msg.startswith("Find out whether the rule pays. ")
+
+
+def test_a_refused_notice_names_the_study(files, tmp_path, monkeypatch, register_rows):
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    register_rows([{"id": 17, "study": "item17", "title": "A rule at the open", "status": "declared"}])
+    db = tmp_path / "q.db"
+    rq.add("item17", "fetch-chains", {"requests": str(files["req"])}, step="first", path=db)
+
+    def refuse(*a, **k):
+        raise rq.Refused("its input moved")
+
+    monkeypatch.setattr(rq, "build_argv", refuse)
+    sent = []
+    rq.run_next(
+        path=db,
+        now=lambda: _at("2026-10-24T20:00"),
+        is_trading_day=_weekday,
+        notify=lambda level, title, msg: sent.append(title),
+        licence=lambda: None,
+    )
+    assert sent == ["Research task refused: A rule at the open (item17/first)"]

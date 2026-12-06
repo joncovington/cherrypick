@@ -83,20 +83,10 @@ suite("score", () => {
     const putVertical = [leg("put", 1, 0, 390), leg("put", -1, 0, 300)];
     expect(score(0.4243, putVertical, bounded(6078), bounded(-2922))!).toBeCloseTo(131, 0);
 
-    const condorNarrow = [
-      leg("put", 1, 0, 370),
-      leg("put", -1, 0, 380),
-      leg("call", -1, 0, 390),
-      leg("call", 1, 0, 400),
-    ];
+    const condorNarrow = [leg("put", 1, 0, 370), leg("put", -1, 0, 380), leg("call", -1, 0, 390), leg("call", 1, 0, 400)];
     expect(score(0.1223, condorNarrow, bounded(905), bounded(-95))!).toBeCloseTo(129, 0);
 
-    const condorWide = [
-      leg("put", 1, 0, 340),
-      leg("put", -1, 0, 380),
-      leg("call", -1, 0, 390),
-      leg("call", 1, 0, 430),
-    ];
+    const condorWide = [leg("put", 1, 0, 340), leg("put", -1, 0, 380), leg("call", -1, 0, 390), leg("call", 1, 0, 430)];
     expect(score(0.3062, condorWide, bounded(3083), bounded(-917))!).toBeCloseTo(134, 0);
   });
 
@@ -173,12 +163,7 @@ suite("prose", () => {
   });
 
   it("says an iron condor profits BETWEEN its breakevens", () => {
-    const legs = [
-      leg("put", -1, 2, 95),
-      leg("put", 1, 1, 90),
-      leg("call", -1, 2, 105),
-      leg("call", 1, 1, 110),
-    ];
+    const legs = [leg("put", -1, 2, 95), leg("put", 1, 1, 90), leg("call", -1, 2, 105), leg("call", 1, 1, 110)];
     const text = strategyExplanation(legs, 100, null, null);
     expect(text).toContain("neutral strategy");
     expect(text).toContain("between $93.00 and $107.00");
@@ -227,48 +212,22 @@ suite("checklists", () => {
 
   it("replays the four observed credit-spread cards", () => {
     // CSX: bullish put vertical, stock and market both bullish, combo spread huge.
-    expect(statuses(checklistDirectional("bullish", "bullish", "bullish", false, 2.0))).toEqual([
-      "pass",
-      "pass",
-      "pass",
-      "fail",
-    ]);
+    expect(statuses(checklistDirectional("bullish", "bullish", "bullish", false, 2.0))).toEqual(["pass", "pass", "pass", "fail"]);
     // SHOP: bullish vertical against a mildly bearish stock; earnings inside.
-    expect(statuses(checklistDirectional("bullish", "mildly_bearish", "bullish", true, 0.9))).toEqual([
-      "fail",
-      "pass",
-      "warn",
-      "fail",
-    ]);
+    expect(statuses(checklistDirectional("bullish", "mildly_bearish", "bullish", true, 0.9))).toEqual(["fail", "pass", "warn", "fail"]);
     // TEL: bearish vertical against a mildly bullish stock AND a bullish market.
-    expect(statuses(checklistDirectional("bearish", "mildly_bullish", "bullish", false, 0.37))).toEqual([
-      "fail",
-      "fail",
-      "pass",
-      "fail",
-    ]);
+    expect(statuses(checklistDirectional("bearish", "mildly_bullish", "bullish", false, 0.37))).toEqual(["fail", "fail", "pass", "fail"]);
     // DIS: bearish vertical with a bearish stock trend, against the bullish market.
-    expect(statuses(checklistDirectional("bearish", "bearish", "bullish", null, null))).toEqual([
-      "pass",
-      "fail",
-      "warn",
-      "warn",
-    ]);
+    expect(statuses(checklistDirectional("bearish", "bearish", "bullish", null, null))).toEqual(["pass", "fail", "warn", "warn"]);
   });
 
   it("warns on a neutral or unknown trend rather than guessing a side", () => {
-    expect(statuses(checklistDirectional("bullish", "neutral", null, false, 0.02))).toEqual([
-      "warn",
-      "warn",
-      "pass",
-      "pass",
-    ]);
+    expect(statuses(checklistDirectional("bullish", "neutral", null, false, 0.02))).toEqual(["warn", "warn", "pass", "pass"]);
   });
 
   it("caps a tight spread at warn without weekly cadence", () => {
     // Suite rule: high liquidity must always have weekly expirations available.
-    const grade = (items: Array<{ name: string; status: string }>): string =>
-      items.find((i) => i.name === "Spread & liquidity")!.status;
+    const grade = (items: Array<{ name: string; status: string }>): string => items.find((i) => i.name === "Spread & liquidity")!.status;
     expect(grade(checklist(0.8, 0.1, false, 0.02, false))).toBe("warn");
     expect(grade(checklist(0.8, 0.1, false, 0.02, true))).toBe("pass");
     expect(grade(checklist(0.8, 0.1, false, 0.02))).toBe("pass"); // cadence unknown: spread stands alone

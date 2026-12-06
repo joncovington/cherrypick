@@ -35,11 +35,21 @@ export function PmccLightbox({ slide }: { slide: string }) {
   // `/pmcc/arm/<name>`: the performance tab is that arm's page.
   const armPage = useParams()["name"] ?? null;
   const { data, isLoading, isError, dataUpdatedAt } = usePmcc(era);
-  const loopState =
-    data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
+  const loopState = data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
 
   const slides: Array<SlideDef & { id: PmccSlideId }> = [
-    { id: "summary", label: PMCC_LABEL.summary, render: () => <ModuleSummary module="pmcc" mode={"paper"} scope={{ symbol }} today={<PmccSession data={data} loading={isLoading} symbol={symbol} />} /> },
+    {
+      id: "summary",
+      label: PMCC_LABEL.summary,
+      render: () => (
+        <ModuleSummary
+          module="pmcc"
+          mode={"paper"}
+          scope={{ symbol }}
+          today={<PmccSession data={data} loading={isLoading} symbol={symbol} />}
+        />
+      ),
+    },
     {
       id: "decisions",
       label: PMCC_LABEL.decisions,

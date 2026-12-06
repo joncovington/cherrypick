@@ -3,7 +3,8 @@
 An automation's reference is the one Builder run its paper is set against (`automations.references`). The
 module owns what a pin may be, and this package never imports it: a save runs the module's
 `cli reference-check` by subprocess, refuses on any problem it names, asks the backtest package that the
-run exists (`backtest read automation-runs`, by subprocess), and writes only the `references` block the
+run exists and was made at the automation's saved size (`backtest read automation-runs`, by subprocess:
+a one-contract run's dollars are not paper's), and writes only the `references` block the
 check returned, replaced whole or added at the document root, in one `configedit.apply_raw_save` (backup,
 mtime check, guarded pointers, atomic write) as every other config save does.
 
@@ -61,8 +62,13 @@ def save(
         listed = runs(name)
         if not listed or not listed.get("ok"):
             return _err("the backtest package could not list this automation's runs", "unavailable")
-        if pinned not in {r.get("run") for r in listed.get("runs") or []}:
+        found = next((r for r in listed.get("runs") or [] if r.get("run") == pinned), None)
+        if found is None:
             return _err(f"no Builder run {pinned} for {name}", "not_found")
+        if found.get("sizing") == "one_contract":
+            return _err(
+                f"{pinned} was made at one contract; pin a run at the automation's saved size", "invalid"
+            )
 
     try:
         path = configedit._target_path(cfg, TARGET)

@@ -33,12 +33,24 @@ vi.mock("../src/pages/Compare/useCompare", () => ({
 /** One arm's risk reading (core.analysis, `GET /api/analysis`), as the server picks it. */
 function riskRow(over: Partial<ArmRiskRow>): ArmRiskRow {
   return {
-    module: "flies", tag: "control",
+    module: "flies",
+    tag: "control",
     window: { scope: "arm_era", start: "2026-08-21", break: null, reason: "the module's latest book-wide break" },
-    trades: 40, sessions: 12, net: -1500, peakRisk: 2162.85, netOverLargestPeak: -0.6935, maxDrawdown: 3379.47,
-    drawdownOverPeak: 1.5625, stressBlocks: null, stressWithheld: "12 sessions, fewer than 20", withoutTop10: -6000,
-    top10SignFlips: true, currentRun: { kind: "loss", length: 3 }, breakevenMultiple: null, ...over,
-  };  // fmt: skip
+    trades: 40,
+    sessions: 12,
+    net: -1500,
+    peakRisk: 2162.85,
+    netOverLargestPeak: -0.6935,
+    maxDrawdown: 3379.47,
+    drawdownOverPeak: 1.5625,
+    stressBlocks: null,
+    stressWithheld: "12 sessions, fewer than 20",
+    withoutTop10: -6000,
+    top10SignFlips: true,
+    currentRun: { kind: "loss", length: 3 },
+    breakevenMultiple: null,
+    ...over,
+  }; // fmt: skip
 }
 
 let risk: { data: ArmsRiskResult | undefined; isError: boolean } = {
@@ -104,13 +116,7 @@ const VS = ["vs_sessions", "vs_mean", "vs_per_entry", "vs_per_risk", "vs_t", "vs
 
 describe("the arm table", () => {
   it("keeps the bridge's order with no sort", () => {
-    expect(armOrder(render("/compare"), "flies")).toEqual([
-      "control",
-      "debit-first-down",
-      "debit-first-up",
-      "range-high",
-      "miss-stop-90",
-    ]);
+    expect(armOrder(render("/compare"), "flies")).toEqual(["control", "debit-first-down", "debit-first-up", "range-high", "miss-stop-90"]);
   });
 
   it("sorts by the column the URL names, both ways", () => {
@@ -230,10 +236,50 @@ describe("a short row, the rest in the expanded line", () => {
 
   it("keeps the money together in the row and every other statistic in the open arm's line", () => {
     const shut = render("/compare");
-    expect(rowHeaders(shut)).toEqual(["arm", "trades", "gross", "costs", "net", "per_risk", "vs_sessions", "vs_mean", "vs_t", "risk_from", "risk_peak"]);
+    expect(rowHeaders(shut)).toEqual([
+      "arm",
+      "trades",
+      "gross",
+      "costs",
+      "net",
+      "per_risk",
+      "vs_sessions",
+      "vs_mean",
+      "vs_t",
+      "risk_from",
+      "risk_peak",
+    ]);
     expect(Object.keys(cells("flies", "control")).sort()).toEqual(
-      ["trades", "gross", "costs", "net", "per_risk", "vs_sessions", "vs_mean", "vs_t", "control", "sessions", "win", "dd", "mean", "per_entry", "more", "vs_per_entry", "vs_per_risk", "vs_p", "vs_more", "vs_unpaired",
-       "risk_from", "risk_peak", "risk_net_peak", "risk_dd_peak", "risk_blocks", "risk_top10", "risk_run", "risk_breakeven"].sort(),
+      [
+        "trades",
+        "gross",
+        "costs",
+        "net",
+        "per_risk",
+        "vs_sessions",
+        "vs_mean",
+        "vs_t",
+        "control",
+        "sessions",
+        "win",
+        "dd",
+        "mean",
+        "per_entry",
+        "more",
+        "vs_per_entry",
+        "vs_per_risk",
+        "vs_p",
+        "vs_more",
+        "vs_unpaired",
+        "risk_from",
+        "risk_peak",
+        "risk_net_peak",
+        "risk_dd_peak",
+        "risk_blocks",
+        "risk_top10",
+        "risk_run",
+        "risk_breakeven",
+      ].sort(),
     );
     // Shut, an arm's statistics beyond the row are not in the markup at all.
     expect(section(shut, "flies")).not.toContain('data-col="dd"');
@@ -245,9 +291,9 @@ describe("the risk columns (#994)", () => {
     const c = cells("flies", "control");
     expect(c["risk_from"]).toContain("2026-08-21");
     expect(c["risk_from"]).toContain("12 sessions");
-    expect(c["risk_peak"]).toContain("$2162.85");
+    expect(c["risk_peak"]).toContain("$2,162.85");
     expect(cells("flies", "debit-first-up")["risk_peak"]).toContain("$777.50");
-    expect(c["risk_dd_peak"]).toContain("-$3379.47");
+    expect(c["risk_dd_peak"]).toContain("-$3,379.47");
   });
 
   it("joins a history arm by its name, and an arm to nothing a tag does not name exactly", () => {
@@ -303,10 +349,10 @@ describe("the risk columns (#994)", () => {
     const saved = risk;
     risk = { data: { ...saved.data!, mode: "live" }, isError: false };
     try {
-    const html = render("/compare?mode=live");
-    expect(html).toContain("live arm has no control to pair with");
-    expect(html).toContain("$4321.00");
-    expect(html).not.toContain("data-module=");
+      const html = render("/compare?mode=live");
+      expect(html).toContain("live arm has no control to pair with");
+      expect(html).toContain("$4,321.00");
+      expect(html).not.toContain("data-module=");
     } finally {
       risk = saved;
     }

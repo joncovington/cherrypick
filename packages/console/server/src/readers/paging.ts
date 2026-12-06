@@ -109,17 +109,14 @@ export function pagedQuery<T>(
   const get = p.sort !== undefined ? sorts?.[p.sort] : undefined;
   if (get !== undefined) {
     const all = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT ${spec.columns} FROM ${spec.from} WHERE ${spec.where} ORDER BY ${spec.orderBy}`,
-      )
+      .prepare<string[], Record<string, unknown>>(`SELECT ${spec.columns} FROM ${spec.from} WHERE ${spec.where} ORDER BY ${spec.orderBy}`)
       .all(...spec.params)
       .map(map);
     return pageArray(all, p, sorts);
   }
   const { limit, offset } = p;
   const total = Number(
-    db.prepare<string[], { n: number }>(`SELECT COUNT(*) AS n FROM ${spec.from} WHERE ${spec.where}`).get(...spec.params)
-      ?.n ?? 0,
+    db.prepare<string[], { n: number }>(`SELECT COUNT(*) AS n FROM ${spec.from} WHERE ${spec.where}`).get(...spec.params)?.n ?? 0,
   );
   const rows = db
     .prepare<string[], Record<string, unknown>>(

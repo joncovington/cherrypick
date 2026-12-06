@@ -36,9 +36,22 @@ const vRisk = (c: number) => (5 - c) * 100 + 13.4433;
 type Row = Record<string, unknown>;
 function pos(over: Row): Row {
   return {
-    position_id: `p${Math.random()}`, trade_date: "2026-09-29", arm: "control", entry_mode: "legged", symbol: "SPX",
-    kind: "short_vertical", side: "put", center: 7500, wing_width: 5, far_width: null, quantity: 1, status: "settled",
-    completed_at: null, exit_time: null, experiment_id: null, ...over,
+    position_id: `p${Math.random()}`,
+    trade_date: "2026-09-29",
+    arm: "control",
+    entry_mode: "legged",
+    symbol: "SPX",
+    kind: "short_vertical",
+    side: "put",
+    center: 7500,
+    wing_width: 5,
+    far_width: null,
+    quantity: 1,
+    status: "settled",
+    completed_at: null,
+    exit_time: null,
+    experiment_id: null,
+    ...over,
   };
 }
 
@@ -50,16 +63,51 @@ function pos(over: Row): Row {
 // Peak: 11:10, A + E = 591.88. Priced off its settled fees, the completed fly B reads -$6.89 and
 // would lift that instant to 598.77.
 const DAY: Row[] = [
-  pos({ position_id: "A", entry_time: "2026-09-29T10:00:00-04:00", net: 2.35, credit: 2.35, fees: 13.44, floor_dollars: -vRisk(2.35), gross_pnl: -265, pnl: -278.44 }),
   pos({
-    position_id: "B", kind: "fly", entry_time: "2026-09-29T10:30:00-04:00", completed_at: "2026-09-29T11:00:00-04:00",
-    net: 0.25, credit: 2.6, debit: 2.35, fees: 16.89, floor_dollars: 3.11, gross_pnl: 25, pnl: 8.11,
+    position_id: "A",
+    entry_time: "2026-09-29T10:00:00-04:00",
+    net: 2.35,
+    credit: 2.35,
+    fees: 13.44,
+    floor_dollars: -vRisk(2.35),
+    gross_pnl: -265,
+    pnl: -278.44,
   }),
   pos({
-    position_id: "E", status: "closed", entry_time: "2026-09-29T11:10:00-04:00", exit_time: "2026-09-29T11:20:00-04:00",
-    net: 2.0, credit: 2.0, fees: 6.88, floor_dollars: -vRisk(2.0), gross_pnl: 50, pnl: 43.12,
+    position_id: "B",
+    kind: "fly",
+    entry_time: "2026-09-29T10:30:00-04:00",
+    completed_at: "2026-09-29T11:00:00-04:00",
+    net: 0.25,
+    credit: 2.6,
+    debit: 2.35,
+    fees: 16.89,
+    floor_dollars: 3.11,
+    gross_pnl: 25,
+    pnl: 8.11,
   }),
-  pos({ position_id: "D", entry_time: "2026-09-29T11:30:00-04:00", net: 2.25, credit: 2.25, fees: 13.44, floor_dollars: -vRisk(2.25), gross_pnl: 100, pnl: 86.56 }),
+  pos({
+    position_id: "E",
+    status: "closed",
+    entry_time: "2026-09-29T11:10:00-04:00",
+    exit_time: "2026-09-29T11:20:00-04:00",
+    net: 2.0,
+    credit: 2.0,
+    fees: 6.88,
+    floor_dollars: -vRisk(2.0),
+    gross_pnl: 50,
+    pnl: 43.12,
+  }),
+  pos({
+    position_id: "D",
+    entry_time: "2026-09-29T11:30:00-04:00",
+    net: 2.25,
+    credit: 2.25,
+    fees: 13.44,
+    floor_dollars: -vRisk(2.25),
+    gross_pnl: 100,
+    pnl: 86.56,
+  }),
 ];
 
 function insert(db: Database.Database, rows: Row[]) {
@@ -100,15 +148,31 @@ describe("peak-risk sessions", () => {
 
   it("prefers the live loop's recorded peak, and replays a session that has none", async () => {
     insert(db, DAY);
-    insert(db, [pos({ position_id: "Y", trade_date: "2026-09-28", entry_time: "2026-09-28T10:05:00-04:00", net: 2.4, credit: 2.4, fees: 13.44, floor_dollars: -vRisk(2.4), gross_pnl: -260 })]);
+    insert(db, [
+      pos({
+        position_id: "Y",
+        trade_date: "2026-09-28",
+        entry_time: "2026-09-28T10:05:00-04:00",
+        net: 2.4,
+        credit: 2.4,
+        fees: 13.44,
+        floor_dollars: -vRisk(2.4),
+        gross_pnl: -260,
+      }),
+    ]);
     db.exec("CREATE TABLE fly_live_marks (id INTEGER PRIMARY KEY, iteration_ts TEXT, trade_date TEXT, position_id TEXT, open_margin REAL)");
-    db.prepare("INSERT INTO fly_live_marks (iteration_ts, trade_date, position_id, open_margin) VALUES (?,?,?,?)").run("2026-09-29T11:10:30-04:00", "2026-09-29", "A", 600);
+    db.prepare("INSERT INTO fly_live_marks (iteration_ts, trade_date, position_id, open_margin) VALUES (?,?,?,?)").run(
+      "2026-09-29T11:10:30-04:00",
+      "2026-09-29",
+      "A",
+      600,
+    );
     const [s29, s28] = peakRiskSessions(db, { arm: "control" });
     expect(s29).toMatchObject({ session: "2026-09-29", peakRisk: 600, peakSource: "recorded", trades: 3, complete: true });
     expect(s29!.net).toBeCloseTo(-265 - 13.44 + 25 - 16.89 + 100 - 13.44, 6); // settled rows only: E closed
     expect(s28).toMatchObject({ session: "2026-09-28", peakSource: "replayed" });
     const all = onPeakRiskOver([s29!, s28!]);
-    expect(all).toMatchObject({ sessions: 2, of: 2, replayed: 1, });
+    expect(all).toMatchObject({ sessions: 2, of: 2, replayed: 1 });
     expect(all.peakRisk).toBeCloseTo(600 + vRisk(2.4), 6);
   });
 
@@ -116,7 +180,10 @@ describe("peak-risk sessions", () => {
     // A past advisor book's rows carry an `experiment_id`; the group is the arm (#1579), so none is
     // left out of its peak.
     insert(db, DAY);
-    insert(db, DAY.map((r) => ({ ...r, position_id: `${String(r.position_id)}-x`, arm: "advised:x", experiment_id: "exp-1" })));
+    insert(
+      db,
+      DAY.map((r) => ({ ...r, position_id: `${String(r.position_id)}-x`, arm: "advised:x", experiment_id: "exp-1" })),
+    );
     const stamped = peakRiskSessions(db, { arm: "advised:x" });
     expect(stamped).toHaveLength(1);
     expect(stamped[0]!.peakRisk).toBeCloseTo(peakRiskSessions(db, { arm: "control" })[0]!.peakRisk, 6);
@@ -140,11 +207,27 @@ function fakeConfig(): ConsoleConfig {
   return {
     port: 0,
     paths: {
-      cherrypick: home, streamCacheDb: "", watchdogLast: "", orchestratorConfig, consoleData: "",
-      meicDir: path.join(data, "meic"), fliesDir: path.join(data, "flies"), earningsDir: path.join(data, "earnings"),
-      calendarsDir: path.join(data, "calendars"), pmccDir: path.join(data, "pmcc"), curveDir: path.join(data, "curve"),
-      bwbDir: path.join(data, "bwb"), gexDir: "", reviewDir: "", manageDir: "", overviewDir: "",
-      meicRiskConfig: "", fliesConfig: "", pmccConfigCandidates: [], calendarsConfigCandidates: [], curveConfigCandidates: [],
+      cherrypick: home,
+      streamCacheDb: "",
+      watchdogLast: "",
+      orchestratorConfig,
+      consoleData: "",
+      meicDir: path.join(data, "meic"),
+      fliesDir: path.join(data, "flies"),
+      earningsDir: path.join(data, "earnings"),
+      calendarsDir: path.join(data, "calendars"),
+      pmccDir: path.join(data, "pmcc"),
+      curveDir: path.join(data, "curve"),
+      bwbDir: path.join(data, "bwb"),
+      gexDir: "",
+      reviewDir: "",
+      manageDir: "",
+      overviewDir: "",
+      meicRiskConfig: "",
+      fliesConfig: "",
+      pmccConfigCandidates: [],
+      calendarsConfigCandidates: [],
+      curveConfigCandidates: [],
     },
   } as unknown as ConsoleConfig;
 }
@@ -163,7 +246,10 @@ describe("the flies performance slide and session tile", () => {
     const paper = new Database(path.join(config.paths.fliesDir, "paper_trades.db"));
     paper.exec(DDL);
     insert(paper, DAY);
-    insert(paper, DAY.map((r) => ({ ...r, arm: "advised:x", experiment_id: "exp-1", gross_pnl: 0 })));
+    insert(
+      paper,
+      DAY.map((r) => ({ ...r, arm: "advised:x", experiment_id: "exp-1", gross_pnl: 0 })),
+    );
     paper.close();
     setExcursionsCaller(() => ({ ok: false, data: null, error: "n/a" }));
     const group = (tag: string) => [tag, { reading: { sample: 3 }, session_nets: [], trade_nets: [] }] as const;

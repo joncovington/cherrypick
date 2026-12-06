@@ -20,6 +20,11 @@ The rules are `cherrypick.backtest.exitgrid`; this script replays and writes the
   trades over the whole span; the search reads the design part only, and the held-out part is read once
   per declared setting (`gridfiles.holdout`).
 
+- **A run cut short resumes** (`cherrypick.backtest.replayresume`, as the Builder backtest does): the
+  replay's book is saved as it goes, keyed on what the Builder backtest keys on and this script's own
+  code, and a retry of the same run carries on from the session it stopped at. The saved state goes
+  once the result is written. The placebo's draws are not saved; they run again.
+
 Progress is reported overall and per symbol (`core.progress`): the load of the run's store by step,
 the replay by session, then the placebo's draws.
 """
@@ -37,13 +42,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import automation_backtest as ab  # noqa: E402  (the Builder backtest's own store choice)
 from cherrypick.automations import arms as ens_arms  # noqa: E402
 from cherrypick.automations import config as ens_config  # noqa: E402
-from cherrypick.automations import driver, events  # noqa: E402
+from cherrypick.automations import events  # noqa: E402
 from cherrypick.core import jsonio, progress  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
 from cherrypick.backtest import exitgrid, ideafiles, licensing, paths, settings  # noqa: E402
 
 JOB = "exit_grid-run"
+#: The code a grid's replay rests on, for resuming it: the Builder backtest's, and this script.
+REPLAY_CODE = (*ab.REPLAY_CODE, "packages/backtest/scripts/exit_grid.py")
 
 
 def refusal(arm: dict) -> str | None:
@@ -99,41 +106,46 @@ def the_run(name: str, run: str, split: str | None, s: dict) -> tuple[dict, bool
 
 
 def the_store(name: str, base: dict, doc: dict, s: dict, rep=None):
-    """The run's own store and history over its span: (source, history, sessions, VIX closes, volumes).
-    With `rep`, the load reports its steps there (`automation_backtest.prepare`)."""
+    """The run's own store and history over its span: (source, store, history, sessions, VIX closes,
+    volumes). With `rep`, the load reports its steps there (`automation_backtest.prepare`)."""
     start, end = doc["sessions"][0], doc["sessions"][-1]
     try:
-        source, _store, h, vix_daily, volumes = ab.prepare(
+        source, store, h, vix_daily, volumes = ab.prepare(
             {name: {**base, "enabled": True}}, str(doc["symbol"]).upper(), start, end, doc.get("source"), s,
             min_density=0.0, rep=rep,
         )  # fmt: skip
     except ab.Refused as exc:
         raise Stop(str(exc), 2) from exc
-    return source, h, [d for d in h.sessions if start <= d <= end], vix_daily, volumes
+    return source, store, h, [d for d in h.sessions if start <= d <= end], vix_daily, volumes
 
 
-def replay(chosen: dict[str, dict], h, sessions: list[str], vix_daily, volumes, symbol: str, rep):
-    """Every automation of `chosen` in one pass of the driver over `sessions`: its trades by name."""
+def replay(
+    chosen: dict[str, dict],
+    h,
+    sessions: list[str],
+    vix_daily,
+    volumes,
+    symbol: str,
+    rep,
+    *,
+    source,
+    store,
+    job: str = JOB,
+    code: tuple[str, ...] = REPLAY_CODE,
+):
+    """Every automation of `chosen` in one pass of the driver over `sessions`: its trades by name, and
+    the resume to `finish` once the result is written. A stopped replay of the same inputs under the same
+    `job` and `code` carries on from where it stopped (`automation_backtest.replay_resumed`)."""
     cfg = ens_config.load_config()
     calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
-    book = driver.Book()
-    rep.split("sessions", [symbol] * len(sessions), unit="days")
-    for session in sessions:
-        book = driver.run(
-            chosen,
-            h,
-            [session],
-            events=calendar,
-            costs=cfg,
-            vix_daily=vix_daily,
-            volumes=volumes,
-            book=book,
-        )
-        rep.advance("sessions", key=symbol, current=session)
+    book, rs = ab.replay_resumed(
+        job, code, chosen, h, sessions, symbol=symbol, source=source.name, store=store, cfg=cfg,
+        calendar=calendar, vix_daily=vix_daily, volumes=volumes, rep=rep,
+    )  # fmt: skip
     by_arm: dict[str, list[dict]] = {n: [] for n in chosen}
     for t in book.trades:
         by_arm.setdefault(t["arm"], []).append(t)
-    return by_arm
+    return by_arm, rs
 
 
 def matches_run(base_trades: list[dict], doc: dict) -> dict:
@@ -159,11 +171,11 @@ def cmd_run(args) -> int:
     chosen.update({row["arm"]["name"]: {**row["arm"], "enabled": True} for row in grid.values()})
     with progress.Reporter(JOB) as rep:
         try:
-            source, h, sessions, vix_daily, volumes = the_store(args.name, base, doc, s, rep)
+            source, store, h, sessions, vix_daily, volumes = the_store(args.name, base, doc, s, rep)
         except Stop as exc:
             rep.finish("failed")
             return fail(exc)
-        by_arm = replay(chosen, h, sessions, vix_daily, volumes, symbol, rep)
+        by_arm, rs = replay(chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store)
         base_trades = by_arm.pop(args.name, [])
         settings_trades = {vid: by_arm.get(row["arm"]["name"], []) for vid, row in grid.items()}
         rep.split("draws", [symbol] * args.draws, unit="draws")
@@ -199,6 +211,7 @@ def cmd_run(args) -> int:
     }
     out = paths.automations_dir(result["licensed"]) / f"{args.out}.json"
     jsonio.write_json_atomic(out, result)
+    rs.finish()
     print(
         json.dumps(
             {

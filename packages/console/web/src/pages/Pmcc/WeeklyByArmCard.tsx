@@ -83,8 +83,8 @@ export function WeeklyByArm({ rows }: { rows: PmccWeeklyRow[] }) {
       </div>
       {chart.some((c) => c.points.length >= 2) && <TimeLineChart series={chart} height={200} />}
       <p className="integrity-note">
-        Each cell is the change in that arm&apos;s net P&amp;L over the week, after every cost; the chart runs it forward.
-        A position unpriceable at a week&apos;s close is flagged and left out of that week, never guessed in.
+        Each cell is the change in that arm&apos;s net P&amp;L over the week, after every cost; the chart runs it forward. A position
+        unpriceable at a week&apos;s close is flagged and left out of that week, never guessed in.
       </p>
     </>
   );

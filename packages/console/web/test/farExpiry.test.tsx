@@ -92,7 +92,14 @@ describe("the selector's own defaults", () => {
   it("starts a calendar at the money, and any other strategy at its placing's target", () => {
     const schema = {
       strategies: {
-        calendar: { label: "Calendar", about: "", settings: ["right", "far_days", "place_by", "target"], available: true, why: null, defaults: { place_by: "points", target: 0 } },
+        calendar: {
+          label: "Calendar",
+          about: "",
+          settings: ["right", "far_days", "place_by", "target"],
+          available: true,
+          why: null,
+          defaults: { place_by: "points", target: 0 },
+        },
         option: { label: "Option", about: "", settings: ["place_by", "target"], available: true, why: null },
       },
       settings: {
@@ -112,11 +119,19 @@ describe("a strategy filling the automation", () => {
   const base = { ...CAL, far_expiry: undefined, exit: {} };
 
   it("sets the far expiry and the close before the near expiry a far leg needs", () => {
-    const next = withStrategy(base, { legs: CAL.legs, expiry: CAL.expiry, far_expiry: CAL.far_expiry, spec: { exit: { close_before_expiry_min: 15 } } });
+    const next = withStrategy(base, {
+      legs: CAL.legs,
+      expiry: CAL.expiry,
+      far_expiry: CAL.far_expiry,
+      spec: { exit: { close_before_expiry_min: 15 } },
+    });
     expect(next["far_expiry"]).toEqual(CAL.far_expiry);
     expect(next["exit"]).toEqual({ close_before_expiry_min: 15 });
     // An automation that already closes before the near expiry keeps its own minutes.
-    const own = withStrategy({ ...base, exit: { close_before_expiry_min: 60 } }, { legs: CAL.legs, far_expiry: CAL.far_expiry, spec: { exit: { close_before_expiry_min: 15 } } });
+    const own = withStrategy(
+      { ...base, exit: { close_before_expiry_min: 60 } },
+      { legs: CAL.legs, far_expiry: CAL.far_expiry, spec: { exit: { close_before_expiry_min: 15 } } },
+    );
     expect(own["exit"]).toEqual({ close_before_expiry_min: 60 });
   });
 

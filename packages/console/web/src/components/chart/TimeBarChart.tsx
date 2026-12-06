@@ -1,12 +1,5 @@
 import { useEffect, useRef } from "react";
-import {
-  createChart,
-  HistogramSeries,
-  LineSeries,
-  type IChartApi,
-  type ISeriesApi,
-  type UTCTimestamp,
-} from "lightweight-charts";
+import { createChart, HistogramSeries, LineSeries, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import { fmtMoney } from "../DataTable";
 import { canvasPalette as _pal } from "./cssvars";
 

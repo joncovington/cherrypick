@@ -106,6 +106,21 @@ def test_progress_counts_the_whole_and_each_symbol_from_where_a_resume_starts(tm
     assert phase["skipped"] == 1  # the first run's request: done, but no part of the rate
 
 
+def test_the_progress_file_is_the_queues_and_ends_failed_on_a_fatal_refusal(tmp_path):
+    import json
+
+    from cherrypick.core import progress
+
+    s = _settings(tmp_path)
+    reqs = [_key("AAPL"), _key("DAL"), _key("MSFT")]
+    out = ix.fetch_windows(s, FakeWindows(fatal_after=1), reqs, log=lambda m: None)
+    assert out["aborted"]
+    [path] = list(progress.progress_dir().glob(f"{ix.JOB}-*.json"))
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["job"] == "backtest-fetch-intraday-chains" and doc["state"] == "failed"
+    assert [p["name"] for p in doc["phases"]] == ["requests"]
+
+
 def test_only_rows_inside_the_requested_window_are_kept(tmp_path):
     s = _settings(tmp_path)
     rows = _rows(bars=("15:30", "15:35", "15:50", "15:55"))
@@ -363,3 +378,24 @@ def test_a_window_the_vendor_serves_corrupt_every_time_is_settled_even_from_an_o
     plain = RefusingWith({"XSP": "vendor_error"}, "Timeout")
     ix.fetch_windows(s, plain, [_key("XSP")], log=lambda m: None)
     assert ix.fetch_windows(s, now, [_key("XSP")], log=lambda m: None)["settled"] == 0
+
+
+def test_a_limited_run_counts_only_what_it_was_asked_to_do(tmp_path, progress_docs):
+    reqs = [_key("AAPL"), _key("DAL"), _key("MSFT")]
+    ix.fetch_windows(_settings(tmp_path), FakeWindows(), reqs, limit=2, log=lambda m: None)
+    [doc] = progress_docs(ix.JOB)
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"]) == (2, 2)
+
+
+def test_a_limited_resume_counts_what_is_held_and_what_it_takes_up(tmp_path, progress_docs, monkeypatch):
+    from cherrypick.core import progress
+
+    s = _settings(tmp_path)
+    reqs = [_key("AAPL"), _key("DAL"), _key("MSFT"), _key("NKE")]
+    ix.fetch_windows(s, FakeWindows(), reqs[:1], log=lambda m: None)
+    monkeypatch.delenv(progress.ENV, raising=False)
+    ix.fetch_windows(s, FakeWindows(), reqs, limit=2, log=lambda m: None)
+    doc = max(progress_docs(ix.JOB), key=lambda d: d["phases"][0]["total"])
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"], phase["skipped"]) == (3, 3, 1)

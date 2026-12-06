@@ -64,49 +64,47 @@ export function PricingMethod({ rate }: { rate: number | null }) {
     <div className="help-body pricing-help">
       <HelpSection title="What is the broker's">
         <p>
-          Every mark is the broker&apos;s: each leg&apos;s mid (halfway between its bid and ask), and the trade&apos;s value and
-          P&amp;L from those mids. Nothing on this page reprices what a trade is worth today.
+          Every mark is the broker&apos;s: each leg&apos;s mid (halfway between its bid and ask), and the trade&apos;s value and P&amp;L
+          from those mids. Nothing on this page reprices what a trade is worth today.
         </p>
       </HelpSection>
       <HelpSection title="What is modelled">
         <p>
-          Anything about a price other than today&apos;s: the payoff at the nearest expiry, a calendar&apos;s price stop, what a
-          roll would cost, a diagonal&apos;s best case, delta and theta, and the stress figures. For those, each leg&apos;s implied
-          volatility is solved from its own mid, and the leg is then priced at that volatility at other prices and dates.
+          Anything about a price other than today&apos;s: the payoff at the nearest expiry, a calendar&apos;s price stop, what a roll would
+          cost, a diagonal&apos;s best case, delta and theta, and the stress figures. For those, each leg&apos;s implied volatility is
+          solved from its own mid, and the leg is then priced at that volatility at other prices and dates.
         </p>
         <p>
           The model is Black-Scholes-Merton: an interest rate of {rate === null ? "the ruleset's" : pctText(rate)} (
-          <code>pricing.rate</code>), and the name&apos;s dividend yield, which is the dividends gone ex in the last year over
-          today&apos;s price. A call is never valued under what exercising it would pay.
+          <code>pricing.rate</code>), and the name&apos;s dividend yield, which is the dividends gone ex in the last year over today&apos;s
+          price. A call is never valued under what exercising it would pay.
         </p>
       </HelpSection>
       <HelpSection title="Why the dividend matters">
         <p>
-          A call&apos;s holder does not receive the dividends, so on a high-yield name a call is worth less than a model
-          without them says. A long-dated call on a fund paying 4% can trade below the least a no-dividend model allows,
-          and then no volatility reproduces its mid at all. Until 2026-11-07 the evaluation left dividends out, and such a
-          leg was left unmodelled.
+          A call&apos;s holder does not receive the dividends, so on a high-yield name a call is worth less than a model without them says.
+          A long-dated call on a fund paying 4% can trade below the least a no-dividend model allows, and then no volatility reproduces its
+          mid at all. Until 2026-11-07 the evaluation left dividends out, and such a leg was left unmodelled.
         </p>
       </HelpSection>
       <HelpSection title="When the broker's volatility is used">
         <p>
-          Only for a leg whose quote is wide, where a mid is the midpoint of a market nobody quoted seriously, and only when
-          the broker&apos;s volatility, priced in this model, lands inside that leg&apos;s bid and ask. The broker figures its
-          greeks with no interest rate or dividend, so its volatility cannot simply be dropped into this model: on a
-          long-dated call the two can differ by several points.
+          Only for a leg whose quote is wide, where a mid is the midpoint of a market nobody quoted seriously, and only when the
+          broker&apos;s volatility, priced in this model, lands inside that leg&apos;s bid and ask. The broker figures its greeks with no
+          interest rate or dividend, so its volatility cannot simply be dropped into this model: on a long-dated call the two can differ by
+          several points.
         </p>
       </HelpSection>
       <HelpWarn title="Unpriceable legs">
         <p>
-          A leg no volatility prices is shown as <em>unpriceable</em> and left out of every modelled figure, never counted as
-          zero. A trade holding one has no payoff profile, and any rule that needs one falls back or stays silent.
+          A leg no volatility prices is shown as <em>unpriceable</em> and left out of every modelled figure, never counted as zero. A trade
+          holding one has no payoff profile, and any rule that needs one falls back or stays silent.
         </p>
       </HelpWarn>
       <HelpSection title="What it is not">
         <p>
-          A model of what a trade could do, not a price anyone can trade at. It is European with a smooth yield, so it
-          ignores when a dividend actually falls, and it can differ by cents from the payoff chart, which prices American
-          options properly.
+          A model of what a trade could do, not a price anyone can trade at. It is European with a smooth yield, so it ignores when a
+          dividend actually falls, and it can differ by cents from the payoff chart, which prices American options properly.
         </p>
       </HelpSection>
     </div>
@@ -153,9 +151,7 @@ export function pricingBox(data: Pick<ManagePayload, "accounts" | "rules" | "ses
     body: (tab) =>
       tab === "names" ? (
         <>
-          <p className="muted">
-            The yield and IV source each name&apos;s legs were modelled at in the {data?.session ?? "—"} evaluation.
-          </p>
+          <p className="muted">The yield and IV source each name&apos;s legs were modelled at in the {data?.session ?? "—"} evaluation.</p>
           <PricingTable rows={pricingByName(data?.accounts ?? [])} />
         </>
       ) : (

@@ -21,15 +21,7 @@ const VERDICTS_HELP: CardHelpContent = {
  * whose every card links to the page in the rail that explains it -- nothing opens an overlay. The
  * header's symbol filter scopes it, as it scopes every page. Tones are signs, never verdicts.
  */
-export function PmccSession({
-  data,
-  loading,
-  symbol,
-}: {
-  data: PmccPayload | undefined;
-  loading: boolean;
-  symbol: string | null;
-}) {
+export function PmccSession({ data, loading, symbol }: { data: PmccPayload | undefined; loading: boolean; symbol: string | null }) {
   if (data !== undefined && !data.dbPresent) {
     return (
       <div className="pf-layout">
@@ -37,8 +29,8 @@ export function PmccSession({
           <Card title="PMCC" collapseKey="pmcc-absent">
             <p className="muted">
               This module has not run on this machine — there is no paper store at{" "}
-              <span className="mono">~/.cherrypick/data/pmcc/paper_trades.db</span> yet. Nothing is wrong; the page
-              fills in after its first session.
+              <span className="mono">~/.cherrypick/data/pmcc/paper_trades.db</span> yet. Nothing is wrong; the page fills in after its first
+              session.
             </p>
           </Card>
         </Section>

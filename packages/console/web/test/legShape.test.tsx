@@ -3,8 +3,7 @@ import { renderToString } from "react-dom/server";
 import { shapeOrder } from "../src/lib/legShape";
 import { TradeCard, type TradeCardModel } from "../src/pages/Live/TradeCard";
 
-const order = (legs: string[]) =>
-  shapeOrder(legs, (l) => ({ action: l.slice(0, 3), text: l.slice(4) }));
+const order = (legs: string[]) => shapeOrder(legs, (l) => ({ action: l.slice(0, 3), text: l.slice(4) }));
 
 describe("legs in the structure's shape", () => {
   it("draws each structure low strike up, puts before calls", () => {
@@ -30,7 +29,12 @@ describe("legs in the structure's shape", () => {
   });
 
   it("keeps a leg with no strike after the options, in the order it came", () => {
-    expect(order(["BTO 100 shares", "STO 1 105C", "BTO 1 95P", "STC 50 shares"])).toEqual(["STC 50 shares", "BTO 1 95P", "STO 1 105C", "BTO 100 shares"]);
+    expect(order(["BTO 100 shares", "STO 1 105C", "BTO 1 95P", "STC 50 shares"])).toEqual([
+      "STC 50 shares",
+      "BTO 1 95P",
+      "STO 1 105C",
+      "BTO 100 shares",
+    ]);
   });
 
   it("draws a trade card's legs in shape whatever order its model holds them", () => {

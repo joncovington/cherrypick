@@ -1,6 +1,14 @@
 import type { SkateBand, SkateConfig, SkateSide } from "@console/shared";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
-import { FilterGroup, FilterSwitch, SortSection, sortRows, useSortChoice, type SortChoice, type SortOption } from "../../components/FilterSort";
+import {
+  FilterGroup,
+  FilterSwitch,
+  SortSection,
+  sortRows,
+  useSortChoice,
+  type SortChoice,
+  type SortOption,
+} from "../../components/FilterSort";
 import { Pager, usePage } from "../../components/ScopeBar";
 import { PremiumSlider, defaultFloor, useMinPremium } from "../../components/PremiumSlider";
 import { useViewChoice } from "../../components/ViewSwitch";
@@ -128,7 +136,9 @@ function otherLine(v: SkateView): string {
   const name = BAND_LABEL[otherBand(v.band)];
   if (o.best === null) return `${name} band: no pick passes`;
   const same = o.best.expiry === v.best.expiry && o.best.strike === v.best.strike;
-  return same ? `${name} band: same` : `${name} band: ${o.best.strike}${o.best.expiry !== v.best.expiry ? ` · ${shortDate(o.best.expiry)}` : ""} · ${dollars(o.best.perDayBid)}/d`;
+  return same
+    ? `${name} band: same`
+    : `${name} band: ${o.best.strike}${o.best.expiry !== v.best.expiry ? ` · ${shortDate(o.best.expiry)}` : ""} · ${dollars(o.best.perDayBid)}/d`;
 }
 
 /**
@@ -144,7 +154,12 @@ export function skateModel(v: SkateView, c: SkateConfig | null): TradeCardModel 
   const under = net && (p.netPremiumBid ?? 0) <= 0;
   const right = v.row.side;
   const word = right === "C" ? "covered call" : "cash-secured put";
-  const q = [bid === null && p.quote.ask === null ? "" : `${bid === null ? DASH : bid.toFixed(2)} / ${p.quote.ask === null ? DASH : p.quote.ask.toFixed(2)}`, p.delta === null ? "" : `Δ ${Math.abs(p.delta).toFixed(2)}`]
+  const q = [
+    bid === null && p.quote.ask === null
+      ? ""
+      : `${bid === null ? DASH : bid.toFixed(2)} / ${p.quote.ask === null ? DASH : p.quote.ask.toFixed(2)}`,
+    p.delta === null ? "" : `Δ ${Math.abs(p.delta).toFixed(2)}`,
+  ]
     .filter(Boolean)
     .join(" · ");
   const d = distance(v);
@@ -224,8 +239,8 @@ export function skateHelp(c: SkateConfig | null): CardHelpContent {
             reached no verdict over history (edge-hypotheses item 25), so the monthly stays the default.
           </p>
           <p>
-            History minus implied is a history estimate: the share of past days the band held, against the model's odds today. It is not
-            yet a tested edge; the forward record will say whether rows with a wide gap skate more than priced, once it is decision-grade.
+            History minus implied is a history estimate: the share of past days the band held, against the model's odds today. It is not yet
+            a tested edge; the forward record will say whether rows with a wide gap skate more than priced, once it is decision-grade.
             Closer strikes tend to top that sort, so skate yield and the skate rate stay beside it.
           </p>
         </HelpWarn>
@@ -282,7 +297,11 @@ export function SkatePanel({
         <PanelChoice
           label="Band"
           value={band}
-          options={(["fixed", "byExpiry"] as const).map((b) => ({ id: b, label: BAND_LABEL[b], title: `Cards and ranking from the ${BAND_LABEL[b]} band's strikes. ${bandsLine(config)}` }))}
+          options={(["fixed", "byExpiry"] as const).map((b) => ({
+            id: b,
+            label: BAND_LABEL[b],
+            title: `Cards and ranking from the ${BAND_LABEL[b]} band's strikes. ${bandsLine(config)}`,
+          }))}
           onChange={(b) => set("band", b === "fixed" ? null : "by-expiry")}
         />
       </FilterGroup>
@@ -328,7 +347,11 @@ export function SkateTab() {
   // The premium floor's figure: one contract at the bid, gross. A pick with no bid stays shown.
   const floored = matched.filter((v) => minPremium === 0 || v.pick.quote.bid === null || v.pick.quote.bid * 100 >= minPremium);
   const small = matched.length - floored.length;
-  const views = sortRows(floored, SKATE_SORTS.find((s) => s.id === sort.id), sort.reversed);
+  const views = sortRows(
+    floored,
+    SKATE_SORTS.find((s) => s.id === sort.id),
+    sort.reversed,
+  );
   const counts = skateCounts(all, side.side, band);
   const measured = etStamp(data?.measuredAt ?? null);
   const { page, setOffset, setLimit } = usePage([data?.day, sideId, band, passingOnly, q, minPremium, sort.id, sort.reversed], 48);
@@ -351,7 +374,11 @@ export function SkateTab() {
           title="skate"
           help={skateHelp(data?.config ?? null)}
           flag="not a tested edge"
-          extra={data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Skate session" onChange={(d) => set("day", d)} /> : null}
+          extra={
+            data ? (
+              <SessionSelect days={data.days} day={data.day} latest={latest} label="Skate session" onChange={(d) => set("day", d)} />
+            ) : null
+          }
           tabs={
             <Tabs
               label="Side"
@@ -367,7 +394,13 @@ export function SkateTab() {
           view={{ value: view, onChange: setView }}
           filter={{
             changed,
-            parts: [side.label, `${BAND_LABEL[band]} band`, ...(passingOnly ? ["passing only"] : []), minPremium === 0 ? "any premium" : `≥ $${minPremium.toLocaleString()}`, `by ${sortLabel}${sort.reversed ? ", reversed" : ""}`],
+            parts: [
+              side.label,
+              `${BAND_LABEL[band]} band`,
+              ...(passingOnly ? ["passing only"] : []),
+              minPremium === 0 ? "any premium" : `≥ $${minPremium.toLocaleString()}`,
+              `by ${sortLabel}${sort.reversed ? ", reversed" : ""}`,
+            ],
             note:
               data?.status === "ok"
                 ? `${matched.length - small} shown${small > 0 ? ` · ${small} under $${minPremium.toLocaleString()} hidden` : ""} · ${counts.read - counts.tradable} with no pick passing the hard filters hidden`
@@ -394,13 +427,17 @@ export function SkateTab() {
               {measured ? ` · measured ${measured}` : ""}
               {data.bandDay ? ` · bands on the ${data.bandDay} close` : ""}
               {data.runs.length > 1 ? ` · newest of ${data.runs.length} runs` : ""}
-              {data.status === "ok" ? ` · ${counts.read} ${side.label} read · ${counts.passing} of ${counts.tradable} pass the soft thresholds` : ""}
+              {data.status === "ok"
+                ? ` · ${counts.read} ${side.label} read · ${counts.passing} of ${counts.tradable} pass the soft thresholds`
+                : ""}
             </p>
           )}
           {isError && <p className="muted">Could not read the skate screen.</p>}
           {isLoading && <p className="muted">Reading the skate run…</p>}
           {data && data.status === "none" && (
-            <p className="muted">No skate run written{data.day ? ` for ${data.day}` : " yet"}: the quotes are taken at 12:00 and 15:05 ET on a session day.</p>
+            <p className="muted">
+              No skate run written{data.day ? ` for ${data.day}` : " yet"}: the quotes are taken at 12:00 and 15:05 ET on a session day.
+            </p>
           )}
           {data && data.status === "unreadable" && (
             <p className="chip chip-warn" style={{ whiteSpace: "normal" }}>
@@ -428,7 +465,14 @@ export function SkateTab() {
 
           {data && views.length > 0 && <TradeCards models={shown.map((v) => skateModel(v, data.config))} />}
           {views.length > PAGE_SIZES[0] && (
-            <Pager offset={page.offset} limit={page.limit} total={views.length} pageSizes={PAGE_SIZES} onOffset={setOffset} onLimit={setLimit} />
+            <Pager
+              offset={page.offset}
+              limit={page.limit}
+              total={views.length}
+              pageSizes={PAGE_SIZES}
+              onOffset={setOffset}
+              onLimit={setLimit}
+            />
           )}
         </ScreenerCard>
       </Section>

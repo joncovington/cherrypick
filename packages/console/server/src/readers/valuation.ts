@@ -68,15 +68,31 @@ function modelOf(r: Record<string, unknown>): ValuationModel | null {
   }
   return {
     capital: {
-      rf: num(c["rf"]), rfSource: str(c["rf_source"]), erp: num(c["erp"]), erpMonth: str(c["erp_month"]),
-      betaRaw: num(c["beta_raw"]), beta: num(c["beta"]), ke: num(c["ke"]), coverage: num(c["coverage"]),
-      rating: str(c["rating"]), spread: num(c["spread"]), ratingsAsOf: str(c["ratings_as_of"]),
-      kdPreTax: num(c["kd_pre_tax"]), kdAfterTax: num(c["kd_after_tax"]), marginalTax: num(c["marginal_tax"]),
-      equityWeight: num(c["equity_weight"]), debtWeight: num(c["debt_weight"]), wacc: num(c["wacc"]),
+      rf: num(c["rf"]),
+      rfSource: str(c["rf_source"]),
+      erp: num(c["erp"]),
+      erpMonth: str(c["erp_month"]),
+      betaRaw: num(c["beta_raw"]),
+      beta: num(c["beta"]),
+      ke: num(c["ke"]),
+      coverage: num(c["coverage"]),
+      rating: str(c["rating"]),
+      spread: num(c["spread"]),
+      ratingsAsOf: str(c["ratings_as_of"]),
+      kdPreTax: num(c["kd_pre_tax"]),
+      kdAfterTax: num(c["kd_after_tax"]),
+      marginalTax: num(c["marginal_tax"]),
+      equityWeight: num(c["equity_weight"]),
+      debtWeight: num(c["debt_weight"]),
+      wacc: num(c["wacc"]),
     },
     drivers: {
-      ebitMargin: num(d["ebit_margin"]), daPct: num(d["da_pct"]), capexPct: num(d["capex_pct"]),
-      wcPct: num(d["wc_pct"]), wcIsLevel: d["wc_is_level"] === true, taxRate: num(d["tax_rate"]),
+      ebitMargin: num(d["ebit_margin"]),
+      daPct: num(d["da_pct"]),
+      capexPct: num(d["capex_pct"]),
+      wcPct: num(d["wc_pct"]),
+      wcIsLevel: d["wc_is_level"] === true,
+      taxRate: num(d["tax_rate"]),
       historyYears: num(d["history_years"]),
     },
     terminal: { fcf: num(t["fcf"]), value: num(t["value"]), reinvestmentRate: num(t["reinvestment_rate"]), roic: num(t["roic"]) },
@@ -86,21 +102,33 @@ function modelOf(r: Record<string, unknown>): ValuationModel | null {
         .map((y) => rec(y))
         .filter((y) => str(y["period_end"]) !== null && num(y["revenue"]) !== null)
         .map((y) => ({
-          periodEnd: str(y["period_end"])!, revenue: num(y["revenue"])!, analysts: num(y["analysts"]),
-          high: num(y["high"]), low: num(y["low"]),
+          periodEnd: str(y["period_end"])!,
+          revenue: num(y["revenue"])!,
+          analysts: num(y["analysts"]),
+          high: num(y["high"]),
+          low: num(y["low"]),
         })),
     },
     history: (Array.isArray(r["history"]) ? r["history"] : [])
       .map((y) => rec(y))
       .filter((y) => str(y["end"]) !== null)
       .map((y) => ({
-        end: str(y["end"])!, revenue: num(y["revenue"]), ebitMargin: num(y["ebit_margin"]), daPct: num(y["da_pct"]),
-        capexPct: num(y["capex_pct"]), wcPct: num(y["wc_pct"]), taxRate: num(y["tax_rate"]),
+        end: str(y["end"])!,
+        revenue: num(y["revenue"]),
+        ebitMargin: num(y["ebit_margin"]),
+        daPct: num(y["da_pct"]),
+        capexPct: num(y["capex_pct"]),
+        wcPct: num(y["wc_pct"]),
+        taxRate: num(y["tax_rate"]),
       })),
     grid,
     data: {
-      fiscalYearEnd: str(data["fiscal_year_end"]), filed: str(data["filed"]), latestPeriod: str(data["latest_period"]),
-      latestFiled: str(data["latest_filed"]), sic: str(data["sic"]), sicDescription: str(data["sic_description"]),
+      fiscalYearEnd: str(data["fiscal_year_end"]),
+      filed: str(data["filed"]),
+      latestPeriod: str(data["latest_period"]),
+      latestFiled: str(data["latest_filed"]),
+      sic: str(data["sic"]),
+      sicDescription: str(data["sic_description"]),
       source: str(data["source"]),
     },
     sources,
@@ -171,9 +199,18 @@ function forecastOf(v: unknown): ValuationForecastYear[] | null {
     const fcf = num(y["fcf"]);
     if (year === null || revenue === null || growth === null || fcf === null) return null;
     out.push({
-      year, revenue, growth, ebitMargin: num(y["ebit_margin"]), fcf,
-      growthSource: oneOf(y["growth_source"], GROWTH_SOURCES), ebit: num(y["ebit"]), nopat: num(y["nopat"]),
-      da: num(y["da"]), capex: num(y["capex"]), wcChange: num(y["wc_change"]), discount: num(y["discount"]),
+      year,
+      revenue,
+      growth,
+      ebitMargin: num(y["ebit_margin"]),
+      fcf,
+      growthSource: oneOf(y["growth_source"], GROWTH_SOURCES),
+      ebit: num(y["ebit"]),
+      nopat: num(y["nopat"]),
+      da: num(y["da"]),
+      capex: num(y["capex"]),
+      wcChange: num(y["wc_change"]),
+      discount: num(y["discount"]),
       pv: num(y["pv"]),
     });
   }
@@ -189,9 +226,19 @@ function bridgeOf(v: unknown): ValuationBridge | null {
   const [pvForecast, pvTerminal, ev, debt, cash, equity, shares] = n as number[];
   const opt = (k: string) => num(b[k]) ?? 0;
   return {
-    pvForecast: pvForecast!, pvTerminal: pvTerminal!, ev: ev!, debt: debt!, cash: cash!, equity: equity!, shares: shares!,
-    financeLease: opt("finance_lease"), preferred: opt("preferred"), nci: opt("nci"),
-    basicShares: num(b["basic_shares"]) ?? shares!, rsu: opt("rsu"), optionShares: opt("option_shares"),
+    pvForecast: pvForecast!,
+    pvTerminal: pvTerminal!,
+    ev: ev!,
+    debt: debt!,
+    cash: cash!,
+    equity: equity!,
+    shares: shares!,
+    financeLease: opt("finance_lease"),
+    preferred: opt("preferred"),
+    nci: opt("nci"),
+    basicShares: num(b["basic_shares"]) ?? shares!,
+    rsu: opt("rsu"),
+    optionShares: opt("option_shares"),
   };
 }
 

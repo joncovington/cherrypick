@@ -63,51 +63,47 @@ const PROFILE_HELP: CardHelpContent = {
     <>
       <HelpSection title="What each column is">
         <p>
-          One regular session (09:30–16:00 ET), oldest on the left. Each 30-minute period is a letter, A to M, printed
-          at every price it traded; pushed left, the letters make a histogram of time at price. The tinted rows are the
-          value area (70% of the session's time), the amber row the point of control (POC), the price traded at
-          longest. Row size is the same for every column so the rows line up; when the rows are too thin for letters
-          they are drawn as bars.
+          One regular session (09:30–16:00 ET), oldest on the left. Each 30-minute period is a letter, A to M, printed at every price it
+          traded; pushed left, the letters make a histogram of time at price. The tinted rows are the value area (70% of the session's
+          time), the amber row the point of control (POC), the price traded at longest. Row size is the same for every column so the rows
+          line up; when the rows are too thin for letters they are drawn as bars.
         </p>
       </HelpSection>
       <HelpSection title="The composite">
         <p>
-          The newest sessions merged into one profile: each row's time summed across them, then the same POC and
-          value-area rules. Its POC and value area are also drawn as faint lines across every column, so each day can
-          be read against the levels of the span.
+          The newest sessions merged into one profile: each row's time summed across them, then the same POC and value-area rules. Its POC
+          and value area are also drawn as faint lines across every column, so each day can be read against the levels of the span.
         </p>
       </HelpSection>
       <HelpSection title="One session up close">
         <p>
-          Click a column (or a row of the table) to open that session full size below the chart: every TPO letter,
-          the first hour (A and B) in blue with its bracket, the POC in amber, single prints and tails marked, the
-          open and close, and the session's facts beside it. Hover a row for its letters with their times and its
-          volume. Click the same column again, or close, to put it away; the open session is kept in the address.
+          Click a column (or a row of the table) to open that session full size below the chart: every TPO letter, the first hour (A and B)
+          in blue with its bracket, the POC in amber, single prints and tails marked, the open and close, and the session's facts beside it.
+          Hover a row for its letters with their times and its volume. Click the same column again, or close, to put it away; the open
+          session is kept in the address.
         </p>
       </HelpSection>
       <HelpSection title="Time or volume">
         <p>
-          <strong>time</strong> draws each row by how long price spent there (the letters).{" "}
-          <strong>volume</strong> draws it by how much traded there, with the volume POC in amber; the tinted value
-          area stays the time-based one. Volume is spread evenly over each bar's range, as every profile built from
-          candles is. SPX and NDX are indexes and carry no volume, so for them only time is offered.
+          <strong>time</strong> draws each row by how long price spent there (the letters). <strong>volume</strong> draws it by how much
+          traded there, with the volume POC in amber; the tinted value area stays the time-based one. Volume is spread evenly over each
+          bar's range, as every profile built from candles is. SPX and NDX are indexes and carry no volume, so for them only time is
+          offered.
         </p>
       </HelpSection>
       <HelpSection title="The table">
         <p>
-          Each session's POC, value area, initial balance (the first hour's range) and full range. Value is higher
-          when the session's value area sits wholly above the prior session's, lower when wholly below, overlapping
-          when they share any price. A description of what traded, not a signal: no module reads it.
+          Each session's POC, value area, initial balance (the first hour's range) and full range. Value is higher when the session's value
+          area sits wholly above the prior session's, lower when wholly below, overlapping when they share any price. A description of what
+          traded, not a signal: no module reads it.
         </p>
       </HelpSection>
       <HelpSection title="Where the bars come from">
         <p>
-          The <code>profile-bars</code> job saves 1-minute bars of SPX, SPY, NDX, QQQ, /ES and /NQ at 17:15 ET each
-          trading day; the broker only ever hands back its newest 8,000, so history grows from the day the job
-          started. A future is its active contract, named in the table. SPX and NDX carry no volume. Today,
-          and any session the job has not recorded yet, is drawn from the live 15-minute candles and
-          marked <em>live</em>; it moves as the session trades and is replaced by the recorded minutes after
-          17:15 ET.
+          The <code>profile-bars</code> job saves 1-minute bars of SPX, SPY, NDX, QQQ, /ES and /NQ at 17:15 ET each trading day; the broker
+          only ever hands back its newest 8,000, so history grows from the day the job started. A future is its active contract, named in
+          the table. SPX and NDX carry no volume. Today, and any session the job has not recorded yet, is drawn from the live 15-minute
+          candles and marked <em>live</em>; it moves as the session trades and is replaced by the recorded minutes after 17:15 ET.
         </p>
       </HelpSection>
     </>
@@ -176,7 +172,15 @@ function ProfilePlot({
           .map((i) => {
             const price = view.high - i * rowSize;
             return (
-              <text key={i} x={AXIS_W - 6} y={y(price) + rowH * 0.8} textAnchor="end" fontSize={10} fill="var(--text-muted)" fontFamily="var(--num-face)">
+              <text
+                key={i}
+                x={AXIS_W - 6}
+                y={y(price) + rowH * 0.8}
+                textAnchor="end"
+                fontSize={10}
+                fill="var(--text-muted)"
+                fontFamily="var(--num-face)"
+              >
                 {price.toFixed(precision)}
               </text>
             );
@@ -206,7 +210,9 @@ function ProfilePlot({
             onSelect={onSelect}
           />
         ))}
-        {composite !== null && <CompositeColumn c={composite} x={compX} w={compositeW} y={y} rowH={rowH} plotH={TOP_PAD + plotH} measure={measure} />}
+        {composite !== null && (
+          <CompositeColumn c={composite} x={compX} w={compositeW} y={y} rowH={rowH} plotH={TOP_PAD + plotH} measure={measure} />
+        )}
       </svg>
     </div>
   );
@@ -274,7 +280,15 @@ function SessionColumn({
         const hot = r.price === peak;
         if (letters) {
           return (
-            <text key={r.price} x={x} y={rowTop + rowH * 0.82} fontSize={rowH * 0.92} fontFamily="var(--num-face)" fill={hot ? "var(--amber-line)" : "var(--text)"} fontWeight={hot ? 700 : 400}>
+            <text
+              key={r.price}
+              x={x}
+              y={rowTop + rowH * 0.82}
+              fontSize={rowH * 0.92}
+              fontFamily="var(--num-face)"
+              fill={hot ? "var(--amber-line)" : "var(--text)"}
+              fontWeight={hot ? 700 : 400}
+            >
               {r.letters.split("").map((ch, i) => (
                 <tspan key={i} x={x + i * cellW}>
                   {ch}
@@ -407,7 +421,15 @@ function LevelsTable({
                       e.stopPropagation();
                       onSelect(p.session);
                     }}
-                    style={{ background: "none", border: 0, padding: 0, color: "inherit", font: "inherit", cursor: "pointer", fontWeight: selected === p.session ? 700 : 400 }}
+                    style={{
+                      background: "none",
+                      border: 0,
+                      padding: 0,
+                      color: "inherit",
+                      font: "inherit",
+                      cursor: "pointer",
+                      fontWeight: selected === p.session ? 700 : 400,
+                    }}
                   >
                     {dayLabel(p.session)} {monthDay(p.session).split(" ")[0]}
                   </button>
@@ -424,9 +446,7 @@ function LevelsTable({
                     </span>
                   )}
                 </td>
-                {future && (
-                  <td className="muted">{view.live.includes(p.session) ? liveContract : (contracts[p.session] ?? "—")}</td>
-                )}
+                {future && <td className="muted">{view.live.includes(p.session) ? liveContract : (contracts[p.session] ?? "—")}</td>}
                 <td style={NUM}>{f(p.poc)}</td>
                 <td style={NUM}>
                   {f(p.val)}–{f(p.vah + p.rowSize)}
@@ -469,15 +489,10 @@ export function SessionsPanel({ symbol }: { symbol: ProfileSymbol }) {
   // The live candles, for the sessions the store does not hold yet: a cash symbol is its own DXLink
   // symbol, a future the futures map's contract (none until the map has loaded).
   const ticker = useFuturesTicker();
-  const liveSymbol = symbol.startsWith("/")
-    ? (ticker.data?.entries.find((e) => `/${e.product}` === symbol)?.streamerSymbol ?? "")
-    : symbol;
+  const liveSymbol = symbol.startsWith("/") ? (ticker.data?.entries.find((e) => `/${e.product}` === symbol)?.streamerSymbol ?? "") : symbol;
   const liveBars = useCandles(liveSymbol, "15m");
   const compositeN = compositeChoice === "off" ? 0 : Number(compositeChoice);
-  const view = useMemo(
-    () => (data === undefined ? null : buildView(data, compositeN, liveBars)),
-    [data, compositeN, liveBars],
-  );
+  const view = useMemo(() => (data === undefined ? null : buildView(data, compositeN, liveBars)), [data, compositeN, liveBars]);
   const precision = 2;
   // Volume at price exists only where the symbol carries volume: never SPX or NDX.
   const hasVolume = view !== null && view.profiles.some((p) => p.volumeTotal > 0);
@@ -499,7 +514,13 @@ export function SessionsPanel({ symbol }: { symbol: ProfileSymbol }) {
         <CardHelpButton cardTitle="Sessions side by side" help={PROFILE_HELP} />
         <span className="chip">chart only</span>
         <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", gap: 8, minWidth: 0 }}>
-          <Toggle value={sessions} options={SESSION_CHOICES} onChange={(v) => set("days", v)} label="recorded sessions" render={(v) => `${v} days`} />
+          <Toggle
+            value={sessions}
+            options={SESSION_CHOICES}
+            onChange={(v) => set("days", v)}
+            label="recorded sessions"
+            render={(v) => `${v} days`}
+          />
           <Toggle
             value={compositeChoice}
             options={COMPOSITE_CHOICES}
@@ -545,12 +566,25 @@ export function SessionsPanel({ symbol }: { symbol: ProfileSymbol }) {
                 {(view.composite.vah + view.rowSize).toFixed(precision)}
               </>
             )}
-            {data.fetchedAt !== null && <> · recorded {new Date(data.fetchedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} ET</>}
+            {data.fetchedAt !== null && (
+              <>
+                {" "}
+                · recorded{" "}
+                {new Date(data.fetchedAt).toLocaleString("en-US", {
+                  timeZone: "America/New_York",
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hourCycle: "h23",
+                })}{" "}
+                ET
+              </>
+            )}
           </div>
           {!hasVolume && (
             <p className="muted" style={{ fontSize: "0.85em", margin: "4px 0 0" }}>
-              Volume view is off for {symbol}: it is an index and has no traded volume. Pick SPY, QQQ, /ES or /NQ to see
-              volume at price.
+              Volume view is off for {symbol}: it is an index and has no traded volume. Pick SPY, QQQ, /ES or /NQ to see volume at price.
             </p>
           )}
           <ProfilePlot view={view} precision={precision} measure={measure} selected={selected?.session ?? null} onSelect={select} />

@@ -19,39 +19,63 @@ export const slides: SlideDef[] = [
   // One tab since 2026-10-30, with a put/call switch; `short-puts` and `covered-calls` land on it.
   { id: "income", label: "puts & calls", render: () => <IncomeListsTab /> },
   // The setups are read from the history store, which Dolt fills.
-  { id: "credit-spreads", label: "credit spreads", render: () => (
+  {
+    id: "credit-spreads",
+    label: "credit spreads",
+    render: () => (
       <NeedsDolt slide="credit-spreads" label="credit spreads">
         <CreditSpreadTab />
       </NeedsDolt>
-    ) },
+    ),
+  },
   // The time-spread scanner (2026-11-06): broker reads only, no Dolt. No tested edge.
   { id: "time-spreads", label: "time spreads", render: () => <TimeSpreadsTab /> },
   // The fair-value file (2026-10-27) is built from Dolt's annual statements in the history store.
-  { id: "valuation", label: "fair value", render: () => (
+  {
+    id: "valuation",
+    label: "fair value",
+    render: () => (
       <NeedsDolt slide="valuation" label="fair value">
         <ValuationTab />
       </NeedsDolt>
-    ) },
-  { id: "earnings", label: "earnings", render: () => (
+    ),
+  },
+  {
+    id: "earnings",
+    label: "earnings",
+    render: () => (
       <NeedsDolt slide="earnings" label="earnings">
         <EarningsCalendarTab />
       </NeedsDolt>
-    ) },
-  { id: "earnings-record", label: "earnings record", render: () => (
+    ),
+  },
+  {
+    id: "earnings-record",
+    label: "earnings record",
+    render: () => (
       <NeedsDolt slide="earnings-record" label="earnings record">
         <EarningsRecordTab />
       </NeedsDolt>
-    ) },
-  { id: "board", label: "signal board", render: () => (
+    ),
+  },
+  {
+    id: "board",
+    label: "signal board",
+    render: () => (
       <NeedsDolt slide="board" label="signal board">
         <SignalBoardTab />
       </NeedsDolt>
-    ) },
-  { id: "skate", label: "skate", render: () => (
+    ),
+  },
+  {
+    id: "skate",
+    label: "skate",
+    render: () => (
       <NeedsDolt slide="skate" label="skate">
         <SkateTab />
       </NeedsDolt>
-    ) },
+    ),
+  },
 ];
 
 export function ScreenersLightbox({ slide }: { slide: string }) {

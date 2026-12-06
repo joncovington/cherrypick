@@ -159,12 +159,28 @@ describe("readIncomeList", () => {
   });
 
   it("passes the fair-value fields through; a list built before them reads null, and a junk state is null", () => {
-    const fair = { fair_value: 120, fair_low: 100, fair_high: 140, fair_gap: -0.1667, fair_state: "valued", fair_flags: ["terminal_heavy"] };
+    const fair = {
+      fair_value: 120,
+      fair_low: 100,
+      fair_high: 140,
+      fair_gap: -0.1667,
+      fair_state: "valued",
+      fair_flags: ["terminal_heavy"],
+    };
     write(
       "2026-10-27.json",
       doc("2026-10-27", [
         { ...ROW, ...fair },
-        { ...ROW, symbol: "FUND", fair_value: null, fair_low: null, fair_high: null, fair_gap: null, fair_state: "not-applicable", fair_flags: [] },
+        {
+          ...ROW,
+          symbol: "FUND",
+          fair_value: null,
+          fair_low: null,
+          fair_high: null,
+          fair_gap: null,
+          fair_state: "not-applicable",
+          fair_flags: [],
+        },
         { ...ROW, symbol: "OLD" },
         { ...ROW, symbol: "JUNK", fair_state: "maybe", fair_flags: "x" },
       ]),

@@ -1,4 +1,11 @@
-import { BACKTEST_ARM_PREFIX, type PerformanceModuleId, type PortfolioReading, type PortfolioSource, type PortfolioSources, type TradingMode } from "@console/shared";
+import {
+  BACKTEST_ARM_PREFIX,
+  type PerformanceModuleId,
+  type PortfolioReading,
+  type PortfolioSource,
+  type PortfolioSources,
+  type TradingMode,
+} from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra } from "./db.js";
 import { isoDate } from "./dateRange.js";
@@ -53,10 +60,17 @@ export interface PortfolioQuery {
 /** A YYYY-MM-DD that is a real calendar day (2026-13-45 is not), else null. */
 function realDay(v: unknown): string | null {
   const d = isoDate(v);
-  return d !== null && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d ? d : null;
+  return d !== null && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
+    ? d
+    : null;
 }
 
-export function windowQuery(raw: { from?: string; to?: string; last?: string; compare?: string }): Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> {
+export function windowQuery(raw: {
+  from?: string;
+  to?: string;
+  last?: string;
+  compare?: string;
+}): Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> {
   const out: Pick<PortfolioQuery, "from" | "to" | "last" | "compare"> = {};
   const from = raw.from === "shared" ? raw.from : realDay(raw.from);
   const to = realDay(raw.to);

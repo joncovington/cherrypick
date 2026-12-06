@@ -95,7 +95,9 @@ export function storeModels(d: BacktestOverview): StoreModel[] {
 
 /** The years the coverage bars share: the earliest span's start to the latest span's end. */
 export function yearDomain(stores: StoreModel[]): [number, number] {
-  const years = stores.flatMap((s) => (s.span ? [Number(s.span[0].slice(0, 4)), Number(s.span[1].slice(0, 4))] : [])).filter((y) => Number.isFinite(y));
+  const years = stores
+    .flatMap((s) => (s.span ? [Number(s.span[0].slice(0, 4)), Number(s.span[1].slice(0, 4))] : []))
+    .filter((y) => Number.isFinite(y));
   if (years.length === 0) return [2011, new Date().getFullYear()];
   return [Math.min(...years), Math.max(...years)];
 }
@@ -142,7 +144,13 @@ function StoreTile({ s, domain, onOpen }: { s: StoreModel; domain: [number, numb
   const left = s.span ? yearPct(s.span[0], domain) : 0;
   const right = s.span ? yearPct(s.span[1], domain) : 0;
   return (
-    <button type="button" className={isMissing(s) ? "study-tile d-store q-attn" : "study-tile d-store"} data-store={s.file} aria-label={`Open store ${s.file}`} onClick={onOpen}>
+    <button
+      type="button"
+      className={isMissing(s) ? "study-tile d-store q-attn" : "study-tile d-store"}
+      data-store={s.file}
+      aria-label={`Open store ${s.file}`}
+      onClick={onOpen}
+    >
       <span className="study-tile-top">
         <span className="d-file">{s.file}</span>
         {stateChip(s)}
@@ -150,7 +158,9 @@ function StoreTile({ s, domain, onOpen }: { s: StoreModel; domain: [number, numb
       <span className="study-tile-sub study-tile-clamp d-holds">{s.holds ?? "—"}</span>
       <span className="d-cover">
         <span className="q-meter-track d-track" aria-hidden="true">
-          {s.span ? <span className="d-span" style={{ left: `${String(left)}%`, width: `${String(Math.max(1.5, right - left))}%` }} /> : null}
+          {s.span ? (
+            <span className="d-span" style={{ left: `${String(left)}%`, width: `${String(Math.max(1.5, right - left))}%` }} />
+          ) : null}
         </span>
         <span className="d-years">
           <span>{domain[0]}</span>
@@ -229,7 +239,9 @@ export function DataDialogBody({
   const t: DataTab = STORE_TABS.some((x) => x.id === tab) ? tab : "overview";
   return (
     <LightboxFrame
-      kicker={s.present ? "Store" : s.empty ? "Store · empty until an underlying is added to the full set" : "Store · missing on this machine"}
+      kicker={
+        s.present ? "Store" : s.empty ? "Store · empty until an underlying is added to the full set" : "Store · missing on this machine"
+      }
       title={<span className="d-file">{s.file}</span>}
       chips={
         <>
@@ -252,19 +264,39 @@ export function DataDialogBody({
               ["largest table", s.main],
               ["used by", s.usedBy ?? "—"],
               ["built by", s.builtBy ? <code key="b">{s.builtBy}</code> : "—"],
-              ...(s.pending ? ([["count", "changed since the backtest-inventory job last counted it; it counts again on its next run"]] as Array<[string, ReactNode]>) : []),
+              ...(s.pending
+                ? ([["count", "changed since the backtest-inventory job last counted it; it counts again on its next run"]] as Array<
+                    [string, ReactNode]
+                  >)
+                : []),
             ]}
           />
         </>
       ) : null}
-      {t === "tables" ? s.tables.length > 0 ? <KeyValues rows={s.tables} /> : <p className="muted">{s.present ? "No tables counted yet." : s.empty ? "None: nothing has been added to the full set yet." : "None: the store is not on this machine."}</p> : null}
+      {t === "tables" ? (
+        s.tables.length > 0 ? (
+          <KeyValues rows={s.tables} />
+        ) : (
+          <p className="muted">
+            {s.present
+              ? "No tables counted yet."
+              : s.empty
+                ? "None: nothing has been added to the full set yet."
+                : "None: the store is not on this machine."}
+          </p>
+        )
+      ) : null}
       {t === "rebuild" ? (
         <>
-          {s.builtBy ? <pre className="d-cmd">{s.builtBy}</pre> : <p className="muted">No rebuild code recorded (the inventory could not be read).</p>}
+          {s.builtBy ? (
+            <pre className="d-cmd">{s.builtBy}</pre>
+          ) : (
+            <p className="muted">No rebuild code recorded (the inventory could not be read).</p>
+          )}
           {s.script ? <KeyValues rows={[["script", <code key="s">{s.script}</code>]]} /> : null}
           <p className="muted">
-            The vendor data is licensed: the backup skips it and <code>purge</code> removes it when the licence ends, so a store stays usable only
-            because this code can rebuild it.
+            The vendor data is licensed: the backup skips it and <code>purge</code> removes it when the licence ends, so a store stays
+            usable only because this code can rebuild it.
           </p>
         </>
       ) : null}
@@ -272,20 +304,45 @@ export function DataDialogBody({
         s.refused === 0 ? (
           <p className="muted">The fetch refused no session.</p>
         ) : (
-          <KeyValues rows={[["refused", `${fmtCount(s.refused)} session(s)`], ...s.reasons.map(([k, n]) => [k, `${fmtCount(n)}`] as [string, ReactNode])]} />
+          <KeyValues
+            rows={[
+              ["refused", `${fmtCount(s.refused)} session(s)`],
+              ...s.reasons.map(([k, n]) => [k, `${fmtCount(n)}`] as [string, ReactNode]),
+            ]}
+          />
         )
       ) : null}
     </LightboxFrame>
   );
 }
 
-function DataDialog({ items, index, onStep, onClose }: { items: DataItem[]; index: number; onStep: (to: number) => void; onClose: () => void }) {
+function DataDialog({
+  items,
+  index,
+  onStep,
+  onClose,
+}: {
+  items: DataItem[];
+  index: number;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const [tab, setTab] = useState<DataTab>("overview");
   const item = items[index];
   if (item === undefined) return null;
   return (
     <CardLightbox count={items.length} index={index} onStep={onStep} onClose={onClose}>
-      {(nav) => <DataDialogBody item={item} tab={tab} onTab={setTab} position={nav.position} onPrev={nav.prev} onNext={nav.next} onClose={onClose} />}
+      {(nav) => (
+        <DataDialogBody
+          item={item}
+          tab={tab}
+          onTab={setTab}
+          position={nav.position}
+          onPrev={nav.prev}
+          onNext={nav.next}
+          onClose={onClose}
+        />
+      )}
     </CardLightbox>
   );
 }
@@ -300,13 +357,16 @@ function LicenceTile({ d }: { d: BacktestOverview }) {
       {l.active && l.terminated_on === null ? (
         <>
           <span className="d-big">Active</span>
-          <span className="study-tile-sub">Active, with no end date set. When it ends, every vendor-derived file must be deleted by its purge date.</span>
+          <span className="study-tile-sub">
+            Active, with no end date set. When it ends, every vendor-derived file must be deleted by its purge date.
+          </span>
         </>
       ) : (
         <>
           <span className={l.active ? "d-big" : "d-big pnl-neg"}>{l.active ? "active" : "terminated"}</span>
           <span className="study-tile-sub">
-            terminated on {l.terminated_on ?? "—"} · purge by {l.purge_by ?? "—"} · {l.overdue ? "overdue" : l.days_left === null ? "—" : `${String(l.days_left)} days left`}
+            terminated on {l.terminated_on ?? "—"} · purge by {l.purge_by ?? "—"} ·{" "}
+            {l.overdue ? "overdue" : l.days_left === null ? "—" : `${String(l.days_left)} days left`}
           </span>
           {l.overdue ? (
             <span className="study-tile-sub">
@@ -347,28 +407,28 @@ export function DataCards({ d }: { d: BacktestOverview }) {
   return (
     <>
       <div className="d-top">
-          <LicenceTile d={d} />
-          <section className="study-tile d-side">
-            <span className="study-tile-sub">Stores</span>
-            <span className="d-totals">
-              <span>
-                <strong>{stores.filter((s) => s.present).length}</strong> on disk
-              </span>
-              <span>
-                <strong className={stores.some(isMissing) ? "d-warn" : undefined}>{stores.filter(isMissing).length}</strong> missing
-              </span>
-              {stores.some((s) => s.empty) ? (
-                <span>
-                  <strong>{stores.filter((s) => s.empty).length}</strong> empty
-                </span>
-              ) : null}
-              {totalBytes > 0 ? (
-                <span>
-                  <strong>{fmtBytes(totalBytes)}</strong> in all
-                </span>
-              ) : null}
+        <LicenceTile d={d} />
+        <section className="study-tile d-side">
+          <span className="study-tile-sub">Stores</span>
+          <span className="d-totals">
+            <span>
+              <strong>{stores.filter((s) => s.present).length}</strong> on disk
             </span>
-          </section>
+            <span>
+              <strong className={stores.some(isMissing) ? "d-warn" : undefined}>{stores.filter(isMissing).length}</strong> missing
+            </span>
+            {stores.some((s) => s.empty) ? (
+              <span>
+                <strong>{stores.filter((s) => s.empty).length}</strong> empty
+              </span>
+            ) : null}
+            {totalBytes > 0 ? (
+              <span>
+                <strong>{fmtBytes(totalBytes)}</strong> in all
+              </span>
+            ) : null}
+          </span>
+        </section>
       </div>
 
       <section className="q-section">
@@ -376,7 +436,13 @@ export function DataCards({ d }: { d: BacktestOverview }) {
           <h3 className="q-section-title">Every store, and the code that rebuilds it</h3>
           <div className="history-controls" role="group" aria-label="Show stores">
             {filters.map(([f, label]) => (
-              <button key={f} type="button" className={filter === f ? "chip chip-ok" : "chip"} aria-pressed={filter === f} onClick={() => pick(f)}>
+              <button
+                key={f}
+                type="button"
+                className={filter === f ? "chip chip-ok" : "chip"}
+                aria-pressed={filter === f}
+                onClick={() => pick(f)}
+              >
                 {label}
               </button>
             ))}
@@ -385,7 +451,8 @@ export function DataCards({ d }: { d: BacktestOverview }) {
         {d.inventory?.error ? <p className="pnl-neg">{d.inventory.error}</p> : null}
         {d.inventory && d.inventory.undeclared.length > 0 ? (
           <p className="pnl-neg">
-            Undeclared: {d.inventory.undeclared.map((u) => u.file).join(", ")}. Add each to <code>stores.py</code> with the code that builds it.
+            Undeclared: {d.inventory.undeclared.map((u) => u.file).join(", ")}. Add each to <code>stores.py</code> with the code that builds
+            it.
           </p>
         ) : null}
         {stores.length === 0 ? (
@@ -402,7 +469,9 @@ export function DataCards({ d }: { d: BacktestOverview }) {
           </div>
         )}
       </section>
-      {index >= 0 ? <DataDialog items={items} index={index} onStep={(to) => lightbox.step(items[to]?.key ?? "")} onClose={lightbox.close} /> : null}
+      {index >= 0 ? (
+        <DataDialog items={items} index={index} onStep={(to) => lightbox.step(items[to]?.key ?? "")} onClose={lightbox.close} />
+      ) : null}
     </>
   );
 }

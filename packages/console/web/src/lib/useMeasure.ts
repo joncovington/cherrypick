@@ -14,9 +14,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
  * render, a test, a browser without `ResizeObserver` -- and it should be the width the chart was
  * designed at, so `viewBox` is always a real number and the SSR tests still see a drawn chart.
  */
-export function useMeasure<T extends HTMLElement = HTMLDivElement>(
-  fallback: number,
-): [MutableRefObject<T | null>, number] {
+export function useMeasure<T extends HTMLElement = HTMLDivElement>(fallback: number): [MutableRefObject<T | null>, number] {
   const ref = useRef<T | null>(null);
   const [width, setWidth] = useState(fallback);
 

@@ -1,4 +1,12 @@
-import type { ModuleSummarySlice, SummaryArmRow, SummaryBreakdown, SummaryCost, SummaryHero, SummaryShape, TradingMode } from "@console/shared";
+import type {
+  ModuleSummarySlice,
+  SummaryArmRow,
+  SummaryBreakdown,
+  SummaryCost,
+  SummaryHero,
+  SummaryShape,
+  TradingMode,
+} from "@console/shared";
 import type { ConsoleConfig } from "../../config.js";
 
 /**
@@ -38,9 +46,7 @@ export function scopeTrades<T extends SummaryTrade>(trades: readonly T[], q: Sum
   const arm = q.arm ?? null;
   const symbol = q.symbol ?? null;
   if (arm === null && symbol === null) return [...trades];
-  return trades.filter(
-    (t) => (arm === null || t.arm === arm) && (symbol === null || t.symbol == null || t.symbol === symbol),
-  );
+  return trades.filter((t) => (arm === null || t.arm === arm) && (symbol === null || t.symbol == null || t.symbol === symbol));
 }
 
 /**
@@ -121,7 +127,10 @@ export function summaryWindow(range: string | undefined, day: string | null): { 
 }
 
 /** The page's session and its neighbours among the sessions that have rows (ascending input). */
-export function sessionNeighbours(sessions: readonly string[], day: string | null): { day: string | null; prev: string | null; next: string | null } {
+export function sessionNeighbours(
+  sessions: readonly string[],
+  day: string | null,
+): { day: string | null; prev: string | null; next: string | null } {
   const sorted = [...new Set(sessions)].sort();
   const at = day ?? sorted[sorted.length - 1] ?? null;
   if (at === null) return { day: null, prev: null, next: null };
@@ -139,8 +148,8 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Two-sided 95% Student's t critical values for 1..29 degrees of freedom; 1.96 from 30 on. */
 const T95 = [
-  12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131,
-  2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045,
+  12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086,
+  2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045,
 ];
 export function t95(df: number): number {
   return df >= 1 && df <= T95.length ? T95[df - 1]! : 1.96;
@@ -368,14 +377,31 @@ export function weekdayOf(session: string): string | null {
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"] as const;
 
 /** An empty slice for a module whose ledger is missing: every card says "no rows", never zero. */
-export function emptySlice(module: string, mode: TradingMode, unit: string, w: { from: string | null; to: string | null; label: string }): ModuleSummarySlice {
+export function emptySlice(
+  module: string,
+  mode: TradingMode,
+  unit: string,
+  w: { from: string | null; to: string | null; label: string },
+): ModuleSummarySlice {
   return {
     module,
     mode,
     window: w,
     session: { day: null, prev: null, next: null },
     unit,
-    hero: { net: 0, gross: 0, costs: [], trades: 0, wins: 0, sessions: 0, daysWon: 0, daysLost: 0, open: 0, basis: null, shape: shapeOf([]) },
+    hero: {
+      net: 0,
+      gross: 0,
+      costs: [],
+      trades: 0,
+      wins: 0,
+      sessions: 0,
+      daysWon: 0,
+      daysLost: 0,
+      open: 0,
+      basis: null,
+      shape: shapeOf([]),
+    },
     tiles: [],
     gauges: [],
     breakdowns: [],

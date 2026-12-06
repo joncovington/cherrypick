@@ -58,8 +58,14 @@ unreviewed code run by it. A kind builds its own argv from the row's arguments:
 - `not_before` holds a row back until then;
 - `after` makes a row wait for the newest row of another name to finish `done`. One whose
   prerequisite failed, stopped or was cancelled is HELD, as is one whose `after` chain loops back on
-  itself (a cycle, which would otherwise wait forever); a held row raises one notification, once.
+  itself (a cycle, which would otherwise wait forever). The runner says nothing of a hold or a
+  failure: both are on the watchdog's `research.queue` finding (`attention`) until dealt with.
   Re-queuing the prerequisite releases it: the new row is the newest by that name.
+
+**A failure's standing** is read from the rows, never stored (`failure_state`): a failed or stopped
+row is resolved once a later row of its name finished, retrying while one is live, dismissed when
+set aside with a reason (`dismiss`, the one part that is stored), and otherwise open. `retry` queues
+the same job again through `add`.
 
 **Names** (2026-10-24): a row is `study/step`, both lowercase slugs checked on the way in. The study
 is its category (`item17`, `flow-tags`); the step is what it does there (`plan`, `fetch-chains`,
@@ -67,11 +73,12 @@ is its category (`item17`, `flow-tags`); the step is what it does there (`plan`,
 twice, and never a free-text label.
 
 **Outcomes** (`status`): `done`, `failed` (a non-zero exit), `stopped` (its own stop-by passed), or
-back to `queued` (a fetch stopped by a blackout, to resume after it). A finished row's `result`
+back to `queued` (a fetch stopped by a blackout, to resume after it; one that found its store
+locked, once: `lock_retry`; or one that fetched nothing, once: `repeat_pass`). A finished row's `result`
 points to what it produced (`result_of`): a fetch's counts and the request or plan file it worked
 through; a script's declared `output`, which must exist (exit 0 without it is `failed`); always its
-log, `logs/research-queue/<id>.log`. Each finish and each failure is one notification, and a failure's
-says the last line the task wrote.
+log, `logs/research-queue/<id>.log`. Each finish is one notification; a failure's note keeps the last
+line the task wrote, which the watchdog's `research.queue` finding says.
 
 **A row that did nothing is not done** (`postcheck`, 2026-11-14). Exit 0 is not enough:
 - a session fetch that reports another symbol than its row's `dataset` failed (item 68's fetches
@@ -106,6 +113,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -122,7 +130,7 @@ from cherrypick.core import progress as _progress
 from cherrypick.core.clock import ET
 
 from . import vendorlicence
-from .util import CREATE_NO_WINDOW, pid_alive
+from .util import CREATE_NO_WINDOW, NEW_SESSION, pid_alive
 
 DB_NAME = "research_queue.db"
 # The nightly backtest-fetch (18:45 ET, trading days) and its run: no ThetaData task starts inside it.
@@ -135,6 +143,12 @@ STATUSES = ("queued", "running", "done", "failed", "stopped", "cancelled")
 # what it does there (plan, fetch-chains, study). One live row per name; a free-text label never.
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LIVE = ("queued", "running")
+#: A prerequisite in one of these states never releases the rows behind it.
+DEAD = ("failed", "stopped", "cancelled")
+#: Studies whose finished rows are logged, never announced: the full set's nightly refresh
+#: (`fullsetrefresh`, the user's call of 2026-12-05). A failed or held one is still on the watchdog's
+#: `research.queue` list.
+QUIET_STUDIES = frozenset({"fullset-refresh"})
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -149,9 +163,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     not_before TEXT,
     stop_by TEXT,
     after TEXT,
-    held_at TEXT,
-    nudged_at TEXT,
     priority INTEGER NOT NULL DEFAULT 0,
+    lock_retries INTEGER NOT NULL DEFAULT 0,
+    repeat_passes INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'queued',
     created_at TEXT NOT NULL,
     started_at TEXT,
@@ -683,6 +697,50 @@ def outcome(row: dict, exit_code: int, report: dict, now: datetime) -> str:
     return "done"
 
 
+#: What a failure says when another writer held the store it wrote to.
+LOCKED = "database is locked"
+#: How often a fetch that failed that way is queued again by itself.
+LOCK_RETRIES = 1
+#: How long a fetch queued again by itself waits first: the writer that held the store, or the
+#: vendor's trouble, is likely still there a minute on.
+AGAIN_WAIT_MINUTES = 10
+#: How a pass that had requests to work through and fetched none of them is noted (`postcheck`).
+NOTHING_FETCHED = "nothing fetched:"
+#: How often such a pass is run again by itself.
+REPEAT_PASSES = 1
+
+
+def lock_retry(row: dict, note: str | None, exit_code: int) -> bool:
+    """Whether a failed row is queued once more by itself: a vendor fetch that found its store locked
+    by another writer, and has not been queued again for that before. A fetch resumes where it
+    stopped, so a second run costs nothing; a script is not known to be safe to run twice, and any
+    other failure wants someone. `runs` cannot count this: a blackout resume and a recovered row
+    raise it too."""
+    return (
+        lane_of(row) == "vendor"
+        and exit_code != 0  # a clean exit failed for what it reported is not a lock, whatever it quotes
+        and LOCKED in (note or "").lower()
+        and (row.get("lock_retries") or 0) < LOCK_RETRIES
+    )
+
+
+def repeat_pass(row: dict, note: str | None, exit_code: int, report: dict) -> bool:
+    """Whether a fetch that fetched nothing is run once more by itself. The vendor's fixed answer is
+    only known as fixed when it comes twice (`postcheck`: a repeat pass whose every request was
+    refused again as before is done), and a passing fault is gone on the second ask; either way the
+    second pass settles it without anyone queuing it. Only a pass that ran to its end (exit 0) and
+    was failed for fetching nothing, once per row, and only when something was refused: an empty
+    answer is final, so a pass of nothing but those would find nothing left to ask and end done
+    without a word."""
+    return (
+        lane_of(row) == "vendor"
+        and exit_code == 0
+        and (note or "").startswith(NOTHING_FETCHED)
+        and int(report.get("refused") or 0) > 0
+        and (row.get("repeat_passes") or 0) < REPEAT_PASSES
+    )
+
+
 #: A finished fetch with this share of its requests empty or refused, or more, is done but said out loud.
 THIN_SHARE = 0.5
 
@@ -719,16 +777,43 @@ def verdict_words(doc: dict | None) -> str | None:
     return ", ".join(f"{a} {w}" for a, w in v.items())
 
 
+def _read_forward(row: dict, doc: dict | None) -> str:
+    """A provisional study's forward read from its forward retest's result (`verdictstore.read_forward`),
+    said in words for the finish notice. A study that is not provisional is left alone. Never raises."""
+    from . import verdictstore
+
+    if not row.get("output"):
+        return "forward read not recorded: the row names no result file"
+    try:
+        out = Path(str(row["output"])).expanduser()
+        rec = verdictstore.read_forward(str(row.get("study")), out, doc, by=f"queue task {row['id']}")
+    except verdictstore.NotProvisional:
+        return "a forward retest of a study that is not provisional: nothing read"
+    except verdictstore.Refused as exc:
+        return f"forward read not recorded: {exc}"
+    except (OSError, ValueError, KeyError) as exc:
+        return f"forward read not recorded ({type(exc).__name__}: {exc})"
+    if not rec["recorded"]:
+        return "forward read collecting: its window has not closed"
+    said = f"forward read recorded on this machine: {rec['state']}, now {rec['status'].replace('_', ' ')}"
+    return said if rec.get("result_line") is not False else f"{said}; its Result line could not be written"
+
+
 def record_verdict(row: dict, doc: dict | None) -> str:
     """Record a finished study row's verdict in the register on this machine (`verdictstore`), with its
     Result paragraph, and say what happened in words for the finish notice. Only a `study*` step of an
     `itemNN` study records (a smoke, plan or context row writes a verdict block too, and is not the
     result); where the register lists a result file, only that file. Never raises: a study left
     unrecorded is named, and the queue goes on."""
-    from . import hypotheses, verdictstore
+    from . import hypotheses, verdictdraft, verdictstore
 
     study, step = str(row.get("study") or ""), str(row.get("step") or "")
-    if not verdictstore.ITEM_STUDY.match(study) or not step.startswith("study"):
+    if not verdictstore.ITEM_STUDY.match(study):
+        return "not a register study's result: not recorded"
+    # A forward retest's step whose result is a yearly verdict block, whatever the recipe names it.
+    if hypotheses.is_forward_step(step) and verdictdraft.is_yearly((doc or {}).get("rule")):
+        return _read_forward(row, doc)
+    if not step.startswith("study"):
         return "not a register study's result: not recorded"
     try:
         reg = hypotheses.load()
@@ -744,13 +829,45 @@ def record_verdict(row: dict, doc: dict | None) -> str:
         if listed and out.resolve() not in {p.resolve() for p in listed}:
             return f"{out.name} is not the result {study}'s row names: not recorded"
         rec = verdictstore.record_finished(
-            study, out, doc, item=int(entry["id"]), by=f"queue task {row['id']}"
+            study,
+            out,
+            doc,
+            item=int(entry["id"]),
+            by=f"queue task {row['id']}",
+            script=_row_args(row).get("path"),
         )
     except verdictstore.Refused as exc:
         return f"not recorded: {exc}"
     except (OSError, ValueError, KeyError) as exc:
         return f"not recorded ({type(exc).__name__}: {exc})"
     return f"recorded on this machine as {rec['status'].replace('_', ' ')}"
+
+
+def unrecordable(row: dict, doc: dict | None) -> str | None:
+    """Why a smoke's result could not be recorded once its study finishes, or None. Only the smoke of a
+    study the queue records by itself (`studyautoqueue.records_itself`) is held to `core.studyresult`'s
+    shape, against the rule its script declares in this checkout (the record itself also needs that
+    script unchanged on main), so a study that would end unrecorded fails in minutes, not after its
+    whole run."""
+    from cherrypick.core import studyresult
+
+    from . import studyautoqueue
+
+    if (
+        row.get("kind") != "script"
+        or not str(row.get("step") or "").startswith("smoke")
+        or not studyautoqueue.records_itself(str(row.get("study") or ""))
+    ):
+        return None
+    rel = _row_args(row).get("path")
+    try:
+        source = (repo_root() / str(rel)).read_text(encoding="utf-8")
+        studyresult.verdicts(doc, studyresult.declared_rule(source))
+    except studyresult.Unrecordable as exc:
+        return f"its result could not be recorded when the study finishes: {exc}"
+    except (OSError, Refused) as exc:
+        return f"its result could not be recorded when the study finishes: {rel} could not be read ({exc})"
+    return None
 
 
 def zero_trade_arms(doc: dict | None) -> list[str]:
@@ -820,7 +937,7 @@ def postcheck(row: dict, report: dict, doc: dict | None = None) -> tuple[str | N
         # before (chainfetch.SETTLED): nothing is left it will serve, so the pass is done, said so.
         return None, f"nothing left the vendor will serve: {settled} of {todo} {unit} refused again as before"
     if fetched == 0:
-        return f"nothing fetched: {missed} of {todo} {unit} empty or refused", None
+        return f"{NOTHING_FETCHED} {missed} of {todo} {unit} empty or refused", None
     if missed / todo >= THIN_SHARE:
         return None, f"{missed} of {todo} {unit} empty or refused"
     return None, None
@@ -858,14 +975,19 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 
 # Columns added after the table first shipped, each added to an older queue on connect: `after`
-# (2026-10-25), a row that waits for another row's success; `held_at`, when a held row was notified;
-# `priority` (2026-11-03), the order the queue is run in; `nudged_at`, when a row still held was last
-# reminded of.
+# (2026-10-25), a row that waits for another row's success; `priority` (2026-11-03), the order the
+# queue is run in; `dismissed_at` and `dismissed_why`, a failure set aside and the reason;
+# `lock_retries`, how often a fetch was queued again after finding its store locked, and
+# `repeat_passes`, how often after a pass that fetched nothing; `stop_requested_at`, when someone asked
+# a running row to stop (`request_stop`).
 ADDED_COLUMNS = (
     ("after", "TEXT"),
-    ("held_at", "TEXT"),
     ("priority", "INTEGER NOT NULL DEFAULT 0"),
-    ("nudged_at", "TEXT"),
+    ("dismissed_at", "TEXT"),
+    ("dismissed_why", "TEXT"),
+    ("lock_retries", "INTEGER NOT NULL DEFAULT 0"),
+    ("repeat_passes", "INTEGER NOT NULL DEFAULT 0"),
+    ("stop_requested_at", "TEXT"),
 )
 
 
@@ -1080,12 +1202,127 @@ def rows(path: Path | None = None, *, study: str | None = None, limit: int = 200
     return [dict(r) for r in out]
 
 
-def cancel(task_id: int, path: Path | None = None) -> dict:
-    """Cancel a queued row. A running one is left alone: stop its process with `run.py stop`."""
+def studies(path: Path | None = None) -> set[str]:
+    """Every study that has a row, in any state."""
+    with connect(path) as conn:
+        return {row[0] for row in conn.execute("SELECT DISTINCT study FROM tasks")}
+
+
+#: How often a running task's runner looks for a stop request (`request_stop`), in seconds.
+STOP_POLL_SECONDS = 5
+#: Looks between one stop of a task's tree and the next while it is still there (a kill that failed).
+RESTOP_LOOKS = 6
+
+
+def request_stop(task_id: int, path: Path | None = None) -> dict:
+    """Ask the queue to stop a running row. The stop is its runner's to do: the task runs under the
+    queue's job, which may hold rights a person's shell does not. Within `STOP_POLL_SECONDS` the runner
+    stops the task and everything it started, removes what the run left (`clear_partial`) and cancels
+    the row. A queued row is cancelled with `cancel`."""
     with connect(path) as conn:
         r = conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if r is None:
             return {"ok": False, "error": f"no task {task_id}"}
+        if r["status"] == "queued":
+            return {"ok": False, "error": f"task {task_id} has not started: cancel it with queue-cancel"}
+        cur = conn.execute(
+            "UPDATE tasks SET stop_requested_at = ? WHERE id = ? AND status = 'running'",
+            (_now_iso(), task_id),
+        )
+        if cur.rowcount != 1:
+            return {"ok": False, "error": f"task {task_id} is {r['status']}; only a running task is stopped"}
+    return {"ok": True, "id": task_id, "status": "stop requested", "within_seconds": STOP_POLL_SECONDS}
+
+
+def clear_partial(row: dict, since: float) -> list[str]:
+    """What a run stopped by hand left behind, removed: its progress files (the task's and its
+    children's, which would otherwise read as orphaned) and its declared output when this run wrote it
+    (modified at or after `since`, epoch seconds). An output older than the run is kept: it is an
+    earlier run's. The names removed."""
+    own = progress_file(row["id"])
+    # A child writes a sibling named for its pid (`core.progress`): `<stem>.<pid>.json`.
+    paths = [own, *sorted(own.parent.glob(f"{own.stem}.*.json"))]
+    if row.get("output"):
+        out = Path(str(row["output"])).expanduser()
+        try:
+            if out.is_file() and out.stat().st_mtime >= since:
+                paths.append(out)
+        except OSError:
+            pass
+    removed = []
+    for path in paths:
+        try:
+            path.unlink()
+            removed.append(path.name)
+        except OSError:
+            pass
+    return removed
+
+
+def end_stopped(
+    conn: sqlite3.Connection, row: dict, exit_code: int | None = None, since: float | None = None
+) -> dict:
+    """End a row stopped by hand, by its runner or, once the runner is gone, by `recover`: the row is
+    cancelled, what the run left is removed (`clear_partial`, against `since`, the runner's own cut-off;
+    without one, the row's `started_at`) and the note names what went. Only the run that was asked: a
+    row restarted or ended since is left alone, files included. The note, the names removed, and
+    whether this call ended the row (`ended`)."""
+    note = "stopped by hand (queue-stop)"
+    cur = conn.execute(
+        "UPDATE tasks SET status = 'cancelled', finished_at = ?, pid = NULL, exit_code = ?, note = ?,"
+        " stop_requested_at = NULL WHERE id = ? AND status = 'running' AND pid IS ?",
+        (_now_iso(), exit_code, note, row["id"], row["pid"]),
+    )
+    if cur.rowcount != 1:
+        return {"note": note, "removed": [], "ended": False}
+    if since is None:
+        since = datetime.fromisoformat(row["started_at"]).replace(tzinfo=ET).timestamp()
+    removed = clear_partial(row, since)
+    if removed:
+        note += f"; removed {', '.join(removed)}"
+        conn.execute("UPDATE tasks SET note = ? WHERE id = ?", (note, row["id"]))
+    return {"note": note, "removed": removed, "ended": True}
+
+
+def _stop_asked(conn: sqlite3.Connection, task_id: int) -> bool:
+    """Whether the row was asked to stop: a request is on it, or another pass's `recover` has already
+    ended it (only a stop cancels a running row: `cancel` refuses one)."""
+    try:
+        r = conn.execute("SELECT status, stop_requested_at FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    except sqlite3.Error:
+        return False  # a busy store is asked again at the next look
+    return bool(r and (r["stop_requested_at"] or r["status"] == "cancelled"))
+
+
+def wait_or_stop(
+    proc, asked: Callable[[], bool], stop: Callable[[int], Any], poll: float = STOP_POLL_SECONDS
+):
+    """`proc`'s output once it ends, and whether it was stopped: every `poll` seconds `asked()` is
+    read, and once it says so `stop(proc.pid)` ends the task's tree, whose output is then drained. A
+    tree still there `RESTOP_LOOKS` looks later is stopped again, so a kill that failed is not waited on
+    for good."""
+    since = None  # looks since the last stop
+    while True:
+        try:
+            out, _ = proc.communicate(timeout=poll)
+            return out, since is not None
+        except subprocess.TimeoutExpired:
+            if since is None and not asked():
+                continue
+            if since is None or since >= RESTOP_LOOKS:
+                stop(proc.pid)
+                since = 0
+            since += 1
+
+
+def cancel(task_id: int, path: Path | None = None) -> dict:
+    """Cancel a queued row. A running one is stopped with `request_stop` (`queue-stop`)."""
+    with connect(path) as conn:
+        r = conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if r is None:
+            return {"ok": False, "error": f"no task {task_id}"}
+        if r["status"] == "running":
+            return {"ok": False, "error": f"task {task_id} is running: stop it with queue-stop"}
         if r["status"] != "queued":
             return {"ok": False, "error": f"task {task_id} is {r['status']}; only a queued task is cancelled"}
         cur = conn.execute(
@@ -1095,9 +1332,130 @@ def cancel(task_id: int, path: Path | None = None) -> dict:
         if cur.rowcount != 1:  # a local job started it between the read and here
             return {
                 "ok": False,
-                "error": f"task {task_id} started just now; stop its process with `run.py stop`",
+                "error": f"task {task_id} started just now; stop it with queue-stop",
             }
     return {"ok": True, "id": task_id, "status": "cancelled"}
+
+
+#: The statuses a run ends in that someone may have to act on.
+FAILED = ("failed", "stopped")
+
+
+def failure_state(row: dict, table: Iterable[dict]) -> dict | None:
+    """Where a failed or stopped row stands, read from the rows and never stored; None for any other
+    row. A row's study and step are its name, which the queue keeps unique among live rows, so a later
+    row of the same name is the same job run again:
+
+    - `resolved`: a later run of the name finished. `by` is the newest such row.
+    - `dismissed`: set aside with a reason (`dismiss`) and not run since.
+    - `retrying`: its newest later row is queued or running. `by` is that row.
+    - `open`: none of those, so it still needs someone. `by` is a later run that failed too, if any.
+    """
+    if row.get("status") not in FAILED:
+        return None
+    later = [
+        r
+        for r in table
+        if r["id"] > row["id"]
+        and r["study"] == row["study"]
+        and r["step"] == row["step"]
+        and r["status"] != "cancelled"  # a run that never started changes nothing
+    ]
+    done = [r["id"] for r in later if r["status"] == "done"]
+    if done:
+        return {"state": "resolved", "by": max(done)}
+    newest = max(later, key=lambda r: r["id"], default=None)
+    if newest is not None and newest["status"] in LIVE:
+        return {"state": "retrying", "by": newest["id"]}
+    if row.get("dismissed_at") and newest is None:
+        return {"state": "dismissed", "by": None}
+    return {"state": "open", "by": newest["id"] if newest else None}
+
+
+def _waiting_on(conn: sqlite3.Connection, row: dict) -> list[str]:
+    """The names of the queued rows whose prerequisite is `row`'s name, oldest first."""
+    found = conn.execute(
+        "SELECT study, step FROM tasks WHERE status = 'queued' AND after = ? ORDER BY id", (name(row),)
+    ).fetchall()
+    return [name(dict(r)) for r in found]
+
+
+def _failure(conn: sqlite3.Connection, task_id: int, verb: str) -> tuple[dict | None, dict | None]:
+    """Row `task_id` when `verb` may act on it, else the refusal: it must have failed or been stopped,
+    with no later run of its name finished or still live."""
+    r = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if r is None:
+        return None, {"ok": False, "error": f"no task {task_id}"}
+    row = dict(r)
+    same = conn.execute(
+        "SELECT * FROM tasks WHERE study = ? AND step = ?", (row["study"], row["step"])
+    ).fetchall()
+    state = failure_state(row, [dict(x) for x in same])
+    if state is None:
+        return None, {
+            "ok": False,
+            "error": f"task {task_id} is {row['status']}; only a failed or stopped task is {verb}",
+        }
+    if state["state"] == "resolved":
+        return None, {"ok": False, "error": f"{name(row)} was finished since by task {state['by']}"}
+    if state["state"] == "retrying":
+        return None, {"ok": False, "error": f"{name(row)} is already live again as task {state['by']}"}
+    return row, None
+
+
+def retry(task_id: int, path: Path | None = None, **checks) -> dict:
+    """Queue a failed or stopped row's job again: a new row with the same name, kind, arguments,
+    output, prerequisite and priority, through `add` and so through every check a new row gets.
+    Its times are left behind, since a stop-by that has passed would keep the new row waiting for
+    good; `dropped` names them. Rows held behind the failure wait on the new row instead
+    (`releases`), because a prerequisite is read from the newest row of its name."""
+    with connect(path) as conn:
+        row, refusal = _failure(conn, task_id, "retried")
+        if refusal:
+            return refusal
+        releases = _waiting_on(conn, row)
+    try:
+        out = add(
+            row["study"],
+            row["kind"],
+            _row_args(row),
+            step=row["step"],
+            output=row["output"],
+            after=row["after"],
+            priority=row["priority"],
+            path=path,
+            **checks,
+        )
+    except (Refused, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+    dropped = {k: row[k] for k in ("not_before", "stop_by") if row[k]}
+    return {"ok": True, **out, "retry_of": task_id, "releases": releases, "dropped": dropped}
+
+
+def dismiss(task_id: int, why: str | None, path: Path | None = None) -> dict:
+    """Set a failed or stopped row aside with the reason it needs no one. Its status stays what it
+    was: what happened is kept, and only who must act changes. A dismissed prerequisite still holds
+    the rows behind it, which `holds` names so they can be cancelled or pointed elsewhere."""
+    why = (why or "").strip()
+    if not why:
+        return {"ok": False, "error": "a dismissal needs its reason (--why)"}
+    with connect(path) as conn:
+        row, refusal = _failure(conn, task_id, "dismissed")
+        if refusal:
+            return refusal
+        if (
+            row["dismissed_at"]
+            and not conn.execute(
+                "SELECT 1 FROM tasks WHERE study = ? AND step = ? AND id > ? AND status != 'cancelled'",
+                (row["study"], row["step"], task_id),
+            ).fetchone()
+        ):
+            return {"ok": False, "error": f"task {task_id} is already dismissed: {row['dismissed_why']}"}
+        conn.execute(
+            "UPDATE tasks SET dismissed_at = ?, dismissed_why = ? WHERE id = ?", (_now_iso(), why, task_id)
+        )
+        holds = _waiting_on(conn, row)
+    return {"ok": True, "id": task_id, "name": name(row), "status": row["status"], "why": why, "holds": holds}
 
 
 def session_held(state_dir: Path | None = None) -> bool:
@@ -1110,85 +1468,69 @@ def session_held(state_dir: Path | None = None) -> bool:
     return pid_alive(pid)
 
 
-def recover(conn: sqlite3.Connection) -> list[int]:
-    """Rows left `running` by a process that is gone go back to the queue; their ids."""
+def recover(conn: sqlite3.Connection, stop: Callable[[int], Any] = _procs.terminate_tree) -> list[int]:
+    """Rows left `running` by a process that is gone go back to the queue; their ids. One someone asked
+    to stop (`request_stop`) is ended instead, as its runner would have: what it left is removed
+    (`clear_partial`) and it is cancelled. One asked to stop whose task is still there has its tree
+    stopped (`stop`), in case its runner is gone; its runner, or the next pass, then ends the row."""
     back = []
-    for r in conn.execute("SELECT id, pid FROM tasks WHERE status = 'running'").fetchall():
-        if not (r["pid"] and pid_alive(r["pid"])):
-            # Only the run this read saw: another job may have re-queued and started it since.
-            cur = conn.execute(
-                "UPDATE tasks SET status = 'queued', pid = NULL, note = ?"
-                " WHERE id = ? AND status = 'running' AND pid IS ?",
-                ("its process ended without a result (a restart?); queued again", r["id"], r["pid"]),
-            )
-            if cur.rowcount == 1:
-                back.append(r["id"])
+    rows = conn.execute(
+        "SELECT id, pid, output, started_at, stop_requested_at FROM tasks WHERE status = 'running'"
+    ).fetchall()
+    for r in rows:
+        if r["pid"] and pid_alive(r["pid"]):
+            if r["stop_requested_at"]:
+                stop(r["pid"])
+            continue
+        if r["stop_requested_at"]:
+            end_stopped(conn, dict(r))
+            continue
+        # Only the run this read saw: another job may have re-queued and started it since.
+        cur = conn.execute(
+            "UPDATE tasks SET status = 'queued', pid = NULL, note = ?"
+            " WHERE id = ? AND status = 'running' AND pid IS ?",
+            ("its process ended without a result (a restart?); queued again", r["id"], r["pid"]),
+        )
+        if cur.rowcount == 1:
+            back.append(r["id"])
     return back
 
 
-def mark_held(conn: sqlite3.Connection) -> list[tuple[dict, str]]:
-    """Stamp `held_at` on each queued row that is newly held by its prerequisite, and clear it on one
-    no longer held; the newly held rows with why. Every queued row is read, not only those ahead of
-    the one that runs, so a hold is noticed while another task runs."""
-    out = []
-    for r in conn.execute(
-        "SELECT id, study, step, after, held_at FROM tasks WHERE status = 'queued' AND after IS NOT NULL"
-    ).fetchall():
-        row = dict(r)
-        why = after_reason(row, prereq_status(conn, row["after"], row["id"]))
-        if why and why.startswith(HELD):
-            # Conditional, so of two jobs ticking together only one notifies.
-            if (
-                not row["held_at"]
-                and conn.execute(
-                    "UPDATE tasks SET held_at = ? WHERE id = ? AND held_at IS NULL", (_now_iso(), row["id"])
-                ).rowcount
-                == 1
-            ):
-                out.append((row, why))
-        elif row["held_at"]:
-            conn.execute("UPDATE tasks SET held_at = NULL, nudged_at = NULL WHERE id = ?", (row["id"],))
-    return out
+def held_why(conn: sqlite3.Connection, row: dict) -> str | None:
+    """Why a queued row is held by its prerequisite, without the `held:` mark; None when it is not."""
+    if not row.get("after"):
+        return None
+    why = after_reason(row, prereq_status(conn, row["after"], row["id"]))
+    return why.removeprefix(HELD).strip() if why and why.startswith(HELD) else None
 
 
-#: How long a row stays held before the first reminder, and between the ones after it.
-NUDGE_HOURS = 24
-
-
-def remind_held(conn: sqlite3.Connection, now: datetime) -> list[tuple[dict, str]]:
-    """Rows held for `NUDGE_HOURS` since they were notified or last reminded, each with how long and
-    why, stamped so the next reminder is a day on. `mark_held` notifies a hold once, and a person who
-    missed that one would otherwise find the queue idle behind it days later. The stamp is a
-    conditional update, so two lanes running at once send one reminder between them; a row whose
-    timestamps do not parse is left alone rather than stopping the pass."""
-    here = now.astimezone(ET).replace(tzinfo=None)
-    out = []
-    for r in conn.execute(
-        "SELECT * FROM tasks WHERE status = 'queued' AND after IS NOT NULL AND held_at IS NOT NULL"
-    ).fetchall():
-        row = dict(r)
-        try:
-            since = datetime.fromisoformat(row["nudged_at"] or row["held_at"])
-            held_for = here - datetime.fromisoformat(row["held_at"])
-        except ValueError:
-            continue
-        if here - since < timedelta(hours=NUDGE_HOURS):
-            continue
-        why = after_reason(row, prereq_status(conn, row["after"], row["id"]))
-        if not (why and why.startswith(HELD)):
-            continue
-        stamped = conn.execute(
-            "UPDATE tasks SET nudged_at = ? WHERE id = ? AND nudged_at IS ?",
-            (here.strftime("%Y-%m-%dT%H:%M:%S"), row["id"], row["nudged_at"]),
-        ).rowcount
-        if stamped:
-            out.append(
-                (
-                    row,
-                    f"held for {held_for.total_seconds() / 86400:.1f} days: {why.removeprefix(HELD).strip()}",
-                )
-            )
-    return out
+def attention(path: Path | None = None) -> dict | None:
+    """The rows that need someone, read without writing: `failed`, each job's newest failed or stopped
+    row that nothing has fixed, retried or set aside (`failure_state` open), newest first; and `held`,
+    each queued row its prerequisite holds back, with why, oldest first. The table is opened
+    read-only with a short wait, so a reader on a timer (the watchdog) never creates or migrates it
+    and never queues behind a writer. None when there is no file or it cannot be read."""
+    conn = None
+    try:
+        # `as_uri` escapes a `?`, `#` or `%` in the path, which a bare `file:` name would misread.
+        uri = f"{(path or db_path()).resolve().as_uri()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=1)
+        conn.row_factory = sqlite3.Row
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").fetchone():
+            return {"failed": [], "held": []}  # a file with no table yet: an empty queue, not a fault
+        table = [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY id DESC")]
+        by_name: dict[tuple, list[dict]] = {}
+        for r in table:
+            by_name.setdefault((r["study"], r["step"]), []).append(r)
+        states = ((r, failure_state(r, by_name[r["study"], r["step"]])) for r in table)
+        failed = [r for r, s in states if s and s["state"] == "open" and s["by"] is None]
+        held = [(r, why) for r in reversed(table) if r["status"] == "queued" and (why := held_why(conn, r))]
+        return {"failed": failed, "held": held}
+    except sqlite3.Error:
+        return None
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def log_dir() -> Path:
@@ -1232,6 +1574,14 @@ def cancel_lapsed(conn: sqlite3.Connection, licence: Callable[[], dict | None]) 
     return done
 
 
+def notifier(cfg: dict[str, Any] | None) -> Callable[[str, str, str], Any]:
+    """`notify(level, title, msg)` to the suite's channels, as every research-queue notice goes."""
+    from cherrypick.notify.notifier import Notifier
+
+    n = Notifier((cfg or {}).get("notify"))
+    return lambda level, title, msg: n.notify(level, "research-queue", title, msg)
+
+
 def run_next(
     cfg: dict[str, Any] | None = None,
     *,
@@ -1242,10 +1592,13 @@ def run_next(
     notify: Callable[[str, str, str], Any] | None = None,
     licence: Callable[[], dict | None] | None = None,
     lane: str | None = None,
+    stop: Callable[[int], Any] = _procs.terminate_tree,
 ) -> dict:
     """Recover orphaned rows, then run the first ready row by `run_order` (a study whose inputs are
     in, then the highest priority, then the oldest) to its end. Returns what it did. With a `lane`,
-    only that lane's rows: one running in it stops the run, one running in the other does not."""
+    only that lane's rows: one running in it stops the run, one running in the other does not. A row
+    asked to stop while it runs (`request_stop`) is ended by `stop` (`core.procs.terminate_tree`),
+    cleared (`clear_partial`) and cancelled."""
     if lane is not None and lane not in LANES:
         raise ValueError(f"lane is one of {', '.join(LANES)}")
     if is_trading_day is None:
@@ -1253,30 +1606,21 @@ def run_next(
 
         is_trading_day = cal.is_trading_day
     if notify is None:
-        from cherrypick.notify.notifier import Notifier
-
-        notifier = Notifier((cfg or {}).get("notify"))
-        notify = lambda level, title, msg: notifier.notify(level, "research-queue", title, msg)  # noqa: E731
+        notify = notifier(cfg)
     window = blackout(cfg)
     conn = connect(path)
     try:
         with conn:
-            recovered = recover(conn)
-            newly_held = mark_held(conn)
-            still_held = remind_held(conn, now())
-        # Each newly held row is one notification, sent after its mark is committed: never repeated
-        # every pass, and a row released (its prerequisite re-queued) and held again notifies again.
-        # One still held a day later is reminded, and then once a day more.
-        for row, why in newly_held:
-            notify("WARNING", f"Research task held: {name(row)}", why.removeprefix(HELD).strip())
-        for row, why in still_held:
-            notify("WARNING", f"Research task still held: {name(row)}", why)
+            recovered = recover(conn, stop)
         cancelled = cancel_lapsed(conn, licence or _vendor_licence)
         if cancelled:
+            from . import hypotheses
+
+            known = hypotheses.names()
             notify(
                 "WARNING",
                 f"Research fetches cancelled: the vendor licence has ended ({len(cancelled)})",
-                ", ".join(name(r) for r in cancelled),
+                ", ".join(hypotheses.shown(r, known) for r in cancelled),
             )
         if conn.in_transaction:
             conn.commit()
@@ -1334,7 +1678,13 @@ def run_next(
                     "UPDATE tasks SET status = 'failed', finished_at = ?, note = ? WHERE id = ?",
                     (_now_iso(), f"refused: {exc}", pick["id"]),
                 )
-                notify("WARNING", f"Research task refused: {name(pick)}", str(exc))
+                from . import hypotheses
+
+                notify(
+                    "WARNING",
+                    f"Research task refused: {hypotheses.shown(pick, hypotheses.names())}",
+                    str(exc),
+                )
                 return {"ok": False, "ran": pick["id"], "refused": str(exc)}
             log = log_dir() / f"{pick['id']}.log"
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -1344,6 +1694,11 @@ def run_next(
             # The task's progress file (core.progress): the job writes it, its children report beside
             # it, and queue-list reads it -- no counting subprocess per row.
             env = dict(os.environ, **{_progress.ENV: str(progress_file(pick["id"]))})
+            # What a stop may remove of the declared output: only a file this run created. One there
+            # before is an earlier run's, even once this run has rewritten it; one absent then is this
+            # run's whatever its time (a file's clock runs coarser than ours).
+            had = bool(pick.get("output")) and Path(str(pick["output"])).expanduser().exists()
+            since = math.inf if had else -math.inf
             proc = spawn(
                 argv,
                 stdout=subprocess.PIPE,
@@ -1353,19 +1708,36 @@ def run_next(
                 # Below normal: unthrottled research takes only the CPU the live and paper loops leave,
                 # and the task's replays inherit the class (2026-11-05).
                 creationflags=CREATE_NO_WINDOW | _procs.BELOW_NORMAL_PRIORITY_CLASS,
+                # POSIX: the task leads its own group, so a stop (`queue-stop`) ends its whole tree
+                # without psutil rather than the one pid.
+                start_new_session=NEW_SESSION,
                 env=env,
             )
             # The opt-out is not inherited from the queue's job: a task left to Windows ran throttled
             # under the service (2026-11-05). The backtest runner opts out each replay it starts.
             _procs.never_throttle_child(proc)
             conn.execute(
-                "UPDATE tasks SET status = 'running', started_at = ?, runs = runs + 1, pid = ?, note = NULL"
-                " WHERE id = ?",
-                (_now_iso(), proc.pid, pick["id"]),
+                "UPDATE tasks SET status = 'running', started_at = ?, runs = runs + 1, pid = ?, note = NULL,"
+                " stop_requested_at = NULL WHERE id = ?",
+                (started := _now_iso(), proc.pid, pick["id"]),
             )
-        out, _ = proc.communicate()
+        out, stopped = wait_or_stop(proc, lambda: _stop_asked(conn, pick["id"]), stop)
         fh.write(out or "")
         fh.close()
+        # Asked after the last look, or ended by another pass's `recover`: a stop all the same, unless
+        # the task finished cleanly by itself first, whose result stands.
+        if stopped or (proc.returncode != 0 and _stop_asked(conn, pick["id"])):
+            with conn:
+                ended = end_stopped(
+                    conn, {**pick, "started_at": started, "pid": proc.pid}, proc.returncode, since
+                )
+            from . import hypotheses
+
+            if ended["ended"]:  # one notice, from whichever pass ended the row
+                title = hypotheses.shown(pick, hypotheses.names())
+                notify("INFO", f"Research task stopped: {title}", ended["note"])
+            return {"ok": True, "ran": pick["id"], "status": "cancelled", "exit_code": proc.returncode,
+                    "removed": ended["removed"], "recovered": recovered}  # fmt: skip
         report = last_json(out or "")
         status = outcome(pick, proc.returncode, report, now())
         result = result_of(pick, report, log)
@@ -1376,7 +1748,10 @@ def run_next(
             status, note = "failed", f"exited 0 but its declared output {pick['output']} was not written"
         # Nor has a row that did nothing it was asked to (`postcheck`).
         if status == "done":
-            why, warning = postcheck(pick, report, output_doc(pick) if pick["kind"] == "script" else None)
+            written = output_doc(pick) if pick["kind"] == "script" else None
+            why, warning = postcheck(pick, report, written)
+            # A smoke whose result the queue could not record fails now, not after the whole study.
+            why = why or unrecordable(pick, written)
             if why:
                 status, note = "failed", why
             elif warning:
@@ -1384,27 +1759,56 @@ def run_next(
         if status == "failed" and note is None:
             said = report.get("refused") or report.get("error") or last_line(log)
             note = f"exit {proc.returncode}: {said}" if said else f"exit {proc.returncode}"
+        # A fetch that failed one of two ways is queued again by itself, once for each (`lock_retry`,
+        # `repeat_pass`); `again` is the count it goes back under.
+        again, not_before = None, pick["not_before"]
+        if status == "failed":
+            if lock_retry(pick, note, proc.returncode):
+                again, note = (
+                    "lock_retries",
+                    "its store was locked by another writer; queued once more to resume",
+                )
+            elif repeat_pass(pick, note, proc.returncode, report):
+                again, note = "repeat_passes", f"{note}; queued once more to ask again"
+            elif pick.get("lock_retries") and LOCKED in (note or "").lower():
+                note += " (after being queued once more)"
+            elif pick.get("repeat_passes") and note.startswith(NOTHING_FETCHED):
+                note += " (asked twice)"
+        if again:
+            # Back to the queue, as a fetch stopped by the blackout goes, to run a little later.
+            status = "queued"
+            wait_until = now().astimezone(ET) + timedelta(minutes=AGAIN_WAIT_MINUTES)
+            not_before = wait_until.strftime("%Y-%m-%dT%H:%M")
         if pick["kind"] == "script" and result.get("output_exists"):
             result["version"] = stamp_output(pick)
         with conn:
             conn.execute(
                 "UPDATE tasks SET status = ?, finished_at = ?, pid = NULL, exit_code = ?, note = ?,"
-                " result = ? WHERE id = ?",
+                " result = ?, lock_retries = lock_retries + ?, repeat_passes = repeat_passes + ?,"
+                " not_before = ? WHERE id = ?",
                 (
                     status,
                     _now_iso() if status != "queued" else None,
                     proc.returncode,
                     note,
                     json.dumps(result),
+                    int(again == "lock_retries"),
+                    int(again == "repeat_passes"),
+                    not_before,
                     pick["id"],
                 ),
             )
-        title = name(pick)
-        if status == "failed":
-            notify("WARNING", f"Research task failed: {title}", f"{note}; log {log}")
-        elif status in ("done", "stopped"):
+        # A failure is not told here: the row's note carries why, and the watchdog's standing list
+        # (`attention`) says it once, and again whenever a new row joins.
+        if status in ("done", "stopped") and pick["study"] not in QUIET_STUDIES:
+            from . import hypotheses
+
+            # Named by its study's title; the notice opens with what the study is for.
+            known = hypotheses.names()
+            title = hypotheses.shown(pick, known)
+            purpose = hypotheses.opening(known.get(pick["study"]))
             where = result.get("output") or result.get("input") or str(log)
-            said = f"{_summary(report) or 'finished'}; {where}"
+            said = f"{purpose}{_summary(report) or 'finished'}; {where}"
             doc = output_doc(pick) if status == "done" and pick["kind"] == "script" else None
             words = verdict_words(doc)
             if words:

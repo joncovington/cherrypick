@@ -32,8 +32,8 @@ export function studyHref(study: string): string {
   return `/backtest/studies?study=${encodeURIComponent(study)}`;
 }
 
-/** The register's statuses that carry a verdict. */
-export const VERDICT_STATUSES = ["passed", "failed", "no_verdict"];
+/** The register's statuses a recorded result stands behind: a verdict, or a history pass waiting on its forward read (#1771). */
+export const VERDICT_STATUSES = ["passed", "provisional", "failed", "no_verdict"];
 
 /** The register's status in words: `no_verdict` -> "no verdict". */
 export function statusWord(status: string): string {
@@ -60,12 +60,13 @@ export function splitTitle(title: string): [string, string | null] {
 }
 
 /**
- * A verdict word's chip: a pass, a fail, anything else plain. `verdict-pass` / `verdict-fail` colour it
+ * A verdict word's chip: a pass, a fail, a history pass not yet confirmed forward (warn), anything else plain. `verdict-pass` / `verdict-fail` colour it
  * on the Backtest page (blue and orange, 2026-11-03), so a verdict never reads as a P&L's sign.
  */
 export function verdictChip(word: string | null): string {
   const w = (word ?? "").toLowerCase();
   if (w === "pass" || w === "passed") return "chip chip-ok verdict-pass";
   if (w === "fail" || w === "failed") return "chip chip-missing verdict-fail";
+  if (w === "provisional") return "chip chip-warn";
   return word === null ? "chip muted" : "chip";
 }

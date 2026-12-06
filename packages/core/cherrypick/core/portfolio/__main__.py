@@ -48,19 +48,13 @@ from . import results as _results
 
 
 def _arm_records(entry: dict, start: str, end: str) -> list[dict]:
-    schema = ledgers.canonical_schema(entry["schema"])
-    reader = ledgers.READERS.get(schema)
-    if reader is None:
-        raise ValueError(f"unknown schema {entry['schema']!r}")
-    conn = ledgers.connect_ro(entry["db"])
-    try:
-        records = reader(conn, start, end)
-    finally:
-        conn.close()
-    era = entry.get("era")
-    if era and era != "ALL" and schema in ledgers.ERA_SCHEMAS:
-        records = [r for r in records if r.get("era") == era]
-    # A tag is the arm alone, as core.metrics groups it (#1579).
+    # The metrics CLI's own window (`ledgers.read_window`), so a tag is the arm alone as core.metrics
+    # groups it (#1579), a live MEIC close under the arm that took it.
+    # An era on a schema whose records carry none is ignored, not refused.
+    era = entry.get("era") if ledgers.canonical_schema(entry["schema"]) in ledgers.ERA_SCHEMAS else None
+    records, why = ledgers.read_window(entry["db"], entry["schema"], start, end, era)
+    if records is None:
+        raise ValueError(why)
     return [r for r in records if r["arm"] == entry["tag"]]
 
 

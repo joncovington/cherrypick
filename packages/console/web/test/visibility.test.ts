@@ -1,6 +1,16 @@
 import { describe, it, expect } from "vitest";
 import type { LiveAttentionItem, LiveTodayLoop, LiveTodayPayload, SuiteFeatures, SuiteFeaturesOk } from "@console/shared";
-import { isBacktestResultsOn, isFeatureOn, isHiddenAsUnknown, isModuleVisible, isSlideVisible, liveLoopsInUse, offReason, screenerOffReason, variantsOffReason } from "../src/lib/visibility";
+import {
+  isBacktestResultsOn,
+  isFeatureOn,
+  isHiddenAsUnknown,
+  isModuleVisible,
+  isSlideVisible,
+  liveLoopsInUse,
+  offReason,
+  screenerOffReason,
+  variantsOffReason,
+} from "../src/lib/visibility";
 import { visibleNavLinks } from "../src/components/shell/navLinks";
 
 /**
@@ -23,7 +33,10 @@ function withOff(over: Partial<SuiteFeaturesOk>): SuiteFeaturesOk {
 }
 
 /** A Live Today answer carrying only what the visibility rule reads; every loop idle unless told. */
-function today(loops: Array<Partial<LiveTodayLoop> & { loop: LiveTodayLoop["loop"] }>, attention: LiveAttentionItem[] = []): LiveTodayPayload {
+function today(
+  loops: Array<Partial<LiveTodayLoop> & { loop: LiveTodayLoop["loop"] }>,
+  attention: LiveAttentionItem[] = [],
+): LiveTodayPayload {
   const idle = { open: 0, working: 0, held: 0, orphans: { at: null, count: 0 }, overdue: [] };
   return { loops: loops.map((l) => ({ ...idle, ...l })), attention } as unknown as LiveTodayPayload;
 }
@@ -64,7 +77,12 @@ describe("gex and the reports", () => {
     // MEIC's switch turned off mid-session with a condor still open: the only page that shows it
     // is this tab, and Live Today's row and attention items link to it.
     expect(isSlideVisible("live", "meic", meicOff, liveLoopsInUse(today([{ loop: "meic", open: 1 }])))).toBe(true);
-    for (const busy of [{ working: 2 }, { held: 1 }, { orphans: { at: null, count: 1 } }, { overdue: [{ session: "2026-10-16", positions: 1, pendingEntries: 0 }] }]) {
+    for (const busy of [
+      { working: 2 },
+      { held: 1 },
+      { orphans: { at: null, count: 1 } },
+      { overdue: [{ session: "2026-10-16", positions: 1, pendingEntries: 0 }] },
+    ]) {
       expect(isSlideVisible("live", "meic", meicOff, liveLoopsInUse(today([{ loop: "meic", ...busy }])))).toBe(true);
     }
     // Any attention item for the loop keeps it too (a tripped breaker, an unreadable ledger).
@@ -102,7 +120,6 @@ describe("gex and the reports", () => {
     // The switch is about the Live tab, not the module's own page.
     expect(isSlideVisible("flies", "session", fliesOff)).toBe(true);
   });
-
 
   it("the setups follow technicals; the one chart stays; the narratives follow their own features", () => {
     const off = withOff({ features: { technicals: false, review_narrative: false, morning_narrative: true } });
@@ -173,7 +190,6 @@ describe("the nav lists", () => {
     ]);
     expect(experiments.map((l) => l.to)).toEqual(["/calendars", "/curve", "/contango", "/weeklyput", "/flies"]);
   });
-
 });
 
 /**

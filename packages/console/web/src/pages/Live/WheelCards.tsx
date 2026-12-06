@@ -18,7 +18,16 @@ import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../
 import { Tile } from "../Flies/PerformanceTab";
 import { Cells, HeadRow, useColumns, type Column } from "../../components/columns";
 import { fmtCash, fmtMoney, fmtPrice } from "../../lib/format";
-import { CostCallCard, ExpiringCard, NearStrikeCard, contractKey, costCallRows, distanceWords, scoped, type RowExtra } from "./AttentionCard";
+import {
+  CostCallCard,
+  ExpiringCard,
+  NearStrikeCard,
+  contractKey,
+  costCallRows,
+  distanceWords,
+  scoped,
+  type RowExtra,
+} from "./AttentionCard";
 import { IntentChip, NoIntentCard, candidateFor, candidateKey } from "./IntentChoice";
 import { PayoffStrip } from "./PayoffCard";
 import { LedgerDesk } from "./LedgerDesk";
@@ -66,8 +75,7 @@ const UNKNOWN_BASIS = "unknown, shares predate the history";
 /* ------------------------------------------------------------------ the cycle's facts */
 
 function CycleFacts({ c }: { c: ManageWheelCycle }) {
-  const days =
-    c.days === null ? "—" : c.startKnown === false ? `at least ${c.days} (shares predate the history)` : String(c.days);
+  const days = c.days === null ? "—" : c.startKnown === false ? `at least ${c.days} (shares predate the history)` : String(c.days);
   return (
     <DetailCard title="cycle" aside={<StatusChip status={c.status} />}>
       <Kv
@@ -128,7 +136,9 @@ function CyclePnl({ c }: { c: ManageWheelCycle }) {
           ["P&L net", c.pnlNet === null ? "unknown: a part of it is" : <Money key="n" v={c.pnlNet} />],
         ]}
       />
-      <p className="md-note">option and stock P&L are gross of fees; P&L net is their sum less fees. Unrealised is at today's mid, not a fill.</p>
+      <p className="md-note">
+        option and stock P&L are gross of fees; P&L net is their sum less fees. Unrealised is at today's mid, not a fill.
+      </p>
     </DetailCard>
   );
 }
@@ -139,7 +149,10 @@ function CycleYield({ c }: { c: ManageWheelCycle }) {
     <DetailCard title="skate yield" aside={<span className="chip muted">comparison figure</span>}>
       <Kv
         rows={[
-          ["a year", y?.value === null || y?.value === undefined ? "—" : `${(y.value * 100).toFixed(1)}%${y.capped ? " (past the cap)" : ""}`],
+          [
+            "a year",
+            y?.value === null || y?.value === undefined ? "—" : `${(y.value * 100).toFixed(1)}%${y.capped ? " (past the cap)" : ""}`,
+          ],
           ["time-weighted capital", fmtMoney(y?.capital ?? null)],
         ]}
       />
@@ -268,9 +281,7 @@ export function rollQuotes(r: ManageWheelRolls): string {
   if (r.source === "roll-out chains") {
     const looked = r.considered.filter((c) => c.expiration !== null);
     const tried =
-      looked.length > 1
-        ? ` (looked at ${looked.map((c) => `${c.expiration}${c.netZero ? "" : ", no net-zero"}`).join("; ")})`
-        : "";
+      looked.length > 1 ? ` (looked at ${looked.map((c) => `${c.expiration}${c.netZero ? "" : ", no net-zero"}`).join("; ")})` : "";
     return `this session's roll-out chains${when ? `, read ${when}` : ""}${tried}`;
   }
   return `the income reading${when ? `, taken ${when}` : ""}`;
@@ -301,8 +312,7 @@ function NoteDetail({ n }: { n: ManageWheelNote }) {
     <>
       {(n.takeProfit ?? []).map((tp) => (
         <p key={tp.leg} className="md-note">
-          {tp.leg}: buy-to-close {px(tp.btcPrice)} ({tp.source ?? "?"}), marked {px(tp.mid)}:{" "}
-          {yesNo(tp.hit, "at or under it", "above it")}
+          {tp.leg}: buy-to-close {px(tp.btcPrice)} ({tp.source ?? "?"}), marked {px(tp.mid)}: {yesNo(tp.hit, "at or under it", "above it")}
         </p>
       ))}
       {(n.rolls ?? []).map((r) => (
@@ -347,9 +357,7 @@ function WheelRules({ c, trades }: { c: ManageWheelCycle; trades: ManageTrade[] 
           {fired.map(({ t, f }, i) => (
             <li key={i}>
               <span className="md-rule-head">
-                <ActionChip action={f.action} /> <code>{f.rule}</code>
-                {" "}
-                <EvidenceTag evidence={f.evidence} confidence={f.confidence} />
+                <ActionChip action={f.action} /> <code>{f.rule}</code> <EvidenceTag evidence={f.evidence} confidence={f.confidence} />
                 <span className="muted"> · {t.tradeId}</span>
               </span>
               <span className="md-sub">{f.reason}</span>
@@ -453,7 +461,10 @@ function cycleHelp(): CardHelpContent {
           <p>After fees. Option and stock P&amp;L are gross of fees; the breakeven is a price per share.</p>
         </HelpSection>
         <HelpSection title="Today's check">
-          <p>Each short the cycle holds, with manage's tested flag. How far it is from its strike is shown where the needs-a-look list has it.</p>
+          <p>
+            Each short the cycle holds, with manage's tested flag. How far it is from its strike is shown where the needs-a-look list has
+            it.
+          </p>
         </HelpSection>
         <HelpSection title="Skate yield">
           <p>A comparison figure, a year time-weighted; never a forecast, none under seven days. It is under money &amp; P&amp;L.</p>
@@ -483,7 +494,9 @@ function CheckLines({ c, near }: { c: ManageWheelCycle; near: Map<string, number
       c.status === "waiting"
         ? `flat${flatSince ? ` since ${flatSince}` : ""} · holds nothing · waiting for a put`
         : c.status === "complete"
-          ? c.calledAway ? `called away ${c.end ?? "?"}` : `ended ${c.end ?? "?"}`
+          ? c.calledAway
+            ? `called away ${c.end ?? "?"}`
+            : `ended ${c.end ?? "?"}`
           : "no short option held";
     return (
       <ul className="lk-list">
@@ -537,7 +550,11 @@ export function CycleCard({ c, near = new Map() }: { c: ManageWheelCycle; near?:
         <span className="pf-unit"> net · {breakeven}</span>
       </div>
       <div className="pf-tiles pf-tiles-3">
-        <Tile label="days" value={daysText(c)} title={c.startKnown === false ? "shares predate the history: at least this many" : undefined} />
+        <Tile
+          label="days"
+          value={daysText(c)}
+          title={c.startKnown === false ? "shares predate the history: at least this many" : undefined}
+        />
         <Tile label="shares" value={c.shares === null ? "—" : String(c.shares)} />
         <Tile label="assigned" value={c.assignments === null ? "—" : String(c.assignments)} />
       </div>
@@ -569,14 +586,29 @@ export function leftOutText(names: string[]): string | null {
 
 /* ------------------------------------------------------------------ the cycles' lightbox */
 
-function CycleDialog({ cycles, trades, index, onStep, onClose }: { cycles: ManageWheelCycle[]; trades: ManageTrade[]; index: number; onStep: (to: number) => void; onClose: () => void }) {
+function CycleDialog({
+  cycles,
+  trades,
+  index,
+  onStep,
+  onClose,
+}: {
+  cycles: ManageWheelCycle[];
+  trades: ManageTrade[];
+  index: number;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const c = cycles[index]!;
   const id = cycleKey(c);
   const [state, setTab] = useState<{ id: string; tab: CycleTab }>({ id, tab: "history" });
   // A step to another cycle opens on its first tab.
   const tab = state.id === id ? state.tab : "history";
   const fired = trades.filter((t) => c.tradeIds.includes(t.tradeId)).flatMap((t) => t.fired.filter((f) => f.rule.startsWith("wheel.")));
-  const tabs: LightboxTab<CycleTab>[] = CYCLE_TABS.map((t) => ({ ...t, badge: t.id === "rules" && fired.length ? `${fired.length} fired` : null }));
+  const tabs: LightboxTab<CycleTab>[] = CYCLE_TABS.map((t) => ({
+    ...t,
+    badge: t.id === "rules" && fired.length ? `${fired.length} fired` : null,
+  }));
   return (
     <CardLightbox count={cycles.length} index={index} onStep={onStep} onClose={onClose} wide>
       {(nav) => (
@@ -611,7 +643,15 @@ function WheelBoxes({ a, children }: { a: ManageAccount; children: ReactNode }) 
   return (
     <PortfolioBoxContext.Provider value={{ open: lb.show, has: (id) => ids.has(id) }}>
       {children}
-      {index >= 0 ? <CycleDialog cycles={cycles} trades={a.trades} index={index} onStep={(to) => lb.step(cycles[to] ? cycleKey(cycles[to]!) : "")} onClose={lb.close} /> : null}
+      {index >= 0 ? (
+        <CycleDialog
+          cycles={cycles}
+          trades={a.trades}
+          index={index}
+          onStep={(to) => lb.step(cycles[to] ? cycleKey(cycles[to]!) : "")}
+          onClose={lb.close}
+        />
+      ) : null}
     </PortfolioBoxContext.Provider>
   );
 }
@@ -698,7 +738,8 @@ export function WheelCards({ a: evaluated }: { a: ManageAccount }) {
   // A card with nothing to show is left out, and a section whose cards are all left out goes too
   // (2026-11-12).
   const costCalls = a.attention ? costCallRows(a.attention, scope).length : 0;
-  const showLook = (look?.items.length ?? 0) + (look?.expiring.length ?? 0) + costCalls > 0 || cands.some((c) => !onRows.has(candidateKey(c)));
+  const showLook =
+    (look?.items.length ?? 0) + (look?.expiring.length ?? 0) + costCalls > 0 || cands.some((c) => !onRows.has(candidateKey(c)));
   const ledger = a.ledger ?? null;
   // A ledger with no name in it has nothing to show, whatever its note says (no history read, say).
   const showLedger = ledger !== null && (ledger.names?.length ?? 0) > 0;
@@ -772,7 +813,11 @@ function cycleRow(c: ManageWheelCycle, near: Map<string, number | null>): CardRo
     shape: `wheel · since ${c.start ?? "?"}${c.end ? ` to ${c.end}` : ""}`,
     cash: c.pnlNet,
     label: `${be} · ${c.shares ?? 0} shares`,
-    after: short ? `short ${short.leg} · ${short.dte ?? "—"} dte` : c.status === "waiting" ? "holds nothing · waiting for a put" : `${daysText(c)} days`,
+    after: short
+      ? `short ${short.leg} · ${short.dte ?? "—"} dte`
+      : c.status === "waiting"
+        ? "holds nothing · waiting for a put"
+        : `${daysText(c)} days`,
     chips: <StatusChip status={c.status} />,
     card: <CycleCard c={c} near={near} />,
   };
@@ -871,8 +916,7 @@ function WheelCycles({ a }: { a: ManageAccount }) {
       {outside.length > 0 && (
         <Card title="history outside any cycle" className="wh-wide">
           <p className="muted" style={{ marginTop: 0 }}>
-            rows manage read for a name that belong to no wheel cycle (a call sold with no shares behind it, say), listed as
-            it wrote them
+            rows manage read for a name that belong to no wheel cycle (a call sold with no shares behind it, say), listed as it wrote them
           </p>
           <ul style={{ margin: 0 }}>
             {outside.map(([name, rows]) => (

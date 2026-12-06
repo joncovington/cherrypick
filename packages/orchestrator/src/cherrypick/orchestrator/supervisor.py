@@ -43,6 +43,7 @@ from typing import Any
 
 from cherrypick.core import live as _live
 from cherrypick.core import looplock as _looplock
+from cherrypick.core import procs as _procs
 from cherrypick.core import progress as _progress
 
 from . import config as cfgmod
@@ -417,67 +418,9 @@ def _terminate_pid(pid: int) -> bool:
         return False
 
 
-def _terminate_tree(pid: int) -> bool:
-    """Terminate a child and everything it spawned. Only ever called on PIDs this daemon's registry
-    recorded as its own children.
-
-    The tree, not the process, because a job's argv is not always the thing holding the resources. The
-    console's `run.py` is a launcher that runs the Node server as a CHILD, so killing only the PID the
-    registry holds leaves the server alive — still bound to :5070, still writing its heartbeat — while
-    the supervisor starts a replacement that cannot bind and dies. That turns one silence restart into
-    a permanent crash-loop, which is exactly the failure the silence check exists to end. Measured on
-    2026-08-12, before this killed the tree.
-
-    Best-effort and bounded: waits briefly for the tree to actually go, since the replacement is
-    spawned right after and a still-held listening port would fail it.
-    """
-    try:
-        import psutil  # type: ignore
-    except ImportError:
-        psutil = None  # type: ignore
-
-    if psutil is not None:
-        try:
-            parent = psutil.Process(pid)
-            procs = parent.children(recursive=True) + [parent]
-            for p in procs:
-                try:
-                    p.terminate()
-                except Exception:
-                    pass
-            _, alive = psutil.wait_procs(procs, timeout=10)
-            for p in alive:
-                try:
-                    p.kill()
-                except Exception:
-                    pass
-            return True
-        except Exception:
-            return False
-
-    try:
-        if os.name == "nt":
-            # /T takes the tree, /F forces it. Without psutil this is the only way to reach a
-            # grandchild — the Win32 API has no "children of" query.
-            subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(pid)],
-                capture_output=True,
-                creationflags=CREATE_NO_WINDOW,
-                timeout=15,
-            )
-            return True
-        # POSIX without psutil: signal the child's process group -- but only when the child LEADS
-        # it (spawned with NEW_SESSION). A child still in the supervisor's own group (an adopted
-        # orphan from an older supervisor, or a daemon some other path started) gets a plain kill
-        # instead: killpg there would end the supervisor and every sibling job (2026-10-08 OS audit).
-        pgid = os.getpgid(pid)
-        if pgid == pid and pgid != os.getpgrp():
-            os.killpg(pgid, 15)
-        else:
-            os.kill(pid, 15)
-        return True
-    except (OSError, SystemError, subprocess.SubprocessError):
-        return False
+#: The tree kill lives in `core.procs` so the research queue can stop a task with it too; the name stays
+#: here for this daemon's callers (`proc`, the CLI) and their tests.
+_terminate_tree = _procs.terminate_tree
 
 
 # Starting fixed-time jobs safely (see jobspec's note of 2026-10-08).

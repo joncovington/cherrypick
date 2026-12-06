@@ -19,7 +19,12 @@ export interface BuilderTypes {
   expiry: Record<string, BuilderFieldType>;
   entry: Record<string, Record<string, BuilderFieldType>>;
   trigger: Record<string, BuilderFieldType>;
-  signals: { kinds: Record<string, Record<string, BuilderFieldType>>; rules: Record<string, BuilderFieldType> };
+  signals: {
+    kinds: Record<string, Record<string, BuilderFieldType>>;
+    rules: Record<string, BuilderFieldType>;
+    /** The keys an `only_when` filter takes beyond its signal; absent from an older module. */
+    filter_rules?: Record<string, BuilderFieldType>;
+  };
   strike: Record<string, BuilderFieldType>;
   /** A strike rule's own type for a key it shares with other rules (delta's `target`, at most 1), laid
    *  over `strike`. Absent from an older module. */
@@ -41,6 +46,11 @@ export interface BuilderSchema {
   /** Each core signal kind's parameter names. Their types are core's validators: the check says. */
   signals: Record<string, string[]>;
   signal_rules: string[];
+  /** What an `only_when` filter takes beyond its signal (the width of its own bars); absent from an
+   *  older module. */
+  filter_rules?: string[];
+  /** The keys each candle pattern takes beyond `pattern`; absent from an older module. */
+  candle_params?: Record<string, string[]>;
   weekdays: number[];
   event_labels: string[];
   /** Each event label's name, when it falls in words, and its next day (null where the calendar does
@@ -90,12 +100,15 @@ export interface BuilderChoiceWords {
   values?: Record<string, Record<string, string>>;
   /** What the form writes for a required key that "More options" shows. */
   start?: Record<string, unknown>;
+  /** A setting's options as a picker shows them, by stored value ("" for none). */
+  choices?: Record<string, string>;
 }
 
 export interface BuilderWords {
   entry: Record<string, BuilderChoiceWords>;
   trigger: Record<string, BuilderChoiceWords>;
   signal_rules: Record<string, BuilderChoiceWords>;
+  filter_rules?: Record<string, BuilderChoiceWords>;
   signals: Record<string, BuilderChoiceWords>;
   sources: Record<string, BuilderChoiceWords>;
   gates: Record<string, BuilderChoiceWords>;
@@ -117,6 +130,10 @@ export interface BuilderWords {
   sizes: Record<string, BuilderChoiceWords>;
   progression: BuilderChoiceWords;
   limits: Record<string, BuilderChoiceWords>;
+  /** A group's limits (`words.GROUP_LIMITS`) and what refused a member's entry (`words.GROUP_REFUSED`);
+   *  absent from an older module. */
+  group_limits?: Record<string, BuilderChoiceWords>;
+  group_refused?: Record<string, string>;
   strategies: Record<string, BuilderChoiceWords>;
   strategy_values: Record<string, Record<string, string>>;
   /** A strategy's settings its expiry line shows rather than its own sentence. */
@@ -176,7 +193,10 @@ export interface BuilderStrategySetting {
 }
 
 export interface BuilderStrategySchema {
-  strategies: Record<string, { label: string; about: string; settings: string[]; available: boolean; why: string | null; defaults?: Record<string, string | number> }>;
+  strategies: Record<
+    string,
+    { label: string; about: string; settings: string[]; available: boolean; why: string | null; defaults?: Record<string, string | number> }
+  >;
   settings: Record<string, BuilderStrategySetting>;
   /** A sensible target for each way of placing the first strikes (delta 0.16, pct 2, sd 1, points 10). */
   target_defaults: Record<string, number>;

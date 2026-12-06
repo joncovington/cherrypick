@@ -6,15 +6,7 @@
 
 import type { ManageTimeSpreads } from "./timeSpreads.js";
 
-export type ManageAction =
-  | "ROLL_FOR_CREDIT"
-  | "CLOSE"
-  | "TAKE_PROFIT"
-  | "ROLL_OR_CLOSE"
-  | "CLOSE_LEGS"
-  | "REVIEW"
-  | "SETTLES"
-  | "HOLD";
+export type ManageAction = "ROLL_FOR_CREDIT" | "CLOSE" | "TAKE_PROFIT" | "ROLL_OR_CLOSE" | "CLOSE_LEGS" | "REVIEW" | "SETTLES" | "HOLD";
 
 export interface ManageFired {
   rule: string;
@@ -700,7 +692,15 @@ export interface ManageDeltaIdea {
   header: string;
   explanation: string;
   /** The order, in sequence: BTC / STC the held legs, then STO / BTO the new ones. */
-  legs: Array<{ action: string; quantity: number; label: string; mid: number | null; bid: number | null; ask: number | null; delta: number | null }>;
+  legs: Array<{
+    action: string;
+    quantity: number;
+    label: string;
+    mid: number | null;
+    bid: number | null;
+    ask: number | null;
+    delta: number | null;
+  }>;
   /** Per share, signed: + a credit received. */
   price: number | null;
   natural: number | null;

@@ -15,7 +15,7 @@ from cherrypick.core import entrychecks, signals
 from . import gates as gates_mod
 from . import indicators as ind
 from . import pricing, sizing, strikes
-from .model import Chain, Decision, Entry, Leg, Snapshot, far_legs, hhmm
+from .model import Chain, Decision, Entry, Leg, OpenPosition, Snapshot, as_of, far_legs, hhmm
 
 ET = ZoneInfo("America/New_York")
 OHLC = ("open", "high", "low", "close")
@@ -132,12 +132,15 @@ def events_for(trigger: dict, snap: Snapshot) -> dict[str, list[str]] | None:
     """The event dates a trigger's signal reads, from the snapshot's calendar over the stretch it can
     reach: `{label: [ISO dates]}`, or None when it names no event. A label whose stretch is not wholly
     known is left out, so core refuses the signal rather than read the unknown days as quiet."""
-    labels = event_labels(trigger.get("signal"))
+    if "signal" not in trigger and not trigger.get("only_when"):
+        return None
+    reads = trigger.get("signal") or {"only_when": trigger["only_when"]}  # a fixed time's filters
+    labels = event_labels(reads)
     if not labels:
         return None
     if snap.events is None:
         return {}
-    day, reach = date.fromisoformat(snap.session), timedelta(days=_event_reach(trigger.get("signal")))
+    day, reach = date.fromisoformat(snap.session), timedelta(days=_event_reach(reads))
     out = {}
     for label in sorted(labels):
         found = snap.events.dates(label, day - reach, day + reach, snap.symbol)
@@ -240,6 +243,17 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
         gap = (snap.session_date - date.fromisoformat(max(mine))).days
         if gap < lim["every_days"]:
             return fail("every_days", gap)
+    together = arm.get("group_limits")
+    group = as_of(together["dated"], snap.session) if together else {}
+    members = set(together["members"]) if together else set()
+    if "per_day" in group:
+        today = sum(snap.entries.get(m, []).count(snap.session) for m in members)
+        if today >= group["per_day"]:
+            return fail("group_per_day", today)
+    if "max_open" in group:
+        holding = sum(1 for p in snap.open_positions if p.arm in members)
+        if holding >= group["max_open"]:
+            return fail("group_max_open", holding)
     ok("limits")
 
     expiry = resolve_expiry(arm, snap)
@@ -277,6 +291,18 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
     if legs is None:
         return fail(why)
     ok("strikes", {leg.name: leg.strike for leg in legs})
+    if "exclude" in group:
+        lean = pricing.direction(legs)
+        alike = any(
+            p.arm in members
+            for p in snap.open_positions
+            if p.symbol == snap.symbol.upper()
+            and p.direction == lean
+            and (group["exclude"] != "same_side_expiry" or p.expiry == expiry)
+        )
+        if alike:
+            return fail("group_same_side", lean)
+        ok("group_same_side", lean)
 
     quotes = pricing.quotes_for(legs, chain)
     prices = pricing.structure_prices(quotes) if quotes else None
@@ -297,9 +323,7 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
             return fail(f"gate:{g['gate']}", v)
         ok(f"gate:{g['gate']}", v)
 
-    qty, how = sizing.count(
-        arm, loss_mid, results=snap.results.get(arm["name"], []), open_positions=snap.open_positions
-    )
+    qty, how = sizing.count(arm, loss_mid, results_by_arm=snap.results, open_positions=snap.open_positions)
     if qty < 1:
         return fail(how["why"], how)
     ok("size", qty if set(how) == {"base"} else {**how, "count": qty})
@@ -394,6 +418,13 @@ def risk(entry: Entry) -> float:
     return round(entry.max_loss * pricing.MULTIPLIER * entry.quantity, 2)
 
 
+def held(entry: Entry, symbol: str) -> OpenPosition:
+    """What the engine reads of `entry` once it is held: the one form the driver's book and the paper
+    tick give it (the paper ledger's is `feed.open_positions`, from the same fields)."""
+    lean = pricing.direction(entry.legs)
+    return OpenPosition(entry.arm, entry.session, entry.expiry, risk(entry), symbol.upper(), lean)
+
+
 # --------------------------------------------------------------------------- holding
 class Position:
     """An open position: the entry, plus what the exit rules read."""
@@ -412,18 +443,71 @@ class Position:
         return self.entry.expiry
 
 
-def held_chain(entry: Entry, snap: Snapshot) -> Chain | None:
+def held_chain(entry: Entry, snap: Snapshot, *, closing: bool = False) -> Chain | None:
     """The chain an open position's legs are read from: its expiry's, able to read a far leg off that
     leg's own expiry (absent there, the leg has no quote). None when the snapshot holds no chain for
     its expiry.
 
     A position with far legs is never read past the band of strikes held (`_beyond_band`): a missing
-    leg is no reading, and the close waits. Held to its near expiry unclosed, it settles there with each
-    far leg at its intrinsic value (`settle_position`), the least a bought far leg is worth."""
+    leg is no reading, and the close waits. Only the close before expiry (`closing`) reads a near leg
+    outside the band at its intrinsic value on its expiry's own session (`_with_deep_itm_near`), never
+    another exit.
+    Held to its near expiry unclosed, it settles there with each far leg at its intrinsic value
+    (`settle_position`), the least a bought far leg is worth."""
     chain = snap.chains.get(entry.expiry)
     if chain is None or not far_legs(entry.legs):
         return chain
+    if closing:
+        chain = _with_deep_itm_near(chain, entry, snap)
     return chain.with_others(snap.chains)
+
+
+#: The most time value (index points) the quoted strike at the edge of the band may carry for a near leg
+#: beyond it to be read at its intrinsic value.
+EDGE_TIME_VALUE = 1.0
+
+
+def _intrinsic(row: dict, spot: float) -> float:
+    k = float(row["strike"])
+    return max(spot - k, 0.0) if row["right"] == "C" else max(k - spot, 0.0)
+
+
+def _with_deep_itm_near(chain: Chain, entry: Entry, snap: Snapshot) -> Chain:
+    """`chain`, with each near leg that has no quote because its strike lies outside the strikes the
+    chain holds read at its intrinsic value, on the near expiry's own session only. A store holds a band
+    of strikes around the spot, and on a day the market runs a short leg can end far outside it, deep in
+    the money or far out; with no reading the close before expiry never fires and the position settles
+    with its far legs at their floor. Hours from expiry an option that far from the money has next to no
+    time value, so intrinsic is the reading, provided the band's own edge strike shows next to none
+    (`EDGE_TIME_VALUE`); earlier, or past a thin band, the leg stays unread. Only the close
+    before expiry reads it, so no other exit fires or closes on a made-up mark. The row is `bounded`
+    (never a real quote, so it does not count toward the structure's own prices) and `synthetic` (the
+    close notes it). It has no spread, so the leg's exit slippage is nil."""
+    if snap.session != entry.expiry:
+        return chain
+    rows = []
+    for leg in entry.legs:
+        if leg.expiry is not None or chain.get(leg.strike, leg.right) is not None:
+            continue
+        k = float(leg.strike)
+        held = [
+            r for r in chain.rows if r["right"] == leg.right and r.get("bid") is not None and r.get("ask")
+        ]
+        if not held:
+            continue
+        edge = min(held, key=lambda r: r["strike"]) if k < min(r["strike"] for r in held) else None
+        edge = edge or (max(held, key=lambda r: r["strike"]) if k > max(r["strike"] for r in held) else None)
+        # The edge strike is quoted, so its time value bounds what the made-up intrinsic leaves out: a
+        # thin band whose edge still carries time value is no band to read past.
+        if (
+            edge is not None
+            and (edge["bid"] + edge["ask"]) / 2 - _intrinsic(edge, snap.spot) <= EDGE_TIME_VALUE
+        ):
+            v = _intrinsic({"strike": k, "right": leg.right}, snap.spot)
+            rows.append(
+                {"strike": k, "right": leg.right, "bid": v, "ask": v, "bounded": True, "synthetic": True}
+            )
+    return Chain(chain.expiry, chain.rows + rows) if rows else chain
 
 
 def _beyond_band(legs, chain: Chain) -> dict[tuple[float, str], float] | None:
@@ -542,8 +626,8 @@ def _trail_dollars(trail: dict | None, e) -> tuple[float, float] | None:
 def manage(pos: Position, snap: Snapshot) -> tuple[str, object] | None:
     """The exit due now, as (kind, detail), or None, checked in this order: a touch, avoid events, the
     stops (credit multiple, % of debit, dollars), a trailing stop, the profit targets (% of max profit,
-    dollars), a delta limit, a signal, a DTE, then minutes before expiry; held to settlement when the
-    arm has none. Dollar rules read the open P&L at the mid, whole-position dollars.
+    % of debit, dollars), a delta limit, a signal, a DTE, then minutes before expiry; held to settlement
+    when the arm has none. Dollar rules read the open P&L at the mid, whole-position dollars.
 
     - `max_spread: x`: while the structure's bid/ask is wider than $x a share, no exit is due and the
       trailing stop's peak is not moved: the close waits for a quote it can fill at, and settles at
@@ -554,6 +638,8 @@ def manage(pos: Position, snap: Snapshot) -> tuple[str, object] | None:
       received (a debit entry has no credit to measure, and this rule never fires on one).
     - `stop_debit_pct: p`: a debit entry closes when its loss reaches p% of the debit paid (never fires
       on a credit).
+    - `profit_debit_pct: p`: a debit entry closes when its gain reaches p% of the debit paid (never fires
+      on a credit), the profit target of a structure with no maximum profit, a calendar's.
     - `stop_dollars: x` / `profit_dollars: x`: the open P&L reaches -x / +x.
     - `trailing_stop: {"dollars": d, "activate_dollars": a}`: once the open P&L has reached a (default
       0), closes when it falls d below its best. In percent, `{"pct": p, "activate_pct": a}`: the same
@@ -620,6 +706,10 @@ def _manage(pos: Position, snap: Snapshot, chain, *, peak: bool) -> tuple[str, o
         gained = credit + now
         if gained >= r["profit_target_pct"] / 100.0 * e.max_profit - 1e-9:
             return "profit_target", gained
+    if r.get("profit_debit_pct") and now is not None and credit < 0:
+        gained = credit + now
+        if gained >= r["profit_debit_pct"] / 100.0 * -credit - 1e-9:
+            return "profit_target", gained
     if r.get("profit_dollars") and pnl is not None and pnl >= r["profit_dollars"] - 1e-9:
         return "profit_target", pnl
     if r.get("delta_limit") is not None and chain is not None:
@@ -647,30 +737,35 @@ def close_position(pos: Position, kind: str, snap: Snapshot, *, costs: dict | No
     carries its own slippage and net. A leg beyond the chain's band (`_beyond_band`) closes at the end
     of its range that costs most: a sold far leg bought back at its cap, a bought one sold for 0."""
     e = pos.entry
-    chain = held_chain(e, snap)
+    chain = held_chain(e, snap, closing=kind == "time")
     far = _beyond_band(e.legs, chain) if chain is not None and not far_legs(e.legs) else None
     if far:
         chain = _Bounded(chain, e.legs, far, low=True)
     q = pricing.quotes_for(e.legs, chain) if chain is not None else None
+    # The closing order's legs (a held short is bought back), bounded rows out: one price, no spread.
     real = None if q is None else [(x, -n) for x, n in q if not x.get("bounded")]
     if real is None or (real and pricing.structure_prices(real) is None):
         return None
     exit_credit = sum(n * (x["bid"] + x["ask"]) / 2 for x, n in q)
     if not pricing.within_bounds(e.legs, exit_credit):
         return None
-    slip = {k: pricing.slippage(k, q, e.quantity, pos.symbol, costs) for k in pricing.KINDS}
+    slip = {k: pricing.slippage(k, real, e.quantity, pos.symbol, costs) for k in pricing.KINDS}
     fee = pricing.close_fee(pos.symbol, e.quantity, e.legs)
-    return _trade(pos, kind, snap.session, snap.minute, exit_credit, slip, fee, 0.0)
+    trade = _trade(pos, kind, snap.session, snap.minute, exit_credit, slip, fee, 0.0)
+    if any(x.get("synthetic") for x, _ in q):
+        trade["estimated"] = True  # a near leg read at its intrinsic value (`_with_deep_itm_near`)
+    return trade
 
 
 def settle_position(pos: Position, settle: float, session: str | None = None) -> dict:
     """Held to the expiry's settlement print `settle`: intrinsic value, no exit slippage. A far leg (one
     on a later expiry) is valued at its intrinsic too, the least a bought one is worth: such a position
-    is meant to close before its near expiry (`arms` requires `close_before_expiry_min`)."""
+    is meant to close before its near expiry (`arms` requires `close_before_expiry_min`). Such a trade
+    carries `floor_settled`: its net is that floor, not a measured close."""
     e = pos.entry
     value = pricing.intrinsic_value(e.legs, settle)
     zero = dict.fromkeys(pricing.KINDS, 0.0)
-    return _trade(
+    trade = _trade(
         pos,
         "settlement",
         session or e.expiry,
@@ -680,6 +775,9 @@ def settle_position(pos: Position, settle: float, session: str | None = None) ->
         0.0,
         pricing.settlement_fee([g for g in e.legs if g.expiry is None], settle),
     )
+    if far_legs(e.legs):
+        trade["floor_settled"] = True
+    return trade
 
 
 def _trade(pos, kind, session, minute, exit_credit, exit_slip, close_fee, settlement) -> dict:

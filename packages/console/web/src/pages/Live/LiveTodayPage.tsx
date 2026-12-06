@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { ArmAttempt, LiveArmingState, LiveLoopSwitch, LiveTodayLoop, LiveTodayPair, LiveTodayPayload, ManagePayload } from "@console/shared";
+import type {
+  ArmAttempt,
+  LiveArmingState,
+  LiveLoopSwitch,
+  LiveTodayLoop,
+  LiveTodayPair,
+  LiveTodayPayload,
+  ManagePayload,
+} from "@console/shared";
 import { latestAttempt, useLiveArming } from "../../lib/liveArming";
 import { ArmStrip } from "./ArmSwitch";
 import { Card, PnlCell, fmtNum } from "../../components/DataTable";
@@ -143,7 +151,8 @@ export function anyWorking(loops: readonly LiveTodayLoop[]): boolean {
 function netTitleOf(l: LiveTodayLoop): string | undefined {
   const t = l.today;
   if (t === null) return undefined;
-  if (t.net === null) return `a trade resolved today never recorded its fees, so its net is unknown; ${fmtMoney(t.netRecorded)} over the other ${t.feesTrades}`;
+  if (t.net === null)
+    return `a trade resolved today never recorded its fees, so its net is unknown; ${fmtMoney(t.netRecorded)} over the other ${t.feesTrades}`;
   return `gross ${fmtMoney(t.gross)} − fees ${t.fees === null ? "n/r" : fmtMoney(t.fees)} − settlement ${t.settlementFees === null ? "n/r" : fmtMoney(t.settlementFees)}`;
 }
 
@@ -246,9 +255,7 @@ function loopColumns(working: boolean): Column<LiveTodayLoop>[] {
       td: (l) => {
         const t = l.today;
         return (
-          <td
-            title={netTitleOf(l)}
-          >
+          <td title={netTitleOf(l)}>
             {t !== null && t.net === null ? <span className="muted">n/r</span> : <PnlCell v={t?.net ?? null} />}
           </td>
         );
@@ -354,7 +361,9 @@ function PairTable({ pairs }: { pairs: LiveTodayPair[] }) {
                 <td className="num">{t.trades}</td>
                 <td className="num">{p.open}</td>
                 <td className="num lt-money">{t.trades === 0 ? "—" : fmtMoney(t.gross)}</td>
-                <td className="num lt-money">{t.trades === 0 ? "—" : t.fees === null ? `n/r (${t.feesTrades} of ${t.trades})` : fmtMoney(t.fees)}</td>
+                <td className="num lt-money">
+                  {t.trades === 0 ? "—" : t.fees === null ? `n/r (${t.feesTrades} of ${t.trades})` : fmtMoney(t.fees)}
+                </td>
                 <td className="num lt-money">{t.trades === 0 ? "—" : settlementWords(t.settlementFees, t.settlementTrades, t.trades)}</td>
                 <td className={`num ${pairNet(p).cls}`}>{pairNet(p).text}</td>
               </tr>
@@ -456,13 +465,18 @@ const NET_HELP: CardHelpContent = {
       <HelpSection title="Open at mark">
         <p>
           What the loops still hold, at mark, net of fees to date: flies at the loop&apos;s own mid mark, bwb at its usable mark, MEIC at
-          the stream cache&apos;s mid; the ladder keeps no mark on a held lot, so it reads n/r while it holds one. The first figure totals the loops; each loop&apos;s part follows. A loop holding something it cannot
-          mark (or whose fees are unrecorded) reads n/r, and so does the total, rather than a part that reads as the whole. By hand is the
-          day&apos;s net with its held legs at mark, beside the total and never in it.
+          the stream cache&apos;s mid; the ladder keeps no mark on a held lot, so it reads n/r while it holds one. The first figure totals
+          the loops; each loop&apos;s part follows. A loop holding something it cannot mark (or whose fees are unrecorded) reads n/r, and so
+          does the total, rather than a part that reads as the whole. By hand is the day&apos;s net with its held legs at mark, beside the
+          total and never in it.
         </p>
       </HelpSection>
       <HelpSection title="Armed and halt">
-        <p>A loop is armed when its arm record is dated today and the disarm time has not passed. The halt flag is suite-wide and blocks new entries on every loop; clearing it arms nothing. Where the console&apos;s arm switches are turned on (<code>live_arming</code>), a loop&apos;s card has one; arming is refused while the halt is up.</p>
+        <p>
+          A loop is armed when its arm record is dated today and the disarm time has not passed. The halt flag is suite-wide and blocks new
+          entries on every loop; clearing it arms nothing. Where the console&apos;s arm switches are turned on (<code>live_arming</code>), a
+          loop&apos;s card has one; arming is refused while the halt is up.
+        </p>
       </HelpSection>
       <GuideLink to="/help/live#today" />
     </>
@@ -475,15 +489,22 @@ const LOOP_HELP: CardHelpContent = {
     <>
       <HelpSection title="Worst case and mark">
         <p>
-          The worst case is each loop&apos;s own measure, said in its hover: at expiry for flies, the stop distance for MEIC, the box for bwb, the whole cost of the open lots for the ladder (shares carry no stop).
-          It is never added across loops. The mark is unrealised net of fees to date on every loop, and the top card totals it.
+          The worst case is each loop&apos;s own measure, said in its hover: at expiry for flies, the stop distance for MEIC, the box for
+          bwb, the whole cost of the open lots for the ladder (shares carry no stop). It is never added across loops. The mark is unrealised
+          net of fees to date on every loop, and the top card totals it.
         </p>
       </HelpSection>
       <HelpSection title="Loss breaker">
-        <p>The day&apos;s loss against the loop&apos;s own limit. A tripped breaker stops new entries. No limit configured reads as &quot;no limit&quot;, never as clear. MEIC&apos;s figure is gross, and says so.</p>
+        <p>
+          The day&apos;s loss against the loop&apos;s own limit. A tripped breaker stops new entries. No limit configured reads as &quot;no
+          limit&quot;, never as clear. MEIC&apos;s figure is gross, and says so.
+        </p>
       </HelpSection>
       <HelpSection title="Orders and detail">
-        <p>Opens the loop&apos;s orders today, one chain per position, and every field the card leaves out: the gate, the counts and the net&apos;s parts.</p>
+        <p>
+          Opens the loop&apos;s orders today, one chain per position, and every field the card leaves out: the gate, the counts and the
+          net&apos;s parts.
+        </p>
       </HelpSection>
       <GuideLink to="/help/live#today" />
     </>
@@ -536,11 +557,17 @@ function LoopParentCard({
       id={loopCardId(l.loop)}
       title={<Link to={l.to}>{l.loop}</Link>}
       collapseKey={`${l.loop} loop`}
-      className={["lv-4", "pf-cq", "lt-loop", losing ? "is-neg" : "", flagged ? "is-flagged" : "", found ? "is-found" : ""].filter(Boolean).join(" ")}
+      className={["lv-4", "pf-cq", "lt-loop", losing ? "is-neg" : "", flagged ? "is-flagged" : "", found ? "is-found" : ""]
+        .filter(Boolean)
+        .join(" ")}
       help={LOOP_HELP}
       controls={
         <>
-          {attention > 0 && <span className="chip chip-bad">{attention} need{attention === 1 ? "s" : ""} attention</span>}
+          {attention > 0 && (
+            <span className="chip chip-bad">
+              {attention} need{attention === 1 ? "s" : ""} attention
+            </span>
+          )}
           <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-ok" : ""}`}>{arm.text}</span>
           {l.dryRun != null && <DryRunChip state={l.dryRun} />}
         </>
@@ -605,7 +632,9 @@ function OpenLine({ items, total }: { items: OpenAtMark[]; total: LiveTodayPaylo
       ) : (
         <>
           <span className="lt-open-total" title={unrealisedTitle(total)}>
-            <span className={total.value === null ? "muted" : tone(total.value)}>{total.value === null ? "n/r" : fmtMoney(total.value)}</span>
+            <span className={total.value === null ? "muted" : tone(total.value)}>
+              {total.value === null ? "n/r" : fmtMoney(total.value)}
+            </span>
           </span>
           {items.map((i) => (
             <span key={i.key} className="lt-open-item" title={i.title}>
@@ -620,7 +649,11 @@ function OpenLine({ items, total }: { items: OpenAtMark[]; total: LiveTodayPaylo
 
 /** A loop's arm strip, or nothing: the switches are drawn only while `live_arming` is on, and only for a
  *  loop the server gave a switch (flies and bwb have none). */
-export function armFor(l: LiveTodayLoop, d: LiveTodayPayload, arming: LiveArmingState | undefined): { sw: LiveLoopSwitch; attempt: ArmAttempt | null; halted: boolean } | undefined {
+export function armFor(
+  l: LiveTodayLoop,
+  d: LiveTodayPayload,
+  arming: LiveArmingState | undefined,
+): { sw: LiveLoopSwitch; attempt: ArmAttempt | null; halted: boolean } | undefined {
   if (arming === undefined || !arming.enabled || l.retired) return undefined;
   const sw = arming.switches.find((s) => s.loop === l.loop);
   if (sw === undefined) return undefined;
@@ -658,13 +691,7 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
   return (
     <div className="pf-layout">
       <Section concept="stand" question="What needs attention?">
-        <Card
-          title="net today · all loops"
-          collapseKey="today-net"
-          className="lv-4 lt-summary"
-          help={NET_HELP}
-          flag="realised, not marked"
-        >
+        <Card title="net today · all loops" collapseKey="today-net" className="lv-4 lt-summary" help={NET_HELP} flag="realised, not marked">
           <div className={`pf-hero ${s.net === null ? "muted" : tone(s.net)}`} title={netTitle}>
             {s.net === null ? "n/r" : fmtMoney(s.net)}
             <span className="pf-unit">
@@ -677,10 +704,16 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
           </div>
           <OpenLine items={openAtMark(d)} total={s.unrealised} />
           <span className="lt-hero-chips">
-            <span className={`chip ${s.armed.length > 0 ? "chip-ok" : ""}`} title="A loop is armed when its arm record is dated today and the disarm time has not passed.">
+            <span
+              className={`chip ${s.armed.length > 0 ? "chip-ok" : ""}`}
+              title="A loop is armed when its arm record is dated today and the disarm time has not passed."
+            >
               armed · {d.session}: {s.armed.length === 0 ? `none of ${s.loops}` : `${s.armed.length} of ${s.loops} · ${s.armed.join(", ")}`}
             </span>
-            <span className={`chip ${d.halted ? "chip-bad" : ""}`} title="state/halt-live.flag, suite-wide: blocks new entries on every loop.">
+            <span
+              className={`chip ${d.halted ? "chip-bad" : ""}`}
+              title="state/halt-live.flag, suite-wide: blocks new entries on every loop."
+            >
               halt flag {d.halted ? "HALTED" : "clear"}
             </span>
             <AttentionChip items={d.attention} hasCard={(loop) => active.some((l) => l.loop === loop)} onGo={goToLoop} />

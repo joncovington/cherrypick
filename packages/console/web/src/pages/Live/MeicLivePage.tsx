@@ -44,7 +44,6 @@ export function useLiveMeic(login: string | null = null) {
 
 const LIVE_HISTORY_COLUMNS = HISTORY_COLUMNS.filter((c) => c.id !== "slip");
 
-
 function sides(r: LiveMeicOpenRow): string {
   if (r.working) return "—";
   const side = (name: string, held: boolean, closing: boolean) => (closing ? `${name} closing` : held ? name : null);
@@ -121,7 +120,11 @@ export function openModel(r: LiveMeicOpenRow, ics: readonly string[] = []): Trad
   const mk = r.mark;
   // The order chain prints a marked leg at its mid, as it prints a fill.
   const at = (mid: number | undefined) => (mid === undefined ? "" : ` @ ${mid.toFixed(2)}`);
-  const leg = (buy: boolean, strike: number | null, right: "P" | "C", mid?: number) => ({ buy, text: `${q} ${strike ?? "?"}${right}${at(mid)}`, quote: null });
+  const leg = (buy: boolean, strike: number | null, right: "P" | "C", mid?: number) => ({
+    buy,
+    text: `${q} ${strike ?? "?"}${right}${at(mid)}`,
+    quote: null,
+  });
   const legs = [
     leg(false, r.putStrike, "P", mk?.mids.shortPut),
     ...(wing !== null && r.putStrike !== null ? [leg(true, r.putStrike - wing, "P", mk?.mids.longPut)] : []),
@@ -141,7 +144,10 @@ export function openModel(r: LiveMeicOpenRow, ics: readonly string[] = []): Trad
     side: [credit, r.tradeDate],
     bar: kept === null ? null : kept.share,
     hideBar: kept === null,
-    barTitle: kept === null ? "" : `credit kept if closed at the mark: ${fmtMoney(kept.dollars)} of ${fmtMoney(r.entryCash)} (mark ${hhmmOf(mk!.at)} ET)`,
+    barTitle:
+      kept === null
+        ? ""
+        : `credit kept if closed at the mark: ${fmtMoney(kept.dollars)} of ${fmtMoney(r.entryCash)} (mark ${hhmmOf(mk!.at)} ET)`,
     label: r.working
       ? "entry working at the broker"
       : kept === null
@@ -159,13 +165,16 @@ const OPEN_HELP: CardHelpContent = {
   body: (
     <>
       <HelpSection title="A condor">
-        <p>Each live condor: its short strikes, wing, quantity, entry, state and which sides are still held. The card&apos;s foot says the stop, as the module states it.</p>
+        <p>
+          Each live condor: its short strikes, wing, quantity, entry, state and which sides are still held. The card&apos;s foot says the
+          stop, as the module states it.
+        </p>
       </HelpSection>
       <HelpSection title="The mark">
         <p>
-          A condor holding both sides is marked from the stream cache: each leg at its mid, from a two-sided quote under two minutes old. The bar is the
-          share of the entry credit it would keep if bought back at that mark. With a side closed, a working entry, or any leg without a fresh quote,
-          there is no mark and no bar; the live loop keeps no marks of its own.
+          A condor holding both sides is marked from the stream cache: each leg at its mid, from a two-sided quote under two minutes old.
+          The bar is the share of the entry credit it would keep if bought back at that mark. With a side closed, a working entry, or any
+          leg without a fresh quote, there is no mark and no bar; the live loop keeps no marks of its own.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#meic-and-flies" />
@@ -177,7 +186,9 @@ const HISTORY_HELP: CardHelpContent = {
   title: "History",
   body: (
     <HelpSection title="Net">
-      <p>Gross less fees less settlement. A settlement not recorded reads n/r, and a trade that never recorded its fees has no known net.</p>
+      <p>
+        Gross less fees less settlement. A settlement not recorded reads n/r, and a trade that never recorded its fees has no known net.
+      </p>
     </HelpSection>
   ),
 };
@@ -280,7 +291,9 @@ export function MeicLivePage() {
         value={String(d.orphans.orders.length)}
         tone={d.orphans.orders.length > 0 ? "neg" : "dim"}
         title={
-          d.orphans.at !== null ? `working broker orders no live ledger knows, as of the last sweep at ${d.orphans.at}` : "no sweep recorded yet"
+          d.orphans.at !== null
+            ? `working broker orders no live ledger knows, as of the last sweep at ${d.orphans.at}`
+            : "no sweep recorded yet"
         }
       />
       <Tile
@@ -314,31 +327,33 @@ export function MeicLivePage() {
               rowCount={d.orphans.orders.length + heldCount}
             >
               {[
-                ...d.orphans.orders.map(
-                  (o, i): AttentionRow => ({
-                    key: `o-${i}`,
-                    kind: "orphan",
-                    order: o.orderId ?? "—",
-                    status: o.status ?? "—",
-                    quietStatus: false,
-                    symbol: o.underlyingSymbol ?? "—",
-                    ext: o.externalIdentifier ?? "—",
-                  }),
-                ),
-                ...d.held.unresolved.map(
-                  (ext): AttentionRow => ({ key: `u-${ext}`, kind: "unresolved", order: "—", status: "no broker answer", quietStatus: true, symbol: "—", ext }),
-                ),
-                ...d.held.unrecorded.map(
-                  (u): AttentionRow => ({
-                    key: `r-${u.ext}`,
-                    kind: "unrecorded",
-                    order: String(u.orderId),
-                    status: "filled, not in the ledger",
-                    quietStatus: true,
-                    symbol: "—",
-                    ext: u.ext,
-                  }),
-                ),
+                ...d.orphans.orders.map((o, i): AttentionRow => ({
+                  key: `o-${i}`,
+                  kind: "orphan",
+                  order: o.orderId ?? "—",
+                  status: o.status ?? "—",
+                  quietStatus: false,
+                  symbol: o.underlyingSymbol ?? "—",
+                  ext: o.externalIdentifier ?? "—",
+                })),
+                ...d.held.unresolved.map((ext): AttentionRow => ({
+                  key: `u-${ext}`,
+                  kind: "unresolved",
+                  order: "—",
+                  status: "no broker answer",
+                  quietStatus: true,
+                  symbol: "—",
+                  ext,
+                })),
+                ...d.held.unrecorded.map((u): AttentionRow => ({
+                  key: `r-${u.ext}`,
+                  kind: "unrecorded",
+                  order: String(u.orderId),
+                  status: "filled, not in the ledger",
+                  quietStatus: true,
+                  symbol: "—",
+                  ext: u.ext,
+                })),
               ].map((r) => (
                 <tr key={r.key}>
                   <Cells cols={orderCols} row={r} />
@@ -411,7 +426,8 @@ export function MeicLivePage() {
                   <span className="chip">gross {fmtMoney(t.gross)}</span>
                   <span className="chip">fees {feesNetWords(t).fees}</span>
                   <span className="chip">
-                    settlement {t.settlementFees === null ? `n/r (recorded on ${t.settlementTrades} of ${t.trades})` : fmtMoney(t.settlementFees)}
+                    settlement{" "}
+                    {t.settlementFees === null ? `n/r (recorded on ${t.settlementTrades} of ${t.trades})` : fmtMoney(t.settlementFees)}
                   </span>
                 </span>
               )

@@ -66,8 +66,7 @@ export function useLockStatus() {
 export function useSetLock() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { present: boolean; confirm?: string }) =>
-      postConfig<LockStatusPayload>("/api/config/lock", vars),
+    mutationFn: (vars: { present: boolean; confirm?: string }) => postConfig<LockStatusPayload>("/api/config/lock", vars),
     onSuccess: (status) => {
       qc.setQueryData(["config-lock"], status);
       // The System card shows the same flag.
@@ -104,11 +103,8 @@ export function useSetLiveArm() {
 export function useSaveSection() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: {
-      target: ConfigTargetId;
-      expectedMtime: number | null;
-      edits: Array<{ pointer: string; value: unknown }>;
-    }) => postConfig<ConfigSavePayload>("/api/config/save", vars),
+    mutationFn: (vars: { target: ConfigTargetId; expectedMtime: number | null; edits: Array<{ pointer: string; value: unknown }> }) =>
+      postConfig<ConfigSavePayload>("/api/config/save", vars),
     onSettled: () => {
       // Refetch either way: on success to pick up the new mtime, on a conflict because the whole
       // point of that failure is that our copy is behind.

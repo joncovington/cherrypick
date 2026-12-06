@@ -71,7 +71,18 @@ const card = (over: Partial<AutomationDayCard>): AutomationDayCard => ({
 
 const SETTLING = pos({
   state: "settling",
-  settling: { estimated: true, spot: 5995, minute: 959, time: "15:59", exitValue: 0, gross: 500, fees: 6.5, settlement: 0, slippage: 5, net: 488.5 },
+  settling: {
+    estimated: true,
+    spot: 5995,
+    minute: 959,
+    time: "15:59",
+    exitValue: 0,
+    gross: 500,
+    fees: 6.5,
+    settlement: 0,
+    slippage: 5,
+    net: 488.5,
+  },
 });
 const HELD = pos({
   positionId: "cal:2026-11-13",
@@ -129,7 +140,13 @@ const DOC: AutomationsDay = {
         state: "passed",
         step: "gates",
         words: "Move today was -0.69%. It enters only when today's move is between 0 and 0.7%.",
-        gate: { gate: "change_pct", label: "Move today", value: -0.69, read: "-0.69%", rule: "It enters only when today's move is between 0 and 0.7%." },
+        gate: {
+          gate: "change_pct",
+          label: "Move today",
+          value: -0.69,
+          read: "-0.69%",
+          rule: "It enters only when today's move is between 0 and 0.7%.",
+        },
         window: "12:20–12:24",
         checks: 5,
       },
@@ -153,10 +170,10 @@ const DOC: AutomationsDay = {
 describe("Automations › today", () => {
   it("says what happened in a sentence from the module's counts", () => {
     expect(headline(DOC)).toBe(
-      "One automation entered and one passed. One of the day's positions expired at the close and settles when the close posts, usually the next morning.",
+      "One automation entered and one stayed out. One of the day's positions expired at the close and settles when the close posts, usually the next morning.",
     );
     const counts = { ...DOC.counts, due: 5, passed: 2, noData: 2, settling: 0 };
-    expect(headline({ ...DOC, counts })).toBe("One automation entered, two passed and two had no data.");
+    expect(headline({ ...DOC, counts })).toBe("One automation entered, two stayed out and two had no data.");
   });
 
   it("says once when several underlyings were missing the same stretch", () => {
@@ -178,9 +195,24 @@ describe("Automations › today", () => {
     const settled = pos({
       state: "settled",
       settling: null,
-      exit: { reason: "settlement", session: "2026-11-16", time: null, settlePrice: 5996, exitValue: 0, gross: 500, fees: 6.5, settlement: 0, slippage: 5, net: 488.5 },
+      exit: {
+        reason: "settlement",
+        session: "2026-11-16",
+        time: null,
+        settlePrice: 5996,
+        exitValue: 0,
+        gross: 500,
+        fees: 6.5,
+        settlement: 0,
+        slippage: 5,
+        net: 488.5,
+      },
     });
-    const doc = { ...DOC, cards: [card({ name: "spread", state: "settled", positions: [settled], realised: 488.5 })], book: { ...DOC.book, realised: 488.5, settling: null } };
+    const doc = {
+      ...DOC,
+      cards: [card({ name: "spread", state: "settled", positions: [settled], realised: 488.5 })],
+      book: { ...DOC.book, realised: 488.5, settling: null },
+    };
     const out = html(<DayView doc={doc} />);
     expect(out).toContain("Settled at 5996.00");
     expect(out).toContain('<span>Net</span><span class="mono pnl-pos">+$488.50</span>');

@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { MorningFuture, MorningPack } from "@console/shared";
 import { dayLabel, gateMarks, sectorCounts, sparkPoints, upcomingDays, type MorningView } from "./brief";
 import { chartHref } from "../Chart/chartRoute";
+import { ordinal } from "../../lib/format";
 
 /**
  * The morning report's Brief tab: the morning on one screen. The verdict strip (phase, each gate as a
@@ -28,12 +29,7 @@ function tone(v: number | null | undefined): string {
   return v > 0 ? "pnl-pos" : "pnl-neg";
 }
 
-export function ordinal(n: number): string {
-  const r = Math.round(n);
-  const t = r % 100;
-  if (t >= 11 && t <= 13) return `${String(r)}th`;
-  return `${String(r)}${["th", "st", "nd", "rd"][r % 10] ?? "th"}`;
-}
+export { ordinal };
 
 function phaseTone(phase: string | undefined): string {
   if (phase === "green") return "chip-ok";
@@ -90,7 +86,9 @@ function PremarketTile({ pack, onOpen }: { pack: MorningPack; onOpen: () => void
       ) : (
         <>
           <span className="mb-big">SPX {num(spx?.value)}</span>
-          <span className="mb-foot">{spx?.basis === "live" ? "live pre-open" : `prior (${spx?.session ?? "—"})`} · no futures tape in this pack</span>
+          <span className="mb-foot">
+            {spx?.basis === "live" ? "live pre-open" : `prior (${spx?.session ?? "—"})`} · no futures tape in this pack
+          </span>
         </>
       )}
     </Tile>
@@ -107,7 +105,8 @@ function GammaTile({ pack, onOpen }: { pack: MorningPack; onOpen: () => void }) 
         <>
           <span className={`mb-big ${l.referenceBasis === "live" ? "" : "muted"}`}>ref {num(l.referencePrice)}</span>
           <span className="mb-line">
-            flip {num(l.zeroGamma, 0)} · walls <span className="pnl-neg">{num(l.putWall, 0)}</span>–<span className="pnl-pos">{num(l.callWall, 0)}</span>
+            flip {num(l.zeroGamma, 0)} · walls <span className="pnl-neg">{num(l.putWall, 0)}</span>–
+            <span className="pnl-pos">{num(l.callWall, 0)}</span>
           </span>
           <span className="mb-foot">{l.referenceBasis ?? (l.session ? `as of ${l.session}` : "—")}</span>
         </>
@@ -132,7 +131,13 @@ function VolTile({ pack, onOpen }: { pack: MorningPack; onOpen: () => void }) {
           <svg className="mb-spark" width="120" height="34" viewBox="0 0 120 34" role="img" aria-label="VIX term structure">
             <polyline points={pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")} />
             {pts.map((p) => (
-              <circle key={p.symbol} cx={p.x} cy={p.y} r={p.symbol === "VIX" ? 3.5 : 2} className={p.symbol === "VIX" ? "mb-spark-now" : ""} />
+              <circle
+                key={p.symbol}
+                cx={p.x}
+                cy={p.y}
+                r={p.symbol === "VIX" ? 3.5 : 2}
+                className={p.symbol === "VIX" ? "mb-spark-now" : ""}
+              />
             ))}
           </svg>
         )}
@@ -206,7 +211,9 @@ function VerdictStrip({ pack }: { pack: MorningPack }) {
           </span>
           <span className="mb-foot">
             record-only
-            {d.signalsMeasured !== null && d.signalsTotal !== null ? ` · ${String(d.signalsMeasured)} of ${String(d.signalsTotal)} signals` : ""}
+            {d.signalsMeasured !== null && d.signalsTotal !== null
+              ? ` · ${String(d.signalsMeasured)} of ${String(d.signalsTotal)} signals`
+              : ""}
           </span>
         </div>
       )}
@@ -337,7 +344,12 @@ function SectorStrip({ pack, onView }: { pack: MorningPack; onView: (v: MorningV
           const cls = c === null ? "mb-sector-none" : c > 0 ? "mb-sector-up" : c < 0 ? "mb-sector-down" : "";
           const weight = c === null ? 0 : Math.round(8 + (Math.abs(c) / peak) * 30);
           return (
-            <div key={r.symbol} className={`mb-sector ${cls}`} style={{ "--mb-w": `${String(weight)}%` } as CSSProperties} title={r.sector ?? undefined}>
+            <div
+              key={r.symbol}
+              className={`mb-sector ${cls}`}
+              style={{ "--mb-w": `${String(weight)}%` } as CSSProperties}
+              title={r.sector ?? undefined}
+            >
               <span className="mb-sector-sym">{r.symbol}</span>
               <span>{signed(c)}</span>
             </div>
@@ -348,7 +360,15 @@ function SectorStrip({ pack, onView }: { pack: MorningPack; onView: (v: MorningV
   );
 }
 
-export function MorningBrief({ pack, onOpen, onView }: { pack: MorningPack; onOpen: (d: BriefDetail) => void; onView: (v: MorningView) => void }) {
+export function MorningBrief({
+  pack,
+  onOpen,
+  onView,
+}: {
+  pack: MorningPack;
+  onOpen: (d: BriefDetail) => void;
+  onView: (v: MorningView) => void;
+}) {
   return (
     <div className="mb">
       <VerdictStrip pack={pack} />

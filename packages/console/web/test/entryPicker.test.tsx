@@ -5,12 +5,33 @@ import { withFilterGates } from "../src/pages/Builder/BuilderFields";
 
 const SCHEMA: BuilderEntrySchema = {
   entries: {
-    daily_time: { label: "Daily at a time", group: "Time", about: "Same minute each session.", suits: "any structure", settings: ["at", "window"], defaults: {} },
-    rsi_pullback: { label: "Pullback in an uptrend", group: "Trend and mean reversion", about: "RSI(2) under 10.", suits: "short puts", settings: ["rsi_n", "at"], defaults: { at: "15:50" } },
+    daily_time: {
+      label: "Daily at a time",
+      group: "Time",
+      about: "Same minute each session.",
+      suits: "any structure",
+      settings: ["at", "window"],
+      defaults: {},
+    },
+    rsi_pullback: {
+      label: "Pullback in an uptrend",
+      group: "Trend and mean reversion",
+      about: "RSI(2) under 10.",
+      suits: "short puts",
+      settings: ["rsi_n", "at"],
+      defaults: { at: "15:50" },
+    },
     custom: { label: "Custom", group: "Custom", about: "Any entry.", suits: "", settings: ["at", "window"], defaults: {} },
   },
   filters: {
-    vix_band: { label: "VIX within a band", group: "Volatility", about: "VIX between two levels.", suits: "", settings: ["vix_min", "vix_max"], defaults: {} },
+    vix_band: {
+      label: "VIX within a band",
+      group: "Volatility",
+      about: "VIX between two levels.",
+      suits: "",
+      settings: ["vix_min", "vix_max"],
+      defaults: {},
+    },
   },
   settings: {
     at: { type: "time", default: "10:00", label: "enter at · ET" },
@@ -38,7 +59,11 @@ describe("filling the entry again", () => {
     const added = { gate: "vix_level", min: 15, max: 30 };
     const edited = { gate: "above_ma", kind: "sma", n: 100 };
     const next = [{ gate: "vol_index_rank", min: 30 }];
-    const gates = withFilterGates([mine, added, edited], [JSON.stringify(added), JSON.stringify({ gate: "above_ma", kind: "sma", n: 200 })], next);
+    const gates = withFilterGates(
+      [mine, added, edited],
+      [JSON.stringify(added), JSON.stringify({ gate: "above_ma", kind: "sma", n: 200 })],
+      next,
+    );
     expect(gates).toEqual([mine, edited, ...next]);
     expect(withFilterGates(undefined, [], next)).toEqual(next);
   });

@@ -250,9 +250,7 @@ export function ledgerHelp(ledger: Pick<ManageLedger, "scope" | "historyFrom" | 
     body: (
       <>
         <HelpSection title="By closing day">
-          <p>
-            Read from the account's history rows: puts, calls, shares and dividends, after fees, counted when each leg went flat.
-          </p>
+          <p>Read from the account's history rows: puts, calls, shares and dividends, after fees, counted when each leg went flat.</p>
           <p>{ledgerHeadWords(ledger)}</p>
         </HelpSection>
         <HelpSection title="Left out">
@@ -281,7 +279,12 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
   const [panel, setPanel] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   if (ledger === null) return null;
-  if (ledger.error) return <Card title="ledger"><p className="muted">ledger: {ledger.error}</p></Card>;
+  if (ledger.error)
+    return (
+      <Card title="ledger">
+        <p className="muted">ledger: {ledger.error}</p>
+      </Card>
+    );
   const win = ledgerWindow(params.get(WINDOW_PARAM));
   const pick = (w: ManageLedgerWindow) => {
     const next = new URLSearchParams(params);
@@ -331,8 +334,8 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
       <MonthBars months={months} />
       {ow && ow.legs > 0 ? (
         <p className="muted ldg-note">
-          not the wheel's: {ow.legs} option leg{ow.legs === 1 ? "" : "s"} on {ow.underlyings.join(", ")} from other trades on the same
-          name (a PMCC, a spread), net {fmtCash(ow.net)}, left out
+          not the wheel's: {ow.legs} option leg{ow.legs === 1 ? "" : "s"} on {ow.underlyings.join(", ")} from other trades on the same name
+          (a PMCC, a spread), net {fmtCash(ow.net)}, left out
         </p>
       ) : null}
       {z.legs > 0 || ledger.excluded.unmatched.legs > 0 ? (
@@ -350,7 +353,13 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
       ) : (
         <div className="pf-mores pf-push">
           {shown.map((r) => (
-            <button key={r.name} type="button" className="pf-more" onClick={() => lightbox.show(r.name)} aria-label={`Open ${r.name}'s ledger`}>
+            <button
+              key={r.name}
+              type="button"
+              className="pf-more"
+              onClick={() => lightbox.show(r.name)}
+              aria-label={`Open ${r.name}'s ledger`}
+            >
               {r.name} <span className={`pf-more-k ${tone(r.b.net)}`}>{fmtCash(r.b.net)}</span> <span aria-hidden="true">›</span>
             </button>
           ))}
@@ -360,7 +369,13 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
         <FilterGroup title="window" note="by the day each leg went flat">
           <div className="ldg-windows" role="group" aria-label="Window">
             {LEDGER_WINDOWS.map((w) => (
-              <button key={w} type="button" className={w === win ? "ldg-win is-on" : "ldg-win"} aria-pressed={w === win} onClick={() => pick(w)}>
+              <button
+                key={w}
+                type="button"
+                className={w === win ? "ldg-win is-on" : "ldg-win"}
+                aria-pressed={w === win}
+                onClick={() => pick(w)}
+              >
                 {w}
               </button>
             ))}
@@ -375,7 +390,14 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
         </FilterGroup>
       </FilterSortPanel>
       {index >= 0 ? (
-        <NameDialog ledger={ledger} names={order} index={index} win={win} onStep={(to) => lightbox.step(order[to] ?? "")} onClose={lightbox.close} />
+        <NameDialog
+          ledger={ledger}
+          names={order}
+          index={index}
+          win={win}
+          onStep={(to) => lightbox.step(order[to] ?? "")}
+          onClose={lightbox.close}
+        />
       ) : null}
     </Card>
   );

@@ -36,7 +36,19 @@ function seed(rows: Array<{ symbol: string; day: string; hh: number; mm: number;
   );
   for (const r of rows) {
     const time = `${String(r.hh).padStart(2, "0")}:${String(r.mm).padStart(2, "0")}`;
-    ins.run(r.symbol, ms(r.day, r.hh, r.mm), r.contract ?? r.symbol, r.day, time, r.px, r.px + 1, r.px - 1, r.px + 0.5, r.v ?? 0, 1_763_000_000);
+    ins.run(
+      r.symbol,
+      ms(r.day, r.hh, r.mm),
+      r.contract ?? r.symbol,
+      r.day,
+      time,
+      r.px,
+      r.px + 1,
+      r.px - 1,
+      r.px + 0.5,
+      r.v ?? 0,
+      1_763_000_000,
+    );
   }
   db.close();
 }

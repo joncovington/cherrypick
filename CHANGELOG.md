@@ -13,6 +13,135 @@ beyond the latest release.
 
 ### What's new
 
+- **Declare writes the register row itself** (#1772). Declaring an idea, a setting or a variant the
+  Builder found asks for its mechanism, one sentence on why it might hold, and writes its register
+  row: the next free item number, a card, and a pointer back to its result. A library setting takes
+  the scout's mechanism. The declared item shows its item number and is on the studies board, and the
+  "copy it into the register by hand" step is gone. A Declare whose register write failed offers
+  Declare again, which writes the row from the stored draft.
+
+- **An automation in a group can size from the group's whole allocation** (#1853). A new size, a
+  percent of the group's allocation (`group_allocation_pct`), takes as many contracts as fit that
+  percent of the whole allocation, with the same dollar, contract and minimum caps as a percent of an
+  allocation. Its share of the group, where it has one, then only caps its risk under the group's max
+  risk. It needs a group with an allocation and never compounds. The Builder offers it to an automation
+  whose group has an allocation, with what it fits on the shape drawn.
+
+- **A signal with filters is measured against random entries inside those filters** (#1792). Beside the
+  plain random-entry control, an arm whose signal keeps `only_when` filters gets a second one: its
+  structure at the same random minutes, entered only where every filter holds. An edge that lives in the
+  filters alone beats the first and not the second. A fixed-time entry may now carry filters too, which
+  is what the control is built on. The library shows both answers, and from 2026-12-06 Declare needs both
+  to answer yes for a signal with filters; points declared before then were read against the plain
+  control alone.
+- **A new study result shows the long run year by year** (#1770). Each arm's sessions, net and worst
+  drawdown in every year it traded, the market that year in words (rising, falling or flat, calm or
+  volatile), and the whole run in one row. Only the parts the verdict read are in it, and nothing in it
+  changes the verdict. The console's study report draws it as a table under the arms. A study under
+  the yearly rule (#1771) adds each year against bills (held, fell short, or too few trades, a hard year
+  marked) and "held in N of M" for the whole run.
+- **Compare has a settings tab** (#1733). Up to six runs side by side, each setting in the Builder's own
+  words, a value that differs from the first readable run's marked, and only the differences shown until you ask
+  for the rest. A run is a library setting, a saved automation, or one of its Builder explore runs as it
+  ran. Tick settings in the library and its bar links them here. MEIC's, weeklyput's, PMCC's, ladder's and
+  earnings' arms can be set there too (#1798), each setting in the module's own words beside the Builder's. A setting
+  the module reads once for every arm is marked module-wide, an arm that is declared but not running today
+  can still be picked, marked off, and a ladder fund that sizes its own lots reads after the arm's lot size.
+  Each earnings strategy is an arm, a retired one greyed with the date it retired, and a setting its
+  structure never reads says "does not apply". PMCC's arms read off while it winds down, with a note that
+  says so, and a setting an arm's lifecycle never reads says "does not apply" there too.
+- **The console's Backtest page has a library tab** (#1733). Every candidate the scout admitted and the
+  library screened, with each of its settings: structure, entry, trades, net after fees on the design
+  sessions, whether it beats a random entry time, and its rank across every try. Filter by symbol, days
+  to expiry, structure, signal kind, trades, exits, filters and the random-entry answer; an idea shows
+  when any of its settings matches. Declare drafts a passing setting's register row, and Save as
+  automation saves the setting the library tested, switched off, under a name of your choosing.
+- **A signal entry from the library is declared only once it beats a random entry time** (#1733).
+  `backtest library declare` refuses a point whose entry waits on a signal until its placebo answers
+  yes, and refuses any result whose plan can no longer be read. `backtest library results` now gives
+  each setting as an automation that can be saved, with the scout's mechanism and sources, and says
+  for each row whether it can be declared and why not.
+- **A condition can read bars of its own width** (#1731). An `only_when` filter takes its own
+  `bar_minutes`, so a five-minute trigger can wait on fifteen-minute ADXR. The filter reads only the
+  last of its bars completed when the trigger's bar closes, never one still forming. Its width is a
+  whole multiple of the trigger's, and the Builder offers it under the condition's More options.
+- **A failed research task no longer stays failed for good** (#1764). Each failed or stopped row in the
+  queue now reads as resolved (a later run of the same job finished), retrying, dismissed or open.
+  `queue-retry --task-id N` runs one again and `queue-dismiss --task-id N --why "..."` sets it aside.
+  The watchdog keeps one standing list of the open failures and the rows held behind them
+  (`research.queue`): it posts when a new row joins, with why each failed, and says all-clear when the
+  list empties. That list is the one notice a failed or held task gets, in place of the runner's own
+  messages and the daily "still held" reminder; a queue that cannot be read is said too.
+  A fetch that fails because another writer held its store, or that fetched nothing, is queued once
+  more by itself.
+- **A declared study queues itself** (#1766). Every five minutes the `research-auto-queue` job queues the
+  chain of each declared study from item 117 on whose card is whole and whose script is committed on
+  main, once. A study it cannot queue joins the list of research tasks that need someone, with why.
+- **A study that judges itself is recorded by the queue** (#1766). From item 117 on, a result that
+  says each arm's verdict and why in one line, and echoes the rule its script declares on main, is
+  recorded with no hand step. A smoke whose result could not be recorded fails in minutes, and a new
+  study from the scaffold writes that shape and tests it.
+- **Each store new studies read says how far it is current** (#1769). The backtest's inventory read
+  gives each such store's last session and how many sessions it is behind, and a new study may read
+  only those stores. Each trading morning at 06:00 ET the `fullset-refresh` job queues the full set's
+  fetches through the last finished session, with each added underlying's, ahead of other research.
+  Its tasks finish without a message; one that fails is on the watchdog's list. A store more than a
+  session behind is a watchdog and doctor warning (`backtest.freshness`) naming each store and its
+  last session; it posts when a store falls behind and once when all are current again.
+- **A study says why it exists** (#1765). A new study declares a card in its `register-row` block:
+  purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
+  without it is refused. `run.py study-card` shows a study's card, writes one for a study declared
+  before item 117, and records what was done about a result. `hypotheses` lists the older studies
+  still without a card. The studies board gives each study one line saying what it is waiting on
+  (you, the queue, forward data, a code change, or nothing), and lists the results that still await
+  a decision. A study is named by its title wherever a queue row is named: `queue-list`, the list of
+  tasks that need someone, and the runner's notices, which open with the study's purpose.
+- **An arm's record leads with a strip** (#1722): closed net, open at its mark, marked net, the deepest
+  it fell below its high and its sessions. Ladder's arms are marked from the minute bids, so the session
+  arm's fall reads -$1,484.98 (24 Nov high to 25 Nov 11:44), where by closes it read $0. MEIC and
+  flies hold nothing overnight and read their fall by session.
+- **An arm's page has a calendar of its sessions** (#1722). A row a weekday, a column a week from the arm's
+  first entry, each cell the day's closed net and each week's net along the bottom. Sessions the loop ran
+  and closed nothing read $0; holidays and early closes are marked. The metrics still count sessions
+  with a close.
+- **Ladder lots have MAE and MFE.** Each sold lot is now priced from the ladder's own minute
+  snapshots, at the fund's bid, from its buy to its sale. The MAE/MFE card on ladder's performance
+  tab and arm pages used to leave every lot out as "not recorded". The stored MEIC excursions are
+  priced once more on the next nightly run, because the pricer's version moved.
+
+- **The Builder can backtest an SPX calendar whose far leg lands 29 to 36 days out.** The full set's
+  SPX middle store holds every expiry that far out from 2025-12-02, so the Builder offers a window
+  from then to where the store ends for such an automation (a 7/33 double calendar, for one), where it
+  used to refuse it. Before that date the store holds only the standard weeklies and monthlies past 28
+  days, and no window reaches back past it. The sources list shows the claim as
+  `vendor-mid-spx-to36`; the daily inventory reads it from the next morning, or at once with
+  `python -m cherrypick.core.sources inventory --only vendor-mid-spx-to36`.
+
+- **An automation backtest says what it could not read, and can run at one contract.** Before it
+  replays, the Builder's run reads a few sessions for whether the store can price the automation (its
+  expiries, strikes, prices, one contract's size and the close before expiry), and stops a run that
+  would lose most entries to the data; **Run anyway** queues it past that. The run card and its summary
+  set the sessions entered against those open to the automation, with a warning under half that names
+  where the rest were lost, and show the P&L at mid, the suite's slippage and stress side by side, each
+  kind of close with how it was read (from quotes, at the print, estimated, at a floor) and the exit
+  rules it ran with. **one contract** beside Explore run replays any automation at one contract without
+  saving a copy; such a run is never pinned as the reference or read for a budget.
+
+- **Greek P&L attribution is stored per MEIC condor.** A new nightly job, `attribution-meic` (18:45 ET,
+  after `excursions-meic`), splits each closed SPX and XSP condor's marked P&L into theta, vega, delta,
+  gamma, vanna + charm and a residual along its recorded quote path, into
+  `~/.cherrypick/data/attribution/store.db`, for a console view to read. It works in 15-minute chunks, so
+  the first backfill (about 19,500 condors) takes several nights; a condor closed since the last run
+  is counted as not priced yet, never shown as zero. The delta is now the model's analytic delta, and
+  every trade says where its marked path starts and ends and how much of the trade that covers
+  (`python -m cherrypick.core.attribution list` and `read`). After upgrading, run
+  `python run.py supervise --restart` to load the job.
+
+- **Automations can compound, and a calendar can take profit.** An `allocation_pct` size can grow and
+  shrink with its own closed trades (`size.compound`). Off unless set, so no existing automation
+  changes; compounding belongs to one automation, never a group. A new exit, `profit_debit_pct`, closes a debit trade once it has gained a share of the debit
+  paid, which a calendar or diagonal, with no maximum profit, had no percent exit for.
+
 - **Compare's portfolio tab reads over a window you choose** (#997 item 6). The filter panel offers
   the suite window (still the default), the stretch while every chosen arm trades, the last 20
   sessions, or any from and to, kept in the page address. A chosen window wins over a backtest arm's
@@ -20,8 +149,55 @@ beyond the latest release.
   again over" its two halves or as long before it adds a by-window card: the same arms' headline
   figures over each window, side by side, each with its sessions and marked thin where they are few.
   `core.portfolio read` takes `--from`, `--last` and `--compare`. Nothing to do.
+- **A library filter can read bars of its own width** (#1789). A signal-library reference in an
+  automation's `only_when` may carry `bar_minutes`, as a filter written in place can; before, it read
+  the trigger's bars only.
+- **A group can limit what its members hold together** (#1732). In `automations.json`, a group may set
+  `per_day` (the most entries its members make in a session), `max_open` (the most positions they hold
+  open at once) and `exclude`: `same_side` skips a member's entry while the group holds a position on
+  the same symbol leaning the same way (a short call spread is bearish, a short put spread bullish, an
+  even condor or a calendar neutral), `same_side_expiry` only on the same expiry too. Each refusal is
+  recorded by the rule that bound it. On a group that has run, a limit starts at a session like a budget
+  change, so its earlier sessions read unchanged. The Groups page shows them beside the budget and edits
+  them: on a group that has run, "Change from next session" opens the budget and the limits together.
+  Its "as a unit" card counts every rule's refusals and says what bound each (the count, or the lean
+  already held on that symbol). Nothing to do unless you set one.
 
 ### Fixes
+
+- **A session cut short is not a quiet one (#1736).** An arm's calendar read the 2 Dec outage (the
+  host down 09:45–20:37 ET) as a session its loop ran and closed nothing in. A session the loop made
+  no pass in for over half an hour of the regular session now has a dashed edge and reads partial,
+  with the gap in its title; on 2 Dec that is every module, and dc-27-monwed-spx's floor settlement
+  sits on it. MEIC keeps no loop log, and its calendar now says it cannot tell a quiet session from
+  an unknown one.
+- **Dollar figures group their thousands.** `-$1484.98` reads `-$1,484.98` on every page.
+- **curve's session tab no longer crashes on a machine where curve never ran.** It called a hook
+  after its "not started" return, so React threw instead of showing the card.
+- **No sample target beyond the run's reach.** When a backtest's mean is too small beside its spread
+  for the run's own trades to tell it from zero, the reading's sample has no target (basis
+  `beyond_run`) and the arm and automation pages say it is a forward read only. MEIC control read
+  "22 of 738662". A declared sample still shows.
+- **An arm's page says what is true of that arm** (#1722).
+  - The MAE/MFE card's "not priced" count is the arm's own, not the whole module's.
+  - P(Sharpe > 0) no longer calls an arm "the only arm with a Sharpe" when no arm has one yet.
+  - Profit factor reads "no losses" instead of a dash when no trade lost.
+  - Worst session counts "sessions with a close". A session that closed nothing is not in it.
+  - The drawdown chart is replaced by a line when the arm never closed a session below its high.
+    It used to draw a flat zero as a red band.
+
+- **The Builder's Explore run offers the windows our stores hold.** The page had a window picker,
+  and said why a need was not covered and when monthlies would cover it, but the console never passed
+  those through from the automations package, so the picker stayed empty and the reasons blank. It now
+  shows them, so an automation whose default year no store covers can still run over a window one does.
+
+- **A delivered short's buy-back pays the stock clearing fee.** Shares delivered against a short call
+  are sold at assignment and bought back at disposal, and the buy-back is an ordinary stock buy that
+  carries the clearing fee ($0.0008 a share, $0.08 a contract). The assignment fee charged the sale
+  and nothing for the buy-back. It now charges both, in `core.fees.assignment_round_trip_fee`, so the
+  paper books and the backtest studies that price a delivery read the same. A delivered long was
+  already right and is unchanged. The five delivered shorts the retired calendars module recorded
+  keep the fee they were booked with.
 
 - **A Builder backtest survives a reboot.** `automation_backtest.py run` saves its replay's book about
   once a minute, and a retry over the same inputs on the same committed code carries on from the

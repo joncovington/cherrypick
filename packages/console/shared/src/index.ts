@@ -3,6 +3,7 @@
 // here breaks the SPA in dev. The server and desktop import them from "@console/shared/paths".
 export * from "./types/bridged.js";
 export * from "./feeDrag.js";
+export * from "./meicArms.js";
 export * from "./types/overview.js";
 export * from "./types/status.js";
 export * from "./types/modules.js";
@@ -15,6 +16,8 @@ export * from "./types/ladderDay.js";
 export * from "./types/automations.js";
 export * from "./types/automationsDay.js";
 export * from "./types/builderForm.js";
+export * from "./types/library.js";
+export * from "./types/armSettings.js";
 export * from "./types/moduleLists.js";
 export * from "./types/costs.js";
 export * from "./types/ws-protocol.js";
@@ -26,6 +29,7 @@ export * from "./types/technicals.js";
 export * from "./types/performance.js";
 export * from "./types/analysis.js";
 export * from "./types/pnlCalendar.js";
+export * from "./types/attribution.js";
 export * from "./types/portfolio.js";
 export * from "./types/live.js";
 export * from "./types/liveBooks.js";

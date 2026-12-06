@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { GroupsEditMember, GroupsEditView, Underwater } from "@console/shared";
+import type { FirstUnscored, GroupsEditMember, GroupsEditView, Underwater } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
@@ -17,6 +17,7 @@ import {
 } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 import { blockWords } from "../Builder/specWords";
+import { floorFoot } from "./automationsModels";
 import { TradeShape } from "../Builder/TradeShape";
 import { ClosedStructures, OpenTable } from "./AutomationsPages";
 import { WorkingSection } from "./AutomationWorking";
@@ -48,11 +49,15 @@ const HELP: CardHelpContent = {
       <HelpSection title="What this page is">
         <p>
           Everything about one automation: its rule in plain words, whether it is switched on, what it has done on paper and what it decided
-          this session. Change its switches in Groups and its rule in the Builder; the one change made here is retiring it, at the foot of the page.
+          this session. Change its switches in Groups and its rule in the Builder; the one change made here is retiring it, at the foot of
+          the page.
         </p>
       </HelpSection>
       <HelpSection title="A forward read">
-        <p>A few weeks of paper is a forward read, not a verdict. The research verdict is the register's label on the automation, from its backtest.</p>
+        <p>
+          A few weeks of paper is a forward read, not a verdict. The research verdict is the register's label on the automation, from its
+          backtest.
+        </p>
       </HelpSection>
     </>
   ),
@@ -60,8 +65,20 @@ const HELP: CardHelpContent = {
 
 const VERDICT_WORDS: Record<string, string> = { passed: "passed", failed: "failed", no_verdict: "no verdict" };
 const VERDICT_CHIP: Record<string, string> = { passed: "chip chip-ok", failed: "chip chip-warn", no_verdict: "chip" };
-const STATE_WORDS: Record<string, string> = { on: "on", waiting: "waiting on its start", off_group: "off · its group", off_own: "off · its own switch", retired: "retired" };
-const STATE_CHIP: Record<string, string> = { on: "chip chip-ok", waiting: "chip chip-info", off_group: "chip chip-warn", off_own: "chip", retired: "chip" };
+const STATE_WORDS: Record<string, string> = {
+  on: "on",
+  waiting: "waiting on its start",
+  off_group: "off · its group",
+  off_own: "off · its own switch",
+  retired: "retired",
+};
+const STATE_CHIP: Record<string, string> = {
+  on: "chip chip-ok",
+  waiting: "chip chip-info",
+  off_group: "chip chip-warn",
+  off_own: "chip",
+  retired: "chip",
+};
 
 /** The automation and the group it is in, from the module's groups view; undefined when no automation has that name. */
 export function findAutomation(view: GroupsEditView, name: string): { m: GroupsEditMember; group: string | null } | undefined {
@@ -148,21 +165,21 @@ const DRAWDOWN_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Below its highest net">
       <p>
-        Each session, how far the automation's running net sat below the highest it had reached, over the suite's current measurement
-        era, from the same read as the performance tab. Current is the last session's; max the deepest; typical the median
-        depth of every fall, the open one included; days to a new high the mean over the falls that recovered. The drawdown tile above
-        is the automation's own line, read by trade and over its own window, so the two can differ.
+        Each session, how far the automation's running net sat below the highest it had reached, over the suite's current measurement era,
+        from the same read as the performance tab. Current is the last session's; max the deepest; typical the median depth of every fall,
+        the open one included; days to a new high the mean over the falls that recovered. The drawdown tile above is the automation's own
+        line, read by trade and over its own window, so the two can differ.
       </p>
     </HelpSection>
   ),
 };
 
 /** The automation's drawdown by session, from its group of the performance read; nothing before it has a session. */
-export function DrawdownCard({ u }: { u: Underwater | undefined }) {
+export function DrawdownCard({ u, firstUnscored }: { u: Underwater | undefined; firstUnscored: FirstUnscored | undefined }) {
   if (u === undefined || u.series.length === 0) return null;
   return (
     <Card title="drawdown by session" collapseKey="automations-automation-underwater" className="lv-12" help={DRAWDOWN_HELP}>
-      <UnderwaterCard u={u} />
+      <UnderwaterCard u={u} firstUnscored={firstUnscored} />
     </Card>
   );
 }
@@ -174,7 +191,8 @@ export function AutomationRecordPage({ name }: { name: string }) {
   // Where it stands and its fall below its highs come with the shared performance read (`armStatus.ts`).
   const reading = useModulePerformance("automations", "current", "paper").data?.groups.find((g) => g.tag === name);
   if (view.isLoading) return <div className="muted">Reading the automation…</div>;
-  if (view.error || !view.data) return <div className="error">Could not read the automations{view.error ? `: ${String(view.error)}` : "."}</div>;
+  if (view.error || !view.data)
+    return <div className="error">Could not read the automations{view.error ? `: ${String(view.error)}` : "."}</div>;
   const found = findAutomation(view.data, name);
   if (found === undefined) {
     return (
@@ -211,10 +229,18 @@ export function AutomationRecordPage({ name }: { name: string }) {
         <Card title="where it stands" collapseKey="automations-automation-state" className="lv-4" help={HELP}>
           <dl className="ar-facts">
             <dt>research</dt>
-            <dd>{m.verdict === null ? <span className="muted">no register row</span> : <span className={VERDICT_CHIP[m.verdict] ?? "chip"}>{VERDICT_WORDS[m.verdict] ?? m.verdict}</span>}</dd>
+            <dd>
+              {m.verdict === null ? (
+                <span className="muted">no register row</span>
+              ) : (
+                <span className={VERDICT_CHIP[m.verdict] ?? "chip"}>{VERDICT_WORDS[m.verdict] ?? m.verdict}</span>
+              )}
+            </dd>
             <dt>switches</dt>
             <dd>
-              <span className={STATE_CHIP[m.state] ?? "chip"}>{m.state === "waiting" && m.from ? `from ${m.from}` : (STATE_WORDS[m.state] ?? m.state)}</span>
+              <span className={STATE_CHIP[m.state] ?? "chip"}>
+                {m.state === "waiting" && m.from ? `from ${m.from}` : (STATE_WORDS[m.state] ?? m.state)}
+              </span>
             </dd>
             <dt>group</dt>
             <dd>{group === null ? "none: it answers to its own switch alone" : group}</dd>
@@ -229,11 +255,26 @@ export function AutomationRecordPage({ name }: { name: string }) {
       </Section>
       <WorkingSection name={name} />
       <Section id="automation-record" concept="hist" tag="what it did" question="What has it done on paper?">
-        <FliesTile title="net P&L" value={line === undefined ? (perf.data === undefined ? null : "—") : fmtMoney(line.net)} tone={line === undefined ? "dim" : line.net > 0 ? "pos" : line.net < 0 ? "neg" : "dim"} foot="net at the suite's slippage model, closed structures" />
-        <FliesTile title="drawdown" value={line === undefined || line.trades === 0 ? "—" : fmtMoney(-line.drawdown)} tone={line !== undefined && line.drawdown > 0 ? "neg" : "dim"} foot="largest peak-to-trough fall of the running net" />
-        <FliesTile title="closed trades" value={String(line?.trades ?? 0)} tone="dim" foot={line === undefined || line.trades === 0 ? "none closed yet" : `${String(line.wins)} with a net above zero`} />
+        <FliesTile
+          title="net P&L"
+          value={line === undefined ? (perf.data === undefined ? null : "—") : fmtMoney(line.net)}
+          tone={line === undefined ? "dim" : line.net > 0 ? "pos" : line.net < 0 ? "neg" : "dim"}
+          foot={floorFoot(line, "net at the suite's slippage model, closed structures")}
+        />
+        <FliesTile
+          title="drawdown"
+          value={line === undefined || line.trades === 0 ? "—" : fmtMoney(-line.drawdown)}
+          tone={line !== undefined && line.drawdown > 0 ? "neg" : "dim"}
+          foot="largest peak-to-trough fall of the running net"
+        />
+        <FliesTile
+          title="closed trades"
+          value={String(line?.trades ?? 0)}
+          tone="dim"
+          foot={line === undefined || line.trades === 0 ? "none closed yet" : `${String(line.wins)} with a net above zero`}
+        />
         <FliesTile title="open now" value={String(open)} tone="dim" foot="held to the posted close or to its exit" />
-        <DrawdownCard u={reading?.underwater} />
+        <DrawdownCard u={reading?.underwater} firstUnscored={reading?.firstUnscored} />
         <DidCards name={name} line={line} />
         <OpenTable positions={positions} loading={book.isLoading} />
         <ClosedStructures arm={name} />

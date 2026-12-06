@@ -74,7 +74,18 @@ const BATCH: VariantBatch = {
     },
   ],
   ideas: [{ title: "skip after a gap", text: "a rule the schema cannot write" }],
-  rows: [row(), row({ id: "v1", name: "later-entry", setting: "later-entry", diff: { entry: { at: "10:30" } }, change_words: 'entry: at "10:30"', survives: false, gates: { ...GATES, plateau: false } })],
+  rows: [
+    row(),
+    row({
+      id: "v1",
+      name: "later-entry",
+      setting: "later-entry",
+      diff: { entry: { at: "10:30" } },
+      change_words: 'entry: at "10:30"',
+      survives: false,
+      gates: { ...GATES, plateau: false },
+    }),
+  ],
   held_out_uses: [],
 };
 
@@ -106,7 +117,9 @@ describe("a batch read", () => {
     expect(html(<VariantView batch={BATCH} />)).not.toContain("builder-base-mismatch");
     expect(html(<VariantView batch={{ ...BATCH, base_matches_run: null }} />)).not.toContain("builder-base-mismatch");
     const half = { only_run: ["2025-11-28"], only_replay: [], differs: [], half_days: ["2025-11-28"] };
-    expect(html(<VariantView batch={{ ...BATCH, base_matches_run: false, base_mismatch: half }} />)).toContain("only on a half day (2025-11-28)");
+    expect(html(<VariantView batch={{ ...BATCH, base_matches_run: false, base_mismatch: half }} />)).toContain(
+      "only on a half day (2025-11-28)",
+    );
   });
 
   it("says a pass is a reason to paper-test, never a verdict", () => {
@@ -116,6 +129,13 @@ describe("a batch read", () => {
   it("names no research item and no register id", () => {
     const out = html(<VariantView batch={BATCH} />);
     expect(out).not.toMatch(/item \d+|#\d{3,}/);
+  });
+
+  it("names a declared variant by its register item, and never asks for a copy by hand", () => {
+    const rows = BATCH.rows.map((r, i) => (i === 0 ? { ...r, declaration: { status: "declared" } } : r));
+    const out = html(<VariantView batch={{ ...BATCH, rows, items: { [BATCH.rows[0]!.id]: 133 } }} />);
+    expect(out).toContain("item 133");
+    expect(out).not.toContain("hypotheses.json");
   });
 });
 

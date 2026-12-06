@@ -36,6 +36,20 @@ export interface GroupMoney {
   slippage: number | null;
   net: number;
   slippage_inside_fill: boolean;
+  /** The premium at entry over the trades that record one (earnings so far); null where none does.
+   *  Absent from an older core. */
+  premium?: number | null;
+  premium_trades?: number;
+  /** Those trades' total cost ÷ that premium × 100; null without a premium. */
+  cost_drag_pct?: number | null;
+}
+
+/** The earliest session holding a trade with no recorded net, and how many such trades the group
+ *  holds (`core.metrics.first_unscored`, the reading's `unscored`). A running total over
+ *  `sessionNets` has no net from that session on. `session` is null when every trade has a net. */
+export interface FirstUnscored {
+  session: string | null;
+  records: number;
 }
 
 export interface ModulePerformanceGroup {
@@ -44,6 +58,9 @@ export interface ModulePerformanceGroup {
   /** Absent from an older core. */
   money?: GroupMoney;
   sessionNets: Array<[string, number]>;
+  /** Where `sessionNets` stops being whole (`core.metrics.first_unscored`); the cumulative line, the
+   *  drawdown chart and the regime card's running net stop there. Absent from an older core. */
+  firstUnscored?: FirstUnscored;
   tradeNets: number[];
   /**
    * Flies only: return on peak risk, standing in for `return_on_capital`, which flies cannot have
@@ -59,8 +76,56 @@ export interface ModulePerformanceGroup {
   /** The fall from the highest net so far, per session (`core.analysis.underwater`). Absent from an
    *  older core. */
   underwater?: Underwater;
+  /** Each weekday from the arm's first entry (`core.analysis.session_calendar`). Absent from an older core. */
+  calendar?: SessionDay[];
+  /** Whether the module keeps a log of its loop's runs: without one a day with no close is unknown,
+   *  never quiet or partial. Absent from an older core. */
+  loopLog?: boolean;
+  /** The arm marked whole (`core.excursions.armmarked`), where its module marks its arms. */
+  marked?: ArmMarked;
+  /** Which strip leads the arm's page (`core.metrics read`): marked where the arm is marked whole, by
+   *  session where its module holds nothing past the close; absent where it holds positions it does
+   *  not yet mark whole, which draws none. */
+  strip?: "marked" | "by_session";
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
+}
+
+/** An arm marked whole: closed net, each held position at its mark (`basis`), the two together, and
+ *  the deepest the two fell below their high (null when never below it), from one replay. */
+export interface ArmMarked {
+  basis: string;
+  /** What an open position is marked at, in a footer: "bid". */
+  at: string;
+  closed: number;
+  open: number | null;
+  open_n: number;
+  marked: number | null;
+  as_of: string | null;
+  ticks: number;
+  deepest: { depth: number; at: string; high: number; high_at: string | null } | null;
+}
+
+/** Where a MEIC day series stops for unrecorded fees: how many settled condors in its window lack
+ *  fees, and the first day holding one (null with none). From that day the series has no net. */
+export interface FeesUnrecorded {
+  condors: number;
+  from: string | null;
+}
+
+/** A weekday of an arm's calendar. `net` where it closed something, 0 with `quiet` where the loop ran
+ *  and closed nothing; no `net` where nothing is known of it. `partial` where the loop made no pass
+ *  for over half an hour of the regular session (`core.analysis.loop_gap`), the gap's ET from and to,
+ *  with or without a net, never quiet. Display only: metrics count closes. */
+export interface SessionDay {
+  date: string;
+  net?: number;
+  quiet?: boolean;
+  partial?: { from: string; to: string };
+  holiday?: boolean;
+  early_close?: boolean;
+  /** The console's own: a session that closed a condor whose fees are not recorded, so it has no net (n/r). */
+  unrecorded?: boolean;
 }
 
 /** `core.analysis.underwater`: each session's depth below the running high (zero or below), the last
@@ -190,6 +255,9 @@ export interface ExcursionsData {
   mfeDistribution: ExcursionsDistribution;
   /** Positions core could not price, counted under its reason: never shown as a 0. */
   notPriced: Record<string, number>;
+  /** The same counts by arm, so an arm's page states its own and not the module's. Absent from a
+   *  server older than the split. */
+  notPricedByTag?: Record<string, Record<string, number>>;
 }
 
 export interface ExcursionsResult {

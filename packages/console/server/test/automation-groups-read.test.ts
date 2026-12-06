@@ -35,13 +35,29 @@ describe("the group read", () => {
     expect(lineFrom(undefined)).toMatchObject({ trades: 0, net: 0, mean: null, curve: [] });
   });
 
+  it("carries the floor-settled count and the net without them, and reads a line without them as measured", () => {
+    const l = lineFrom({ ...LINE, net: -300, floor_settled: 2, net_priced: 50 });
+    expect([l.floorSettled, l.netPriced]).toEqual([2, 50]);
+    expect(lineFrom({ ...LINE, floor_settled: 1, net_priced: null }).netPriced).toBeNull();
+    const old = lineFrom(LINE);
+    expect([old.floorSettled, old.netPriced]).toEqual([0, old.net]);
+  });
+
   it("passes every group and the automations in none through", async () => {
     setGroupsReadCaller(() => ({
       ok: true,
       error: null,
       json: {
         ok: true,
-        groups: [{ name: "g", members: ["a", "b"], line: LINE, risk: { peak: 1600, session: "2026-11-06", cap: 2000, of_cap: 0.8 }, together: null }],
+        groups: [
+          {
+            name: "g",
+            members: ["a", "b"],
+            line: LINE,
+            risk: { peak: 1600, session: "2026-11-06", cap: 2000, of_cap: 0.8 },
+            together: null,
+          },
+        ],
         ungrouped: { members: ["c"], line: { ...LINE, net: 999 } },
       },
     }));

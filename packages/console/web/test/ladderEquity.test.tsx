@@ -42,7 +42,10 @@ describe("ladder equity panels", () => {
   });
 
   it("breaks the marked line at a session with no mark instead of bridging it", () => {
-    const g = geometry([pt("2026-11-18", 0, 10), pt("2026-11-19", 0, null), pt("2026-11-20", 0, 20), pt("2026-11-23", 0, 25)], { lo: -50, hi: 50 });
+    const g = geometry([pt("2026-11-18", 0, 10), pt("2026-11-19", 0, null), pt("2026-11-20", 0, 20), pt("2026-11-23", 0, 25)], {
+      lo: -50,
+      hi: 50,
+    });
     expect(g.marked.match(/M/g)).toHaveLength(2);
     expect(g.marked.match(/L/g)).toHaveLength(1);
     expect(g.over).toHaveLength(1); // only the 11-20 → 11-23 segment has both ends marked
@@ -83,7 +86,10 @@ describe("ladder equity panels", () => {
     const eq: LadderEquity = {
       ok: true,
       error: null,
-      arms: { chain: [pt("2026-11-19", 0, -40), pt("2026-11-20", 300.19, -279.14)], once: [pt("2026-11-19", 0, 5), pt("2026-11-20", 20, 30)] },
+      arms: {
+        chain: [pt("2026-11-19", 0, -40), pt("2026-11-20", 300.19, -279.14)],
+        once: [pt("2026-11-19", 0, 5), pt("2026-11-20", 20, 30)],
+      },
     };
     const all = html(<LadderEquityCard equity={eq} order={["chain", "once"]} />);
     expect(all).toContain('data-arm="chain"');

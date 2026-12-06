@@ -13,9 +13,7 @@ import { registryArm } from "../src/readers/meicLive.js";
 
 function ledger(withColumn: boolean, withAttempts: boolean): Database.Database {
   const db = new Database(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "meic-arm-")), "meic_trades.db"));
-  db.exec(
-    `CREATE TABLE ic_trades (id INTEGER PRIMARY KEY, ic_order_id TEXT, arm TEXT${withColumn ? ", live_arm TEXT" : ""})`,
-  );
+  db.exec(`CREATE TABLE ic_trades (id INTEGER PRIMARY KEY, ic_order_id TEXT, arm TEXT${withColumn ? ", live_arm TEXT" : ""})`);
   if (withAttempts) {
     db.exec("CREATE TABLE entry_attempts (id INTEGER PRIMARY KEY, ic_order_id TEXT, arm TEXT, outcome TEXT)");
   }

@@ -200,7 +200,7 @@ def check(
     out = judge(spec, observations(trades, spec), reference(spec, read), licence_ended=licence_ended)
     beside = {a: len(observations(trades, spec, a)) for a in spec.get("beside", [])}
     return {"id": row["id"], "study": row["study"], "module": spec["module"], "arm": spec["arm"],
-            **out, "beside_obs": beside}  # fmt: skip
+            "since": spec["since"], **out, "beside_obs": beside}  # fmt: skip
 
 
 def enrolled(statuses: dict[str, dict | None]) -> list[dict]:

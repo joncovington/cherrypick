@@ -2,18 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-
 from cherrypick.backtest.study import reported
 from cherrypick.backtest.study import rule as kit_rule
-
-_spec = importlib.util.spec_from_file_location(
-    "weekend_put_spread_item110",
-    Path(__file__).resolve().parents[1] / "scripts" / "weekend_put_spread_item110.py",
-)
-i110 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(i110)
 
 SPLITS = ["2025-01-01"]
 #: The kit's block as `rule.evaluate` writes it: a failed design leaves the holdout not read.
@@ -41,8 +31,5 @@ def test_a_run_with_no_split_is_one_part_and_reported_whole():
     assert reported.only_read(ROWS, parts["a"], []) == ROWS
 
 
-def test_the_kit_and_item_110_cut_the_same_rows():
-    assert reported.read_parts(BLOCK) == i110.read_parts(BLOCK)
-    for arm, parts in reported.read_parts(BLOCK).items():
-        assert reported.only_read(ROWS, parts, SPLITS) == i110.only_read(ROWS, parts, SPLITS), arm
+def test_a_day_falls_in_the_part_its_date_reaches():
     assert [reported.part_of(r["date"], SPLITS) for r in ROWS] == [0, 0, 1, 1]

@@ -33,7 +33,10 @@ describe("secondary columns", () => {
 
 describe("Live positions' earnings column", () => {
   const t = (days: number | null, dte: number | null) =>
-    ({ earnings: days === null ? null : { date: "2026-11-05", days, timeOfDay: null, beforeNearestShortExpiry: null }, nearestShortDte: dte }) as unknown as ManageTrade;
+    ({
+      earnings: days === null ? null : { date: "2026-11-05", days, timeOfDay: null, beforeNearestShortExpiry: null },
+      nearestShortDte: dte,
+    }) as unknown as ManageTrade;
 
   it("stays in the row only when an announcement falls inside a position's life", () => {
     expect(earningsInLife(t(3, 10))).toBe(true);

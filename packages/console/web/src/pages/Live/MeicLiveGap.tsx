@@ -40,15 +40,19 @@ const GAP_HELP: CardHelpContent = {
     <>
       <HelpWarn title="Paired by session, not pooled">
         <p>
-          Each live condor is set beside its paper twin, the same strikes first. The gap is live less paper, + in live&apos;s favour: the broker&apos;s fills and fees against the
-          paper model&apos;s. Net is gross less fees (settlement inside), whole position; an open condor has no net yet.
+          Each live condor is set beside its paper twin, the same strikes first. The gap is live less paper, + in live&apos;s favour: the
+          broker&apos;s fills and fees against the paper model&apos;s. Net is gross less fees (settlement inside), whole position; an open
+          condor has no net yet.
         </p>
       </HelpWarn>
       <HelpSection title="What live sat out">
         <p>A session paper traded and live did not is counted on its own line, because what live did not trade is part of the gap too.</p>
       </HelpSection>
       <HelpSection title="Execution by week">
-        <p>The orchestrator&apos;s record: fills against the mid at submit and every human override, beside each week&apos;s net. Its gap counts every session live was working, so it also counts paper&apos;s entries live missed.</p>
+        <p>
+          The orchestrator&apos;s record: fills against the mid at submit and every human override, beside each week&apos;s net. Its gap
+          counts every session live was working, so it also counts paper&apos;s entries live missed.
+        </p>
       </HelpSection>
       <GuideLink to="/help/live#meic-and-flies" />
     </>
@@ -101,8 +105,8 @@ export function MeicLiveGapView({ d, className }: { d: MeicLiveGapPayload; class
         <p className="muted">the live loop has not traded yet</p>
       ) : (
         <p className="pp-line">
-          {t.paired} pair{t.paired === 1 ? "" : "s"} settled on both sides: live <PnlCell v={t.liveNet} /> · paper <PnlCell v={t.paperNet} /> · gap{" "}
-          <PnlCell v={t.gap} />
+          {t.paired} pair{t.paired === 1 ? "" : "s"} settled on both sides: live <PnlCell v={t.liveNet} /> · paper{" "}
+          <PnlCell v={t.paperNet} /> · gap <PnlCell v={t.gap} />
           {t.paperOnly > 0 && (
             <span className="muted">
               {" "}
@@ -113,9 +117,7 @@ export function MeicLiveGapView({ d, className }: { d: MeicLiveGapPayload; class
         </p>
       )}
       {d.unmirrored.length > 0 && (
-        <p className="muted pp-line">
-          no paper twin for the arm live ran on {d.unmirrored.join(", ")}: its condors have no paper side
-        </p>
+        <p className="muted pp-line">no paper twin for the arm live ran on {d.unmirrored.join(", ")}: its condors have no paper side</p>
       )}
       <BoxButtons>
         <BoxButton id="execution">execution by week</BoxButton>

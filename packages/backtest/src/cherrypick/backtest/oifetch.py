@@ -23,9 +23,7 @@ import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from cherrypick.core import progress as core_progress
-
-from . import paths
+from . import fetchprogress, paths
 from .fetchpool import DRAIN, OK, run_pool
 from .storeopen import open_store
 from .vendor import FATAL, VendorRefusal
@@ -165,7 +163,6 @@ def fetch_plan(
     conn = connect(settings)
     counts = {"complete": 0, "empty": 0, "refused": 0, "skipped": 0}
     seconds: list[float] = []
-    stopped = False
     try:
         todo, skipped = [], []
         for session, sym in plan:
@@ -174,47 +171,45 @@ def fetch_plan(
                 skipped.append(sym)
             else:
                 todo.append((session, sym))
-        rep = core_progress.Reporter("backtest-fetch-oi")
-        rep.split("days", (sym for _, sym in plan), unit="symbol-days", done=skipped)
-        fatal = None
+        with fetchprogress.track(
+            "backtest-fetch-oi", "days", "symbol-days", (sym for _, sym in plan), skipped, counts
+        ) as counter:
+            fatal = None
 
-        def submit(ex, key):
-            return ex.submit(_vendor_day, client, key[1], key[0])
+            def submit(ex, key):
+                return ex.submit(_vendor_day, client, key[1], key[0])
 
-        def handle(key, fut):
-            nonlocal fatal
-            session, sym = key
-            try:
-                report, took = fut.result()
-            except VendorRefusal as refusal:
-                if refusal.reason in FATAL:
-                    fatal = fatal or refusal
-                    return DRAIN
-                record_refusal(conn, sym, session, refusal)
-                counts["refused"] += 1
-                log(f"{sym} {session}: refused ({refusal.reason})")
-            else:
-                rows = keep(report, session, sym)
-                write_day(conn, sym, session, rows, took)
-                counts["complete" if rows else "empty"] += 1
-                seconds.append(took)
-                log(f"{sym} {session}: {len(rows)} contracts, {took:.1f}s")
-            rep.advance("days", current=f"{sym} {session}", key=sym)
-            return OK
+            def handle(key, fut):
+                nonlocal fatal
+                session, sym = key
+                try:
+                    report, took = fut.result()
+                except VendorRefusal as refusal:
+                    if refusal.reason in FATAL:
+                        fatal = fatal or refusal
+                        return DRAIN
+                    record_refusal(conn, sym, session, refusal)
+                    counts["refused"] += 1
+                    log(f"{sym} {session}: refused ({refusal.reason})")
+                else:
+                    rows = keep(report, session, sym)
+                    write_day(conn, sym, session, rows, took)
+                    counts["complete" if rows else "empty"] += 1
+                    seconds.append(took)
+                    log(f"{sym} {session}: {len(rows)} contracts, {took:.1f}s")
+                counter.advance(sym, f"{sym} {session}")
+                return OK
 
-        stopped = run_pool(todo, submit, handle, workers=workers, stop=stop)
-        if fatal is not None:
-            log(f"stopping: {fatal}")
-            rep.note(f"stopping: {fatal}")
-            rep.finish("failed")
-            raise fatal
-        rep.finish("done")
+            counts["stopped"] = run_pool(todo, submit, handle, workers=workers, stop=stop)
+            if fatal is not None:
+                log(f"stopping: {fatal}")
+                counter.note(f"stopping: {fatal}")
+                raise fatal
     finally:
         conn.close()
     return {
         **counts,
         "planned": len(plan),
-        "stopped": stopped,
         "vendor_seconds_median": sorted(seconds)[len(seconds) // 2] if seconds else None,
         "vendor_seconds_total": round(sum(seconds), 1),
     }

@@ -6,7 +6,17 @@ import { Pager, usePage } from "../../components/ScopeBar";
 import { useListView, useViewChoice } from "../../components/ViewSwitch";
 import { useValuation } from "../../lib/api";
 import { fmtFrac, fmtGrouped } from "../../lib/format";
-import { BoxOpenButton, ScreenerCard, ScreenerLayout, SessionSelect, SymbolSearch, Tabs, useParamState, useScreenerBoxes, type ScreenerBox } from "./ScreenerParts";
+import {
+  BoxOpenButton,
+  ScreenerCard,
+  ScreenerLayout,
+  SessionSelect,
+  SymbolSearch,
+  Tabs,
+  useParamState,
+  useScreenerBoxes,
+  type ScreenerBox,
+} from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { Dial, ValuationDetail, flagText, needsGrowth, stateLabel, stretch, stretchText, type DetailSection } from "./ValuationDetail";
 import { GuideLink } from "../../components/GuideLink";
@@ -94,7 +104,10 @@ function stretchFill(s: number | null): number {
 
 function Meter({ s }: { s: number | null }) {
   return (
-    <span className="pos-bar vr-meter" title="stretch: the margin the price needs over the company's best of five years; the bar fills at 2×">
+    <span
+      className="pos-bar vr-meter"
+      title="stretch: the margin the price needs over the company's best of five years; the bar fills at 2×"
+    >
       <span className={`pos-bar-fill${s !== null && s > 1 ? " vr-warn" : ""}`} style={{ width: `${stretchFill(s)}%` }} />
     </span>
   );
@@ -133,9 +146,13 @@ function ValueRow({ r, onOpen }: { r: ValuationRow; onOpen: () => void }) {
         <Badges r={r} />
       </span>
       <span className="vr-px">
-        {r.spot === null ? DASH : `$${fmtGrouped(r.spot)}`} <span className="muted">· fair {r.fairValue === null ? DASH : `$${fmtGrouped(r.fairValue)}`}</span>
+        {r.spot === null ? DASH : `$${fmtGrouped(r.spot)}`}{" "}
+        <span className="muted">· fair {r.fairValue === null ? DASH : `$${fmtGrouped(r.fairValue)}`}</span>
       </span>
-      <span className={r.state === "valued" && r.reach !== "beyond history" ? "vr-reach muted" : "vr-reach"} title={r.state === "valued" && r.reach ? REACH_TITLE[r.reach] : (r.reason ?? undefined)}>
+      <span
+        className={r.state === "valued" && r.reach !== "beyond history" ? "vr-reach muted" : "vr-reach"}
+        title={r.state === "valued" && r.reach ? REACH_TITLE[r.reach] : (r.reason ?? undefined)}
+      >
         {reachText(r)}
         {r.state === "valued" && r.reach !== "below value" ? <span className="muted"> · needs {needsGrowth(r)}/yr</span> : null}
       </span>
@@ -232,10 +249,10 @@ export function valueHelp(universe: string | null | undefined, terminal: number 
         </HelpWarn>
         <HelpSection title="Reach and stretch">
           <p>
-            <strong>Reach</strong> says whether the business has ever done what the price needs: below value (nothing new), within history (its
-            best year would do), beyond history (better than it has ever done). <strong>Stretch</strong> is the margin the price needs over the
-            company's best: under 1× is inside its record, over 1× is not. The list opens below value first, then within history, then
-            beyond, each least stretched first. Open a name for the model.
+            <strong>Reach</strong> says whether the business has ever done what the price needs: below value (nothing new), within history
+            (its best year would do), beyond history (better than it has ever done). <strong>Stretch</strong> is the margin the price needs
+            over the company's best: under 1× is inside its record, over 1× is not. The list opens below value first, then within history,
+            then beyond, each least stretched first. Open a name for the model.
           </p>
         </HelpSection>
         <HelpSection title="An example">
@@ -285,19 +302,19 @@ export function valueHelp(universe: string | null | undefined, terminal: number 
             </table>
           </div>
           <p>
-            <strong>A</strong> trades under its value: the price asks for nothing it has not done. <strong>B</strong> needs a 22% margin, more
-            than its 20% best, so its stretch is 22 ÷ 20 = 1.10×; but 10% growth alone would also do, and it has grown 12%, so its reach is
-            within history. <strong>C</strong> needs either a 24% margin or 18% growth, and has done neither: beyond history, at 24 ÷ 20 =
-            1.20×. Reach asks whether either road is one the company has travelled; stretch measures the margin road alone.
+            <strong>A</strong> trades under its value: the price asks for nothing it has not done. <strong>B</strong> needs a 22% margin,
+            more than its 20% best, so its stretch is 22 ÷ 20 = 1.10×; but 10% growth alone would also do, and it has grown 12%, so its
+            reach is within history. <strong>C</strong> needs either a 24% margin or 18% growth, and has done neither: beyond history, at 24
+            ÷ 20 = 1.20×. Reach asks whether either road is one the company has travelled; stretch measures the margin road alone.
           </p>
         </HelpSection>
         <HelpSection title="How the value is made">
           <p>
-            Five forecast years from the company's last five fiscal years (growth from the analysts' next-year sales where there is one, faded
-            to {fmtFrac(terminal ?? 0.02, 0)}), discounted at a cost of capital from the stock's beta, with a perpetuity after. The names are the
-            security list's optionable names that the liquidity verdict calls options-tradable{universe ? ` (${universe})` : ""}. Statements
-            are Dolt's annual rows, counted 45 days after the fiscal year ends; the broker's beta and market cap ride along as a cross-check
-            and decide nothing.
+            Five forecast years from the company's last five fiscal years (growth from the analysts' next-year sales where there is one,
+            faded to {fmtFrac(terminal ?? 0.02, 0)}), discounted at a cost of capital from the stock's beta, with a perpetuity after. The
+            names are the security list's optionable names that the liquidity verdict calls options-tradable
+            {universe ? ` (${universe})` : ""}. Statements are Dolt's annual rows, counted 45 days after the fiscal year ends; the broker's
+            beta and market cap ride along as a cross-check and decide nothing.
           </p>
         </HelpSection>
         <GuideLink to="/help/screeners#the-income-lists" />
@@ -307,7 +324,12 @@ export function valueHelp(universe: string | null | undefined, terminal: number 
 }
 
 const TABS: DetailSection[] = ["overview", "forecast", "value", "inputs"];
-const TAB_LABEL: Record<DetailSection, string> = { overview: "overview", forecast: "forecast", value: "value per share", inputs: "every input" };
+const TAB_LABEL: Record<DetailSection, string> = {
+  overview: "overview",
+  forecast: "forecast",
+  value: "value per share",
+  inputs: "every input",
+};
 
 export function ValuationTab() {
   const { params, set, clear } = useParamState();
@@ -335,7 +357,8 @@ export function ValuationTab() {
   const boxes: ScreenerBox[] = sorted.map((r) => ({
     id: r.symbol,
     kicker: "fair value ›",
-    title: r.state === "valued" && r.fairValue !== null ? `${r.symbol} · fair value $${fmtGrouped(r.fairValue)}` : `${r.symbol} · no fair value`,
+    title:
+      r.state === "valued" && r.fairValue !== null ? `${r.symbol} · fair value $${fmtGrouped(r.fairValue)}` : `${r.symbol} · no fair value`,
     tabs: r.state === "valued" ? TABS.map((t) => ({ id: t, label: TAB_LABEL[t] })) : [{ id: "overview", label: "overview" }],
     body: (tab) => <ValuationDetail r={r} rule={data?.rule} section={r.state === "valued" ? (tab as DetailSection) : undefined} />,
   }));
@@ -355,7 +378,9 @@ export function ValuationTab() {
           title="fair value"
           help={valueHelp(data?.universe, data?.rule.terminalGrowth ?? undefined)}
           flag="no edge"
-          extra={data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Session" onChange={(d) => set("day", d)} /> : null}
+          extra={
+            data ? <SessionSelect days={data.days} day={data.day} latest={latest} label="Session" onChange={(d) => set("day", d)} /> : null
+          }
           tabs={
             <Tabs
               label="Names"
@@ -399,7 +424,14 @@ export function ValuationTab() {
           )}
           {rows.length > 0 && <ValueList rows={rows} open={box.open} />}
           {shown.length > PAGE_SIZES[0] && (
-            <Pager offset={page.offset} limit={page.limit} total={shown.length} pageSizes={PAGE_SIZES} onOffset={setOffset} onLimit={setLimit} />
+            <Pager
+              offset={page.offset}
+              limit={page.limit}
+              total={shown.length}
+              pageSizes={PAGE_SIZES}
+              onOffset={setOffset}
+              onLimit={setLimit}
+            />
           )}
           {data && data.day !== null && all.length > 0 && shown.length === 0 && <p className="muted">Nothing matches these filters.</p>}
         </ScreenerCard>

@@ -207,7 +207,9 @@ def save(
     req: dict[str, Any],
     run: Runner = run_module_draft,
 ) -> dict[str, Any]:
-    """Check `{name, automation}` with the module, then write the entry it returned, off."""
+    """Check `{name, automation}` with the module, then write the entry it returned, off. With
+    `create_only` true an automation already named so is refused, never replaced (the library's save),
+    and so is the write when the file changed after it was read, so nothing saved in between is lost."""
     if not isinstance(req.get("automation"), dict):
         return _err("automation_save needs a 'name' and an 'automation' object")
     checked = draft(cfg, req, run)
@@ -226,6 +228,7 @@ def save(
         return _err(str(exc), "not_found")
     if not path.exists():
         return _err("the automations module has no config file yet", "not_found")
+    read_mtime = path.stat().st_mtime_ns
     text = path.read_text(encoding="utf-8")
     block = _block(text)
     if block is None:
@@ -234,13 +237,20 @@ def save(
     try:
         text = configedit.splice_value(text, f"/{block}/{_token(name)}", entry)
         added = False
+        if req.get("create_only") is True:
+            return _err(f"an automation named {name} exists already: choose another name", "conflict")
     except KeyError:
         text = configedit.insert_key(text, f"/{block}", name, entry)
         added = True
 
     expected = req.get("expected_mtime")
     has = isinstance(expected, (int, float)) and not isinstance(expected, bool)
-    result = configedit.apply_raw_save(cfg, TARGET, text, int(expected) if has else None)
+    if has:
+        guard: int | None = int(expected)
+    else:
+        # A create-only save's name check holds only for the file it read: a write since is refused.
+        guard = read_mtime if req.get("create_only") is True else None
+    result = configedit.apply_raw_save(cfg, TARGET, text, guard)
     if not result.get("ok"):
         error = str(result.get("error", ""))
         code = "conflict" if "changed on disk" in error else "guarded" if "guarded" in error else "invalid"

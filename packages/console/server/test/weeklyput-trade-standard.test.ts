@@ -32,17 +32,107 @@ beforeAll(() => {
   fs.mkdirSync(dir);
   const db = new Database(path.join(dir, "paper_trades.db"));
   db.exec(SCHEMA);
-  const ins = db.prepare(`INSERT INTO weeklyput_positions (${COLS}, streamer_symbol) VALUES (${COLS.split(",").map(() => "?").join(",")}, 'x')`);
+  const ins = db.prepare(
+    `INSERT INTO weeklyput_positions (${COLS}, streamer_symbol) VALUES (${COLS.split(",")
+      .map(() => "?")
+      .join(",")}, 'x')`,
+  );
   // SPX expired worthless: 184 + 0 = 184 gross; 184 - 0.65 - 0 - 5 = 178.35 net.
-  ins.run("unhedged:SPX:2026-11-06", "unhedged", "SPX", "SPXW", "cash", "2026-11-06", "2026-10-30", 6350, 1, 6500, 6501,
-    1.84, 0.1, 184, 0.65, 5, 650100, "closed", "2026-11-06", 6512.3, 0, "expired", 0, 184, 0.65, 5, 178.35, 2.7, null);
+  ins.run(
+    "unhedged:SPX:2026-11-06",
+    "unhedged",
+    "SPX",
+    "SPXW",
+    "cash",
+    "2026-11-06",
+    "2026-10-30",
+    6350,
+    1,
+    6500,
+    6501,
+    1.84,
+    0.1,
+    184,
+    0.65,
+    5,
+    650100,
+    "closed",
+    "2026-11-06",
+    6512.3,
+    0,
+    "expired",
+    0,
+    184,
+    0.65,
+    5,
+    178.35,
+    2.7,
+    null,
+  );
   // SPY assigned: 90 + (-240) = -150 gross; -150 - 0.65 - 2 - 3 = -155.65 net.
-  ins.run("unhedged:SPY:2026-11-06", "unhedged", "SPY", "SPY", "physical", "2026-11-06", "2026-10-30", 640, 1, 650,
-    650, 0.9, 0.1, 90, 0.65, 3, 65000, "closed", "2026-11-09", 637.6, -240, "assigned", 2, -150, 0.65, 3, -155.65, -23.9,
-    "2026-11-05T15:00:00");
+  ins.run(
+    "unhedged:SPY:2026-11-06",
+    "unhedged",
+    "SPY",
+    "SPY",
+    "physical",
+    "2026-11-06",
+    "2026-10-30",
+    640,
+    1,
+    650,
+    650,
+    0.9,
+    0.1,
+    90,
+    0.65,
+    3,
+    65000,
+    "closed",
+    "2026-11-09",
+    637.6,
+    -240,
+    "assigned",
+    2,
+    -150,
+    0.65,
+    3,
+    -155.65,
+    -23.9,
+    "2026-11-05T15:00:00",
+  );
   // Open put, expiry still ahead.
-  ins.run("unhedged:QQQ:2026-11-20", "unhedged", "QQQ", "QQQ", "physical", "2026-11-20", "2026-11-13", 500, 1, 520,
-    520, 1.1, 0.098, 110, 0.65, 2, 52000, "open", null, null, null, null, null, null, null, null, null, null, null);
+  ins.run(
+    "unhedged:QQQ:2026-11-20",
+    "unhedged",
+    "QQQ",
+    "QQQ",
+    "physical",
+    "2026-11-20",
+    "2026-11-13",
+    500,
+    1,
+    520,
+    520,
+    1.1,
+    0.098,
+    110,
+    0.65,
+    2,
+    52000,
+    "open",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  );
   const mark = db.prepare(
     "INSERT INTO weeklyput_marks (position_id, ts, session_date, usable, refusal, bid, ask, mid, spot, mark_value, extrinsic) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
   );
@@ -56,17 +146,27 @@ beforeAll(() => {
   ent.run("unhedged", "SPX", "2026-11-06", "2026-10-30", "entered", null, "unhedged:SPX:2026-11-06");
   ent.run("unhedged", "IWM", "2026-11-06", "2026-10-30", "missed", "delta_not_bracketed", null);
   db.prepare("INSERT INTO weeklyput_decisions (trade_date, arm, symbol, mode, reason, accepted, occurrences) VALUES (?,?,?,?,?,?,?)").run(
-    "2026-11-13", "unhedged", "IWM", "paper", "delta_not_bracketed", 0, 4,
+    "2026-11-13",
+    "unhedged",
+    "IWM",
+    "paper",
+    "delta_not_bracketed",
+    0,
+    4,
   );
-  db.prepare("INSERT INTO weeklyput_loop_iterations (ran_at, session_date, phase, status) VALUES (?,?,?,?)").run(1_794_000_000, "2026-11-13", "entry", "ok");
+  db.prepare("INSERT INTO weeklyput_loop_iterations (ran_at, session_date, phase, status) VALUES (?,?,?,?)").run(
+    1_794_000_000,
+    "2026-11-13",
+    "entry",
+    "ok",
+  );
   db.close();
   config = { paths: { weeklyputDir: dir } } as unknown as ConsoleConfig;
 });
 
 afterAll(() => closePooledDbs());
 
-const history = (from: string | null = null, to: string | null = null) =>
-  readWeeklyputHistory(config, { arm: null, range: { from, to } });
+const history = (from: string | null = null, to: string | null = null) => readWeeklyputHistory(config, { arm: null, range: { from, to } });
 const row = (id: string) => history().rows.find((r) => r.positionId === id)!;
 
 describe("weeklyput's settled puts", () => {

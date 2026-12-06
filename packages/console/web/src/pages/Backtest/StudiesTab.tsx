@@ -8,7 +8,7 @@ import { useBridged } from "../../lib/bridged";
 import { useBacktestResultsOn } from "../../lib/backtestResults";
 import { MiniMarkdown } from "../../lib/miniMarkdown";
 import { StudyCards, notesHref, notesName, planUrl } from "./StudyCards";
-import { resultLabel, statusWord, studyHref, useStudies } from "./studyIndex";
+import { VERDICT_STATUSES, resultLabel, statusWord, studyHref, useStudies } from "./studyIndex";
 import { GuideLink } from "../../components/GuideLink";
 
 /**
@@ -26,16 +26,14 @@ export { notesHref, notesName, planUrl, resultLabel, statusWord };
 /** One line for a row's results: "design fail · holdout fail". */
 export function resultsLine(row: StudyRow): string {
   if (row.results.length === 0) return "—";
-  return row.results
-    .map((r) => `${resultLabel(r)} ${!r.present ? "missing" : (r.summary ?? "see plan")}`)
-    .join(" · ");
+  return row.results.map((r) => `${resultLabel(r)} ${!r.present ? "missing" : (r.summary ?? "see plan")}`).join(" · ");
 }
 
 /** "27 studies: 2 in progress, 2 declared, 20 finished (18 failed, 2 no verdict), 3 observations." */
 export function headline(board: StudiesBoard): string {
   const count = (g: StudyGroup) => board.rows.filter((r) => r.group === g).length;
   const finished = board.rows.filter((r) => r.group === "finished");
-  const by = ["passed", "failed", "no_verdict", "retired"]
+  const by = [...VERDICT_STATUSES, "retired"]
     .map((s) => [s, finished.filter((r) => r.status === s).length] as const)
     .filter(([, n]) => n > 0)
     .map(([s, n]) => `${n} ${statusWord(s)}`);
@@ -71,7 +69,9 @@ export function StudyNotes({ board, study, resultName }: { board: StudiesBoard; 
           <MiniMarkdown source={result.notes} />
         </>
       ) : (
-        <p className="muted">No {notesName(resultName)} for {study} on this machine.</p>
+        <p className="muted">
+          No {notesName(resultName)} for {study} on this machine.
+        </p>
       )}
     </div>
   );
@@ -95,7 +95,8 @@ export function BacktestStudiesTab() {
       </div>
     );
   } else if (isError) body = <p className="muted">{(error as Error).message}</p>;
-  else if (data === undefined || !data.ok || data.data === null) body = <p className="muted">{data?.error ?? "studies board read unavailable"}</p>;
+  else if (data === undefined || !data.ok || data.data === null)
+    body = <p className="muted">{data?.error ?? "studies board read unavailable"}</p>;
   else if (params.get("study") && params.get("notes")) {
     body = <StudyNotes board={data.data} study={params.get("study")!} resultName={params.get("notes")!} />;
   } else {
@@ -110,7 +111,8 @@ export function BacktestStudiesTab() {
         ) : null}
         {b.unregistered.length > 0 ? (
           <p className="pnl-neg" style={{ margin: "0 0 8px" }}>
-            Ran with no register row: {b.unregistered.join(", ")}. Add each to the register on this machine, <code>data/research/hypotheses.json</code>.
+            Ran with no register row: {b.unregistered.join(", ")}. Add each to the register on this machine,{" "}
+            <code>data/research/hypotheses.json</code>.
           </p>
         ) : null}
         {b.rows.length === 0 ? <p className="muted">The register has no rows.</p> : <StudyCards board={b} />}
@@ -130,8 +132,8 @@ export function BacktestStudiesTab() {
           <>
             <HelpSection title="One card per register item">
               <p>
-                One card per item in the hypothesis register (<code>data/research/hypotheses.json</code>, kept on this machine). A verdict is the word the study wrote in
-                its result file; the files stay on this machine.
+                One card per item in the hypothesis register (<code>data/research/hypotheses.json</code>, kept on this machine). A verdict
+                is the word the study wrote in its result file; the files stay on this machine.
               </p>
             </HelpSection>
             <HelpSection title="Opening a card">

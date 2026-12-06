@@ -26,14 +26,7 @@ import { isVoidedSession } from "./voidedSession.js";
  *  refused by a rule, and folding the two together makes the gates look
  *  stricter than they are. */
 export type AttemptOutcome =
-  | "filled"
-  | "cadence_blocked"
-  | "sign_rule_blocked"
-  | "duplicate_blocked"
-  | "gate_blocked"
-  | "window_blocked"
-  | "no_candidate"
-  | "no_fill";
+  "filled" | "cadence_blocked" | "sign_rule_blocked" | "duplicate_blocked" | "gate_blocked" | "window_blocked" | "no_candidate" | "no_fill";
 
 /** One timeline mark. Carries only what the timeline chart and its hover line read: the row's day
  *  is the payload's `tradeDate`, and the strike a module stands in for a centre was never drawn,
@@ -278,9 +271,7 @@ export function readEntryAttempts(
     }
     const scopeAnd = scopeClauses.length > 0 ? ` AND ${scopeClauses.join(" AND ")}` : "";
 
-    const dayRow = day
-      ? { d: day }
-      : db.prepare<[], { d: string }>(`SELECT MAX(trade_date) AS d FROM ${spec.table}`).get();
+    const dayRow = day ? { d: day } : db.prepare<[], { d: string }>(`SELECT MAX(trade_date) AS d FROM ${spec.table}`).get();
     const tradeDate = dayRow?.d ?? null;
     if (tradeDate === null) return empty;
     // A voided session (voidedSession.ts) lists nothing: every fill it made became no position, so
@@ -520,18 +511,12 @@ const NO_COUNTS: AttemptCounts = { tradeDate: null, filled: 0, refused: 0, noFil
  * session counts nothing. Same refusal key as before (`block_detail`, else the outcome), with ties
  * broken by which reason appeared first.
  */
-export function readAttemptCounts(
-  config: ConsoleConfig,
-  module: AttemptsModule,
-  mode: TradingMode,
-  day: string | null,
-): AttemptCounts {
+export function readAttemptCounts(config: ConsoleConfig, module: AttemptsModule, mode: TradingMode, day: string | null): AttemptCounts {
   const spec = SPECS[module];
   const dbPath = path.join(spec.dir(config), spec.file(mode));
   return memoReadOnlyDb<AttemptCounts>(dbPath, `attempt-counts:${dbPath}:${day ?? "latest"}`, NO_COUNTS, (db) => {
     if (!hasColumn(db, spec.table, "outcome")) return NO_COUNTS;
-    const tradeDate =
-      day ?? db.prepare<[], { d: string | null }>(`SELECT MAX(trade_date) AS d FROM ${spec.table}`).get()?.d ?? null;
+    const tradeDate = day ?? db.prepare<[], { d: string | null }>(`SELECT MAX(trade_date) AS d FROM ${spec.table}`).get()?.d ?? null;
     if (tradeDate === null) return NO_COUNTS;
     if (isVoidedSession(db, module, tradeDate)) return { ...NO_COUNTS, tradeDate };
     const groups = db

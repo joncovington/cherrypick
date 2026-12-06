@@ -311,7 +311,7 @@ def world(tmp_path, monkeypatch):
         return book
 
     monkeypatch.setattr(eg.ab, "prepare", prepare)
-    monkeypatch.setattr(eg.driver, "run", run)
+    monkeypatch.setattr(eg.ab.driver, "run", run)
     monkeypatch.setattr(vr.settings, "load", lambda _p: {})
     monkeypatch.setattr(eg.licensing, "status", lambda _s: {"active": True})
     monkeypatch.setattr(eg.ens_config, "load_config", lambda: {})
@@ -452,3 +452,27 @@ def test_a_change_is_worded_as_the_merge_patch_applies_it():
     assert vg.change_words({"weekdays": [1, 3]}) == "weekdays: 2 items, replaced whole"
     assert vg.change_words(None) == "no change recorded"
     assert vg.change_words({"exit": {}}) == "exit: no change", "never a dangling label"
+
+
+def test_a_variant_replay_resumes_under_its_own_job_and_code_and_leaves_nothing_saved(world, monkeypatch):
+    from cherrypick.backtest import replayresume
+
+    tmp, _own, _seen = world
+    monkeypatch.setattr(replayresume, "EVERY_S", 0.0)
+    monkeypatch.setattr(replayresume, "code_pin", lambda trees: "pinned:" + ",".join(trees))
+    keyed, real = [], eg.ab.replay_resumed
+
+    def spy(job, code, *a, **kw):
+        keyed.append((job, code))
+        book, rs = real(job, code, *a, **kw)
+        assert rs.path is not None and rs.path.name.startswith("variant_replay-run-")
+        assert rs.path.is_file(), "the book was saved as the replay went"
+        return book, rs
+
+    monkeypatch.setattr(eg.ab, "replay_resumed", spy)
+    code, _ = _run(tmp)
+    assert code == 0
+    assert keyed == [("variant_replay-run", vr.REPLAY_CODE)]
+    assert "packages/backtest/scripts/variant_replay.py" in vr.REPLAY_CODE
+    assert set(eg.REPLAY_CODE) < set(vr.REPLAY_CODE), "the grid's code and this script's"
+    assert not list(replayresume.pending_dir().glob("*.pkl")), "the result is written, so the state goes"

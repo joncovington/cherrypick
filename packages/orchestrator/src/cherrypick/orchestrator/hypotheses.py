@@ -11,6 +11,9 @@ empty one. A study's verdict is written into its row by `verdictstore`.
 A new study's row is declared in its plan section, as one fenced `register-row` block (`plan_rows`),
 and `load` imports each declared row the register does not hold yet, so declaring a study is one PR and
 no row is copied by hand. The repo never holds the register itself (`tools/check_docs.py` rule 13).
+A Builder search's idea, setting or variant, or a library point, is declared from its result instead
+(#1772): `add_declared` writes the row its tool drafted, which points back to that result (`BACK`)
+in place of a plan section, scripts and tests.
 
 - `check`: every row is well formed, and every pointer names a heading that exists in the repo plan.
   Rows from item 18 on must fill every field, and one with a verdict names its result files; legacy
@@ -27,7 +30,8 @@ no row is copied by hand. The repo never holds the register itself (`tools/check
   `tests` (under `packages/*/tests/`), each a repo file that exists. With its `pointer` (the
   declaration), its research-queue rows (fetch, design, holdout, keyed by `study`) and its `results`,
   that is the whole study in one place. Scripts may be shared (items 60-62 run one); a result file
-  may not: two rows listing one file is a problem.
+  may not: two rows listing one file is a problem. A paper arm judged by its `forward` check (item
+  112) replays nothing, so its `scripts` may be empty; its `tests` may not.
 - `next_id`: the next free item number across the register and the plan's own `### N.` headings (this
   checkout's and `origin/main`'s), so two sessions do not declare one number.
   `taken` names the ids and studies a proposal would reuse.
@@ -40,21 +44,33 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import time
+from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from cherrypick.core import home as core_home
+from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
 from .researchqueue import SCRIPT_DIRS, repo_root
+from .util import CREATE_NO_WINDOW, acquire_pid_lock, release_pid_lock
+from .verdictdraft import PROVISIONAL, RECORDED
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
-#: no verdict and no result files, sits with the finished rows, and is never re-tested.
-STATUSES = ("observation", "declared", "running", "passed", "failed", "no_verdict", "retired")
+#: no verdict and no result files, sits with the finished rows, and is never re-tested. `provisional`
+#: (#1771): a history pass under the yearly rule, recorded with its result and not a pass until the
+#: sessions after its declaration confirm it; never counted as judged or passed by `false_passes`, never
+#: re-tested, and apart from `is_provisional`, which reads the word in an older verdict's outcome.
+STATUSES = ("observation", "declared", "running", "passed", PROVISIONAL, "failed", "no_verdict", "retired")
 REJECTED = ("failed",)
 RETESTABLE = ("declared", "passed", "failed", "no_verdict")
 MATCH_ON = ("setup", "side", "structure", "window")
 FOUR_PARTS = ("measure", "expected", "sample", "rule")
 REQUIRED_NEW = (*FOUR_PARTS, "mechanism", *MATCH_ON)
+#: Judged: a verdict in the strict sense. `RECORDED` (from `verdictdraft`) adds `provisional`, a history
+#: pass whose result is recorded and not yet judged forward; a reader of "has a result" wants that one.
 VERDICTS = ("passed", "failed", "no_verdict")
 RESULT_PREFIX = "{home}/"
 ITEM_STUDY = re.compile(r"^item\d+$")
@@ -94,7 +110,147 @@ PLAN = "research/edge-hypotheses-plan.md"
 #: A plan section's register row: a fenced block with this info string, holding one JSON object.
 ROW_FENCE = re.compile(r"^```register-row[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
 #: Recorded on this machine, never declared: a block carrying one is refused.
-LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests")
+LOCAL_KEYS = ("status", "outcome", "recorded_at", "recorded_by", "retests", "acted", "forward_read")
+
+#: A study's card (#1765): why it exists and what its result would change, each a sentence or two in
+#: plain words. It sits beside the declaration and is never part of the rule.
+CARD = ("purpose", "hypothesis", "hope", "if_pass", "if_fail")
+#: The first item that declares its card in its `register-row` block. An older row's card is written
+#: on this machine (`set_card`), since its declaration is never edited.
+CARD_FROM = 117
+#: What was done about a result (`act`); a row with no `acted` has had nothing done yet.
+ACTED = ("proposed", "done", "declined")
+#: A figure in words meant for every surface: a decimal or a dollar amount. Whole numbers pass (an
+#: item number, a count of days, a delta), as they do in a recorded outcome.
+FIGURE = re.compile(r"\d+\.\d|\$")
+#: The key a row declared from a Builder search or a library result carries in place of a plan section
+#: (#1772): the result it was drafted from and the item in it, the split already fixed there. Its one
+#: held-out test is run from that tool, never by a script of the chain.
+#: Each key: the item it names, the backtest verb group that declares it, the tool and what it found in
+#: words, and whether its held-out test can be run yet.
+BACK = {
+    "idea_search": {
+        "item": "idea", "group": "ideas", "tool": "the idea search", "held_out": True,
+        "what": "an entry filter the Builder's idea search found",
+    },
+    "settings_grid": {
+        "item": "setting", "group": "grid", "tool": "the settings grid", "held_out": True,
+        "what": "an exit or width setting the Builder's settings grid found",
+    },
+    "advisor_variant": {
+        "item": "variant", "group": "variants", "tool": "the variants", "held_out": True,
+        "what": "a variant the advisor proposed and the Builder replayed",
+    },
+    "library": {
+        "item": "point", "group": "library", "tool": "the library", "held_out": False,
+        "what": "a strategy the library scout found and screened",
+    },
+}  # fmt: skip
+BACKS = tuple(BACK)
+
+
+class Refused(ValueError):
+    """A card or an action this register will not take, with the reason."""
+
+
+class Held(Refused):
+    """An item declared from a result that the register holds already, as item `item`."""
+
+    def __init__(self, item: int | None, words: str):
+        super().__init__(f"this {words} is item {item} already")
+        self.item = item
+
+
+def words(text) -> str:
+    """Text on one line, its runs of space made one."""
+    return " ".join(str(text or "").split())
+
+
+def _card_due(row: dict, rid) -> bool:
+    """Whether a row must carry a whole card: one declared from `CARD_FROM` on, or any that has one."""
+    return "card" in row or (isinstance(rid, int) and rid >= CARD_FROM)
+
+
+def back_of(row: dict) -> tuple[str, dict] | None:
+    """The back-pointer a row declared from a Builder search or a library result carries, or None."""
+    return next(((k, row[k]) for k in BACKS if isinstance(row.get(k), dict)), None)
+
+
+def same_item(a: tuple[str, dict] | None, b: tuple[str, dict] | None) -> bool:
+    """Whether two back-pointers name one item: the same tool, result and item."""
+    if a is None or b is None or a[0] != b[0]:
+        return False
+    item = BACK[a[0]]["item"]
+    return a[1].get("result") == b[1].get("result") and a[1].get(item) == b[1].get(item)
+
+
+def row_declared(reg: dict, back: tuple[str, dict] | None) -> dict | None:
+    """The register's row for the item a back-pointer names, or None."""
+    return next((r for r in reg.get("hypotheses", []) if same_item(back_of(r), back)), None)
+
+
+def _back_problems(row: dict, tag: str) -> list[str]:
+    key, back = back_of(row)
+    out = []
+    if not (isinstance(back.get("result"), str) and back["result"].startswith(RESULT_PREFIX)):
+        out.append(f"{tag}: {key}.result must be a {RESULT_PREFIX}... path")
+    if not back.get(BACK[key]["item"]):
+        out.append(f"{tag}: {key} names its {BACK[key]['item']}")
+    return out
+
+
+def row_for(reg: dict, study: str) -> dict | None:
+    """The register's row for `study`, or None."""
+    return next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
+
+
+def names() -> dict[str, dict]:
+    """Each study's title and its card's purpose, `{study: {title, purpose}}`, for a surface that
+    names a study (#1765). Read as the register stands and never written: a reader on a timer imports
+    no plan row. Empty when there is no register here or it cannot be read."""
+    try:
+        rows = load(register_path()).get("hypotheses") or []
+        return {
+            r["study"]: {
+                "title": r.get("title"),
+                "purpose": r["card"].get("purpose") if isinstance(r.get("card"), dict) else None,
+            }
+            for r in rows
+            if isinstance(r, dict) and isinstance(r.get("study"), str)
+        }
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def opening(about: dict | None) -> str:
+    """A study's purpose as the sentence a notice opens with, on one line and ended, or ""."""
+    text = " ".join(str((about or {}).get("purpose") or "").split())
+    if not text:
+        return ""
+    return f"{text} " if text[-1] in ".?!" else f"{text}. "
+
+
+def shown(task: dict, known: dict[str, dict]) -> str:
+    """A queue row as a person reads it: its study's title with the row's `study/step` beside it, or
+    the bare name for a study the register does not hold."""
+    name = f"{task['study']}/{task['step']}"
+    title = str((known.get(task["study"]) or {}).get("title") or "").strip()
+    return f"{title} ({name})" if title else name
+
+
+def card_problems(card) -> list[str]:
+    """What is wrong with a card; empty means it is whole: the five fields of `CARD`, each some words,
+    none with a figure (a card is shown wherever its study is named, notifications included)."""
+    if not isinstance(card, dict):
+        return [f"a study states its card: {', '.join(CARD)}"]
+    out = [f"card: {k} is not a card field" for k in card if k not in CARD]
+    for k in CARD:
+        v = card.get(k)
+        if not isinstance(v, str) or not v.strip():
+            out.append(f"card: {k} is a sentence or two")
+        elif FIGURE.search(v):
+            out.append(f"card: {k} is words only, no figure")
+    return out
 
 
 def plan_path() -> Path:
@@ -135,6 +291,10 @@ def plan_rows(md: str) -> tuple[list[dict], list[str]]:
         if row.get("id", rid) != rid or row.get("study", f"item{rid}") != f"item{rid}":
             problems.append(f"{tag}: its register-row names id {row.get('id')}, study {row.get('study')}")
             continue
+        wrong = card_problems(row.get("card")) if _card_due(row, rid) else []
+        if wrong:
+            problems.append(f"{tag}: {'; '.join(wrong)}")
+            continue
         rows.append(
             {
                 "id": rid,
@@ -154,7 +314,8 @@ def load(path: Path | None = None) -> dict:
     The register itself (no `path`) first imports each row the repo plan declares that it does not
     hold yet (`plan_rows`, matched on id and study), saves it, and returns it, so a study declared by
     a plan PR is in the register as soon as anything reads it. A row it holds is never changed from
-    the plan: its verdict and outcome are this machine's."""
+    the plan (its verdict and outcome are this machine's), but for the card a study declares from
+    `CARD_FROM` on, which follows its declaration."""
     target = path or register_path()
     reg = (
         json.loads(target.read_text(encoding="utf-8"))
@@ -172,6 +333,14 @@ def load(path: Path | None = None) -> dict:
     new = [r for r in declared if r["id"] not in ids and r["study"] not in studies]
     if new:
         reg["hypotheses"] = sorted([*reg.get("hypotheses", []), *new], key=lambda r: r.get("id") or 0)
+    # A declared card is words beside the rule, so a correction to it arrives with its PR.
+    cards = {r["study"]: r["card"] for r in declared if r["id"] >= CARD_FROM}
+    stale = [
+        r for r in reg.get("hypotheses", []) if r.get("study") in cards and r.get("card") != cards[r["study"]]
+    ]
+    for r in stale:
+        r["card"] = cards[r["study"]]
+    if new or stale:
         write_json_atomic(target, reg, default=None)
     return reg
 
@@ -185,12 +354,13 @@ def anchors(md: str) -> set[str]:
     return {_anchor(m.group(1)) for m in re.finditer(r"^#{1,6} (.+)$", md, re.M)}
 
 
-def check(reg: dict, *, root: Path | None = None) -> list[str]:
-    """Problems with the register, and with any register-row block in the plan; empty means sound."""
+def check(reg: dict, *, root: Path | None = None, plan: bool = True) -> list[str]:
+    """Problems with the register, and with any register-row block in the plan (`plan`); empty means
+    sound."""
     root = root or repo_root()
     problems, seen_ids, seen_studies = [], set(), set()
     try:
-        problems += plan_rows((root / PLAN).read_text(encoding="utf-8"))[1]
+        problems += plan_rows((root / PLAN).read_text(encoding="utf-8"))[1] if plan else []
     except OSError:
         pass
     owners: dict[str, int] = {}
@@ -208,6 +378,8 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
         seen_studies.add(study)
         if row.get("status") not in STATUSES:
             problems.append(f"{tag}: status {row.get('status')!r} is not one of {', '.join(STATUSES)}")
+        if _card_due(row, rid):
+            problems += [f"{tag}: {p}" for p in card_problems(row.get("card"))]
         if not row.get("legacy"):
             missing = [k for k in REQUIRED_NEW if not row.get(k)]
             if missing:
@@ -217,7 +389,7 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
                 isinstance(r, dict) and r.get("explanation") and r.get("check") for r in rivals
             ):
                 problems.append(f"{tag}: a new hypothesis names its rival explanations, each with its check")
-            if row.get("status") in VERDICTS and not row.get("results"):
+            if row.get("status") in RECORDED and not row.get("results"):
                 problems.append(f"{tag}: a verdict names its result files in results")
         results = row.get("results")
         if results is not None and not (
@@ -237,7 +409,8 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
                 if p in owners and owners[p] != rid:
                     problems.append(f"{tag}: result {p} is already row {owners[p]}'s")
                 owners.setdefault(p, rid)
-        problems += _chain_problems(row, tag, root)
+        if back_of(row) is None:
+            problems += _chain_problems(row, tag, root)
         if "retest_forward" in row:
             problems += [f"{tag}: {p}" for p in forward_problems(row["retest_forward"])]
             script = (
@@ -262,6 +435,15 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
             and held["why"].strip()
         ):
             problems.append(f"{tag}: holdout_seen must be {{on: YYYY-MM-DD, why: words}}")
+        recipe = row.get("retest")
+        if recipe is not None and not (
+            isinstance(recipe, dict) and recipe.get("kind") and isinstance(recipe.get("args"), dict)
+        ):
+            problems.append(f"{tag}: retest must be {{kind, args}} as the research queue takes them")
+        if back_of(row) is not None and not row.get("pointer"):
+            # Declared from its result (#1772): the back-pointer stands where the plan section would.
+            problems += _back_problems(row, tag)
+            continue
         pointer = str(row.get("pointer") or "")
         file, _, frag = pointer.partition("#")
         if not file or not frag:
@@ -277,16 +459,99 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
             problems.append(f"{tag}: pointer {pointer} names no heading")
         elif not row.get("legacy"):
             problems += _result_problems(row, tag, result_state(_result_text(row)))
-        recipe = row.get("retest")
-        if recipe is not None and not (
-            isinstance(recipe, dict) and recipe.get("kind") and isinstance(recipe.get("args"), dict)
-        ):
-            problems.append(f"{tag}: retest must be {{kind, args}} as the research queue takes them")
     for i, rc in enumerate(reg.get("rule_changes", [])):
         missing = [k for k in ("date", "module", "arm", "change", "evidence") if not rc.get(k)]
         if missing:
             problems.append(f"rule change {i}: must state {', '.join(missing)}")
     return problems
+
+
+def card_missing(reg: dict) -> list[int]:
+    """The rows declared before `CARD_FROM` that have no card yet: listed, never a failure."""
+    return [
+        r["id"]
+        for r in reg.get("hypotheses", [])
+        if isinstance(r.get("id"), int) and r["id"] < CARD_FROM and not r.get("card")
+    ]
+
+
+def _card_change(study: str, card):
+    """The change that writes `card` into an older row, checked now so a bad card writes nothing."""
+    wrong = card_problems(card)
+    if wrong:
+        raise Refused("; ".join(wrong))
+
+    def change(row: dict) -> None:
+        if isinstance(row.get("id"), int) and row["id"] >= CARD_FROM:
+            raise Refused(f"{study}'s card is part of its declaration: correct it in the plan section")
+        row["card"] = {k: card[k].strip() for k in CARD}
+
+    return change
+
+
+def _act_change(study: str, state: str, link: str | None, note: str | None, at: str | None):
+    """The change that records (or, for `none`, takes back) what was done, checked now."""
+    if state not in (*ACTED, "none"):
+        raise Refused(f"state is one of {', '.join(ACTED)}, or none")
+    link, note = (link or "").strip(), (note or "").strip()
+    if state in ("proposed", "done") and not link:
+        raise Refused(f"{state} names a link to where")
+    if state == "declined" and not (link or note):
+        raise Refused("declined names a link or a note saying why")
+    if FIGURE.search(note):
+        raise Refused("the note is words only, no figure")
+
+    def change(row: dict) -> None:
+        if state == "none":
+            row.pop("acted", None)
+            return
+        if row.get("status") not in RECORDED:
+            raise Refused(f"{study} has no result yet ({row.get('status')}): nothing to act on")
+        acted = {"state": state, "link": link, "note": note}
+        row["acted"] = {
+            **{k: v for k, v in acted.items() if v},
+            "at": at or datetime.now(ET).isoformat(timespec="seconds"),
+        }
+
+    return change
+
+
+def write_card(
+    study: str,
+    *,
+    card: dict | None = None,
+    acted: str | None = None,
+    link: str | None = None,
+    note: str | None = None,
+    at: str | None = None,
+) -> dict:
+    """Write what sits beside a study's declaration on this machine, all of it or none: the card of a
+    row declared before `CARD_FROM` (a later row's card is its declaration's, `load`), and what was
+    done about its result (`proposed` or `done` with a link to where, `declined` with a link or a note
+    saying why, `none` to take the record back; only a row with a verdict has a result to act on).
+    Every other field of the row is left as it was. Returns the row."""
+    changes = []
+    if card is not None:
+        changes.append(_card_change(study, card))
+    if acted:
+        changes.append(_act_change(study, acted, link, note, at))
+    reg = load()
+    row = row_for(reg, study)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    for change in changes:
+        change(row)
+    if changes:
+        write_json_atomic(register_path(), reg, default=None)
+    return row
+
+
+def set_card(study: str, card: dict) -> dict:
+    return write_card(study, card=card)
+
+
+def act(study: str, state: str, *, link: str | None = None, note: str | None = None, at: str | None = None):
+    return write_card(study, acted=state, link=link, note=note, at=at)
 
 
 def _is_day(value) -> bool:
@@ -328,7 +593,7 @@ def _result_problems(row: dict, tag: str, state: str | None) -> list[str]:
     """A row and its Result file must agree on whether the verdict is recorded (#1067): a verdict row
     whose Result still says not yet run, or a declared row whose Result is written."""
     status = row.get("status")
-    if status in VERDICTS and state == "pending":
+    if status in RECORDED and state == "pending":
         return [f"{tag}: status {status} but its Result still says {PENDING}"]
     if status == "declared" and state == "recorded":
         return [f"{tag}: its Result is recorded but its status is still declared"]
@@ -368,7 +633,8 @@ def awaiting_verdict(reg: dict, tasks: list[dict], *, home: Path | None = None) 
 
 def _chain_problems(row: dict, tag: str, root: Path) -> list[str]:
     """A chain row's `scripts` and `tests`: non-empty lists of repo files that exist, each under its
-    own folder. A legacy or retired row (closed without a run) may leave them out."""
+    own folder. A legacy or retired row (closed without a run) may leave them out, and a paper arm read
+    by its `forward` check replays nothing, so its `scripts` may be empty."""
     out = []
     rid = row.get("id")
     needed = (
@@ -385,7 +651,7 @@ def _chain_problems(row: dict, tag: str, root: Path) -> list[str]:
             continue
         if (
             not isinstance(paths, list)
-            or (needed and not paths)
+            or (needed and not paths and not (key == "scripts" and row.get("forward")))
             or not all(isinstance(p, str) for p in paths)
         ):
             out.append(f"{tag}: {key} must be a list of repo paths")
@@ -447,6 +713,93 @@ def next_id(*registers: dict, plan_md: str = "") -> int:
     return max([i for i in ids if isinstance(i, int)], default=0) + 1
 
 
+def plans_md() -> str:
+    """The plan as `origin/main` holds it, last fetched, then as this checkout holds it: what `next_id`
+    reads, so a number a merged or a local plan section took is never given again. A copy that cannot
+    be read counts as empty."""
+    try:
+        res = subprocess.run(
+            ["git", "show", f"origin/main:{PLAN}"],
+            cwd=repo_root(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=20,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        main = res.stdout if res.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        main = ""
+    try:
+        here = plan_path().read_text(encoding="utf-8")
+    except OSError:
+        here = ""
+    return main + "\n" + here
+
+
+#: How long a Declare waits for another one writing the register before it is refused.
+LOCK_WAIT_S = 10.0
+
+
+@contextmanager
+def _writing():
+    """Hold the register for one read-number-write, so two Declares never take one item number."""
+    path = research_dir() / "hypotheses.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + LOCK_WAIT_S
+    while not acquire_pid_lock(path, stale_seconds=60):
+        if time.monotonic() >= deadline:
+            raise Refused("another Declare is writing the register: try again")
+        time.sleep(0.1)
+    try:
+        yield
+    finally:
+        release_pid_lock(path)
+
+
+def add_declared(
+    draft: dict, *, mechanism: str, card: dict, retest_note: str, plan_md: str | None = None
+) -> dict:
+    """Write the row a Builder search or a library result drafted (#1772) into the register, once: the
+    next free item number (`next_id`, over the register and the plans, `plans_md` unless given), its
+    study `item<N>`, declared, with the mechanism the person gave, its card and why it has no yearly
+    re-test. The draft must carry one back-pointer (`BACKS`); an item already in the register is
+    refused (`Held`), and so is a row with no mechanism or one the register's check would refuse.
+    Returns the row."""
+    back = back_of(draft)
+    if back is None:
+        raise Refused("a declared row names the result it was drafted from")
+    plans = plans_md() if plan_md is None else plan_md
+    with _writing():
+        return _add_declared(draft, back, words(mechanism), card, retest_note, plans)
+
+
+def _add_declared(draft: dict, back, mechanism: str, card: dict, retest_note: str, plans: str) -> dict:
+    reg = load()
+    if (held := row_declared(reg, back)) is not None:
+        raise Held(held.get("id"), BACK[back[0]]["item"])
+    if not mechanism:
+        raise Refused("type its mechanism, then Declare again")
+    rid = next_id(reg, plan_md=plans)
+    row = {
+        **draft,
+        "id": rid,
+        "study": f"item{rid}",
+        "status": "declared",
+        "outcome": None,
+        "mechanism": mechanism,
+        "card": card,
+        "retest_note": retest_note,
+    }
+    # The row's own problems only: the plan's are not this row's to answer.
+    problems = check({"hypotheses": [row]}, plan=False)
+    if problems:
+        raise Refused("; ".join(problems))
+    reg.setdefault("hypotheses", []).append(row)
+    write_json_atomic(register_path(), reg, default=None)
+    return row
+
+
 def taken(proposal: dict, *registers: dict) -> list[str]:
     """What a proposal's `id` or `study` would reuse, in any register given (empty when neither is set)."""
     out = []
@@ -467,10 +820,11 @@ def unregistered(reg: dict, queue_studies) -> list[str]:
 
 GROUPS = ("in_progress", "declared", "finished", "observation")
 ACTIVE = ("queued", "running")
-TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "finished_at")
+TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "finished_at", "dismissed_at")
 BOARD_FIELDS = (
     "id", "study", "title", "status", "legacy", "pointer", "outcome",
     "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests", "holdout_seen",
+    "card", "acted",
 )  # fmt: skip
 
 
@@ -562,9 +916,20 @@ def board(
     version=lambda path: None,
     key=lambda path: path,
     licence_ended: bool = False,
+    *,
+    forward: list[dict] | None = None,
+    has_script=lambda row: True,
+    today=None,
+    unqueued: dict[str, str] | None = None,
 ) -> dict:
     """The studies board: each register row joined with its result
-    files' verdicts and its research-queue rows. `read(path)` returns `(data, modified)` for a
+    files' verdicts and its research-queue rows, with its card, what was done about its result, and
+    the one line saying what it is waiting on (`studycard.waiting_on`; `forward` are the forward
+    checks, None when they were not read; `has_script(row)` whether its first script is in this
+    checkout; `unqueued` why the auto-queue job could not queue a study). `awaiting_decision` lists
+    the results that name a consequence nobody has acted on.
+
+    `read(path)` returns `(data, modified)` for a
     `{home}/...` or absolute path, `(None, None)` when the file is absent or unreadable.
     `notes(path)` returns the Markdown a study left beside that file (`results.json` ->
     `results.md`), or None. `version(path)` returns the file's replay version against its script's
@@ -578,9 +943,14 @@ def board(
     can carry the holdout its verdict did not read.
     Where the queue disagrees (a declared row with a task running, or a verdict written but not
     recorded) both are shown; the reader never rewrites the register."""
+    from . import studycard  # it reads this module's verdict words
+
     by_study: dict[str, list[dict]] = {}
     for q in queue_rows:
         by_study.setdefault(q.get("study") or "", []).append(q)
+    checks: dict[str, list[dict]] = {}
+    for c in forward or []:
+        checks.setdefault(str(c.get("study")), []).append(c)
     rows = []
     for r in reg.get("hypotheses", []):
         tasks = sorted(by_study.get(r.get("study"), []), key=lambda q: q.get("id") or 0, reverse=True)
@@ -600,7 +970,7 @@ def board(
                 x.update(dict.fromkeys(FIGURE_FIELDS))
         active = any(q.get("status") in ACTIVE for q in tasks)
         status = r.get("status")
-        if status in VERDICTS or status == "retired":
+        if status in RECORDED or status == "retired":
             group = "finished"
         elif status == "observation":
             group = "observation"
@@ -621,6 +991,17 @@ def board(
                 ],
             },
             "last_activity": max(stamps) if stamps else None,
+            "waiting_on": studycard.waiting_on(
+                r,
+                tasks,
+                forward=None if forward is None else checks.get(str(r.get("study")), []),
+                # A result with a verdict word in it and no verdict recorded: one to record. The
+                # board has read the files already; `awaiting_verdict` answers from the file names.
+                written=any(x["present"] and x["verdicts"] is not None for x in results),
+                has_script=has_script(r),
+                today=today,
+                unqueued=(unqueued or {}).get(str(r.get("study"))),
+            ),
         })  # fmt: skip
     rows.sort(key=lambda x: x["id"] or 0, reverse=True)
     rows.sort(key=lambda x: x["last_activity"] or "", reverse=True)
@@ -634,6 +1015,7 @@ def board(
     return {
         "rows": rows,
         "unregistered": unregistered(reg, by_study),
+        "awaiting_decision": studycard.awaiting_decision(reg),
         "false_passes": false_passes(reg, alpha=FALSE_PASS_ALPHA),
         "licence_ended": licence_ended,
     }
@@ -698,7 +1080,7 @@ def false_passes(reg: dict, *, alpha: float, by: str = "structure") -> dict:
 
 
 #: What `rows_for_setup` serves of a row: what it tried and how it ended, never its outcome text, sample
-#: or figures. The advisor's brief whitelists the same five (`advisor.variants.REGISTER_KEYS`), held equal
+#: or figures. The advisor's brief whitelists the same five (`advisor.briefs.REGISTER_KEYS`), held equal
 #: by `tests/test_register_rows.py`.
 REGISTER_ROW_KEYS = ("title", "status", "side", "structure", "mechanism")
 
@@ -788,10 +1170,24 @@ def uses_vendor(recipe: dict) -> bool:
     )
 
 
+FORWARD_STEP = re.compile(r"^forward-\d{4}-\d{2}-")
+
+
+def forward_step(stamp: str, step: str) -> str:
+    """A forward retest's queue step: the recipe's step under the month it runs in."""
+    return f"forward-{stamp}-{step}"
+
+
+def is_forward_step(step: str) -> bool:
+    """Whether a queue step is one of a forward retest's (`forward_step`)."""
+    return bool(FORWARD_STEP.match(step or ""))
+
+
 def forward_plan(
     reg: dict, today, results_for=None, *, queued=frozenset(), licence_ended: bool = False
 ) -> dict:
-    """#1085: this month's forward retest of every passed row that declares `retest_forward`: its
+    """#1085: this month's forward retest of every passed row that declares `retest_forward`, and of
+    every provisional row until its forward read is recorded (`forwardread`): its
     steps over the sessions since it was declared, through `today`, as queue rows named
     `forward-<YYYY-MM>-<step>`, each after the one before. Strings may carry `{through}` (today),
     `{stamp}` (the month), `{results}` and `{home}`. A month already recorded under `retests`
@@ -809,7 +1205,9 @@ def forward_plan(
     chains, missing, declined, done = {}, [], [], []
     already, lapsed = [], []
     for r in reg.get("hypotheses", []):
-        if r.get("status") != "passed":
+        # A provisional row is retested until its forward read is recorded (`verdictstore.read_forward`).
+        due = r.get("status") == "passed" or (r.get("status") == PROVISIONAL and not r.get("forward_read"))
+        if not due:
             continue
         if any(t.get("forward") == stamp for t in r.get("retests") or []):
             done.append(r["study"])
@@ -824,11 +1222,11 @@ def forward_plan(
         if licence_ended and uses_vendor(recipe):
             lapsed.append(r["study"])
             continue
-        if any(name.startswith(f"{r['study']}/forward-{stamp}-") for name in queued):
+        if any(name.startswith(f"{r['study']}/{forward_step(stamp, '')}") for name in queued):
             already.append(r["study"])
             continue
         subs = {"through": today.isoformat(), "stamp": stamp}
-        steps = [{**_fill_forward(s, subs), "step": f"forward-{stamp}-{s['step']}"} for s in recipe["steps"]]
+        steps = [{**_fill_forward(s, subs), "step": forward_step(stamp, s["step"])} for s in recipe["steps"]]
         chains[r["study"]] = {
             "script": recipe["script"],
             "rows": studychain.plan_rows(steps, r["study"], recipe["script"], results_for(r["study"])),

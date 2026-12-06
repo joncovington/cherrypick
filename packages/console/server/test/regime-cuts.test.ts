@@ -38,7 +38,10 @@ function cfg(root: string): ConsoleConfig {
 function asCutV1(doc: Record<string, unknown>): Record<string, unknown> {
   const ren = (o: unknown) => {
     const r = { ...(o as Record<string, unknown>) };
-    if ("arm" in r) { r["book"] = r["arm"]; delete r["arm"]; }
+    if ("arm" in r) {
+      r["book"] = r["arm"];
+      delete r["arm"];
+    }
     return r;
   };
   const out: Record<string, unknown> = { ...doc, cut_version: 1 };
@@ -99,7 +102,17 @@ function minimal(overrides: Record<string, unknown> = {}): Record<string, unknow
               { bucket: "clustered", sessions: 12, trades: 42, net_pnl: 1064, thin: false },
             ],
           },
-          trend: { coverage_pct: 100, tagged: 128, untagged: 0, sessions: 19, effective_n: 19, daily_scale: true, degenerate: false, underpowered: false, buckets: [] },
+          trend: {
+            coverage_pct: 100,
+            tagged: 128,
+            untagged: 0,
+            sessions: 19,
+            effective_n: 19,
+            daily_scale: true,
+            degenerate: false,
+            underpowered: false,
+            buckets: [],
+          },
         },
       },
       {
@@ -113,14 +126,26 @@ function minimal(overrides: Record<string, unknown> = {}): Record<string, unknow
         completed: 17,
         completion_rate: 0.77,
         dimensions: {
-          vol: { coverage_pct: 50, tagged: 11, untagged: 11, sessions: 6, effective_n: 6, daily_scale: true, degenerate: false, underpowered: true, buckets: [] },
+          vol: {
+            coverage_pct: 50,
+            tagged: 11,
+            untagged: 11,
+            sessions: 6,
+            effective_n: 6,
+            daily_scale: true,
+            degenerate: false,
+            underpowered: true,
+            buckets: [],
+          },
         },
       },
     ],
     cross_tabs: [
       {
         dims: ["gex", "trend"],
-        arms: [{ book: "control", cells: [{ buckets: ["diffuse", "up_from_open"], sessions: 7, trades: 21, net_pnl: -898.79, thin: false }] }],
+        arms: [
+          { book: "control", cells: [{ buckets: ["diffuse", "up_from_open"], sessions: 7, trades: 21, net_pnl: -898.79, thin: false }] },
+        ],
       },
       {
         dims: ["gex", "drift_alignment"],
@@ -187,9 +212,20 @@ describe("readRegimeCuts", () => {
 
   it("passes today's conditions through as the writer stamped them, and none on an older artifact", () => {
     const doc = minimal() as Record<string, unknown> & { arms: Array<Record<string, unknown>> };
-    doc["today"] = { session: "2026-09-18", at: "2026-09-18 16:04:00-04:00", symbols: { SPX: { gex: "diffuse" } }, buckets: { gex: "diffuse" } };
+    doc["today"] = {
+      session: "2026-09-18",
+      at: "2026-09-18 16:04:00-04:00",
+      symbols: { SPX: { gex: "diffuse" } },
+      buckets: { gex: "diffuse" },
+    };
     // readable:false beside figures -- a thin cell as the writer stamps it, passed through, never re-read.
-    doc.arms[0] = { ...doc.arms[0], today: { gex: { bucket: "diffuse", readable: false, why: "thin", sessions: 1, net_pnl: 12.5 }, trend: { bucket: "up", readable: false, why: "bogus" } } };
+    doc.arms[0] = {
+      ...doc.arms[0],
+      today: {
+        gex: { bucket: "diffuse", readable: false, why: "thin", sessions: 1, net_pnl: 12.5 },
+        trend: { bucket: "up", readable: false, why: "bogus" },
+      },
+    };
     write("flies", "regime_cuts.json", doc);
     const out = readRegimeCuts(config, "flies");
     expect(out.status).toBe("ok");
@@ -331,7 +367,15 @@ describe("readRegimeCuts", () => {
     tabs[0]!.arms[0]!.cells[0] = {
       ...tabs[0]!.arms[0]!.cells[0],
       fragile: false,
-      robustness: { positive_sessions: 4, largest_session_net: 100, largest_session_share: 0.1, sign_flips_dropping_one: 0, net_interval: [5, 50], interval_level: 0.9, interval_excludes_zero: true },
+      robustness: {
+        positive_sessions: 4,
+        largest_session_net: 100,
+        largest_session_share: 0.1,
+        sign_flips_dropping_one: 0,
+        net_interval: [5, 50],
+        interval_level: 0.9,
+        interval_excludes_zero: true,
+      },
       history: { snapshots: 0, first_net: null, sign_changes: 0 },
     };
     doc["multiplicity"] = {

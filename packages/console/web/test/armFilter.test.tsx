@@ -27,7 +27,15 @@ describe("cutsForArm", () => {
   const arm = (name: string) => ({ arm: name }) as RegimeArm;
   const cuts = {
     arms: [arm("control"), arm("range-high")],
-    crossTabs: [{ dims: ["gex", "trend"], arms: [{ arm: "control", cells: [] }, { arm: "range-high", cells: [] }] }],
+    crossTabs: [
+      {
+        dims: ["gex", "trend"],
+        arms: [
+          { arm: "control", cells: [] },
+          { arm: "range-high", cells: [] },
+        ],
+      },
+    ],
     multiplicity: { intervals: 40 },
   } as unknown as RegimeCuts;
 
@@ -59,8 +67,8 @@ describe("the arm list as the analysis picker", () => {
   it("lists every arm with its net toned by sign, its deepest fall as a loss, and marks the picked one", () => {
     const rows = [pickerRow("control", a(1545.88), trading), pickerRow("range-high", a(-2795.66), trading)];
     const html = text(<ArmList rows={rows} worstHead="worst trade" picked="range-high" onPick={() => {}} />);
-    expect(html).toMatch(/al-net num pnl-pos">\$1545\.88/);
-    expect(html).toMatch(/al-net num pnl-neg">-\$2795\.66/);
+    expect(html).toMatch(/al-net num pnl-pos">\$1,545\.88/);
+    expect(html).toMatch(/al-net num pnl-neg">-\$2,795\.66/);
     expect(html).toMatch(/pnl-neg">-\$400\.00/);
     expect(html).toContain('aria-pressed="true" title="Show range-high');
     expect(html).toContain('aria-pressed="false" title="Show control');
@@ -81,7 +89,14 @@ describe("the arm list as the analysis picker", () => {
   });
 
   it("opens history when the picked arm is one", () => {
-    const html = text(<ArmList rows={[pickerRow("advised:x:iron_fly", a(1), history)]} worstHead="worst trade" picked="advised:x:iron_fly" onPick={() => {}} />);
+    const html = text(
+      <ArmList
+        rows={[pickerRow("advised:x:iron_fly", a(1), history)]}
+        worstHead="worst trade"
+        picked="advised:x:iron_fly"
+        onPick={() => {}}
+      />,
+    );
     expect(html).toContain("Hide history arms");
     expect(html).toContain("advised:x:");
   });
@@ -97,7 +112,15 @@ describe("the arm list as the analysis picker", () => {
     expect(openingArm(rows, "gone")).toBe("iron_condor");
     expect(openingArm([{ tag: "control" }], null)).toBe("control");
     expect(openingArm([], "control")).toBeNull();
-    expect(openingArm([{ tag: "h", standing: history }, { tag: "r", standing: retired }], null)).toBe("r");
+    expect(
+      openingArm(
+        [
+          { tag: "h", standing: history },
+          { tag: "r", standing: retired },
+        ],
+        null,
+      ),
+    ).toBe("r");
     expect(openingArm([{ tag: "h", standing: history }], null)).toBe("h");
   });
 
@@ -110,7 +133,15 @@ describe("the arm list as the analysis picker", () => {
       underwater: { series: [], current: -2355, max: -2829.73, typical: -767, recovery_days: 19, episodes: 4, closed: 3 },
       standing: trading,
     });
-    expect(row).toEqual({ tag: "iron_condor", standing: trading, sessions: 37, trades: 105, net: 4775.13, fall: -2829.73, worst: -2829.73 });
+    expect(row).toEqual({
+      tag: "iron_condor",
+      standing: trading,
+      sessions: 37,
+      trades: 105,
+      net: 4775.13,
+      fall: -2829.73,
+      worst: -2829.73,
+    });
     expect(armRow({ tag: "x", reading: { worst_session: null }, sessionNets: [], tradeNets: [] }).worst).toBeNull();
   });
 
@@ -126,8 +157,22 @@ describe("the arm list as the analysis picker", () => {
 
   it("is one section for every module that lists its arms: its card, its rows, and its empty line where given", () => {
     const section = (el: React.ReactElement) => text(<MemoryRouter>{el}</MemoryRouter>);
-    const group = { tag: "iron_condor", reading: { sessions: 3, sample: 4, net_pnl: 12 }, sessionNets: [], tradeNets: [], standing: trading };
-    const listed = section(<ArmListSection module="weeklyput" groups={[group]} href={(t) => `/weeklyput/arm/${t}`} question="Which arm?" empty="reading the arms…" />);
+    const group = {
+      tag: "iron_condor",
+      reading: { sessions: 3, sample: 4, net_pnl: 12 },
+      sessionNets: [],
+      tradeNets: [],
+      standing: trading,
+    };
+    const listed = section(
+      <ArmListSection
+        module="weeklyput"
+        groups={[group]}
+        href={(t) => `/weeklyput/arm/${t}`}
+        question="Which arm?"
+        empty="reading the arms…"
+      />,
+    );
     expect(listed).toContain("arms · 1");
     expect(listed).toContain('href="/weeklyput/arm/iron_condor"');
     expect(listed).not.toContain("reading the arms…");

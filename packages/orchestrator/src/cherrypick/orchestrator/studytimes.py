@@ -32,7 +32,8 @@ from datetime import UTC, datetime
 
 from cherrypick.core.clock import ET
 
-VERDICTS = ("passed", "failed", "no_verdict")
+from .verdictdraft import RECORDED
+
 STAGES = ("declared", "script", "queued", "fetched", "studied", "recorded")
 #: The spans reported between stages, each (name, from, to).
 SPANS = (
@@ -77,7 +78,7 @@ def register_dates(history: Iterable[tuple[str, dict]]) -> dict[int, dict[str, d
             rid = row.get("id")
             if not isinstance(rid, int):
                 continue
-            verdict = row.get("status") in VERDICTS
+            verdict = row.get("status") in RECORDED
             if rid not in out:
                 out[rid] = {"declared": t}
                 if verdict:

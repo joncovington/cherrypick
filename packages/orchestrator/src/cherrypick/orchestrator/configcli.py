@@ -32,6 +32,7 @@ from . import (
     gridqueue,
     groupedit,
     ideaqueue,
+    libraryqueue,
     livearm,
     liveops,
     variantqueue,
@@ -214,7 +215,8 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # One idea search's whole result. Reads only.
         return ideaqueue.search(cfg, req)
     if op == "automation_idea_declare":
-        # Declare: one surviving idea's register row drafted into its result. No config or register write.
+        # Declare: one surviving idea's row drafted into its result, then written into the register
+        # (`declarerow`). No config write.
         return ideaqueue.declare(cfg, req)
     if op == "automation_idea_holdout":
         # A declared idea's one held-out test, logged on its result. No config write.
@@ -223,6 +225,18 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # The Builder's settings grid: one replay of the automation and every exit and width setting
         # beside it, queued on the research queue with the split fixed. Writes no config.
         return gridqueue.queue(cfg, req)
+    if op == "library_queue":
+        # The library screen of one scout batch (#1729): each candidate planned (split fixed, points
+        # counted) and its design-only replay queued. Saves no automation and writes no config.
+        return libraryqueue.queue(cfg, req)
+    if op == "library_results":
+        # Every library result's rows, rank and placebo (#1733). Reads only.
+        return libraryqueue.results(cfg, req)
+    if op == "library_declare":
+        # Declare: one passing point's row drafted into its library result, then written into the
+        # register (`declarerow`). No config write; the backtest refuses a signal entry its placebo has
+        # not answered yes for, and then nothing is written.
+        return libraryqueue.declare(cfg, req)
     if op == "automation_grids":
         # That automation's settings grids: queue rows and results in brief. Reads only.
         return gridqueue.grids(cfg, req)
@@ -230,7 +244,8 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # One settings grid's rows, never its trades. Reads only.
         return gridqueue.grid(cfg, req)
     if op == "automation_grid_declare":
-        # Declare: one surviving setting's register row drafted into its result. No config or register write.
+        # Declare: one surviving setting's row drafted into its result, then written into the register
+        # (`declarerow`). No config write.
         return gridqueue.declare(cfg, req)
     if op == "automation_grid_holdout":
         # A declared setting's one held-out test, logged on its result. No config write.
@@ -246,7 +261,8 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # One batch's rows, refusals and ideas, never its trades. Reads only.
         return variantqueue.batch(cfg, req)
     if op == "automation_variant_declare":
-        # Draft one surviving variant's register row into its result. No config or register write.
+        # Declare: one surviving variant's row drafted into its result, then written into the register
+        # (`declarerow`). No config write.
         return variantqueue.declare(cfg, req)
     if op == "automation_variant_holdout":
         # A declared variant's one held-out test, logged on its result. No config write.

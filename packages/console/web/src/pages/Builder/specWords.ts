@@ -25,7 +25,11 @@ export function capital(segs: Seg[]): Seg[] {
   if (i < 0) return segs;
   const s = segs[i]!;
   const lead = s.t.length - s.t.trimStart().length;
-  return [...segs.slice(0, i), { ...s, t: s.t.slice(0, lead) + s.t.charAt(lead).toUpperCase() + s.t.slice(lead + 1) }, ...segs.slice(i + 1)];
+  return [
+    ...segs.slice(0, i),
+    { ...s, t: s.t.slice(0, lead) + s.t.charAt(lead).toUpperCase() + s.t.slice(lead + 1) },
+    ...segs.slice(i + 1),
+  ];
 }
 
 /** A sentence with its first letter lowered, to run on from another. */
@@ -56,6 +60,13 @@ export function signalSegs(W: BuilderWords, schema: BuilderSchema, sig: Obj): Se
   });
 }
 
+/** An `only_when` filter: its signal, then the width of its own bars when it names one. */
+function filterSegs(W: BuilderWords, schema: BuilderSchema, sig: Obj): Seg[] {
+  const out = signalSegs(W, schema, sig);
+  for (const [r, w] of Object.entries(W.filter_rules ?? {})) if (sig[r] !== undefined) out.push(t(" "), ...say(w.sentence, sig, w));
+  return out;
+}
+
 /** A trigger: a fixed time, or a signal's firing in a window. */
 export function triggerSegs(W: BuilderWords, schema: BuilderSchema, trig: Obj): Seg[] {
   const form = "at" in trig ? "at" : "signal";
@@ -73,7 +84,7 @@ export function entrySegs(W: BuilderWords, schema: BuilderSchema, entry: Obj): S
     nested: (slot, v) => (slot === "trigger" ? triggerSegs(W, schema, obj(v)) : null),
     dflt: (slot) => types?.[slot]?.default,
   });
-  const only = list(obj(obj(entry["trigger"])["signal"])["only_when"]).map((s) => signalSegs(W, schema, obj(s)));
+  const only = list(obj(obj(entry["trigger"])["signal"])["only_when"]).map((s) => filterSegs(W, schema, obj(s)));
   const rule = W.signal_rules["only_when"];
   if (only.length && rule) {
     const [before, after] = rule.sentence.split("{only_when}");
@@ -87,6 +98,11 @@ export function expirySegs(W: BuilderWords, schema: BuilderSchema, rule: Obj): S
   const kind = String(rule["kind"] ?? "");
   const w = W.expiry[kind];
   return w ? say(w.sentence, rule, w, { dflt: (slot) => schema.types?.expiry[slot]?.default }) : [];
+}
+
+/** Event labels by their calendar names ("FOMC" as the calendar calls it), a label it does not know as itself. */
+export function eventNames(schema: BuilderSchema, labels: unknown): string[] {
+  return list(labels).map((l) => schema.event_about?.[String(l)]?.name ?? String(l));
 }
 
 /** A strategy and its settings on the underlying. */
@@ -128,20 +144,28 @@ export function gateSegs(W: BuilderWords, g: Obj, schema?: BuilderSchema): Seg[]
 /** Each exit set, in the order the module words them (profit, loss, price, signal, time, events), then
  *  any it does not word. */
 export function exitSegs(W: BuilderWords, schema: BuilderSchema, exit: Obj): Seg[][] {
+  return exitEntries(W, schema, exit).map(([, segs]) => segs);
+}
+
+/** `exitSegs`, each line with the exit's key. */
+export function exitEntries(W: BuilderWords, schema: BuilderSchema, exit: Obj): Array<[string, Seg[]]> {
   const order = [...Object.keys(W.exits), ...schema.exits.filter((k) => !(k in W.exits))];
   return order
     .filter((k) => exit[k] !== undefined)
-    .map((k) => {
+    .map((k): [string, Seg[]] => {
       const w = W.exits[k];
-      if (!w) return [{ t: k, v: true }];
-      return say(w.sentence, exit, w, {
-        nested: (slot, v) => {
-          if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
-          if (slot === "avoid_events.labels") return [{ t: list(v).map((l) => schema.event_about?.[String(l)]?.name ?? String(l)).join(", "), v: true }];
-          return null;
-        },
-        dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),
-      });
+      if (!w) return [k, [{ t: k, v: true }]];
+      return [
+        k,
+        say(w.sentence, exit, w, {
+          nested: (slot, v) => {
+            if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
+            if (slot === "avoid_events.labels") return [{ t: eventNames(schema, v).join(", "), v: true }];
+            return null;
+          },
+          dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),
+        }),
+      ];
     });
 }
 
@@ -154,9 +178,14 @@ export function sizeSegs(W: BuilderWords, schema: BuilderSchema, size: Obj): Seg
 
 /** The limits set, most open first. */
 export function limitSegs(W: BuilderWords, limits: Obj): Seg[][] {
+  return limitEntries(W, limits).map(([, segs]) => segs);
+}
+
+/** `limitSegs`, each line with the limit's key. */
+export function limitEntries(W: BuilderWords, limits: Obj): Array<[string, Seg[]]> {
   return ["max_open", "per_day", "every_days", "one_per_expiry"]
     .filter((k) => limits[k] !== undefined && limits[k] !== false)
-    .map((k) => say(W.limits[k]!.sentence, limits, W.limits[k]));
+    .map((k): [string, Seg[]] => [k, say(W.limits[k]!.sentence, limits, W.limits[k])]);
 }
 
 /** The structure's line: the strategy filled in, or each leg's. */
@@ -166,12 +195,25 @@ export function tradeSegs(W: BuilderWords, spec: Obj, strategy: { name: string; 
   const byName = Object.fromEntries(legs.map((l) => [String(l["name"] ?? ""), l]));
   const custom = W.strategies["custom"];
   const head = custom ? say(custom.sentence, { symbol: spec["symbol"] }, custom) : [];
-  return legs.length ? [...head, t(": "), ...joined(legs.map((l) => legSegs(W, l, byName)), "; ")] : head;
+  return legs.length
+    ? [
+        ...head,
+        t(": "),
+        ...joined(
+          legs.map((l) => legSegs(W, l, byName)),
+          "; ",
+        ),
+      ]
+    : head;
 }
 
 /** The automation block by block, each one line of the module's words: what Groups shows beside a
  *  block's backtest label. */
-export function blockWords(W: BuilderWords, schema: BuilderSchema, spec: Obj): Record<"structure" | "entry" | "gates" | "exit" | "size", string> {
+export function blockWords(
+  W: BuilderWords,
+  schema: BuilderSchema,
+  spec: Obj,
+): Record<"structure" | "entry" | "gates" | "exit" | "size", string> {
   const a = automationWords(W, schema, spec, null);
   const text = (segs: Seg[]) => segs.map((s) => s.t).join("");
   return {
@@ -189,10 +231,20 @@ export function automationWords(
   schema: BuilderSchema,
   spec: Obj,
   strategy: { name: string; settings: Obj } | null,
-): { trade: Seg[]; expiry: Seg[]; skip: string[]; entry: Seg[]; filters: Seg[][]; exits: Seg[][]; size: Seg[]; limits: Seg[][]; paragraph: Seg[] } {
+): {
+  trade: Seg[];
+  expiry: Seg[];
+  skip: string[];
+  entry: Seg[];
+  filters: Seg[][];
+  exits: Seg[][];
+  size: Seg[];
+  limits: Seg[][];
+  paragraph: Seg[];
+} {
   const trade = tradeSegs(W, spec, strategy);
   const expiry = expirySegs(W, schema, obj(spec["expiry"]));
-  const skip = list(obj(spec["skip_events"])["labels"]).map((l) => schema.event_about?.[String(l)]?.name ?? String(l));
+  const skip = eventNames(schema, obj(spec["skip_events"])["labels"]);
   const entry = entrySegs(W, schema, obj(spec["entry"]));
   const filters = list(spec["gates"]).map((g) => gateSegs(W, obj(g), schema));
   const exits = exitSegs(W, schema, obj(spec["exit"]));

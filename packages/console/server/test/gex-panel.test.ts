@@ -20,8 +20,18 @@ import {
 
 function row(strike: number, o: Partial<GexStrikeRow> = {}): GexStrikeRow {
   return {
-    strike, net_gex: 0, call_gex: 0, put_gex: 0, call_oi: 0, put_oi: 0, call_vol: 0, put_vol: 0,
-    call_gex_vol: 0, put_gex_vol: 0, net_gex_vol: 0, ...o,
+    strike,
+    net_gex: 0,
+    call_gex: 0,
+    put_gex: 0,
+    call_oi: 0,
+    put_oi: 0,
+    call_vol: 0,
+    put_vol: 0,
+    call_gex_vol: 0,
+    put_gex_vol: 0,
+    net_gex_vol: 0,
+    ...o,
   } as GexStrikeRow;
 }
 
@@ -80,13 +90,19 @@ describe("expected move", () => {
 
   it("agrees with the IV move when the straddle is priced off the same IV", () => {
     // ATM straddle ~ sqrt(2/pi) x S x sigma x sqrt(T) for a short horizon
-    const s = 7500, iv = 0.15, secs = 3 * 3600;
+    const s = 7500,
+      iv = 0.15,
+      secs = 3 * 3600;
     const straddle = STRADDLE_PER_SIGMA * s * iv * Math.sqrt(secs / (365 * 86_400));
     expect(straddleMove(straddle)).toBeCloseTo(expectedMove(s, iv, secs)!, 6);
   });
 
   it("interpolates a per-strike value to spot between the strikes either side", () => {
-    const pts = [{ strike: 100, value: 4 }, { strike: 105, value: 2 }, { strike: 110, value: 6 }];
+    const pts = [
+      { strike: 100, value: 4 },
+      { strike: 105, value: 2 },
+      { strike: 110, value: 6 },
+    ];
     expect(atSpot(pts, 101)).toBeCloseTo(3.6);
     expect(atSpot(pts, 105)).toBe(2);
     expect(atSpot(pts, 95)).toBe(4); // outside the chain: the nearest strike's

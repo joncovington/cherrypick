@@ -21,11 +21,7 @@ function fileFreshness(key: string, label: string, p: string): SourceFreshness {
   }
 }
 
-export function registerStatusRoutes(
-  app: FastifyInstance,
-  config: ConsoleConfig,
-  market?: { dxState: string },
-): void {
+export function registerStatusRoutes(app: FastifyInstance, config: ConsoleConfig, market?: { dxState: string }): void {
   app.get("/api/status", async (): Promise<StatusPayload> => {
     const streamer = streamerFreshness(config);
     const sources: SourceFreshness[] = [
@@ -37,12 +33,7 @@ export function registerStatusRoutes(
       fileFreshness("pmcc.paper", "PMCC paper", path.join(config.paths.pmccDir, "paper_trades.db")),
       fileFreshness("gex", "GEX history", path.join(config.paths.gexDir, "gex_history.db")),
     ];
-    const marketData =
-      market?.dxState === "connected"
-        ? "live"
-        : streamer.present
-          ? "cached"
-          : "disconnected";
+    const marketData = market?.dxState === "connected" ? "live" : streamer.present ? "cached" : "disconnected";
     const now = new Date();
     return {
       now: now.toISOString(),

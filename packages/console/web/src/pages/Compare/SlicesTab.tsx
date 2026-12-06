@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { SliceCell, SliceDimensionRead, SliceReport, SliceReports } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { useBridged } from "../../lib/bridged";
+import { fmtMoney } from "../../lib/format";
 
 /**
  * The Compare page's slices tab (B5, docs/trading-book-review-plan.md (tag archive/docs-2026-11)): an arm's in-sample slice
@@ -18,7 +19,7 @@ import { useBridged } from "../../lib/bridged";
 
 export function fmtMean(c: SliceCell, unit: string): string {
   if (c.mean === null) return "n/r";
-  return unit === "R" ? `${c.mean.toFixed(3)}R` : `$${c.mean.toFixed(2)}`;
+  return unit === "R" ? `${c.mean.toFixed(3)}R` : fmtMoney(c.mean);
 }
 
 export function fmtCi(c: SliceCell, unit: string): string {
@@ -51,9 +52,7 @@ export function placeboSentence(d: SliceDimensionRead): string {
   const p = d.best?.placebo;
   if (!d.best || !p) return "";
   const head = ` Against random days, ${fmtShare(p.beatenBy)} of random sets of ${p.sessions} of the ${p.of} days did at least as well as ${d.best.value}`;
-  return p.beatenBy < 0.05
-    ? `${head}, so those days do look different.`
-    : `${head}, so they may be no different from any other days.`;
+  return p.beatenBy < 0.05 ? `${head}, so those days do look different.` : `${head}, so they may be no different from any other days.`;
 }
 
 export function dimensionLabel(name: string): string {
@@ -115,8 +114,8 @@ export function PlainEnglish({ r }: { r: SliceReport }) {
     <Card title="In plain English">
       <p>
         <strong>What this is.</strong> The {r.trades.toLocaleString()} closed trades of {who}
-        {when}, sorted into groups by the conditions when each was entered. For each group you see how many trades it holds
-        (n), the average result a trade (mean), and a range the true average very likely sits in (the 95% interval). {unitWords}
+        {when}, sorted into groups by the conditions when each was entered. For each group you see how many trades it holds (n), the average
+        result a trade (mean), and a range the true average very likely sits in (the 95% interval). {unitWords}
       </p>
       <p>
         <strong>Overall.</strong> {overallSentence(r)}
@@ -138,10 +137,10 @@ export function PlainEnglish({ r }: { r: SliceReport }) {
               .join("; ")}. That is a lead, not a rule.`}
       </p>
       <p className="muted">
-        <strong>How to use it.</strong> This only describes trades that already happened, and the more groups you look at the
-        more likely one looks good by luck. A difference here gets written down as a hypothesis (in the research register) and
-        tested on data this report never saw before anything changes. The ranges are also a little narrower than they should
-        be, because trades on the same day move together.
+        <strong>How to use it.</strong> This only describes trades that already happened, and the more groups you look at the more likely
+        one looks good by luck. A difference here gets written down as a hypothesis (in the research register) and tested on data this
+        report never saw before anything changes. The ranges are also a little narrower than they should be, because trades on the same day
+        move together.
         {a.greyedCells > 0
           ? ` ${a.greyedCells} group${a.greyedCells === 1 ? " has" : "s have"} too few trades (under 30) or, for a weekday or news-day group, too few days (under 10), and ${a.greyedCells === 1 ? "is" : "are"} shown faded, left out of every comparison.`
           : ""}
@@ -185,7 +184,11 @@ function Report({ r }: { r: SliceReport }) {
               </thead>
               <tbody>
                 {d.cells.map((c) => (
-                  <tr key={c.value} className={c.greyed ? "muted" : undefined} title={c.greyed ? "too few trades or days: shown, not ranked" : undefined}>
+                  <tr
+                    key={c.value}
+                    className={c.greyed ? "muted" : undefined}
+                    title={c.greyed ? "too few trades or days: shown, not ranked" : undefined}
+                  >
                     <td>{c.value}</td>
                     <td className="num">{c.n}</td>
                     {days && <td className="num">{c.sessions ?? "—"}</td>}
@@ -212,8 +215,8 @@ export function SlicesTab() {
   if (reports.length === 0) {
     return (
       <p className="muted">
-        No slice reports yet. Write one with <code>python -m cherrypick.technicals slices --db &lt;ledger&gt; --schema &lt;schema&gt; --arm &lt;arm&gt;</code>{" "}
-        (into {dir}).
+        No slice reports yet. Write one with{" "}
+        <code>python -m cherrypick.technicals slices --db &lt;ledger&gt; --schema &lt;schema&gt; --arm &lt;arm&gt;</code> (into {dir}).
       </p>
     );
   }
@@ -221,8 +224,8 @@ export function SlicesTab() {
   return (
     <>
       <p className="muted">
-        A description of the trades given, never a gate: a cell that looks good is declared in the research register and tested
-        on held-out data, corrected for the cells looked at.
+        A description of the trades given, never a gate: a cell that looks good is declared in the research register and tested on held-out
+        data, corrected for the cells looked at.
       </p>
       <label>
         Report{" "}

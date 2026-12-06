@@ -38,9 +38,9 @@ export function DiagonalIntentLook({ a }: { a: ManageAccount }) {
           body: (
             <HelpSection title="Why it is asked">
               <p>
-                The legs cannot say whether a call diagonal is a PMCC, so each is asked once. Until it is answered a diagonal is read by the delta its
-                long was entered at. Each link opens the trade&apos;s intent tab on Live › positions: manage&apos;s suggestion and why, and one tap to
-                save the answer for this trade alone. A suggestion is never applied for you.
+                The legs cannot say whether a call diagonal is a PMCC, so each is asked once. Until it is answered a diagonal is read by the
+                delta its long was entered at. Each link opens the trade&apos;s intent tab on Live › positions: manage&apos;s suggestion and
+                why, and one tap to save the answer for this trade alone. A suggestion is never applied for you.
               </p>
             </HelpSection>
           ),

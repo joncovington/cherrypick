@@ -121,7 +121,40 @@ def test_a_refusal_counts_against_the_cap_with_less_room():
     r = groupread.read(ARMS, SPEC, [], reg)["groups"][0]["refused"]
     assert (r["cap"], r["share"], r["unknown"]) == (2, 1, 1)
     assert [x["session"] for x in r["latest"]] == ["2026-11-05", "2026-11-04", "2026-11-03", "2026-11-02"]
-    assert r["latest"][1] == {"session": "2026-11-04", "automation": "b", "by": "share"}
+    assert r["latest"][1] == {"session": "2026-11-04", "automation": "b", "by": "share", "words": "its share"}
+
+
+def test_a_group_limit_refusal_counts_under_its_rule_and_says_what_bound():
+    def limit(arm, session, refusal, value, symbol="SPX"):
+        detail = json.dumps({"check": refusal, "value": value})
+        return {"arm": arm, "symbol": symbol, "entry_session": session, "outcome": "missed",
+                "refusal": refusal, "detail": detail}  # fmt: skip
+
+    reg = [
+        limit("a", "2026-11-05", "group_same_side", "bullish"),
+        limit("b", "2026-11-04", "group_per_day", 2),
+        limit("a", "2026-11-03", "group_max_open", 3, symbol="QQQ"),
+        limit("b", "2026-11-02", "group_per_day", 2),
+    ]
+    r = groupread.read(ARMS, SPEC, [], reg)["groups"][0]["refused"]
+    assert (r["per_day"], r["max_open"], r["same_side"], r["cap"]) == (2, 1, 1, 0)
+    assert [x["words"] for x in r["latest"][:3]] == [
+        "the same bet: SPX already held leaning bullish",
+        "the group's entries a day: 2 made",
+        "the group's most open: 3 held",
+    ]
+    # A detail that cannot be read still names the rule.
+    broken = [{**limit("a", "2026-11-06", "group_per_day", 2), "detail": "not json"}]
+    (row,) = groupread.read(ARMS, SPEC, [], broken)["groups"][0]["refused"]["latest"]
+    assert row["words"] == "the group's entries a day"
+    # A lean with no symbol on its row names the rule rather than a symbol it does not have.
+    bare = [limit("a", "2026-11-06", "group_same_side", "bullish", symbol=None)]
+    (row,) = groupread.read(ARMS, SPEC, [], bare)["groups"][0]["refused"]["latest"]
+    assert row["words"] == "the same bet"
+    # A value that is neither a count nor a word names the rule alone.
+    odd = [limit("a", "2026-11-06", "group_max_open", [1, 2])]
+    (row,) = groupread.read(ARMS, SPEC, [], odd)["groups"][0]["refused"]["latest"]
+    assert row["words"] == "the group's most open"
 
 
 def test_members_that_move_together_read_so_and_a_short_record_is_thin():

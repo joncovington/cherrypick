@@ -40,8 +40,35 @@ The register and the results live on your machine only, never in the repo, under
 
 A new study is declared in one PR: its plan section, with its register row in a fenced `register-row`
 block inside it (`tools/study_new.py` prints one to fill). The register imports that row the first time
-it is read after the PR lands, and never changes a row it already holds. A commit that puts
+it is read after the PR lands, and never changes a row it already holds. An idea, a setting or a
+variant the Builder found, or a library setting, is declared from its result instead: Declare writes
+its register row on this machine, the next free item number, with the mechanism the person typed (the
+library's scout gives its own) and a pointer back to the result in place of a plan section. Its one
+held-out test is run from that tool, never by a script of the chain, and it is never re-run by year. A commit that puts
 `research/hypotheses.json` back in the repo is refused, by CI and by the pre-commit hook.
+
+Once the PR is merged and the live checkout is on it, the study queues itself: every five minutes the
+`research-auto-queue` job queues the chain of each declared study from item 117 on whose card is
+whole, whose first script is committed on main in the checkout and declares a `CHAIN`, and that has
+never been queued; a chain you cancel stays cancelled. A study it cannot queue is named on the list
+of research tasks that need someone and on the study's waiting-on line, with why. While the live
+checkout is off main, nothing queues itself, and the list says so once. A study declared before item 117 is queued by hand with
+`run.py queue-chain`.
+
+The block carries the study's **card**: its purpose, its hypothesis, what we hope to find, and what
+changes if it passes and if it fails, each a sentence or two in plain words with no decimal or dollar figure. A block
+without its whole card is refused, and a later correction to a declared card reaches the register
+with its PR. A study declared before item 117 has its card written on this
+machine with `run.py study-card --study itemN --card '{...}'`; `run.py hypotheses` lists the ones
+still without one. What was done about a result (proposed, done or declined, with a link) is
+recorded the same way with `--acted` once the study has a verdict, and never in the repo.
+
+Every study says what it is waiting on in one line: you, the queue, forward data, a code change, or
+nothing. A study judged only on paper shows how many sessions it has of how many it needs and, once
+the pace can be told, about when. A pass, or a fail whose card says something changes, stays on the
+awaiting-a-decision list until an action is recorded for it; a card whose `if_fail` starts with
+"Nothing" asks for none. `run.py hypotheses-board` carries the line on each row, and both it and
+`run.py hypotheses` carry the list.
 
 When a queued study's `study` row finishes with the study kit's verdict block (computed from the declared
 rule), the queue records it itself: the row's status (passed when an arm passed, no verdict when no arm was
@@ -49,8 +76,17 @@ judged, else failed), an outcome line of words (each arm and its verdict), the r
 which task, and the Result paragraph drafted from the block. Its finish notice names the verdict and says it
 was recorded. A study is recorded once; a re-run never rewrites it.
 
-A study the queue could not record (an older result without the kit's block, or one that finished before the
-queue recorded verdicts) is recorded by hand:
+From item 117 on, a study may judge itself by a rule the kit does not compute. Its result then carries
+one shape (`cherrypick.core.studyresult`): the rule it judged by, echoed; each arm's `n`, its word
+(`pass`, `fail` or `no verdict`) and a one-line `why`; and the verdict again by arm. The queue records it
+when the echoed rule is the RULE (or FORECAST_RULE) its script declares on main, with an outcome of words
+and a Result paragraph giving each arm's why. Its smoke is held to the same shape against the same rule,
+so a study whose result could not be recorded fails in minutes rather than after its whole run. A study
+from the scaffold writes the kit's block with each arm's why, which is in the shape, and its test file
+checks it.
+
+A study the queue could not record (an older result without the kit's block, one that finished before the
+queue recorded verdicts, or one it refused, with why in the finish notice) is recorded by hand:
 
 ```
 python tools/record_verdict.py item90 --dry-run   # what would be recorded, printed
@@ -147,13 +183,17 @@ supervisor's two queue jobs each take their lane's next ready row every minute.
 
 A row is named `study/step`, such as `item69/study`. Rows run in priority order, oldest first among equals.
 A row can wait on another (`--after`), for a time (`--not-before`), or for a free vendor session. A fetch
-that reaches its stop time or the nightly window stops and is queued again to resume.
+that reaches its stop time or the nightly window stops and is queued again to resume, and so is one
+that found its store locked by another writer, or that fetched nothing at all, once each.
 
 | Command | What it does |
 | --- | --- |
 | `python packages/orchestrator/run.py queue-list` | The rows, newest first, with why each queued row is waiting and where a finished row's result is. `--study item69` narrows it. |
 | `python packages/orchestrator/run.py queue-priority --task-id 12 --priority 5` | Reorders a queued row. A higher number runs first. |
 | `python packages/orchestrator/run.py queue-cancel --task-id 12` | Cancels a queued row. |
+| `python packages/orchestrator/run.py queue-stop --task-id 12` | Stops a running row. Within a few seconds the queue ends the task and everything it started, removes the run's progress files and any output this run wrote, and marks the row cancelled. |
+| `python packages/orchestrator/run.py queue-retry --task-id 12` | Runs a failed or stopped row's job again, as a new row with the same name and arguments. Rows that were held behind the failure then wait on the new row. |
+| `python packages/orchestrator/run.py queue-dismiss --task-id 12 --why "replaced by item 70"` | Sets a failed or stopped row aside with your reason, so it stops asking for attention. It stays in the list as failed. |
 | `python packages/orchestrator/run.py queue-run --lane vendor\|local` | What the two jobs run: one lane's ready rows one after another until none is ready. You rarely run it by hand. |
 | `python packages/orchestrator/run.py queue-add --study item69 --task script ...` | Adds a row. `--task-args` is a JSON object whose keys depend on the kind. |
 
@@ -229,7 +269,8 @@ python packages/backtest/scripts/fetch_full_set.py status
 intraday parts could take (a few hundred gigabytes, so point `store.dir` at a big drive first).
 `queue-chain` queues the fetches on the research queue: a ten-request probe first, so a subscription that
 cannot serve the set stops at once, then each underlying's same-day expiries, the end-of-day chains,
-open interest, the expiries 1 to 7 days out at one minute, and those 8 to 90 days out at five minutes.
+open interest, the expiries 1 to 7 days out at one minute, those 8 to 90 days out at five minutes,
+and last, for SPX, the monthlies 15 to 120 days out at five minutes with every strike.
 It runs for days at two requests at a time, and resumes wherever it stopped. `status` shows how far it
 has got, overall, for each part and for each underlying, and so does the **Full set fetch** card at the
 top of Backtest → Data. To bring the set up to date later, run `plan`
@@ -340,8 +381,11 @@ small), and its window. **This week** lists studies with a result or a finished 
 Open a tile for five tabs:
 
 - **report:** what the figures say, what to do next with the figure behind each suggestion, the gates in
-  plain words, and every arm charted by window. Every sentence comes from fixed rules in
-  `study-report`, never from a model.
+  plain words, every arm charted by window, and each arm's long run year by year where the study wrote
+  one: the sessions it traded, net, worst drawdown and the market that year, with a row for the whole
+  run. A study under the yearly rule adds each year against bills: held, fell short, or too few trades
+  to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
+  from fixed rules in `study-report`, never from a model.
 - **overview:** the decision and the run's figures, each arm's net a session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the
   run.
@@ -360,6 +404,10 @@ Open a tile for five tabs:
 - **"Stale" means re-read.** The result predates a correction to how the replay worked.
 - **Provisional is a hint, not a decision.** The outcome says why; a fresh read has to agree.
 - **A holdout is spent once.** Do not read a second look at it as a second test.
+- **The long run is reported, not judged.** It covers only the parts the verdict read, and a bad year in
+  it changes no verdict. "From May" in a year's sessions is where the arm's coverage began or widened,
+  as when an index added expiries. Its "against bills" column is the one exception: it is the yearly
+  verdict's own year bar, shown year by year, so it says nothing the verdict did not already judge.
 - **Money is net,** whole-position dollars, with fees shown as a cost already taken out, as everywhere. See
   [money-layout.md](../conventions/money-layout.md).
 

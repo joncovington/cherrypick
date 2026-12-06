@@ -46,7 +46,8 @@ export async function readModuleChanges(module: ChangesModule, now: number = Dat
   const extra = module === "automations" ? await declares() : { items: [], withheld: 0 };
   const argv = ["--module", module, ...(extra.items.length ? ["--declares", JSON.stringify({ items: extra.items })] : [])];
   const res = await memo.get(argv.join(" "), TTL_MS, now, () => core(argv));
-  if (!res.ok || res.json === null) return { ...empty, withheld: extra.withheld, error: res.ok ? "the changes read gave nothing" : res.error };
+  if (!res.ok || res.json === null)
+    return { ...empty, withheld: extra.withheld, error: res.ok ? "the changes read gave nothing" : res.error };
   const j = res.json;
   if (j["ok"] !== true) return { ...empty, withheld: extra.withheld, error: String(j["error"] ?? "the changes read failed") };
   return {

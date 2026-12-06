@@ -10,7 +10,12 @@ describe("an experiment switched off", () => {
     ({
       ok: true,
       capabilities: {},
-      modules: Object.fromEntries(["pmcc", "calendars", "curve", "contango", "weeklyput", "automations"].map((m) => [m, { configured: true, enabled: m === "pmcc" ? pmcc : true, missing: [] }])),
+      modules: Object.fromEntries(
+        ["pmcc", "calendars", "curve", "contango", "weeklyput", "automations"].map((m) => [
+          m,
+          { configured: true, enabled: m === "pmcc" ? pmcc : true, missing: [] },
+        ]),
+      ),
       services: {},
       features: {},
     }) as unknown as Parameters<typeof shownExperiments>[0];

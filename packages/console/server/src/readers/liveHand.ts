@@ -69,7 +69,13 @@ function order(v: unknown): LiveTodayHandOrder {
     kind: kind !== null && KINDS.has(kind) ? (kind as LiveTodayHandOrder["kind"]) : "unknown",
     legs: arr(o["legs"]).map((l) => {
       const x = rec(l);
-      return { symbol: str(x["symbol"]) ?? "", action: str(x["action"]) ?? "", quantity: n(x["quantity"]), price: n(x["price"]), value: n(x["value"]) };
+      return {
+        symbol: str(x["symbol"]) ?? "",
+        action: str(x["action"]) ?? "",
+        quantity: n(x["quantity"]),
+        price: n(x["price"]),
+        value: n(x["value"]),
+      };
     }),
     cash: n(o["cash"]) ?? 0,
     fees: n(o["fees"]),
@@ -99,7 +105,9 @@ export function readLiveHandAll(config: ConsoleConfig, session: string): LiveTod
   if (doc === null) {
     return [first];
   }
-  const withViews = arr(doc["accounts"]).map(rec).filter((a) => a["zero_dte"] !== null && a["zero_dte"] !== undefined);
+  const withViews = arr(doc["accounts"])
+    .map(rec)
+    .filter((a) => a["zero_dte"] !== null && a["zero_dte"] !== undefined);
   return [first, ...withViews.slice(1).map((a) => readLiveHand(config, session, a))];
 }
 
@@ -107,7 +115,10 @@ export function readLiveHand(config: ConsoleConfig, session: string, only?: Rec)
   const sessions = listSessions(config);
   if (!sessions.includes(session)) {
     const last = sessions[sessions.length - 1];
-    return empty("none", last === undefined ? "no position evaluation on this machine" : `no position evaluation today yet (newest ${last})`);
+    return empty(
+      "none",
+      last === undefined ? "no position evaluation on this machine" : `no position evaluation today yet (newest ${last})`,
+    );
   }
   const doc = readEvalDoc(config.paths.manageDir, session);
   if (doc === null) {
@@ -115,7 +126,11 @@ export function readLiveHand(config: ConsoleConfig, session: string, only?: Rec)
   }
   // The first account with a view (the designated one, or the only one), or `only`; each account on
   // another broker login with its own history carries its own (`readLiveHandAll`).
-  const owner = only ?? arr(doc["accounts"]).map(rec).find((a) => a["zero_dte"] !== null && a["zero_dte"] !== undefined);
+  const owner =
+    only ??
+    arr(doc["accounts"])
+      .map(rec)
+      .find((a) => a["zero_dte"] !== null && a["zero_dte"] !== undefined);
   const block = owner?.["zero_dte"] ?? undefined;
   const base = {
     evaluatedSession: session,
@@ -131,7 +146,12 @@ export function readLiveHand(config: ConsoleConfig, session: string, only?: Rec)
     return { ...empty("unread", reason), ...base };
   }
   const z = rec(block);
-  if (z["read"] !== true) return { ...empty("unread", str(z["error"]) ?? "manage could not read today's fills"), ...base, underlyings: arr(z["underlyings"]).map(String) };
+  if (z["read"] !== true)
+    return {
+      ...empty("unread", str(z["error"]) ?? "manage could not read today's fills"),
+      ...base,
+      underlyings: arr(z["underlyings"]).map(String),
+    };
   return {
     status: "ok",
     reason: null,
@@ -141,7 +161,12 @@ export function readLiveHand(config: ConsoleConfig, session: string, only?: Rec)
     openLegs: arr(z["open_legs"]).map(leg),
     unreconciled: arr(z["unreconciled"]).map((u) => {
       const x = rec(u);
-      return { symbol: str(x["symbol"]) ?? "", held: n(x["held"]) ?? 0, loopFills: n(x["loop_fills"]) ?? 0, handFills: n(x["hand_fills"]) ?? 0 };
+      return {
+        symbol: str(x["symbol"]) ?? "",
+        held: n(x["held"]) ?? 0,
+        loopFills: n(x["loop_fills"]) ?? 0,
+        handFills: n(x["hand_fills"]) ?? 0,
+      };
     }),
     // Absent on an evaluation written before manage set expired legs aside: an empty list then.
     expiredHeld: arr(z["expired_held"]).map((e) => {

@@ -76,8 +76,13 @@ describe("one automation's page", () => {
   });
 
   it("reads the rule, the record and the decisions, in that order, and changes nothing", () => {
-    const out = html(<AutomationRecordPage name="iron-condor-1345" />, client(VIEW, { "iron-condor-1345": line({ trades: 9, wins: 7, net: 128, drawdown: 388 }) }));
-    expect(out).toContain('<a href="/automations/groups">groups</a> / <a href="/automations/groups?group=default">default</a> / <b>iron-condor-1345</b>');
+    const out = html(
+      <AutomationRecordPage name="iron-condor-1345" />,
+      client(VIEW, { "iron-condor-1345": line({ trades: 9, wins: 7, net: 128, drawdown: 388 }) }),
+    );
+    expect(out).toContain(
+      '<a href="/automations/groups">groups</a> / <a href="/automations/groups?group=default">default</a> / <b>iron-condor-1345</b>',
+    );
     const rule = out.indexOf('id="automation-rule"');
     const record = out.indexOf('id="automation-record"');
     const decisions = out.indexOf('id="automation-decisions"');
@@ -139,7 +144,18 @@ describe("one automation's page", () => {
           sessionNets: [],
           tradeNets: [],
           standing: { kind: "retired", since: "2026-11-21" },
-          underwater: { series: [["2026-11-19", 0], ["2026-11-20", -42.5]], current: -42.5, max: -42.5, typical: -42.5, recovery_days: null, episodes: 1, closed: 0 },
+          underwater: {
+            series: [
+              ["2026-11-19", 0],
+              ["2026-11-20", -42.5],
+            ],
+            current: -42.5,
+            max: -42.5,
+            typical: -42.5,
+            recovery_days: null,
+            episodes: 1,
+            closed: 0,
+          },
         },
       ],
     } as unknown as ModulePerformanceResult);
@@ -153,10 +169,41 @@ describe("one automation's page", () => {
     expect(record).toContain("-$42.50");
   });
 
+  it("passes where the automation's net stops to the drawdown on its page (#1858)", () => {
+    const c = client(VIEW, { "iron-condor-1345": line({ trades: 9, net: 128 }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: "iron-condor-1345",
+          reading: {},
+          sessionNets: [],
+          tradeNets: [],
+          firstUnscored: { session: "2026-11-20", records: 2 },
+          underwater: {
+            series: [
+              ["2026-11-19", -5],
+              ["2026-11-20", -42.5],
+            ],
+            current: -42.5,
+            max: -42.5,
+            typical: -42.5,
+            recovery_days: null,
+            episodes: 1,
+            closed: 0,
+          },
+        },
+      ],
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
+    expect(out).toContain("n/r from 2026-11-20: net not recorded on 2 trades; the drawdown chart stops before that session");
+  });
+
   it("says where it stands with no drawdown card while the automation has no session", () => {
     const c = client();
     c.setQueryData(["performance", "automations", "current", "paper"], {
-      groups: [{ tag: "iron-condor-1345", reading: {}, sessionNets: [], tradeNets: [], standing: { kind: "retired", since: "2026-11-21" } }],
+      groups: [
+        { tag: "iron-condor-1345", reading: {}, sessionNets: [], tradeNets: [], standing: { kind: "retired", since: "2026-11-21" } },
+      ],
     } as unknown as ModulePerformanceResult);
     const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
     expect(out).toContain("retired 2026-11-21");
@@ -167,7 +214,32 @@ describe("one automation's page", () => {
     const out = html(<AutomationRecordPage name="iron-condor-1345" />, client());
     expect(out).not.toContain("drawdown by session");
     expect(out).not.toContain('class="arm-standing"');
-    expect(html(<DrawdownCard u={{ series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 }} />, client())).toBe("");
+    expect(
+      html(
+        <DrawdownCard
+          u={{ series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 }}
+          firstUnscored={undefined}
+        />,
+        client(),
+      ),
+    ).toBe("");
+  });
+
+  it("passes where the automation's net stops being recorded to its drawdown (#1858)", () => {
+    const u = {
+      series: [
+        ["2026-11-16", -5],
+        ["2026-11-17", -12],
+      ] as [string, number][],
+      current: -12,
+      max: -12,
+      typical: -12,
+      recovery_days: null,
+      episodes: 1,
+      closed: 0,
+    };
+    const out = html(<DrawdownCard u={u} firstUnscored={{ session: "2026-11-17", records: 1 }} />, client());
+    expect(out).toContain("n/r from 2026-11-17: net not recorded on 1 trade; the drawdown chart stops before that session");
   });
 
   it("says so when no automation has the name", () => {

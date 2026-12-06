@@ -63,8 +63,7 @@ function itmLegsAtSettlement(p: FlyPosition, s: number): number {
   else if (p.kind === "long_vertical") strikes = [center, p.side === "call" ? center - w : center + w];
   else if (p.kind === "bwb") {
     const f = p.farWidth ?? w;
-    strikes =
-      p.side === "put" ? [center + w, center, center - f] : [center - w, center, center + f];
+    strikes = p.side === "put" ? [center + w, center, center - f] : [center - w, center, center + f];
   } else return 0;
   return strikes.filter(itm).length;
 }

@@ -34,6 +34,16 @@ def test_the_schema_is_the_engines_own_tables():
     assert set(s["sizes"]) == set(sizing.SIZE_KEYS)
     assert set(s["signals"]) == set(signals.KINDS)
     assert "at" in s["signals"]["gap"] and "at" not in s["signals"]["change"]  # core's optional keys too
+    # A candle offers every pattern's own keys, and says which pattern takes which.
+    assert {"penetration", "body_pct", "shadow_ratio"} <= set(s["signals"]["candle"])
+    assert s["candle_params"] == {p: sorted(params) for p, params in signals.CANDLES.items()}
+    assert s["candle_params"]["morning_doji_star"] == ["body_pct", "penetration"]
+    pen = {"type": "number", "min": 0, "max": 1, "required": False}  # a fraction, typed as one
+    assert s["types"]["signals"]["kinds"]["candle"]["penetration"] == pen
+    # An `only_when` filter may read bars of its own width; the trigger's signal takes no such key.
+    assert s["filter_rules"] == ["bar_minutes"] and "bar_minutes" not in s["signal_rules"]
+    assert set(s["words"]["filter_rules"]) == set(s["filter_rules"])
+    assert s["types"]["signals"]["filter_rules"]["bar_minutes"]["type"] == "int"
 
 
 def test_each_event_label_is_named_with_when_it_falls_and_its_next_rule_day():

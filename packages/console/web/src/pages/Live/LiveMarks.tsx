@@ -84,7 +84,10 @@ export function LiveCaptureCell({ id }: { id: string }) {
       {t.atTakeProfit ? (
         <>
           {" "}
-          <span className="chip chip-ok" title="the live value is at or past the evaluation's take-profit level: the next evaluation judges it">
+          <span
+            className="chip chip-ok"
+            title="the live value is at or past the evaluation's take-profit level: the next evaluation judges it"
+          >
             at TP
           </span>
         </>
@@ -164,15 +167,16 @@ export function LiveAccountLine({ a, closed = false }: { a: ManageLiveAccount; c
         {a.dayPl === null ? "—" : fmtCash(a.dayPl)}
       </span>{" "}
       · net liq ≈{" "}
-      <span title={`an estimate: the evaluation's net liq moved by the evaluated legs' live marks; cash is the snapshot's${a.legsLeftOut ? `, and ${a.legsLeftOut} 0DTE legs left out of the evaluation are not moved` : ""}`}>
+      <span
+        title={`an estimate: the evaluation's net liq moved by the evaluated legs' live marks; cash is the snapshot's${a.legsLeftOut ? `, and ${a.legsLeftOut} 0DTE legs left out of the evaluation are not moved` : ""}`}
+      >
         {a.netLiqEstimate === null ? "—" : fmtMoney(a.netLiqEstimate)}
       </span>
       {stale > 0 ? (
         <span className="pnl-neg">
           {" "}
-          · {stale} of {a.legsTotal} legs{" "}
-          {closed ? "with no quote in four days" : "not streaming"}: held at the evaluation's price, so the day and net liq read a
-          dash
+          · {stale} of {a.legsTotal} legs {closed ? "with no quote in four days" : "not streaming"}: held at the evaluation's price, so the
+          day and net liq read a dash
         </span>
       ) : closed ? (
         ` · market closed: all ${a.legsTotal} legs at their closing marks`
@@ -182,4 +186,3 @@ export function LiveAccountLine({ a, closed = false }: { a: ManageLiveAccount; c
     </p>
   );
 }
-

@@ -103,8 +103,22 @@ describe("readMeicLiveGap", () => {
 
 /** The mirror follows the arm live ran: `live-shadow` until it retires, then each session's twin. */
 describe("the mirror per arm", () => {
-  const side = (entry: string): MeicLiveGapSide => ({ entry, symbol: "SPX", putStrike: 7600, callStrike: 7650, width: 10, credit: 1.6, status: "expired", gross: 10, fees: 1, net: 9 });
-  const twins = new Map([["pm-200", "live-shadow-pm-200"], ["pm-1400", "live-shadow-pm-1400"]]);
+  const side = (entry: string): MeicLiveGapSide => ({
+    entry,
+    symbol: "SPX",
+    putStrike: 7600,
+    callStrike: 7650,
+    width: 10,
+    credit: 1.6,
+    status: "expired",
+    gross: 10,
+    fees: 1,
+    net: 9,
+  });
+  const twins = new Map([
+    ["pm-200", "live-shadow-pm-200"],
+    ["pm-1400", "live-shadow-pm-1400"],
+  ]);
   const day = (arms: Record<string, string[]>) => new Map(Object.entries(arms).map(([a, e]) => [a, e.map(side)]));
 
   it("uses live-shadow for every session before it retired, whatever twins exist", () => {
@@ -120,7 +134,10 @@ describe("the mirror per arm", () => {
       ["2026-11-24", day({ "live-shadow-pm-200": ["a"], "live-shadow-pm-1400": ["b"] })],
       ["2026-11-25", day({ "live-shadow-pm-200": ["c"], "live-shadow-pm-1400": ["d"] })],
     ]);
-    const liveArms = new Map([["2026-11-24", new Set(["pm-200"])], ["2026-11-25", new Set(["pm-1400"])]]);
+    const liveArms = new Map([
+      ["2026-11-24", new Set(["pm-200"])],
+      ["2026-11-25", new Set(["pm-1400"])],
+    ]);
     const out = mirrorRows(byArm, liveArms, twins, "2026-11-24");
     expect(out.paper.get("2026-11-23")?.map((s) => s.entry)).toEqual(["old"]);
     expect(out.paper.get("2026-11-24")?.map((s) => s.entry)).toEqual(["a"]);
@@ -147,7 +164,9 @@ describe("the mirror per arm", () => {
     ]);
     const live = new Database(path.join(tmp, "meic_trades.db"));
     live.exec("CREATE TABLE entry_attempts (id INTEGER PRIMARY KEY, trade_date TEXT, arm TEXT, outcome TEXT)");
-    live.exec("INSERT INTO entry_attempts (trade_date, arm, outcome) VALUES ('2026-11-24', 'pm-200', 'filled'), ('2026-11-25', 'control', 'filled')");
+    live.exec(
+      "INSERT INTO entry_attempts (trade_date, arm, outcome) VALUES ('2026-11-24', 'pm-200', 'filled'), ('2026-11-25', 'control', 'filled')",
+    );
     live.close();
     const paper = new Database(path.join(tmp, "paper_trades.db"));
     paper.exec("CREATE TABLE measurement_breaks (id INTEGER PRIMARY KEY, break_date TEXT, scope TEXT, kind TEXT)");
@@ -156,7 +175,12 @@ describe("the mirror per arm", () => {
     const registry = path.join(tmp, "meic.risk.json");
     fs.writeFileSync(
       registry,
-      JSON.stringify({ profiles: { "live-shadow-pm-200": { enabled: true, shadow_of: "pm-200" }, "live-shadow-pm-1400": { enabled: true, shadow_of: "pm-1400" } } }),
+      JSON.stringify({
+        profiles: {
+          "live-shadow-pm-200": { enabled: true, shadow_of: "pm-200" },
+          "live-shadow-pm-1400": { enabled: true, shadow_of: "pm-1400" },
+        },
+      }),
     );
     const g = readMeicLiveGap({ paths: { meicDir: tmp, meicRiskConfig: registry } } as unknown as ConsoleConfig);
     expect(g.twin).toBe("live-shadow before 2026-11-24, then each session's arm twin");

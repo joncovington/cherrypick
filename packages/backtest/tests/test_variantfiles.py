@@ -72,7 +72,8 @@ def test_declare_only_a_testable_survivor_and_test_it_once(world):  # noqa: F811
     assert row["advisor_variant"]["proposed"] == "bank the decay early", (
         "the model's words, never the mechanism"
     )
-    assert variantfiles.declare("fly", RID, "v2")["error"] == "this variant is declared already"
+    repeat = variantfiles.declare("fly", RID, "v2")
+    assert repeat["error"] == "this variant is declared already" and repeat["row"] == row
     first = variantfiles.holdout("fly", RID, "v2", {})
     assert first["ok"] and first["uses"] == 1 and first["run_uses"] == 1
     assert first["verdict"] in ("passed", "failed", "no_verdict")

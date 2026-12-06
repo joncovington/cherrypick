@@ -46,13 +46,9 @@ describe("reading measurement breaks", () => {
   });
 
   it("reads the LedgerStore key/note shape (bwb, pmcc, curve, calendars)", () => {
-    const conn = db(LEDGERSTORE_DDL, [
-      { break_date: "2026-08-27", key: "trigger_ticks_unmeasured", note: "two defects" },
-    ]);
+    const conn = db(LEDGERSTORE_DDL, [{ break_date: "2026-08-27", key: "trigger_ticks_unmeasured", note: "two defects" }]);
     const rows = readMeasurementBreaks(conn as never);
-    expect(rows).toEqual([
-      { date: "2026-08-27", key: "trigger_ticks_unmeasured", note: "two defects", scope: null },
-    ]);
+    expect(rows).toEqual([{ date: "2026-08-27", key: "trigger_ticks_unmeasured", note: "two defects", scope: null }]);
   });
 
   it("orders newest first, so the most recent break is the one a reader sees", () => {

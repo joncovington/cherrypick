@@ -4,7 +4,16 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BacktestArmCards, BacktestOverview, BacktestRunCards, BacktestRunReport, BridgedResult } from "@console/shared";
 import { trialsLine } from "../src/pages/Backtest/BacktestPage";
-import { BacktestDataTab, DataDialogBody, keepStore, storeModels, storeRow, yearDomain, type DataItem, type DataTab } from "../src/pages/Backtest/DataCards";
+import {
+  BacktestDataTab,
+  DataDialogBody,
+  keepStore,
+  storeModels,
+  storeRow,
+  yearDomain,
+  type DataItem,
+  type DataTab,
+} from "../src/pages/Backtest/DataCards";
 import { BacktestRunsTab, RunDialogBody, initialRunTab, type RunTab } from "../src/pages/Backtest/RunsCards";
 import { writePref } from "../src/lib/prefs";
 
@@ -112,7 +121,15 @@ function render(node: React.ReactNode, url: string, seed: (c: QueryClient) => vo
 const dialog = (item: DataItem, tab: DataTab) =>
   renderToString(
     <MemoryRouter>
-      <DataDialogBody item={item} tab={tab} onTab={() => undefined} position="1 of 1" onPrev={() => undefined} onNext={() => undefined} onClose={() => undefined} />
+      <DataDialogBody
+        item={item}
+        tab={tab}
+        onTab={() => undefined}
+        position="1 of 1"
+        onPrev={() => undefined}
+        onNext={() => undefined}
+        onClose={() => undefined}
+      />
     </MemoryRouter>,
   ).replace(/<!-- -->/g, "");
 
@@ -124,7 +141,16 @@ const runDialog = (tab: RunTab, report: BacktestRunReport | null = REPORT, url =
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[url]}>
         <RunDialogBody
-          listing={{ run_id: RUN_ID, created_at: 1_793_000_000, module: "flies", window: "design", arms: ["control", "range-high"], span: ["2024-01-02", "2024-02-01"], cadence: 60, sessions: 2 }}
+          listing={{
+            run_id: RUN_ID,
+            created_at: 1_793_000_000,
+            module: "flies",
+            window: "design",
+            arms: ["control", "range-high"],
+            span: ["2024-01-02", "2024-02-01"],
+            cadence: 60,
+            sessions: 2,
+          }}
           report={report}
           tab={tab}
           onTab={() => undefined}
@@ -175,7 +201,10 @@ describe("data", () => {
   });
 
   it("a terminated licence shows its clock", () => {
-    const ended = { ...OVERVIEW, license: { active: false, terminated_on: "2027-01-01", purge_by: "2027-01-31", days_left: 12, overdue: false } };
+    const ended = {
+      ...OVERVIEW,
+      license: { active: false, terminated_on: "2027-01-01", purge_by: "2027-01-31", days_left: 12, overdue: false },
+    };
     const html = render(<BacktestDataTab />, "/backtest/data", (c) => seedOverview(c, { ok: true, data: ended, error: null }));
     expect(html).toContain("terminated");
     expect(html).toContain("2027-01-31");
@@ -183,7 +212,17 @@ describe("data", () => {
 
   it("joins the fetch record into the inventory: one store table, not two", () => {
     const inventory = {
-      stores: [{ file: "SPX-60s.db", present: true, holds: "SPX intraday", built_by: "fetch --cadence 60", used_by: "replays", bytes: 2.65e9, tables: {} }],
+      stores: [
+        {
+          file: "SPX-60s.db",
+          present: true,
+          holds: "SPX intraday",
+          built_by: "fetch --cadence 60",
+          used_by: "replays",
+          bytes: 2.65e9,
+          tables: {},
+        },
+      ],
       undeclared: [],
     };
     const withInv = { ...OVERVIEW, inventory } as unknown as BacktestOverview;
@@ -339,7 +378,18 @@ describe("runs", () => {
         years: [{ year: "2024", net: -30, sessions: 2, traded: 2, winning: 1, max_drawdown: 50 }],
       },
       sessions: { count: 2, wins: 1, losses: 1, win_rate: 0.5, avg_win: 20, avg_loss: -50, payoff_ratio: 0.4, best: 20, worst: -50 },
-      trades: { count: 2, wins: 1, losses: 1, win_rate: 0.5, avg_win: 20, avg_loss: -50, payoff_ratio: 0.4, best: 20, worst: -50, not_recorded: 0 },
+      trades: {
+        count: 2,
+        wins: 1,
+        losses: 1,
+        win_rate: 0.5,
+        avg_win: 20,
+        avg_loss: -50,
+        payoff_ratio: 0.4,
+        best: 20,
+        worst: -50,
+        not_recorded: 0,
+      },
       exits: [
         { outcome: "expired_settlement", count: 1, share: 0.5, win_rate: 1, avg_net: 20, total_net: 20 },
         { outcome: "per_side_stop", count: 1, share: 0.5, win_rate: 0, avg_net: -50, total_net: -50 },
@@ -384,7 +434,11 @@ describe("runs", () => {
   });
 
   it("a chosen account is read from the URL by the run cards", () => {
-    const html = runDialog("cards", { ...REPORT, cards: { ok: false, error: "no session results" } }, `/backtest/runs?run=${RUN_ID}&capital=50000`);
+    const html = runDialog(
+      "cards",
+      { ...REPORT, cards: { ok: false, error: "no session results" } },
+      `/backtest/runs?run=${RUN_ID}&capital=50000`,
+    );
     expect(html).toContain('aria-pressed="true">$50,000');
     expect(html).toContain("Cards unavailable: no session results");
   });

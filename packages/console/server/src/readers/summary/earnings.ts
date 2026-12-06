@@ -130,7 +130,10 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
     q.day,
   );
   const window = summaryWindow(q.range, session.day);
-  const trades = scopeTrades(settled.filter((t) => inWindow(t.session, window)), q);
+  const trades = scopeTrades(
+    settled.filter((t) => inWindow(t.session, window)),
+    q,
+  );
   // Open now and already open by the window's end; none of their money is in the hero.
   const open = extras.value.openedSessions.filter((s) => window.to === null || s === null || s <= window.to).length;
   const hero = heroOf(trades, true, open, (t) => extras.value.byOrder.get(t.orderId)?.capitalAtRisk);
@@ -219,7 +222,8 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
     "The arms are the books a trade belongs to (strat_test for each structure, plus advised twins); the structure table groups the same trades by their shape.",
     `Counted from the suite's data epoch${era !== null ? ` (${era})` : ""} by entry date, as the earnings history page is.`,
   ];
-  if (mode === "live") notes.push("The live ledger records less than paper: exit reason, slippage, settlement and sessions held read n/r there.");
+  if (mode === "live")
+    notes.push("The live ledger records less than paper: exit reason, slippage, settlement and sessions held read n/r there.");
 
   return {
     module: "earnings",

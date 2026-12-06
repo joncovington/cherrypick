@@ -1,6 +1,14 @@
 import { EvidenceTag } from "../../components/EvidenceTag";
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import type { ManageAccount, ManageBand, ManageFired, ManagePmccPosition, ManagePmccRecognize, ManagePmccRoll, ManageTrade } from "@console/shared";
+import type {
+  ManageAccount,
+  ManageBand,
+  ManageFired,
+  ManagePmccPosition,
+  ManagePmccRecognize,
+  ManagePmccRoll,
+  ManageTrade,
+} from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { ActionBlock } from "../../components/ActionBlock";
@@ -232,9 +240,17 @@ function WidthCard({ p }: { p: ManagePmccPosition }) {
           ["long's net cost after premiums", `${fmtMoney(w.netCost)} (${share(w.netCostPerShare)})`],
           ...(w.costShare === null
             ? []
-            : ([["cost as a share of the width", `${fmtFrac(w.costShare, 0)}${w.warnShare === null ? "" : ` (thin over ${fmtFrac(w.warnShare, 0)})`}`]] as [string, string][])),
+            : ([
+                [
+                  "cost as a share of the width",
+                  `${fmtFrac(w.costShare, 0)}${w.warnShare === null ? "" : ` (thin over ${fmtFrac(w.warnShare, 0)})`}`,
+                ],
+              ] as [string, string][])),
           ["P&L if assigned, gross", <Money key="g" v={w.pnlIfAssigned} />],
-          ["P&L if assigned, net of fees", w.pnlIfAssignedNet === null ? (openLegs ? "n/r: the orders do not reconcile" : "—") : <Money key="n" v={w.pnlIfAssignedNet} />],
+          [
+            "P&L if assigned, net of fees",
+            w.pnlIfAssignedNet === null ? openLegs ? "n/r: the orders do not reconcile" : "—" : <Money key="n" v={w.pnlIfAssignedNet} />,
+          ],
           ["cost from", openLegs ? "the open legs' prices (earlier shorts not counted)" : (w.basis ?? "—")],
         ]}
       />
@@ -269,7 +285,12 @@ function YieldCard({ p }: { p: ManagePmccPosition }) {
   return (
     <DetailCard title="skate yield" aside={<span className="chip muted">comparison figure</span>}>
       <Kv
-        rows={[["a year", y?.value === null || y?.value === undefined ? "—" : `${(y.value * 100).toFixed(1)}%${y.capped ? " (past the cap)" : ""}`]]}
+        rows={[
+          [
+            "a year",
+            y?.value === null || y?.value === undefined ? "—" : `${(y.value * 100).toFixed(1)}%${y.capped ? " (past the cap)" : ""}`,
+          ],
+        ]}
       />
       <p className="md-note">{yieldBasis(y?.basis ?? null)}. Never a forecast; none under seven days.</p>
     </DetailCard>
@@ -340,15 +361,15 @@ function PmccRules({ p, trades }: { p: ManagePmccPosition; trades: ManageTrade[]
   return (
     <DetailCard title="PMCC rules" aside={<span className="muted">{fired.length} fired</span>}>
       {fired.length === 0 ? (
-        <p className="md-note">{mine.length ? `none fired on ${mine.map((t) => t.tradeId).join(", ")}` : "no evaluated trade holds its legs"}</p>
+        <p className="md-note">
+          {mine.length ? `none fired on ${mine.map((t) => t.tradeId).join(", ")}` : "no evaluated trade holds its legs"}
+        </p>
       ) : (
         <ul className="md-rules">
           {fired.map(({ t, f }, i) => (
             <li key={i}>
               <span className="md-rule-head">
-                <ActionChip action={f.action} /> <code>{f.rule}</code>
-                {" "}
-                <EvidenceTag evidence={f.evidence} confidence={f.confidence} />
+                <ActionChip action={f.action} /> <code>{f.rule}</code> <EvidenceTag evidence={f.evidence} confidence={f.confidence} />
                 <span className="muted"> · {t.tradeId}</span>
               </span>
               <span className="md-sub">{f.reason}</span>
@@ -478,7 +499,12 @@ function ShortsSold({ p }: { p: ManagePmccPosition }) {
  *  check-roll's verdict, then each order with what check-roll says of it. */
 export function PmccRolls({ p }: { p: ManagePmccPosition }) {
   const r = p.rolls;
-  if (!r) return <p className="muted">no roll priced: it is priced only for a recognised, reconciled PMCC whose width fails or whose short is exposed</p>;
+  if (!r)
+    return (
+      <p className="muted">
+        no roll priced: it is priced only for a recognised, reconciled PMCC whose width fails or whose short is exposed
+      </p>
+    );
   return (
     <>
       <p className="md-subhead">
@@ -505,9 +531,7 @@ export function PmccRolls({ p }: { p: ManagePmccPosition }) {
                     <td>
                       {c.expiration ?? "?"} {c.open?.strike ?? "?"}C
                     </td>
-                    <td className={c.net === null ? "" : c.net >= 0 ? "pnl-pos" : "pnl-neg"}>
-                      {fmtPrice(c.net)}
-                    </td>
+                    <td className={c.net === null ? "" : c.net >= 0 ? "pnl-pos" : "pnl-neg"}>{fmtPrice(c.net)}</td>
                     <td>{delta(c.delta)}</td>
                     <td>
                       {c.check?.verdict ? (
@@ -590,7 +614,9 @@ export function RollChain({ roll }: { roll: ManagePmccRoll }) {
                   {l.action ? <span className={`pos-leg-act ${l.buy ? "is-buy" : "is-sell"}`}>{l.action}</span> : null}
                   <span>{q.text}</span>
                   {q.quote || (opens && roll.delta !== null) ? (
-                    <span className="tc-leg-quote">{[q.quote, opens && roll.delta !== null ? `Δ ${delta(roll.delta)}` : null].filter(Boolean).join(" · ")}</span>
+                    <span className="tc-leg-quote">
+                      {[q.quote, opens && roll.delta !== null ? `Δ ${delta(roll.delta)}` : null].filter(Boolean).join(" · ")}
+                    </span>
                   ) : null}
                 </li>
               );
@@ -684,13 +710,22 @@ function pmccHelp(p: ManagePmccPosition): CardHelpContent {
           </HelpWarn>
         ) : null}
         <HelpSection title="The long">
-          <p>Delta today against delta at entry; a deep long keeps its delta, a fading one needs a roll. The dial's band starts at the ruleset's roll floor.</p>
+          <p>
+            Delta today against delta at entry; a deep long keeps its delta, a fading one needs a roll. The dial's band starts at the
+            ruleset's roll floor.
+          </p>
         </HelpSection>
         <HelpSection title="Width check">
-          <p>The net cost against the width between the strikes. Past the ruleset's thin line a deep move through the short leaves little to make.</p>
+          <p>
+            The net cost against the width between the strikes. Past the ruleset's thin line a deep move through the short leaves little to
+            make.
+          </p>
         </HelpSection>
         <HelpSection title="A roll">
-          <p>Proposed from today's quotes and sent only for a net credit; check-roll prices it again before you send. Nothing here places an order.</p>
+          <p>
+            Proposed from today's quotes and sent only for a net credit; check-roll prices it again before you send. Nothing here places an
+            order.
+          </p>
         </HelpSection>
         <GuideLink to="/help/income-trades#step-6-the-pmcc-step" />
       </>
@@ -761,7 +796,11 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
           ) : null}
           {acts.length > 1 ? (
             <p className="muted sm">
-              also: {acts.slice(1).map((x) => x.f.rule).join(", ")}
+              also:{" "}
+              {acts
+                .slice(1)
+                .map((x) => x.f.rule)
+                .join(", ")}
             </p>
           ) : null}
         </ActionBlock>
@@ -769,7 +808,15 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
       <div className="pf-dwrap">
         <div className="pf-dv">
           {dial ? (
-            <BandDial band={dial} unit="long delta today" label="long delta" signedScale={false} reach={1} fmt={(v) => v.toFixed(2)} tick={(v) => v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")} />
+            <BandDial
+              band={dial}
+              unit="long delta today"
+              label="long delta"
+              signedScale={false}
+              reach={1}
+              fmt={(v) => v.toFixed(2)}
+              tick={(v) => v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}
+            />
           ) : (
             <div className="pf-hero">
               {p.long.delta === null ? "—" : delta(p.long.delta)}
@@ -779,13 +826,21 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
         </div>
         <div className="pf-dside">
           <span className="pf-lab">
-            width check · {share === null ? "no cost to judge" : `cost ${fmtFrac(share, 0)} of the width`} <WidthChip passes={w.passes} thin={w.thin} />
+            width check · {share === null ? "no cost to judge" : `cost ${fmtFrac(share, 0)} of the width`}{" "}
+            <WidthChip passes={w.passes} thin={w.thin} />
           </span>
           <div className="pf-meter" title="the long's net cost as a share of the strike width">
-            <span className={w.passes === false || w.thin ? "is-warn" : ""} style={{ width: `${Math.min(100, Math.max(0, (share ?? 0) * 100))}%` }} />
+            <span
+              className={w.passes === false || w.thin ? "is-warn" : ""}
+              style={{ width: `${Math.min(100, Math.max(0, (share ?? 0) * 100))}%` }}
+            />
           </div>
           <div className="pf-tiles pf-tiles-3">
-            <Tile label="if assigned, net" value={w.pnlIfAssignedNet === null ? "—" : fmtMoney(w.pnlIfAssignedNet)} tone={w.pnlIfAssignedNet === null ? "dim" : w.pnlIfAssignedNet >= 0 ? "pos" : "neg"} />
+            <Tile
+              label="if assigned, net"
+              value={w.pnlIfAssignedNet === null ? "—" : fmtMoney(w.pnlIfAssignedNet)}
+              tone={w.pnlIfAssignedNet === null ? "dim" : w.pnlIfAssignedNet >= 0 ? "pos" : "neg"}
+            />
             <Tile label="long days left" value={p.long.dte === null ? "—" : String(p.long.dte)} />
             <Tile label="delta at entry" value={p.long.deltaAtEntry === null ? "—" : delta(p.long.deltaAtEntry)} />
           </div>
@@ -806,7 +861,21 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
 
 /* ------------------------------------------------------------------ the lightbox */
 
-function PmccDialog({ ps, trades, index, open, onStep, onClose }: { ps: ManagePmccPosition[]; trades: ManageTrade[]; index: number; open: string; onStep: (to: number) => void; onClose: () => void }) {
+function PmccDialog({
+  ps,
+  trades,
+  index,
+  open,
+  onStep,
+  onClose,
+}: {
+  ps: ManagePmccPosition[];
+  trades: ManageTrade[];
+  index: number;
+  open: string;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const p = ps[index]!;
   const tabs = pmccTabs(p);
   const wanted = open.endsWith(":rolls") && tabs.some((t) => t.id === "rolls") ? "rolls" : "shorts";
@@ -850,7 +919,16 @@ function PmccBoxes({ a, children }: { a: ManageAccount; children: ReactNode }) {
   return (
     <PortfolioBoxContext.Provider value={{ open: lb.show, has: (id) => ids.has(base(id)) }}>
       {children}
-      {index >= 0 ? <PmccDialog ps={ps} trades={a.trades} index={index} open={lb.open!} onStep={(to) => lb.step(ps[to] ? pmccKey(ps[to]!) : "")} onClose={lb.close} /> : null}
+      {index >= 0 ? (
+        <PmccDialog
+          ps={ps}
+          trades={a.trades}
+          index={index}
+          open={lb.open!}
+          onStep={(to) => lb.step(ps[to] ? pmccKey(ps[to]!) : "")}
+          onClose={lb.close}
+        />
+      ) : null}
     </PortfolioBoxContext.Provider>
   );
 }

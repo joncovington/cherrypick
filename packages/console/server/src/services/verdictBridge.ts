@@ -11,8 +11,7 @@ import { spawnModuleCliAsync } from "./moduleCli.js";
  * Paper only: the strat_test arms and the advised twins are paper books by construction.
  */
 
-const UNAVAILABLE =
-  "strategy verdict unavailable — the earnings package must be installed (pip install -e packages/earnings)";
+const UNAVAILABLE = "strategy verdict unavailable — the earnings package must be installed (pip install -e packages/earnings)";
 
 async function spawnCaller(since: string | null, includeFlagged: boolean): Promise<VerdictResult> {
   const argv = ["-m", "cherrypick.earnings.strategy_report", "--json", "--mode", "paper"];

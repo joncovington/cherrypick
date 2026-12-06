@@ -16,7 +16,12 @@ const html = (el: React.ReactElement) =>
 
 const RUN = "builder-mine-2611201000";
 const BASE: AutomationReading = { name: "mine", pinned: RUN, withheld: false, error: null, reading: null };
-const BAND = Array.from({ length: 25 }, (_, i) => ({ k: i + 1, p10: -40 * Math.sqrt(i + 1), p50: 5 * (i + 1), p90: 40 * Math.sqrt(i + 1) }));
+const BAND = Array.from({ length: 25 }, (_, i) => ({
+  k: i + 1,
+  p10: -40 * Math.sqrt(i + 1),
+  p50: 5 * (i + 1),
+  p90: 40 * Math.sqrt(i + 1),
+}));
 
 const FULL: AutomationReading = {
   ...BASE,
@@ -74,7 +79,22 @@ describe("Is it working?", () => {
   it("says a pinned run too short for a reference is too short", () => {
     const data: AutomationReading = {
       ...BASE,
-      reading: { state: "no_reference", licensed: false, reference: { run: RUN, automation: "mine", symbol: "SPX", first: null, last: null, trades: 12, sessions: 12, insufficient: true, min_trades: 30 }, paper: { trades: 0, entry: { entered: 0, missed: 0, rate: null } } },
+      reading: {
+        state: "no_reference",
+        licensed: false,
+        reference: {
+          run: RUN,
+          automation: "mine",
+          symbol: "SPX",
+          first: null,
+          last: null,
+          trades: 12,
+          sessions: 12,
+          insufficient: true,
+          min_trades: 30,
+        },
+        paper: { trades: 0, entry: { entered: 0, missed: 0, rate: null } },
+      },
     };
     expect(html(<WorkingBody name="mine" data={data} />)).toContain("has 12 trades; a reference needs 30");
   });
@@ -123,7 +143,12 @@ describe("Is it working?", () => {
   });
 
   it("names the road ahead in the legend only when the reading has one", () => {
-    const ahead = Array.from({ length: 20 }, (_, i) => ({ k: 6 + i, p10: 15 - 10 * (i + 1), p50: 15 + 4 * (i + 1), p90: 15 + 10 * (i + 1) }));
+    const ahead = Array.from({ length: 20 }, (_, i) => ({
+      k: 6 + i,
+      p10: 15 - 10 * (i + 1),
+      p50: 15 + 4 * (i + 1),
+      p90: 15 + 10 * (i + 1),
+    }));
     const withAhead = { ...FULL.reading!, paper: { ...FULL.reading!.paper, ahead } };
     const out = html(<WorkingBody name="mine" data={{ ...FULL, reading: withAhead }} />);
     expect(out).toContain("ar-band-ahead");

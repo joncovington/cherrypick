@@ -127,6 +127,15 @@ def validate(request: object) -> None:
             raise ValueError(f"request.bar_minutes: a whole number of minutes, 1 to {SESSION_MINUTES}")
     elif "bar_minutes" in request:
         raise ValueError("request.bar_minutes: a daily source has one bar a session")
+    # A filter reading bars of its own width reads the request's bars put together (`signals.widen`).
+    for i, other in enumerate(request["signal"].get("only_when", ())):
+        if "bar_minutes" not in other:
+            continue
+        path = f"request.signal.only_when[{i}].bar_minutes"
+        if not intraday:
+            raise ValueError(f"{path}: a daily source's filters read its daily bars")
+        if other["bar_minutes"] % width:
+            raise ValueError(f"{path}: a whole multiple of request.bar_minutes ({width})")
     horizons = request["horizons"]
     if (
         not isinstance(horizons, list)

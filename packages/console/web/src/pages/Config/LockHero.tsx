@@ -112,8 +112,8 @@ export function LockHero() {
           <p className="lock-hero-sub muted">
             {halted ? (
               <>
-                The suite halt flag is set — every live loop stops opening new positions within one tick. Open
-                positions still follow their normal exit rules.
+                The suite halt flag is set — every live loop stops opening new positions within one tick. Open positions still follow their
+                normal exit rules.
               </>
             ) : (
               <>
@@ -121,8 +121,8 @@ export function LockHero() {
                 {liveModules.length > 0 ? (
                   <>
                     {" "}
-                    — <strong>{liveModules.map((m) => m.id).join(", ")}</strong>{" "}
-                    {liveModules.length === 1 ? "is" : "are"} live-enabled right now.
+                    — <strong>{liveModules.map((m) => m.id).join(", ")}</strong> {liveModules.length === 1 ? "is" : "are"} live-enabled
+                    right now.
                   </>
                 ) : (
                   <> — none is live-enabled right now.</>
@@ -157,8 +157,8 @@ export function LockHero() {
       {halted && confirming && (
         <div className="lock-confirm">
           <p>
-            Clearing the halt lets any live-enabled module open new positions again. It arms nothing on its own —
-            flies still needs today's arm record from <code>/live-flies-start</code>.
+            Clearing the halt lets any live-enabled module open new positions again. It arms nothing on its own — flies still needs today's
+            arm record from <code>/live-flies-start</code>.
           </p>
           <div className="lock-confirm-row">
             <label className="fine-label" htmlFor="lock-confirm-input">
@@ -178,12 +178,7 @@ export function LockHero() {
               spellCheck={false}
               placeholder={CONFIRMATION}
             />
-            <button
-              type="button"
-              className="btn lock-btn-resume"
-              disabled={typed !== CONFIRMATION || setLock.isPending}
-              onClick={resume}
-            >
+            <button type="button" className="btn lock-btn-resume" disabled={typed !== CONFIRMATION || setLock.isPending} onClick={resume}>
               {setLock.isPending ? "clearing…" : "Clear the halt"}
             </button>
             <button

@@ -34,12 +34,35 @@ const ARM: VerdictArm = {
   },
   stops: { n: 3, net: -480, green_first: 2, green_first_net: -260 },
   covariates: {
-    iv_rv_ratio: { n: 12, buckets: [{ lo: 0.9, hi: 1.1, n: 4, net: -100, ror_pct: -5 }, { lo: 1.1, hi: 1.4, n: 4, net: 300, ror_pct: 15 }, { lo: 1.4, hi: 2.2, n: 4, net: 460, ror_pct: 23 }] },
+    iv_rv_ratio: {
+      n: 12,
+      buckets: [
+        { lo: 0.9, hi: 1.1, n: 4, net: -100, ror_pct: -5 },
+        { lo: 1.1, hi: 1.4, n: 4, net: 300, ror_pct: 15 },
+        { lo: 1.4, hi: 2.2, n: 4, net: 460, ror_pct: 23 },
+      ],
+    },
     winrate: { n: 3, buckets: [] },
   },
   trades: [
-    { order_id: "a", symbol: "ZZC", opened: "2026-11-16", exit_reason: "profit_target", net: 140, capital_at_risk: 500, max_unrealized_pnl: 180 },
-    { order_id: "b", symbol: "ZZA", opened: "2026-11-02", exit_reason: "stop_loss", net: -310, capital_at_risk: 500, max_unrealized_pnl: null },
+    {
+      order_id: "a",
+      symbol: "ZZC",
+      opened: "2026-11-16",
+      exit_reason: "profit_target",
+      net: 140,
+      capital_at_risk: 500,
+      max_unrealized_pnl: 180,
+    },
+    {
+      order_id: "b",
+      symbol: "ZZA",
+      opened: "2026-11-02",
+      exit_reason: "stop_loss",
+      net: -310,
+      capital_at_risk: 500,
+      max_unrealized_pnl: null,
+    },
   ],
   cumulative: [],
 };
@@ -97,9 +120,17 @@ describe("earnings' verdict on an arm's page", () => {
   });
 
   it("shows the worst trades first and the rest behind show all", () => {
-    const many = Array.from({ length: 14 }, (_, i) => ({ ...ARM.trades[0]!, order_id: `t${String(i)}`, symbol: `ZQ${String(i).padStart(2, "0")}`, net: -i * 10 }));
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      ...ARM.trades[0]!,
+      order_id: `t${String(i)}`,
+      symbol: `ZQ${String(i).padStart(2, "0")}`,
+      net: -i * 10,
+    }));
     const client = new QueryClient();
-    client.setQueryData(["earnings-verdict", null, false], { ...VERDICT, verdict: { ...VERDICT.verdict!, arms: [{ ...ARM, trades: many }] } });
+    client.setQueryData(["earnings-verdict", null, false], {
+      ...VERDICT,
+      verdict: { ...VERDICT.verdict!, arms: [{ ...ARM, trades: many }] },
+    });
     const out = renderToString(
       <QueryClientProvider client={client}>
         <MemoryRouter>

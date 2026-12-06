@@ -112,11 +112,7 @@ export function ModuleArmPage({
       </nav>
       {lead !== undefined && <div id={LEAD_JUMP_ID}>{lead.node}</div>}
       <div id="arm-control">
-        {control ? (
-          <p className="muted">{baseWords(name, rows)}</p>
-        ) : (
-          <ChangesSection module={module} arm={name} />
-        )}
+        {control ? <p className="muted">{baseWords(name, rows)}</p> : <ChangesSection module={module} arm={name} />}
       </div>
       <div id="arm-record">
         <PerformanceSlide module={module} arm={name} reference={reference} />

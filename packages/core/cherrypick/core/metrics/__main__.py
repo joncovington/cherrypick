@@ -18,6 +18,8 @@ flag, applies no era filter.
 Output: {"ok": true, "schema": ..., "n_records": N,
          "groups": {tag: {"reading": <calibration_reading>,
                            "session_nets": [[session, net], ...],
+                           "first_unscored": {"session": first session holding a record with
+                                              no net, or null, "records": how many},
                            "trade_nets": [net, ...],
                            "rolling", "tail", "underwater" (`core.analysis.underwater`),
                            "money": {trades, unrecorded, gross, fees, settlement, slippage, net,
@@ -40,15 +42,19 @@ import argparse
 import json
 import sqlite3
 import sys
+import time
 from collections import defaultdict
 from datetime import date, timedelta
 
 from cherrypick.core import ledgers
+from cherrypick.core.db import connect_ro
+from cherrypick.core.excursions import armmarked
 from cherrypick.core.profiles import group_by_tag
 
 from . import (
     calibration_reading,
     cvar_tail,
+    first_unscored,
     mae_quartiles,
     money,
     net_by_label,
@@ -65,10 +71,39 @@ def _records(args) -> tuple[list[dict] | None, dict | None]:
     if records is None:
         return None, {"ok": False, "error": why}
     # One group per arm. Each past advisor book is its own arm, one experiment each, so the arm
-    # alone keeps them apart (an `experiment_id` column some ledgers keep is inert history).
+    # alone keeps them apart (an `experiment_id` column some ledgers keep is inert history). A live
+    # MEIC close reads under the arm that took it, not the account (`open_window`).
     for r in records:
         r["group_tag"] = r["arm"]
     return records, None
+
+
+def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
+    """Each arm marked whole (`excursions.armmarked`), where `schema` marks its arms; one read-only
+    connection and one read of what the arms share."""
+    if schema not in armmarked.ARM_MARKED:
+        return {}
+    try:
+        conn = connect_ro(db, row_factory=None)
+    except sqlite3.Error:
+        return {}
+    cache: dict = {}
+    try:
+        return {
+            arm: m
+            for arm, rows in groups.items()
+            if (m := armmarked.arm_marked(conn, schema, arm, rows, cache))
+        }
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+
+
+def _first_entry(group: list) -> str | None:
+    """The arm's first session: its earliest entry, else its earliest close."""
+    days = [d for r in group if (d := r.get("entry_session") or r.get("session"))]
+    return min(days) if days else None
 
 
 def _breaks(db: str) -> tuple[list[dict], str]:
@@ -109,9 +144,18 @@ def cmd_read(args) -> dict:
     if refusal is not None:
         return refusal
     era = getattr(args, "era", None)
-    from cherrypick.core.analysis import underwater, windows
+    from cherrypick.core.analysis import session_calendar, underwater, windows
 
     breaks, break_schema = _breaks(args.db)
+    ran = ledgers.sessions_run(args.db, args.schema)
+    read_at = time.time()  # a session still running is not one cut short
+    by_arm: dict[str, list] = {}
+    for r in records:
+        by_arm.setdefault(r["arm"], []).append(r)
+    marked = _marked(args.db, args.schema, by_arm)
+    # Which strip the arm's page leads with: marked where the arm is marked whole, by session where the
+    # schema holds nothing past the close, none where it holds positions it does not yet mark whole.
+    overnight = ledgers.holds_overnight(args.schema)
     as_of = max((r.get("session") or "" for r in records), default=None) or None
     next_day = (date.fromisoformat(as_of) + timedelta(days=1)).isoformat() if as_of else None
     # The market's trend per session costs a stream-cache read, and only the performance tab draws it.
@@ -129,12 +173,24 @@ def cmd_read(args) -> dict:
         return {
             "reading": calibration_reading(group),
             "session_nets": [list(pair) for pair in dated],
+            # The earliest session holding a record with no net, and how many: a running total over
+            # `session_nets` has no net from there on, so a cumulative chart stops before it (#1848).
+            "first_unscored": first_unscored(group),
             # #996 part 3: the rolling window restarting at each era, the CVaR's own tail, and net
             # by the market's trend, each computed here so the page only draws them.
             "rolling": rolling_eras(dated, starts),
             "tail": cvar_tail([v for _, v in dated]),
             # The fall from the highest net so far, per session, for the chart under the cumulative one.
             "underwater": underwater(dated),
+            # Each weekday from the arm's first entry: its net, 0 where the loop ran and closed nothing,
+            # partial where it was down for part of the session; `loop_log` false where the module
+            # keeps no log of its runs, so a day with no close is unknown rather than quiet.
+            "calendar": session_calendar(dated, _first_entry(group), ran, now=read_at),
+            "loop_log": ran is not None,
+            # Closed net, open at its mark, the two together and the deepest fall below their high,
+            # where the schema marks its arms whole (`core.excursions.armmarked`).
+            **({"marked": marked[arm], "strip": "marked"} if arm in marked else {}),
+            **({"strip": "by_session"} if not overnight else {}),
             **({"by_regime": net_by_label(dated, regime["labels"])} if regime is not None else {}),
             # An unrecorded net (n/r) is no trade's result; the reading's `unscored` counts it.
             "trade_nets": [round(r["net_pnl"], 2) for r in group if r.get("net_pnl") is not None],

@@ -204,3 +204,23 @@ def test_spxw_open_interest_keeps_only_its_weeklies_within_ten_days():
     # any other root keeps every expiry within MAX_DAYS, as before
     assert len(oifetch.keep(report, "2025-04-16", "AAPL")) == 4
     assert len(oifetch.keep(report, "2025-04-16")) == 4
+
+
+def test_the_addon_progress_counts_spans_and_ends_failed_on_a_fatal_refusal(tmp_path, progress_docs):
+    s = _settings(tmp_path)
+    spans = [(f"2025-05-{d:02d}", f"2025-05-{d - 6:02d}", f"2025-05-{d:02d}") for d in (9, 16, 23, 30)]
+    out = af.fetch_spans(s, FakeClient(fatal_after=2), spans, workers=1, log=lambda m: None)
+    assert "aborted" in out
+    [doc] = progress_docs("backtest-fetch-addon-weeklies")
+    (phase,) = doc["phases"]
+    assert doc["state"] == "failed"
+    assert (phase["name"], phase["unit"], phase["total"]) == ("requests", "spans", 4)
+    assert phase["done"] == 1  # each span asks twice: the second span meets the lost session
+
+
+def test_a_limited_addon_run_counts_only_what_it_was_asked_to_do(tmp_path, progress_docs):
+    spans = [(f"2025-05-{d:02d}", f"2025-05-{d - 6:02d}", f"2025-05-{d:02d}") for d in (9, 16, 23, 30)]
+    af.fetch_spans(_settings(tmp_path), FakeClient(), spans, limit=2, workers=1, log=lambda m: None)
+    [doc] = progress_docs("backtest-fetch-addon-weeklies")
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"]) == (2, 2)  # the bar ends full

@@ -1,8 +1,9 @@
 """The package's guardrails, enforced by reading the source rather than by trusting prose.
 
-1. **No AI, no network, no broker in this package.** The AI touchpoint is a script outside every
-   package (`scripts/advisor_variants.py`); a client library, an API key, or a socket appearing here
-   would quietly move it back inside the fence that keeps loops importable-clean.
+1. **No AI, no network, no broker in this package.** The AI touchpoints are scripts outside every
+   package (`scripts/advisor_variants.py`, `scripts/advisor_scout.py`); a client library, an API key,
+   or a socket appearing here would quietly move it back inside the fence that keeps loops
+   importable-clean.
 2. **No database at all.** The brief is built from an inputs document handed in, and the batch is a
    file: nothing here opens another module's ledger, read-only or otherwise.
 3. **Only core is a dependency.**
@@ -37,7 +38,7 @@ FORBIDDEN_IMPORTS = {
     "websocket",
     "websockets",
     "asyncio",
-    # AI clients -- the model is invoked by scripts/advisor_variants.py, never from a package
+    # AI clients -- the model is invoked by scripts/advisor_*.py, never from a package
     "anthropic",
     "openai",
     # this package shells out to nothing: it IS what gets shelled out to
@@ -76,7 +77,7 @@ def test_no_ai_no_network_no_broker_and_no_database_imports():
     found = offenders({py.name: py.read_text(encoding="utf-8") for py in _modules()})
     assert not found, (
         "this package must never invoke AI, open a socket or a database, or touch broker credentials "
-        f"-- the AI touchpoint is scripts/advisor_variants.py, outside every package: {found}"
+        f"-- the AI touchpoints are scripts/advisor_*.py, outside every package: {found}"
     )
 
 

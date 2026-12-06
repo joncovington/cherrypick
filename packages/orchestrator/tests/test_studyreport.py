@@ -3,6 +3,8 @@ invented: real results are licensed and never leave the home."""
 
 from __future__ import annotations
 
+import pytest
+
 from cherrypick.orchestrator import studyreport as sr
 
 
@@ -283,3 +285,227 @@ def test_an_unmarked_study_still_shows_its_holdout():
     assert {r["window"] for r in rep["arms"]} == {"design", "holdout", "whole"}
     assert any(v["file"] == "holdout.json" for v in rep["verdicts"])
     assert all(p["kind"] != "holdout_seen" for p in rep["reading"])
+
+
+# --------------------------------------------------------------------------- the long run (#1770)
+
+
+def _long_run(**over) -> dict:
+    year = {
+        "year": 2022,
+        "sessions": {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03", "to": None},
+        "n": 120,
+        "net": -310.5,
+        "drawdown": -900.0,
+        "market": "falling, volatile",
+    }
+    table = {
+        "years": [year],
+        "all": {
+            "years": 1,
+            "n": 120,
+            "net": -310.5,
+            "drawdown": -900.0,
+            "from": "2022-01-03",
+            "to": "2022-12-30",
+        },
+        "left_out": [{"from": "2023-01-01", "before": None}],
+        **over,
+    }
+    return {"reported": "beside the verdict, never judged", "market": "SPY", "arms": {"wide": table}}
+
+
+def test_each_files_long_run_comes_through_as_the_study_wrote_it():
+    rep = sr.report(
+        {"title": "t", "queue": {"tasks": []}}, [{"name": "results.json", "data": {"long_run": _long_run()}}]
+    )
+    assert rep["long_run"] == [
+        {
+            "file": "results.json",
+            "arms": [
+                {
+                    "arm": "wide",
+                    "years": [
+                        {
+                            "year": 2022,
+                            "sessions": "every day from May",
+                            "n": 120,
+                            "net": -310.5,
+                            "drawdown": -900.0,
+                            "market": "falling, volatile",
+                            "against": None,
+                        }
+                    ],
+                    "all": {"years": 1, "n": 120, "net": -310.5, "drawdown": -900.0, "against": None},
+                    "left_out": [{"from": "2023-01-01", "before": None}],
+                }
+            ],
+            "bills": None,
+        }
+    ]
+    assert rep["arms"] == [], "the long run is never read as a table of arms"
+
+
+@pytest.mark.parametrize(
+    "bills, against",
+    [
+        ({"held": True, "counted": True, "hard": False}, {"words": "held", "held": True}),
+        ({"held": False, "counted": True, "hard": False}, {"words": "fell short", "held": False}),
+        ({"held": True, "counted": True, "hard": True}, {"words": "held, a hard year", "held": True}),
+        ({"held": False, "counted": True, "hard": True}, {"words": "fell short, a hard year", "held": False}),
+        ({"held": True, "counted": False, "hard": False}, {"words": "too few trades", "held": None}),
+        ({"held": 1, "counted": True, "hard": False}, None),
+        ({"held": True, "counted": True}, None),
+        (None, None),
+    ],
+)
+def test_each_year_of_a_yearly_study_is_worded_against_bills(bills, against):
+    assert sr.against_year(bills) == against
+
+
+@pytest.mark.parametrize(
+    "bills, against",
+    [
+        (
+            {"counted": 7, "held": 5, "majority": True, "hard": 0, "hard_held": 0},
+            {"words": "held in 5 of 7", "held": True},
+        ),
+        (
+            {"counted": 6, "held": 3, "majority": False, "hard": 2, "hard_held": 1},
+            {"words": "held in 3 of 6; 1 of 2 hard", "held": False},
+        ),
+        (
+            {"counted": 0, "held": 0, "majority": False, "hard": 0, "hard_held": 0},
+            {"words": "no year counted", "held": None},
+        ),
+        ({"counted": 7, "held": True, "majority": True, "hard": 0, "hard_held": 0}, None),
+        ({"counted": 7, "held": 5, "majority": True, "hard": 0}, None),
+        ({"counted": 7, "held": 5, "majority": "yes", "hard": 0, "hard_held": 0}, None),
+    ],
+)  # fmt: skip
+def test_the_whole_run_of_a_yearly_study_is_held_in_n_of_its_counted_years(bills, against):
+    assert sr.against_all(bills) == against
+
+
+def test_a_yearly_studys_long_run_carries_its_words_and_its_baseline():
+    block = _long_run()
+    block["arms"]["wide"]["years"][0]["bills"] = {"held": False, "counted": True, "hard": True}
+    block["arms"]["wide"]["all"]["bills"] = {
+        "counted": 1,
+        "held": 0,
+        "majority": False,
+        "hard": 1,
+        "hard_held": 0,
+    }
+    block["bills"] = {"baseline": "control", "min_trades": 20}
+    (table,) = sr.report(
+        {"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}]
+    )["long_run"]
+    (arm,) = table["arms"]
+    assert arm["years"][0]["against"] == {"words": "fell short, a hard year", "held": False}
+    assert arm["all"]["against"] == {"words": "held in 0 of 1; 0 of 1 hard", "held": False}
+    assert table["bills"] == {"baseline": "control", "min_trades": 20}
+    for bad in (
+        {"baseline": "control", "min_trades": True},
+        {"baseline": 5, "min_trades": 20},
+        {"min_trades": 20},
+    ):
+        block["bills"] = bad
+        (table,) = sr.report(
+            {"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}]
+        )["long_run"]
+        assert table["bills"] is None, bad
+
+
+@pytest.mark.parametrize(
+    "cover, words",
+    [
+        ({"weekdays": ["Mon", "Wed", "Fri"]}, "Mon Wed Fri"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03"}, "every day from May"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]}, "every day"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "to": "2026-12-04"}, "to Dec 4"),
+        ({"weekdays": ["Mon", "Wed", "Fri"], "to": "2026-12-04"}, "Mon Wed Fri to Dec 4"),
+        (
+            {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2026-03-02", "to": "2026-12-04"},
+            "every day from Mar to Dec 4",
+        ),
+    ],
+)
+def test_each_years_sessions_are_worded_as_the_mockup_has_them(cover, words):
+    assert sr.sessions_words(cover) == words
+
+
+def test_a_file_without_a_long_run_or_with_one_it_cannot_read_gives_none():
+    files = [
+        {"name": "old.json", "data": {"arms": {"a": {"mean": 1.0, "n": 9}}}},
+        {"name": "odd.json", "data": {"long_run": {"arms": ["not", "a", "table"]}}},
+        {"name": "empty.json", "data": {"long_run": _long_run(years=[{"year": "2022", "net": 1.0}])}},
+        {"name": "list.json", "data": ["not a dict"]},
+    ]
+    assert sr.report({"title": "t", "queue": {"tasks": []}}, files)["long_run"] == []
+
+
+def test_a_study_whose_holdout_was_seen_keeps_only_its_design_files_long_run():
+    files = [
+        {"name": "design.json", "data": {"long_run": _long_run()}},
+        {"name": "holdout.json", "data": {"long_run": _long_run()}},
+        {"name": "results.json", "data": {"long_run": _long_run()}},
+    ]
+    row = {"title": "t", "queue": {"tasks": []}, "holdout_seen": {"on": "2026-11-30", "why": "reported"}}
+    assert [t["file"] for t in sr.report(row, files)["long_run"]] == ["design.json"]
+    assert len(sr.report({"title": "t", "queue": {"tasks": []}}, files)["long_run"]) == 3
+
+
+def test_a_long_run_holding_figures_is_never_charted_as_arms():
+    # A table whose arms carry a mean is still the long run, not a table of arms.
+    block = {"arms": {"wide": {"mean": 3.0, "n": 40, "years": [], "all": {"net": 1.0}}}}
+    rep = sr.report(
+        {"title": "t", "queue": {"tasks": []}}, [{"name": "results.json", "data": {"long_run": block}}]
+    )
+    assert rep["arms"] == []
+
+
+def test_the_long_run_keeps_only_what_it_can_read():
+    block = _long_run(
+        years=[
+            {"year": 2021, "net": "12"},
+            {"year": 2022, "net": 5.0, "market": 7, "sessions": "Mon"},
+            {"year": 2023, "net": 1.0, "sessions": {"weekdays": ["Mon", "Tue", "Wed", "Thu"]}},
+        ],
+        all={"net": 6.0},
+        left_out=[{"from": "2024-01-01", "before": "2025-01-01"}, "not a part"],
+    )
+    table = sr.long_run([{"name": "results.json", "data": {"long_run": block}}])[0]["arms"][0]
+    assert [(y["year"], y["sessions"], y["market"]) for y in table["years"]] == [
+        (2022, "", None),
+        (2023, "Mon Tue Wed Thu", None),
+    ]
+    assert table["all"] == {"years": 2, "n": None, "net": 6.0, "drawdown": None, "against": None}
+    assert table["left_out"] == [{"from": "2024-01-01", "before": "2025-01-01"}]
+    assert sr.long_run([{"name": "r.json", "data": {"long_run": _long_run(all={"net": "6"})}}]) == []
+
+
+@pytest.mark.parametrize("bad", ["2024", "2024-13-01", "May", 20240501, None])
+def test_a_coverage_date_it_cannot_read_is_left_out_of_the_words_not_a_crash(bad):
+    cover = {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": bad, "to": bad}
+    assert sr.sessions_words(cover) == "every day"
+    block = _long_run(years=[{"year": 2022, "net": 1.0, "sessions": cover}], all={"net": 1.0})
+    assert (
+        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["sessions"]
+        == "every day"
+    )
+
+
+def test_a_year_with_no_weekdays_and_a_start_reads_cleanly():
+    assert sr.sessions_words({"weekdays": [], "from": "2022-05-03"}) == "from May"
+    assert sr.sessions_words({"weekdays": [], "to": "2022-12-30"}) == "to Dec 30"
+
+
+def test_a_year_that_is_true_or_false_is_not_a_year_and_an_empty_left_out_part_is_dropped():
+    block = _long_run(
+        years=[{"year": True, "net": 1.0}, {"year": 2022, "net": 2.0}],
+        left_out=[{}, {"from": "May", "before": None}, {"from": "May", "before": "2020-01-01"}],
+    )
+    table = sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]
+    assert [y["year"] for y in table["years"]] == [2022]
+    assert table["left_out"] == [{"from": None, "before": "2020-01-01"}]

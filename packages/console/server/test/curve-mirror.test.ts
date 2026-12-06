@@ -72,7 +72,10 @@ describe.skipIf(!available)("the console's curve mirror agrees with the module i
       // The module reports per arm per symbol; the console one row per arm (VXX is the only symbol).
       const bySymbol = Object.values(theirs[cell.arm] ?? {});
       if (bySymbol.length === 0 || bySymbol.some((s) => s.net_pnl === undefined)) continue;
-      expect(cell.netPnl).toBeCloseTo(bySymbol.reduce((n, s) => n + (s.net_pnl ?? 0), 0), 2);
+      expect(cell.netPnl).toBeCloseTo(
+        bySymbol.reduce((n, s) => n + (s.net_pnl ?? 0), 0),
+        2,
+      );
     }
   });
 });
@@ -143,19 +146,18 @@ describe("regime classification and flip-divergence pairing, against curve's doc
     // regime.py: classify() -- "contango" when ratio < contango_max (default 0.97), else "backwardation".
     const contangoMax = 0.97;
     const classify = (ratio: number): string => (ratio < contangoMax ? "contango" : "backwardation");
-    expect(classify(0.90)).toBe("contango");
+    expect(classify(0.9)).toBe("contango");
     expect(classify(0.969)).toBe("contango");
     expect(classify(0.97)).toBe("backwardation");
-    expect(classify(1.10)).toBe("backwardation");
+    expect(classify(1.1)).toBe("backwardation");
   });
 
   it("confirms the hook signal only when today clears hook_threshold AND sits below yesterday's ratio", () => {
     // regime.py: hook_signal() -- False when no prior ratio is on file, never a guess.
-    const hookThreshold = 1.10;
-    const hook = (ratio: number, prior: number | null): boolean =>
-      prior !== null && ratio > hookThreshold && ratio < prior;
+    const hookThreshold = 1.1;
+    const hook = (ratio: number, prior: number | null): boolean => prior !== null && ratio > hookThreshold && ratio < prior;
     expect(hook(1.15, 1.25)).toBe(true); // cleared threshold, below prior -- confirmed hook
-    expect(hook(1.15, 1.10)).toBe(false); // cleared threshold but rising, not mean-reverting
+    expect(hook(1.15, 1.1)).toBe(false); // cleared threshold but rising, not mean-reverting
     expect(hook(1.05, 1.25)).toBe(false); // never cleared threshold
     expect(hook(1.15, null)).toBe(false); // no prior ratio on file -- never a guess
   });

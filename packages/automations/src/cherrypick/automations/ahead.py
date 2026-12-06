@@ -71,8 +71,26 @@ def date_gates(arm: dict) -> list[dict]:
     return out
 
 
+#: A signed-change gate with one bound at exactly 0 is a direction, not a level: "at most 0%" reads as
+#: if 0 were the target. Said as the direction it is, inclusive of flat (`gates._between`). Read side
+#: only: the Builder draws its controls from the `words.GATES` sentences, which stay as they are.
+ZERO_BOUND = {
+    "vix_change_pct": ("VIX is flat or down today", "VIX is flat or up today"),
+    "change_pct": ("today's move is flat or down", "today's move is flat or up"),
+    "sd_change": ("today's move is flat or down", "today's move is flat or up"),
+    "gap_pct": ("the opening gap is flat or down", "the opening gap is flat or up"),
+    "open_change_pct": ("the move since the open is flat or down", "the move since the open is flat or up"),
+}
+
+
 def _fill(sentence: str, gate: dict) -> str:
     lo, hi = gate.get("min"), gate.get("max")
+    direction = ZERO_BOUND.get(gate.get("gate"))
+    if direction and (lo is None) != (hi is None):
+        if hi == 0:
+            return direction[0]
+        if lo == 0:
+            return direction[1]
     if lo is not None and hi is not None:
         rng = words.RANGE_WORDS["both"].format(min=lo, max=hi)
     elif lo is not None:

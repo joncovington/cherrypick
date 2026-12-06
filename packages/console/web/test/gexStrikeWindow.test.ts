@@ -3,15 +3,26 @@ import { gexStrikeWindow, type GexStrikeRow } from "../src/pages/Gex/GexProfileC
 
 function row(strike: number, gex: number): GexStrikeRow {
   return {
-    strike, call_iv: 0, put_iv: 0, call_oi: 0, put_oi: 0, call_vol: 0, put_vol: 0, total_vol: 0,
-    call_gex: 0, put_gex: 0, net_gex: gex, abs_gex: Math.abs(gex), call_gex_vol: 0, put_gex_vol: 0, net_gex_vol: 0,
+    strike,
+    call_iv: 0,
+    put_iv: 0,
+    call_oi: 0,
+    put_oi: 0,
+    call_vol: 0,
+    put_vol: 0,
+    total_vol: 0,
+    call_gex: 0,
+    put_gex: 0,
+    net_gex: gex,
+    abs_gex: Math.abs(gex),
+    call_gex_vol: 0,
+    put_gex_vol: 0,
+    net_gex_vol: 0,
   };
 }
 const mag = (r: GexStrikeRow) => Math.abs(r.net_gex);
 // SPX-like chain every 5 points 7500..8000; real GEX near 7740..7760, a dust of it everywhere else.
-const chain = Array.from({ length: 101 }, (_, i) => 7500 + i * 5).map((k) =>
-  row(k, k >= 7740 && k <= 7760 ? 1e9 : 1e6),
-);
+const chain = Array.from({ length: 101 }, (_, i) => 7500 + i * 5).map((k) => row(k, k >= 7740 && k <= 7760 ? 1e9 : 1e6));
 const strikes = (rs: GexStrikeRow[]) => rs.map((r) => r.strike);
 
 describe("which strikes the GEX chart draws", () => {

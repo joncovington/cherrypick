@@ -17,15 +17,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  SkateBand,
-  SkateBandRead,
-  SkateBest,
-  SkateConfig,
-  SkateLeg,
-  SkatePayload,
-  SkateRow,
-} from "@console/shared";
+import type { SkateBand, SkateBandRead, SkateBest, SkateConfig, SkateLeg, SkatePayload, SkateRow } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { num, str, obj as rec } from "./db.js";
 import { marketReportDir } from "./marketReport.js";
@@ -170,7 +162,11 @@ function configOf(v: unknown): SkateConfig | null {
     byExpiry: steps
       .map((s) => (Array.isArray(s) && num(s[0]) !== null && num(s[1]) !== null ? ([s[0], s[1]] as [number, number]) : null))
       .filter((s): s is [number, number] => s !== null),
-    hard: { minOpenInterest: num(hard["min_open_interest"]), maxSpreadPct: num(hard["max_spread_pct"]), maxSpreadAbs: num(hard["max_spread_abs"]) },
+    hard: {
+      minOpenInterest: num(hard["min_open_interest"]),
+      maxSpreadPct: num(hard["max_spread_pct"]),
+      maxSpreadAbs: num(hard["max_spread_abs"]),
+    },
     soft: { skate: num(soft["skate"]), skateRecent: num(soft["skate_recent"]), yield: num(soft["yield"]) },
     stageTwo: num(c["stage_two"]),
     monthDays: num(c["month_days"]),

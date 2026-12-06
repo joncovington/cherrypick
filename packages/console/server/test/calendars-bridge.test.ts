@@ -1,10 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import {
-  readCalendarsPlan,
-  readCalendarsPolicies,
-  resetCalendarsCache,
-  setCalendarsCaller,
-} from "../src/services/calendarsBridge.js";
+import { readCalendarsPlan, readCalendarsPolicies, resetCalendarsCache, setCalendarsCaller } from "../src/services/calendarsBridge.js";
 
 /**
  * The console asks the calendars module for its exit-policy table and its week anchors rather than
@@ -39,7 +34,15 @@ const POLICIES = {
   policies: {
     policies: {
       control: {
-        dc_4_7: { weeks: 3, derivable: 2, total_net: -41.5, wins: 1, worst: { week_of: "2026-08-24", net_pnl: -60 }, avg_net: -20.75, win_rate: 0.5 },
+        dc_4_7: {
+          weeks: 3,
+          derivable: 2,
+          total_net: -41.5,
+          wins: 1,
+          worst: { week_of: "2026-08-24", net_pnl: -60 },
+          avg_net: -20.75,
+          win_rate: 0.5,
+        },
       },
       "pt-20": {
         dc_4_7: { weeks: 3, derivable: 3, total_net: 88.0, wins: 2, worst: null, avg_net: 29.33, win_rate: 0.6667 },

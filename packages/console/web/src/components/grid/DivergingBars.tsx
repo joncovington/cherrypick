@@ -50,14 +50,7 @@ export function DivergingBars({
               {r.value === null ? "—" : format(r.value)}
             </span>
           </div>
-          {r.value !== null && (
-            <SignedBar
-              value={r.value}
-              maxAbs={maxAbs}
-              compact
-              className={tone === "none" ? "diverge-neutral" : ""}
-            />
-          )}
+          {r.value !== null && <SignedBar value={r.value} maxAbs={maxAbs} compact className={tone === "none" ? "diverge-neutral" : ""} />}
         </div>
       ))}
     </div>

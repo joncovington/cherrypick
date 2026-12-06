@@ -339,3 +339,131 @@ def test_the_ladder_is_withheld_with_its_reason(records, why):
 
 def test_arm_reading_carries_the_ladder():
     assert analysis.arm_reading([_s(100.0, 20.0)])["execution"]["slippage"] == 20.0
+
+
+def test_session_calendar_marks_every_weekday_from_the_first_entry():
+    """Thanksgiving week 2026: a close, a quiet run, the holiday, the early close, an unknown day."""
+    from cherrypick.core.analysis import session_calendar
+
+    dated = [("2026-11-23", 10.0), ("2026-11-27", 5.0)]
+    ran = {d: _every_minute(d, "09:30", "16:00") for d in ("2026-11-23", "2026-11-24", "2026-11-27")}
+    cells = session_calendar(dated, "2026-11-23", ran)
+    assert cells == [
+        {"date": "2026-11-23", "net": 10.0},
+        {"date": "2026-11-24", "net": 0.0, "quiet": True},
+        {"date": "2026-11-25"},
+        {"date": "2026-11-26", "holiday": True},
+        {"date": "2026-11-27", "net": 5.0, "early_close": True},
+    ]
+
+
+def test_session_calendar_without_a_record_of_runs_knows_only_the_closes():
+    from cherrypick.core.analysis import session_calendar
+
+    cells = session_calendar([("2026-11-30", 1.0), ("2026-12-02", 2.0)], "2026-11-30", None)
+    assert cells == [
+        {"date": "2026-11-30", "net": 1.0},
+        {"date": "2026-12-01"},
+        {"date": "2026-12-02", "net": 2.0},
+    ]
+    assert session_calendar([], None, None) == []
+
+
+def _et(day: str, hhmm: str) -> float:
+    from datetime import datetime
+
+    from cherrypick.core.clock import ET
+
+    return datetime.fromisoformat(f"{day}T{hhmm}").replace(tzinfo=ET).timestamp()
+
+
+def _every_minute(day: str, start: str, end: str) -> list[float]:
+    t, stop = _et(day, start), _et(day, end)
+    return [t + 60 * i for i in range(int((stop - t) // 60) + 1)]
+
+
+def test_sessions_run_reads_the_schemas_own_loop_log(tmp_path):
+    """2026-12-01 ran all day; 12-02 stopped at 09:54 (the host went down), so it is partial."""
+    db = tmp_path / "ladder.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE ladder_loop_iterations (id INTEGER PRIMARY KEY, ran_at REAL, session_date TEXT)"
+    )
+    rows = [(t, "2026-12-01") for t in _every_minute("2026-12-01", "08:15", "19:59")]
+    rows += [(t, "2026-12-02") for t in _every_minute("2026-12-02", "08:15", "09:54")]
+    conn.executemany(
+        "INSERT INTO ladder_loop_iterations (ran_at, session_date) VALUES (?, ?)", [*rows, (1.0, None)]
+    )
+    conn.commit()
+    conn.close()
+    from cherrypick.core.analysis import loop_gap
+
+    ran = ledgers.sessions_run(str(db), "ladder_lot")
+    assert list(ran) == ["2026-12-01", "2026-12-02"]
+    assert loop_gap("2026-12-01", ran["2026-12-01"]) is None
+    assert loop_gap("2026-12-02", ran["2026-12-02"]) == {"from": "09:54", "to": "16:00"}
+    assert ledgers.sessions_run(str(db), "meic_ic") is None  # MEIC keeps no loop log
+    assert ledgers.sessions_run(str(db), "weeklyput_put") is None  # its table is not in this file
+
+
+def test_a_gap_in_the_regular_session_makes_it_partial():
+    from cherrypick.core.analysis import loop_gap
+
+    day = "2026-12-03"
+    assert loop_gap(day, _every_minute(day, "09:30", "16:00")) is None
+    assert loop_gap(day, _every_minute(day, "09:45", "16:00")) is None  # a late start under the limit
+    assert loop_gap(day, _every_minute(day, "10:05", "16:00")) == {"from": "09:30", "to": "10:05"}
+    midday = _every_minute(day, "09:30", "11:00") + _every_minute(day, "12:00", "16:00")
+    assert loop_gap(day, midday) == {"from": "11:00", "to": "12:00"}
+    # A session still running is measured to now, not to its close; before the open it has no gap.
+    running = _every_minute(day, "09:30", "11:00")
+    assert loop_gap(day, running, now=_et(day, "11:00")) is None
+    assert loop_gap(day, running) == {"from": "11:00", "to": "16:00"}
+    assert loop_gap(day, [], now=_et(day, "09:00")) is None
+    # A half day closes at 13:00: a loop that ran to then ran the whole session.
+    assert loop_gap("2026-11-27", _every_minute("2026-11-27", "09:30", "12:59")) is None
+
+
+def test_a_partial_session_is_never_quiet():
+    """A session cut short closed nothing because nothing ran: partial, not $0 quiet. One that closed
+    something keeps its net and is marked partial too."""
+    from cherrypick.core.analysis import session_calendar
+
+    gap = {"from": "09:54", "to": "16:00"}
+    ran = {
+        "2026-11-30": _every_minute("2026-11-30", "08:15", "19:59"),
+        "2026-12-01": _every_minute("2026-12-01", "08:15", "09:54"),
+        "2026-12-02": _every_minute("2026-12-02", "08:15", "09:54"),
+    }
+    cells = session_calendar([("2026-12-02", -4533.14)], "2026-11-30", ran)
+    assert cells == [
+        {"date": "2026-11-30", "net": 0.0, "quiet": True},
+        {"date": "2026-12-01", "partial": gap},
+        {"date": "2026-12-02", "net": -4533.14, "partial": gap},
+    ]
+
+
+def test_holds_overnight_follows_the_open_readers():
+    assert not ledgers.holds_overnight("meic_ic") and not ledgers.holds_overnight("fly_book")
+    assert ledgers.holds_overnight("ladder_lot") and ledgers.holds_overnight("weeklyput_put")
+
+
+def test_a_live_meic_close_is_analysed_under_the_arm_that_took_it(tmp_path):
+    """The analysis bridge groups as the metrics bridge does: a live close under its `live_arm`."""
+    path = tmp_path / "meic_trades.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE ic_trades (symbol TEXT, arm TEXT, live_arm TEXT, pnl REAL, fees REAL, exit_time TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO ic_trades (symbol, arm, live_arm, pnl, fees, exit_time) VALUES (?,?,?,?,?,?)",
+        [
+            ("SPX", "live", "pm-200", 200.0, 5.0, "2026-10-27T15:45:00"),
+            ("SPX", "live", None, 40.0, 2.0, "2026-10-15T15:45:00"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    out = cli.cmd_read(argparse.Namespace(db=str(path), schema="meic_ic", start=None, end=None))
+    assert out["ok"] is True
+    assert set(out["groups"]) == {"pm-200", "live"}

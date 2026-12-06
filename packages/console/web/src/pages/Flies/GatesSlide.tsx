@@ -28,9 +28,15 @@ function BlockCells({ b }: { b: GateBlock }) {
   return (
     <>
       <td className="muted">{b.sessions === b.scored ? String(b.sessions) : `${String(b.scored)} of ${String(b.sessions)}`}</td>
-      <td><PnlCell v={b.arm_net} /></td>
-      <td><PnlCell v={b.control_net} /></td>
-      <td><PnlCell v={b.diff} /></td>
+      <td>
+        <PnlCell v={b.arm_net} />
+      </td>
+      <td>
+        <PnlCell v={b.control_net} />
+      </td>
+      <td>
+        <PnlCell v={b.diff} />
+      </td>
       <td className="muted">{b.scored === 0 ? "—" : `${String(b.arm_ahead)} / ${String(b.arm_behind)}`}</td>
     </>
   );
@@ -51,7 +57,11 @@ export function ArmSessions({ a }: { a: GateArm }) {
       <p className="muted pf-caption" style={{ marginTop: 0 }}>
         window from <strong>{a.window_start ?? "the first row"}</strong>
         {a.window_break !== null && (
-          <> ({a.window_break.kind}{a.window_break.scope !== "*" ? `, ${a.window_break.scope}` : ""})</>
+          <>
+            {" "}
+            ({a.window_break.kind}
+            {a.window_break.scope !== "*" ? `, ${a.window_break.scope}` : ""})
+          </>
         )}
         {" · acts by "}
         {a.acts_by.map((r, i) => (
@@ -83,7 +93,11 @@ export function ArmSessions({ a }: { a: GateArm }) {
                   <td>
                     {s.session}
                     {s.partial_session && (
-                      <span className="chip chip-warn" style={{ marginLeft: 6, fontSize: 9 }} title="a partial_session break: the loop lost part of this session">
+                      <span
+                        className="chip chip-warn"
+                        style={{ marginLeft: 6, fontSize: 9 }}
+                        title="a partial_session break: the loop lost part of this session"
+                      >
                         partial
                       </span>
                     )}
@@ -92,7 +106,9 @@ export function ArmSessions({ a }: { a: GateArm }) {
                   <td className="muted">{`${String(s.arm_entries)} / ${String(s.control_entries)}`}</td>
                   <td>{s.arm_net === null ? <span className="muted">open</span> : <PnlCell v={s.arm_net} />}</td>
                   <td>{s.control_net === null ? <span className="muted">open</span> : <PnlCell v={s.control_net} />}</td>
-                  <td><PnlCell v={s.diff} /></td>
+                  <td>
+                    <PnlCell v={s.diff} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -133,8 +149,8 @@ export function gatesHelp(d: FliesGateSessions): CardHelpContent {
         </HelpSection>
         <HelpSection title="Windows">
           <p>
-            Each arm is read over its own window: from the latest break that covers it, or its own arm-added break where later. The era runs from{" "}
-            <strong>{d.era_start ?? "the first row"}</strong>
+            Each arm is read over its own window: from the latest break that covers it, or its own arm-added break where later. The era runs
+            from <strong>{d.era_start ?? "the first row"}</strong>
             {d.era_break != null && <> ({d.era_break.kind})</>}.
           </p>
         </HelpSection>
@@ -159,7 +175,13 @@ export function GatesBody({ d, updatedAt }: { d: FliesGateSessions; updatedAt?: 
   return (
     <FliesLayout>
       <Section concept="edge" tag="gates" question="Does each gate beat control?">
-        <Card title="gates vs control" collapseKey="flies-gates" updatedAt={updatedAt} help={gatesHelp(d)} flag="quiet sessions counted apart">
+        <Card
+          title="gates vs control"
+          collapseKey="flies-gates"
+          updatedAt={updatedAt}
+          help={gatesHelp(d)}
+          flag="quiet sessions counted apart"
+        >
           <p className="muted sm">
             as of <strong>{d.as_of ?? "—"}</strong>
           </p>
@@ -169,7 +191,12 @@ export function GatesBody({ d, updatedAt }: { d: FliesGateSessions; updatedAt?: 
                 <tr>
                   <SortTh label="arm" k="arm" sort={sort} />
                   <SortTh label="window" k="window" sort={sort} />
-                  <SortTh label="acted" k="acted" sort={sort} title="sessions where the gate acted (scored of total when some are still open)" />
+                  <SortTh
+                    label="acted"
+                    k="acted"
+                    sort={sort}
+                    title="sessions where the gate acted (scored of total when some are still open)"
+                  />
                   <SortTh label="arm net" k="armNet" sort={sort} />
                   <SortTh label="control net" k="controlNet" sort={sort} />
                   <SortTh label="diff" k="diff" sort={sort} />

@@ -67,10 +67,33 @@ describe("BwbSession on an empty live ledger", () => {
 
 describe("BWB open trades, a short row", () => {
   const position = {
-    positionId: "p1", symbol: "SPX", arm: "bounce", status: "open", bodyStrike: 6800, nearStrike: 6850, farStrike: 6700,
-    expiration: "2026-11-06", entrySpot: 6900, entryCredit: 0.95, entryMaxLoss: 6000, quantity: 1, entryCash: 95, addOnCash: null,
-    peakAbsDelta: 0.123, belowFlipSeen: true, armedAt: null, addonFiredAt: null, addonShortStrike: null, addonLongStrike: null,
-    addonCredit: null, currentCloseCost: null, currentSpot: 6880, entrySession: "2026-10-30", unrealisedGross: 40, unrealisedNet: 35, feesToDate: 5,
+    positionId: "p1",
+    symbol: "SPX",
+    arm: "bounce",
+    status: "open",
+    bodyStrike: 6800,
+    nearStrike: 6850,
+    farStrike: 6700,
+    expiration: "2026-11-06",
+    entrySpot: 6900,
+    entryCredit: 0.95,
+    entryMaxLoss: 6000,
+    quantity: 1,
+    entryCash: 95,
+    addOnCash: null,
+    peakAbsDelta: 0.123,
+    belowFlipSeen: true,
+    armedAt: null,
+    addonFiredAt: null,
+    addonShortStrike: null,
+    addonLongStrike: null,
+    addonCredit: null,
+    currentCloseCost: null,
+    currentSpot: 6880,
+    entrySession: "2026-10-30",
+    unrealisedGross: 40,
+    unrealisedNet: 35,
+    feesToDate: 5,
   };
 
   it("keeps the trade and its money in the row, with the rest in the expanded line (2026-10-30)", () => {

@@ -21,7 +21,11 @@ function era(start: string, end: string, sessions: number, drawn: number): Rolli
 
 describe("the rolling card", () => {
   it("draws one line per era, none for an era under the window, and says how far the current one is", () => {
-    const html = text(<RollingCard eras={[era("2026-08-21", "2026-10-26", 44, 25), era("2026-10-27", "2026-11-02", 5, 0), era("2026-11-03", "2026-11-30", 18, 0)]} />);
+    const html = text(
+      <RollingCard
+        eras={[era("2026-08-21", "2026-10-26", 44, 25), era("2026-10-27", "2026-11-02", 5, 0), era("2026-11-03", "2026-11-30", 18, 0)]}
+      />,
+    );
     // Two charts, each with one line for the one era long enough.
     expect(html.match(/data-era="2026-08-21"/g)).toHaveLength(2);
     expect(html).not.toContain('data-era="2026-10-27"');
@@ -49,7 +53,12 @@ describe("the regime card", () => {
       <RegimeCard
         sessionNets={nets}
         regime={{ ok: true, labels: { "2026-09-01": "uptrend", "2026-09-02": "downtrend" } }}
-        byRegime={{ uptrend: { sessions: 1, net: 9, mean: 9 }, downtrend: { sessions: 1, net: 10, mean: 10 }, unmeasured: { sessions: 1, net: 11, mean: 11 } }}
+        byRegime={{
+          uptrend: { sessions: 1, net: 9, mean: 9 },
+          downtrend: { sessions: 1, net: 10, mean: 10 },
+          unmeasured: { sessions: 1, net: 11, mean: 11 },
+        }}
+        firstUnscored={undefined}
       />,
     );
     expect(html.match(/data-regime="unmeasured"/g)).toHaveLength(1);
@@ -58,9 +67,16 @@ describe("the regime card", () => {
   });
 
   it("says why when the regime could not be read", () => {
-    expect(text(<RegimeCard sessionNets={days(3, 9)} regime={{ ok: false, labels: {}, error: "market regime unavailable: no cache" }} byRegime={undefined} />)).toContain(
-      "market regime unavailable: no cache",
-    );
+    expect(
+      text(
+        <RegimeCard
+          sessionNets={days(3, 9)}
+          regime={{ ok: false, labels: {}, error: "market regime unavailable: no cache" }}
+          byRegime={undefined}
+          firstUnscored={undefined}
+        />,
+      ),
+    ).toContain("market regime unavailable: no cache");
   });
 });
 
@@ -88,7 +104,11 @@ const MAE: MaeNetResult = {
     { id: "c", tag: "strat_test:iron_condor", mae: -50, net: 15 },
   ],
   unmatched: 2,
-  quartiles: { positions: 3, worst: { positions: 1, closed_above: 0, mae_at_most: -300 }, best: { positions: 1, closed_above: 1, mae_at_least: -20 } },
+  quartiles: {
+    positions: 3,
+    worst: { positions: 1, closed_above: 0, mae_at_most: -300 },
+    best: { positions: 1, closed_above: 1, mae_at_least: -20 },
+  },
   byTag: { "strat_test:iron_fly": null, "strat_test:iron_condor": null },
   error: null,
 };
@@ -115,5 +135,40 @@ describe("the MAE-against-net card", () => {
   it("draws only the picked arm's positions", () => {
     const html = text(<MaeNetCard maeNet={MAE} tag="strat_test:iron_fly" />);
     expect(html.match(/<circle/g)).toHaveLength(2);
+  });
+});
+
+/** The regime card's line point count, read off its SVG path. */
+const linePoints = (html: string) => (/<path d="([^"]*)"/.exec(html)?.[1] ?? "").split(/[ML]/).filter((p) => p.trim() !== "").length;
+
+describe("the regime card with a trade whose net is not recorded (#1858)", () => {
+  const nets = days(5, 9);
+  const regime = { ok: true, labels: { "2026-09-01": "uptrend" } } as const;
+
+  it("stops its running net before the first session holding one, and keeps the ribbon whole", () => {
+    const html = text(
+      <RegimeCard sessionNets={nets} regime={regime} byRegime={undefined} firstUnscored={{ session: "2026-09-03", records: 1 }} />,
+    );
+    expect(linePoints(html)).toBe(2);
+    expect(html.match(/data-regime=/g)).toHaveLength(5);
+    expect(html).toContain("n/r from 2026-09-03: net not recorded on 1 trade; its running net stops before that session.");
+  });
+
+  it("draws the ribbon with no line when the first session is the one", () => {
+    const html = text(
+      <RegimeCard sessionNets={nets} regime={regime} byRegime={undefined} firstUnscored={{ session: "2026-09-01", records: 3 }} />,
+    );
+    expect(linePoints(html)).toBe(0);
+    expect(html.match(/data-regime=/g)).toHaveLength(5);
+    expect(html).not.toContain("No sessions yet");
+    expect(html).toContain("on 3 trades;");
+  });
+
+  it("is unchanged when every trade has a net", () => {
+    for (const f of [undefined, { session: null, records: 0 }]) {
+      const html = text(<RegimeCard sessionNets={nets} regime={regime} byRegime={undefined} firstUnscored={f} />);
+      expect(linePoints(html)).toBe(5);
+      expect(html).not.toContain("n/r from");
+    }
   });
 });

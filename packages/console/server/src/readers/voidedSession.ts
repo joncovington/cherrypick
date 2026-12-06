@@ -61,9 +61,7 @@ export function voidedDates(db: DatabaseHandle, module: string): string[] {
   if (!["break_date", "scope", "kind"].every((c) => hasColumn(db, "measurement_breaks", c))) return [];
   try {
     const dates = db
-      .prepare<[], { d: string }>(
-        "SELECT DISTINCT break_date AS d FROM measurement_breaks WHERE scope = '*' AND kind = 'partial_session'",
-      )
+      .prepare<[], { d: string }>("SELECT DISTINCT break_date AS d FROM measurement_breaks WHERE scope = '*' AND kind = 'partial_session'")
       .all()
       .map((r) => r.d);
     return dates.filter((d) => isVoidedSession(db, module, d));

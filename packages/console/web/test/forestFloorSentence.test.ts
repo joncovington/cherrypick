@@ -5,11 +5,24 @@ type Curve = Parameters<typeof floorSentence>[0];
 
 function curve(floor: Partial<Curve["floor"]>): Curve {
   return {
-    empty: false, positions: 5, prices: [], pnl: [], structures: [], centers: [], wing: 5,
+    empty: false,
+    positions: 5,
+    prices: [],
+    pnl: [],
+    structures: [],
+    centers: [],
+    wing: 5,
     floor: {
-      worst: -201, worstAt: 7735, worstTail: "above", floorHolds: false, locked: false,
-      band: [7703, 7707], bandOpen: { below: false, above: false },
-      bands: [], bandsOpen: { below: false, above: false }, unboundedBelow: true,
+      worst: -201,
+      worstAt: 7735,
+      worstTail: "above",
+      floorHolds: false,
+      locked: false,
+      band: [7703, 7707],
+      bandOpen: { below: false, above: false },
+      bands: [],
+      bandsOpen: { below: false, above: false },
+      unboundedBelow: true,
       ...floor,
     },
   };
@@ -20,7 +33,12 @@ describe("the forest's floor sentence", () => {
     // 2026-09-23 after the cancelled entries were dropped.
     const text = floorSentence(
       curve({
-        bands: [[7645, 7697], [7703, 7707], [7713, 7722], [7728, 7732]],
+        bands: [
+          [7645, 7697],
+          [7703, 7707],
+          [7713, 7722],
+          [7728, 7732],
+        ],
         bandsOpen: { below: true, above: false },
       }),
     );

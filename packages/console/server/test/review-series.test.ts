@@ -17,10 +17,7 @@ let tmp: string;
 let config: ConsoleConfig;
 
 function writeFacts(session: string, modules: Record<string, unknown>): void {
-  fs.writeFileSync(
-    path.join(tmp, "review", `eod-${session}.json`),
-    JSON.stringify({ status: "final", fact_version: 3, modules }),
-  );
+  fs.writeFileSync(path.join(tmp, "review", `eod-${session}.json`), JSON.stringify({ status: "final", fact_version: 3, modules }));
 }
 
 function okModule(net: number, closed: number): Record<string, unknown> {
@@ -110,7 +107,6 @@ describe("review per-session series", () => {
     expect(meic?.arms[0]?.net).toBe(100);
   });
 });
-
 
 describe("the single-event chip reads the writer's flag", () => {
   it("uses `single_event` when the set carries it, and the same rule for sets written before it", () => {

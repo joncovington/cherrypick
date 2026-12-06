@@ -13,9 +13,10 @@ const PLAN_HELP: CardHelpContent = {
   body: (
     <HelpSection title="The structure tag">
       <p>
-        The tag is calendar days from entry to each expiration. A Tuesday entry after a Monday holiday makes <span className="mono">dc_3_6</span>,
-        and a dark following Monday makes <span className="mono">dc_4_8</span>: different trades, never pooled with{" "}
-        <span className="mono">dc_4_7</span>. The anchors are the module&rsquo;s own holiday arithmetic and are never re-derived here.
+        The tag is calendar days from entry to each expiration. A Tuesday entry after a Monday holiday makes{" "}
+        <span className="mono">dc_3_6</span>, and a dark following Monday makes <span className="mono">dc_4_8</span>: different trades,
+        never pooled with <span className="mono">dc_4_7</span>. The anchors are the module&rsquo;s own holiday arithmetic and are never
+        re-derived here.
       </p>
     </HelpSection>
   ),
@@ -33,8 +34,8 @@ const ENTRY_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="A refusal, not a missing setup">
         <p>
-          Entry is unconditional, so a week with no position is a refusal, and each refusal is a different thing to do about it. Hover a
-          ? beside an outcome for its meaning.
+          Entry is unconditional, so a week with no position is a refusal, and each refusal is a different thing to do about it. Hover a ?
+          beside an outcome for its meaning.
         </p>
       </HelpSection>
     </>
@@ -48,14 +49,14 @@ const POSITIONS_HELP: CardHelpContent = {
       <HelpSection title="A structure">
         <p>
           One side (put or call) of one arm&rsquo;s double calendar: the order that opened it is the front short and the back long. Cash is
-          the opening debit for the whole position (negative: paid). The net is realised once the week settles and the mark to market,
-          after costs to date, before then.
+          the opening debit for the whole position (negative: paid). The net is realised once the week settles and the mark to market, after
+          costs to date, before then.
         </p>
       </HelpSection>
       <HelpSection title="Same plan">
         <p>
-          Every arm&rsquo;s positions for a week come from the <strong>same</strong> entry plan: identical strikes, identical mids, identical
-          modeled costs. Any divergence between arms is exit policy and nothing else.
+          Every arm&rsquo;s positions for a week come from the <strong>same</strong> entry plan: identical strikes, identical mids,
+          identical modeled costs. Any divergence between arms is exit policy and nothing else.
         </p>
       </HelpSection>
     </>
@@ -67,8 +68,8 @@ const RESULTS_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Each row adds up">
       <p>
-        <span className="mono">gross − fees − settle − slip = net</span>. Fills are modelled at mid, so slippage is a charged cost here. Rows
-        are per structure tag and are never summed across tags.
+        <span className="mono">gross − fees − settle − slip = net</span>. Fills are modelled at mid, so slippage is a charged cost here.
+        Rows are per structure tag and are never summed across tags.
       </p>
     </HelpSection>
   ),
@@ -98,15 +99,13 @@ const OUTCOMES: Record<string, string> = {
     "the expiration is listed, but not under the configured weekly root — a third-Friday week where only the AM-settled monthly exists. Skipped rather than traded on the wrong root.",
   no_strikes_near_spot: "no listed strikes fell inside the entry snapshot's window around spot.",
   no_em_quotes: "the front ATM straddle would not price, so there is no expected move to target.",
-  no_intersection_strike:
-    "no strike is listed in BOTH expirations at the expected-move target, so no calendar can be built there.",
+  no_intersection_strike: "no strike is listed in BOTH expirations at the expected-move target, so no calendar can be built there.",
   non_positive_debit: "the structure priced at a zero or negative debit, which is not a calendar.",
   ex_dividend_week:
     "a declared ex-dividend date falls inside the week. Skipped by design, not modelled — an ITM short call is really assigned the session before the ex-date, ahead of anything this module arms.",
   dividend_calendar_lapsed:
     "the week runs past the declared dividend calendar. Entry is refused rather than assuming the week dividend-free — a lapsed table stops entries loudly, by design.",
-  unknown_settlement:
-    "the symbol is declared as neither cash- nor physically-settled. Refused rather than assumed into a style.",
+  unknown_settlement: "the symbol is declared as neither cash- nor physically-settled. Refused rather than assumed into a style.",
   week_skipped_entry_window_exhausted:
     "the entry window closed with nothing filled. Entry is attempted on the entry day only, so the week is now gone.",
 };
@@ -126,8 +125,8 @@ export function PlanCard({ data, updatedAt }: { data: CalendarsPayload | undefin
           {data?.planError !== null && data?.planError !== undefined && (
             <span className="integrity-note">
               {" "}
-              The dates below the fold come from the ledger instead; the anchors are the module&rsquo;s own
-              holiday arithmetic and are never re-derived here.
+              The dates below the fold come from the ledger instead; the anchors are the module&rsquo;s own holiday arithmetic and are never
+              re-derived here.
             </span>
           )}
         </p>
@@ -185,13 +184,13 @@ export function EntryWindowCard({ data, updatedAt }: { data: CalendarsPayload | 
           <div className={w.entered ? "cal-entry-banner cal-entry-ok" : "cal-entry-banner"}>
             {w.entered ? (
               <>
-                <strong>Entered.</strong> <span className="mono">{w.session}</span> opened its structure inside
-                the {w.windowStart ?? "—"}–{w.windowEnd ?? "—"} ET window.
+                <strong>Entered.</strong> <span className="mono">{w.session}</span> opened its structure inside the {w.windowStart ?? "—"}–
+                {w.windowEnd ?? "—"} ET window.
               </>
             ) : (
               <>
-                <strong>No position.</strong> <span className="mono">{w.session}</span> is an entry day and
-                entry is unconditional, so this is a refusal rather than a missing setup
+                <strong>No position.</strong> <span className="mono">{w.session}</span> is an entry day and entry is unconditional, so this
+                is a refusal rather than a missing setup
                 {w.skipReason !== null && (
                   <>
                     {" "}
@@ -211,8 +210,7 @@ export function EntryWindowCard({ data, updatedAt }: { data: CalendarsPayload | 
               <span className={w.feed.fresh === 0 ? "integrity-warn" : ""}>
                 {w.feed.fresh.toLocaleString()} fresh quote{w.feed.fresh === 1 ? "" : "s"}
               </span>{" "}
-              against {w.feed.stale.toLocaleString()} rejected as stale · spot printed on {w.feed.spotTicks} of
-              them
+              against {w.feed.stale.toLocaleString()} rejected as stale · spot printed on {w.feed.spotTicks} of them
               {data?.params.maxQuoteAgeSeconds !== null && data?.params.maxQuoteAgeSeconds !== undefined && (
                 <span className="muted"> (max quote age {data.params.maxQuoteAgeSeconds}s)</span>
               )}
@@ -220,57 +218,51 @@ export function EntryWindowCard({ data, updatedAt }: { data: CalendarsPayload | 
           )}
 
           <div className="table-scroll">
-          <table className="data-table num-from-1 cal-attempts">
-            <thead>
-              <tr>
-                <th>outcome</th>
-                <th>ticks</th>
-                <th>first</th>
-                <th>last</th>
-                <th>spot</th>
-                <th>EM</th>
-                <th>put / call strike</th>
-                <th>debit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {w.attempts.length === 0 ? (
+            <table className="data-table num-from-1 cal-attempts">
+              <thead>
                 <tr>
-                  <td colSpan={8} className="muted">
-                    no entry opportunities evaluated on this session
-                  </td>
+                  <th>outcome</th>
+                  <th>ticks</th>
+                  <th>first</th>
+                  <th>last</th>
+                  <th>spot</th>
+                  <th>EM</th>
+                  <th>put / call strike</th>
+                  <th>debit</th>
                 </tr>
-              ) : (
-                w.attempts.map((a) => (
-                  <tr key={a.outcome}>
-                    <td>
-                      <span className="mono">{a.outcome}</span>
-                      {explain(a.outcome) !== null && (
-                        <span className="cal-help" title={explain(a.outcome) ?? ""}>
-                          ?
-                        </span>
-                      )}
-                    </td>
-                    <td>{a.n}</td>
-                    <td className="mono">{a.firstTs?.slice(11, 16) ?? "—"}</td>
-                    <td className="mono">{a.lastTs?.slice(11, 16) ?? "—"}</td>
-                    <td>{fmtNum(a.spot, 2)}</td>
-                    <td>{fmtNum(a.em, 2)}</td>
-                    <td>
-                      {a.putStrike === null && a.callStrike === null
-                        ? "—"
-                        : `${fmtNum(a.putStrike, 0)} / ${fmtNum(a.callStrike, 0)}`}
-                    </td>
-                    <td>
-                      {a.putDebit === null && a.callDebit === null
-                        ? "—"
-                        : `${fmtNum(a.putDebit, 2)} / ${fmtNum(a.callDebit, 2)}`}
+              </thead>
+              <tbody>
+                {w.attempts.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="muted">
+                      no entry opportunities evaluated on this session
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  w.attempts.map((a) => (
+                    <tr key={a.outcome}>
+                      <td>
+                        <span className="mono">{a.outcome}</span>
+                        {explain(a.outcome) !== null && (
+                          <span className="cal-help" title={explain(a.outcome) ?? ""}>
+                            ?
+                          </span>
+                        )}
+                      </td>
+                      <td>{a.n}</td>
+                      <td className="mono">{a.firstTs?.slice(11, 16) ?? "—"}</td>
+                      <td className="mono">{a.lastTs?.slice(11, 16) ?? "—"}</td>
+                      <td>{fmtNum(a.spot, 2)}</td>
+                      <td>{fmtNum(a.em, 2)}</td>
+                      <td>
+                        {a.putStrike === null && a.callStrike === null ? "—" : `${fmtNum(a.putStrike, 0)} / ${fmtNum(a.callStrike, 0)}`}
+                      </td>
+                      <td>{a.putDebit === null && a.callDebit === null ? "—" : `${fmtNum(a.putDebit, 2)} / ${fmtNum(a.callDebit, 2)}`}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </>
       )}
@@ -281,7 +273,7 @@ export function EntryWindowCard({ data, updatedAt }: { data: CalendarsPayload | 
 export const CALENDAR_SORTS: SortOption<CalendarsPosition>[] = [
   { id: "time", label: "entry session", hint: "newest first", key: (p) => (p.entrySession === "" ? null : -Date.parse(p.entrySession)) },
   { id: "expiry", label: "expiry", hint: "soonest first", key: (p) => p.frontExpiration },
-  { id: "size", label: "size", hint: "largest debit first", key: (p) => (p.entryCash) },
+  { id: "size", label: "size", hint: "largest debit first", key: (p) => p.entryCash },
   { id: "arm", label: "arm", hint: "A to Z", key: (p) => p.arm },
 ];
 
@@ -292,11 +284,13 @@ export function calendarPositionModel(p: CalendarsPosition): TradeCardModel {
   const net = p.netPnl !== null ? p.netPnl : p.unrealisedNet;
   const legs: TradeCardLeg[] =
     p.legs.length > 0
-      ? [...p.legs].sort((a, b) => a.expiration.localeCompare(b.expiration)).map((l) => ({
-          buy: l.action.toLowerCase().startsWith("buy"),
-          text: `${String(q)} ${fmtNum(l.strike ?? p.strike, 0)}${right} ${dayMonth(l.expiration)}`,
-          quote: l.entryMid === null ? null : `mid ${fmtNum(l.entryMid, 2)}`,
-        }))
+      ? [...p.legs]
+          .sort((a, b) => a.expiration.localeCompare(b.expiration))
+          .map((l) => ({
+            buy: l.action.toLowerCase().startsWith("buy"),
+            text: `${String(q)} ${fmtNum(l.strike ?? p.strike, 0)}${right} ${dayMonth(l.expiration)}`,
+            quote: l.entryMid === null ? null : `mid ${fmtNum(l.entryMid, 2)}`,
+          }))
       : [];
   return {
     key: p.positionId,
@@ -314,7 +308,12 @@ export function calendarPositionModel(p: CalendarsPosition): TradeCardModel {
     bar: null,
     barTitle: "",
     hideBar: true,
-    label: net === null ? "no usable mark yet" : p.netPnl !== null ? `net ${fmtMoney(p.netPnl)} · realised` : `marked net ${fmtMoney(net)} · after costs to date`,
+    label:
+      net === null
+        ? "no usable mark yet"
+        : p.netPnl !== null
+          ? `net ${fmtMoney(p.netPnl)} · realised`
+          : `marked net ${fmtMoney(net)} · after costs to date`,
     open: { date: p.entrySession === "" ? "—" : p.entrySession.slice(5), price: fmtPrice(p.entryDebit === null ? null : -p.entryDebit) },
     legs,
     after: [

@@ -42,3 +42,43 @@ def test_macd_is_the_ema_difference_and_its_signal():
 def test_a_gap_inside_a_series_is_refused():
     with pytest.raises(ValueError):
         ind._on_tail(ind.sma, [None, 1.0, None, 2.0], 2)
+
+
+# The DMI worked by hand with n = 2:
+#   bar   +DM  -DM  TR | smoothed +DM  -DM   TR    | +DI     -DI     DX  | ADX  ADXR
+#    1     2    0    3 |
+#    2     0    0    2 |  1      0     2.5   | 40      0       100 |
+#    3     2    0    3 |  1.5    0     2.75  | 54.55   0       100 | 100
+#    4     0    1    3 |  0.75   0.5   2.875 | 26.09   17.39   20  |  60   80
+DMI_BARS = ([10, 12, 11, 13, 12], [8, 9, 9, 10, 9], [9, 11, 10, 12, 10])
+
+
+def test_the_directional_indicators_match_the_definition_by_hand():
+    plus, minus = ind.directional(*DMI_BARS, 2)
+    assert plus[:2] == [None, None] and minus[:2] == [None, None]
+    assert plus[2:] == pytest.approx([40.0, 150 / 2.75, 75 / 2.875])
+    assert minus[2:] == pytest.approx([0.0, 0.0, 50 / 2.875])
+    assert ind.adx(*DMI_BARS, 2) == pytest.approx([None, None, None, 100.0, 60.0])
+
+
+def test_adxr_averages_adx_with_its_value_n_minus_one_bars_before():
+    assert ind.adxr(*DMI_BARS, 2) == pytest.approx([None, None, None, None, 80.0])
+
+
+def test_no_range_reads_no_direction():
+    plus, minus = ind.directional([5.0] * 4, [5.0] * 4, [5.0] * 4, 2)
+    assert plus == [None, None, 0.0, 0.0] and minus == [None, None, 0.0, 0.0]
+
+
+def test_adxr_is_as_long_as_its_input_however_short():
+    for size in range(5):
+        assert ind.adxr(*(series[:size] for series in DMI_BARS), 3) == [None] * size
+
+
+def test_adx_reads_a_fall_as_strongly_as_the_mirrored_rise_and_a_flat_series_as_zero():
+    highs, lows, closes = DMI_BARS
+    fall = ([40 - x for x in lows], [40 - x for x in highs], [40 - x for x in closes])
+    plus, minus = ind.directional(*fall, 2)
+    assert minus[4] > plus[4]
+    assert ind.adx(*fall, 2) == pytest.approx(ind.adx(*DMI_BARS, 2))
+    assert ind.adx([5.0] * 5, [5.0] * 5, [5.0] * 5, 2) == [None, None, None, 0.0, 0.0]

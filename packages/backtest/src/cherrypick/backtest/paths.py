@@ -51,6 +51,17 @@ def automations_dir(licensed: bool) -> Path:
     return (results_dir() if licensed else data_dir()) / "automations"
 
 
+def library_dir(licensed: bool) -> Path:
+    """Where a library screen's result lives (`scripts/library_screen.py`): under `results/` when it read
+    the vendor's store, so `purge --derived` removes it; beside the library's ledger over our own."""
+    return (results_dir() if licensed else data_dir()) / "library"
+
+
+def library_plans_dir() -> Path:
+    """The library's plans: each candidate's split, grid and trial hashes, no figure, never purged."""
+    return data_dir() / "library" / "plans"
+
+
 def automations_dirs() -> list[tuple[bool, Path]]:
     """The result folders that exist, each once, with whether it is the licensed one: (licensed, folder).
     The two can be one folder (a test, or a home that points both at one place): it is read once then,

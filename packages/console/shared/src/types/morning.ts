@@ -1,4 +1,3 @@
-
 // --------------------------------------------------------------------------- Morning report
 // Shapes mirror `packages/overview`'s fact pack (data/overview/morning-<session>.json). The console
 // renders that artifact and derives nothing from it — the phase, the gate verdicts and the

@@ -121,6 +121,11 @@ def test_a_long_option_alone_risks_its_premium_and_has_no_bound():
     assert risk is None and "premium" in why
 
 
+def test_a_percent_of_the_group_allocation_suggests_none():
+    risk, why = budgets.risk_bound(_arm({"group_allocation_pct": 5}, [_leg("l", "P", 1)]))
+    assert risk is None and why == "sized as a percent of its group's allocation"
+
+
 def test_the_suggestion_adds_the_members_not_retired_and_is_none_when_one_has_no_bound():
     shipped = arms.load_arms(
         {"iron-fly-1000": {"retired": "2026-11-21"}, "iron-fly-1dte-1330": {"retired": "2026-11-21"}}

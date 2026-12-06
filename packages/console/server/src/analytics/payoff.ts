@@ -40,9 +40,7 @@ export function payoffAt(legs: Leg[], spot: number): number {
 }
 
 function kinks(legs: Leg[]): number[] {
-  return [...new Set(legs.map((l) => l.strike).filter((s): s is number => s != null))].sort(
-    (a, b) => a - b,
-  );
+  return [...new Set(legs.map((l) => l.strike).filter((s): s is number => s != null))].sort((a, b) => a - b);
 }
 
 export function payoffCurve(legs: Leg[]): Array<{ spot: number; pnl: number }> {

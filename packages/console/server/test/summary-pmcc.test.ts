@@ -78,10 +78,7 @@ beforeAll(() => {
   const cfgDir = path.join(tmp, "config");
   fs.mkdirSync(dir);
   fs.mkdirSync(cfgDir);
-  fs.writeFileSync(
-    path.join(cfgDir, "pmcc.json"),
-    JSON.stringify({ books: { control: { enabled: false }, shield: {}, shield_hold: {} } }),
-  );
+  fs.writeFileSync(path.join(cfgDir, "pmcc.json"), JSON.stringify({ books: { control: { enabled: false }, shield: {}, shield_hold: {} } }));
   const db = new Database(path.join(dir, "paper_trades.db"));
   db.exec(SCHEMA);
   seed(db);
@@ -218,9 +215,7 @@ describe("the pmcc summary's scope", () => {
     const xsp = summary("week", DAY, "paper", { symbol: "XSP" });
     expect(xsp.hero.trades).toBe(1);
     expect(xsp.hero.net).toBe(280);
-    expect(
-      xsp.breakdowns.find((b) => b.title === "by symbol")?.rows.map((r) => [r.bucket, r.trades]),
-    ).toEqual([["XSP", 1]]);
+    expect(xsp.breakdowns.find((b) => b.title === "by symbol")?.rows.map((r) => [r.bucket, r.trades])).toEqual([["XSP", 1]]);
   });
 
   it("scopes the open book and the activity tiles to the header's symbol", () => {

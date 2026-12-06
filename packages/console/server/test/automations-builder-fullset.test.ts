@@ -50,8 +50,15 @@ afterEach(() => {
 describe("adding an underlying to the full set", () => {
   it("plans by symbol alone and passes the planner's counts through", async () => {
     fakeBridge({
-      fullset_plan: { ok: true, from: "2025-11-17", through: "2026-11-16", requests: { sessions: 250, "near_ABC.json": 1200 },
-        concurrent: 2, cap_sessions: 300, within_cap: true } as BridgeResult,
+      fullset_plan: {
+        ok: true,
+        from: "2025-11-17",
+        through: "2026-11-16",
+        requests: { sessions: 250, "near_ABC.json": 1200 },
+        concurrent: 2,
+        cap_sessions: 300,
+        within_cap: true,
+      } as BridgeResult,
     });
     const res = await get("/api/automations/builder/fullset-plan?symbol=abc");
     expect(res.statusCode).toBe(200);
@@ -62,7 +69,13 @@ describe("adding an underlying to the full set", () => {
 
   it("adds with the symbol and the automation's name, and says whether its backtest was queued after", async () => {
     fakeBridge({
-      fullset_add: { ok: true, from: "2025-11-17", through: "2026-11-16", tasks: [501, 502], run: { ok: true, task: 9, run: "builder-mine-1" } } as BridgeResult,
+      fullset_add: {
+        ok: true,
+        from: "2025-11-17",
+        through: "2026-11-16",
+        tasks: [501, 502],
+        run: { ok: true, task: 9, run: "builder-mine-1" },
+      } as BridgeResult,
     });
     const res = await post("/api/automations/builder/fullset-add", { name: "mine", symbol: "abc", from: "2020-01-02", rows: [] });
     expect(res.statusCode).toBe(200);

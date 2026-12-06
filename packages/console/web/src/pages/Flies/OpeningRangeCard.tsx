@@ -73,15 +73,15 @@ export function OpeningRangeCard({ filter }: { filter: { date: string | null } }
   if (isLoading || data === undefined) {
     return (
       <Wrapped>
-      <Card title="opening range" help={OPENING_RANGE_HELP} updatedAt={dataUpdatedAt} isError={isError}>
-        <div className="table-scroll">
-        <table className="data-table">
-          <tbody>
-            <SkeletonRows n={2} cols={4} />
-          </tbody>
-        </table>
-        </div>
-      </Card>
+        <Card title="opening range" help={OPENING_RANGE_HELP} updatedAt={dataUpdatedAt} isError={isError}>
+          <div className="table-scroll">
+            <table className="data-table">
+              <tbody>
+                <SkeletonRows n={2} cols={4} />
+              </tbody>
+            </table>
+          </div>
+        </Card>
       </Wrapped>
     );
   }
@@ -92,45 +92,40 @@ export function OpeningRangeCard({ filter }: { filter: { date: string | null } }
 
   return (
     <Wrapped>
-    <Card title="opening range" help={OPENING_RANGE_HELP} updatedAt={dataUpdatedAt} collapseKey="flies-opening-range">
-      <p className="muted" style={{ marginTop: 0 }}>
-        09:30–10:00 ET on {data.session ?? "—"} · {data.symbol} · the half-hour before either entry
-        window opens.
-      </p>
-      {!data.complete ? (
-        <p className="pnl-neg" style={{ marginBottom: 0 }}>
-          incomplete window — {data.reason}. {data.bucketsPresent} of {data.bucketsExpected} five-minute
-          buckets recorded, so there is no range to report.
+      <Card title="opening range" help={OPENING_RANGE_HELP} updatedAt={dataUpdatedAt} collapseKey="flies-opening-range">
+        <p className="muted" style={{ marginTop: 0 }}>
+          09:30–10:00 ET on {data.session ?? "—"} · {data.symbol} · the half-hour before either entry window opens.
         </p>
-      ) : (
-        <>
-          <div className="stat-row">
-            <Stat label="range" value={`${data.rangePoints!.toFixed(2)} pts`} />
-            <Stat label="high" value={data.high!.toFixed(2)} />
-            <Stat label="low" value={data.low!.toFixed(2)} />
-            <Stat
-              label="09:55 close"
-              value={data.last!.toFixed(2)}
-              hint="the last print before the entry window opens"
-            />
-          </div>
-          {scaled && (
-            <div style={{ marginTop: "0.4rem" }}>
-              <Spark
-                values={closes}
-                domain={[data.low!, data.high!]}
-                width={260}
-                height={48}
-                tone={rising ? "pos" : "neg"}
-                title="opening range bucket closes"
-                pointTitles={data.buckets.map((b) => `${hhmm(b.minute)} close ${b.close.toFixed(2)}`)}
-                stretch={false}
-              />
+        {!data.complete ? (
+          <p className="pnl-neg" style={{ marginBottom: 0 }}>
+            incomplete window — {data.reason}. {data.bucketsPresent} of {data.bucketsExpected} five-minute buckets recorded, so there is no
+            range to report.
+          </p>
+        ) : (
+          <>
+            <div className="stat-row">
+              <Stat label="range" value={`${data.rangePoints!.toFixed(2)} pts`} />
+              <Stat label="high" value={data.high!.toFixed(2)} />
+              <Stat label="low" value={data.low!.toFixed(2)} />
+              <Stat label="09:55 close" value={data.last!.toFixed(2)} hint="the last print before the entry window opens" />
             </div>
-          )}
-        </>
-      )}
-    </Card>
+            {scaled && (
+              <div style={{ marginTop: "0.4rem" }}>
+                <Spark
+                  values={closes}
+                  domain={[data.low!, data.high!]}
+                  width={260}
+                  height={48}
+                  tone={rising ? "pos" : "neg"}
+                  title="opening range bucket closes"
+                  pointTitles={data.buckets.map((b) => `${hhmm(b.minute)} close ${b.close.toFixed(2)}`)}
+                  stretch={false}
+                />
+              </div>
+            )}
+          </>
+        )}
+      </Card>
     </Wrapped>
   );
 }

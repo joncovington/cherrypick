@@ -39,7 +39,17 @@ function TagChip({ t, data }: { t: SignalTag; data: SignalBoardPayload }) {
   );
 }
 
-function BoardList({ rows, data, side, min }: { rows: SignalBoardRow[]; data: SignalBoardPayload; side: "bullish" | "bearish"; min: number }) {
+function BoardList({
+  rows,
+  data,
+  side,
+  min,
+}: {
+  rows: SignalBoardRow[];
+  data: SignalBoardPayload;
+  side: "bullish" | "bearish";
+  min: number;
+}) {
   if (rows.length === 0) return <p className="muted">None at {min}+.</p>;
   const top = Math.max(Object.keys(data.methods).length, ...rows.map((r) => r.count));
   return (
@@ -59,7 +69,10 @@ function BoardList({ rows, data, side, min }: { rows: SignalBoardRow[]; data: Si
             {r.count}
           </span>
           <span className="sb-meter" aria-hidden="true">
-            <span className={`sb-meter-fill ${side === "bullish" ? "is-bull" : "is-bear"}`} style={{ width: `${Math.min(100, (100 * r.count) / top)}%` }} />
+            <span
+              className={`sb-meter-fill ${side === "bullish" ? "is-bull" : "is-bear"}`}
+              style={{ width: `${Math.min(100, (100 * r.count) / top)}%` }}
+            />
           </span>
           <span className="sb-chips">
             {r.tags.map((t) => (
@@ -83,15 +96,15 @@ export const boardHelp = (data: SignalBoardPayload): CardHelpContent => {
         </HelpWarn>
         <HelpSection title="A count">
           <p>
-            A name's methods agreeing on one side, and only that side's signals are listed, as the board it reproduces lists them. A tie
-            has no side and is not listed. ≈ marks an approximate read. Counted: {counted.join(", ") || "—"}. Not counted yet:{" "}
+            A name's methods agreeing on one side, and only that side's signals are listed, as the board it reproduces lists them. A tie has
+            no side and is not listed. ≈ marks an approximate read. Counted: {counted.join(", ") || "—"}. Not counted yet:{" "}
             {data.notCounted.join(", ") || "—"}, so counts run lower than the original board's and no three-signal floor is applied.
           </p>
         </HelpSection>
         <HelpSection title="How well each method reproduces the board">
           <p>
-            Scored on the 15 saved boards (2026-09-23 to 10-14), our stage tag found 69 of 73, analyst revisions 33 of 38, rotation 89 of 96,
-            fundamentals 74 of 95, fundamentals vs price 29 of 50, the scan 9 of 16; with the stage and scan rules refit on 2026-10-27,
+            Scored on the 15 saved boards (2026-09-23 to 10-14), our stage tag found 69 of 73, analyst revisions 33 of 38, rotation 89 of
+            96, fundamentals 74 of 95, fundamentals vs price 29 of 50, the scan 9 of 16; with the stage and scan rules refit on 2026-10-27,
             every saved board re-scored gives the stage 114 of 115 and the scan 17 of 21. Fundamentals compare each company with its
             industry peers (its sector where an industry has fewer than five names), by our own measures rather than an exact copy of the
             original board's.
@@ -156,7 +169,9 @@ export function SignalBoardTab() {
         {data?.day && (
           <span className="card-asof">
             session {data.day} · {data.names} stocks read
-            {data.revisionsThrough ? ` · revisions fetched ${data.revisionsThrough.slice(0, 16).replace("T", " ")} UTC` : " · no revisions fetched"}
+            {data.revisionsThrough
+              ? ` · revisions fetched ${data.revisionsThrough.slice(0, 16).replace("T", " ")} UTC`
+              : " · no revisions fetched"}
             {data.fundamentalsSnapshot ? ` · estimates of ${data.fundamentalsSnapshot}` : ""}
           </span>
         )}
@@ -197,7 +212,12 @@ export function SignalBoardTab() {
           ))}
         </FilterGroup>
         <FilterGroup title="sector and symbol">
-          <select className="chip review-session-select" aria-label="Sector" value={sector ?? ""} onChange={(e) => set("sector", e.target.value || null)}>
+          <select
+            className="chip review-session-select"
+            aria-label="Sector"
+            value={sector ?? ""}
+            onChange={(e) => set("sector", e.target.value || null)}
+          >
             <option value="">all sectors</option>
             {sectors.map((s) => (
               <option key={s} value={s}>

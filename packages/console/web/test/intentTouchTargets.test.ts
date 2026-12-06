@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { SRC, block, css } from "./cssBlock";
 
 /**
  * The intent surfaces (the position's strip, the Intent tab, the PMCC row, the needs-a-look and no-intent
@@ -10,22 +10,6 @@ import { fileURLToPath } from "node:url";
  * without a place in it, or a selector dropped from it, is caught. The rendered sizes were measured in a
  * browser at 390 and 768 (see the PR); this holds the CSS that produced them.
  */
-const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
-const css = fs.readFileSync(path.join(SRC, "styles.css"), "utf8").replace(/\r\n/g, "\n");
-
-/** The body of the first rule block whose header matches `header`, braces balanced. */
-function block(header: RegExp): string {
-  const m = header.exec(css);
-  expect(m, `no ${header} in styles.css`).not.toBeNull();
-  const open = css.indexOf("{", m!.index);
-  let depth = 0;
-  for (let i = open; i < css.length; i++) {
-    if (css[i] === "{") depth++;
-    if (css[i] === "}" && --depth === 0) return css.slice(open + 1, i);
-  }
-  throw new Error(`unbalanced ${header}`);
-}
-
 const touch = block(/@media \(max-width: 820px\), \(pointer: coarse\)\s*\{/);
 const phone = block(/@media \(max-width: 560px\)\s*\{\s*\.int-strip-opts/);
 const decl = (body: string, prop: string, value: string) => new RegExp(`${prop}:\\s*${value}\\s*;`).test(body);

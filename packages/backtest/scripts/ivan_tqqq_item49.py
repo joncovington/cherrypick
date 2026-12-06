@@ -85,6 +85,7 @@ from cherrypick.core import bs
 from cherrypick.core import fees as core_fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 NAMES = ("TQQQ", "QQQ")
 DTE_RANGE = (24, 44)
@@ -857,7 +858,7 @@ def cmd_expirations(args) -> int:
     finally:
         client.close()
     out = _out_dir() / "expirations.json"
-    out.write_text(json.dumps({"expirations": got}), encoding="utf-8")
+    write_text_atomic(out, json.dumps({"expirations": got}))
     print(json.dumps({s: [len(v), v[0], v[-1]] for s, v in got.items()} | {"file": str(out)}))
     return 0
 
@@ -947,7 +948,7 @@ def cmd_plan(args) -> int:
     finally:
         conn.close()
     out = Path(args.out) if args.out else _out_dir() / "path_requests.json"
-    out.write_text(json.dumps({"requests": reqs}, indent=0), encoding="utf-8")
+    write_text_atomic(out, json.dumps({"requests": reqs}, indent=0))
     by_name = {s: sum(r["symbol"] == s for r in reqs) for s in NAMES}
     print(json.dumps({"requests": len(reqs), "by_name": by_name, "file": str(out)}))
     return 0
@@ -1030,7 +1031,7 @@ def cmd_study(args) -> int:
             "chains": chains,
         }
         out = done
-    out.write_text(json.dumps(result, default=str), encoding="utf-8")
+    write_text_atomic(out, json.dumps(result, default=str))
     (d / "results.md").write_text(report(d), encoding="utf-8")
     arms = result["verdict"]["arms"] if args.window == "design" else result["verdict"]
     for a, v in arms.items():

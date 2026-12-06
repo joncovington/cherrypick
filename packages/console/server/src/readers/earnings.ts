@@ -92,10 +92,9 @@ export function perShare(credit: number | null, quantity: number | null): number
  * overstated every multi-contract row and broke entry + exit = gross (packages/earnings fixed the
  * same mistake in `management.unrealized_pnl`, #426).
  */
-function earningsTradeCash(r: Record<string, unknown>): Pick<
-  EarningsTradeRow,
-  "entryCash" | "exitCash" | "exitKind" | "exitReason" | "gross" | "fees" | "settlementFees" | "slippage" | "net"
-> {
+function earningsTradeCash(
+  r: Record<string, unknown>,
+): Pick<EarningsTradeRow, "entryCash" | "exitCash" | "exitKind" | "exitReason" | "gross" | "fees" | "settlementFees" | "slippage" | "net"> {
   const credit = num(r["entry_credit"]);
   const gross = num(r["pnl"]);
   const closed = r["closed_at"] != null && gross !== null;
@@ -155,9 +154,7 @@ function readTrades(dbPath: string, mode: TradingMode, since: string | null): Ea
 
 function readReviews(dbPath: string, mode: TradingMode, since: string | null): EntryReviewRow[] {
   return withReadOnlyDb<EntryReviewRow[]>(dbPath, [], (db) => {
-    const has = db
-      .prepare<[], Record<string, unknown>>("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entry_reviews'")
-      .get();
+    const has = db.prepare<[], Record<string, unknown>>("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entry_reviews'").get();
     if (has === undefined) return [];
     return db
       .prepare<[], Record<string, unknown>>(
@@ -212,9 +209,7 @@ export function readSymbolWatch(config: ConsoleConfig): SymbolWatchPayload {
   const empty: SymbolWatchPayload = { passStartedAt: null, passCompletedAt: null, done: 0, total: 0, rows: [] };
   let raw: Record<string, unknown>;
   try {
-    raw = JSON.parse(
-      fs.readFileSync(path.join(config.paths.earningsDir, "symbol_watch.json"), "utf-8"),
-    ) as Record<string, unknown>;
+    raw = JSON.parse(fs.readFileSync(path.join(config.paths.earningsDir, "symbol_watch.json"), "utf-8")) as Record<string, unknown>;
   } catch {
     return empty;
   }
@@ -240,7 +235,9 @@ export function readSymbolWatch(config: ConsoleConfig): SymbolWatchPayload {
       });
     }
   }
-  rows.sort((a, b) => (a.earningsDate === b.earningsDate ? a.symbol.localeCompare(b.symbol) : a.earningsDate.localeCompare(b.earningsDate)));
+  rows.sort((a, b) =>
+    a.earningsDate === b.earningsDate ? a.symbol.localeCompare(b.symbol) : a.earningsDate.localeCompare(b.earningsDate),
+  );
   return {
     passStartedAt: num(raw["pass_started_at"]),
     passCompletedAt: num(raw["pass_completed_at"]),
@@ -301,11 +298,7 @@ function bucketDispersion(v: number | null): string {
   return "≥7%";
 }
 
-export function readEarningsDetail(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  era: string | null = null,
-): EarningsDetail {
+export function readEarningsDetail(config: ConsoleConfig, mode: TradingMode, era: string | null = null): EarningsDetail {
   const since = eraSince(config, era);
   const file = mode === "live" ? "earnings_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.earningsDir, file);
@@ -364,10 +357,7 @@ export function readEarningsDetail(
         // Trade-level Sharpe: mean/sd of per-trade nets (not annualized — an
         // earnings trade is an event, not a period).
         const mean = nets.length > 0 ? net / nets.length : 0;
-        const sd =
-          nets.length >= 2
-            ? Math.sqrt(nets.reduce((s, n) => s + (n - mean) ** 2, 0) / (nets.length - 1))
-            : null;
+        const sd = nets.length >= 2 ? Math.sqrt(nets.reduce((s, n) => s + (n - mean) ** 2, 0) / (nets.length - 1)) : null;
         let running = 0;
         let peak = 0;
         let maxdd = 0;
@@ -485,11 +475,7 @@ export interface EarningsAnalytics {
   }>;
 }
 
-export function readEarningsAnalytics(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  era: string | null = null,
-): EarningsAnalytics {
+export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, era: string | null = null): EarningsAnalytics {
   const since = eraSince(config, era);
   const file = mode === "live" ? "earnings_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.earningsDir, file);
@@ -669,9 +655,7 @@ export async function readEarnings(
         paper: trades.filter((t) => t.mode === "paper").length,
       },
       breakDetail: db
-        .prepare<[], Record<string, unknown>>(
-          "SELECT key, old_value, new_value FROM measurement_breaks ORDER BY break_date DESC, id DESC",
-        )
+        .prepare<[], Record<string, unknown>>("SELECT key, old_value, new_value FROM measurement_breaks ORDER BY break_date DESC, id DESC")
         .all()
         .map((r) => ({
           key: String(r["key"] ?? ""),

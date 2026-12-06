@@ -1,5 +1,5 @@
 import type { OnPeakRisk } from "@console/shared";
-import { fmtMoney, fmtNum, fmtPct } from "../../lib/format";
+import { fmtMoney, fmtNum, fmtPct, plural } from "../../lib/format";
 import { Tile } from "./Tile";
 import { TileGrid } from "./TileGrid";
 
@@ -35,7 +35,14 @@ export function trialsNote(reading: Record<string, unknown>): string[] | undefin
   // The trials are the arms with a per-session Sharpe: a shorter one was read, but no Sharpe picked it.
   const trials = typeof scored === "number" ? scored : arms;
   const short = arms - trials;
-  const over = `over ${String(sessions)} sessions${short > 0 ? `, ${String(short)} more too short to count` : ""}`;
+  const over = `over ${plural(sessions, "session")}${short > 0 ? `, ${String(short)} more too short to count` : ""}`;
+  // No arm has a Sharpe yet: none was picked by one, so none is "the only arm with a Sharpe".
+  if (trials === 0)
+    return [
+      arms <= 1
+        ? `no Sharpe yet, over ${plural(sessions, "session")}`
+        : `none of the ${String(arms)} arms has a Sharpe yet, over ${plural(sessions, "session")} across them`,
+    ];
   if (trials <= 1) return [`${arms <= 1 ? "the only arm read" : "the only arm with a Sharpe"}, ${over}`];
   return [`picked from ${String(trials)} arms ${over}`, `deflated for them ${dsr === null ? "—" : fmtPct(pctFraction(dsr), 1)}`];
 }
@@ -82,11 +89,55 @@ export function payoffNote(breakeven: number | null): string | null {
 }
 
 /**
+ * The tiles under the strip as one line, for a page that folds them (an arm's page): each figure the
+ * reading carries, once, in the tiles' order. A figure the reading lacks is left out; the Sharpe pair
+ * stays a pair, its missing half a dash.
+ */
+export function statisticsLine(reading: Record<string, unknown>, unit: string): string {
+  const winRate = num(reading, "win_rate");
+  const breakeven = num(reading, "breakeven_win_rate");
+  const expectancy = num(reading, "expectancy");
+  const profitFactor = num(reading, "profit_factor");
+  const noLosses = profitFactor === null && num(reading, "avg_loss") === null && num(reading, "avg_win") !== null;
+  const roc = num(reading, "return_on_capital");
+  const capture = nested(reading, "capture_rate", "value").v;
+  const sharpe = num(reading, "sharpe");
+  const sessionSharpe = num(reading, "session_sharpe");
+  const psr = num(reading, "psr");
+  const worst = worstSession(reading);
+  const maxDrawdown = num(reading, "max_drawdown");
+  // The arms the PSR was picked among sit beside it, as on its tile: read alone it is the selection-bias case.
+  const trials = trialsNote(reading);
+  const parts = [
+    winRate === null ? null : `win rate ${fmtPct(winRate * 100, 1)}${breakeven === null ? "" : ` (${payoffNote(breakeven) ?? ""})`}`,
+    expectancy === null ? null : `expectancy ${fmtMoney(expectancy)} per ${unit}`,
+    noLosses ? "profit factor: no losses" : profitFactor === null ? null : `profit factor ${fmtNum(profitFactor)}`,
+    roc === null ? null : `return on capital ${fmtPct(roc * 100, 1)}`,
+    capture === null ? null : `capture ${fmtPct(capture * 100, 1)}`,
+    sharpe === null && sessionSharpe === null ? null : `Sharpe ${fmtNum(sharpe)} per trade, ${fmtNum(sessionSharpe)} per session`,
+    psr === null ? null : `P(Sharpe > 0) ${fmtPct(psr * 100, 1)}${trials === undefined ? "" : ` (${trials.join(", ")})`}`,
+    worst === null ? null : `worst session ${fmtMoney(worst.net)}`,
+    maxDrawdown === null ? null : `max drawdown per trade ${fmtMoney(-maxDrawdown)}`,
+  ];
+  return parts.filter((p): p is string => p !== null).join(" · ");
+}
+
+/**
  * `peakRisk` is flies' stand-in for return on capital, which its ledger cannot carry (a legged
  * book's risk depends on completion): Σ net over Σ session peak risk. Passed, it takes that tile's
  * place; every other module passes nothing and keeps return on capital.
  */
-export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unknown>; peakRisk?: OnPeakRisk }) {
+export function MetricTiles({
+  reading,
+  peakRisk,
+  underStrip = false,
+}: {
+  reading: Record<string, unknown>;
+  peakRisk?: OnPeakRisk;
+  /** Drawn under the arm's strip (`ArmStrip`), which carries the closed net and its count: those two
+   *  tiles are left out, so each figure appears once, and the ten left step 2 / 5. */
+  underStrip?: boolean;
+}) {
   const sample = count(reading, "sample");
   const netPnl = num(reading, "net_pnl");
   const winRate = num(reading, "win_rate");
@@ -109,9 +160,9 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
   // Win rate and profit factor carry no tone: green above 50% or above 1.0 would be a verdict
   // threshold chosen here (a 40% win rate can be the design), and a tone comes only from a sign.
   return (
-    <TileGrid count={12}>
-      <Tile label="sample" value={sample === null ? "—" : String(sample)} tone="dim" />
-      <Tile label="net P&L" value={fmtMoney(netPnl)} tone={tone(netPnl)} afterFees n={sample} />
+    <TileGrid count={underStrip ? 10 : 12}>
+      {!underStrip && <Tile label="sample" value={sample === null ? "—" : String(sample)} tone="dim" />}
+      {!underStrip && <Tile label="net P&L" value={fmtMoney(netPnl)} tone={tone(netPnl)} afterFees n={sample} />}
       <Tile
         label="win rate"
         value={fmtPct(pctFraction(winRate), 1)}
@@ -126,7 +177,7 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
       <Tile label="expectancy" value={fmtMoney(expectancy)} tone={tone(expectancy)} afterFees n={sample} />
       <Tile
         label="profit factor"
-        value={fmtNum(profitFactor)}
+        value={profitFactor === null && avgLoss === null && avgWin !== null ? "no losses" : fmtNum(profitFactor)}
         n={sample}
         note={avgWin !== null || avgLoss !== null ? [`avg win ${fmtMoney(avgWin)}`, `avg loss ${fmtMoney(avgLoss)}`] : undefined}
         title="gross wins over gross losses; under it, the average winning and losing trade after fees"
@@ -163,9 +214,9 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
         value={fmtMoney(worst?.net ?? null)}
         tone={tone(worst?.net ?? null)}
         n={sessions}
-        nUnit="sessions"
+        nUnit="sessions with a close"
         afterFees
-        title={worst !== null ? `the single worst day's net, ${worst.session}` : undefined}
+        title={`the single worst day's net${worst !== null ? `, ${worst.session}` : ""}, over the sessions in which a trade closed: a session that closed nothing is not counted`}
       />
       <Tile
         label="sharpe / trade"
@@ -179,15 +230,15 @@ export function MetricTiles({ reading, peakRisk }: { reading: Record<string, unk
         value={fmtNum(sessionSharpe)}
         tone={tone(sessionSharpe)}
         n={sessions}
-        nUnit="sessions"
-        title="mean over stdev of per-session net, not annualised (×√252 for a daily book, ×√52 for a weekly one). Refused below the suite's minimum effective sample of sessions"
+        nUnit="sessions with a close"
+        title="mean over stdev of per-session net, over the sessions in which a trade closed, not annualised (×√252 for a daily book, ×√52 for a weekly one). Refused below the suite's minimum effective sample of sessions"
       />
       <Tile
         label="P(sharpe > 0)"
         value={fmtPct(pctFraction(psr), 1)}
         tone={psr === null ? "dim" : tone(sessionSharpe)}
         n={sessions}
-        nUnit="sessions"
+        nUnit="sessions with a close"
         note={trialsNote(reading)}
         title="probabilistic Sharpe ratio: the chance the true per-session Sharpe is above zero, given how many sessions there are and how skewed and fat-tailed they were. Short premium's rare large loss lowers it below what the Sharpe alone suggests. Beneath, the arms this reading was read beside, and the same chance deflated for picking the best of that many (the deflated Sharpe ratio): the figure to read when this arm is chosen because it looks best"
       />

@@ -12,7 +12,11 @@ import { CONFIRMATION, LiveArmCard, LoopRow, settingChanges } from "../src/pages
  * empty card.
  */
 
-const arm = (name: string, settings: LiveArmChoice["settings"] = {}): LiveArmChoice => ({ arm: name, twin: `live-shadow-${name}`, settings });
+const arm = (name: string, settings: LiveArmChoice["settings"] = {}): LiveArmChoice => ({
+  arm: name,
+  twin: `live-shadow-${name}`,
+  settings,
+});
 
 const MEIC: LiveArmLoop = {
   loop: "meic",
@@ -21,11 +25,24 @@ const MEIC: LiveArmLoop = {
   current: "pm-200",
   editable: true,
   note: null,
-  arms: [arm("pm-1400", { min_iv_rank: 0.2, entry_window_start: "14:00" }), arm("pm-200", { min_iv_rank: 0.1, per_side_stop_management: true })],
+  arms: [
+    arm("pm-1400", { min_iv_rank: 0.2, entry_window_start: "14:00" }),
+    arm("pm-200", { min_iv_rank: 0.1, per_side_stop_management: true }),
+  ],
   blockers: [],
   canChange: true,
 };
-const MARGIN: LiveArmLoop = { loop: "meic.margin", label: "meic · XSP · margin", symbol: "XSP", current: "pm-xsp", editable: false, note: "Another login's arm is edited by hand: its live block is guarded as a whole.", arms: [], blockers: [], canChange: false };
+const MARGIN: LiveArmLoop = {
+  loop: "meic.margin",
+  label: "meic · XSP · margin",
+  symbol: "XSP",
+  current: "pm-xsp",
+  editable: false,
+  note: "Another login's arm is edited by hand: its live block is guarded as a whole.",
+  arms: [],
+  blockers: [],
+  canChange: false,
+};
 
 function render(payload: LiveArmPayload): string {
   const qc = new QueryClient();
@@ -74,7 +91,11 @@ describe("the live arms card", () => {
   });
 
   it("locks the picker and says why in words while the loop is not flat and settled", () => {
-    const html = render({ loops: [{ ...MEIC, canChange: false, blockers: ["1 position(s) open", "today's session is not settled"] }], bridge: "ok", error: null });
+    const html = render({
+      loops: [{ ...MEIC, canChange: false, blockers: ["1 position(s) open", "today's session is not settled"] }],
+      bridge: "ok",
+      error: null,
+    });
     expect(html).toContain("locked right now");
     expect(html).toContain("1 position(s) open");
     expect(html).toContain("today&#x27;s session is not settled");
@@ -83,9 +104,25 @@ describe("the live arms card", () => {
   });
 
   it("says when no arm has a paper twin, and when the orchestrator cannot be reached", () => {
-    const none = render({ loops: [{ ...MEIC, arms: [], canChange: false, note: "No arm has a paper twin yet, so there is nothing to choose between." }], bridge: "ok", error: null });
+    const none = render({
+      loops: [{ ...MEIC, arms: [], canChange: false, note: "No arm has a paper twin yet, so there is nothing to choose between." }],
+      bridge: "ok",
+      error: null,
+    });
     expect(none).toContain("No arm has a paper twin yet");
-    const down = render({ loops: [{ ...MEIC, editable: false, canChange: false, arms: [], note: "The orchestrator could not be reached, so the arm cannot be changed from here." }], bridge: "unavailable", error: "config bridge unavailable" });
+    const down = render({
+      loops: [
+        {
+          ...MEIC,
+          editable: false,
+          canChange: false,
+          arms: [],
+          note: "The orchestrator could not be reached, so the arm cannot be changed from here.",
+        },
+      ],
+      bridge: "unavailable",
+      error: "config bridge unavailable",
+    });
     expect(down).toContain("nothing here can be changed");
     expect(down).not.toContain("<select");
   });

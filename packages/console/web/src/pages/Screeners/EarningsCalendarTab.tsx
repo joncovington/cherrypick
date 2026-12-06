@@ -72,7 +72,9 @@ function addDays(iso: string, n: number): string {
 /** Today in New York, as an ISO date. */
 
 const readNote = (r: EarningsCalendarRow) =>
-  r.readSession ? `Ours (Bearing), from our bars as of the ${shortDate(r.readSession)} close.` : "We hold no bars for this name, so no read.";
+  r.readSession
+    ? `Ours (Bearing), from our bars as of the ${shortDate(r.readSession)} close.`
+    : "We hold no bars for this name, so no read.";
 
 /** The report's time of day as a chip: confirmed, estimated from last quarter's, or unknown. */
 function timingChip(r: EarningsCalendarRow): ReactNode {
@@ -89,7 +91,11 @@ function timingChip(r: EarningsCalendarRow): ReactNode {
   }
   if (r.timing === null) {
     return (
-      <span key="t" className="chip" title="No source gives the time of day for this date, and no earlier report to estimate it from; never assumed">
+      <span
+        key="t"
+        className="chip"
+        title="No source gives the time of day for this date, and no earlier report to estimate it from; never assumed"
+      >
         time unknown
       </span>
     );
@@ -112,7 +118,11 @@ function dateFlags(r: EarningsCalendarRow): ReactNode[] {
   }
   if (r.dateGapDays !== null && r.dateGapDays > 1) {
     flags.push(
-      <span key="gap" className="chip chip-warn" title={`The broker's date and Dolt's are ${r.dateGapDays} days apart; the ${r.dateSource === "broker" ? "broker's" : "Dolt's"} is shown`}>
+      <span
+        key="gap"
+        className="chip chip-warn"
+        title={`The broker's date and Dolt's are ${r.dateGapDays} days apart; the ${r.dateSource === "broker" ? "broker's" : "Dolt's"} is shown`}
+      >
         dates differ
       </span>,
     );
@@ -169,10 +179,7 @@ export function earningsModel(r: EarningsCalendarRow): TradeCardModel {
     legs = order.map((k, i) => ({ buy: buys[i] ?? false, text: `1 ≈ ${fmtGrouped(k)}${right} (target)`, quote: null }));
     price = "target prices, not strikes";
   }
-  const moveWord =
-    r.emMovePct === null || r.emMove === null
-      ? null
-      : `±${r.emMovePct.toFixed(1)}%`;
+  const moveWord = r.emMovePct === null || r.emMove === null ? null : `±${r.emMovePct.toFixed(1)}%`;
   const strong = r.edgeLabel ?? "no read";
   const longMove = r.eventExpiryDays !== null && r.eventExpiryDays > EARNINGS_WEEK_DAYS;
   const sideMove =
@@ -237,7 +244,12 @@ export function earningsModel(r: EarningsCalendarRow): TradeCardModel {
 /** The sorts: timing, size and fit, in the calendar's own day groups; never the spread's credit. */
 export const CALENDAR_SORTS: SortOption<EarningsCalendarRow>[] = [
   { id: "symbol", label: "symbol", hint: "A to Z", key: (r) => r.symbol },
-  { id: "time", label: "report time", hint: "before the open first", key: (r) => ((r.timing ?? r.usualTiming) === "bmo" ? 0 : (r.timing ?? r.usualTiming) === "amc" ? 1 : null) },
+  {
+    id: "time",
+    label: "report time",
+    hint: "before the open first",
+    key: (r) => ((r.timing ?? r.usualTiming) === "bmo" ? 0 : (r.timing ?? r.usualTiming) === "amc" ? 1 : null),
+  },
   { id: "strength", label: "strength of the read", hint: "strongest first", key: (r) => (r.strength === null ? null : -r.strength) },
   { id: "move", label: "expected move", hint: "largest first", key: (r) => (r.emMovePct === null ? null : -r.emMovePct) },
 ];
@@ -249,14 +261,14 @@ export const calendarHelp = (ivRankCut: number): CardHelpContent => ({
       <HelpWarn title="No edge in history">
         <p>
           The suggested spread has no edge in history. Replayed over 2020-26 (3,587 priced announcements), it lost 4.3% on risk on the
-          defaults and in every variant tried, and the direction read called the reaction 48-49% of the time: a coin. It is shown
-          because the screen shows it, not as advice (docs/history/earnings-screener-plan.md (tag archive/docs-2026-11)).
+          defaults and in every variant tried, and the direction read called the reaction 48-49% of the time: a coin. It is shown because
+          the screen shows it, not as advice (docs/history/earnings-screener-plan.md (tag archive/docs-2026-11)).
         </p>
       </HelpWarn>
       <HelpSection title="Direction and strength">
         <p>
-          Ours (Bearing), from our bars as of the previous session's close; a name we hold no bars for has none. The vendor's reads are
-          kept in the file and never shown or filtered on.
+          Ours (Bearing), from our bars as of the previous session's close; a name we hold no bars for has none. The vendor's reads are kept
+          in the file and never shown or filtered on.
         </p>
       </HelpSection>
       <HelpSection title="IV rank">
@@ -272,8 +284,8 @@ export const calendarHelp = (ivRankCut: number): CardHelpContent => ({
       <HelpSection title="The spread">
         <p>
           Listed strikes once the evening's chain listing has matched them, and its price once a regular-hours reading has (11:30 and 14:30
-          ET); until then the target prices, marked as targets. A spread read as thin is hidden by default: judged as one order, its cost
-          to trade within 10% of its price (or a nickel), 100 open a leg.
+          ET); until then the target prices, marked as targets. A spread read as thin is hidden by default: judged as one order, its cost to
+          trade within 10% of its price (or a nickel), 100 open a leg.
         </p>
       </HelpSection>
       <GuideLink to="/help/screeners#the-screens" />
@@ -315,8 +327,7 @@ export function EarningsCalendarTab() {
   const latest = data?.days[0] ?? null;
   // Windows count from today (New York) on the newest calendar; from its own session on an older one.
   const ref = data?.day && data.day !== latest ? data.day : etToday();
-  const inWindow = (r: EarningsCalendarRow, w: Win) =>
-    r.date >= ref && (w === "30" || r.date <= (w === "today" ? ref : addDays(ref, 7)));
+  const inWindow = (r: EarningsCalendarRow, w: Win) => r.date >= ref && (w === "30" || r.date <= (w === "today" ? ref : addDays(ref, 7)));
   const passes = (r: EarningsCalendarRow) =>
     (dirs === null || (r.edge !== null && dirs.includes(r.edge))) &&
     (allLiquidity || r.liquidityRank === 1 || (somewhat && r.liquidityRank === 2)) &&
@@ -381,7 +392,9 @@ export function EarningsCalendarTab() {
     ...(minPremium > 0 ? [`≥ $${minPremium.toLocaleString()}`] : []),
     ...(sector ? [sector] : []),
     ...(q ? [`"${q}"`] : []),
-    ...(sortChoice.id !== "symbol" || sortChoice.reversed ? [`by ${sortOption?.label ?? sortChoice.id}${sortChoice.reversed ? ", reversed" : ""}`] : []),
+    ...(sortChoice.id !== "symbol" || sortChoice.reversed
+      ? [`by ${sortOption?.label ?? sortChoice.id}${sortChoice.reversed ? ", reversed" : ""}`]
+      : []),
   ];
 
   const stale = data?.day && data.inputs.closeDate !== null && data.inputs.closeDate < data.day;
@@ -427,7 +440,13 @@ export function EarningsCalendarTab() {
             </>
           }
         >
-          <FilterSummary parts={parts} note={`${shown.length} of ${all.length} announcements`} changed={changed} onOpen={() => setPanel(true)} onReset={reset} />
+          <FilterSummary
+            parts={parts}
+            note={`${shown.length} of ${all.length} announcements`}
+            changed={changed}
+            onOpen={() => setPanel(true)}
+            onReset={reset}
+          />
           {data?.day && (
             <p className="muted pf-caption" style={{ margin: "0 0 8px" }}>
               built {data.day} · prices from the {data.inputs.closeDate ?? "—"} close · moves from the {data.inputs.expiryIv ?? "—"} IVs
@@ -447,7 +466,9 @@ export function EarningsCalendarTab() {
 
           {isError && <p className="muted">Could not read the earnings calendar.</p>}
           {isLoading && <p className="muted">Reading the calendar…</p>}
-          {data && data.day === null && <p className="muted">No calendar written yet: the earnings-calendar job runs at 19:10 ET on trading days.</p>}
+          {data && data.day === null && (
+            <p className="muted">No calendar written yet: the earnings-calendar job runs at 19:10 ET on trading days.</p>
+          )}
 
           <ListViewContext.Provider value={view}>
             {[...groups.entries()].map(([day, rows]) => (
@@ -490,7 +511,12 @@ export function EarningsCalendarTab() {
               on={!othersOn && (dirs ?? []).includes(STRONG_BEAR)}
               onChange={() => toggleDir(STRONG_BEAR)}
             />
-            <FilterSwitch label="All directions" description="Every read, the mixed ones included" on={othersOn} onChange={(on) => set("dir", on ? "all" : null)} />
+            <FilterSwitch
+              label="All directions"
+              description="Every read, the mixed ones included"
+              on={othersOn}
+              onChange={(on) => set("dir", on ? "all" : null)}
+            />
           </FilterGroup>
           <FilterGroup title="liquidity">
             <FilterSwitch
@@ -506,7 +532,12 @@ export function EarningsCalendarTab() {
               disabled={allLiquidity}
               onChange={(on) => set("liq", on ? "1,2" : null)}
             />
-            <FilterSwitch label="Optionable" description="Names with listed options" on={!allOptions} onChange={(on) => set("opt", on ? null : "all")} />
+            <FilterSwitch
+              label="Optionable"
+              description="Names with listed options"
+              on={!allOptions}
+              onChange={(on) => set("opt", on ? null : "all")}
+            />
             <FilterSwitch
               label="US listings"
               description="Depository receipts left out, as the vendor's US region filter does"
@@ -530,7 +561,12 @@ export function EarningsCalendarTab() {
             />
           </FilterGroup>
           <FilterGroup title="sector and symbol">
-            <select className="chip review-session-select" aria-label="Sector" value={sector ?? ""} onChange={(e) => set("sector", e.target.value || null)}>
+            <select
+              className="chip review-session-select"
+              aria-label="Sector"
+              value={sector ?? ""}
+              onChange={(e) => set("sector", e.target.value || null)}
+            >
               <option value="">all sectors</option>
               {sectors.map((s) => (
                 <option key={s} value={s}>

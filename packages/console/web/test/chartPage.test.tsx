@@ -36,7 +36,15 @@ function chart(over: Partial<TechnicalsChart> = {}): TechnicalsChart {
     ivRank: null,
     signals: [],
     setups: [
-      { id: "trend", name: "Trend following", family: "trend", side: "long", rule: "Exit on the first close under the 21 EMA.", lines: ["ema21"], trades: [] },
+      {
+        id: "trend",
+        name: "Trend following",
+        family: "trend",
+        side: "long",
+        rule: "Exit on the first close under the 21 EMA.",
+        lines: ["ema21"],
+        trades: [],
+      },
       {
         id: "breakout",
         name: "Breakout",
@@ -125,19 +133,37 @@ describe("the technicals chart page", () => {
     // (the subscription ended 2026-10-24, and a frozen capture beside today's bars reads as current).
     const ours = render("/charts/chart?tf=1d&symbol=SPX", chart({ vendor, ourLevels }));
     expect(ours).toContain('class="mode-btn active">Our levels</button>');
-    for (const gone of ["Against the vendor", "On their chart", "vendor rank", "vendor: Bearish", "Vendor&#x27;s view", "trend (vendor)", "vendor captured"]) {
+    for (const gone of [
+      "Against the vendor",
+      "On their chart",
+      "vendor rank",
+      "vendor: Bearish",
+      "Vendor&#x27;s view",
+      "trend (vendor)",
+      "vendor captured",
+    ]) {
       expect(ours).not.toContain(gone);
     }
     // A file from before our levels falls back to our grid's extremes, captured or not.
     expect(render("/charts/chart?tf=1d&symbol=SPX", chart({ vendor }))).toContain('class="mode-btn active">With grid</button>');
     expect(render("/charts/chart?tf=1d&symbol=SPX", chart())).toContain('class="mode-btn active">With grid</button>');
     // A saved link asking for the retired vendor's view falls back rather than drawing nothing.
-    expect(render("/charts/chart?tf=1d&symbol=SPX&levels=vendor", chart({ vendor, ourLevels }))).toContain('class="mode-btn active">Our levels</button>');
+    expect(render("/charts/chart?tf=1d&symbol=SPX&levels=vendor", chart({ vendor, ourLevels }))).toContain(
+      'class="mode-btn active">Our levels</button>',
+    );
     expect(render("/charts/chart?tf=1d&symbol=SPX&levels=off", chart({ vendor }))).toContain('class="mode-btn active">Off</button>');
   });
 
   it("shows a family's short when the side asks for it, and a short's own id picks its side", () => {
-    const short = { id: "trend-short", name: "Trend following (short)", family: "trend", side: "short" as const, rule: "Cover on the first close over the 21 EMA.", lines: ["ema21"], trades: [] };
+    const short = {
+      id: "trend-short",
+      name: "Trend following (short)",
+      family: "trend",
+      side: "short" as const,
+      rule: "Cover on the first close over the 21 EMA.",
+      lines: ["ema21"],
+      trades: [],
+    };
     const c = chart({ setups: [...chart().setups, short] });
     expect(render("/charts/chart?tf=1d&symbol=SPX", c)).toContain('class="mode-btn active">Long</button>');
     const shortSide = render("/charts/chart?tf=1d&symbol=SPX&setup=trend&side=short", c);

@@ -166,8 +166,9 @@ present, data fresh in-session, streamer alive, earnings SLA met), the superviso
 console's resident-job state (its only signal, since the console writes no trade data), logs findings
 and pushes alerts through `notify/notifier.py`, with a dedup / re-notify / recovery state machine
 (`_process_notifications`, state in `state/watchdog_state.json`). A finding that lists incidents
-(`members`: `jobs.failed`, `jobs.missed`, one id per job and stamp) is re-posted only when a new
-incident joins, never on the `renotify_minutes` clock, and posts one all-clear when the list empties.
+(`members`: `jobs.failed`, `jobs.missed`, one id per job and stamp; `research.queue`, one per failed
+or held research-queue row) is re-posted only when a new incident joins, never on the
+`renotify_minutes` clock, and posts one all-clear when the list empties.
 
 **Config loads** (`_check_config_loads`, finding `<module>.config`). A module that declares
 `paper.config_check_argv` is asked whether its loop would refuse or stop on its config, which the loop
@@ -190,6 +191,15 @@ minutes after the calendar's close), the watchdog runs the gex recorder's `run.p
 D` by subprocess and caches the verdict in `state/recording_coverage.json`. Each series with a gap
 is a `members` entry, so a session's gaps notify once. The recorder's heartbeat cannot see this: the spot trail and quotes can stop while the process and
 its GEX series run on, and the quote history lost cannot be fetched again.
+
+**Store freshness** (`_check_store_freshness`, #1769). At most once an hour the watchdog runs the
+backtest's `read freshness` by subprocess and caches the verdict in `state/store_freshness.json`; each
+store a new study reads that is more than a session behind is a `members` entry (the store alone).
+A read that fails keeps the last verdict, so its stores do not read as cleared, and is its own
+warning (`backtest.freshness.read`). Nothing is said while `research_queue.fullset_refresh` is off or
+new work may not use the vendor (`backtestgate.backtest_feature_keyless`: the keyring is never read on
+the tick). `doctor` reads the cache, never the subprocess, and shows nothing of a verdict three hours
+old.
 
 **Profile bars** (`_check_profile_bars`). Three hours after the `profile-bars` job's time (its retries
 done), the watchdog reads `data/market-files/profile_bars.db` read-only for the latest trading
@@ -446,14 +456,22 @@ filename; override with `paper.sla_state_prefix`.
   refused), then one
   `researchqueue.add` of a `script` row, study `builder`, step `<name>-<YYMMDDHHMM>`, running
   `automation_backtest.py run` into the result `builder-<name>-<stamp>.json`; one live row per
-  automation. The explore-runs list reads those rows and `backtest read automation-runs`;
+  automation. Two switches, each true or false and off unless sent: `one_contract` adds
+  `--one-contract` and `go_on` adds `--go-on` (past the driver's pre-flight). `automation_reference`
+  refuses to pin a run the backtest lists as `one_contract`. The explore-runs list reads those rows and `backtest read automation-runs`;
   `automation_run` reads one run's card (`backtest read automation-run`, the run named exactly
   `builder-<name>-<10 digits>`). `automation_ideas`, `automation_idea_searches`, `automation_idea_search`,
   `automation_idea_declare` and `automation_idea_holdout` (`ideaqueue.py`) are the Builder's idea
   search: `backtest ideas plan` names the run and the split, then one `script` row, study `ideas`, step
   `<name>-<YYMMDDHHMM>`, runs `idea_search.py run` with both in its command; one live row per
   automation. Declare and the held-out test are `backtest ideas declare|holdout`, by name, search and
-  idea; neither writes a config or the register. `automation_grid`, `automation_grids`,
+  idea; neither writes a config. Declare needs the mechanism the person typed and then writes the
+  drafted row into the register (`declarerow.finish`, `hypotheses.add_declared`): the next free item
+  number over the register and both plans, a card in fixed sentences, a `retest_note`, and the
+  result's back-pointer (`hypotheses.BACK`, one entry per tool) in place of a plan section and a chain. A repeat Declare
+  the backtest refuses with its stored draft writes the row the register lacks; one it holds is
+  refused with its item number. The same holds for the grid's, the variants' and the library's
+  Declare, and each result read carries `items`, the register number of each item declared from it. `automation_grid`, `automation_grids`,
   `automation_grid_result`, `automation_grid_declare` and `automation_grid_holdout` (`gridqueue.py`)
   are its settings grid, the same shape: `backtest grid plan` (the idea search's plan), then one
   `script` row, study `grid`, running `exit_grid.py run`; Declare and the held-out test are `backtest
@@ -467,7 +485,16 @@ filename; override with `paper.sla_state_prefix`.
   own names). The two are queued whole or not at all (`studychain.queue_rows`), and a failed call holds the
   replay, which the next request cancels rather than counting it live. One live batch per automation
   (and one stamp a minute); Declare and the held-out test are `backtest variants
-  declare|holdout` by name, batch and variant. A run may also wait `after` an addition to the full set
+  declare|holdout` by name, batch and variant. `library_queue` (`libraryqueue.py`, #1729) is the
+  library screen of one scout batch, by its stamp: one `script` row per candidate, study `library`, step
+  `<stamp>-<candidate id>`, running `library_screen.py screen`, which finds the window, plans and
+  replays when the queue reaches it. It reads the batch only to name the candidates and asks no module
+  on the request path; a candidate whose row is already live is skipped by the queue's own refusal,
+  and one already screened finishes at once, so queuing a batch again retries only those with no result. It
+  saves no automation and writes no config. `library_results` and `library_declare` (#1733) ask
+  the backtest's own `library results|declare` by subprocess, a result's name and a point checked by
+  shape first; the backtest decides whether a point may be declared, and the drafted row is written
+  into the register with the scout's mechanism. A run may also wait `after` an addition to the full set
   (`fullset/add-...` only); it then queues without `possible` and without a source, the driver
   choosing by coverage once the data is in. `fullset_plan` and `fullset_add` (`fullsetadd.py`) add an
   underlying to the full set: the backtest script's `add SYM --dry-run` sizes it, `add` refuses
@@ -475,7 +502,10 @@ filename; override with `paper.sla_state_prefix`.
   the script records it and writes its request files, and its `ADD_CHAIN` (read with its
   placeholders filled, `studychain.read_chain(script, name, subs)`) is queued whole in study
   `fullset` at `PRIORITY` 11, with the named automation's run after its last row. The queue's
-  `fetch-sessions` takes the `added` store tag with an added underlying's symbol only. Its `features` op
+  `fetch-sessions` takes the `added` store tag with an added underlying's symbol only. The
+  `fullset-refresh` job (`fullsetrefresh.py`) queues the set's chain again each trading morning
+  through the last finished session, in study `fullset-refresh` at `PRIORITY` 10, never while a
+  `fullset` row is at work; its finished rows are quiet (`researchqueue.QUIET_STUDIES`). The bridge's `features` op
   (`capabilities.py`) is the console's only answer to "what is on": `capabilities`, `modules`
   (switch plus capabilities), `services`, `features` (`backtest` and `backtest_results` fail closed:
   new vendor work, and showing the vendor's results until the purge date) and `live`, each module's live master
@@ -589,10 +619,11 @@ filename; override with `paper.sla_state_prefix`.
   live-order tools are gated behind `enable_live_trading: true`. Earnings is **defined-risk only**.
 - **Correlation risk is only PARTLY guarded.** `tests/test_symbol_correlation_lint.py` refuses two
   vehicles on the SAME index (SPX + XSP), reading `state/stream_requests/`, except a pair one module
-  holds on purpose (`DELIBERATE_PAIRS`, each with its reason: today weeklyput's SPX + SPY, item 57's
-  group as judged). Cross-index correlation
-  (~0.9 SPY/QQQ; pmcc's leveraged ETFs) and earnings' same-sector names are reported, not failed —
-  the latter stay a hand-kept `correlation_block_list`. Do not read the lint as covering more.
+  holds on purpose (`DELIBERATE_PAIRS`, each with its reason in the test: weeklyput's SPX + SPY, item
+  57's group as judged, and automations' SPX + SPY, the SPY form being what the IRA can trade).
+  Cross-index correlation (~0.9 SPY/QQQ; pmcc's leveraged ETFs) and earnings' same-sector names are
+  reported, not failed — the latter stay a hand-kept `correlation_block_list`. Do not read the lint
+  as covering more.
 - MEIC's full entry-gate catalogue is `../meic/GATES.md`.
 
 ## Gotchas

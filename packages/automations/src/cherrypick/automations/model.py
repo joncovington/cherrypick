@@ -79,6 +79,21 @@ class OpenPosition:
     #: Its maximum loss at entry, whole-position dollars (`sizing`'s risk): what a group cap counts. 0 on
     #: a position recorded before it was kept, which a cap then does not count.
     risk: float = 0.0
+    #: Its underlying and which way it leans (`pricing.direction`): what a group's exclusion compares.
+    #: Empty on a position recorded before they were kept, which an exclusion then matches with nothing.
+    symbol: str = ""
+    direction: str = ""
+
+
+def as_of(rows: list[dict], day: str) -> dict:
+    """The dated row in force on session `day`, without its `from`: the latest whose `from` is on or before
+    it, a `from` of None being the first. A change starts at its session, so a day before it reads the row
+    before. Empty when none is in force."""
+    out: dict = {}
+    for row in rows:
+        if row["from"] is None or row["from"] <= day:
+            out = {k: v for k, v in row.items() if k != "from"}
+    return out
 
 
 @dataclass

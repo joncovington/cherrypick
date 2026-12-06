@@ -70,22 +70,22 @@ export const recordHelp: CardHelpContent = {
     <>
       <HelpWarn title="No edge in history">
         <p>
-          The forward check on the 2020-26 replay, which found no edge in the suggested spread (−4.3% on risk) and the direction read
-          right on 48-49% of reactions. One spread a row, at mid on regular-hours readings; costs from the suite's fee schedule.
+          The forward check on the 2020-26 replay, which found no edge in the suggested spread (−4.3% on risk) and the direction read right
+          on 48-49% of reactions. One spread a row, at mid on regular-hours readings; costs from the suite's fee schedule.
         </p>
       </HelpWarn>
       <HelpSection title="Inside the expected move">
         <p>
           Announcements whose one-day reaction is measured; of those, the ones the calendar showed an expected move for (0.85 × the
           at-the-money straddle on the first listed expiry), and the share that stayed inside it. The expiry is often weeks past the
-          reaction, so this mixes one-day moves against fortnight and month moves, which leans toward inside. The second row keeps only
-          the moves priced within {EARNINGS_WEEK_DAYS} days.
+          reaction, so this mixes one-day moves against fortnight and month moves, which leans toward inside. The second row keeps only the
+          moves priced within {EARNINGS_WEEK_DAYS} days.
         </p>
       </HelpSection>
       <HelpSection title="The spreads">
         <p>
-          Entered at mid on the entry session's last regular-hours reading, closed at mid on the reaction day, with a day-2 close beside
-          it. Net is gross less fees and the modelled slippage, each in its own column.
+          Entered at mid on the entry session's last regular-hours reading, closed at mid on the reaction day, with a day-2 close beside it.
+          Net is gross less fees and the modelled slippage, each in its own column.
         </p>
       </HelpSection>
       <GuideLink to="/help/screeners#the-screens" />
@@ -95,12 +95,22 @@ export const recordHelp: CardHelpContent = {
 
 export const JOURNAL_SORTS: SortOption<EarningsRecordRow>[] = [
   { id: "date", label: "report date", hint: "newest first", key: (r) => -Date.parse(`${r.date}T00:00:00Z`) },
-  { id: "move", label: "|move| / expected move", hint: "largest first", key: (r) => (r.moveOverEm === null ? null : -Math.abs(r.moveOverEm)) },
+  {
+    id: "move",
+    label: "|move| / expected move",
+    hint: "largest first",
+    key: (r) => (r.moveOverEm === null ? null : -Math.abs(r.moveOverEm)),
+  },
   { id: "net", label: "net", hint: "worst first", key: (r) => r.spread?.react?.net ?? null },
 ];
 
 type Show = "outside" | "called" | "bull" | "bear";
-const SHOW_WORDS: Record<Show, string> = { outside: "outside the move", called: "direction called", bull: "strong bull reads", bear: "strong bear reads" };
+const SHOW_WORDS: Record<Show, string> = {
+  outside: "outside the move",
+  called: "direction called",
+  bull: "strong bull reads",
+  bear: "strong bear reads",
+};
 const PAGE_SIZES_HERE = [25, 50, 100] as const;
 
 export function matches(r: EarningsRecordRow, on: Set<Show>): boolean {
@@ -123,7 +133,8 @@ export function MoneyDetail({ r }: { r: EarningsRecordRow }) {
   return (
     <>
       <p className="muted" style={{ margin: "0 0 8px" }}>
-        {s.kind} {s.right === "C" ? "call" : "put"} {strikes} · {s.expiry} · {s.liquidAtEntry === false ? "thin at entry" : s.liquidAtEntry ? "liquid at entry" : "liquidity unread"}
+        {s.kind} {s.right === "C" ? "call" : "put"} {strikes} · {s.expiry} ·{" "}
+        {s.liquidAtEntry === false ? "thin at entry" : s.liquidAtEntry ? "liquid at entry" : "liquidity unread"}
         {" · "}calendar of {r.calendarDay}, reacted {r.reactionDay}
       </p>
       <TileGrid count={6}>
@@ -132,7 +143,13 @@ export function MoneyDetail({ r }: { r: EarningsRecordRow }) {
         <Tile label="gross" value={money(t?.gross)} title="entry + exit" />
         <Tile label="fees" value={t ? money(-t.fees) : "—"} />
         <Tile label="slippage" value={t ? money(-t.slippage) : "—"} title="Modelled slippage: fills at mid do not concede it" />
-        <Tile label="net" value={money(t?.net)} cls={tone(t?.net)} foot={d2 ? `day 2: ${money(d2.net)}` : "no day 2"} title="Net had it closed the session after instead: the foot" />
+        <Tile
+          label="net"
+          value={money(t?.net)}
+          cls={tone(t?.net)}
+          foot={d2 ? `day 2: ${money(d2.net)}` : "no day 2"}
+          title="Net had it closed the session after instead: the foot"
+        />
       </TileGrid>
     </>
   );
@@ -151,7 +168,11 @@ export function EarningsRecordTab() {
   const anchor = useRef<HTMLButtonElement>(null);
 
   const sortOption = JOURNAL_SORTS.find((o) => o.id === sortChoice.id);
-  const listed = sortRows(rows.filter((r) => matches(r, show)), sortOption, sortChoice.reversed);
+  const listed = sortRows(
+    rows.filter((r) => matches(r, show)),
+    sortOption,
+    sortChoice.reversed,
+  );
   const page = listed.slice(offset, offset + limit);
   const changed = show.size + (sortChoice.id !== "date" || sortChoice.reversed ? 1 : 0);
   const reset = () => {
@@ -178,11 +199,18 @@ export function EarningsRecordTab() {
       {isError && <p className="muted">Could not read the earnings record.</p>}
       {isLoading && <p className="muted">Reading the record…</p>}
       {data && data.asOf === null && (
-        <p className="muted">No record yet: `technicals earnings-record` writes it each morning at 06:50 ET, once announcements on the calendar have reacted.</p>
+        <p className="muted">
+          No record yet: `technicals earnings-record` writes it each morning at 06:50 ET, once announcements on the calendar have reacted.
+        </p>
       )}
       {s && (
         <Section concept="hist" tag="record" question="How did past suggestions do?">
-          <Card title="forward check" help={recordHelp} flag="no edge in history" controls={data?.asOf ? <span className="card-asof">as of {data.asOf}</span> : null}>
+          <Card
+            title="forward check"
+            help={recordHelp}
+            flag="no edge in history"
+            controls={data?.asOf ? <span className="card-asof">as of {data.asOf}</span> : null}
+          >
             <TileGrid count={6}>
               <Tile label="measured" value={`${s.measuredMoves ?? "—"}`} foot={`of ${s.announcements} announcements`} />
               <Tile label="inside the move" value={fmtFrac(s.insideEm, 0)} foot={`of ${s.compared} with an expected move`} />
@@ -194,7 +222,11 @@ export function EarningsRecordTab() {
             {s.earningsWeek && (
               <div style={{ marginTop: 8 }}>
                 <TileGrid count={3}>
-                  <Tile label={`priced within ${s.earningsWeek.maxDays} days`} value={`${s.earningsWeek.n}`} foot="an earnings move, not a month's" />
+                  <Tile
+                    label={`priced within ${s.earningsWeek.maxDays} days`}
+                    value={`${s.earningsWeek.n}`}
+                    foot="an earnings move, not a month's"
+                  />
                   <Tile label="inside the move" value={fmtFrac(s.earningsWeek.insideEm, 0)} />
                   <Tile label="median |move| / EM" value={s.earningsWeek.medianMoveOverEm?.toFixed(2) ?? "—"} />
                 </TileGrid>
@@ -221,7 +253,10 @@ export function EarningsRecordTab() {
             controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}
           >
             <FilterSummary
-              parts={[`by ${sortOption?.label ?? sortChoice.id}${sortChoice.reversed ? ", reversed" : `, ${sortOption?.hint ?? ""}`}`, ...[...show].map((k) => SHOW_WORDS[k])]}
+              parts={[
+                `by ${sortOption?.label ?? sortChoice.id}${sortChoice.reversed ? ", reversed" : `, ${sortOption?.hint ?? ""}`}`,
+                ...[...show].map((k) => SHOW_WORDS[k]),
+              ]}
               note={`${listed.length.toLocaleString()} of ${rows.length.toLocaleString()}`}
               changed={changed}
               onOpen={() => setPanel(true)}
@@ -286,7 +321,9 @@ export function EarningsRecordTab() {
                             {r.emMovePct !== null && <ExpiryNote expiry={r.eventExpiry} days={r.eventExpiryDays} />}
                           </td>
                           <td className={`num ${r.movePct === null ? "muted" : r.movePct >= 0 ? "pnl-pos" : "pnl-neg"}`}>
-                            {r.movePct === null ? "—" : `${r.movePct > 0 ? "+" : r.movePct < 0 ? "−" : ""}${Math.abs(r.movePct).toFixed(1)}%`}
+                            {r.movePct === null
+                              ? "—"
+                              : `${r.movePct > 0 ? "+" : r.movePct < 0 ? "−" : ""}${Math.abs(r.movePct).toFixed(1)}%`}
                           </td>
                           <td className="num">
                             {r.moveOverEm === null ? "—" : r.moveOverEm.toFixed(2)}
@@ -295,7 +332,14 @@ export function EarningsRecordTab() {
                           <td className={r.directionRight === null ? "muted" : r.directionRight ? "pnl-pos" : "pnl-neg"}>
                             {r.directionRight === null ? "—" : r.directionRight ? "yes" : "no"}
                           </td>
-                          <td className={`num ${net ? tone(net.net) : "muted"}`} title={net ? `gross ${money(net.gross)} · fees ${money(-net.fees)} · slippage ${money(-net.slippage)} = net ${money(net.net)}` : undefined}>
+                          <td
+                            className={`num ${net ? tone(net.net) : "muted"}`}
+                            title={
+                              net
+                                ? `gross ${money(net.gross)} · fees ${money(-net.fees)} · slippage ${money(-net.slippage)} = net ${money(net.net)}`
+                                : undefined
+                            }
+                          >
                             {net ? money(net.net) : "—"}
                           </td>
                         </tr>
@@ -313,17 +357,52 @@ export function EarningsRecordTab() {
               </table>
             </div>
             {listed.length === 0 && <p className="muted">Nothing matches these filters.</p>}
-            <Pager offset={offset} limit={limit} total={listed.length} pageSizes={PAGE_SIZES_HERE} onOffset={setOffset} onLimit={(v) => setLimit(v)} />
+            <Pager
+              offset={offset}
+              limit={limit}
+              total={listed.length}
+              pageSizes={PAGE_SIZES_HERE}
+              onOffset={setOffset}
+              onLimit={(v) => setLimit(v)}
+            />
           </Card>
           <FilterSortPanel open={panel} onClose={() => setPanel(false)} onReset={reset} anchor={anchor}>
-            <SortSection sorts={JOURNAL_SORTS} choice={sortChoice} fallback="date" onChange={(c) => { setSortChoice(c); setOffset(0); }} />
+            <SortSection
+              sorts={JOURNAL_SORTS}
+              choice={sortChoice}
+              fallback="date"
+              onChange={(c) => {
+                setSortChoice(c);
+                setOffset(0);
+              }}
+            />
             <FilterGroup title="outcome">
-              <FilterSwitch label="Outside the expected move" description="The reaction went further than the move the calendar showed" on={show.has("outside")} onChange={(v) => toggleShow("outside", v)} />
-              <FilterSwitch label="Direction called" description="Strong reads whose reaction went their way" on={show.has("called")} onChange={(v) => toggleShow("called", v)} />
+              <FilterSwitch
+                label="Outside the expected move"
+                description="The reaction went further than the move the calendar showed"
+                on={show.has("outside")}
+                onChange={(v) => toggleShow("outside", v)}
+              />
+              <FilterSwitch
+                label="Direction called"
+                description="Strong reads whose reaction went their way"
+                on={show.has("called")}
+                onChange={(v) => toggleShow("called", v)}
+              />
             </FilterGroup>
             <FilterGroup title="direction" note="our read the session before">
-              <FilterSwitch label="Strong bull reads" description="Only announcements read strong bull" on={show.has("bull")} onChange={(v) => toggleShow("bull", v)} />
-              <FilterSwitch label="Strong bear reads" description="Only announcements read strong bear" on={show.has("bear")} onChange={(v) => toggleShow("bear", v)} />
+              <FilterSwitch
+                label="Strong bull reads"
+                description="Only announcements read strong bull"
+                on={show.has("bull")}
+                onChange={(v) => toggleShow("bull", v)}
+              />
+              <FilterSwitch
+                label="Strong bear reads"
+                description="Only announcements read strong bear"
+                on={show.has("bear")}
+                onChange={(v) => toggleShow("bear", v)}
+              />
             </FilterGroup>
           </FilterSortPanel>
         </Section>

@@ -12,7 +12,11 @@ import { writePref } from "../src/lib/prefs";
  * what is on in its summary line and sorts by the remembered choice.
  */
 
-const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const text = (html: string) =>
+  html
+    .replace(/<!-- -->/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
 
 describe("sortRows", () => {
   const opt: SortOption<{ n: string; v: number | null }> = { id: "v", label: "v", hint: "low first", key: (r) => r.v };
@@ -44,10 +48,22 @@ function trade(over: Partial<ManageTrade>): ManageTrade {
 describe("the positions board's sort", () => {
   const trades = [
     trade({ tradeId: "AAA-1", pnlNet: 50, nearestShortDte: 40, capture: 0.1, profile: { downsideFromNow: -300 } } as Partial<ManageTrade>),
-    trade({ tradeId: "BBB-1", pnlNet: -20, nearestShortDte: 5, capture: 0.6, action: "CLOSE", profile: { downsideFromNow: -50 } } as Partial<ManageTrade>),
+    trade({
+      tradeId: "BBB-1",
+      pnlNet: -20,
+      nearestShortDte: 5,
+      capture: 0.6,
+      action: "CLOSE",
+      profile: { downsideFromNow: -50 },
+    } as Partial<ManageTrade>),
     trade({ tradeId: "CCC-1", pnlNet: 120, nearestShortDte: 20, capture: 0.3, profile: { downsideFromNow: -900 } } as Partial<ManageTrade>),
   ];
-  const by = (id: string, reversed = false) => sortRows(trades, POSITION_SORTS.find((s) => s.id === id), reversed).map((t) => t.tradeId);
+  const by = (id: string, reversed = false) =>
+    sortRows(
+      trades,
+      POSITION_SORTS.find((s) => s.id === id),
+      reversed,
+    ).map((t) => t.tradeId);
 
   it("sorts by P&L high to low by default, and by timing, capture, action and downside on choice", () => {
     expect(by("pnl")).toEqual(["CCC-1", "AAA-1", "BBB-1"]);

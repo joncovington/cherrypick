@@ -90,15 +90,8 @@ describe("the trade log's date bounds", () => {
   });
 
   it("bounds each side inclusively", () => {
-    expect(days({ from: "2026-08-21" }).rows.map((r) => r.tradeDate)).toEqual([
-      "2026-08-25",
-      "2026-08-24",
-      "2026-08-21",
-    ]);
-    expect(days({ to: "2026-08-21" }).rows.map((r) => r.tradeDate)).toEqual([
-      "2026-08-21",
-      "2026-08-20",
-    ]);
+    expect(days({ from: "2026-08-21" }).rows.map((r) => r.tradeDate)).toEqual(["2026-08-25", "2026-08-24", "2026-08-21"]);
+    expect(days({ to: "2026-08-21" }).rows.map((r) => r.tradeDate)).toEqual(["2026-08-21", "2026-08-20"]);
   });
 
   it("narrows to one side of a measurement break when both are given", () => {
@@ -162,7 +155,14 @@ describe("the log's totals", () => {
     const r = log({ from: "2026-08-25", to: "2026-08-20" });
     expect(r.total).toBe(0);
     expect(r.totals).toEqual({
-      trades: 0, sessions: 0, netPnl: 0, grossPnl: 0, fees: 0, settlementFees: 0, slippage: 0, slippageTrades: 0,
+      trades: 0,
+      sessions: 0,
+      netPnl: 0,
+      grossPnl: 0,
+      fees: 0,
+      settlementFees: 0,
+      slippage: 0,
+      slippageTrades: 0,
     });
   });
 });

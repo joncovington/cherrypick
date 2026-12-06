@@ -3,11 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import Database from "better-sqlite3";
-import {
-  readModulePerformance,
-  performanceDbPath,
-  MODULE_SCHEMA,
-} from "../src/readers/performance.js";
+import { readModulePerformance, performanceDbPath, MODULE_SCHEMA } from "../src/readers/performance.js";
 import { setMetricsCaller, resetMetricsCache } from "../src/services/metricsBridge.js";
 import { setExcursionsCaller, resetExcursionsCache } from "../src/services/excursionsBridge.js";
 import type { ConsoleConfig } from "../src/config.js";
@@ -27,10 +23,7 @@ setVerdictCaller(() => ({ ok: false, verdict: null, error: "stubbed" }));
 function fakeConfig(dataEpochDate: string | null): ConsoleConfig {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "console-perf-test-"));
   const orchestratorConfig = path.join(home, "config.json");
-  fs.writeFileSync(
-    orchestratorConfig,
-    JSON.stringify(dataEpochDate ? { data_epoch: { date: dataEpochDate, note: "advisor era" } } : {}),
-  );
+  fs.writeFileSync(orchestratorConfig, JSON.stringify(dataEpochDate ? { data_epoch: { date: dataEpochDate, note: "advisor era" } } : {}));
   const data = path.join(home, "data");
   return {
     port: 0,
@@ -150,6 +143,18 @@ describe("readModulePerformance", () => {
     expect(out.groups[0]?.underwater).toEqual(underwater);
   });
 
+  it("passes core's first unscored session through, for the cumulative line to stop at (#1848)", async () => {
+    const first_unscored = { session: "2026-08-20", records: 2 };
+    setMetricsCaller(() => ({
+      ...READING,
+      metrics: { ...READING.metrics, groups: { control: { ...READING.metrics.groups.control, first_unscored } } },
+    }));
+    const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
+    expect(out.groups[0]?.firstUnscored).toEqual({ session: "2026-08-20", records: 2 });
+    // The series it stops is passed through whole.
+    expect(out.groups[0]?.sessionNets).toEqual([["2026-08-20", 12.5]]);
+  });
+
   it("era='current' bounds start to the suite's own data_epoch date", async () => {
     const seen: Array<[string | null, string | null]> = [];
     setMetricsCaller((_db, _schema, start, end) => {
@@ -175,7 +180,10 @@ describe("readModulePerformance", () => {
     });
     const pmcc = await readModulePerformance(fakeConfig("2026-08-21"), "pmcc", "current");
     await readModulePerformance(fakeConfig("2026-08-21"), "curve", "current");
-    expect(seen).toEqual([["pmcc", "shield"], ["curve_vx", null]]);
+    expect(seen).toEqual([
+      ["pmcc", "shield"],
+      ["curve_vx", null],
+    ]);
     expect(pmcc.era).toMatchObject({ key: "current", from: "2026-08-21", moduleEra: "shield" });
     expect(excursionEras[0]).toBe("shield");
     // The arm list's standings are the era-scoped groups' own: one per arm the era's read returned.
@@ -263,12 +271,8 @@ describe("readModulePerformance", () => {
     const config = fakeConfig(null);
     fs.mkdirSync(config.paths.curveDir, { recursive: true });
     const db = new Database(path.join(config.paths.curveDir, "paper_trades.db"));
-    db.exec(
-      "CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)",
-    );
-    db.prepare(
-      "INSERT INTO curve_positions VALUES ('p1','control','closed','profit_take',40.0,2.0)",
-    ).run();
+    db.exec("CREATE TABLE curve_positions (position_id TEXT, arm TEXT, status TEXT, exit_reason TEXT, gross_pnl REAL, fees REAL)");
+    db.prepare("INSERT INTO curve_positions VALUES ('p1','control','closed','profit_take',40.0,2.0)").run();
     db.exec("CREATE TABLE measurement_breaks (id INTEGER PRIMARY KEY, break_date TEXT, key TEXT, note TEXT)");
     db.prepare("INSERT INTO measurement_breaks (break_date, key, note) VALUES (?,?,?)").run(
       "2026-08-27",
@@ -280,9 +284,7 @@ describe("readModulePerformance", () => {
     setMetricsCaller(() => ({ ok: false, metrics: null, error: "unavailable" }));
     const out = await readModulePerformance(config, "curve", "ALL");
     expect(out.ok).toBe(false); // the metrics half still failed
-    expect(out.exitReasons).toEqual([
-      { tag: "control", reason: "profit_take", n: 1, wins: 1, net: 38.0, avgNet: 38.0 },
-    ]);
+    expect(out.exitReasons).toEqual([{ tag: "control", reason: "profit_take", n: 1, wins: 1, net: 38.0, avgNet: 38.0 }]);
     expect(out.heldBack).toEqual([]);
     // breaks also comes through even though the metrics half failed -- same independence as
     // exitReasons, a fresh read against the module's own ledger.
@@ -298,6 +300,7 @@ describe("readModulePerformance", () => {
         maeDistribution: { median: -20.0, n: 1 },
         mfeDistribution: { median: 40.0, n: 1 },
         notPriced: {},
+        notPricedByTag: {},
       },
     }));
     setMetricsCaller(() => ({ ok: false, metrics: null, error: "unavailable" }));

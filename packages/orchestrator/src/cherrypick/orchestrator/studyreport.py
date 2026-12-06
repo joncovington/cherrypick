@@ -18,6 +18,12 @@ register has an outcome the reading leads with it and labels the file words as t
 
 An arm that wrote a `scorecard` block (`cherrypick.backtest.scorecard`, the stats table and insights
 run cards show) carries it through on its row, as written, for the Report tab to print.
+
+A result file's `long_run` block (`cherrypick.backtest.study.longrun`: each arm year by year over the
+parts its verdict read, reported and never judged) comes through as written, shape-checked, under
+`long_run`; a study whose holdout was seen keeps only its design files' tables. Under the yearly rule
+(#1771) each year and the whole run also come worded against bills (`against`: `words`, and `held`
+true, false, or null for a year under the floor), with the baseline arm and the floor beside them.
 """
 
 from __future__ import annotations
@@ -34,7 +40,7 @@ NOT_ARMS = frozenset({
     "coverage", "counts", "declared", "guards", "data", "paper", "family", "drops", "notes", "verdict",
     "checks", "summary", "grid", "store", "span", "borrowed_from_item43", "macro_calendar",
     "declared_limits", "basis", "tables", "symbols", "flip_divergence", "chains", "reports",
-    "broker_span", "samplings", "plan", "requests",
+    "broker_span", "samplings", "plan", "requests", "long_run",
 })  # fmt: skip
 #: Inside an arm, blocks that hold breakdowns of its figures, never the figures themselves.
 SKIP_DEEP = (
@@ -124,6 +130,10 @@ GATES = (
 
 def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _whole(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
 
 
 def _stat_paths(d: dict) -> dict | None:
@@ -367,6 +377,139 @@ def arms(data: dict, name: str) -> list[dict]:
     return [_rounded(r) for r in rows[:MAX_ROWS]]
 
 
+def _str(x) -> str | None:
+    return x if isinstance(x, str) and x else None
+
+
+def _num_or(d: dict, key: str, default=None):
+    return d[key] if _num(d.get(key)) else default
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_DAY = re.compile(r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
+
+
+def _day(x) -> str | None:
+    """An ISO day as the study wrote it, or None for anything else."""
+    return x if isinstance(x, str) and _DAY.fullmatch(x) else None
+
+
+def sessions_words(cover: dict) -> str:
+    """A year's sessions in words from the study's coverage pieces: the weekdays it traded ("every
+    day" for all five), "from May" where its coverage began or widened, "to Dec 4" in the run's last
+    year. A last year traded every weekday from January says only where it stops."""
+    weekdays = [d for d in cover.get("weekdays") or [] if isinstance(d, str)]
+    every = all(d in weekdays for d in ("Mon", "Tue", "Wed", "Thu", "Fri"))
+    words = "every day" if every else " ".join(weekdays)
+    start, end = _day(cover.get("from")), _day(cover.get("to"))
+    if start:
+        words += f" from {_MONTHS[int(start[5:7]) - 1]}"
+    if not end:
+        return words.strip()
+    to = f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}"
+    return to if every and not start else f"{words} {to}".strip()
+
+
+def _flag(b: dict, key: str) -> bool | None:
+    v = b.get(key)
+    return v if isinstance(v, bool) else None
+
+
+def against_year(b) -> dict | None:
+    """A yearly study's year against bills, in words: held or fell short, a hard year said, and too
+    few trades for one under the floor. None when the study wrote none (or not in this shape)."""
+    if not isinstance(b, dict) or None in (_flag(b, "held"), _flag(b, "counted"), _flag(b, "hard")):
+        return None
+    if not b["counted"]:
+        return {"words": "too few trades", "held": None}
+    words = "held" if b["held"] else "fell short"
+    return {"words": f"{words}, a hard year" if b["hard"] else words, "held": b["held"]}
+
+
+def against_all(b) -> dict | None:
+    """A yearly study's whole run against bills: held in N of its M counted years, and in how many of
+    its hard ones; `held` is the verdict's own majority. None when the study wrote none."""
+    keys = ("counted", "held", "hard", "hard_held")
+    if not isinstance(b, dict) or not all(_whole(b.get(k)) for k in keys) or _flag(b, "majority") is None:
+        return None
+    if not b["counted"]:
+        return {"words": "no year counted", "held": None}
+    words = f"held in {b['held']} of {b['counted']}"
+    if b["hard"]:
+        words += f"; {b['hard_held']} of {b['hard']} hard"
+    return {"words": words, "held": b["majority"]}
+
+
+def _long_run_year(y) -> dict | None:
+    if (
+        not isinstance(y, dict)
+        or not _num(y.get("year"))
+        or not isinstance(y["year"], int)
+        or not _num(y.get("net"))
+    ):
+        return None
+    return {
+        "year": y["year"],
+        "sessions": sessions_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
+        "n": _num_or(y, "n"),
+        "net": y["net"],
+        "drawdown": _num_or(y, "drawdown"),
+        "market": _str(y.get("market")),
+        "against": against_year(y.get("bills")),
+    }
+
+
+def _long_run_arm(arm: str, t) -> dict | None:
+    if not isinstance(t, dict):
+        return None
+    years = [y for y in map(_long_run_year, t.get("years") or []) if y]
+    whole = t.get("all") if isinstance(t.get("all"), dict) else {}
+    if not years or not _num(whole.get("net")):
+        return None
+    return {
+        "arm": arm,
+        "years": years,
+        "all": {
+            "years": _num_or(whole, "years", len(years)),
+            "n": _num_or(whole, "n"),
+            "net": whole["net"],
+            "drawdown": _num_or(whole, "drawdown"),
+            "against": against_all(whole.get("bills")),
+        },
+        "left_out": [
+            {"from": _day(p.get("from")), "before": _day(p.get("before"))}
+            for p in t.get("left_out") or []
+            if isinstance(p, dict) and (_day(p.get("from")) or _day(p.get("before")))
+        ],
+    }
+
+
+def _bills(b) -> dict | None:
+    """A yearly study's baseline arm and year floor, beside its tables; None without them."""
+    if not isinstance(b, dict) or not isinstance(b.get("baseline"), str):
+        return None
+    if not _whole(b.get("min_trades")):
+        return None
+    return {"baseline": b["baseline"], "min_trades": b["min_trades"]}
+
+
+def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
+    """Each result file's year-by-year table (`long_run`), as `[{file, arms: [{arm, years, all,
+    left_out}]}]`, its figures as the study wrote them and each year's sessions in words. A study
+    whose holdout was seen keeps only its design files'."""
+    out = []
+    for f in files:
+        block = f["data"].get("long_run") if isinstance(f["data"], dict) else None
+        if not isinstance(block, dict) or not isinstance(block.get("arms"), dict):
+            continue
+        if holdout_seen and _file_window(f["name"], None) != "design":
+            continue
+        tables = [t for t in (_long_run_arm(a, t) for a, t in block["arms"].items()) if t]
+        if tables:
+            out.append({"file": f["name"], "arms": tables, "bills": _bills(block.get("bills"))})
+    return out
+
+
 def is_comparison(row: dict) -> bool:
     return "_vs_" in row["arm"] or re.search(r"\bvs\b", row["arm"]) is not None
 
@@ -581,10 +724,11 @@ def step_base(step: str | None) -> str:
 
 
 def failed_steps(tasks: list[dict]) -> list[str]:
-    """Queue steps whose latest run failed with no later done run of the same step or a retry of it."""
+    """Queue steps whose latest run failed with no later done run of the same step or a retry of it,
+    less the failures set aside with a reason (`researchqueue.dismiss`)."""
     out = []
     for t in tasks:
-        if t.get("status") != "failed":
+        if t.get("status") != "failed" or t.get("dismissed_at"):
             continue
         later = any(
             step_base(u.get("step")) == step_base(t.get("step"))
@@ -630,6 +774,7 @@ def report(row: dict, files: list[dict]) -> dict:
         "reading": reading({**row, "provisional": provisional}, rows, verdicts, steps),
         "advice": advice({**row, "provisional": provisional}, own, verdicts, steps),
         "failed_steps": steps,
+        "long_run": long_run(files, bool(row.get("holdout_seen"))),
     }
 
 

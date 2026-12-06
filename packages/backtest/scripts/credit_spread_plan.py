@@ -64,6 +64,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import home, progress
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 SEED = 20261020
@@ -464,10 +465,8 @@ def main(argv: list[str] | None = None) -> int:
         "names": len(names),
     }
     suffix = "-b" if args.board else ""
-    (out_dir / f"trades{suffix}.json").write_text(json.dumps({**meta, "trades": trades}), encoding="utf-8")
-    (out_dir / f"requests{suffix}.json").write_text(
-        json.dumps({**meta, "requests": requests}), encoding="utf-8"
-    )
+    write_text_atomic(out_dir / f"trades{suffix}.json", json.dumps({**meta, "trades": trades}))
+    write_text_atomic(out_dir / f"requests{suffix}.json", json.dumps({**meta, "requests": requests}))
 
     summary = Counter((t["selector"], t["setup"], t["kind"], t["era"]) for t in trades)
     print(json.dumps({**meta, "out": str(out_dir)}, indent=1))

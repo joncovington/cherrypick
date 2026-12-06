@@ -17,8 +17,8 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
 | Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
-| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals | Every arm and automation scored, every arm side by side, and signals studied on the underlying. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
-| Backtest | `/backtest` | studies, queue, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
+| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals, settings | Every arm and automation scored, every arm side by side, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
+| Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
 | Config | `/config` | live, arms, modules & symbols, timing & cadence, alerts, position rules, then prefs | The one place configuration is edited, through the orchestrator's config editor. Always lists every toggle. |
 
@@ -86,7 +86,8 @@ user's path. The rules that follow from them:
   saying whether the module is live or paper and, in words, its strategy's tested status
   (`web/src/lib/testedStatus.ts`): verdict words only, never a file path or a research item's number
   (`statusLine.test.tsx`). A module whose latest traded day is not today labels
-  the window "last traded", never as today, and a live summary with no row says live has not traded.
+  the window "last traded" (MEIC's read-window line says that day is the latest session), never as
+  today, and a live summary with no row says live has not traded.
   Flow says when a later capture was refused and which checks it failed.
 - **Wide tables keep a short row in both views.** A column marked `secondary` (`components/columns.tsx`)
   moves to the row's expanded line; money columns (entry, exit, gross, each cost, net) are never split
@@ -198,6 +199,26 @@ there. In live mode the arm and symbol selects open on the configured `live.arm`
 (else the busiest), the "all arms" and "all symbols" options are gone, and a chip beside them states
 the arm's trades and sessions, marked "few sessions" under 20. Paper keeps its arm column and its
 all options.
+
+**MEIC's pooled figures are the arms' own.** With no arm picked, every MEIC figure that adds arms
+together (today's hero, gauges, legs, breakdowns, gate ledger and entries; the session tiles; the
+trade log, positions and history; sessions' periods, calendar, breakdowns, exit reasons, fee drag and
+daily summaries) leaves out the set-apart arms (`meicSetApartGroup` in `@console/shared`,
+`pooledScopeSql` in `readers/meic.ts`): the sampling arm `control` and the past advisor arms
+`advised:<experiment>`, each trading hundreds of condors a session against the arms' handful. Today
+names what it left out on a line under the hero (`setApart`, control and the advised arms each one
+line), and the by-arm card keeps each on its own row, marked "set apart", footed to that line as the
+other rows foot to the hero. The sessions tab says so under its periods. A picked arm, set apart or
+not, reads alone. Reads that are one block per arm (the forest, the arms tab, attempts, costs) keep
+every arm. The daily summaries are built from `ic_trades` under the page scope: `daily_summary` has
+no arm column.
+
+With every arm, the performance tab's cumulative chart (`PerformanceSlide`, given `setApart`) draws
+the set-apart arms beneath the arms, on an axis of their own; measurement breaks mark the arms' chart.
+The Overview's suite totals and curve (`services/report.ts`) count MEIC's arms alone, from the
+review's `pooled` block, as the review's row does (split from the arm rows for sets before fact set
+v11).
+
 `registry.ts`'s `MODULE_FRAMES` and `navGroups.ts`'s `NAV_DECL` are full `Record`s over `ModuleId`, so
 a page added to `moduleOrder.ts` without both does not compile.
 
@@ -655,17 +676,59 @@ or names no arm, the card says so. It has no analysis tab either, and `/weeklypu
 performance.
 
 **An arm's page** (`components/armpage/ModuleArmPage.tsx`) puts the arm's standing under the path
-back (`StandingLine`): its chip and what it means for the arm. Its cumulative card draws the drawdown
+back (`StandingLine`): its chip and what it means for the arm. Its record leads with a strip of five
+(`ArmStrip`): closed net, open at its mark, the two together (marked net, before closing costs), the
+deepest the two fell below their high, and its sessions (every session the loop ran, and how many had
+a close). The marked figures come from one replay (`core.excursions.armmarked`, ladder so far: each
+held lot at the fund's minute bid), so they reconcile. `core.metrics read` names the strip each group
+gets (`strip`): `marked` where it marks the arm, `by_session` for a module that holds nothing past the
+close (`core.ledgers.holds_overnight`; MEIC and flies), where open reads none and the fall is closed,
+by session. A module that holds positions and does not yet mark its arms whole gets neither and draws
+no strip: a fall by session alone reads $0 for an arm that sank between
+closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
+Its cumulative chart stops an arm's line before the first session holding a trade with no recorded
+net (`first_unscored` from `core.metrics read`, `firstUnscored` on the group), and a line under the
+chart names the arm, that session and how many trades lack a net. The drawdown chart and the regime
+card's running net stop before the same session, each with its own line saying so; the drawdown's
+figures and the regime tiles still read every session. Its cumulative card draws the drawdown
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
-that recovered. The analysis slide's first section on the page is "the run", so it does not repeat
-the reading's "the record".
+that recovered. An arm that never closed a session below its high gets a line saying so, not a chart
+of a flat zero. An arm with a trade whose net is not recorded gets the chart only if it fell before
+that session, never the "Never below" line, and always the line saying where the chart stops. Under it, "Which days made money?" lays the arm's sessions out as a calendar
+(`SessionCalendar`, `core.analysis.session_calendar` through `core.metrics read`): a row a weekday, a
+column a week from the arm's first entry, each cell the day's closed net and each week's net along the
+bottom. A session the loop ran that closed nothing reads $0, a holiday reads closed, an early close
+carries ½, and a day with no record of a run reads a dash. A session the loop made no pass in for over
+half an hour of the regular session (`core.analysis.loop_gap`, from the loop log's `ran_at`: the host
+down, the loop stopped) has a dashed edge, reads partial where it closed nothing and never $0, and
+says the gap in its title. A module that keeps no loop log (MEIC; `loopLog` false) cannot tell a quiet
+session from an unknown one, and the note under the calendar says so. It is display only: the metrics still count the sessions with a close.
+
+MEIC's sessions tab draws the same calendar for the page's scope (`scopedSessionDays` in
+`lib/sessionDays.ts`): each cell the scope's own closed net from the deep read, so the symbol and arm
+pickers and the era narrow it as they narrow the periods beside it, laid over the marks the arms'
+calendars share (holidays, early closes, and the sessions any arm closed on, which the loop ran). So
+with every arm, a session only the set-apart arms closed on reads $0, and one no arm closed on reads a
+dash. A cell the loop ran opens that session on the today tab (`/meic/summary`), naming it in the header's session
+select (`onPick`). The calendar periods above it are one line, and YEAR is left out where it equals
+ALL. Its breakdowns (short-call delta, wing width, symbol, weekday, entry hour) are one card for
+the same scope (`BreakdownsPanel` in `pages/Meic/MeicBreakdownsPanel.tsx`), which an arm's page draws
+too, without the symbol cut. A bucket holding under 2% of its cut's trades is too small to read beside
+the others (`foldThinBuckets` in `lib/power.tsx`): it has no row, and a line under the table names it
+with its trades and sessions. A cut left with nothing to compare is one line at the card's foot
+(`powerNote`). On the sessions tab the deep read waits until the page knows its era (`ready`), so it
+runs once, and the calendar's marks are read beside it, not after it.
+
+The analysis slide's first section on the page is "the run", so it does not repeat the reading's
+"the record".
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
 the automations module's performance read: `StandingLine` under its path back, and the drawdown
 (`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It
 reads the current measurement era by session; the drawdown tile reads the automations line by trade,
-so the two can differ. Neither shows until the performance read has the automation.
+so the two can differ. Neither shows until the performance read has the automation. Its drawdown
+chart stops where its net stops being recorded, as on an arm's page.
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
@@ -681,7 +744,9 @@ picked, the tab says to pick one, except where it lists the arms (earnings): eac
 - **Cumulative net by regime:** the arm's running net over a ribbon of each session's market trend
   (`core.marketregime`'s uptrend / range / downtrend, from SPX daily bars before the session). A
   session with no label is drawn as unmeasured, never as a trend, and the tiles give net per session
-  under each label. The regime describes the market; it gates nothing.
+  under each label. The regime describes the market; it gates nothing. The running net stops before
+  the first session holding a trade with no recorded net and says so; the ribbon runs to the last
+  session.
 - **Session nets and the tail:** the session nets binned, with the sessions the CVaR averages
   shaded. Core gives the count and the cut, so the band is exactly the CVaR's tail ("6 of 67
   sessions"). Report-only. Under 20 sessions it says how many it has.
@@ -689,7 +754,8 @@ picked, the tab says to pick one, except where it lists the arms (earnings): eac
   through one verb (`services/excursionsBridge.ts` → `python -m cherrypick.core.excursions list`),
   over the metrics read's own window and tagged by the record's arm. Each position carries its basis.
   A position core cannot price (no usable mark, a structure it does not price, a session before the
-  quote history) is counted under its reason and never drawn as a 0. MEIC's condors are priced
+  quote history) is counted under its reason and never drawn as a 0; an arm's page counts that arm's
+  own. Ladder's lots are read from its minute snapshots at the fund's bid. MEIC's condors are priced
   from the quote history, minutes for a whole ledger, so core reads MEIC's from the store its
   nightly `excursions-meic` job writes (18:30 ET); a condor closed since that run is counted as not
   priced yet. On an arm's page the card still reads the whole tab: that arm's positions are drawn in
@@ -760,7 +826,7 @@ cherrypick.backtest read overview|run --id`, async, memoised 30 s) each 404 with
 unless the features answer says `backtest_results: true`; a run id is checked against the runner's shape
 (`BACKTEST_RUN_ID` in `@console/shared`) and anything else is a 400 that spawns nothing. A bridge,
 not a mirror: every check, the paired interval and `no_exposure` are the module's.
-Tabs (`studies` first, and the landing tab, then `queue`, `sources`, `runs`, `data`;
+Tabs (`studies` first, and the landing tab, then `library`, `queue`, `sources`, `runs`, `data`;
 an old `validation` link opens `data`, and `slices` is on Compare): `studies` (`pages/Backtest/StudiesTab.tsx`, `GET /api/backtest/studies` →
 `services/studiesBridge.ts` → `python -m cherrypick.cli hypotheses-board`, open to every reader:
 the register's words are public, and while the results gate is closed the orchestrator takes a
@@ -848,7 +914,25 @@ once the board has loaded) and opens a lightbox (`?task=`, outside the queue `?t
 file by its name only), result (exit, counts, input, store, output marked missing, log, each by
 name) and the log's tail. A study's finished rows are on its card in the studies tab. The lightbox is
 `pages/Backtest/CardLightbox.tsx`, shared by every Backtest tab. Rows are added on the command
-line (`run.py queue-add`), never from here. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
+line (`run.py queue-add`), never from here. `library` (`pages/Backtest/LibraryTab.tsx`,
+`libraryView.ts`, `routes/library.ts`, #1733): every candidate the scout admitted and the library
+screened, through `GET /api/backtest/library` → configcli `library_results` → `backtest library
+results`. Each idea with its settings: structure, days to expiry and entry (read from the setting's
+automation, the entry in the Builder's own words), trades, net after fees and slippage on the design
+sessions only, the random-entry answer and the rank across every try. Tabs: worth a look (a setting
+passed and is not declared), declared, screened out; an idea with a declared setting and another to
+look at is on both. Filters and the sort are pure (`libraryView.ts`): an idea shows when any of its
+settings matches, with the settings that do. A licensed result is withheld by the server while
+`backtest_results` is not true: its rows and its place in the ranking never leave it, and only the
+count does. The library's count of tries and each shown setting's deflated Sharpe still count every
+try, a withheld one's included, so the deflation is never understated. Declare (`POST /api/backtest/library/declare`, configcli `library_declare`) writes the setting's
+register row and shows its item number (a setting in its result and not yet in the register offers
+Declare again); it passes the backtest's refusal on as worded, so a signal entry not yet beating a random entry time shows why;
+Save as automation (`POST /api/backtest/library/save`) takes the automation from the library's own
+read, never from the page, has the module check it, refuses a name already taken and saves it off
+through `automation_save`. Neither is offered on a withheld result. A tick on each setting (up to six)
+fills a bar that names them by idea and links them to Compare → `settings`. Wide screens read a table,
+phones cards. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
 `/api/sources/coverage` → `services/sourcesBridge.ts` → `python -m cherrypick.core.sources list|coverage`,
 async, memoised 30 s, #1194): every data store the suite holds, ours and public, from the source
 registry, grouped by kind: what it holds, its cadence, fields and expiries, how many symbols, its
@@ -864,24 +948,57 @@ Detail view only (`SIMPLE_HIDDEN_PAGES`); shortcut `g b`.
 
 **The arm picker** (flies, MEIC; the header's `ArmSelect`) narrows what a tab already read; it never
 changes a read. A tab whose content is one block per arm follows it: session, forest, timeline,
-attempts, decisions, positions, history, and performance, analysis, costs and regime
-cuts. A past advisor book stays with its arm (`lib/armTag.ts`: `<arm>@<experiment>` is that arm). On
-performance the cumulative chart keeps `control` beside the picked arm as its reference; on regime
-cuts the document-level chance baseline still counts the whole cut, and says so. A tab whose point
-is a comparison across arms (gates vs control, live vs paper, selector) or a module-wide view
-(summary, agent) deliberately ignores it. The picked arm is page state, kept across tabs
+attempts, decisions, positions, history, sessions, MEIC's today, and performance, analysis, costs and
+regime cuts. A past advisor book stays with its arm (`lib/armTag.ts`: `<arm>@<experiment>` is that
+arm). On performance and an arm's page the cumulative chart draws the reference (`control`) beside the
+picked arm, unless it trades on another scale (`chartReference`: more than ten times the other arms'
+median trades a session, MEIC's control), when it is left off and the card says so; on regime cuts
+the document-level chance baseline still counts the whole cut, and says so. A tab whose point is a
+comparison across arms (gates vs control, live vs paper, selector, MEIC's by-arm card) or a
+module-wide view (agent) deliberately ignores it. The picked arm is page state, kept across tabs
 because the frame stays mounted; it is not in the URL.
 
 **MEIC's `arms` tab** (`pages/Meic/MeicArmCards.tsx`) is a card per arm in the studies
-mosaic's tiles, from two reads the page already makes (the forest and the attempts, under the page's
-scope): a large tile with every arm's payoff at expiry drawn together and their realised net (it
-opens `forest`), then each arm's realised net, its payoff in small, entered / stopped / open, and its
-checks: fills of attempts and the refusal that turned most away, with its share. Arms sort by realised
-net; a losing arm's tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest
-tiles' rule) is dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens
-the arm's page (`/meic/arm/<name>`, with the page's query), whose today section holds the arm's forest
-card, its positions and its attempts; an old `?arm=` link goes to that page with the rest of its query.
+mosaic's tiles, from three reads other tabs already make: the forest and the attempts, under the
+page's scope, and the performance read, which takes the mode only. A full-width tile draws every arm's
+payoff at expiry together with their realised net, labelled this session, and the session's date (it opens
+`forest`). Then each arm's tile: its realised net, labelled this session, its payoff in small,
+entered / stopped / open, and a strip of its last ten sessions with a close (a bar each, up green and
+down red, scaled within the tile, a non-zero session never flat), with its first and last dates and
+its net and sessions since the suite's evidence window opens under it. When a past session is
+picked, the strip ends there and the net and sessions under it are its closes up to that session. An arm with
+no close in the window says so; while the read is out, or if it failed, the line says that. In live
+the record is the arm that took each close (the trade's `live_arm`); a live close from before that
+column is grouped as `live`. Under it its checks: fills of attempts, and the refusal that turned most away as a count of the checks,
+in words that cover every reason its outcome collects ("134 of 392 refused: outside its entry times,
+on a no-entry day, or at an entry limit"; `OUTCOMES` in `components/chart/tokens.ts`; an entry that did not fill cleared every rule
+and is no refusal), the bar its share. Arms sort by realized net this session; a losing arm's
+tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest tiles' rule) is
+dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens the arm's page
+(`/meic/arm/<name>`, with the page's query); an old `?arm=` link goes to that page with the rest of
+its query.
 It sits after `today` and replaces `forest` in the simple view; `forest` and `attempts` stay as tabs.
+
+**A MEIC arm's page** (`pages/Meic/MeicArmPage.tsx`) leads with the arm's record
+(`pages/Meic/MeicArmRecord.tsx`), read from the same keys as the performance, changes and backtest
+reads. A line says what the record covers: from where the suite's evidence window opens to the arm's
+last close (its retirement, for a retired arm), its sessions with a close, every symbol and the
+mode. The performance read takes neither the header's era nor its symbol, so the line names neither.
+Under it, one line per changes row of the arm's: the gap per condor (per session where the row is
+read so) with its interval, the sessions, the reading and the sessions to a decision, linking to the
+changes tab; the control says it is the control. The record then puts the strip (where core names one) in a card of its own
+beside the calendar, which shows the last six weeks until asked for every week; the reading's tiles
+folded into one statistics line over the per-trade histogram (open, the tiles themselves); and the
+cumulative chart, where changes within three sessions of each other share one numbered marker,
+listed under the chart with their dates (`groupBreaks`). The markers ride the line with the most
+sessions, since a line that starts late would place them by its own count of points. A source with
+nothing yet for the arm folds into one "waiting on data" line instead of a card: the backtest when no
+stored run has tried its settings, the excursions when none of its condors is priced, the worst open
+loss when no marked position carries its tag. A matched or withheld run, a failed read, or a card
+with something to show keeps its card. Shape follows (rolling, regime, tail, then the drawdown as a
+card of its own), then breakdowns, Greeks, today, the sessions ahead, costs, regime cuts, analysis and
+history. The sections read under the header's era (breakdowns, Greeks, today, history) wait until
+that era resolves, so none is read first for no era.
 
 **Automations' `today` tab** (`pages/Automations/AutomationsDay.tsx` over `GET /api/automations/day?date=`
 → `readers/automationsDay.ts` → `python -m cherrypick.automations.cli day`) is one session as it
@@ -920,6 +1037,42 @@ central summary page: a shared one was tried under Reports and withdrawn — the
 them to their common denominator or growing a registry of per-module exceptions.
 What is module-local is the content, not the mechanism: the simple/detail view is shared, and
 each module decides what its simple view lists.
+
+**MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window: the range segments and
+day arrows, then one read-window line (mode, the arm or the arms, symbol, era, that the window is the
+latest session rather than today, what is still open, and MEIC's tested status). Under "the session"
+one card holds five tiles (closed net, what is open, net per condor with its 95% interval, condors
+won with the sessions won of the sessions with a close, evaluations filled), the cost line (gross −
+fees − settlement = net, with slippage already in the fills), links to the closed trades, the
+positions and the attempts, and a collapsed statistics line (premium capture, return on risk with its
+capital and coverage, fee drag, open risk). Each figure appears once. While any settled condor in the
+window never recorded its fees the reader returns the net null (`feesMissing` says how many), and
+every figure read over it is n/r too: net per condor, the win rate, fees, fee drag, capture and
+return on risk. By arm and the set-apart line take the same rule row by row: an arm's row or a
+group's line with such a condor reads n/r, and the card says why under its table. The cards below
+take it too: an entry-hour bar, a delta, wing or weekday bucket and an entries row holding such a
+condor read n/r, as do the sessions won and lost and the pairs' fee bar. Every MEIC reader builds a
+net through `readers/meicNet.ts` (`MEIC_NET`, NULL without fees, and the `FEES_MISSING` count beside
+it), so the performance tab's arm table, the calendar periods line, the sessions table and the
+forest's realised figure read n/r the same way. So do the day and cumulative series: the equity and
+drawdown curve stops before the first day holding such a condor (`seriesFees` says which day and how
+many), and the risk ratios and the max drawdown tile read n/r; a period holding one has no bar and
+no win rate, expectancy or averages, and the cumulative line stops before it; each study-arm line
+stops at its own first such day; and the deep calendar's day and its week read n/r. Each card says
+where its series stops and why. While the window
+reaches today (all time does) and something is held, `partial_entry` included as the loop counts it, the reader marks it as Live marks MEIC's book (`meicOpenMark`:
+entry credit plus the close at the stream cache's mids, less fees to date), outside its memo so the
+mark moves with the quotes: the open tile shows the mark and its time, and the third tile becomes the
+marked net (closed plus open, before closing costs) in place of net per condor. A held condor it
+cannot mark (a side already closed or not yet filled, a leg without a fresh quote, a past session's row, no
+fees) makes
+both n/r, and the tile says how many. Held in a past window, it is counted with its open risk and not
+marked. The set-apart line follows. A window with nothing closed or held says "no closes" in its label and folds the trade cards
+into one line, "waiting on a close" while the window reaches today and "nothing closed" for one that is
+over; evaluations keeps its card, and by arm keeps its card when the set-apart arms traded. Under "the
+trades": leg outcomes and evaluations, by arm and by entry time (net per condor above the line,
+entries in gray below with their counts), and with a week or longer the wing, delta and weekday
+cards. The entries table sits behind a fold that names its count, open on a link to a later page.
 
 **A summary follows its page header.** MEIC's slide always took the page's scope and session; the
 generic `/api/summary/:module` summaries take it the same way, so the header's arm /
@@ -1555,6 +1708,28 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   release day and month, one column set. A row under core's `min_sessions` is `thin`: dimmed, chip,
   and no tone, since a colour would read as a finding it cannot carry. A release day the calendar
   cannot vouch for is "unknown", never "none".
+- "Greeks" (MEIC arm page only, after Breakdowns, jump link "Greeks") is core's Greek P&L
+  attribution (`core.attribution`, `data/attribution/store.db`), bridged by
+  `services/attributionBridge.ts` through `list` and `read` only (it never passes `price` or a store
+  path, so it cannot write the store; a test and a guard mutant hold that), from the ledger the
+  header's mode names: the paper ledger, or MEIC's live one, where a close reads under the arm that
+  took it (`live_arm`) and the window line ends `· live`. A live close with no arm recorded reads
+  under core's `live`, so it is in no recorded arm's figures, and its trade card says the arm is not
+  recorded. Routes: `/api/attribution` (arm and era window, 120 s memo) and `/api/attribution/trade`
+  (one condor; steps load on click, only an attributed read is cached, 40 kept). The section holds
+  the arm's ladder (delta, gamma, theta, vega, rho, residual, then gross, fees, settlement, net)
+  with a per-trade column, the theta and vega tile, the declared overnight and weekend fractions of
+  the trading-time clock, the over-bound list (each entry opens its trade in History through
+  `?trade=`, keeping the header's mode), the trades core could not read counted under their reasons,
+  unpriced leg steps counted, and coverage against core's 0.9 floor. A trade not priced yet is
+  counted and never drawn as zero. Fees and settlement are signed cash; an unrecorded settlement
+  reads "n/r", never 0; slippage is inside gross and shown only as a measure. A ladder that does not
+  add up to the net in whole cents says so instead of drawing.
+- A MEIC History row opens a trade card (`components/attribution/TradeAttribution.tsx`) and so does
+  a MEIC trade in the Compare calendar drill: factor lines from entry to exit, no-quote stretches
+  shaded, the stop marked, a quarter-hour table, and "all N steps". Other modules say "not read for
+  this module". Automations'
+  multi-day trades are not read yet.
 - "Regime" (flies and MEIC only) is the module's NIGHTLY regime cut for that arm
   (`components/analysis/ArmRegime.tsx`, the regime tab's own payload via `useRegimeCuts`, one fetch
   shared by every card). It is a different window from the rest of the card (the arm's own era, as
@@ -1623,3 +1798,30 @@ outlives a vendor subscription. A study over the vendor's store is licensed, and
 on their own (`routes/signals.ts`, `backtestResultsOn`):
 - Unless the feature says `backtest_results: true`, the list leaves it out and counts it in `withheld`.
 - One read of it gets the unknown-route 404.
+
+**Compare → `settings`** (`pages/Compare/SettingsTab.tsx`, `compareSettings.ts`, #1733) sets up to six
+runs side by side, each setting in the Builder's own words (`Builder/specWords.ts`): trade (symbol,
+legs, expiry), entry (when, days, skipped events), each filter and each exit by kind, size and each
+limit. A value that differs from the first readable run's is marked, and only the differences show unless
+"show them" is picked. Values are compared as worded, so the same rule however it is spelled reads the
+same, and a setting one run leaves out reads "none". A run whose settings cannot be read shows a dash and is never marked; an empty weekday list reads "no day". The runs ride in the address (`?r=`, checked by
+shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
+the Builder's draft by name, and `run:<run>` through the run card's `spec`, the automation as that
+explore run ran it, and `arm:<module>:<arm>` (#1798, the module checked against `ARM_SETTING_MODULES`,
+MEIC, weeklyput, pmcc, ladder and earnings today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
+`readers/armSettings.ts` → `python -m cherrypick.<module>.cli arm-settings`. The module words each
+arm it offers itself (`core.armwords`, its own table): what the automation format can say (weekdays,
+size) comes as that format and reads in the Builder's words, its symbol, legs, expiry and entry window
+fill the automation's own rows, and the rest are rows of their own under the five sections and OTHER.
+A setting a run has no such thing as reads "no such setting"; one an arm leaves to its module reads
+"the default", or the module's own word where leaving it out means something ("none: a naked put"); a
+setting an arm's structure never reads, "does not apply". earnings lists each registered strategy as
+its arm (`strat_test:<strategy>`), by its own settings even when its trades share one book
+(`strat_test_portfolio: combined`). pmcc lists each arm its loop runs and each its config declares, by
+lifecycle: the held-long rules on a weekly arm and the weekly exit on a held-long one do not apply;
+while `defaults.wind_down` is set every arm reads off and the module's note says so.
+A setting the module reads once for every arm is marked module-wide and reads the module's value; an
+arm that sets one anyway gets a row under OTHER saying its value is not read. "Which arm" offers each
+arm the module lists: a running one by name, one declared but not running today marked "(off)" (it
+can still be compared), and a retired one greyed with its reason. A note the module gives (that it is
+winding down, say) shows above the rows. It reads settings only, never a figure, and writes nothing.

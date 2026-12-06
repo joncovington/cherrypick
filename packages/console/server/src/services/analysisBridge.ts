@@ -37,8 +37,7 @@ function allocationsOf(raw: unknown): ModuleAnalysis["allocations"] {
   };
 }
 
-const UNAVAILABLE =
-  "strategy analysis unavailable — cherrypick-core must be installed (pip install -e packages/core)";
+const UNAVAILABLE = "strategy analysis unavailable — cherrypick-core must be installed (pip install -e packages/core)";
 
 function argvFor(
   dbPath: string,

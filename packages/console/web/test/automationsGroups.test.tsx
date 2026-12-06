@@ -3,7 +3,22 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { GroupsEditMember, GroupsEditView } from "@console/shared";
-import { addable, changeItems, changeToSend, FieldTip, GROUP_TIPS, GroupsFlow, impact, moveTo, outcomeWords, placement, removeFromGroup, emptyGroups, startDraft, stateWords } from "../src/pages/Automations/AutomationsGroups";
+import {
+  addable,
+  changeItems,
+  changeToSend,
+  FieldTip,
+  GROUP_TIPS,
+  GroupsFlow,
+  impact,
+  moveTo,
+  outcomeWords,
+  placement,
+  removeFromGroup,
+  emptyGroups,
+  startDraft,
+  stateWords,
+} from "../src/pages/Automations/AutomationsGroups";
 import { RetiredSection, retiredWords } from "../src/pages/Automations/RetiredSection";
 import { AUTOMATIONS_SLIDES } from "../src/lightbox/navGroups";
 
@@ -55,8 +70,22 @@ describe("states in words", () => {
 describe("the draft", () => {
   it("starts from the groups as they are, nothing moved or switched", () => {
     const d = startDraft(VIEW);
-    expect(d).toEqual({ groups: { default: { enabled: false, max_risk: 2000, shares: { "iron-condor-1345": 50 } } }, members: {}, switches: {} });
+    expect(d).toEqual({
+      groups: { default: { enabled: false, max_risk: 2000, shares: { "iron-condor-1345": 50 } } },
+      members: {},
+      switches: {},
+    });
     expect(changeItems(VIEW, d)).toEqual([]);
+  });
+
+  it("carries a group's limits through, which the page does not edit", () => {
+    const view: GroupsEditView = {
+      ...VIEW,
+      groups: VIEW.groups.map((g) => ({ ...g, per_day: 2, max_open: 3, exclude: "same_side" as const })),
+    };
+    const d = startDraft(view);
+    expect(d.groups["default"]).toMatchObject({ per_day: 2, max_open: 3, exclude: "same_side" });
+    expect(changeItems(view, d)).toEqual([]);
   });
 
   it("lists each change in words, and sends only what changes", () => {
@@ -115,10 +144,14 @@ describe("the draft", () => {
   it("lists an own start set on the page, sends it, and undoes it alone", () => {
     const view: GroupsEditView = {
       ...VIEW,
-      groups: [{ ...VIEW.groups[0]!, members: [m("iron-condor-1345", { start: "2026-12-01", earliest: "2026-11-18" }), m("iron-fly-1000")] }],
+      groups: [
+        { ...VIEW.groups[0]!, members: [m("iron-condor-1345", { start: "2026-12-01", earliest: "2026-11-18" }), m("iron-fly-1000")] },
+      ],
     };
     const d = { ...startDraft(view), starts: { "iron-condor-1345": "2026-11-18" } };
-    expect(changeItems(view, d).map((c) => [c.where, c.what, c.was, c.becomes])).toEqual([["iron-condor-1345", "its own start", "2026-12-01", "2026-11-18"]]);
+    expect(changeItems(view, d).map((c) => [c.where, c.what, c.was, c.becomes])).toEqual([
+      ["iron-condor-1345", "its own start", "2026-12-01", "2026-11-18"],
+    ]);
     expect(changeToSend(view, d).starts).toEqual({ "iron-condor-1345": "2026-11-18" });
     const undone = changeItems(view, d)[0]!.undo(d);
     expect(undone).toEqual(startDraft(view));
@@ -143,9 +176,17 @@ describe("what a change does to trading", () => {
   it("is who starts and who stops, between the view now and the module's after", () => {
     const after: GroupsEditView = {
       ...VIEW,
-      groups: [{ ...VIEW.groups[0]!, members: [m("iron-condor-1345", { state: "waiting", from: "2026-11-19" }), m("iron-fly-1000", { state: "off_own" })] }],
+      groups: [
+        {
+          ...VIEW.groups[0]!,
+          members: [m("iron-condor-1345", { state: "waiting", from: "2026-11-19" }), m("iron-fly-1000", { state: "off_own" })],
+        },
+      ],
     };
-    const now: GroupsEditView = { ...VIEW, groups: [{ ...VIEW.groups[0]!, members: [m("iron-condor-1345"), m("iron-fly-1000", { state: "on" })] }] };
+    const now: GroupsEditView = {
+      ...VIEW,
+      groups: [{ ...VIEW.groups[0]!, members: [m("iron-condor-1345"), m("iron-fly-1000", { state: "on" })] }],
+    };
     const r = impact(now, after);
     expect(r.starts.map((x) => x.name)).toEqual(["iron-condor-1345"]);
     expect(r.stops.map((x) => x.name)).toEqual(["iron-fly-1000"]);
@@ -195,7 +236,15 @@ describe("the three levels", () => {
   it("a retired member: locked, folded at the foot, its reason in words and a link to why", () => {
     const view: GroupsEditView = {
       ...VIEW,
-      groups: [{ ...VIEW.groups[0]!, members: [m("iron-condor-1345"), m("iron-fly-1000", { verdict: "failed", enabled: false, state: "retired", retired: "2026-11-21" })] }],
+      groups: [
+        {
+          ...VIEW.groups[0]!,
+          members: [
+            m("iron-condor-1345"),
+            m("iron-fly-1000", { verdict: "failed", enabled: false, state: "retired", retired: "2026-11-21" }),
+          ],
+        },
+      ],
     };
     const out = html(<GroupsFlow view={view} />, "/automations/groups?group=default");
     expect(out).toContain("Retired (1)");
@@ -231,7 +280,13 @@ describe("the three levels", () => {
   it("a group that has not run edits its budget, and says when no allocation can be suggested", () => {
     const view: GroupsEditView = {
       ...VIEW,
-      groups: [{ ...VIEW.groups[0]!, budget: { today: {}, pending: null, dated: false, history: [] }, suggested: { allocation: null, members: [{ name: "iron-fly-1000", risk: null, why: "a wing is placed by delta or percent" }] } }],
+      groups: [
+        {
+          ...VIEW.groups[0]!,
+          budget: { today: {}, pending: null, dated: false, history: [] },
+          suggested: { allocation: null, members: [{ name: "iron-fly-1000", risk: null, why: "a wing is placed by delta or percent" }] },
+        },
+      ],
     };
     const out = html(<GroupsFlow view={view} />, "/automations/groups?group=default");
     expect(out).toContain('id="grp-default-allocation"');
@@ -276,7 +331,10 @@ describe("the budget's help and its backtest suggestion", () => {
   });
 
   it("asks the members' backtests for the max risk and shares", () => {
-    const view: GroupsEditView = { ...VIEW, groups: [{ ...VIEW.groups[0]!, budget: { today: {}, pending: null, dated: false, history: [] } }] };
+    const view: GroupsEditView = {
+      ...VIEW,
+      groups: [{ ...VIEW.groups[0]!, budget: { today: {}, pending: null, dated: false, history: [] } }],
+    };
     expect(html(<GroupsFlow view={view} />, "/automations/groups?group=default")).toContain("Reading the members&#x27; backtests…");
   });
 });
@@ -303,7 +361,10 @@ describe("removing an automation from its group", () => {
   });
 
   it("leaves a retired or switched-off one's switch alone", () => {
-    const view: GroupsEditView = { ...VIEW, groups: [{ ...VIEW.groups[0]!, members: [m("iron-fly-1000", { enabled: false, state: "retired", retired: "2026-11-21" })] }] };
+    const view: GroupsEditView = {
+      ...VIEW,
+      groups: [{ ...VIEW.groups[0]!, members: [m("iron-fly-1000", { enabled: false, state: "retired", retired: "2026-11-21" })] }],
+    };
     const d = startDraft(view);
     const r = placement(view, d).find((x) => x.m.name === "iron-fly-1000")!;
     expect(removeFromGroup(d, r).switches).toEqual({});
@@ -314,7 +375,10 @@ describe("the add list", () => {
   it("offers the automations placed elsewhere, never a retired one", () => {
     const view: GroupsEditView = {
       ...VIEW,
-      ungrouped: [m("iron-fly-1000", { enabled: false, state: "retired", retired: "2026-11-21" }), m("orb-put-spread", { state: "off_own", enabled: false })],
+      ungrouped: [
+        m("iron-fly-1000", { enabled: false, state: "retired", retired: "2026-11-21" }),
+        m("orb-put-spread", { state: "off_own", enabled: false }),
+      ],
     };
     const rows = placement(view, startDraft(view));
     expect(addable(rows, "default").map((r) => r.m.name)).toEqual(["orb-put-spread"]);
@@ -322,7 +386,10 @@ describe("the add list", () => {
 });
 
 describe("a share leaves with its automation", () => {
-  const shared: GroupsEditView = { ...VIEW, groups: [{ ...VIEW.groups[0]!, allocation: 5000, shares: { "iron-condor-1345": 40, "put-spread-1300": 30 } }] };
+  const shared: GroupsEditView = {
+    ...VIEW,
+    groups: [{ ...VIEW.groups[0]!, allocation: 5000, shares: { "iron-condor-1345": 40, "put-spread-1300": 30 } }],
+  };
 
   it("is dropped from the group it leaves, as its own line in the save bar", () => {
     const d = startDraft(shared);

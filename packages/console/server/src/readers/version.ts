@@ -117,7 +117,10 @@ export async function readInstalled(root = REPO_ROOT): Promise<Installed> {
 // --------------------------------------------------------------------------- latest release
 
 type Check = Omit<VersionPayload["check"], "enabled">;
-type Fetcher = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{
+type Fetcher = (
+  url: string,
+  init: { headers: Record<string, string>; signal: AbortSignal },
+) => Promise<{
   ok: boolean;
   status: number;
   json: () => Promise<unknown>;
@@ -147,7 +150,7 @@ export async function fetchLatestRelease(fetcher: Fetcher = fetch as unknown as 
       error: null,
     };
   } catch (err) {
-    return { ...empty, checkedAt, error: err instanceof Error ? err.message.split("\n")[0] ?? "request failed" : "request failed" };
+    return { ...empty, checkedAt, error: err instanceof Error ? (err.message.split("\n")[0] ?? "request failed") : "request failed" };
   }
 }
 
@@ -160,9 +163,10 @@ function latestRelease(fetcher?: Fetcher): Check | null {
         // A failure keeps the last good answer's tag, so a flaky network does not hide a known update.
         checkCache = {
           at: Date.now(),
-          value: value.error !== null && checkCache !== null && checkCache.value.latestTag !== null
-            ? { ...checkCache.value, checkedAt: value.checkedAt, error: value.error }
-            : value,
+          value:
+            value.error !== null && checkCache !== null && checkCache.value.latestTag !== null
+              ? { ...checkCache.value, checkedAt: value.checkedAt, error: value.error }
+              : value,
         };
       })
       .finally(() => {

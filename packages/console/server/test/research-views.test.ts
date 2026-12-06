@@ -62,7 +62,12 @@ const SLICE = {
   overall: { n: 42, mean: -0.1, ci95: [-0.4, 0.2], greyed: false },
   cells: 2,
   ranked_cells: 1,
-  dimensions: { environment: { uptrend: { n: 35, mean: 0.05, ci95: [-0.1, 0.2], greyed: false }, sideways: { n: 7, mean: -0.8, ci95: null, greyed: true } } },
+  dimensions: {
+    environment: {
+      uptrend: { n: 35, mean: 0.05, ci95: [-0.1, 0.2], greyed: false },
+      sideways: { n: 7, mean: -0.8, ci95: null, greyed: true },
+    },
+  },
   note: "In-sample ...",
 };
 
@@ -89,7 +94,11 @@ describe("the slice reports", () => {
     });
     expect(readDimension("holding", [cell("same day", 0.1, 0.05, 0.15)]).read).toBe("one-group");
     expect(readDimension("environment", [cell("uptrend", 0.1, 0, 0.2), cell("sideways", 0.3, 0.1, 0.5, true)]).read).toBe("too-few");
-    const sep = readDimension("entry_hour", [cell("09:00", 0.05, 0.02, 0.08), cell("13:00", 0.18, 0.17, 0.19), cell("11:00", 0.08, 0.06, 0.1)]);
+    const sep = readDimension("entry_hour", [
+      cell("09:00", 0.05, 0.02, 0.08),
+      cell("13:00", 0.18, 0.17, 0.19),
+      cell("11:00", 0.08, 0.06, 0.1),
+    ]);
     expect([sep.read, sep.best?.value, sep.worst?.value]).toEqual(["separated", "13:00", "09:00"]);
     const ov = readDimension("environment", [cell("mixed", 0.11, 0.1, 0.12), cell("uptrend", 0.12, 0.105, 0.125)]);
     expect([ov.read, ov.best?.value, ov.worst?.value]).toEqual(["overlapping", "uptrend", "mixed"]);
@@ -99,7 +108,11 @@ describe("the slice reports", () => {
     const r = shapeSlice("a.json", SLICE)!;
     expect(r.analysis).toMatchObject({ schema: "bwb_132", arm: "bounce", month: null, overall: "unclear", greyedCells: 1 });
     expect(r.analysis.dimensions[0]).toMatchObject({ name: "environment", read: "too-few", ranked: 1, greyed: 1 });
-    const pos = shapeSlice("c.json", { ...SLICE, label: "meic_ic/control/2026-10", overall: { n: 9, mean: 0.1, ci95: [0.05, 0.15], greyed: false } })!;
+    const pos = shapeSlice("c.json", {
+      ...SLICE,
+      label: "meic_ic/control/2026-10",
+      overall: { n: 9, mean: 0.1, ci95: [0.05, 0.15], greyed: false },
+    })!;
     expect(pos.analysis).toMatchObject({ arm: "control", month: "2026-10", overall: "positive" });
   });
 
@@ -108,7 +121,14 @@ describe("the slice reports", () => {
       ...SLICE,
       dimensions: {
         weekday: {
-          Tue: { n: 40, mean: 0.2, ci95: [0.1, 0.3], greyed: false, sessions: 12, placebo: { sessions: 12, of: 60, mean: 0.8, draws: 2000, beaten_by: 0.031 } },
+          Tue: {
+            n: 40,
+            mean: 0.2,
+            ci95: [0.1, 0.3],
+            greyed: false,
+            sessions: 12,
+            placebo: { sessions: 12, of: 60, mean: 0.8, draws: 2000, beaten_by: 0.031 },
+          },
           Mon: { n: 30, mean: 0.1, ci95: [0.0, 0.2], greyed: true, sessions: 4 },
         },
       },
@@ -132,7 +152,13 @@ describe("the slice reports", () => {
 });
 
 function features(on: boolean): BridgeResult {
-  return { ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest: true, backtest_results: on } } as unknown as BridgeResult;
+  return {
+    ok: true,
+    capabilities: {},
+    modules: {},
+    services: {},
+    features: { backtest: true, backtest_results: on },
+  } as unknown as BridgeResult;
 }
 
 describe("the slices route sits behind the backtest gate", () => {

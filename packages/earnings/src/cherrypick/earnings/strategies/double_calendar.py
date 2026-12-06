@@ -36,6 +36,17 @@ from datetime import date, datetime
 
 from cherrypick.earnings import scanner
 
+# What this strategy takes for a setting its block leaves out.
+DEFAULTS = {
+    "back_month_min_days_after": 21,
+    "exit_days_before_front_expiration": 5,
+    "leg_stop_delta_abs": 0.45,
+    "profit_target_pct": 0.25,
+    "stop_loss_pct_of_debit": 1.0,
+}
+# No shared exit: its own `evaluate_position` holds every exit value, in DEFAULTS.
+EXIT_DEFAULTS = {}
+
 
 def _strategy_config(config: dict) -> dict:
     return config.get("strategies", {}).get("double_calendar", {})
@@ -82,7 +93,7 @@ def fetch_price_and_expected_move(
         if front_exp is None:
             return {"ok": False, "error": err}
 
-        min_days = strategy_config.get("back_month_min_days_after", 21)
+        min_days = strategy_config.get("back_month_min_days_after", DEFAULTS["back_month_min_days_after"])
         back_exp = scanner.select_back_expiration(expirations, front_exp, min_days)
         if back_exp is None:
             return {
@@ -192,7 +203,7 @@ def fetch_double_calendar_order(
         if front_exp is None:
             return {"ok": False, "error": err}
 
-        min_days = config.get("back_month_min_days_after", 21)
+        min_days = config.get("back_month_min_days_after", DEFAULTS["back_month_min_days_after"])
         back_exp = scanner.select_back_expiration(expirations, front_exp, min_days)
         if back_exp is None:
             return {
@@ -425,7 +436,7 @@ def evaluate_position(
       {"action": "close_side", "side": "call"|"put", "reason": "leg_stop"|"leg_stop_overnight_gap"}
     """
     gap_suffix = "_overnight_gap" if is_first_check_of_day else ""
-    cfg = _strategy_config(config)
+    cfg = {**DEFAULTS, **_strategy_config(config)}
     debit = abs(position["entry_credit"])
     by_role = {leg["leg_role"]: leg for leg in open_legs}
 
@@ -446,9 +457,9 @@ def evaluate_position(
                 cost_to_close -= q["bid"]
         net_credit_on_close = -cost_to_close
 
-        if net_credit_on_close >= debit * (1 + cfg.get("profit_target_pct", 0.25)):
+        if net_credit_on_close >= debit * (1 + cfg["profit_target_pct"]):
             return {"action": "close_all", "reason": "profit_target"}
-        if -net_credit_on_close >= debit * cfg.get("stop_loss_pct_of_debit", 1.0):
+        if -net_credit_on_close >= debit * cfg["stop_loss_pct_of_debit"]:
             return {"action": "close_all", "reason": f"stop_loss{gap_suffix}"}
 
     front_expiration = datetime.strptime(position["expiration"], "%Y-%m-%d").date()
@@ -457,10 +468,10 @@ def evaluate_position(
     # being evaluated.
     today = scanner.et_today() if now is None else now.date()
     days_to_front_expiration = (front_expiration - today).days
-    if days_to_front_expiration <= cfg.get("exit_days_before_front_expiration", 5):
+    if days_to_front_expiration <= cfg["exit_days_before_front_expiration"]:
         return {"action": "close_all", "reason": "time_exit"}
 
-    leg_stop_delta_abs = cfg.get("leg_stop_delta_abs", 0.45)
+    leg_stop_delta_abs = cfg["leg_stop_delta_abs"]
     for side, role in (("call", "front_call"), ("put", "front_put")):
         leg = by_role.get(role)
         if leg is None:

@@ -9,12 +9,7 @@ import type { ConsoleConfig } from "../src/config.js";
 import { registerSecurity } from "../src/security.js";
 import { registerModuleRoutes } from "../src/routes/modules.js";
 import { closePooledDbs } from "../src/readers/db.js";
-import {
-  POSITION_ID,
-  camelise,
-  readPmccTracker,
-  setPmccTrackerCaller,
-} from "../src/services/pmccTrackerBridge.js";
+import { POSITION_ID, camelise, readPmccTracker, setPmccTrackerCaller } from "../src/services/pmccTrackerBridge.js";
 
 /**
  * The PMCC tracker is BRIDGED from the module's own `analytics.tracker` (console CLAUDE.md: "mirror a
@@ -109,8 +104,7 @@ describe("the tracker bridge", () => {
 const LEDGER = path.join(os.homedir(), ".cherrypick", "data", "pmcc", "paper_trades.db");
 const cliWorks =
   fs.existsSync(LEDGER) &&
-  spawnSync("python", ["-m", "cherrypick.pmcc.cli", "--db", LEDGER, "tracker-index"], { encoding: "utf-8", timeout: 60_000 })
-    .status === 0;
+  spawnSync("python", ["-m", "cherrypick.pmcc.cli", "--db", LEDGER, "tracker-index"], { encoding: "utf-8", timeout: 60_000 }).status === 0;
 
 describe.skipIf(!cliWorks)("the module's tracker against the real ledger", () => {
   it("states every closed position's net exactly as the ledger does", async () => {

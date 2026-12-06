@@ -30,6 +30,7 @@ import-self-contained.
 
 from __future__ import annotations
 
+import sqlite3
 import statistics
 from datetime import datetime
 from pathlib import Path
@@ -37,8 +38,9 @@ from pathlib import Path
 from cherrypick.core import clock as _clock
 from cherrypick.core import db as _db
 from cherrypick.core import home as _home
+from cherrypick.core.regime import measures as measures
 
-DEFAULT_MAX_STALENESS_SECONDS = 900.0
+DEFAULT_MAX_STALENESS_SECONDS = measures.DEFAULT_MAX_STALENESS_SECONDS
 
 # Readings recorded once per UNDERLYING rather than once per suite (the recorder's Tier 2 chain
 # math). Kept as a literal here rather than imported: core cannot import a consumer package, and
@@ -70,8 +72,8 @@ def default_history_db() -> Path:
     return _home.data_dir("gex") / "gex_history.db"
 
 
-def _unmeasured(reason: str) -> dict:
-    return {"status": "unmeasured", "reason": reason}
+_GAP_SESSIONS = 20
+_unmeasured = measures._unmeasured  # one marker shape for the join and the measures
 
 
 def _market_block(conn, ts: float, max_staleness: float) -> dict:
@@ -281,5 +283,94 @@ def regime_at(
         except Exception:  # noqa: BLE001
             gex = {} if symbol is None else {symbol.upper(): _unmeasured("no_gex_regime_table")}
         return {"ts": ts, "market": market, "gex": gex}
+    finally:
+        conn.close()
+
+
+def measures_at(
+    ts: float,
+    symbol: str,
+    *,
+    history_db: Path | str | None = None,
+    max_staleness_seconds: float = DEFAULT_MAX_STALENESS_SECONDS,
+    ma_windows: tuple[int, ...] = (20, 50),
+) -> dict:
+    """The derived measures (``regime.measures``) for ``symbol`` as of ``ts``, read from the recorded
+    history: the session's spot trail up to ``ts``, the closes and opens strictly BEFORE that
+    session (a retroactive join runs after the day's close has landed, so "latest" would be
+    look-ahead), and the calendar context of the date. ``spot`` is unmeasured under the same
+    staleness bound as ``regime_at``; ``daily`` carries the distance of the trail's last spot from
+    each ``ma_windows`` average, and the opening-gap summary over the last 20 sessions."""
+    sym = symbol.strip().upper()
+    day = measures.session_date(ts)
+    out: dict = {"ts": ts, "symbol": sym, "calendar": measures.calendar_context(day)}
+    path = Path(history_db) if history_db is not None else default_history_db()
+    if not path.exists():
+        out["spot"] = out["daily"] = _unmeasured("no_history_db")
+        return out
+    conn = _db.connect_ro(path)
+    try:
+        try:
+            trail = [
+                (float(r["ts"]), float(r["spot"]))
+                for r in conn.execute(
+                    "SELECT ts, spot FROM gex_spot_history WHERE symbol = ? AND trade_date = ? "
+                    "AND ts <= ? AND spot IS NOT NULL ORDER BY ts",
+                    (sym, day.isoformat(), float(ts)),
+                )
+            ]
+        except sqlite3.OperationalError:  # an older DB without the table is unmeasured, not an error
+            trail = None
+        out["spot"] = (
+            _unmeasured("no_spot_history_table")
+            if trail is None
+            else measures.spot_measures(trail, float(ts), max_staleness_seconds=float(max_staleness_seconds))
+        )
+        try:
+            # one close beyond the 20-session gap window, so its first open has a prior close
+            closes = [
+                (r["trade_date"], float(r["close"]))
+                for r in conn.execute(
+                    "SELECT trade_date, close FROM daily_closes WHERE symbol = ? AND trade_date < ? "
+                    "AND close > 0 ORDER BY trade_date DESC LIMIT ?",
+                    (sym, day.isoformat(), max((*ma_windows, _GAP_SESSIONS + 1))),
+                )
+            ][::-1]
+        except sqlite3.OperationalError:
+            closes = None
+        if closes is None:
+            out["daily"] = _unmeasured("no_daily_closes_table")
+            return out
+        if not closes:
+            out["daily"] = _unmeasured("no_close_before_session")
+            return out
+        # the distance is from the live spot; with no measured spot there is none (never the prior close)
+        last = trail[-1][1] if out["spot"]["status"] == "measured" else None
+        distance = {
+            str(w): measures.distance_from_ma(closes, w, last) if last is not None else None
+            for w in ma_windows
+        }
+        gap_from = closes[-min(_GAP_SESSIONS, len(closes))][0]
+        try:
+            opens = [
+                (r["trade_date"], float(r["day_open"]))
+                for r in conn.execute(
+                    "SELECT trade_date, day_open FROM daily_sessions WHERE symbol = ? "
+                    "AND trade_date >= ? AND trade_date < ? AND day_open > 0 ORDER BY trade_date",
+                    (sym, gap_from, day.isoformat()),
+                )
+            ]
+        except sqlite3.OperationalError:
+            opens = []
+        gap = measures.gap_stats(closes, opens)
+        measured = gap["count"] > 0 or any(v is not None for v in distance.values())
+        out["daily"] = {
+            "status": "measured" if measured else "unmeasured",
+            "distance_from_ma": distance,
+            "gaps": gap,
+        }
+        if not measured:
+            out["daily"]["reason"] = "insufficient_or_holed_closes"
+        return out
     finally:
         conn.close()

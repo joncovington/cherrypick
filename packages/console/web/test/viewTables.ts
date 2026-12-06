@@ -42,7 +42,17 @@ export function tables(html: string): TableShape[] {
     const headers = [...head.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((h) => plain(h[1] ?? "").replace(/ [▴▾]$/, ""));
     const tbody = /<tbody>([\s\S]*?)<\/tbody>/.exec(body)?.[1] ?? "";
     const rowWidths = [...tbody.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) =>
-      [...(r[1] ?? "").matchAll(/<td([^>]*)>/g)].reduce((n, td) => n + Number(/colSpan="(\d+)"|colspan="(\d+)"/i.exec(td[1] ?? "")?.slice(1).find(Boolean) ?? 1), 0),
+      [...(r[1] ?? "").matchAll(/<td([^>]*)>/g)].reduce(
+        (n, td) =>
+          n +
+          Number(
+            /colSpan="(\d+)"|colspan="(\d+)"/i
+              .exec(td[1] ?? "")
+              ?.slice(1)
+              .find(Boolean) ?? 1,
+          ),
+        0,
+      ),
     );
     out.push({ headers, rowWidths });
   }

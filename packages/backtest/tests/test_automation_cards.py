@@ -176,3 +176,81 @@ def test_the_card_carries_the_robustness_reads(tmp_path, monkeypatch):
     _write(own, "builder-mine-2611161730", "2026-11-16T17:30", {"exit": {"stop": 2.0}})
     out = readout.automation_run("mine", "builder-mine-2611161730")
     assert set(out["robustness"]) == {"best_sessions", "cost_stress", "drawdown", "quarters"}
+
+
+def test_the_fill_model_sets_each_kinds_net_side_by_side_and_says_how_each_close_was_read():
+    trades = [
+        {**_t("2026-01-05", "2026-01-05", 10.0), "exit_kind": "time"},
+        {**_t("2026-01-06", "2026-01-06", -20.0), "exit_kind": "time", "estimated": True},
+        {**_t("2026-01-07", "2026-01-07", 5.0), "exit_kind": "stop"},
+        {**_t("2026-01-08", "2026-01-09", -30.0), "exit_kind": "settlement", "floor_settled": True},
+        {**_t("2026-01-09", "2026-01-09", 7.0), "exit_kind": "settlement"},
+    ]
+    got = ac.fill_model(trades)
+    assert got["net"] == {
+        "mid": pytest.approx(-28.0 + 2.5),
+        "verdict": -28.0,
+        "stress": pytest.approx(-28.0 - 2.5),
+    }
+    by = {r["kind"]: r for r in got["closes"]}
+    assert [r["kind"] for r in got["closes"]] == ["settlement", "time", "stop"]  # most trades first
+    assert by["time"] == {"kind": "time", "trades": 2, "net": -10.0, "quoted": 1, "estimated": 1,
+                          "floor_settled": 0, "settled": 0}  # fmt: skip
+    assert (by["settlement"]["floor_settled"], by["settlement"]["settled"], by["settlement"]["quoted"]) == (
+        1,
+        1,
+        0,
+    )
+    assert sum(r["net"] for r in got["closes"]) == pytest.approx(got["net"]["verdict"])
+
+
+def test_the_kinds_are_the_engines():
+    from cherrypick.automations import pricing
+
+    assert set(ac.KINDS) == set(pricing.KINDS)
+
+
+def test_the_card_carries_the_entries_the_fill_model_the_exit_rules_and_the_sizing(tmp_path, monkeypatch):
+    own = tmp_path / "own"
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "lic" if licensed else own)
+    _write(own, "builder-mine-2611151730", "2026-11-15T17:30", {"exit": {"stop": 1.5}})
+    old = readout.automation_run("mine", "builder-mine-2611151730")
+    assert old["entries"] is None and old["sizing"] == "as_saved"  # written before either existed
+    assert old["exit_rules"] == {"stop": 1.5} and old["fill_model"]["net"]["verdict"] == pytest.approx(10.0)
+    summary = {"mine": {"sessions": 40, "reasons": {"entered": 4, "no_far_expiry": 36}, "entered": 4,
+               "available": 40, "entries": {"passed_over": 0, "share": 0.1, "floor": 0.5, "lost": [],
+               "warning": "entered 4 of the 40 sessions open to it"}}}  # fmt: skip
+    arm = {"exit": {"stop": 2.0}, "size": {"allocation_pct": 5}}
+    _write(own, "builder-mine-2611161730", "2026-11-16T17:30", arm, summary=summary, sizing="one_contract")
+    card = readout.automation_run("mine", "builder-mine-2611161730")
+    assert card["sizing"] == "one_contract" and card["saved_size"] == {"allocation_pct": 5}
+    assert card["entries"]["available"] == 40 and card["entries"]["warning"].startswith("entered 4")
+    (newest, _older) = readout.automation_runs("mine")["runs"]
+    assert newest["sizing"] == "one_contract" and newest["entry_warning"].startswith("entered 4")
+    assert _older["sizing"] == "as_saved" and _older["entry_warning"] is None
+
+
+def test_the_card_answers_beats_a_random_entry_from_the_placebo_file_beside_the_run(tmp_path, monkeypatch):
+    from cherrypick.backtest import placebo
+
+    lic = tmp_path / "lic"
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: lic if licensed else tmp_path / "own")
+    _write(lic, "builder-mine-2611151730", "2026-11-15T17:30", {"exit": {"stop": 1.5}})
+    assert readout.automation_run("mine", "builder-mine-2611151730")["placebo"] is None
+    _write(lic, "builder-mine-2611161730", "2026-11-16T17:30", {"entry": {"kind": "orb", "minutes": 30}})
+    run = "builder-mine-2611161730"
+    assert readout.automation_run("mine", run)["placebo"]["answer"] == placebo.NOT_RUN
+    doc = {"kind": placebo.KIND, "arms": {"mine": {"answer": placebo.YES}}}
+    (lic / f"{run}{placebo.SUFFIX}").write_text(json.dumps(doc), encoding="utf-8")
+    assert readout.automation_run("mine", run)["placebo"] == {"answer": placebo.YES}
+
+
+def test_the_card_carries_the_automation_the_run_ran_with(tmp_path, monkeypatch):
+    """Compare › settings words a run as it ran, never as the automation is saved today (#1733)."""
+    own = tmp_path / "own"
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "lic" if licensed else own)
+    arm = {"symbol": "SPX", "exit": {"stop": 1.5}, "legs": [{"name": "short_put", "action": "STO"}]}
+    _write(own, "builder-mine-2611151730", "2026-11-15T17:30", arm)
+    assert readout.automation_run("mine", "builder-mine-2611151730")["spec"] == arm
+    _write(own, "builder-mine-2611161730", "2026-11-16T17:30", arm, arms={})
+    assert readout.automation_run("mine", "builder-mine-2611161730")["spec"] is None

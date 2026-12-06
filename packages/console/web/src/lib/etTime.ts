@@ -50,14 +50,7 @@ export function parseSuiteTs(ts: string | null): number | null {
   }
   const f = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
   if (f === null) return null;
-  const wallAsUtc = Date.UTC(
-    Number(f[1]),
-    Number(f[2]) - 1,
-    Number(f[3]),
-    Number(f[4]),
-    Number(f[5]),
-    Number(f[6] ?? 0),
-  );
+  const wallAsUtc = Date.UTC(Number(f[1]), Number(f[2]) - 1, Number(f[3]), Number(f[4]), Number(f[5]), Number(f[6] ?? 0));
   // The offset at the guessed instant. RTH data is never near a DST boundary, where this would be
   // ambiguous anyway.
   return wallAsUtc + etOffsetMs(wallAsUtc);

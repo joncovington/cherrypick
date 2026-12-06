@@ -60,9 +60,7 @@ export function unrealisedByPosition(
   const out = new Map<string, Unrealised>();
   const meta = new Map<string, { fees: number | null; qty: number }>();
   for (const r of db
-    .prepare<[], Record<string, unknown>>(
-      `SELECT position_id, fees, quantity FROM ${opts.positionsTable} WHERE status != 'closed'`,
-    )
+    .prepare<[], Record<string, unknown>>(`SELECT position_id, fees, quantity FROM ${opts.positionsTable} WHERE status != 'closed'`)
     .all()) {
     const id = str(r["position_id"]) ?? "";
     meta.set(id, { fees: num(r["fees"]), qty: num(r["quantity"]) ?? 1 });
@@ -110,8 +108,7 @@ export function unrealisedByPosition(
     if (!meta.has(id)) continue;
     const acc = perPosition.get(id) ?? { total: 0, missing: false, dollars: 0 };
     const entry = num(r["entry_mid"]);
-    const price =
-      str(r["status"]) === "open" ? marks.get(`${id} ${str(r["leg_role"])}`) : (num(r["close_value"]) ?? undefined);
+    const price = str(r["status"]) === "open" ? marks.get(`${id} ${str(r["leg_role"])}`) : (num(r["close_value"]) ?? undefined);
     if (entry === null || price === undefined) {
       acc.missing = true;
     } else {
@@ -123,22 +120,23 @@ export function unrealisedByPosition(
 
   const assignments = opts.assignmentsTable;
   const haveShares =
-    assignments !== undefined &&
-    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(assignments) !== undefined;
+    assignments !== undefined && db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(assignments) !== undefined;
   if (assignments !== undefined && haveShares) {
     // The latest spot the module recorded on each position's own marks: the price its next mark
     // would read shares at. Its marks carry spot on every row, usable or not.
     const spots = new Map<string, number>();
-    const spotRows = hasColumn(db as never, opts.marksTable, "spot") ? db
-      .prepare<[], Record<string, unknown>>(
-        // One newest-first probe per open position, as for the leg marks above.
-        `SELECT p.position_id,
+    const spotRows = hasColumn(db as never, opts.marksTable, "spot")
+      ? db
+          .prepare<[], Record<string, unknown>>(
+            // One newest-first probe per open position, as for the leg marks above.
+            `SELECT p.position_id,
                 (SELECT m.spot FROM ${opts.marksTable} m
                   WHERE m.position_id = p.position_id AND m.spot IS NOT NULL
                   ORDER BY m.marked_at DESC, m.rowid DESC LIMIT 1) AS spot
            FROM ${opts.positionsTable} p WHERE p.status != 'closed'`,
-      )
-      .all() : [];
+          )
+          .all()
+      : [];
     for (const r of spotRows) {
       const spot = num(r["spot"]);
       if (spot !== null) spots.set(str(r["position_id"]) ?? "", spot);

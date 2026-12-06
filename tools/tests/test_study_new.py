@@ -58,7 +58,8 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
 
 def test_the_study_reports_its_progress(repo):
     # A queued study runs for hours; without a progress file the queue cannot tell slow from stuck.
-    # Read as source: this job installs only pytest, so the script cannot be imported here.
+    # Read as source: this job installs only pytest, so the script cannot be imported here. What the
+    # helper does is tested where the package is installed (`test_study_run.py`).
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
     assert [a.arg for a in _function(tree, "trades").args.args] == ["inputs", "conn", "rep"]
@@ -68,11 +69,11 @@ def test_the_study_reports_its_progress(repo):
         for w in ast.walk(study)
         if isinstance(w, ast.With)
         for item in w.items
-        if ast.unparse(item.context_expr).startswith("core_progress.Reporter(")
+        if ast.unparse(item.context_expr) == "study_run.reporter(78, args.smoke)"
         and isinstance(item.optional_vars, ast.Name)
         and item.optional_vars.id == "rep"
     ]
-    assert reporters, "cmd_study opens no Reporter as rep"
+    assert reporters, "cmd_study opens no study_run.reporter as rep"
     calls = [ast.unparse(c) for c in ast.walk(reporters[0]) if isinstance(c, ast.Call)]
     assert "trades(inputs, conn, rep)" in calls
     doc = ast.get_docstring(_function(tree, "trades")) or ""
@@ -83,16 +84,65 @@ def test_what_the_study_reports_is_cut_to_the_parts_its_verdict_read(repo):
     # A figure over every row beside a verdict that left the holdout unread shows that holdout.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
-    study = _function(tree, "cmd_study")
+    study = _function(tree, "result_doc")
     reported = [
         n
         for n in ast.walk(study)
         if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['reported']" for t in n.targets)
     ]
-    assert reported, "cmd_study writes no reported block"
-    calls = [ast.unparse(c) for c in ast.walk(reported[0].value) if isinstance(c, ast.Call)]
-    assert any(c.startswith("report(kit_reported.only_read(") for c in calls), calls
-    assert "kit_reported.read_parts(block)" in ast.unparse(study)
+    assert reported, "result_doc writes no reported block"
+    assert ast.unparse(reported[0].value) == "study_run.reported_beside(block, arms, RULE['splits'], report)"
+
+
+def test_every_result_carries_the_long_run_over_the_parts_its_verdict_read(repo):
+    # The year-by-year table beside the verdict (#1770) is the kit's, cut like `reported`.
+    script, _ = sn.write("item78", "dividend_spread", repo=repo)
+    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "result_doc")
+    long_run = [
+        n
+        for n in ast.walk(study)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['long_run']" for t in n.targets)
+    ]
+    assert long_run, "result_doc writes no long_run block"
+    assert ast.unparse(long_run[0].value) == "study_run.long_run(block, arms, RULE['splits'])"
+
+
+def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_there(repo):
+    # The queue records a verdict only from `core.studyresult`'s shape: the kit's block with each arm's
+    # `why`. The generated test runs the same check on invented trades, so a declaration that breaks
+    # the shape fails in CI, not after the study has run.
+    script, test = sn.write("item78", "dividend_spread", repo=repo)
+    doc = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "result_doc")
+    block = next(
+        n
+        for n in ast.walk(doc)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "block" for t in n.targets)
+    )
+    assert ast.unparse(block.value) == "study_run.with_reasons(kit_rule.evaluate(RULE, arms))"
+    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "cmd_study")
+    assert "result_doc(arms)" in ast.unparse(study)
+    check = _function(
+        ast.parse((repo / test).read_text(encoding="utf-8")), "test_the_result_is_one_the_queue_can_record"
+    )
+    said = ast.unparse(check)
+    assert "studyresult.declared_rule(" in said and "m.result_doc(" in said
+    asserts = [ast.unparse(n) for n in ast.walk(check) if isinstance(n, ast.Assert)]
+    assert asserts == ["assert studyresult.problems(doc, rule) == []"]
+    # The document is that block, not the kit's bare one beside it.
+    built = next(
+        n
+        for n in ast.walk(doc)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc" for t in n.targets)
+    )
+    assert "**block" in ast.unparse(built.value) and "evaluate" not in ast.unparse(built.value)
+
+
+def test_the_result_is_written_by_the_helper_so_a_smoke_is_always_marked(repo):
+    # The queue excuses a warm-up arm only on `"smoke": true`; the helper is the one place that writes it.
+    script, _ = sn.write("item78", "dividend_spread", repo=repo)
+    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "cmd_study")
+    ret = next(n for n in study.body if isinstance(n, ast.Return))
+    assert ast.unparse(ret.value).startswith("study_run.write_result(doc, smoke=args.smoke")
 
 
 def test_it_prints_the_plan_sections_register_row_with_its_files(repo):
@@ -118,3 +168,21 @@ def test_nothing_is_overwritten(repo):
 def test_a_bad_item_or_name_is_refused(repo, item, name):
     with pytest.raises(SystemExit):
         sn.write(item, name, repo=repo)
+
+
+def test_the_generated_test_carries_a_stall_test_that_fails_until_the_store_is_written(repo):
+    # Not skipped: a study that supplies no store fails its generated test rather than shipping green.
+    _, test = sn.write("item78", "dividend_spread", repo=repo)
+    text = (repo / test).read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    fn = _function(tree, "test_the_study_does_not_go_quiet")
+    assert not fn.decorator_list
+    store = _function(tree, "_small_store")
+    assert any(isinstance(n, ast.Raise) for n in ast.walk(store)), "the store stub raises until filled"
+    assert "_small_store(tmp_path)" in ast.unparse(fn)
+    # The connection opens inside the guard: one opened before it counts nothing.
+    guard = next(
+        w for w in ast.walk(fn) if isinstance(w, ast.With) and "StallGuard" in ast.unparse(w.items[0])
+    )
+    assert "sqlite3.connect(" in ast.unparse(guard) and "m.trades(inputs, conn, rep)" in ast.unparse(guard)
+    assert "guard.assert_quiet()" in ast.unparse(fn)

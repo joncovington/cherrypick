@@ -11,8 +11,7 @@ import { shapeRegimeCuts } from "./regimeCuts.js";
  * (`shapeRegimeCuts`), so MEIC's card renders it; nothing is computed here.
  */
 
-const UNAVAILABLE =
-  "today's conditions are unavailable — the automations package must be installed (pip install -e packages/automations)";
+const UNAVAILABLE = "today's conditions are unavailable — the automations package must be installed (pip install -e packages/automations)";
 // Daily bars move once a session and the record when a structure closes.
 const TTL_MS = 300_000;
 

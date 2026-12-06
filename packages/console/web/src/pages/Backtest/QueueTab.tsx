@@ -29,7 +29,8 @@ import { GuideLink } from "../../components/GuideLink";
  * up next (numbered, each with the orchestrator's own reason for waiting), the last week's failures
  * and the last month's runs outside the queue. A card opens a lightbox (`?task=`): overview, arguments,
  * result and the log's tail.
- * Read-only: rows are added with `run.py queue-add` and cancelled with `run.py queue-cancel`.
+ * Read-only: rows are added with `run.py queue-add`, cancelled with `run.py queue-cancel` and stopped
+ * while running with `run.py queue-stop`.
  */
 
 const STATUS_CHIP: Record<ResearchTask["status"], string> = {
@@ -294,7 +295,12 @@ function Field({ k, children }: { k: string; children: ReactNode }) {
 function LogTail({ id }: { id: number }) {
   // A task's log may print figures from the vendor's data, so it is read only while they may be shown.
   const open = useBacktestResultsOn();
-  const { data, isLoading } = useBridged<{ lines: string[] }>(["backtest", "queue-log", String(id)], `/api/backtest/queue/${id}/log`, 30_000, open);
+  const { data, isLoading } = useBridged<{ lines: string[] }>(
+    ["backtest", "queue-log", String(id)],
+    `/api/backtest/queue/${id}/log`,
+    30_000,
+    open,
+  );
   const lines = data?.data?.lines ?? [];
   if (!open) return <Withheld />;
   if (isLoading) return <span className="skeleton skeleton-text" style={{ width: "60%" }} />;
@@ -305,7 +311,9 @@ function LogTail({ id }: { id: number }) {
 /** "SPX 120/300 (40%) · QQQ 0/300 (0%)": each symbol's count, in the job's order. */
 export function bySymbolText(rows: ResearchProgress["bySymbol"]): string {
   return rows
-    .map((b) => `${b.symbol} ${b.done}${b.total !== null ? `/${b.total}` : ""}${b.share !== null ? ` (${Math.round(b.share * 100)}%)` : ""}`)
+    .map(
+      (b) => `${b.symbol} ${b.done}${b.total !== null ? `/${b.total}` : ""}${b.share !== null ? ` (${Math.round(b.share * 100)}%)` : ""}`,
+    )
     .join(" · ");
 }
 
@@ -344,8 +352,9 @@ export function TaskDetail({ t, withLog = true }: { t: ResearchTask; withLog?: b
         {r?.log ? <Field k="log">{r.log}</Field> : null}
         {t.progress ? (
           <Field k="progress">
-            {t.progress.phases.map((ph) => `${ph.name} ${ph.done}${ph.total !== null ? `/${ph.total}` : ""}${ph.current ? ` (${ph.current})` : ""}`).join(" · ") ||
-              "—"}
+            {t.progress.phases
+              .map((ph) => `${ph.name} ${ph.done}${ph.total !== null ? `/${ph.total}` : ""}${ph.current ? ` (${ph.current})` : ""}`)
+              .join(" · ") || "—"}
           </Field>
         ) : null}
         {t.progress && t.progress.bySymbol.length > 0 ? <Field k="by symbol">{bySymbolText(t.progress.bySymbol)}</Field> : null}
@@ -392,18 +401,22 @@ export function queueItems(q: ResearchQueue, nowMs = etNowMs(), nowEpochS = Date
   const p = plan(q, nowEpochS, nowMs);
   // Up next is numbered within each lane: each lane takes its own rows in turn.
   const inLane = (t: ResearchTask) => p.queued.filter((x) => laneOf(x) === laneOf(t)).indexOf(t) + 1;
-  const task = (section: QueueSection) => (t: ResearchTask): QueueItem => {
-    const rerun = section === "attention" || section === "resolved" ? p.rerunOf.get(t.id) : undefined;
-    return {
-      kind: "task",
-      key: String(t.id),
-      section,
-      t,
-      ...(section === "next" ? { pos: inLane(t) } : {}),
-      ...(rerun ? { rerun } : {}),
+  const task =
+    (section: QueueSection) =>
+    (t: ResearchTask): QueueItem => {
+      const rerun = section === "attention" || section === "resolved" ? p.rerunOf.get(t.id) : undefined;
+      return {
+        kind: "task",
+        key: String(t.id),
+        section,
+        t,
+        ...(section === "next" ? { pos: inLane(t) } : {}),
+        ...(rerun ? { rerun } : {}),
+      };
     };
-  };
-  const hand = (section: QueueSection) => (x: ResearchProgress): QueueItem => ({ kind: "hand", key: `hand:${x.file}`, section, p: x });
+  const hand =
+    (section: QueueSection) =>
+    (x: ResearchProgress): QueueItem => ({ kind: "hand", key: `hand:${x.file}`, section, p: x });
   return [
     ...p.running.map(task("running")),
     ...p.byHandLive.map(hand("hand-live")),
@@ -458,7 +471,10 @@ function PhaseMeters({ p }: { p: ResearchProgress }) {
         <span key={ph.name} className="q-meter">
           <span className="q-meter-name">{ph.name}</span>
           <span className="q-meter-track" aria-hidden="true">
-            <span className="q-meter-fill" style={{ width: ph.total ? `${String(Math.min(100, Math.round((ph.done / ph.total) * 100)))}%` : "0%" }} />
+            <span
+              className="q-meter-fill"
+              style={{ width: ph.total ? `${String(Math.min(100, Math.round((ph.done / ph.total) * 100)))}%` : "0%" }}
+            />
           </span>
           <span className="q-meter-count">
             {ph.done}
@@ -473,7 +489,8 @@ function PhaseMeters({ p }: { p: ResearchProgress }) {
 function stateChip(t: ResearchTask, section?: QueueSection): { word: string; cls: string } {
   // A failure a later run fixed reads calm: nothing is left to do about it.
   if (section === "resolved") return { word: "fixed", cls: "chip muted" };
-  if (t.status === "queued") return t.waits === "ready" ? { word: "ready", cls: "chip q-ready" } : { word: "waiting", cls: "chip q-waiting" };
+  if (t.status === "queued")
+    return t.waits === "ready" ? { word: "ready", cls: "chip q-ready" } : { word: "waiting", cls: "chip q-waiting" };
   if (t.status === "failed" || t.status === "stopped") return { word: t.status, cls: "chip chip-warn" };
   return { word: t.status, cls: STATUS_CHIP[t.status] };
 }
@@ -531,13 +548,25 @@ function HandTile({ p, nowMs, onOpen, live }: { p: ResearchProgress; nowMs: numb
             <span className="q-meter-fill" style={{ width: `${(p.fraction * 100).toFixed(1)}%` }} />
           </span>
         ) : null}
-        <span className="study-tile-sub">{live ? progressLine(p) : ago(p.updatedAt === null ? null : p.updatedAt * 1000 - (Date.now() - nowMs), nowMs)}</span>
+        <span className="study-tile-sub">
+          {live ? progressLine(p) : ago(p.updatedAt === null ? null : p.updatedAt * 1000 - (Date.now() - nowMs), nowMs)}
+        </span>
       </span>
     </button>
   );
 }
 
-function TaskTile({ item, studies, nowMs, onOpen }: { item: Extract<QueueItem, { kind: "task" }>; studies?: StudyIndex; nowMs: number; onOpen: () => void }) {
+function TaskTile({
+  item,
+  studies,
+  nowMs,
+  onOpen,
+}: {
+  item: Extract<QueueItem, { kind: "task" }>;
+  studies?: StudyIndex;
+  nowMs: number;
+  onOpen: () => void;
+}) {
   const t = item.t;
   const chip = stateChip(t, item.section);
   const attention = item.section === "attention";
@@ -547,9 +576,19 @@ function TaskTile({ item, studies, nowMs, onOpen }: { item: Extract<QueueItem, {
   const wait = waitText(t, item.pos);
   const rerun = rerunText(item.rerun, nowMs);
   return (
-    <button type="button" className={attention ? "study-tile q-attn" : "study-tile"} data-task={t.id} aria-label={`Open ${t.name}`} onClick={onOpen}>
+    <button
+      type="button"
+      className={attention ? "study-tile q-attn" : "study-tile"}
+      data-task={t.id}
+      aria-label={`Open ${t.name}`}
+      onClick={onOpen}
+    >
       <span className="study-tile-top">
-        {item.pos !== undefined ? <span className={t.waits === "ready" ? "q-pos" : "q-pos is-waiting"}>{item.pos}</span> : <span className="study-tile-sub">{ago(endedMs(t), nowMs)}</span>}
+        {item.pos !== undefined ? (
+          <span className={t.waits === "ready" ? "q-pos" : "q-pos is-waiting"}>{item.pos}</span>
+        ) : (
+          <span className="study-tile-sub">{ago(endedMs(t), nowMs)}</span>
+        )}
         <span className={chip.cls}>{chip.word}</span>
       </span>
       <span className="study-tile-title">{studyTitle(t.study, studies)}</span>
@@ -559,20 +598,21 @@ function TaskTile({ item, studies, nowMs, onOpen }: { item: Extract<QueueItem, {
           {t.needs.includes("thetadata") ? " · ThetaData" : ""}
           {studies && !studies.byStudy.has(t.study) ? " · not in the register" : ""}
         </span>
-        {failure ? (
-          <span className={missing ? "study-tile-sub pnl-neg" : "study-tile-sub"}>{t.note ?? resultLine(t)}</span>
-        ) : null}
+        {failure ? <span className={missing ? "study-tile-sub pnl-neg" : "study-tile-sub"}>{t.note ?? resultLine(t)}</span> : null}
         {rerun ? <span className="study-tile-sub q-rerun">{rerun}</span> : null}
-        {failure ? null : wait ? (
-          <span className="study-tile-sub q-wait">{wait}</span>
-        ) : null}
+        {failure ? null : wait ? <span className="study-tile-sub q-wait">{wait}</span> : null}
       </span>
     </button>
   );
 }
 
 /** A queued, failed or stopped task's tile on one line: its place or age and state, its study, its step and wait. */
-export function taskRow(item: Extract<QueueItem, { kind: "task" }>, studies: StudyIndex | undefined, nowMs: number, onOpen: () => void): BtRow {
+export function taskRow(
+  item: Extract<QueueItem, { kind: "task" }>,
+  studies: StudyIndex | undefined,
+  nowMs: number,
+  onOpen: () => void,
+): BtRow {
   const t = item.t;
   const chip = stateChip(t, item.section);
   const attention = item.section === "attention";
@@ -580,7 +620,13 @@ export function taskRow(item: Extract<QueueItem, { kind: "task" }>, studies: Stu
   const missing = attention && t.result?.outputExists === false;
   const wait = waitText(t, item.pos);
   const rerun = rerunText(item.rerun, nowMs);
-  const meta = [t.study, t.step, t.kind, t.needs.includes("thetadata") ? "ThetaData" : null, studies && !studies.byStudy.has(t.study) ? "not in the register" : null];
+  const meta = [
+    t.study,
+    t.step,
+    t.kind,
+    t.needs.includes("thetadata") ? "ThetaData" : null,
+    studies && !studies.byStudy.has(t.study) ? "not in the register" : null,
+  ];
   return {
     key: item.key,
     label: `Open ${t.name}`,
@@ -683,8 +729,8 @@ function TaskOverview({ t, studies, nowMs }: { t: ResearchTask; studies?: StudyI
         </section>
       ) : null}
       <p className="muted">
-        Study: <StudyName study={t.study} studies={studies} /> <StudyChip study={t.study} studies={studies} /> · its card on the studies tab holds
-        the verdict. Queued {ago(etMs(t.createdAt), nowMs)}.
+        Study: <StudyName study={t.study} studies={studies} /> <StudyChip study={t.study} studies={studies} /> · its card on the studies tab
+        holds the verdict. Queued {ago(etMs(t.createdAt), nowMs)}.
       </p>
     </>
   );
@@ -705,13 +751,26 @@ function KeyValues({ rows }: { rows: Array<[string, ReactNode]> }) {
 function TaskResult({ t }: { t: ResearchTask }) {
   const r = t.result;
   const rows: Array<[string, ReactNode]> = [
-    ["runs / exit", <span key="x" className={t.exitCode !== null && t.exitCode !== 0 ? "pnl-neg" : undefined}>{`${String(t.runs)} · ${t.exitCode ?? "—"}`}</span>],
+    [
+      "runs / exit",
+      <span
+        key="x"
+        className={t.exitCode !== null && t.exitCode !== 0 ? "pnl-neg" : undefined}
+      >{`${String(t.runs)} · ${t.exitCode ?? "—"}`}</span>,
+    ],
   ];
   if (t.output) rows.push(["declares", fileName(t.output)]);
   for (const [k, v] of Object.entries(r?.report ?? {})) rows.push([k, String(v)]);
   if (r?.input) rows.push(["input", fileName(r.input)]);
   if (r?.store) rows.push(["store", fileName(r.store)]);
-  if (r?.output) rows.push(["output", <span key="o" className={r.outputExists === false ? "pnl-neg" : undefined}>{`${fileName(r.output)}${r.outputExists === false ? " (missing)" : ""}`}</span>]);
+  if (r?.output)
+    rows.push([
+      "output",
+      <span
+        key="o"
+        className={r.outputExists === false ? "pnl-neg" : undefined}
+      >{`${fileName(r.output)}${r.outputExists === false ? " (missing)" : ""}`}</span>,
+    ]);
   if (r?.log) rows.push(["log", fileName(r.log)]);
   if (t.note) rows.push(["note", t.note]);
   return r === null && !t.output ? <p className="muted">Not finished: no result yet.</p> : <KeyValues rows={rows} />;
@@ -731,7 +790,14 @@ function HandOverview({ p }: { p: ResearchProgress }) {
       <KeyValues
         rows={[
           ["state", p.state],
-          ["started by", p.origin === "scheduled" ? `the schedule (${p.scheduledJob ?? "supervisor"})` : p.origin === "hand" ? "a person" : "not recorded"],
+          [
+            "started by",
+            p.origin === "scheduled"
+              ? `the schedule (${p.scheduledJob ?? "supervisor"})`
+              : p.origin === "hand"
+                ? "a person"
+                : "not recorded",
+          ],
           ["progress file", p.file],
           ["last wrote", p.ageSeconds === null ? "—" : `${String(Math.round(p.ageSeconds))} s ago`],
         ]}
@@ -765,7 +831,15 @@ export function QueueDialogBody({
   if (item.kind === "hand") {
     const p = item.p;
     return (
-      <LightboxFrame kicker={originLabel(p)} title={p.job} chips={<span className={PROGRESS_CHIP[p.state]}>{p.state}</span>} tabs={[{ id: "overview", label: "Overview" }]} tab="overview" onTab={() => undefined} {...nav}>
+      <LightboxFrame
+        kicker={originLabel(p)}
+        title={p.job}
+        chips={<span className={PROGRESS_CHIP[p.state]}>{p.state}</span>}
+        tabs={[{ id: "overview", label: "Overview" }]}
+        tab="overview"
+        onTab={() => undefined}
+        {...nav}
+      >
         <HandOverview p={p} />
       </LightboxFrame>
     );
@@ -805,14 +879,36 @@ export function QueueDialogBody({
   );
 }
 
-function QueueDialog({ items, index, studies, onStep, onClose }: { items: QueueItem[]; index: number; studies?: StudyIndex; onStep: (to: number) => void; onClose: () => void }) {
+function QueueDialog({
+  items,
+  index,
+  studies,
+  onStep,
+  onClose,
+}: {
+  items: QueueItem[];
+  index: number;
+  studies?: StudyIndex;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const [tab, setTab] = useState<TaskTab>("overview");
   const item = items[index];
   if (item === undefined) return null;
   return (
     <CardLightbox count={items.length} index={index} onStep={onStep} onClose={onClose}>
       {(nav) => (
-        <QueueDialogBody item={item} tab={item.kind === "hand" ? "overview" : tab} onTab={setTab} studies={studies} nowMs={etNowMs()} position={nav.position} onPrev={nav.prev} onNext={nav.next} onClose={onClose} />
+        <QueueDialogBody
+          item={item}
+          tab={item.kind === "hand" ? "overview" : tab}
+          onTab={setTab}
+          studies={studies}
+          nowMs={etNowMs()}
+          position={nav.position}
+          onPrev={nav.prev}
+          onNext={nav.next}
+          onClose={onClose}
+        />
       )}
     </CardLightbox>
   );
@@ -881,17 +977,19 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
         {columns === 0 && (
           <div className="study-tile study-hero q-hero q-idle">
             <span className="study-tile-status muted">Nothing running</span>
-            <span className="study-tile-sub">{tasksOf(next).some((i) => i.t.waits === "ready")
+            <span className="study-tile-sub">
+              {tasksOf(next).some((i) => i.t.waits === "ready")
                 ? "The top ready row starts at the next tick."
                 : next.length > 0
                   ? "Everything queued is waiting; each row says why below."
-                  : "Nothing is queued."}</span>
+                  : "Nothing is queued."}
+            </span>
           </div>
         )}
       </div>
       <p className="muted q-lanes-note">
-        Two lanes: fetches one at a time on the vendor&apos;s one session, and scripts two at a time beside them; a lane shows here while it runs something. A
-        chain&apos;s order holds across the lanes, so a study still waits for its fetch.
+        Two lanes: fetches one at a time on the vendor&apos;s one session, and scripts two at a time beside them; a lane shows here while it
+        runs something. A chain&apos;s order holds across the lanes, so a study still waits for its fetch.
       </p>
       {LANES.map(({ lane, title }) => {
         const mine = tasksOf(next).filter((i) => laneOf(i.t) === lane);
@@ -901,26 +999,44 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
             {rows ? (
               <BtRows rows={mine.map((i) => taskRow(i, studies, nowMs, open(i)))} />
             ) : (
-              <div className="study-tiles q-tiles">{mine.map((i) => <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />)}</div>
+              <div className="study-tiles q-tiles">
+                {mine.map((i) => (
+                  <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />
+                ))}
+              </div>
             )}
           </CardSection>
         );
       })}
       {attention.length > 0 ? (
-        <CardSection title="Failed or stopped" note={`last ${String(ATTENTION_DAYS)} days, not fixed by a later run of the same step; each is also on its study's card`}>
+        <CardSection
+          title="Failed or stopped"
+          note={`last ${String(ATTENTION_DAYS)} days, not fixed by a later run of the same step; each is also on its study's card`}
+        >
           {rows ? (
             <BtRows rows={tasksOf(attention).map((i) => taskRow(i, studies, nowMs, open(i)))} />
           ) : (
-            <div className="study-tiles q-tiles">{tasksOf(attention).map((i) => <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />)}</div>
+            <div className="study-tiles q-tiles">
+              {tasksOf(attention).map((i) => (
+                <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />
+              ))}
+            </div>
           )}
         </CardSection>
       ) : null}
       {resolved.length > 0 ? (
-        <CardSection title="Fixed by a later run" note={`last ${String(ATTENTION_DAYS)} days; a later run of the same study and step finished, so nothing to do`}>
+        <CardSection
+          title="Fixed by a later run"
+          note={`last ${String(ATTENTION_DAYS)} days; a later run of the same study and step finished, so nothing to do`}
+        >
           {rows ? (
             <BtRows rows={tasksOf(resolved).map((i) => taskRow(i, studies, nowMs, open(i)))} />
           ) : (
-            <div className="study-tiles q-tiles q-tiles-small">{tasksOf(resolved).map((i) => <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />)}</div>
+            <div className="study-tiles q-tiles q-tiles-small">
+              {tasksOf(resolved).map((i) => (
+                <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />
+              ))}
+            </div>
           )}
         </CardSection>
       ) : null}
@@ -929,17 +1045,33 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
           {rows ? (
             <BtRows rows={handsOf(handRecent).map((i) => handRow(i, nowMs, false, open(i)))} />
           ) : (
-            <div className="study-tiles q-tiles q-tiles-small">{handsOf(handRecent).map((i) => <HandTile key={i.key} p={i.p} nowMs={nowMs} live={false} onOpen={open(i)} />)}</div>
+            <div className="study-tiles q-tiles q-tiles-small">
+              {handsOf(handRecent).map((i) => (
+                <HandTile key={i.key} p={i.p} nowMs={nowMs} live={false} onOpen={open(i)} />
+              ))}
+            </div>
           )}
         </CardSection>
       ) : null}
-      {index >= 0 ? <QueueDialog items={items} index={index} studies={studies} onStep={(to) => lightbox.step(items[to]?.key ?? "")} onClose={lightbox.close} /> : null}
+      {index >= 0 ? (
+        <QueueDialog
+          items={items}
+          index={index}
+          studies={studies}
+          onStep={(to) => lightbox.step(items[to]?.key ?? "")}
+          onClose={lightbox.close}
+        />
+      ) : null}
     </>
   );
 }
 
 export function BacktestQueueTab() {
-  const { data, isLoading, isError, error, dataUpdatedAt } = useBridged<ResearchQueue>(["backtest", "queue"], "/api/backtest/queue", queuePollMs);
+  const { data, isLoading, isError, error, dataUpdatedAt } = useBridged<ResearchQueue>(
+    ["backtest", "queue"],
+    "/api/backtest/queue",
+    queuePollMs,
+  );
   const studies = useStudies();
   const [view, setView] = useViewChoice("backtest-queue");
   // No index until the board has loaded: an empty one would call every study unregistered.
@@ -947,7 +1079,8 @@ export function BacktestQueueTab() {
   let body: ReactNode;
   if (isLoading) body = <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
   else if (isError) body = <p className="muted">{(error as Error).message}</p>;
-  else if (data === undefined || !data.ok || data.data === null) body = <p className="muted">{data?.error ?? "research queue read unavailable"}</p>;
+  else if (data === undefined || !data.ok || data.data === null)
+    body = <p className="muted">{data?.error ?? "research queue read unavailable"}</p>;
   else {
     const q = data.data;
     const nowMs = etNowMs();
@@ -958,7 +1091,11 @@ export function BacktestQueueTab() {
             <span className={q.sessionHeld ? "study-dot" : "study-dot is-running"} />
             ThetaData session {q.sessionHeld ? "held by another process" : "free"}
           </span>
-          {q.blackout ? <span className="q-strip-chip muted">Nightly window {q.blackout[0]}–{q.blackout[1]} ET</span> : null}
+          {q.blackout ? (
+            <span className="q-strip-chip muted">
+              Nightly window {q.blackout[0]}–{q.blackout[1]} ET
+            </span>
+          ) : null}
         </div>
         <p className="q-headline">{headline(plan(q, undefined, nowMs))}</p>
         <QueueCards q={q} nowMs={nowMs} studies={index} />
@@ -985,21 +1122,23 @@ export function BacktestQueueTab() {
             </HelpSection>
             <HelpSection title="Kinds of task">
               <p>
-                Kinds are allow-listed: a fetch (fetch-chains, fetch-flow, fetch-oi) or a script checked into{" "}
-                <code>scripts/</code>.
+                Kinds are allow-listed: a fetch (fetch-chains, fetch-flow, fetch-oi) or a script checked into <code>scripts/</code>.
               </p>
             </HelpSection>
             <HelpSection title="Adding and cancelling work">
               <p>
                 Add one with{" "}
-                <code>run.py queue-add --study &lt;study&gt; [--step &lt;step&gt;] --task &lt;kind&gt; --task-args &apos;&#123;…&#125;&apos;</code>;
-                cancel a queued one with <code>run.py queue-cancel --task-id N</code>. Read-only here.
+                <code>
+                  run.py queue-add --study &lt;study&gt; [--step &lt;step&gt;] --task &lt;kind&gt; --task-args &apos;&#123;…&#125;&apos;
+                </code>
+                ; cancel a queued one with <code>run.py queue-cancel --task-id N</code>, stop a running one with{" "}
+                <code>run.py queue-stop --task-id N</code>. Read-only here.
               </p>
             </HelpSection>
             <HelpSection title="Where results are">
               <p>
-                A study&apos;s finished rows, with their results and logs, are on its card on the studies tab. A run outside the queue (a scheduled job, or one started by hand) shows
-                here through its progress file.
+                A study&apos;s finished rows, with their results and logs, are on its card on the studies tab. A run outside the queue (a
+                scheduled job, or one started by hand) shows here through its progress file.
               </p>
             </HelpSection>
             <HelpSection title="Cards or rows">

@@ -78,12 +78,34 @@ describe("the flies agent reader", () => {
     writeRecords([
       { target: "paper", session: DAY, as_of: TEN_AM, called: false, skipped: "no_trigger" },
       {
-        target: "paper", session: DAY, as_of: TEN_AM + 300, called: true, trigger: "near_band", model: "opus",
-        cost_usd: 0.17, seconds: 21.4, ok: true,
-        decision: { trend_gate: "off", close_labels: ["p1"], dropped_closes: [{ label: "p2", why: "past_wing_width" }], confidence: 0.7, reason: "chop" },
+        target: "paper",
+        session: DAY,
+        as_of: TEN_AM + 300,
+        called: true,
+        trigger: "near_band",
+        model: "opus",
+        cost_usd: 0.17,
+        seconds: 21.4,
+        ok: true,
+        decision: {
+          trend_gate: "off",
+          close_labels: ["p1"],
+          dropped_closes: [{ label: "p2", why: "past_wing_width" }],
+          confidence: 0.7,
+          reason: "chop",
+        },
         pack,
       },
-      { target: "live", session: DAY, as_of: TEN_AM + 360, called: true, model: "opus", cost_usd: 0.2, ok: true, decision: { trend_gate: "on" } },
+      {
+        target: "live",
+        session: DAY,
+        as_of: TEN_AM + 360,
+        called: true,
+        model: "opus",
+        cost_usd: 0.2,
+        ok: true,
+        decision: { trend_gate: "on" },
+      },
     ]);
     const out = readFliesAgent(config, DAY, new Date((TEN_AM + 600) * 1000));
     expect(out.checks.map((c) => [c.at.slice(11, 16), c.called, c.target])).toEqual([
@@ -220,12 +242,21 @@ describe.skipIf(written === null)("the reader carries intraday_eval's file uncha
     );
     const agent = q.perSession[0]!.agent!;
     expect([agent.settledNet, agent.netCloses, agent.netCloses2x, agent.stranded, agent.tagged]).toEqual([
-      day["agent"]!["settled_net"], day["agent"]!["net_closes"], day["agent"]!["net_closes_2x"], day["agent"]!["stranded"], day["agent"]!["tagged"],
+      day["agent"]!["settled_net"],
+      day["agent"]!["net_closes"],
+      day["agent"]!["net_closes_2x"],
+      day["agent"]!["stranded"],
+      day["agent"]!["tagged"],
     ]);
     const close = (w["tagged_closes"] as Record<string, unknown>[])[0]!;
     expect(q.taggedCloses[0]).toMatchObject({
-      positionId: close["position_id"], natural: close["natural"], fees: close["fees"],
-      settledNet: close["settled_net"], closedNet: close["closed_net"], closedNet2x: close["closed_net_2x"], saved: close["saved"],
+      positionId: close["position_id"],
+      natural: close["natural"],
+      fees: close["fees"],
+      settledNet: close["settled_net"],
+      closedNet: close["closed_net"],
+      closedNet2x: close["closed_net_2x"],
+      saved: close["saved"],
     });
     expect(q.spend[0]).toMatchObject({ session: DAY, target: "paper", calls: 1, costUsd: 0.17 });
     const shadow = w["shadow"] as Record<string, unknown>;

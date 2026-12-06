@@ -75,7 +75,13 @@ function seed(dir: string): void {
   // Completion latencies on the three held positions, 4 / 10 / 30 minutes: median 10. The cancelled
   // entry's 90 must not count.
   const lat = db.prepare("UPDATE fly_positions SET completion_latency_min = ? WHERE position_id = ?");
-  for (const [m, id] of [[4, "p1"], [10, "p2"], [30, "p3"], [90, "p4"]] as Array<[number, string]>) lat.run(m, id);
+  for (const [m, id] of [
+    [4, "p1"],
+    [10, "p2"],
+    [30, "p3"],
+    [90, "p4"],
+  ] as Array<[number, string]>)
+    lat.run(m, id);
   db.close();
 }
 
@@ -162,7 +168,9 @@ describe("the books and positions tables", () => {
   const payload = () => readFlies(config, "paper", { arm: null, date: DAY, symbol: null, era: "ALL" });
 
   it("lists only what was held — no cancelled entry, no voided row", () => {
-    const ids = payload().positions.rows.map((p) => p.positionId).sort();
+    const ids = payload()
+      .positions.rows.map((p) => p.positionId)
+      .sort();
     expect(ids).toEqual(["p1", "p2", "p3"]);
   });
 
@@ -202,7 +210,12 @@ describe("flies' History summaries follow the date range", () => {
   it("counts the fixture session inside the range and nothing outside it", () => {
     const all = readFliesHistory(config, "paper", { arm: null, date: null, symbol: null, era: "ALL" });
     const inside = readFliesHistory(config, "paper", { arm: null, date: null, symbol: null, era: "ALL" }, { from: DAY, to: DAY });
-    const outside = readFliesHistory(config, "paper", { arm: null, date: null, symbol: null, era: "ALL" }, { from: null, to: "2026-09-23" });
+    const outside = readFliesHistory(
+      config,
+      "paper",
+      { arm: null, date: null, symbol: null, era: "ALL" },
+      { from: null, to: "2026-09-23" },
+    );
     expect(all.dailyPnl.map((d) => d.date)).toEqual([DAY]);
     expect(inside.dailyPnl).toEqual(all.dailyPnl);
     expect(inside.byArm).toEqual(all.byArm);
@@ -234,4 +247,3 @@ describe("flies' fee drag", () => {
     for (const r of history().byArm) expect(r.feeDragPct).toBeCloseTo((r.fees / r.premium) * 100, 6);
   });
 });
-

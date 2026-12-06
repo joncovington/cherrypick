@@ -46,10 +46,35 @@ describe("the daily risk ratios", () => {
 });
 
 const perf = {
-  arms: [{ arm: "control", trades: 20, sessions: 5, grossPnl: 300, fees: 40, netPnl: 260, winRatePct: 60, expectancy: 13, profitFactor: 1.4, maxDrawdown: 90 }],
+  arms: [
+    {
+      arm: "control",
+      trades: 20,
+      sessions: 5,
+      grossPnl: 300,
+      fees: 40,
+      netPnl: 260,
+      winRatePct: 60,
+      expectancy: 13,
+      profitFactor: 1.4,
+      maxDrawdown: 90,
+    },
+  ],
   equity: [{ date: "2026-11-02", netPnl: 50, equity: 100050, drawdown: 0 }],
   risk: risk(),
-  periods: [{ period: "2026-11-02", trades: 4, netPnl: 50, cumulative: 50, winRatePct: 75, profitFactor: 2, avgWin: 30, avgLoss: -20, expectancy: 12.5 }],
+  periods: [
+    {
+      period: "2026-11-02",
+      trades: 4,
+      netPnl: 50,
+      cumulative: 50,
+      winRatePct: 75,
+      profitFactor: 2,
+      avgWin: 30,
+      avgLoss: -20,
+      expectancy: 12.5,
+    },
+  ],
   studyArms: [],
   bySession: [],
   byIvRank: [],
@@ -71,7 +96,8 @@ function meicPerf(): string {
 describe("MEIC's own performance view", () => {
   it("asks its questions, apart from the shared view's above it", () => {
     const out = meicPerf();
-    for (const q of ["How do the arms compare, risk-adjusted?", "How did it build up, period by period?", "When does it do better?"]) expect(out).toContain(q);
+    for (const q of ["How do the arms compare, risk-adjusted?", "How did it build up, period by period?", "When does it do better?"])
+      expect(out).toContain(q);
     expect(out).not.toContain("How has each arm done?");
     expect(out).toContain("1-lot samples");
     expect(out).toContain("ignores the header&#x27;s scope");
@@ -93,4 +119,3 @@ describe("a gauge", () => {
     expect(out).toMatch(/<text x="172" y="100" text-anchor="end" class="ts-tick">\+100<\/text>/);
   });
 });
-

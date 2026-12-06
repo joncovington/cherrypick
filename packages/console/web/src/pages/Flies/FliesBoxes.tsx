@@ -66,7 +66,19 @@ export function FliesBoxHost({ lb, boxes }: { lb: OpenParam; boxes: FliesBox[] }
 }
 
 /** A button at a card's foot that opens one of its lightboxes. */
-export function BoxOpen({ lb, id, tab, children, hot = false }: { lb: OpenParam; id: string; tab?: string; children: ReactNode; hot?: boolean }) {
+export function BoxOpen({
+  lb,
+  id,
+  tab,
+  children,
+  hot = false,
+}: {
+  lb: OpenParam;
+  id: string;
+  tab?: string;
+  children: ReactNode;
+  hot?: boolean;
+}) {
   return (
     <button type="button" className={`pf-more${hot ? " is-hot" : ""}`} onClick={() => lb.show(boxValue(id, tab))}>
       {children} <span aria-hidden="true">›</span>

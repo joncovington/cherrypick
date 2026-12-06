@@ -31,7 +31,9 @@ export function cut(template: string): Array<{ text: string } | { slot: string }
 
 /** The value at a dotted path (`window.open`) of an object. */
 export function at(o: unknown, path: string): unknown {
-  return path.split(".").reduce<unknown>((x, k) => (typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Obj)[k] : undefined), o);
+  return path
+    .split(".")
+    .reduce<unknown>((x, k) => (typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Obj)[k] : undefined), o);
 }
 
 /** `o` with the value at a dotted path set, or removed when undefined; the objects on the way are kept. */
@@ -91,7 +93,11 @@ export function say(
   template: string,
   o: Obj,
   w: BuilderChoiceWords | undefined,
-  { nested, dflt, range }: { nested?: (slot: string, v: unknown) => Seg[] | null; dflt?: (slot: string) => unknown; range?: BuilderWords["range"] } = {},
+  {
+    nested,
+    dflt,
+    range,
+  }: { nested?: (slot: string, v: unknown) => Seg[] | null; dflt?: (slot: string) => unknown; range?: BuilderWords["range"] } = {},
 ): Seg[] {
   const out: Seg[] = [];
   for (const p of cut(template)) {

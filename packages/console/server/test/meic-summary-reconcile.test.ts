@@ -1,7 +1,8 @@
 /**
  * The summary slide's one read, checked against the ledger it reads — the reconciliation identity
  * the slide's design promises: the hero's money is the SUM OF THE ARMS' rows, to the cent, over
- * every window; and the hero itself agrees with `readMeic`'s own totals for the same window (the
+ * every window, the set-apart arms (control and the advised arms, #1738) each on their own line and
+ * never in the hero; and the hero itself agrees with `readMeic`'s own totals for the same window (the
  * shape the history table shows), because two readers answering one question differently is the
  * failure this endpoint exists to prevent.
  *
@@ -12,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { meicSetApartGroup } from "@console/shared";
 import { loadConfig } from "../src/config.js";
 import { readMeic, readMeicSummary } from "../src/readers/meic.js";
 
@@ -23,11 +25,14 @@ const available = fs.existsSync(LEDGER);
 describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, () => {
   const config = loadConfig();
 
-  it("hero equals the sum of the arms, over every window", () => {
+  it("hero equals the sum of the arms it pools, and the set-apart lines the rest, over every window", () => {
     for (const range of ["day", "week", "month", "year", "all"] as const) {
       const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, range, null, 1);
-      const armSum = s.arms.reduce((sum, a) => sum + a.net, 0);
-      expect(Math.round(armSum * 100)).toBe(Math.round(s.hero.net * 100));
+      const cents = (rows: Array<{ net: number }>) => Math.round(rows.reduce((sum, a) => sum + a.net, 0) * 100);
+      expect(cents(s.arms.filter((a) => meicSetApartGroup(a.arm) === null))).toBe(Math.round(s.hero.net * 100));
+      for (const line of s.setApart ?? []) {
+        expect(cents(s.arms.filter((a) => meicSetApartGroup(a.arm) === line.group))).toBe(Math.round(line.net * 100));
+      }
     }
   });
 
@@ -70,6 +75,9 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
     const mod = (facts["modules"] ?? {}) as Record<string, unknown>;
     const meic = mod["meic"] as Record<string, unknown> | undefined;
     if (meic === undefined || meic["ok"] !== true) return;
+    // Both are the arms' own from fact set v11 (#1762), which marks it with `pooled`: a set written
+    // before it pooled control and the advised arms into MEIC's return, as the hero does not (#1738).
+    if (meic["pooled"] === undefined) return;
     const ret = meic["return"] as Record<string, unknown> | undefined;
     const onMax = ret?.["on_max_risk"];
     if (typeof onMax !== "number") return;

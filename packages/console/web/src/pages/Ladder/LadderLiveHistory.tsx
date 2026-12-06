@@ -96,4 +96,3 @@ export function LadderLiveHistory({ live, status }: { live: LadderLivePayload | 
     </div>
   );
 }
-

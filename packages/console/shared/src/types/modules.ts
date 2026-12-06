@@ -1,3 +1,4 @@
+import type { MeicSetApartGroup } from "../meicArms.js";
 import type { ArmMoneyRow, EntryOutcomes } from "./costs.js";
 import type { SummaryShape } from "./summary.js";
 import type { TradingMode } from "./status.js";
@@ -19,6 +20,8 @@ export interface Paged<T> {
 export interface MeicTradeRow {
   mode: TradingMode;
   id: number;
+  /** The ledger's own id for the condor: the key the excursion, trace and attribution reads take. Paper history rows carry it. */
+  icOrderId?: string | null;
   tradeDate: string;
   entryTime: string | null;
   symbol: string;
@@ -340,6 +343,17 @@ export interface ReviewArm {
   centredBy: string | null;
 }
 
+/** A group of arms the module's row leaves out (MEIC's `control` and `advised:*`, fact set v11), on a line of its own. */
+export interface ReviewSetApart {
+  group: string;
+  arms: string[];
+  closed: number;
+  net: number;
+  wins: number;
+  capitalAtRisk: number | null;
+  onMaxRisk: number | null;
+}
+
 export interface ReviewModule {
   module: string;
   ok: boolean;
@@ -347,6 +361,7 @@ export interface ReviewModule {
   loopTicked: boolean | null;
   iterations: number | null;
   errors: number | null;
+  /** The row's figures, closed through events: the module's, or where it sets arms apart its pooled arms' alone. */
   closed: number;
   net: number;
   gross: number;
@@ -370,6 +385,8 @@ export interface ReviewModule {
   /** Carried positions whose capital was never recorded -- left out of `carriedCapital`, not counted as 0. */
   carriedCapitalUnknown: number;
   arms: ReviewArm[];
+  /** What the row leaves out, one line a group that traded; empty where nothing was set apart. */
+  setApart: ReviewSetApart[];
 }
 
 export interface ReviewSession {
@@ -1590,17 +1607,26 @@ export interface MeicSummarySlice {
     /** Null (n/r) when any settled row in the window never recorded its settlement split. */
     settlement: number | null;
     slippage: number;
-    net: number;
+    /** Null (n/r) while any settled row in the window never recorded its fees (`feesMissing`). */
+    net: number | null;
     credit: number;
     /** The window's settled trades, fee-adjusted — the one rate covering everything realised. */
     winPct: number | null;
     wins: number;
     /** Sessions whose net was positive / negative over the window — the rings' session arc. */
-    daysWon: number;
-    daysLost: number;
+    daysWon: number | null;
+    daysLost: number | null;
     openTrades: number;
+    /** The held condors marked at the stream cache's mid, as the Live page marks MEIC's (`meicOpenMark`):
+     *  entry credit plus the close at the mark, less fees to date, before closing costs. Null where the
+     *  window does not reach today's session or nothing is held. `value` is n/r while any held condor
+     *  could not be marked (a side already closed, a leg without a fresh quote, a past session's row
+     *  left open, no fees recorded); `unmarked` says how many. Optional for an older server. */
+    openMark?: { value: number | null; at: string | null; unmarked: number; basis: string } | null;
     /** Capital at risk over open rows: the module's own formula, mirrored (readMeicOpenExposure). */
     openRisk: number;
+    /** Settled trades that never recorded their fees; while above zero `net` is null. */
+    feesMissing: number;
     /** Per-trade nets' shape (summary.ts). Optional so an older server's payload still renders. */
     shape?: SummaryShape;
   };
@@ -1631,7 +1657,7 @@ export interface MeicSummarySlice {
     hour: string;
     label: string;
     offSession: boolean;
-    net: number;
+    net: number | null;
     count: number;
     avg: number | null;
     winPct: number | null;
@@ -1645,8 +1671,22 @@ export interface MeicSummarySlice {
     outcomes: Array<{ outcome: string; n: number; dominantDetail: string | null }>;
     market: { gexNegPct: number | null; medianIvRank: number | null; quality: string | null };
   };
-  /** By arm over the window: the hero's money per arm plus the arm's own slice of the gate. */
-  arms: Array<{ arm: string; symbol: string; evaluated: number; filled: number; refused: number; dominant: string | null; net: number }>;
+  /** By arm over the window: the hero's money per arm plus the arm's own slice of the gate. `net` is
+   *  null (n/r) while any of the row's settled condors never recorded its fees, as the hero's is. */
+  arms: Array<{
+    arm: string;
+    symbol: string;
+    evaluated: number;
+    filled: number;
+    refused: number;
+    dominant: string | null;
+    net: number | null;
+  }>;
+  /** What the pooled figures above left out (`meicSetApartGroup`): one line per group that traded
+   *  in the window, its settled trades and net over the same rows the hero sums. Empty when an arm
+   *  is picked, and optional so an older server's payload still renders. `net` is null (n/r) while
+   *  any of the group's settled condors never recorded its fees. */
+  setApart?: Array<{ group: MeicSetApartGroup; arms: number; trades: number; net: number | null }>;
   /** Era-window signal breakdowns — the module's own buckets and measures. */
   delta: MeicSummaryBreakdown[];
   wing: MeicSummaryBreakdown[];
@@ -1656,7 +1696,15 @@ export interface MeicSummarySlice {
    *  tables keep the full log. `provisional` marks an unsettled row (a mark, not a print) — none
    *  are listed, and `total` counts the same settled rows the money figures count. */
   entries: {
-    rows: Array<{ time: string | null; arm: string; symbol: string; credit: number; structure: string; net: number; provisional: boolean }>;
+    rows: Array<{
+      time: string | null;
+      arm: string;
+      symbol: string;
+      credit: number;
+      structure: string;
+      net: number | null;
+      provisional: boolean;
+    }>;
     total: number;
     pages: number;
     page: number;

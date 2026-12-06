@@ -58,11 +58,7 @@ export function useSort(): SortState {
 }
 
 /** Sort rows by the active column's accessor; nulls always sink to the bottom. */
-export function sortRows<T>(
-  rows: T[],
-  sort: SortState,
-  accessors: Record<string, (r: T) => number | string | null>,
-): T[] {
+export function sortRows<T>(rows: T[], sort: SortState, accessors: Record<string, (r: T) => number | string | null>): T[] {
   if (sort.key === null) return rows;
   const get = accessors[sort.key];
   if (get === undefined) return rows;
@@ -178,7 +174,20 @@ interface CardProps {
 }
 
 /** Card shell with the house header: collapse caret, title, its help, controls, freshness stamp. */
-export function Card({ id, title, collapseKey, updatedAt, isError = false, controls, className, defaultCollapsed, onHoverChange, help, flag, children }: CardProps) {
+export function Card({
+  id,
+  title,
+  collapseKey,
+  updatedAt,
+  isError = false,
+  controls,
+  className,
+  defaultCollapsed,
+  onHoverChange,
+  help,
+  flag,
+  children,
+}: CardProps) {
   const key = collapseKey ?? (typeof title === "string" ? title : "card");
   const [collapsed, toggle] = useCollapsed(key, defaultCollapsed);
   const asOf = asOfLabel(updatedAt);
@@ -269,9 +278,7 @@ export function DataCard({
   return (
     <Card title={title} updatedAt={updatedAt} isError={isError} controls={controls} className={className} help={help} flag={flag}>
       <div className={`table-scroll ${busy ? "table-busy" : ""}`}>
-        <table
-          className={`data-table ${numFrom !== undefined ? `num-from-${Math.min(numFrom, 6)}` : ""} ${tableClass}`}
-        >
+        <table className={`data-table ${numFrom !== undefined ? `num-from-${Math.min(numFrom, 6)}` : ""} ${tableClass}`}>
           <thead>
             <tr>
               {headers.map((h, i) =>

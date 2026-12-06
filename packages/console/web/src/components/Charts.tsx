@@ -20,15 +20,7 @@ export const AXIS_FONT = { fontSize: 9, fill: AXIS_MUTED, fontFamily: "Consolas,
 // tokens (they were the old palette's blue/green/amber/purple, which never followed the light
 // theme); the tail stays literal, a categorical spread both themes share, like ARM_COLORS's.
 // Every consumer resolves var() (SVG natively, canvas through `resolveColor`).
-export const SERIES_COLORS = [
-  "var(--accent)",
-  "var(--pos)",
-  "var(--amber-line)",
-  "var(--chart-special)",
-  "#4fc3d9",
-  "#e88a5c",
-  "#8a9c4a",
-];
+export const SERIES_COLORS = ["var(--accent)", "var(--pos)", "var(--amber-line)", "var(--chart-special)", "#4fc3d9", "#e88a5c", "#8a9c4a"];
 
 // Re-exported for the ~existing call sites that import niceTicks from here -- the one
 // implementation now lives in components/chart/scales.ts, alongside the rest of the kit.
@@ -240,9 +232,7 @@ export function Sparkline({
       style={{ width: "100%", height, display: "block" }}
       preserveAspectRatio="none"
     >
-      {lo < 0 && hi > 0 && (
-        <line x1={0} y1={Y(0)} x2={width} y2={Y(0)} stroke={AXIS_MUTED} strokeWidth={0.5} strokeDasharray="2 2" />
-      )}
+      {lo < 0 && hi > 0 && <line x1={0} y1={Y(0)} x2={width} y2={Y(0)} stroke={AXIS_MUTED} strokeWidth={0.5} strokeDasharray="2 2" />}
       <polyline
         fill="none"
         stroke={up ? "var(--pos)" : "var(--neg)"}
@@ -296,14 +286,7 @@ export function LevelStrip({
       <line x1={m.l} y1={axisY} x2={width - m.r} y2={axisY} stroke={AXIS_MUTED} strokeWidth={0.75} />
       {placed.map((l) => (
         <g key={l.label}>
-          <line
-            x1={X(l.value)}
-            y1={axisY - 8}
-            x2={X(l.value)}
-            y2={axisY + 5}
-            stroke={l.color ?? AXIS_MUTED}
-            strokeWidth={1.4}
-          />
+          <line x1={X(l.value)} y1={axisY - 8} x2={X(l.value)} y2={axisY + 5} stroke={l.color ?? AXIS_MUTED} strokeWidth={1.4} />
           <text x={X(l.value)} y={axisY + 16} textAnchor="middle" {...AXIS_FONT}>
             {l.label}
           </text>

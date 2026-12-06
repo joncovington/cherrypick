@@ -352,6 +352,20 @@ def _signals_read_ahead():
     return patched
 
 
+def _signals_filter_forming():
+    """The real `_last_completed`, except each bar reads the wide bar it falls in, still forming: the
+    look-ahead a filter on its own interval must never take."""
+
+    def patched(wide, bars):
+        out = []
+        for b in bars:
+            here = [j for j, w in enumerate(wide) if w.session == b.session and w.start <= b.start < w.end]
+            out.append(here[0] if here else None)
+        return out
+
+    return patched
+
+
 def _signals_confirm_once():
     """The real `_candidates`, with every confirmation treated as one bar."""
     original = importlib.import_module("cherrypick.core.signals")._candidates
@@ -468,6 +482,8 @@ REPLACEMENTS = {
     "one_row_value_area": lambda: _one_row_value_area,
     "signals_read_ahead": _signals_read_ahead,
     "signals_confirm_once": _signals_confirm_once,
+    "signals_filter_forming": _signals_filter_forming,
+    "plan_reads_fixed_time": lambda: lambda _name: ({}, False, None),
     "iv_falls_back_to_mid": _iv_falls_back_to_mid,
     "nothing_missing": lambda: lambda *_a, **_k: set(),
     "due_forever": lambda: lambda *_a, **_k: 10**6,
@@ -861,6 +877,38 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.core.signals",
         attr="_kind_series",
         replacement="signals_read_ahead",
+    ),
+    Mutant(
+        id="signals-filter-forming",
+        breaks="a filter on its own interval reads its bar still forming, not the last completed",
+        package="core",
+        tests=(
+            "tests/test_signals.py::test_a_filter_on_its_own_interval_reads_only_its_last_completed_bar",
+            "tests/test_signals.py::test_no_firing_reads_a_later_bar",
+        ),
+        module="cherrypick.core.signals",
+        attr="_last_completed",
+        replacement="signals_filter_forming",
+    ),
+    Mutant(
+        id="library-declare-ungated",
+        breaks="a signal entry is declared before it beats a random entry time",
+        package="backtest",
+        tests=(
+            "tests/test_library.py::test_a_signal_entry_is_declared_only_once_it_beats_a_random_entry_time",
+        ),
+        module="cherrypick.backtest.library",
+        attr="placebo.is_signal",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="library-plan-unread",
+        breaks="a result whose sealed plan cannot be read is declared as a fixed-time entry",
+        package="backtest",
+        tests=("tests/test_library.py::test_a_result_whose_plan_cannot_be_read_is_never_declared",),
+        module="cherrypick.backtest.library",
+        attr="plan_read",
+        replacement="plan_reads_fixed_time",
     ),
     Mutant(
         id="signals-confirm-ignored",

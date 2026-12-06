@@ -1736,6 +1736,131 @@ def _check_recording_coverage(cfg: dict[str, Any], now_et: datetime) -> list[Fin
     ]
 
 
+# How often the backtest is asked how current its stores are: they change once a night.
+_FRESHNESS_EVERY = timedelta(hours=1)
+
+
+def _freshness_state_path() -> Path:
+    return cfgmod.state_file("store_freshness.json")
+
+
+def _store_freshness_off(cfg: dict[str, Any]) -> str | None:
+    """Why no store is expected to be kept current, or None: new work may not use the vendor (its licence
+    ended, or no backtest set up). The keyring is never read here. (The refresh's own switch is read
+    on every call of `_check_store_freshness`, before this.)"""
+    from . import backtestgate
+
+    gate = backtestgate.backtest_feature_keyless()
+    return None if gate["available"] else "; ".join(gate["reasons"])
+
+
+def _ask_store_freshness(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The backtest's verdict, kept small for the cache: each store behind with its last session and how
+    far behind, how many are current and how many it could not judge; or why it was not asked
+    (`off`) or could not answer (`error`). Never raises: a reply of any shape becomes one of these."""
+    off = _store_freshness_off(cfg)
+    if off:
+        return {"off": off}
+    try:
+        r = _run_module(cfgmod.ROOT, ["-m", "cherrypick.backtest", "read", "freshness"], timeout=30)
+        payload = first_json(r.stdout or "")
+        if (
+            not isinstance(payload, dict)
+            or not payload.get("ok")
+            or not isinstance(payload.get("stores"), list)
+        ):
+            return {"error": str((payload or {}).get("error") or f"no verdict (exit {r.returncode})")}
+        stores = [s for s in payload["stores"] if isinstance(s, dict) and isinstance(s.get("file"), str)]
+        state = {s["file"]: s.get("state") for s in stores}
+        return {
+            "through": payload.get("through"),
+            "behind": {
+                s["file"]: {"last": s.get("last"), "behind": s.get("behind")}
+                for s in stores
+                if s.get("state") == "behind"
+            },
+            "fresh": sum(v == "fresh" for v in state.values()),
+            # A row the reply could not name is counted here too, never dropped unsaid.
+            "unknown": sum(v not in ("fresh", "behind") for v in state.values())
+            + len(payload["stores"])
+            - len(stores),
+        }
+    except Exception as exc:  # noqa: BLE001 -- a check that cannot run must not break the sweep
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+#: A cached verdict older than this is not shown by `doctor`: the watchdog that asks has stopped.
+_FRESHNESS_STALE = 3 * _FRESHNESS_EVERY
+
+
+def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = True) -> list[Finding]:
+    """Is every store a new study reads kept current? (#1769.)
+
+    The nightly refresh (`fullset-refresh`) queues the full set's fetches each trading morning, and the
+    backtest's own nightly fetch keeps the minute bars; a refresh that stops, or a fetch that keeps
+    failing, leaves a store behind with nothing else to say so. At most once an hour the backtest's
+    `read freshness` (by subprocess, as modules are driven) gives each store's last session and how many
+    sessions it is behind the latest closed one; the verdict is cached in `state/store_freshness.json`.
+    One more than a session behind is `behind`. Each store behind is a `members` entry, so the finding
+    posts when a store joins and once when the list empties. A read that fails keeps the last verdict
+    (so its stores do not read as cleared) and is its own warning, `backtest.freshness.read`. Nothing
+    is said while the refresh is off or new work may not use the vendor. `ask=False` (doctor) reads the
+    cache only, and says nothing of one older than `_FRESHNESS_STALE`."""
+    if not cfgmod.research_queue_settings(cfg)["fullset_refresh"]["enabled"]:
+        return []
+    path = _freshness_state_path()
+    cache = util.read_json(path)
+    try:
+        age = now_et - datetime.fromisoformat(str(cache.get("at")))
+    except (ValueError, TypeError):  # never asked, or a stamp that cannot be read
+        age = None
+    if ask and (age is None or age >= _FRESHNESS_EVERY):
+        stamp, new = now_et.isoformat(timespec="seconds"), _ask_store_freshness(cfg)
+        cache = (
+            {**cache, "at": stamp, "error": new["error"]} if "error" in new else {"at": stamp, "verdict": new}
+        )
+        try:
+            util.atomic_write_json(path, cache)
+        except OSError:
+            pass  # uncached: the next tick asks again, which costs one subprocess
+    elif not ask and (age is None or age >= _FRESHNESS_STALE):
+        return []
+    verdict = cache.get("verdict") or {}
+    if "off" in verdict:
+        return []
+    out = []
+    if cache.get("error"):
+        out.append(
+            Finding(
+                "backtest.freshness.read", WARN, "Store freshness unknown",
+                f"The backtest could not say how current its stores are: {cache['error']}",
+            )
+        )  # fmt: skip
+    if "through" not in verdict:
+        return out
+    through, behind = verdict["through"], verdict.get("behind") or {}
+    unjudged = f"; {verdict['unknown']} not judged" if verdict.get("unknown") else ""
+    if not behind:
+        return out + [
+            Finding(
+                "backtest.freshness", OK, "Stores current",
+                f"{verdict.get('fresh', 0)} store(s) current through {through}{unjudged}.",
+            )
+        ]  # fmt: skip
+    names = sorted(behind)
+    listed = "; ".join(f"{f} last {behind[f]['last']} ({behind[f]['behind']} behind)" for f in names)
+    return out + [
+        Finding(
+            "backtest.freshness",
+            WARN,
+            f"{len(behind)} store(s) behind {through}",
+            f"New studies read stores that are behind: {listed}{unjudged}. The fullset-refresh job queues "
+            "their fetches each trading morning; a failed or held one is on the research-queue list.",
+            members=tuple(names),
+        )
+    ]
+
+
 def _check_settlement(name: str, mcfg: dict[str, Any], now_et: datetime, is_trading: bool) -> list[Finding]:
     """Warn when a module is past the close on a trading day with open positions it has not settled.
 
@@ -2795,6 +2920,102 @@ def _check_fixed_time_jobs(now: datetime) -> list[Finding]:
     return _fixed_time_job_findings(supersnap.all_job_states(), now)
 
 
+def _research_queue_findings(found: dict | None) -> list[Finding]:
+    """The research queue's rows that need someone (`researchqueue.attention`): failures nothing has
+    fixed, retried or dismissed, and rows held behind a prerequisite. One member per row, so it is
+    posted again only when a new row joins and says all-clear once when the list empties. Nothing
+    when there is no reading: `_check_research_queue` says so itself. A failed row carries the first
+    line of its note, since the runner sends no notice of its own. Each row is named by its study's
+    title (`hypotheses.shown`); a prerequisite named in why a row is held keeps its `study/step`,
+    the name `--after` takes."""
+    if found is None:
+        return []
+
+    def why_failed(r: dict) -> str:
+        said = (str(r.get("note") or "").strip().splitlines() or [""])[0][:120]
+        return f": {said}" if said else ""
+
+    from . import hypotheses
+
+    known = hypotheses.names() if found["failed"] or found["held"] else {}
+    rows = [
+        (f"failed:{r['id']}", f"{hypotheses.shown(r, known)} {r['status']} (task {r['id']}){why_failed(r)}")
+        for r in found["failed"]
+    ]
+    rows += [
+        (f"held:{r['id']}", f"{hypotheses.shown(r, known)} held (task {r['id']}): {why}")
+        for r, why in found["held"]
+    ]
+    from . import studyautoqueue
+
+    # A declared study the auto-queue job could not queue (#1766): it waits on someone as surely.
+    rows += [
+        (f"unqueued:{h['study']}", f"{h['study']} not queued by itself: {h['why']}")
+        for h in studyautoqueue.held()
+    ]
+    why = studyautoqueue.paused()
+    if why:
+        rows.append(("unqueued:paused", f"declared studies are not queued by themselves: {why}"))
+    if not rows:
+        return [Finding("research.queue", OK, "Research queue", "nothing failed or held")]
+    return [
+        Finding(
+            "research.queue",
+            WARN,
+            f"{len(rows)} research task(s) need someone",
+            _first_few([line for _, line in rows], sep="; ")
+            + ". `run.py queue-list` has each row's log; `queue-retry --task-id N` runs a failed one again; "
+            '`queue-dismiss --task-id N --why "..."` sets it aside.',
+            members=tuple(member for member, _ in rows),
+        )
+    ]
+
+
+#: How long the check waits before reading a queue that did not open a second time.
+_QUEUE_REREAD_SECONDS = 2.0
+
+
+def _pause(seconds: float) -> None:
+    import time
+
+    time.sleep(seconds)
+
+
+def _check_research_queue(again: bool = True) -> list[Finding]:
+    """The standing list, and whether it could be read at all. The list is the only voice a failed or
+    held research task has, so a queue that is there and cannot be read is a finding of its own
+    (`research.queue.read`), never silence; no queue yet is nothing to say. `again=False` reads once
+    and does not wait: for a caller that reports what it sees now and is asked again soon (doctor)."""
+    from . import researchqueue
+
+    found, fault = None, ""
+    try:
+        if not researchqueue.db_path().exists():
+            return []
+        found = researchqueue.attention()
+        if found is None and again:
+            # A table that did not open is read once more, a moment on, before saying so: a writer
+            # in the middle of a commit is over by then.
+            _pause(_QUEUE_REREAD_SECONDS)
+            found = researchqueue.attention()
+    except Exception as exc:  # a fault in the reading itself, named so it is not taken for a lock
+        fault = f" ({type(exc).__name__}: {exc})"
+    if found is None:
+        return [
+            Finding(
+                "research.queue.read",
+                WARN,
+                "The research queue could not be read",
+                f"state/research_queue.db is there but was not read{fault}: a failed or held research "
+                "task would go unsaid until it is. `run.py queue-list` reads it the long way.",
+            )
+        ]
+    return [
+        *_research_queue_findings(found),
+        Finding("research.queue.read", OK, "Research queue read", "the queue's table opens"),
+    ]
+
+
 def _check_holds() -> list[Finding]:
     """Everything stopped on purpose (`run.py stop`). Listed at OK -- a stop someone asked for is not
     news, and alarming on it is what this replaced -- until it outlives `_HOLD_FORGOTTEN_HOURS`, when
@@ -3401,6 +3622,7 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     for login in cfgmod.broker_login_names(cfg)[1:]:
         findings += _check_account_alerts(in_session, login=login)
     findings += _check_fixed_time_jobs(now)
+    findings += _check_research_queue()
     findings += _check_notify_delivery(cfg)
     findings += _check_config_health()
     findings += _check_disk_space(cfg)
@@ -3436,6 +3658,16 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         findings.append(
             Finding(
                 "recording.coverage", WARN, "Recording coverage check failed", f"{type(exc).__name__}: {exc}"
+            )
+        )
+    # Are the stores a new study reads kept current? A refresh that stops says nothing by itself
+    # (see _check_store_freshness).
+    try:
+        findings += _check_store_freshness(cfg, now)
+    except Exception as exc:
+        findings.append(
+            Finding(
+                "backtest.freshness", WARN, "Store freshness check failed", f"{type(exc).__name__}: {exc}"
             )
         )
     # The trade notifier runs below inside a bare except; its own state is the only trace of a

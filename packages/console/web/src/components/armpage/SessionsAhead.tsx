@@ -17,22 +17,22 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="What is listed">
         <p>
-          The next ten sessions from the market calendar, each with the gates that are set by the date: a Fed decision, an expiry, a half day, an
-          event the arm skips or closes ahead of, a weekday it does not trade. A market holiday between two sessions is named. Where the arm&apos;s
-          calendar holds no dates for a label, the day says so: it is not read as a quiet day.
+          The next ten sessions from the market calendar, each with the gates that are set by the date: a Fed decision, an expiry, a half
+          day, an event the arm skips or closes ahead of, a weekday it does not trade. A market holiday between two sessions is named. Where
+          the arm&apos;s calendar holds no dates for a label, the day says so: it is not read as a quiet day.
         </p>
       </HelpSection>
       <HelpSection title="On every session">
         <p>
-          A gate that reads a value, such as a VIX level, cannot be answered ahead: it depends on the value at the time. Those are listed once, with
-          what each reads.
+          A gate that reads a value, such as a VIX level, cannot be answered ahead: it depends on the value at the time. Those are listed
+          once, with what each reads.
         </p>
       </HelpSection>
       <HelpSection title="Its record on these days">
         <p>
-          The arm&apos;s own sessions in the module&apos;s current measurement era that fell on each kind of day, against the rest. The net and the
-          means show only once both sides have ten sessions; before that the count is shown and nothing is read from it. A gate that refuses every
-          entry on its day has no record of its own.
+          The arm&apos;s own sessions in the module&apos;s current measurement era that fell on each kind of day, against the rest. The net
+          and the means show only once both sides have ten sessions; before that the count is shown and nothing is read from it. A gate that
+          refuses every entry on its day has no record of its own.
         </p>
       </HelpSection>
     </>
@@ -59,7 +59,9 @@ function SessionsCard({ doc }: { doc: SessionsAhead }) {
             <tr key={s.session} className={s.gates.length > 0 ? "ahead-hit" : undefined}>
               <td>
                 {s.weekday.slice(0, 3)} {short(s.session)}
-                {s.closed_before.length > 0 && <div className="muted ahead-closed">market closed {s.closed_before.map(short).join(", ")}</div>}
+                {s.closed_before.length > 0 && (
+                  <div className="muted ahead-closed">market closed {s.closed_before.map(short).join(", ")}</div>
+                )}
               </td>
               <td>{s.early_close ? <span className="chip chip-warn">{s.close}</span> : s.close}</td>
               <td>
@@ -116,7 +118,9 @@ function RecordCard({ doc }: { doc: SessionsAhead }) {
         {records.map((r) => (
           <li key={r.label}>
             <b>{r.name ?? r.label}</b> {recordWords(r, min)}
-            {r.unknown_sessions > 0 && <span className="muted"> ({String(r.unknown_sessions)} sessions the calendar does not say for)</span>}
+            {r.unknown_sessions > 0 && (
+              <span className="muted"> ({String(r.unknown_sessions)} sessions the calendar does not say for)</span>
+            )}
           </li>
         ))}
       </ul>

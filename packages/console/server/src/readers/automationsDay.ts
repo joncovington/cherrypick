@@ -11,8 +11,7 @@ import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js"
  * nothing else changes. A failure folds to `{ok: false, error}`, never an empty day.
  */
 
-const UNAVAILABLE =
-  "the day read is unavailable — the automations package must be installed (pip install -e packages/automations)";
+const UNAVAILABLE = "the day read is unavailable — the automations package must be installed (pip install -e packages/automations)";
 const TTL_MS = 30_000;
 
 /** A session date as the route accepts it. */

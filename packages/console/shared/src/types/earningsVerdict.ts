@@ -66,4 +66,3 @@ export interface VerdictResult {
   verdict: Verdict | null;
   error: string | null;
 }
-

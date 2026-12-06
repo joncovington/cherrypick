@@ -11,8 +11,8 @@ export function SchemaDriftNote({ drift }: { drift: string[] }) {
   return (
     <p className="integrity-err">
       <strong>Schema drift.</strong> The ledger holds {drift.length} column
-      {drift.length === 1 ? "" : "s"} this console build does not know ({drift.join(", ")}). The module's writer has
-      moved on — this page may be reading a narrower story than it is recording.
+      {drift.length === 1 ? "" : "s"} this console build does not know ({drift.join(", ")}). The module's writer has moved on — this page
+      may be reading a narrower story than it is recording.
     </p>
   );
 }

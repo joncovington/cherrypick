@@ -28,7 +28,7 @@ from cherrypick.core import home as _home
 from cherrypick.core import signallib
 
 from . import arms as arms_mod
-from . import enrollment
+from . import enrollment, model
 
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 
@@ -85,9 +85,17 @@ def load_arms(config: dict, *, library: dict | None = None) -> dict[str, dict]:
 
 
 #: The keys a group may carry in the file. `budget_changes` is written by the Groups page's save alone.
-GROUP_KEYS = {"enabled", "allocation", "max_risk", "shares", "start", "budget_changes"}
-#: A group's budget: what `budget` hands `sizing`, and what a dated change replaces whole.
-BUDGET_KEYS = ("allocation", "max_risk", "shares")
+GROUP_KEYS = {
+    "enabled", "allocation", "max_risk", "shares", "per_day", "max_open", "exclude", "start", "budget_changes"
+}  # fmt: skip
+#: A group's limits on what its members hold together: read by the engine, never by `sizing`.
+GROUP_LIMIT_KEYS = ("per_day", "max_open", "exclude")
+#: A group's budget: its money (what `budget` hands `sizing`) and its limits, what a dated change replaces
+#: whole.
+BUDGET_KEYS = ("allocation", "max_risk", "shares", *GROUP_LIMIT_KEYS)
+#: What a group's `exclude` may name: an open position of the group's on the same symbol leaning the same
+#: way (`pricing.direction`), or that and on the same expiry too.
+EXCLUDES = ("same_side", "same_side_expiry")
 
 
 def _dollars(v) -> bool:
@@ -124,13 +132,22 @@ def _budget(where: str, spec: dict) -> dict:
         if not ("allocation" in row or "max_risk" in row):
             raise ValueError(f"{where}.shares: a share of nothing (no allocation or max_risk)")
         row["shares"] = {m: float(v) for m, v in shares.items()}
+    for k in ("per_day", "max_open"):
+        if k in spec:
+            if not (isinstance(spec[k], int) and not isinstance(spec[k], bool) and spec[k] > 0):
+                raise ValueError(f"{where}.{k}: a whole number, more than 0")
+            row[k] = spec[k]
+    if "exclude" in spec:
+        if spec["exclude"] not in EXCLUDES:
+            raise ValueError(f"{where}.exclude: one of {', '.join(EXCLUDES)}")
+        row["exclude"] = spec["exclude"]
     return row
 
 
 def _changes(where: str, raw) -> list[dict]:
     """A group's `budget_changes`: [{"from": session, **budget}], each a whole budget, dates rising."""
     if not isinstance(raw, list):
-        raise ValueError(f"{where}: a list of {{from, allocation?, max_risk?, shares?}}")
+        raise ValueError(f"{where}: a list of {{from, and any of {', '.join(BUDGET_KEYS)}}}")
     out, last = [], ""
     for i, c in enumerate(raw):
         at = f"{where}[{i}]"
@@ -157,11 +174,7 @@ def history(row: dict) -> list[dict]:
 def budget_at(row: dict, day: str) -> dict:
     """The budget a group (a `groups` row) carries on session `day`: the latest change from on or before it,
     else the first."""
-    out = {}
-    for b in history(row):
-        if b["from"] is None or b["from"] <= day:
-            out = {k: v for k, v in b.items() if k != "from"}
-    return out
+    return model.as_of(history(row), day)
 
 
 def groups(config: dict, today: date | None = None) -> dict[str, dict]:
@@ -169,10 +182,15 @@ def groups(config: dict, today: date | None = None) -> dict[str, dict]:
     (Eastern, unless given). A group not named is on, with no budget.
 
     {group: {"enabled": bool,
-             "allocation": dollars,      the group's capital; an `allocation_pct` size reads its share
+             "allocation": dollars,      the group's capital; an `allocation_pct` size reads its share,
+                                         a `group_allocation_pct` size the whole
              "max_risk": dollars,        a cap on the group's open risk at once
              "shares": {member: pct},    each member's slice of both (at most 100 in all); a member
                                          not listed has no slice of its own, only the group's cap
+             "per_day": n,               the most entries its members make together in a session
+             "max_open": n,              the most positions its members hold open together
+             "exclude": "same_side"      a member skips an entry when the group already holds one on
+                      | "same_side_expiry"  its symbol leaning the same way (and on its expiry)
              "budget_history": [...]}}   the budget from each date (`history`), when it has changed
 
     A budget changes on a date (`budget_changes`, each `{"from": session, **budget}`, the budget whole), so
@@ -189,6 +207,8 @@ def groups(config: dict, today: date | None = None) -> dict[str, dict]:
         if not isinstance(spec, dict):
             raise ValueError(f"groups.{name}: an object with enabled")
         keys = {k for k in spec if not k.startswith("_")}
+        if "compound" in keys:
+            raise ValueError(f"groups.{name}.compound: set on each automation's size, not on a group")
         if keys - GROUP_KEYS:
             raise ValueError(f"groups.{name}: unknown key {sorted(keys - GROUP_KEYS)[0]!r}")
         if not isinstance(spec.get("enabled"), bool):
@@ -221,7 +241,9 @@ def budget(group: str, spec: dict, member: str, members: list[str]) -> dict | No
     share = spec.get("shares", {}).get(member)
     out = {"group": group, "members": sorted(members)}
     if "allocation" in spec:
-        out["allocation"] = round(spec["allocation"] * (share / 100.0 if share is not None else 1.0), 2)
+        frac = share / 100.0 if share is not None else 1.0
+        out["allocation"] = round(spec["allocation"] * frac, 2)
+        out["group_allocation"] = spec["allocation"]
     if "max_risk" in spec:
         out["group_max_risk"] = spec["max_risk"]
         if share is not None:
@@ -234,9 +256,12 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
     is still managed and settled. A group no arm belongs to may be kept, switched off (one being set up),
     and is refused switched on; it is refused too while an arm names a group the block does not, the
     misspelling that would leave that arm trading: `"defualt": off` beside arms in `default`. So is a
-    share for an arm outside the group. Each member
+    share for an arm outside the group. Each member of a group with limits carries them dated
+    (`group_limits`: its members and each dated row), which the engine reads for the session it decides
+    (`model.as_of`). Each member
     of a group with an allocation or cap carries its `budget` (`budget`), which `sizing` reads; an
-    `allocation_pct` size with neither its own allocation nor a group's is refused."""
+    `allocation_pct` size with neither its own allocation nor a group's is refused, and so is a
+    `group_allocation_pct` size outside a group with an allocation, today or under any change dated later."""
     switches = groups(config)
     known = {a.get("group") for a in arms.values()}
     empty = sorted(set(switches) - known)
@@ -268,9 +293,30 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
         b = budget(g, spec, name, members[g]) if g is not None else None
         if b is not None:
             arm = {**arm, "budget": b}
+        dated = history(spec) if g is not None else []
+        if any(k in row for row in dated for k in GROUP_LIMIT_KEYS):
+            arm = {**arm, "group_limits": {"members": sorted(members[g]), "dated": [
+                {"from": row["from"], **{k: row[k] for k in GROUP_LIMIT_KEYS if k in row}} for row in dated
+            ]}}  # fmt: skip
         size = arm["size"]
         if "allocation_pct" in size and "allocation" not in size and "allocation" not in (b or {}):
             raise ValueError(f"{name}.size.allocation_pct: no allocation, its own or its group's")
+        if "group_allocation_pct" in size:
+            # Today's budget, and every change dated after it: one that drops the allocation is refused
+            # now, where the Groups page's check sees it, not on the session it starts.
+            gone = None if "group_allocation" in (b or {}) else "today"
+            if gone is None and g is not None:
+                day = today_et().isoformat()
+                gone = next(
+                    (r["from"] for r in history(spec) if (r["from"] or "") > day and "allocation" not in r),
+                    None,
+                )
+            if gone is not None:
+                where = "it is in no group" if g is None else f"its group {g} has no allocation"
+                raise ValueError(
+                    f"{name}.size.group_allocation_pct: {where}"
+                    + ("" if gone == "today" else f" from {gone}")
+                )
         out[name] = arm
     return out
 

@@ -441,3 +441,53 @@ def test_a_fixed_refusal_repeated_is_settled_and_a_first_or_passing_one_is_not(t
     chainfetch.fetch_chains(s, Refusing({"AAPL": "stream_removed"}), reqs, log=lambda m: None)
     out = chainfetch.fetch_chains(s, Refusing({"AAPL": "stream_removed"}), reqs, log=lambda m: None)
     assert (out["refused"], out["settled"]) == (1, 1)
+
+
+def test_the_path_progress_counts_expiries_by_symbol_and_ends_failed_on_a_fatal_refusal(
+    tmp_path, progress_docs
+):
+    s = _settings(tmp_path)
+    many = [(f"N{k:03d}", "2024-02-16", "2024-02-12", "2024-02-16") for k in range(4)]
+    out = chainfetch.fetch_paths(s, FakeDays(fatal_at=7), many, workers=1, log=lambda m: None)
+    assert out["aborted"]
+    [doc] = progress_docs("backtest-fetch-chain-paths")
+    assert doc["state"] == "failed"
+    (phase,) = doc["phases"]
+    assert (phase["name"], phase["unit"], phase["total"], phase["done"]) == ("paths", "expiries", 4, 1)
+
+
+def test_the_path_progress_skips_the_paths_a_resume_already_holds(tmp_path, progress_docs):
+    s = _settings(tmp_path)
+    chainfetch.fetch_paths(s, FakeDays(), PATHS[:1], log=lambda m: None)
+    chainfetch.fetch_paths(s, FakeDays(), PATHS, log=lambda m: None)
+    doc = max(progress_docs("backtest-fetch-chain-paths"), key=lambda d: d["phases"][0]["total"])
+    (phase,) = doc["phases"]
+    assert (phase["total"], phase["done"], phase["skipped"]) == (2, 2, 1)
+
+
+def test_the_chain_progress_ends_failed_on_a_fatal_refusal_and_skips_the_held_on_a_resume(
+    tmp_path, progress_docs
+):
+    s = _settings(tmp_path)
+    many = [(f"N{k:03d}", "2024-02-02", "2024-03-15") for k in range(5)]
+    chainfetch.fetch_chains(s, FakeChains(), many[:2], log=lambda m: None)
+    out = chainfetch.fetch_chains(s, FakeChains(fatal_at=1), many, workers=1, log=lambda m: None)
+    assert out["aborted"]
+    doc = max(progress_docs("backtest-fetch-chains"), key=lambda d: d["phases"][0]["total"])
+    (phase,) = doc["phases"]
+    assert doc["state"] == "failed"
+    assert (phase["name"], phase["unit"], phase["total"], phase["skipped"]) == ("requests", "chains", 5, 2)
+
+
+def test_a_limited_path_run_counts_only_what_it_was_asked_to_do(tmp_path, progress_docs):
+    chainfetch.fetch_paths(_settings(tmp_path), FakeDays(), PATHS, limit=1, workers=1, log=lambda m: None)
+    [doc] = progress_docs("backtest-fetch-chain-paths")
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"]) == (1, 1) and doc["state"] == "done"
+
+
+def test_a_limited_chain_run_counts_only_what_it_was_asked_to_do(tmp_path, progress_docs):
+    chainfetch.fetch_chains(_settings(tmp_path), FakeChains(), REQS, limit=1, workers=1, log=lambda m: None)
+    [doc] = progress_docs("backtest-fetch-chains")
+    (phase,) = doc["phases"]
+    assert (phase["done"], phase["total"]) == (1, 1)

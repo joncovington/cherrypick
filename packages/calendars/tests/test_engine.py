@@ -222,8 +222,9 @@ def test_cash_settlement_is_the_share_term_going_to_zero():
 
 
 def test_an_assignment_costs_the_settlement_event_plus_the_equity_pass_throughs():
-    """$5 for the event, as cash settlement pays, and the SEC/TAF pass-throughs on the sell fill —
-    the disposal for delivered longs, the assignment itself for delivered shorts."""
+    """$5 for the event, as cash settlement pays, and the stock pass-throughs on each share fill: the
+    sale at disposal for a delivered long, the sale at assignment and the buy-back at disposal (its
+    clearing fee) for a delivered short."""
     long_shares = {"direction": "long", "shares": 100, "basis": 770.0}
     fee = engine.assignment_fee(long_shares, 774.5)
     assert fee > _fees.ASSIGNMENT_FEE_PER_SETTLEMENT
@@ -231,10 +232,13 @@ def test_an_assignment_costs_the_settlement_event_plus_the_equity_pass_throughs(
         _fees.ASSIGNMENT_FEE_PER_SETTLEMENT + _fees.stock_trade_fee(100, 774.5, side="sell", ndigits=4),
         2,
     )
-    # A short delivery's sell happened at assignment, so its pass-through is priced there.
+    # A short delivery's sell happened at assignment, so that pass-through is priced there; the
+    # buy-back at disposal adds its clearing fee.
     short_shares = {"direction": "short", "shares": 100, "basis": 770.0}
     assert engine.assignment_fee(short_shares, 774.5) == round(
-        _fees.ASSIGNMENT_FEE_PER_SETTLEMENT + _fees.stock_trade_fee(100, 770.0, side="sell", ndigits=4),
+        _fees.ASSIGNMENT_FEE_PER_SETTLEMENT
+        + _fees.stock_trade_fee(100, 770.0, side="sell", ndigits=4)
+        + _fees.stock_trade_fee(100, 774.5, side="buy", ndigits=4),
         2,
     )
 

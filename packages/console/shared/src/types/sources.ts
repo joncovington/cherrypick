@@ -6,19 +6,7 @@
  */
 
 /** What a source can supply, in core's words (`sources.FIELDS`). */
-export const SOURCE_FIELDS = [
-  "closes",
-  "ohlc",
-  "volume",
-  "spot",
-  "chain",
-  "greeks",
-  "iv",
-  "iv_history",
-  "oi",
-  "profile",
-  "rates",
-] as const;
+export const SOURCE_FIELDS = ["closes", "ohlc", "volume", "spot", "chain", "greeks", "iv", "iv_history", "oi", "profile", "rates"] as const;
 export type SourceField = (typeof SOURCE_FIELDS)[number];
 
 /** Cadences finest first (`sources.CADENCE_SECONDS`). */

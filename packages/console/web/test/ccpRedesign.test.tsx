@@ -64,9 +64,11 @@ describe("curve, pmcc and contango tabs", () => {
   it("keeps every guide card under its question heading", () => {
     // The cards start collapsed, as they always did; their titles are what shows.
     const pmcc = html(<PmccHelp data={undefined} />);
-    for (const title of ["what PMCC is", "the arms", "the honesty rules", "settlement, by symbol"]) expect(pmcc).toContain(`<h2>${title}</h2>`);
+    for (const title of ["what PMCC is", "the arms", "the honesty rules", "settlement, by symbol"])
+      expect(pmcc).toContain(`<h2>${title}</h2>`);
     const curve = html(<CurveHelp data={undefined} />);
-    for (const title of ["what curve is", "the four arms -- one variable each", "the regime series, recorded every session"]) expect(curve).toContain(`<h2>${title}</h2>`);
+    for (const title of ["what curve is", "the four arms -- one variable each", "the regime series, recorded every session"])
+      expect(curve).toContain(`<h2>${title}</h2>`);
     expect(html(<ContangoHelp data={undefined} />)).toContain("<h2>what contango is</h2>");
   });
 
@@ -79,7 +81,12 @@ describe("curve, pmcc and contango tabs", () => {
   });
 
   it("shows the contango session's tiles as cards that link to their pages", () => {
-    const data = { dbPresent: true, regimeSeries: [], arms: [], params: { arms: [], decisionMinutesBeforeClose: 10, decisionWindowMinutes: 5 } } as unknown as ContangoPayload;
+    const data = {
+      dbPresent: true,
+      regimeSeries: [],
+      arms: [],
+      params: { arms: [], decisionMinutesBeforeClose: 10, decisionWindowMinutes: 5 },
+    } as unknown as ContangoPayload;
     const out = html(<ContangoToday data={data} metrics={undefined} loading={false} />);
     expect(out).toContain("decision window");
     expect(out).toContain('href="/contango/regime"');

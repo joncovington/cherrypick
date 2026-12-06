@@ -27,7 +27,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import volindex
 
 from . import arms as arms_mod
-from . import engine, feed, paper
+from . import engine, feed, paper, sizing
 from .history import StoreHistory
 from .model import OpenPosition, Snapshot
 from .snapshot import build
@@ -46,16 +46,19 @@ class Book:
     open: list[engine.Position] = field(default_factory=list)
     trades: list[dict] = field(default_factory=list)
     why: dict[str, Counter] = field(default_factory=dict)
+    _results: dict[str, list[float]] = field(default_factory=dict, init=False, repr=False)
+    _counted: int = field(default=0, init=False, repr=False)
 
     def open_positions(self) -> list[OpenPosition]:
-        return [OpenPosition(p.arm, p.entry.session, p.entry.expiry, engine.risk(p.entry)) for p in self.open]
+        return [engine.held(p.entry, p.symbol) for p in self.open]
 
     def results(self) -> dict[str, list[float]]:
-        """Each arm's closed trades' net P&L at the verdict fill, in the order they closed."""
-        out: dict[str, list[float]] = {}
-        for t in self.trades:
-            out.setdefault(t["arm"], []).append(t["net"]["verdict"])
-        return out
+        """Each arm's closed trades' net P&L at the verdict fill, in the order they closed. Read every
+        tick, so only the trades closed since the last read are added."""
+        for t in self.trades[self._counted :]:
+            self._results.setdefault(t["arm"], []).append(t["net"]["verdict"])
+        self._counted = len(self.trades)
+        return self._results
 
 
 def recent_entries(days: list[str], session: str) -> list[str]:
@@ -69,9 +72,15 @@ def recent_entries(days: list[str], session: str) -> list[str]:
 
 
 def results_for(arms: list[dict], book: Book) -> dict[str, list[float]]:
-    """Closed results for the arms that read them: a size with a `progression` (`sizing.progressed`).
-    No other rule reads them, so no other arm's are built."""
-    names = {a["name"] for a in arms if (a.get("size") or {}).get("progression")}
+    """Closed results for the arms that read them: a size with a `progression` (`sizing.progressed`) or a
+    compounding allocation (`sizing.compounding`, the arm's own). No other rule
+    reads them, so no other arm's are built."""
+    names: set[str] = set()
+    for a in arms:
+        size = a.get("size") or {}
+        if size.get("progression"):
+            names.add(a["name"])
+        names.update(sizing.reads(a["name"], size))
     if not names:
         return {}
     return {k: v for k, v in book.results().items() if k in names}
@@ -108,7 +117,7 @@ def snapshot_at(
     vix_prior = volindex.before(vix_daily or {}, session, 1)
     prior_close = vix_prior[-1] if vix_prior and wants_vix else None
     vix = history.vix_at(session, minute) if wants_vix else None
-    # A store with no VIX reading in the whole session (the full set's same-day stores hold none):
+    # A store with no VIX reading in the whole session (which stores hold VIX: backtest CLAUDE.md):
     # the previous session's close, the last level known before the session, flagged as such. A
     # minute missing inside a session the store does read stays without one, as live would.
     from_prior = vix is None and prior_close is not None and not history.vix_held(session)

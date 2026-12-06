@@ -100,7 +100,11 @@ function SessionTable({ d }: { d: BwbLiveGap }) {
                 {s.session}
                 {s.cancelled > 0 && <span className="muted"> ({String(s.cancelled)} cancelled)</span>}
                 {!s.same_structure && s.live_position !== null && s.paper_position !== null && (
-                  <span className="chip chip-warn" style={{ marginLeft: 6, fontSize: 9 }} title="live and paper hold different strikes or expirations; no credit gap is taken">
+                  <span
+                    className="chip chip-warn"
+                    style={{ marginLeft: 6, fontSize: 9 }}
+                    title="live and paper hold different strikes or expirations; no credit gap is taken"
+                  >
                     different structure
                   </span>
                 )}
@@ -164,7 +168,12 @@ export function BwbLiveGapSlide() {
   return (
     <div className="pf-layout">
       <Section concept="live" tag="the pilot" question="Does live match paper?">
-        <Card title={`live vs paper${d.arm !== null ? ` — ${d.arm}` : ""}`} collapseKey="bwb-livegap" updatedAt={dataUpdatedAt} help={GAP_HELP}>
+        <Card
+          title={`live vs paper${d.arm !== null ? ` — ${d.arm}` : ""}`}
+          collapseKey="bwb-livegap"
+          updatedAt={dataUpdatedAt}
+          help={GAP_HELP}
+        >
           {d.ledger === "absent" ? (
             <p className="muted">No bwb live ledger on this machine, or no live arm configured.</p>
           ) : d.sessions.length === 0 ? (
@@ -177,8 +186,8 @@ export function BwbLiveGapSlide() {
               {t !== undefined && (
                 <p style={{ fontSize: 13 }}>
                   {String(t.sessions)} session{t.sessions === 1 ? "" : "s"} · closed pairs {String(t.closed_pairs)} · net gap{" "}
-                  <span className={signTone(t.net_gap)}>{fmtMoney(t.net_gap)}</span> · entry credit gap {fmtGap(t.credit_gap)} pts ·
-                  add-on matched {String(t.addon_matched)} of {String(t.addon_judged)} · fees reconciled {String(t.reconciled)}
+                  <span className={signTone(t.net_gap)}>{fmtMoney(t.net_gap)}</span> · entry credit gap {fmtGap(t.credit_gap)} pts · add-on
+                  matched {String(t.addon_matched)} of {String(t.addon_judged)} · fees reconciled {String(t.reconciled)}
                 </p>
               )}
               <div className="pf-mores pf-push">

@@ -69,7 +69,11 @@ export function SpotPathCard({
     const Y = (v: number) => height - pad.b - ((v - yMin) / (yMax - yMin)) * (height - pad.b - pad.t);
 
     // Same gap rule as the timeline: a step over three times the median cadence breaks the line.
-    const steps = mins.slice(1).map((m, i) => m - mins[i]!).filter((d) => d > 0).sort((a, b) => a - b);
+    const steps = mins
+      .slice(1)
+      .map((m, i) => m - mins[i]!)
+      .filter((d) => d > 0)
+      .sort((a, b) => a - b);
     const gapLimit = Math.max((steps[Math.floor(steps.length / 2)] ?? 0) * 3, 5);
     const segs: string[] = [];
     let cur: string[] = [];
@@ -91,7 +95,9 @@ export function SpotPathCard({
         {niceTicks(yMin, yMax, 4).map((v) => (
           <g key={v}>
             <line x1={pad.l} y1={Y(v)} x2={width - pad.r} y2={Y(v)} stroke="var(--chart-grid)" />
-            <text x={4} y={Y(v) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">{v.toFixed(0)}</text>
+            <text x={4} y={Y(v) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+              {v.toFixed(0)}
+            </text>
           </g>
         ))}
         {hours.map((m) => (

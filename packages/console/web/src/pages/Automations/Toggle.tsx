@@ -23,7 +23,15 @@ export function Toggle({
 }) {
   const cls = ["tgl", big ? "tgl-big" : "", tone === "off" ? "tgl-grey" : "", pending ? "is-pending" : ""].filter(Boolean).join(" ");
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={cls} disabled={disabled} onClick={() => onChange(!on)}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      className={cls}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+    >
       <span className="tgl-word">{on ? "ON" : "OFF"}</span>
       <span className="tgl-knob" aria-hidden="true" />
     </button>

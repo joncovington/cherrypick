@@ -8,18 +8,20 @@ closely its members' results move together. Pure over the ledger's rows and the 
   history with it.
 - **Against its allocation**: the net and the drawdown as a share of the allocation, each trade's net
   read against the allocation the group carried on the session it closed (`config.budget_at`) and the
-  shares added, never compounded (sizes are fixed). With one allocation throughout this is the net over
-  it; a dated change (`budget_changes`) moves the denominator from its session on and never restates
-  the sessions before it. A trade closed on a session with no allocation is not counted, and `since`
-  says where the counted ones begin. None when no session carried one.
+  shares added, never compounded (the configured figure, a group's allocation being fixed). With one
+  allocation throughout
+  this is the net over it; a dated change (`budget_changes`) moves the denominator from its session on
+  and never restates the sessions before it. A trade closed on a session with no allocation is not
+  counted, and `since` says where the counted ones begin. None when no session carried one.
 - **Risk at once** is each position's `capital` (its maximum loss at the mid, the measure the cap reads),
   summed over the positions open on a session: from the session it entered through the session it
   closed, or still open. The peak is read at the sessions something entered, where the sum can rise. A
   position closed earlier in the session another entered counts with it, so the figure is an upper
   bound at a session's grain. The same is read per member against its share of the cap.
-- **Refused**: the sessions a member missed with `group_risk` as its last reason, by which cap bound
-  (the group's or the member's share, the one with less room in the check's own reading). As with the
-  entry funnel, a session counts by its last try.
+- **Refused**: the sessions a member missed with a group's rule as its last reason, by which rule bound:
+  the risk cap (`cap`) or the member's share of it (`share`), the one with less room in the check's own
+  reading; the group's entries in a session (`per_day`); its open positions (`max_open`); or its
+  exclusion (`same_side`). As with the entry funnel, a session counts by its last try.
 - **Together**: `core.portfolio` over the members' net per session (by the session each trade closed):
   each pair's correlation both ways, the effective number of members, and how much combining cut the
   drawdown. Every figure carries the periods behind it and `thin` under `core.portfolio.MIN_PERIODS`.
@@ -32,7 +34,7 @@ from collections.abc import Mapping
 
 from cherrypick.core import portfolio as core_portfolio
 
-from . import analytics
+from . import analytics, words
 from . import config as config_mod
 
 NO_GROUP = None
@@ -64,13 +66,19 @@ def peak_risk(positions: list[dict]) -> dict | None:
     return None if best is None else {"peak": best[0], "session": best[1]}
 
 
-def bound_by(detail: str | None) -> str:
+def detail_value(detail: str | None):
+    """The `value` a check kept in a refusal's detail; None where there is none or it does not read."""
+    try:
+        return (json.loads(detail) if detail else {}).get("value")
+    except (ValueError, AttributeError):
+        return None
+
+
+def bound_by(value) -> str:
     """Which cap a `group_risk` refusal hit: `cap` (the group's) or `share` (the member's), from the
     check's own reading {key: [held, limit]}; `unknown` where the detail does not say."""
-    try:
-        how = (json.loads(detail) if detail else {}).get("value") or {}
-        read = how.get("group") or {}
-    except (ValueError, AttributeError):
+    read = (value.get("group") if isinstance(value, dict) else None) or {}
+    if not isinstance(read, dict):
         return "unknown"
     room = {k: float(v[1]) - float(v[0]) for k, v in read.items() if isinstance(v, list) and len(v) == 2}
     if not room:
@@ -78,6 +86,26 @@ def bound_by(detail: str | None) -> str:
     # The tighter cap bound; on a tie the group's, which binds every member.
     key = min(room, key=lambda k: (room[k], k != "group_max_risk"))
     return "cap" if key == "group_max_risk" else "share"
+
+
+#: A group rule's refusal reason and the name `refused` counts it under, from the detail's value;
+#: `group_risk`'s is the cap that bound, read from the check (`bound_by`).
+REFUSALS = {
+    "group_risk": bound_by,
+    "group_per_day": lambda _: "per_day",
+    "group_max_open": lambda _: "max_open",
+    "group_same_side": lambda _: "same_side",
+}
+
+
+def refused_words(by: str, value, symbol: str | None) -> str:
+    """What bound a refused entry, in `words.GROUP_REFUSED`'s words: the rule, then what its check read
+    (`words.GROUP_REFUSED_DETAIL`: the count, or the lean held on `symbol`) where the detail kept it."""
+    name = words.GROUP_REFUSED[by]
+    said = words.GROUP_REFUSED_DETAIL.get(by)
+    if said is None or not isinstance(value, (int, str)) or ("{symbol}" in said and not symbol):
+        return name
+    return f"{name}: {said.format(value=value, symbol=symbol)}"
 
 
 def _share(v: float | None, of: float | None) -> float | None:
@@ -171,14 +199,19 @@ def read(
                     "of_limit": _share(None if pr is None else pr["peak"], limit),
                 }
             )
-        refused = {"cap": 0, "share": 0, "unknown": 0}
+        refused = dict.fromkeys(words.GROUP_REFUSED, 0)
         latest = []
         for r in sorted(register, key=lambda r: str(r["entry_session"]), reverse=True):
-            if r["arm"] in mine and r["outcome"] == "missed" and r.get("refusal") == "group_risk":
-                by = bound_by(r.get("detail"))
+            read = REFUSALS.get(r.get("refusal"))
+            if r["arm"] in mine and r["outcome"] == "missed" and read is not None:
+                value = detail_value(r.get("detail"))
+                by = read(value)
                 refused[by] += 1
                 if len(latest) < 10:
-                    latest.append({"session": str(r["entry_session"]), "automation": r["arm"], "by": by})
+                    latest.append({
+                        "session": str(r["entry_session"]), "automation": r["arm"], "by": by,
+                        "words": refused_words(by, value, r.get("symbol")),
+                    })  # fmt: skip
         out.append(
             {
                 "name": g,

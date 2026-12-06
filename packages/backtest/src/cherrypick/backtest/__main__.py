@@ -5,7 +5,8 @@ python -m cherrypick.backtest key status          # whether the vendor key is in
 python -m cherrypick.backtest key set             # store it (hidden prompt; blank keeps the current one)
 python -m cherrypick.backtest key import-env      # copy the vendor's env var into the keyring once
 python -m cherrypick.backtest fetch --from 2026-10-13 --to 2026-10-16 [--dataset SPX] [--refetch]
-python -m cherrypick.backtest fetch-vix --from 2022-05-16 --to 2025-06-30   # VIX minutes, from VIX options
+python -m cherrypick.backtest fetch-vix --from 2022-05-16 --to 2025-06-30   # VIX options, then the recorder
+python -m cherrypick.backtest fetch-vix --recorded-only --from 2026-08-24 --to 2026-12-04   # no login
 python -m cherrypick.backtest fetch-chains --requests FILE [--workers 2] [--limit N]   # end-of-day chains
 python -m cherrypick.backtest fetch-chain-paths --requests FILE [--workers 2]   # each expiry's daily path
 python -m cherrypick.backtest chains-status        # what the end-of-day chain store holds
@@ -163,20 +164,30 @@ def cmd_fetch_vix(args) -> int:
     if refusal:
         print(f"fetch-vix refused: {refusal}", file=sys.stderr)
         return 2
-    try:
-        client = client_for(s)
-    except VendorRefusal as exc:
-        print(f"fetch-vix refused: {exc}", file=sys.stderr)
+    if args.recorded_only and args.refetch:
+        print("fetch-vix refused: --recorded-only never replaces a series (drop --refetch)", file=sys.stderr)
         return 2
+    client = None
+    if not args.recorded_only:  # the recorder alone needs no vendor login, and takes no session lock
+        try:
+            client = client_for(s)
+        except VendorRefusal as exc:
+            print(f"fetch-vix refused: {exc}", file=sys.stderr)
+            return 2
     report = vixfetch.fetch_vix(
         s, client, args.dataset, args.start, args.end, cadence=args.cadence, refetch=args.refetch,
-        log=lambda m: print(m, file=sys.stderr),
+        recorded_only=args.recorded_only, log=lambda m: print(m, file=sys.stderr),
     )  # fmt: skip
     _emit(report)
     why = vixfetch.shortfall(report)
     if why:
         print(f"fetch-vix incomplete: {why}", file=sys.stderr)
         return 1
+    if report.get("aborted"):
+        stopped = report["aborted"]
+        print(f"fetch-vix: the vendor stopped ({stopped}); the recorder filled the rest", file=sys.stderr)
+    if report.get("not_recorded"):
+        print(f"fetch-vix: {len(report['not_recorded'])} session(s) not in the recorder", file=sys.stderr)
     return 0
 
 
@@ -586,6 +597,9 @@ def cmd_read(args) -> int:
         )
         _emit(out)
         return 0 if out.get("ok") else 1
+    if args.what == "freshness":
+        _emit({"ok": True, **readout.store_freshness(settings.load(args.config))})
+        return 0
     if args.what == "fullset":
         from . import fullsetprogress, paths
 
@@ -666,6 +680,25 @@ def cmd_variants(args) -> int:
     return 0 if out.get("ok") else 1
 
 
+def cmd_library(args) -> int:
+    """The library screen's two verbs (`library`): `results` (every candidate's design read, never its
+    trades, and the library's trial count) and `declare` (draft one passing point's register row into
+    its result). JSON on stdout. The plan and the replay are `scripts/library_screen.py`, which needs
+    the automations engine."""
+    from cherrypick.core.clock import now_et
+
+    from . import library
+
+    if args.verb == "results":
+        out = library.results()
+    elif not (args.id and args.point):
+        out = {"ok": False, "error": "declare needs --id and --point"}
+    else:
+        out = library.declare(args.id, args.point, now=now_et().isoformat(timespec="seconds"))
+    _emit(out)
+    return 0 if out.get("ok") else 1
+
+
 def cmd_inventory(args) -> int:
     """Count every store changed since its last count (the supervisor's backtest-inventory job). The
     console's overview never counts, so this is what moves the Data tab's numbers. Names only out."""
@@ -717,12 +750,17 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--stop-by", help="ET wall clock, YYYY-MM-DDTHH:MM: pull no new session after it")
     f.set_defaults(fn=cmd_fetch)
     fv = sub.add_parser(
-        "fetch-vix", help="the VIX minute series for stored sessions, from VIX options (network)"
+        "fetch-vix", help="VIX minutes for stored sessions: VIX options (network), then the recorder"
     )
     fv.add_argument("--dataset", default="SPX")
     fv.add_argument("--from", dest="start", required=True)
     fv.add_argument("--to", dest="end", required=True)
     fv.add_argument("--refetch", action="store_true", help="replace sessions that already hold VIX rows")
+    fv.add_argument(
+        "--recorded-only",
+        action="store_true",
+        help="copy the gex recorder's VIX only: no vendor login (sessions it lacks are listed not_recorded)",
+    )
     fv.set_defaults(fn=cmd_fetch_vix)
     fc = sub.add_parser("fetch-chains", help="end-of-day chains for a study's request list (a network verb)")
     fc.add_argument(
@@ -841,9 +879,9 @@ def main(argv: list[str] | None = None) -> int:
         choices=(
             "overview", "run", "trades", "path", "stores", "summaries", "signals", "signal",
             "automation-runs", "automation-run", "automation-reference", "automation-reading", "fullset",
-            "portfolio-sources", "idea-searches", "idea-search", "settings-grids", "settings-grid",
-            "declared", "arm-reading", "group-budget", "automation-readings", "variant-batches",
-            "variant-batch",
+            "freshness", "portfolio-sources", "idea-searches", "idea-search", "settings-grids",
+            "settings-grid", "declared", "arm-reading", "group-budget", "automation-readings",
+            "variant-batches", "variant-batch",
         ),
     )  # fmt: skip
     rd.add_argument(
@@ -920,6 +958,11 @@ def main(argv: list[str] | None = None) -> int:
     vx.add_argument("--id", required=True, help="the variant batch's result name")
     vx.add_argument("--variant", required=True, help="the variant's id in that result")
     vx.set_defaults(fn=cmd_variants)
+    lx = sub.add_parser("library", help="the library screen: its results, declare a passing point")
+    lx.add_argument("verb", choices=("results", "declare"))
+    lx.add_argument("--id", default=None, help="with `declare`: the library result's name")
+    lx.add_argument("--point", default=None, help="with `declare`: `base` or a setting's id there")
+    lx.set_defaults(fn=cmd_library)
     sub.add_parser(
         "inventory", help="count every store changed since its last count (the Data tab's numbers)"
     ).set_defaults(fn=cmd_inventory)

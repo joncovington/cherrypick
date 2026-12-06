@@ -21,7 +21,19 @@ import {
 } from "../FilterSort";
 import { Section } from "../Section";
 import { etToday } from "../table/DateRange";
-import { Gauge, NetHero, RangeToolbar, TsCard, TsEmpty, WinRateArcs, fmtUsd, fmtUsdPlain, sessionLabel, useFace, useSummaryRange } from "./kit";
+import {
+  Gauge,
+  NetHero,
+  RangeToolbar,
+  TsCard,
+  TsEmpty,
+  WinRateArcs,
+  fmtUsd,
+  fmtUsdPlain,
+  sessionLabel,
+  useFace,
+  useSummaryRange,
+} from "./kit";
 import { GuideLink } from "../GuideLink";
 import { getJson } from "../../lib/api";
 
@@ -89,8 +101,8 @@ function netHelp(unit: string | null): CardHelpContent {
       <>
         <HelpSection title="What is counted">
           <p>
-            Gross is the trades&apos; result before costs; each cost sits on its own line beneath it, and net is what is left. A cost the module
-            did not record reads n/r, never zero.
+            Gross is the trades&apos; result before costs; each cost sits on its own line beneath it, and net is what is left. A cost the
+            module did not record reads n/r, never zero.
           </p>
         </HelpSection>
         {unit && (
@@ -99,7 +111,10 @@ function netHelp(unit: string | null): CardHelpContent {
           </HelpSection>
         )}
         <HelpSection title="The figure">
-          <p>Click the big figure to swap the window&apos;s total for net per trade, with its median, average win and loss, worst trade and interval.</p>
+          <p>
+            Click the big figure to swap the window&apos;s total for net per trade, with its median, average win and loss, worst trade and
+            interval.
+          </p>
         </HelpSection>
         <GuideLink to="/help/reading-results#the-money-layout" />
       </>
@@ -189,11 +204,20 @@ export function bucketSorts(face: (typeof BREAKDOWN_FACES)[number]): SortOption<
     { id: "read", label: "as the module orders them", hint: "module order", key: () => 0 },
     { id: "size", label: "trades", hint: "most trades first", key: (r) => -r.trades },
     { id: "name", label: "name", hint: "A to Z", key: (r) => r.name },
-    { id: "net", label: face === "total" ? "net" : "net per trade", hint: "best first", key: (r) => (face === "total" ? -r.net : r.avgNet === null ? null : -r.avgNet) },
+    {
+      id: "net",
+      label: face === "total" ? "net" : "net per trade",
+      hint: "best first",
+      key: (r) => (face === "total" ? -r.net : r.avgNet === null ? null : -r.avgNet),
+    },
   ];
 }
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 function BucketTable({ rows, column, face }: { rows: BucketRow[]; column: string; face: (typeof BREAKDOWN_FACES)[number] }) {
   const barOf = (r: BucketRow) => (face === "total" ? r.net : (r.avgNet ?? 0));
@@ -220,11 +244,18 @@ function BucketTable({ rows, column, face }: { rows: BucketRow[]; column: string
               </td>
               <td className="num">{r.trades}</td>
               <td className="num">{r.winPct === null ? "n/r" : `${r.winPct.toFixed(0)}%`}</td>
-              <td className={`num ${r.avgNet === null ? "" : r.avgNet >= 0 ? "ts-pos" : "ts-neg"}${face === "per trade" ? " ts-strong" : ""}`}>{r.avgNet === null ? "n/r" : fmtUsd(r.avgNet)}</td>
+              <td
+                className={`num ${r.avgNet === null ? "" : r.avgNet >= 0 ? "ts-pos" : "ts-neg"}${face === "per trade" ? " ts-strong" : ""}`}
+              >
+                {r.avgNet === null ? "n/r" : fmtUsd(r.avgNet)}
+              </td>
               <td className={`num ${r.net >= 0 ? "ts-pos" : "ts-neg"}${face === "total" ? " ts-strong" : ""}`}>{fmtUsd(r.net)}</td>
               <td style={{ width: "22%" }}>
                 <div className="ts-hbar">
-                  <div className={`ts-hbar-fill ${barOf(r) >= 0 ? "ts-pos" : "ts-neg"}`} style={{ width: `${((Math.abs(barOf(r)) / max) * 100).toFixed(1)}%` }} />
+                  <div
+                    className={`ts-hbar-fill ${barOf(r) >= 0 ? "ts-pos" : "ts-neg"}`}
+                    style={{ width: `${((Math.abs(barOf(r)) / max) * 100).toFixed(1)}%` }}
+                  />
                 </div>
               </td>
             </tr>
@@ -240,7 +271,19 @@ function BucketTable({ rows, column, face }: { rows: BucketRow[]; column: string
  * behind filter & sort, and the rest of a long table in a lightbox (`?sum-<title>=all`). Retired
  * arms can be hidden; the summary line says what is on.
  */
-export function BreakdownCard({ title, column, rows, note, className }: { title: string; column: string; rows: BucketRow[]; note?: string | null; className: string }) {
+export function BreakdownCard({
+  title,
+  column,
+  rows,
+  note,
+  className,
+}: {
+  title: string;
+  column: string;
+  rows: BucketRow[];
+  note?: string | null;
+  className: string;
+}) {
   const [face, , setFace] = useFace(`breakdown:${title}`, BREAKDOWN_FACES);
   const [sort, setSort] = useSortChoice(`ms-${slug(title)}`, "read");
   const [hideRetired, setHideRetired] = useState(false);
@@ -279,8 +322,8 @@ export function BreakdownCard({ title, column, rows, note, className }: { title:
           <>
             <HelpSection title="What a row is">
               <p>
-                Each {column} with its settled trades (n), the share that won, the average per trade and the net. The bar follows the figure you
-                choose under filter &amp; sort: per trade by default, since totals favour whichever {column} traded most.
+                Each {column} with its settled trades (n), the share that won, the average per trade and the net. The bar follows the figure
+                you choose under filter &amp; sort: per trade by default, since totals favour whichever {column} traded most.
               </p>
             </HelpSection>
             {note && (
@@ -314,7 +357,12 @@ export function BreakdownCard({ title, column, rows, note, className }: { title:
         </FilterGroup>
         {hasRetired && (
           <FilterGroup title="show">
-            <FilterSwitch label="hide retired arms" description="leave out arms that no longer run" on={hideRetired} onChange={setHideRetired} />
+            <FilterSwitch
+              label="hide retired arms"
+              description="leave out arms that no longer run"
+              on={hideRetired}
+              onChange={setHideRetired}
+            />
           </FilterGroup>
         )}
         <SortSection sorts={sorts} choice={sort} fallback="read" onChange={setSort} />
@@ -324,10 +372,18 @@ export function BreakdownCard({ title, column, rows, note, className }: { title:
   );
 }
 
-const asRows = (b: SummaryBreakdown): BucketRow[] => b.rows.map((r) => ({ name: r.bucket, trades: r.trades, winPct: r.winPct, avgNet: r.avgNet, net: r.net }));
+const asRows = (b: SummaryBreakdown): BucketRow[] =>
+  b.rows.map((r) => ({ name: r.bucket, trades: r.trades, winPct: r.winPct, avgNet: r.avgNet, net: r.net }));
 
 const armRows = (s: ModuleSummarySlice): BucketRow[] =>
-  s.arms.map((a) => ({ name: a.arm, trades: a.trades, winPct: a.winPct, avgNet: a.trades > 0 ? a.net / a.trades : null, net: a.net, retired: a.retired }));
+  s.arms.map((a) => ({
+    name: a.arm,
+    trades: a.trades,
+    winPct: a.winPct,
+    avgNet: a.trades > 0 ? a.net / a.trades : null,
+    net: a.net,
+    retired: a.retired,
+  }));
 
 /**
  * The line above the numbers: which ledger this is, whether live has traded at all, and what history
@@ -352,12 +408,7 @@ export function StatusLine({
       <strong>{mode === "live" ? "Live" : "Paper"}.</strong>
       {neverLive && <> Live has not traded yet.</>}
       {lastTraded !== null && <> Nothing traded today; this is the last traded day, {sessionLabel(lastTraded)}.</>}
-      {tested && (
-        <>
-          {" "}
-          {tested.words}
-        </>
-      )}
+      {tested && <> {tested.words}</>}
     </p>
   );
 }
@@ -453,7 +504,16 @@ export function ModuleSummary({
                     <>
                       <NetCard s={s} label={label} className={w} />
                       {s.gauges.map((g) => (
-                        <Gauge key={g.title} title={g.title} rawPct={g.rawPct} min={g.min} max={g.max} caption={g.caption} dollars={g.dollars} className={w} />
+                        <Gauge
+                          key={g.title}
+                          title={g.title}
+                          rawPct={g.rawPct}
+                          min={g.min}
+                          max={g.max}
+                          caption={g.caption}
+                          dollars={g.dollars}
+                          className={w}
+                        />
                       ))}
                       <WinRateArcs
                         daysWon={s.hero.daysWon}
@@ -473,7 +533,13 @@ export function ModuleSummary({
               {s.breakdowns.length > 0 && (
                 <Section concept="edge" tag="breakdowns" question="Where did the result come from?">
                   {s.breakdowns.map((b) => (
-                    <BreakdownCard key={b.title} title={b.title} column={b.column} rows={asRows(b)} className={s.breakdowns.length >= 3 ? "fl-w4" : "fl-w6"} />
+                    <BreakdownCard
+                      key={b.title}
+                      title={b.title}
+                      column={b.column}
+                      rows={asRows(b)}
+                      className={s.breakdowns.length >= 3 ? "fl-w4" : "fl-w6"}
+                    />
                   ))}
                 </Section>
               )}
@@ -485,7 +551,12 @@ export function ModuleSummary({
           {s.notes.length > 0 && (
             <div className="pf-layout">
               <Section concept="risk" tag="caveats" question="What should I keep in mind about these numbers?">
-                <Card title="notes on this window" collapseKey="ts-notes" flag={`${String(s.notes.length)} note${s.notes.length === 1 ? "" : "s"}`} help={NOTES_HELP}>
+                <Card
+                  title="notes on this window"
+                  collapseKey="ts-notes"
+                  flag={`${String(s.notes.length)} note${s.notes.length === 1 ? "" : "s"}`}
+                  help={NOTES_HELP}
+                >
                   <ul className="ts-notes ts-muted">
                     {s.notes.map((n) => (
                       <li key={n}>{n}</li>
@@ -505,7 +576,10 @@ const NOTES_HELP: CardHelpContent = {
   title: "Notes on this window",
   body: (
     <HelpSection title="Where they come from">
-      <p>The module&apos;s own statements about how this window was measured: what is missing, what changed part-way, what a figure leaves out.</p>
+      <p>
+        The module&apos;s own statements about how this window was measured: what is missing, what changed part-way, what a figure leaves
+        out.
+      </p>
     </HelpSection>
   ),
 };

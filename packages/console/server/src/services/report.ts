@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra, withReadOnlyDb } from "../readers/db.js";
-import { listSessions } from "../readers/review.js";
+import { grouping, listSessions } from "../readers/review.js";
 import { MODULE_SCHEMA, performanceDbPath } from "../readers/performance.js";
 import { readMeasurementBreaks } from "../readers/integrity.js";
 import type { MeasurementBreak, PerformanceModuleId } from "@console/shared";
@@ -43,13 +43,12 @@ export interface FactModule {
 }
 
 /** One session's per-module results, or null if the artifact is missing or unreadable. A module
- *  whose results carry no readable net keeps a null net rather than reading as a flat day. */
+ *  whose results carry no readable net keeps a null net rather than reading as a flat day. A module
+ *  that sets arms apart (MEIC, #1738) counts its pooled arms alone, as the review's row does (#1779). */
 export function readFactSet(config: ConsoleConfig, session: string): Record<string, FactModule> | null {
   let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(
-      fs.readFileSync(path.join(config.paths.reviewDir, `eod-${session}.json`), "utf-8"),
-    );
+    parsed = JSON.parse(fs.readFileSync(path.join(config.paths.reviewDir, `eod-${session}.json`), "utf-8"));
   } catch {
     return null;
   }
@@ -59,7 +58,7 @@ export function readFactSet(config: ConsoleConfig, session: string): Record<stri
   for (const [name, raw] of Object.entries(modules as Record<string, unknown>)) {
     const m = (raw ?? {}) as Record<string, unknown>;
     if (m["ok"] !== true) continue;
-    const r = (m["results"] ?? {}) as Record<string, unknown>;
+    const r = (grouping(name, m)?.pooled ?? m["results"] ?? {}) as Record<string, unknown>;
     const finite = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
     const n = (v: unknown) => finite(v) ?? 0;
     out[name] = { net: finite(r["net"]), closed: n(r["closed"]), wins: n(r["wins"]), losses: n(r["losses"]) };

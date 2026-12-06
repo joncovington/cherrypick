@@ -36,12 +36,32 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (the paths its own requests file names) and writes `Inputs.fingerprint` into its result as
   `inputs`, so another study's fetch cannot move its result and the reproduce step can tell a data
   change (`inputs_changed`) from a code change.
+- **A new study reads only the stores kept current** (`stores.REFRESHED`: the nightly `SPX-60s.db`
+  and everything the full set writes, its additions, end-of-day chains and open interest included).
+  The other stores stay for reproducing finished results and take no new reader:
+  `tests/test_store_freshness.py` reads every study script from the item the queue records by itself
+  (`studyautoqueue.AUTO_FROM`) on and fails on one that names another store or store tag
+  (`stores.unrefreshed_reads`).
+- **A new study adjusts a share path across a split through `cherrypick.backtest.study.splits`**,
+  from the committed calendar `study/splits.csv` (ticker, ex-date, ratio: public facts for the
+  symbols the share studies read, ex-dates from 2010-01-01 where the source's history for the ticker reaches), never with its own split arithmetic. The
+  ex-date bar is already post-split; bars before it take prices times `for / to` and volumes the
+  other way, so a reverse split raises the old prices. An unknown ticker, and a split outside the
+  path, change nothing; a ratio that is not positive is refused. It restates splits only
+  (`cherrypick.technicals.adjust` also does dividends). A split the studies' symbols made and the
+  calendar lacks is added as a row after a second public source agrees; the calendar's test checks
+  its shape and the known splits. Finished studies keep their own handling until a logged
+  correction moves them.
 - **A new study declares its queue chain** as a module-level `CHAIN` literal (plan, fetches,
   study), and is queued with `run.py queue-chain --script <path>`, never row by row
   (`orchestrator/studychain.py`; item 76's script is the example).
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
   script (the correction log, an unfilled `RULE`, the `CHAIN`, `plan` and `study` writing the kit's
-  verdict block) and its test file, whose rule test fails until the declaration fills `RULE`. Its
+  verdict block, its progress file, the cut of what it reports and its result file through
+  `study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
+  until the declaration fills `RULE`. Its result is the kit's block with each arm's one-line `why`
+  (`study_run.with_reasons`), the shape the queue records a verdict from
+  (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there. Its
   chain fetches a sample of 20 paths and runs `study --smoke` on it (`smoke.json`, never a verdict)
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with
@@ -76,6 +96,17 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   so a holdout a failed design left unread never appears in a file the console or a person reads. A
   recorded study whose files break this is marked `holdout_seen` on its register row
   (`tools/mark_holdout_seen.py`): its holdout is spent, and the Report tab shows its design rows only.
+- **Every new result carries the long run** (`study.longrun.long_run`, written by the scaffold as
+  `long_run`): each arm year by year over the same read parts, with the sessions it traded, its net,
+  its worst drawdown, the market that year in words (SPY's return beyond ±5% rising or falling, else
+  flat; the year's mean VIX under 16 calm, over 22 volatile, both read only to the run's last trade)
+  and a whole-run row. The sessions are stored as pieces (weekdays, the day coverage began, the run's
+  last day) for the console to word. It is reported beside
+  the verdict and never judged; `left_out` names the parts the verdict did not read. Under the yearly
+  rule each year also carries `bills`, its own part of the verdict (held: its net beat bills; counted;
+  hard), the whole-run row the arm's year counts and whether they are a majority, and the block the
+  baseline arm and the floor. Both tail helpers read a yearly rule's word as the block's own cuts
+  (`rule.cuts_for`), so a script passes `RULE["splits"]` under either kind of rule.
 - **A run into the holdout needs a design pass on record** where the declaration reads the holdout
   only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design
   result through `study.holdout.refusal`, which refuses a missing file, another window, or any arm
@@ -212,14 +243,27 @@ an empty session. `fetch` is resumable (a complete session is skipped) and `--re
 session before rewriting it.
 
 **The VIX minute series (`vixfetch`).** MEIC's replay reads VIX at each tick, because MEIC
-moves its delta band the moment VIX crosses 18, 25 or 35. The account's tier refuses the index
-endpoints, but every VIX option reports the VIX index as its underlying price, so one narrow request
-a session (nearest expiry after it, one strike each side, one-minute bars) gives the day's series.
+moves its delta band the moment VIX crosses 18, 25 or 35. The account's index subscription is the
+free one, so the index endpoints are refused. On a tier with greeks every VIX option reports the VIX
+index as its underlying price, so one narrow request a session (nearest expiry after it, one strike
+each side, one-minute bars) gives the day's series. On Value the quotes carry no underlying price and
+every request is refused `not_on_tier`: the pass stops at the first one (`_stops_the_pass`).
+A session the vendor leaves without a series is then copied from the gex recorder's own history
+(`core.regime.default_history_db()`, opened read-only), the rows as they stand, `reading = 'vix'`
+only, and only when its usable minutes cover `RECORDED_MIN_COVERAGE` (80%) of the session's regular
+hours; a thinner session stays without VIX. The vendor goes first, the recorder never replaces a series
+a store holds (not under `--refetch` either), and without a recorder (another installer) the copy is
+a no-op. The report lists the copied sessions under `recorded`.
 It is written into `market_regime_history`, the recorder's table, in the recorder's own form
 (`reading = 'vix'`, `symbol = 'VIX'`), so `core.regime` reads a vendor session as it reads a recorded
 one; the mirror tests hold that table equal to gex's too. `fetch` fills it for the sessions it
 writes; `fetch-vix --from --to` backfills stored sessions (resumable, `--refetch` replaces, never an
-empty series), and exits 1 when any session was refused or came back empty. A session without VIX
+empty series), and exits 1 when any session is left without VIX, refused or empty, after the
+recorder's copy. `fetch-vix --recorded-only` copies from the recorder alone, with no vendor login and
+no session lock, so it runs while a fetch holds the session; a session the recorder cannot fill is
+listed `not_recorded` and does not fail it, and it refuses `--refetch`. It reports a `vix` phase under the
+job `backtest-fetch-vix`, counting each session once it is done and the ones it already holds as skipped;
+the file ends `failed` on the same shortfall. A session without VIX
 rows replays on the Cboe daily open, so a MEIC run records each session's VIX source and states
 `vix_fallback_sessions`, and MEIC's data fingerprint covers the VIX rows and the Cboe files
 (`runner._meic_inputs`): adding VIX to a session is new evidence under a new stamp.
@@ -231,7 +275,10 @@ python-dotenv without declaring it, so the extra lists both.
 ## Data is taken as recorded
 
 A store recorded by our own recorders, or fetched from a subscribed vendor, is not checked against
-another source before a run: nothing locks history. What a store cannot carry (a quote's age, the
+another source before a run: nothing locks history. VIX in the stores comes from two sources, and the
+rows carry no marker of which: `SPX-60s.db` holds the vendor's option-derived series through
+2026-11-16 and the recorder's from 2026-11-17; the full set's same-day stores (`full` tag) hold the
+recorder's from 2026-08-24 and none before. What a store cannot carry (a quote's age, the
 feed's gamma, a sub-minute tick before 2026) is declared above and stated as a limit by each study.
 
 **MEIC's delta source** is a measurement boundary: MEIC paper before 2026-10-27 chose strikes by the
@@ -247,6 +294,22 @@ key=symbol)`, so the queue and the console show the whole and each symbol. A res
 already holds as skipped, overall and per symbol. A new fetch or study is not done until it does both.
 A study from the scaffold has it wired: its `study` (smoke included) opens the `Reporter` and hands it
 to `trades`, whose docstring says what to count (`tools/tests/test_study_new.py` holds the wiring).
+Its test file also carries a stall test that fails until the declaration writes its small invented store:
+`trades` runs on it under the guard below. The Builder run's `load` counts each step's own items (the volume symbols, each
+intraday store) in a phase of its own, so its card shows a rate and an ETA for the step under way.
+Reporting is also held by a test: `tests/stall_guard.py` counts the SQLite instructions a job runs
+between two of its reports, so a step that scans a large store in one call (a `SELECT DISTINCT` over
+the whole symbol) fails by work done, not by seconds. `tests/test_stall_guard.py` runs it over the
+Builder run's `load` and shows it failing on a scan of the store. `tests/test_fetch_stall_guard.py`
+runs every fetch verb (fresh, then resumed, over a fake vendor) on a store whose big tables hold decoy
+rows, and fails a verb that reads one by scan between reports; each case also has a scan injected to show
+its guard live. A new fetch verb or long read of a vendor store gets a case there (a fixture with many rows
+and few items), and the same guard. The guard runs in tests only; a job's stretch of quiet in production
+is not detected, so a step that reads a store of unbounded size still needs its own count.
+A keyed fetch opens its progress through `fetchprogress.track`: the whole list split by symbol, the
+requests it holds skipped, one count per handled request, a stop note, and `failed` on an abort or an
+exception. Every pooled fetch is on it (`intradayfetch`, `chainfetch`, `addonfetch`, `flowfetch`, `oifetch`);
+`fetch` (sessions) and `vixfetch` are plain loops and open their own Reporter.
 
 ## The runner
 
@@ -335,7 +398,10 @@ keyring) is the separate question of whether new work may use the vendor.
 store changed since then comes back marked `pending`. The `inventory` verb does the counting, run by
 the supervisor's `backtest-inventory` job. A cold count of the largest stores takes over a minute and
 the console's bridge gives a read 30 s, so a read that counted would be killed mid-count and the
-page would show "unavailable".
+page would show "unavailable". Its inventory also carries `freshness` (`read freshness` alone): each
+refreshed store's last session answered, per symbol and whole, and how many sessions that is behind
+the latest closed session (`stores.freshness`), computed when read from the cached counts and the
+calendar. Two or more behind is `behind`; what it cannot tell is `unknown`, never fresh.
 
 **The run cards** (`cards.py`): `read run` also returns each arm's path, drawdown
 periods, month and year rows, session and trade anatomy, premium (fee drag, and capture rate from
@@ -433,7 +499,7 @@ named); a vendor store only while `licensing.status` is active, so new work neve
 data after its subscription ends. An arm that does not expire the session it enters reads end-of-day
 chains instead (`dolt-chains`, or `vendor-eod-chains` while licensed, its delta computed from mids by
 `core.chaindelta`) at one tick a session, 15:59, with daily bars from the stock history (raw);
-`--min-density` accepts Dolt's thinner years knowingly. An arm that enters inside the session on a
+A trade that settled with a far leg at its floor carries `floor_settled`, and `core.floortotals` is the one place that splits a total into the whole net (the headline, always) and the net without those trades, which sits beside it and never replaces it (leaving them out is not neutral: the ones held to expiry day skew toward losers). A run's summary counts them and gives `net_priced` and `mean_net_priced`; the run card's tiles, each year's row, the curve (`net_priced`), the drawdown (`max_dd_priced`) and the trade log carry the count and the priced figure; the reference's `floor_settled` and `mean_priced` sit beside its `mean`, whose percentiles, band and sample read the whole list. The grid blocks read the MEIC study documents, whose positions have no far leg, so none is floor-settled there; the Builder's settings grid and the advisor variants score on the whole net and do not show the count. `--min-density` accepts Dolt's thinner years knowingly. An arm that enters inside the session on a
 later expiry, or holds a leg on one (`intraday`, `enrollment.run_chain`), reads the symbol's full-set intraday chain stores instead
 (`history.IntradayChainHistory`: near at one minute, middle at five, the same-day store for spot where
 it holds the session, else the nearest expiry's parity forward), only while the licence allows new
@@ -441,15 +507,34 @@ work. An arm that declares a volume symbol reads it
 from the recorded one-minute bars (`profile-bars`, regular hours), and the run is refused where those
 do not cover the dates. The result is an explore run (no trial, no
 verdict; `signal_versions` names each library signal an arm read, by version) under `paths.automations_dir`: `results/automations/` when it read the vendor's store, beside
-it otherwise. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
+it otherwise. **A pre-flight runs before the sessions** (`cherrypick.automations.preflight`, its own
+progress phase): sampled sessions read for whether the store can price each automation; a check failing
+on most of them refuses the run (exit 2, the error the queue row's note) unless `--go-on`, and the
+result keeps what it found (`preflight`: the reports, what refused, `went_on`). **`--one-contract`**
+replays at one contract with the group's caps set aside, without saving a copy; the result records
+`sizing` (`one_contract`, else `as_saved`) and keeps the saved automation, its size rule included.
+A one-contract run is never chosen by `ideas plan` (so the grid and the variants never base on one),
+never read by `read group-budget`, and never pinned as a reference (the orchestrator refuses it). **The
+summary** carries, per automation, `entered` of `available` (the sessions open to it) and `entries`
+(`passed_over`, `share`, `floor`, `lost`, `warning`: `automations.entries.entry_share`), the net at each fill
+kind (`net_by_kind`), the closes by exit kind with how each was read (`closes`:
+`automationcards.fill_model`) and the `exit_rules` it ran with. **A run cut short resumes** (`replayresume`): the replay's book is saved about once a
 minute under `results/replays/pending/`, keyed on what it reads (arms, sessions, source and store, the
 config, the VIX closes and volumes up to its last session) and the committed trees of its code, and a
-retry with the same key carries on from it; uncommitted code never saves. The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
+retry with the same key carries on from it; uncommitted code never saves. The settings grid and the
+advisor variants resume the same way (`exit_grid.replay`), each under its own job with its own script in
+the code key; their placebo draws run again.
+
+The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is
 gross - fees - settlement - slippage = P&L, with the run's own `net["mid"]` beside it as net at mid
 (P&L before slippage, context only), trades fall in their exit year, the drawdown is the closed
 trades', skips are the driver's own reasons without `entered`, and a change is a key of the automation
-each run stored (its switch and notes ignored). `robustness` holds the study kit's reads of the same
+each run stored (its switch and notes ignored). The card also carries the run's `sizing`, its
+`preflight`, the `saved_size` of a one-contract run (read from the automation it stored), its `entries` as the summary states them (none on an older run, never recomputed), the
+`fill_model` (the net at mid, verdict and stress, and the closes by exit kind: read from quotes,
+settled at the print, `estimated`, `floor_settled`; computed from the trades, so an older run has it)
+and the `exit_rules` of the automation it stored, and that whole automation as `spec` (Compare → settings). The list's rows carry `sizing` and `entry_warning`. `robustness` holds the study kit's reads of the same
 trades, in-sample and never a verdict: the 5 best exit sessions (`core.robustness.best_sessions`),
 per-trade net with fees and slippage at 1.5x and 2x (settlement never scaled), the block bootstrap
 drawdown over the run's own length (resamples cut as runs grow, floor 400, the count shown), and exit
@@ -496,6 +581,26 @@ one tested as `closed`.
 every Builder run and every `research/<item>/study*.json` whose arms carry engine trades, for
 Compare's portfolio tab (any file under `results/` is listed as licensed).
 
+**The random-entry placebo** (`placebo.py`, #1730) is a
+step of its own (`automation_backtest.py placebo --name <run>`): each signal-entered arm's structure,
+entered at minutes drawn from its own entries on every session (`placebo.RULE`: 20 draws, one seed),
+written once to `<run>.placebo.json` beside the result. The Builder's run queues it (`--queue-placebo`)
+when its result is written and a signal-entered arm traded (`placebo.is_signal`: an opening-range break
+or a trigger that is not a fixed time). The answer (`placebo.answer`) is yes when the arm's mean net is
+above its placebo's per-session mean at t >= 2 and in each half of the run, no otherwise, too few under
+30 trades or 20 sessions, a placebo filled on under 20 sessions, or a half with nothing to read. Both
+sides are pooled per session, the placebo by stream: draw N is `<arm>~pNN` every session, so the arm's
+own limits carry across sessions as they do for the arm. The step refuses a store or session count that
+differs from the run's; the card's `placebo` reads `not run` until the file is written, and is None
+for a fixed-time entry. **The filtered control** (#1792; `--filtered`, queued beside the plain one) is
+the same step for an arm whose intraday signal keeps `only_when` filters (`placebo.filters_of`): the
+arm's structure at the plain control's drawn minutes, entered only where every filter holds on the last
+bar done by then (a fixed-time trigger with the arm's filters, draw N `<arm>~fNN`), written once to
+`<run>.filtered-placebo.json`, and read as "beats a random entry time inside its filters?" on the card
+(`placebo_filtered`). An edge that lives in the filters alone beats the plain control and not this one.
+A daily signal takes none. Item 90's control is the reference (`tests/test_placebo.py` holds the draws and
+the read to its own); items 90 and 97 keep their copies.
+
 **The idea search** (`ideasearch.py`, pure; `ideafiles.py`; `scripts/idea_search.py`) reads one Builder
 run and hands back entry filters as hypotheses, never a change. `ideas plan` names the newest run with
 120 or more entry sessions and fixes the split two thirds of the way through its span; the
@@ -513,7 +618,9 @@ over every try are reported beside it. `held_out.testable` is `planned_mde` over
 count against the uplift left after the menu's luck (`uplift_shrunk`). The result,
 `ideas-<automation>-<stamp>.json`, sits beside its run (licensed when the run was) with every
 session's features. `ideas declare` drafts a surviving testable idea's register row into it (no
-figures; the id, study and mechanism are the declarer's); `ideas holdout` reads a declared idea's
+figures; the id, study and mechanism are left for the orchestrator, which writes the row into the
+register with the mechanism the person typed); a second Declare is refused with the stored draft, so a
+register write that failed can be made from it; `ideas holdout` reads a declared idea's
 later sessions once, by the rule in its row, and logs each use in `held_out_uses`. A licensed run is
 searched or tested only while the licence allows new work. `read idea-searches` and `read
 idea-search` serve the Builder.
@@ -587,13 +694,72 @@ replaces one already written. It keeps each variant's name, change and hypothesi
 batch's hashes and model, and every replay's trades. Its reads (`read variant-batches`, `read
 variant-batch`; `variantfiles.py`) serve the rows with each variant's name, change and hypothesis, its
 refusals and the batch's ideas, never a trade or a variant's automation. `variants declare` drafts a
-surviving, testable variant's register row into the result (`variantgrid.declaration`: `setup` the
+surviving, testable variant's register row into the result, for the orchestrator to write into the
+register (`variantgrid.declaration`: `setup` the
 automation, `side` `variant`, no figures, the model's hypothesis kept as what was proposed and never as
 the mechanism), and `variants holdout` reads its later sessions once by the grid's own rule
 (`exitgrid.holdout`), logged in `held_out_uses` and counted in the run's shared part; both are the
 grid's own code (`gridfiles.declare_item`, `holdout_item`). `read declared` lists a declared variant
 beside the ideas and settings. A held-out pass is a reason to try the variant in paper, saved as an
 automation and switched off, never a verdict.
+
+**The library screen** (`library.py`; `scripts/library_screen.py`; #1729). Every candidate the advisor's
+scout admitted (`advisor scout-admit`, a sealed batch under `data/advisor/scout/`) is an explore run,
+never a register item, replayed on the **design part of its window only**. `library_screen.py plan
+--batch --candidate --from --to [--source]` reads the candidate from its batch (`library.candidate`: the
+scout's kind, still sealed, and the automation still hashing to the trade it was admitted as), loads it
+as the module would from no config of this machine's, runs the module's check (`exit_grid.refusal`),
+names the grid's settings the check accepts (`exitgrid.variants`, each a trial of its own here beside the
+candidate as written, `base`), fixes the split two thirds of the way through the window (`window`, the
+idea search's own `split_date`) and writes the plan (`data/library/plans/library-<stamp>-<id>.plan.json`,
+no figure in it, write-once). It then counts every point in **the library's trial ledger**
+(`data/library/trials.db`: one row per trade hash and window across every batch, the candidate's own hash
+as the scout admitted it, hashes and names only), before the plan is written, so a plan on disk is always
+counted and a run that never finishes still counts. The ledger sits outside `results/`, so `purge
+--derived` does not reset the count. `library_screen.py run --plan` replays the plan's points in one pass
+(`automation_backtest.prepare` and `exit_grid.replay`) over the sessions up to the day before the split,
+and refuses a plan that was changed (it is sealed), whose split is not the one its window fixes, or whose
+points the grid's code no longer gives. A held-out session never reaches a library result. The result,
+`library-<stamp>-<id>.json`, goes to its own folder (`paths.library_dir`: under `results/` when the store
+was the vendor's), never beside Builder runs, so no Builder reader takes it for a whole run, and is
+write-once. Each point's row is its design read (`library.read`): trades, sessions entered, net after
+fees and slippage, the net at 1.5x those costs, and **a design pass** (`passes`: at least 30 trades and
+20 sessions, both nets positive): worth a look, not a survivor of the library's luck. **The rank**
+(`library.ranks`, read by `library results`, never stored since the count only grows) is each point's
+deflated Sharpe on its per-session net after fees and slippage (`stats.dsr`), at the ledger's trial
+count, the spread of luck taken from every point's own Sharpe; under 30 trades or 20 sessions a point
+reads "too few", never a rank, one whose sessions have no spread reads "no rank", and `ranking` lists the
+ranked points best first. Return on drawdown, win rate and profit factor never rank alone. **The
+placebo** (`library_screen.py placebo --result`, queued by `screen` once its result is written, only for
+a candidate that enters on a signal, and again by a retried `screen` while no placebo file exists)
+replays the candidate as published and each passing setting at random entry minutes on the same design
+sessions of the store the result records (refused when it records none)
+(`automation_backtest.replay_placebo`, `placebo.py`) and writes `library-<stamp>-<id>.placebo.json`
+beside the result, by point, once; each row's `placebo` reads "beats a random entry time?" or `not run`
+until then. A candidate whose signal keeps filters is also queued its filtered control (`placebo
+--result --filtered`, `library-<stamp>-<id>.filtered-placebo.json`), read as each row's
+`placebo_filtered`. `library_screen.py screen --batch --candidate` is the research queue's job for one candidate
+(queued by the orchestrator's `library_queue`): its window and chain store from the automations module's
+suggestion (`drafts.draft` from shipped defaults only, as the plan loads it; a candidate our data does
+not cover, or whose chains need different stores, is refused and never counted), then `plan`, then `run`,
+keeping an earlier attempt's plan on a retry; a candidate already screened answers with its result.
+`library results` lists every result's rows with their rank and placebo, the ranking and the ledger's
+count, never a trade. Each row also carries **its automation as a person can save it**
+(`library.automations`): the candidate as the scout wrote it, read from its sealed batch, and each
+setting that automation with its one change (`exitgrid.setting`, the function the grid itself builds
+its settings with), so a setting loads to the trade the plan counted; a result whose plan or batch is
+gone or changed carries none and says why (`automations_refused`). `library declare --id --point`
+drafts a passing point's register row into its result once, for the orchestrator to write into the
+register (a second Declare is refused with the stored draft) (`declaration`: `side` `entry`, the scout's
+sources and mechanism, the split, the library's trial count as the rival's check). **A signal entry is
+declared only once its placebo answers yes** (`why_not_declared`, mutant `library-declare-ungated`):
+"no", "too few" and "not run" refuse, and so does a result whose sealed plan cannot be read, since
+nobody can then tell what its entry waits for (mutant `library-plan-unread`); a retried `screen` of
+such a result queues no placebo and says why. **A signal entry with filters is declared only once its
+filtered control also answers yes** (#1792; the Declare boundary is 2026-12-06: points declared before it
+were read against the plain control alone). Each row's `why_not` says the same to a reader, and is
+empty where the point can be declared.
+The held-out test of a declared point is a later replay of the sessions from the split.
 
 **The flow fetch** (`fetch-flow`, `flowfetch.py`; `research/flow-signal-plan.md` step 1): each stock's
 day of option prints with the quote at each, grouped into orders by `flow.py` (pure, and the same
@@ -639,15 +805,21 @@ a request is sent.
 
 **The full set** (`fullset.py`, pure; `packages/backtest/scripts/fetch_full_set.py`): SPX, QQQ, XSP, SPY,
 IWM, GLD and TLT from 2020-01-01 in three stores per underlying (same-day at 60 s under the `full` tag,
-1-7 days out at one minute, 8-90 days out at five minutes), plus every weekly, monthly and quarter-end
-expiry's end-of-day path and open interest. The plan asks for candidate expiries by the exchanges' rules,
-never the vendor's listing, so planning holds no vendor session; an expiry never listed comes back
-`empty` once. `plan` writes the request files, the script's CHAIN queues the fetches (probe first), and
-`status` reads overall, per-part and per-underlying progress from the stores' own ledgers
-(`fullsetprogress.py`, also `read fullset` for the console's Data tab). The same-day part's total is the
-span's sessions less the days its store records as listing no same-day expiry (`vendor_unlisted_days`,
-written by every `fetch`; `fetch --listing-only`, a `fetch-sessions` row's `listing_only`, records them
-and pulls no session).
+1-7 days out at one minute, 8-90 days out at five minutes) and a fourth for SPX alone, plus every weekly,
+monthly and quarter-end expiry's end-of-day path and open interest. SPX's fourth store is
+`SPX-long-5m.db`: the standard monthlies 15-120 days out under the AM-settled `SPX` root, every strike,
+at five minutes (`fullset.LONG_DAYS`, the spec's `long_root`), so a structure with a far wing (a 3-delta
+put about 100 days out) is marked intraday. The middle store's strike range stops short of that wing, so
+a study holding one reads the long store alone, never a union with the middle store over the days both
+hold. The long part is fetched last, after ten of its own requests as a probe (the nightly refresh drops
+the set's probe but keeps this one), and is never planned for an addition. The plan asks for candidate
+expiries by the exchanges' rules, never the vendor's listing, so planning holds no vendor session; an
+expiry never listed comes back `empty` once. `plan` writes the request files, the script's CHAIN queues
+the fetches (a probe first, and another before the long part), and `status` reads overall, per-part and
+per-underlying progress from the stores' own ledgers (`fullsetprogress.py`, also `read fullset` for the
+console's Data tab). The same-day part's total is the span's sessions less the days its store records as
+listing no same-day expiry (`vendor_unlisted_days`, written by every `fetch`; `fetch --listing-only`, a
+`fetch-sessions` row's `listing_only`, records them and pulls no session).
 
 **Additions to the full set** (`fullsetadd.py`, the script's `add SYM [--from] [--dry-run]` and
 `ADD_CHAIN`): another underlying, added on this machine and recorded in the set's folder

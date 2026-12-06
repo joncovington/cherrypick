@@ -37,6 +37,11 @@ it beside the trade's own figures on that basis only:
   spot), and the history samples ~4x as often, so it sees slightly wider extremes. MEIC's own
   per-side max cost agrees the same way (median +$0.03 a share, p10/p90 -$0.11/+$0.18).
 
+- `gross_at_bid` -- ladder: a lot's shares at the fund's bid on each `ladder_snapshots` tick the loop
+  wrote while it was held (about one a minute, 08:15-20:00 ET), less what they cost, ending at the
+  lot's gross at its sale. The bid is what selling would bring, the side the lot's own `low_bid`
+  records. A tick with no fresh quote is refused.
+
 Contango records only a daily fund mid, and flies' bwb_roll positions change shape in a way not
 priced here: they read `recorded: false` with the reason, never a guessed path.
 
@@ -66,7 +71,6 @@ LEG_SCHEMAS = {
 
 NOT_RECORDED = {
     "contango_etf": "contango records one fund mid a day, not a position mark path",
-    "ladder_lot": "ladder keeps no mark path: a lot records its lowest bid while held, not a series",
 }
 
 #: The path handed back is thinned to about this many points; best, worst, entry and end are kept.
@@ -347,6 +351,45 @@ def _automations_path(conn, position_id: str) -> dict:
     )
 
 
+def _ladder_path(conn, position_id: str) -> dict:
+    """A lot's gross at the fund's bid on each snapshot tick from its buy to its sale (module
+    docstring), ending at its gross. The snapshots are per fund, not per lot, so every arm's lot of a
+    fund reads the same ticks."""
+    if not _cols(conn, "ladder_snapshots"):
+        return {"recorded": False, "reason": "this ledger keeps no snapshots"}
+    row = conn.execute(
+        "SELECT symbol, quantity, buy_price, buy_session, buy_time, sell_session, sell_time, gross_pnl "
+        "FROM ladder_positions WHERE position_id = ?",
+        (position_id,),
+    ).fetchone()
+    if row is None:
+        return {"recorded": False, "reason": f"no position {position_id!r}"}
+    t0, t1 = as_et(row["buy_time"]), as_et(row["sell_time"])
+    if t0 is None or t1 is None or row["gross_pnl"] is None:
+        return {"recorded": False, "reason": "the lot is not sold"}
+    qty, cost = float(row["quantity"]), float(row["buy_price"])
+    points = [(iso_et(t0), 0.0)]
+    ticks = refused = 0
+    for ts, status, bid in conn.execute(
+        "SELECT ts, status, bid FROM ladder_snapshots WHERE symbol = ? AND trade_date BETWEEN ? AND ? "
+        "ORDER BY ts, id",
+        (row["symbol"], row["buy_session"], row["sell_session"]),
+    ):
+        at = as_et(ts)
+        if at is None or not t0 <= at <= t1:
+            continue
+        ticks += 1
+        if status != "ok" or bid is None:
+            refused += 1
+            continue
+        points.append((iso_et(at), qty * (float(bid) - cost)))
+    if ticks == 0:
+        return {"recorded": False, "reason": "no snapshot was written while the lot was held"}
+    gross = float(row["gross_pnl"])
+    points.append((iso_et(t1), gross))
+    return _summary(points, "gross_at_bid", ticks, refused, endpoint=round(gross, 2))
+
+
 def _flies_path(conn, position_id: str) -> dict:
     if not _cols(conn, "fly_live_marks"):
         return {"recorded": False, "reason": "this ledger keeps no position marks"}
@@ -602,6 +645,8 @@ def excursion(conn, schema: str, position_id: str, *, history_db=None, load=None
         return _automations_path(conn, position_id)
     if schema == "weeklyput_put":
         return _weeklyput_path(conn, position_id)
+    if schema == "ladder_lot":
+        return _ladder_path(conn, position_id)
     if schema == "fly_book":
         recorded = _flies_path(conn, position_id)
         return recorded if recorded["recorded"] else _flies_from_quotes(conn, position_id, load)
@@ -652,13 +697,15 @@ def unique_positions(records):
 
 def positions(conn, schema: str, records, *, history_db=None, price=None) -> dict:
     """Every record's excursion, for a module's MAE/MFE read: {"positions": [{id, tag, symbol, mae,
-    mfe, n, basis}], "mae_distribution", "mfe_distribution": {median, n}, "not_priced": {reason: n}}.
+    mfe, n, basis}], "mae_distribution", "mfe_distribution": {median, n}, "not_priced": {reason: n},
+    "not_priced_by_tag": {arm: {reason: n}}}.
 
     `records` are the ledger's own closed records (`ledgers.open_window`), so each position here is a
     trade the metrics read nets, under the same id and arm. Each is priced by `price_one`, or by
     `price(position_id, record)` where given (the stored excursions, `store.pricer_for`). A position that
     is not priced is counted under its reason in `not_priced`, as is a record with no id, so every
-    record is accounted for."""
+    record is accounted for. `not_priced_by_tag` splits the same counts by arm, so an arm's page says
+    how many of its own positions were left out rather than the module's."""
     if price is None:
         load = lru_cache(maxsize=2)(_session_loader(history_db))
 
@@ -667,13 +714,19 @@ def positions(conn, schema: str, records, *, history_db=None, price=None) -> dic
 
     rows: list[dict] = []
     not_priced: Counter = Counter()
-    no_id = sum(1 for r in records if r.get("position_id") is None)
-    if no_id:
-        not_priced[NO_POSITION_ID] = no_id
+    by_tag: dict[str, Counter] = {}
+
+    def left_out(reason: str, r) -> None:
+        not_priced[reason] += 1
+        by_tag.setdefault(r.get("arm") or "", Counter())[reason] += 1
+
+    for r in records:
+        if r.get("position_id") is None:
+            left_out(NO_POSITION_ID, r)
     for pid, r in unique_positions(records):
         out = price(pid, r)
         if isinstance(out, str):
-            not_priced[out] += 1
+            left_out(out, r)
             continue
         rows.append({"id": pid, "tag": r.get("arm") or "", "symbol": r.get("symbol") or "", **out})
 
@@ -686,4 +739,5 @@ def positions(conn, schema: str, records, *, history_db=None, price=None) -> dic
         "mae_distribution": distribution("mae"),
         "mfe_distribution": distribution("mfe"),
         "not_priced": dict(not_priced),
+        "not_priced_by_tag": {tag: dict(c) for tag, c in by_tag.items()},
     }

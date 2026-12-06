@@ -147,7 +147,10 @@ function levelText(l: SetupReadLevel | null): ReactNode {
   if (l === null) return <span className="muted">—</span>;
   return (
     <>
-      {fmtGrouped(l.value)} <span className="muted">({pct(l.pct)} · {signed(l.atr, 1)} ATR · {signed(l.sigma, 2)}σ)</span>
+      {fmtGrouped(l.value)}{" "}
+      <span className="muted">
+        ({pct(l.pct)} · {signed(l.atr, 1)} ATR · {signed(l.sigma, 2)}σ)
+      </span>
     </>
   );
 }
@@ -166,8 +169,8 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
   return (
     <div className="md-detail">
       <p className="md-lead">
-        {FAMILY_SHORT[r.family] ?? r.setupName} {r.side} · direction{" "}
-        <span className={VERDICT_TONE[d.verdict]}>{d.verdict}</span> · IV {v.regime}
+        {FAMILY_SHORT[r.family] ?? r.setupName} {r.side} · direction <span className={VERDICT_TONE[d.verdict]}>{d.verdict}</span> · IV{" "}
+        {v.regime}
         {v.regime !== "unread" ? ` (rank ${num(v.ivRank, 0)}, percentile ${num(v.ivPct, 0)})` : ""} · lean:{" "}
         <strong>{rd.lean.structure ?? "undecided"}</strong>
         {rec ? <span className="muted"> · tested {rec.verdict}</span> : null}
@@ -175,7 +178,11 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
       <div className="md-cards">
         <Card title="the setup">
           <p style={{ margin: 0 }}>{rd.setup.rule ?? "—"}</p>
-          {rd.setup.change && <p className="muted" style={{ margin: "4px 0 0" }}>Tested change: {rd.setup.change}</p>}
+          {rd.setup.change && (
+            <p className="muted" style={{ margin: "4px 0 0" }}>
+              Tested change: {rd.setup.change}
+            </p>
+          )}
           <Kv
             rows={[
               ["typical hold", rd.setup.medianHold === null ? "—" : `${rd.setup.medianHold} sessions (median, every drawn trade)`],
@@ -184,7 +191,10 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
             ]}
           />
         </Card>
-        <Card title="its record" aside={rec ? <span className={rec.edgeR !== null && rec.edgeR > 0 ? "chip" : "chip pf-out"}>{rec.verdict}</span> : undefined}>
+        <Card
+          title="its record"
+          aside={rec ? <span className={rec.edgeR !== null && rec.edgeR > 0 ? "chip" : "chip pf-out"}>{rec.verdict}</span> : undefined}
+        >
           {rec === null ? (
             <p className="muted">not in the historical study</p>
           ) : (
@@ -262,7 +272,9 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
               ["support", levelText(rd.levels.support)],
             ]}
           />
-          <p className="muted" style={{ margin: "4px 0 0" }}>σ is the expected move to the cycle monthly: a level past 1σ is outside the likely range.</p>
+          <p className="muted" style={{ margin: "4px 0 0" }}>
+            σ is the expected move to the cycle monthly: a level past 1σ is outside the likely range.
+          </p>
         </Card>
         <Card title="structure lean" aside={<span className="chip">a lean, not a trade</span>}>
           <p style={{ margin: 0 }}>
@@ -366,7 +378,6 @@ const FIRST_DIR: Record<Sort, Dir> = {
   resistance: "asc",
 };
 
-
 /** Either direction keeps a missing value at the bottom; ties go by symbol. */
 function compare(sort: Sort, dir: Dir) {
   const pick = SORT_VALUE[sort];
@@ -460,7 +471,11 @@ export function SetupsPage() {
 
   // A header is a button, so the sort is reachable from the keyboard as well as the mouse.
   const sortHead = (key: Sort, text: string, title?: string, num = true) => (
-    <th className={num ? "num" : undefined} title={title} aria-sort={sort === key ? (dir === "asc" ? "ascending" : "descending") : undefined}>
+    <th
+      className={num ? "num" : undefined}
+      title={title}
+      aria-sort={sort === key ? (dir === "asc" ? "ascending" : "descending") : undefined}
+    >
       <button
         type="button"
         className="th-sort"
@@ -499,7 +514,13 @@ export function SetupsPage() {
         />
         {view === "signals" && (
           <>
-            <Toggle value={win} options={WINDOWS} onChange={(v) => set("window", v === 5 ? null : String(v))} label="window" render={(v) => `${v}d`} />
+            <Toggle
+              value={win}
+              options={WINDOWS}
+              onChange={(v) => set("window", v === 5 ? null : String(v))}
+              label="window"
+              render={(v) => `${v}d`}
+            />
             <Toggle
               value={event}
               options={["both", "entry", "exit"] as const}
@@ -518,7 +539,13 @@ export function SetupsPage() {
         </Flag>
         {!tested && (
           <>
-            <Toggle value={family} options={FAMILIES} onChange={(v) => set("setup", v === "all" ? null : v)} label="setup" render={(v) => FAMILY_SHORT[v] ?? v} />
+            <Toggle
+              value={family}
+              options={FAMILIES}
+              onChange={(v) => set("setup", v === "all" ? null : v)}
+              label="setup"
+              render={(v) => FAMILY_SHORT[v] ?? v}
+            />
             <Toggle
               value={side}
               options={["both", "long", "short"] as const}
@@ -526,7 +553,11 @@ export function SetupsPage() {
               label="side"
               render={(v) => (v === "both" ? "Long & short" : v === "long" ? "Long" : "Short")}
             />
-            <Flag on={agree} onChange={(on) => set("agree", on ? "1" : null)} title="Only trades whose 1M and 6M trend scores are both on the trade's side of zero: above it for a long, below for a short">
+            <Flag
+              on={agree}
+              onChange={(on) => set("agree", on ? "1" : null)}
+              title="Only trades whose 1M and 6M trend scores are both on the trade's side of zero: above it for a long, below for a short"
+            >
               Trend agrees
             </Flag>
           </>
@@ -544,7 +575,11 @@ export function SetupsPage() {
             all names · no options label
           </span>
         )}
-        <Flag on={strong} onChange={(on) => set("rs7", on ? "1" : null)} title="Only names with a relative-strength rank of 7 or more (the top 30% of the market)">
+        <Flag
+          on={strong}
+          onChange={(on) => set("rs7", on ? "1" : null)}
+          title="Only names with a relative-strength rank of 7 or more (the top 30% of the market)"
+        >
           RS ≥ 7
         </Flag>
         <input
@@ -561,10 +596,9 @@ export function SetupsPage() {
 
       {tested && (
         <p className="muted" style={{ margin: "0 0 8px" }}>
-          Mean reversion (long), taken only when the name trades at least $300M a day — the 50-session median of close ×
-          volume, to the session before the entry. The one change to a setup the historical study confirmed on names it had
-          not seen (2011–2026, stock fills at the next open, not options). Each symbol opens the mean-reversion chart, whose
-          arrows include these.
+          Mean reversion (long), taken only when the name trades at least $300M a day — the 50-session median of close × volume, to the
+          session before the entry. The one change to a setup the historical study confirmed on names it had not seen (2011–2026, stock
+          fills at the next open, not options). Each symbol opens the mean-reversion chart, whose arrows include these.
         </p>
       )}
       {agreeHidesReversion && (
@@ -574,7 +608,9 @@ export function SetupsPage() {
       )}
       {isError && <p className="muted">Could not read the setups watchlist.</p>}
       {isLoading && <p className="muted">Reading the watchlist…</p>}
-      {data && data.rows.length === 0 && <p className="muted">No watchlist yet; the technicals report job writes it with the chart files.</p>}
+      {data && data.rows.length === 0 && (
+        <p className="muted">No watchlist yet; the technicals report job writes it with the chart files.</p>
+      )}
       {data && data.rows.length > 0 && lines.length === 0 && <p className="muted">Nothing matches these filters.</p>}
 
       {lines.length > 0 && (
@@ -586,17 +622,39 @@ export function SetupsPage() {
                 {sortHead("symbol", "Symbol", undefined, false)}
                 <th title="The setup, and its side">Setup</th>
                 <th>{view === "open" ? "Status" : "Event"}</th>
-                {sortHead("recent", view === "open" ? "Entered" : "Date", "The event's date, and sessions since it; sorts by sessions since", false)}
+                {sortHead(
+                  "recent",
+                  view === "open" ? "Entered" : "Date",
+                  "The event's date, and sessions since it; sorts by sessions since",
+                  false,
+                )}
                 {sortHead(
                   "move",
                   "Move",
                   "Close to close in the trade's direction: exit against entry, or the last close against entry while open; a fall is positive for a short. Not P&L: no fills, no costs.",
                 )}
                 {sortHead("t1m", "1M", "Our 1-month trend score and label", false)}
-                {sortHead("rs", "RS", "Relative strength 1-10: a decile across the whole US market of half the 1-month return plus the 6-month return. Not a comparison with SPY.")}
-                {tested && sortHead("dvol", "$ Vol", "The 50-session median of close × volume, to the session before the entry: what the tested rule filters on")}
-                {sortHead("support", "Support", "The nearest of our own support levels (swing lows in our bars) below the last close; sorts nearest first")}
-                {sortHead("resistance", "Resistance", "The nearest of our own resistance levels (swing highs in our bars) above the last close; sorts nearest first")}
+                {sortHead(
+                  "rs",
+                  "RS",
+                  "Relative strength 1-10: a decile across the whole US market of half the 1-month return plus the 6-month return. Not a comparison with SPY.",
+                )}
+                {tested &&
+                  sortHead(
+                    "dvol",
+                    "$ Vol",
+                    "The 50-session median of close × volume, to the session before the entry: what the tested rule filters on",
+                  )}
+                {sortHead(
+                  "support",
+                  "Support",
+                  "The nearest of our own support levels (swing lows in our bars) below the last close; sorts nearest first",
+                )}
+                {sortHead(
+                  "resistance",
+                  "Resistance",
+                  "The nearest of our own resistance levels (swing highs in our bars) above the last close; sorts nearest first",
+                )}
               </tr>
             </thead>
             <tbody>
@@ -606,98 +664,100 @@ export function SetupsPage() {
                 const isOpen = open === key;
                 return (
                   <Fragment key={key}>
-                  <tr>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-quiet"
-                        aria-expanded={isOpen}
-                        aria-label={`${isOpen ? "Close" : "Open"} the read for ${r.symbol}`}
-                        title="The read: why it fired, its record, direction, volatility, levels and a structure lean"
-                        onClick={() => setOpen(isOpen ? null : key)}
-                      >
-                        {isOpen ? "▾" : "▸"}
-                      </button>
-                    </td>
-                    <td>
-                      <Link className="module-link" to={chartLink(r)} title={`Open ${r.symbol}'s chart with ${r.setupName} selected`}>
-                        {r.symbol}
-                      </Link>
-                      {data?.session && r.session !== data.session && (
-                        <span className="muted" title="This name's bars end before the latest session">
-                          {" "}
-                          (to {r.session})
-                        </span>
-                      )}
-                      {!tradableOnly && r.optionsTradable === false && (
-                        <span className="muted" title="Not options-tradable: no weekly options, or the stock trades under $100M a day">
-                          {" "}
-                          · no opts
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      {FAMILY_SHORT[r.family] ?? r.setupName} <span className="muted">· {r.side}</span>
-                    </td>
-                    <td>{eventText(l)}</td>
-                    <td>
-                      {l.date} <span className="muted">{l.ago === null ? "" : `${String(l.ago)}d`}</span>
-                    </td>
-                    <td className={`num ${tone(r.movePct)}`}>{pct(r.movePct)}</td>
-                    <TrendCell label={r.trend1mLabel} score={r.trend1m} />
-                    <td className="num">{r.rs ?? "—"}</td>
-                    {tested && <td className="num">{dollars(r.dollarVolume)}</td>}
-                    <LevelCell near={r.support} />
-                    <LevelCell near={r.resistance} />
-                  </tr>
-                  {isOpen && (
                     <tr>
-                      <td colSpan={COLUMNS + (tested ? 1 : 0)}>
-                        {/* Out of the row since 2026-10-30. */}
-                        <table className="data-table secondary-cells" aria-label={`${r.symbol} prices and context`}>
-                          <thead>
-                            <tr>
-                              <th className="num" title={view === "open" ? "The entry close" : "The close that fired it"}>
-                                {view === "open" ? "Entry" : "Price"}
-                              </th>
-                              <th className="num" title="The last close">
-                                Last
-                              </th>
-                              {view === "open" ? (
-                                <th className="num" title="The pullback's target: the prior 20-session high (long) or low (short)">
-                                  Target
-                                </th>
-                              ) : (
-                                <th>Status</th>
-                              )}
-                              <th title="Our 6-month trend score and label">6M</th>
-                              <th className="num" title="The 21-session return less SPY's over the same sessions, in points">
-                                1M vs SPY
-                              </th>
-                              {!tested && (
-                                <th className="num" title="The 50-session median of close × volume, to the session before the entry">
-                                  $ Vol
-                                </th>
-                              )}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <tr>
-                              <td className="num">{fmtGrouped(l.price)}</td>
-                              <td className="num">{fmtGrouped(r.lastClose)}</td>
-                              {view === "open" ? <td className="num">{fmtGrouped(r.target)}</td> : <td className="muted">{r.status}</td>}
-                              <TrendCell label={r.trend6mLabel} score={r.trend6m} />
-                              <td className={`num ${tone(r.vsSpy1m)}`}>
-                                {r.vsSpy1m === null ? "—" : `${r.vsSpy1m > 0 ? "+" : r.vsSpy1m < 0 ? "−" : ""}${Math.abs(r.vsSpy1m).toFixed(1)} pts`}
-                              </td>
-                              {!tested && <td className="num">{dollars(r.dollarVolume)}</td>}
-                            </tr>
-                          </tbody>
-                        </table>
-                        <ReadDetail r={r} />
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-quiet"
+                          aria-expanded={isOpen}
+                          aria-label={`${isOpen ? "Close" : "Open"} the read for ${r.symbol}`}
+                          title="The read: why it fired, its record, direction, volatility, levels and a structure lean"
+                          onClick={() => setOpen(isOpen ? null : key)}
+                        >
+                          {isOpen ? "▾" : "▸"}
+                        </button>
                       </td>
+                      <td>
+                        <Link className="module-link" to={chartLink(r)} title={`Open ${r.symbol}'s chart with ${r.setupName} selected`}>
+                          {r.symbol}
+                        </Link>
+                        {data?.session && r.session !== data.session && (
+                          <span className="muted" title="This name's bars end before the latest session">
+                            {" "}
+                            (to {r.session})
+                          </span>
+                        )}
+                        {!tradableOnly && r.optionsTradable === false && (
+                          <span className="muted" title="Not options-tradable: no weekly options, or the stock trades under $100M a day">
+                            {" "}
+                            · no opts
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {FAMILY_SHORT[r.family] ?? r.setupName} <span className="muted">· {r.side}</span>
+                      </td>
+                      <td>{eventText(l)}</td>
+                      <td>
+                        {l.date} <span className="muted">{l.ago === null ? "" : `${String(l.ago)}d`}</span>
+                      </td>
+                      <td className={`num ${tone(r.movePct)}`}>{pct(r.movePct)}</td>
+                      <TrendCell label={r.trend1mLabel} score={r.trend1m} />
+                      <td className="num">{r.rs ?? "—"}</td>
+                      {tested && <td className="num">{dollars(r.dollarVolume)}</td>}
+                      <LevelCell near={r.support} />
+                      <LevelCell near={r.resistance} />
                     </tr>
-                  )}
+                    {isOpen && (
+                      <tr>
+                        <td colSpan={COLUMNS + (tested ? 1 : 0)}>
+                          {/* Out of the row since 2026-10-30. */}
+                          <table className="data-table secondary-cells" aria-label={`${r.symbol} prices and context`}>
+                            <thead>
+                              <tr>
+                                <th className="num" title={view === "open" ? "The entry close" : "The close that fired it"}>
+                                  {view === "open" ? "Entry" : "Price"}
+                                </th>
+                                <th className="num" title="The last close">
+                                  Last
+                                </th>
+                                {view === "open" ? (
+                                  <th className="num" title="The pullback's target: the prior 20-session high (long) or low (short)">
+                                    Target
+                                  </th>
+                                ) : (
+                                  <th>Status</th>
+                                )}
+                                <th title="Our 6-month trend score and label">6M</th>
+                                <th className="num" title="The 21-session return less SPY's over the same sessions, in points">
+                                  1M vs SPY
+                                </th>
+                                {!tested && (
+                                  <th className="num" title="The 50-session median of close × volume, to the session before the entry">
+                                    $ Vol
+                                  </th>
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <tr>
+                                <td className="num">{fmtGrouped(l.price)}</td>
+                                <td className="num">{fmtGrouped(r.lastClose)}</td>
+                                {view === "open" ? <td className="num">{fmtGrouped(r.target)}</td> : <td className="muted">{r.status}</td>}
+                                <TrendCell label={r.trend6mLabel} score={r.trend6m} />
+                                <td className={`num ${tone(r.vsSpy1m)}`}>
+                                  {r.vsSpy1m === null
+                                    ? "—"
+                                    : `${r.vsSpy1m > 0 ? "+" : r.vsSpy1m < 0 ? "−" : ""}${Math.abs(r.vsSpy1m).toFixed(1)} pts`}
+                                </td>
+                                {!tested && <td className="num">{dollars(r.dollarVolume)}</td>}
+                              </tr>
+                            </tbody>
+                          </table>
+                          <ReadDetail r={r} />
+                        </td>
+                      </tr>
+                    )}
                   </Fragment>
                 );
               })}
@@ -707,12 +767,12 @@ export function SetupsPage() {
       )}
 
       <p className="muted" style={{ marginTop: 8 }}>
-        Signals from the four chart setups and their short mirrors, judged on daily closes; each symbol opens its chart with
-        the setup and side selected. Move is close to close in the trade's direction, not P&amp;L. 1M and 6M are our trend
-        scores and labels; RS is our 1–10 relative-strength rank across the whole market, which is not a comparison with
-        SPY — the 1M vs SPY column is. $ Vol is the 50-session median dollar volume before the entry. Support and
-        resistance are our own swing levels. None of it is vendor data: the vendor only checks our trend scores and rank.
-        Options-tradable means the name lists weekly options and its stock trades at least $100M a day.
+        Signals from the four chart setups and their short mirrors, judged on daily closes; each symbol opens its chart with the setup and
+        side selected. Move is close to close in the trade's direction, not P&amp;L. 1M and 6M are our trend scores and labels; RS is our
+        1–10 relative-strength rank across the whole market, which is not a comparison with SPY — the 1M vs SPY column is. $ Vol is the
+        50-session median dollar volume before the entry. Support and resistance are our own swing levels. None of it is vendor data: the
+        vendor only checks our trend scores and rank. Options-tradable means the name lists weekly options and its stock trades at least
+        $100M a day.
       </p>
     </section>
   );

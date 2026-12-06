@@ -22,7 +22,11 @@ let config: ConsoleConfig;
 let app: FastifyInstance;
 let seen: BridgeRequest[] = [];
 
-const MEIC = { enable_live_trading: true, live: { symbol: "SPX", arm: "pm-200" }, live_accounts: { margin: { enabled: true, symbol: "XSP", arm: "pm-xsp" } } };
+const MEIC = {
+  enable_live_trading: true,
+  live: { symbol: "SPX", arm: "pm-200" },
+  live_accounts: { margin: { enabled: true, symbol: "XSP", arm: "pm-xsp" } },
+};
 const REGISTRY = {
   profiles: {
     "pm-200": { enabled: false, min_iv_rank: 0.1, per_side_stop_management: true, _note: "ignored", nested: { a: 1 } },
@@ -154,7 +158,11 @@ describe("GET /api/config/live-arm", () => {
 
 describe("POST /api/config/live-arm", () => {
   it("asks the orchestrator for exactly one change, with the typed phrase, and answers with the page's own read", async () => {
-    fakeBridge((req) => (req.op === "set_live_arm" ? { ok: true, changed: true, from: "pm-200", arm: "pm-1400", note: "takes effect at the next arming" } : OPTIONS));
+    fakeBridge((req) =>
+      req.op === "set_live_arm"
+        ? { ok: true, changed: true, from: "pm-200", arm: "pm-1400", note: "takes effect at the next arming" }
+        : OPTIONS,
+    );
     const res = await post({ arm: "pm-1400", confirm: CHANGE_ARM_CONFIRMATION });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ ok: true, changed: true, from: "pm-200", arm: "pm-1400", note: "takes effect at the next arming" });
@@ -200,7 +208,12 @@ describe("POST /api/config/live-arm", () => {
   ];
   for (const [code, status] of refusals) {
     it(`a ${code} refusal reaches the page as ${String(status)}, with its words`, async () => {
-      fakeBridge({ ok: false, code: code as never, error: `the orchestrator said ${code}`, ...(code === "not_flat" ? { blockers: ["1 position(s) open"] } : {}) });
+      fakeBridge({
+        ok: false,
+        code: code as never,
+        error: `the orchestrator said ${code}`,
+        ...(code === "not_flat" ? { blockers: ["1 position(s) open"] } : {}),
+      });
       const res = await post({ arm: "pm-1400", confirm: CHANGE_ARM_CONFIRMATION });
       expect(res.statusCode).toBe(status);
       expect(res.json()).toMatchObject({ code, error: `the orchestrator said ${code}` });
@@ -218,7 +231,20 @@ describe("POST /api/config/live-arm", () => {
 
 describe("plainSettings", () => {
   it("keeps strings, numbers, booleans and null; drops notes, markers and nested values", () => {
-    expect(plainSettings({ enabled: true, shadow_of: "x", follows_live: true, _note: "n", a: 1, b: "s", c: false, d: null, e: { x: 1 }, f: [1] })).toEqual({ a: 1, b: "s", c: false, d: null });
+    expect(
+      plainSettings({
+        enabled: true,
+        shadow_of: "x",
+        follows_live: true,
+        _note: "n",
+        a: 1,
+        b: "s",
+        c: false,
+        d: null,
+        e: { x: 1 },
+        f: [1],
+      }),
+    ).toEqual({ a: 1, b: "s", c: false, d: null });
     expect(plainSettings(null)).toEqual({});
   });
 });

@@ -200,7 +200,10 @@ export function readCurveSummary(config: ConsoleConfig, q: SummaryQuery): Module
   const gauges: SummaryGauge[] = [
     {
       title: "return on max loss",
-      rawPct: pctOf(withMaxLoss.reduce((s, t) => s + t.net, 0), atRisk),
+      rawPct: pctOf(
+        withMaxLoss.reduce((s, t) => s + t.net, 0),
+        atRisk,
+      ),
       min: -100,
       max: 100,
       caption:
@@ -244,10 +247,7 @@ export function readCurveSummary(config: ConsoleConfig, q: SummaryQuery): Module
     },
     {
       label: "credit as % of width",
-      value:
-        creditPct.length > 0
-          ? (creditPct.reduce((s, t) => s + (t.creditPctOfWidth ?? 0), 0) / creditPct.length) * 100
-          : null,
+      value: creditPct.length > 0 ? (creditPct.reduce((s, t) => s + (t.creditPctOfWidth ?? 0), 0) / creditPct.length) * 100 : null,
       unit: "pct",
       note: `average entry credit ÷ spread width, ${creditPct.length}/${trades.length} trades`,
       signed: false,
@@ -290,13 +290,9 @@ export function readCurveSummary(config: ConsoleConfig, q: SummaryQuery): Module
     "control and noflip are identical until a regime flip actually fires; the gap between them only means something once flips have happened.",
   ];
   if (read.unrecordedMoney > 0) {
-    notes.push(
-      `${read.unrecordedMoney} closed trade(s) in this window never recorded their gross or fees and are left out of the money.`,
-    );
+    notes.push(`${read.unrecordedMoney} closed trade(s) in this window never recorded their gross or fees and are left out of the money.`);
   }
-  const straddled = read.breaks.filter(
-    (b) => trades.some((t) => t.entrySession < b.date) && trades.some((t) => t.entrySession >= b.date),
-  );
+  const straddled = read.breaks.filter((b) => trades.some((t) => t.entrySession < b.date) && trades.some((t) => t.entrySession >= b.date));
   const lastBreak = straddled[straddled.length - 1];
   if (lastBreak !== undefined) {
     notes.push(

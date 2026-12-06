@@ -32,14 +32,14 @@ export function IntegrityStrip({ data, updatedAt }: { data: EarningsPayload | un
             <strong>These tables span both books.</strong>{" "}
             {books.live === 0 ? (
               <>
-                Every row in scope is <strong>paper</strong> ({books.paper.toLocaleString()}). The analytics and
-                strategy detail follow the mode toggle above; these tables do not.
+                Every row in scope is <strong>paper</strong> ({books.paper.toLocaleString()}). The analytics and strategy detail follow the
+                mode toggle above; these tables do not.
               </>
             ) : (
               <>
-                <span className="integrity-warn">{books.live.toLocaleString()} live</span> and{" "}
-                {books.paper.toLocaleString()} paper rows are in scope together. A blended net is not one book's
-                result — the analytics and strategy detail follow the mode toggle above, these tables do not.
+                <span className="integrity-warn">{books.live.toLocaleString()} live</span> and {books.paper.toLocaleString()} paper rows are
+                in scope together. A blended net is not one book's result — the analytics and strategy detail follow the mode toggle above,
+                these tables do not.
               </>
             )}
           </div>

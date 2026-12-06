@@ -31,7 +31,11 @@ const ROW = {
     ],
   },
 };
-const CLI = { ok: true, date: "2026-11-16", automations: [ROW, { name: "iron-condor-1345", symbol: "SPX", register: { item: 75, verdict: "passed" }, blocks: [], suggestion: null }] };
+const CLI = {
+  ok: true,
+  date: "2026-11-16",
+  automations: [ROW, { name: "iron-condor-1345", symbol: "SPX", register: { item: 75, verdict: "passed" }, blocks: [], suggestion: null }],
+};
 
 afterEach(() => setAutomationsBuilderCaller());
 
@@ -46,13 +50,30 @@ describe("the automation builder read", () => {
     // Fail closed: a suggestion or need that does not say it is our own reads as licensed.
     expect(mine!.suggestion!.licensed).toBe(true);
     expect(mine!.suggestion!.needs[0]!.licensed).toBe(true);
-    const own = shapeBuilder({ automations: [{ ...ROW, suggestion: { ...ROW.suggestion, licensed: false, needs: [{ ...ROW.suggestion.needs[0], licensed: false }] } }] });
+    const own = shapeBuilder({
+      automations: [
+        { ...ROW, suggestion: { ...ROW.suggestion, licensed: false, needs: [{ ...ROW.suggestion.needs[0], licensed: false }] } },
+      ],
+    });
     expect(own[0]!.suggestion!.licensed).toBe(false);
     expect(own[0]!.suggestion!.needs[0]!.licensed).toBe(false);
     expect(condor!.register).toEqual({ item: 75, verdict: "passed" });
     expect(condor!.suggestion).toBeNull();
     expect(condor!.forward).toBeNull();
     expect(shapeBuilder(null)).toEqual([]);
+  });
+
+  it("keeps the windows a run may take and each need's reason, end and monthly alternative", () => {
+    const window = { key: "vendor-mid-spx-to36:2025-12-02:2026-11-16", start: "2025-12-02", end: "2026-11-16", source: "vendor-mid-spx-to36",
+      licensed: true, density: 0.99, thin: false, holds: "SPX every expiry 29-36 days out" }; // prettier-ignore
+    const need = { ...ROW.suggestion.needs[0], covered: true, through: "2026-11-13", why: "past 28 days out",
+      monthly: { source: "vendor-mid-spx", first: "2020-01-02", through: "2026-11-13" } }; // prettier-ignore
+    const [got] = shapeBuilder({ automations: [{ ...ROW, suggestion: { ...ROW.suggestion, needs: [need],
+      windows: [window, { key: "no-dates" }, { ...window, licensed: undefined, density: "x" }] } }] }); // prettier-ignore
+    const s = got!.suggestion!;
+    expect(s.windows).toEqual([window, { ...window, licensed: true, density: null }]); // one without its dates is left out
+    expect(s.needs[0]).toMatchObject({ through: "2026-11-13", why: "past 28 days out", monthly: need.monthly });
+    expect(shapeBuilder(CLI)[0]!.suggestion!.windows).toEqual([]); // an older module offers none
   });
 
   it("reads through the package and reports why it could not", async () => {

@@ -10,21 +10,37 @@
  * the misleadingly-precise zero the ledgers already refuse to write.
  */
 
-/** `-$1.50`, with the sign OUTSIDE the currency symbol. */
+/** One formatter per precision, built once: `toLocaleString` builds a new one on every call, ~60x slower. */
+const GROUPED = new Map<number, Intl.NumberFormat>();
+function grouped(v: number, digits: number): string {
+  let f = GROUPED.get(digits);
+  if (f === undefined) {
+    f = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    GROUPED.set(digits, f);
+  }
+  return f.format(v);
+}
+
+/** Dollars and cents with thousands grouped, unsigned: `1,234.56`. Every dollar figure reads this way. */
+export function dollars(v: number): string {
+  return grouped(Math.abs(v), 2);
+}
+
+/** `-$1,234.50`, with the sign OUTSIDE the currency symbol. */
 export function fmtMoney(v: number | null): string {
   if (v === null) return "—";
   const sign = v < 0 ? "-" : "";
-  return `${sign}$${Math.abs(v).toFixed(2)}`;
+  return `${sign}$${dollars(v)}`;
 }
 
 /**
- * A signed cash flow in whole-position dollars: `+$178.75` received, `-$50.00` paid. The trade table
+ * A signed cash flow in whole-position dollars: `+$178.75` received, `-$1,050.00` paid. The trade table
  * standard (packages/console/docs/tables.md) signs every entry/exit this way so a row adds up left to right.
  */
 export function fmtCash(v: number | null): string {
   if (v === null) return "—";
   if (v === 0) return "$0.00";
-  return `${v > 0 ? "+" : "-"}$${Math.abs(v).toFixed(2)}`;
+  return `${v > 0 ? "+" : "-"}$${dollars(v)}`;
 }
 
 /**
@@ -91,7 +107,7 @@ export function fmtPct(v: number | null, digits = 0): string {
 /** A plain number with thousands separators and fixed decimals: `1,234.50`. No currency sign: for a figure that
  *  is not a cash flow (a price level, a dollar-denominated stat in a table whose header carries the unit). */
 export function fmtGrouped(v: number | null | undefined, digits = 2): string {
-  return v === null || v === undefined ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return v === null || v === undefined ? "—" : grouped(v, digits);
 }
 
 /** The current run of sessions, `3 down`; a dash when there is none. */
@@ -123,4 +139,17 @@ export function ageLabel(seconds: number | null, compact = false): string {
   if (h > 0) return compact ? `${String(h)}h ${String(m)}m` : `${String(h)}h ${String(m)}m ${String(s)}s`;
   if (m > 0) return `${String(m)}m ${String(s)}s`;
   return `${String(s)}s`;
+}
+
+/** "1 session", "3 sessions": a count with its word, plural by adding an s. */
+export function plural(n: number, word: string): string {
+  return `${String(n)} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** `1st`, `2nd`, `11th`, `23rd`: a whole number's place. */
+export function ordinal(n: number): string {
+  const r = Math.round(n);
+  const t = r % 100;
+  if (t >= 11 && t <= 13) return `${String(r)}th`;
+  return `${String(r)}${["th", "st", "nd", "rd"][r % 10] ?? "th"}`;
 }

@@ -47,6 +47,10 @@
                its legs in the written one (action/qty/side), and whether converting them would change
                how any automation loads (it must not). Reads only: the orchestrator writes
     builder-schema  every choice the Builder's form offers, from the engine's own tables
+    scout-catalog   what the advisor's scout may read: the Builder's schema and worked examples (the
+               shipped automations, each entry preset's entry). Reads no config
+    scout-known     the trade hash of every automation saved on this machine, so the scout refuses a
+               candidate already saved. Hashes only
     builder-strategy  a strategy's legs and expiry from its settings (JSON on stdin: strategy, settings),
                and a whole automation from it for the Builder. Writes nothing
     builder-entry   an entry preset's entry and the gates of the filters stacked on it (JSON on stdin:
@@ -377,6 +381,18 @@ def cmd_draft(args) -> int:
     return _print(drafts.draft(config, name, req["automation"], now_et().date()))
 
 
+def cmd_scout_catalog(args) -> int:
+    from . import scoutcatalog
+
+    return _print(scoutcatalog.catalog())
+
+
+def cmd_scout_known(args) -> int:
+    from . import scoutcatalog
+
+    return _print(scoutcatalog.known(config_mod.load_config(args.config)))
+
+
 def cmd_legs_convert(args) -> int:
     from . import drafts
 
@@ -545,6 +561,8 @@ def main(argv=None) -> int:
     sub.add_parser("builder").set_defaults(fn=cmd_builder)
     sub.add_parser("draft").set_defaults(fn=cmd_draft)
     sub.add_parser("builder-schema").set_defaults(fn=cmd_builder_schema)
+    sub.add_parser("scout-catalog").set_defaults(fn=cmd_scout_catalog)
+    sub.add_parser("scout-known").set_defaults(fn=cmd_scout_known)
     sub.add_parser("builder-strategy").set_defaults(fn=cmd_builder_strategy)
     sub.add_parser("builder-entry").set_defaults(fn=cmd_builder_entry)
     sub.add_parser("legs-convert").set_defaults(fn=cmd_legs_convert)

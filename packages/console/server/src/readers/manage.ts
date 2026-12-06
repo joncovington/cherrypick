@@ -456,7 +456,9 @@ function pmccPosition(v: unknown): ManagePmccPosition {
         status: str(s["status"]),
       };
     }),
-    orders: arr(p["orders"]).map(ident).filter((x): x is string => x !== null),
+    orders: arr(p["orders"])
+      .map(ident)
+      .filter((x): x is string => x !== null),
     chainSince: str(p["chain_since"]),
     continued: strs(p["continued"]),
     possibleRoll: possibleRollOf(p["possible_roll"]),
@@ -603,7 +605,13 @@ function wheelNote(v: unknown): ManageWheelNote {
     takeProfit: Array.isArray(n["take_profit"])
       ? n["take_profit"].map((raw) => {
           const t = rec(raw);
-          return { leg: str(t["leg"]) ?? "?", mid: num(t["mid"]), btcPrice: num(t["btc_price"]), source: str(t["source"]), hit: flag(t["hit"]) };
+          return {
+            leg: str(t["leg"]) ?? "?",
+            mid: num(t["mid"]),
+            btcPrice: num(t["btc_price"]),
+            source: str(t["source"]),
+            hit: flag(t["hit"]),
+          };
         })
       : null,
     rolls: Array.isArray(n["rolls"]) ? n["rolls"].map(wheelRolls) : null,
@@ -761,7 +769,9 @@ function intentCandidate(v: unknown): ManageIntentCandidate {
     underlying: str(c["underlying"]) ?? "?",
     legs: strs(c["legs"]),
     contracts: num(c["contracts"]),
-    strikes: arr(c["strikes"]).map((s) => num(s)).filter((s): s is number => s !== null),
+    strikes: arr(c["strikes"])
+      .map((s) => num(s))
+      .filter((s): s is number => s !== null),
     expiration: str(c["expiration"]),
     dte: num(c["dte"]),
     cashSecured: num(c["cash_secured"]),
@@ -1054,9 +1064,7 @@ function portfolio(v: unknown, rules: Record<string, unknown>, lev: Leveraged = 
                 shares: num(rec(bands["stock_exposure"])["shares"]),
               }
             : null,
-          spreadRisk: bands["spread_risk"]
-            ? { ...band(bands["spread_risk"]), dollars: num(rec(bands["spread_risk"])["dollars"]) }
-            : null,
+          spreadRisk: bands["spread_risk"] ? { ...band(bands["spread_risk"]), dollars: num(rec(bands["spread_risk"])["dollars"]) } : null,
           cashStress: bands["stress"]
             ? {
                 ...band(bands["stress"]),
@@ -1602,7 +1610,15 @@ function ledger(v: unknown): ManageLedger | null {
     months: arr(l["months"]).map((raw) => {
       const m = rec(raw);
       const b = ledgerBucket(m);
-      return { month: str(m["month"]) ?? "", puts: b.puts, calls: b.calls, shares: b.shares, dividends: b.dividends, fees: b.fees, net: b.net };
+      return {
+        month: str(m["month"]) ?? "",
+        puts: b.puts,
+        calls: b.calls,
+        shares: b.shares,
+        dividends: b.dividends,
+        fees: b.fees,
+        net: b.net,
+      };
     }),
     names: arr(l["names"]).map((raw) => {
       const n = rec(raw);
@@ -1801,8 +1817,6 @@ export function readManage(config: ConsoleConfig, session?: string): ManagePaylo
     preOpen: doc["pre_open"]
       ? { takenAt: str(rec(doc["pre_open"])["taken_at"]), expiringUnpriced: strs(rec(doc["pre_open"])["expiring_unpriced"]) }
       : null,
-    early: doc["early"]
-      ? { takenAt: str(rec(doc["early"])["taken_at"]), verdictsFrom: str(rec(doc["early"])["verdicts_from"]) }
-      : null,
+    early: doc["early"] ? { takenAt: str(rec(doc["early"])["taken_at"]), verdictsFrom: str(rec(doc["early"])["verdicts_from"]) } : null,
   };
 }

@@ -126,7 +126,10 @@ function position(r: Record<string, unknown>, marks: Map<string, WeeklyputMark>,
     netPnl: num(r["net_pnl"]),
     netBp: num(r["net_bp"]),
     assignmentExposedAt: str(r["assignment_exposed_at"]),
-    mark: mark === null && spot === null ? null : { ts: mark?.ts ?? "", mid: mark?.mid ?? null, value: mark?.value ?? null, spot, extrinsic: mark?.extrinsic ?? null },
+    mark:
+      mark === null && spot === null
+        ? null
+        : { ts: mark?.ts ?? "", mid: mark?.mid ?? null, value: mark?.value ?? null, spot, extrinsic: mark?.extrinsic ?? null },
   };
 }
 
@@ -235,16 +238,11 @@ export function readWeeklyput(config: ConsoleConfig): WeeklyputPayload {
           .map((r) => position(r, marks, spots))
       : [];
     const entries = hasTable(db, "weeklyput_entries")
-      ? db
-          .prepare<[], Record<string, unknown>>("SELECT * FROM weeklyput_entries ORDER BY expiration DESC, symbol, arm")
-          .all()
-          .map(entryRow)
+      ? db.prepare<[], Record<string, unknown>>("SELECT * FROM weeklyput_entries ORDER BY expiration DESC, symbol, arm").all().map(entryRow)
       : [];
     const iteration = hasTable(db, "weeklyput_loop_iterations")
       ? db
-          .prepare<[], Record<string, unknown>>(
-            "SELECT ran_at, phase, status FROM weeklyput_loop_iterations ORDER BY ran_at DESC LIMIT 1",
-          )
+          .prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM weeklyput_loop_iterations ORDER BY ran_at DESC LIMIT 1")
           .get()
       : undefined;
     const ranAt = iteration === undefined ? null : num(iteration["ran_at"]);

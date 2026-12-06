@@ -44,7 +44,7 @@ def test_no_setup_is_refused(monkeypatch, capsys):
     assert exc.value.code == 2
 
 
-ADVISOR = Path(__file__).resolve().parents[2] / "advisor" / "src" / "cherrypick" / "advisor" / "variants.py"
+ADVISOR = Path(__file__).resolve().parents[2] / "advisor" / "src" / "cherrypick" / "advisor" / "briefs.py"
 
 
 def test_the_fields_served_are_the_ones_the_advisors_brief_keeps():

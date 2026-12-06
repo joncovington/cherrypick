@@ -194,9 +194,7 @@ function shapeDeployment(raw: unknown): MorningDeployment {
     signalsMeasured: num(d["signals_measured"]),
     signalsTotal: num(d["signals_total"]),
     weightsRenormalized: bool(d["weights_renormalized"]),
-    deferred: Array.isArray(d["deferred"])
-      ? (d["deferred"] as unknown[]).filter((v): v is string => typeof v === "string")
-      : [],
+    deferred: Array.isArray(d["deferred"]) ? (d["deferred"] as unknown[]).filter((v): v is string => typeof v === "string") : [],
     reason: str(d["reason"]),
     note: str(d["note"]),
   };
@@ -318,9 +316,7 @@ function shapeEarningsRow(raw: unknown): MorningEarningsRow | null {
 function shapeEarningsWeek(raw: unknown): MorningEarningsWeek {
   const e = rec(raw);
   return {
-    rows: Array.isArray(e["rows"])
-      ? (e["rows"] as unknown[]).map(shapeEarningsRow).filter((r): r is MorningEarningsRow => r !== null)
-      : [],
+    rows: Array.isArray(e["rows"]) ? (e["rows"] as unknown[]).map(shapeEarningsRow).filter((r): r is MorningEarningsRow => r !== null) : [],
     asOf: str(e["as_of"]),
     reason: str(e["reason"]),
   };

@@ -135,8 +135,7 @@ function readStints(db: DatabaseHandle): ContangoStint[] {
         netPnl: num(r["net_pnl"]),
         mark,
         // Marked at mid, less the entry's fee and slippage already spent, plus anything distributed.
-        unrealisedNet:
-          mark === null || entryValue === null ? null : round2(shares * mark + entryValue + distributions - entryCosts),
+        unrealisedNet: mark === null || entryValue === null ? null : round2(shares * mark + entryValue + distributions - entryCosts),
       };
     });
 }
@@ -148,9 +147,7 @@ function fills(db: DatabaseHandle): ContangoFill[] {
   const out: ContangoFill[] = [];
   const bps = (slip: number | null, value: number | null) =>
     slip === null || value === null || value === 0 ? null : Math.round((slip / Math.abs(value)) * 1e4 * 100) / 100;
-  for (const r of db
-    .prepare<[], Record<string, unknown>>("SELECT * FROM contango_positions ORDER BY entry_session, id")
-    .all()) {
+  for (const r of db.prepare<[], Record<string, unknown>>("SELECT * FROM contango_positions ORDER BY entry_session, id").all()) {
     const base = { arm: str(r["arm"]) ?? "", symbol: str(r["symbol"]) ?? "", shares: num(r["shares"]) ?? 0 };
     const entryValue = num(r["entry_value"]);
     const entrySlip = num(r["entry_slippage"]);
@@ -306,9 +303,7 @@ export function readContango(config: ConsoleConfig): ContangoPayload {
       };
     });
     const iteration = db
-      .prepare<[], Record<string, unknown>>(
-        "SELECT ran_at, phase, status FROM contango_loop_iterations ORDER BY ran_at DESC LIMIT 1",
-      )
+      .prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM contango_loop_iterations ORDER BY ran_at DESC LIMIT 1")
       .get();
     const ranAt = iteration === undefined ? null : num(iteration["ran_at"]);
     return {
@@ -351,8 +346,6 @@ export function readContango(config: ConsoleConfig): ContangoPayload {
 /** The session every contango card names: the loop's last run. */
 export function resolveContangoSession(config: ConsoleConfig): string | null {
   return withReadOnlyDb<string | null>(dbPath(config), null, (db) => {
-    return (
-      db.prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM contango_loop_iterations").get()?.d ?? null
-    );
+    return db.prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM contango_loop_iterations").get()?.d ?? null;
   });
 }

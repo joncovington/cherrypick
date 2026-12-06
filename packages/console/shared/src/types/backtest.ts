@@ -86,7 +86,7 @@ export interface FullSetPart {
   share: number | null;
 }
 
-export type FullSetPartName = "zero" | "near" | "mid" | "eod" | "oi";
+export type FullSetPartName = "zero" | "near" | "mid" | "long" | "eod" | "oi";
 
 /** `backtest read fullset`: the full set's fetch against its plan, overall, per part and per underlying. */
 export interface FullSetProgress {

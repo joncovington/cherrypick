@@ -41,7 +41,11 @@ const raw = (a: ManageAccount) =>
     </MemoryRouter>,
   ).replace(/<!-- -->/g, "");
 
-const text = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const text = (h: string) =>
+  h
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 describe("the diagonals asked", () => {
   it("lists each with its legs, manage's suggestion and why", () => {

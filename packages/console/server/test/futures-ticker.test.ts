@@ -38,8 +38,7 @@ describe("futures ticker contracts", () => {
   });
 
   it("a product the map does not carry is a gap, not a guessed symbol", () => {
-    const zb = readFuturesTicker(withMap({ refreshed_at: "2026-10-01T06:48:30+00:00", contracts: CONTRACTS }), NOW)
-      .entries[4]!;
+    const zb = readFuturesTicker(withMap({ refreshed_at: "2026-10-01T06:48:30+00:00", contracts: CONTRACTS }), NOW).entries[4]!;
     expect(zb).toMatchObject({ product: "ZB", streamerSymbol: null, reason: "not_in_map" });
   });
 

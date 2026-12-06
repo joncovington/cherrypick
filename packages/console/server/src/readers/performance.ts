@@ -181,12 +181,17 @@ export async function readModulePerformance(
     tag,
     reading: g.reading,
     sessionNets: g.session_nets,
+    ...(g.first_unscored ? { firstUnscored: g.first_unscored } : {}),
     tradeNets: g.trade_nets,
     ...(g.money ? { money: g.money } : {}),
     ...(g.rolling ? { rolling: g.rolling } : {}),
     ...(g.tail !== undefined ? { tail: g.tail } : {}),
     ...(g.by_regime ? { byRegime: g.by_regime } : {}),
     ...(g.underwater ? { underwater: g.underwater } : {}),
+    ...(g.calendar ? { calendar: g.calendar } : {}),
+    ...(g.loop_log !== undefined ? { loopLog: g.loop_log } : {}),
+    ...(g.marked ? { marked: g.marked } : {}),
+    ...(g.strip ? { strip: g.strip } : {}),
     standing: standings.get(tag)!,
   }));
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak

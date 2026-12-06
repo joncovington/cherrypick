@@ -124,7 +124,7 @@ export interface StudyRow {
   /** The research queue's study slug: item23. */
   study: string;
   title: string;
-  /** The register's: observation, declared, running, passed, failed, no_verdict, retired (closed unrun). */
+  /** The register's: observation, declared, running, passed, provisional (a history pass waiting on its forward read), failed, no_verdict, retired (closed unrun). */
   status: string;
   /** Items 1-17: their four parts live in the plan section, not the register. */
   legacy: boolean;
@@ -262,6 +262,44 @@ export interface StudyReportVerdict {
   file: string;
 }
 
+/** A yearly study's year, or whole run, against bills in the orchestrator's words (`held`, `fell short,
+ *  a hard year`, `held in 5 of 7`); `held` is null for a year under the floor or no year counted. */
+export interface StudyAgainstBills {
+  words: string;
+  held: boolean | null;
+}
+
+/** One year of an arm's long run, as the study wrote it (`cherrypick.backtest.study.longrun`). */
+export interface StudyLongRunYear {
+  year: number;
+  /** The weekdays it traded, in the orchestrator's words: `Mon Wed Fri`, `every day from May`, `to Dec 4`. */
+  sessions: string;
+  n: number | null;
+  net: number;
+  /** The worst fall of the year's running net from its high, a negative dollar figure. */
+  drawdown: number | null;
+  /** The market that year in words (`rising, calm`), or null when the study could not read it. */
+  market: string | null;
+  /** Under the yearly rule, the year against bills; null for a study under dated splits. */
+  against: StudyAgainstBills | null;
+}
+
+/** One arm's long run, year by year over the parts its verdict read; reported, never judged. */
+export interface StudyLongRunArm {
+  arm: string;
+  years: StudyLongRunYear[];
+  all: { years: number; n: number | null; net: number; drawdown: number | null; against: StudyAgainstBills | null };
+  /** The parts the verdict did not read, where the table stops. */
+  leftOut: { from: string | null; before: string | null }[];
+}
+
+export interface StudyLongRun {
+  file: string;
+  arms: StudyLongRunArm[];
+  /** Under the yearly rule, the arm whose losing years are the hard ones and the year floor. */
+  bills: { baseline: string; minTrades: number } | null;
+}
+
 export interface StudyReport {
   study: string;
   provisional: boolean;
@@ -274,6 +312,8 @@ export interface StudyReport {
   reading: StudyParagraph[];
   advice: StudyAdvice[];
   failedSteps: string[];
+  /** Each result file's year-by-year table, where the study wrote one. */
+  longRun: StudyLongRun[];
 }
 
 export interface StudyTally {

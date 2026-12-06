@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { heldOutUsed, useBuilderAct } from "./BuilderResult";
+import { DeclareButton, DeclaredItems } from "./BuilderDeclare";
 import { useQueryClient } from "@tanstack/react-query";
 import type { IdeaGate, IdeaRow, IdeaSearch, IdeaSearches } from "@console/shared";
 import { builderFindIdeas, ideaDeclare, ideaHoldout, useIdeaSearch, useIdeaSearches } from "../../lib/api";
@@ -21,8 +22,6 @@ export const GATE_WORDS: Record<IdeaGate, string> = {
   adds: "a part of it adds nothing",
   pays_at_1_5x: "the rest does not pay at 1.5x costs",
 };
-
-
 
 export function failedChecks(row: IdeaRow): string[] {
   return (Object.keys(GATE_WORDS) as IdeaGate[]).filter((g) => row.gates[g] === false).map((g) => GATE_WORDS[g]);
@@ -79,20 +78,22 @@ function Action({
 }: {
   row: IdeaRow;
   busy: boolean;
-  onDeclare: (id: string) => void;
+  onDeclare: (id: string, mechanism: string) => void;
   onTest: (id: string) => void;
 }) {
   const state = rowState(row);
   if (state === "declare") {
-    return (
-      <button type="button" className="btn" disabled={busy} onClick={() => onDeclare(row.id)}>
-        Declare
-      </button>
-    );
+    return <DeclareButton id={row.id} busy={busy} onDeclare={onDeclare} />;
   }
   if (state === "test") {
     return (
-      <button type="button" className="btn" disabled={busy} onClick={() => onTest(row.id)} title="Reads the later sessions once; it cannot be repeated">
+      <button
+        type="button"
+        className="btn"
+        disabled={busy}
+        onClick={() => onTest(row.id)}
+        title="Reads the later sessions once; it cannot be repeated"
+      >
         Test once on held-out
       </button>
     );
@@ -118,7 +119,7 @@ export function IdeaSearchView({
 }: {
   search: IdeaSearch;
   busy?: boolean;
-  onDeclare?: (id: string) => void;
+  onDeclare?: (id: string, mechanism: string) => void;
   onTest?: (id: string) => void;
 }) {
   const declared = search.rows.filter((r) => r.declaration);
@@ -127,8 +128,7 @@ export function IdeaSearchView({
       <p className="builder-ideas-lead">
         {search.tried} filters tried on {search.base.sessions} sessions before {search.split} ({search.run}). The later{" "}
         {search.base.held_out_sessions} sessions were not read. <strong>{search.survivors}</strong> survive every check
-        {heldOutUsed(search, "search")}. Holm keeps{" "}
-        {search.holm_survivors}, BH keeps {search.bh_survivors} of the {search.tried}.
+        {heldOutUsed(search, "search")}. Holm keeps {search.holm_survivors}, BH keeps {search.bh_survivors} of the {search.tried}.
       </p>
       <ol className="builder-ideas-list">
         {search.rows.map((r) => (
@@ -149,8 +149,8 @@ export function IdeaSearchView({
                 )}
               </span>
               <span title="What is left after the search's own luck: the best random filter's typical reach taken off">
-                gains <span className="num">{fmtMoney(r.uplift)}</span>,{" "}
-                <span className="num">{fmtMoney(r.uplift_shrunk)}</span> after the search's luck
+                gains <span className="num">{fmtMoney(r.uplift)}</span>, <span className="num">{fmtMoney(r.uplift_shrunk)}</span> after the
+                search's luck
               </span>
               <span className="muted">
                 <span title={`${r.p.toFixed(3)} against random filters of its size alone`}>
@@ -163,23 +163,17 @@ export function IdeaSearchView({
           </li>
         ))}
       </ol>
-      {declared.map((r) => (
-        <details key={r.id} className="builder-idea-declaration">
-          <summary>Register row draft · {r.idea}</summary>
-          <p className="muted">
-            Add it to the register on this machine (data/research/hypotheses.json) with its id, study slug and mechanism. It carries no figures, only the idea, the
-            split and the rule.
-          </p>
-          <pre>{JSON.stringify(r.declaration, null, 2)}</pre>
-        </details>
-      ))}
+      <DeclaredItems rows={declared} label={(r) => r.idea} items={search.items} busy={busy} onDeclare={onDeclare} />
     </div>
   );
 }
 
 function SearchPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
   const q = useIdeaSearch(name, id);
-  const { busy, error, act } = useBuilderAct([["automations-builder-idea-search", name, id], ["automations-builder-ideas", name]]);
+  const { busy, error, act } = useBuilderAct([
+    ["automations-builder-idea-search", name, id],
+    ["automations-builder-ideas", name],
+  ]);
   return (
     <div>
       <button type="button" className="link-button" onClick={onClose}>
@@ -192,7 +186,7 @@ function SearchPanel({ name, id, onClose }: { name: string; id: string; onClose:
         <IdeaSearchView
           search={q.data}
           busy={busy}
-          onDeclare={(idea) => void act(() => ideaDeclare(name, id, idea))}
+          onDeclare={(idea, mechanism) => void act(() => ideaDeclare(name, id, idea, mechanism))}
           onTest={(idea) => {
             if (window.confirm("Test this idea on the held-out sessions? Each idea gets one test, and every use is logged.")) {
               void act(() => ideaHoldout(name, id, idea));

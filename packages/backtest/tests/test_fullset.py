@@ -187,3 +187,108 @@ def test_spx_middle_expiries_take_every_trading_day_to_28_days_and_the_others_do
     assert {r["expiration"] for r in plan} == {e.isoformat() for e in spx}
     qqq = fullset.mid_requests("QQQ", "2026-10-26", "2026-10-26")["requests"]
     assert {r["expiration"] for r in qqq} == {e.isoformat() for e in fullset.mid_expiries(day)}
+
+
+# --- the long part: monthlies 15-120 days out, every strike, at five minutes -------------------------
+
+
+def test_long_expiries_are_the_monthlies_15_to_120_days_out():
+    day = date(2026, 1, 30)  # February's monthly is 21 days out: inside the floor
+    exps = fullset.long_expiries(day)
+    lo, hi = fullset.LONG_DAYS
+    assert exps == fullset.monthlies(day + timedelta(days=lo), day + timedelta(days=hi))
+    assert exps == [date(2026, 2, 20), date(2026, 3, 20), date(2026, 4, 17), date(2026, 5, 15)]
+
+
+def test_long_expiries_hold_a_monthly_exactly_15_and_120_days_out_and_not_one_day_more():
+    feb, may = date(2026, 2, 20), date(2026, 5, 15)  # third Fridays
+    assert feb in fullset.long_expiries(feb - timedelta(days=15))
+    assert feb not in fullset.long_expiries(feb - timedelta(days=14))
+    assert may in fullset.long_expiries(may - timedelta(days=120))
+    assert may not in fullset.long_expiries(may - timedelta(days=121))
+
+
+def test_long_part_is_spx_alone_under_its_monthly_root():
+    assert fullset.LONG_SYMBOLS == ("SPX",)
+    assert fullset.long_store("SPX") == "SPX-long-5m.db"
+    assert fullset.SPEC["SPX"]["long_root"] == "SPX" != fullset.SPEC["SPX"]["root"]
+
+
+def test_long_requests_ask_for_every_strike_open_to_close_at_five_minutes():
+    doc = fullset.long_requests("SPX", "2026-01-05", "2026-01-06")
+    assert doc["store"] == "SPX-long-5m.db"
+    assert len(doc["requests"]) == 2 * 3
+    r = doc["requests"][0]
+    assert (r["symbol"], r["session"], r["start"], r["end"], r["interval"]) == (
+        "SPX", "2026-01-05", "09:30", "16:00", "5m")  # fmt: skip
+    # Every strike: the 3-delta put sits far below the middle part's strike range.
+    assert all("strike_range" not in r for r in doc["requests"])
+
+
+def test_long_requests_are_refused_for_an_underlying_without_the_part():
+    with pytest.raises(ValueError):
+        fullset.long_requests("XSP", "2026-01-05", "2026-01-05")
+
+
+def test_plan_writes_the_long_file_for_each_long_underlying_only():
+    files = fullset.plan("2026-01-05", "2026-01-05")
+    assert {n for n in files if n.startswith("long_")} == {"long_SPX.json"}
+    assert files["long_SPX.json"]["store"] in fullset.INTRADAY_STORES
+    assert files["long_SPX.json"]["store"] in intradayfetch.STORES
+
+
+def test_chain_fetches_the_long_part_last():
+    steps = [s["step"] for s in _chain()]
+    assert [s for s in steps if s.startswith("long-")] == [f"long-{s.lower()}" for s in fullset.LONG_SYMBOLS]
+    assert steps[-1] == "long-spx"
+
+
+def test_a_probe_of_the_long_part_runs_just_before_it():
+    """A whole-chain window on a far monthly is asked of no other part, so ten of them go first: a
+    vendor that will not serve one stops the chain there, not after days of refusals."""
+    chain = _chain()
+    steps = [s["step"] for s in chain]
+    assert steps.index("probe-long") == steps.index("long-spx") - 1
+    probe = chain[steps.index("probe-long")]["task_args"]["requests"]
+    assert Path(probe).name == "sample_long.json"
+    files = fullset.plan("2026-01-05", "2026-01-30")
+    assert files["sample_long.json"] == fullset.sample(files["long_SPX.json"], fullset.SAMPLE_REQUESTS)
+
+
+def test_the_long_store_is_declared_and_refreshed():
+    entry = next(e for e in stores.STORES if e["file"] == "SPX-long-5m.db")
+    assert entry["refreshed"] is True and "SPX-long-5m.db" in stores.REFRESHED
+    # Its ledger spells the monthly root, not the middle store's SPXW.
+    assert stores.OWN["SPX-long-5m.db"] == ("SPX",)
+
+
+def test_estimate_counts_a_whole_chain_at_the_declared_width():
+    mod = _script()
+    doc = {"requests": [{"interval": "5m", "start": "09:30", "end": "10:00"}]}
+    assert mod.estimate(doc) == 7 * 2 * fullset.LONG_CHAIN_STRIKES
+
+
+def test_progress_counts_the_long_part_for_spx_and_nothing_for_the_others(tmp_path):
+    import sqlite3
+
+    from cherrypick.backtest import fullsetprogress as fp
+
+    vendor, where = tmp_path / "vendor", tmp_path / "plan"
+    vendor.mkdir()
+    where.mkdir()
+    (where / "oi_plan.json").write_text(json.dumps({"sessions": {"2026-01-05": ["SPXW"]}}), encoding="utf-8")
+    doc = fullset.long_requests("SPX", "2026-01-05", "2026-01-05")
+    (where / "long_SPX.json").write_text(json.dumps(doc), encoding="utf-8")
+    conn = sqlite3.connect(vendor / fullset.long_store("SPX"))
+    conn.execute('CREATE TABLE intraday_chain_requests (symbol TEXT, session TEXT, expiration TEXT, '
+                 'start TEXT, "end" TEXT, interval TEXT, status TEXT)')  # fmt: skip
+    r = doc["requests"][0]
+    key = (r["symbol"], r["session"], r["expiration"], r["start"], r["end"], r["interval"])
+    conn.execute("INSERT INTO intraday_chain_requests VALUES (?, ?, ?, ?, ?, ?, 'complete')", key)
+    conn.commit()
+    conn.close()
+    out = fp.progress(vendor, where)
+    assert "long" in fp.PARTS
+    assert out["by_symbol"]["SPX"]["long"] == {"done": 1, "total": 3, "refused": 0, "share": 0.3333}
+    assert out["by_symbol"]["XSP"]["long"] == {"done": 0, "total": 0, "refused": 0, "share": None}
+    assert out["by_part"]["long"]["total"] == 3

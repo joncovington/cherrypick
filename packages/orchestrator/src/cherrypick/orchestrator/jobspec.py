@@ -49,6 +49,9 @@ CATCHUP_MINUTES = {
     "reconcile": 240,
     "log-archive": 7 * 24 * 60,
     "research-retests": 7 * 24 * 60,
+    # The full set's nightly refresh: one queued later the same day plans through the same session,
+    # and the next trading morning's covers a missed one anyway.
+    "fullset-refresh": 12 * 60,
     # A missed night is worth running late in the day rather than not at all; the online backup API
     # makes a copy under a writing loop safe.
     "suite-backup": 20 * 60,
@@ -127,6 +130,9 @@ CATCHUP_MINUTES = {
     "symbol-events": 12 * 60,
     # Prices whatever the store lacks, so a late run is the same run; the next night covers a missed one.
     "excursions-meic": 12 * 60,
+    # Prices what the store lacks, in time-budgeted chunks: a late run is the same run, and the next
+    # night takes up what a chunk left.
+    "attribution-meic": 12 * 60,
     # A replay of a recorded day reads files only; the same day replays the same way later.
     "automations-replay": 12 * 60,
     "technicals-liquidity": 120,
@@ -305,6 +311,7 @@ RETRY_ON_FAILURE = {
     "futures-contracts": 2,
     "report-screener-greeks": 1,
     "backtest-fetch": 1,
+    "fullset-refresh": 1,
     # A pipeline retries from the step that failed (`pipeline.py`): the fetches it holds were retried
     # twice each as jobs of their own.
     "morning-data": 2,
@@ -1268,6 +1275,45 @@ def _excursions_meic_job(cfg: dict[str, Any], pythonw: str) -> JobSpec | None:
     )
 
 
+#: The seconds one `attribution-meic` run may spend pricing: a first backfill of tens of thousands of
+#: condors (about 0.15 to 0.3 s each) then takes several nights instead of one long run, and a later night
+#: prices only the condors closed since.
+ATTRIBUTION_BUDGET_SECONDS = 900
+
+
+def _attribution_meic_job(cfg: dict[str, Any], pythonw: str) -> JobSpec | None:
+    """MEIC's Greek P&L attribution, priced each night into core's attribution store
+    (`cherrypick.core.attribution price`), which the console reads: a time budget per run, resumed
+    the next night. Its live ledger first (small), then its paper ledger. Read-only on both; the
+    store is core's own, under the cherrypick home. None (no job) where MEIC is not enabled."""
+    mcfg = cfgmod.enabled_modules(cfg).get("meic")
+    if mcfg is None:
+        return None
+    ledgers = [cfgmod.live_db_path(mcfg, "meic"), cfgmod.paper_db_path(mcfg, "meic")]
+    dbs = tuple(arg for p in ledgers if p is not None for arg in ("--db", str(p)))
+    return JobSpec(
+        id="attribution-meic",
+        argv=(
+            pythonw,
+            "-m",
+            "cherrypick.core.attribution",
+            "price",
+            "--schema",
+            "meic_ic",
+            "--budget-seconds",
+            str(ATTRIBUTION_BUDGET_SECONDS),
+            *dbs,
+        ),
+        kind=KIND_DAILY,
+        # After the excursions job (18:30), which reads the same quote history, and MEIC's sessions.
+        at_et="18:45",
+        catchup_minutes=CATCHUP_MINUTES["attribution-meic"],
+        trading_days_only=True,
+        enabled=True,
+        enabled_reason="",
+    )
+
+
 def derive_jobs(
     cfg: dict[str, Any],
     *,
@@ -1823,6 +1869,41 @@ def derive_jobs(
                 enabled_reason="" if rqs["enabled"] else "disabled in config (research_queue.enabled)",
             ),
         )
+    aqs = rqs["auto_queue"]
+    add(
+        "research-auto-queue",
+        lambda: JobSpec(
+            id="research-auto-queue",
+            # A declared study whose script is committed on main queues its own chain (#1766,
+            # orchestrator/studyautoqueue.py). Adds queue rows only; runs nothing itself.
+            argv=_run_py(pythonw, launcher, "queue-auto"),
+            kind=KIND_INTERVAL,
+            interval_seconds=aqs["interval_minutes"] * 60,
+            enabled=aqs["enabled"],
+            enabled_reason=""
+            if aqs["enabled"]
+            else "disabled in config (research_queue.enabled or research_queue.auto_queue.enabled)",
+        ),
+    )
+    fsr = rqs["fullset_refresh"]
+    add(
+        "fullset-refresh",
+        lambda: JobSpec(
+            id="fullset-refresh",
+            # The full set kept current (#1769, orchestrator/fullsetrefresh.py): plans its request files
+            # through the last finished session and queues its chain at the set's priority. Adds queue
+            # rows only; the vendor lane runs them.
+            argv=_run_py(pythonw, launcher, "fullset-refresh"),
+            kind=KIND_DAILY,
+            at_et=fsr["at"],
+            catchup_minutes=CATCHUP_MINUTES["fullset-refresh"],
+            trading_days_only=True,
+            enabled=fsr["enabled"],
+            enabled_reason=""
+            if fsr["enabled"]
+            else "disabled in config (research_queue.enabled or research_queue.fullset_refresh.enabled)",
+        ),
+    )
     rms = cfgmod.reminders_settings(cfg)
     add(
         "reminders",
@@ -2039,6 +2120,7 @@ def derive_jobs(
         ),
     )
     add("excursions-meic", lambda: _excursions_meic_job(cfg, pythonw))
+    add("attribution-meic", lambda: _attribution_meic_job(cfg, pythonw))
     yahoo_adj_on = tc["enabled"] and tc["adjust_check"]
     add(
         "technicals-yahoo-adjusted",

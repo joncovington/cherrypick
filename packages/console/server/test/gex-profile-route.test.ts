@@ -43,9 +43,7 @@ beforeAll(async () => {
       "CREATE TABLE stream_greeks (symbol TEXT, gamma REAL, iv REAL);" +
       "CREATE TABLE stream_oi (symbol TEXT, open_interest REAL);",
   );
-  const ch = cache.prepare(
-    "INSERT INTO stream_chain (streamer_symbol, expiration, underlying_symbol) VALUES (?,?,?)",
-  );
+  const ch = cache.prepare("INSERT INTO stream_chain (streamer_symbol, expiration, underlying_symbol) VALUES (?,?,?)");
   for (const u of ["SPX", "QQQ", "NDX"]) ch.run(`.${u}x`, "2026-07-31", u);
   cache.prepare("INSERT INTO stream_trades (symbol, last, updated_at) VALUES (?,?,?)").run("QQQ", 500, 1);
   cache.close();
@@ -53,13 +51,21 @@ beforeAll(async () => {
   const config = {
     port: 0,
     paths: {
-      cherrypick: tmp, streamCacheDb: path.join(tmp, "s.db"), watchdogLast: path.join(tmp, "w.json"),
-      orchestratorConfig: path.join(tmp, "c.json"), consoleData: path.join(tmp, "console"),
-      meicDir: path.join(tmp, "meic"), fliesDir: path.join(tmp, "flies"),
-      earningsDir: path.join(tmp, "earnings"), gexDir: path.join(tmp, "gex"),
-      reviewDir: path.join(tmp, "review"), overviewDir: path.join(tmp, "overview"),
-      manageDir: path.join(tmp, "manage"), overviewDir: path.join(tmp, "overview"),
-      meicRiskConfig: path.join(tmp, "r.json"), fliesConfig: path.join(tmp, "f.json"),
+      cherrypick: tmp,
+      streamCacheDb: path.join(tmp, "s.db"),
+      watchdogLast: path.join(tmp, "w.json"),
+      orchestratorConfig: path.join(tmp, "c.json"),
+      consoleData: path.join(tmp, "console"),
+      meicDir: path.join(tmp, "meic"),
+      fliesDir: path.join(tmp, "flies"),
+      earningsDir: path.join(tmp, "earnings"),
+      gexDir: path.join(tmp, "gex"),
+      reviewDir: path.join(tmp, "review"),
+      overviewDir: path.join(tmp, "overview"),
+      manageDir: path.join(tmp, "manage"),
+      overviewDir: path.join(tmp, "overview"),
+      meicRiskConfig: path.join(tmp, "r.json"),
+      fliesConfig: path.join(tmp, "f.json"),
     },
   } as unknown as ConsoleConfig;
 

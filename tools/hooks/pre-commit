@@ -6,12 +6,37 @@
 #
 # Also refuse the research register in the repo (check_docs rule 13): it lives under the home, and a
 # new study's row is declared in its plan section's `register-row` block.
-if git diff --cached --name-only --diff-filter=ACMR | grep -qx 'research/hypotheses.json'; then
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+if printf '%s\n' "$staged" | grep -qx 'research/hypotheses.json'; then
     echo "pre-commit: research/hypotheses.json is not kept in the repo. Declare the study's row in its" >&2
     echo "plan section's register-row block (research/edge-hypotheses-plan.md); the register under the" >&2
     echo "home imports it. Unstage it with: git rm --cached research/hypotheses.json" >&2
     exit 1
 fi
+
+# Prettier-format the staged console scripts (the root .prettierrc.json's console override). A partly
+# staged file is only checked, since restaging it would sweep in its unstaged hunks.
+PRETTIER=packages/console/node_modules/.bin/prettier
+console=$(printf '%s\n' "$staged" | grep -E '^packages/console/.*\.(ts|tsx|mts|mjs|js)$' |
+    grep -v -E '/(node_modules|dist|coverage)/')
+if [ -n "$console" ] && [ ! -x "$PRETTIER" ]; then
+    echo "pre-commit: console scripts not formatted (no $PRETTIER; run pnpm install in packages/console)." >&2
+elif [ -n "$console" ]; then
+    unstaged=$(git diff --name-only -- packages/console | grep -Fx -e "$console")
+    whole=$(printf '%s\n' "$console" | grep -Fxv -e "$unstaged")
+    if [ -n "$whole" ]; then
+        changed=$(printf '%s\n' "$whole" | tr '\n' '\0' | xargs -0 "$PRETTIER" --write --list-different) || exit 1
+        [ -z "$changed" ] || printf '%s\n' "$changed" | tr '\n' '\0' | xargs -0 git add -- || exit 1
+    fi
+    # The trailing x keeps the final newlines that $(...) would strip from both sides.
+    [ -z "$unstaged" ] || printf '%s\n' "$unstaged" | while IFS= read -r f; do
+        [ "$(git show ":$f" | "$PRETTIER" --stdin-filepath "$f"; echo x)" = "$(git show ":$f"; echo x)" ] && continue
+        echo "pre-commit: $f is partly staged and not formatted. Run pnpm format in packages/console" >&2
+        echo "or stage the whole file, and commit again." >&2
+        exit 1
+    done || exit 1
+fi
+
 if command -v python >/dev/null 2>&1; then
     PY=python
 else

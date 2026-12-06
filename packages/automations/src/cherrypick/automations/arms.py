@@ -31,7 +31,8 @@ that defaulted silently would change what is measured):
                   {"kind": "trigger", "trigger": <core.entrychecks trigger>, "bar_minutes": N}
                   (a `core.signals` firing on the trail cut into N-minute bars, or a fixed time; an
                   event signal reads the event calendar's dates, `engine.events_for`; a trigger with
-                  `"daily": true` reads completed daily bars and takes no `bar_minutes`)
+                  `"daily": true` reads completed daily bars and takes no `bar_minutes`; an
+                  `only_when` filter's own `bar_minutes` is a whole multiple of the entry's)
     weekdays      [0..4], Monday = 0
     skip_events   {"labels": [...], "through_expiry": bool}
     legs          [{"name", "action": "BTO"|"STO", "qty": n, "side": "put"|"call", "strike": <strikes
@@ -42,8 +43,9 @@ that defaulted silently would change what is measured):
                   later leg refers to an earlier one by it, whichever expiry either sits on. Either
                   spelling takes "expiry": "near" (the default) or "far" (`far_expiry`)
     gates         [{"gate": <gates.REGISTRY name>, ...}]
-    size          {"contracts": N}, {"max_risk": dollars, "minimum": n} or
-                  {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n},
+    size          {"contracts": N}, {"max_risk": dollars, "minimum": n},
+                  {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n} or
+                  {"group_allocation_pct": p, "max_dollars": x, "max_contracts": n},
                   any with "progression": {"after", "step", "floor", "ceiling"} (`sizing` docstring)
     limits        {"max_open": N, "per_day": 1, "every_days": N, "one_per_expiry": bool}: `max_open` and
                   `per_day` required, no default (`per_day` is 1: the entry register keeps one row per
@@ -54,6 +56,7 @@ that defaulted silently would change what is measured):
                   trigger's shape, read on the position's underlying; `engine.manage`),
                   "stop_credit_multiple": m (a credit entry's loss at m times its credit),
                   "stop_debit_pct": p (a debit entry's loss at p% of its debit),
+                  "profit_debit_pct": p (a debit entry's gain at p% of its debit),
                   "stop_dollars": x, "profit_dollars": x (open P&L, whole-position dollars),
                   "trailing_stop": {"dollars": d, "activate_dollars": a}
                   or {"pct": p, "activate_pct": a} (% of the trade's max profit),
@@ -91,9 +94,11 @@ def _trigger_problems(
     except ValueError as exc:
         return [str(exc)]
     trigger = entry["trigger"]
-    if "signal" not in trigger:
+    if "signal" not in trigger and not trigger.get("only_when"):
         return [] if "bar_minutes" not in entry else [f"{where}.bar_minutes: a fixed time reads no bars"]
-    reads = signals.needs_volume(trigger["signal"])
+    # A fixed time kept inside filters reads its filters' bars as a signal does (`core.entrychecks`).
+    read, at = (trigger["signal"], "trigger.signal") if "signal" in trigger else (trigger, "trigger")
+    reads = signals.needs_volume(read)
     if "volume" in entry:
         v = entry["volume"]
         if not reads:
@@ -102,16 +107,24 @@ def _trigger_problems(
             return [f"{where}.volume: the symbol whose volume weighs the bars"]
         if trigger.get("daily"):
             return [f"{where}.volume: a daily signal's bars carry no volume yet"]
-        if _relative_volume_n(trigger["signal"]) > PRIOR_SESSIONS:
-            return [f"{where}.trigger.signal: relative volume over more than {PRIOR_SESSIONS} sessions"]
+        if _relative_volume_n(read) > PRIOR_SESSIONS:
+            return [f"{where}.{at}: relative volume over more than {PRIOR_SESSIONS} sessions"]
     elif reads:
-        return [f"{where}.trigger.signal: reads bar volume; declare `volume`, whose volume weighs the bars"]
+        return [f"{where}.{at}: reads bar volume; declare `volume`, whose volume weighs the bars"]
+    # Each `only_when` filter that reads bars of its own width: (its path, its minutes).
+    wide = [
+        (f"{where}.{at}.only_when[{i}].bar_minutes", o["bar_minutes"])
+        for i, o in enumerate(read.get("only_when", ()))
+        if "bar_minutes" in o
+    ]
     if trigger.get("daily"):
+        if wide:
+            return [f"{wide[0][0]}: a daily signal's filters read daily bars"]
         return [] if "bar_minutes" not in entry else [f"{where}.bar_minutes: a daily signal reads daily bars"]
     bars = entry.get("bar_minutes")
     if not (isinstance(bars, int) and not isinstance(bars, bool) and bars > 0):
         return [f"{where}.bar_minutes: a signal trigger needs a positive number of minutes"]
-    return []
+    return [f"{path}: a whole multiple of the trigger's {bars} minutes" for path, m in wide if m % bars][:1]
 
 
 TOP_KEYS = {
@@ -144,6 +157,7 @@ LIMIT_KEYS = {"max_open", "per_day", "every_days", "one_per_expiry"}
 EXIT_KEYS = {
     "close_before_expiry_min",
     "profit_target_pct",
+    "profit_debit_pct",
     "touch",
     "signal",
     "stop_credit_multiple",
@@ -274,18 +288,18 @@ def _strike_problems(where: str, rule, daily_entry: bool) -> list[str]:
             p.append(f"{where}.{k}: a number")
     if "match" in rule and "round" in rule:
         p.append(f"{where}: match or round, not both")
-    if "round" in rule and rule["round"] not in st.ROUND_ALIAS:
+    bad_round = "round" in rule and rule["round"] not in st.ROUND_ALIAS
+    if bad_round:
         p.append(f"{where}.round: {rule['round']!r}")
     if kind in st.GEX_RULES or kind == "same_as":
         if "match" in rule or "round" in rule:
             p.append(f"{where}: {kind} places the listed strike itself and takes no match mode")
     else:
         allowed = st.VALUE_MATCHES if kind in st.VALUE_RULES else st.MATCHES
-        default = st.VALUE_RULES.get(kind) if kind in st.VALUE_RULES else st.PRICE_RULES.get(kind)
-        m = st.match_of(rule)
-        if default is None and "match" not in rule:
+        m = st.match_of(rule)  # stated, in the old spelling, or the rule's default
+        if m is None:
             p.append(f"{where}.match: required for {kind} ({', '.join(allowed)})")
-        elif m not in allowed:
+        elif m not in allowed and not bad_round:
             p.append(f"{where}.match: {m!r} ({', '.join(allowed)})")
         if kind in st.VALUE_RULES and "round" in rule:
             p.append(f"{where}: {kind} takes match, not round")
@@ -786,6 +800,7 @@ def validate(arm: dict) -> list[str]:
     for key, ok in (
         ("stop_credit_multiple", lambda v: _num(v) and v > 0),
         ("stop_debit_pct", lambda v: _num(v) and 0 < v <= 100),
+        ("profit_debit_pct", lambda v: _num(v) and v > 0),
         ("stop_dollars", lambda v: _num(v) and v > 0),
         ("profit_dollars", lambda v: _num(v) and v > 0),
         ("max_spread", lambda v: _num(v) and v > 0),
@@ -891,8 +906,9 @@ def volume_symbols(arm: dict) -> set[str]:
 
 
 def reads_prior_trail(arm: dict) -> bool:
-    """Whether an intraday signal trigger (entry or signal exit, not daily) reads earlier sessions."""
-    return any("signal" in t and not t.get("daily") for t in _triggers(arm))
+    """Whether an intraday signal trigger, or a fixed time kept inside filters (entry or signal exit, not
+    daily), reads earlier sessions."""
+    return any(("signal" in t or "only_when" in t) and not t.get("daily") for t in _triggers(arm))
 
 
 def load_arms(overrides: dict | None = None) -> dict[str, dict]:

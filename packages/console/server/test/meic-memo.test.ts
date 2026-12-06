@@ -29,7 +29,7 @@ function trade(db: Database.Database, id: string, symbol: string, pnl: number): 
   db.prepare(
     `INSERT INTO ic_trades (ic_order_id, trade_date, arm, symbol, status, pnl, fees, net_credit, quantity,
        wing_width, entry_time, call_delta_at_entry, created_at, updated_at)
-     VALUES (?, ?, 'control', ?, 'expired', ?, 1, 1.0, 1, 5, ?, 0.1, ?, ?)`,
+     VALUES (?, ?, 'bp-25k', ?, 'expired', ?, 1, 1.0, 1, 5, ?, 0.1, ?, ?)`,
   ).run(id, DAY, symbol, pnl, `${DAY}T12:00:00`, `${DAY}T12:00:00`, `${DAY}T16:00:00`);
 }
 
@@ -49,7 +49,11 @@ describe("MEIC's memoised page reads", () => {
     expect(readMeicScope(config, "paper", "ALL").symbols).toEqual(["SPX", "XSP"]);
     expect(trades()).toBe(2);
     expect(readMeicSummary(config, "paper", ALL, "all", DAY, undefined).hero.trades).toBe(2);
-    expect(readMeicDeepAnalytics(config, "paper", ALL).bySymbol.map((r) => r.bucket).sort()).toEqual(["SPX", "XSP"]);
+    expect(
+      readMeicDeepAnalytics(config, "paper", ALL)
+        .bySymbol.map((r) => r.bucket)
+        .sort(),
+    ).toEqual(["SPX", "XSP"]);
     db.close();
   });
 

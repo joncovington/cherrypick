@@ -6,15 +6,7 @@ import path from "node:path";
 import type { FliesPayload, FliesBookRow, FliesPositionRow, LiveRiskSession, LiveVsPaper, Paged, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { hasColumn, memoOnStore, readJson, readOnlyDb, withReadOnlyDb, num, str, type DatabaseHandle } from "./db.js";
-import {
-  EMPTY_RISK,
-  equityCurve,
-  median,
-  periodKey,
-  riskSummary,
-  type EquityPoint,
-  type RiskSummary,
-} from "../analytics/riskMetrics.js";
+import { EMPTY_RISK, equityCurve, median, periodKey, riskSummary, type EquityPoint, type RiskSummary } from "../analytics/riskMetrics.js";
 import { emptyPage, pagedQuery, pageArray, FIRST_PAGE, type PageRequest, type SortAccessors } from "./paging.js";
 import { readMeasurementBreaks, readSchemaDrift } from "./integrity.js";
 import { voidedDates } from "./voidedSession.js";
@@ -214,10 +206,9 @@ function latestTradeDate(dbPath: string): string | null {
  * construction, and the book's recorded pnl stays the one net figure. Settlement and slippage come
  * from its positions — slippage only when every held position recorded it.
  */
-function bookCash(r: Record<string, unknown>): Pick<
-  FliesBookRow,
-  "entryCash" | "exitCash" | "gross" | "fees" | "settlementFees" | "slippage"
-> {
+function bookCash(
+  r: Record<string, unknown>,
+): Pick<FliesBookRow, "entryCash" | "exitCash" | "gross" | "fees" | "settlementFees" | "slippage"> {
   const credit = num(r["credit_collected"]);
   const debits = num(r["debits_paid"]);
   const total = num(r["fees"]);
@@ -318,7 +309,8 @@ export function readFlies(
         bandHigh: num(r["band_high"]),
         pnl: num(r["pnl"]),
         status: str(r["status"]) ?? "",
-      }));
+      }),
+    );
   });
 
   // A cancelled entry never filled and a voided row was struck from the record: neither was ever a
@@ -356,20 +348,17 @@ export function readFlies(
         status: str(r["status"]) ?? "",
         pnl: num(r["pnl"]),
         entryTime: str(r["entry_time"]),
-      })),
+      }),
+    ),
   );
 
   // flies journals four breaks and none of them reached this page until 2026-08-27 -- including
   // the 2026-08-20 partial session, where a provider bug cost 09:30-10:52 ET and 95 positions.
   // A reader of the History tab had no way to know that day is not a whole day.
-  const integrity = withReadOnlyDb<FliesPayload["integrity"]>(
-    dbPath,
-    { measurementBreaks: [], schemaDrift: [] },
-    (db) => ({
-      measurementBreaks: readMeasurementBreaks(db),
-      schemaDrift: readSchemaDrift(db, FLIES_KNOWN_COLUMNS),
-    }),
-  );
+  const integrity = withReadOnlyDb<FliesPayload["integrity"]>(dbPath, { measurementBreaks: [], schemaDrift: [] }, (db) => ({
+    measurementBreaks: readMeasurementBreaks(db),
+    schemaDrift: readSchemaDrift(db, FLIES_KNOWN_COLUMNS),
+  }));
 
   return { mode, books, positions, integrity };
 }
@@ -411,11 +400,7 @@ export interface FliesForest {
  * narrower one. An option that yields no rows reads as "nothing happened" rather than "not in this
  * era", which is exactly the confusion the scope control exists to remove.
  */
-export function readFliesMeta(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  era: string | null = null,
-): FliesMeta {
+export function readFliesMeta(config: ConsoleConfig, mode: TradingMode, era: string | null = null): FliesMeta {
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   const ec = eraClause(era);
@@ -427,69 +412,55 @@ export function readFliesMeta(
   // shape returned is the same either way — the caller gets a FliesMeta — so nothing downstream
   // has to change to keep working; `degraded` is there for whoever wants to say so.
   const outcome = readOnlyDb<FliesMeta>(dbPath, (db) => ({
-      // Every era with what it holds, so choosing one is a choice between known quantities rather
-      // than a guess — and an era this store never traded reads as 0 rather than vanishing.
-      eras: ERAS.map((e) => {
-        const c = eraClause(e.key);
-        const row = db
-          .prepare<string[], { n: number }>(
-            `SELECT COUNT(*) AS n FROM fly_positions WHERE ${c.sql ?? "1=1"}`,
-          )
-          .get(...c.params);
-        return { era: e.key, label: e.label, trades: Number(row?.n ?? 0) };
-      }),
-      currentEra: DEFAULT_ERA,
-      arms: db
-        .prepare<string[], { arm: string }>(
-          `SELECT DISTINCT arm FROM fly_positions WHERE arm IS NOT NULL${scope} ORDER BY arm`,
-        )
-        .all(...params)
-        .map((r) => r.arm),
-      // Sessions the LOOP ran, not sessions that produced positions. `fly_iterations` gets a row
-      // every tick whether or not anything filled, so a morning that has been evaluating for an
-      // hour without an entry is still a session — and it is the day the attempts views are
-      // showing. Listing only days with positions meant the page's own "latest day" could resolve
-      // to yesterday while the loop was plainly working on today, which happened on 2026-08-20:
-      // flies iterated from the open and took its first position at 10:52.
-      dates: db
-        .prepare<string[], { d: string }>(
-          // The inner columns keep their own names: the era scope below filters on `trade_date`
-          // and `symbol`, so renaming either inside the subquery puts them out of its reach.
-          `SELECT DISTINCT trade_date AS d FROM (
+    // Every era with what it holds, so choosing one is a choice between known quantities rather
+    // than a guess — and an era this store never traded reads as 0 rather than vanishing.
+    eras: ERAS.map((e) => {
+      const c = eraClause(e.key);
+      const row = db.prepare<string[], { n: number }>(`SELECT COUNT(*) AS n FROM fly_positions WHERE ${c.sql ?? "1=1"}`).get(...c.params);
+      return { era: e.key, label: e.label, trades: Number(row?.n ?? 0) };
+    }),
+    currentEra: DEFAULT_ERA,
+    arms: db
+      .prepare<string[], { arm: string }>(`SELECT DISTINCT arm FROM fly_positions WHERE arm IS NOT NULL${scope} ORDER BY arm`)
+      .all(...params)
+      .map((r) => r.arm),
+    // Sessions the LOOP ran, not sessions that produced positions. `fly_iterations` gets a row
+    // every tick whether or not anything filled, so a morning that has been evaluating for an
+    // hour without an entry is still a session — and it is the day the attempts views are
+    // showing. Listing only days with positions meant the page's own "latest day" could resolve
+    // to yesterday while the loop was plainly working on today, which happened on 2026-08-20:
+    // flies iterated from the open and took its first position at 10:52.
+    dates: db
+      .prepare<string[], { d: string }>(
+        // The inner columns keep their own names: the era scope below filters on `trade_date`
+        // and `symbol`, so renaming either inside the subquery puts them out of its reach.
+        `SELECT DISTINCT trade_date AS d FROM (
              SELECT trade_date, symbol FROM fly_positions
              UNION
              SELECT trade_date, symbol FROM fly_iterations
            ) WHERE 1=1${scope} ORDER BY trade_date DESC`,
-        )
-        .all(...params)
-        .map((r) => r.d),
-      symbols: db
-        .prepare<string[], { s: string }>(
-          `SELECT DISTINCT symbol AS s FROM fly_positions WHERE symbol IS NOT NULL${scope} ORDER BY symbol`,
-        )
-        .all(...params)
-        .map((r) => r.s),
+      )
+      .all(...params)
+      .map((r) => r.d),
+    symbols: db
+      .prepare<string[], { s: string }>(`SELECT DISTINCT symbol AS s FROM fly_positions WHERE symbol IS NOT NULL${scope} ORDER BY symbol`)
+      .all(...params)
+      .map((r) => r.s),
   }));
 
   if (outcome.status === "ok") return outcome.value;
-  if (outcome.status === "absent") return empty;  // the module has never run here; nothing is wrong
+  if (outcome.status === "absent") return empty; // the module has never run here; nothing is wrong
   return { ...empty, degraded: { reason: outcome.error } };
 }
 
 /** The profit forest: per-arm book payoff curves for the latest (or given) day. */
-export function readFliesForest(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  day: string | null,
-  arm: string | null,
-): FliesForest {
+export function readFliesForest(config: ConsoleConfig, mode: TradingMode, day: string | null, arm: string | null): FliesForest {
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   const empty: FliesForest = { mode, tradeDate: null, symbol: null, arms: [], settlement: null, lastTickSpot: null };
   const registry = registryArms(config, "flies");
   return withReadOnlyDb<FliesForest>(dbPath, empty, (db) => {
-    const tradeDate =
-      day ?? latestTradeDateIn(db);
+    const tradeDate = day ?? latestTradeDateIn(db);
     if (tradeDate === null) return empty;
 
     const settleRow = db
@@ -615,9 +586,7 @@ export function readFliesTimeline(config: ConsoleConfig, mode: TradingMode, day:
   // Memoised on the ledger's stamp: this replays every position at every recorded tick (~140ms for
   // a session), and the page re-polls every 30s while the ledger only changes on a 15s write --
   // and not at all outside a session, which is when the timeline is most often read.
-  return memoOnStore(dbPath, `flies-timeline:${mode}:${day ?? "latest"}`, () =>
-    buildFliesTimeline(dbPath, mode, day),
-  );
+  return memoOnStore(dbPath, `flies-timeline:${mode}:${day ?? "latest"}`, () => buildFliesTimeline(dbPath, mode, day));
 }
 
 function buildFliesTimeline(dbPath: string, mode: TradingMode, day: string | null): FliesTimeline {
@@ -633,8 +602,7 @@ function buildFliesTimeline(dbPath: string, mode: TradingMode, day: string | nul
     feedSummary: { total: 0, ok: 0, refusals: {} },
   };
   return withReadOnlyDb<FliesTimeline>(dbPath, empty, (db) => {
-    const date =
-      day ?? latestTradeDateIn(db);
+    const date = day ?? latestTradeDateIn(db);
     if (date === null) return empty;
 
     interface TimelineRow extends FlyRow {
@@ -677,9 +645,7 @@ function buildFliesTimeline(dbPath: string, mode: TradingMode, day: string | nul
       )
       .all(date);
 
-    const arms = [...new Set([...rows.map((r) => r.arm), ...iterations.map((r) => String(r["arm"] ?? ""))])]
-      .filter((a) => a !== "")
-      .sort();
+    const arms = [...new Set([...rows.map((r) => r.arm), ...iterations.map((r) => String(r["arm"] ?? ""))])].filter((a) => a !== "").sort();
     const byArm = new Map<string, FlyRow[]>();
     for (const r of rows) {
       let list = byArm.get(r.arm);
@@ -712,9 +678,7 @@ function buildFliesTimeline(dbPath: string, mode: TradingMode, day: string | nul
       const settleNow: Record<string, number> = {};
       if (spot !== null) {
         for (const arm of arms) {
-          const states = (byArm.get(arm) ?? [])
-            .map((p) => stateAt(p, ts))
-            .filter((s): s is FlyPosition => s !== null);
+          const states = (byArm.get(arm) ?? []).map((p) => stateAt(p, ts)).filter((s): s is FlyPosition => s !== null);
           if (states.length > 0) settleNow[arm] = Math.round(bookPnl(states, spot) * 100) / 100;
         }
       }
@@ -732,7 +696,7 @@ function buildFliesTimeline(dbPath: string, mode: TradingMode, day: string | nul
           arm: r.arm,
           center: r.center,
           spot: r.underlyingAtEntry,
-          structure: r.entryMode === "legged" ? `short ${r.side}` : r.entryMode ?? "fly",
+          structure: r.entryMode === "legged" ? `short ${r.side}` : (r.entryMode ?? "fly"),
         });
       }
       if (r.completedAt !== null) {
@@ -793,12 +757,16 @@ export interface JournalRow {
 }
 
 /** The day's decisions, newest run first — already collapsed at write time, so a plain read. */
-export function readFliesJournal(config: ConsoleConfig, mode: TradingMode, day: string | null, arm: string | null): { date: string | null; rows: JournalRow[] } {
+export function readFliesJournal(
+  config: ConsoleConfig,
+  mode: TradingMode,
+  day: string | null,
+  arm: string | null,
+): { date: string | null; rows: JournalRow[] } {
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   return withReadOnlyDb<{ date: string | null; rows: JournalRow[] }>(dbPath, { date: null, rows: [] }, (db) => {
-    const date =
-      day ?? latestTradeDateIn(db);
+    const date = day ?? latestTradeDateIn(db);
     if (date === null) return { date: null, rows: [] };
     const clause = arm !== null ? " AND arm = ?" : "";
     const params: string[] = arm !== null ? [date, arm] : [date];
@@ -997,7 +965,11 @@ function summarizeCompletion(rows: CompletionRow[]): FliesCompletionSummary {
   };
 }
 
-function groupSummaries<T extends string>(rows: Array<Record<string, unknown>>, key: string, label: T): Array<Record<T, string> & FliesSummary> {
+function groupSummaries<T extends string>(
+  rows: Array<Record<string, unknown>>,
+  key: string,
+  label: T,
+): Array<Record<T, string> & FliesSummary> {
   const grouped = new Map<string, PnlRow[]>();
   for (const r of rows) {
     const k = String(r[key] ?? "unknown");
@@ -1087,11 +1059,7 @@ export interface FliesTradeLogRow {
  *  when anything was in the money at the bell, `expired` when every leg died worthless. */
 export type FliesExitKind = "closed" | "settled" | "expired" | null;
 
-export function fliesExitKind(
-  closedBeforeExpiry: unknown,
-  expiryPayoff: number | null,
-  settlementFees: number | null,
-): FliesExitKind {
+export function fliesExitKind(closedBeforeExpiry: unknown, expiryPayoff: number | null, settlementFees: number | null): FliesExitKind {
   if (closedBeforeExpiry === 1) return "closed";
   if (expiryPayoff === null) return null;
   return expiryPayoff !== 0 || (settlementFees ?? 0) > 0 ? "settled" : "expired";
@@ -1112,10 +1080,9 @@ function costColumn(db: DatabaseHandle, name: string, alias = ""): string {
 }
 
 /** The standard's money columns for one settled fly, derived from what the ledger records. */
-function tradeCash(r: Record<string, unknown>): Pick<
-  FliesTradeLogRow,
-  "quantity" | "price" | "entryCash" | "exitCash" | "exitKind" | "gross" | "fees" | "settlementFees" | "slippage"
-> {
+function tradeCash(
+  r: Record<string, unknown>,
+): Pick<FliesTradeLogRow, "quantity" | "price" | "entryCash" | "exitCash" | "exitKind" | "gross" | "fees" | "settlementFees" | "slippage"> {
   const quantity = num(r["quantity"]);
   const price = num(r["net"]);
   const gross = num(r["gross_pnl"]);
@@ -1223,11 +1190,7 @@ const EMPTY_TOTALS: FliesTradeLogTotals = {
   slippageTrades: 0,
 };
 
-export function readFliesTradeLog(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  query: FliesTradeLogQuery = NO_TRADE_LOG_QUERY,
-): FliesTradeLog {
+export function readFliesTradeLog(config: ConsoleConfig, mode: TradingMode, query: FliesTradeLogQuery = NO_TRADE_LOG_QUERY): FliesTradeLog {
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   return withReadOnlyDb<FliesTradeLog>(dbPath, { ...emptyPage(query), totals: EMPTY_TOTALS }, (db) => {
@@ -1363,16 +1326,17 @@ function scopeClause(filter: FliesFilter): { and: string; params: string[] } {
   return { and: clauses.length > 0 ? ` AND ${clauses.join(" AND ")}` : "", params };
 }
 
-export function readFliesHistory(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  filter: FliesFilter,
-  range: DateRange = NO_RANGE,
-): FliesHistory {
+export function readFliesHistory(config: ConsoleConfig, mode: TradingMode, filter: FliesFilter, range: DateRange = NO_RANGE): FliesHistory {
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   const empty: FliesHistory = {
-    mode, byArm: [], byEntryMode: [], byEntryHour: [], byArmHour: [], feeDrag: [], dailyPnl: [],
+    mode,
+    byArm: [],
+    byEntryMode: [],
+    byEntryHour: [],
+    byArmHour: [],
+    feeDrag: [],
+    dailyPnl: [],
     thinBelowSessions: null,
   };
   return withReadOnlyDb<FliesHistory>(dbPath, empty, (db) => {
@@ -1438,9 +1402,7 @@ export function readFliesHistory(
     const byArmHour = [...byArmHourMap.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
       .flatMap(([arm, hourMap]) =>
-        [...hourMap.entries()]
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([hour, rs]) => ({ arm, hour, ...summarizeCompletion(rs) })),
+        [...hourMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([hour, rs]) => ({ arm, hour, ...summarizeCompletion(rs) })),
       );
 
     return {
@@ -1583,12 +1545,7 @@ export function abortVerdict(
   return { completionGap: gap, armed, triggered: armed && gap !== null && gap > ABORT_COMPLETION_GAP };
 }
 
-export function readFliesPerformance(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  granularity: string,
-  filter: FliesFilter,
-): FliesPerformance {
+export function readFliesPerformance(config: ConsoleConfig, mode: TradingMode, granularity: string, filter: FliesFilter): FliesPerformance {
   const file = mode === "live" ? "live_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.fliesDir, file);
   const empty: FliesPerformance = {
@@ -1596,8 +1553,17 @@ export function readFliesPerformance(
     tiles: { ...summarize([]), completionRatePct: null },
     series: [],
     completion: {
-      leggedEntries: 0, completed: 0, completionRatePct: null, neverOffered: 0, bufferBlocked: 0,
-      floorBlocked: 0, unknown: 0, medianLatencyMin: null, minLatencyMin: null, maxLatencyMin: null, medianSpotMove: null,
+      leggedEntries: 0,
+      completed: 0,
+      completionRatePct: null,
+      neverOffered: 0,
+      bufferBlocked: 0,
+      floorBlocked: 0,
+      unknown: 0,
+      medianLatencyMin: null,
+      minLatencyMin: null,
+      maxLatencyMin: null,
+      medianSpotMove: null,
     },
     roll: null,
     leftOnTable: null,
@@ -1641,9 +1607,7 @@ export function readFliesPerformance(
       const d = String(r["trade_date"]);
       daily.set(d, (daily.get(d) ?? 0) + toPnl(r).pnl);
     }
-    const equity = equityCurve(
-      [...daily.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, net]) => ({ date, net })),
-    );
+    const equity = equityCurve([...daily.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, net]) => ({ date, net })));
     const risk = riskSummary(equity);
 
     // completion_stats, legged: the counterfactual's floor split reads the
@@ -1931,14 +1895,19 @@ export interface FliesAnalytics {
   byArm: Array<{ arm: string; trades: number; net: number; winPct: number | null; avg: number | null; profitFactor: number | null }>;
   /** Per arm: premium collected, gross, trading fees (settlement out where recorded), settlement
    *  (null = n/r on any row) and net; `dragPct` is trading fees ÷ premium (`feeDragPct`). */
-  feeDrag: Array<{ arm: string; premium: number; gross: number; fees: number; settlementFees: number | null; net: number; dragPct: number | null }>;
+  feeDrag: Array<{
+    arm: string;
+    premium: number;
+    gross: number;
+    fees: number;
+    settlementFees: number | null;
+    net: number;
+    dragPct: number | null;
+  }>;
 }
 
 /** The session's settlement print, off its books. Optional columns: an older ledger reads null. */
-function sessionSettlement(
-  db: DatabaseHandle,
-  tradeDate: string,
-): { price: number; source: string | null; at: string | null } | null {
+function sessionSettlement(db: DatabaseHandle, tradeDate: string): { price: number; source: string | null; at: string | null } | null {
   if (!hasColumn(db, "fly_books", "settlement_price")) return null;
   const source = hasColumn(db, "fly_books", "settlement_source") ? "settlement_source" : "NULL";
   const at = hasColumn(db, "fly_books", "updated_at") ? "updated_at" : "NULL";
@@ -2028,16 +1997,17 @@ export function readFliesAnalytics(config: ConsoleConfig, mode: TradingMode, fil
 
     let today = empty.today;
     if (tradeDate !== null) {
-      const t = db
-        .prepare<string[], Record<string, unknown>>(
-          `SELECT COALESCE(SUM(pnl), 0) AS net, COUNT(*) AS positions,
+      const t =
+        db
+          .prepare<string[], Record<string, unknown>>(
+            `SELECT COALESCE(SUM(pnl), 0) AS net, COUNT(*) AS positions,
                   SUM(CASE WHEN status NOT IN ('settled','closed','voided') THEN 1 ELSE 0 END) AS open,
                   SUM(CASE WHEN risk_free = 1 THEN 1 ELSE 0 END) AS risk_free,
                   SUM(CASE WHEN completed_at IS NOT NULL THEN 1 ELSE 0 END) AS completed,
                   COALESCE(SUM(fees), 0) AS fees
              FROM fly_positions WHERE trade_date = ? AND ${NOT_CANCELLED} AND ${notVoid(db)}${armClause}`,
-        )
-        .get(tradeDate, ...armParams) ?? {};
+          )
+          .get(tradeDate, ...armParams) ?? {};
       const positions = Number(t["positions"] ?? 0);
       // Max possible loss: each still-open position own floor, summed — reads
       // zero when nothing open can lose any more.
@@ -2250,7 +2220,6 @@ export function readVoidedRows(config: ConsoleConfig, mode: TradingMode, filter:
     };
   });
 }
-
 
 /**
  * Flies' costs page: each arm's settled flies, judged against the credit received (a debit fly has

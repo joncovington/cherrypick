@@ -34,10 +34,18 @@ import { etToday } from "../../lib/etTime";
 
 export function modeWords(status: LadderLiveStatus | undefined): { label: string; tone: "live" | "dry" | "unknown"; text: string } {
   if (status === undefined || !status.ok || status.mode === null) {
-    return { label: "unknown", tone: "unknown", text: "The module's status could not be read, so whether the loop sends orders is not known. Nothing here is a verdict that it is safe." };
+    return {
+      label: "unknown",
+      tone: "unknown",
+      text: "The module's status could not be read, so whether the loop sends orders is not known. Nothing here is a verdict that it is safe.",
+    };
   }
   if (status.mode === "live") {
-    return { label: "LIVE", tone: "live", text: "live.dry_run is false: with every gate held, the loop places and cancels real orders on the designated account." };
+    return {
+      label: "LIVE",
+      tone: "live",
+      text: "live.dry_run is false: with every gate held, the loop places and cancels real orders on the designated account.",
+    };
   }
   return {
     label: "dry-run",
@@ -49,7 +57,11 @@ export function modeWords(status: LadderLiveStatus | undefined): { label: string
 /** The badge the ladder frame wears on its Live tab: LIVE only on an explicit `live.dry_run: false`. */
 export function LiveModeBadge({ status }: { status: LadderLiveStatus | undefined }) {
   const m = modeWords(status);
-  return <span className={m.tone === "live" ? "badge badge-live" : "badge badge-dryrun"}>{m.tone === "live" ? "LIVE" : m.tone === "dry" ? "DRY-RUN" : "MODE ?"}</span>;
+  return (
+    <span className={m.tone === "live" ? "badge badge-live" : "badge badge-dryrun"}>
+      {m.tone === "live" ? "LIVE" : m.tone === "dry" ? "DRY-RUN" : "MODE ?"}
+    </span>
+  );
 }
 
 function note(title: string, heading: string, text: string): CardHelpContent {
@@ -90,16 +102,18 @@ function GateCard({ status, endedAt = null }: { status: LadderLiveStatus | undef
       {gates.map((g) => {
         const ended = !g.ok && g.name === "arm.record" && endedAt !== null;
         return (
-        <tr key={g.name}>
-          <td className="mono">{g.name}</td>
-          <td>
-            <span className={g.ok ? "chip chip-ok" : ended ? "chip" : "chip chip-bad"}>{g.ok ? "holds" : ended ? `ended ${endedAt}` : "fails"}</span>
-          </td>
-          <td className="muted">{BLOCKS[g.blocks]}</td>
-          <td className={g.ok ? "muted" : undefined} style={{ textAlign: "left" }}>
-            {g.reason || "—"}
-          </td>
-        </tr>
+          <tr key={g.name}>
+            <td className="mono">{g.name}</td>
+            <td>
+              <span className={g.ok ? "chip chip-ok" : ended ? "chip" : "chip chip-bad"}>
+                {g.ok ? "holds" : ended ? `ended ${endedAt}` : "fails"}
+              </span>
+            </td>
+            <td className="muted">{BLOCKS[g.blocks]}</td>
+            <td className={g.ok ? "muted" : undefined} style={{ textAlign: "left" }}>
+              {g.reason || "—"}
+            </td>
+          </tr>
         );
       })}
     </DataCard>
@@ -142,7 +156,13 @@ function StateTiles({ live, status }: { live: LadderLivePayload | undefined; sta
         title="held submissions"
         value={heldCount === null ? null : String(heldCount)}
         tone={heldCount !== null && heldCount > 0 ? "neg" : "dim"}
-        foot={heldCount === null ? "status unavailable" : heldCount === 0 ? "nothing is waiting on a broker answer" : "an uncertain submit is held; the loop refuses what it covers"}
+        foot={
+          heldCount === null
+            ? "status unavailable"
+            : heldCount === 0
+              ? "nothing is waiting on a broker answer"
+              : "an uncertain submit is held; the loop refuses what it covers"
+        }
       />
       <FliesTile
         title="orphans"
@@ -150,17 +170,16 @@ function StateTiles({ live, status }: { live: LadderLivePayload | undefined; sta
         tone={orphans !== null && orphans > 0 ? "neg" : "dim"}
         foot={live?.orphans.at ? `last sweep ${live.orphans.at}` : "no sweep recorded"}
       />
-      <FliesTile
-        title="account"
-        value={!ok ? null : (status.account ?? "none")}
-        tone="dim"
-        foot="the designated account, masked"
-      />
+      <FliesTile title="account" value={!ok ? null : (status.account ?? "none")} tone="dim" foot="the designated account, masked" />
       <FliesTile
         title="loop"
         value={live === undefined ? null : iteration === null ? "no tick" : iteration.status}
         tone="dim"
-        foot={iteration === null ? "no tick recorded in the live ledger" : `last tick ${ageLabel(iteration.ageSeconds)} ago · ${iteration.phase}`}
+        foot={
+          iteration === null
+            ? "no tick recorded in the live ledger"
+            : `last tick ${ageLabel(iteration.ageSeconds)} ago · ${iteration.phase}`
+        }
       />
     </>
   );
@@ -184,43 +203,46 @@ function ChecksCards({ status }: { status: LadderLiveStatus | undefined }) {
   return (
     <>
       {funds.length > 0 && (
-      <DataCard
-        title="positions against the ledger"
-        className="lv-6"
-        headers={["fund", "ledger shares", "broker shares", "status"]}
-        loading={status === undefined}
-        isError={status !== undefined && !status.ok}
-        rowCount={funds.length}
-        numFrom={1}
-        empty={checks === null ? "the loop has not ticked yet: no cross-check recorded" : "no fund checked on the last tick"}
-        footer={
-          checks === null ? undefined : (
-            <>
-              <span className="muted">last tick {checks.at ?? "—"}</span>
-              {(checks.splitsDeclared ?? []).length > 0 && (
-                <span className="muted"> · declared splits: {checks.splitsDeclared.map((s) => `${s.fund} ${s.ratio} ex ${s.exDate}`).join(", ")}</span>
-              )}
-            </>
-          )
-        }
-        help={note(
-          "Positions against the ledger",
-          "How to read it",
-          "The broker's equity shares in each fund against the shares the live ledger holds. Fewer at the broker than in the ledger is a shortfall, and more is a surplus (shares the account holds by hand, never adopted). A shortfall or a ratio that looks like a split stops that fund's new buys. The figures are the last tick's, read from the module's own record.",
-        )}
-      >
-        {funds.map((f) => (
-          <tr key={f.fund}>
-            <td>{f.fund}</td>
-            <td>{f.ledger ?? "—"}</td>
-            <td>{f.broker ?? "—"}</td>
-            <td className={f.status === "match" ? "muted" : f.status === "surplus" ? undefined : "pnl-neg"}>
-              {f.status ?? "—"}
-              {f.suspectedSplit !== null ? ` · looks like a ${f.suspectedSplit} split` : ""}
-            </td>
-          </tr>
-        ))}
-      </DataCard>
+        <DataCard
+          title="positions against the ledger"
+          className="lv-6"
+          headers={["fund", "ledger shares", "broker shares", "status"]}
+          loading={status === undefined}
+          isError={status !== undefined && !status.ok}
+          rowCount={funds.length}
+          numFrom={1}
+          empty={checks === null ? "the loop has not ticked yet: no cross-check recorded" : "no fund checked on the last tick"}
+          footer={
+            checks === null ? undefined : (
+              <>
+                <span className="muted">last tick {checks.at ?? "—"}</span>
+                {(checks.splitsDeclared ?? []).length > 0 && (
+                  <span className="muted">
+                    {" "}
+                    · declared splits: {checks.splitsDeclared.map((s) => `${s.fund} ${s.ratio} ex ${s.exDate}`).join(", ")}
+                  </span>
+                )}
+              </>
+            )
+          }
+          help={note(
+            "Positions against the ledger",
+            "How to read it",
+            "The broker's equity shares in each fund against the shares the live ledger holds. Fewer at the broker than in the ledger is a shortfall, and more is a surplus (shares the account holds by hand, never adopted). A shortfall or a ratio that looks like a split stops that fund's new buys. The figures are the last tick's, read from the module's own record.",
+          )}
+        >
+          {funds.map((f) => (
+            <tr key={f.fund}>
+              <td>{f.fund}</td>
+              <td>{f.ledger ?? "—"}</td>
+              <td>{f.broker ?? "—"}</td>
+              <td className={f.status === "match" ? "muted" : f.status === "surplus" ? undefined : "pnl-neg"}>
+                {f.status ?? "—"}
+                {f.suspectedSplit !== null ? ` · looks like a ${f.suspectedSplit} split` : ""}
+              </td>
+            </tr>
+          ))}
+        </DataCard>
       )}
       {problems.length > 0 && (
         <Card title="what is stopping buys" className="lv-6" collapseKey="ladder-live-problems">
@@ -234,34 +256,36 @@ function ChecksCards({ status }: { status: LadderLiveStatus | undefined }) {
         </Card>
       )}
       {intents.length > 0 && (
-      <DataCard
-        title="standing dry-run intents"
-        className="lv-12"
-        headers={["order the loop would send", "lot", "shares", "limit", "tif", "why"]}
-        loading={status === undefined}
-        isError={status !== undefined && !status.ok}
-        rowCount={intents.length}
-        numFrom={2}
-        empty={status?.mode === "live" ? "the loop is live: it sends its orders, it lists no intent" : "no intent standing on the last tick"}
-        help={note(
-          "Dry-run intents",
-          "How to read it",
-          "While live.dry_run is true the loop sends nothing: each order it would send is listed here, from its last tick, and journaled once when its terms change. These are not orders and none rests at the broker.",
-        )}
-      >
-        {intents.map((i) => (
-          <tr key={i.what}>
-            <td className="mono">{i.what}</td>
-            <td className="muted">{i.lot ?? "—"}</td>
-            <td>{i.shares ?? "—"}</td>
-            <td>{price(i.limit)}</td>
-            <td className="muted">{i.tif ?? "—"}</td>
-            <td className="muted" style={{ textAlign: "left" }}>
-              {i.reason ?? "—"}
-            </td>
-          </tr>
-        ))}
-      </DataCard>
+        <DataCard
+          title="standing dry-run intents"
+          className="lv-12"
+          headers={["order the loop would send", "lot", "shares", "limit", "tif", "why"]}
+          loading={status === undefined}
+          isError={status !== undefined && !status.ok}
+          rowCount={intents.length}
+          numFrom={2}
+          empty={
+            status?.mode === "live" ? "the loop is live: it sends its orders, it lists no intent" : "no intent standing on the last tick"
+          }
+          help={note(
+            "Dry-run intents",
+            "How to read it",
+            "While live.dry_run is true the loop sends nothing: each order it would send is listed here, from its last tick, and journaled once when its terms change. These are not orders and none rests at the broker.",
+          )}
+        >
+          {intents.map((i) => (
+            <tr key={i.what}>
+              <td className="mono">{i.what}</td>
+              <td className="muted">{i.lot ?? "—"}</td>
+              <td>{i.shares ?? "—"}</td>
+              <td>{price(i.limit)}</td>
+              <td className="muted">{i.tif ?? "—"}</td>
+              <td className="muted" style={{ textAlign: "left" }}>
+                {i.reason ?? "—"}
+              </td>
+            </tr>
+          ))}
+        </DataCard>
       )}
     </>
   );
@@ -289,14 +313,16 @@ function OpenLots({ live }: { live: LadderLivePayload | undefined }) {
           <>
             <HelpSection title="Reading a row">
               <p>
-                A lot is shares the loop bought at a resting limit and is waiting to sell at its target. Cost is shares times the price paid, whole position and negative
-                (a debit). The sell is the order resting at the broker for this lot, with its state, limit and time in force; a lot with none shows a dash. Fees so far are the
-                buy&apos;s, from the schedule until the broker&apos;s own rows are read. There is no mark on a live lot here and no stop.
+                A lot is shares the loop bought at a resting limit and is waiting to sell at its target. Cost is shares times the price
+                paid, whole position and negative (a debit). The sell is the order resting at the broker for this lot, with its state, limit
+                and time in force; a lot with none shows a dash. Fees so far are the buy&apos;s, from the schedule until the broker&apos;s
+                own rows are read. There is no mark on a live lot here and no stop.
               </p>
             </HelpSection>
             <HelpWarn title={`Past ${String(LADDER_HOSPITAL_DAYS)} days`}>
               <p>
-                A lot held more than {String(LADDER_HOSPITAL_DAYS)} days is flagged. The live loop alerts and never acts on it automatically.
+                A lot held more than {String(LADDER_HOSPITAL_DAYS)} days is flagged. The live loop alerts and never acts on it
+                automatically.
               </p>
             </HelpWarn>
           </>
@@ -324,7 +350,11 @@ function OpenLots({ live }: { live: LadderLivePayload | undefined }) {
               </>
             ) : null}
           </td>
-          <td>{l.sell === null ? "—" : `${l.sell.state}${l.sell.final ? " (ended)" : ""} · ${price(l.sell.limit)}${l.sell.tif ? ` · ${l.sell.tif}` : ""}`}</td>
+          <td>
+            {l.sell === null
+              ? "—"
+              : `${l.sell.state}${l.sell.final ? " (ended)" : ""} · ${price(l.sell.limit)}${l.sell.tif ? ` · ${l.sell.tif}` : ""}`}
+          </td>
           <td title={feeSource(l.feesSource)}>{l.buyFees === null ? "n/r" : fmtMoney(l.buyFees)}</td>
         </tr>
       ))}
@@ -333,7 +363,9 @@ function OpenLots({ live }: { live: LadderLivePayload | undefined }) {
 }
 
 function orderWord(o: LadderLiveOrder): string {
-  return o.filledShares !== null && o.filledShares > 0 ? `${String(o.filledShares)} filled${o.fillPrice !== null ? ` @ ${price(o.fillPrice)}` : ""}` : "—";
+  return o.filledShares !== null && o.filledShares > 0
+    ? `${String(o.filledShares)} filled${o.fillPrice !== null ? ` @ ${price(o.fillPrice)}` : ""}`
+    : "—";
 }
 
 function Orders({ live }: { live: LadderLivePayload | undefined }) {
@@ -426,7 +458,9 @@ export function LiveLedgerNotes({ live, status }: { live: LadderLivePayload | un
         <strong>{mode.tone === "live" ? "Live." : mode.tone === "dry" ? "Dry-run, not live." : "Mode unknown."}</strong> {mode.text}
       </p>
       {status !== undefined && !status.ok && <p className="integrity-warn">{status.error}</p>}
-      {live?.ledger === "failed" && <p className="integrity-warn">The live ledger could not be read: {live.ledgerError ?? "unknown error"}</p>}
+      {live?.ledger === "failed" && (
+        <p className="integrity-warn">The live ledger could not be read: {live.ledgerError ?? "unknown error"}</p>
+      )}
     </>
   );
 }

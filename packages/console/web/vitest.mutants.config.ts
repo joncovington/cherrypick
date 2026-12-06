@@ -5,7 +5,4 @@ import { defineConfig, mergeConfig } from "vitest/config";
 import viteConfig from "./vite.config";
 import { guardMutants } from "../tools/guard-mutants/plugin.mjs";
 
-export default mergeConfig(
-  viteConfig,
-  defineConfig({ plugins: [guardMutants("web", fileURLToPath(new URL(".", import.meta.url)))] }),
-);
+export default mergeConfig(viteConfig, defineConfig({ plugins: [guardMutants("web", fileURLToPath(new URL(".", import.meta.url)))] }));

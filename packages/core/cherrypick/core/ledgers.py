@@ -46,6 +46,7 @@ formula from `capital` alone.
 
   - "meic_ic"  : MEIC's `ic_trades`; closed = exit_time set; net = pnl - fees; tag = `risk_profile`.
                  Capital at risk is derived: (wing_width - net_credit) x multiplier x quantity.
+                 On the live ledger the tag is the account ('live'); `live_arm` carries the arm.
   - "earnings" : earnings' `trades`; closed = closed_at set; net = pnl - entry_cost - exit_cost;
                  tag = `profile`; capital = capital_at_risk stored at entry.
   - "fly_book" : flies' `fly_positions`; closed = status 'settled' and not voided (`void_reason`
@@ -108,6 +109,10 @@ closed record carries the parts:
                     its own cost: earnings, calendars, pmcc, curve, bwb, contango)
     entry_credit    the credit received at entry, whole-position dollars, for a single-credit
                     structure (meic, curve, bwb); None elsewhere
+    entry_premium   the premium at entry, received or paid, as a positive whole-position dollar
+                    figure: what a cost drag (costs / premium) divides by. Earnings fills it (its
+                    structures mix credits and debits, so it has no `entry_credit`); a schema that
+                    does not fill it has no such key, and a row that never recorded it reads None
 
 so `gross_pnl - fees - (settlement or 0) - (slippage if basis is "cost" else 0) == net_pnl` on
 every row. The rules are the console's (`readers/*TradeCash`), which drew the layout first.
@@ -415,7 +420,7 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
     rows = conn.execute(
         f"SELECT symbol, {arm} AS arm, pnl, fees, exit_time{slip_col}{cap_cols}{mult_col}{exp_col}"
         f"{_opt(cols, 'settlement_fees')}{_opt(cols, 'entry_time')}{_opt(cols, 'ic_order_id')}"
-        f"{_opt(cols, 'exit_reason')}"
+        f"{_opt(cols, 'exit_reason')}{_opt(cols, 'live_arm')}"
         f" FROM ic_trades WHERE exit_time IS NOT NULL{where}",
         params,
     ).fetchall()
@@ -443,6 +448,10 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
     return [
         {
             "arm": r["arm"] or MEIC_UNTAGGED,
+            # A live row's `arm` is the account ('live'), which the live kill check reads; the arm that
+            # took the trade (`live.arm`, written at entry) rides beside it (`by_arm_that_took_it`).
+            # None on paper and older rows.
+            "live_arm": _get(r, "live_arm"),
             "experiment_id": (r["experiment_id"] if has_exp else None),
             "symbol": r["symbol"],
             "strategy": None,
@@ -494,8 +503,8 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
     arm = core_db.arm_column(conn, "trades")  # `profile` until earnings' column moves
     rows = conn.execute(
         f"SELECT symbol, {arm} AS arm, strategy, pnl, entry_cost, exit_cost, closed_at"
-        f"{slip_cols}{cap_col}{exp_col}{open_col}{_opt(cols, 'settlement_fees')}{_opt(cols, 'order_id')} "
-        "FROM trades WHERE closed_at IS NOT NULL"
+        f"{slip_cols}{cap_col}{exp_col}{open_col}{_opt(cols, 'settlement_fees')}{_opt(cols, 'order_id')}"
+        f"{_opt(cols, 'entry_credit')} FROM trades WHERE closed_at IS NOT NULL"
     ).fetchall()
 
     def _slip(r):
@@ -524,6 +533,9 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
                 _slip(r),
             ),
             "entry_credit": None,  # credit and debit structures mixed; no one credit to name
+            # Stored signed (negative a credit received, positive a debit paid), per share and already
+            # times quantity: the premium either way is its size x 100.
+            "entry_premium": _premium(_get(r, "entry_credit")),
             # sizing.compute_position_size's defined max loss, stored at entry.
             "capital": (r["capital_at_risk"] if has_capital else None),
             # Earnings mixes credit and debit-shaped defined-risk strategies (module CLAUDE.md) --
@@ -543,6 +555,11 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
         for r in rows
         if _in_bounds(session_from_epoch(r["closed_at"]), start, end)
     ]
+
+
+def _premium(entry_credit) -> float | None:
+    """Earnings' stored `entry_credit` as the premium at entry in whole-position dollars, or None."""
+    return None if entry_credit is None else round(abs(float(entry_credit)) * 100, 2)
 
 
 def _iso_from_epoch(value) -> str | None:
@@ -1360,6 +1377,50 @@ READERS = {
 }
 
 
+#: Each schema's loop log (`ledgerstore.LedgerStore.record_iteration`), one row a pass of its loop.
+#: MEIC and flies keep none.
+LOOP_TABLES = {
+    "earnings": "loop_iterations",
+    "dc_week": "dc_loop_iterations",
+    "pmcc": "pmcc_loop_iterations",
+    "curve_vx": "curve_loop_iterations",
+    "bwb_132": "bwb_loop_iterations",
+    "contango_etf": "contango_loop_iterations",
+    "weeklyput_put": "weeklyput_loop_iterations",
+    "automations_trade": "automations_loop_iterations",
+    "ladder_lot": "ladder_loop_iterations",
+}
+
+
+def holds_overnight(schema: str) -> bool:
+    """Whether `schema` can hold a position past the close (its open reader is not `_no_overnight`)."""
+    return OPEN_READERS.get(schema) is not _no_overnight
+
+
+def sessions_run(db_path: str, schema: str) -> dict[str, list[float]] | None:
+    """The sessions the schema's loop ran, from its loop log, each with its passes in epoch seconds,
+    ascending (what `analysis.session_calendar` reads a cut-short session from). None where the schema
+    keeps no loop log or it can't be read."""
+    table = LOOP_TABLES.get(schema)
+    if table is None:
+        return None
+    ticks: dict[str, list[float]] = {}
+    try:
+        conn = core_db.connect_ro(db_path, row_factory=None)
+        try:
+            rows = conn.execute(
+                f"SELECT session_date, ran_at FROM {table} WHERE session_date IS NOT NULL"
+                " ORDER BY session_date, ran_at"
+            )
+            for session, ran_at in rows:
+                ticks.setdefault(session, []).append(ran_at)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    return ticks
+
+
 # --------------------------------------------------------------------------- per-schema open readers
 # The closed readers above answer "what settled" (realized P&L). These answer "what is still on the
 # book, carried past the close" (capital at risk, no P&L yet). Only a multi-day strategy carries
@@ -1572,8 +1633,10 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
     the caller's own reads beside them: `with open_window(...) as (conn, records)`. The one read the
     metrics, analysis and excursions CLIs share, so a position's excursion, its net and its analysis
     are the same trade. `era` keeps only records stamped with it (a schema in `ERA_SCHEMAS`; any other
-    is refused rather than silently unfiltered); `ALL`, or none, applies no era filter. A failed read,
-    the caller's included, is `WindowRefused`, never a traceback."""
+    is refused rather than silently unfiltered); `ALL`, or none, applies no era filter. Each record
+    reads under the arm that took it (`by_arm_that_took_it`), so a live MEIC close is never under the
+    account here: the live kill check, which counts the account's book, reads `READERS` directly. A
+    failed read, the caller's included, is `WindowRefused`, never a traceback."""
     reader = READERS.get(canonical_schema(schema))
     if reader is None:
         raise WindowRefused(f"unknown schema {schema!r}")
@@ -1588,11 +1651,26 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
         records = reader(conn, start, end)
         if scoped:
             records = [r for r in records if r.get("era") == era]
-        yield conn, records
+        yield conn, by_arm_that_took_it(records)
     except sqlite3.OperationalError as exc:
         raise WindowRefused(f"cannot read {str(db)!r}: {exc}") from exc
     finally:
         conn.close()
+
+
+def by_arm_that_took_it(records: list[dict]) -> list[dict]:
+    """`records` with each one's `arm` set to the arm that took it, for a read that compares arms.
+
+    A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The readers
+    keep the account, because the live kill check counts a live book by it, so a read surface reads
+    through `open_window` (or `read_window`), which calls this: the metrics, analysis, excursions,
+    attribution and portfolio CLIs do. A record with no `live_arm` keeps its `arm`. The console's own live
+    reads name the arm in SQL (`registryArm` in the console server's `readers/db.ts`), which also falls
+    back to the trade's filled entry attempt; no live close on file has an attempt where it lacks
+    `live_arm`, as `live_arm_backfill` copies them."""
+    for r in records:
+        r["arm"] = r.get("live_arm") or r["arm"]
+    return records
 
 
 def read_window(

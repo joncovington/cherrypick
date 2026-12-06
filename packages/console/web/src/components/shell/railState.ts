@@ -36,7 +36,11 @@ function subscribeOverlay(cb: () => void): () => void {
 export function useRailExpanded(): [boolean, () => void] {
   const pref = useBoolPref(RAIL_PREF);
   const narrow = useSyncExternalStore(subscribeMedia, narrowNow, () => false);
-  const open = useSyncExternalStore(subscribeOverlay, () => overlayOpen, () => false);
+  const open = useSyncExternalStore(
+    subscribeOverlay,
+    () => overlayOpen,
+    () => false,
+  );
   if (narrow) return [open, () => setOverlay(!open)];
   return [pref, () => void writePref(RAIL_PREF, !pref)];
 }

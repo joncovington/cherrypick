@@ -61,7 +61,13 @@ beforeEach(() => {
   write("2026-10-16", {
     session: "2026-10-16",
     settings: { iv_rank_cut: 50 },
-    inputs: { security_list: "2026-10-16", expiry_iv: "2026-10-16", broker_dates: "2026-10-16", nasdaq_times: "2026-10-16", close_date: "2026-10-16" },
+    inputs: {
+      security_list: "2026-10-16",
+      expiry_iv: "2026-10-16",
+      broker_dates: "2026-10-16",
+      nasdaq_times: "2026-10-16",
+      close_date: "2026-10-16",
+    },
     rows: [
       NFLX,
       {
@@ -88,7 +94,13 @@ describe("readEarningsCalendar", () => {
     expect(p.day).toBe("2026-10-16");
     expect(p.days).toEqual(["2026-10-16", "2026-10-15"]);
     expect(p.ivRankCut).toBe(50);
-    expect(p.inputs).toEqual({ securityList: "2026-10-16", expiryIv: "2026-10-16", brokerDates: "2026-10-16", nasdaqTimes: "2026-10-16", closeDate: "2026-10-16" });
+    expect(p.inputs).toEqual({
+      securityList: "2026-10-16",
+      expiryIv: "2026-10-16",
+      brokerDates: "2026-10-16",
+      nasdaqTimes: "2026-10-16",
+      closeDate: "2026-10-16",
+    });
     expect(readEarningsCalendar(config, "2026-10-15").rows.map((r) => r.symbol)).toEqual(["OLD"]);
   });
 
@@ -229,7 +241,10 @@ describe("readEarningsCalendar", () => {
     const legsFile = (taken: string, hhmm: string, calendarDay: string, rows: unknown[]) => {
       const p = path.join(tmp, "market-report", "screener-greeks", "earnings-legs", taken, `${hhmm}.json`);
       fs.mkdirSync(path.dirname(p), { recursive: true });
-      fs.writeFileSync(p, JSON.stringify({ measured_at: `${taken}T${hhmm.slice(0, 2)}:${hhmm.slice(2)}:00Z`, calendar_day: calendarDay, rows }));
+      fs.writeFileSync(
+        p,
+        JSON.stringify({ measured_at: `${taken}T${hhmm.slice(0, 2)}:${hhmm.slice(2)}:00Z`, calendar_day: calendarDay, rows }),
+      );
     };
     // The 10-19 calendar's readings, taken on 10-20 -- the entry session -- list NEE (not LATE).
     legsFile("2026-10-20", "1130", "2026-10-19", [spread("NEE", 1.0)]);

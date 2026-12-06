@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { AutomationsGroupsRead, AutomationsHistoryRow, AutomationsLine, AutomationsPayload, AutomationsPerformance, AutomationsPosition } from "@console/shared";
+import type {
+  AutomationsGroupsRead,
+  AutomationsHistoryRow,
+  AutomationsLine,
+  AutomationsPayload,
+  AutomationsPerformance,
+  AutomationsPosition,
+} from "@console/shared";
 import { Card, DataCard, PnlCell } from "../../components/DataTable";
 import { TradeTotalsChip, tradeMoneyColumns } from "../../components/TradeMoney";
 import { HistoryTable } from "../../components/table/HistoryTable";
@@ -19,7 +26,7 @@ import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
-import { automationHref, closedModel, dailyCurve, openModel, shapeWords } from "./automationsModels";
+import { automationHref, closedModel, floorFoot, dailyCurve, openModel, shapeWords } from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
 import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
@@ -38,7 +45,8 @@ function absentCard() {
         <Card title="automations" collapseKey="automations-absent">
           <p className="muted">
             This module has not run on this machine: there is no paper store at{" "}
-            <span className="mono">~/.cherrypick/data/automations/paper_trades.db</span> yet. It fills in after the first arm&apos;s entry window.
+            <span className="mono">~/.cherrypick/data/automations/paper_trades.db</span> yet. It fills in after the first arm&apos;s entry
+            window.
           </p>
         </Card>
       </Section>
@@ -167,7 +175,8 @@ const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
     sortValue: (r) => r.exitReason,
   },
   ...MONEY.money.map((c): ColumnDef<AutomationsHistoryRow> => {
-    if (c.id === "exit") return { ...c, title: "what closing brought at the mid (+) or cost (−), or the settlement intrinsic at the posted close" };
+    if (c.id === "exit")
+      return { ...c, title: "what closing brought at the mid (+) or cost (−), or the settlement intrinsic at the posted close" };
     if (c.id === "slip") return { ...c, title: "the spread given up at the fills; charged as a cost and subtracted once" };
     if (c.id === "net") return { ...c, title: "gross − fees − settlement − slippage, at the suite's slippage model" };
     return c;
@@ -180,40 +189,40 @@ export function ClosedStructures({ arm }: { arm: string | null }) {
   const history = useAutomationsHistory({ arm, from, to });
   const [open, setOpen] = useState<string | null>(null);
   return (
-        <HistoryTable
-          table="automations-history"
-          title="closed structures"
-          className="view-fade lv-12"
-          defs={HISTORY_DEFS}
-          clientSort
-          rows={history.data?.rows ?? []}
-          rowKey={(r) => r.positionId}
-          loading={history.isLoading}
-          isError={history.isError}
-          busy={history.isPlaceholderData}
-          empty={from !== null || to !== null ? "no structure closed in this date range" : "no structure has closed yet"}
-          updatedAt={history.data === undefined ? undefined : history.dataUpdatedAt}
-          dateBasis="exit"
-          allTitle="every closed structure on file"
-          footer={history.data !== undefined && <TradeTotalsChip totals={history.data.totals} noun="structures" />}
-          help={oneNote(
-            "Closed structures",
-            "Reading a row",
-            "Entry is the cash at the mid when it was opened, exit what closing or settling brought, and they add up to gross. Gross less fees, settlement and slippage is net. Open a row to see the structure as the order that opened it, every leg in the chain.",
-          )}
-          rowProps={(r) => ({
-            className: "cal-row-click",
-            onClick: () => setOpen(open === r.positionId ? null : r.positionId),
-          })}
-          expanded={(r) =>
-            open === r.positionId ? (
-              <div className="tc-grid">
-                <TradeCard m={closedModel(r)} />
-              </div>
-            ) : null
-          }
-          detailClassName="cal-detail-row"
-        />
+    <HistoryTable
+      table="automations-history"
+      title="closed structures"
+      className="view-fade lv-12"
+      defs={HISTORY_DEFS}
+      clientSort
+      rows={history.data?.rows ?? []}
+      rowKey={(r) => r.positionId}
+      loading={history.isLoading}
+      isError={history.isError}
+      busy={history.isPlaceholderData}
+      empty={from !== null || to !== null ? "no structure closed in this date range" : "no structure has closed yet"}
+      updatedAt={history.data === undefined ? undefined : history.dataUpdatedAt}
+      dateBasis="exit"
+      allTitle="every closed structure on file"
+      footer={history.data !== undefined && <TradeTotalsChip totals={history.data.totals} noun="structures" />}
+      help={oneNote(
+        "Closed structures",
+        "Reading a row",
+        "Entry is the cash at the mid when it was opened, exit what closing or settling brought, and they add up to gross. Gross less fees, settlement and slippage is net. Open a row to see the structure as the order that opened it, every leg in the chain.",
+      )}
+      rowProps={(r) => ({
+        className: "cal-row-click",
+        onClick: () => setOpen(open === r.positionId ? null : r.positionId),
+      })}
+      expanded={(r) =>
+        open === r.positionId ? (
+          <div className="tc-grid">
+            <TradeCard m={closedModel(r)} />
+          </div>
+        ) : null
+      }
+      detailClassName="cal-detail-row"
+    />
   );
 }
 
@@ -240,7 +249,11 @@ export function AutomationsDecisions() {
 
 const COMBINED = "all arms";
 
-function perfRows(perf: AutomationsPerformance | undefined, by: By, units: AutomationsGroupsRead | undefined): Array<[string, AutomationsLine]> {
+function perfRows(
+  perf: AutomationsPerformance | undefined,
+  by: By,
+  units: AutomationsGroupsRead | undefined,
+): Array<[string, AutomationsLine]> {
   if (perf === undefined) return [];
   const each = by === "group" ? groupRows(units) : Object.entries(perf.arms);
   return [...each, [COMBINED, perf.combined]];
@@ -266,18 +279,47 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
       ? []
       : [
           { label: COMBINED, color: SERIES_COLORS[0], points: dailyCurve(perf.combined) },
-          ...each.map(([name, line], i) => ({ label: name, color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length], points: dailyCurve(line) })),
+          ...each.map(([name, line], i) => ({
+            label: name,
+            color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length],
+            points: dailyCurve(line),
+          })),
         ];
   if (perf !== undefined && !perf.dbPresent) return absentCard();
   return (
     <div className="pf-layout">
       <ByToggle by={by} onChange={setBy} />
       <Section concept="stand" tag="all arms" question="What have the arms earned together, and how far did that fall?">
-        <FliesTile title="net P&L" value={combined === undefined ? null : fmtMoney(combined.net)} tone={combined === undefined ? "dim" : tone(combined.net)} foot="net at the suite's slippage model, every arm stacked as sized" />
-        <FliesTile title="drawdown" value={combined === undefined ? null : combined.trades === 0 ? "—" : fmtMoney(-combined.drawdown)} tone={combined !== undefined && combined.drawdown > 0 ? "neg" : "dim"} foot="largest peak-to-trough fall of the running net, trades in exit order" />
-        <FliesTile title="closed trades" value={combined === undefined ? null : String(combined.trades)} tone="dim" foot={combined === undefined || combined.trades === 0 ? undefined : `${String(combined.wins)} with a net above zero`} />
-        <FliesTile title="net at stress fills" value={combined === undefined ? null : fmtMoney(combined.netStress)} tone="dim" foot="context: fills halfway from the mid to the natural fill" />
-        <FliesTile title="net at mid fills" value={combined === undefined ? null : fmtMoney(combined.netMid)} tone="dim" foot="context: fills at the mid, before the slippage model" />
+        <FliesTile
+          title="net P&L"
+          value={combined === undefined ? null : fmtMoney(combined.net)}
+          tone={combined === undefined ? "dim" : tone(combined.net)}
+          foot={floorFoot(combined, "net at the suite's slippage model, every arm stacked as sized")}
+        />
+        <FliesTile
+          title="drawdown"
+          value={combined === undefined ? null : combined.trades === 0 ? "—" : fmtMoney(-combined.drawdown)}
+          tone={combined !== undefined && combined.drawdown > 0 ? "neg" : "dim"}
+          foot="largest peak-to-trough fall of the running net, trades in exit order"
+        />
+        <FliesTile
+          title="closed trades"
+          value={combined === undefined ? null : String(combined.trades)}
+          tone="dim"
+          foot={combined === undefined || combined.trades === 0 ? undefined : `${String(combined.wins)} with a net above zero`}
+        />
+        <FliesTile
+          title="net at stress fills"
+          value={combined === undefined ? null : fmtMoney(combined.netStress)}
+          tone="dim"
+          foot="context: fills halfway from the mid to the natural fill"
+        />
+        <FliesTile
+          title="net at mid fills"
+          value={combined === undefined ? null : fmtMoney(combined.netMid)}
+          tone="dim"
+          foot="context: fills at the mid, before the slippage model"
+        />
       </Section>
       <Section concept="hist" tag="running net" question={`How has each ${word}'s net run, trade by trade?`}>
         <Card
@@ -290,7 +332,11 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
             "Each line is the running sum of net over that arm's closed trades, in the order they ended, one point a session. The top line stacks every arm as sized. It is dollars, not a compounding balance, and a trade still open is not on it.",
           )}
         >
-          {series.every((s) => s.points.length === 0) ? <p className="muted">no structure has closed yet</p> : <TimeLineChart series={series} height={260} yFormat={(v) => fmtMoney(v)} />}
+          {series.every((s) => s.points.length === 0) ? (
+            <p className="muted">no structure has closed yet</p>
+          ) : (
+            <TimeLineChart series={series} height={260} yFormat={(v) => fmtMoney(v)} />
+          )}
         </Card>
       </Section>
       <Section concept="income" tag={`by ${word}`} question={`Which ${word}s carried it, and which fell furthest?`}>
@@ -341,9 +387,24 @@ export function AutomationsCosts({ perf }: { perf: AutomationsPerformance | unde
     <div className="pf-layout">
       <ByToggle by={by} onChange={setBy} />
       <Section concept="risk" tag="costs" question="What did trading these arms cost?">
-        <FliesTile title="fees" value={c === undefined ? null : fmtMoney(c.fees)} tone="dim" foot="trading fees, the open and the close of every leg" />
-        <FliesTile title="settlement" value={c === undefined ? null : fmtMoney(c.settlement)} tone="dim" foot="the cash-settlement charge on a structure held to the posted close" />
-        <FliesTile title="slippage" value={c === undefined ? null : fmtMoney(c.slippage)} tone="dim" foot="the fraction of the quoted spread given up at the fills, charged as a cost" />
+        <FliesTile
+          title="fees"
+          value={c === undefined ? null : fmtMoney(c.fees)}
+          tone="dim"
+          foot="trading fees, the open and the close of every leg"
+        />
+        <FliesTile
+          title="settlement"
+          value={c === undefined ? null : fmtMoney(c.settlement)}
+          tone="dim"
+          foot="the cash-settlement charge on a structure held to the posted close"
+        />
+        <FliesTile
+          title="slippage"
+          value={c === undefined ? null : fmtMoney(c.slippage)}
+          tone="dim"
+          foot="the fraction of the quoted spread given up at the fills, charged as a cost"
+        />
       </Section>
       <Section concept="hist" tag={`every ${word}`} question={`Does each ${word}'s money add up?`}>
         <DataCard
@@ -389,12 +450,16 @@ export function AutomationsHelp() {
         <Card title="the automations" collapseKey="automations-help-rule">
           <div className="pmcc-prose">
             <p>
-              An arm is one configured variant: an underlying, an expiry rule, the legs and where each strike is placed, an entry trigger, the weekdays,
-              the event skips, the filter gates, the exits and the size. Each session the arms due that day are decided by one engine, in arm-name order,
-              and an arm that passes every check enters once. It then closes on its own exit (a spot touch, a profit target, minutes before expiry) or is
-              held to the expiry&apos;s posted close. Paper only: a position is a ledger row, never an order.
+              An arm is one configured variant: an underlying, an expiry rule, the legs and where each strike is placed, an entry trigger,
+              the weekdays, the event skips, the filter gates, the exits and the size. Each session the arms due that day are decided by one
+              engine, in arm-name order, and an arm that passes every check enters once. It then closes on its own exit (a spot touch, a
+              profit target, minutes before expiry) or is held to the expiry&apos;s posted close. Paper only: a position is a ledger row,
+              never an order.
             </p>
-            <p>The arms are not a fixed list. Any arm in the module&apos;s config trades with no change here, and appears on every page the moment the ledger names it.</p>
+            <p>
+              The arms are not a fixed list. Any arm in the module&apos;s config trades with no change here, and appears on every page the
+              moment the ledger names it.
+            </p>
           </div>
         </Card>
       </Section>
@@ -402,19 +467,36 @@ export function AutomationsHelp() {
         <Card title="what is a verdict and what is context" collapseKey="automations-help-reading">
           <div className="pmcc-prose">
             <ol className="pmcc-rules">
-              <li>P&amp;L is net at the suite&apos;s slippage model. Net at stress and net at mid are context, labelled as such, and are not the result.</li>
-              <li>Drawdown is the largest peak-to-trough fall of the running net over closed trades in the order they ended. The combined line stacks every arm as sized.</li>
-              <li>An arm that was due and did not enter shows the first failing check and the value it read. Pending is a window still open; missed is a window that closed.</li>
-              <li>Nothing fills after an arm&apos;s entry window, so a missed arm-day is a day the paper arm could not trade, and it stays a visible row.</li>
-              <li>Money is whole-position dollars, signed: entry plus exit is gross, and gross less fees, settlement and slippage is net, on every row.</li>
+              <li>
+                P&amp;L is net at the suite&apos;s slippage model. Net at stress and net at mid are context, labelled as such, and are not
+                the result.
+              </li>
+              <li>
+                Drawdown is the largest peak-to-trough fall of the running net over closed trades in the order they ended. The combined line
+                stacks every arm as sized.
+              </li>
+              <li>
+                An arm that was due and did not enter shows the first failing check and the value it read. Pending is a window still open;
+                missed is a window that closed.
+              </li>
+              <li>
+                Nothing fills after an arm&apos;s entry window, so a missed arm-day is a day the paper arm could not trade, and it stays a
+                visible row.
+              </li>
+              <li>
+                Money is whole-position dollars, signed: entry plus exit is gross, and gross less fees, settlement and slippage is net, on
+                every row.
+              </li>
             </ol>
           </div>
         </Card>
         <Card title="a forward read" collapseKey="automations-help-forward">
-          <p className="muted">Paper reads these rules forward against the study that declared them. A few weeks of paper is a forward read, not a verdict, and no figure from the study appears here.</p>
+          <p className="muted">
+            Paper reads these rules forward against the study that declared them. A few weeks of paper is a forward read, not a verdict, and
+            no figure from the study appears here.
+          </p>
         </Card>
       </Section>
     </div>
   );
 }
-

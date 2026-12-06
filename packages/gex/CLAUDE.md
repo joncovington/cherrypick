@@ -16,7 +16,8 @@ commodity proxies, the eleven SPDR sectors) into `market_regime_history`, plus a
 `daily_closes` table harvested from `stream_summary`. Rules:
 
 - **Raw measures only.** Ratios and dispersion are read-side derivations in `cherrypick.core.regime`,
-  the one join helper every consumer goes through.
+  the one join helper every consumer goes through. The spot-trail, daily-close and calendar measures
+  (`regime.measures`, `measures_at`) are read-side too; nothing about them is recorded.
 - **RTH-gated and basis-stamped; a stale or missing quote is a `usable = 0` refusal row**, never a
   frozen value.
 - **The recorder declares its reading symbols itself**, as quote-only `legs` in its stream request —

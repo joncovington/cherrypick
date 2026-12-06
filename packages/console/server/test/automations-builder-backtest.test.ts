@@ -58,7 +58,15 @@ afterEach(() => {
 
 describe("the Builder's backtest button", () => {
   it("sends the name alone, whatever else the page sends: a store of its own is dropped", async () => {
-    fakeBridge({ automation_backtest: { ok: true, run: "builder-mine-2611161730", task: 401, window: ["2025-11-14", "2026-11-13"], source: "recorded-0dte" } });
+    fakeBridge({
+      automation_backtest: {
+        ok: true,
+        run: "builder-mine-2611161730",
+        task: 401,
+        window: ["2025-11-14", "2026-11-13"],
+        source: "recorded-0dte",
+      },
+    });
     const res = await post("/api/automations/builder/backtest", { name: "mine", source: "vendor-eod-chains", from: "2011-01-01" });
     expect(res.statusCode).toBe(200);
     expect(seen).toEqual([{ op: "automation_backtest", name: "mine" }]);
@@ -66,7 +74,16 @@ describe("the Builder's backtest button", () => {
   });
 
   it("sends one of the suggestion's window keys, and refuses anything shaped otherwise", async () => {
-    fakeBridge({ automation_backtest: { ok: true, run: "builder-mine-2611161730", task: 402, window: ["2019-02-11", "2026-11-13"], source: "dolt-chains", key: "dolt-chains:2019-02-11:2026-11-13" } });
+    fakeBridge({
+      automation_backtest: {
+        ok: true,
+        run: "builder-mine-2611161730",
+        task: 402,
+        window: ["2019-02-11", "2026-11-13"],
+        source: "dolt-chains",
+        key: "dolt-chains:2019-02-11:2026-11-13",
+      },
+    });
     const res = await post("/api/automations/builder/backtest", { name: "mine", window: "dolt-chains:2019-02-11:2026-11-13" });
     expect(res.statusCode).toBe(200);
     expect(seen).toEqual([{ op: "automation_backtest", name: "mine", window: "dolt-chains:2019-02-11:2026-11-13" }]);
@@ -74,6 +91,32 @@ describe("the Builder's backtest button", () => {
     seen = [];
     for (const bad of [["2011-01-01", "2026-11-13"], "2011-01-01", "../x:2011-01-01:2026-11-13", 7]) {
       expect((await post("/api/automations/builder/backtest", { name: "mine", window: bad })).statusCode).toBe(400);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("sends one contract and go on only when true, and refuses either shaped otherwise (#1703, #1704)", async () => {
+    fakeBridge({
+      automation_backtest: {
+        ok: true,
+        run: "builder-mine-2611161730",
+        task: 403,
+        window: ["2025-11-14", "2026-11-13"],
+        one_contract: true,
+        go_on: true,
+      },
+    });
+    const res = await post("/api/automations/builder/backtest", { name: "mine", one_contract: true, go_on: true });
+    expect(res.statusCode).toBe(200);
+    expect(seen).toEqual([{ op: "automation_backtest", name: "mine", one_contract: true, go_on: true }]);
+    expect(res.json()).toMatchObject({ one_contract: true, go_on: true });
+    seen = [];
+    await post("/api/automations/builder/backtest", { name: "mine", one_contract: false, go_on: false });
+    expect(seen).toEqual([{ op: "automation_backtest", name: "mine" }]);
+    seen = [];
+    for (const bad of ["true", 1, null]) {
+      expect((await post("/api/automations/builder/backtest", { name: "mine", go_on: bad })).statusCode).toBe(400);
+      expect((await post("/api/automations/builder/backtest", { name: "mine", one_contract: bad })).statusCode).toBe(400);
     }
     expect(seen).toEqual([]);
   });
@@ -87,7 +130,12 @@ describe("the Builder's backtest button", () => {
 
   it("refuses a body without a name, and needs the CSRF token", async () => {
     expect((await post("/api/automations/builder/backtest", {})).statusCode).toBe(400);
-    const bare = await app.inject({ method: "POST", url: "/api/automations/builder/backtest", payload: { name: "mine" }, headers: { host: "127.0.0.1:5070" } });
+    const bare = await app.inject({
+      method: "POST",
+      url: "/api/automations/builder/backtest",
+      payload: { name: "mine" },
+      headers: { host: "127.0.0.1:5070" },
+    });
     expect(bare.statusCode).toBe(403);
     expect(seen).toEqual([]);
   });

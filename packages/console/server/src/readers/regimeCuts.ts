@@ -313,11 +313,7 @@ function latestLedgerSession(config: ConsoleConfig, module: RegimeCutsModule): s
   return out.status === "ok" ? out.value : null;
 }
 
-export function readRegimeCuts(
-  config: ConsoleConfig,
-  module: RegimeCutsModule,
-  session?: string | null,
-): RegimeCutsPayload {
+export function readRegimeCuts(config: ConsoleConfig, module: RegimeCutsModule, session?: string | null): RegimeCutsPayload {
   const dir = moduleDir(config, module);
   const file = path.join(dir, session ? `regime_cuts-${session}.json` : LATEST);
   const sessions = listRegimeCutSessions(config, module);
@@ -341,8 +337,6 @@ export function readRegimeCuts(
   const cuts = shapeRegimeCuts(o);
   const latest = latestLedgerSession(config, module);
   const stale =
-    latest !== null && cuts.session !== null && latest > cuts.session
-      ? { artifactSession: cuts.session, latestSession: latest }
-      : null;
+    latest !== null && cuts.session !== null && latest > cuts.session ? { artifactSession: cuts.session, latestSession: latest } : null;
   return { status: "ok", cuts, stale, sessions };
 }

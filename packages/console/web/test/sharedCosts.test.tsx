@@ -16,7 +16,15 @@ function m(over: Partial<GroupMoney> = {}): GroupMoney {
 
 describe("the shared costs tab", () => {
   it("lays each arm's money out in its own columns, and the module's line from core", () => {
-    const out = html(<CostsBody groups={[["iron_fly", m()], ["iron_condor", m({ gross: 50, net: 37 })]]} total={m({ trades: 6, gross: 150, fees: 12, settlement: 2, slippage: 12, net: 124 })} />);
+    const out = html(
+      <CostsBody
+        groups={[
+          ["iron_fly", m()],
+          ["iron_condor", m({ gross: 50, net: 37 })],
+        ]}
+        total={m({ trades: 6, gross: 150, fees: 12, settlement: 2, slippage: 12, net: 124 })}
+      />,
+    );
     expect(out).toContain("iron_fly");
     expect(out).toContain("every arm");
     expect(out).toContain("+$150.00");
@@ -29,6 +37,26 @@ describe("the shared costs tab", () => {
     const out = html(<CostsBody groups={[["control", inside]]} total={inside} />);
     expect(out).toContain("in the fill");
     expect(out).not.toContain("-$0.00");
+  });
+
+  it("shows cost drag where core gives a premium, and no column where it gives none", () => {
+    const priced = m({ premium: 260, premium_trades: 3, cost_drag_pct: 5.0 });
+    const out = html(
+      <CostsBody
+        groups={[
+          ["iron_fly", priced],
+          ["calendar", m({ premium: null, premium_trades: 0, cost_drag_pct: null })],
+        ]}
+        total={priced}
+      />,
+    );
+    expect(out).toContain("cost drag");
+    expect(out).toContain("5.0%");
+    expect(out).toContain("3 of 3 trades, every row of the ledger");
+    expect(out).toContain("—");
+    const none = html(<CostsBody groups={[["lot", m()]]} total={m()} />);
+    expect(none).not.toContain("cost drag</");
+    expect(none).not.toContain("%");
   });
 
   it("counts trades whose cost was never recorded", () => {

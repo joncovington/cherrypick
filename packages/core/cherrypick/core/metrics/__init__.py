@@ -358,6 +358,19 @@ def session_nets_dated(records: Sequence[Mapping]) -> list[tuple[str, float]]:
     return [(s, round(by_session[s], 2)) for s in sorted(by_session)]
 
 
+def first_unscored(records: Sequence[Mapping]) -> dict:
+    """Where the session series stops being whole: the earliest session holding a record with no
+    recorded net, and how many such records there are (`calibration_reading`'s `unscored`).
+
+    `session_nets_dated` leaves such a record out, so that session's figure is the other records'
+    net alone, and a session where none has a net is missing. A running total drawn over the series
+    has no net from that session on; a chart stops there (#1848). The series itself is unchanged.
+    `session` is None when every record has a net, or no unscored record carries a session."""
+    gaps = [r for r in records if r.get("net_pnl") is None]
+    sessions = [r["session"] for r in gaps if r.get("session")]
+    return {"session": min(sessions) if sessions else None, "records": len(gaps)}
+
+
 def money(records: Sequence[Mapping]) -> dict:
     """A group's money in the suite's layout (`docs/conventions/money-layout.md`): gross, then fees,
     settlement and slippage each in its own column, then net, so that gross - fees - settlement -
@@ -367,13 +380,25 @@ def money(records: Sequence[Mapping]) -> dict:
     - `trades`: records with a net; `unrecorded`: those whose total cost was never recorded (their
       fees are n/r, never a zero), left out of every sum here so the columns still add up.
     - `slippage_inside_fill`: True where the module concedes slippage inside the fill price
-      (MEIC, flies): it is in gross there, and `slippage` is None rather than a zero cost."""
+      (MEIC, flies): it is in gross there, and `slippage` is None rather than a zero cost.
+    - `premium`: the premium at entry (`entry_premium`) over the trades that record it and their
+      cost, `premium_trades` of them; None where none does. `cost_drag_pct` is those trades' total
+      cost (fees, settlement and slippage) / that premium x 100, so both sides are the same trades;
+      None without a premium."""
     rows = [r for r in records if r.get("net_pnl") is not None]
     whole = [r for r in rows if r.get("fees") is not None and r.get("gross_pnl") is not None]
     inside = any(r.get("slippage_basis") == "in_gross" for r in rows)
 
     def total(key: str) -> float:
         return round(sum(float(r.get(key) or 0.0) for r in whole), 2)
+
+    priced = [r for r in whole if r.get("entry_premium") is not None and r.get("cost") is not None]
+    premium = round(sum(float(r["entry_premium"]) for r in priced), 2) if priced else None
+    drag = (
+        round(sum(float(r["cost"]) for r in priced) / premium * 100, 1)
+        if premium is not None and premium > 0
+        else None
+    )
 
     return {
         "trades": len(rows),
@@ -388,6 +413,9 @@ def money(records: Sequence[Mapping]) -> dict:
         ),
         "net": total("net_pnl"),
         "slippage_inside_fill": inside,
+        "premium": premium,
+        "premium_trades": len(priced),
+        "cost_drag_pct": drag,
     }
 
 

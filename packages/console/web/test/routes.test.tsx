@@ -207,7 +207,10 @@ describe("the module frame", () => {
   it("finds card links on every trading module's pages", () => {
     // A regex that silently matched nothing would pass every check below.
     for (const module of TRADING_MODULE_ORDER) {
-      expect([...links].some((l) => l.startsWith(`/${module}/`)), `no card links found for ${module}`).toBe(true);
+      expect(
+        [...links].some((l) => l.startsWith(`/${module}/`)),
+        `no card links found for ${module}`,
+      ).toBe(true);
     }
   });
 
@@ -428,7 +431,11 @@ describe("a page the suite has turned off", () => {
     const on = { ...base, features: { ...base.features, backtest_results: true } };
     expect(text(renderWith("/compare/slices", on))).toContain("Compare / slices");
     expect(renderWith("/compare/arms", on)).toContain('href="/compare/slices"');
-    for (const html of [render("/compare/slices"), renderWith("/compare/slices", base), renderWith("/compare/slices", { ok: false, error: "x" })]) {
+    for (const html of [
+      render("/compare/slices"),
+      renderWith("/compare/slices", base),
+      renderWith("/compare/slices", { ok: false, error: "x" }),
+    ]) {
       expect(text(html)).not.toContain("Compare / slices");
       expect(html).not.toContain('href="/compare/slices"');
     }
@@ -437,7 +444,11 @@ describe("a page the suite has turned off", () => {
   // Compare's signals tab (#1179) is open to every reader, so a study over public bars outlives a
   // subscription: the server withholds a licensed result, never the tab.
   it("compare's signals tab is there whatever the backtest feature says", () => {
-    for (const html of [render("/compare/signals"), renderWith("/compare/signals", base), renderWith("/compare/signals", { ok: false, error: "x" })]) {
+    for (const html of [
+      render("/compare/signals"),
+      renderWith("/compare/signals", base),
+      renderWith("/compare/signals", { ok: false, error: "x" }),
+    ]) {
       expect(text(html)).toContain("Compare / signals");
     }
   });

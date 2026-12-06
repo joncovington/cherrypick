@@ -26,26 +26,40 @@ export const ARM_COLORS = [
 export const SPOT_COLOR = "var(--amber-line)";
 
 /**
- * The attempt-outcome vocabulary, in the order a refusal is most worth knowing about --
- * extracted from `components/Attempts.tsx`'s own `OUTCOMES`, the single source both the ArmRail
- * and the AttemptTimeline read through `COLOR_OF`/`LABEL_OF`. `no_fill` is deliberately its own
- * entry and its own colour: under a fill-based cadence clock an entry that cleared every gate and
- * simply did not fill neither spent the arm's slot nor was refused by a rule, and colouring it as
- * a gate refusal would make the gates look stricter than they are.
+ * The attempt-outcome vocabulary, in the order a refusal is most worth knowing about: each outcome's
+ * short label and color, and, for a refusal, `reason`, the words that finish "refused: ...". A
+ * reason covers every module reason its outcome collects (MEIC's `_ATTEMPT_OUTCOMES`, flies' in
+ * `book.py`). `no_fill` has its own entry and color and no reason: an entry that cleared every gate
+ * and did not fill neither spent the arm's slot under a fill-based cadence clock nor was refused by
+ * a rule, and showing it as a refusal would make the gates look stricter than they are.
  */
 export const OUTCOMES = [
   { key: "filled", label: "filled", color: "var(--pos)" },
-  { key: "cadence_blocked", label: "cadence", color: "var(--accent)" },
-  { key: "sign_rule_blocked", label: "sign rule", color: "var(--chart-special)" },
-  { key: "duplicate_blocked", label: "duplicate", color: "#c9628a" },
-  { key: "gate_blocked", label: "gate", color: "#e88a5c" },
-  { key: "window_blocked", label: "window", color: "#8a9c4a" },
-  { key: "no_candidate", label: "no candidate", color: "#6c7480" },
+  { key: "cadence_blocked", label: "cadence", reason: "too soon after its last entry", color: "var(--accent)" },
+  {
+    key: "sign_rule_blocked",
+    label: "sign rule",
+    reason: "the sign rule, or a strike already held",
+    color: "var(--chart-special)",
+  },
+  { key: "duplicate_blocked", label: "duplicate", reason: "the same structure already held", color: "#c9628a" },
+  { key: "gate_blocked", label: "gate", reason: "an entry gate or a wait", color: "#e88a5c" },
+  {
+    key: "window_blocked",
+    label: "window",
+    reason: "outside its entry times, on a no-entry day, or at an entry limit",
+    color: "#8a9c4a",
+  },
+  { key: "no_candidate", label: "no candidate", reason: "no candidate it could enter", color: "#6c7480" },
   { key: "no_fill", label: "no fill", color: "var(--amber-line)" },
 ] as const;
 
 export const OUTCOME_COLOR_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.color]));
 export const OUTCOME_LABEL_OF: Record<string, string> = Object.fromEntries(OUTCOMES.map((o) => [o.key, o.label]));
+/** A refusal's words, by outcome; an outcome that is no refusal (`filled`, `no_fill`) has none. */
+export const OUTCOME_REASON_OF: Record<string, string> = Object.fromEntries(
+  OUTCOMES.flatMap((o) => ("reason" in o ? [[o.key, o.reason]] : [])),
+);
 
 export const AXIS_MUTED_HEX = "var(--text-muted)";
 export const AXIS_FONT_FAMILY = "Consolas, monospace";

@@ -67,7 +67,8 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   useValuation: () => ({ data: payload, isLoading: false, isError: false }),
 }));
 
-const { ValuationTab, ValuationDetail, applyView, riskOrder, stretch, valueHelp, VALUE_SORTS } = await import("../src/pages/Screeners/ValuationTab");
+const { ValuationTab, ValuationDetail, applyView, riskOrder, stretch, valueHelp, VALUE_SORTS } =
+  await import("../src/pages/Screeners/ValuationTab");
 
 function detail(r: ValuationRow): string {
   return renderToString(<ValuationDetail r={r} rule={RULE} />).replace(/<!-- -->/g, "");
@@ -115,7 +116,11 @@ describe("the fair-value tab", () => {
     const help = renderToString(<>{valueHelp("public list", 0.02).body}</>).replace(/<!-- -->/g, "");
     expect(help).toContain("An example");
     // Each company's stretch is what `stretch` makes of its margins (best 20% in all three).
-    for (const [needs, shown] of [[0.18, "0.90×"], [0.22, "1.10×"], [0.24, "1.20×"]] as const) {
+    for (const [needs, shown] of [
+      [0.18, "0.90×"],
+      [0.22, "1.10×"],
+      [0.24, "1.20×"],
+    ] as const) {
       const v = stretch(row({ reach: "within history", impliedMargin: needs, bestMargin: 0.2 }));
       expect(`${v!.toFixed(2)}×`).toBe(shown);
       expect(help).toContain(`<td>${shown}</td>`);
@@ -151,9 +156,11 @@ describe("the fair-value tab", () => {
     payload = base([row({ symbol: "AAA", reach: "within history", impliedMargin: 0.1, bestMargin: 0.2, low: 60, high: 95 })]);
     const html = render();
     // Closed until a row is pressed: nothing of the detail is on the page.
-    for (const s of ["Valuation range", "Free cash flow forecast", "Key assumptions", "Discount rate (WACC)"]) expect(html).not.toContain(s);
+    for (const s of ["Valuation range", "Free cash flow forecast", "Key assumptions", "Discount rate (WACC)"])
+      expect(html).not.toContain(s);
     const r = payload.rows[0]!;
-    const part = (section: "overview" | "forecast" | "value" | "inputs") => renderToString(<ValuationDetail r={r} rule={RULE} section={section} />).replace(/<!-- -->/g, "");
+    const part = (section: "overview" | "forecast" | "value" | "inputs") =>
+      renderToString(<ValuationDetail r={r} rule={RULE} section={section} />).replace(/<!-- -->/g, "");
     expect(part("overview")).toContain("Valuation range");
     expect(part("overview")).not.toContain("Free cash flow forecast");
     expect(part("overview")).not.toContain("Key assumptions");
@@ -176,7 +183,13 @@ describe("the fair-value tab", () => {
       row({ symbol: "HIG", reach: "within history", impliedMargin: 0.18, bestMargin: 0.2 }),
       row({ symbol: "NON" }),
     ];
-    expect(sortRows(rows, VALUE_SORTS.find((s) => s.id === "stretch"), false).map((r) => r.symbol)).toEqual(["HIG", "LOW", "NON"]);
+    expect(
+      sortRows(
+        rows,
+        VALUE_SORTS.find((s) => s.id === "stretch"),
+        false,
+      ).map((r) => r.symbol),
+    ).toEqual(["HIG", "LOW", "NON"]);
   });
 
   it("shows the valued names by default, never ordered by the gap, with the gap and range kept to the details", () => {
@@ -210,7 +223,9 @@ describe("the fair-value tab", () => {
     const below = detail(row({ spot: 100, fairValue: 120, reach: "below value" }));
     expect(below).toContain("The model&#x27;s value ($120.00) is 20% above today&#x27;s price ($100.00)");
     expect(below).toContain("asks for nothing the business has not already done");
-    const beyond = detail(row({ spot: 100, fairValue: 50, ebitMargin: 0.1, impliedMargin: null, bestMargin: 0.12, reach: "beyond history" }));
+    const beyond = detail(
+      row({ spot: 100, fairValue: 50, ebitMargin: 0.1, impliedMargin: null, bestMargin: 0.12, reach: "beyond history" }),
+    );
     expect(beyond).toContain("Beyond the company&#x27;s record.");
     expect(beyond).toContain("no operating margin under 100% of revenue gets there");
   });
@@ -218,8 +233,36 @@ describe("the fair-value tab", () => {
   it("walks from the business's value to the value per share, and draws the forecast's years", () => {
     const r = row({
       fairValue: 33.8,
-      bridge: { pvForecast: 1.59e11, pvTerminal: 2.35e11, ev: 3.94e11, debt: 1.75e11, cash: 1.08e10, equity: 2.29e11, shares: 6.77e9, financeLease: 0, preferred: 0, nci: 0, basicShares: 6.77e9, rsu: 0, optionShares: 0 },
-      forecast: [1, 2, 3, 4, 5].map((year) => ({ year, revenue: 1.2e11, growth: 0.03, ebitMargin: 0.187, fcf: 1.9e10 + year * 1e9, growthSource: null, ebit: null, nopat: null, da: null, capex: null, wcChange: null, discount: null, pv: null })),
+      bridge: {
+        pvForecast: 1.59e11,
+        pvTerminal: 2.35e11,
+        ev: 3.94e11,
+        debt: 1.75e11,
+        cash: 1.08e10,
+        equity: 2.29e11,
+        shares: 6.77e9,
+        financeLease: 0,
+        preferred: 0,
+        nci: 0,
+        basicShares: 6.77e9,
+        rsu: 0,
+        optionShares: 0,
+      },
+      forecast: [1, 2, 3, 4, 5].map((year) => ({
+        year,
+        revenue: 1.2e11,
+        growth: 0.03,
+        ebitMargin: 0.187,
+        fcf: 1.9e10 + year * 1e9,
+        growthSource: null,
+        ebit: null,
+        nopat: null,
+        da: null,
+        capex: null,
+        wcChange: null,
+        discount: null,
+        pv: null,
+      })),
     });
     const d = detail(r);
     expect(d).toContain("= Enterprise value");
@@ -265,7 +308,11 @@ describe("the fair-value tab", () => {
   });
 
   it("badges pmcc's symbols and the pmcc view keeps them whether valued or not", () => {
-    const rows = [row({ symbol: "AMZN", pmcc: true }), row({ symbol: "XSP", type: "Exchange Traded Fund", state: "not-applicable", reason: "fund", pmcc: true, fairValue: null, gap: null }), row({})];
+    const rows = [
+      row({ symbol: "AMZN", pmcc: true }),
+      row({ symbol: "XSP", type: "Exchange Traded Fund", state: "not-applicable", reason: "fund", pmcc: true, fairValue: null, gap: null }),
+      row({}),
+    ];
     payload = base(rows);
     const html = render("/screeners/valuation?view=pmcc");
     expect(html).toContain("AMZN");
@@ -286,8 +333,20 @@ describe("the fair-value tab", () => {
   });
 
   it("shows the reach in words on the row, and what the price needs beside the company's best in the details", () => {
-    const aaa = row({ symbol: "AAA", fairValue: 60, impliedMargin: 0.407, bestMargin: 0.112, impliedGrowth: 2, impliedGrowthEdge: "above", bestGrowth: 0.124, reach: "beyond history" });
-    payload = base([aaa, row({ symbol: "BBB", impliedMargin: 0.12, bestMargin: 0.15, impliedGrowth: 0.05, bestGrowth: 0.08, reach: "within history" })]);
+    const aaa = row({
+      symbol: "AAA",
+      fairValue: 60,
+      impliedMargin: 0.407,
+      bestMargin: 0.112,
+      impliedGrowth: 2,
+      impliedGrowthEdge: "above",
+      bestGrowth: 0.124,
+      reach: "beyond history",
+    });
+    payload = base([
+      aaa,
+      row({ symbol: "BBB", impliedMargin: 0.12, bestMargin: 0.15, impliedGrowth: 0.05, bestGrowth: 0.08, reach: "within history" }),
+    ]);
     const html = render();
     expect(html).toContain("beyond history");
     expect(html).toContain("within history");
@@ -303,20 +362,50 @@ describe("the fair-value tab", () => {
   it("lists every input with its source in the Advanced view, and only for a version-2 row", () => {
     const model: ValuationModel = {
       capital: {
-        rf: 0.0499, rfSource: "10-year Treasury 2026-10-27", erp: 0.042, erpMonth: "2026-10-01", betaRaw: 0.24, beta: 0.49,
-        ke: 0.0706, coverage: 7.9, rating: "Aa2/AA", spread: 0.0055, ratingsAsOf: "January 2026", kdPreTax: 0.0554,
-        kdAfterTax: 0.0415, marginalTax: 0.25, equityWeight: 0.742, debtWeight: 0.258, wacc: 0.0631,
+        rf: 0.0499,
+        rfSource: "10-year Treasury 2026-10-27",
+        erp: 0.042,
+        erpMonth: "2026-10-01",
+        betaRaw: 0.24,
+        beta: 0.49,
+        ke: 0.0706,
+        coverage: 7.9,
+        rating: "Aa2/AA",
+        spread: 0.0055,
+        ratingsAsOf: "January 2026",
+        kdPreTax: 0.0554,
+        kdAfterTax: 0.0415,
+        marginalTax: 0.25,
+        equityWeight: 0.742,
+        debtWeight: 0.258,
+        wacc: 0.0631,
       },
       drivers: { ebitMargin: 0.2, daPct: 0.14, capexPct: 0.027, wcPct: 0.009, wcIsLevel: true, taxRate: 0.156, historyYears: 5 },
       terminal: { fcf: 2.94e9, value: 7.71e10, reinvestmentRate: 0.396, roic: 0.0631 },
-      consensus: { snapshot: "2026-10-25", years: [{ periodEnd: "2026-12-31", revenue: 4.99e10, analysts: 9, high: 5.01e10, low: 4.91e10 }] },
+      consensus: {
+        snapshot: "2026-10-25",
+        years: [{ periodEnd: "2026-12-31", revenue: 4.99e10, analysts: 9, high: 5.01e10, low: 4.91e10 }],
+      },
       history: [{ end: "2025-12-31", revenue: 4.82e10, ebitMargin: 0.233, daPct: 0.086, capexPct: 0.027, wcPct: -0.024, taxRate: 0.244 }],
       grid: [],
-      data: { fiscalYearEnd: "2025-12-31", filed: "2026-02-11", latestPeriod: "2026-06-30", latestFiled: "2026-07-30", sic: "2834", sicDescription: "Pharmaceutical Preparations", source: "SEC filings" },
-      sources: { revenue: "Revenues", interest: "InterestExpenseNonoperating", capex: "Dolt (not stated in the filing)", ebit: "derived: pretax + interest" },
+      data: {
+        fiscalYearEnd: "2025-12-31",
+        filed: "2026-02-11",
+        latestPeriod: "2026-06-30",
+        latestFiled: "2026-07-30",
+        sic: "2834",
+        sicDescription: "Pharmaceutical Preparations",
+        source: "SEC filings",
+      },
+      sources: {
+        revenue: "Revenues",
+        interest: "InterestExpenseNonoperating",
+        capex: "Dolt (not stated in the filing)",
+        ebit: "derived: pretax + interest",
+      },
       disagree: { interest: [1.89e9, 0] },
       impliedWacc: 0.081,
-    };  // fmt: skip
+    }; // fmt: skip
     const d = detail(row({ model }));
     expect(d).toContain("Advanced: every input and where it came from");
     expect(d).toContain("SEC filing of 2026-02-11: Revenues");

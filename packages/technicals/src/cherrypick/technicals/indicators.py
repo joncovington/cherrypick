@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from cherrypick.core.indicators import (
     adx,
+    adxr,
     atr,
     bollinger,
     cci,
+    directional,
     divergence,
     ema,
     macd,
@@ -29,9 +31,11 @@ from cherrypick.core.indicators import (
 
 __all__ = [
     "adx",
+    "adxr",
     "atr",
     "bollinger",
     "cci",
+    "directional",
     "divergence",
     "ema",
     "macd",

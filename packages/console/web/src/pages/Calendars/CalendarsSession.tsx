@@ -15,13 +15,13 @@ export function CalendarsSession({ data, loading }: { data: CalendarsPayload | u
     return (
       <div className="pf-layout">
         <Section concept="stand" question="Has this module run here?">
-        <Card title="Calendars" collapseKey="cal-absent">
-          <p className="muted">
-            This module has not run on this machine — there is no paper store at{" "}
-            <span className="mono">~/.cherrypick/data/calendars/paper_trades.db</span> yet. Nothing is wrong; the page
-            fills in after its first session.
-          </p>
-        </Card>
+          <Card title="Calendars" collapseKey="cal-absent">
+            <p className="muted">
+              This module has not run on this machine — there is no paper store at{" "}
+              <span className="mono">~/.cherrypick/data/calendars/paper_trades.db</span> yet. Nothing is wrong; the page fills in after its
+              first session.
+            </p>
+          </Card>
         </Section>
       </div>
     );
@@ -62,7 +62,11 @@ export function CalendarsSession({ data, loading }: { data: CalendarsPayload | u
         to="/calendars/positions"
         toLabel="every open position, marked"
         foot={
-          open.length === 0 ? "nothing open" : marked.length === 0 ? "no usable mark yet" : `marked net ${fmtMoney(openNet)} · costs to date`
+          open.length === 0
+            ? "nothing open"
+            : marked.length === 0
+              ? "no usable mark yet"
+              : `marked net ${fmtMoney(openNet)} · costs to date`
         }
       />
       <StatTile

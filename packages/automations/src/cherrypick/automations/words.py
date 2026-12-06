@@ -110,6 +110,11 @@ SIGNAL_RULES: dict[str, Words] = {
     "only_when": {"label": "Only when", "sentence": "only while {only_when} holds"},
 }
 
+#: What an `only_when` filter takes beyond its signal (`core.signals.FILTER_RULES`).
+FILTER_RULES: dict[str, Words] = {
+    "bar_minutes": {"label": "Its own bars", "sentence": "on {bar_minutes}-minute bars"},
+}
+
 _DIR_UD = {"up": "up", "down": "down"}
 _SIDE_HL = {"high": "high", "low": "low"}
 _SEED = {
@@ -236,8 +241,16 @@ SIGNALS: dict[str, Words] = {
     "candle": {
         "label": "Candle pattern",
         "group": "Price",
-        "about": "One bar's shape, such as a hammer or an engulfing bar.",
+        "about": (
+            "The shape of one bar, or of two or three together, such as a hammer, an engulfing bar "
+            "or a morning star."
+        ),
         "sentence": "a {pattern} bar closes",
+        "more": {
+            "body_pct": "its body at most {body_pct}% of its range",
+            "shadow_ratio": "its long shadow at least {shadow_ratio} times its body",
+            "penetration": "the last bar closing {penetration} of the first body past the first close",
+        },
         "values": {
             "pattern": {
                 "doji": "doji",
@@ -247,6 +260,10 @@ SIGNALS: dict[str, Words] = {
                 "bearish_engulfing": "bearish engulfing",
                 "inside_bar": "inside",
                 "outside_bar": "outside",
+                "morning_star": "morning star",
+                "evening_star": "evening star",
+                "morning_doji_star": "morning doji star",
+                "evening_doji_star": "evening doji star",
             }
         },
     },
@@ -301,6 +318,13 @@ SOURCES: dict[str, Words] = {
         "values": {"output": {"line": "line", "signal": "signal line", "histogram": "histogram"}},
     },
     "adx": {"label": "ADX", "group": "Trend strength", "sentence": "ADX({n})"},
+    "adxr": {"label": "ADXR", "group": "Trend strength", "sentence": "ADXR({n})"},
+    "dmi": {
+        "label": "Directional indicator (+DI or -DI)",
+        "group": "Trend strength",
+        "sentence": "{output}({n})",
+        "values": {"output": {"plus": "+DI", "minus": "-DI"}},
+    },
     "atr": {"label": "ATR", "group": "Trend strength", "sentence": "ATR({n})"},
     "relative_volume": {
         "label": "Relative volume",
@@ -499,6 +523,12 @@ EXITS: dict[str, Words] = {
         "group": "Profit",
         "about": "Close once the trade has made this share of the most it can make.",
         "sentence": "Take profit at {profit_target_pct}% of the most it can make",
+    },
+    "profit_debit_pct": {
+        "label": "Take profit, debit trades",
+        "group": "Profit",
+        "about": "Close a debit trade once it has made this share of the debit paid.",
+        "sentence": "Take profit at a gain of {profit_debit_pct}% of the debit",
     },
     "profit_dollars": {
         "label": "Take profit in dollars",
@@ -787,6 +817,24 @@ SIZES: dict[str, Words] = {
             "minimum": "never fewer than {minimum}",
             "max_dollars": "at most ${max_dollars} of risk",
             "max_contracts": "at most {max_contracts} contracts",
+            "compound": "{compound}",
+        },
+        "values": {
+            "compound": {
+                "true": "the allocation grows and shrinks with this automation's own closed results",
+                "false": "a fixed allocation",
+            }
+        },
+    },
+    "group_allocation_pct": {
+        "label": "Group's allocation",
+        "about": "The most contracts whose risk fits a percent of its group's whole allocation. Its share of"
+        " the group, if it has one, then only caps its risk under the group's max risk.",
+        "sentence": "Trade as many as fit {group_allocation_pct}% of the group's allocation",
+        "more": {
+            "minimum": "never fewer than {minimum}",
+            "max_dollars": "at most ${max_dollars} of risk",
+            "max_contracts": "at most {max_contracts} contracts",
         },
     },
 }
@@ -807,6 +855,60 @@ LIMITS: dict[str, Words] = {
         "sentence": "{one_per_expiry}",
         "values": {"one_per_expiry": {"true": "one position per expiry", "false": "any number per expiry"}},
     },
+}
+
+#: A group's limits (`config.GROUP_LIMIT_KEYS`), dated with its budget: `choices` are what the page offers
+#: for a setting with no number, and `values` how each reads in a sentence.
+GROUP_LIMITS: dict[str, Words] = {
+    "per_day": {
+        "label": "Entries a day",
+        "about": "Most entries the whole group makes in a session; blank: any.",
+        "sentence": "at most {per_day} entries a day",
+    },
+    "max_open": {
+        "label": "Most open",
+        "about": "Most positions the group holds at once; blank: any.",
+        "sentence": "at most {max_open} open at once",
+    },
+    "exclude": {
+        "label": "Same bet",
+        "about": (
+            "A short put spread leans bullish, a short call spread bearish. An entry that would add to a lean"
+            " the group already holds on that symbol is skipped."
+        ),
+        "sentence": "{exclude}",
+        "choices": {
+            "": "allowed",
+            "same_side": "one per symbol and side",
+            "same_side_expiry": "one per symbol, side and expiry",
+        },
+        "values": {
+            "exclude": {
+                "same_side": "one bet per symbol and side: no entry while the group holds that symbol leaning"
+                " the same way",
+                "same_side_expiry": "one bet per symbol, side and expiry: no entry while the group holds that"
+                " symbol leaning the same way on the same expiry",
+            }
+        },
+    },
+}
+
+#: Which group rule refused an entry (`groupread.REFUSALS`), with what it read where the check kept it:
+#: the words after the colon need `value` (and `symbol`), and are left off where the record lacks them.
+GROUP_REFUSED = {
+    "cap": "the group's cap",
+    "share": "its share",
+    "unknown": "the group's risk (which cap was not recorded)",
+    "per_day": "the group's entries a day",
+    "max_open": "the group's most open",
+    "same_side": "the same bet",
+}
+
+#: What a limit's check read, after its rule's name, where the refusal's detail kept it.
+GROUP_REFUSED_DETAIL = {
+    "per_day": "{value} made",
+    "max_open": "{value} held",
+    "same_side": "{symbol} already held leaning {value}",
 }
 
 # --------------------------------------------------------------------------- strategies
@@ -909,6 +1011,7 @@ def schema() -> dict:
         "entry": ENTRY,
         "trigger": TRIGGER,
         "signal_rules": SIGNAL_RULES,
+        "filter_rules": FILTER_RULES,
         "signals": SIGNALS,
         "sources": SOURCES,
         "gates": GATES,
@@ -924,6 +1027,8 @@ def schema() -> dict:
         "sizes": SIZES,
         "progression": PROGRESSION,
         "limits": LIMITS,
+        "group_limits": GROUP_LIMITS,
+        "group_refused": GROUP_REFUSED,
         "strategies": STRATEGIES,
         "strategy_values": STRATEGY_VALUES,
         "strategy_expiry_settings": list(STRATEGY_EXPIRY_SETTINGS),

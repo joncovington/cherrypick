@@ -179,8 +179,20 @@ describe("the coverage argv", () => {
     const req = parseCoverage({ field: "chain", symbol: "/es", from: "2026-11-05", to: "2026-11-13", expiry: "0dte", licensed: "1" });
     expect(typeof req).toBe("object");
     expect(coverageArgv(req as Exclude<typeof req, string>)).toEqual([
-      "-m", "cherrypick.core.sources", "coverage", "--field", "chain", "--symbol", "/ES",
-      "--from", "2026-11-05", "--to", "2026-11-13", "--expiry", "0dte", "--licensed",
+      "-m",
+      "cherrypick.core.sources",
+      "coverage",
+      "--field",
+      "chain",
+      "--symbol",
+      "/ES",
+      "--from",
+      "2026-11-05",
+      "--to",
+      "2026-11-13",
+      "--expiry",
+      "0dte",
+      "--licensed",
     ]);
   });
 });

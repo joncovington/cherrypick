@@ -1,12 +1,28 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import type { AutomationState, GroupSpec, GroupsChange, GroupsCheckResult, GroupsEditGroup, GroupsEditMember, GroupsEditView } from "@console/shared";
+import type {
+  AutomationState,
+  GroupSpec,
+  GroupsChange,
+  GroupsCheckResult,
+  GroupsEditGroup,
+  GroupsEditMember,
+  GroupsEditView,
+} from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { FliesTile } from "../Flies/FliesSession";
-import { groupsCheck, groupsSave, useAutomations, useAutomationsPerformance, useAutomationsReadings, useGroupBudget, useGroupsEdit } from "../../lib/api";
+import {
+  groupsCheck,
+  groupsSave,
+  useAutomations,
+  useAutomationsPerformance,
+  useAutomationsReadings,
+  useGroupBudget,
+  useGroupsEdit,
+} from "../../lib/api";
 import { ReadingChip } from "./AutomationsVsBacktest";
 import { fmtMoney } from "../../lib/format";
 import { AutomationRecordPage } from "./AutomationRecord";
@@ -14,6 +30,19 @@ import { automationHref } from "./automationsModels";
 import { GroupUnitSection } from "./GroupUnit";
 import { ShapeIcon } from "./ShapeIcon";
 import { LockedSwitch, Toggle } from "./Toggle";
+import {
+  LIMIT_KEYS,
+  limitLabel,
+  limitSentences,
+  limitsMoved,
+  limitCount,
+  limitValue,
+  money,
+  pendingWords,
+  type LimitKey,
+  type LimitWords,
+  useGroupWords,
+} from "./groupLimits";
 
 /**
  * Automations › Groups, a drill-down: every group (`?` none), one group (`?group=`), one automation
@@ -87,6 +116,10 @@ export function startDraft(view: GroupsEditView): GroupsChange {
     if (g.allocation !== undefined) spec.allocation = g.allocation;
     if (g.max_risk !== undefined) spec.max_risk = g.max_risk;
     if (g.shares !== undefined) spec.shares = { ...g.shares };
+    // The limits the page does not edit yet, carried through so a save keeps them.
+    if (g.per_day !== undefined) spec.per_day = g.per_day;
+    if (g.max_open !== undefined) spec.max_open = g.max_open;
+    if (g.exclude !== undefined) spec.exclude = g.exclude;
     groups[g.name] = spec;
   }
   return { groups, members: {}, switches: {} };
@@ -102,7 +135,10 @@ export interface Placed {
 
 /** Each automation with the group it is in and its own switch under the draft. */
 export function placement(view: GroupsEditView, draft: GroupsChange): Placed[] {
-  const rows = [...view.groups.flatMap((g) => g.members.map((m) => ({ m, was: g.name as string | null }))), ...view.ungrouped.map((m) => ({ m, was: null }))];
+  const rows = [
+    ...view.groups.flatMap((g) => g.members.map((m) => ({ m, was: g.name as string | null }))),
+    ...view.ungrouped.map((m) => ({ m, was: null })),
+  ];
   return rows.map(({ m, was }) => ({
     m,
     was,
@@ -121,20 +157,26 @@ export interface ChangeItem {
   undo: (draft: GroupsChange) => GroupsChange;
 }
 
-function money(v: number | undefined): string {
-  return v === undefined ? "none" : `$${v.toLocaleString("en-US")}`;
-}
-
 function withoutKey<T>(o: Record<string, T>, k: string): Record<string, T> {
   const { [k]: _gone, ...rest } = o;
   return rest;
 }
 
 /** Every staged change, one item each; empty when nothing is staged. */
-export function changeItems(view: GroupsEditView, draft: GroupsChange, after: GroupsEditView | null = null): ChangeItem[] {
+export function changeItems(
+  view: GroupsEditView,
+  draft: GroupsChange,
+  after: GroupsEditView | null = null,
+  limitWords?: LimitWords,
+): ChangeItem[] {
   // The start a switch on gets is the module's: its check's answer (`after`) once it has one, else the view's `on_from`.
-  const groupFrom = (name: string, start: string | undefined) => after?.groups.find((x) => x.name === name)?.start ?? laterOf(start, view.groups.find((x) => x.name === name)?.on_from ?? view.next_session);
-  const ownFrom = (m: GroupsEditMember) => (after === null ? undefined : [...after.groups.flatMap((g) => g.members), ...after.ungrouped].find((x) => x.name === m.name)?.start) ?? m.on_from ?? view.next_session;
+  const groupFrom = (name: string, start: string | undefined) =>
+    after?.groups.find((x) => x.name === name)?.start ??
+    laterOf(start, view.groups.find((x) => x.name === name)?.on_from ?? view.next_session);
+  const ownFrom = (m: GroupsEditMember) =>
+    (after === null ? undefined : [...after.groups.flatMap((g) => g.members), ...after.ungrouped].find((x) => x.name === m.name)?.start) ??
+    m.on_from ??
+    view.next_session;
   const out: ChangeItem[] = [];
   const before = startDraft(view).groups;
   for (const name of Object.keys(draft.groups).sort()) {
@@ -147,26 +189,114 @@ export function changeItems(view: GroupsEditView, draft: GroupsChange, after: Gr
       return { ...d, groups: { ...d.groups, [name]: spec } };
     };
     if (a === undefined) {
-      out.push({ key: `new-${name}`, where: name, what: "new group", was: "—", becomes: b.enabled ? "on" : "off", undo: (d) => ({ ...d, groups: withoutKey(d.groups, name) }) });
+      out.push({
+        key: `new-${name}`,
+        where: name,
+        what: "new group",
+        was: "—",
+        becomes: b.enabled ? "on" : "off",
+        undo: (d) => ({ ...d, groups: withoutKey(d.groups, name) }),
+      });
       continue;
     }
-    if (a.enabled !== b.enabled) out.push({ key: `sw-${name}`, where: name, what: "group switch", was: a.enabled ? "on" : "off", becomes: b.enabled ? `on from ${groupFrom(name, b.start)}` : "off", undo: (d) => restore(d, "enabled") });
-    if (a.start !== b.start && !(a.enabled !== b.enabled)) out.push({ key: `st-${name}`, where: name, what: "start", was: a.start ?? "none", becomes: b.start ?? "none", undo: (d) => restore(d, "start") });
-    if (a.allocation !== b.allocation) out.push({ key: `al-${name}`, where: name, what: "allocation", was: money(a.allocation), becomes: money(b.allocation), undo: (d) => restore(d, "allocation") });
-    if (a.max_risk !== b.max_risk) out.push({ key: `mr-${name}`, where: name, what: "max risk", was: money(a.max_risk), becomes: money(b.max_risk), undo: (d) => restore(d, "max_risk") });
-    if (JSON.stringify(a.shares ?? {}) !== JSON.stringify(b.shares ?? {})) out.push({ key: `sh-${name}`, where: name, what: "shares", was: shareWords(a.shares), becomes: shareWords(b.shares), undo: (d) => restore(d, "shares") });
+    if (a.enabled !== b.enabled)
+      out.push({
+        key: `sw-${name}`,
+        where: name,
+        what: "group switch",
+        was: a.enabled ? "on" : "off",
+        becomes: b.enabled ? `on from ${groupFrom(name, b.start)}` : "off",
+        undo: (d) => restore(d, "enabled"),
+      });
+    if (a.start !== b.start && !(a.enabled !== b.enabled))
+      out.push({
+        key: `st-${name}`,
+        where: name,
+        what: "start",
+        was: a.start ?? "none",
+        becomes: b.start ?? "none",
+        undo: (d) => restore(d, "start"),
+      });
+    if (a.allocation !== b.allocation)
+      out.push({
+        key: `al-${name}`,
+        where: name,
+        what: "allocation",
+        was: money(a.allocation),
+        becomes: money(b.allocation),
+        undo: (d) => restore(d, "allocation"),
+      });
+    if (a.max_risk !== b.max_risk)
+      out.push({
+        key: `mr-${name}`,
+        where: name,
+        what: "max risk",
+        was: money(a.max_risk),
+        becomes: money(b.max_risk),
+        undo: (d) => restore(d, "max_risk"),
+      });
+    if (JSON.stringify(a.shares ?? {}) !== JSON.stringify(b.shares ?? {}))
+      out.push({
+        key: `sh-${name}`,
+        where: name,
+        what: "shares",
+        was: shareWords(a.shares),
+        becomes: shareWords(b.shares),
+        undo: (d) => restore(d, "shares"),
+      });
+    for (const k of LIMIT_KEYS)
+      if (a[k] !== b[k])
+        out.push({
+          key: `lim-${k}-${name}`,
+          where: name,
+          what: limitLabel(k, limitWords),
+          was: limitValue(k, a[k], limitWords),
+          becomes: limitValue(k, b[k], limitWords),
+          undo: (d) => restore(d, k),
+        });
   }
   for (const g of view.groups) {
     if (g.name in draft.groups) continue;
     const spec = startDraft(view).groups[g.name]!;
-    out.push({ key: `del-${g.name}`, where: g.name, what: "group", was: "kept", becomes: "deleted", undo: (d) => ({ ...d, groups: { ...d.groups, [g.name]: spec } }) });
+    out.push({
+      key: `del-${g.name}`,
+      where: g.name,
+      what: "group",
+      was: "kept",
+      becomes: "deleted",
+      undo: (d) => ({ ...d, groups: { ...d.groups, [g.name]: spec } }),
+    });
   }
   for (const r of placement(view, draft)) {
     const n = r.m.name;
-    if (r.was !== r.now) out.push({ key: `mv-${n}`, where: n, what: "group", was: r.was ?? "no group", becomes: r.now ?? "no group", undo: (d) => ({ ...d, members: withoutKey(d.members, n) }) });
-    if (r.on !== r.m.enabled) out.push({ key: `own-${n}`, where: n, what: "its own switch", was: r.m.enabled ? "on" : "off", becomes: r.on ? `on from ${ownFrom(r.m)}` : "off", undo: (d) => ({ ...d, switches: withoutKey(d.switches, n) }) });
+    if (r.was !== r.now)
+      out.push({
+        key: `mv-${n}`,
+        where: n,
+        what: "group",
+        was: r.was ?? "no group",
+        becomes: r.now ?? "no group",
+        undo: (d) => ({ ...d, members: withoutKey(d.members, n) }),
+      });
+    if (r.on !== r.m.enabled)
+      out.push({
+        key: `own-${n}`,
+        where: n,
+        what: "its own switch",
+        was: r.m.enabled ? "on" : "off",
+        becomes: r.on ? `on from ${ownFrom(r.m)}` : "off",
+        undo: (d) => ({ ...d, switches: withoutKey(d.switches, n) }),
+      });
     const set = draft.starts?.[n];
-    if (set !== undefined && set !== r.m.start) out.push({ key: `start-${n}`, where: n, what: "its own start", was: r.m.start ?? "none", becomes: set, undo: (d) => withoutStart(d, n) });
+    if (set !== undefined && set !== r.m.start)
+      out.push({
+        key: `start-${n}`,
+        where: n,
+        what: "its own start",
+        was: r.m.start ?? "none",
+        becomes: set,
+        undo: (d) => withoutStart(d, n),
+      });
   }
   return out;
 }
@@ -266,22 +396,23 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="When an automation trades">
         <p>
-          Three things, all needed: its own switch is on, its group is on (an automation in no group answers to its own switch alone), and its
-          start has come. Each automation's chip names the one that is missing.
+          Three things, all needed: its own switch is on, its group is on (an automation in no group answers to its own switch alone), and
+          its start has come. Each automation's chip names the one that is missing.
         </p>
       </HelpSection>
       <HelpSection title="Switching on">
         <p>
           An automation switched on starts today while its entry is more than ten minutes away (the stream lead), so its chain is asked for
           in time and it has missed nothing that day; otherwise it starts the next trading day. A group switched on starts today only when
-          every automation it switches on would. One with a forward rule keeps the start its rule reads from. A group switched off enters nothing; what its automations hold
-          is still managed and settled.
+          every automation it switches on would. One with a forward rule keeps the start its rule reads from. A group switched off enters
+          nothing; what its automations hold is still managed and settled.
         </p>
       </HelpSection>
       <HelpSection title="Allocation, max risk, shares">
         <p>
-          Allocation is the group's capital, which a member sized by a percent of its allocation reads; max risk caps the group's open risk at
-          once. A share gives one member its own slice of both, at most 100 percent in all, and needs an allocation or a max risk.
+          Allocation is the group's capital, which a member sized by a percent of its allocation reads (its slice, or the whole for one
+          sized by a percent of the group's allocation); max risk caps the group's open risk at once. A share gives one member its own slice
+          of both, at most 100 percent in all, and needs an allocation or a max risk.
         </p>
       </HelpSection>
       <HelpSection title="A budget once a group has run">
@@ -292,7 +423,9 @@ const HELP: CardHelpContent = {
         </p>
       </HelpSection>
       <HelpSection title="Retired">
-        <p>A retired automation's switch is locked here. Reinstate it at the foot of its own page; it then stays off until you switch it on.</p>
+        <p>
+          A retired automation's switch is locked here. Reinstate it at the foot of its own page; it then stays off until you switch it on.
+        </p>
       </HelpSection>
       <HelpSection title="Saving">
         <p>
@@ -319,7 +452,11 @@ function Crumbs({ group, automation }: { group?: string; automation?: string }) 
       {group !== undefined && (
         <>
           {" / "}
-          {automation === undefined ? <b>{group === NONE ? "in no group" : group}</b> : <Link to={`/automations/groups?group=${encodeURIComponent(group)}`}>{group === NONE ? "in no group" : group}</Link>}
+          {automation === undefined ? (
+            <b>{group === NONE ? "in no group" : group}</b>
+          ) : (
+            <Link to={`/automations/groups?group=${encodeURIComponent(group)}`}>{group === NONE ? "in no group" : group}</Link>
+          )}
         </>
       )}
       {automation !== undefined && (
@@ -357,7 +494,17 @@ function usePaper(): Paper {
 // Level 1: every group
 // ---------------------------------------------------------------------------------------------------
 
-function GroupsIndex({ view, draft, edit, paper }: { view: GroupsEditView; draft: GroupsChange; edit: (d: GroupsChange) => void; paper: Paper }) {
+function GroupsIndex({
+  view,
+  draft,
+  edit,
+  paper,
+}: {
+  view: GroupsEditView;
+  draft: GroupsChange;
+  edit: (d: GroupsChange) => void;
+  paper: Paper;
+}) {
   const [newName, setNewName] = useState("");
   const rows = placement(view, draft);
   const nameOk = /^[A-Za-z0-9][A-Za-z0-9._-]{0,46}$/.test(newName) && !(newName in draft.groups);
@@ -380,7 +527,9 @@ function GroupsIndex({ view, draft, edit, paper }: { view: GroupsEditView; draft
           {spec === undefined ? (
             <span className="muted">—</span>
           ) : (
-            <span title={members.length === 0 && !spec.enabled ? "Add an automation to it first: a group with none cannot be on." : undefined}>
+            <span
+              title={members.length === 0 && !spec.enabled ? "Add an automation to it first: a group with none cannot be on." : undefined}
+            >
               <Toggle
                 on={spec.enabled}
                 label={`${name}: group switch`}
@@ -395,7 +544,13 @@ function GroupsIndex({ view, draft, edit, paper }: { view: GroupsEditView; draft
         <td className="num">
           {live} of {members.length}
         </td>
-        <td className="muted">{spec === undefined ? "—" : spec.allocation !== undefined || spec.max_risk !== undefined ? `${money(spec.allocation)} · cap ${money(spec.max_risk)}` : "none"}</td>
+        <td className="muted">
+          {spec === undefined
+            ? "—"
+            : spec.allocation !== undefined || spec.max_risk !== undefined
+              ? `${money(spec.allocation)} · cap ${money(spec.max_risk)}`
+              : "none"}
+        </td>
         <td>
           <span className="grp-cell">
             {verdicts["passed"]! > 0 && <span className="chip chip-ok">passed {verdicts["passed"]}</span>}
@@ -407,7 +562,12 @@ function GroupsIndex({ view, draft, edit, paper }: { view: GroupsEditView; draft
         <td className="num">{nets.length ? fmtMoney(nets.reduce((a, b) => a + b, 0)) : "—"}</td>
         <td className="grp-actions">
           {spec !== undefined && members.length === 0 && (
-            <button type="button" className="btn" aria-label={`Delete ${name}`} onClick={() => edit({ ...draft, groups: withoutKey(draft.groups, name!) })}>
+            <button
+              type="button"
+              className="btn"
+              aria-label={`Delete ${name}`}
+              onClick={() => edit({ ...draft, groups: withoutKey(draft.groups, name!) })}
+            >
               Delete group
             </button>
           )}
@@ -460,7 +620,13 @@ function GroupsIndex({ view, draft, edit, paper }: { view: GroupsEditView; draft
             <label className="builder-lbl" htmlFor="grp-new-name">
               new group
             </label>
-            <input id="grp-new-name" className="builder-input" value={newName} placeholder="name" onChange={(e) => setNewName(e.currentTarget.value)} />
+            <input
+              id="grp-new-name"
+              className="builder-input"
+              value={newName}
+              placeholder="name"
+              onChange={(e) => setNewName(e.currentTarget.value)}
+            />
             <button
               type="button"
               className="btn"
@@ -472,7 +638,9 @@ function GroupsIndex({ view, draft, edit, paper }: { view: GroupsEditView; draft
             >
               + New group
             </button>
-            <span className="muted">A new group is saved off. Open it to add its automations; it can be switched on once one is in it.</span>
+            <span className="muted">
+              A new group is saved off. Open it to add its automations; it can be switched on once one is in it.
+            </span>
           </div>
         </Card>
       </Section>
@@ -485,28 +653,47 @@ function GroupsIndex({ view, draft, edit, paper }: { view: GroupsEditView; draft
 // ---------------------------------------------------------------------------------------------------
 
 /** What each budget field means, behind the ? beside it. */
-export const GROUP_TIPS: Record<"allocation" | "max_risk" | "share" | "budget", string> = {
+export const GROUP_TIPS: Record<"allocation" | "max_risk" | "share" | "budget" | "limits", string> = {
+  limits:
+    "What the group's members may hold together: the most entries it makes in a session, the most it holds at once, and one bet per symbol and side. An entry one of them stops is skipped and counted under the rule that stopped it. Like the budget, they are read-only once the group has run: a change starts at the next session.",
   allocation:
     "The group's money. It is what the group's % net and % drawdown are read against, and the pot an automation sized as a percent of its allocation sizes from. It changes no trade of an automation with a fixed size.",
   max_risk:
     "The most all the group's automations together may have at risk at once: each open trade's maximum loss, added up. An entry that would go over is cut to the contracts that fit, or refused when not one fits.",
   share:
-    "One automation's slice of the group's max risk and allocation, at most 100 percent across the group. It caps that automation's own risk at once, and is the money it sizes from if it is sized by percent. Without one, it has only the group's cap, shared first come, first served.",
+    "One automation's slice of the group's max risk and allocation, at most 100 percent across the group. It caps that automation's own risk at once, and is the money it sizes from if it is sized by a percent of its allocation (one sized by a percent of the group's allocation sizes from the whole). Without one, it has only the group's cap, shared first come, first served.",
   budget:
     "The allocation, max risk and shares together. Once the group has run they are read-only, so its record keeps the budget each session ran on: a change starts at the next session.",
 };
 
 /** A ? beside a field that opens what it means; `left` opens it leftwards, for a column near the right edge. */
-export function FieldTip({ id, label, left = false }: { id: keyof typeof GROUP_TIPS; label: string; left?: boolean }) {
+export function FieldTip({
+  id,
+  label,
+  left = false,
+  text,
+}: {
+  id: keyof typeof GROUP_TIPS;
+  label: string;
+  left?: boolean;
+  /** The module's own words, where it has them; else the page's. */
+  text?: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <span className="grp-tipwrap">
-      <button type="button" className={open ? "wiz-q is-open" : "wiz-q"} aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className={open ? "wiz-q is-open" : "wiz-q"}
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         ?
       </button>
       {open && (
         <span className={left ? "grp-tip-pop is-left" : "grp-tip-pop"} role="note">
-          {GROUP_TIPS[id]}
+          {text ?? GROUP_TIPS[id]}
         </span>
       )}
     </span>
@@ -521,25 +708,41 @@ function FromBacktest({ name, spec, onChange }: { name: string; spec: GroupSpec;
   const d = q.data;
   const head = <b>From the backtest:</b>;
   if (q.isLoading) return <p className="muted grp-hint">Reading the members' backtests…</p>;
-  if (q.error || !d) return <p className="muted grp-hint">{head} could not be read{q.error ? `: ${String(q.error)}` : "."}</p>;
-  if (d.error !== null) return <p className="muted grp-hint">{head} could not be read: {d.error}</p>;
+  if (q.error || !d)
+    return (
+      <p className="muted grp-hint">
+        {head} could not be read{q.error ? `: ${String(q.error)}` : "."}
+      </p>
+    );
+  if (d.error !== null)
+    return (
+      <p className="muted grp-hint">
+        {head} could not be read: {d.error}
+      </p>
+    );
   if (d.missing.length > 0)
     return (
       <p className="muted grp-hint grp-suggest">
-        {head} not yet. {d.missing.join(", ")} {d.missing.length === 1 ? "has" : "have"} no pinned backtest run; pin one on each automation's Builder page.
+        {head} not yet. {d.missing.join(", ")} {d.missing.length === 1 ? "has" : "have"} no pinned backtest run; pin one on each
+        automation's Builder page.
       </p>
     );
   if (d.withheld) return <p className="muted grp-hint">{head} withheld while results built on licensed data are hidden.</p>;
   const r = d.reading;
   if (r === null) return null;
-  if (r.max_risk === undefined || r.shares === undefined) return <p className="muted grp-hint">{head} none: {r.why ?? "no figure"}.</p>;
+  if (r.max_risk === undefined || r.shares === undefined)
+    return (
+      <p className="muted grp-hint">
+        {head} none: {r.why ?? "no figure"}.
+      </p>
+    );
   const shares = r.shares;
   const cut = Object.entries(r.cut ?? {});
   return (
     <div className="grp-hint grp-from-bt">
       <p className="muted grp-suggest">
-        {head} max risk {money(r.max_risk)}, the most its members held at once over {r.sessions} sessions ({r.overlap?.[0]} to {r.overlap?.[1]}), so it would have refused nothing
-        they entered.
+        {head} max risk {money(r.max_risk)}, the most its members held at once over {r.sessions} sessions ({r.overlap?.[0]} to{" "}
+        {r.overlap?.[1]}), so it would have refused nothing they entered.
         {spec.max_risk !== r.max_risk && (
           <button type="button" className="btn" onClick={() => onChange({ ...spec, max_risk: r.max_risk! })}>
             Use {money(r.max_risk)}
@@ -547,7 +750,11 @@ function FromBacktest({ name, spec, onChange }: { name: string; spec: GroupSpec;
         )}
       </p>
       <p className="muted grp-suggest">
-        Shares, each one's own most at once as a percent of {money(r.max_risk)}: {Object.entries(shares).map(([n, v]) => `${n} ${v}%`).join(", ")}.
+        Shares, each one's own most at once as a percent of {money(r.max_risk)}:{" "}
+        {Object.entries(shares)
+          .map(([n, v]) => `${n} ${v}%`)
+          .join(", ")}
+        .
         {JSON.stringify(spec.shares ?? {}) !== JSON.stringify(shares) && (
           <button type="button" className="btn" onClick={() => onChange({ ...spec, max_risk: spec.max_risk ?? r.max_risk!, shares })}>
             Use these shares
@@ -557,20 +764,24 @@ function FromBacktest({ name, spec, onChange }: { name: string; spec: GroupSpec;
       {r.scaled && (
         <p className="grp-warn">
           Their peaks fell on different sessions, so the shares are scaled to fit 100 percent.
-          {cut.length > 0 && ` At these shares ${cut.map(([n, c]) => `${n} would have been cut on ${c} session${c === 1 ? "" : "s"}`).join(", ")}.`}
+          {cut.length > 0 &&
+            ` At these shares ${cut.map(([n, c]) => `${n} would have been cut on ${c} session${c === 1 ? "" : "s"}`).join(", ")}.`}
         </p>
       )}
       {(r.unshared ?? []).length > 0 && (
         <p className="muted">
-          No share for {(r.unshared ?? []).join(", ")}: {(r.unshared ?? []).length === 1 ? "it" : "they"} held nothing in {(r.unshared ?? []).length === 1 ? "its run" : "their runs"}, so only the
-          group&apos;s cap applies.
+          No share for {(r.unshared ?? []).join(", ")}: {(r.unshared ?? []).length === 1 ? "it" : "they"} held nothing in{" "}
+          {(r.unshared ?? []).length === 1 ? "its run" : "their runs"}, so only the group&apos;s cap applies.
         </p>
       )}
-      {r.drawdown !== undefined && <p className="muted">Its worst fall over those sessions: {money(r.drawdown)}, what an allocation would have had to absorb.</p>}
+      {r.drawdown !== undefined && (
+        <p className="muted">Its worst fall over those sessions: {money(r.drawdown)}, what an allocation would have had to absorb.</p>
+      )}
       <p className="muted">
         Runs: {(r.members ?? []).map((m) => `${m.name} ${m.run.slice(-10)} (${m.trades} trade${m.trades === 1 ? "" : "s"})`).join(", ")}
         {r.licensed ? ", built on licensed data" : ""}.
-        {(r.members ?? []).some((m) => m.trades < 20) && " Fewer than 20 trades in a run is a thin read: treat these figures as a starting point."}
+        {(r.members ?? []).some((m) => m.trades < 20) &&
+          " Fewer than 20 trades in a run is a thin read: treat these figures as a starting point."}
       </p>
     </div>
   );
@@ -578,9 +789,31 @@ function FromBacktest({ name, spec, onChange }: { name: string; spec: GroupSpec;
 
 function budgetWords(b: { allocation?: number; max_risk?: number; shares?: Record<string, number> } | undefined): string {
   if (b === undefined || (b.allocation === undefined && b.max_risk === undefined)) return "no budget";
-  const parts = [b.allocation !== undefined ? `allocation ${money(b.allocation)}` : null, b.max_risk !== undefined ? `max risk ${money(b.max_risk)}` : null];
+  const parts = [
+    b.allocation !== undefined ? `allocation ${money(b.allocation)}` : null,
+    b.max_risk !== undefined ? `max risk ${money(b.max_risk)}` : null,
+  ];
   const shares = Object.keys(b.shares ?? {}).length;
   return parts.filter(Boolean).join(" · ") + (shares ? ` · ${shares} share${shares === 1 ? "" : "s"}` : "");
+}
+
+/** A limit's hint: the module's own words for it, then when a change starts once the group has run. */
+function limitHint(k: LimitKey, words: LimitWords, starts: string | null): string {
+  const about = words?.[k]?.about ?? "Blank: any.";
+  return starts === null ? about : `${about} Starts ${starts}, the next session.`;
+}
+
+/** The limits a group runs on today, one sentence each; "none" where it sets none. */
+function LimitList({ today, words }: { today: Partial<GroupSpec> | undefined; words: LimitWords }) {
+  const said = limitSentences(today, words);
+  if (said.length === 0) return <span className="num">none</span>;
+  return (
+    <ul className="grp-limits">
+      {said.map((s) => (
+        <li key={s}>{s}</li>
+      ))}
+    </ul>
+  );
 }
 
 function GroupControls({
@@ -605,18 +838,32 @@ function GroupControls({
   onChange: (next: GroupSpec) => void;
 }) {
   const [unlocked, setUnlocked] = useState(false);
-  const set = (key: "allocation" | "max_risk", text: string) => {
-    const v = numberOrUndefined(text);
+  const words = useGroupWords().limits;
+  const set = (key: "allocation" | "max_risk" | "per_day" | "max_open", text: string) => {
+    const v = key === "per_day" || key === "max_open" ? limitCount(text) : numberOrUndefined(text);
+    if (v === null) return false;
     const next: GroupSpec = { ...spec };
     if (v === undefined) delete next[key];
     else next[key] = v;
     if (next.allocation === undefined && next.max_risk === undefined) delete next.shares;
     onChange(next);
+    return true;
+  };
+  const setExclude = (v: string) => {
+    const next: GroupSpec = { ...spec };
+    if (v === "") delete next.exclude;
+    else next.exclude = v as NonNullable<GroupSpec["exclude"]>;
+    onChange(next);
   };
   const switchingOn = spec.enabled && was !== undefined && !was.enabled;
   const dated = info?.budget?.dated === true;
   const pending = info?.budget?.pending ?? null;
-  const budgetMoved = was !== undefined && (was.allocation !== spec.allocation || was.max_risk !== spec.max_risk || JSON.stringify(was.shares ?? {}) !== JSON.stringify(spec.shares ?? {}));
+  const budgetMoved =
+    was !== undefined &&
+    (was.allocation !== spec.allocation ||
+      was.max_risk !== spec.max_risk ||
+      JSON.stringify(was.shares ?? {}) !== JSON.stringify(spec.shares ?? {}) ||
+      limitsMoved(was, spec));
   const readOnly = dated && !unlocked && !budgetMoved;
   const suggested = info?.suggested;
   const unknown = (suggested?.members ?? []).filter((m) => m.risk === null);
@@ -638,13 +885,13 @@ function GroupControls({
               ? "No automation is left in it, so it cannot stay on: switch it off, or keep one in it."
               : "No automation in it yet: it can be switched on once one is added."
             : spec.enabled
-            ? switchingOn
-              ? `On from ${laterOf(spec.start, onFrom)}: today only while every automation it switches on has its entry still ahead.`
-              : "On: its switched-on automations trade."
-            : "Off: nothing in this group enters. What it holds is still managed."}
+              ? switchingOn
+                ? `On from ${laterOf(spec.start, onFrom)}: today only while every automation it switches on has its entry still ahead.`
+                : "On: its switched-on automations trade."
+              : "Off: nothing in this group enters. What it holds is still managed."}
         </span>
       </div>
-      <div className="builder-grid grp-controls">
+      <div className={readOnly ? "builder-grid grp-controls grp-ro" : "builder-grid grp-controls"}>
         <div className="builder-f">
           <label className="builder-lbl" htmlFor={`grp-${name}-start`}>
             start
@@ -665,52 +912,113 @@ function GroupControls({
           <span className="muted grp-hint">First session; blank: none.</span>
         </div>
         {readOnly ? (
-          <div className="builder-f grp-budget-ro">
-            <span className="builder-lbl">
-              budget
-              <FieldTip id="budget" label="What is the budget?" />
-            </span>
-            <span className="num">{budgetWords(info?.budget?.today)}</span>
-            {pending !== null ? (
-              <span className="grp-hint grp-pending">
-                Changes to {budgetWords(pending)} from {pending.from}.
-              </span>
-            ) : (
-              <span className="muted grp-hint">Read-only while it runs, so its record keeps the budget each session ran on.</span>
-            )}
-            <button type="button" className="btn" onClick={() => setUnlocked(true)}>
-              Change from next session
-            </button>
-          </div>
-        ) : (
-          (["allocation", "max_risk"] as const).map((k) => (
-            <div className="builder-f" key={k}>
+          <>
+            <div className="builder-f grp-budget-ro">
               <span className="builder-lbl">
-                <label htmlFor={`grp-${name}-${k}`}>{k === "allocation" ? "allocation" : "max risk"}</label>
-                <FieldTip id={k} label={k === "allocation" ? "What is the allocation?" : "What is the max risk?"} />
+                budget
+                <FieldTip id="budget" label="What is the budget?" />
               </span>
-              <input
-                key={`${k}-${String(spec[k] ?? "")}`}
-                id={`grp-${name}-${k}`}
-                className="builder-input"
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min={0}
-                placeholder="none"
-                defaultValue={spec[k] ?? ""}
-                onBlur={(e) => set(k, e.currentTarget.value)}
-              />
-              <span className="muted grp-hint">{dated ? `Dollars; starts ${nextSession}, the next session.` : "Dollars, above 0; blank: none."}</span>
+              <span className="num">{budgetWords(info?.budget?.today)}</span>
+              <span className="muted grp-hint">
+                Read-only while it runs, so its record keeps the budget and limits each session ran on.
+              </span>
             </div>
-          ))
+            <div className="builder-f grp-budget-ro">
+              <span className="builder-lbl">
+                limits
+                <FieldTip id="limits" label="What are the limits?" />
+              </span>
+              <LimitList today={info?.budget?.today} words={words} />
+              {pending !== null && (
+                <span className="grp-hint grp-pending">
+                  Changes to {pendingWords(info?.budget?.today, pending, words)} from {pending.from}.
+                </span>
+              )}
+            </div>
+            <div className="builder-f grp-change">
+              <button type="button" className="btn" onClick={() => setUnlocked(true)}>
+                Change from next session
+              </button>
+              <span className="muted grp-hint">The budget and the limits change together, from the next session.</span>
+            </div>
+          </>
+        ) : (
+          <>
+            {(["allocation", "max_risk"] as const).map((k) => (
+              <div className="builder-f" key={k}>
+                <span className="builder-lbl">
+                  <label htmlFor={`grp-${name}-${k}`}>{k === "allocation" ? "allocation" : "max risk"}</label>
+                  <FieldTip id={k} label={k === "allocation" ? "What is the allocation?" : "What is the max risk?"} />
+                </span>
+                <input
+                  key={`${k}-${String(spec[k] ?? "")}`}
+                  id={`grp-${name}-${k}`}
+                  className="builder-input"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min={0}
+                  placeholder="none"
+                  defaultValue={spec[k] ?? ""}
+                  onBlur={(e) => set(k, e.currentTarget.value)}
+                />
+                <span className="muted grp-hint">
+                  {dated ? `Dollars; starts ${nextSession}, the next session.` : "Dollars, above 0; blank: none."}
+                </span>
+              </div>
+            ))}
+            {(["per_day", "max_open"] as const).map((k) => (
+              <div className="builder-f" key={k}>
+                <span className="builder-lbl">
+                  <label htmlFor={`grp-${name}-${k}`}>{limitLabel(k, words)}</label>
+                  <FieldTip id="limits" label={`What is ${limitLabel(k, words)}?`} text={words?.[k]?.about} />
+                </span>
+                <input
+                  key={`${k}-${String(spec[k] ?? "")}`}
+                  id={`grp-${name}-${k}`}
+                  className="builder-input"
+                  type="number"
+                  inputMode="numeric"
+                  step={1}
+                  min={1}
+                  placeholder="any"
+                  defaultValue={spec[k] ?? ""}
+                  onBlur={(e) => {
+                    // Not a whole number above 0: nothing is staged, and the field shows the limit again.
+                    if (!set(k, e.currentTarget.value)) e.currentTarget.value = String(spec[k] ?? "");
+                  }}
+                />
+                <span className="muted grp-hint">{limitHint(k, words, dated ? nextSession : null)}</span>
+              </div>
+            ))}
+            <div className="builder-f">
+              <span className="builder-lbl">
+                <label htmlFor={`grp-${name}-exclude`}>{limitLabel("exclude", words)}</label>
+                <FieldTip id="limits" label={`What is ${limitLabel("exclude", words)}?`} text={words?.exclude?.about} />
+              </span>
+              <select
+                id={`grp-${name}-exclude`}
+                className="builder-input"
+                value={spec.exclude ?? ""}
+                onChange={(e) => setExclude(e.currentTarget.value)}
+              >
+                {Object.keys(words?.exclude?.choices ?? { "": "", same_side: "", same_side_expiry: "" }).map((v) => (
+                  <option key={v} value={v}>
+                    {limitValue("exclude", v === "" ? undefined : v, words)}
+                  </option>
+                ))}
+              </select>
+              <span className="muted grp-hint">{dated ? `Starts ${nextSession}, the next session.` : "Blank: allowed."}</span>
+            </div>
+          </>
         )}
       </div>
       {suggested !== undefined && (
         <p className="muted grp-hint grp-suggest">
           {suggested.allocation !== null ? (
             <>
-              Suggested allocation {money(suggested.allocation)}: the most its {suggested.members.length} member{suggested.members.length === 1 ? "" : "s"} can have at risk at once, from their own sizes and strikes.{" "}
+              Suggested allocation {money(suggested.allocation)}: the most its {suggested.members.length} member
+              {suggested.members.length === 1 ? "" : "s"} can have at risk at once, from their own sizes and strikes.{" "}
               {spec.allocation !== suggested.allocation && !readOnly && (
                 <button type="button" className="btn" onClick={() => onChange({ ...spec, allocation: suggested.allocation! })}>
                   Use {money(suggested.allocation)}
@@ -737,7 +1045,21 @@ function afterMap(check: GroupsCheckResult | null): After {
   return new Map(a ? [...a.groups.flatMap((g) => g.members), ...a.ungrouped].map((m) => [m.name, m]) : []);
 }
 
-function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEditView; draft: GroupsChange; edit: (d: GroupsChange) => void; paper: Paper; group: string; after: After }) {
+function GroupPage({
+  view,
+  draft,
+  edit,
+  paper,
+  group,
+  after,
+}: {
+  view: GroupsEditView;
+  draft: GroupsChange;
+  edit: (d: GroupsChange) => void;
+  paper: Paper;
+  group: string;
+  after: After;
+}) {
   const [adding, setAdding] = useState(false);
   const [showRetired, setShowRetired] = useState(true);
   const readings = useAutomationsReadings();
@@ -762,8 +1084,10 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
     const r = rows.find((x) => x.m.name === name);
     edit(moveTo(draft, name, r?.was ?? null, r?.now ?? null, to));
   };
-  const flip = (r: Placed, on: boolean) => edit({ ...draft, switches: on === r.m.enabled ? withoutKey(draft.switches, r.m.name) : { ...draft.switches, [r.m.name]: on } });
-  const keep = (r: Placed) => edit({ ...draft, members: withoutKey(draft.members, r.m.name), switches: withoutKey(draft.switches, r.m.name) });
+  const flip = (r: Placed, on: boolean) =>
+    edit({ ...draft, switches: on === r.m.enabled ? withoutKey(draft.switches, r.m.name) : { ...draft.switches, [r.m.name]: on } });
+  const keep = (r: Placed) =>
+    edit({ ...draft, members: withoutKey(draft.members, r.m.name), switches: withoutKey(draft.switches, r.m.name) });
   const remove = (r: Placed) => edit(removeFromGroup(draft, r));
   const share = (name: string, pct: number | undefined) => {
     const s = draft.groups[group]!;
@@ -778,7 +1102,7 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
     <>
       <Crumbs group={group} />
       {spec !== undefined && (
-        <Section concept="room" tag="the group" question={`Is ${group} on, from when, and with what budget?`}>
+        <Section concept="room" tag="the group" question={`Is ${group} on, from when, and with what budget and limits?`}>
           <Card title={`group ${group}`} collapseKey={`automations-group-${group}`} className="lv-12" help={HELP}>
             <GroupControls
               name={group}
@@ -793,7 +1117,13 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
           </Card>
         </Section>
       )}
-      <Section concept="stand" tag="the members" question={none ? "Which automations are in no group, and are they on?" : "Which of its automations would trade, and why not the others?"}>
+      <Section
+        concept="stand"
+        tag="the members"
+        question={
+          none ? "Which automations are in no group, and are they on?" : "Which of its automations would trade, and why not the others?"
+        }
+      >
         <Card
           title={none ? "in no group" : "members"}
           collapseKey={`automations-group-${group}-members`}
@@ -802,7 +1132,21 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
           controls={
             <span className="grp-cell">
               {members.some((r) => !r.on) && (
-                <button type="button" className="btn" onClick={() => edit(members.reduce((d, r) => (r.on ? d : { ...d, switches: r.m.enabled ? withoutKey(d.switches, r.m.name) : { ...d.switches, [r.m.name]: true } }), draft))}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    edit(
+                      members.reduce(
+                        (d, r) =>
+                          r.on
+                            ? d
+                            : { ...d, switches: r.m.enabled ? withoutKey(d.switches, r.m.name) : { ...d.switches, [r.m.name]: true } },
+                        draft,
+                      ),
+                    )
+                  }
+                >
                   Switch all on
                 </button>
               )}
@@ -843,14 +1187,30 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
                       i === members.length && retiredRows.length > 0 ? (
                         <tr key="retired-fold" className="grp-fold">
                           <td colSpan={none ? 10 : 11}>
-                            <button type="button" className="grp-fold-btn" aria-expanded={showRetired} onClick={() => setShowRetired(!showRetired)}>
+                            <button
+                              type="button"
+                              className="grp-fold-btn"
+                              aria-expanded={showRetired}
+                              onClick={() => setShowRetired(!showRetired)}
+                            >
                               {showRetired ? "▾" : "▸"} Retired ({retiredRows.length})
                             </button>
                           </td>
                         </tr>
                       ) : null;
                     const row = (
-                      <tr key={r.m.name} className={[staged ? "grp-staged" : "", r.m.retired ? "grp-retired" : "", shown.state === "on" || shown.state === "waiting" ? "" : "grp-dim"].filter(Boolean).join(" ") || undefined}>
+                      <tr
+                        key={r.m.name}
+                        className={
+                          [
+                            staged ? "grp-staged" : "",
+                            r.m.retired ? "grp-retired" : "",
+                            shown.state === "on" || shown.state === "waiting" ? "" : "grp-dim",
+                          ]
+                            .filter(Boolean)
+                            .join(" ") || undefined
+                        }
+                      >
                         <td className="grp-shape">
                           <ShapeIcon shape={r.m.shape} label={r.m.name} />
                         </td>
@@ -858,7 +1218,11 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
                           <Link to={automationHref(r.m.name)} className="num">
                             {r.m.name}
                           </Link>
-                          {leaving(r) ? <span className="chip chip-warn grp-moved">leaving</span> : r.was !== r.now && <span className="chip chip-info grp-moved">moved here</span>}
+                          {leaving(r) ? (
+                            <span className="chip chip-warn grp-moved">leaving</span>
+                          ) : (
+                            r.was !== r.now && <span className="chip chip-info grp-moved">moved here</span>
+                          )}
                         </td>
                         <td>{r.m.symbol ?? "—"}</td>
                         <td>
@@ -905,11 +1269,20 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
                         <td className="num">{paper.open[r.m.name] ?? 0}</td>
                         <td className="num">{fmtMoney(paper.net[r.m.name] ?? null)}</td>
                         <td className="grp-actions">
-                          <Link className="btn" to={`/automations/groups?group=${encodeURIComponent(group)}&automation=${encodeURIComponent(r.m.name)}`}>
+                          <Link
+                            className="btn"
+                            to={`/automations/groups?group=${encodeURIComponent(group)}&automation=${encodeURIComponent(r.m.name)}`}
+                          >
                             Open ›
                           </Link>
                           {!none && r.now === target && (
-                            <button type="button" className="btn" title="Take it out of this group. Its own switch goes off with it, so it does not start trading on its own." aria-label={`Remove ${r.m.name} from ${group}`} onClick={() => remove(r)}>
+                            <button
+                              type="button"
+                              className="btn"
+                              title="Take it out of this group. Its own switch goes off with it, so it does not start trading on its own."
+                              aria-label={`Remove ${r.m.name} from ${group}`}
+                              onClick={() => remove(r)}
+                            >
                               Remove
                             </button>
                           )}
@@ -960,7 +1333,11 @@ function GroupPage({ view, draft, edit, paper, group, after }: { view: GroupsEdi
               )}
             </div>
           )}
-          {budget && <p className="muted grp-hint">Shares: {shareTotal} of 100 percent given. A member without one has no slice of its own, only the group's cap.</p>}
+          {budget && (
+            <p className="muted grp-hint">
+              Shares: {shareTotal} of 100 percent given. A member without one has no slice of its own, only the group's cap.
+            </p>
+          )}
         </Card>
       </Section>
       {!none && <GroupUnitSection group={group} />}
@@ -981,7 +1358,21 @@ function Check({ ok, wait, children }: { ok: boolean; wait?: boolean; children: 
   );
 }
 
-function AutomationPage({ view, draft, edit, paper, group, name }: { view: GroupsEditView; draft: GroupsChange; edit: (d: GroupsChange) => void; paper: Paper; group: string; name: string }) {
+function AutomationPage({
+  view,
+  draft,
+  edit,
+  paper,
+  group,
+  name,
+}: {
+  view: GroupsEditView;
+  draft: GroupsChange;
+  edit: (d: GroupsChange) => void;
+  paper: Paper;
+  group: string;
+  name: string;
+}) {
   const r = placement(view, draft).find((x) => x.m.name === name);
   if (r === undefined) return <p className="muted">No automation named {name}.</p>;
   const g = r.now;
@@ -990,11 +1381,20 @@ function AutomationPage({ view, draft, edit, paper, group, name }: { view: Group
   const groupOn = g === null || gspec?.enabled === true;
   const staged = draft.starts?.[name];
   const start = staged ?? (r.on !== r.m.enabled && r.on ? (r.m.on_from ?? view.next_session) : (r.m.from ?? r.m.start));
-  const startLocked = r.m.retired !== null && r.m.retired !== undefined ? "Retired: reinstate it first." : r.m.forward && r.m.start !== null && r.m.start <= view.today ? `Its forward rule reads from ${r.m.start}, which has come, so it stays.` : null;
+  const startLocked =
+    r.m.retired !== null && r.m.retired !== undefined
+      ? "Retired: reinstate it first."
+      : r.m.forward && r.m.start !== null && r.m.start <= view.today
+        ? `Its forward rule reads from ${r.m.start}, which has come, so it stays.`
+        : null;
   const earliest = r.m.earliest ?? view.next_session;
   const gOn = view.groups.find((x) => x.name === g)?.on_from ?? view.next_session;
   const groupStart = gspec?.enabled && gWas && !gWas.enabled ? laterOf(gspec.start, gOn) : gspec?.start;
-  const first = [start, groupStart].filter((d): d is string => typeof d === "string").sort().pop() ?? null;
+  const first =
+    [start, groupStart]
+      .filter((d): d is string => typeof d === "string")
+      .sort()
+      .pop() ?? null;
   const startCome = first === null || first <= view.today;
   const groupNames = Object.keys(draft.groups).sort();
   const budget = gspec !== undefined && (gspec.allocation !== undefined || gspec.max_risk !== undefined);
@@ -1010,7 +1410,9 @@ function AutomationPage({ view, draft, edit, paper, group, name }: { view: Group
               ) : (
                 <>
                   Its group <Link to={`/automations/groups?group=${encodeURIComponent(g)}`}>{g}</Link> is {gspec?.enabled ? "on" : "off"}
-                  {gWas !== undefined && gspec !== undefined && gWas.enabled !== gspec.enabled && <span className="chip chip-info">staged</span>}
+                  {gWas !== undefined && gspec !== undefined && gWas.enabled !== gspec.enabled && (
+                    <span className="chip chip-info">staged</span>
+                  )}
                 </>
               )}
             </Check>
@@ -1023,11 +1425,22 @@ function AutomationPage({ view, draft, edit, paper, group, name }: { view: Group
                 ) : (
                   "Its own switch"
                 )}
-                <OwnSwitch m={r.m} on={r.on} staged={r.on !== r.m.enabled} onChange={(on) => edit({ ...draft, switches: on === r.m.enabled ? withoutKey(draft.switches, name) : { ...draft.switches, [name]: on } })} />
+                <OwnSwitch
+                  m={r.m}
+                  on={r.on}
+                  staged={r.on !== r.m.enabled}
+                  onChange={(on) =>
+                    edit({ ...draft, switches: on === r.m.enabled ? withoutKey(draft.switches, name) : { ...draft.switches, [name]: on } })
+                  }
+                />
               </span>
             </Check>
             <Check ok={startCome} wait={!startCome}>
-              {first === null ? "No start: it may enter on its next day" : startCome ? `Its start, ${first}, has come` : `It starts ${first}${first === view.next_session ? ", the next session" : ""}`}
+              {first === null
+                ? "No start: it may enter on its next day"
+                : startCome
+                  ? `Its start, ${first}, has come`
+                  : `It starts ${first}${first === view.next_session ? ", the next session" : ""}`}
             </Check>
           </ul>
           {r.m.forward && <p className="muted grp-hint">It has a forward rule, so switching it on keeps the start its rule reads from.</p>}
@@ -1068,21 +1481,31 @@ function AutomationPage({ view, draft, edit, paper, group, name }: { view: Group
                 value={staged ?? r.m.start ?? ""}
                 onChange={(e) => {
                   const v = e.currentTarget.value;
-                  edit(v === "" || v === r.m.start ? withoutStart(draft, name) : { ...draft, starts: { ...(draft.starts ?? {}), [name]: v } });
+                  edit(
+                    v === "" || v === r.m.start ? withoutStart(draft, name) : { ...draft, starts: { ...(draft.starts ?? {}), [name]: v } },
+                  );
                 }}
               />
               <span className="muted grp-hint">{startLocked ?? `The first session it may enter; the earliest is ${earliest}.`}</span>
             </div>
             <div className="builder-f">
               <span className="builder-lbl">share of the group</span>
-              <span className="num">{budget ? (gspec?.shares?.[name] !== undefined ? `${gspec.shares[name]}%` : "none: only the group's cap") : "the group has no budget"}</span>
+              <span className="num">
+                {budget
+                  ? gspec?.shares?.[name] !== undefined
+                    ? `${gspec.shares[name]}%`
+                    : "none: only the group's cap"
+                  : "the group has no budget"}
+              </span>
             </div>
           </div>
         </Card>
       </Section>
       <Section concept="add" tag="its page" question="What does it do, and what has it done?">
         <Card title="the rule and the record" collapseKey="automations-automation-page" className="lv-12" help={HELP}>
-          <p className="muted">Its rule in plain words, its research verdict, what it has done on paper and what it decided are on its own page.</p>
+          <p className="muted">
+            Its rule in plain words, its research verdict, what it has done on paper and what it decided are on its own page.
+          </p>
           <Link className="btn" to={automationHref(name)}>
             Open {name} ›
           </Link>
@@ -1131,7 +1554,7 @@ function SaveBar({
   saved: string | null;
   onSaved: (text: string) => void;
 }) {
-  const items = changeItems(view, draft, check?.after ?? null);
+  const items = changeItems(view, draft, check?.after ?? null, useGroupWords().limits);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Saved>({ kind: "idle" });
@@ -1144,16 +1567,23 @@ function SaveBar({
     setBusy(true);
     const r = await groupsSave(changeToSend(view, draft));
     setBusy(false);
-    if (!r.ok) setOutcome({ kind: "error", text: r.problems?.length ? "Not saved as it stands:" : (r.error ?? "the save failed"), problems: r.problems });
+    if (!r.ok)
+      setOutcome({
+        kind: "error",
+        text: r.problems?.length ? "Not saved as it stands:" : (r.error ?? "the save failed"),
+        problems: r.problems,
+      });
     else {
       setOutcome({ kind: "idle" });
-      onSaved(`Saved ${items.length} change${items.length === 1 ? "" : "s"}; the previous file is backed up. Anything switched on starts on the date shown.`);
+      onSaved(
+        `Saved ${items.length} change${items.length === 1 ? "" : "s"}; the previous file is backed up. Anything switched on starts on the date shown.`,
+      );
     }
   };
   if (items.length === 0) {
     return (
       <div className="grp-bar" role="status">
-        <span className="grp-bar-text">{saved ?? "Flip a switch or change a budget: it waits here until you save."}</span>
+        <span className="grp-bar-text">{saved ?? "Flip a switch or change a budget or a limit: it waits here until you save."}</span>
       </div>
     );
   }
@@ -1198,8 +1628,8 @@ function SaveBar({
       )}
       {empty.on.length > 0 && (
         <p className="grp-warn">
-          {empty.on.join(", ")} {empty.on.length === 1 ? "has" : "have"} no automations, so {empty.on.length === 1 ? "it" : "they"} cannot be on: switch{" "}
-          {empty.on.length === 1 ? "it" : "them"} off, or add an automation, before saving.
+          {empty.on.join(", ")} {empty.on.length === 1 ? "has" : "have"} no automations, so {empty.on.length === 1 ? "it" : "they"} cannot
+          be on: switch {empty.on.length === 1 ? "it" : "them"} off, or add an automation, before saving.
         </p>
       )}
       {(open || problems.length > 0 || outcome.kind === "error") && (
@@ -1246,7 +1676,8 @@ function SaveBar({
               </div>
               {moved && (
                 <p className="muted">
-                  Starts: {moved.starts.map((m) => m.name).join(", ") || "none"}. Stops: {moved.stops.map((m) => m.name).join(", ") || "nothing that trades now stops"}.
+                  Starts: {moved.starts.map((m) => m.name).join(", ") || "none"}. Stops:{" "}
+                  {moved.stops.map((m) => m.name).join(", ") || "nothing that trades now stops"}.
                 </p>
               )}
               {(check?.notes ?? []).map((n) => (
@@ -1258,7 +1689,8 @@ function SaveBar({
           )}
           {failedStarting.length > 0 && (
             <p className="grp-warn">
-              {failedStarting.length} of those starting failed their backtest ({failedStarting.map((m) => m.name).join(", ")}). They would trade on paper as a forward read; switch them off if that is not meant.
+              {failedStarting.length} of those starting failed their backtest ({failedStarting.map((m) => m.name).join(", ")}). They would
+              trade on paper as a forward read; switch them off if that is not meant.
             </p>
           )}
           {outcome.kind === "error" && (
@@ -1295,12 +1727,18 @@ export function GroupsFlow({ view, onSaved }: { view: GroupsEditView; onSaved?: 
     setDraft(d);
     setSaved(null);
   };
-  const items = changeItems(view, draft);
+  const items = changeItems(view, draft, null, useGroupWords().limits);
   const check = useLiveCheck(view, draft, items.length > 0);
   const props = { view, draft, edit, paper };
   return (
     <div className="pf-layout grp-flow">
-      {group === undefined ? <GroupsIndex {...props} /> : automation === undefined ? <GroupPage {...props} group={group} after={afterMap(check)} /> : <AutomationPage {...props} group={group} name={automation} />}
+      {group === undefined ? (
+        <GroupsIndex {...props} />
+      ) : automation === undefined ? (
+        <GroupPage {...props} group={group} after={afterMap(check)} />
+      ) : (
+        <AutomationPage {...props} group={group} name={automation} />
+      )}
       <SaveBar
         view={view}
         draft={draft}

@@ -75,7 +75,10 @@ export function recordHelp(t: SkateRecordTest | null, ok: boolean): CardHelpCont
           </p>
         </HelpSection>
         <HelpWarn title="No tone before decision-grade">
-          <p>A z score or a rate above implied is shown plainly until the record has the expiries the test was declared against: an early lead is noise.</p>
+          <p>
+            A z score or a rate above implied is shown plainly until the record has the expiries the test was declared against: an early
+            lead is noise.
+          </p>
         </HelpWarn>
         <GuideLink to="/help/screeners#the-screens" />
       </>
@@ -84,8 +87,21 @@ export function recordHelp(t: SkateRecordTest | null, ok: boolean): CardHelpCont
 }
 
 /** A tile: label, figure, and under it a line; a z tile carries a meter against the z the test needs. */
-function RecordTile({ label, value, sub, z, need }: { label: string; value: string; sub?: string; z?: number | null; need?: number | null }) {
-  const fill = z === undefined ? null : z === null || need === null || need === undefined || need <= 0 ? 0 : Math.max(0, Math.min(1, z / need)) * 100;
+function RecordTile({
+  label,
+  value,
+  sub,
+  z,
+  need,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  z?: number | null;
+  need?: number | null;
+}) {
+  const fill =
+    z === undefined ? null : z === null || need === null || need === undefined || need <= 0 ? 0 : Math.max(0, Math.min(1, z / need)) * 100;
   return (
     <div className="stat-tile">
       <span className="stat-label">{label}</span>
@@ -96,7 +112,10 @@ function RecordTile({ label, value, sub, z, need }: { label: string; value: stri
         </span>
       ) : null}
       {fill !== null ? (
-        <span className="pos-bar sc-zbar" title={need ? `z against the ${need} the test needs: no tone, it is not a verdict` : "the test's z is not stated"}>
+        <span
+          className="pos-bar sc-zbar"
+          title={need ? `z against the ${need} the test needs: no tone, it is not a verdict` : "the test's z is not stated"}
+        >
           <span className="pos-bar-fill tc-bar-cap" style={{ width: `${fill}%` }} />
         </span>
       ) : null}
@@ -158,7 +177,15 @@ function etStamp(iso: string | null): string | null {
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")} ET`;
 }
 
-export function SkateRecordView({ data, isLoading, isError }: { data: SkateRecordPayload | undefined; isLoading: boolean; isError: boolean }) {
+export function SkateRecordView({
+  data,
+  isLoading,
+  isError,
+}: {
+  data: SkateRecordPayload | undefined;
+  isLoading: boolean;
+  isError: boolean;
+}) {
   const written = etStamp(data?.writtenAt ?? null);
   const t = data?.test ?? null;
   const expiries = count(data?.expiries ?? null);
@@ -191,8 +218,8 @@ export function SkateRecordView({ data, isLoading, isError }: { data: SkateRecor
         {isLoading && <p className="muted">Reading the forward record…</p>}
         {data?.status === "none" && (
           <p className="muted">
-            No forward record written yet: the technicals-skate job writes it each morning, from the rows this tab showed. Until it
-            exists there is nothing to count, which is not the same as a count of zero.
+            No forward record written yet: the technicals-skate job writes it each morning, from the rows this tab showed. Until it exists
+            there is nothing to count, which is not the same as a count of zero.
           </p>
         )}
         {data?.status === "unreadable" && (
@@ -230,7 +257,12 @@ export function SkateRecordView({ data, isLoading, isError }: { data: SkateRecor
                   <TileGrid count={4}>
                     {groupTiles("high gap", b?.highGap ?? null, t?.zOneSided ?? null)}
                     {groupTiles("below zero", b?.belowZero ?? null, t?.zOneSided ?? null)}
-                    <RecordTile label="z, high over low" value={zText(b?.zHighOverLow ?? null)} z={b?.zHighOverLow ?? null} need={t?.zOneSided ?? null} />
+                    <RecordTile
+                      label="z, high over low"
+                      value={zText(b?.zHighOverLow ?? null)}
+                      z={b?.zHighOverLow ?? null}
+                      need={t?.zOneSided ?? null}
+                    />
                     <RecordTile label="tested" value={count(b?.tested ?? null)} sub="skated, but touched the strike" />
                   </TileGrid>
                 </div>

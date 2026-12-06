@@ -29,12 +29,17 @@ def tool_fence(allowed: list[str]) -> list[str]:
     every MCP server, `--disable-slash-commands` drops skills, and `--tools` names the built-ins: an
     empty value is none at all. `--tools` goes last: an empty argument is the one a Windows .cmd shim
     could mangle, and at the end of argv a dropped value cannot swallow the flag after it. Same fence
-    as `claude_json_argv` uses, which is this with nothing allowed."""
+    as `claude_json_argv` uses, which is this with nothing allowed.
+
+    `--allowedTools` grants the same tools: `--tools` only makes a tool available, and a headless run
+    refuses one that asks permission (WebFetch) unless it is granted here or in the user's settings."""
+    grant = ["--allowedTools", ",".join(allowed)] if allowed else []
     return [
         "--strict-mcp-config",
         "--mcp-config",
         '{"mcpServers": {}}',
         "--disable-slash-commands",
+        *grant,
         "--tools",
         ",".join(allowed),
     ]
@@ -86,11 +91,13 @@ def run_claude(payload: str, *, prompt: str, tools: list[str], timeout: int) -> 
     return (text, None) if text else (None, "claude returned nothing")
 
 
-def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None, str | None]:
-    """Run one command that answers with a single JSON object: (that object, None) or (None, why).
-    Never raises. `label` names the command in the why. A command that exits non-zero is still read:
-    the suite's verbs answer a refusal as JSON with `ok` false."""
-    proc, error = _spawn(argv, label=label, timeout=timeout)
+def run_json(
+    argv: list[str], *, label: str, timeout: int, payload: str | None = None
+) -> tuple[dict | None, str | None]:
+    """Run one command that answers with a single JSON object, `payload` on its stdin when given:
+    (that object, None) or (None, why). Never raises. `label` names the command in the why. A command
+    that exits non-zero is still read: the suite's verbs answer a refusal as JSON with `ok` false."""
+    proc, error = _spawn(argv, label=label, timeout=timeout, payload=payload)
     if error:
         return None, error
     if proc.returncode != 0 and not (proc.stdout or "").strip():
@@ -102,14 +109,14 @@ def run_json(argv: list[str], *, label: str, timeout: int) -> tuple[dict | None,
     return (doc, None) if isinstance(doc, dict) else (None, f"{label} returned no JSON object")
 
 
-def claude_json_argv(exe: str, prompt: str, model: str | None) -> list[str]:
-    """The fenced invocation whose reply names the model that answered: no tools at all (`tool_fence`
-    with nothing allowed), the model from config when one is named (no model id is hardcoded anywhere
-    in this suite), and `--output-format json`, which wraps the reply with its `modelUsage`."""
+def claude_json_argv(exe: str, prompt: str, model: str | None, tools: tuple[str, ...] = ()) -> list[str]:
+    """The fenced invocation whose reply names the model that answered: only `tools` (`tool_fence`;
+    none at all by default), the model from config when one is named (no model id is hardcoded
+    anywhere in this suite), and `--output-format json`, which wraps the reply with its `modelUsage`."""
     argv = [exe, "-p", prompt]
     if model:
         argv += ["--model", model]
-    return [*argv, "--output-format", "json", *tool_fence([])]
+    return [*argv, "--output-format", "json", *tool_fence(list(tools))]
 
 
 def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
@@ -141,11 +148,11 @@ def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
 
 
 def run_claude_json(
-    payload: str, *, prompt: str, model: str | None, timeout: int
+    payload: str, *, prompt: str, model: str | None, timeout: int, tools: tuple[str, ...] = ()
 ) -> tuple[str | None, str | None, str | None]:
     """`claude_json_argv` over `payload` on stdin: (reply, resolved model id, error), exactly one of
     reply and error set. Never raises: a model's answer is never worth raising over."""
-    out, error = _claude(lambda exe: claude_json_argv(exe, prompt, model), payload, timeout)
+    out, error = _claude(lambda exe: claude_json_argv(exe, prompt, model, tools), payload, timeout)
     if error:
         return None, None, error
     reply, model_id = parse_claude_json(out)

@@ -3,7 +3,7 @@ import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
 import { Section } from "../Section";
 import { FliesTile } from "../../pages/Flies/FliesSession";
-import { BandChart, STATE_WORDS, Strip } from "../../pages/Automations/AutomationWorking";
+import { BandChart, beyondRun, STATE_WORDS, Strip } from "../../pages/Automations/AutomationWorking";
 import { useArmReading } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 
@@ -21,16 +21,16 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="Which run">
         <p>
-          The stored replay run whose arm has this arm&apos;s settings now: every parameter, the cadence and the fill model, whatever the study
-          named it. Where several match, the one with the most sessions answers. An arm whose settings no run has tried has no reference, and
-          nothing stands in for one.
+          The stored replay run whose arm has this arm&apos;s settings now: every parameter, the cadence and the fill model, whatever the
+          study named it. Where several match, the one with the most sessions answers. An arm whose settings no run has tried has no
+          reference, and nothing stands in for one.
         </p>
       </HelpSection>
       <HelpSection title="Per session">
         <p>
-          An arm can enter many times a session, so both sides are read per session: the usual range is the 10th to 90th percentile of a session&apos;s
-          net in the run, and the band is where eight in ten of the run&apos;s resampled paths of running net stay. Paper starts at the module&apos;s
-          current measurement era.
+          An arm can enter many times a session, so both sides are read per session: the usual range is the 10th to 90th percentile of a
+          session&apos;s net in the run, and the band is where eight in ten of the run&apos;s resampled paths of running net stay. Paper
+          starts at the module&apos;s current measurement era.
         </p>
       </HelpSection>
     </>
@@ -47,14 +47,16 @@ function Note({ title, children }: { title: string; children: React.ReactNode })
 
 export function ArmBacktestBody({ data }: { data: ArmBacktestReading }) {
   const c = data.chosen;
-  const runLine = c ? `${c.run} (called ${c.run_arm} there, ${c.window} window, ${c.first ?? "?"} to ${c.last ?? "?"}, ${String(c.sessions)} sessions)` : "";
+  const runLine = c
+    ? `${c.run} (called ${c.run_arm} there, ${c.window} window, ${c.first ?? "?"} to ${c.last ?? "?"}, ${String(c.sessions)} sessions)`
+    : "";
   if (data.error !== null) return <Note title="against its backtest">{<p className="error">{data.error}</p>}</Note>;
   if (c === null) {
     return (
       <Note title="no matching backtest">
         <p className="muted">
-          No stored run has tried {data.arm}&apos;s settings as they are now, so there is nothing to read it against. A reference appears once a replay
-          runs an arm with these settings.
+          No stored run has tried {data.arm}&apos;s settings as they are now, so there is nothing to read it against. A reference appears
+          once a replay runs an arm with these settings.
         </p>
       </Note>
     );
@@ -87,14 +89,22 @@ export function ArmBacktestBody({ data }: { data: ArmBacktestReading }) {
         title="reading"
         value={STATE_WORDS[r.state] ?? r.state}
         tone={r.state === "inside" ? "pos" : r.state === "below" ? "neg" : "dim"}
-        foot={rows.length === 0 ? "no paper session yet" : `${String(counts.inside)} of ${String(rows.length)} sessions inside the usual range`}
+        foot={
+          rows.length === 0 ? "no paper session yet" : `${String(counts.inside)} of ${String(rows.length)} sessions inside the usual range`
+        }
         help={HELP}
       />
       <FliesTile
         title="sessions"
         value={needed === null ? String(r.sample?.have ?? 0) : `${String(r.sample?.have ?? 0)} of ${String(needed)}`}
         tone="dim"
-        foot={needed === null ? "the run's mean is not above zero, so no sample is computed" : "the run's spread needs this many; until then a forward read"}
+        foot={
+          r.sample?.basis === "beyond_run"
+            ? beyondRun(ref.trades, "sessions")
+            : needed === null
+              ? "the run's mean is not above zero, so no sample is computed"
+              : "the run's spread needs this many; until then a forward read"
+        }
       />
       <FliesTile
         title="mean session"
@@ -131,7 +141,12 @@ export function ArmBacktestBody({ data }: { data: ArmBacktestReading }) {
           {data.matches.length > 1 && (
             <>
               <dt>also matching</dt>
-              <dd>{data.matches.slice(1).map((m) => `${m.run} (${m.window})`).join(", ")}</dd>
+              <dd>
+                {data.matches
+                  .slice(1)
+                  .map((m) => `${m.run} (${m.window})`)
+                  .join(", ")}
+              </dd>
             </>
           )}
         </dl>

@@ -134,7 +134,10 @@ export function readContangoSummary(config: ConsoleConfig, q: SummaryQuery): Mod
     q.day,
   );
   const window = summaryWindow(q.range, session.day);
-  const trades = scopeTrades(all.map(toTrade).filter((t) => inWindow(t.session, window)), q);
+  const trades = scopeTrades(
+    all.map(toTrade).filter((t) => inWindow(t.session, window)),
+    q,
+  );
 
   const open = facts.openEntries.filter((s) => window.to === null || s <= window.to).length;
   const hero = heroOf(trades, true, open);

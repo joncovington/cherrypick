@@ -44,15 +44,16 @@ import time
 from pathlib import Path
 from typing import Any
 
-from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 
-from . import fullset, paths
+from . import fetchprogress, fullset, paths
 from .chainfetch import prior_refusals, settled, vendor_root
 from .fetchpool import ABORT, OK, run_pool
 from .storeopen import open_store
 from .vendor import FATAL, VendorRefusal
 
+#: The progress file of a run, and the name the research queue and the console read it by.
+JOB = "backtest-fetch-intraday-chains"
 DB_NAME = "intraday_chains.db"
 #: The vendor's way of saying it holds nothing for a request: an empty chain, not a refusal to retry.
 NO_DATA = "no_data"
@@ -238,58 +239,59 @@ def fetch_windows(
             "stopped": False,
         }
         started = time.monotonic()
-        rep = core_progress.Reporter("backtest-fetch-intraday-chains")
-        rep.split(
-            "requests", (k[0] for k in requests), unit="windows", done=(k[0] for k in requests if k in done)
-        )
+        with fetchprogress.track(
+            JOB,
+            "requests",
+            "windows",
+            [k[0] for k in requests if k in done] + [k[0] for k in todo],  # what this run covers
+            (k[0] for k in requests if k in done),
+            report,
+        ) as progress:
 
-        def submit(ex, key):
-            sym, day, exp, start, end, interval = key
-            extra = {"strike_range": strike_ranges[key]} if key in strike_ranges else {}
-            return ex.submit(
-                client.chain_window, vendor_root(sym), day, exp, start, end, interval=interval, **extra
-            )
+            def submit(ex, key):
+                sym, day, exp, start, end, interval = key
+                extra = {"strike_range": strike_ranges[key]} if key in strike_ranges else {}
+                return ex.submit(
+                    client.chain_window, vendor_root(sym), day, exp, start, end, interval=interval, **extra
+                )
 
-        def after_batch() -> None:
-            done_n = report["complete"] + report["empty"] + report["refused"]
-            if done_n and done_n % 100 == 0:
-                rate = done_n / max(1e-9, time.monotonic() - started)
-                log(f"intraday {done_n}/{len(todo)} ({rate:.2f}/s), {report['refused']} refused")
+            def after_batch() -> None:
+                done_n = report["complete"] + report["empty"] + report["refused"]
+                if done_n and done_n % 100 == 0:
+                    rate = done_n / max(1e-9, time.monotonic() - started)
+                    log(f"intraday {done_n}/{len(todo)} ({rate:.2f}/s), {report['refused']} refused")
 
-        def handle(key, fut):
-            try:
-                rows = fut.result()
-            except VendorRefusal as refusal:
-                if refusal.reason == NO_DATA:
-                    write_window(conn, key, [])
-                    report["empty"] += 1
-                else:
+            def handle(key, fut):
+                try:
+                    rows = fut.result()
+                except VendorRefusal as refusal:
+                    if refusal.reason == NO_DATA:
+                        write_window(conn, key, [])
+                        report["empty"] += 1
+                    else:
+                        with conn:
+                            _record(conn, key, REFUSED, 0, 0, f"{refusal.reason}: {refusal.detail}"[:300])
+                        report["refused"] += 1
+                        report["settled"] += settled(refusal, key, prior)
+                    if refusal.reason in FATAL:
+                        report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
+                        return ABORT
+                except Exception as exc:  # noqa: BLE001 -- one request's failure is that request's
                     with conn:
-                        _record(conn, key, REFUSED, 0, 0, f"{refusal.reason}: {refusal.detail}"[:300])
+                        _record(conn, key, REFUSED, 0, 0, f"{type(exc).__name__}: {exc}"[:300])
                     report["refused"] += 1
-                    report["settled"] += settled(refusal, key, prior)
-                if refusal.reason in FATAL:
-                    report["aborted"] = f"{refusal.reason}: {refusal.detail}"[:300]
-                    return ABORT
-            except Exception as exc:  # noqa: BLE001 -- one request's failure is that request's
-                with conn:
-                    _record(conn, key, REFUSED, 0, 0, f"{type(exc).__name__}: {exc}"[:300])
-                report["refused"] += 1
-            else:
-                n = write_window(conn, key, rows)
-                report["complete" if n else "empty"] += 1
-                report["rows"] += n
-            rep.advance("requests", current=f"{key[0]} {key[1]}", key=key[0])
-            return OK
+                else:
+                    n = write_window(conn, key, rows)
+                    report["complete" if n else "empty"] += 1
+                    report["rows"] += n
+                progress.advance(key[0], f"{key[0]} {key[1]}")
+                return OK
 
-        report["stopped"] = run_pool(
-            todo, submit, handle, workers=workers, stop=stop, after_batch=after_batch
-        )
-        report["seconds"] = round(time.monotonic() - started, 1)
-        if report.get("stopped"):
-            rep.note("stopped: resumes from here on the next run")
-        rep.finish("failed" if report.get("aborted") else "done")
-        return report
+            report["stopped"] = run_pool(
+                todo, submit, handle, workers=workers, stop=stop, after_batch=after_batch
+            )
+            report["seconds"] = round(time.monotonic() - started, 1)
+            return report
     finally:
         conn.close()
 

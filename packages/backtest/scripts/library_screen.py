@@ -1,0 +1,389 @@
+"""The library screen (#1729): one scouted candidate and its settings grid, replayed on the design part of
+its window only, every try counted in the library's ledger.
+
+    python packages/backtest/scripts/library_screen.py plan --batch <scout batch> --candidate c1 \\
+        --from 2024-01-02 --to 2026-12-03 [--source NAME]
+    python packages/backtest/scripts/library_screen.py run --plan <plan path>
+    python packages/backtest/scripts/library_screen.py screen --batch <scout batch> --candidate c1
+    python packages/backtest/scripts/library_screen.py placebo --result library-<stamp>-c1
+
+The rules are `cherrypick.backtest.library`; this script checks, replays and writes:
+
+- **plan** reads the candidate from its sealed batch, resolves it as the module would load it (with no
+  config of this machine's), runs the module's own check, names the grid's settings the check accepts,
+  fixes the split and writes the plan (`library-<stamp>-<id>.plan.json`, no figure in it), then counts
+  every point of it in the library's ledger before the plan is written, so a run that never finishes
+  is still counted. A plan is write-once.
+- **run** replays the plan's points in one pass of the driver over the design sessions only
+  (`automation_backtest.prepare` and `replay_resumed`, the Builder backtest's own store choice and
+  resume), refusing if any session reaches the split, and writes the result beside other licensed
+  results when the store was the vendor's (`paths.library_dir`). Never into the repo. A licensed store
+  is read only while the licence allows new work. A result is write-once.
+- **screen** is the two as the research queue runs them for one candidate (the orchestrator's
+  `library_queue`): its window and chain store from the automations module's own suggestion
+  (`drafts.draft` from shipped defaults only, which writes nothing; a candidate our data does not cover,
+  or whose chains need different stores, is refused and never counted), then `plan`, then `run`. A retry
+  keeps the plan an earlier attempt wrote, so it replays the same split and counts nothing twice.
+  Once the result is written, and when the candidate enters on a signal, it queues the placebo.
+- **placebo** replays the candidate as published and each passing setting at random entry minutes on
+  the same design sessions (`automation_backtest.replay_placebo`, `cherrypick.backtest.placebo`), and
+  writes `library-<stamp>-<id>.placebo.json` beside the result, by point, once. It costs several
+  times the run, so it is a queue row of its own. `placebo --filtered` is the filtered control
+  (#1792), for a candidate whose signal keeps `only_when` filters: the same draws entered only where
+  they hold, into `library-<stamp>-<id>.filtered-placebo.json`. `screen` queues each that is due.
+
+Progress is reported overall and per symbol by the replay itself (`automation_backtest.replay_resumed`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import automation_backtest as ab  # noqa: E402
+import exit_grid  # noqa: E402
+from cherrypick.automations import config as ens_config  # noqa: E402
+from cherrypick.core import jsonio, progress  # noqa: E402
+from cherrypick.core.clock import ET  # noqa: E402
+
+from cherrypick.backtest import exitgrid, ideafiles, library, paths, placebo, settings  # noqa: E402
+
+JOB = "library_screen-run"
+PLACEBO_JOB = "library_screen-placebo"
+DRIVER = "packages/backtest/scripts/library_screen.py"
+STUDY = "library"
+REPLAY_CODE = (*ab.REPLAY_CODE, "packages/backtest/scripts/library_screen.py")
+BATCH_FILE = re.compile(r"^scout-(\d{10})\.json$")
+CANDIDATE_KEYS = ("id", "name", "title", "mechanism", "sources", "trade_sha256")
+
+
+def _now() -> str:
+    return datetime.now(ET).isoformat(timespec="seconds")
+
+
+def resolved(cand: dict) -> dict:
+    """The candidate as the module loads an automation, under its check name, from no config of this
+    machine's: shipped defaults and the candidate's own keys only."""
+    name = f"scout-{cand['name']}"
+    try:
+        return ens_config.load_arms({"automations": {name: cand["automation"]}})[name]
+    except (ValueError, KeyError) as exc:
+        raise library.Refused(f"the module cannot load candidate {cand['id']}: {exc}") from exc
+
+
+def the_batch(path: Path, cid: str) -> tuple[str, dict, dict]:
+    """(the batch's stamp, the batch, the candidate), refused where the file is not a scout batch or the
+    candidate is not in it as admitted."""
+    m = BATCH_FILE.match(path.name)
+    if not m:
+        raise exit_grid.Stop("the batch is a scout batch file, scout-YYMMDDHHMM.json")
+    try:
+        batch = json.loads(path.read_text(encoding="utf-8"))
+        return m.group(1), batch, library.candidate(batch, cid)
+    except (OSError, ValueError) as exc:  # library.Refused is a ValueError
+        raise exit_grid.Stop(f"the batch cannot be used: {exc}") from exc
+
+
+def plan_path(stamp: str, cid: str) -> Path:
+    return library.plan_file(library.result_name(stamp, cid))
+
+
+def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str | None) -> dict:
+    """Check one candidate, fix its split and grid, count its points in the ledger, then write its plan:
+    the answer `plan` prints. A plan is write-once."""
+    stamp, batch, cand = the_batch(batch_path, cid)
+    try:
+        win = library.window(start, end)
+        arm = resolved(cand)
+        if why := exit_grid.refusal(arm):
+            raise library.Refused(f"the module's check refuses candidate {cand['id']}: {why}")
+    except library.Refused as exc:
+        raise exit_grid.Stop(str(exc)) from exc
+    out = plan_path(stamp, cid)
+    if out.exists():
+        raise exit_grid.Stop(f"{out.name} is planned already: a plan is write-once")
+    grid, refused = exit_grid.checked(exitgrid.variants(arm))
+    points = library.trials(cand["trade_sha256"], grid)
+    plan = {
+        "name": library.result_name(stamp, cid),
+        "kind": library.KIND_PLAN,
+        "batch": ideafiles.home_path(batch_path),
+        "batch_sha256": batch["sha256"],
+        "candidate": {k: cand.get(k) for k in CANDIDATE_KEYS},
+        "symbol": str(arm["symbol"]).upper(),
+        "source": source,
+        "window": win,
+        "arm": arm,
+        "grid": {vid: {k: row[k] for k in ("axis", "value", "words")} for vid, row in grid.items()},
+        "refused": refused,
+        "points": points,
+        "planned_at": _now(),
+    }
+    # Counted before the plan is written: a plan on disk is always in the ledger.
+    added = library.record(stamp, cid, points, win)
+    plan["sha256"] = library.sealed(plan)
+    jsonio.write_json_atomic(out, plan)
+    return {"ok": True, "plan": str(out), "name": plan["name"], "points": len(points), "added": added,
+            "library_trials": library.count()}  # fmt: skip
+
+
+def suggested(cand: dict) -> tuple[str, str, str | None]:
+    """The candidate's window and its chain's store, as the automations module suggests a backtest of
+    it (`drafts.draft`, which writes nothing), refused where our data does not cover one."""
+    from cherrypick.automations import drafts
+    from cherrypick.core.clock import now_et
+
+    # Shipped defaults only, as `resolved` loads the arm the plan replays: no config of this machine's.
+    check = drafts.draft({}, f"scout-{cand['name']}", cand["automation"], now_et().date())
+    if check.get("problems"):
+        raise exit_grid.Stop(f"the module's check refuses candidate {cand['id']}: {check['problems'][0]}")
+    sug = (check.get("view") or {}).get("suggestion")
+    if not sug:
+        raise exit_grid.Stop("the module suggests no backtest of it")
+    if not sug.get("possible"):
+        short = [str(n.get("field")) for n in sug.get("needs") or [] if not n.get("covered")]
+        raise exit_grid.Stop(f"our data does not cover a backtest of it ({', '.join(short) or 'a need'})")
+    stores = {n["source"] for n in sug.get("needs") or [] if n.get("field") == "chain" and n.get("source")}
+    if len(stores) > 1:
+        raise exit_grid.Stop(f"its chains are covered by different stores ({', '.join(sorted(stores))})")
+    source = next(iter(stores), None)
+    return sug["window"][0], sug["window"][1], source
+
+
+def the_plan(path: Path) -> tuple[dict, dict, dict]:
+    """The plan, its base and its grid, refused where the plan was changed or the grid's code no longer
+    names the points it counted."""
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    if plan.get("kind") != library.KIND_PLAN or not isinstance(plan.get("arm"), dict):
+        raise exit_grid.Stop("not a library plan")
+    base = plan["arm"]
+    if why := exit_grid.refusal(base):
+        raise exit_grid.Stop(f"the module's check refuses the planned candidate: {why}")
+    grid = {vid: row for vid, row in exitgrid.variants(base).items() if vid in (plan.get("grid") or {})}
+    if plan.get("sha256") != library.sealed(plan):
+        raise exit_grid.Stop("the plan was changed after it was written")
+    w = plan.get("window") or {}
+    try:
+        if library.window(w.get("first"), w.get("last")) != w:
+            raise exit_grid.Stop("the plan's split is not the one its window fixes")
+    except library.Refused as exc:
+        raise exit_grid.Stop(str(exc)) from exc
+    base_sha = (plan.get("candidate") or {}).get("trade_sha256")
+    if library.trials(base_sha, grid) != plan.get("points"):
+        raise exit_grid.Stop("the grid no longer gives the points the plan counted: plan the candidate again")
+    return plan, base, grid
+
+
+def run_plan(path: Path) -> dict:
+    """Replay a plan's points on the design sessions and write the result once: the answer `run` prints."""
+    s = settings.load(None)
+    plan, base, grid = the_plan(path)
+    win, symbol, name = plan["window"], plan["symbol"], plan["name"]
+    # Each point once: its id, its automation and its words, the candidate as written first.
+    points = [(library.BASE, base, "as published")]
+    points += [(vid, row["arm"], plan["grid"][vid]["words"]) for vid, row in grid.items()]
+    chosen = {arm["name"]: {**arm, "enabled": True} for _pid, arm, _words in points}
+    with progress.Reporter(JOB) as rep:
+        try:
+            source, store, h, vix_daily, volumes = ab.prepare(
+                chosen, symbol, win["first"], win["design_last"], plan.get("source"), s, min_density=0.0,
+                rep=rep,
+            )  # fmt: skip
+        except ab.Refused as exc:
+            rep.finish("failed")
+            raise exit_grid.Stop(str(exc), 2) from exc
+        within = [d for d in h.sessions if win["first"] <= d <= win["design_last"]]
+        sessions = library.design_only(within, win["split"])
+        if sessions != within:
+            rep.finish("failed")
+            raise exit_grid.Stop("a held-out session reached the replay")
+        out = paths.library_dir(source.licensed) / f"{name}.json"
+        if out.exists():
+            rep.finish("failed")
+            raise exit_grid.Stop(f"{out.name} is written already: a result is write-once")
+        by_arm, rs = exit_grid.replay(
+            chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store, job=JOB,
+            code=REPLAY_CODE,
+        )  # fmt: skip
+    trades = {pid: by_arm.get(arm["name"], []) for pid, arm, _words in points}
+    rows = [
+        {
+            "id": pid,
+            "words": words,
+            "trade_sha256": plan["points"][pid],
+            **library.read(trades[pid], win["split"]),
+        }
+        for pid, _arm, words in points
+    ]
+    result = {
+        "name": name,
+        "kind": library.KIND_RESULT,
+        "batch": plan["batch"],
+        "batch_sha256": plan["batch_sha256"],
+        "plan": ideafiles.home_path(path),
+        "candidate": plan["candidate"],
+        "symbol": symbol,
+        "source": source.name,
+        "store": ab.stored(store),
+        "licensed": source.licensed,
+        "window": win,
+        "replayed": {"first": sessions[0], "last": sessions[-1], "count": len(sessions)}
+        if sessions
+        else None,
+        "rows": rows,
+        "trades": trades,
+        "library_trials": library.count(),
+        "declared": [],
+        "generated_at": _now(),
+    }
+    jsonio.write_json_atomic(out, result)
+    rs.finish()
+    return {"ok": True, "path": str(out), "passes": [r["id"] for r in rows if r["passes"]],
+            "library_trials": result["library_trials"]}  # fmt: skip
+
+
+def _answer(work) -> int:
+    """Print one verb's answer, or its refusal as the scripts answer one."""
+    try:
+        out = work()
+    except exit_grid.Stop as exc:
+        return exit_grid.fail(exc)
+    print(json.dumps(out))
+    return 0
+
+
+def cmd_plan(args) -> int:
+    return _answer(
+        lambda: plan_candidate(Path(args.batch), args.candidate, args.start, args.end, args.source)
+    )
+
+
+def cmd_run(args) -> int:
+    return _answer(lambda: run_plan(Path(args.plan)))
+
+
+def screen(batch_path: Path, cid: str) -> dict:
+    """One candidate from batch to result, as the research queue runs it: its window from the module's
+    suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run. A
+    candidate already screened answers with its result and replays nothing. A signal candidate whose
+    placebo is not written yet has it queued, on a retry too: the queue refuses a second live row."""
+    stamp, _batch, cand = the_batch(batch_path, cid)
+    name = library.result_name(stamp, cid)
+    done = next((p for lic in (True, False) if (p := paths.library_dir(lic) / f"{name}.json").exists()), None)
+    if done is not None:
+        out = {"ok": True, "path": str(done), "already": True}
+    else:
+        path = plan_path(stamp, cid)
+        planned = None
+        if not path.exists():
+            planned = plan_candidate(batch_path, cid, *suggested(cand))
+        out = {**run_plan(path), "planned": planned is not None}
+    written = library.named(name)
+    store = written is not None and written[1].get("store")  # a result from before stores were recorded: none
+    if not store:
+        return out
+    due = {f: not placebo.file_for(written[0], filtered=f).exists() for f in placebo.CONTROLS}
+    if not any(due.values()):
+        return out
+    plan, signal, refused = library.plan_read(name)
+    if signal is None:  # said, never skipped quietly: Declare refuses this result for the same reason
+        if due[False]:
+            out["placebo"] = {"queued": False, "error": refused}
+        return out
+    step = f"{stamp}-{cid}-placebo"
+    if signal and due[False]:
+        out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], step)
+    if due[True] and placebo.filters_of(plan.get("arm") or {}):
+        out["placebo_filtered"] = ab.queue_step(
+            STUDY, DRIVER, ["placebo", "--result", name, "--filtered"], f"{step}-filtered"
+        )
+    return out
+
+
+def run_placebo(name: str, filtered: bool = False) -> dict:
+    """Replay result `name`'s candidate as published and each passing setting at random entry minutes
+    on its design sessions, and write the placebo file once: the answer `placebo` prints. With
+    `filtered`, the filtered control, entered only where the signal's filters hold."""
+    found = library.named(name)
+    if found is None:
+        raise exit_grid.Stop(f"no library result {name!r}")
+    path, doc = found
+    if not doc.get("store"):
+        raise exit_grid.Stop(
+            f"{name} records no store: its placebo could replay other data than its run's", 2
+        )
+    out = placebo.file_for(path, filtered=filtered)
+    if out.exists():
+        raise exit_grid.Stop(f"{out.name} is written already: a placebo is write-once")
+    plan, base, grid = the_plan(library.plan_file(name))
+    if not placebo.is_signal(base):
+        return {"ok": True, "path": None, "why": "the candidate does not enter on a signal"}
+    if filtered and placebo.filters_of(base) is None:
+        return {"ok": True, "path": None, "why": "the candidate's signal keeps no filters"}
+    by_point = {library.BASE: base, **{vid: row["arm"] for vid, row in grid.items()}}
+    chosen = [pid for pid in library.placebo_points(doc) if pid in by_point]
+    arms = {by_point[pid]["name"]: {**by_point[pid], "enabled": True} for pid in chosen}
+    trades = {by_point[pid]["name"]: doc["trades"].get(pid) or [] for pid in chosen}
+    win = doc["window"]
+    try:
+        sessions, book = ab.replay_placebo(
+            arms, trades, doc["symbol"], win["first"], win["design_last"], doc.get("source"),
+            job=PLACEBO_JOB, store=doc.get("store"), count=(doc.get("replayed") or {}).get("count"),
+            filtered=filtered,
+        )  # fmt: skip
+    except ab.Refused as exc:
+        raise exit_grid.Stop(str(exc), 2) from exc
+    if library.design_only(sessions, win["split"]) != sessions:
+        raise exit_grid.Stop("a held-out session reached the placebo")
+    written = placebo.document(name, sessions, trades, book.trades, now=_now(), filtered=filtered)
+    written["arms"] = {pid: written["arms"][by_point[pid]["name"]] for pid in chosen}
+    if out.exists():  # again: another placebo of this result may have finished while this one replayed
+        raise exit_grid.Stop(f"{out.name} is written already: a placebo is write-once")
+    jsonio.write_json_atomic(out, written)
+    return {"ok": True, "path": str(out), "answers": {pid: a["answer"] for pid, a in written["arms"].items()}}
+
+
+def cmd_screen(args) -> int:
+    return _answer(lambda: screen(Path(args.batch), args.candidate))
+
+
+def cmd_placebo(args) -> int:
+    return _answer(lambda: run_placebo(args.result, args.filtered))
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    pl = sub.add_parser("plan", help="check a candidate, fix its split and grid, count its points")
+    pl.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
+    pl.add_argument("--candidate", required=True, help="the candidate's id in the batch: c1, c2, ..")
+    pl.add_argument("--from", dest="start", required=True, help="the window's first day")
+    pl.add_argument("--to", dest="end", required=True, help="the window's last day")
+    pl.add_argument("--source", default=None, help="the store the suggestion found covering it")
+    pl.set_defaults(fn=cmd_plan)
+    rn = sub.add_parser("run", help="replay a plan's points on the design sessions and write the result")
+    rn.add_argument("--plan", required=True, help="the plan's path")
+    rn.set_defaults(fn=cmd_run)
+    sc = sub.add_parser("screen", help="one candidate from batch to result: window, plan, run (the queue's)")
+    sc.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
+    sc.add_argument("--candidate", required=True, help="the candidate's id in the batch: c1, c2, ..")
+    sc.set_defaults(fn=cmd_screen)
+    pb = sub.add_parser(
+        "placebo", help="replay a result's passing points at random entry minutes (the queue's)"
+    )
+    pb.add_argument("--result", required=True, help="the result's name, library-YYMMDDHHMM-cN")
+    pb.add_argument(
+        "--filtered", action="store_true", help="the filtered control: inside the signal's filters"
+    )
+    pb.set_defaults(fn=cmd_placebo)
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

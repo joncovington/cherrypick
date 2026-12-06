@@ -1549,9 +1549,28 @@ select.text-input {
   }
 }
 
-@container (min-width: 45rem) {
+/* Five tiles in a mid-width card: two columns, the fifth across both, so no half row is left. Ten
+   step 2 / 5. */
+@container (min-width: 27rem) {
   .stats-grid.tile-grid-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats-grid.tile-grid-5 > :nth-child(5) {
+    grid-column: 1 / -1;
+  }
+}
+
+.stats-grid.tile-grid-10 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (min-width: 45rem) {
+  .stats-grid.tile-grid-5,
+  .stats-grid.tile-grid-10 {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .stats-grid.tile-grid-5 > :nth-child(5) {
+    grid-column: auto;
   }
 }
 
@@ -4307,34 +4326,6 @@ select.text-input {
   margin: 0.4rem 0 0;
   padding-left: 1.1rem;
 }
-.ts-row {
-  display: grid;
-  gap: 14px;
-}
-.ts-row-3 {
-  grid-template-columns: repeat(3, 1fr);
-}
-/* The money row grew to four cards (net / capture / return-on-risk / win-rate); the gauge cards
-   hold their width via the shared max-widths below, so no card takes a different fraction. */
-.ts-row-4 {
-  grid-template-columns: repeat(4, 1fr);
-}
-.ts-row-2 {
-  grid-template-columns: 3fr 2fr;
-}
-@media (max-width: 1100px) {
-  .ts-row-3,
-  .ts-row-4,
-  .ts-row-2 {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 1500px) and (min-width: 1101px) {
-  .ts-row-4 {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 .ts-pos {
   color: var(--pos);
 }
@@ -5174,6 +5165,12 @@ select.text-input {
 
 /* Trade summary — weekday card: calendar-order columns on a true zero baseline (a negative day
  * drops below it), with count and win-% pills beside the day label. */
+/* The card's own width decides the layout below, not the viewport: a phone, a tablet's narrow
+ * column and a split pane all give five columns too narrow for a label in a row. */
+.ts-week-box {
+  container: wday / inline-size;
+  width: 100%;
+}
 .ts-week {
   display: flex;
   gap: 0.9rem;
@@ -5229,6 +5226,27 @@ select.text-input {
   font-size: 0.66rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+.ts-wday-short {
+  display: none;
+}
+/* Under 600px of card, five columns are each narrower than a day and its two pills in a row: the
+ * label stacks, the day above its count and win rate, and a figure of $1,000 or more takes its short
+ * form (the full one stays in the column's title). */
+@container wday (max-width: 600px) {
+  .ts-week {
+    gap: 0.4rem;
+  }
+  .ts-wday-label {
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .ts-wday-full {
+    display: none;
+  }
+  .ts-wday-short {
+    display: inline;
+  }
 }
 
 /* Trade summary — the entries pager: quiet arrows in the card's aside, the page stated between. */
@@ -6054,6 +6072,24 @@ select.text-input {
 }
 .study-report-table {
   overflow-x: auto;
+}
+.study-long-run table {
+  min-width: 560px;
+}
+.study-long-run table.study-long-run-bills {
+  min-width: 680px;
+}
+/* Against bills, the yearly rule's year bar: a study's verdict colours as text, like the mockup; never a P&L's green or red. */
+.study-long-run .against-held {
+  color: var(--verdict-pass);
+}
+
+.study-long-run .against-short {
+  color: var(--verdict-fail);
+}
+
+.study-long-run .study-long-run-all td {
+  border-top: 1px solid var(--border);
 }
 
 .study-decision {
@@ -7354,6 +7390,97 @@ select.text-input {
   font-size: 22px;
 }
 
+/* The every-arm tile runs the full width above the arms' tiles (not a 2x2 block), so it never forces a
+   second column at 390; its payoff takes a height of its own, having no two-row cell to fill. */
+.study-tiles.meic-arm-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-rows: auto;
+}
+.meic-arm-tiles .meic-arm-hero {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  min-height: 0;
+}
+.meic-arm-tiles .meic-arm-hero .meic-arm-payoff.is-tall {
+  flex: none;
+  height: 200px;
+}
+
+.meic-arm-tile .meic-arm-top {
+  align-items: flex-start;
+}
+.meic-arm-tile .meic-arm-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.meic-arm-session {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+
+.meic-arm-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* An arm's last sessions with a close: a bar each, above zero green and below red, scaled within the tile. */
+.meic-arm-record {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.meic-arm-strip {
+  display: flex;
+  gap: 3px;
+  height: 44px;
+}
+.meic-arm-day {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.meic-arm-up,
+.meic-arm-down {
+  flex: 1;
+  display: flex;
+}
+.meic-arm-up {
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border);
+}
+.meic-arm-down {
+  align-items: flex-start;
+}
+.meic-arm-up > span,
+.meic-arm-down > span {
+  width: 100%;
+}
+.meic-arm-up > span {
+  background: var(--pos);
+  border-radius: 2px 2px 0 0;
+}
+.meic-arm-down > span {
+  background: var(--neg);
+  border-radius: 0 0 2px 2px;
+}
+.meic-arm-record-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.meic-arm-record-foot > :nth-child(2) {
+  flex: 1;
+  text-align: center;
+  white-space: normal;
+}
+
 .meic-arm-payoff {
   display: block;
   width: 100%;
@@ -7386,17 +7513,13 @@ select.text-input {
   color: var(--text-muted);
 }
 
+/* The fills, then the refusal in words under them (the words run long, so each has the line), then
+   the refusal's bar. */
 .meic-arm-checks {
   margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.meic-arm-checks-line {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
   font-size: 11.5px;
   color: var(--text-muted);
 }
@@ -12224,6 +12347,26 @@ svg.vol-curve text {
 .builder-run-head h3 {
   margin: 0;
 }
+/* A run that entered few of the sessions open to it, or replayed past the pre-flight. */
+.builder-run-warning {
+  margin: 0.4rem 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 6px;
+  color: var(--warn);
+}
+/* A close's kind and how it was read stay on one line; a narrow card scrolls the table, as the years do. */
+.builder-closes-table th,
+.builder-closes-table td {
+  white-space: nowrap;
+}
+.builder-one-contract {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  white-space: nowrap;
+}
 .builder-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -12563,6 +12706,47 @@ svg.vol-curve text {
 .builder-idea-verdict.failed {
   color: var(--surface);
   background: var(--verdict-fail);
+}
+/* Declare asks for the mechanism in one line, wrapping on a phone; a declared item names its item. */
+.builder-declare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem 0.6rem;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.builder-declare label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+.builder-declare input {
+  font: 13px inherit;
+  color: var(--text);
+  background: var(--canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 4px 8px;
+  min-height: 32px;
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 600px) {
+  .builder-declare input,
+  .builder-declare .btn {
+    min-height: 44px;
+  }
+}
+.builder-idea-declared {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+.builder-idea-declared p {
+  margin: 0;
 }
 .builder-idea-declaration pre {
   font-size: 0.75rem;
@@ -13070,6 +13254,14 @@ svg.vol-curve text {
   gap: 0.15rem;
   white-space: nowrap;
 }
+/* MEIC's calendar periods on one line (pages/Meic/MeicPeriodLine.tsx). */
+.pf-periods { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 8px; align-items: baseline; }
+.pf-period { white-space: nowrap; }
+.pf-period-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.pf-period b { font-family: var(--num-face); font-size: 1.05rem; }
+.pf-period b.pos { color: var(--pos); }
+.pf-period b.neg { color: var(--neg); }
+.pf-period .muted { font-size: 12px; }
 /* Where the performance tab says each arm's card is on its own page. */
 .pf-pointer {
   margin: 0;
@@ -13092,6 +13284,55 @@ svg.vol-curve text {
   align-self: center;
   margin: 0;
   font-size: 0.85rem;
+}
+.ts-setapart {
+  margin: 0;
+  font-size: 0.85rem;
+}
+/* MEIC's today tab: the cost line under the strip, the statistics fold, the waiting line that
+   stands in for empty cards, and the entries fold. */
+.ts-costline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.ts-stats {
+  border-top: 1px solid var(--border);
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  font-size: 0.8rem;
+}
+.ts-stats > summary {
+  cursor: pointer;
+}
+.ts-stats > p {
+  margin: 0.4rem 0 0;
+}
+.ts-waiting {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  font-size: 0.85rem;
+}
+.ts-fold {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+}
+.ts-fold > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.ts-fold[open] > summary {
+  margin-bottom: 0.75rem;
+}
+.ts-status {
+  margin: 0;
 }
 .past-arms {
   margin: 0;
@@ -13370,6 +13611,39 @@ svg.vol-curve text {
 }
 .grp-pending {
   color: var(--accent);
+}
+/* The limits a group runs on, one sentence a line, beside its budget. */
+.grp-limits {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 2px;
+}
+/* One button unlocks the budget and the limits together: a row of its own under them. */
+.grp-change {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+/* Read-only, once the group has run: its start, its budget and its limits side by side, then the one
+   button that changes them; one column on a narrow screen. */
+.grp-controls.grp-ro {
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr) minmax(0, 1.4fr);
+}
+.grp-controls.grp-ro .grp-budget-ro {
+  grid-column: auto;
+}
+@media (max-width: 900px) {
+  .grp-controls.grp-ro {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .grp-controls.grp-ro {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .grp-tipwrap {
   position: relative;
@@ -15733,6 +16007,51 @@ span.b-start {
   color: var(--chart-orange);
 }
 
+/* A MEIC arm's record (pages/Meic/MeicArmRecord.tsx): the read-window and control lines, the
+   statistics folded over the per-trade net, the grouped changes under the chart, the waiting line,
+   and the drawdown as a card of its own. */
+.ar-line {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.ar-stats {
+  font-size: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+.ar-stats > summary {
+  cursor: pointer;
+  line-height: 1.45;
+}
+.ar-stats[open] > summary {
+  margin-bottom: 0.6rem;
+}
+.ar-breaks {
+  margin: 0.6rem 0 0;
+  padding-left: 1.3rem;
+  columns: 2 22rem;
+  column-gap: 2rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.ar-breaks b {
+  font-weight: 600;
+  color: var(--text);
+}
+.pf-row > .card.ar-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  background: transparent;
+  border-style: dashed;
+  font-size: 0.85rem;
+}
+.ar-drawdown .uw {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* The drawdown under the cumulative chart: its four figures, then the fall below the running high. */
 .uw {
   margin-top: 0.9rem;
@@ -15743,4 +16062,503 @@ span.b-start {
   margin: 0 0 0.5rem;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+/* Greek P&L attribution (components/attribution/): the arm page's two cards and a trade's card.
+   Each card body is its own container, so the ladder folds by the card's width, not the window's:
+   the same markup sits in a full-width arm page and in the trade drill of a narrow table. */
+.ga {
+  container: ga / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.ga-line {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.ga-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.ga-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.ga-kv b {
+  color: var(--text);
+  font-weight: 600;
+}
+.ga-warn,
+.ga-info {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+.ga-warn {
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  color: var(--warn);
+}
+.ga-warn b {
+  color: var(--text);
+}
+.ga-info {
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text);
+}
+.ga-caveat {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.ga-sub-title {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.ga-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.78rem;
+}
+.ga-ladder {
+  display: flex;
+  flex-direction: column;
+}
+.ga-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) 7.5rem 6.5rem;
+  align-items: center;
+  column-gap: 0.9rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+  min-height: 2.3rem;
+}
+.ga-single .ga-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr) 7.5rem;
+}
+.ga-head {
+  background: var(--surface-sunken);
+  min-height: 0;
+  padding-block: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.ga-row.ga-head span:nth-child(n + 3) {
+  text-align: right;
+}
+.ga-lbl {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ga-lbl small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.ga-sub {
+  background: var(--surface-raised);
+  font-weight: 700;
+  border-top: 1px solid var(--border-strong);
+}
+.ga-measure .ga-lbl,
+.ga-measure .ga-v {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.ga-v {
+  text-align: right;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.ga-bar {
+  position: relative;
+  height: 14px;
+}
+.ga-bar::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--chart-grid-strong);
+}
+.ga-bar i {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 2px;
+}
+.ga-bar i.ga-pos {
+  left: 50%;
+}
+.ga-bar i.ga-neg {
+  right: 50%;
+}
+.ga-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.ga-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.ga-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ga-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+.ga-plot {
+  display: flex;
+  gap: 0.4rem;
+}
+.ga-plot svg {
+  flex: 1;
+  min-width: 0;
+  height: 220px;
+  display: block;
+}
+.ga-yax {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 4.6rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+.ga-xax {
+  display: flex;
+  justify-content: space-between;
+  margin-left: 5rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+.ga-nodata {
+  fill: var(--surface-hover);
+  opacity: 0.45;
+}
+.ga-grid {
+  stroke: var(--chart-grid-mid);
+}
+.ga-zero {
+  stroke: var(--chart-grid-strong);
+  stroke-dasharray: 3 3;
+}
+.ga-stop {
+  stroke: var(--neg);
+  stroke-dasharray: 2 3;
+}
+.ga-table th,
+.ga-table td {
+  white-space: nowrap;
+}
+.ga-total td {
+  font-weight: 700;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border-strong);
+}
+.ga-steps {
+  max-height: 22rem;
+  overflow: auto;
+}
+.ga-over {
+  display: flex;
+  flex-direction: column;
+}
+.ga-over-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 7rem 7rem 1.2rem;
+  align-items: center;
+  column-gap: 0.75rem;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+  min-height: 2.6rem;
+  color: var(--text);
+  text-decoration: none;
+}
+a.ga-over-row:hover,
+a.ga-over-row:focus-visible {
+  background: var(--surface-hover);
+}
+.ga-over-row.ga-head {
+  min-height: 0;
+  padding-block: 0.35rem;
+  background: var(--surface-sunken);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.ga-over-row > :nth-child(2),
+.ga-over-row > :nth-child(3) {
+  text-align: right;
+}
+.ga-go {
+  color: var(--text-muted);
+}
+.row-open {
+  cursor: pointer;
+}
+.row-open:hover,
+.row-open:focus-visible,
+.row-open-on {
+  background: var(--surface-hover);
+}
+.trade-detail > td {
+  padding: 0.6rem 0.6rem 0.9rem;
+}
+/* A table cell is nowrap by house rule and the history table scrolls sideways, so a row's detail would take
+   the width of every column. The drill is prose, charts and tables of its own: it stays as wide as the
+   visible part of the table (the scroller's own width) and sticks to its left edge as the table scrolls. */
+.table-scroll:has(.trade-drill) {
+  container-type: inline-size;
+}
+.trade-drill {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
+  box-sizing: border-box;
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ga-card {
+  margin-block: 0.4rem;
+}
+@container ga (max-width: 900px) {
+  .ga-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) 7rem 6rem;
+  }
+  .ga-single .ga-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.4fr) 7rem;
+  }
+}
+@container ga (max-width: 560px) {
+  .ga-row {
+    grid-template-columns: minmax(0, 1fr) 5.6rem 4.6rem;
+    column-gap: 0.4rem;
+    padding: 0.5rem 0.4rem;
+    min-height: 2.75rem;
+  }
+  .ga-row .ga-v {
+    font-size: 0.76rem;
+  }
+  .ga-single .ga-row {
+    grid-template-columns: minmax(0, 1fr) 6.2rem;
+  }
+  .ga-row .ga-bar,
+  .ga-row.ga-head span:nth-child(2),
+  .ga-lbl small {
+    display: none;
+  }
+  .ga-plot svg {
+    height: 170px;
+  }
+  .ga-yax {
+    width: 3.6rem;
+  }
+  .ga-xax {
+    margin-left: 4rem;
+  }
+  .ga-xax span:nth-child(even) {
+    display: none;
+  }
+  .ga-over-row {
+    grid-template-columns: minmax(0, 1fr) 6.5rem 1.2rem;
+    min-height: 3rem;
+  }
+  .ga-hide-p {
+    display: none;
+  }
+  .ga-more .btn {
+    min-height: 2.75rem;
+  }
+}
+
+/* An arm's sessions as a calendar (components/performance/SessionCalendar.tsx). */
+.sc-wrap { overflow-x: auto; padding-bottom: 4px; }
+/* Columns shrink to fit down to a five-figure net, then the grid outgrows its box (min-content wins over
+   max-width) and scrolls, the newest week in view, under weekday labels that stay put. */
+.sc-grid { display: grid; grid-template-columns: 44px repeat(var(--sc-weeks), minmax(112px, 150px)); gap: 6px; align-items: stretch; width: max-content; max-width: 100%; min-width: min-content; }
+.sc-hd { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 0 2px; }
+.sc-wd { font-size: 11px; color: var(--text-muted); font-family: var(--num-face); align-self: center; }
+.sc-wd, .sc-grid > .sc-hd:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); align-self: stretch; display: flex; align-items: center; margin-right: -6px; }
+.sc-c { border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; background: var(--surface-sunken); border: 1px solid var(--border); }
+.sc-d { font-size: 11px; color: var(--text); }
+.sc-v { font-family: var(--num-face); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-quiet .sc-v, .sc-unknown .sc-v, .sc-nr .sc-v { color: var(--text-muted); }
+.sc-off { background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 6px, var(--surface-raised) 6px 12px); }
+.sc-off .sc-v { color: var(--text-dim); font-size: 11px; font-family: inherit; }
+.sc-none { background: transparent; border-color: transparent; }
+.sc-half { color: var(--warn); margin-left: 4px; }
+.sc-partial { border: 1px dashed var(--warn); }
+/* A session that opens on a click (`onPick`): a button that keeps the cell's look. */
+button.sc-c { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outline: none; }
+.sc-t { font-family: var(--num-face); font-size: 12px; padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-t.pos { color: var(--pos); }
+.sc-t.neg { color: var(--neg); }
+.sc-note { margin: 0.4rem 0 0; font-size: 12px; }
+
+/* MEIC's breakdowns panel: every cut of one scope's trades in a single card, a table each. */
+.bk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 14px 28px; align-items: start; }
+.bk-cut { min-width: 0; }
+.bk-cut td:first-child, .bk-cut th:first-child { white-space: nowrap; }
+@media (max-width: 520px) {
+  .bk-cut .data-table th, .bk-cut .data-table td { padding-left: 6px; padding-right: 6px; }
+}
+.bk-title { margin: 0 0 4px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.bk-note { margin: 0.4rem 0 0; font-size: 12px; }
+.bk-grid + .bk-note { margin-top: 0.9rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+@media (max-width: 520px) {
+  .sc-grid { grid-template-columns: 32px repeat(var(--sc-weeks), 82px); gap: 4px; }
+  .sc-wd, .sc-grid > .sc-hd:first-child { margin-right: -4px; }
+  .sc-v { font-size: 11px; }
+  .sc-t { font-size: 11px; padding: 2px 4px; }
+  .sc-c { padding: 4px 5px; }
+}
+
+/* Backtest › library (issue 1733): candidates and their settings. A verdict reads in the Backtest page's
+   blue and orange, never a P&L's green and red. Wide screens read a table, phones read cards. */
+.lib-q { margin: 0 0 0.6rem; color: var(--text-muted); }
+.lib-lead { margin: 0 0 0.6rem; }
+.lib-sm { font-size: 12px; }
+.lib-pass { color: var(--verdict-pass); }
+.lib-fail { color: var(--verdict-fail); }
+.lib-body .study-tabs { flex-wrap: wrap; margin-bottom: 0.6rem; }
+.lib-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; align-items: center; margin-bottom: 0.6rem; }
+.lib-panel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-sunken); padding: 0.75rem; margin-bottom: 0.7rem; }
+.lib-panel label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; letter-spacing: 1px; color: var(--text-muted); }
+.lib-panel select, .lib-panel input, .lib-name input { font: 13px inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--border-strong); border-radius: 5px; padding: 4px 8px; min-height: 32px; }
+.lib-inline { display: inline-flex; gap: 0.4rem; align-items: center; letter-spacing: 0; }
+.lib-table tr.lib-idea td { background: var(--surface-sunken); border-top: 1px solid var(--border-strong); vertical-align: top; }
+/* Words wrap and read in the text face; only the figures keep the table's number face. */
+.lib-table td { white-space: normal; font-family: inherit; font-size: 12.5px; }
+.lib-table td.num { font-family: var(--num-face); font-size: 12px; }
+.lib-table th { white-space: normal; vertical-align: bottom; }
+.lib-table td.lib-title { min-width: 220px; max-width: 280px; }
+.lib-table td.lib-setting { padding-left: 30px; }
+.lib-table td.lib-shape { min-width: 90px; max-width: 120px; }
+.lib-table td.lib-entry { min-width: 150px; max-width: 190px; }
+.lib-table td.lib-random { min-width: 110px; max-width: 140px; }
+.lib-table td.lib-rank { min-width: 120px; max-width: 130px; font-family: inherit; font-size: 12.5px; }
+.lib-table td.lib-act-cell { min-width: 150px; }
+.lib-act-cell .lib-act { flex-direction: column; align-items: flex-start; }
+.lib-under { margin: 2px 0 0 14px; }
+.lib-base .lib-setting b { color: var(--text); }
+.lib-pt .lib-setting b { font-weight: 600; }
+.lib-exp, .lib-link { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lib-link { color: var(--accent); }
+.lib-car { display: inline-block; width: 14px; color: var(--text-muted); }
+.lib-act { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.lib-act > div { flex-basis: 100%; }
+.lib-name { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.lib-table tr.lib-src td { background: var(--surface-raised); padding: 0.75rem 1rem 0.9rem 2.9rem; }
+.lib-srcs { display: flex; flex-direction: column; gap: 0.5rem; font-size: 13px; }
+.lib-srcs ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.lib-srcs q { color: var(--text); font-style: italic; }
+.lib-foot { margin: 0.7rem 0 0; }
+.lib-narrow { display: none; flex-direction: column; gap: 0.6rem; }
+.lib-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.lib-card-head { padding: 0.6rem 0.75rem; background: var(--surface-sunken); display: flex; flex-direction: column; gap: 6px; }
+.lib-card-pt { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.lib-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
+.lib-kv > span { color: var(--text-muted); }
+/* A setting's tick for Compare › settings, and the bar that names the ticked ones. */
+.lib-table td.lib-pick-cell, .lib-table th.lib-pick-cell { width: 34px; padding-right: 0; }
+.lib-pick { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; cursor: pointer; }
+.lib-pick input, .cs-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.lib-card-set { display: flex; align-items: center; gap: 6px; }
+.lib-selbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; padding: 10px 14px; margin-top: 0.7rem; font-size: 13px; }
+.lib-grow { flex: 1; }
+.lib-selbar .btn-primary { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); font-weight: 600; text-decoration: none; color: var(--text); }
+@media (max-width: 900px) {
+  .lib-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lib-act .btn, .lib-exp, .lib-link, .lib-panel select, .lib-panel input, .lib-name input { min-height: 44px; }
+  /* A link inside a line of text keeps the line's height: its line is the target. */
+  .lib-under .lib-link, .lib-card-head .lib-sm .lib-link { min-height: 0; padding: 6px 0; }
+  .lib-pick { min-width: 44px; min-height: 44px; }
+  .lib-pick input, .cs-toggle input { width: 22px; height: 22px; }
+  .lib-selbar .btn { min-height: 44px; display: inline-flex; align-items: center; }
+}
+@media (max-width: 560px) {
+  .lib-panel { grid-template-columns: minmax(0, 1fr); }
+  .lib-wide { display: none; }
+  .lib-narrow { display: flex; }
+}
+
+/* Compare › settings (issue 1733): runs side by side, a value that differs from the first marked.
+   Wide screens read a table, phones one block per setting. */
+.cs-q { margin: 0 0 0.6rem; color: var(--text-muted); }
+.cs-lead { margin: 0 0 0.6rem; }
+.cs-sm { font-size: 12px; }
+.cs-runs, .cs-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cs-runs { margin-bottom: 0.6rem; }
+.cs-run { display: inline-flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface-sunken); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
+.cs-run b, .cs-val b { font: 600 11px var(--num-face); color: var(--canvas); background: var(--text-muted); border-radius: 4px; padding: 0 5px; flex: none; }
+.cs-run i { font: 11px var(--num-face); font-style: normal; color: var(--text-muted); }
+.cs-run button { background: none; border: 0; color: var(--text-muted); font: inherit; padding: 0 4px; min-height: 26px; cursor: pointer; }
+.cs-add select { font: 13px inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--border-strong); border-radius: 5px; padding: 4px 8px; min-height: 32px; }
+.cs-why { margin: 0 0 0.6rem; padding-left: 18px; }
+.cs-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 0.6rem; }
+.cs-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.cs-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; }
+.cs-table { min-width: 900px; table-layout: fixed; }
+.cs-table th:first-child { width: 180px; }
+.cs-table td { white-space: normal; font-family: inherit; font-size: 13px; vertical-align: top; }
+.cs-table th { white-space: normal; vertical-align: bottom; }
+.cs-table th .cs-run { padding: 2px 8px; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; color: var(--text); }
+.cs-table tr.cs-sec td { background: var(--surface-sunken); font-size: 11px; letter-spacing: 1.5px; color: var(--text-muted); font-weight: 600; }
+.cs-table td.cs-dif, .cs-val.cs-dif { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); font-weight: 600; }
+.cs-table td.cs-same, .cs-val.cs-same { color: var(--text-muted); }
+.cs-narrow { display: none; flex-direction: column; gap: 10px; }
+.cs-stack-sec { letter-spacing: 1.5px; margin-top: 6px; }
+.cs-set { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.cs-set h5 { margin: 0; padding: 8px 12px; background: var(--surface-sunken); font-size: 11px; letter-spacing: 1px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+.cs-val { display: flex; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px; align-items: baseline; }
+.cs-foot { margin: 0.7rem 0 0; }
+.cs-note { margin: 0 0 0.6rem; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; padding: 10px 14px; }
+.cs-scope { display: inline-block; margin-left: 6px; border: 1px solid var(--border); border-radius: 12px; padding: 0 6px; font: 10px var(--num-face); letter-spacing: 0; text-transform: none; color: var(--text-muted); vertical-align: middle; }
+@media (max-width: 900px) {
+  .cs-run button, .cs-add select, .cs-link { min-height: 44px; min-width: 44px; }
+  .cs-toggle { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .cs-wide { display: none; }
+  .cs-narrow { display: flex; }
 }

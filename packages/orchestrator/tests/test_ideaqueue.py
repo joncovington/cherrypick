@@ -81,9 +81,10 @@ def test_searches_lists_this_automations_rows_and_results():
     assert bt.calls == [["read", "idea-searches", "--name", "mine"]]
 
 
-def test_declare_and_holdout_name_one_search_and_one_idea():
-    bt = _Backtest({"ok": True, "row": {}})
-    req = {"name": "mine", "id": "ideas-mine-2611181000", "idea": "vix:above:3&weekday:bin:0"}
+def test_declare_and_holdout_name_one_search_and_one_idea(drafted):
+    idea = "vix:above:3&weekday:bin:0"
+    bt = _Backtest({"ok": True, "row": drafted("ideas", "ideas-mine-2611181000", idea)})
+    req = {"name": "mine", "id": "ideas-mine-2611181000", "idea": idea, "mechanism": "A reason in words."}
     assert iq.declare({}, req, backtest=bt)["ok"]
     assert iq.holdout({}, req, backtest=bt)["ok"]
     assert bt.calls == [

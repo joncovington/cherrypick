@@ -52,6 +52,7 @@ its greeks differ slightly, so it is never used to build a store.
 ```
 python -m cherrypick.backtest run flies --arms range-high --window design --cadence 60
 python -m cherrypick.backtest fetch-vix --from 2026-10-13 --to 2026-10-16      # VIX minute series for MEIC's replay
+python -m cherrypick.backtest fetch-vix --recorded-only --from 2026-08-24 --to 2026-12-04   # from the recorder only, no vendor login
 python -m cherrypick.backtest run meic --arms <arm> --window design --cadence 60
 python -m cherrypick.backtest run meic --arms <arm> --window all --from 2026-10-13 --cadence 60   # forward only
 ```

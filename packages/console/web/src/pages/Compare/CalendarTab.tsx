@@ -10,6 +10,7 @@ import { fmtMoney } from "../../lib/format";
 import { usePnlCalendar, usePnlExcursion, usePnlTrades } from "../../lib/api";
 import { Spark } from "../../components/chart/Spark";
 import { TradeTrace } from "./TradeTrace";
+import { TradeAttribution } from "../../components/attribution/TradeAttribution";
 import { useMode } from "../../lib/useMode";
 import { useFeatures } from "../../lib/useFeatures";
 import { isModuleVisible } from "../../lib/visibility";
@@ -94,53 +95,53 @@ export function MonthGrid({
         {month} <span className={tone(monthNet)}>{fmtMoney(monthNet)}</span>
       </div>
       <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            {WEEKDAYS.map((d) => (
-              <th key={d}>{d}</th>
-            ))}
-            <th>week</th>
-          </tr>
-        </thead>
-        <tbody>
-          {weeks.map((monday) => {
-            const days = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
-            const weekNet = days.reduce((a, s) => a + (totals.get(s)?.net ?? 0), 0);
-            const traded = days.some((s) => totals.has(s));
-            return (
-              <tr key={monday}>
-                {days.map((s) => {
-                  const t = totals.get(s);
-                  // A day of the neighbouring month is drawn too, dimmed and not a link, so a week
-                  // that straddles two months still adds up to its total in both.
-                  const own = s.slice(0, 7) === month;
-                  return (
-                    <td key={s} className={own ? undefined : "muted"}>
-                      <span className="muted" style={{ fontSize: 10 }}>
-                        {s.slice(8)}
-                      </span>{" "}
-                      {t !== undefined && !own && <span>{fmtMoney(t.net)}</span>}
-                      {t !== undefined && own && (
-                        <button
-                          type="button"
-                          className={`btn btn-quiet ${tone(t.net)}`}
-                          style={{ padding: 0, fontWeight: picked === s ? 700 : undefined }}
-                          onClick={() => onPick(s)}
-                          title={`${String(t.arms.length)} arm-sessions`}
-                        >
-                          {fmtMoney(t.net)}
-                        </button>
-                      )}
-                    </td>
-                  );
-                })}
-                <td className={traded ? tone(weekNet) : "muted"}>{traded ? fmtMoney(weekNet) : "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+        <table className="data-table">
+          <thead>
+            <tr>
+              {WEEKDAYS.map((d) => (
+                <th key={d}>{d}</th>
+              ))}
+              <th>week</th>
+            </tr>
+          </thead>
+          <tbody>
+            {weeks.map((monday) => {
+              const days = [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
+              const weekNet = days.reduce((a, s) => a + (totals.get(s)?.net ?? 0), 0);
+              const traded = days.some((s) => totals.has(s));
+              return (
+                <tr key={monday}>
+                  {days.map((s) => {
+                    const t = totals.get(s);
+                    // A day of the neighbouring month is drawn too, dimmed and not a link, so a week
+                    // that straddles two months still adds up to its total in both.
+                    const own = s.slice(0, 7) === month;
+                    return (
+                      <td key={s} className={own ? undefined : "muted"}>
+                        <span className="muted" style={{ fontSize: 10 }}>
+                          {s.slice(8)}
+                        </span>{" "}
+                        {t !== undefined && !own && <span>{fmtMoney(t.net)}</span>}
+                        {t !== undefined && own && (
+                          <button
+                            type="button"
+                            className={`btn btn-quiet ${tone(t.net)}`}
+                            style={{ padding: 0, fontWeight: picked === s ? 700 : undefined }}
+                            onClick={() => onPick(s)}
+                            title={`${String(t.arms.length)} arm-sessions`}
+                          >
+                            {fmtMoney(t.net)}
+                          </button>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className={traded ? tone(weekNet) : "muted"}>{traded ? fmtMoney(weekNet) : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -161,6 +162,7 @@ const EXCURSION_BASIS: Record<string, string> = {
   net_of_fees_as_recorded: "net of fees as the live marks record it, before settlement; the exit is the trade's net",
   gross_at_mid_from_quote_history:
     "gross at mid, priced from the recorded SPX quote history (the module keeps no marks); within ~$30 of the live loop's own view on most trades",
+  gross_at_bid: "gross at the fund's bid, from the ladder's snapshot about once a minute while the lot was held",
 };
 
 /** `MM-DD HH:MM` of an ISO stamp. */
@@ -234,6 +236,21 @@ function TradeExcursion({ module, position, mode }: { module: string; position: 
 }
 
 /**
+ * What a closed position opens to, wherever its row is: how far it went for and against, where its
+ * money came from by Greek (MEIC's condors; any other module says it is not read), and how it got in
+ * and what was decided while it was held.
+ */
+export function TradeDrill({ module, position, mode }: { module: string; position: string; mode: TradingMode }) {
+  return (
+    <div className="trade-drill">
+      <TradeExcursion module={module} position={position} mode={mode} />
+      <TradeAttribution module={module} position={position} mode={mode} />
+      <TradeTrace module={module} position={position} mode={mode} />
+    </div>
+  );
+}
+
+/**
  * One arm's trades on one session, in the suite's money layout: gross, then each cost in its own
  * column, then net. Slippage names its model: `in gross` is already conceded in the fill and is shown
  * as a measure; `cost` is charged and is subtracted once. An unrecorded field reads n/r, never $0.00.
@@ -293,27 +310,26 @@ export function TradesTable({
                       stamp(t.entry_time, t.session)
                     )}
                   </td>
-                <td className="mono">{stamp(t.exit_time, t.session)}</td>
-                <td>{t.symbol ?? "—"}</td>
-                <td>{t.strategy ?? "—"}</td>
-                <td>{nr(t.gross_pnl)}</td>
-                <td>{nr(t.fees)}</td>
-                <td>{nr(t.settlement)}</td>
-                <td>
-                  {nr(t.slippage)}
-                  {t.slippage !== null && t.slippage_basis !== null && (
-                    <span className="muted" style={{ fontSize: 10, marginLeft: 4 }}>
-                      {SLIPPAGE_MODEL[t.slippage_basis] ?? t.slippage_basis}
-                    </span>
-                  )}
-                </td>
-                <td className={t.net_pnl === null ? undefined : tone(t.net_pnl)}>{nr(t.net_pnl)}</td>
+                  <td className="mono">{stamp(t.exit_time, t.session)}</td>
+                  <td>{t.symbol ?? "—"}</td>
+                  <td>{t.strategy ?? "—"}</td>
+                  <td>{nr(t.gross_pnl)}</td>
+                  <td>{nr(t.fees)}</td>
+                  <td>{nr(t.settlement)}</td>
+                  <td>
+                    {nr(t.slippage)}
+                    {t.slippage !== null && t.slippage_basis !== null && (
+                      <span className="muted" style={{ fontSize: 10, marginLeft: 4 }}>
+                        {SLIPPAGE_MODEL[t.slippage_basis] ?? t.slippage_basis}
+                      </span>
+                    )}
+                  </td>
+                  <td className={t.net_pnl === null ? undefined : tone(t.net_pnl)}>{nr(t.net_pnl)}</td>
                 </tr>
                 {open === i && module !== undefined && t.position_id !== null && (
                   <tr>
                     <td colSpan={9}>
-                      <TradeExcursion module={module} position={t.position_id} mode={mode} />
-                      <TradeTrace module={module} position={t.position_id} mode={mode} />
+                      <TradeDrill module={module} position={t.position_id} mode={mode} />
                     </td>
                   </tr>
                 )}
@@ -449,7 +465,12 @@ function useCalendarFilter(data: PnlCalendarResult | undefined, visible: (module
         </FilterGroup>
         {module !== null && (
           <FilterGroup title="arm">
-            <select className="chip review-session-select" aria-label="arm" value={arm ?? ""} onChange={(e) => setArm(e.target.value === "" ? null : e.target.value)}>
+            <select
+              className="chip review-session-select"
+              aria-label="arm"
+              value={arm ?? ""}
+              onChange={(e) => setArm(e.target.value === "" ? null : e.target.value)}
+            >
               <option value="">every arm</option>
               {arms.map((a) => (
                 <option key={a} value={a}>
@@ -508,9 +529,7 @@ export function CalendarView({
           {leftOut} {leftOut === 1 ? "session" : "sessions"} of history arms left out of these totals; pick a module and the arm to see one
         </p>
       )}
-      {picked !== null && pickedTotal !== undefined && (
-        <DayDetail key={picked} session={picked} total={pickedTotal} mode={data.mode} />
-      )}
+      {picked !== null && pickedTotal !== undefined && <DayDetail key={picked} session={picked} total={pickedTotal} mode={data.mode} />}
     </>
   );
 }
@@ -522,8 +541,8 @@ const CALENDAR_HELP: CardHelpContent = {
       <p>
         Every arm's settled net per session, as a month grid with a weekly total, from the per-session series each performance tab reads
         (core.metrics). Click a day for the arms that traded it, and an arm for its trades. A day nothing traded is blank, never $0.00.
-        Paper or live follows the page's mode. An arm its module's config no longer holds is history: it is left out of the totals and
-        shows only when you pick it in the arm filter.
+        Paper or live follows the page's mode. An arm its module's config no longer holds is history: it is left out of the totals and shows
+        only when you pick it in the arm filter.
       </p>
     </HelpSection>
   ),
@@ -538,7 +557,13 @@ export function CalendarTab() {
   return (
     <div className="pf-layout">
       <Section concept="hist" question="What did each day net?">
-        <Card title="P&L calendar" updatedAt={dataUpdatedAt} isError={isError} controls={data === undefined ? null : filter.button} help={CALENDAR_HELP}>
+        <Card
+          title="P&L calendar"
+          updatedAt={dataUpdatedAt}
+          isError={isError}
+          controls={data === undefined ? null : filter.button}
+          help={CALENDAR_HELP}
+        >
           {isLoading || data === undefined ? (
             <span className="skeleton skeleton-text" style={{ width: "50%" }} />
           ) : (

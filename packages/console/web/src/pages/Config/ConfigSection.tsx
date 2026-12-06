@@ -141,9 +141,8 @@ export function ConfigSection({
               <span className="cfg-group-title">{TARGET_TITLES[group.target]}</span>
               {group.target === "meic-risk" && (
                 <span className="cfg-group-note">
-                  this machine's own registry, <code>{targetModel?.portable ?? "~/.cherrypick/config/meic.risk.json"}</code>,
-                  not the repo; until it exists MEIC runs the shipped control-only{" "}
-                  <code>packages/meic/config.risk.example.json</code>
+                  this machine's own registry, <code>{targetModel?.portable ?? "~/.cherrypick/config/meic.risk.json"}</code>, not the repo;
+                  until it exists MEIC runs the shipped control-only <code>packages/meic/config.risk.example.json</code>
                 </span>
               )}
             </div>
@@ -152,9 +151,7 @@ export function ConfigSection({
                 <FieldRow key={f.pointer} target={group.target} field={f} />
               ))}
             </div>
-            {changes.length > 0 && (
-              <SaveBar target={group.target} changes={changes} expectedMtime={targetModel?.mtime ?? null} />
-            )}
+            {changes.length > 0 && <SaveBar target={group.target} changes={changes} expectedMtime={targetModel?.mtime ?? null} />}
           </div>
         );
       })}

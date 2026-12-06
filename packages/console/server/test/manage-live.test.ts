@@ -55,8 +55,12 @@ function evalDoc(): Record<string, unknown> {
 
 function cache(quotes: Array<[string, number, number, number]>, greeks: Array<[string, number, number]>): void {
   const db = new Database(path.join(tmp, "stream_cache.db"));
-  db.exec("CREATE TABLE stream_quotes (symbol TEXT PRIMARY KEY, bid REAL, ask REAL, mid REAL, bid_size REAL, ask_size REAL, updated_at REAL NOT NULL)");
-  db.exec("CREATE TABLE stream_greeks (symbol TEXT PRIMARY KEY, delta REAL, gamma REAL, theta REAL, vega REAL, rho REAL, iv REAL, price REAL, updated_at REAL NOT NULL)");
+  db.exec(
+    "CREATE TABLE stream_quotes (symbol TEXT PRIMARY KEY, bid REAL, ask REAL, mid REAL, bid_size REAL, ask_size REAL, updated_at REAL NOT NULL)",
+  );
+  db.exec(
+    "CREATE TABLE stream_greeks (symbol TEXT PRIMARY KEY, delta REAL, gamma REAL, theta REAL, vega REAL, rho REAL, iv REAL, price REAL, updated_at REAL NOT NULL)",
+  );
   const q = db.prepare("INSERT INTO stream_quotes VALUES (?, ?, ?, ?, 1, 1, ?)");
   for (const [s, bid, ask, ageS] of quotes) q.run(s, bid, ask, (bid + ask) / 2, NOW / 1000 - ageS);
   const g = db.prepare("INSERT INTO stream_greeks VALUES (?, ?, 0, ?, 0, 0, 0, 0, ?)");

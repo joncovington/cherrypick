@@ -21,8 +21,7 @@ export function DryRunTip() {
         <b>Dry run.</b> An armed loop builds each new entry and checks it against the real account, and sends nothing.
       </p>
       <p>
-        <b>What it does not cover.</b> A position the loop already holds is still managed, so its stops, closes and
-        settlement go through.
+        <b>What it does not cover.</b> A position the loop already holds is still managed, so its stops, closes and settlement go through.
       </p>
       <p>
         <b>How it changes.</b> By hand in the module&rsquo;s config (<code>live.dry_run</code>), never from the console.

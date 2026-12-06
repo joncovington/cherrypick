@@ -15,7 +15,15 @@ const html = (el: React.ReactElement) =>
     .replace(/<!--\s*-->/g, "")
     .replace(/ data-discover="true"/g, "");
 
-const GAP = { per_session: 400, per_session_ci: [100, 700] as [number, number], per_trade: -3, per_trade_ci: [-6, -0.5] as [number, number], level: 0.95, first: "2026-10-01", last: "2026-11-20" };
+const GAP = {
+  per_session: 400,
+  per_session_ci: [100, 700] as [number, number],
+  per_trade: -3,
+  per_trade_ci: [-6, -0.5] as [number, number],
+  level: 0.95,
+  first: "2026-10-01",
+  last: "2026-11-20",
+};
 
 function row(over: Partial<ChangeRow>): ChangeRow {
   return {
@@ -46,8 +54,36 @@ const DATA: ModuleChanges = {
   error: null,
   rows: [
     row({}),
-    row({ kind: "declared", name: "c1: stop 2x", description: "Late entries carry the tail.", id: "stop_2x", arm: "par-c1-ic-pt50", against: "its held-out sessions", gap: null, reading: "closed", status: "tested", basis: null, direction: null, sessions: null, sessions_to_decision: null, held_out: { at: null, verdict: "failed", ci: null, use: 1 }, source: { kind: "setting", result: "grid-c1", licensed: false } }),
-    row({ kind: "declared", name: "c1: vix high", arm: "par-c1-ic-pt50", against: "its held-out sessions", gap: null, reading: "waiting", basis: null, direction: null, sessions: null, sessions_to_decision: null, source: { kind: "idea", result: "ideas-c1", licensed: false } }),
+    row({
+      kind: "declared",
+      name: "c1: stop 2x",
+      description: "Late entries carry the tail.",
+      id: "stop_2x",
+      arm: "par-c1-ic-pt50",
+      against: "its held-out sessions",
+      gap: null,
+      reading: "closed",
+      status: "tested",
+      basis: null,
+      direction: null,
+      sessions: null,
+      sessions_to_decision: null,
+      held_out: { at: null, verdict: "failed", ci: null, use: 1 },
+      source: { kind: "setting", result: "grid-c1", licensed: false },
+    }),
+    row({
+      kind: "declared",
+      name: "c1: vix high",
+      arm: "par-c1-ic-pt50",
+      against: "its held-out sessions",
+      gap: null,
+      reading: "waiting",
+      basis: null,
+      direction: null,
+      sessions: null,
+      sessions_to_decision: null,
+      source: { kind: "idea", result: "ideas-c1", licensed: false },
+    }),
   ],
 };
 
@@ -57,7 +93,9 @@ describe("the changes tab", () => {
     expect(gapWords(row({ basis: "per_session" }))).toBe("$400.00 a session [$100.00, $700.00]");
     expect(readingWords(row({}))).toBe("leaning worse");
     expect(readingWords(row({ reading: "too_early", direction: "better" }))).toBe("too early");
-    expect(readingWords(row({ kind: "declared", reading: "closed", held_out: { at: null, verdict: "no_verdict", ci: null, use: 1 } }))).toBe("tested: no verdict");
+    expect(
+      readingWords(row({ kind: "declared", reading: "closed", held_out: { at: null, verdict: "no_verdict", ci: null, use: 1 } })),
+    ).toBe("tested: no verdict");
     expect(howWords(row({ kind: "arm", against: "control" }))).toEqual({ kind: "arm", against: "vs control" });
   });
 

@@ -29,11 +29,13 @@ export const TIPS: Record<string, string> = {
   ev: "Some days carry scheduled news: a Fed decision (FOMC), a jobs report (NFP), a producer-price print (PPI). Prices can jump on them. Skipping them means the automation does not open a trade that day. A day the calendar has no data for passes, recorded as unknown.",
   cov: "A backtest replays the automation over past market data to see how it would have done. It can only replay days we hold the right data for: the option chain for its expiries, at the time it would trade. Coverage tells you, before you build the rest, whether that data exists. A backtest is a description of the past, never a promise.",
   legs: 'Each leg is one option. Side: sell (you collect its price) or buy (you pay it). Right: a put gains as the price falls, a call as it rises. "Strike by" picks the strike on the day it enters, since the right strike moves with the market. Match says which listed strike to take when the exact target is not listed.',
-  delta: "Delta is roughly the chance the option ends in the money, so a 0.20-delta put has about a 1 in 5 chance of finishing below its strike. A lower delta sits farther from the price: safer, but it collects less.",
+  delta:
+    "Delta is roughly the chance the option ends in the money, so a 0.20-delta put has about a 1 in 5 chance of finishing below its strike. A lower delta sits farther from the price: safer, but it collects less.",
   pay: "The credit is what a credit structure takes in when it opens. Max loss is the most it can lose: for a spread, the gap between the strikes less the credit. Buying power is the cash your account sets aside to hold it. All three change daily with the market; Today, live shows them on today's chain.",
   kind: 'Start with "time" if you are new: it is the easiest to read and to backtest. An opening range (orb) waits for the price to break out of its first minutes. A trigger waits for a signal you choose, such as a moving-average cross; each signal is another assumption a backtest has to support.',
   cad: 'A backtest can only act on moments it has prices for. For monthly expiries our history holds one snapshot of the option chain per day, at 15:59. An entry earlier in the day never meets a snapshot, so the backtest counts it "needs intraday" rather than pretend it filled at the close. Paper uses live prices and is not affected.',
-  gates: "A gate is an optional check that skips the day when it fails, and the day records which gate stopped it and the value it read. Market and chain gates run before the legs are chosen; price gates run after.",
+  gates:
+    "A gate is an optional check that skips the day when it fails, and the day records which gate stopped it and the value it read. Market and chain gates run before the legs are chosen; price gates run after.",
   more: "Each gate is a rule you have chosen, and with enough rules any backtest can be made to look good on the past while saying nothing about the future. That is called overfitting. Add a gate only for a reason you believe before you see a result, and expect each one to cut the number of trades.",
   rules:
     "Taking half the credit banks most of the gain early. The stop limits a bad trade to about what it could have earned. Closing at 21 days avoids the last weeks, when a small move near the strike can swing the price sharply. The engine has no fallback stop for a spread whose credit is more than half its width. A backtest shows what these rules did, not that they will keep working.",
@@ -42,16 +44,36 @@ export const TIPS: Record<string, string> = {
   cost: "Every fill costs a little beyond the quoted mid: that is slippage, modelled here from the bid-ask spread. Fees are the broker's and exchange's charges. Both come off every trade, so P&L is shown after them, never before.",
   label:
     '"Not backtested" means no study has run this part, so nothing yet says it works. It can still go on paper to collect a live record, but read that record as a description until its forward check is done.',
-  check: "The Check asks the automations module whether the paper loop would accept this automation: every setting known, every value of the right kind, every leg placeable. It says the automation will run. It says nothing about whether it will make money.",
-  today: "The engine decides this automation right now, the way the paper loop would, on today's prices, and shows every check it read. It writes nothing and places nothing: a preview of the rules, not a trade.",
+  check:
+    "The Check asks the automations module whether the paper loop would accept this automation: every setting known, every value of the right kind, every leg placeable. It says the automation will run. It says nothing about whether it will make money.",
+  today:
+    "The engine decides this automation right now, the way the paper loop would, on today's prices, and shows every check it read. It writes nothing and places nothing: a preview of the rules, not a trade.",
   bt: "A backtest replays the rules over past prices. Read it as one possible past, not a forecast: a good result may be luck or a rule fitted to that history. The suite judges a result only through a research item whose test and pass bar are written down before it runs.",
   off: "A new automation is always saved off, so building one never starts trading by accident. Turning it on puts it on paper (simulated trades, no real money) and is a deliberate separate step: a hand edit or its group's switch.",
   run: "An explore run backtests the saved automation on the history our data covers and shows how it would have done, trade by trade. It is a look, not a verdict: every version you try is another look, and the more you look, the more likely a good result is luck. A real test is a research item that writes the rule down first and counts the looks.",
 };
 
-export function Tip({ id, open, onToggle, label, word }: { id: string; open: string | null; onToggle: (id: string) => void; label: string; word?: string }) {
+export function Tip({
+  id,
+  open,
+  onToggle,
+  label,
+  word,
+}: {
+  id: string;
+  open: string | null;
+  onToggle: (id: string) => void;
+  label: string;
+  word?: string;
+}) {
   const q = (
-    <button type="button" className={open === id ? "wiz-q is-open" : "wiz-q"} aria-label={label} aria-expanded={open === id} onClick={() => onToggle(id)}>
+    <button
+      type="button"
+      className={open === id ? "wiz-q is-open" : "wiz-q"}
+      aria-label={label}
+      aria-expanded={open === id}
+      onClick={() => onToggle(id)}
+    >
       ?
     </button>
   );

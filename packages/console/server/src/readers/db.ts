@@ -112,10 +112,7 @@ function recordReaderFailure(path: string, err: unknown): void {
  * where "no rows" and "the query threw" would be read differently by whoever sees the page — takes
  * this and says which it got. Migration is per call site and needs no sweep.
  */
-export type ReadOutcome<T> =
-  | { status: "ok"; value: T }
-  | { status: "absent" }
-  | { status: "failed"; error: string };
+export type ReadOutcome<T> = { status: "ok"; value: T } | { status: "absent" } | { status: "failed"; error: string };
 
 /**
  * The single implementation. `withReadOnlyDb` is a wrapper over this rather than a second copy of
@@ -232,7 +229,8 @@ export function findArmColumn(db: Database.Database, table: string): string | nu
  * own `live_arm` column, written at entry. A trade without it (it predates the column, or `live.arm`
  * was unset) falls back to its FILLED entry attempt, joined by order id. NULL where neither is there
  * (an older ledger, or a trade that predates attempts being journaled): that trade's arm is not
- * recorded, and the page says so rather than guessing.
+ * recorded, and the page says so rather than guessing. Core's bridges read `live_arm`
+ * alone (`ledgers.by_arm_that_took_it`), with no attempt join: `live_arm_backfill` copies those onto the rows.
  */
 export function registryArm(db: Database.Database): string {
   const joinOk =
@@ -316,6 +314,13 @@ export function readJson(p: string): Record<string, unknown> | null {
  */
 export function obj(v: unknown): Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+/** `{key: n}` from a JSON object, keeping only the numeric values (a reason's count, say). */
+export function counts(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(obj(v))) if (typeof n === "number") out[k] = n;
+  return out;
 }
 
 /** A JSON file as an object: `{}` when the file holds anything but an object, null when it is missing or
@@ -464,9 +469,7 @@ export function hasTable(db: Database.Database, table: string): boolean {
   const stamp = fileStamp(db.name);
   let hit = columnCache.get(key);
   if (hit === undefined || hit.stamp !== stamp) {
-    const row = db
-      .prepare<[string], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(table);
+    const row = db.prepare<[string], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
     hit = { stamp, columns: new Set(row === undefined ? [] : [table]) };
     columnCache.set(key, hit);
   }

@@ -96,11 +96,28 @@ export function ScreenerCard({
  *  list on cards. */
 
 /** A group of visible tabs: one active, the others a click. */
-export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; title?: string }[]; onChange: (id: T) => void }) {
+export function Tabs<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string; title?: string }[];
+  onChange: (id: T) => void;
+}) {
   return (
     <span className="mode-toggle" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.id} type="button" title={o.title} className={o.id === value ? "mode-btn active" : "mode-btn"} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>
+        <button
+          key={o.id}
+          type="button"
+          title={o.title}
+          className={o.id === value ? "mode-btn active" : "mode-btn"}
+          aria-pressed={o.id === value}
+          onClick={() => onChange(o.id)}
+        >
           {o.label}
         </button>
       ))}
@@ -109,7 +126,17 @@ export function Tabs<T extends string>({ label, value, options, onChange }: { la
 }
 
 /** Choices inside the panel: a short run of options, one on. */
-export function PanelChoice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; title?: string }[]; onChange: (id: T) => void }) {
+export function PanelChoice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string; title?: string }[];
+  onChange: (id: T) => void;
+}) {
   return <Tabs label={label} value={value} options={options} onChange={onChange} />;
 }
 
@@ -127,10 +154,27 @@ export function SymbolSearch({ value, onChange }: { value: string; onChange: (v:
 }
 
 /** The session picker, small, in the card head: the day the list was built. */
-export function SessionSelect({ days, day, latest, label, onChange }: { days: string[]; day: string | null; latest: string | null; label: string; onChange: (day: string | null) => void }) {
+export function SessionSelect({
+  days,
+  day,
+  latest,
+  label,
+  onChange,
+}: {
+  days: string[];
+  day: string | null;
+  latest: string | null;
+  label: string;
+  onChange: (day: string | null) => void;
+}) {
   if (days.length === 0) return null;
   return (
-    <select className="chip review-session-select" aria-label={label} value={day ?? ""} onChange={(e) => onChange(e.target.value === latest ? null : e.target.value)}>
+    <select
+      className="chip review-session-select"
+      aria-label={label}
+      value={day ?? ""}
+      onChange={(e) => onChange(e.target.value === latest ? null : e.target.value)}
+    >
       {days.map((d) => (
         <option key={d} value={d}>
           {d}
@@ -172,7 +216,17 @@ export interface ScreenerBox {
 /** The lightbox's URL param: `?sc=<id>`, so a link opens it and the back button closes it. */
 export const BOX_PARAM = "sc";
 
-function BoxDialog({ boxes, index, onStep, onClose }: { boxes: ScreenerBox[]; index: number; onStep: (to: number) => void; onClose: () => void }) {
+function BoxDialog({
+  boxes,
+  index,
+  onStep,
+  onClose,
+}: {
+  boxes: ScreenerBox[];
+  index: number;
+  onStep: (to: number) => void;
+  onClose: () => void;
+}) {
   const box = boxes[index]!;
   const [tabState, setTab] = useState<{ id: string; tab: string }>({ id: box.id, tab: box.tabs[0]?.id ?? "" });
   // A step to another box opens it on its first tab.

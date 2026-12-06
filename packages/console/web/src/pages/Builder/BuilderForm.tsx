@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import type { BuilderBlock, BuilderChoiceWords, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderWords } from "@console/shared";
+import type { BuilderBlock, BuilderFieldType, BuilderPayoff, BuilderSchema, BuilderWords } from "@console/shared";
 import { builderEntry, builderStrategy } from "../../lib/api";
 import { FarExpiry, LegFields, eventName, withFilterGates, withKey, withStrategy, type Spec } from "./BuilderFields";
 import { ExitsSection, FiltersSection } from "./FiltersExits";
@@ -12,6 +12,7 @@ import { Tip, TipText, holdsCloseSnapshot, useTips } from "./builderTips";
 import { isLegId, legPlain, writtenLeg } from "./legWords";
 import { CardHelpButton } from "../../components/CardHelp";
 import { SECTION_HELP } from "./BuilderHelp";
+import { allocationHint, compoundNote } from "./sizeNotes";
 
 export { parseValue, showValue, withKey } from "./BuilderFields";
 export type { Spec } from "./BuilderFields";
@@ -145,7 +146,8 @@ function settingType(schema: BuilderSchema, k: string): BuilderFieldType | undef
 export function LegTable({ schema, W, legs, far }: { schema: BuilderSchema; W: BuilderWords; legs: Obj[]; far: boolean }) {
   if (legs.length === 0) return <p className="muted">No legs yet: pick a strategy, or Edit legs to add them.</p>;
   const byName = Object.fromEntries(legs.map((l) => [String(l["name"] ?? ""), l]));
-  const ref = (n: unknown) => (Array.isArray(n) ? n : [n]).map((x) => (byName[String(x)] ? legPlain(byName[String(x)]!) : String(x))).join(" and ");
+  const ref = (n: unknown) =>
+    (Array.isArray(n) ? n : [n]).map((x) => (byName[String(x)] ? legPlain(byName[String(x)]!) : String(x))).join(" and ");
   return (
     <div className="b-legtable-wrap">
       <table className="b-legtable">
@@ -181,7 +183,9 @@ export function LegTable({ schema, W, legs, far }: { schema: BuilderSchema; W: B
                 <td className="num">{key ? `${String(strike[key])}${key === "pct" ? "%" : ""}` : "—"}</td>
                 <td>{W.strikes[rule]?.label ?? rule}</td>
                 <td className={from === undefined ? "dim" : undefined}>{from === undefined ? "—" : ref(from)}</td>
-                <td className={strike["match"] === undefined ? "dim" : undefined}>{String(strike["match"] ?? def?.default_match ?? "—")}</td>
+                <td className={strike["match"] === undefined ? "dim" : undefined}>
+                  {String(strike["match"] ?? def?.default_match ?? "—")}
+                </td>
               </tr>
             );
           })}
@@ -342,7 +346,11 @@ function TradeSection({
           {confirm && ss?.strategies[confirm] && (
             <div className="b-confirm" role="alert">
               <span>The legs below are your own. Replace them with {ss.strategies[confirm]!.label}?</span>
-              <button type="button" className="btn btn-primary" onClick={() => void apply(confirm, strategyStart(ss, confirm), confirm !== strategy?.name)}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void apply(confirm, strategyStart(ss, confirm), confirm !== strategy?.name)}
+              >
                 Replace them
               </button>
               <button type="button" className="btn" onClick={() => setConfirm(null)}>
@@ -436,7 +444,9 @@ function TradeSection({
                 type="button"
                 className={`b-day${weekdays.includes(d) ? " is-on" : ""}`}
                 aria-pressed={weekdays.includes(d)}
-                onClick={() => onChange(withKey(spec, "weekdays", (weekdays.includes(d) ? weekdays.filter((x) => x !== d) : [...weekdays, d]).sort()))}
+                onClick={() =>
+                  onChange(withKey(spec, "weekdays", (weekdays.includes(d) ? weekdays.filter((x) => x !== d) : [...weekdays, d]).sort()))
+                }
               >
                 {DAYS[d]}
               </button>
@@ -446,12 +456,21 @@ function TradeSection({
             {skipping.map((l) => (
               <span key={l} className="b-tag" title={schema.event_about?.[l]?.when}>
                 {eventName(schema, l)}
-                <button type="button" aria-label={`Stop skipping ${eventName(schema, l)}`} onClick={() => setSkip(skipping.filter((x) => x !== l))}>
+                <button
+                  type="button"
+                  aria-label={`Stop skipping ${eventName(schema, l)}`}
+                  onClick={() => setSkip(skipping.filter((x) => x !== l))}
+                >
                   ×
                 </button>
               </span>
             ))}
-            <select className="ctl b-add" aria-label="Add an event to skip" value="" onChange={(e) => e.currentTarget.value && setSkip([...skipping, e.currentTarget.value])}>
+            <select
+              className="ctl b-add"
+              aria-label="Add an event to skip"
+              value=""
+              onChange={(e) => e.currentTarget.value && setSkip([...skipping, e.currentTarget.value])}
+            >
               <option value="">+ Add an event</option>
               {[...schema.event_labels]
                 .filter((l) => !skipping.includes(l))
@@ -578,14 +597,41 @@ function EntrySection({
   if (kind === "trigger" && form === "signal") {
     for (const r of schema.signal_rules.filter((x) => x !== "only_when")) {
       const rw = W.signal_rules[r];
-      if (rw) items.push({ key: r, phrase: rw.sentence, t: schema.types?.signals.rules[r], w: rw, value: sig[r], set: (v) => setSig(withKey(sig, r, v)) });
+      if (rw)
+        items.push({
+          key: r,
+          phrase: rw.sentence,
+          t: schema.types?.signals.rules[r],
+          w: rw,
+          value: sig[r],
+          set: (v) => setSig(withKey(sig, r, v)),
+        });
     }
+    // A candle offers the keys its pattern takes (a star's penetration is no doji's), and any other
+    // still set, left from an earlier pattern, so it can be seen and cleared rather than refused unseen.
+    const takes = sig["kind"] === "candle" ? schema.candle_params?.[String(sig["pattern"] ?? "")] : undefined;
     for (const [k, phrase] of Object.entries(sigW?.more ?? {}))
-      items.push({ key: k, phrase, t: schema.types?.signals.kinds[String(sig["kind"])]?.[k], w: sigW, value: sig[k], set: (v) => setSig(withKey(sig, k, v)) });
+      if (!(sig["kind"] === "candle" && schema.candle_params && !(takes ?? []).includes(k) && sig[k] === undefined))
+        items.push({
+          key: k,
+          phrase,
+          t: schema.types?.signals.kinds[String(sig["kind"])]?.[k],
+          w: sigW,
+          value: sig[k],
+          set: (v) => setSig(withKey(sig, k, v)),
+        });
     for (const [k, phrase] of Object.entries(tw?.more ?? {}))
-      items.push({ key: `trigger-${k}`, phrase, t: schema.types?.trigger[k], w: tw, value: trig[k], set: (v) => setTrig(withKey(trig, k, v)) });
+      items.push({
+        key: `trigger-${k}`,
+        phrase,
+        t: schema.types?.trigger[k],
+        w: tw,
+        value: trig[k],
+        set: (v) => setTrig(withKey(trig, k, v)),
+      });
   }
-  for (const [k, phrase] of Object.entries(ew?.more ?? {})) items.push({ key: `entry-${k}`, phrase, t: et?.[k], w: ew, value: entry[k], set: (v) => setEntry(withKey(entry, k, v)) });
+  for (const [k, phrase] of Object.entries(ew?.more ?? {}))
+    items.push({ key: `entry-${k}`, phrase, t: et?.[k], w: ew, value: entry[k], set: (v) => setEntry(withKey(entry, k, v)) });
 
   return (
     <div className="b-split">
@@ -706,7 +752,29 @@ function EntrySection({
 }
 
 // --------------------------------------------------------------------------- 5 size and limits
-function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; tips: ReturnType<typeof useTips> }) {
+/** The select's text for a size's `compound` and back. Compounding is the automation's own switch: a size that does not state it is a fixed allocation, so it reads as off. */
+export const compoundText = (v: unknown): string => String(v === true);
+export const compoundValue = (t: string): boolean => t === "true";
+
+function SizeSection({
+  schema,
+  W,
+  spec,
+  onChange,
+  tips,
+  payoff,
+  closedTrades,
+  groupAllocation = null,
+}: {
+  schema: BuilderSchema;
+  W: BuilderWords;
+  spec: Spec;
+  onChange: (s: Spec) => void;
+  tips: ReturnType<typeof useTips>;
+  payoff: Payoff;
+  closedTrades?: number | null;
+  groupAllocation?: number | null;
+}) {
   const size = obj(spec["size"]);
   const limits = obj(spec["limits"]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -715,18 +783,45 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
   const st = schema.types?.size;
   const setSize = (next: Obj) => onChange(withKey(spec, "size", next));
   const setLimit = (k: string, v: unknown) => onChange(withKey(spec, "limits", withKey(limits, k, v)));
+  const hint = allocationHint(size, payoff.stale ? null : payoff.data?.max_loss, groupAllocation);
+  // A percent of the group's allocation is offered only to an automation whose group has one, unless
+  // its size already says it.
+  const kinds = Object.keys(schema.sizes).filter((k) => k !== "group_allocation_pct" || k === kind || groupAllocation !== null);
+  const compound = compoundNote(size, closedTrades);
   const prog = size["progression"] === undefined ? null : obj(size["progression"]);
-  const items: MoreItem[] = Object.entries(sw?.more ?? {}).map(([k, phrase]) => ({ key: k, phrase, t: st?.[k], w: sw, value: size[k], set: (v) => setSize(withKey(size, k, v)) }));
+  // Compounding changes what the size means, so it sits on the Size line, not inside "More options".
+  const hasCompound = sw?.more?.["compound"] !== undefined;
+  const items: MoreItem[] = Object.entries(sw?.more ?? {})
+    .filter(([k]) => k !== "compound")
+    .map(([k, phrase]) => ({ key: k, phrase, t: st?.[k], w: sw, value: size[k], set: (v) => setSize(withKey(size, k, v)) }));
   for (const k of ["every_days", "one_per_expiry"].filter((x) => schema.limits.includes(x))) {
     const lw = W.limits[k];
     if (lw) items.push({ key: k, phrase: lw.sentence, t: schema.types?.limits[k], w: lw, value: limits[k], set: (v) => setLimit(k, v) });
   }
   const limitLine = (k: string) => {
     const lw = W.limits[k];
-    return lw ? <Line template={lw.sentence} control={() => <Slot id={`s-${k}`} label={k.replaceAll("_", " ")} t={schema.types?.limits[k]} value={limits[k]} width={52} onChange={(v) => setLimit(k, v)} />} /> : null;
+    return lw ? (
+      <Line
+        template={lw.sentence}
+        control={() => (
+          <Slot
+            id={`s-${k}`}
+            label={k.replaceAll("_", " ")}
+            t={schema.types?.limits[k]}
+            value={limits[k]}
+            width={52}
+            onChange={(v) => setLimit(k, v)}
+          />
+        )}
+      />
+    ) : null;
   };
   const progType = (k: string): BuilderFieldType =>
-    k === "after" ? { type: "enum", options: Object.keys(W.progression.values?.["after"] ?? {}) } : k === "step" ? { type: "int", or: ["double"] } : { type: "int", min: 1 };
+    k === "after"
+      ? { type: "enum", options: Object.keys(W.progression.values?.["after"] ?? {}) }
+      : k === "step"
+        ? { type: "int", or: ["double"] }
+        : { type: "int", min: 1 };
   return (
     <>
       <Row lead="Size">
@@ -739,7 +834,7 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
             setSize(withKey({}, "progression", size["progression"]));
           }}
         >
-          {Object.keys(schema.sizes).map((k) => (
+          {kinds.map((k) => (
             <option key={k} value={k}>
               {W.sizes[k]?.label ?? k}
             </option>
@@ -748,12 +843,40 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
         {sw && (
           <Line
             template={without(sw.sentence, "Trade")}
-            control={(slot) => <Slot id={`s-${slot}`} label={slot.replaceAll("_", " ")} t={st?.[slot]} value={size[slot]} width={72} onChange={(v) => setSize(withKey(size, slot, v))} />}
+            control={(slot) => (
+              <Slot
+                id={`s-${slot}`}
+                label={slot.replaceAll("_", " ")}
+                t={st?.[slot]}
+                value={size[slot]}
+                width={72}
+                onChange={(v) => setSize(withKey(size, slot, v))}
+              />
+            )}
           />
         )}
         <Tip id="size" open={tips.open} onToggle={tips.toggle} label="How big should it be?" />
       </Row>
       <TipText id="size" open={tips.open} />
+      {hint && <p className="muted b-note">{hint}</p>}
+      {hasCompound && (
+        <Row lead="Compound">
+          <select
+            id="s-compound"
+            className="ctl"
+            aria-label="compound"
+            value={compoundText(size["compound"])}
+            onChange={(e) => setSize(withKey(size, "compound", compoundValue(e.currentTarget.value)))}
+          >
+            {(["true", "false"] as const).map((v) => (
+              <option key={v} value={v}>
+                {sw?.values?.["compound"]?.[v] ?? v}
+              </option>
+            ))}
+          </select>
+        </Row>
+      )}
+      {compound && <p className="muted b-note">{compound}</p>}
       <Row lead="Limits">
         {limitLine("max_open")}
         <span className="word">·</span>
@@ -771,14 +894,34 @@ function SizeSection({ schema, W, spec, onChange, tips }: { schema: BuilderSchem
               <>
                 <Line
                   template={W.progression.sentence}
-                  control={(slot) => <Slot id={`s-prog-${slot}`} label={slot} t={progType(slot)} w={W.progression} value={prog[slot]} width={60} onChange={(v) => setSize(withKey(size, "progression", withKey(prog, slot, v)))} />}
+                  control={(slot) => (
+                    <Slot
+                      id={`s-prog-${slot}`}
+                      label={slot}
+                      t={progType(slot)}
+                      w={W.progression}
+                      value={prog[slot]}
+                      width={60}
+                      onChange={(v) => setSize(withKey(size, "progression", withKey(prog, slot, v)))}
+                    />
+                  )}
                 />
-                <button type="button" className="b-x" aria-label="Remove the size step" onClick={() => setSize(withKey(size, "progression", undefined))}>
+                <button
+                  type="button"
+                  className="b-x"
+                  aria-label="Remove the size step"
+                  onClick={() => setSize(withKey(size, "progression", undefined))}
+                >
                   ×
                 </button>
               </>
             ) : (
-              <button type="button" className="btn btn-ghost" title={W.progression.about} onClick={() => setSize(withKey(size, "progression", {}))}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                title={W.progression.about}
+                onClick={() => setSize(withKey(size, "progression", {}))}
+              >
                 + {W.progression.label}
               </button>
             )}
@@ -803,6 +946,8 @@ export function BuilderForm({
   preset,
   setPreset,
   payoff,
+  closedTrades,
+  groupAllocation,
 }: {
   schema: BuilderSchema;
   spec: Spec;
@@ -817,6 +962,11 @@ export function BuilderForm({
   preset: Preset | null;
   setPreset: (p: Preset | null) => void;
   payoff: Payoff;
+  /** Closed paper trades under this name, for the note on turning compounding on. */
+  closedTrades?: number | null;
+  /** Its group's allocation today (`groupAllocationOf`): null offers no percent of the group's. Required,
+   *  so a page that forgets it fails to compile rather than never offering the size. */
+  groupAllocation: number | null;
 }) {
   const tips = useTips();
   const W = schema.words;
@@ -835,16 +985,50 @@ export function BuilderForm({
   const sec = (i: number) => {
     const s = SECTIONS[i]!;
     const next = SECTIONS[i + 1];
-    return { id: s.id, n: s.n, name: s.name, help: s.help, state: state(s.id, s.blocks), open: open[s.id], onToggle: toggle(s.id), readOnly, next: next?.name, onNext: next ? () => go(s.id, next.id) : undefined };
+    return {
+      id: s.id,
+      n: s.n,
+      name: s.name,
+      help: s.help,
+      state: state(s.id, s.blocks),
+      open: open[s.id],
+      onToggle: toggle(s.id),
+      readOnly,
+      next: next?.name,
+      onNext: next ? () => go(s.id, next.id) : undefined,
+    };
   };
-  const tradeLine: Seg[] = [...said.trade, { t: ", " }, ...lower(said.expiry), ...(said.skip.length ? [{ t: " · skip " }, { t: said.skip.join(", "), v: true }] : [])];
+  const tradeLine: Seg[] = [
+    ...said.trade,
+    { t: ", " },
+    ...lower(said.expiry),
+    ...(said.skip.length ? [{ t: " · skip " }, { t: said.skip.join(", "), v: true }] : []),
+  ];
   return (
     <section className="b-form" aria-label="The automation, section by section">
       <Sec {...sec(0)} line={tradeLine}>
-        <TradeSection schema={schema} W={W} spec={spec} onChange={onChange} strategy={strategy} setStrategy={setStrategy} payoff={payoff} tips={tips} />
+        <TradeSection
+          schema={schema}
+          W={W}
+          spec={spec}
+          onChange={onChange}
+          strategy={strategy}
+          setStrategy={setStrategy}
+          payoff={payoff}
+          tips={tips}
+        />
       </Sec>
       <Sec {...sec(1)} line={said.entry}>
-        <EntrySection schema={schema} W={W} spec={spec} onChange={onChange} preset={preset} setPreset={setPreset} tips={tips} strategy={strategy} />
+        <EntrySection
+          schema={schema}
+          W={W}
+          spec={spec}
+          onChange={onChange}
+          preset={preset}
+          setPreset={setPreset}
+          tips={tips}
+          strategy={strategy}
+        />
       </Sec>
       <Sec {...sec(2)} line={said.filters.length ? joined(said.filters, " · ") : [{ t: "none · optional" }]}>
         <FiltersSection schema={schema} W={W} spec={spec} onChange={onChange} />
@@ -853,8 +1037,19 @@ export function BuilderForm({
         <ExitsSection schema={schema} W={W} spec={spec} onChange={onChange} kind={(payoff.data ?? payoff.last)?.entry_kind} />
       </Sec>
       <Sec {...sec(4)} line={[...said.size, ...(said.limits.length ? [{ t: " · " }, ...joined(said.limits, " · ")] : [])]}>
-        <SizeSection schema={schema} W={W} spec={spec} onChange={onChange} tips={tips} />
-        <p className="muted">Fills are paper's (mid with the suite's slippage model) and fees are core's: neither is set here. P&amp;L is net.</p>
+        <SizeSection
+          schema={schema}
+          W={W}
+          spec={spec}
+          onChange={onChange}
+          tips={tips}
+          payoff={payoff}
+          closedTrades={closedTrades}
+          groupAllocation={groupAllocation}
+        />
+        <p className="muted">
+          Fills are paper's (mid with the suite's slippage model) and fees are core's: neither is set here. P&amp;L is net.
+        </p>
       </Sec>
     </section>
   );

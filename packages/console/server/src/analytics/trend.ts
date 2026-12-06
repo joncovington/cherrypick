@@ -30,8 +30,7 @@ export function priceMaCount(closes: number[], fast: number, mid: number, slow: 
   const s = smaLast(closes, slow);
   if (f === null || m === null || s === null) return null;
   const price = closes[closes.length - 1]!;
-  const score =
-    Number(price > f) + Number(price > m) + Number(price > s) + Number(f > s);
+  const score = Number(price > f) + Number(price > m) + Number(price > s) + Number(f > s);
   return GRADES[score] ?? null;
 }
 

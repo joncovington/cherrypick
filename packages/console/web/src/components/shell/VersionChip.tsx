@@ -3,7 +3,7 @@ import { useVersion } from "../../lib/api";
 
 const RELEASES_URL = "https://github.com/joncovington/cherrypick/releases/latest";
 const HOW_TO_UPDATE =
-  "To update: stop the suite (uninstall keeps history and settings), get the new release and run the installer again — INSTALL.md, \"Updating to a new release\". Read the release notes first.";
+  'To update: stop the suite (uninstall keeps history and settings), get the new release and run the installer again — INSTALL.md, "Updating to a new release". Read the release notes first.';
 
 /** `v0.12.0`, or `v0.12.0+14` for a checkout 14 commits past the release. */
 export function versionLabel(v: VersionPayload["installed"]): string {

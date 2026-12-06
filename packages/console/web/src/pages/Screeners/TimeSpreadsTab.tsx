@@ -141,8 +141,9 @@ export function scanHelp(d: TimeSpreadsPayload): CardHelpContent {
         </HelpWarn>
         <HelpSection title="Where they come from">
           <p>
-            Calendars at the money and one strike either side, and put and call diagonals, on the {d.shortlist.length} best ratios of {d.passing ?? "—"} names
-            that passed ({d.read ?? "—"} read of {d.universe ?? "—"} tradable). Modelled at mid from the {d.day} scan: re-quote before sending.
+            Calendars at the money and one strike either side, and put and call diagonals, on the {d.shortlist.length} best ratios of{" "}
+            {d.passing ?? "—"} names that passed ({d.read ?? "—"} read of {d.universe ?? "—"} tradable). Modelled at mid from the {d.day}{" "}
+            scan: re-quote before sending.
             {d.problem ? ` The scan is incomplete: ${d.problem}.` : ""}
           </p>
         </HelpSection>
@@ -193,10 +194,17 @@ export function TimeSpreadsTab() {
   if (!d) return <p className="muted">{q.isError ? "the time-spread scan could not be read" : "loading…"}</p>;
   const filters = filtersFromParams(params);
   const grouped = params.get("group") === "1";
-  const shown = sortRows(applyFilters(views, filters), SPREAD_VIEW_SORTS.find((s) => s.id === sort.id), sort.reversed);
+  const shown = sortRows(
+    applyFilters(views, filters),
+    SPREAD_VIEW_SORTS.find((s) => s.id === sort.id),
+    sort.reversed,
+  );
   const groups = grouped ? groupByName(shown) : [];
   const a = d.account;
-  const largest = Math.max(0, ...views.map((v) => (v.s.maxLoss === null ? 0 : Math.abs(v.s.maxLoss) * (v.state === "fits" && v.units ? v.units : 1))));
+  const largest = Math.max(
+    0,
+    ...views.map((v) => (v.s.maxLoss === null ? 0 : Math.abs(v.s.maxLoss) * (v.state === "fits" && v.units ? v.units : 1))),
+  );
   const model = (v: TimeSpreadView) => scanModel(v, largest);
 
   const changed =
@@ -222,7 +230,9 @@ export function TimeSpreadsTab() {
           flag="no tested edge"
           updatedAt={q.dataUpdatedAt}
           extra={
-            d.days.length > 1 ? <SessionSelect days={d.days} day={d.day} latest={d.days[0] ?? null} label="scan day" onChange={(x) => setDay(x)} /> : null
+            d.days.length > 1 ? (
+              <SessionSelect days={d.days} day={d.day} latest={d.days[0] ?? null} label="scan day" onChange={(x) => setDay(x)} />
+            ) : null
           }
           tabs={
             <span className="mode-toggle" role="group" aria-label="grouping">

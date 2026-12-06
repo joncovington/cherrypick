@@ -1,11 +1,4 @@
-import type {
-  BridgedResult,
-  ResearchProgress,
-  ResearchQueue,
-  ResearchTask,
-  ResearchTaskResult,
-  ResearchTaskStatus,
-} from "@console/shared";
+import type { BridgedResult, ResearchProgress, ResearchQueue, ResearchTask, ResearchTaskResult, ResearchTaskStatus } from "@console/shared";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
 

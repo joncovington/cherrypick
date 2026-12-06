@@ -50,8 +50,6 @@ describe("dry-run-only invariant", () => {
 
   it("postOrderDryRun appears in exactly one file — the scope probe", () => {
     const hits = files.filter((f) => contents.get(f)!.includes("postOrderDryRun"));
-    expect(hits.map((h) => path.relative(SRC, h).replace(/\\/g, "/")).sort()).toEqual([
-      "auth/probe.ts",
-    ]);
+    expect(hits.map((h) => path.relative(SRC, h).replace(/\\/g, "/")).sort()).toEqual(["auth/probe.ts"]);
   });
 });

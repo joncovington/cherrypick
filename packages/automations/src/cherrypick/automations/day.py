@@ -28,6 +28,7 @@ from collections import Counter
 from datetime import date
 
 from cherrypick.core import calendar as cal
+from cherrypick.core import floortotals
 
 from . import ahead as ahead_mod
 from . import db, engine, entries, stream_request, words
@@ -68,6 +69,9 @@ REASON_WORDS = {
     "undefined_risk": "The structure's risk was not defined.",
     "size": "It could not size a position within its budget.",
     "group_risk": "Its group's risk cap was full.",
+    "group_per_day": "Its group had made the most entries it may in a session ({value}).",
+    "group_max_open": "Its group already held the most positions it may ({value}).",
+    "group_same_side": "Its group already held a {value} position on {symbol}.",
 }
 
 
@@ -199,6 +203,7 @@ def settling_estimate(conn, pos: dict) -> dict | None:
         "settlement": trade["settlement"],
         "slippage": trade["slippage"]["verdict"],
         "net": trade["net"]["verdict"],
+        "floor_settled": floortotals.is_floor(trade),
     }
 
 

@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 from cherrypick.core import home
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import gateoracle, paths, runner
@@ -125,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     base_config = json.loads(home.config_path("meic").read_text(encoding="utf-8"))
     oracle_registry, on = registry_with_oracle(registry, base_config, args.arm)
     reg_path = out_dir() / f"meic.risk.{args.arm}.json"
-    reg_path.write_text(json.dumps(oracle_registry, indent=1), encoding="utf-8")
+    write_text_atomic(reg_path, json.dumps(oracle_registry, indent=1))
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
 
     arms = [args.arm, gateoracle.arm_name(args.arm), *(gateoracle.arm_name(args.arm, g) for g in on)]
@@ -148,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
         "summary": gateoracle.summary(args.arm, on, by_session, sessions, gateoracle.attribute(fills, ticks)),
     }
     stem = out_dir() / f"{args.arm}-{args.window}"
-    stem.with_suffix(".json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(stem.with_suffix(".json"), json.dumps(doc, indent=1))
     stem.with_suffix(".md").write_text(report(doc), encoding="utf-8")
     print(
         json.dumps({"arm": args.arm, "gates_on": on, "sessions": len(sessions), "file": str(stem) + ".json"})

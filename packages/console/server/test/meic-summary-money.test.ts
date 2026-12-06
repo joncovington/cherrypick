@@ -35,13 +35,13 @@ function seed(db: Database.Database): void {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1.0, 100, 1, 5, 0.5, 0.5, ?, ?, 0.12)`,
   );
   const leg = db.prepare("INSERT INTO ic_spread_legs (ic_order_id, side, status) VALUES (?, ?, ?)");
-  // settled control SPX, put side stopped at an exit price of 1.50 a share
-  t.run("t1", DAY, "control", "SPX", "stopped", 100, 10, 2, 1.5, `${DAY}T12:10:00`);
+  // settled bp-25k SPX, put side stopped at an exit price of 1.50 a share
+  t.run("t1", DAY, "bp-25k", "SPX", "stopped", 100, 10, 2, 1.5, `${DAY}T12:10:00`);
   leg.run("t1", "put", "stopped");
   leg.run("t1", "call", "expired");
-  // an OPEN control SPX condor in the same hour: no money, no leg counts, no average dilution.
+  // an OPEN bp-25k SPX condor in the same hour: no money, no leg counts, no average dilution.
   // Its entry fees are on the row already, as the ledger writes them at the fill.
-  t.run("t2", DAY, "control", "SPX", "open", null, 4, null, null, `${DAY}T12:20:00`);
+  t.run("t2", DAY, "bp-25k", "SPX", "open", null, 4, null, null, `${DAY}T12:20:00`);
   leg.run("t2", "put", "open");
   leg.run("t2", "call", "open");
   // settled live-shadow XSP
@@ -49,9 +49,11 @@ function seed(db: Database.Database): void {
   leg.run("t3", "put", "expired");
   leg.run("t3", "call", "expired");
   // same week, settlement split never recorded
-  t.run("t4", "2026-10-13", "control", "SPX", "expired", 20, 3, null, null, "2026-10-13T12:40:00");
+  t.run("t4", "2026-10-13", "bp-25k", "SPX", "expired", 20, 3, null, null, "2026-10-13T12:40:00");
   // a month earlier, outside the week
-  t.run("t5", "2026-09-01", "control", "SPX", "expired", 40, 4, 1, null, "2026-09-01T12:40:00");
+  t.run("t5", "2026-09-01", "bp-25k", "SPX", "expired", 40, 4, 1, null, "2026-09-01T12:40:00");
+  // a month before that, its fees never recorded
+  t.run("t6", "2026-08-04", "bp-25k", "SPX", "expired", 30, null, null, null, "2026-08-04T12:40:00");
 }
 
 beforeAll(() => {
@@ -66,10 +68,10 @@ beforeAll(() => {
     gex_net REAL, iv_rank REAL, session_quality TEXT)`);
   seed(paper);
   const a = paper.prepare("INSERT INTO entry_attempts (trade_date, arm, symbol, outcome) VALUES (?, ?, ?, ?)");
-  a.run(DAY, "control", "SPX", "filled");
-  a.run(DAY, "control", "SPX", "gate_blocked");
-  a.run(DAY, "control", "SPX", "gate_blocked");
-  for (let i = 0; i < 5; i += 1) a.run(DAY, "control", "XSP", "gate_blocked");
+  a.run(DAY, "bp-25k", "SPX", "filled");
+  a.run(DAY, "bp-25k", "SPX", "gate_blocked");
+  a.run(DAY, "bp-25k", "SPX", "gate_blocked");
+  for (let i = 0; i < 5; i += 1) a.run(DAY, "bp-25k", "XSP", "gate_blocked");
   a.run(DAY, "live-shadow", "XSP", "filled");
   paper.close();
 
@@ -121,6 +123,22 @@ describe("the MEIC summary's money", () => {
     expect(week.hero.net).toBe(152);
   });
 
+  it("counts the settled condors whose fees were never recorded, so a net is never gross less $0", () => {
+    expect(readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).hero.feesMissing).toBe(0);
+    const aug = readMeicSummary(config, "paper", ALL_ERAS, "day", "2026-08-04", 1);
+    expect(aug.hero.trades).toBe(1);
+    expect(aug.hero.feesMissing).toBe(1);
+    expect(aug.hero.net).toBeNull();
+    expect(aug.captureRawPct).toBeNull();
+    expect(aug.returnOnRisk.capitalAtRisk).toBe(400); // the row has capital, so only the net guard nulls the ratio
+    expect(aug.returnOnRisk.rorRawPct).toBeNull();
+    expect(aug.returnOnRisk.rorPct).toBeNull();
+    // Every figure read from the net per condor counts those fees at $0 too, so none is stated.
+    expect(aug.hero.shape?.mean ?? null).toBeNull();
+    expect(aug.hero.shape?.ci95 ?? null).toBeNull();
+    expect(aug.hero.winPct).toBeNull();
+  });
+
   it("widens week, month and year from the page's session, not from today", () => {
     expect(readMeicSummary(config, "paper", ALL_ERAS, "week", DAY, 1).window).toMatchObject({ from: "2026-10-12", to: "2026-10-18" });
     expect(readMeicSummary(config, "paper", ALL_ERAS, "month", DAY, 1).window).toMatchObject({ from: "2026-10-01", to: "2026-10-31" });
@@ -136,29 +154,36 @@ describe("the MEIC summary's money", () => {
   });
 
   it("keeps every arm on the by-arm card when an arm is selected, with gate counts per arm and symbol", () => {
-    const s = readMeicSummary(config, "paper", { ...ALL_ERAS, profile: "control" }, "day", DAY, 1);
-    expect(s.hero.trades).toBe(1); // the hero DOES narrow to control
+    const s = readMeicSummary(config, "paper", { ...ALL_ERAS, profile: "bp-25k" }, "day", DAY, 1);
+    expect(s.hero.trades).toBe(1); // the hero DOES narrow to bp-25k
     const rows = s.arms.map((a) => `${a.arm}/${a.symbol}`).sort();
-    expect(rows).toEqual(["control/SPX", "live-shadow/XSP"]);
-    const control = s.arms.find((a) => a.arm === "control")!;
-    expect(control.evaluated).toBe(3); // SPX only; its 5 XSP refusals belong to no row here
-    expect(control.filled).toBe(1);
+    expect(rows).toEqual(["bp-25k/SPX", "live-shadow/XSP"]);
+    const bp = s.arms.find((a) => a.arm === "bp-25k")!;
+    expect(bp.evaluated).toBe(3); // SPX only; its 5 XSP refusals belong to no row here
+    expect(bp.filled).toBe(1);
   });
 
   it("foots the by-arm card to the hero, leaving an open condor's entry fees out of both", () => {
-    for (const range of ["day", "week", "month", "all"] as const) {
+    for (const range of ["day", "week", "month"] as const) {
       const s = readMeicSummary(config, "paper", ALL_ERAS, range, DAY, 1);
-      const arms = s.arms.reduce((sum, a) => sum + a.net, 0);
-      expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net * 100));
+      const arms = s.arms.reduce((sum, a) => sum + a.net!, 0);
+      expect(Math.round(arms * 100)).toBe(Math.round(s.hero.net! * 100));
     }
-    const control = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "control")!;
-    expect(control.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
+    // Every era takes in t6, whose fees were never recorded: its net is n/r, with nothing to foot to.
+    const all = readMeicSummary(config, "paper", ALL_ERAS, "all", DAY, 1);
+    expect(all.hero.net).toBeNull();
+    // An arm with a fee-less condor is n/r too, as the hero is: a sum would count t6's fees at $0.
+    expect(all.arms.find((a) => a.arm === "bp-25k")!.net).toBeNull();
+    // An arm whose every condor recorded its fees keeps its own sum, never plugged to a null total.
+    expect(all.arms.find((a) => a.arm === "live-shadow")!.net).toBe(45);
+    const bp = readMeicSummary(config, "paper", ALL_ERAS, "day", DAY, 1).arms.find((a) => a.arm === "bp-25k")!;
+    expect(bp.net).toBe(90); // t1's 100 - 10; t2's 4 of entry fees wait for it to settle
   });
 
   it("reads a ledger with no entry_attempts table instead of blanking the slide", () => {
     const s = readMeicSummary(config, "live", ALL_ERAS, "day", DAY, 1);
     expect(s.hero.trades).toBe(2);
     expect(s.evaluations.evaluated).toBe(0);
-    expect(s.arms.map((a) => a.arm).sort()).toEqual(["control", "live-shadow"]);
+    expect(s.arms.map((a) => a.arm).sort()).toEqual(["bp-25k", "live-shadow"]);
   });
 });

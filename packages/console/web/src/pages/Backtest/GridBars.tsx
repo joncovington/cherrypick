@@ -49,7 +49,13 @@ export function GridBars({ grid }: { grid: StudyGrid }) {
       <div className="card-subhead">
         {grid.parameter} · {grid.measure}
       </div>
-      <svg width="100%" height={HEIGHT} viewBox={`0 0 ${String(width)} ${String(HEIGHT)}`} role="img" aria-label={`${grid.measure} by ${grid.parameter}`}>
+      <svg
+        width="100%"
+        height={HEIGHT}
+        viewBox={`0 0 ${String(width)} ${String(HEIGHT)}`}
+        role="img"
+        aria-label={`${grid.measure} by ${grid.parameter}`}
+      >
         {grid.rows.map((r, i) => {
           const x = PAD.left + i * slot + (slot - barW) / 2;
           const v = r.mean ?? 0;
@@ -71,7 +77,15 @@ export function GridBars({ grid }: { grid: StudyGrid }) {
               >
                 <title>{tip}</title>
               </rect>
-              <text x={x + barW / 2} y={HEIGHT - 8} fontSize={10} fill="currentColor" opacity={r.declared ? 1 : 0.7} fontWeight={r.declared ? 700 : 400} textAnchor="middle">
+              <text
+                x={x + barW / 2}
+                y={HEIGHT - 8}
+                fontSize={10}
+                fill="currentColor"
+                opacity={r.declared ? 1 : 0.7}
+                fontWeight={r.declared ? 700 : 400}
+                textAnchor="middle"
+              >
                 {r.label}
               </text>
             </g>

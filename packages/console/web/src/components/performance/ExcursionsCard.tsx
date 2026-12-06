@@ -14,12 +14,12 @@ const EXCURSIONS_HELP: CardHelpContent = {
     <HelpSection title="Reading the scatter">
       <p>
         MAE is the deepest a position went against its entry and MFE the best it got before close. Each point is one position: MAE across
-        (always at or below zero), MFE up (at or above zero), coloured by arm. A cluster near the origin closed near entry; one in the
-        far lower right swung wide both ways, without reading a table of rows.
+        (always at or below zero), MFE up (at or above zero), coloured by arm. A cluster near the origin closed near entry; one in the far
+        lower right swung wide both ways, without reading a table of rows.
       </p>
       <p>
-        On an arm&apos;s page that arm is drawn in colour, over every other arm&apos;s positions in one faint layer, so it reads against
-        the whole tab. Hover gives the picked arm&apos;s positions; the tiles stay the whole tab&apos;s.
+        On an arm&apos;s page that arm is drawn in colour, over every other arm&apos;s positions in one faint layer, so it reads against the
+        whole tab. Hover gives the picked arm&apos;s positions; the tiles stay the whole tab&apos;s.
       </p>
     </HelpSection>
   ),
@@ -42,8 +42,10 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
     );
   }
 
-  const { positions, maeDistribution, mfeDistribution, notPriced } = excursions.data;
-  const unpriced = Object.entries(notPriced).sort((a, b) => b[1] - a[1]);
+  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag } = excursions.data;
+  // An arm's page counts its own positions left out, never the whole module's. A reading from a server
+  // older than the split has no per-arm counts: it says none rather than the module's as the arm's.
+  const unpriced = Object.entries(arm === null ? notPriced : (notPricedByTag?.[arm] ?? {})).sort((a, b) => b[1] - a[1]);
   const tags = [...new Set(positions.map((p) => p.tag))].sort();
   const colorOf = (tag: string) => ARM_COLORS[tags.indexOf(tag) % ARM_COLORS.length]!;
   // An arm's page: its positions drawn (with their hover) over the rest of the tab, which is one faint
@@ -71,7 +73,12 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
     const Y = (v: number) => height - pad.b - ((v - yMin) / ySpan) * (height - pad.t - pad.b);
 
     scatter = (
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="MAE vs MFE scatter" style={{ width: "100%", height: "auto", display: "block" }}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="MAE vs MFE scatter"
+        style={{ width: "100%", height: "auto", display: "block" }}
+      >
         {niceTicks(yMin, yMax, 5).map((v) => (
           <g key={`y${v}`}>
             <line x1={pad.l} y1={Y(v)} x2={width - pad.r} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
@@ -125,8 +132,18 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
   return (
     <Card title="excursions (MAE / MFE)" collapseKey="performance-excursions" help={EXCURSIONS_HELP}>
       <div className="stats-grid">
-        <Tile label={picked === null ? "MAE median" : "MAE median · all arms"} value={fmtMoney(maeDistribution.median)} tone={maeDistribution.median === null ? "dim" : "neg"} n={maeDistribution.n} />
-        <Tile label={picked === null ? "MFE median" : "MFE median · all arms"} value={fmtMoney(mfeDistribution.median)} tone={mfeDistribution.median === null ? "dim" : "pos"} n={mfeDistribution.n} />
+        <Tile
+          label={picked === null ? "MAE median" : "MAE median · all arms"}
+          value={fmtMoney(maeDistribution.median)}
+          tone={maeDistribution.median === null ? "dim" : "neg"}
+          n={maeDistribution.n}
+        />
+        <Tile
+          label={picked === null ? "MFE median" : "MFE median · all arms"}
+          value={fmtMoney(mfeDistribution.median)}
+          tone={mfeDistribution.median === null ? "dim" : "pos"}
+          n={mfeDistribution.n}
+        />
       </div>
       {unpriced.length > 0 && (
         <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>

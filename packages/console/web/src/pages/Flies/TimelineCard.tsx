@@ -34,7 +34,9 @@ export function useTimeline(mode: TradingMode, filter: FliesFilter) {
   return useQuery<Timeline>({
     queryKey: ["flies-timeline", mode, filter.date, filter.symbol, filter.era],
     queryFn: async () => {
-      return getJson<Timeline>(`/api/flies/timeline?${fliesQuery(mode, { arm: null, date: filter.date, symbol: filter.symbol, era: filter.era })}`);
+      return getJson<Timeline>(
+        `/api/flies/timeline?${fliesQuery(mode, { arm: null, date: filter.date, symbol: filter.symbol, era: filter.era })}`,
+      );
     },
     refetchInterval: 30_000,
   });
@@ -60,7 +62,9 @@ export const TIMELINE_HELP: CardHelpContent = {
         </p>
       </HelpSection>
       <HelpSection title="Bottom panel">
-        <p>The book as it would settle if the day ended here, at each tick. Gaps in the record are shaded with their reason, never joined up.</p>
+        <p>
+          The book as it would settle if the day ended here, at each tick. Gaps in the record are shaded with their reason, never joined up.
+        </p>
       </HelpSection>
     </>
   ),
@@ -247,9 +251,7 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
     }
 
     const hoverIdx =
-      hover !== null
-        ? mins.reduce((best, m, j) => (Math.abs(X(m) - hover) < Math.abs(X(mins[best]!) - hover) ? j : best), 0)
-        : null;
+      hover !== null ? mins.reduce((best, m, j) => (Math.abs(X(m) - hover) < Math.abs(X(mins[best]!) - hover) ? j : best), 0) : null;
 
     body = (
       <svg
@@ -264,22 +266,30 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
         {niceTicks(pMin, pMax, 4).map((v) => (
           <g key={`p${v}`}>
             <line x1={pad.l} y1={PY(v)} x2={width - pad.r} y2={PY(v)} stroke={CHART_GRID} />
-            <text x={4} y={PY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">{v.toFixed(0)}</text>
+            <text x={4} y={PY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
+              {v.toFixed(0)}
+            </text>
           </g>
         ))}
         {niceTicks(vMin, vMax, 3).map((v) => (
           <g key={`v${v}`}>
             <line x1={pad.l} y1={VY(v)} x2={width - pad.r} y2={VY(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
-            <text x={4} y={VY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">{fmtMoney(v)}</text>
+            <text x={4} y={VY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
+              {fmtMoney(v)}
+            </text>
           </g>
         ))}
         {niceTicks(tMin, tMax, 7).map((m) => (
           <g key={`t${m}`}>
             <line x1={X(m)} y1={pad.t} x2={X(m)} y2={height - pad.b} stroke={CHART_GRID} />
-            <text x={X(m)} y={height - 7} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="Consolas, monospace">{hhmm(m)}</text>
+            <text x={X(m)} y={height - 7} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="Consolas, monospace">
+              {hhmm(m)}
+            </text>
           </g>
         ))}
-        <text x={pad.l + 4} y={pnlTop - 7} fontSize={9} fill={AXIS_MUTED}>settled if the day ended here</text>
+        <text x={pad.l + 4} y={pnlTop - 7} fontSize={9} fill={AXIS_MUTED}>
+          settled if the day ended here
+        </text>
 
         {/* gap shading with reasons */}
         {ticks.map((t, i) => {
@@ -289,10 +299,23 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
           const lines = [`no data · ${Math.round(mins[i]! - mins[i - 1]!)}m`, gapReason(mins[i - 1]!, mins[i]!)];
           return (
             <g key={`gap${i}`}>
-              <rect x={x0} y={pad.t} width={x1 - x0} height={height - pad.b - pad.t} fill="color-mix(in srgb, var(--amber-line) 7%, transparent)" />
+              <rect
+                x={x0}
+                y={pad.t}
+                width={x1 - x0}
+                height={height - pad.b - pad.t}
+                fill="color-mix(in srgb, var(--amber-line) 7%, transparent)"
+              />
               {lines.map((s, k) =>
                 x1 - x0 > s.length * 5.5 + 6 ? (
-                  <text key={k} x={(x0 + x1) / 2} y={pad.t + 11 + k * 12} fontSize={9} fill="color-mix(in srgb, var(--amber-line) 80%, transparent)" textAnchor="middle">
+                  <text
+                    key={k}
+                    x={(x0 + x1) / 2}
+                    y={pad.t + 11 + k * 12}
+                    fontSize={9}
+                    fill="color-mix(in srgb, var(--amber-line) 80%, transparent)"
+                    textAnchor="middle"
+                  >
                     {s}
                   </text>
                 ) : null,
@@ -357,32 +380,35 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
 
         {/* the replayed book */}
         {pnlFills.map((f, k) => (
-          <polygon key={`fill${k}`} points={f.pts} fill={f.pos ? "color-mix(in srgb, var(--pos) 22%, transparent)" : "color-mix(in srgb, var(--neg) 20%, transparent)"} />
+          <polygon
+            key={`fill${k}`}
+            points={f.pts}
+            fill={f.pos ? "color-mix(in srgb, var(--pos) 22%, transparent)" : "color-mix(in srgb, var(--neg) 20%, transparent)"}
+          />
         ))}
         {pnlLines.map((l) =>
-          l.segs.map((seg, k) => (
-            <polyline key={`${l.arm}${k}`} points={seg} fill="none" stroke={colorOf(l.arm)} strokeWidth={1.5} />
-          )),
+          l.segs.map((seg, k) => <polyline key={`${l.arm}${k}`} points={seg} fill="none" stroke={colorOf(l.arm)} strokeWidth={1.5} />),
         )}
 
         {/* hover crosshair + readout */}
-        {hoverIdx !== null && (() => {
-          const t = ticks[hoverIdx]!;
-          const x = X(mins[hoverIdx]!);
-          const lines = [
-            `${hhmm(mins[hoverIdx]!)}   spot ${t.spot!.toFixed(2)}`,
-            ...shown.map(
-              (a) =>
-                `${a}  centre ${t.centers[a] !== undefined ? t.centers[a]!.toFixed(0) : "–"}  ${t.settleNow[a] !== undefined ? fmtMoney(t.settleNow[a]!) : "–"}`,
-            ),
-          ];
-          return (
-            <>
-              <line x1={x} y1={pad.t} x2={x} y2={height - pad.b} stroke={CHART_GRID_STRONG} />
-              <HoverReadout x={x} width={width} lines={lines} lineColor={(i) => (i === 0 ? "var(--text)" : colorOf(shown[i - 1]!))} />
-            </>
-          );
-        })()}
+        {hoverIdx !== null &&
+          (() => {
+            const t = ticks[hoverIdx]!;
+            const x = X(mins[hoverIdx]!);
+            const lines = [
+              `${hhmm(mins[hoverIdx]!)}   spot ${t.spot!.toFixed(2)}`,
+              ...shown.map(
+                (a) =>
+                  `${a}  centre ${t.centers[a] !== undefined ? t.centers[a]!.toFixed(0) : "–"}  ${t.settleNow[a] !== undefined ? fmtMoney(t.settleNow[a]!) : "–"}`,
+              ),
+            ];
+            return (
+              <>
+                <line x1={x} y1={pad.t} x2={x} y2={height - pad.b} stroke={CHART_GRID_STRONG} />
+                <HoverReadout x={x} width={width} lines={lines} lineColor={(i) => (i === 0 ? "var(--text)" : colorOf(shown[i - 1]!))} />
+              </>
+            );
+          })()}
       </svg>
     );
   }
@@ -407,7 +433,9 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
             <>
               {body}
               <div className="forest-legend">
-                <span><i style={{ background: SPOT_COLOR }} /> spot</span>
+                <span>
+                  <i style={{ background: SPOT_COLOR }} /> spot
+                </span>
                 {shown.map((a) => (
                   <span key={a}>
                     <i style={{ background: ARM_COLORS[arms.indexOf(a) % ARM_COLORS.length] }} /> {a} — wanted centre

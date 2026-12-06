@@ -124,9 +124,7 @@ suite("technical bullet", () => {
 
 suite("options bullet", () => {
   it("prefers IV vs realized, then falls back to IV rank", () => {
-    expect(optionsBullet("TEST", { iv_30d: 0.6, hv_30d: 0.4, iv_rank: "0.9" })).toContain(
-      "1.5x realized",
-    );
+    expect(optionsBullet("TEST", { iv_30d: 0.6, hv_30d: 0.4, iv_rank: "0.9" })).toContain("1.5x realized");
     expect(optionsBullet("TEST", { iv_30d: 0.6, iv_rank: "0.9" })).toContain("IV rank is 90/100");
     expect(optionsBullet("TEST", {})).toBeNull();
   });
@@ -136,9 +134,7 @@ suite("relative strength", () => {
   it("needs a real gap before it claims anything", () => {
     const sym = [...flat(64), 130]; // +30%
     const bench = [...flat(64), 105]; // +5%
-    expect(relativeStrengthBullet("TEST", sym, bench)).toContain(
-      "outperformed the S&P 500 by 25%",
-    );
+    expect(relativeStrengthBullet("TEST", sym, bench)).toContain("outperformed the S&P 500 by 25%");
     expect(relativeStrengthBullet("TEST", bench, bench)).toBeNull();
     expect(relativeStrengthBullet("TEST", sym, null)).toBeNull();
   });

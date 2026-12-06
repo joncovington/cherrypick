@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import pytest
 from cherrypick.core.clock import ET
 
 from cherrypick.orchestrator import automationrun as ar
@@ -52,13 +53,15 @@ DOLT_ALL = {"key": "dolt-chains:2019-02-09:2026-11-13", "start": "2019-02-09", "
 def test_it_queues_the_driver_over_the_suggestions_window_and_source():
     out, q = _queue(_view())
     assert out == {"ok": True, "name": "mine", "run": "builder-mine-2611161730", "task": 401, "key": None,
-                   "window": ["2025-11-14", "2026-11-13"], "source": "recorded-0dte"}  # fmt: skip
+                   "window": ["2025-11-14", "2026-11-13"], "source": "recorded-0dte",
+                   "one_contract": False, "go_on": False}  # fmt: skip
     ((study, kind, args, kw),) = q.added
     assert (study, kind, kw) == ("builder", "script", {"step": "mine-2611161730"})
     assert args == {
         "path": "packages/backtest/scripts/automation_backtest.py",
         "args": ["run", "--arms", "mine", "--symbol", "SPX", "--name", "builder-mine-2611161730",
-                 "--from", "2025-11-14", "--to", "2026-11-13", "--source", "recorded-0dte"],
+                 "--from", "2025-11-14", "--to", "2026-11-13", "--queue-placebo",
+                 "--source", "recorded-0dte"],
     }  # fmt: skip
 
 
@@ -174,3 +177,18 @@ def test_a_window_runs_where_the_last_year_is_not_covered():
     assert out["ok"] is False
     out, q = _queue(_view(suggestion=short), window=DOLT_ALL["key"])
     assert out["ok"] and len(q.added) == 1
+
+
+def test_one_contract_and_go_on_add_their_flags_and_nothing_else():
+    out, q = _queue(_view(), one_contract=True, go_on=True)
+    assert out["ok"] is True and (out["one_contract"], out["go_on"]) == (True, True)
+    ((_study, _kind, args, _kw),) = q.added
+    assert args["args"][-2:] == ["--one-contract", "--go-on"]
+    _out, q = _queue(_view(), go_on=True)
+    assert q.added[0][2]["args"][-1] == "--go-on" and "--one-contract" not in q.added[0][2]["args"]
+
+
+@pytest.mark.parametrize("bad", ["yes", 1, None])
+def test_an_option_that_is_not_true_or_false_is_refused(bad):
+    out, q = _queue(_view(), one_contract=bad)
+    assert out["ok"] is False and q.added == []

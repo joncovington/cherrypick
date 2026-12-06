@@ -64,7 +64,7 @@ export function TodayView({ t }: { t: BuilderToday }) {
                   <tr key={`${c.check}-${i}`}>
                     <td>{c.check.replaceAll("_", " ")}</td>
                     <td>{value(c.value)}</td>
-                    <td className={c.passed ? "pos" : "neg"}>{c.passed ? "pass" : "fail"}</td>
+                    <td className={c.passed ? "pnl-pos" : "pnl-neg"}>{c.passed ? "pass" : "fail"}</td>
                   </tr>
                 ))}
               </tbody>

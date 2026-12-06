@@ -17,13 +17,30 @@ function fakeConfig(): ConsoleConfig {
   return {
     port: 0,
     paths: {
-      cherrypick: home, streamCacheDb: "", watchdogLast: "", orchestratorConfig, consoleData: "",
-      meicDir: dir("meic"), fliesDir: dir("flies"), earningsDir: dir("earnings"), calendarsDir: dir("calendars"),
-      pmccDir: dir("pmcc"), curveDir: dir("curve"), bwbDir: dir("bwb"), contangoDir: dir("contango"),
-      gexDir: "", reviewDir: "", manageDir: "", overviewDir: "", meicRiskConfig: "",
-      fliesConfig: "", pmccConfigCandidates: [], calendarsConfigCandidates: [], curveConfigCandidates: [],
+      cherrypick: home,
+      streamCacheDb: "",
+      watchdogLast: "",
+      orchestratorConfig,
+      consoleData: "",
+      meicDir: dir("meic"),
+      fliesDir: dir("flies"),
+      earningsDir: dir("earnings"),
+      calendarsDir: dir("calendars"),
+      pmccDir: dir("pmcc"),
+      curveDir: dir("curve"),
+      bwbDir: dir("bwb"),
+      contangoDir: dir("contango"),
+      gexDir: "",
+      reviewDir: "",
+      manageDir: "",
+      overviewDir: "",
+      meicRiskConfig: "",
+      fliesConfig: "",
+      pmccConfigCandidates: [],
+      calendarsConfigCandidates: [],
+      curveConfigCandidates: [],
     },
-  };  // fmt: skip
+  }; // fmt: skip
 }
 
 const ok = { ok: true, failures: [] } as unknown as PortfolioReading;
@@ -37,7 +54,12 @@ describe("readPortfolio", () => {
       seen.push(argv);
       return Promise.resolve(ok);
     });
-    await readPortfolio(fakeConfig(), { arms: ["flies:control", "pmcc:shield", "earnings:strat_test:iron_fly"], period: "week", weights: "booked", mode: "paper" });
+    await readPortfolio(fakeConfig(), {
+      arms: ["flies:control", "pmcc:shield", "earnings:strat_test:iron_fly"],
+      period: "week",
+      weights: "booked",
+      mode: "paper",
+    });
     const argv = seen[0] as string[];
     const manifest = JSON.parse(argv[argv.indexOf("--manifest") + 1] as string) as Array<Record<string, unknown>>;
     expect(manifest.map((m) => [m["key"], m["schema"], m["tag"], m["era"]])).toEqual([
@@ -56,25 +78,59 @@ describe("readPortfolio", () => {
       ok: true,
       unreadable: [],
       sources: [
-        { id: "automations/builder-mine-2611161730", kind: "builder" as const, label: "builder-mine-2611161730", arms: ["mine"],
-          window: ["2025-11-17", "2026-11-16"] as [string, string], licensed: false, generated_at: null, path: "/bt/automations/builder-mine-2611161730.json" },
-        { id: "results/research/item75/study-all", kind: "study" as const, label: "item 75 study-all", arms: ["iron-condor-1345"],
-          window: ["2022-05-16", "2026-11-13"] as [string, string], licensed: true, generated_at: null, path: "/bt/results/research/item75/study-all.json" },
+        {
+          id: "automations/builder-mine-2611161730",
+          kind: "builder" as const,
+          label: "builder-mine-2611161730",
+          arms: ["mine"],
+          window: ["2025-11-17", "2026-11-16"] as [string, string],
+          licensed: false,
+          generated_at: null,
+          path: "/bt/automations/builder-mine-2611161730.json",
+        },
+        {
+          id: "results/research/item75/study-all",
+          kind: "study" as const,
+          label: "item 75 study-all",
+          arms: ["iron-condor-1345"],
+          window: ["2022-05-16", "2026-11-13"] as [string, string],
+          licensed: true,
+          generated_at: null,
+          path: "/bt/results/research/item75/study-all.json",
+        },
       ],
-    });  // fmt: skip
+    }); // fmt: skip
 
   it("resolves a backtest arm to its listed file, from the earliest chosen run's first session", async () => {
     const seen: string[][] = [];
-    setPortfolioCaller((argv) => (seen.push(argv), Promise.resolve(ok)), listing, () => Promise.resolve(true));
+    setPortfolioCaller(
+      (argv) => (seen.push(argv), Promise.resolve(ok)),
+      listing,
+      () => Promise.resolve(true),
+    );
     const out = await readPortfolio(fakeConfig(), {
       arms: ["flies:control", "bt:automations/builder-mine-2611161730#mine", "bt:results/research/item75/study-all#iron-condor-1345"],
-      period: "day", weights: "equal_risk", mode: "paper",
-    });  // fmt: skip
+      period: "day",
+      weights: "equal_risk",
+      mode: "paper",
+    }); // fmt: skip
     const argv = seen[0] as string[];
     const manifest = JSON.parse(argv[argv.indexOf("--manifest") + 1] as string) as Array<Record<string, unknown>>;
     expect(manifest.slice(1)).toEqual([
-      { key: "bt:automations/builder-mine-2611161730#mine", kind: "backtest", path: "/bt/automations/builder-mine-2611161730.json", arm: "mine", licensed: false },
-      { key: "bt:results/research/item75/study-all#iron-condor-1345", kind: "backtest", path: "/bt/results/research/item75/study-all.json", arm: "iron-condor-1345", licensed: true },
+      {
+        key: "bt:automations/builder-mine-2611161730#mine",
+        kind: "backtest",
+        path: "/bt/automations/builder-mine-2611161730.json",
+        arm: "mine",
+        licensed: false,
+      },
+      {
+        key: "bt:results/research/item75/study-all#iron-condor-1345",
+        kind: "backtest",
+        path: "/bt/results/research/item75/study-all.json",
+        arm: "iron-condor-1345",
+        licensed: true,
+      },
     ]);
     expect(argv[argv.indexOf("--start") + 1]).toBe("2022-05-16");
     expect(out.failures).toEqual([]);
@@ -82,11 +138,21 @@ describe("readPortfolio", () => {
 
   it("never reads a path it was not listed, nor a licensed source while the results gate is closed", async () => {
     const seen: string[][] = [];
-    setPortfolioCaller((argv) => (seen.push(argv), Promise.resolve(ok)), listing, () => Promise.resolve(false));
+    setPortfolioCaller(
+      (argv) => (seen.push(argv), Promise.resolve(ok)),
+      listing,
+      () => Promise.resolve(false),
+    );
     const out = await readPortfolio(fakeConfig(), {
-      arms: ["bt:../../etc/passwd#x", "bt:results/research/item75/study-all#iron-condor-1345", "bt:automations/builder-mine-2611161730#other"],
-      period: "day", weights: "equal_risk", mode: "paper",
-    });  // fmt: skip
+      arms: [
+        "bt:../../etc/passwd#x",
+        "bt:results/research/item75/study-all#iron-condor-1345",
+        "bt:automations/builder-mine-2611161730#other",
+      ],
+      period: "day",
+      weights: "equal_risk",
+      mode: "paper",
+    }); // fmt: skip
     const argv = seen[0] as string[];
     expect(JSON.parse(argv[argv.indexOf("--manifest") + 1] as string)).toEqual([]);
     expect(out.failures.map((f) => f.key)).toEqual([
@@ -101,19 +167,40 @@ describe("readPortfolio", () => {
 
   it("names an arm it cannot resolve rather than dropping it", async () => {
     setPortfolioCaller(() => Promise.resolve(ok));
-    const out = await readPortfolio(fakeConfig(), { arms: ["curve:control", "nope:x"], period: "day", weights: "equal_risk", mode: "live" });
+    const out = await readPortfolio(fakeConfig(), {
+      arms: ["curve:control", "nope:x"],
+      period: "day",
+      weights: "equal_risk",
+      mode: "live",
+    });
     // curve keeps no live ledger; "nope" is no module.
     expect(out.failures.map((f) => f.key)).toEqual(["curve:control", "nope:x"]);
   });
 
   it("passes a chosen window to core, the floor still the earliest run's, and drops anything malformed", async () => {
     const seen: string[][] = [];
-    setPortfolioCaller((argv) => (seen.push(argv), Promise.resolve(ok)), listing, () => Promise.resolve(true));
+    setPortfolioCaller(
+      (argv) => (seen.push(argv), Promise.resolve(ok)),
+      listing,
+      () => Promise.resolve(true),
+    );
     const q = windowQuery({ from: "2026-10-13", to: "2026-11-25", last: "20", compare: "halves" });
-    await readPortfolio(fakeConfig(), { arms: ["bt:automations/builder-mine-2611161730#mine"], period: "day", weights: "equal_risk", mode: "paper", ...q });
+    await readPortfolio(fakeConfig(), {
+      arms: ["bt:automations/builder-mine-2611161730#mine"],
+      period: "day",
+      weights: "equal_risk",
+      mode: "paper",
+      ...q,
+    });
     const argv = seen[0] as string[];
     const flag = (f: string) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : undefined);
-    expect([flag("--start"), flag("--from"), flag("--end"), flag("--last"), flag("--compare")]).toEqual(["2025-11-17", "2026-10-13", "2026-11-25", "20", "halves"]);
+    expect([flag("--start"), flag("--from"), flag("--end"), flag("--last"), flag("--compare")]).toEqual([
+      "2025-11-17",
+      "2026-10-13",
+      "2026-11-25",
+      "20",
+      "halves",
+    ]);
     expect(windowQuery({ from: "shared" })).toEqual({ from: "shared" });
     expect(windowQuery({ from: "--manifest", to: "2026-1-1", last: "-3", compare: "all" })).toEqual({});
     expect(windowQuery({ last: "0" })).toEqual({});

@@ -1,0 +1,875 @@
+"""The library screen (#1729): the candidate from its sealed batch, the design-only window, the
+library-wide trial ledger, the provisional pass, Declare, and the driver on synthetic data only."""
+
+from __future__ import annotations
+
+import ast
+import copy
+import importlib.util
+import io
+import json
+import sys
+import types
+from contextlib import redirect_stdout
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from cherrypick.core import automationkey
+
+from cherrypick.backtest import ideafiles, library, paths, placebo
+
+ROOT = Path(__file__).resolve().parents[3]
+ADVISOR_SCOUT = ROOT / "packages" / "advisor" / "src" / "cherrypick" / "advisor" / "scout.py"
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+STAMP = "2612041800"
+FIRST, LAST = "2025-01-02", "2025-12-31"
+SPLIT = "2025-09-01"
+
+
+def _load(name):
+    sys.path.insert(0, str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ls = _load("library_screen")
+eg = ls.exit_grid
+TRADE = automationkey.spec(ls.ens_config.load_arms({})["put-spread-1300"])
+
+
+def _batch(**over):
+    cand = {
+        "id": "c1", "name": "put-spread", "title": "Afternoon put spread", "mechanism": "puts are dear",
+        "sources": [{"url": "https://example.org/p", "title": "P", "passage": "sell at 13:00"}],
+        "automation": {**TRADE, "enabled": False}, "trade_sha256": automationkey.spec_sha(TRADE),
+    }  # fmt: skip
+    doc = {"kind": library.KIND_BATCH, "candidates": [cand], "refused": [], **over}
+    doc["sha256"] = library.sealed(doc)
+    return doc
+
+
+def _days(first=FIRST, last=LAST):
+    d, out = date.fromisoformat(first), []
+    while d.isoformat() <= last:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+# --------------------------------------------------------------------------- the pure rules
+def test_the_batch_kind_is_the_advisors_own():
+    tree = ast.parse(ADVISOR_SCOUT.read_text(encoding="utf-8"))
+    value = next(
+        n.value.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "KIND_BATCH" for t in n.targets)
+    )
+    assert library.KIND_BATCH == value
+
+
+def test_a_candidate_comes_only_from_its_sealed_batch_as_admitted():
+    assert library.candidate(_batch(), "c1")["name"] == "put-spread"
+    with pytest.raises(library.Refused, match="not a scout batch"):
+        library.candidate({**_batch(), "kind": "advisor-variants-batch"}, "c1")
+    edited = _batch()
+    edited["candidates"][0]["mechanism"] = "something else"
+    with pytest.raises(library.Refused, match="changed after it was sealed"):
+        library.candidate(edited, "c1")
+    with pytest.raises(library.Refused, match="no candidate 'c2'"):
+        library.candidate(_batch(), "c2")
+    swapped = _batch()
+    swapped["candidates"][0]["automation"]["symbol"] = "XSP"
+    swapped["sha256"] = library.sealed(swapped)
+    with pytest.raises(library.Refused, match="no longer hashes"):
+        library.candidate(swapped, "c1")
+
+
+def test_the_design_part_ends_the_day_before_the_split():
+    w = library.window(FIRST, LAST)
+    assert w["split"] > w["design_last"] and date.fromisoformat(w["split"]) - date.fromisoformat(
+        w["design_last"]
+    ) == timedelta(days=1)
+    assert library.design_only(["2025-08-29", w["split"], "2025-12-01"], w["split"]) == ["2025-08-29"]
+    with pytest.raises(library.Refused, match="too short"):
+        library.window(FIRST, FIRST)
+    with pytest.raises(library.Refused, match="YYYY-MM-DD"):
+        library.window("2024-1-2", LAST)
+
+
+def test_a_library_name_is_no_other_tools_and_its_folder_is_its_own():
+    name = library.result_name(STAMP, "c1")
+    assert name == f"library-{STAMP}-c1"
+    assert not name.startswith(("builder-", "ideas-", "grid-", "variants-"))
+    assert paths.library_dir(False) != paths.automations_dir(False)
+    assert paths.library_dir(True) != paths.automations_dir(True)
+    with pytest.raises(library.Refused):
+        library.result_name("26120418", "c1")
+    with pytest.raises(library.Refused):
+        library.result_name(STAMP, "../x")
+
+
+def test_the_ledger_counts_each_trade_once_per_window_across_the_library():
+    w, other = library.window(FIRST, LAST), library.window("2023-01-03", "2024-12-31")
+    assert library.count() == 0
+    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}, w) == 2
+    assert library.record(STAMP, "c1", {"base": "a", "x=1": "b"}, w) == 0, "the same plan again adds nothing"
+    assert library.record("2612051800", "c3", {"base": "b", "x=1": "c"}, w) == 1, "a trade tried already"
+    assert library.record("2612051800", "c3", {"base": "b"}, other) == 1, "another window is another look"
+    assert library.count() == 4
+
+
+def test_the_ledger_survives_a_purge_of_derived_results():
+    assert not library.ledger_path().is_relative_to(paths.results_dir())
+    assert not paths.library_plans_dir().is_relative_to(paths.results_dir())
+
+
+def _trades(n, net, session0="2025-01-02", fees=1.0):
+    days = _days(session0)[:n]
+    return [{"session": d, "net": {"verdict": net}, "fees": fees, "slippage": {"verdict": 0.0}} for d in days]
+
+
+def test_the_provisional_pass_needs_trades_sessions_and_a_net_that_survives_stress():
+    assert library.read(_trades(40, 5.0), SPLIT)["passes"]
+    assert not library.read(_trades(10, 5.0), SPLIT)["passes"], "too few trades"
+    assert not library.read(_trades(40, -1.0), SPLIT)["passes"]
+    assert not library.read(_trades(40, 0.4, fees=1.0), SPLIT)["passes"], "gone at 1.5x costs"
+    late = _trades(40, 5.0, session0=SPLIT)
+    assert library.read(late, SPLIT)["trades"] == 0, "a held-out trade is never read"
+
+
+# --------------------------------------------------------------------------- the driver
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    seen = {"days": []}
+    h = types.SimpleNamespace(sessions=_days())
+
+    def prepare(chosen, symbol, start, end, named, s, *, min_density, rep=None):
+        seen["load"] = (start, end)
+        return type("Src", (), {"name": "x", "licensed": False})(), Path("x"), h, {}, {}
+
+    def run(chosen, history, days, *, book, **_kw):
+        seen["days"] += list(days)
+        for name in chosen:
+            book.trades.append({"arm": name, "session": days[0], "net": {"verdict": 3.0}, "fees": 1.0,
+                                "slippage": {"verdict": 0.0}, "entry_minute": 600})  # fmt: skip
+        return book
+
+    monkeypatch.setattr(eg.ab, "prepare", prepare)
+    monkeypatch.setattr(eg.ab.driver, "run", run)
+    monkeypatch.setattr(ls.settings, "load", lambda _p: {})
+    monkeypatch.setattr(eg.ens_config, "load_config", lambda: {})
+    monkeypatch.setattr(eg.events, "load_calendar", lambda path=None: None)
+    monkeypatch.setattr(
+        eg.ab, "queue_add", lambda *a, **k: seen.setdefault("queued", []).append((a, k)) or {"id": 9}
+    )
+    batch = tmp_path / f"scout-{STAMP}.json"
+    batch.write_text(json.dumps(_batch()), encoding="utf-8")
+    return batch, seen
+
+
+def _main(*argv):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = ls.main(list(argv))
+    return code, json.loads(buf.getvalue().strip().splitlines()[-1])
+
+
+def _plan(batch):
+    return _main("plan", "--batch", str(batch), "--candidate", "c1", "--from", FIRST, "--to", LAST)
+
+
+def test_a_plan_counts_the_candidate_and_every_setting_of_its_grid(world):
+    """Shown to fail: dropping a grid setting from `library.trials` leaves the count one short."""
+    batch, _ = world
+    code, out = _plan(batch)
+    assert code == 0, out
+    plan = json.loads(Path(out["plan"]).read_text(encoding="utf-8"))
+    assert set(plan["points"]) == {library.BASE, *plan["grid"]} and len(plan["grid"]) >= 10
+    assert out["added"] == len(plan["points"]) == library.count()
+    assert plan["candidate"]["sources"] and plan["candidate"]["mechanism"] == "puts are dear"
+    assert plan["window"]["split"] == library.window(FIRST, LAST)["split"]
+    assert plan["points"][library.BASE] == automationkey.spec_sha(TRADE), "the scout's own hash"
+    code, again = _plan(batch)
+    assert code == 1 and "write-once" in again["error"] and library.count() == len(plan["points"])
+
+
+def test_an_edited_batch_plans_nothing_and_counts_nothing(world):
+    batch, _ = world
+    doc = json.loads(batch.read_text(encoding="utf-8"))
+    doc["candidates"][0]["title"] = "renamed"
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+    code, out = _plan(batch)
+    assert code == 1 and "sealed" in out["error"] and library.count() == 0
+
+
+def test_a_held_out_session_never_reaches_a_library_result(world):
+    """Shown to fail: loading or replaying to the window's last day instead of `design_last`."""
+    batch, seen = world
+    _, planned = _plan(batch)
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 0, out
+    split = library.window(FIRST, LAST)["split"]
+    assert seen["load"][1] < split and seen["days"] and max(seen["days"]) < split
+    result = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+    assert result["kind"] == library.KIND_RESULT and result["replayed"]["last"] < split
+    assert all(t["session"] < split for trades in result["trades"].values() for t in trades)
+    assert {r["id"] for r in result["rows"]} == set(json.loads(Path(planned["plan"]).read_text())["points"])
+    assert result["library_trials"] == library.count()
+    code, again = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "write-once" in again["error"]
+
+
+def _edit_plan(planned, change, *, reseal):
+    path = Path(planned["plan"])
+    plan = json.loads(path.read_text(encoding="utf-8"))
+    change(plan)
+    if reseal:
+        plan["sha256"] = library.sealed(plan)
+    path.write_text(json.dumps(plan), encoding="utf-8")
+
+
+def test_an_edited_plan_replays_nothing(world):
+    batch, seen = world
+    _, planned = _plan(batch)
+    _edit_plan(
+        planned, lambda p: p["points"].pop(next(k for k in p["points"] if k != library.BASE)), reseal=False
+    )
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "changed after it was written" in out["error"] and not seen["days"]
+
+
+def test_a_later_split_is_refused_even_in_a_resealed_plan(world):
+    """Shown to fail: dropping the window check in `the_plan` replays sessions the split held out."""
+    batch, seen = world
+    _, planned = _plan(batch)
+
+    def later(p):
+        p["window"].update(split="2025-12-01", design_last="2025-11-30")
+
+    _edit_plan(planned, later, reseal=True)
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "split is not the one its window fixes" in out["error"] and not seen["days"]
+
+
+def test_a_grid_whose_points_changed_is_refused(world):
+    batch, seen = world
+    _, planned = _plan(batch)
+    _edit_plan(
+        planned, lambda p: p["points"].pop(next(k for k in p["points"] if k != library.BASE)), reseal=True
+    )
+    code, out = _main("run", "--plan", planned["plan"])
+    assert code == 1 and "plan the candidate again" in out["error"] and not seen["days"]
+
+
+def _result(passes=True):
+    w = library.window(FIRST, LAST)
+    row = {"id": library.BASE, "words": "as published", "trade_sha256": "abc", "passes": passes}
+    cand = _batch()["candidates"][0]
+    return {
+        "name": library.result_name(STAMP, "c1"), "kind": library.KIND_RESULT, "batch": "{home}/b.json",
+        "candidate": {k: cand[k] for k in ls.CANDIDATE_KEYS}, "window": w, "rows": [row],
+        "library_trials": 14, "declared": [],
+    }  # fmt: skip
+
+
+def _fixed_time_plan():
+    """A sealed plan for the fixed-time candidate `_result` reads: its entry waits on no signal."""
+    plan = {"name": library.result_name(STAMP, "c1"), "kind": library.KIND_PLAN, "arm": TRADE}
+    plan["sha256"] = library.sealed(plan)
+    library.plan_file(plan["name"]).parent.mkdir(parents=True, exist_ok=True)
+    library.plan_file(plan["name"]).write_text(json.dumps(plan), encoding="utf-8")
+
+
+def test_declare_drafts_a_passing_points_row_with_its_sources_mechanism_and_split_once():
+    path = paths.library_dir(False) / f"{library.result_name(STAMP, 'c1')}.json"
+    path.parent.mkdir(parents=True)
+    _fixed_time_plan()
+    path.write_text(json.dumps(_result()), encoding="utf-8")
+    out = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="2026-12-05T10:00:00-05:00")
+    assert out["ok"], out
+    row = out["row"]
+    assert row["sources"][0]["url"] == "https://example.org/p" and row["mechanism"] == "puts are dear"
+    assert row["library"]["split"] == library.window(FIRST, LAST)["split"] and row["status"] == "declared"
+    assert row["library"]["result"] == ideafiles.home_path(path)
+    again = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="x")
+    assert not again["ok"] and "declared already" in again["error"]
+    assert again["row"] == row, "the stored draft comes back, for a register write that failed"
+    assert len(json.loads(path.read_text(encoding="utf-8"))["declared"]) == 1
+    listed = library.results()
+    assert listed["results"][0]["declared"] == [library.BASE] and "trades" not in listed["results"][0]
+
+
+def test_a_point_that_did_not_pass_is_not_declared():
+    path = paths.library_dir(False) / f"{library.result_name(STAMP, 'c1')}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(_result(passes=False)), encoding="utf-8")
+    out = library.declare(library.result_name(STAMP, "c1"), library.BASE, now="x")
+    assert not out["ok"] and "passed" in out["error"]
+    assert copy.deepcopy(json.loads(path.read_text(encoding="utf-8")))["declared"] == []
+
+
+def test_a_plan_the_ledger_could_not_count_is_never_written(world, monkeypatch):
+    """Shown to fail: writing the plan before `library.record`."""
+    batch, _ = world
+
+    def locked(*_a, **_k):
+        raise RuntimeError("ledger locked")
+
+    monkeypatch.setattr(ls.library, "record", locked)
+    with pytest.raises(RuntimeError):
+        _plan(batch)
+    assert (
+        not list(paths.library_plans_dir().glob("*.plan.json"))
+        if paths.library_plans_dir().exists()
+        else True
+    )
+
+
+# --------------------------------------------------------------------------- screen: the queue's verb
+def test_screen_plans_on_the_suggested_window_then_replays(world, monkeypatch):
+    batch, seen = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["planned"] is True, out
+    plan = json.loads(ls.plan_path(STAMP, "c1").read_text(encoding="utf-8"))
+    assert plan["source"] == "own" and plan["window"] == library.window(FIRST, LAST)
+    assert seen["days"] and max(seen["days"]) < plan["window"]["split"]
+    assert "placebo" not in out and "queued" not in seen, "a fixed-time candidate queues no placebo"
+
+
+def test_a_retried_screen_replays_its_own_plan_and_counts_nothing_twice(world, monkeypatch):
+    batch, _ = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))
+    real = ls.run_plan
+
+    def crash(path):
+        raise ls.exit_grid.Stop("the store went away", 2)
+
+    monkeypatch.setattr(ls, "run_plan", crash)
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 2 and "went away" in out["error"]
+    counted = library.count()
+    assert counted > 0, "the plan was counted before the replay"
+    monkeypatch.setattr(ls, "run_plan", real)
+    monkeypatch.setattr(ls, "suggested", lambda cand: pytest.fail("a retry asks for no new window"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["planned"] is False and library.count() == counted
+
+
+def test_a_candidate_our_data_does_not_cover_is_refused_and_never_counted(world, monkeypatch):
+    batch, seen = world
+    from cherrypick.automations import drafts
+
+    def uncovered(config, name, automation, today):
+        assert name == "scout-put-spread"
+        sug = {"window": [FIRST, LAST], "possible": False, "needs": [{"field": "intraday", "covered": False}]}
+        return {"ok": True, "problems": [], "view": {"suggestion": sug}}
+
+    monkeypatch.setattr(drafts, "draft", uncovered)
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 1 and "does not cover" in out["error"] and "intraday" in out["error"]
+    assert library.count() == 0 and not seen["days"]
+
+
+def test_the_suggested_window_and_store_are_the_modules(monkeypatch):
+    from cherrypick.automations import drafts
+
+    def covered(config, name, automation, today):
+        assert config == {}, "shipped defaults only, as the plan loads the arm"
+        needs = [{"field": "vix", "covered": True, "source": "cboe"},
+                 {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
+        return {"ok": True, "problems": [], "view": {"suggestion": {"window": [FIRST, LAST], "possible": True,
+                                                                    "needs": needs}}}  # fmt: skip
+
+    monkeypatch.setattr(drafts, "draft", covered)
+    assert ls.suggested(_batch()["candidates"][0]) == (FIRST, LAST, "vendor-0dte")
+
+
+def test_chains_covered_by_different_stores_are_refused(monkeypatch):
+    from cherrypick.automations import drafts
+
+    def split_stores(config, name, automation, today):
+        needs = [{"field": "chain", "covered": True, "source": "own"},
+                 {"field": "chain", "covered": True, "source": "vendor-0dte"}]  # fmt: skip
+        sug = {"window": [FIRST, LAST], "possible": True, "needs": needs}
+        return {"ok": True, "problems": [], "view": {"suggestion": sug}}
+
+    monkeypatch.setattr(drafts, "draft", split_stores)
+    with pytest.raises(ls.exit_grid.Stop, match="different stores"):
+        ls.suggested(_batch()["candidates"][0])
+
+
+def test_a_candidate_already_screened_answers_with_its_result_and_replays_nothing(world, monkeypatch):
+    batch, seen = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))
+    code, first = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and seen["days"]
+    seen["days"].clear()
+    code, again = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and again["already"] is True and again["path"] == first["path"] and not seen["days"]
+
+
+# --------------------------------------------------------------------------- the rank and the placebo
+ORB = {"kind": "orb", "minutes": 60, "direction": "above", "latest": "12:00", "single_shot": True}
+SIGNAL = {**TRADE, "entry": ORB}
+
+
+def _signal_batch(batch, automation=SIGNAL):
+    cand = {**_batch()["candidates"][0], "automation": {**automation, "enabled": False},
+            "trade_sha256": automationkey.spec_sha(automation)}  # fmt: skip
+    doc = {"kind": library.KIND_BATCH, "candidates": [cand], "refused": []}
+    doc["sha256"] = library.sealed(doc)
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def _values(n, mean, spread=10.0):
+    return [mean + spread * ((i * 7) % 5 - 2) for i in range(n)]
+
+
+def test_the_corrected_rank_falls_as_the_library_tries_more():
+    """Shown to fail: ranking at a fixed trial count, or by the raw Sharpe."""
+    luck = {f"p{i}": {"trades": 60, "values": _values(60, 2.0 * (i % 3), 15.0)} for i in range(6)}
+    luck["best"] = {"trades": 60, "values": _values(60, 6.0)}
+    dsrs = [library.ranks(luck, trials)["best"]["dsr"] for trials in (1, 10, 100, 1000)]
+    assert all(a > b for a, b in zip(dsrs, dsrs[1:], strict=False)), dsrs
+    assert library.ranks(luck, 1)["best"]["read"] == library.RANKED
+
+
+def test_a_thin_point_reads_too_few_never_a_rank():
+    pts = {
+        "thin": {"trades": 29, "values": _values(29, 50.0)},
+        "crowded": {"trades": 30, "values": _values(10, 50.0)},
+        "enough": {"trades": 30, "values": _values(20, 50.0)},
+    }
+    out = library.ranks(pts, 14)
+    assert out["thin"]["read"] == out["crowded"]["read"] == library.TOO_FEW and out["thin"]["dsr"] is None
+    assert "29 trades over 29 sessions" in out["thin"]["why"]
+    assert out["enough"]["read"] == library.RANKED and out["enough"]["dsr"] is not None
+
+
+def test_results_rank_every_point_and_list_the_ranked_best_first(world):
+    batch, _seen = world
+    _, planned = _plan(batch)
+    _main("run", "--plan", planned["plan"])
+    out = library.results()
+    rows = out["results"][0]["rows"]
+    assert all(r["rank"]["read"] in (library.RANKED, library.TOO_FEW, library.NO_RANK) for r in rows)
+    dsrs = [p["dsr"] for p in out["ranking"]]
+    assert dsrs == sorted(dsrs, reverse=True)
+    assert all(r["placebo"] is None for r in rows), "a fixed-time candidate has no placebo"
+    seen_days = len(_seen["days"])
+    code, none = _main("placebo", "--result", library.result_name(STAMP, "c1"))
+    assert code == 0 and none["path"] is None, none
+    assert len(_seen["days"]) == seen_days, "a fixed-time candidate replays no placebo"
+    assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX}")), "nor writes one"
+
+
+def test_a_signal_candidate_queues_its_placebo_and_it_replays_the_passing_points_once(world, monkeypatch):
+    """Shown to fail: a placebo replaying past the split, or over the points that did not pass."""
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    run, loser = eg.ab.driver.run, []
+
+    def one_setting_loses(chosen, history, days, *, book, **kw):
+        if len(chosen) > 1 and not loser:
+            loser.append(list(chosen)[-1])  # the last setting of the design replay; never the base
+        book = run(chosen, history, days, book=book, **kw)
+        for t in book.trades:
+            if loser and t["arm"] == loser[0]:
+                t["net"] = {"verdict": -3.0}
+        return book
+
+    monkeypatch.setattr(eg.ab.driver, "run", one_setting_loses)
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["placebo"] == {"queued": True, "task": 9}, out
+    (study, kind, spec), kw = seen["queued"][0]
+    name = library.result_name(STAMP, "c1")
+    assert (study, kw["step"], spec["args"]) == (
+        "library",
+        f"{STAMP}-c1-placebo",
+        ["placebo", "--result", name],
+    )
+    before = library.results()["results"][0]["rows"]
+    assert any(not r["passes"] for r in before if r["id"] != library.BASE), "a setting that did not pass"
+    assert {r["id"] for r in before if r["placebo"]} == {
+        r["id"] for r in before if r["id"] == library.BASE or r["passes"]
+    }
+    assert all(r["placebo"]["answer"] == placebo.NOT_RUN for r in before if r["placebo"])
+    seen["days"] = []
+    code, done = _main("placebo", "--result", name)
+    assert code == 0, done
+    split = library.window(FIRST, LAST)["split"]
+    assert seen["days"] and max(seen["days"]) < split
+    written = json.loads(Path(done["path"]).read_text(encoding="utf-8"))
+    assert written["kind"] == placebo.KIND and set(written["arms"]) == {
+        r["id"] for r in before if r["id"] == library.BASE or r["passes"]
+    }
+    after = library.results()["results"][0]["rows"]
+    assert all(r["placebo"]["answer"] != placebo.NOT_RUN for r in after if r["placebo"])
+    code, again = _main("placebo", "--result", name)
+    assert code == 1 and "write-once" in again["error"]
+
+
+def test_the_placebo_takes_the_candidate_as_published_and_each_passing_setting_only():
+    doc = {
+        "rows": [
+            {"id": library.BASE, "passes": False},
+            {"id": "a=1", "passes": True},
+            {"id": "a=2", "passes": False},
+        ]
+    }
+    assert library.placebo_points(doc) == [library.BASE, "a=1"]
+
+
+def test_the_ranking_lists_the_best_corrected_point_first(monkeypatch):
+    split = "2025-09-01"
+
+    def doc(name, mean, held_out=0.0):
+        trades = [{"session": f"2025-0{1 + i // 28}-{1 + i % 28:02d}", "net": {"verdict": v}}
+                  for i, v in enumerate(_values(60, mean))]  # fmt: skip
+        trades += [{"session": f"2025-1{i // 28}-{1 + i % 28:02d}", "net": {"verdict": v}}
+                   for i, v in enumerate(_values(50, held_out, 1.0))]  # fmt: skip
+        body = {"name": name, "window": {"split": split}, "trades": {library.BASE: trades},
+                "rows": [{"id": library.BASE, "trades": 60}]}  # fmt: skip
+        return Path(f"{name}.json"), body, False
+
+    # c1's held-out sessions would put it first if they were read
+    docs = [doc("library-1-c1", 1.0, held_out=500.0), doc("library-1-c2", 9.0)]
+    monkeypatch.setattr(library, "_docs", lambda: docs)
+    monkeypatch.setattr(library, "count", lambda: 20)
+    out = library.results()
+    assert [p["result"] for p in out["ranking"]] == ["library-1-c2", "library-1-c1"]
+    by_result = {p["result"]: p["dsr"] for p in out["ranking"]}
+    assert {r["name"]: r["rows"][0]["rank"]["dsr"] for r in out["results"]} == by_result
+
+
+def test_a_points_values_are_its_design_sessions_only():
+    trades = [
+        {"session": "2025-08-29", "net": {"verdict": 5.0}},
+        {"session": "2025-09-01", "net": {"verdict": 7.0}},
+    ]
+    assert library.session_values(trades, "2025-09-01") == [5.0]
+
+
+def test_a_thin_point_still_counts_as_a_try():
+    """Shown to fail: the spread of luck read from the ranked points alone."""
+    pts = {f"p{i}": {"trades": 60, "values": _values(60, 1.0 + i, 15.0)} for i in range(3)}
+    alone = library.ranks(pts, 14)["p2"]["dsr"]
+    pts["thin"] = {"trades": 5, "values": _values(5, 400.0, 1.0)}
+    assert library.ranks(pts, 14)["p2"]["dsr"] != alone
+
+
+def test_a_point_with_no_spread_reads_no_rank_and_is_not_ranked():
+    pts = {"flat": {"trades": 30, "values": [5.0] * 20}, "live": {"trades": 30, "values": _values(20, 5.0)}}
+    out = library.ranks(pts, 14)
+    assert out["flat"]["read"] == library.NO_RANK and out["flat"]["dsr"] is None
+    assert out["live"]["read"] == library.RANKED
+
+
+def test_a_placebo_the_queue_refused_is_queued_by_a_retried_screen(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    queue = eg.ab.queue_add
+
+    def down(*a, **k):
+        raise RuntimeError("the queue is down")
+
+    monkeypatch.setattr(eg.ab, "queue_add", down)
+    code, first = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and first["placebo"]["queued"] is False
+    monkeypatch.setattr(eg.ab, "queue_add", queue)
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["already"] and retry["placebo"] == {"queued": True, "task": 9}, retry
+    code, done = _main("placebo", "--result", library.result_name(STAMP, "c1"))
+    assert code == 0, done
+    code, after = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and "placebo" not in after, "a written placebo is never queued again"
+
+
+def test_a_placebo_on_another_store_than_its_results_is_refused(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc["store"] == "x"
+    for store in ("elsewhere", None):
+        path.write_text(json.dumps({**doc, "store": store}), encoding="utf-8")
+        code, out = _main("placebo", "--result", name)
+        assert code == 2 and "store" in out["error"], (store, out)
+        assert not placebo.file_for(path).exists()
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["already"] and "placebo" not in retry, "a result with no store queues none"
+
+
+# --------------------------------------------------------------------------- a setting's automation (#1733)
+#: A put spread in the spelling the scout writes (actions, named sides), never the loaded one.
+WRITTEN = {
+    "symbol": "SPX",
+    "expiry": {"kind": "dte", "days": 0},
+    "entry": {"kind": "time", "at": "13:00", "window": 5},
+    "legs": [
+        {
+            "name": "short_put",
+            "action": "STO",
+            "qty": 1,
+            "side": "put",
+            "strike": {"rule": "delta", "target": 0.15},
+        },
+        {
+            "name": "long_put",
+            "action": "BTO",
+            "qty": 1,
+            "side": "put",
+            "strike": {"rule": "from_leg", "leg": "short_put", "points": -10},
+        },
+    ],
+    "exit": {"profit_target_pct": 50, "stop_credit_multiple": 2.0},
+    "weekdays": [0, 1, 2, 3, 4],
+    "size": {"contracts": 1},
+    "limits": {"max_open": 1, "per_day": 1},
+    "enabled": False,
+}
+
+
+def test_each_setting_is_the_scouts_written_automation_with_its_one_change(world):
+    """Shown to fail: a setting built from the loaded form, or the change left out. Each point's written
+    automation loads to the very trade the plan counted for it."""
+    batch, _ = world
+    _signal_batch(batch, WRITTEN)
+    code, planned = _plan(batch)
+    assert code == 0, planned
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    out = library.automations(plan)
+    assert set(out) == set(plan["points"]) and {"width=x1.5", "profit_target_pct=off"} <= set(out)
+    assert out[library.BASE] == WRITTEN, "the candidate as the scout wrote it"
+    assert out["width=x1.5"]["legs"][1]["strike"]["points"] == -15
+    assert "profit_target_pct" not in out["profit_target_pct=off"]["exit"]
+    for pid, written in out.items():
+        assert written["legs"][0]["side"] == "put", f"{pid} is in the written spelling"
+        if pid != library.BASE:
+            loaded = ls.ens_config.load_arms({"automations": {"x": written}})["x"]
+            assert automationkey.spec_sha(loaded) == plan["points"][pid], pid
+
+
+def test_a_setting_from_an_edited_batch_is_refused(world):
+    batch, _ = world
+    _, planned = _plan(batch)
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    doc = json.loads(batch.read_text(encoding="utf-8"))
+    doc["candidates"][0]["title"] = "renamed"
+    doc["sha256"] = library.sealed(doc)
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(library.Refused, match="batch"):
+        library.automations(plan)
+
+
+def test_results_carry_the_scouts_reasons_and_each_settings_automation(world):
+    batch, _ = world
+    _, planned = _plan(batch)
+    _main("run", "--plan", planned["plan"])
+    got = library.results()["results"][0]
+    assert got["candidate"]["mechanism"] == "puts are dear" and got["candidate"]["sources"][0]["title"] == "P"
+    assert got["signal"] is False
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    want = library.automations(plan)
+    assert {r["id"]: r["automation"] for r in got["rows"]} == want
+
+
+# --------------------------------------------------------------------------- the Declare gate (#1733)
+def _signal_result(world, monkeypatch, answer=None):
+    """A screened signal candidate whose every point passed, and its placebo's answer for each, if any."""
+    batch, _ = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    if answer is not None:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        arms = {r["id"]: {"question": placebo.QUESTION, "answer": answer} for r in doc["rows"]}
+        placebo.file_for(path).write_text(json.dumps({"kind": placebo.KIND, "arms": arms}), encoding="utf-8")
+    return name, path
+
+
+@pytest.mark.parametrize("answer", [None, placebo.NOT_RUN, placebo.NO, placebo.TOO_FEW])
+def test_a_signal_entry_is_declared_only_once_it_beats_a_random_entry_time(world, monkeypatch, answer):
+    """Shown to fail: declaring a signal entry whose placebo has not answered yes."""
+    name, path = _signal_result(world, monkeypatch, answer)
+    out = library.declare(name, library.BASE, now="x")
+    assert not out["ok"] and "random entry time" in out["error"], out
+    assert json.loads(path.read_text(encoding="utf-8"))["declared"] == []
+    row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
+    assert "random entry time" in row["why_not"]
+
+
+def test_a_signal_entry_that_beats_a_random_entry_time_is_declared(world, monkeypatch):
+    name, _path = _signal_result(world, monkeypatch, placebo.YES)
+    got = library.results()["results"][0]
+    assert got["signal"] is True, "the result says its entry waits on a signal"
+    row = next(r for r in got["rows"] if r["id"] == library.BASE)
+    assert row["why_not"] is None
+    assert library.declare(name, library.BASE, now="x")["ok"]
+
+
+@pytest.mark.parametrize("damage", ["missing", "edited"])
+def test_a_result_whose_plan_cannot_be_read_is_never_declared(world, monkeypatch, damage):
+    """Fails closed: without its sealed plan nobody can tell whether the entry waits on a signal."""
+    name, _path = _signal_result(world, monkeypatch, placebo.YES)
+    plan = library.plan_file(name)
+    if damage == "missing":
+        plan.unlink()
+    else:
+        doc = json.loads(plan.read_text(encoding="utf-8"))
+        doc["arm"]["entry"] = {"kind": "time", "at": "13:00", "window": 1}
+        plan.write_text(json.dumps(doc), encoding="utf-8")
+    out = library.declare(name, library.BASE, now="x")
+    assert not out["ok"] and "plan" in out["error"], out
+    got = library.results()["results"][0]
+    assert got["signal"] is None and "plan" in got["automations_refused"]
+    assert all(r["automation"] is None for r in got["rows"]), "nothing to save from an unread plan"
+
+
+def test_a_retried_screen_says_why_it_queues_no_placebo_for_a_changed_plan(world, monkeypatch):
+    """Shown to fail: reading a changed plan as a fixed-time entry, which skips the placebo quietly."""
+    name, _path = _signal_result(world, monkeypatch)
+    batch, seen = world
+    queued = len(seen["queued"])
+    plan = library.plan_file(name)
+    doc = json.loads(plan.read_text(encoding="utf-8"))
+    doc["arm"]["entry"] = {"kind": "time", "at": "13:00", "window": 1}
+    plan.write_text(json.dumps(doc), encoding="utf-8")
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["placebo"] == {
+        "queued": False,
+        "error": "its plan was changed after it was written",
+    }
+    assert len(seen["queued"]) == queued
+
+
+# --------------------------------------------------------------------------- the filtered control (#1792)
+ABOVE = {
+    "kind": "range",
+    "a": {"name": "close"},
+    "low": 1,
+    "high": 100000,
+    "direction": "enters",
+    "seed": True,
+}
+FILTERED = {
+    **TRADE,
+    "entry": {
+        "kind": "trigger",
+        "trigger": {
+            "signal": {"kind": "gap", "direction": "up", "pct": 0.1, "only_when": [ABOVE]},
+            "window": {"open": "09:45", "close": "12:00"},
+            "within": 5,
+        },
+        "bar_minutes": 5,
+    },
+}
+
+
+def test_a_candidate_whose_signal_keeps_filters_queues_both_controls_and_reads_both(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch, FILTERED)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["placebo"]["queued"] and out["placebo_filtered"]["queued"], out
+    name = library.result_name(STAMP, "c1")
+    assert [(kw["step"], spec["args"]) for (_s, _k, spec), kw in seen["queued"]] == [
+        (f"{STAMP}-c1-placebo", ["placebo", "--result", name]),
+        (f"{STAMP}-c1-placebo-filtered", ["placebo", "--result", name, "--filtered"]),
+    ]
+    (result,) = library.results()["results"]
+    base = next(r for r in result["rows"] if r["id"] == library.BASE)
+    assert base["placebo_filtered"] == {"question": placebo.QUESTION_FILTERED, "answer": placebo.NOT_RUN}
+    replayed = []
+    run = eg.ab.driver.run
+
+    def seen_run(chosen, history, days, **kw):
+        replayed.append(dict(chosen))
+        return run(chosen, history, days, **kw)
+
+    monkeypatch.setattr(eg.ab.driver, "run", seen_run)
+    code, done = _main("placebo", "--result", name, "--filtered")
+    streams = {n: a for arms in replayed for n, a in arms.items() if n != placebo.base_arm(n)}
+    assert streams and all(
+        placebo.FILTERED in n and a["entry"]["trigger"]["only_when"] == [ABOVE] for n, a in streams.items()
+    )
+    assert code == 0 and done["path"].endswith(placebo.SUFFIX_FILTERED), done
+    assert json.loads(Path(done["path"]).read_text(encoding="utf-8"))["kind"] == placebo.KIND_FILTERED
+    assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX}")), "the plain control is its own run"
+    (result,) = library.results()["results"]
+    base = next(r for r in result["rows"] if r["id"] == library.BASE)
+    assert (
+        base["placebo_filtered"]["answer"] != placebo.NOT_RUN and base["placebo"]["answer"] == placebo.NOT_RUN
+    )
+    # A signal without filters reads no filtered control.
+    assert library._inside_of(Path("x.json"), {}, {"arm": SIGNAL}) is None
+
+
+def test_a_screen_queues_only_the_control_still_due(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch, FILTERED)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    name = library.result_name(STAMP, "c1")
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    placebo.file_for(path).write_text(json.dumps({"kind": placebo.KIND, "arms": {}}), encoding="utf-8")
+    seen["queued"] = []
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and "placebo" not in out and out["placebo_filtered"]["queued"], out
+    assert [spec["args"] for (_s, _k, spec), _kw in seen["queued"]] == [
+        ["placebo", "--result", name, "--filtered"]
+    ]
+
+
+def test_the_filtered_control_of_a_signal_without_filters_replays_nothing(world, monkeypatch):
+    batch, _seen = world
+    _signal_batch(batch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    code, out = _main("placebo", "--result", name, "--filtered")
+    assert code == 0 and out["path"] is None and "keeps no filters" in out["why"], out
+    assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX_FILTERED}"))
+
+
+@pytest.mark.parametrize("inside", [None, placebo.NO])
+def test_a_signal_with_filters_is_declared_only_once_both_controls_answer_yes(world, monkeypatch, inside):
+    """Shown to fail: Declare reading the plain control alone for a signal with filters."""
+    batch, _seen = world
+    _signal_batch(batch, FILTERED)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1")
+    name = library.result_name(STAMP, "c1")
+    path = paths.library_dir(False) / f"{name}.json"
+    ids = [r["id"] for r in json.loads(path.read_text(encoding="utf-8"))["rows"]]
+    for filtered, answer in ((False, placebo.YES), (True, inside)):
+        if answer is not None:
+            c = placebo.CONTROLS[filtered]
+            arms = {i: {"question": c.question, "answer": answer} for i in ids}
+            placebo.file_for(path, filtered=filtered).write_text(
+                json.dumps({"kind": c.kind, "arms": arms}), encoding="utf-8"
+            )
+    row = next(r for r in library.results()["results"][0]["rows"] if r["id"] == library.BASE)
+    assert row["passes"], "the point passed the design read"
+    assert "inside them" in row["why_not"]
+    out = library.declare(name, library.BASE, now="x")
+    assert not out["ok"] and "inside them" in out["error"], out
+    # Both yes: declared.
+    c = placebo.CONTROLS[True]
+    placebo.file_for(path, filtered=True).write_text(
+        json.dumps({"kind": c.kind, "arms": {i: {"answer": placebo.YES} for i in ids}}), encoding="utf-8"
+    )
+    assert library.declare(name, library.BASE, now="x")["ok"]

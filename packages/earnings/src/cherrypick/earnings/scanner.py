@@ -36,6 +36,22 @@ from cherrypick.earnings import time_spread as _time_spread
 TIMING_AMC = "After market close"
 TIMING_BMO = "Before market open"
 
+# What the code takes for a setting the config leaves out, read where the setting is: the top
+# level's, then a strategy's screen, then the two shared exits.
+MODULE_DEFAULTS = {
+    "winrate_lookback_quarters": 8,
+    "max_concurrent_earnings_positions": 3,
+    "move_tail_multiple": 2.0,
+}
+SCREEN_DEFAULTS = {"require_weekly_options": True, "skew_delta_target": 0.25}
+CREDIT_EXIT_DEFAULTS = {"profit_target_pct": 0.10, "stop_loss_credit_multiple": 2.0}
+DEBIT_EXIT_DEFAULTS = {"profit_target_pct": 0.25, "stop_loss_pct_of_debit": 0.40}
+
+
+def winrate_lookback(config: dict) -> int:
+    """How many past quarters the win rate and the move history look back over."""
+    return config.get("winrate_lookback_quarters", MODULE_DEFAULTS["winrate_lookback_quarters"])
+
 
 def _load_config(profile: str | None = None) -> dict:
     """Load config.json, merge strategy_defaults + the symbol_screen levels
@@ -53,16 +69,21 @@ def _load_config(profile: str | None = None) -> dict:
     sites keep working.
     """
     with open(_paths.config_path()) as f:
-        config = json.load(f)
+        return merged_config(json.load(f))
 
+
+def merged_config(config: dict) -> dict:
+    """`config` with each strategy's sub-config laid over `strategy_defaults` and carrying the screen
+    levels, as `_load_config` reads it (its docstring has the layering). Reads no file, and leaves
+    `config` as it was."""
+    if "strategies" not in config:
+        return dict(config)
     defaults = config.get("strategy_defaults", {})
     screen = config.get("symbol_screen", {})
-    for strategy_name, strategy_config in config.get("strategies", {}).items():
-        merged = {**defaults, **strategy_config}
-        merged["_symbol_screen"] = screen
-        config["strategies"][strategy_name] = merged
-
-    return config
+    strategies = {
+        name: {**defaults, **block, "_symbol_screen": screen} for name, block in config["strategies"].items()
+    }
+    return {**config, "strategies": strategies}
 
 
 def fetch_dolthub_calendar(date: str, config: dict) -> list[dict]:
@@ -645,7 +666,7 @@ def move_stats_from_quarters(symbol: str, quarters: list[dict], config: dict) ->
     variance = sum((m - mean) ** 2 for m in pct_moves) / (len(pct_moves) - 1)
     std_dev = variance**0.5
     max_move = max(pct_moves)
-    tail_multiple = config.get("move_tail_multiple", 2.0)
+    tail_multiple = config.get("move_tail_multiple", MODULE_DEFAULTS["move_tail_multiple"])
     tail_quarters = sum(1 for m in pct_moves if mean and m >= tail_multiple * mean)
     return {
         "ok": True,
@@ -1478,7 +1499,7 @@ def apply_liquidity_gates(criteria: dict, config: dict, hard_fail: list) -> None
     elif criteria["bid_ask_spread_pct"] > config["max_bid_ask_spread_pct"]:
         hard_fail.append("bid_ask_spread_too_wide")
 
-    if config.get("require_weekly_options", True):
+    if config.get("require_weekly_options", SCREEN_DEFAULTS["require_weekly_options"]):
         if criteria.get("has_weekly_options") is None:
             hard_fail.append("has_weekly_options_unverified")
         elif not criteria["has_weekly_options"]:
@@ -1983,8 +2004,10 @@ def evaluate_debit_spread_exit(entry_credit: float, exit_debit: float, config: d
     entry_debit = abs(entry_credit)
     value_received_on_close = -exit_debit
     profit = value_received_on_close - entry_debit
-    profit_target_pct = config.get("profit_target_pct", 0.25)
-    stop_loss_pct_of_debit = config.get("stop_loss_pct_of_debit", 0.40)
+    profit_target_pct = config.get("profit_target_pct", DEBIT_EXIT_DEFAULTS["profit_target_pct"])
+    stop_loss_pct_of_debit = config.get(
+        "stop_loss_pct_of_debit", DEBIT_EXIT_DEFAULTS["stop_loss_pct_of_debit"]
+    )
     if profit >= entry_debit * profit_target_pct:
         return {"action": "close_all", "reason": "profit_target"}
     if (entry_debit - value_received_on_close) >= entry_debit * stop_loss_pct_of_debit:
@@ -2010,8 +2033,10 @@ def evaluate_credit_spread_exit(entry_credit: float, exit_debit: float, config: 
     """
     credit_received = abs(entry_credit)  # Convert from stored negative to positive
     profit = credit_received - exit_debit
-    profit_target_pct = config.get("profit_target_pct", 0.10)
-    stop_loss_credit_multiple = config.get("stop_loss_credit_multiple", 2.0)
+    profit_target_pct = config.get("profit_target_pct", CREDIT_EXIT_DEFAULTS["profit_target_pct"])
+    stop_loss_credit_multiple = config.get(
+        "stop_loss_credit_multiple", CREDIT_EXIT_DEFAULTS["stop_loss_credit_multiple"]
+    )
 
     if profit >= credit_received * profit_target_pct:
         return {"action": "close_all", "reason": "profit_target"}
@@ -2047,7 +2072,7 @@ def select_side(symbol: str, front_expiration, price: float, config: dict) -> di
         return {"ok": False, "error": chain.get("error", "get_option_chain failed")}
     entries = chain["chain"].get(str(front_expiration), [])
 
-    target_delta = config.get("skew_delta_target", 0.25)
+    target_delta = config.get("skew_delta_target", SCREEN_DEFAULTS["skew_delta_target"])
     calls = [
         e
         for e in entries
@@ -2098,7 +2123,9 @@ def select_positions(ranked: list[dict], config: dict) -> dict:
     several qualifying names is sounder than betting it all on the top
     score, whose precision doesn't warrant that much confidence.
     """
-    max_positions = config.get("max_concurrent_earnings_positions", 3)
+    max_positions = config.get(
+        "max_concurrent_earnings_positions", MODULE_DEFAULTS["max_concurrent_earnings_positions"]
+    )
     block_list = config.get("correlation_block_list", [])
 
     def _group_of(symbol: str) -> int | None:
@@ -2147,7 +2174,7 @@ def run_candidate_scan(
     """
     iso_date = datetime.strptime(args_date, "%m/%d/%Y").strftime("%Y-%m-%d")
     calendar = fetch_dolthub_calendar(iso_date, config)
-    lookback = config.get("winrate_lookback_quarters", 8)
+    lookback = winrate_lookback(config)
 
     candidates = []
     for entry in calendar:

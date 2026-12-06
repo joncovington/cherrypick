@@ -49,13 +49,31 @@ for (const name of names) {
   const scenario = JSON.parse(fs.readFileSync(file, "utf-8"));
   for (const width of scenario.widths ?? [1440, 390]) {
     const shot = path.join(args.out, `${name}-${width}.png`);
-    const argv = [path.join(HERE, "ui-check.mjs"), "--route", scenario.route, "--fixture", file, "--viewport", `${width}x2400`, "--shot", shot];
+    const argv = [
+      path.join(HERE, "ui-check.mjs"),
+      "--route",
+      scenario.route,
+      "--fixture",
+      file,
+      "--viewport",
+      `${width}x2400`,
+      "--shot",
+      shot,
+    ];
     for (const text of scenario.expect ?? []) argv.push("--expect", text);
     const done = spawnSync(process.execPath, argv, { encoding: "utf-8", env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
     const ok = done.status === 0 && fs.existsSync(shot);
     if (!ok) failed++;
     console.log(`${ok ? "ok  " : "FAIL"} ${name} @${width} -> ${shot}`);
-    if (!ok) console.log((done.stdout + done.stderr).trim().split(/\r?\n/).slice(-6).map((l) => `     ${l}`).join("\n"));
+    if (!ok)
+      console.log(
+        (done.stdout + done.stderr)
+          .trim()
+          .split(/\r?\n/)
+          .slice(-6)
+          .map((l) => `     ${l}`)
+          .join("\n"),
+      );
   }
 }
 process.exit(failed === 0 ? 0 : 1);

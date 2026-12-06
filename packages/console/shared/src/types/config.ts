@@ -7,15 +7,7 @@
  * rendered, which is what keeps this page to the handful of settings that actually change.
  */
 
-export type ConfigTargetId =
-  | "orchestrator"
-  | "meic"
-  | "flies"
-  | "gex"
-  | "earnings"
-  | "streamer"
-  | "meic-risk"
-  | "manage";
+export type ConfigTargetId = "orchestrator" | "meic" | "flies" | "gex" | "earnings" | "streamer" | "meic-risk" | "manage";
 
 export interface GuardedPointer {
   /** RFC 6901 pointer the config editor refuses to write, in either direction. */

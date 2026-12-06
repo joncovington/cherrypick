@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type {
+  ArmSettingsResult,
   ProfileBarsPayload,
   ArmCostsPayload,
   EquityPayload,
@@ -154,7 +155,8 @@ export const CSRF_REFUSED = "missing or invalid csrf token";
  * nothing. Any other answer, a failure included, is returned as it came.
  */
 export async function csrfFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const send = async () => fetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), "x-csrf-token": await getCsrf() } });
+  const send = async () =>
+    fetch(url, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), "x-csrf-token": await getCsrf() } });
   const res = await send();
   if (res.status !== 403) return res;
   const body = (await res
@@ -335,7 +337,6 @@ export function useMorningReport(session?: string) {
   });
 }
 
-
 /** The recorded profile bars: one symbol's newest `sessions` sessions, 5-minute bars, regular hours (the
  *  sessions panel) or extended (the intraday chart's untested POCs). An empty symbol fetches nothing. */
 export function useProfileBars(symbol: string, sessions: number, hours: "regular" | "extended" = "regular") {
@@ -343,9 +344,7 @@ export function useProfileBars(symbol: string, sessions: number, hours: "regular
     queryKey: ["profile-bars", symbol, sessions, hours],
     enabled: symbol !== "",
     queryFn: () =>
-      getJson<ProfileBarsPayload>(
-        `/api/charts/profile-bars?symbol=${encodeURIComponent(symbol)}&sessions=${sessions}&hours=${hours}`,
-      ),
+      getJson<ProfileBarsPayload>(`/api/charts/profile-bars?symbol=${encodeURIComponent(symbol)}&sessions=${sessions}&hours=${hours}`),
     // The recorder writes once a day (17:15 ET); a viewer left open picks it up within the hour.
     refetchInterval: 3_600_000,
     placeholderData: (prev) => prev,
@@ -355,15 +354,11 @@ export function useProfileBars(symbol: string, sessions: number, hours: "regular
 export function useTechnicalsChart(symbol?: string) {
   return useQuery<TechnicalsChartPayload>({
     queryKey: ["technicals-chart", symbol ?? ""],
-    queryFn: () =>
-      getJson<TechnicalsChartPayload>(
-        `/api/technicals/chart${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`,
-      ),
+    queryFn: () => getJson<TechnicalsChartPayload>(`/api/technicals/chart${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ""}`),
     // Written once a session by the report job.
     refetchInterval: 300_000,
   });
 }
-
 
 export function useIncomeList(list: IncomeList, day: string | null) {
   return useQuery<IncomeListPayload>({
@@ -497,8 +492,22 @@ export function useMeic(mode: TradingMode, q: MeicTradeQuery) {
   rangeParams(params, q);
   return useQuery<MeicPayload>({
     queryKey: [
-      "meic", mode, q.view, q.day, q.from, q.to, q.symbol, q.profile, q.era, q.outcome, q.reason, q.search, q.limit, q.offset,
-      q.sort, q.dir,
+      "meic",
+      mode,
+      q.view,
+      q.day,
+      q.from,
+      q.to,
+      q.symbol,
+      q.profile,
+      q.era,
+      q.outcome,
+      q.reason,
+      q.search,
+      q.limit,
+      q.offset,
+      q.sort,
+      q.dir,
     ],
     queryFn: () => getJson<MeicPayload>(`/api/meic?${params.toString()}`),
     refetchInterval: 15_000,
@@ -694,8 +703,7 @@ export interface FliesMeta {
 export function useFliesMeta(mode: TradingMode, era: string | null = null) {
   return useQuery<FliesMeta>({
     queryKey: ["flies-meta", mode, era],
-    queryFn: () =>
-      getJson<FliesMeta>(`/api/flies/meta?mode=${mode}${era !== null ? `&era=${era}` : ""}`),
+    queryFn: () => getJson<FliesMeta>(`/api/flies/meta?mode=${mode}${era !== null ? `&era=${era}` : ""}`),
     staleTime: 300_000,
   });
 }
@@ -944,12 +952,7 @@ export function useCalendarsPolicies() {
   });
 }
 
-export function useEarnings(
-  trades: PageState,
-  reviews: PageState,
-  era: string | null = null,
-  range: DateRangeQuery = NO_DATE_RANGE,
-) {
+export function useEarnings(trades: PageState, reviews: PageState, era: string | null = null, range: DateRangeQuery = NO_DATE_RANGE) {
   const params = new URLSearchParams();
   pageParams(params, "trades", trades);
   pageParams(params, "reviews", reviews);
@@ -1120,8 +1123,11 @@ export type {
   ModulePerformanceResult,
 } from "@console/shared";
 import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
+import type { LibraryBoard } from "@console/shared";
 import type {
   ArmsRiskResult,
+  AttributionArmResult,
+  AttributionTradeResult,
   ModuleAnalysisResult,
   PnlCalendarResult,
   PnlExcursion,
@@ -1164,6 +1170,31 @@ export function usePnlExcursion(module: string, position: string, mode: TradingM
   });
 }
 
+/** One arm's Greek P&L attribution over the header's era (`GET /api/attribution`). The nightly job
+ *  moves it, so it is read again every few minutes, not every poll. */
+export function useArmAttribution(module: string, arm: string, era: string | null, mode: TradingMode) {
+  const q = new URLSearchParams({ module, arm, mode });
+  if (era !== null) q.set("era", era);
+  return useQuery<AttributionArmResult>({
+    queryKey: ["attribution", module, arm, era, mode],
+    queryFn: () => getJson<AttributionArmResult>(`/api/attribution?${q.toString()}`),
+    staleTime: 120_000,
+    refetchInterval: 300_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** One closed position's attribution with its steps (`GET /api/attribution/trade`), read when its
+ *  card opens and never refetched: a closed trade does not change. */
+export function useTradeAttribution(module: string, position: string, mode: TradingMode) {
+  const q = new URLSearchParams({ module, position, mode });
+  return useQuery<AttributionTradeResult>({
+    queryKey: ["attribution-trade", module, position, mode],
+    queryFn: () => getJson<AttributionTradeResult>(`/api/attribution/trade?${q.toString()}`),
+    staleTime: Infinity,
+  });
+}
+
 /** One closed position's entry and management trace (`GET /api/calendar/trace`), fetched when its row
  *  is opened, and never refetched. */
 export function usePnlTrace(module: string, position: string, mode: TradingMode) {
@@ -1185,7 +1216,13 @@ export interface PortfolioWindow {
 }
 
 /** The chosen arms held together (`GET /api/portfolio`), for the Compare page's portfolio tab. */
-export function usePortfolio(arms: string[], period: "day" | "week", weights: "equal_risk" | "booked", mode: TradingMode, win: PortfolioWindow = {}) {
+export function usePortfolio(
+  arms: string[],
+  period: "day" | "week",
+  weights: "equal_risk" | "booked",
+  mode: TradingMode,
+  win: PortfolioWindow = {},
+) {
   const q = new URLSearchParams({ arms: arms.join(","), period, weights, mode });
   for (const [k, v] of Object.entries(win)) if (v !== undefined) q.set(k, String(v));
   return useQuery<PortfolioReading>({
@@ -1219,11 +1256,7 @@ import type { OpeningRangePayload, RegimeCutsModule, RegimeCutsPayload } from "@
 
 /** One module's strategy analysis per arm (`GET /api/analysis/:module`), over the same ledger and
  * window as `useModulePerformance`. Polled slower: it moves only when a trade closes. */
-export function useModuleAnalysis(
-  module: PerformanceModuleId,
-  era: "current" | "ALL" = "current",
-  mode: TradingMode = "paper",
-) {
+export function useModuleAnalysis(module: PerformanceModuleId, era: "current" | "ALL" = "current", mode: TradingMode = "paper") {
   return useQuery<ModuleAnalysisResult>({
     queryKey: ["analysis", module, era, mode],
     queryFn: () => getJson<ModuleAnalysisResult>(`/api/analysis/${module}?era=${era}&mode=${mode}`),
@@ -1236,11 +1269,7 @@ export function useModuleAnalysis(
  * request (`GET /api/performance/:module`). `era="current"` (the default) bounds to the suite's own
  * data_epoch, matching every other era-scoped surface's default (`readers/meic.ts::CURRENT_ERA`,
  * ...); `era="ALL"` pools every session on file. */
-export function useModulePerformance(
-  module: PerformanceModuleId,
-  era: "current" | "ALL" = "current",
-  mode: TradingMode = "paper",
-) {
+export function useModulePerformance(module: PerformanceModuleId, era: "current" | "ALL" = "current", mode: TradingMode = "paper") {
   return useQuery<ModulePerformanceResult>({
     queryKey: ["performance", module, era, mode],
     queryFn: () => getJson<ModulePerformanceResult>(`/api/performance/${module}?era=${era}&mode=${mode}`),
@@ -1248,7 +1277,6 @@ export function useModulePerformance(
     placeholderData: (prev) => prev,
   });
 }
-
 
 /** The regime-cuts artifact for one module (`GET /api/<module>/regime-cuts[?session=]`): the
  * module's own nightly per-arm x per-regime cut, rendered without recomputation. `session`
@@ -1275,12 +1303,12 @@ export function useRegimeCuts(module: RegimeCutsModule, session: string | null =
   });
 }
 
-
 /** Daily-series readings (core.metrics.nav) -- slow-moving (one point per session), so a minute's staleness is fine. */
-export function useCurveEquity() {
+export function useCurveEquity(enabled = true) {
   return useQuery<CurveEquity>({
     queryKey: ["curve-equity"],
     queryFn: () => getJson<CurveEquity>("/api/curve/equity"),
+    enabled,
     staleTime: 60_000,
     refetchInterval: 300_000,
   });
@@ -1549,6 +1577,28 @@ export function builderDraft(name: string, automation?: Record<string, unknown>)
   return builderPost<BuilderDraftResult>("/api/automations/builder/draft", automation === undefined ? { name } : { name, automation });
 }
 
+/** The library (#1733): every candidate screened, a licensed one withheld by the server while licensed
+ *  results are. One read for the library tab and Compare › settings. */
+export function useLibraryBoard() {
+  return useQuery<LibraryBoard>({
+    queryKey: ["backtest-library"],
+    queryFn: () => getJson<LibraryBoard>("/api/backtest/library"),
+    refetchInterval: 120_000,
+  });
+}
+
+/** Declare one passing point of a library result (#1733): its row drafted into the result and written
+ * into the register (#1772), with the scout's mechanism. */
+export function libraryDeclare(id: string, point: string): Promise<{ ok: boolean; error?: string; item?: number }> {
+  return builderPost("/api/backtest/library/declare", { id, point });
+}
+
+/** Save one point of a library result as an automation named `name`, off; the server takes the
+ *  automation from the library's own read and refuses a name already taken. */
+export function librarySave(id: string, point: string, name: string): Promise<{ ok: boolean; error?: string; problems?: string[] }> {
+  return builderPost("/api/backtest/library/save", { id, point, name });
+}
+
 /** Save one automation through the orchestrator's config editor. It is always saved off. */
 export function builderSave(name: string, automation: Record<string, unknown>): Promise<BuilderSaveResult> {
   return builderPost<BuilderSaveResult>("/api/automations/builder/save", { name, automation });
@@ -1570,16 +1620,25 @@ export function useBuilderSchema() {
 
 /** "Today, live": the engine's decision of this automation now, as paper would make it. */
 export function builderToday(name: string, automation?: Record<string, unknown>): Promise<BuilderToday & { ok?: boolean }> {
-  return builderPost<BuilderToday & { ok: boolean }>("/api/automations/builder/today", automation === undefined ? { name } : { name, automation });
+  return builderPost<BuilderToday & { ok: boolean }>(
+    "/api/automations/builder/today",
+    automation === undefined ? { name } : { name, automation },
+  );
 }
 
 /** The structure this automation's rules would take and its payoff at expiry, from the module. */
 export function builderPayoff(name: string, automation?: Record<string, unknown>): Promise<BuilderPayoff & { ok?: boolean }> {
-  return builderPost<BuilderPayoff & { ok: boolean }>("/api/automations/builder/payoff", automation === undefined ? { name } : { name, automation });
+  return builderPost<BuilderPayoff & { ok: boolean }>(
+    "/api/automations/builder/payoff",
+    automation === undefined ? { name } : { name, automation },
+  );
 }
 
 /** A strategy's legs and expiry from its settings, and a whole automation from it, by the module. */
-export function builderStrategy(strategy: string, settings: Record<string, string | number>): Promise<BuilderStrategyResult & { ok?: boolean }> {
+export function builderStrategy(
+  strategy: string,
+  settings: Record<string, string | number>,
+): Promise<BuilderStrategyResult & { ok?: boolean }> {
   return builderPost<BuilderStrategyResult & { ok: boolean }>("/api/automations/builder/strategy", { strategy, settings });
 }
 
@@ -1593,9 +1652,18 @@ export function builderEntry(
 }
 
 /** Queue one explore backtest of a saved automation over one of its suggestion's windows (by key), or
- *  the last year when none is named; the dates and the store are the module's own. */
-export function builderBacktest(name: string, window?: string): Promise<BuilderBacktestResult> {
-  return builderPost<BuilderBacktestResult>("/api/automations/builder/backtest", window === undefined ? { name } : { name, window });
+ *  the last year when none is named; the dates and the store are the module's own. `oneContract` replays
+ *  at one contract; `goOn` replays past a pre-flight that finds the store cannot price most entries. */
+export function builderBacktest(
+  name: string,
+  window?: string,
+  opts: { oneContract?: boolean; goOn?: boolean } = {},
+): Promise<BuilderBacktestResult> {
+  const body: Record<string, unknown> = { name };
+  if (window !== undefined) body["window"] = window;
+  if (opts.oneContract) body["one_contract"] = true;
+  if (opts.goOn) body["go_on"] = true;
+  return builderPost<BuilderBacktestResult>("/api/automations/builder/backtest", body);
 }
 
 /** What adding an underlying to the full set would fetch: the backtest planner's counts. */
@@ -1649,9 +1717,10 @@ export function builderFindIdeas(name: string): Promise<IdeaActionResult> {
   return builderPost<IdeaActionResult>("/api/automations/builder/ideas", { name });
 }
 
-/** Draft one surviving idea's register row into its search, the split already fixed. */
-export function ideaDeclare(name: string, id: string, idea: string): Promise<IdeaActionResult> {
-  return builderPost<IdeaActionResult>("/api/automations/builder/idea-declare", { name, id, idea });
+/** Declare one surviving idea: its row drafted into its search, the split already fixed, and written
+ * into the register with the mechanism the person typed (#1772). */
+export function ideaDeclare(name: string, id: string, idea: string, mechanism: string): Promise<IdeaActionResult> {
+  return builderPost<IdeaActionResult>("/api/automations/builder/idea-declare", { name, id, idea, mechanism });
 }
 
 /** A declared idea's one held-out test. It cannot be repeated. */
@@ -1674,9 +1743,10 @@ export function builderTrySettings(name: string): Promise<GridActionResult> {
   return builderPost<GridActionResult>("/api/automations/builder/grid", { name });
 }
 
-/** Draft one surviving setting's register row into its grid, the split already fixed. */
-export function gridDeclare(name: string, id: string, setting: string): Promise<GridActionResult> {
-  return builderPost<GridActionResult>("/api/automations/builder/grid-declare", { name, id, setting });
+/** Declare one surviving setting: its row drafted into its grid, the split already fixed, and written
+ * into the register with the mechanism the person typed (#1772). */
+export function gridDeclare(name: string, id: string, setting: string, mechanism: string): Promise<GridActionResult> {
+  return builderPost<GridActionResult>("/api/automations/builder/grid-declare", { name, id, setting, mechanism });
 }
 
 /** A declared setting's one held-out test. It cannot be repeated. */
@@ -1698,7 +1768,8 @@ export function useGrids(name: string) {
 export function useGridResult(name: string, id: string) {
   return useQuery<GridResult>({
     queryKey: ["automations-builder-grid", name, id],
-    queryFn: () => getJson<GridResult>(`/api/automations/builder/grid-result?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
+    queryFn: () =>
+      getJson<GridResult>(`/api/automations/builder/grid-result?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
     staleTime: 60_000,
   });
 }
@@ -1708,9 +1779,10 @@ export function builderSuggestVariants(name: string): Promise<VariantActionResul
   return builderPost<VariantActionResult>("/api/automations/builder/variants", { name });
 }
 
-/** Draft one surviving variant's register row into its batch, the split already fixed. */
-export function variantDeclare(name: string, id: string, variant: string): Promise<VariantActionResult> {
-  return builderPost<VariantActionResult>("/api/automations/builder/variant-declare", { name, id, variant });
+/** Declare one surviving variant: its row drafted into its batch, the split already fixed, and written
+ * into the register with the mechanism the person typed (#1772). */
+export function variantDeclare(name: string, id: string, variant: string, mechanism: string): Promise<VariantActionResult> {
+  return builderPost<VariantActionResult>("/api/automations/builder/variant-declare", { name, id, variant, mechanism });
 }
 
 /** A declared variant's one held-out test. It cannot be repeated. */
@@ -1732,7 +1804,8 @@ export function useVariantBatches(name: string) {
 export function useVariantBatch(name: string, id: string) {
   return useQuery<VariantBatch>({
     queryKey: ["automations-builder-variant", name, id],
-    queryFn: () => getJson<VariantBatch>(`/api/automations/builder/variant-batch?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
+    queryFn: () =>
+      getJson<VariantBatch>(`/api/automations/builder/variant-batch?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
     staleTime: 60_000,
   });
 }
@@ -1741,19 +1814,37 @@ export function useVariantBatch(name: string, id: string) {
 export function useIdeaSearch(name: string, id: string) {
   return useQuery<IdeaSearch>({
     queryKey: ["automations-builder-idea-search", name, id],
-    queryFn: () => getJson<IdeaSearch>(`/api/automations/builder/idea-search?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
+    queryFn: () =>
+      getJson<IdeaSearch>(`/api/automations/builder/idea-search?name=${encodeURIComponent(name)}&id=${encodeURIComponent(id)}`),
     staleTime: 60_000,
   });
 }
 
-/** One Builder run's whole card. A finished result never changes, so it is read once. */
-export function useBuilderRunCard(name: string, run: string) {
-  return useQuery<BuilderRunCard>({
+/** One Builder run's whole card, read once: a finished result never changes. For `useQueries` too. */
+export function builderRunCardQuery(name: string, run: string) {
+  return {
     queryKey: ["automations-builder-run", name, run],
-    queryFn: () =>
-      getJson<BuilderRunCard>(`/api/automations/builder/run?name=${encodeURIComponent(name)}&run=${encodeURIComponent(run)}`),
+    queryFn: () => getJson<BuilderRunCard>(`/api/automations/builder/run?name=${encodeURIComponent(name)}&run=${encodeURIComponent(run)}`),
     staleTime: Infinity,
-  });
+  };
+}
+
+/** A module's running arms, each setting in the module's words (Compare › settings, #1798). */
+export function armSettingsQuery(module: string) {
+  return {
+    queryKey: ["arm-settings", module],
+    queryFn: () => getJson<ArmSettingsResult>(`/api/arms/settings/${encodeURIComponent(module)}`),
+    staleTime: 60_000,
+  };
+}
+
+export function useArmSettings(module: string, enabled = true) {
+  return useQuery<ArmSettingsResult>({ ...armSettingsQuery(module), enabled });
+}
+
+/** One Builder run's whole card. */
+export function useBuilderRunCard(name: string, run: string) {
+  return useQuery<BuilderRunCard>(builderRunCardQuery(name, run));
 }
 
 /** Each arm's closed trades, net and drawdown, and the arms stacked. */
@@ -1811,7 +1902,8 @@ export function useGroupUnits() {
 export function useAutomationsDay(date: string | null) {
   return useQuery<AutomationsDay>({
     queryKey: ["automations-day", date],
-    queryFn: () => getJson<AutomationsDay>(date === null ? "/api/automations/day" : `/api/automations/day?date=${encodeURIComponent(date)}`),
+    queryFn: () =>
+      getJson<AutomationsDay>(date === null ? "/api/automations/day" : `/api/automations/day?date=${encodeURIComponent(date)}`),
     staleTime: 30_000,
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,

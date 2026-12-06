@@ -415,6 +415,9 @@ export const COMPARE_SLIDES = [
   // A signal studied on the underlying alone (packages/backtest signalstudy.py, #1179). Open to every
   // reader, so a study over public bars outlives a subscription; the server withholds a licensed one.
   { id: "signals", label: "signals" },
+  // #1733: any runs' settings side by side in the Builder's words, differences only. Settings, no
+  // figure; a library setting comes through the server's withholding read.
+  { id: "settings", label: "settings" },
 ] as const satisfies readonly NavSlide[];
 
 /**
@@ -456,6 +459,7 @@ export const EXPERIMENTS_SLIDES = [{ id: "experiments", label: "experiments" }] 
  */
 export const BACKTEST_SLIDES = [
   { id: "studies", label: "studies" },
+  { id: "library", label: "library" },
   { id: "queue", label: "queue" },
   { id: "sources", label: "sources" },
   { id: "runs", label: "runs" },
@@ -654,7 +658,11 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
   gex: { slides: GEX_SLIDES, legacy: { volume: "skew", history: "gex" } },
   gexpanel: { slides: GEX_PANEL_SLIDES },
   // Simple leaves out flies (2026-10-21): the module is retired, and its live tab is its history.
-  live: { slides: LIVE_SLIDES, simple: ["today", "positions", "portfolio", "wheel", "pmcc"], legacy: { manage: "positions", execution: "today", meic: "today" } },
+  live: {
+    slides: LIVE_SLIDES,
+    simple: ["today", "positions", "portfolio", "wheel", "pmcc"],
+    legacy: { manage: "positions", execution: "today", meic: "today" },
+  },
   charts: { slides: CHARTS_SLIDES },
   screeners: {
     slides: SCREENERS_SLIDES,

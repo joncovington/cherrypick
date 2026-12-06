@@ -67,6 +67,39 @@ def test_the_spot_is_the_nearest_expirys_parity_forward_where_no_same_day_store_
     assert h.listed(days[0], 600) == [EXPIRY]
 
 
+def test_the_sessions_a_store_holds_are_its_own_symbols_and_equal_the_distinct_read(tmp_path):
+    days = sessions(3)
+    path = store(tmp_path / "near.db", days, EXPIRY, step=60)
+    conn = sqlite3.connect(path)
+    # A gap between two GLD sessions (the seek must step over it) and another root's session, which
+    # must not be read as GLD's.
+    conn.execute("DELETE FROM intraday_chain_quotes WHERE session = ?", (days[1],))
+    days = [days[0], *days[2:]]
+    conn.execute(
+        "INSERT INTO intraday_chain_quotes VALUES ('SPXW','2019-01-02',?,'09:30',1.0,'CALL',1,2,0,0,NULL)",
+        (EXPIRY,),
+    )
+    conn.commit()
+    distinct = [r[0] for r in conn.execute(
+        "SELECT DISTINCT session FROM intraday_chain_quotes WHERE symbol = 'GLD' ORDER BY session"
+    )]  # fmt: skip
+    conn.close()
+    assert history.IntradayChainHistory._sessions(path, "GLD") == distinct == days
+    assert history.IntradayChainHistory._sessions(path, "SPXW") == ["2019-01-02"]
+    assert history.IntradayChainHistory._sessions(path, "QQQ") == []
+    assert history.IntradayChainHistory._sessions(tmp_path / "absent.db", "GLD") == []
+
+
+def test_the_next_session_is_found_by_the_key_not_by_a_scan(tmp_path):
+    path = store(tmp_path / "near.db", sessions(2), EXPIRY, step=60)
+    conn = sqlite3.connect(path)
+    plan = " ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + history.NEXT_SESSION_SQL, ("GLD", "")))
+    conn.close()
+    assert "SEARCH" in plan and "(symbol=? AND session>?)" in plan, (
+        plan
+    )  # a seek on the key's first two columns
+
+
 def test_a_bar_is_read_until_its_interval_ends_and_never_after(tmp_path):
     days = sessions(1)
     h = history.IntradayChainHistory(
@@ -98,3 +131,22 @@ def test_an_entry_inside_the_session_on_a_later_expiry_is_taken_at_its_minute(tm
     assert "needs_intraday" not in why and why.get("entered") == 1
     (trade,) = book.trades
     assert trade["session"] == days[0] and trade["entry_minute"] == 750 and trade["expiry"] == EXPIRY
+
+
+def test_each_store_read_is_reported_the_same_day_store_first(tmp_path):
+    days = sessions(1)
+    near = store(tmp_path / "near.db", days, EXPIRY, step=1, bars=[600])
+    mid = store(tmp_path / "mid.db", days, EXPIRY, step=5, bars=[600])
+    zero = tmp_path / "zero.db"
+    conn = sqlite3.connect(zero)
+    conn.executescript(
+        "CREATE TABLE daily_closes (symbol TEXT, trade_date TEXT, close REAL);"
+        "CREATE TABLE gex_quote_samples (symbol TEXT, trade_date TEXT);"
+    )
+    conn.close()
+    for same_day, expected in ((zero, [zero, near, mid]), (None, [near, mid])):
+        seen = []
+        history.IntradayChainHistory(
+            "GLD", [(near, 1), (mid, 5)], same_day=same_day, daily=daily(days), on_store=seen.append
+        )
+        assert seen == expected

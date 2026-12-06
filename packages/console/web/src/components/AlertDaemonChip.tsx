@@ -37,7 +37,11 @@ export function AlertDaemonChip() {
   const beat = ago(health.ageSeconds);
   const seen = health.alertsSeen !== null ? ` · ${String(health.alertsSeen)} alert${health.alertsSeen === 1 ? "" : "s"} this run` : "";
   const view = {
-    ok: { cls: "chip chip-ok", text: "alert daemon ok", title: `flies order-alert daemon running (pid ${String(health.pid)}), heartbeat ${beat}${seen}` },
+    ok: {
+      cls: "chip chip-ok",
+      text: "alert daemon ok",
+      title: `flies order-alert daemon running (pid ${String(health.pid)}), heartbeat ${beat}${seen}`,
+    },
     stale: {
       cls: "chip chip-warn",
       text: `alert daemon stale · ${beat}`,
@@ -51,7 +55,8 @@ export function AlertDaemonChip() {
     off: {
       cls: "chip",
       text: "alert daemon off",
-      title: "not running, and flies is not armed today, so nothing expects it — /live-flies-start starts it, and it exits at the disarm time",
+      title:
+        "not running, and flies is not armed today, so nothing expects it — /live-flies-start starts it, and it exits at the disarm time",
     },
   }[health.state];
   return (

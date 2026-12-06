@@ -92,12 +92,21 @@ def _minutes(now: datetime) -> int:
     return now.hour * 60 + now.minute
 
 
+# When the entry scan starts and the last minute it may, for a config that sets neither.
+ENTRY_SCAN_AT = "15:35"
+ENTRY_WINDOW_END = "15:55"
+
+
 def _clock_minutes(value, default: int) -> int:
     try:
         hour, minute = (int(x) for x in str(value).split(":"))
     except (TypeError, ValueError):
         return default
     return hour * 60 + minute
+
+
+_ENTRY_SCAN_MINUTE = _clock_minutes(ENTRY_SCAN_AT, 0)
+_ENTRY_WINDOW_END_MINUTE = _clock_minutes(ENTRY_WINDOW_END, 0)
 
 
 def _entry_minutes(config: dict) -> int:
@@ -108,7 +117,8 @@ def _entry_minutes(config: dict) -> int:
     job inside that window and needs to begin early enough to finish inside it.
     """
     return _clock_minutes(
-        config.get("entry_scan_at") or config.get("entry_window_start", "15:35"), 15 * 60 + 35
+        config.get("entry_scan_at") or config.get("entry_window_start", ENTRY_SCAN_AT),
+        _ENTRY_SCAN_MINUTE,
     )
 
 
@@ -131,7 +141,7 @@ def _entry_deadline_minutes(config: dict) -> int:
     (it takes up to twenty-five minutes); it may not begin past it. A day whose scan never started
     is a missed entry, which the watchdog's SLA check already reports as one.
     """
-    return _clock_minutes(config.get("entry_window_end", "15:55"), 15 * 60 + 55)
+    return _clock_minutes(config.get("entry_window_end", ENTRY_WINDOW_END), _ENTRY_WINDOW_END_MINUTE)
 
 
 def phase_for(now: datetime, config: dict, *, entry_done: bool, forward_scan_done: bool = True) -> str:

@@ -24,12 +24,31 @@ import { list, obj } from "./specWords";
 type Obj = Record<string, unknown>;
 
 /** A filter's min and max as one band: the module's "between {min} and {max}", either side blank. */
-function RangeControl({ W, g, t, id, onChange }: { W: BuilderWords; g: Obj; t: Record<string, BuilderFieldType> | undefined; id: string; onChange: (g: Obj) => void }) {
+function RangeControl({
+  W,
+  g,
+  t,
+  id,
+  onChange,
+}: {
+  W: BuilderWords;
+  g: Obj;
+  t: Record<string, BuilderFieldType> | undefined;
+  id: string;
+  onChange: (g: Obj) => void;
+}) {
   return (
     <Line
       template={W.range.both}
       control={(slot) => (
-        <Slot id={`${id}-${slot}`} label={slot === "min" ? "at least" : "at most"} t={t?.[slot] ?? { type: "number" }} value={g[slot]} width={64} onChange={(v) => onChange(withKey(g, slot, v))} />
+        <Slot
+          id={`${id}-${slot}`}
+          label={slot === "min" ? "at least" : "at most"}
+          t={t?.[slot] ?? { type: "number" }}
+          value={g[slot]}
+          width={64}
+          onChange={(v) => onChange(withKey(g, slot, v))}
+        />
       )}
     />
   );
@@ -42,7 +61,17 @@ function byGroup(W: BuilderWords, names: string[]): Array<[string, string[]]> {
   return [...out.entries()];
 }
 
-export function FiltersSection({ schema, W, spec, onChange }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void }) {
+export function FiltersSection({
+  schema,
+  W,
+  spec,
+  onChange,
+}: {
+  schema: BuilderSchema;
+  W: BuilderWords;
+  spec: Spec;
+  onChange: (s: Spec) => void;
+}) {
   const [picking, setPicking] = useState(false);
   const gates = list(spec["gates"]).map(obj);
   const defs = Object.fromEntries(schema.gates.map((g) => [g.gate, g]));
@@ -70,7 +99,16 @@ export function FiltersSection({ schema, W, spec, onChange }: { schema: BuilderS
                     slot === "range" ? (
                       <RangeControl W={W} g={g} t={t} id={`g-${i}`} onChange={(next) => setGate(i, next)} />
                     ) : (
-                      <Slot id={`g-${i}-${slot}`} label={slot.replaceAll("_", " ")} wordKey={slot} t={t?.[slot]} w={w} value={g[slot]} width={60} onChange={(v) => setGate(i, withKey(g, slot, v))} />
+                      <Slot
+                        id={`g-${i}-${slot}`}
+                        label={slot.replaceAll("_", " ")}
+                        wordKey={slot}
+                        t={t?.[slot]}
+                        w={w}
+                        value={g[slot]}
+                        width={60}
+                        onChange={(v) => setGate(i, withKey(g, slot, v))}
+                      />
                     )
                   }
                 />
@@ -79,11 +117,29 @@ export function FiltersSection({ schema, W, spec, onChange }: { schema: BuilderS
               )}
               {Object.entries(w?.more ?? {}).map(([k, phrase]) => (
                 <span key={k} className="b-filter-more">
-                  <Line template={phrase} control={(slot) => <Slot id={`g-${i}-${slot}`} label={slot.replaceAll("_", " ")} t={t?.[slot]} w={w} value={g[slot]} width={52} onChange={(v) => setGate(i, withKey(g, slot, v))} />} />
+                  <Line
+                    template={phrase}
+                    control={(slot) => (
+                      <Slot
+                        id={`g-${i}-${slot}`}
+                        label={slot.replaceAll("_", " ")}
+                        t={t?.[slot]}
+                        w={w}
+                        value={g[slot]}
+                        width={52}
+                        onChange={(v) => setGate(i, withKey(g, slot, v))}
+                      />
+                    )}
+                  />
                 </span>
               ))}
               {stage && W.stages?.[stage] && <span className="chip b-stage">{W.stages[stage]}</span>}
-              <button type="button" className="b-x" aria-label={`Remove filter ${w?.label ?? name}`} onClick={() => setGates(gates.filter((_, j) => j !== i))}>
+              <button
+                type="button"
+                className="b-x"
+                aria-label={`Remove filter ${w?.label ?? name}`}
+                onClick={() => setGates(gates.filter((_, j) => j !== i))}
+              >
                 ×
               </button>
             </div>
@@ -130,7 +186,7 @@ export function FiltersSection({ schema, W, spec, onChange }: { schema: BuilderS
  *  whose rule does not say (or a page with no answer yet) takes either. */
 export function exitFits(k: string, kind: "credit" | "debit" | null | undefined): boolean {
   if (k === "stop_credit_multiple") return kind !== "debit";
-  if (k === "stop_debit_pct") return kind !== "credit";
+  if (k === "stop_debit_pct" || k === "profit_debit_pct") return kind !== "credit";
   return true;
 }
 
@@ -163,11 +219,24 @@ function partType(slot: string): BuilderFieldType {
 }
 
 /** One exit as its line, each slot a control: a value, a part of an object, the events, or a trigger. */
-function ExitLine({ schema, W, k, exit, onChange }: { schema: BuilderSchema; W: BuilderWords; k: string; exit: Obj; onChange: (x: Obj) => void }) {
+function ExitLine({
+  schema,
+  W,
+  k,
+  exit,
+  onChange,
+}: {
+  schema: BuilderSchema;
+  W: BuilderWords;
+  k: string;
+  exit: Obj;
+  onChange: (x: Obj) => void;
+}) {
   const w = W.exits[k]!;
   const set = (slot: string, v: unknown) => onChange(setAt(exit, slot, v) as Obj);
   const control = (slot: string): ReactNode => {
-    if (slot === k) return <Slot id={`x-${k}`} label={w.label ?? k} t={schema.types?.exit[k]} value={exit[k]} width={64} onChange={(v) => set(k, v)} />;
+    if (slot === k)
+      return <Slot id={`x-${k}`} label={w.label ?? k} t={schema.types?.exit[k]} value={exit[k]} width={64} onChange={(v) => set(k, v)} />;
     if (slot === "avoid_events.labels") {
       const on = list(at(exit, slot)).map(String);
       return (
@@ -175,12 +244,26 @@ function ExitLine({ schema, W, k, exit, onChange }: { schema: BuilderSchema; W: 
           {on.map((l) => (
             <span key={l} className="b-tag">
               {eventName(schema, l)}
-              <button type="button" aria-label={`Stop closing ahead of ${eventName(schema, l)}`} onClick={() => set(slot, on.filter((x) => x !== l))}>
+              <button
+                type="button"
+                aria-label={`Stop closing ahead of ${eventName(schema, l)}`}
+                onClick={() =>
+                  set(
+                    slot,
+                    on.filter((x) => x !== l),
+                  )
+                }
+              >
                 ×
               </button>
             </span>
           ))}
-          <select className="ctl b-add" aria-label="Add an event to close ahead of" value="" onChange={(e) => e.currentTarget.value && set(slot, [...on, e.currentTarget.value])}>
+          <select
+            className="ctl b-add"
+            aria-label="Add an event to close ahead of"
+            value=""
+            onChange={(e) => e.currentTarget.value && set(slot, [...on, e.currentTarget.value])}
+          >
             <option value="">+ Add an event</option>
             {schema.event_labels
               .filter((l) => !on.includes(l))
@@ -194,7 +277,16 @@ function ExitLine({ schema, W, k, exit, onChange }: { schema: BuilderSchema; W: 
       );
     }
     if (slot === "signal.trigger") return <FormSelect W={W} schema={schema} trig={obj(at(exit, slot))} onChange={(t) => set(slot, t)} />;
-    return <Slot id={`x-${slot.replace(".", "-")}`} label={slot.split(".").pop()!.replaceAll("_", " ")} t={partType(slot)} value={at(exit, slot)} width={60} onChange={(v) => set(slot, v)} />;
+    return (
+      <Slot
+        id={`x-${slot.replace(".", "-")}`}
+        label={slot.split(".").pop()!.replaceAll("_", " ")}
+        t={partType(slot)}
+        value={at(exit, slot)}
+        width={60}
+        onChange={(v) => set(slot, v)}
+      />
+    );
   };
   return (
     <>
@@ -208,7 +300,13 @@ function ExitLine({ schema, W, k, exit, onChange }: { schema: BuilderSchema; W: 
       </span>
       {k === "signal" && (
         <div className="b-exit-trigger">
-          <TriggerLines W={W} schema={schema} trig={obj(at(exit, "signal.trigger"))} onChange={(t) => set("signal.trigger", t)} id="x-sig" />
+          <TriggerLines
+            W={W}
+            schema={schema}
+            trig={obj(at(exit, "signal.trigger"))}
+            onChange={(t) => set("signal.trigger", t)}
+            id="x-sig"
+          />
         </div>
       )}
     </>
@@ -221,7 +319,19 @@ function freshExit(W: BuilderWords, k: string): unknown {
   return W.exit_parts[k] ? (k === "signal" ? { trigger: { signal: {}, window: {}, within: null } } : {}) : undefined;
 }
 
-export function ExitsSection({ schema, W, spec, onChange, kind }: { schema: BuilderSchema; W: BuilderWords; spec: Spec; onChange: (s: Spec) => void; kind: "credit" | "debit" | null | undefined }) {
+export function ExitsSection({
+  schema,
+  W,
+  spec,
+  onChange,
+  kind,
+}: {
+  schema: BuilderSchema;
+  W: BuilderWords;
+  spec: Spec;
+  onChange: (s: Spec) => void;
+  kind: "credit" | "debit" | null | undefined;
+}) {
   const exit = obj(spec["exit"]);
   const [pending, setPending] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -281,7 +391,12 @@ export function ExitsSection({ schema, W, spec, onChange, kind }: { schema: Buil
             </div>
           ))}
           {avail.length > 0 && (
-            <select className="ctl b-add" aria-label={`Add a ${g.toLowerCase()} exit`} value="" onChange={(e) => e.currentTarget.value && add(e.currentTarget.value)}>
+            <select
+              className="ctl b-add"
+              aria-label={`Add a ${g.toLowerCase()} exit`}
+              value=""
+              onChange={(e) => e.currentTarget.value && add(e.currentTarget.value)}
+            >
               <option value="">{on.length ? "+ Add another" : "+ Add"}</option>
               {avail.map((k) => (
                 <option key={k} value={k} title={W.exits[k]?.about}>
@@ -305,7 +420,14 @@ export function ExitsSection({ schema, W, spec, onChange, kind }: { schema: Buil
         {Object.entries(starts)
           .filter(([s]) => s !== "credit_rules" || kind !== "debit")
           .map(([s, w]) => (
-            <button key={s} type="button" className={`b-start${current === s ? " is-on" : ""}`} aria-pressed={current === s} title={w.about} onClick={() => begin(s)}>
+            <button
+              key={s}
+              type="button"
+              className={`b-start${current === s ? " is-on" : ""}`}
+              aria-pressed={current === s}
+              title={w.about}
+              onClick={() => begin(s)}
+            >
               {w.label}
             </button>
           ))}

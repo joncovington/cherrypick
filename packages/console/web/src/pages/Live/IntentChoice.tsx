@@ -73,17 +73,17 @@ export function NoIntentCard({
           <>
             <HelpSection title="Which trades">
               <p>
-                Short puts alone, with no intent of their own, that are not near their strike or expiring. A name&apos;s intent counts only for the
-                trades it describes: a name marked pmcc for its diagonal does not answer for a put on the same name. Until you choose, a put keeps its
-                stop and its breached-strike close.
+                Short puts alone, with no intent of their own, that are not near their strike or expiring. A name&apos;s intent counts only
+                for the trades it describes: a name marked pmcc for its diagonal does not answer for a put on the same name. Until you
+                choose, a put keeps its stop and its breached-strike close.
               </p>
             </HelpSection>
             <HelpSection title="What a choice does">
               <p>
-                Wheel it: a tested put may be assigned instead of stopped. Not a wheel: it keeps its stop and leaves this list. Each link opens the
-                trade&apos;s intent tab on Live › positions, which shows the verdict under each answer and saves the one you pick, for this trade
-                alone; the evaluation reads it next run. A suggestion is manage&apos;s reading of the name&apos;s wheel history and is never applied
-                for you.
+                Wheel it: a tested put may be assigned instead of stopped. Not a wheel: it keeps its stop and leaves this list. Each link
+                opens the trade&apos;s intent tab on Live › positions, which shows the verdict under each answer and saves the one you pick,
+                for this trade alone; the evaluation reads it next run. A suggestion is manage&apos;s reading of the name&apos;s wheel
+                history and is never applied for you.
               </p>
             </HelpSection>
           </>
@@ -110,7 +110,9 @@ export function NoIntentCard({
               <span className="lk-sub">
                 {money(c.cashSecured)} cash secured
                 {c.dte !== null ? ` · ${c.dte} DTE` : ""}
-                {c.history.cyclesComplete > 0 ? ` · ${c.history.cyclesComplete} cycle${c.history.cyclesComplete === 1 ? "" : "s"} done` : ""}
+                {c.history.cyclesComplete > 0
+                  ? ` · ${c.history.cyclesComplete} cycle${c.history.cyclesComplete === 1 ? "" : "s"} done`
+                  : ""}
               </span>
             </li>
           );

@@ -241,6 +241,12 @@ def test_validation_refuses_what_would_silently_change_a_strike():
     assert with_leg({"rule": "gex_max", "measure": "put_oi", "strikes": 10}) == []
     # A newer rule states its match; an unknown key, a bad match or a mode a rule cannot take is refused.
     assert any("match: required" in p for p in with_leg({"rule": "expected_move", "times": 1.0}))
+    # The old `round` spelling states the match too: the shipped automations still write it.
+    orb = {"rule": "opening_range", "minutes": 60, "level": "low"}
+    assert with_leg({**orb, "round": "down"}) == []
+    assert [p for p in with_leg({**orb, "round": "sideways"}) if "strike" in p] == [
+        "put-spread-1300.legs[0].strike.round: 'sideways'"
+    ]
     assert any("unknown key 'pts'" in p for p in with_leg({"rule": "spot", "pts": -5}))
     assert any("match" in p for p in with_leg({"rule": "spot", "match": "closest"}))
     assert any("match" in p for p in with_leg({"rule": "delta", "target": 0.3, "match": "exact"}))

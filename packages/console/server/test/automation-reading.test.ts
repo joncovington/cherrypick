@@ -24,7 +24,9 @@ function builder(reference: string | null, forward: Record<string, unknown> | nu
 
 function features(results: boolean) {
   invalidateFeatures();
-  setBridgeCaller(() => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult);
+  setBridgeCaller(
+    () => ({ ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: results } }) as unknown as BridgeResult,
+  );
 }
 
 let spawned: BacktestRequest[] = [];
@@ -34,7 +36,15 @@ function backtest(licensed: boolean) {
     return {
       ok: true,
       error: null,
-      json: { ok: true, licensed, run: RUN, state: "inside", reference: { run: RUN, trades: 100 }, paper: { trades: 6 }, sample: { needed: 40, basis: "declared", have: 6 } },
+      json: {
+        ok: true,
+        licensed,
+        run: RUN,
+        state: "inside",
+        reference: { run: RUN, trades: 100 },
+        paper: { trades: 6 },
+        sample: { needed: 40, basis: "declared", have: 6 },
+      },
     };
   });
 }

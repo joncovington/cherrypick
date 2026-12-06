@@ -34,10 +34,7 @@ export function Bullet({
   return (
     <div className="bullet" role="img" aria-label={label ?? "measure against its scale"}>
       {band != null && (
-        <span
-          className="bullet-band"
-          style={{ left: `${String(pct(band[0]))}%`, width: `${String(pct(band[1]) - pct(band[0]))}%` }}
-        />
+        <span className="bullet-band" style={{ left: `${String(pct(band[0]))}%`, width: `${String(pct(band[1]) - pct(band[0]))}%` }} />
       )}
       {value !== null && <span className="bullet-value" style={{ width: `${String(pct(value))}%` }} />}
       {marker != null && <span className="bullet-marker" style={{ left: `${String(pct(marker))}%` }} />}

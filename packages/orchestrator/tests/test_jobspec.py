@@ -377,6 +377,8 @@ def test_derive_full_suite_job_table():
         "reconcile",
         "log-archive",
         "research-retests",
+        "research-auto-queue",
+        "fullset-refresh",
         "config-backup",
         "suite-backup",
         "futures-contracts",
@@ -440,6 +442,7 @@ def test_derive_full_suite_job_table():
         "sources-inventory",
         "symbol-events",
         "excursions-meic",
+        "attribution-meic",
         "automations-replay",
         "earnings-moves",
         "fetch-headlines",
@@ -1879,6 +1882,33 @@ def test_meic_excursions_are_priced_nightly_from_both_its_ledgers_and_only_where
     from cherrypick.core.excursions import store
 
     assert only_paper.argv[only_paper.argv.index("--schema") + 1] in store.STORED_SCHEMAS
+
+
+def test_meic_attribution_is_priced_nightly_in_a_budget_after_excursions_and_only_where_meic_runs():
+    """core's attribution store, which the console reads: after the excursions job, a time budget per
+    run so a first backfill never holds the night, live ledger first, no job where MEIC is not enabled."""
+
+    def dbs(job):
+        return [job.argv[i + 1] for i, a in enumerate(job.argv) if a == "--db"]
+
+    cfg = suite_cfg()
+    mcfg = cfg["modules"]["meic"]
+    paper = str(jobspec.cfgmod.paper_db_path(mcfg, "meic"))
+    jobs = {j.id: j for j in derive(cfg)[0]}
+    job = jobs["attribution-meic"]
+    assert job.enabled and job.trading_days_only and job.at_et > jobs["excursions-meic"].at_et
+    assert job.argv[1:6] == ("-m", "cherrypick.core.attribution", "price", "--schema", "meic_ic")
+    assert job.argv[job.argv.index("--budget-seconds") + 1] == str(jobspec.ATTRIBUTION_BUDGET_SECONDS)
+    assert 0 < jobspec.ATTRIBUTION_BUDGET_SECONDS <= 3600 and dbs(job) == [paper]
+    mcfg["live_db"] = "data/meic_trades.db"
+    both = {j.id: j for j in derive(cfg)[0]}["attribution-meic"]
+    assert dbs(both) == [str(jobspec.cfgmod.live_db_path(mcfg, "meic")), paper]
+    mcfg["enabled"] = False
+    assert "attribution-meic" not in {j.id for j in derive(cfg)[0]}
+    # The schema it prices is one core answers from the store, or the page would never read it.
+    from cherrypick.core.attribution import store
+
+    assert job.argv[job.argv.index("--schema") + 1] in store.STORED_SCHEMAS
 
 
 def test_symbol_events_run_daily_before_the_inventory_and_read_dolt_only_where_it_is_set_up():

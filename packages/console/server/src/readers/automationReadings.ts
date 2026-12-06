@@ -13,7 +13,8 @@ import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 
 const RUN = (name: string) => new RegExp(`^builder-${name}-\\d{10}$`);
 
-const obj = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const obj = (v: unknown): Record<string, unknown> | null =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 export async function readAllAutomationReadings(): Promise<AutomationsReadings> {
   const builder = await readAutomationsBuilder();

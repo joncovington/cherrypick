@@ -1,11 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import {
-  argvFor,
-  normalize,
-  readExcursions,
-  resetExcursionsCache,
-  setExcursionsCaller,
-} from "../src/services/excursionsBridge.js";
+import { argvFor, normalize, readExcursions, resetExcursionsCache, setExcursionsCaller } from "../src/services/excursionsBridge.js";
 
 /**
  * MAE/MFE per closed position, for every module through `core.excursions list`. What these pin: the
@@ -19,12 +13,26 @@ afterEach(() => {
   resetExcursionsCache();
 });
 
-const EMPTY = { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {} };
+const EMPTY = {
+  positions: [],
+  maeDistribution: { median: null, n: 0 },
+  mfeDistribution: { median: null, n: 0 },
+  notPriced: {},
+  notPricedByTag: {},
+};
 
 describe("the excursions bridge", () => {
   it("asks core for the module's schema over the window, era only when there is one", () => {
     expect(argvFor("earnings", "/db/e.db", "2026-08-21", null)).toEqual([
-      "-m", "cherrypick.core.excursions", "list", "--db", "/db/e.db", "--schema", "earnings", "--start", "2026-08-21",
+      "-m",
+      "cherrypick.core.excursions",
+      "list",
+      "--db",
+      "/db/e.db",
+      "--schema",
+      "earnings",
+      "--start",
+      "2026-08-21",
     ]);
     expect(argvFor("pmcc", "/db/p.db", null, "shield").slice(-4)).toEqual(["--schema", "pmcc", "--era", "shield"]);
   });
@@ -38,11 +46,13 @@ describe("the excursions bridge", () => {
       mae_distribution: { median: -80, n: 1 },
       mfe_distribution: { median: 30, n: 1 },
       not_priced: { "no usable mark between entry and close": 12 },
+      not_priced_by_tag: { "strat_test:iron_fly": { "no usable mark between entry and close": 12, bad: "x" } },
     });
     expect(data.positions).toEqual([
       { id: "E1", tag: "strat_test:iron_fly", symbol: "TSM", mae: -80, mfe: 30, n: 2, basis: "gross_as_recorded" },
     ]);
     expect(data.notPriced).toEqual({ "no usable mark between entry and close": 12 });
+    expect(data.notPricedByTag).toEqual({ "strat_test:iron_fly": { "no usable mark between entry and close": 12 } });
     expect(data.maeDistribution).toEqual({ median: -80, n: 1 });
   });
 
@@ -50,13 +60,19 @@ describe("the excursions bridge", () => {
     const asked: string[] = [];
     setExcursionsCaller((module) => {
       asked.push(module);
-      return { ok: true, data: { positions: [], maeDistribution: { median: null, n: 0 }, mfeDistribution: { median: null, n: 0 }, notPriced: {} }, error: null };
+      return { ok: true, data: EMPTY, error: null };
     });
     const out = await readExcursions("meic", "/db/meic.db", null, null, 1_000);
     expect(out.ok).toBe(true);
     expect(asked).toEqual(["meic"]);
     expect(argvFor("meic", "/db/meic.db", null, null)).toEqual([
-      "-m", "cherrypick.core.excursions", "list", "--db", "/db/meic.db", "--schema", "meic_ic",
+      "-m",
+      "cherrypick.core.excursions",
+      "list",
+      "--db",
+      "/db/meic.db",
+      "--schema",
+      "meic_ic",
     ]);
   });
 

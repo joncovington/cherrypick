@@ -79,7 +79,8 @@ export function readSignalBoard(config: ConsoleConfig, wanted?: string | null): 
   const methods: Partial<Record<SignalMethod, SignalBoardMethod>> = {};
   for (const [k, v] of Object.entries(rec(doc["methods"]))) {
     const m = rec(v);
-    if (METHODS.has(k as SignalMethod)) methods[k as SignalMethod] = { label: str(m["label"]) ?? k, approximate: m["approximate"] === true };
+    if (METHODS.has(k as SignalMethod))
+      methods[k as SignalMethod] = { label: str(m["label"]) ?? k, approximate: m["approximate"] === true };
   }
   return {
     day,

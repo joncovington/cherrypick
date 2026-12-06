@@ -99,11 +99,15 @@ function armSummary(a: Json): WeeklyputArmSummary {
     meanOnCapital: num(a["mean_on_capital"]),
     stdevBp: num(a["stdev_bp"]),
     positiveShare: num(a["positive_share"]),
-    worst: str(worst["expiration"]) === null || num(worst["cycle_net_bp"]) === null
-      ? null
-      : { expiration: str(worst["expiration"])!, cycleNetBp: num(worst["cycle_net_bp"])! },
+    worst:
+      str(worst["expiration"]) === null || num(worst["cycle_net_bp"]) === null
+        ? null
+        : { expiration: str(worst["expiration"])!, cycleNetBp: num(worst["cycle_net_bp"])! },
     byName: Object.fromEntries(
-      Object.entries(obj(a["by_name"])).map(([sym, n]) => [sym, { trades: num(obj(n)["trades"]) ?? 0, meanBp: num(obj(n)["mean_bp"]) ?? 0 }]),
+      Object.entries(obj(a["by_name"])).map(([sym, n]) => [
+        sym,
+        { trades: num(obj(n)["trades"]) ?? 0, meanBp: num(obj(n)["mean_bp"]) ?? 0 },
+      ]),
     ),
     money: {
       entryValue: num(money["entry_value"]) ?? 0,
@@ -126,8 +130,7 @@ export function normaliseSummary(j: Json): Omit<WeeklyputSummary, "ok" | "error"
 type Verb = "status" | "cycles" | "summary";
 type Caller = (dbPath: string, verb: Verb) => Promise<{ ok: boolean; json: Json | null; error: string | null }>;
 
-const realCaller: Caller = (dbPath, verb) =>
-  spawnModuleCliAsync(["-m", "cherrypick.weeklyput.cli", "--db", dbPath, verb], UNAVAILABLE);
+const realCaller: Caller = (dbPath, verb) => spawnModuleCliAsync(["-m", "cherrypick.weeklyput.cli", "--db", dbPath, verb], UNAVAILABLE);
 
 let caller: Caller = realCaller;
 

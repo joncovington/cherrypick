@@ -52,7 +52,8 @@ function cache(file: string, quotes: Array<[string, number, number]>, now: numbe
   db.exec("CREATE TABLE stream_quotes (symbol TEXT, bid REAL, ask REAL, mid REAL, updated_at REAL)");
   db.exec("CREATE TABLE stream_trades (symbol TEXT, last REAL, updated_at REAL)");
   db.exec("CREATE TABLE stream_greeks (symbol TEXT, delta REAL, theta REAL, updated_at REAL)");
-  for (const [s, bid, ask] of quotes) db.prepare("INSERT INTO stream_quotes VALUES (?, ?, ?, ?, ?)").run(s, bid, ask, (bid + ask) / 2, now / 1000);
+  for (const [s, bid, ask] of quotes)
+    db.prepare("INSERT INTO stream_quotes VALUES (?, ?, ?, ?, ?)").run(s, bid, ask, (bid + ask) / 2, now / 1000);
   db.close();
 }
 
@@ -87,7 +88,14 @@ describe("manage's live marks", () => {
   it("quote each account from its own login's producer when it has one", () => {
     const { cfg, root } = home();
     const now = NOON.getTime();
-    cache(cfg.paths.streamCacheDb, [["AAA", 10, 10.2], ["SPY", 500, 500.2]], now);
+    cache(
+      cfg.paths.streamCacheDb,
+      [
+        ["AAA", 10, 10.2],
+        ["SPY", 500, 500.2],
+      ],
+      now,
+    );
     cache(instanceCachePath(cfg, "margin"), [["BBB", 20, 20.2]], now);
     write(root, "data/manage/eval-2026-11-11.json", {
       session: "2026-11-11",
@@ -115,7 +123,14 @@ describe("manage's live marks", () => {
   it("read everything from the shared cache with no instance, as before", () => {
     const { cfg, root } = home();
     const now = NOON.getTime();
-    cache(cfg.paths.streamCacheDb, [["AAA", 10, 10.2], ["BBB", 20, 20.2]], now);
+    cache(
+      cfg.paths.streamCacheDb,
+      [
+        ["AAA", 10, 10.2],
+        ["BBB", 20, 20.2],
+      ],
+      now,
+    );
     write(root, "data/manage/eval-2026-11-11.json", {
       session: "2026-11-11",
       accounts: [evalAccount("main", "AAA"), evalAccount("margin", "BBB")],

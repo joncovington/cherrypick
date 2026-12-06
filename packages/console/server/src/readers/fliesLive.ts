@@ -70,7 +70,12 @@ export function periodBounds(session: string): Record<"today" | "week" | "month"
  *  derivation; `server/test/flies-live-reader.test.ts` pins it against fixture rows. One step
  *  past it: a voided row (still `settled`, marked only by `void_reason`) is left out, as on every
  *  other console total -- the paper control figure beside each tile once carried 2026-10-08's. */
-function settledWhere(db: Database.Database, bounds: [string, string], arm: string | null, days: string[] | null): { sql: string; params: string[] } {
+function settledWhere(
+  db: Database.Database,
+  bounds: [string, string],
+  arm: string | null,
+  days: string[] | null,
+): { sql: string; params: string[] } {
   const voidClause = hasColumn(db, "fly_positions", "void_reason") ? " AND void_reason IS NULL" : "";
   const armClause = arm !== null ? " AND arm = ?" : "";
   const dayClause = days !== null ? ` AND trade_date IN (${days.map(() => "?").join(",") || "NULL"})` : "";
@@ -130,8 +135,12 @@ function sessionOpened(liveDb: string, paperDb: string, day: string): boolean {
         "SELECT 1 FROM fly_snapshots WHERE trade_date = ? AND substr(iteration_ts, 12, 5) >= '09:30' LIMIT 1",
       )
       .get(day) !== undefined;
-  const live = withReadOnlyDb(liveDb, false, (db) =>
-    snapshotAfterOpen(db) || db.prepare<[string], unknown>("SELECT 1 FROM fly_positions WHERE trade_date = ? LIMIT 1").get(day) !== undefined,
+  const live = withReadOnlyDb(
+    liveDb,
+    false,
+    (db) =>
+      snapshotAfterOpen(db) ||
+      db.prepare<[string], unknown>("SELECT 1 FROM fly_positions WHERE trade_date = ? LIMIT 1").get(day) !== undefined,
   );
   return live || withReadOnlyDb(paperDb, false, snapshotAfterOpen);
 }
@@ -226,7 +235,10 @@ function minuteOf(ts: string): number {
 }
 
 /** The summed mark path and the open-margin path, one point per tick, plus the feed's refusals. */
-export function markSeries(db: Database.Database, session: string): {
+export function markSeries(
+  db: Database.Database,
+  session: string,
+): {
   markPnl: LivePoint[];
   openMargin: LivePoint[];
   latest: { at: string; total: number } | null;
@@ -326,9 +338,7 @@ function prevClose(config: ConsoleConfig, symbol: string, session: string): numb
     db = new Database(p, { readonly: true, fileMustExist: true });
     db.pragma("busy_timeout = 2000");
     const row = db
-      .prepare<[string, string], Record<string, unknown>>(
-        "SELECT prev_day_close FROM stream_summary WHERE symbol = ? AND trade_date = ?",
-      )
+      .prepare<[string, string], Record<string, unknown>>("SELECT prev_day_close FROM stream_summary WHERE symbol = ? AND trade_date = ?")
       .get(symbol, session);
     const v = Number(row?.["prev_day_close"]);
     return Number.isFinite(v) && v > 0 ? v : null;
@@ -347,7 +357,12 @@ async function livePerformance(config: ConsoleConfig, arm: string | null, sessio
   const p = readFliesPerformance(config, "live", "daily", { arm, date: null, symbol: null, era: null });
   const from = suiteEra(config.paths.orchestratorConfig).from;
   // Memoised in the bridge (120 s), so the page's 15 s poll does not spawn a process per poll.
-  const metrics = await readModuleMetricsAsync(path.join(config.paths.fliesDir, "live_trades.db"), PERFORMANCE_MODULE_SCHEMA.flies, from, null);
+  const metrics = await readModuleMetricsAsync(
+    path.join(config.paths.fliesDir, "live_trades.db"),
+    PERFORMANCE_MODULE_SCHEMA.flies,
+    from,
+    null,
+  );
   const group = arm !== null ? metrics.metrics?.groups[arm] : undefined;
   return {
     arm,
@@ -417,13 +432,16 @@ export async function readFliesLive(config: ConsoleConfig, session: string | nul
   const paper =
     value === null
       ? null
-      : withReadOnlyDb(paperDb, null as null | Record<PeriodKey, { net: number; sessions: number }>, (db) =>
-          Object.fromEntries(
-            PERIODS.map((k) => {
-              const s = settledNet(db, bounds[k], "control", value.days[k]);
-              return [k, { net: s.net, sessions: s.sessions }];
-            }),
-          ) as Record<PeriodKey, { net: number; sessions: number }>,
+      : withReadOnlyDb(
+          paperDb,
+          null as null | Record<PeriodKey, { net: number; sessions: number }>,
+          (db) =>
+            Object.fromEntries(
+              PERIODS.map((k) => {
+                const s = settledNet(db, bounds[k], "control", value.days[k]);
+                return [k, { net: s.net, sessions: s.sessions }];
+              }),
+            ) as Record<PeriodKey, { net: number; sessions: number }>,
         );
 
   const risk = value?.risk ?? [];

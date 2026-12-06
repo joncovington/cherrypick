@@ -87,8 +87,8 @@ export class PageErrorBoundary extends Component<Props, State> {
         <p className={stale ? "muted" : "pnl-neg"}>{error.message}</p>
         {stale && (
           <p className="muted">
-            The console was rebuilt after this tab opened and its code for this page is gone; a reload just
-            happened and did not cure it, so the build itself may be incomplete.
+            The console was rebuilt after this tab opened and its code for this page is gone; a reload just happened and did not cure it, so
+            the build itself may be incomplete.
           </p>
         )}
         <button type="button" className="btn" onClick={() => window.location.reload()}>

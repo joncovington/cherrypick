@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { TimeSpreadStructure } from "@console/shared";
-import { fmtCash, fmtFrac } from "../lib/format";
+import { fmtCash, fmtFrac, fmtMoney } from "../lib/format";
 
 /**
  * The time-spread scanner's structures, for the Screeners tab and
@@ -15,7 +15,7 @@ export function per(v: number | null): string {
 }
 
 function px(v: number | null): string {
-  return v === null ? "none" : `$${v.toFixed(2)}`;
+  return v === null ? "none" : fmtMoney(v);
 }
 
 export function bandText(b: [number | null, number | null] | null): string {
@@ -45,9 +45,17 @@ export function TimeSpreadTable({ rows, sized = false }: { rows: TimeSpreadStruc
             <tr>
               <td>
                 {r.underlying}
-                {r.heldName && <span className="chip" title="the book already holds this name"> held</span>}
+                {r.heldName && (
+                  <span className="chip" title="the book already holds this name">
+                    {" "}
+                    held
+                  </span>
+                )}
                 {!r.heldName && r.heldSector && (
-                  <span className="chip" title={`the book already holds a name in ${r.sector ?? "this sector"}`}> sector held</span>
+                  <span className="chip" title={`the book already holds a name in ${r.sector ?? "this sector"}`}>
+                    {" "}
+                    sector held
+                  </span>
                 )}
               </td>
               <td>
@@ -63,7 +71,12 @@ export function TimeSpreadTable({ rows, sized = false }: { rows: TimeSpreadStruc
               <td>{r.netDelta?.toFixed(1) ?? "—"}</td>
               <td>
                 {fmtCash(r.pnlFlat)} / {fmtCash(r.pnlUp5)} / {fmtCash(r.pnlDown10)}
-                {r.losesUnchanged && <span className="chip" title="loses with the stock unchanged"> loses flat</span>}
+                {r.losesUnchanged && (
+                  <span className="chip" title="loses with the stock unchanged">
+                    {" "}
+                    loses flat
+                  </span>
+                )}
               </td>
               {sized && (
                 <td>

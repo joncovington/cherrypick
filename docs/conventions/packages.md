@@ -138,12 +138,25 @@ what it may write. The package's own CLAUDE.md holds the detail.
   saving one automation (always off), queueing its explore backtest, adding an underlying to the
   full set (its vendor fetches queued, capped per click, only while the licence allows new work),
   and pinning one of an automation's Builder runs as its backtest reference (the `references` block
-  alone, which nothing the automation trades reads).
+  alone, which nothing the automation trades reads). Its backtest runs only where our data covers it
+  (our own stores first, the vendor's only while the licence allows new work, its result then
+  licensed), and adding an underlying is up to 300 sessions a click, with that automation's run after
+  the fetches. The Builder also queues, on the research queue through the orchestrator, one idea
+  search of one saved automation's newest long run, its settings grid (one replay of that run's
+  automation and each exit and width setting beside it) and its advisor variants (one batch of a
+  model's proposed changes and its replay, queued together, needing the `claude` capability); each
+  has a Declare (one surviving row drafted into its result, then written into the register on this
+  machine with the mechanism the person typed) and one held-out test per declared item, logged there.
+  The Backtest › library tab adds two, through the orchestrator: Declare on one library setting (its
+  row drafted into its result and written into the register; the backtest refuses a signal entry its random-entry placebo has
+  not answered yes for, and a signal with filters until its filtered control has too) and saving one library setting as a new automation, always off, under a name
+  not yet taken (the automation the library tested, never one the page sends). Neither is offered on a
+  licensed result while licensed results are withheld.
   The Automations › Groups tab adds one more: the automation groups (switch, start, allocation, cap,
-  shares, membership) and each automation's own switch and start, written after the automations
+  shares, the group's limits on what its members hold together, membership) and each automation's own switch and start, written after the automations
   module's check; a switch turned on starts today while its entry is still more than the stream lead
   away, else the next trading day (the module sets it), a start set by hand is no earlier than that, and
-  once a group has run a budget change is dated from the next session not yet open. An automation's page adds the last: retiring
+  once a group has run a budget change, its limits included, is dated from the next session not yet open. An automation's page adds the last: retiring
   or reinstating it (`retired` and `enabled` false), after the module's check. Paper only.
   **One live exception, off by default:** with `live_arming` true in `config/console.json`, the Live
   page's today tab has an arm-for-today switch on each live loop's card (MEIC's main account and the
@@ -162,22 +175,36 @@ what it may write. The package's own CLAUDE.md holds the detail.
   income candidates sized to the account). **Advice only** — no order path, no credentials, no
   network; read on the console's Live → positions and Live → portfolio tabs. Off until
   `manage.enabled`.
-- **packages/advisor** — the deterministic half of the AI advisor's variants of one saved automation:
-  a brief built by whitelist, so no run figure reaches the model, and the admission of the model's
-  reply into a write-once batch of proposed changes. **It contains no AI**, opens no socket and holds
-  no key: the model is invoked by `scripts/advisor_variants.py`, outside every package. It imports only
-  core, writes only under `data/advisor/variants/`, reaches no broker, writes no config, has no
+- **packages/advisor** — the deterministic half of the AI advisor: variants of one saved automation,
+  and the scout's candidate automations found on the web. Each is a brief built by whitelist (no run
+  figure reaches the model, and the scout's brief holds no suite data at all) and the admission of the
+  model's reply into a write-once batch. **It contains no AI**, opens no socket and holds no key: the
+  model is invoked by `scripts/advisor_variants.py` (no tools) and `scripts/advisor_scout.py` (web
+  search and web fetch only), outside every package. It imports only core, writes only under
+  `data/advisor/variants/` and `data/advisor/scout/`, reaches no broker, writes no config, has no
   output toward any loop and tests nothing itself: the backtest replays and judges each batch.
 - **packages/backtest** — the suite's own rules replayed over **licensed vendor history** (ThetaData).
   **The licence outranks everything:** vendor data and every result derived from it stay under
   `~/.cherrypick` and never enter this public repo, a PR, an issue or a published artifact; the data
   must stay purgeable (a marked directory the backup skips). The network is reached by the fetch only,
-  the key lives in the keyring only, and a run is a pure function of the local store. No AI, no broker.
+  the key lives in the keyring only, and a run is a pure function of the local store. A study result's
+  year-by-year long run also reads two public local files, by file and read-only: SPY's daily closes
+  from the technicals stock history and the Cboe VIX file. The VIX pass also reads the gex recorder's
+  `gex_history.db`, read-only through `cherrypick.core`, to copy its VIX rows into a vendor store's session
+  the vendor left without one. No AI, no broker. The
+  library screen's trial ledger and plans (`data/library/trials.db`, `data/library/plans/`) hold
+  hashes and names only; its results over our own recording sit beside them, with their trades. One
+  write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry
+  placebo step (`automation_backtest.py run --queue-placebo`), one row on the research queue, and a
+  second for its filtered control when a traded arm's signal keeps filters, once its result is written.
 
 `cherrypick.core` is **`packages/core`**, an editable dependency of every package. A user installs with
 the root `install.cmd`/`install.ps1`/`install.sh` (a `.venv`, every package, the console, the
 supervisor); a developer runs `scripts/dev-install.ps1`/`.sh` (editable, with `[dev]` extras), or
-`pip install -e packages/core` first by hand. Core is a library; the one runtime store it writes is
+`pip install -e packages/core` first by hand. Core is a library; the runtime stores it writes are
 `data/excursions/store.db` (MEIC's priced excursions), written only by `python -m
-cherrypick.core.excursions price`, which the orchestrator's `excursions-meic` job runs nightly. It
-reads the ledgers read-only and places nothing.
+cherrypick.core.excursions price`, which the orchestrator's `excursions-meic` job runs nightly, and
+`data/attribution/store.db` (MEIC's Greek P&L attribution per condor), written only by `python -m
+cherrypick.core.attribution price`, which the `attribution-meic` job runs nightly in a time budget
+(a first backfill takes several nights; each run resumes). Both read the ledgers and the quote
+history read-only and place nothing; a store is the only thing either writes.

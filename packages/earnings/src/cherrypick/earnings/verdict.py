@@ -172,7 +172,15 @@ def arm_verdict(arm: str, trades: list[dict], retired: str | None = None, starte
     gross = sum(float(t.get("pnl") or 0.0) for t in trades)
     costs = sum(float(t.get("entry_cost") or 0.0) + float(t.get("exit_cost") or 0.0) for t in trades)
     capital = sum(float(t.get("capital_at_risk") or 0.0) for t in trades)
-    premium = sum(abs(float(t.get("entry_credit") or 0.0)) * 100 for t in trades)
+    # Cost drag reads the trades that record a premium and every cost, on both sides: core's rows
+    # (`metrics.money`), so the costs tab and this page divide the same trades.
+    priced = [
+        t
+        for t in trades
+        if all(t.get(k) is not None for k in ("entry_credit", "pnl", "entry_cost", "exit_cost"))
+    ]
+    premium = sum(abs(float(t["entry_credit"])) * 100 for t in priced)
+    priced_costs = sum(float(t["entry_cost"]) + float(t["exit_cost"]) for t in priced)
     net = sum(nets)
 
     by_reason: dict = {}
@@ -218,7 +226,7 @@ def arm_verdict(arm: str, trades: list[dict], retired: str | None = None, starte
         "ror_pct": round(net / capital * 100, 2) if capital > 0 else None,
         "expectancy": round(net / len(nets), 2) if nets else None,
         "ci": clustered_ci(trades),
-        "cost_drag_pct": round(costs / premium * 100, 1) if premium > 0 else None,
+        "cost_drag_pct": round(priced_costs / premium * 100, 1) if premium > 0 else None,
         "by_exit_reason": sorted(
             ({**r, "net": round(r["net"], 2)} for r in by_reason.values()), key=lambda r: r["net"]
         ),

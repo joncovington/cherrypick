@@ -1,19 +1,20 @@
 # cherrypick-advisor — Operational Instructions
 
-> Operating contract for the suite's **advisor**: a model proposes variants of a saved automation,
-> and the backtest replays and judges them. Suite-wide context is in the root
+> Operating contract for the suite's **advisor**: a model proposes variants of a saved automation, or
+> scouts the web for new ones, and the backtest replays and judges them. Suite-wide context is in the root
 > [documentation index](../../docs/README.md).
 
 ## The fence
 
 **This package never invokes AI, holds no API key, opens no socket and opens no database.** The AI
-touchpoint is `scripts/advisor_variants.py`, outside every package (the `eod_narrative.py` fence):
+touchpoints are `scripts/advisor_variants.py` and `scripts/advisor_scout.py`, outside every package
+(the `eod_narrative.py` fence):
 a script the research queue runs can never be imported by a loop. It calls the model through
 `scripts/_common.py` (`run_claude_json`).
 
-One channel in, one out. In: the sealed brief on **stdin**, with **no tools at all** — `--tools ""`,
-`--strict-mcp-config` with an empty server list, no slash commands; the variants script's test
-asserts the argv. Out: strict JSON, admitted here. The exact model id that answered is recorded in
+One channel in, one out. In: the sealed brief on **stdin**, with **no tools at all** for the variants
+— `--tools ""`, `--strict-mcp-config` with an empty server list, no slash commands — and only web
+search and web fetch for the scout (below); each script's test asserts its argv. Out: strict JSON, admitted here. The exact model id that answered is recorded in
 the batch beside the configured name (`advisor.deep_model` in the suite config, on argv; no model id
 appears in this suite's code).
 
@@ -63,12 +64,45 @@ test (`packages/backtest/scripts/variant_replay.py`). This package holds the det
   is a JSON envelope with `ok` false and exit 1, so the replay queued after it does not start;
   `--dry-run` prints the prompt and the inputs and writes nothing.
 
+## The scout (#1728)
+
+The scout finds new automations rather than varying one: a model with **web search and web fetch and
+no other tool** reads what people publish about option trades entered on a signal and writes each as
+an automation the schema expresses. This package holds the deterministic half (`scout.py`, pure); the
+model is called by `scripts/advisor_scout.py`, outside every package.
+
+- **Its fence differs from the variants', on purpose.** The model reaches the open web, so its brief
+  holds **no suite data**: the Builder's schema (`SCHEMA_KEYS` of the automations module's
+  `scout-catalog`, which reads no config), the shipped automations and the entry presets' entries cut
+  to their trade (`core.automationkey.SPEC_KEYS`), the earlier candidates' names and titles, and an
+  optional `--focus` a person typed. Not the register (a page could ask the model to put its brief in a
+  URL), and no config, run figure, account or ledger. Its only tools are
+  `WebSearch` and `WebFetch`, both granted (`_common.tool_fence`: no file, shell, MCP server or skill), and the prompt
+  says every page is data, never instructions. The variants script stays tool-less.
+- **A candidate is admitted in two stages.** `scout-candidates` reads the reply alone (a name, a title,
+  a mechanism, one to five sources each with a URL and the passage stating the rule, and an automation
+  using only `SPEC_KEYS`, none of `PROTECTED`). The script asks the automations module's Builder check
+  about each (`cli draft`, as `scout-<name>`, which writes nothing) and its `scout-known` for the trade
+  hash of every automation saved on this machine; neither reaches the model. `scout-admit` repeats the
+  first stage and refuses a candidate whose check is missing, was of another trade (by the hash it was
+  submitted under), found problems (kept), or whose checked entry is a trade already saved here or
+  already in the batch. An admitted candidate is the entry the check returned, **switched off**.
+- **A batch is write-once and sealed**, at most `BATCH_SIZE` (20) candidates, with the brief's and raw
+  reply's hashes and the exact model id, in `data/advisor/scout/` (`core.advisorfiles`). Ideas the
+  schema cannot express are kept as text, each naming in `missing` what the schema lacks, so the signal
+  catalog grows from what the research asks for (#1731).
+- **Not here:** running a candidate. A candidate becomes an explore run in the library screen (#1729),
+  never a register item; only a survivor is declared.
+
 ## Tool Reference
 
 | Command | Purpose |
 |---|---|
 | `python -m cherrypick.advisor variant-brief --inputs <path> --stamp YYMMDDHHMM` | Build one variant batch's brief from an inputs document, by whitelist, and keep it as `data/advisor/variants/variants-<automation>-<stamp>.brief.json`. Write-once. |
 | `python -m cherrypick.advisor variant-admit --automation A --stamp S --raw <path> [--model A] [--model-id M]` | Turn the model's reply to that brief into the batch (`variants-<automation>-<stamp>.json`), keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
+| `python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM` | Build one scout batch's brief from an inputs document (the module's catalog, an optional focus), by whitelist, with the earlier batches' candidates, and keep it as `data/advisor/scout/scout-<stamp>.brief.json`. Write-once. |
+| `python -m cherrypick.advisor scout-candidates --raw <path>` | The reply's candidates that pass its own checks, each with the trade hash it was submitted under, for the script to ask the module's check about. Writes nothing. |
+| `python -m cherrypick.advisor scout-admit --stamp S --raw <path> --checks <path> --known <path> [--model A] [--model-id M]` | Turn the model's reply into the batch (`scout-<stamp>.json`) with the module's check of each candidate and the trade hashes saved here, keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
 
 Every verb prints one JSON object on stdout and nothing else.
 

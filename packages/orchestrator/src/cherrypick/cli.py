@@ -98,9 +98,25 @@ Subcommands:
                        --output (a script's conclusion file), --not-before / --stop-by (ET,
                        YYYY-MM-DDTHH:MM), --priority N (higher runs first; default 0).
                        Allow-listed kinds only.
+  queue-auto           Queue the chain of each declared study, from item 117 on, whose card is whole
+                       and whose script is committed on main here and has never been queued; say
+                       why any other could not be (the research-auto-queue job runs it).
+  fullset-refresh      Plan the full set through the last finished session and queue its chain again,
+                       quietly (the fullset-refresh job runs it; says why when it queues nothing).
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
+  queue-stop           Stop a running task (--task-id): its runner ends it and everything it
+                       started within seconds, removes the progress files and any output this run
+                       wrote, and cancels the row.
+  queue-retry          Queue a failed or stopped task's job again (--task-id): the same kind,
+                       arguments, output, prerequisite and priority, checked as a new row is.
+                       Rows held behind the failure wait on the new row.
+  queue-dismiss        Set a failed or stopped task aside (--task-id, --why "..."): it stays
+                       failed and stops asking for attention.
+  study-card           A study's card (--study itemN): why it exists and what its result would
+                       change. --card '{json}' writes an older study's card; --acted
+                       proposed|done|declined|none (--link, --note) records what was done.
   queue-priority       Reorder a queued task (--task-id, --priority N): the ready row with the
                        highest priority runs next, the oldest among equals.
   queue-run            Run ready tasks one after another, each to its end; --lane vendor|local
@@ -161,6 +177,7 @@ from cherrypick.orchestrator import (
     servicecfg,
     settings_serve,
     status_digest,
+    studycard,
     tasks,
     timeutil,
     trade_notifier,
@@ -1951,6 +1968,30 @@ def cmd_queue_chain(args) -> None:
     _emit(out)
 
 
+def cmd_queue_auto(cfg, args) -> None:
+    """The research-auto-queue job: queue each due study's chain (orchestrator/studyautoqueue.py) and
+    record the ones it could not, for the watchdog's standing list."""
+    from datetime import datetime
+
+    from cherrypick.orchestrator import researchqueue as rq
+    from cherrypick.orchestrator import studyautoqueue
+
+    out = studyautoqueue.run(hypotheses.load(), notify=rq.notifier(cfg))
+    studyautoqueue.save(out, at=datetime.now(rq.ET).isoformat(timespec="seconds"))
+    _emit({"ok": True, **out})
+
+
+def cmd_fullset_refresh(cfg, args) -> None:
+    """The fullset-refresh job: queue the full set's chain through the last finished session
+    (orchestrator/fullsetrefresh.py), or say why not. Exits 1 when it could not."""
+    from cherrypick.orchestrator import fullsetrefresh
+
+    out = fullsetrefresh.run()
+    _emit(out)
+    if not out.get("ok"):
+        sys.exit(1)
+
+
 def cmd_queue_list(cfg, args) -> None:
     """The queue's rows, newest first, each queued one with why it waits now and its `position` in the
     order the runner would take them (`researchqueue.queue_order`)."""
@@ -1986,8 +2027,12 @@ def cmd_queue_list(cfg, args) -> None:
         if r["status"] == "queued":
             why = rq.ready(r, now, cal.is_trading_day, held, window, status_of.get(r["id"]))
             r["waits"] = why or rq.output_wait(r, running) or "ready"
+    known = hypotheses.names()
     for r in tasks:
         r["name"] = rq.name(r)
+        # What the study is, beside its slug: None for a study the register does not hold.
+        about = known.get(r["study"]) or {}
+        r["title"], r["purpose"] = about.get("title"), about.get("purpose")
         r["progress"] = views.get(f"q{r['id']}")
         r["args"] = json.loads(r["args"])
         r["result"] = json.loads(r["result"]) if r.get("result") else None
@@ -1997,6 +2042,7 @@ def cmd_queue_list(cfg, args) -> None:
     places = rq.positions([r for r in out if r["status"] == "queued"])
     for r in out:
         r["lane"] = rq.lane_of(r)
+        r["failure"] = rq.failure_state(r, universe)  # a failed row: fixed since, set aside or open
         if r["status"] == "queued":
             r["position"] = places[r["id"]]
             r["behind"] = rq.behind(r, universe)  # where its wait really ends, past its prerequisite
@@ -2023,6 +2069,69 @@ def cmd_queue_cancel(args) -> None:
     _emit(out)
     if not out["ok"]:
         sys.exit(1)
+
+
+def cmd_queue_stop(args) -> None:
+    from cherrypick.orchestrator import researchqueue as rq
+
+    if args.task_id is None:
+        _emit({"ok": False, "error": "queue-stop needs --task-id"})
+        sys.exit(2)
+    out = rq.request_stop(args.task_id)
+    _emit(out)
+    if not out["ok"]:
+        sys.exit(1)
+
+
+def cmd_queue_retry(args) -> None:
+    from cherrypick.orchestrator import researchqueue as rq
+
+    if args.task_id is None:
+        _emit({"ok": False, "error": "queue-retry needs --task-id"})
+        sys.exit(2)
+    out = rq.retry(args.task_id)
+    _emit(out)
+    if not out["ok"]:
+        sys.exit(1)
+
+
+def cmd_queue_dismiss(args) -> None:
+    from cherrypick.orchestrator import researchqueue as rq
+
+    if args.task_id is None or not (args.why or "").strip():
+        _emit({"ok": False, "error": "queue-dismiss needs --task-id and --why"})
+        sys.exit(2)
+    out = rq.dismiss(args.task_id, args.why)
+    _emit(out)
+    if not out["ok"]:
+        sys.exit(1)
+
+
+def cmd_study_card(args) -> None:
+    """A study's card, and the two things written beside its declaration on this machine: an older
+    row's card (`--card`) and what was done about its result (`--acted`)."""
+    if not args.study:
+        _emit({"ok": False, "error": "study-card needs --study"})
+        sys.exit(2)
+    try:
+        card = json.loads(args.card) if args.card else None
+    except ValueError as exc:
+        _emit({"ok": False, "error": f"--card is not JSON ({exc})"})
+        sys.exit(2)
+    try:
+        row = hypotheses.write_card(args.study, card=card, acted=args.acted, link=args.link, note=args.note)
+    except hypotheses.Refused as exc:
+        _emit({"ok": False, "error": str(exc)})
+        sys.exit(1)
+    _emit(
+        {
+            "ok": True,
+            "study": args.study,
+            "title": row.get("title"),
+            "card": row.get("card"),
+            "acted": row.get("acted"),
+        }
+    )
 
 
 def cmd_queue_priority(args) -> None:
@@ -2344,34 +2453,6 @@ def _study_folders() -> set[str]:
     return out
 
 
-def _read_text(path) -> str:
-    try:
-        return Path(path).read_text(encoding="utf-8")
-    except OSError:
-        return ""
-
-
-def _git_show(rel: str) -> str:
-    """`origin/main:<rel>` as last fetched, or "" (no remote ref, no git)."""
-    try:
-        res = subprocess.run(
-            ["git", "show", f"origin/main:{rel}"],
-            cwd=hypotheses.repo_root(),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=20,
-            creationflags=CREATE_NO_WINDOW,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return res.stdout if res.returncode == 0 else ""
-
-
-def _plan_on_main() -> str:
-    return _git_show("research/edge-hypotheses-plan.md")
-
-
 def cmd_hypotheses(cfg, args) -> None:
     """B7: check the register, list rule changes due a re-read, and (--similar) rejected look-alikes."""
     reg = hypotheses.load()
@@ -2381,8 +2462,7 @@ def cmd_hypotheses(cfg, args) -> None:
     problems += [
         f"study {s} (queue or result folder): no register row" for s in hypotheses.unregistered(reg, studies)
     ]
-    local_plan = hypotheses.repo_root() / "research" / "edge-hypotheses-plan.md"
-    plan = _plan_on_main() + "\n" + _read_text(local_plan)
+    plan = hypotheses.plans_md()
     out = {
         "ok": not problems,
         "problems": problems,
@@ -2391,6 +2471,10 @@ def cmd_hypotheses(cfg, args) -> None:
         "awaiting_verdict": hypotheses.awaiting_verdict(reg, tasks),
         # From item 78 on, a declaration's pass rule is data (a RULE literal); listed, not yet a failure.
         "rule_missing": hypotheses.rule_missing(reg),
+        # Rows declared before the card existed that have none yet (#1765); listed, never a failure.
+        "card_missing": hypotheses.card_missing(reg),
+        # Results that name a consequence and have no action recorded (#1765); listed, never a failure.
+        "awaiting_decision": studycard.awaiting_decision(reg),
         # Forward retest results written but not yet recorded in the register (#1085).
         "forward_unread": hypotheses.forward_unread(reg),
         # How many passes chance alone would give at the usual per-item bar (#1079); reported only.
@@ -2523,9 +2607,10 @@ def cmd_draft_verdict(args) -> None:
         sys.exit(1)
 
 
-def _forward_check_rows(cfg) -> list[dict]:
+def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
     """Every forward check (`forwardcheck.run`): the module ledgers through core.ledgers and the local
-    result files. Writes nothing."""
+    result files. Writes nothing. `enrolled=False` reads the register's rows only and asks no module
+    for its status: what the studies board needs, at the cost of a few ledger reads."""
     import sqlite3
 
     from cherrypick.core import home as core_home
@@ -2555,7 +2640,9 @@ def _forward_check_rows(cfg) -> list[dict]:
 
     ended = vendorlicence.ended(vendorlicence.status())
     on = cfgmod.enabled_modules(cfg)
-    statuses = {m: reminders.module_status(cfg, m) for m in forwardcheck.ENROLLING if m in on}
+    statuses = (
+        {m: reminders.module_status(cfg, m) for m in forwardcheck.ENROLLING if m in on} if enrolled else {}
+    )
     out = forwardcheck.run(
         hypotheses.load(),
         trades_for,
@@ -2622,11 +2709,11 @@ def _licensed_while_closed():
     return is_licensed
 
 
-def cmd_hypotheses_board() -> None:
+def cmd_hypotheses_board(cfg) -> None:
     """The studies board: each register row with its result files' verdicts and its queue rows.
     The console shows it to every reader, so while the results gate is closed a licensed result's
     figures are taken out (`hypotheses.withhold_licensed`, `_licensed_while_closed`)."""
-    out, _read = _board()
+    out, _read = _board(cfg)
     is_licensed = _licensed_while_closed()
     if is_licensed is not None:
         out = hypotheses.withhold_licensed(out, is_licensed)
@@ -2682,8 +2769,12 @@ def cmd_study_report(args) -> None:
     _emit({"ok": True, "study": args.study, **studyreport.report(row, files)})
 
 
-def _board():
-    """The studies board and the reader it used (`read(path) -> (data, modified)`)."""
+def _board(cfg=None):
+    """The studies board and the reader it used (`read(path) -> (data, modified)`). With `cfg`, each
+    row's waiting-on line knows the forward checks its register row declares; without, or when a
+    ledger cannot be read, the line says they were not read. A check a module enrolled itself (the
+    automations) is on `forward-checks` and the scorecard, not here: reading it asks the module for
+    its status, which the board is read too often to do."""
     from datetime import datetime
 
     from cherrypick.core import home as core_home
@@ -2742,7 +2833,29 @@ def _board():
     from cherrypick.orchestrator import vendorlicence
 
     ended = vendorlicence.ended(vendorlicence.status())
-    out = hypotheses.board(reg, queue, read, notes, version, _key, licence_ended=ended)
+
+    def has_script(row: dict) -> bool:
+        first = next(iter(row.get("scripts") or []), None)
+        return not isinstance(first, str) or (root / first).is_file()
+
+    try:
+        forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else None
+    except Exception:  # a ledger that cannot be read costs the line its count, never the board
+        forward = None
+    from cherrypick.orchestrator import studyautoqueue
+
+    out = hypotheses.board(
+        reg,
+        queue,
+        read,
+        notes,
+        version,
+        _key,
+        licence_ended=ended,
+        forward=forward,
+        has_script=has_script,
+        unqueued={h["study"]: h["why"] for h in studyautoqueue.held()},
+    )
     out["unregistered"] = hypotheses.unregistered(reg, set(out["unregistered"]) | _study_folders())
     return out, read
 
@@ -3069,9 +3182,15 @@ def build_parser() -> argparse.ArgumentParser:
             "settings",
             "queue-add",
             "queue-chain",
+            "queue-auto",
+            "fullset-refresh",
             "queue-list",
             "queue-cancel",
+            "queue-stop",
+            "queue-dismiss",
+            "study-card",
             "queue-priority",
+            "queue-retry",
             "queue-run",
             "remind-add",
             "remind-list",
@@ -3411,8 +3530,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="For queue-chain: the study script whose CHAIN to queue, repo-relative",
     )
     parser.add_argument(
-        "--task-id", type=int, default=None, help="For queue-cancel / queue-priority: the row"
+        "--task-id",
+        type=int,
+        default=None,
+        help="For queue-cancel / queue-stop / queue-priority / queue-retry / queue-dismiss: the row",
     )
+    parser.add_argument("--why", default=None, help="For queue-dismiss: why the failure needs no one")
     parser.add_argument(
         "--since",
         default=None,
@@ -3441,7 +3564,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--renotify-hours", type=float, default=None, help="For remind-add: push again this often while open"
     )
     parser.add_argument("--reminder-id", type=int, default=None, help="For remind-done/remind-cancel")
-    parser.add_argument("--note", default=None, help="For remind-done: why it is closed")
+    parser.add_argument(
+        "--note", default=None, help="For remind-done: why it is closed; study-card: why it was declined"
+    )
+    parser.add_argument("--card", default=None, help="For study-card: the five card fields as JSON")
+    parser.add_argument("--acted", default=None, help="For study-card: proposed, done, declined or none")
+    parser.add_argument("--link", default=None, help="For study-card: where the action is (a PR, an issue)")
     return parser
 
 
@@ -3515,7 +3643,7 @@ def main() -> None:
         "calibrate": lambda: cmd_calibrate(cfg),
         "execution": lambda: cmd_execution(cfg, args),
         "hypotheses": lambda: cmd_hypotheses(cfg, args),
-        "hypotheses-board": cmd_hypotheses_board,
+        "hypotheses-board": lambda: cmd_hypotheses_board(cfg),
         "study-times": cmd_study_times,
         "draft-verdict": lambda: cmd_draft_verdict(args),
         "register-rows": lambda: cmd_register_rows(args),
@@ -3556,9 +3684,15 @@ def main() -> None:
         "settings": lambda: cmd_settings(cfg, args),
         "queue-add": lambda: cmd_queue_add(args),
         "queue-chain": lambda: cmd_queue_chain(args),
+        "queue-auto": lambda: cmd_queue_auto(cfg, args),
+        "fullset-refresh": lambda: cmd_fullset_refresh(cfg, args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
+        "queue-stop": lambda: cmd_queue_stop(args),
+        "queue-dismiss": lambda: cmd_queue_dismiss(args),
+        "study-card": lambda: cmd_study_card(args),
         "queue-priority": lambda: cmd_queue_priority(args),
+        "queue-retry": lambda: cmd_queue_retry(args),
         "queue-run": lambda: cmd_queue_run(cfg, args.lane),
         "remind-add": lambda: cmd_remind_add(args),
         "remind-list": lambda: cmd_remind_list(cfg),

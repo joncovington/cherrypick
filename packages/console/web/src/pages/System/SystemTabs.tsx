@@ -98,10 +98,24 @@ function statusLevel(status: string | null | undefined): SystemLevel {
 }
 
 function Loading({ isError }: { isError: boolean }) {
-  return isError ? <p className="muted">Could not read this from the console server.</p> : <span className="skeleton skeleton-text" style={{ width: "40%" }} />;
+  return isError ? (
+    <p className="muted">Could not read this from the console server.</p>
+  ) : (
+    <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+  );
 }
 
-function Toggle<T extends string>({ value, options, onChange, label }: { value: T; options: readonly T[]; onChange: (v: T) => void; label: string }) {
+function Toggle<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: readonly T[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
   return (
     <div className="mode-toggle" role="group" aria-label={label}>
       {options.map((o) => (
@@ -237,7 +251,9 @@ export function HealthTab() {
   const supervisorFindings = data.watchdog.findings
     .filter((f) => isSupervisorFinding(f.key))
     .map((f, i) => ({ f, i }))
-    .sort((a, b) => (a.f.status === "OK") === (b.f.status === "OK") ? supervisorRank(a.f.key) - supervisorRank(b.f.key) || a.i - b.i : a.i - b.i)
+    .sort((a, b) =>
+      (a.f.status === "OK") === (b.f.status === "OK") ? supervisorRank(a.f.key) - supervisorRank(b.f.key) || a.i - b.i : a.i - b.i,
+    )
     .map(({ f }) => f);
   const otherFindings = data.watchdog.findings.filter((f) => !isSupervisorFinding(f.key));
 
@@ -265,7 +281,9 @@ export function HealthTab() {
         armDates={Object.fromEntries(data.live.modules.map((m) => [m.id, m.armDate]))}
         posture={
           <p>
-            <span className={data.live.halted ? "chip chip-missing" : "chip chip-ok"}>{data.live.halted ? "LIVE HALTED (flag present)" : "halt flag clear"}</span>{" "}
+            <span className={data.live.halted ? "chip chip-missing" : "chip chip-ok"}>
+              {data.live.halted ? "LIVE HALTED (flag present)" : "halt flag clear"}
+            </span>{" "}
             {data.live.alertDaemon !== null && <span className="chip">alert daemon {data.live.alertDaemon.state}</span>}
           </p>
         }
@@ -380,159 +398,187 @@ export function SupervisorTab() {
   return (
     <div className="pf-layout">
       <Section concept="stand" tag="the daemon" question="Is the supervisor alive?">
-      <Card title="supervisor" help={SUPERVISOR_HELP}>
-      <div className="stats-grid">
-        <div className={`stat-tile system-check system-${hb.alive ? "ok" : "critical"}`}>
-          <span className="stat-label">supervisor</span>
-          <span className="system-check-value">{hb.alive ? "alive" : hb.present ? "NOT alive" : "no heartbeat"}</span>
-          <span className="system-check-line muted">
-            heartbeat {ago(hb.ageSeconds)} ago · pid {String(hb.pid ?? "—")}
-            {hb.pidAlive === false && " (gone)"}
-          </span>
-        </div>
-        <div className="stat-tile">
-          <span className="stat-label">up since</span>
-          <span className="system-check-value">{et(hb.startedAt)}</span>
-          <span className="system-check-line muted">{agoIso(hb.startedAt)} · loop {String(hb.loopSeq ?? "—")}</span>
-        </div>
-        <div className="stat-tile">
-          <span className="stat-label">jobs</span>
-          <span className="system-check-value">
-            {String(data.jobs.length)} · {String(data.jobs.filter((j) => j.runningPid !== null).length)} running
-          </span>
-          <span className="system-check-line muted">
-            {String(hb.residentChildren ?? "—")} resident · {String(hb.rssMb ?? "—")} MB
-          </span>
-        </div>
-        <div className={`stat-tile system-check system-${statusLevel(data.anchor.status)}`}>
-          <span className="stat-label">anchor task</span>
-          <span className="system-check-value">{data.anchor.message ?? "no watchdog report"}</span>
-          <span className="system-check-line muted">relaunches the supervisor every 2 min · probe failures {String(data.anchor.probeFailures ?? "n/r")}</span>
-        </div>
-        <div className="stat-tile">
-          <span className="stat-label">job registry</span>
-          <span className="system-check-value">written {ago(data.registry.ageSeconds)} ago</span>
-          <span className="system-check-line muted">{deriveErrors.length === 0 ? "no derive errors" : `${String(deriveErrors.length)} derive error(s)`}</span>
-        </div>
-      </div>
-      </Card>
+        <Card title="supervisor" help={SUPERVISOR_HELP}>
+          <div className="stats-grid">
+            <div className={`stat-tile system-check system-${hb.alive ? "ok" : "critical"}`}>
+              <span className="stat-label">supervisor</span>
+              <span className="system-check-value">{hb.alive ? "alive" : hb.present ? "NOT alive" : "no heartbeat"}</span>
+              <span className="system-check-line muted">
+                heartbeat {ago(hb.ageSeconds)} ago · pid {String(hb.pid ?? "—")}
+                {hb.pidAlive === false && " (gone)"}
+              </span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-label">up since</span>
+              <span className="system-check-value">{et(hb.startedAt)}</span>
+              <span className="system-check-line muted">
+                {agoIso(hb.startedAt)} · loop {String(hb.loopSeq ?? "—")}
+              </span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-label">jobs</span>
+              <span className="system-check-value">
+                {String(data.jobs.length)} · {String(data.jobs.filter((j) => j.runningPid !== null).length)} running
+              </span>
+              <span className="system-check-line muted">
+                {String(hb.residentChildren ?? "—")} resident · {String(hb.rssMb ?? "—")} MB
+              </span>
+            </div>
+            <div className={`stat-tile system-check system-${statusLevel(data.anchor.status)}`}>
+              <span className="stat-label">anchor task</span>
+              <span className="system-check-value">{data.anchor.message ?? "no watchdog report"}</span>
+              <span className="system-check-line muted">
+                relaunches the supervisor every 2 min · probe failures {String(data.anchor.probeFailures ?? "n/r")}
+              </span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-label">job registry</span>
+              <span className="system-check-value">written {ago(data.registry.ageSeconds)} ago</span>
+              <span className="system-check-line muted">
+                {deriveErrors.length === 0 ? "no derive errors" : `${String(deriveErrors.length)} derive error(s)`}
+              </span>
+            </div>
+          </div>
+        </Card>
 
-      {(deriveErrors.length > 0 || data.holds.length > 0 || data.restartRequests.length > 0) && (
-        <SysCard title="needs attention">
-          <ul className="system-list">
-            {deriveErrors.map(([k, v]) => (
-              <li key={k}>
-                <span className="chip chip-missing">derive error</span> {k}: {v}
-              </li>
-            ))}
-            {data.holds.map((h) => (
-              <li key={h.name}>
-                <span className="chip chip-warn">held</span> {h.name} — by {h.by ?? "?"} {h.at !== null ? `${agoIso(h.at)} ago` : ""} · <code>run.py start {h.name}</code> releases it
-              </li>
-            ))}
-            {data.restartRequests.map((r) => (
-              <li key={r.job}>
-                <span className="chip">restart pending</span> {r.job} — requested {agoIso(r.requestedAt)} ago by {r.by ?? "?"}
-              </li>
-            ))}
-          </ul>
-        </SysCard>
-      )}
+        {(deriveErrors.length > 0 || data.holds.length > 0 || data.restartRequests.length > 0) && (
+          <SysCard title="needs attention">
+            <ul className="system-list">
+              {deriveErrors.map(([k, v]) => (
+                <li key={k}>
+                  <span className="chip chip-missing">derive error</span> {k}: {v}
+                </li>
+              ))}
+              {data.holds.map((h) => (
+                <li key={h.name}>
+                  <span className="chip chip-warn">held</span> {h.name} — by {h.by ?? "?"} {h.at !== null ? `${agoIso(h.at)} ago` : ""} ·{" "}
+                  <code>run.py start {h.name}</code> releases it
+                </li>
+              ))}
+              {data.restartRequests.map((r) => (
+                <li key={r.job}>
+                  <span className="chip">restart pending</span> {r.job} — requested {agoIso(r.requestedAt)} ago by {r.by ?? "?"}
+                </li>
+              ))}
+            </ul>
+          </SysCard>
+        )}
       </Section>
 
       <Section concept="live" tag="running" question="What is running?">
-      <SysCard title="daemons" wide>
-        <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>daemon</th>
-              <th>pid</th>
-              <th>launched</th>
-              <th>heartbeat</th>
-              <th>watchdog</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.daemons.map((d) => (
-              <tr key={d.id}>
-                <td>{d.id}</td>
-                <td className={d.alive === false ? "pnl-neg" : ""}>
-                  {d.pid ?? "—"}
-                  {d.alive === false && " (gone)"}
-                </td>
-                <td className="muted" title={et(d.launchedAt)}>
-                  {d.launchedAt !== null ? `${agoIso(d.launchedAt)} ago` : "—"}
-                </td>
-                <td className="muted">{d.heartbeatAgeSeconds !== null ? `${ago(d.heartbeatAgeSeconds)} ago` : "—"}</td>
-                <td>{d.watchdog !== null ? <span className={LEVEL_CHIP[statusLevel(d.watchdog.status)]} title={d.watchdog.note}>{d.watchdog.note.split(" [")[0]}</span> : <span className="muted">no report</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-      </SysCard>
-
-      <SysCard
-        title={`jobs · ${String(problems)} need attention`}
-        wide
-        filter={jobFilter}
-        note="The supervisor's own registry, rewritten every pass. A daily or monthly job's next fire is not recorded, only its schedule and the last day it fired. Hover a state for why a job is disabled, an error for its full text."
-      >
-        <div className="table-scroll">
-          <table className="data-table system-jobs">
-            <thead>
-              <tr>
-                <SortTh label="job" k="job" sort={jobSort} />
-                <SortTh label="state" k="state" sort={jobSort} title="sorts by severity" />
-                <th>schedule</th>
-                <SortTh label="pid" k="pid" sort={jobSort} />
-                <SortTh label="last start" k="start" sort={jobSort} />
-                <SortTh label="last exit" k="exit" sort={jobSort} />
-                <SortTh label="fails" k="fails" sort={jobSort} />
-                <SortTh label="next" k="next" sort={jobSort} />
-                <th>last error</th>
-              </tr>
-            </thead>
-            <tbody>
-              {jobs.length === 0 && (
+        <SysCard title="daemons" wide>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <td colSpan={9} className="muted">
-                    {data.jobs.length === 0
-                      ? "The supervisor's registry holds no job."
-                      : filter === "problems"
-                        ? `No job needs attention. All ${String(data.jobs.length)} are under "all" on the filter.`
-                        : "No job matches this filter."}
-                  </td>
+                  <th>daemon</th>
+                  <th>pid</th>
+                  <th>launched</th>
+                  <th>heartbeat</th>
+                  <th>watchdog</th>
                 </tr>
-              )}
-              {jobs.map((j) => (
-                <tr key={j.id}>
-                  <td>{j.id}</td>
-                  <td>
-                    <span className={LEVEL_CHIP[j.level]} title={j.enabledReason ?? (j.backoffUntil !== null ? `backoff until ${et(j.backoffUntil)}` : undefined)}>
-                      {j.state}
-                    </span>
-                  </td>
-                  <td className="muted">{j.schedule ?? j.kind ?? "—"}</td>
-                  <td title={j.pidStartedAt !== null ? `started ${et(j.pidStartedAt)}` : undefined}>{j.runningPid ?? <span className="muted">—</span>}</td>
-                  <td className="muted" title={et(j.lastStart)}>
-                    {j.lastStart !== null ? `${agoIso(j.lastStart)} ago` : "never"}
-                  </td>
-                  <td>{lastExit(j)}</td>
-                  <td className={j.consecutiveFailures > 0 ? "pnl-neg" : "muted"}>{j.consecutiveFailures}</td>
-                  {/* A disabled job's recorded next run is the one it would have had: not a schedule. */}
-                  <td className="muted">{!j.enabled ? "—" : j.nextRun !== null ? relative(j.nextRun) : j.lastFireDay !== null ? `fired ${j.lastFireDay.slice(5)}` : "—"}</td>
-                  <td className="system-error" title={j.lastError ?? undefined}>
-                    {j.lastError ?? ""}
-                    {j.stderrLog !== null && j.lastError !== null && <span className="muted"> · {j.stderrLog}</span>}
-                  </td>
+              </thead>
+              <tbody>
+                {data.daemons.map((d) => (
+                  <tr key={d.id}>
+                    <td>{d.id}</td>
+                    <td className={d.alive === false ? "pnl-neg" : ""}>
+                      {d.pid ?? "—"}
+                      {d.alive === false && " (gone)"}
+                    </td>
+                    <td className="muted" title={et(d.launchedAt)}>
+                      {d.launchedAt !== null ? `${agoIso(d.launchedAt)} ago` : "—"}
+                    </td>
+                    <td className="muted">{d.heartbeatAgeSeconds !== null ? `${ago(d.heartbeatAgeSeconds)} ago` : "—"}</td>
+                    <td>
+                      {d.watchdog !== null ? (
+                        <span className={LEVEL_CHIP[statusLevel(d.watchdog.status)]} title={d.watchdog.note}>
+                          {d.watchdog.note.split(" [")[0]}
+                        </span>
+                      ) : (
+                        <span className="muted">no report</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SysCard>
+
+        <SysCard
+          title={`jobs · ${String(problems)} need attention`}
+          wide
+          filter={jobFilter}
+          note="The supervisor's own registry, rewritten every pass. A daily or monthly job's next fire is not recorded, only its schedule and the last day it fired. Hover a state for why a job is disabled, an error for its full text."
+        >
+          <div className="table-scroll">
+            <table className="data-table system-jobs">
+              <thead>
+                <tr>
+                  <SortTh label="job" k="job" sort={jobSort} />
+                  <SortTh label="state" k="state" sort={jobSort} title="sorts by severity" />
+                  <th>schedule</th>
+                  <SortTh label="pid" k="pid" sort={jobSort} />
+                  <SortTh label="last start" k="start" sort={jobSort} />
+                  <SortTh label="last exit" k="exit" sort={jobSort} />
+                  <SortTh label="fails" k="fails" sort={jobSort} />
+                  <SortTh label="next" k="next" sort={jobSort} />
+                  <th>last error</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </SysCard>
+              </thead>
+              <tbody>
+                {jobs.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="muted">
+                      {data.jobs.length === 0
+                        ? "The supervisor's registry holds no job."
+                        : filter === "problems"
+                          ? `No job needs attention. All ${String(data.jobs.length)} are under "all" on the filter.`
+                          : "No job matches this filter."}
+                    </td>
+                  </tr>
+                )}
+                {jobs.map((j) => (
+                  <tr key={j.id}>
+                    <td>{j.id}</td>
+                    <td>
+                      <span
+                        className={LEVEL_CHIP[j.level]}
+                        title={j.enabledReason ?? (j.backoffUntil !== null ? `backoff until ${et(j.backoffUntil)}` : undefined)}
+                      >
+                        {j.state}
+                      </span>
+                    </td>
+                    <td className="muted">{j.schedule ?? j.kind ?? "—"}</td>
+                    <td title={j.pidStartedAt !== null ? `started ${et(j.pidStartedAt)}` : undefined}>
+                      {j.runningPid ?? <span className="muted">—</span>}
+                    </td>
+                    <td className="muted" title={et(j.lastStart)}>
+                      {j.lastStart !== null ? `${agoIso(j.lastStart)} ago` : "never"}
+                    </td>
+                    <td>{lastExit(j)}</td>
+                    <td className={j.consecutiveFailures > 0 ? "pnl-neg" : "muted"}>{j.consecutiveFailures}</td>
+                    {/* A disabled job's recorded next run is the one it would have had: not a schedule. */}
+                    <td className="muted">
+                      {!j.enabled
+                        ? "—"
+                        : j.nextRun !== null
+                          ? relative(j.nextRun)
+                          : j.lastFireDay !== null
+                            ? `fired ${j.lastFireDay.slice(5)}`
+                            : "—"}
+                    </td>
+                    <td className="system-error" title={j.lastError ?? undefined}>
+                      {j.lastError ?? ""}
+                      {j.stderrLog !== null && j.lastError !== null && <span className="muted"> · {j.stderrLog}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SysCard>
       </Section>
     </div>
   );
@@ -544,8 +590,8 @@ const SUPERVISOR_HELP: CardHelpContent = {
     <>
       <HelpSection title="What the tiles say">
         <p>
-          The supervisor's heartbeat, how long it has been up, how many jobs it runs, whether its anchor task is relaunching it, and when the job
-          registry was last written. A derive error, a held job or a pending restart appears under them.
+          The supervisor's heartbeat, how long it has been up, how many jobs it runs, whether its anchor task is relaunching it, and when
+          the job registry was last written. A derive error, a held job or a pending restart appears under them.
         </p>
       </HelpSection>
       <GuideLink to="/help/troubleshooting#the-supervisor-is-down" />
@@ -676,77 +722,83 @@ export function DataTab() {
   return (
     <div className="pf-layout">
       <Section concept="live" tag="freshness" question="Is the data arriving?">
-      <SysCard title="freshness" wide note="When each scheduled artifact last landed, and whether its own run said ok.">
-        <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <SortTh label="artifact" k="artifact" sort={artifactSort} />
-              <SortTh label="landed" k="landed" sort={artifactSort} title="sorts by age" />
-              <SortTh label="result" k="result" sort={artifactSort} />
-              <th>detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {artifacts.map((a) => (
-              <tr key={a.key}>
-                <td>{a.label}</td>
-                <td className="muted" title={et(a.at)}>
-                  {a.at !== null ? `${ago(a.ageSeconds)} ago` : "never"}
-                </td>
-                <td>{a.ok === null ? <span className="muted">—</span> : <span className={a.ok ? "chip chip-ok" : "chip chip-missing"}>{a.ok ? "ok" : "failed"}</span>}</td>
-                <td className="muted system-wrap">{a.detail ?? ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-      </SysCard>
-
-      {data.stream !== null && (
-        <SysCard wide
-          title="stream cache"
-          note="The shared cache every module reads, written by the streamer alone. Row counts and the newest write per table."
-        >
-          <div className="stats-grid">
-            <div className="stat-tile">
-              <span className="stat-label">last event</span>
-              <span className="system-check-value">{ago(data.stream.lastEventAgeSeconds)} ago</span>
-              <span className="system-check-line muted">pid {String(data.stream.pid ?? "—")}</span>
-            </div>
-            <div className="stat-tile">
-              <span className="stat-label">connected since</span>
-              <span className="system-check-value">{et(data.stream.connectedSince)}</span>
-              <span className="system-check-line muted">{String(data.stream.reconnects ?? "—")} reconnects</span>
-            </div>
-            <div className="stat-tile">
-              <span className="stat-label">subscribed</span>
-              <span className="system-check-value">{(data.stream.subscribedSymbols ?? 0).toLocaleString()} symbols</span>
-            </div>
-          </div>
+        <SysCard title="freshness" wide note="When each scheduled artifact last landed, and whether its own run said ok.">
           <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <SortTh label="table" k="table" sort={streamSort} />
-                <SortTh label="rows" k="rows" sort={streamSort} />
-                <SortTh label="newest write" k="newest" sort={streamSort} title="sorts by age" />
-              </tr>
-            </thead>
-            <tbody>
-              {streamTables.map((t) => (
-                <tr key={t.table}>
-                  <td>{t.table}</td>
-                  <td>{t.rows.toLocaleString()}</td>
-                  <td className="muted">{t.newestAgeSeconds !== null ? `${ago(t.newestAgeSeconds)} ago` : "—"}</td>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <SortTh label="artifact" k="artifact" sort={artifactSort} />
+                  <SortTh label="landed" k="landed" sort={artifactSort} title="sorts by age" />
+                  <SortTh label="result" k="result" sort={artifactSort} />
+                  <th>detail</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {artifacts.map((a) => (
+                  <tr key={a.key}>
+                    <td>{a.label}</td>
+                    <td className="muted" title={et(a.at)}>
+                      {a.at !== null ? `${ago(a.ageSeconds)} ago` : "never"}
+                    </td>
+                    <td>
+                      {a.ok === null ? (
+                        <span className="muted">—</span>
+                      ) : (
+                        <span className={a.ok ? "chip chip-ok" : "chip chip-missing"}>{a.ok ? "ok" : "failed"}</span>
+                      )}
+                    </td>
+                    <td className="muted system-wrap">{a.detail ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </SysCard>
-      )}
 
+        {data.stream !== null && (
+          <SysCard
+            wide
+            title="stream cache"
+            note="The shared cache every module reads, written by the streamer alone. Row counts and the newest write per table."
+          >
+            <div className="stats-grid">
+              <div className="stat-tile">
+                <span className="stat-label">last event</span>
+                <span className="system-check-value">{ago(data.stream.lastEventAgeSeconds)} ago</span>
+                <span className="system-check-line muted">pid {String(data.stream.pid ?? "—")}</span>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-label">connected since</span>
+                <span className="system-check-value">{et(data.stream.connectedSince)}</span>
+                <span className="system-check-line muted">{String(data.stream.reconnects ?? "—")} reconnects</span>
+              </div>
+              <div className="stat-tile">
+                <span className="stat-label">subscribed</span>
+                <span className="system-check-value">{(data.stream.subscribedSymbols ?? 0).toLocaleString()} symbols</span>
+              </div>
+            </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <SortTh label="table" k="table" sort={streamSort} />
+                    <SortTh label="rows" k="rows" sort={streamSort} />
+                    <SortTh label="newest write" k="newest" sort={streamSort} title="sorts by age" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {streamTables.map((t) => (
+                    <tr key={t.table}>
+                      <td>{t.table}</td>
+                      <td>{t.rows.toLocaleString()}</td>
+                      <td className="muted">{t.newestAgeSeconds !== null ? `${ago(t.newestAgeSeconds)} ago` : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </SysCard>
+        )}
       </Section>
       <Section concept="room" tag="storage" question="How much room is left?">
         <SysCard
@@ -770,53 +822,58 @@ export function DataTab() {
           {stores.length === 0 ? (
             <p className="muted">{data.storesMeasuredAt !== null ? "No store under ~/.cherrypick/data." : "Not measured yet."}</p>
           ) : (
-          <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <SortTh label="store" k="store" sort={storeSort} />
-                <SortTh label="size" k="size" sort={storeSort} />
-                <SortTh label="share" k="size" sort={storeSort} />
-              </tr>
-            </thead>
-            <tbody>
-              {stores.map((s) => (
-                <tr key={s.label}>
-                  <td>{s.label}</td>
-                  <td>{bytes(s.sizeBytes)}</td>
-                  <td className="muted">{totalStores > 0 && s.sizeBytes !== null ? `${((s.sizeBytes / totalStores) * 100).toFixed(1)}%` : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <SortTh label="store" k="store" sort={storeSort} />
+                    <SortTh label="size" k="size" sort={storeSort} />
+                    <SortTh label="share" k="size" sort={storeSort} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {stores.map((s) => (
+                    <tr key={s.label}>
+                      <td>{s.label}</td>
+                      <td>{bytes(s.sizeBytes)}</td>
+                      <td className="muted">
+                        {totalStores > 0 && s.sizeBytes !== null ? `${((s.sizeBytes / totalStores) * 100).toFixed(1)}%` : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </SysCard>
-        <SysCard title="reader failures" note="Stores whose reads have thrown since the console started. A failing store is served as empty, so this is the only place it shows.">
+        <SysCard
+          title="reader failures"
+          note="Stores whose reads have thrown since the console started. A failing store is served as empty, so this is the only place it shows."
+        >
           {data.readerFailures.length === 0 ? (
             <p className="muted">None since the console started.</p>
           ) : (
             <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <SortTh label="store" k="store" sort={failureSort} />
-                  <th>error</th>
-                  <SortTh label="count" k="count" sort={failureSort} />
-                  <SortTh label="last" k="last" sort={failureSort} />
-                </tr>
-              </thead>
-              <tbody>
-                {failures.map((f) => (
-                  <tr key={f.path}>
-                    <td className="system-wrap">{f.path}</td>
-                    <td className="pnl-neg system-wrap">{f.error}</td>
-                    <td>{f.count}</td>
-                    <td className="muted">{agoIso(f.lastAt)} ago</td>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <SortTh label="store" k="store" sort={failureSort} />
+                    <th>error</th>
+                    <SortTh label="count" k="count" sort={failureSort} />
+                    <SortTh label="last" k="last" sort={failureSort} />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {failures.map((f) => (
+                    <tr key={f.path}>
+                      <td className="system-wrap">{f.path}</td>
+                      <td className="pnl-neg system-wrap">{f.error}</td>
+                      <td>{f.count}</td>
+                      <td className="muted">{agoIso(f.lastAt)} ago</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </SysCard>
@@ -837,43 +894,57 @@ export function EnvironmentTab() {
   return (
     <div className="pf-layout">
       <Section concept="stand" tag="the machine" question="What is this running on?">
-      <Card title="machine and runtime">
-      <div className="stats-grid">
-        <div className="stat-tile">
-          <span className="stat-label">machine</span>
-          <span className="system-check-value">{m.hostname}</span>
-          <span className="system-check-line muted">
-            {m.platform} · {m.release}
-          </span>
-          <span className="system-check-line muted">
-            up {ago(m.uptimeSeconds)} · {String(m.cpus)} cpus · {bytes(m.freeMemBytes)} free of {bytes(m.totalMemBytes)}
-          </span>
-        </div>
-        <div className={`stat-tile system-check system-${r.python.error !== null ? "warn" : "ok"}`}>
-          <span className="stat-label">python</span>
-          <span className="system-check-value">{r.python.version ?? "unavailable"}</span>
-          <span className="system-check-line muted system-wrap">{r.python.executable ?? r.python.error ?? ""}</span>
-        </div>
-        <div className="stat-tile">
-          <span className="stat-label">console</span>
-          <span className="system-check-value">node {r.node}</span>
-          <span className="system-check-line muted">
-            started {agoIso(r.consoleStartedAt)} ago · built {r.consoleBuiltAt !== null ? `${agoIso(r.consoleBuiltAt)} ago` : "—"}
-          </span>
-        </div>
-        <div className="stat-tile" title="Local receive time minus the exchange's event time over live futures prints in the last five minutes: clock skew, network latency and the streamer's ~1s flush, together.">
-          <span className="stat-label">feed lag</span>
-          <span className="system-check-value">{data.feedLag?.medianMs != null ? `${(data.feedLag.medianMs / 1000).toFixed(2)}s` : "—"}</span>
-          <span className="system-check-line muted">
-            {data.feedLag !== null && data.feedLag.samples > 0 ? `median of ${String(data.feedLag.samples)} futures prints` : "no live futures prints in 5 min"}
-          </span>
-        </div>
-      </div>
-      </Card>
+        <Card title="machine and runtime">
+          <div className="stats-grid">
+            <div className="stat-tile">
+              <span className="stat-label">machine</span>
+              <span className="system-check-value">{m.hostname}</span>
+              <span className="system-check-line muted">
+                {m.platform} · {m.release}
+              </span>
+              <span className="system-check-line muted">
+                up {ago(m.uptimeSeconds)} · {String(m.cpus)} cpus · {bytes(m.freeMemBytes)} free of {bytes(m.totalMemBytes)}
+              </span>
+            </div>
+            <div className={`stat-tile system-check system-${r.python.error !== null ? "warn" : "ok"}`}>
+              <span className="stat-label">python</span>
+              <span className="system-check-value">{r.python.version ?? "unavailable"}</span>
+              <span className="system-check-line muted system-wrap">{r.python.executable ?? r.python.error ?? ""}</span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-label">console</span>
+              <span className="system-check-value">node {r.node}</span>
+              <span className="system-check-line muted">
+                started {agoIso(r.consoleStartedAt)} ago · built {r.consoleBuiltAt !== null ? `${agoIso(r.consoleBuiltAt)} ago` : "—"}
+              </span>
+            </div>
+            <div
+              className="stat-tile"
+              title="Local receive time minus the exchange's event time over live futures prints in the last five minutes: clock skew, network latency and the streamer's ~1s flush, together."
+            >
+              <span className="stat-label">feed lag</span>
+              <span className="system-check-value">
+                {data.feedLag?.medianMs != null ? `${(data.feedLag.medianMs / 1000).toFixed(2)}s` : "—"}
+              </span>
+              <span className="system-check-line muted">
+                {data.feedLag !== null && data.feedLag.samples > 0
+                  ? `median of ${String(data.feedLag.samples)} futures prints`
+                  : "no live futures prints in 5 min"}
+              </span>
+            </div>
+          </div>
+        </Card>
       </Section>
 
       <Section concept="dir" tag="code" question="What code is it running?">
-        <SysCard title="code" note={g.lastFetchAt !== null ? `Ahead/behind is against the last fetch (${agoIso(g.lastFetchAt)} ago); nothing here asks the network.` : "Ahead/behind is against the last fetch; nothing here asks the network."}>
+        <SysCard
+          title="code"
+          note={
+            g.lastFetchAt !== null
+              ? `Ahead/behind is against the last fetch (${agoIso(g.lastFetchAt)} ago); nothing here asks the network.`
+              : "Ahead/behind is against the last fetch; nothing here asks the network."
+          }
+        >
           {g.error !== null ? (
             <p className="pnl-neg">{g.error}</p>
           ) : (
@@ -893,70 +964,81 @@ export function EnvironmentTab() {
                 {g.ahead !== null && g.ahead > 0 && " (unpushed)"}
               </dd>
               <dt>working tree</dt>
-              <dd className={g.dirtyFiles !== null && g.dirtyFiles > 0 ? "pnl-neg" : ""}>{g.dirtyFiles === 0 ? "clean" : `${String(g.dirtyFiles)} uncommitted file(s)`}</dd>
+              <dd className={g.dirtyFiles !== null && g.dirtyFiles > 0 ? "pnl-neg" : ""}>
+                {g.dirtyFiles === 0 ? "clean" : `${String(g.dirtyFiles)} uncommitted file(s)`}
+              </dd>
             </dl>
           )}
         </SysCard>
         <SysCard title="python packages">
           <div className="table-scroll">
-          <table className="data-table">
-            <tbody>
-              {Object.entries(r.python.packages).map(([k, v]) => (
-                <tr key={k}>
-                  <td>{k}</td>
-                  <td className={v === null ? "muted" : ""}>{v ?? "not installed"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            <table className="data-table">
+              <tbody>
+                {Object.entries(r.python.packages).map(([k, v]) => (
+                  <tr key={k}>
+                    <td>{k}</td>
+                    <td className={v === null ? "muted" : ""}>{v ?? "not installed"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </SysCard>
       </Section>
 
       <Section concept="risk" tag="processes" question="Is anything running older code?">
-      <SysCard wide
-        title={`processes · ${stale.length === 0 ? "all current" : `${String(stale.length)} running older code`}`}
-        note="A process loads its code when it starts, so one whose packages' source changed on disk after that runs the older code until it restarts. Judged by the files, not by commits: committing after a restart changes nothing. The console runs its build, so for it the comparison is with the build it started on."
-      >
-        <div className="table-scroll">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>process</th>
-              <th>started</th>
-              <th>code</th>
-              <th>code last changed</th>
-              <th>newest commit</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.processes.map((p) => (
-              <tr key={p.name}>
-                <td>{p.name}</td>
-                <td className="muted" title={et(p.startedAt)}>
-                  {p.startedAt !== null ? `${agoIso(p.startedAt)} ago` : "—"}
-                </td>
-                <td className="muted">{p.packages.map((x) => x.replace("packages/", "")).join(" + ")}</td>
-                <td className="muted" title={p.codeChangedFile ?? undefined}>
-                  {p.codeChangedAt !== null ? `${agoIso(p.codeChangedAt)} ago` : "—"}
-                </td>
-                <td className="muted">
-                  {p.latestCommit !== null ? (
-                    <>
-                      <code>{p.latestCommit}</code> {agoIso(p.latestCommitAt)} ago
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td>{p.stale === null ? <span className="muted">—</span> : p.stale ? <span className="chip chip-warn">restart to update</span> : <span className="chip chip-ok">current</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-      </SysCard>
+        <SysCard
+          wide
+          title={`processes · ${stale.length === 0 ? "all current" : `${String(stale.length)} running older code`}`}
+          note="A process loads its code when it starts, so one whose packages' source changed on disk after that runs the older code until it restarts. Judged by the files, not by commits: committing after a restart changes nothing. The console runs its build, so for it the comparison is with the build it started on."
+        >
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>process</th>
+                  <th>started</th>
+                  <th>code</th>
+                  <th>code last changed</th>
+                  <th>newest commit</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.processes.map((p) => (
+                  <tr key={p.name}>
+                    <td>{p.name}</td>
+                    <td className="muted" title={et(p.startedAt)}>
+                      {p.startedAt !== null ? `${agoIso(p.startedAt)} ago` : "—"}
+                    </td>
+                    <td className="muted">{p.packages.map((x) => x.replace("packages/", "")).join(" + ")}</td>
+                    <td className="muted" title={p.codeChangedFile ?? undefined}>
+                      {p.codeChangedAt !== null ? `${agoIso(p.codeChangedAt)} ago` : "—"}
+                    </td>
+                    <td className="muted">
+                      {p.latestCommit !== null ? (
+                        <>
+                          <code>{p.latestCommit}</code> {agoIso(p.latestCommitAt)} ago
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>
+                      {p.stale === null ? (
+                        <span className="muted">—</span>
+                      ) : p.stale ? (
+                        <span className="chip chip-warn">restart to update</span>
+                      ) : (
+                        <span className="chip chip-ok">current</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SysCard>
       </Section>
     </div>
   );
@@ -1013,31 +1095,31 @@ export function LogsTab() {
   return (
     <div className="pf-layout">
       <Section concept="live" tag="log" question="What has the suite logged?">
-      <SysCard
-        title="logs"
-        wide
-        filter={filter}
-        note="Newest first. Times are converted to ET from whatever each writer used (UTC, ET, or this machine's local time)."
-      >
-        {data === undefined ? (
-          <span className="skeleton skeleton-text" style={{ width: "60%" }} />
-        ) : lines.length === 0 ? (
-          <p className="muted">no log lines found</p>
-        ) : (
-          <div className="system-log">
-            {[...lines].reverse().map((l, i) => (
-              <div key={i} className="log-line">
-                <span className={`log-level lvl-${l.level}`}>{l.level}</span>
-                <span className="log-source">{l.source}</span>
-                <span className="log-text" title={l.text}>
-                  <span className="muted">{l.ts !== null ? `${et(l.ts).replace(" ET", "")} ` : ""}</span>
-                  {l.text}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </SysCard>
+        <SysCard
+          title="logs"
+          wide
+          filter={filter}
+          note="Newest first. Times are converted to ET from whatever each writer used (UTC, ET, or this machine's local time)."
+        >
+          {data === undefined ? (
+            <span className="skeleton skeleton-text" style={{ width: "60%" }} />
+          ) : lines.length === 0 ? (
+            <p className="muted">no log lines found</p>
+          ) : (
+            <div className="system-log">
+              {[...lines].reverse().map((l, i) => (
+                <div key={i} className="log-line">
+                  <span className={`log-level lvl-${l.level}`}>{l.level}</span>
+                  <span className="log-source">{l.source}</span>
+                  <span className="log-text" title={l.text}>
+                    <span className="muted">{l.ts !== null ? `${et(l.ts).replace(" ET", "")} ` : ""}</span>
+                    {l.text}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </SysCard>
       </Section>
     </div>
   );

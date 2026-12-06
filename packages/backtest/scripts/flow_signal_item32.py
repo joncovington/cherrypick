@@ -28,6 +28,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import flow, flowstudy, paths, settings
 from cherrypick.backtest import flowfetch as _ff
@@ -203,8 +204,8 @@ def cmd_study(args) -> int:
     carried = None
     if window == "holdout":
         carried = json.loads((out / "results-design.json").read_text(encoding="utf-8"))["passed"]
-        (out / "holdout-spent.json").write_text(
-            json.dumps({"spent_on": date.today().isoformat(), "carried": carried}), encoding="utf-8"
+        write_text_atomic(
+            out / "holdout-spent.json", json.dumps({"spent_on": date.today().isoformat(), "carried": carried})
         )
     plan_path = Path(args.plan) if args.plan else paths.data_dir() / "flow" / PLAN_FILES[window]
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
@@ -238,7 +239,7 @@ def cmd_study(args) -> int:
     result["verdict"] = verdicts(res)
     result["passed"] = flowstudy.passed(res)
     path = out / f"results-{window}.json"
-    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1, default=str))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"window": window, "passed": result["passed"], "file": str(path)}))
     return 0

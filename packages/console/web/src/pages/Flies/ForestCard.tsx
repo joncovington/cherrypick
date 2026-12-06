@@ -427,7 +427,16 @@ export function ForestCard({
           <g key={a.arm}>
             {a.curve.centers.map((k) =>
               k >= xMin && k <= xMax ? (
-                <line key={k} x1={X(k)} y1={pad.t} x2={X(k)} y2={height - pad.b} stroke={colorOf(a.arm)} strokeDasharray="3 3" opacity={0.35} />
+                <line
+                  key={k}
+                  x1={X(k)}
+                  y1={pad.t}
+                  x2={X(k)}
+                  y2={height - pad.b}
+                  stroke={colorOf(a.arm)}
+                  strokeDasharray="3 3"
+                  opacity={0.35}
+                />
               ) : null,
             )}
             {(() => {
@@ -448,7 +457,15 @@ export function ForestCard({
 
         {/* spot/settlement line: solid amber with an outlined amber tag at the top */}
         {spot !== null && spot >= xMin && spot <= xMax && (
-          <SpotMarker x={X(spot)} label={`${spotTag} ${spot.toFixed(2)}`} top={pad.t} bottom={height - pad.b} left={pad.l} right={pad.r} width={width} />
+          <SpotMarker
+            x={X(spot)}
+            label={`${spotTag} ${spot.toFixed(2)}`}
+            top={pad.t}
+            bottom={height - pad.b}
+            left={pad.l}
+            right={pad.r}
+            width={width}
+          />
         )}
 
         {/* hover crosshair + readout */}
@@ -480,7 +497,10 @@ export function ForestCard({
           const twin = twinOf.get(a.arm);
           return (
             <span key={a.arm}>
-              <i className={twin !== undefined ? "forest-dash" : undefined} style={twin !== undefined ? { color: colorOf(a.arm) } : { background: colorOf(a.arm) }} />{" "}
+              <i
+                className={twin !== undefined ? "forest-dash" : undefined}
+                style={twin !== undefined ? { color: colorOf(a.arm) } : { background: colorOf(a.arm) }}
+              />{" "}
               {a.arm}
               {twin !== undefined && <span className="muted"> (identical to {twin})</span>}
             </span>
@@ -518,8 +538,7 @@ export function ForestCard({
     <div style={{ marginTop: "0.5rem" }}>
       {shown.map((a) => (
         <p key={a.arm} className="muted" style={{ margin: "0.15rem 0", fontSize: 12 }}>
-          <span className={a.curve.floor.floorHolds ? "pnl-pos" : "pnl-neg"}>●</span>{" "}
-          <span style={{ color: colorOf(a.arm) }}>{a.arm}</span>
+          <span className={a.curve.floor.floorHolds ? "pnl-pos" : "pnl-neg"}>●</span> <span style={{ color: colorOf(a.arm) }}>{a.arm}</span>
           {twinOf.has(a.arm) ? <span className="muted"> (identical to {twinOf.get(a.arm)})</span> : null} — {floorSentence(a.curve)}
         </p>
       ))}
@@ -586,7 +605,11 @@ export function ForestCard({
           controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}
         >
           <FilterSummary
-            parts={[`x width ${xwidth}`, `y range ${ywidth === "auto" ? "auto" : money0(ywidth)}`, shown.length === 1 ? (showParts ? "structures shown" : "structures hidden") : "structures: single arm only"]}
+            parts={[
+              `x width ${xwidth}`,
+              `y range ${ywidth === "auto" ? "auto" : money0(ywidth)}`,
+              shown.length === 1 ? (showParts ? "structures shown" : "structures hidden") : "structures: single arm only",
+            ]}
             changed={changed}
             onOpen={() => setPanel(true)}
             onReset={reset}
@@ -608,7 +631,12 @@ export function ForestCard({
             <ChoiceGroup label="x width" value={xwidth} options={X_WIDTHS.map((w) => ({ id: w, label: w }))} onChange={setXwidth} />
           </FilterGroup>
           <FilterGroup title="y range" note="a per-side minimum, in dollars">
-            <ChoiceGroup label="y range" value={ywidth} options={Y_WIDTHS.map((w) => ({ id: w, label: w === "auto" ? "auto" : money0(w) }))} onChange={setYwidth} />
+            <ChoiceGroup
+              label="y range"
+              value={ywidth}
+              options={Y_WIDTHS.map((w) => ({ id: w, label: w === "auto" ? "auto" : money0(w) }))}
+              onChange={setYwidth}
+            />
           </FilterGroup>
           <FilterGroup title="structures">
             <FilterSwitch

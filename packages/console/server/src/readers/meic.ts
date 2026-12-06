@@ -1,18 +1,60 @@
 import { hasRange, rangeClauses } from "./dateRange.js";
 import { concededArmMoney, entryOutcomes } from "./armCosts.js";
-import { feeDragPct, sumIfAllRecorded, type ArmCostsPayload } from "@console/shared";
+import {
+  feeDragPct,
+  meicSetApartGroup,
+  sumIfAllRecorded,
+  MEIC_ADVISED_PREFIX,
+  MEIC_CONTROL_ARM,
+  type ArmCostsPayload,
+  type MeicSetApartGroup,
+} from "@console/shared";
 import path from "node:path";
-import type { LiveTodayLoop, MeicDivergence, MeicPayload, MeicTradeRow, MeicTradeTotals, MeicSummaryRow, MeicSummarySlice, Paged, TradingMode } from "@console/shared";
+import type {
+  FeesUnrecorded,
+  LiveTodayLoop,
+  MeicDivergence,
+  MeicPayload,
+  MeicTradeRow,
+  MeicTradeTotals,
+  MeicSummaryRow,
+  MeicSummarySlice,
+  Paged,
+  TradingMode,
+} from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import type { DatabaseHandle } from "./db.js";
-import { memoReadOnlyDb, readJson, readOnlyDb, withReadOnlyDb, hasColumn, hasTable, num, str, armColumnOf, findArmColumn, icArm, icArmOrNull } from "./db.js";
+import {
+  memoReadOnlyDb,
+  readJson,
+  readOnlyDb,
+  withReadOnlyDb,
+  hasColumn,
+  hasTable,
+  num,
+  str,
+  armColumnOf,
+  findArmColumn,
+  icArm,
+  icArmOrNull,
+} from "./db.js";
 import { readMeasurementBreaks, readSchemaDrift } from "./integrity.js";
 import { emptyPage, pagedQuery, FIRST_PAGE, type PageRequest, type SortAccessors } from "./paging.js";
 import { payoffAt, type Leg } from "../analytics/payoff.js";
 import { shapeOf, summaryWindow } from "./summary/common.js";
 import { cachedQuote } from "./streamcache.js";
-import { equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
-
+import { markCondors, markLegsOf, sumMarks, type MarkLegs } from "./meicMark.js";
+import {
+  BUCKET_NET,
+  FEES_MISSING,
+  MEIC_NET,
+  bucketStats,
+  feesRecorded,
+  feesUnrecorded,
+  settledWithoutFees,
+  untilFeesUnrecorded,
+} from "./meicNet.js";
+import { EMPTY_RISK, equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
 
 /**
  * The era the module counts as evidence. Its own analytics narrow to this by
@@ -35,6 +77,13 @@ const ERA_DATES: Record<string, { from: string | null; to: string | null }> = {
   sample: { from: "2026-08-07", to: "2026-08-20" },
   advisor: { from: "2026-08-21", to: null },
 };
+
+/** The dates an era spans, `null` where it is unbounded ("ALL", or a key not listed): `from` and `to`
+ *  are inclusive. For a reader that takes dates rather than a WHERE fragment (core's windows). */
+export function eraWindow(era: string | null): { from: string | null; to: string | null } {
+  const span = ERA_DATES[era ?? CURRENT_ERA];
+  return span === undefined ? { from: null, to: null } : { ...span };
+}
 
 /** WHERE fragment bounding a date column to the scope's era, `null` when unbounded ("ALL"). */
 function eraDateSql(era: string | null, column: string): { sql: string | null; params: string[] } {
@@ -82,6 +131,37 @@ function scopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; pa
     params.push(scope.profile);
   }
   return { and: clauses.length > 0 ? ` AND ${clauses.join(" AND ")}` : "", params };
+}
+
+/**
+ * `meicSetApartGroup`'s rule in SQL, negated: `arm` (an SQL expression, never NULL) is one of the arms
+ * a pooled figure adds up. Each clause leads with `arm`, so the gate ledger's subquery can alias it.
+ */
+export function pooledArmClauses(arm: string): Array<[clause: string, param: string]> {
+  return [
+    [`${arm} != ?`, MEIC_CONTROL_ARM],
+    // GLOB, not LIKE: case-sensitive, as `startsWith` is (LIKE would set `ADVISED:x` apart too).
+    [`${arm} NOT GLOB ?`, `${MEIC_ADVISED_PREFIX}*`],
+  ];
+}
+
+/**
+ * The scope of a figure that adds arms together (#1738). With no arm picked it is `scopeSql` less
+ * the set-apart arms (`meicSetApartGroup`: the sampling arm `control` and the past advisor arms),
+ * whose hundreds of condors a session made every pooled figure theirs. A picked arm, set apart or
+ * not, reads alone exactly as `scopeSql` reads it. A read that is one block per arm (the forest,
+ * the by-arm card, costs) keeps `scopeSql`.
+ */
+function pooledScopeSql(db: DatabaseHandle, scope: MeicScopeFilter): { and: string; params: string[] } {
+  const sc = scopeSql(db, scope);
+  const arm = scope.profile === null ? icArmOrNull(db) : null;
+  if (arm === null) return sc;
+  // An unrecorded arm (a live trade with no registry arm) is none of the set-apart arms: it stays.
+  const pooled = pooledArmClauses(`COALESCE(${arm}, '')`);
+  return {
+    and: `${sc.and}${pooled.map(([clause]) => ` AND ${clause}`).join("")}`,
+    params: [...sc.params, ...pooled.map(([, param]) => param)],
+  };
 }
 
 export type MeicOutcome = "all" | "wins" | "losses" | "open";
@@ -163,9 +243,7 @@ function latestMeicSessionIn(db: DatabaseHandle, era: string | null = null): str
     params.push(...e.params);
   }
   const latest =
-    db
-      .prepare<string[], { d: string | null }>(`SELECT MAX(d) AS d FROM (${parts.join(" UNION ALL ")})`)
-      .get(...params)?.d ?? null;
+    db.prepare<string[], { d: string | null }>(`SELECT MAX(d) AS d FROM (${parts.join(" UNION ALL ")})`).get(...params)?.d ?? null;
   // A CLOSED era ends at its own last stamped trade. Its date span runs to the next era's start, so
   // the journals alone named a no-trade tail day: the book era's span ends 2026-08-06, its last
   // trade is 2026-08-04, and the loop ran 08-05 and 08-06 with every arm blocked -- so era=book with
@@ -174,10 +252,7 @@ function latestMeicSessionIn(db: DatabaseHandle, era: string | null = null): str
   // trades yet, and a refused session is still a session (the 2026-09-30 rule above).
   const key = era ?? CURRENT_ERA;
   if (hasEras && key !== "ALL" && ERA_DATES[key]?.to != null) {
-    const last =
-      db
-        .prepare<[string], { d: string | null }>("SELECT MAX(trade_date) AS d FROM ic_trades WHERE era = ?")
-        .get(key)?.d ?? null;
+    const last = db.prepare<[string], { d: string | null }>("SELECT MAX(trade_date) AS d FROM ic_trades WHERE era = ?").get(key)?.d ?? null;
     if (last !== null && (latest === null || last < latest)) return last;
   }
   return latest;
@@ -193,8 +268,8 @@ function meicDbPath(config: ConsoleConfig, mode: TradingMode): string {
  * of the event loop on every poll in the served console (2026-11-02), all of them on an unchanged
  * ledger. The date is in the key as well, so nothing anchored to "today" can outlive its day.
  */
-function etToday(): string {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+function etToday(now: Date = new Date()): string {
+  return now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
 
 /** The page-wide reads' scope, as one key fragment. */
@@ -221,7 +296,7 @@ export function resolveMeicSession(config: ConsoleConfig, mode: TradingMode, era
  * about the data — "3 losses" when the scope holds two hundred.
  */
 function tradeFilterSql(db: DatabaseHandle, q: MeicTradeQuery): { where: string; params: string[] } {
-  const sc = scopeSql(db, q);
+  const sc = pooledScopeSql(db, q);
   const clauses = ["1=1"];
   const params = [...sc.params];
   if (sc.and !== "") clauses.push(sc.and.slice(5));
@@ -237,8 +312,9 @@ function tradeFilterSql(db: DatabaseHandle, q: MeicTradeQuery): { where: string;
     clauses.push("trade_date = ?");
     params.push(day);
   }
-  if (q.outcome === "wins") clauses.push("pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0");
-  if (q.outcome === "losses") clauses.push("pnl IS NOT NULL AND pnl - COALESCE(fees, 0) <= 0");
+  // A row without fees has no net, so it is neither a win nor a loss.
+  if (q.outcome === "wins") clauses.push(`${MEIC_NET} > 0`);
+  if (q.outcome === "losses") clauses.push(`${MEIC_NET} <= 0`);
   if (q.outcome === "open") clauses.push("pnl IS NULL");
   clauses.push("COALESCE(status, '') != 'cancelled'");
   if (q.view === "history") clauses.push("pnl IS NOT NULL");
@@ -248,9 +324,7 @@ function tradeFilterSql(db: DatabaseHandle, q: MeicTradeQuery): { where: string;
   }
   if (q.search !== "") {
     // Same fields the log renders, so what you see is what you search.
-    clauses.push(
-      `(trade_date LIKE ? OR symbol LIKE ? OR status LIKE ? OR COALESCE(exit_reason, '') LIKE ?)`,
-    );
+    clauses.push(`(trade_date LIKE ? OR symbol LIKE ? OR status LIKE ? OR COALESCE(exit_reason, '') LIKE ?)`);
     const like = `%${q.search.replace(/[%_]/g, "")}%`;
     params.push(like, like, like, like);
   }
@@ -320,10 +394,9 @@ export function meicExitKind(
  * total (core.ledgers' meic rule), so net = pnl − fees and the settlement part comes out of the
  * total exactly once. Exit = gross − entry, so the row adds up by construction.
  */
-export function meicTradeCash(r: Record<string, unknown>): Pick<
-  MeicTradeRow,
-  "entryCash" | "exitCash" | "exitKind" | "gross" | "fees" | "settlementFees" | "slippage" | "net"
-> {
+export function meicTradeCash(
+  r: Record<string, unknown>,
+): Pick<MeicTradeRow, "entryCash" | "exitCash" | "exitKind" | "gross" | "fees" | "settlementFees" | "slippage" | "net"> {
   const mult = num(r["dollar_multiplier"]) ?? 100;
   const qty = num(r["quantity"]) ?? 1;
   const credit = num(r["net_credit"]);
@@ -419,7 +492,8 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
                   ${meicCol(db, "put_settle_value")} AS put_settle_value,
                   ${meicCol(db, "call_settle_value")} AS call_settle_value,
                   ${meicCol(db, "put_stop_cost")} AS put_stop_cost,
-                  ${meicCol(db, "call_stop_cost")} AS call_stop_cost`,
+                  ${meicCol(db, "call_stop_cost")} AS call_stop_cost,
+                  ${meicCol(db, "ic_order_id")} AS ic_order_id`,
         from: "ic_trades",
         where: f.where,
         params: f.params,
@@ -429,6 +503,7 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
       (r) => ({
         mode,
         id: num(r["id"]) ?? 0,
+        icOrderId: str(r["ic_order_id"]),
         tradeDate: str(r["trade_date"]) ?? "",
         entryTime: str(r["entry_time"]),
         symbol: str(r["symbol"]) ?? "",
@@ -471,20 +546,20 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
       const gross = Number(r["gross"] ?? 0);
       const fees = Number(r["fees"] ?? 0);
       const feesTrades = Number(r["fees_trades"] ?? 0);
-      const feesRecorded = round2(fees - Number(r["fees_rows_settlement"] ?? 0));
+      const feesRecordedSum = round2(fees - Number(r["fees_rows_settlement"] ?? 0));
       const netRecorded = round2(Number(r["net_recorded"] ?? 0));
       const recorded = round2(Number(r["settlement"] ?? 0));
       const settlementTrades = Number(r["settlement_trades"] ?? 0);
       return {
         trades,
         gross: round2(gross),
-        fees: sumIfAllRecorded(feesRecorded, feesTrades, trades),
+        fees: sumIfAllRecorded(feesRecordedSum, feesTrades, trades),
         settlementFees: sumIfAllRecorded(recorded, settlementTrades, trades),
         settlementRecorded: recorded,
         settlementTrades,
         net: sumIfAllRecorded(netRecorded, feesTrades, trades),
         feesTrades,
-        feesRecorded,
+        feesRecorded: feesRecordedSum,
         netRecorded,
         credit: round2(Number(r["credit"] ?? 0)),
       };
@@ -510,42 +585,55 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
     };
   });
 
-  // Bounded to the same era as the trade log above it — daily_summary has no era column, so the
-  // bound is the era's DATE span; pre-cutover rows aggregate the retired arms and answering with
-  // them beside an era-scoped log was the mismatch the 2026-08-21 report caught.
-  const eraSql = eraDateSql(query.era, "summary_date");
-  const summaries = withReadOnlyDb<MeicSummaryRow[]>(dbPath, [], (db) =>
-    db
+  // The newest 20 sessions, built from ic_trades under the page's scope (era x symbol x arm, the
+  // set-apart arms left out when none is picked: #1738). `daily_summary` is not read here: it has no
+  // arm column, so its roll-up pools every arm, control's hundreds of condors a session included,
+  // and could never follow the picked arm. meic's own daily_rollup writes it from these same rows
+  // with the same arithmetic, so no session it holds is missing here (checked 2026-12-05: none).
+  const summaries = withReadOnlyDb<MeicSummaryRow[]>(dbPath, [], (db) => {
+    if (!hasTable(db, "ic_trades")) return [];
+    // `entries` counts every row the session wrote, cancelled included; the rest count the settled ones.
+    const sc = pooledScopeSql(db, { symbol: query.symbol, profile: query.profile, era: query.era });
+    const SETTLED = `(${RESOLVED} AND pnl IS NOT NULL)`;
+    return db
       .prepare<string[], Record<string, unknown>>(
-        `SELECT summary_date, symbol, total_entries, entries_filled, entries_stopped,
-                net_pnl, win_rate_pct
-           FROM daily_summary${eraSql.sql !== null ? ` WHERE ${eraSql.sql}` : ""}
-          ORDER BY summary_date DESC LIMIT 20`,
+        `SELECT trade_date,
+                CASE WHEN COUNT(DISTINCT symbol) = 1 THEN MAX(symbol) ELSE NULL END AS symbol,
+                COUNT(*) AS total_entries,
+                SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) AS entries_filled,
+                SUM(CASE WHEN ${SETTLED} AND status = 'stopped' THEN 1 ELSE 0 END) AS entries_stopped,
+                ROUND(COALESCE(SUM(CASE WHEN ${SETTLED} THEN ${MEIC_NET} END), 0), 2) AS net_pnl,
+                ROUND(100.0 * SUM(CASE WHEN ${SETTLED} AND ${MEIC_NET} > 0 THEN 1 ELSE 0 END)
+                      / SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END), 1) AS win_rate_pct,
+                SUM(CASE WHEN ${SETTLED} AND fees IS NULL THEN 1 ELSE 0 END) AS fees_missing
+           FROM ic_trades
+          WHERE 1 = 1${sc.and}
+          GROUP BY trade_date
+         HAVING SUM(CASE WHEN ${SETTLED} THEN 1 ELSE 0 END) > 0
+          ORDER BY trade_date DESC
+          LIMIT 20`,
       )
-      .all(...eraSql.params)
-      .map((r: Record<string, unknown>) => ({
+      .all(...sc.params)
+      .filter((r) => (str(r["trade_date"]) ?? "") !== "")
+      .map((r) => ({
         mode,
-        summaryDate: str(r["summary_date"]) ?? "",
+        summaryDate: str(r["trade_date"]) ?? "",
         symbol: str(r["symbol"]),
         totalEntries: num(r["total_entries"]),
         entriesFilled: num(r["entries_filled"]),
         entriesStopped: num(r["entries_stopped"]),
-        netPnl: num(r["net_pnl"]),
-        winRatePct: num(r["win_rate_pct"]),
-      })),
-  );
+        netPnl: feesRecorded(r, num(r["net_pnl"])),
+        winRatePct: feesRecorded(r, num(r["win_rate_pct"])),
+      }));
+  });
 
   // What bounds how far the numbers above can be trusted. MEIC records five measurement breaks and
   // none of them reached this page until 2026-08-27 -- including the 2026-08-21 control
   // redefinition, which changes what "control" MEANS either side of that date.
-  const integrity = withReadOnlyDb<MeicPayload["integrity"]>(
-    dbPath,
-    { measurementBreaks: [], schemaDrift: [] },
-    (db) => ({
-      measurementBreaks: readMeasurementBreaks(db),
-      schemaDrift: readSchemaDrift(db, KNOWN_COLUMNS),
-    }),
-  );
+  const integrity = withReadOnlyDb<MeicPayload["integrity"]>(dbPath, { measurementBreaks: [], schemaDrift: [] }, (db) => ({
+    measurementBreaks: readMeasurementBreaks(db),
+    schemaDrift: readSchemaDrift(db, KNOWN_COLUMNS),
+  }));
 
   // The day the log is scoped to, named so the picker can say which day "latest session" is.
   const session = hasRange({ from: query.from ?? null, to: query.to ?? null })
@@ -561,7 +649,6 @@ const KNOWN_COLUMNS: Record<string, string[]> = {
 };
 
 const RESOLVED = "status NOT IN ('cancelled','pending','partial_entry')";
-
 
 export interface MeicScope {
   symbols: string[];
@@ -595,68 +682,77 @@ export interface MeicScope {
  * `eras` is deliberately NOT narrowed -- it is the list you widen WITH, and filtering it by the
  * current era would leave no way back out.
  */
-export function readMeicScope(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  era: string | null = null,
-): MeicScope {
+export function readMeicScope(config: ConsoleConfig, mode: TradingMode, era: string | null = null): MeicScope {
   const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.meicDir, file);
-  const empty: MeicScope = { symbols: [], arms: [], eras: [], currentEra: CURRENT_ERA, liveArm: null, liveSymbol: null, armStats: [], symbolStats: [] };
+  const empty: MeicScope = {
+    symbols: [],
+    arms: [],
+    eras: [],
+    currentEra: CURRENT_ERA,
+    liveArm: null,
+    liveSymbol: null,
+    armStats: [],
+    symbolStats: [],
+  };
   const liveCfg = mode === "live" ? readJson(path.join(config.paths.cherrypick, "config", "meic.json")) : null;
   const liveBlock = liveCfg?.["live"];
-  const liveObj = typeof liveBlock === "object" && liveBlock !== null && !Array.isArray(liveBlock) ? (liveBlock as Record<string, unknown>) : {};
+  const liveObj =
+    typeof liveBlock === "object" && liveBlock !== null && !Array.isArray(liveBlock) ? (liveBlock as Record<string, unknown>) : {};
   const liveArm = str(liveObj["arm"]);
   const liveSymbol = str(liveObj["symbol"]);
-  return memoReadOnlyDb<MeicScope>(dbPath, `meic-scope:${dbPath}:${etToday()}:${era ?? ""}:${liveArm ?? ""}:${liveSymbol ?? ""}`, empty, (db) => {
-    const scoped = era !== "ALL" && hasColumn(db, "ic_trades", "era");
-    const and = scoped ? " AND era = ?" : "";
-    const params: string[] = scoped ? [era ?? CURRENT_ERA] : [];
-    // Live: the arm is the registry arm joined from the filled entry attempt, counted over RESOLVED
-    // trades, so an arm's option says how much it has behind it.
-    const live = mode === "live";
-    const armExpr = icArmOrNull(db);
-    const statsOf = (expr: string | null, key: string): Array<Record<string, string | number>> =>
-      expr === null
-        ? []
-        : db
-            .prepare<string[], Record<string, string | number>>(
-              `SELECT ${expr} AS k, COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions FROM ic_trades
+  return memoReadOnlyDb<MeicScope>(
+    dbPath,
+    `meic-scope:${dbPath}:${etToday()}:${era ?? ""}:${liveArm ?? ""}:${liveSymbol ?? ""}`,
+    empty,
+    (db) => {
+      const scoped = era !== "ALL" && hasColumn(db, "ic_trades", "era");
+      const and = scoped ? " AND era = ?" : "";
+      const params: string[] = scoped ? [era ?? CURRENT_ERA] : [];
+      // Live: the arm is the registry arm joined from the filled entry attempt, counted over RESOLVED
+      // trades, so an arm's option says how much it has behind it.
+      const live = mode === "live";
+      const armExpr = icArmOrNull(db);
+      const statsOf = (expr: string | null, key: string): Array<Record<string, string | number>> =>
+        expr === null
+          ? []
+          : db
+              .prepare<string[], Record<string, string | number>>(
+                `SELECT ${expr} AS k, COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions FROM ic_trades
                 WHERE ${RESOLVED} AND ${expr} IS NOT NULL${and} GROUP BY k ORDER BY trades DESC, k`,
-            )
-            .all(...params)
-            .map((r) => ({ [key]: r["k"] as string, trades: Number(r["trades"]), sessions: Number(r["sessions"]) }));
-    const armStats = live ? (statsOf(armExpr, "arm") as MeicScope["armStats"]) : [];
-    const symbolStats = live ? (statsOf("symbol", "symbol") as MeicScope["symbolStats"]) : [];
-    return {
-      liveArm: live ? liveArm : null,
-      liveSymbol: live ? liveSymbol : null,
-      armStats,
-      symbolStats,
-      eras: hasColumn(db, "ic_trades", "era")
-        ? db
-            .prepare<[], { era: string; trades: number }>(
-              `SELECT era, COUNT(*) AS trades FROM ic_trades
+              )
+              .all(...params)
+              .map((r) => ({ [key]: r["k"] as string, trades: Number(r["trades"]), sessions: Number(r["sessions"]) }));
+      const armStats = live ? (statsOf(armExpr, "arm") as MeicScope["armStats"]) : [];
+      const symbolStats = live ? (statsOf("symbol", "symbol") as MeicScope["symbolStats"]) : [];
+      return {
+        liveArm: live ? liveArm : null,
+        liveSymbol: live ? liveSymbol : null,
+        armStats,
+        symbolStats,
+        eras: hasColumn(db, "ic_trades", "era")
+          ? db
+              .prepare<[], { era: string; trades: number }>(
+                `SELECT era, COUNT(*) AS trades FROM ic_trades
                 WHERE era IS NOT NULL GROUP BY era ORDER BY era`,
-            )
-            .all()
-        : [],
-      currentEra: CURRENT_ERA,
-      symbols: db
-        .prepare<string[], { s: string }>(
-          `SELECT DISTINCT symbol AS s FROM ic_trades WHERE symbol IS NOT NULL${and} ORDER BY symbol`,
-        )
-        .all(...params)
-        .map((r) => r.s),
-      arms: db
-        .prepare<string[], { p: string }>(
-          `SELECT DISTINCT ${icArm(db)} AS p FROM ic_trades
+              )
+              .all()
+          : [],
+        currentEra: CURRENT_ERA,
+        symbols: db
+          .prepare<string[], { s: string }>(`SELECT DISTINCT symbol AS s FROM ic_trades WHERE symbol IS NOT NULL${and} ORDER BY symbol`)
+          .all(...params)
+          .map((r) => r.s),
+        arms: db
+          .prepare<string[], { p: string }>(
+            `SELECT DISTINCT ${icArm(db)} AS p FROM ic_trades
             WHERE ${icArm(db)} IS NOT NULL${and} ORDER BY p`,
-        )
-        .all(...params)
-        .map((r) => r.p),
-    };
-  });
+          )
+          .all(...params)
+          .map((r) => r.p),
+      };
+    },
+  );
 }
 
 export interface MeicLoopStatus {
@@ -700,16 +796,26 @@ export function readMeicLoopStatus(config: ConsoleConfig, mode: TradingMode, sco
     const job = meicLoopState(config, new Date());
     if (job !== null) {
       return {
-        state: job.state, lastLoopAt: job.lastAt, ageSeconds: job.ageSeconds, action: null,
-        ivRank: null, underlyingPrice: null, sessionQuality: null,
+        state: job.state,
+        lastLoopAt: job.lastAt,
+        ageSeconds: job.ageSeconds,
+        action: null,
+        ivRank: null,
+        underlyingPrice: null,
+        sessionQuality: null,
       };
     }
   }
   const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.meicDir, file);
   const empty: MeicLoopStatus = {
-    state: "no-data", lastLoopAt: null, ageSeconds: null, action: null,
-    ivRank: null, underlyingPrice: null, sessionQuality: null,
+    state: "no-data",
+    lastLoopAt: null,
+    ageSeconds: null,
+    action: null,
+    ivRank: null,
+    underlyingPrice: null,
+    sessionQuality: null,
   };
   return withReadOnlyDb<MeicLoopStatus>(dbPath, empty, (db) => {
     const symClause = scope.symbol !== null ? " WHERE symbol = ?" : "";
@@ -777,14 +883,17 @@ export interface MeicPerformance {
     sessions: number;
     grossPnl: number;
     fees: number;
-    netPnl: number;
+    /** n/r (null), as are the win rate, expectancy and profit factor, while a settled row lacks fees. */
+    netPnl: number | null;
     winRatePct: number | null;
     expectancy: number | null;
     profitFactor: number | null;
-    maxDrawdown: number;
+    maxDrawdown: number | null;
   }>;
-  /** Daily equity path on a $100k bankroll, with the underwater curve. */
+  /** Daily equity path on a $100k bankroll, with the underwater curve. It stops before the first day
+   *  holding a condor without recorded fees (`seriesFees`), and the risk ratios are then n/r. */
   equity: Array<{ date: string; netPnl: number; equity: number; drawdown: number }>;
+  seriesFees: FeesUnrecorded;
   risk: {
     sharpe: number | null;
     sortino: number | null;
@@ -794,24 +903,25 @@ export interface MeicPerformance {
     undersampledFlag: boolean;
     sharpeOverfitFlag: boolean;
   };
+  /** A period holding a condor without recorded fees reads n/r (null), and so does every cumulative
+   *  from it on; `trades` still counts it. */
   periods: Array<{
     period: string;
     trades: number;
-    netPnl: number;
-    cumulative: number;
+    netPnl: number | null;
+    cumulative: number | null;
     winRatePct: number | null;
     profitFactor: number | null;
     avgWin: number | null;
     avgLoss: number | null;
     expectancy: number | null;
   }>;
-  /** One cumulative net line per (symbol × arm) study stream. */
-  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }> }>;
+  /** One cumulative net line per (symbol × arm) study stream, each stopping as the equity path does. */
+  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }>; fees: FeesUnrecorded }>;
   bySession: MeicBreakdownRow[];
   byIvRank: MeicBreakdownRow[];
   regimeCoverage: Array<{ dimension: string; tagged: number; untagged: number; coveragePct: number; degenerate: boolean }>;
 }
-
 
 const REGIME_DIMENSIONS: Array<[string, string]> = [
   ["vol_implied", "entry_vol_implied_bucket"],
@@ -838,7 +948,16 @@ export function readMeicPerformance(
     mode,
     arms: [],
     equity: [],
-    risk: { sharpe: null, sortino: null, calmar: null, recoveryFactor: null, sampleSize: 0, undersampledFlag: false, sharpeOverfitFlag: false },
+    seriesFees: { condors: 0, from: null },
+    risk: {
+      sharpe: null,
+      sortino: null,
+      calmar: null,
+      recoveryFactor: null,
+      sampleSize: 0,
+      undersampledFlag: false,
+      sharpeOverfitFlag: false,
+    },
     periods: [],
     studyArms: [],
     bySession: [],
@@ -869,6 +988,15 @@ export function readMeicPerformance(
     if (profile !== null && hasProfile) {
       clauses.push(`${armColumn} = ?`);
       params.push(profile);
+    }
+    // With no arm picked, the curve, the periods, the ratios and the breakdowns add arms together, so
+    // they are the arms' own and leave out the set-apart arms (#1738), as pooledScopeSql's reads do.
+    // An unrecorded arm is none of them and stays. The per-arm table and the study lines keep every arm.
+    if (profile === null && hasProfile) {
+      for (const [clause, param] of pooledArmClauses(`COALESCE(${armColumn}, '')`)) {
+        clauses.push(clause);
+        params.push(param);
+      }
     }
     const where = clauses.join(" AND ");
 
@@ -918,6 +1046,7 @@ export function readMeicPerformance(
           return [...groups.entries()]
             .map(([prof, rs]) => {
               const nets = rs.map((r) => Number(r["pnl"] ?? 0) - Number(r["fees"] ?? 0));
+              const feesMissing = rs.some(settledWithoutFees);
               const gross = rs.reduce((s, r) => s + Number(r["pnl"] ?? 0), 0);
               const fees = rs.reduce((s, r) => s + Number(r["fees"] ?? 0), 0);
               const resolvedNets = rs.filter((r) => r["pnl"] !== null).map((r) => Number(r["pnl"]) - Number(r["fees"] ?? 0));
@@ -939,14 +1068,14 @@ export function readMeicPerformance(
                 sessions: new Set(rs.map((r) => String(r["trade_date"]))).size,
                 grossPnl: gross,
                 fees,
-                netPnl: gross - fees,
-                winRatePct: resolvedNets.length > 0 ? (wins / resolvedNets.length) * 100 : null,
-                expectancy: rs.length > 0 ? (gross - fees) / rs.length : null,
-                profitFactor: gl > 0 ? gw / gl : null,
-                maxDrawdown: maxdd,
+                netPnl: feesMissing ? null : gross - fees,
+                winRatePct: !feesMissing && resolvedNets.length > 0 ? (wins / resolvedNets.length) * 100 : null,
+                expectancy: !feesMissing && rs.length > 0 ? (gross - fees) / rs.length : null,
+                profitFactor: !feesMissing && gl > 0 ? gw / gl : null,
+                maxDrawdown: feesMissing ? null : maxdd,
               };
             })
-            .sort((a, b) => b.netPnl - a.netPnl);
+            .sort((a, b) => (a.netPnl === null ? (b.netPnl === null ? 0 : 1) : b.netPnl === null ? -1 : b.netPnl - a.netPnl));
         })()
       : [];
 
@@ -954,49 +1083,57 @@ export function readMeicPerformance(
     // These two read gross `SUM(pnl)` while the calendar beside them read net, so one MEIC page
     // showed two different curves both labelled net. Net-of-fees is the module-wide definition
     // (core.ledgers, flies, and the calendar below all use it), and fees are a real drag on this
-    // strategy -- a gross equity curve overstates every drawdown recovery.
-    const dailyRows = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT trade_date, COALESCE(SUM(pnl - COALESCE(fees, 0)), 0) AS net FROM ic_trades WHERE ${where}
-          GROUP BY trade_date ORDER BY trade_date`,
-      )
-      .all(...params);
-    const equity = equityCurve(
-      dailyRows.map((r) => ({ date: String(r["trade_date"]), net: Number(r["net"]) })),
+    // strategy -- a gross equity curve overstates every drawdown recovery. A day holding a condor
+    // without recorded fees has no net, so the path stops before it (`untilFeesUnrecorded`).
+    const daily = untilFeesUnrecorded(
+      db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT trade_date, COALESCE(SUM(${MEIC_NET}), 0) AS net, ${FEES_MISSING} FROM ic_trades WHERE ${where}
+            GROUP BY trade_date ORDER BY trade_date`,
+        )
+        .all(...params),
     );
+    const equity = equityCurve(daily.rows.map((r) => ({ date: String(r["trade_date"]), net: Number(r["net"]) })));
 
     // --- risk-adjusted metrics from the DAILY series regardless of display granularity ---
-    const risk = riskSummary(equity);
+    // Over the whole window or not at all: ratios over the stretch before a gap would read as the window's.
+    const risk = daily.unrecorded.from === null ? riskSummary(equity) : { ...EMPTY_RISK, sampleSize: equity.length };
 
     // --- per-period series ---
     const tradeRows = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT trade_date, pnl, fees FROM ic_trades WHERE ${where} ORDER BY trade_date`,
-      )
+      .prepare<string[], Record<string, unknown>>(`SELECT trade_date, pnl, fees FROM ic_trades WHERE ${where} ORDER BY trade_date`)
       .all(...params);
-    const buckets = new Map<string, number[]>();
+    // A period holding a condor without recorded fees has no net, and no cumulative from it on.
+    const buckets = new Map<string, { nets: number[]; feesMissing: number }>();
     for (const r of tradeRows) {
       const key = periodKey(granularity, String(r["trade_date"]));
-      let list = buckets.get(key);
-      if (list === undefined) {
-        list = [];
-        buckets.set(key, list);
+      let bucket = buckets.get(key);
+      if (bucket === undefined) {
+        bucket = { nets: [], feesMissing: 0 };
+        buckets.set(key, bucket);
       }
-      if (r["pnl"] !== null) list.push(Number(r["pnl"]) - Number(r["fees"] ?? 0));
+      if (settledWithoutFees(r)) bucket.feesMissing += 1;
+      else if (r["pnl"] !== null) bucket.nets.push(Number(r["pnl"]) - Number(r["fees"]));
     }
-    let runningCum = 0;
+    let runningCum: number | null = 0;
     const periods = [...buckets.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([period, nets]) => {
+      .map(([period, { nets, feesMissing }]) => {
+        const trades = nets.length + feesMissing;
+        if (feesMissing > 0) {
+          runningCum = null;
+          const nr = { netPnl: null, winRatePct: null, profitFactor: null, avgWin: null, avgLoss: null, expectancy: null };
+          return { period, trades, cumulative: null, ...nr };
+        }
         const net = nets.reduce((s, v) => s + v, 0);
-        runningCum += net;
+        if (runningCum !== null) runningCum += net;
         const wins = nets.filter((v) => v > 0);
         const losses = nets.filter((v) => v <= 0);
         const gw = wins.reduce((s, v) => s + v, 0);
         const gl = Math.abs(losses.reduce((s, v) => s + v, 0));
         return {
           period,
-          trades: nets.length,
+          trades,
           netPnl: net,
           cumulative: runningCum,
           winRatePct: nets.length > 0 ? (wins.length / nets.length) * 100 : null,
@@ -1012,25 +1149,28 @@ export function readMeicPerformance(
       ? (() => {
           const rows = db
             .prepare<string[], Record<string, unknown>>(
-              `SELECT ${armColumn} AS arm, trade_date, COALESCE(SUM(pnl - COALESCE(fees, 0)), 0) AS net FROM ic_trades
+              `SELECT ${armColumn} AS arm, trade_date, COALESCE(SUM(${MEIC_NET}), 0) AS net, ${FEES_MISSING} FROM ic_trades
                 WHERE ${RESOLVED} AND ${armColumn} IS NOT NULL${eraOn ? " AND era = ?" : ""}
                 GROUP BY arm, trade_date ORDER BY arm, trade_date`,
             )
             .all(...(eraOn ? [activeEra] : []));
-          const byArm = new Map<string, Array<{ date: string; cumulative: number }>>();
-          const running = new Map<string, number>();
+          const byArm = new Map<string, Array<Record<string, unknown>>>();
           for (const r of rows) {
             const arm = String(r["arm"]);
-            const next = (running.get(arm) ?? 0) + Number(r["net"]);
-            running.set(arm, next);
             let list = byArm.get(arm);
             if (list === undefined) {
               list = [];
               byArm.set(arm, list);
             }
-            list.push({ date: String(r["trade_date"]), cumulative: next });
+            list.push(r);
           }
-          return [...byArm.entries()].map(([arm, points]) => ({ arm, points }));
+          // Each arm's line stops before its own first day without recorded fees, as the equity path does.
+          return [...byArm.entries()].map(([arm, days]) => {
+            const kept = untilFeesUnrecorded(days);
+            let running = 0;
+            const points = kept.rows.map((r) => ({ date: String(r["trade_date"]), cumulative: (running += Number(r["net"])) }));
+            return { arm, points, fees: kept.unrecorded };
+          });
         })()
       : [];
 
@@ -1039,8 +1179,7 @@ export function readMeicPerformance(
       db
         .prepare<string[], Record<string, unknown>>(
           `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
-                  SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                  AVG(pnl - COALESCE(fees, 0)) AS avg_net
+                  ${BUCKET_NET}
              FROM ic_trades WHERE ${where} AND pnl IS NOT NULL
             GROUP BY bucket ORDER BY bucket`,
         )
@@ -1051,8 +1190,7 @@ export function readMeicPerformance(
             bucket: String(r["bucket"] ?? "?"),
             trades,
             sessions: Number(r["sessions"]),
-            winPct: trades > 0 ? (Number(r["wins"]) / trades) * 100 : null,
-            avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
+            ...bucketStats(r, trades),
           };
         });
 
@@ -1089,6 +1227,7 @@ export function readMeicPerformance(
       mode,
       arms,
       equity,
+      seriesFees: daily.unrecorded,
       risk,
       periods,
       studyArms,
@@ -1132,8 +1271,9 @@ const ENTRY_HOUR = `
 
 export interface MeicDeepAnalytics {
   mode: TradingMode;
-  /** Per trade date: gross, fees, net, count — the calendar heatmap's cells. */
-  calendar: Array<{ date: string; net: number; trades: number }>;
+  /** Per trade date: net and count — the calendar heatmap's cells. A day holding a condor without
+   *  recorded fees has no net (null, n/r). */
+  calendar: Array<{ date: string; net: number | null; trades: number }>;
   nlv: Array<{ date: string; nlv: number }>;
   byDelta: MeicBreakdownRow[];
   byWing: MeicBreakdownRow[];
@@ -1142,24 +1282,20 @@ export interface MeicDeepAnalytics {
   byHour: MeicBreakdownRow[];
 }
 
-export function readMeicDeepAnalytics(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  scope: MeicScopeFilter = NO_SCOPE,
-): MeicDeepAnalytics {
+export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter = NO_SCOPE): MeicDeepAnalytics {
   const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.meicDir, file);
   const empty: MeicDeepAnalytics = { mode, calendar: [], nlv: [], byDelta: [], byWing: [], bySymbol: [], byWeekday: [], byHour: [] };
   const key = `meic-deep:${dbPath}:${etToday()}:${scopeKey(scope)}`;
   return memoReadOnlyDb<MeicDeepAnalytics>(dbPath, key, empty, (db) => {
-    const sc = scopeSql(db, scope);
+    const sc = pooledScopeSql(db, scope);
     const calendar = db
       .prepare<string[], Record<string, unknown>>(
-        `SELECT trade_date, SUM(pnl) - SUM(COALESCE(fees, 0)) AS net, COUNT(*) AS trades
+        `SELECT trade_date, SUM(${MEIC_NET}) AS net, COUNT(*) AS trades, ${FEES_MISSING}
            FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and} GROUP BY trade_date ORDER BY trade_date`,
       )
       .all(...sc.params)
-      .map((r) => ({ date: String(r["trade_date"]), net: Number(r["net"]), trades: Number(r["trades"]) }));
+      .map((r) => ({ date: String(r["trade_date"]), net: feesRecorded(r, Number(r["net"])), trades: Number(r["trades"]) }));
 
     const nlvEra = eraDateSql(scope.era, "summary_date");
     const nlv = db
@@ -1172,14 +1308,13 @@ export function readMeicDeepAnalytics(
       .map((r) => ({ date: String(r["summary_date"]), nlv: Number(r["closing_nlv"]) }));
 
     // Signal breakdowns, MEIC-dashboard rules: pnl IS NOT NULL, avg net = pnl − fees.
-    const breakdown = (bucketExpr: string): MeicBreakdownRow[] =>
+    const breakdown = (bucketExpr: string, orderBy = "bucket"): MeicBreakdownRow[] =>
       db
         .prepare<string[], Record<string, unknown>>(
           `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
-                  SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                  AVG(pnl - COALESCE(fees, 0)) AS avg_net
+                  ${BUCKET_NET}
              FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and}
-            GROUP BY bucket ORDER BY bucket`,
+            GROUP BY bucket ORDER BY ${orderBy}`,
         )
         .all(...sc.params)
         .map((r) => {
@@ -1188,8 +1323,7 @@ export function readMeicDeepAnalytics(
             bucket: String(r["bucket"] ?? "?"),
             trades,
             sessions: Number(r["sessions"]),
-            winPct: trades > 0 ? (Number(r["wins"]) / trades) * 100 : null,
-            avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
+            ...bucketStats(r, trades),
           };
         });
 
@@ -1209,6 +1343,8 @@ export function readMeicDeepAnalytics(
         `CASE CAST(strftime('%w', trade_date) AS INTEGER)
               WHEN 0 THEN 'Sun' WHEN 1 THEN 'Mon' WHEN 2 THEN 'Tue' WHEN 3 THEN 'Wed'
               WHEN 4 THEN 'Thu' WHEN 5 THEN 'Fri' ELSE 'Sat' END`,
+        // As the week runs, Monday first: by name it would read Fri, Mon, Thu, Tue, Wed.
+        `MIN((CAST(strftime('%w', trade_date) AS INTEGER) + 6) % 7)`,
       ),
       // Entry hour, read off the stored ET timestamp — already ET, whether it
       // carries an explicit -04:00/-05:00 offset or an "ET"/"EDT" suffix, so no
@@ -1229,27 +1365,30 @@ export function readMeicDeepAnalytics(
 export interface MeicAnalytics {
   mode: TradingMode;
   /** TODAY / WEEK / MONTH / YEAR / ALL. Net is after fees, as everywhere else in the suite. */
-  periods: Array<{ label: string; net: number; trades: number; wins: number; losses: number }>;
+  periods: Array<{ label: string; net: number | null; trades: number; wins: number | null; losses: number | null }>;
   /**
    * Today's result per arm — which arm actually made the money, the question the page could
    * not answer. The Performance tab's per-arm table is cumulative and states that it ignores
    * the page's scope, so it never covered this.
    */
-  byArm: Array<{ arm: string; trades: number; net: number; winPct: number | null; avg: number | null; profitFactor: number | null }>;
+  byArm: Array<{ arm: string; trades: number; net: number | null; winPct: number | null; avg: number | null; profitFactor: number | null }>;
   /** Today's fee drag per arm, same grouping as byArm: `credit` is premium collected,
    *  `fees` trading fees (settlement out where recorded), `dragPct` = fees ÷ credit (`feeDragPct`). */
-  armFeeDrag: Array<{ arm: string; credit: number; fees: number; settlementFees: number | null; net: number; dragPct: number | null }>;
+  armFeeDrag: Array<{
+    arm: string;
+    credit: number;
+    fees: number;
+    settlementFees: number | null;
+    net: number | null;
+    dragPct: number | null;
+  }>;
   exitReasons: Array<{ reason: string; count: number }>;
   /** The scope's fee drag over settled rows: premium collected, trading fees, settlement (null =
    *  n/r on any row) and net, so credit is never called gross and fees never carry settlement. */
-  feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number; dragPct: number | null };
+  feeDrag: { credit: number; fees: number; settlementFees: number | null; netPnl: number | null; dragPct: number | null };
 }
 
-export function readMeicAnalytics(
-  config: ConsoleConfig,
-  mode: TradingMode,
-  scope: MeicScopeFilter = NO_SCOPE,
-): MeicAnalytics {
+export function readMeicAnalytics(config: ConsoleConfig, mode: TradingMode, scope: MeicScopeFilter = NO_SCOPE): MeicAnalytics {
   const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.meicDir, file);
   const empty: MeicAnalytics = {
@@ -1268,7 +1407,10 @@ export function readMeicAnalytics(
   // only when the ledger is written or the ET date turns, so it is memoised on both.
   const key = `meic-analytics:${dbPath}:${today}:${scope.symbol ?? ""}|${scope.profile ?? ""}|${scope.era ?? ""}`;
   return memoReadOnlyDb<MeicAnalytics>(dbPath, key, empty, (db) => {
+    // The per-arm rows (today by arm, fee drag by arm) are one row per arm under the page scope;
+    // every pooled figure (the periods, exit reasons, fee drag) leaves the set-apart arms out.
     const sc = scopeSql(db, scope);
+    const pooled = pooledScopeSql(db, scope);
     const monday = new Date(Date.UTC(nowEt.getFullYear(), nowEt.getMonth(), nowEt.getDate()));
     monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
     const starts: Array<[string, string | null]> = [
@@ -1288,27 +1430,28 @@ export function readMeicAnalytics(
     // two columns separately would charge those rows' fees against a P&L they have not earned yet
     // and report every profile down by exactly its fees — a number that looks like a result. With
     // the subtraction inside, an unsettled row is NULL and drops out of the sum entirely.
-    const NET = "COALESCE(SUM(pnl - COALESCE(fees, 0)), 0)";
+    // Every figure here selects `FEES_MISSING` beside it and reads n/r while a row lacks its fees.
+    const NET = `COALESCE(SUM(${MEIC_NET}), 0)`;
     // The rows that actually contribute to NET, so an average has the same denominator as its total.
     const SETTLED = "SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END)";
-    const WINS = "SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END)";
-    const LOSSES = "SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) <= 0 THEN 1 ELSE 0 END)";
+    const WINS = `SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END)`;
+    const LOSSES = `SUM(CASE WHEN ${MEIC_NET} <= 0 THEN 1 ELSE 0 END)`;
     const periodStmt = db.prepare<string[], Record<string, unknown>>(
-      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses
-         FROM ic_trades WHERE ${RESOLVED} AND trade_date >= ?${sc.and}`,
+      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses, ${FEES_MISSING}
+         FROM ic_trades WHERE ${RESOLVED} AND trade_date >= ?${pooled.and}`,
     );
     const allStmt = db.prepare<string[], Record<string, unknown>>(
-      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses
-         FROM ic_trades WHERE ${RESOLVED}${sc.and}`,
+      `SELECT ${NET} AS net, COUNT(*) AS trades, ${WINS} AS wins, ${LOSSES} AS losses, ${FEES_MISSING}
+         FROM ic_trades WHERE ${RESOLVED}${pooled.and}`,
     );
     const periods = starts.map(([label, start]) => {
-      const r = (start === null ? allStmt.get(...sc.params) : periodStmt.get(start, ...sc.params)) ?? {};
+      const r = (start === null ? allStmt.get(...pooled.params) : periodStmt.get(start, ...pooled.params)) ?? {};
       return {
         label,
-        net: Number(r["net"] ?? 0),
+        net: feesRecorded(r, Number(r["net"] ?? 0)),
         trades: Number(r["trades"] ?? 0),
-        wins: Number(r["wins"] ?? 0),
-        losses: Number(r["losses"] ?? 0),
+        wins: feesRecorded(r, Number(r["wins"] ?? 0)),
+        losses: feesRecorded(r, Number(r["losses"] ?? 0)),
       };
     });
 
@@ -1319,8 +1462,8 @@ export function readMeicAnalytics(
       .prepare<string[], Record<string, unknown>>(
         `SELECT ${icArm(db)} AS profile, ${SETTLED} AS trades,
                 ${NET} AS net, ${WINS} AS wins, ${LOSSES} AS losses,
-                COALESCE(SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN pnl - COALESCE(fees, 0) ELSE 0 END), 0) AS won,
-                COALESCE(SUM(CASE WHEN pnl - COALESCE(fees, 0) < 0 THEN COALESCE(fees, 0) - pnl ELSE 0 END), 0) AS lost
+                COALESCE(SUM(CASE WHEN ${MEIC_NET} > 0 THEN ${MEIC_NET} ELSE 0 END), 0) AS won,
+                COALESCE(SUM(CASE WHEN ${MEIC_NET} < 0 THEN -${MEIC_NET} ELSE 0 END), 0) AS lost, ${FEES_MISSING}
            FROM ic_trades WHERE ${RESOLVED} AND trade_date = ?${sc.and}
           GROUP BY profile HAVING trades > 0 ORDER BY net DESC`,
       )
@@ -1334,10 +1477,10 @@ export function readMeicAnalytics(
       return {
         arm: String(r["profile"] ?? "?"),
         trades,
-        net,
-        winPct: wins + losses > 0 ? (wins / (wins + losses)) * 100 : null,
-        avg: trades > 0 ? net / trades : null,
-        profitFactor: lost > 0 ? Number(r["won"]) / lost : null,
+        net: feesRecorded(r, net),
+        winPct: wins + losses > 0 ? feesRecorded(r, (wins / (wins + losses)) * 100) : null,
+        avg: trades > 0 ? feesRecorded(r, net / trades) : null,
+        profitFactor: lost > 0 ? feesRecorded(r, Number(r["won"]) / lost) : null,
       };
     });
 
@@ -1349,7 +1492,7 @@ export function readMeicAnalytics(
     const settleCol = meicCol(db, "settlement_fees");
     const DRAG_SUMS = `COALESCE(SUM(net_credit * COALESCE(${meicCol(db, "dollar_multiplier")}, 100) * COALESCE(quantity, 1)), 0) AS credit,
                 COALESCE(SUM(fees), 0) AS fees_total, COALESCE(SUM(${settleCol}), 0) AS settlement,
-                COUNT(${settleCol}) AS settlement_rows, COUNT(*) AS rows_n, ${NET} AS net`;
+                COUNT(${settleCol}) AS settlement_rows, COUNT(*) AS rows_n, ${NET} AS net, ${FEES_MISSING}`;
     const dragOf = (r: Record<string, unknown>) => {
       const credit = round2(Number(r["credit"] ?? 0));
       const recorded = round2(Number(r["settlement"] ?? 0));
@@ -1358,7 +1501,7 @@ export function readMeicAnalytics(
         credit,
         fees,
         settlementFees: sumIfAllRecorded(recorded, Number(r["settlement_rows"] ?? 0), Number(r["rows_n"] ?? 0)),
-        net: Number(r["net"] ?? 0),
+        net: feesRecorded(r, Number(r["net"] ?? 0)),
         dragPct: feeDragPct(fees, credit),
       };
     };
@@ -1398,21 +1541,19 @@ export function readMeicAnalytics(
            FROM (SELECT t.ic_order_id, t.exit_reason,
                         MAX(CASE WHEN l.side = 'put' THEN l.status END) AS put_status,
                         MAX(CASE WHEN l.side = 'call' THEN l.status END) AS call_status
-                   FROM (SELECT * FROM ic_trades WHERE ${RESOLVED}${sc.and}) t
+                   FROM (SELECT * FROM ic_trades WHERE ${RESOLVED}${pooled.and}) t
                    LEFT JOIN ic_spread_legs l ON l.ic_order_id = t.ic_order_id
                   GROUP BY t.ic_order_id)
           GROUP BY reason ORDER BY count DESC`,
       )
-      .all(...sc.params)
+      .all(...pooled.params)
       .map((r) => ({ reason: String(r["reason"]), count: Number(r["count"]) }));
 
     // Settled rows only, as above: an open row's fees against no result yet was the same mix.
     const fd = dragOf(
       db
-        .prepare<string[], Record<string, unknown>>(
-          `SELECT ${DRAG_SUMS} FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and}`,
-        )
-        .get(...sc.params) ?? {},
+        .prepare<string[], Record<string, unknown>>(`SELECT ${DRAG_SUMS} FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${pooled.and}`)
+        .get(...pooled.params) ?? {},
     );
     return {
       mode,
@@ -1455,7 +1596,7 @@ export interface MeicForestArm {
    * most of the book comes off before settlement. Without these counts beside it, the curve's wing
    * losses read as risk the book ran rather than as risk the stops existed to prevent.
    */
-  outcome: { entered: number; stopped: number; expired: number; open: number; realisedNet: number };
+  outcome: { entered: number; stopped: number; expired: number; open: number; realisedNet: number | null };
 }
 
 export interface MeicForest {
@@ -1489,12 +1630,7 @@ const FOREST_SPOT_MAX_AGE_S = 15 * 60;
  *  marker froze at the day's final entry while the 30-second refetch redrew the same number. Today's
  *  session now reads the shared stream cache (the loops' own source, age-gated); a past session
  *  shows its settlement print; the last entry is the fallback. */
-function forestSpot(
-  config: ConsoleConfig,
-  tradeDate: string,
-  symbol: string | null,
-  rows: Array<Record<string, unknown>>,
-): number | null {
+function forestSpot(config: ConsoleConfig, tradeDate: string, symbol: string | null, rows: Array<Record<string, unknown>>): number | null {
   const nowEt = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const cached = (maxAgeS: number): number | undefined => {
@@ -1662,7 +1798,7 @@ export function readMeicForest(
                   .join(", ")},
                 net_credit, quantity, status, underlying_price_entry,
                 ${hasColumn(db, "ic_trades", "settle_underlying") ? "settle_underlying" : "NULL AS settle_underlying"},
-                pnl, COALESCE(fees, 0) AS fees
+                pnl, fees
            FROM ic_trades
           WHERE trade_date = ?${and}`,
       )
@@ -1678,8 +1814,7 @@ export function readMeicForest(
       if (s !== null && str(r["status"]) !== "cancelled") counts.set(s, (counts.get(s) ?? 0) + 1);
     }
     const symbols = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([s]) => s);
-    const chosen =
-      scope.symbol ?? (forestSymbol !== null && counts.has(forestSymbol) ? forestSymbol : (symbols[0] ?? null));
+    const chosen = scope.symbol ?? (forestSymbol !== null && counts.has(forestSymbol) ? forestSymbol : (symbols[0] ?? null));
     const rows = chosen === null ? allRows : allRows.filter((r) => str(r["symbol"]) === chosen);
 
     // Open positions build the live curves (a partial condor is open on its held side); the whole
@@ -1747,10 +1882,10 @@ export function readMeicForest(
             expired: list.filter((r) => statusOf(r) === "expired").length,
             open: list.filter((r) => statusOf(r) === "open" || statusOf(r) === "partial").length,
             // pnl - fees, the same net every other MEIC surface reports.
-            realisedNet: list.reduce(
-              (sum, r) => sum + (num(r["pnl"]) === null ? 0 : (num(r["pnl"]) ?? 0) - (num(r["fees"]) ?? 0)),
-              0,
-            ),
+            // n/r while a settled condor in the arm has no fees recorded.
+            realisedNet: list.some(settledWithoutFees)
+              ? null
+              : list.reduce((sum, r) => sum + (num(r["pnl"]) === null ? 0 : (num(r["pnl"]) ?? 0) - (num(r["fees"]) ?? 0)), 0),
           };
           return { arm, positions, prices, pnl, perPosition, outcome };
         });
@@ -1898,13 +2033,10 @@ export function readMeicDivergence(
           agreementRatePct: matches.length > 0 ? (matches.filter(Boolean).length / matches.length) * 100 : null,
         }))
         .sort((a, b) => (b.agreementRatePct ?? 0) - (a.agreementRatePct ?? 0)),
-      outcomes: [...outcomeCounts.entries()]
-        .map(([outcome, count]) => ({ outcome, count }))
-        .sort((a, b) => b.count - a.count),
+      outcomes: [...outcomeCounts.entries()].map(([outcome, count]) => ({ outcome, count })).sort((a, b) => b.count - a.count),
     };
   });
 }
-
 
 /**
  * MEIC's costs page: each arm's closed condors, judged against the credit received, and its entry
@@ -1982,6 +2114,32 @@ function toNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** A condor the summary's window holds, as the mark needs it. */
+interface HeldCondor {
+  id: number;
+  tradeDate: string;
+  entryCash: number | null;
+  feesToDate: number | null;
+  bothSidesHeld: boolean;
+  legs: MarkLegs | null;
+}
+
+/**
+ * The summary's held condors marked now, as the Live page marks MEIC's (`meicMark.meicOpenMark`): only
+ * while the window reaches today's session, and outside the summary's memo, since the mark moves with
+ * the stream cache, not the ledger. A row from a past session, a side already closed or a leg without a
+ * fresh quote leaves its condor unmarked, and one unmarked condor makes the sum n/r.
+ */
+function withOpenMark(config: ConsoleConfig, slice: MeicSummarySlice, held: HeldCondor[], now: Date): MeicSummarySlice {
+  const today = etToday(now);
+  const reachesToday = (slice.window.to ?? today) >= today;
+  if (held.length === 0 || !reachesToday) return slice;
+  const markable = held.filter((h) => h.tradeDate === today && h.bothSidesHeld && h.legs !== null);
+  const marks = markCondors(config, new Map(markable.map((h) => [h.id, h.legs!])), now.getTime());
+  const openMark = sumMarks(held.map((h) => ({ mark: marks.get(h.id) ?? null, entryCash: h.entryCash, feesToDate: h.feesToDate })));
+  return { ...slice, hero: { ...slice.hero, openMark } };
+}
+
 export function readMeicSummary(
   config: ConsoleConfig,
   mode: TradingMode,
@@ -1989,6 +2147,7 @@ export function readMeicSummary(
   range: string | undefined,
   day: string | null,
   entryPage: number | undefined,
+  now: Date = new Date(),
 ): MeicSummarySlice {
   const file = mode === "live" ? "meic_trades.db" : "paper_trades.db";
   const dbPath = path.join(config.paths.meicDir, file);
@@ -1996,7 +2155,24 @@ export function readMeicSummary(
     mode,
     window: { from: null, to: null, label: "" },
     era: scope.era ?? CURRENT_ERA,
-    hero: { trades: 0, sessions: 0, gross: 0, fees: 0, settlement: 0, slippage: 0, net: 0, credit: 0, winPct: null, wins: 0, daysWon: 0, daysLost: 0, openTrades: 0, openRisk: 0, shape: shapeOf([]) },
+    hero: {
+      trades: 0,
+      sessions: 0,
+      gross: 0,
+      fees: 0,
+      settlement: 0,
+      slippage: 0,
+      net: 0,
+      credit: 0,
+      winPct: null,
+      wins: 0,
+      daysWon: 0,
+      daysLost: 0,
+      openTrades: 0,
+      openRisk: 0,
+      feesMissing: 0,
+      shape: shapeOf([]),
+    },
     capturePct: null,
     captureRawPct: null,
     returnOnRisk: { capitalAtRisk: null, rorPct: null, rorRawPct: null, coverage: null },
@@ -2005,6 +2181,7 @@ export function readMeicSummary(
     entryTime: [],
     evaluations: { evaluated: 0, filled: 0, refused: 0, outcomes: [], market: { gexNegPct: null, medianIvRank: null, quality: null } },
     arms: [],
+    setApart: [],
     delta: [],
     wing: [],
     weekday: [],
@@ -2018,119 +2195,155 @@ export function readMeicSummary(
   // One snapshot (`withReadSnapshot`'s transaction, inside the memo): the hero and the arm rows are
   // separate queries, and must sum over the same ledger.
   const key = `meic-summary:${dbPath}:${etToday()}:${scopeKey(scope)}:${range ?? ""}:${resolvedDay ?? ""}:${entryPage ?? ""}`;
-  return memoReadOnlyDb<MeicSummarySlice>(dbPath, key, empty, (db) => db.transaction(() => {
-    const win = summaryWindow(range, resolvedDay);
-    const era = scope.era ?? CURRENT_ERA;
-    const eraBound = era !== "ALL";
-    // The trade side takes the file's own scope helper (era + symbol + arm, column-guarded), then
-    // the window bounds on trade_date — the history table's own convention (`rangeClauses`).
-    const sc = scopeSql(db, scope);
-    const rc = rangeClauses("trade_date", { from: win.from, to: win.to });
-    const winAnd = rc.clauses.length > 0 ? ` AND ${rc.clauses.join(" AND ")}` : "";
-    const where = `${RESOLVED}${sc.and}${winAnd}`;
-    const params = [...sc.params, ...rc.params];
-    const mult = `COALESCE(${meicCol(db, "dollar_multiplier")}, 100) * COALESCE(quantity, 1)`;
-    const settleCol = meicCol(db, "settlement_fees");
-    const slipCol = meicCol(db, "slippage_dollars");
-    const armCol = icArm(db);
-    // Same settled-row denominators the analytics read defines (line ~1096): trades that contribute
-    // to a money figure, and the fee-adjusted net they sum to.
-    const NET = "COALESCE(SUM(pnl - COALESCE(fees, 0)), 0)";
-    const SETTLED = "SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END)";
+  const read = memoReadOnlyDb<{ slice: MeicSummarySlice; held: HeldCondor[] }>(dbPath, key, { slice: empty, held: [] }, (db) =>
+    db.transaction(() => {
+      const win = summaryWindow(range, resolvedDay);
+      const era = scope.era ?? CURRENT_ERA;
+      const eraBound = era !== "ALL";
+      // The trade side takes the file's own scope helper (era + symbol + arm, column-guarded), then
+      // the window bounds on trade_date — the history table's own convention (`rangeClauses`).
+      // Pooled (#1738): with no arm picked, every figure but the by-arm card and the set-apart
+      // lines leaves out `control` and the advised arms.
+      const sc = pooledScopeSql(db, scope);
+      const rc = rangeClauses("trade_date", { from: win.from, to: win.to });
+      const winAnd = rc.clauses.length > 0 ? ` AND ${rc.clauses.join(" AND ")}` : "";
+      const where = `${RESOLVED}${sc.and}${winAnd}`;
+      const params = [...sc.params, ...rc.params];
+      const mult = `COALESCE(${meicCol(db, "dollar_multiplier")}, 100) * COALESCE(quantity, 1)`;
+      const settleCol = meicCol(db, "settlement_fees");
+      const slipCol = meicCol(db, "slippage_dollars");
+      const armCol = icArm(db);
+      // Same settled-row denominators the analytics read defines (line ~1096): trades that contribute
+      // to a money figure, and the fee-adjusted net they sum to.
+      const NET = `COALESCE(SUM(${MEIC_NET}), 0)`;
+      const SETTLED = "SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END)";
 
-    // -- Hero. The totals shape readMeic computes (line ~385) over the window: gross = SUM(pnl)
-    //    over settled rows, fees = total − settlement, net = gross − total. Unsettled rows (NULL
-    //    pnl) drop out of every money figure but still count toward trades-attributed fields.
-    const t = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
+      // -- Hero. The totals shape readMeic computes (line ~385) over the window: gross = SUM(pnl)
+      //    over settled rows, fees = total − settlement, net = gross − total. Unsettled rows (NULL
+      //    pnl) drop out of every money figure but still count toward trades-attributed fields.
+      const t =
+        db
+          .prepare<string[], Record<string, unknown>>(
+            `SELECT COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
                 COALESCE(SUM(pnl), 0) AS gross, COALESCE(SUM(fees), 0) AS fees_total,
                 COALESCE(SUM(${settleCol}), 0) AS settlement,
                 SUM(CASE WHEN ${settleCol} IS NULL THEN 1 ELSE 0 END) AS settle_missing,
+                ${FEES_MISSING},
                 COALESCE(SUM(${slipCol}), 0) AS slippage,
                 COALESCE(SUM(net_credit * ${mult}), 0) AS credit,
-                SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins
+                SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins
            FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-      )
-      .get(...params) ?? {};
-    // The rings' session arc: sessions whose fee-adjusted net was positive or negative. Same
-    // settled-row rule — a session of only unsettled rows counts in neither.
-    const days = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT COALESCE(SUM(pnl - COALESCE(fees, 0)), 0) AS net
+          )
+          .get(...params) ?? {};
+      // The rings' session arc: sessions whose fee-adjusted net was positive or negative. Same
+      // settled-row rule — a session of only unsettled rows counts in neither.
+      const days = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT ${NET} AS net
            FROM ic_trades WHERE ${where} AND pnl IS NOT NULL GROUP BY trade_date`,
-      )
-      .all(...params);
-    let daysWon = 0;
-    let daysLost = 0;
-    for (const r of days) {
-      if (Number(r["net"] ?? 0) > 0) daysWon += 1;
-      else if (Number(r["net"] ?? 0) < 0) daysLost += 1;
-    }
-    const open = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT COUNT(*) AS n,
-                COALESCE(SUM((wing_width - COALESCE(net_credit, 0.0)) * ${mult}), 0.0) AS cap
-           FROM ic_trades WHERE status IN ('open', 'partial')${sc.and}${winAnd}`,
-      )
-      .get(...params) ?? {};
-    const gross = Math.round(Number(t["gross"] ?? 0) * 100) / 100;
-    const feesTotal = Number(t["fees_total"] ?? 0);
-    // The UNrounded net sum, kept beside the hero's cent-rounded one: the return-on-risk ratio
-    // divides what the review fact set's own division divides — the unrounded sum, of which the
-    // displayed net is the rounded key. A cent in the fourth decimal place of a percentage.
-    const netRaw = Number(t["gross"] ?? 0) - feesTotal;
-    // Settlement is n/r unless EVERY settled row recorded its split (the suite's money rule: a
-    // partial sum is never shown as the total, and an unrecorded split stays inside fees).
-    const settleMissing = Number(t["settle_missing"] ?? 0);
-    const settlement = settleMissing > 0 ? null : Math.round(Number(t["settlement"] ?? 0) * 100) / 100;
-    const trades = Number(t["trades"] ?? 0);
-    const wins = Number(t["wins"] ?? 0);
-    const hero = {
-      trades,
-      sessions: Number(t["sessions"] ?? 0),
-      gross,
-      fees: Math.round((feesTotal - (settlement ?? 0)) * 100) / 100,
-      settlement,
-      slippage: Math.round(Number(t["slippage"] ?? 0) * 100) / 100,
-      net: Math.round(netRaw * 100) / 100,
-      credit: Math.round(Number(t["credit"] ?? 0) * 100) / 100,
-      winPct: trades > 0 ? (wins / trades) * 100 : null,
-      wins,
-      daysWon,
-      daysLost,
-      openTrades: Number(open["n"] ?? 0),
-      openRisk: Math.round(Number(open["cap"] ?? 0) * 100) / 100,
-      // The cards' second faces: per-trade nets over the same settled rows the totals sum.
-      shape: shapeOf(
+        )
+        .all(...params);
+      // n/r while the window holds a condor without fees (the hero's count): a session's sign is not known.
+      const daysUnknown = feesUnrecorded(t);
+      const daysWon = daysUnknown ? null : days.filter((r) => Number(r["net"] ?? 0) > 0).length;
+      const daysLost = daysUnknown ? null : days.filter((r) => Number(r["net"] ?? 0) < 0).length;
+      // Held, as the live loop counts it: a `partial_entry` condor holds legs too (it is never marked).
+      const heldWhere = `status IN ('open', 'partial', 'partial_entry')${sc.and}${winAnd}`;
+      const open =
         db
           .prepare<string[], Record<string, unknown>>(
-            `SELECT pnl - COALESCE(fees, 0) AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
+            `SELECT COUNT(*) AS n,
+                COALESCE(SUM((wing_width - COALESCE(net_credit, 0.0)) * ${mult}), 0.0) AS cap
+           FROM ic_trades WHERE ${heldWhere}`,
           )
-          .all(...params)
-          .map((r) => Number(r["net"] ?? 0)),
-      ),
-    };
+          .get(...params) ?? {};
+      // The same held rows, each as the mark needs it (`withOpenMark`, outside the memo).
+      const legCol = (name: string) => `${meicCol(db, name)} AS ${name}`;
+      const held: HeldCondor[] = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT id, trade_date, status, net_credit, put_credit, call_credit, quantity, fees, put_stop_cost, call_stop_cost,
+                ${legCol("dollar_multiplier")}, ${legCol("put_symbol")}, ${legCol("long_put_symbol")},
+                ${legCol("call_symbol")}, ${legCol("long_call_symbol")}
+           FROM ic_trades WHERE ${heldWhere}`,
+        )
+        .all(...params)
+        .map((r) => {
+          const mult = num(r["dollar_multiplier"]) ?? 100;
+          const qty = num(r["quantity"]) ?? 1;
+          return {
+            id: num(r["id"]) ?? 0,
+            tradeDate: str(r["trade_date"]) ?? "",
+            entryCash: meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, qty),
+            feesToDate: num(r["fees"]),
+            bothSidesHeld: str(r["status"]) !== "partial_entry" && num(r["put_stop_cost"]) === null && num(r["call_stop_cost"]) === null,
+            legs: markLegsOf(r),
+          };
+        });
+      const gross = Math.round(Number(t["gross"] ?? 0) * 100) / 100;
+      const feesTotal = Number(t["fees_total"] ?? 0);
+      // The UNrounded net sum, kept beside the hero's cent-rounded one: the return-on-risk ratio
+      // divides what the review fact set's own division divides — the unrounded sum, of which the
+      // displayed net is the rounded key. A cent in the fourth decimal place of a percentage.
+      const netRaw = Number(t["gross"] ?? 0) - feesTotal;
+      // Settlement is n/r unless EVERY settled row recorded its split (the suite's money rule: a
+      // partial sum is never shown as the total, and an unrecorded split stays inside fees).
+      const settleMissing = Number(t["settle_missing"] ?? 0);
+      const settlement = settleMissing > 0 ? null : Math.round(Number(t["settlement"] ?? 0) * 100) / 100;
+      const trades = Number(t["trades"] ?? 0);
+      const wins = Number(t["wins"] ?? 0);
+      // Settled rows that never recorded their fees: a net summed over them would count those fees at
+      // $0, so the net is n/r (null) while any is missing, and the count says why.
+      const feesMissing = Number(t["fees_missing"] ?? 0);
+      const hero = {
+        trades,
+        sessions: Number(t["sessions"] ?? 0),
+        gross,
+        fees: Math.round((feesTotal - (settlement ?? 0)) * 100) / 100,
+        settlement,
+        slippage: Math.round(Number(t["slippage"] ?? 0) * 100) / 100,
+        net: feesMissing > 0 ? null : Math.round(netRaw * 100) / 100,
+        credit: Math.round(Number(t["credit"] ?? 0) * 100) / 100,
+        // A win counts a fee-less row's fees at $0 too, so the rate is n/r with the net.
+        winPct: trades > 0 && feesMissing === 0 ? (wins / trades) * 100 : null,
+        wins,
+        daysWon,
+        daysLost,
+        openTrades: Number(open["n"] ?? 0),
+        openRisk: Math.round(Number(open["cap"] ?? 0) * 100) / 100,
+        openMark: null,
+        feesMissing,
+        // The cards' second faces: per-trade nets over the same settled rows the totals sum; none
+        // while a row's fees are unrecorded, since each would read that row's fees as $0.
+        shape: shapeOf(
+          feesMissing > 0
+            ? []
+            : db
+                .prepare<string[], Record<string, unknown>>(`SELECT ${MEIC_NET} AS net FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`)
+                .all(...params)
+                .map((r) => Number(r["net"] ?? 0)),
+        ),
+      };
 
-    // -- Capture: net kept of premium sold, clamped to the gauge's domain.
-    const captureRawPct = hero.credit > 0 ? (hero.net / hero.credit) * 100 : null;
-    const capturePct = captureRawPct === null ? null : Math.max(-50, Math.min(50, captureRawPct));
+      // -- Capture: net kept of premium sold, clamped to the gauge's domain.
+      const captureRawPct = hero.net !== null && hero.credit > 0 ? (hero.net / hero.credit) * 100 : null;
+      const capturePct = captureRawPct === null ? null : Math.max(-50, Math.min(50, captureRawPct));
 
-    // -- Return on risk: the review fact set's `on_max_risk`, mirrored. The denominator is
-    //    core.ledgers._meic_closed._capital's formula per settled row — (wing width − credit-or-0)
-    //    × multiplier × quantity, ROUNDED PER ROW as _capital rounds it, a missing credit reading
-    //    as zero exactly as `net_credit or 0.0` does there — summed over the same rows the hero's
-    //    money sums, so the ratio's two sides are one population. A row that cannot support the
-    //    formula (no wing width, or a credit at or above the width, where _capital returns None)
-    //    drops from the DENOMINATOR, never silently from the ratio; its count rides out
-    //    as "coverage" so a partial denominator is visible ("9/10"). The numerator is the
-    //    window's UNROUNDED net — the fact set's own division divides the unrounded sum while its
-    //    displayed net is the rounded key — pinned to the artifact by
-    //    test/meic-summary-reconcile.test.ts. Clamped −100..+100 for the needle — a defined-risk
-    //    trade cannot lose more than its capital — with the unclamped value kept for the label.
-    const capRow = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT COALESCE(SUM(CASE WHEN wing_width IS NOT NULL
+      // -- Return on risk: the review fact set's `on_max_risk`, mirrored. The denominator is
+      //    core.ledgers._meic_closed._capital's formula per settled row — (wing width − credit-or-0)
+      //    × multiplier × quantity, ROUNDED PER ROW as _capital rounds it, a missing credit reading
+      //    as zero exactly as `net_credit or 0.0` does there — summed over the same rows the hero's
+      //    money sums, so the ratio's two sides are one population. A row that cannot support the
+      //    formula (no wing width, or a credit at or above the width, where _capital returns None)
+      //    drops from the DENOMINATOR, never silently from the ratio; its count rides out
+      //    as "coverage" so a partial denominator is visible ("9/10"). The numerator is the
+      //    window's UNROUNDED net — the fact set's own division divides the unrounded sum while its
+      //    displayed net is the rounded key — pinned to the artifact by
+      //    test/meic-summary-reconcile.test.ts. Clamped −100..+100 for the needle — a defined-risk
+      //    trade cannot lose more than its capital — with the unclamped value kept for the label.
+      const capRow =
+        db
+          .prepare<string[], Record<string, unknown>>(
+            `SELECT COALESCE(SUM(CASE WHEN wing_width IS NOT NULL
                                    AND (wing_width - COALESCE(net_credit, 0.0)) * ${mult} > 0
                               THEN ROUND((wing_width - COALESCE(net_credit, 0.0)) * ${mult}, 2) END), 0.0) AS cap,
                 COUNT(*) AS n,
@@ -2138,25 +2351,24 @@ export function readMeicSummary(
                           AND (wing_width - COALESCE(net_credit, 0.0)) * ${mult} > 0
                     THEN 1 ELSE 0 END) AS cap_n
            FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-      )
-      .get(...params) ?? {};
-    const capN = Number(capRow["cap_n"] ?? 0);
-    const capitalAtRisk = capN > 0 ? Math.round(Number(capRow["cap"] ?? 0) * 100) / 100 : null;
-    const rorRawPct =
-      capitalAtRisk !== null && capitalAtRisk > 0 ? (netRaw / capitalAtRisk) * 100 : null;
-    const returnOnRisk = {
-      capitalAtRisk,
-      rorPct: rorRawPct === null ? null : Math.max(-100, Math.min(100, rorRawPct)),
-      rorRawPct,
-      coverage: `${capN}/${trades}`,
-    };
+          )
+          .get(...params) ?? {};
+      const capN = Number(capRow["cap_n"] ?? 0);
+      const capitalAtRisk = capN > 0 ? Math.round(Number(capRow["cap"] ?? 0) * 100) / 100 : null;
+      const rorRawPct = hero.net !== null && capitalAtRisk !== null && capitalAtRisk > 0 ? (netRaw / capitalAtRisk) * 100 : null;
+      const returnOnRisk = {
+        capitalAtRisk,
+        rorPct: rorRawPct === null ? null : Math.max(-100, Math.min(100, rorRawPct)),
+        rorRawPct,
+        coverage: `${capN}/${trades}`,
+      };
 
-    // -- Leg outcomes and the pair identity, one pass over the window's resolved ICs joined to
-    //    their legs. The subquery-first shape keeps the two `status` columns unambiguous — the
-    //    module's own margin read does the same join the same way (analytics.py's comment).
-    const legRows = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT t.ic_order_id, t.fees, t.net_credit, ${mult} AS mult,
+      // -- Leg outcomes and the pair identity, one pass over the window's resolved ICs joined to
+      //    their legs. The subquery-first shape keeps the two `status` columns unambiguous — the
+      //    module's own margin read does the same join the same way (analytics.py's comment).
+      const legRows = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT t.ic_order_id, t.fees, t.net_credit, ${mult} AS mult,
                 COALESCE(${meicCol(db, "put_stop_cost")}, 0) AS put_stop_cost,
                 COALESCE(${meicCol(db, "call_stop_cost")}, 0) AS call_stop_cost,
                 ${meicCol(db, "put_settle_value")} AS put_settle_value,
@@ -2166,256 +2378,269 @@ export function readMeicSummary(
            FROM (SELECT * FROM ic_trades WHERE ${where} AND pnl IS NOT NULL) t
            LEFT JOIN ic_spread_legs l ON l.ic_order_id = t.ic_order_id
           GROUP BY t.ic_order_id`,
-      )
-      .all(...params);
-    // Per-side credit SOLD — the wings' split of the entry cash, the same multiplicands the
-    // hero's credit sums. Per-side NET is not computed anywhere: pnl is the condor's.
-    const creditSums = db
-      .prepare<string[], { put: number; call: number }>(
-        `SELECT COALESCE(SUM(put_credit * ${mult}), 0) AS put,
+        )
+        .all(...params);
+      // Per-side credit SOLD — the wings' split of the entry cash, the same multiplicands the
+      // hero's credit sums. Per-side NET is not computed anywhere: pnl is the condor's.
+      const creditSums = db
+        .prepare<string[], { put: number; call: number }>(
+          `SELECT COALESCE(SUM(put_credit * ${mult}), 0) AS put,
                 COALESCE(SUM(call_credit * ${mult}), 0) AS call
            FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-      )
-      .get(...params) ?? { put: 0, call: 0 };
-    const legCount = (side: "put" | "call", status: string): number =>
-      legRows.filter((r) => str(r[`${side}_status`]) === status).length;
-    // `*_stop_cost` is the side's exit PRICE per share (paper.py records the decision's exit
-    // price), so the dollar debit is price × multiplier × quantity, summed in whole-position
-    // dollars like every other figure on the slide.
-    const stopDebit = (r: Record<string, unknown>, side: "put" | "call"): number =>
-      (toNum(r[`${side}_stop_cost`]) ?? 0) * (toNum(r["mult"]) ?? 100);
-    const perSideStop = {
-      put: legRows.reduce((s, r) => s + stopDebit(r, "put"), 0),
-      call: legRows.reduce((s, r) => s + stopDebit(r, "call"), 0),
-    };
-    const legs = (["put", "call"] as const).map((side) => {
-      const expired = legCount(side, "expired");
-      const stopped = legCount(side, "stopped");
-      const known = legRows.filter((r) => str(r[`${side}_status`]) !== null).length;
-      // The third state: a leg still OPEN whose settle value is recorded and non-zero is
-      // cash-settled ITM — `meicExitKind`'s own settled test, applied per leg.
-      const settled = legRows.filter(
-        (r) => str(r[`${side}_status`]) === "open" && Math.abs(toNum(r[`${side}_settle_value`]) ?? 0) > 0,
-      ).length;
-      return {
-        side,
-        credit: Math.round((side === "put" ? creditSums.put : creditSums.call) * 100) / 100,
-        expired,
-        stopped,
-        settled,
-        other: Math.max(0, known - expired - stopped - settled),
-        stopCost: Math.round((perSideStop[side] ?? 0) * 100) / 100,
+        )
+        .get(...params) ?? { put: 0, call: 0 };
+      const legCount = (side: "put" | "call", status: string): number => legRows.filter((r) => str(r[`${side}_status`]) === status).length;
+      // `*_stop_cost` is the side's exit PRICE per share (paper.py records the decision's exit
+      // price), so the dollar debit is price × multiplier × quantity, summed in whole-position
+      // dollars like every other figure on the slide.
+      const stopDebit = (r: Record<string, unknown>, side: "put" | "call"): number =>
+        (toNum(r[`${side}_stop_cost`]) ?? 0) * (toNum(r["mult"]) ?? 100);
+      const perSideStop = {
+        put: legRows.reduce((s, r) => s + stopDebit(r, "put"), 0),
+        call: legRows.reduce((s, r) => s + stopDebit(r, "call"), 0),
       };
-    });
-    {
-      const drift = Math.round(hero.credit * 100) - Math.round(legs.reduce((s, l) => s + l.credit, 0) * 100);
-      if (drift !== 0 && legs.length > 0) {
-        const idx = legs.reduce((best, l, i) => (l.credit > legs[best]!.credit ? i : best), 0);
-        const row = legs[idx]!;
-        row.credit = Math.round((row.credit + drift / 100) * 100) / 100;
-      }
-    }
-    const withLegs = legRows.filter((r) => str(r["put_status"]) !== null && str(r["call_status"]) !== null);
-    const pairCount = withLegs.length;
-    const clean = withLegs.filter((r) => str(r["put_status"]) === "expired" && str(r["call_status"]) === "expired").length;
-    const doubleStop = withLegs.filter((r) => str(r["put_status"]) === "stopped" && str(r["call_status"]) === "stopped").length;
-    const avgPairFee = pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["fees"]) ?? 0), 0) / pairCount : 0;
-    const avgPairCredit = pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["net_credit"]) ?? 0) * (toNum(r["mult"]) ?? 10000), 0) / pairCount : 0;
-    const pairs = {
-      trades: pairCount,
-      clean,
-      cleanPct: pairCount > 0 ? (clean / pairCount) * 100 : null,
-      doubleStopPct: pairCount > 0 ? (doubleStop / pairCount) * 100 : null,
-      breakevenBarPct: avgPairCredit > 0 ? (avgPairFee / avgPairCredit) * 100 : null,
-    };
-
-    // -- Entry-hour bands: the deep-analytics bucket verbatim, over the window. Fee-adjusted net
-    //    per band; unsettled rows contribute nothing to the net but count in the band's trades.
-    const hourRows = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT ${ENTRY_HOUR} AS hour, COUNT(*) AS n,
-                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN pnl - COALESCE(fees, 0) ELSE 0 END), 0) AS net,
-                SUM(CASE WHEN pnl IS NOT NULL AND pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END) AS settled_n
-           FROM ic_trades WHERE ${where} GROUP BY hour ORDER BY hour`,
-      )
-      .all(...params);
-    const entryTime = hourRows
-      .filter((r) => r["hour"] !== null)
-      .map((r) => {
-        const h = Number(r["hour"]);
-        const count = Number(r["n"] ?? 0);
-        const net = Math.round(Number(r["net"] ?? 0) * 100) / 100;
-        const wins = Number(r["wins"] ?? 0);
-        // Avg per trade is the bar the card draws — opportunity and edge are different
-        // questions, and total net answers only the first. The average never travels without
-        // its n; the card says the count beside every bar.
-        // Wins and the average are over the bucket's SETTLED trades (pnl NOT NULL), the module's
-        // convention: an open condor is not a realised $0, so it must not dilute the average,
-        // and an hour with every trade still open reads n/r, not 0%.
-        const settledN = Number(r["settled_n"] ?? 0);
-        const avg = settledN > 0 ? Math.round((net / settledN) * 100) / 100 : null;
+      const legs = (["put", "call"] as const).map((side) => {
+        const expired = legCount(side, "expired");
+        const stopped = legCount(side, "stopped");
+        const known = legRows.filter((r) => str(r[`${side}_status`]) !== null).length;
+        // The third state: a leg still OPEN whose settle value is recorded and non-zero is
+        // cash-settled ITM — `meicExitKind`'s own settled test, applied per leg.
+        const settled = legRows.filter(
+          (r) => str(r[`${side}_status`]) === "open" && Math.abs(toNum(r[`${side}_settle_value`]) ?? 0) > 0,
+        ).length;
         return {
-          hour: String(h),
-          label: `${String(h).padStart(2, "0")}:00-${String(h + 1).padStart(2, "0")}:00`,
-          offSession: h < 9 || h > 15,
-          net,
-          count,
-          avg,
-          winPct: settledN > 0 ? Math.round((wins / settledN) * 1000) / 10 : null,
+          side,
+          credit: Math.round((side === "put" ? creditSums.put : creditSums.call) * 100) / 100,
+          expired,
+          stopped,
+          settled,
+          other: Math.max(0, known - expired - stopped - settled),
+          stopCost: Math.round((perSideStop[side] ?? 0) * 100) / 100,
         };
       });
-
-    // -- The gate's ledger. `entry_attempts` carries arm/symbol/trade_date in its own columns, so
-    //    the scope rebuilds here — but the ARM column name still comes from the shared detector,
-    //    since older ledgers spell it `risk_profile`. The era column is newer still: an untagged
-    //    ledger stays unbounded rather than matching nothing.
-    // A ledger with no attempts table (an old or freshly created one) shows an empty gate
-    // ledger, not an error that would blank the whole slide through withReadOnlyDb's fallback.
-    const hasAttempts = hasTable(db, "entry_attempts");
-    const attemptsAll = (sql: string, p: string[]): Array<Record<string, unknown>> =>
-      hasAttempts ? db.prepare<string[], Record<string, unknown>>(sql).all(...p) : [];
-    const attemptArm = hasAttempts ? (findArmColumn(db, "entry_attempts") ?? "arm") : "arm";
-    const attemptHasEra = hasAttempts && hasColumn(db, "entry_attempts", "era");
-    // `entry_attempts` has no era column in this ledger generation (checked 2026-10), so the era
-    // bound rides the era's DATE SPAN via `eraDateSql` — the same bound `daily_summary` takes. A
-    // ledger that adds the column uses it directly.
-    const attemptEraSql = attemptHasEra ? (eraBound ? { sql: "era = ?", params: [era] } : { sql: null, params: [] }) : eraDateSql(era, "trade_date");
-    // `withArm` false builds the by-arm card's scope: every arm, whatever the header's arm select.
-    const buildAttemptScope = (withArm: boolean): { clauses: string[]; params: string[] } => {
-      const clauses: string[] = [];
-      const ps: string[] = [];
-      const add = (clause: string | null, param: string | null): void => {
-        if (clause !== null && param !== null) {
-          clauses.push(clause);
-          ps.push(param);
+      {
+        const drift = Math.round(hero.credit * 100) - Math.round(legs.reduce((s, l) => s + l.credit, 0) * 100);
+        if (drift !== 0 && legs.length > 0) {
+          const idx = legs.reduce((best, l, i) => (l.credit > legs[best]!.credit ? i : best), 0);
+          const row = legs[idx]!;
+          row.credit = Math.round((row.credit + drift / 100) * 100) / 100;
         }
-      };
-      add(win.from !== null ? "trade_date >= ?" : null, win.from);
-      add(win.to !== null ? "trade_date <= ?" : null, win.to);
-      if (withArm) add(scope.profile !== null ? `${attemptArm} = ?` : null, scope.profile);
-      add(scope.symbol !== null ? "symbol = ?" : null, scope.symbol);
-      if (attemptEraSql.sql !== null) {
-        clauses.push(attemptEraSql.sql);
-        ps.push(...attemptEraSql.params);
       }
-      return { clauses, params: ps };
-    };
-    const { clauses: attemptClauses, params: attemptParams } = buildAttemptScope(true);
-    const attemptWhere = attemptClauses.length > 0 ? attemptClauses.join(" AND ") : "1=1";
-    // The dominant-detail subquery repeats the outer WHERE over the same table, aliased a2. Every
-    // clause here starts with a bare column name, so the alias prefixes cleanly; the params bind
-    // SUBQUERY-FIRST, the order the placeholders appear in the SQL text.
-    const attemptWhereA2 = attemptClauses.length > 0 ? attemptClauses.map((c) => `a2.${c}`).join(" AND ") : "1=1";
-    const attemptParamsTwice = [...attemptParams, ...attemptParams];
-    const outcomeOrder = ["filled", "no_fill", "cadence_blocked", "sign_rule_blocked", "gate_blocked", "window_blocked", "no_candidate"];
-    const outcomeRows = attemptsAll(
-      `SELECT outcome, COUNT(*) AS n,
+      const withLegs = legRows.filter((r) => str(r["put_status"]) !== null && str(r["call_status"]) !== null);
+      const pairCount = withLegs.length;
+      const clean = withLegs.filter((r) => str(r["put_status"]) === "expired" && str(r["call_status"]) === "expired").length;
+      const doubleStop = withLegs.filter((r) => str(r["put_status"]) === "stopped" && str(r["call_status"]) === "stopped").length;
+      // n/r while a pair has no fees recorded: its fee would average in as $0.
+      const pairFeesMissing = feesUnrecorded(t) || withLegs.some((r) => toNum(r["fees"]) === null);
+      const avgPairFee = pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["fees"]) ?? 0), 0) / pairCount : 0;
+      const avgPairCredit =
+        pairCount > 0 ? withLegs.reduce((s, r) => s + (toNum(r["net_credit"]) ?? 0) * (toNum(r["mult"]) ?? 10000), 0) / pairCount : 0;
+      const pairs = {
+        trades: pairCount,
+        clean,
+        cleanPct: pairCount > 0 ? (clean / pairCount) * 100 : null,
+        doubleStopPct: pairCount > 0 ? (doubleStop / pairCount) * 100 : null,
+        breakevenBarPct: !pairFeesMissing && avgPairCredit > 0 ? (avgPairFee / avgPairCredit) * 100 : null,
+      };
+
+      // -- Entry-hour bands: the deep-analytics bucket verbatim, over the window. Fee-adjusted net
+      //    per band; unsettled rows contribute nothing to the net but count in the band's trades.
+      const hourRows = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT ${ENTRY_HOUR} AS hour, COUNT(*) AS n,
+                COALESCE(SUM(${MEIC_NET}), 0) AS net,
+                SUM(CASE WHEN ${MEIC_NET} > 0 THEN 1 ELSE 0 END) AS wins, ${FEES_MISSING},
+                SUM(CASE WHEN pnl IS NOT NULL THEN 1 ELSE 0 END) AS settled_n
+           FROM ic_trades WHERE ${where} GROUP BY hour ORDER BY hour`,
+        )
+        .all(...params);
+      const entryTime = hourRows
+        .filter((r) => r["hour"] !== null)
+        .map((r) => {
+          const h = Number(r["hour"]);
+          const count = Number(r["n"] ?? 0);
+          const net = Math.round(Number(r["net"] ?? 0) * 100) / 100;
+          const wins = Number(r["wins"] ?? 0);
+          // Avg per trade is the bar the card draws — opportunity and edge are different
+          // questions, and total net answers only the first. The average never travels without
+          // its n; the card says the count beside every bar.
+          // Wins and the average are over the bucket's SETTLED trades (pnl NOT NULL), the module's
+          // convention: an open condor is not a realised $0, so it must not dilute the average,
+          // and an hour with every trade still open reads n/r, not 0%.
+          const settledN = Number(r["settled_n"] ?? 0);
+          const avg = settledN > 0 ? feesRecorded(r, Math.round((net / settledN) * 100) / 100) : null;
+          return {
+            hour: String(h),
+            label: `${String(h).padStart(2, "0")}:00-${String(h + 1).padStart(2, "0")}:00`,
+            offSession: h < 9 || h > 15,
+            net: feesRecorded(r, net),
+            count,
+            avg,
+            winPct: settledN > 0 ? feesRecorded(r, Math.round((wins / settledN) * 1000) / 10) : null,
+          };
+        });
+
+      // -- The gate's ledger. `entry_attempts` carries arm/symbol/trade_date in its own columns, so
+      //    the scope rebuilds here — but the ARM column name still comes from the shared detector,
+      //    since older ledgers spell it `risk_profile`. The era column is newer still: an untagged
+      //    ledger stays unbounded rather than matching nothing.
+      // A ledger with no attempts table (an old or freshly created one) shows an empty gate
+      // ledger, not an error that would blank the whole slide through withReadOnlyDb's fallback.
+      const hasAttempts = hasTable(db, "entry_attempts");
+      const attemptsAll = (sql: string, p: string[]): Array<Record<string, unknown>> =>
+        hasAttempts ? db.prepare<string[], Record<string, unknown>>(sql).all(...p) : [];
+      const attemptArm = hasAttempts ? (findArmColumn(db, "entry_attempts") ?? "arm") : "arm";
+      const attemptHasEra = hasAttempts && hasColumn(db, "entry_attempts", "era");
+      // `entry_attempts` has no era column in this ledger generation (checked 2026-10), so the era
+      // bound rides the era's DATE SPAN via `eraDateSql` — the same bound `daily_summary` takes. A
+      // ledger that adds the column uses it directly.
+      const attemptEraSql = attemptHasEra
+        ? eraBound
+          ? { sql: "era = ?", params: [era] }
+          : { sql: null, params: [] }
+        : eraDateSql(era, "trade_date");
+      // `withArm` false builds the by-arm card's scope: every arm, whatever the header's arm select.
+      const buildAttemptScope = (withArm: boolean): { clauses: string[]; params: string[] } => {
+        const clauses: string[] = [];
+        const ps: string[] = [];
+        const add = (clause: string | null, param: string | null): void => {
+          if (clause !== null && param !== null) {
+            clauses.push(clause);
+            ps.push(param);
+          }
+        };
+        add(win.from !== null ? "trade_date >= ?" : null, win.from);
+        add(win.to !== null ? "trade_date <= ?" : null, win.to);
+        if (withArm) add(scope.profile !== null ? `${attemptArm} = ?` : null, scope.profile);
+        // The pooled gate's ledger leaves out the set-apart arms, as the hero does (#1738).
+        if (withArm && scope.profile === null) for (const [clause, param] of pooledArmClauses(attemptArm)) add(clause, param);
+        add(scope.symbol !== null ? "symbol = ?" : null, scope.symbol);
+        if (attemptEraSql.sql !== null) {
+          clauses.push(attemptEraSql.sql);
+          ps.push(...attemptEraSql.params);
+        }
+        return { clauses, params: ps };
+      };
+      const { clauses: attemptClauses, params: attemptParams } = buildAttemptScope(true);
+      const attemptWhere = attemptClauses.length > 0 ? attemptClauses.join(" AND ") : "1=1";
+      // The dominant-detail subquery repeats the outer WHERE over the same table, aliased a2. Every
+      // clause here starts with a bare column name, so the alias prefixes cleanly; the params bind
+      // SUBQUERY-FIRST, the order the placeholders appear in the SQL text.
+      const attemptWhereA2 = attemptClauses.length > 0 ? attemptClauses.map((c) => `a2.${c}`).join(" AND ") : "1=1";
+      const attemptParamsTwice = [...attemptParams, ...attemptParams];
+      const outcomeOrder = ["filled", "no_fill", "cadence_blocked", "sign_rule_blocked", "gate_blocked", "window_blocked", "no_candidate"];
+      const outcomeRows = attemptsAll(
+        `SELECT outcome, COUNT(*) AS n,
               (SELECT a2.block_detail FROM entry_attempts a2
                 WHERE a2.outcome = a.outcome AND ${attemptWhereA2}
                 GROUP BY a2.block_detail ORDER BY COUNT(*) DESC LIMIT 1) AS detail
          FROM entry_attempts a
         WHERE ${attemptWhere}
         GROUP BY outcome`,
-      attemptParamsTwice,
-    );
-    const evaluated = outcomeRows.reduce((s, r) => s + Number(r["n"] ?? 0), 0);
-    const filledN = Number(outcomeRows.find((r) => str(r["outcome"]) === "filled")?.["n"] ?? 0);
-    const outcomes = outcomeRows
-      .filter((r) => str(r["outcome"]) !== "filled")
-      .map((r) => ({ outcome: str(r["outcome"]) ?? "?", n: Number(r["n"] ?? 0), dominantDetail: str(r["detail"]) }))
-      .sort((a, b) => {
-        const ia = outcomeOrder.indexOf(a.outcome);
-        const ib = outcomeOrder.indexOf(b.outcome);
-        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || b.n - a.n;
-      });
-    // The market sketch aggregates exactly the refused rows the outcomes count — one WHERE, no
-    // separate sample that could disagree with the bars above it.
-    const refusedWhere = `outcome != 'filled' AND ${attemptWhere}`;
-    const gexRow = attemptsAll(
-      `SELECT AVG(CASE WHEN gex_net < 0 THEN 1.0 ELSE 0.0 END) AS gex, COUNT(*) AS n
+        attemptParamsTwice,
+      );
+      const evaluated = outcomeRows.reduce((s, r) => s + Number(r["n"] ?? 0), 0);
+      const filledN = Number(outcomeRows.find((r) => str(r["outcome"]) === "filled")?.["n"] ?? 0);
+      const outcomes = outcomeRows
+        .filter((r) => str(r["outcome"]) !== "filled")
+        .map((r) => ({ outcome: str(r["outcome"]) ?? "?", n: Number(r["n"] ?? 0), dominantDetail: str(r["detail"]) }))
+        .sort((a, b) => {
+          const ia = outcomeOrder.indexOf(a.outcome);
+          const ib = outcomeOrder.indexOf(b.outcome);
+          return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || b.n - a.n;
+        });
+      // The market sketch aggregates exactly the refused rows the outcomes count — one WHERE, no
+      // separate sample that could disagree with the bars above it.
+      const refusedWhere = `outcome != 'filled' AND ${attemptWhere}`;
+      const gexRow = attemptsAll(
+        `SELECT AVG(CASE WHEN gex_net < 0 THEN 1.0 ELSE 0.0 END) AS gex, COUNT(*) AS n
          FROM entry_attempts WHERE ${refusedWhere} AND gex_net IS NOT NULL`,
-      attemptParams,
-    )[0];
-    const ivCount = Number(
-      attemptsAll(`SELECT COUNT(*) AS n FROM entry_attempts WHERE ${refusedWhere} AND iv_rank IS NOT NULL`, attemptParams)[0]?.["n"] ?? 0,
-    );
-    const ivMedian =
-      ivCount > 0
-        ? toNum(
-            attemptsAll(
-              `SELECT iv_rank AS iv FROM entry_attempts WHERE ${refusedWhere} AND iv_rank IS NOT NULL
+        attemptParams,
+      )[0];
+      const ivCount = Number(
+        attemptsAll(`SELECT COUNT(*) AS n FROM entry_attempts WHERE ${refusedWhere} AND iv_rank IS NOT NULL`, attemptParams)[0]?.["n"] ?? 0,
+      );
+      const ivMedian =
+        ivCount > 0
+          ? toNum(
+              attemptsAll(
+                `SELECT iv_rank AS iv FROM entry_attempts WHERE ${refusedWhere} AND iv_rank IS NOT NULL
                 ORDER BY iv_rank LIMIT 1 OFFSET ${Math.floor(ivCount / 2)}`,
-              attemptParams,
-            )[0]?.["iv"],
-          )
-        : null;
-    const qualityRow = attemptsAll(
-      `SELECT session_quality AS q FROM entry_attempts WHERE ${refusedWhere} AND session_quality IS NOT NULL
+                attemptParams,
+              )[0]?.["iv"],
+            )
+          : null;
+      const qualityRow = attemptsAll(
+        `SELECT session_quality AS q FROM entry_attempts WHERE ${refusedWhere} AND session_quality IS NOT NULL
         GROUP BY session_quality ORDER BY COUNT(*) DESC LIMIT 1`,
-      attemptParams,
-    )[0];
-    const gexNeg = toNum(gexRow?.["gex"]);
-    const evaluations = {
-      evaluated,
-      filled: filledN,
-      refused: evaluated - filledN,
-      outcomes,
-      market: {
-        gexNegPct: gexNeg === null ? null : gexNeg * 100,
-        medianIvRank: ivMedian,
-        quality: str(qualityRow?.["q"]) ?? null,
-      },
-    };
+        attemptParams,
+      )[0];
+      const gexNeg = toNum(gexRow?.["gex"]);
+      const evaluations = {
+        evaluated,
+        filled: filledN,
+        refused: evaluated - filledN,
+        outcomes,
+        market: {
+          gexNegPct: gexNeg === null ? null : gexNeg * 100,
+          medianIvRank: ivMedian,
+          quality: str(qualityRow?.["q"]) ?? null,
+        },
+      };
 
-    // -- By arm: the hero's money per arm, plus each arm's own slice of the gate's ledger, joined
-    //    in the map below (not in SQL — the attempts table has no pnl, the trades table no
-    //    outcome; the JOIN key is the arm name both sides already speak).
-    // The comparison card is every arm by design, so its scope drops the header's arm select
-    // (symbol and era still bind). Rows are arm x symbol, so the gate counts join on both.
-    const allArms = scopeSql(db, { ...scope, profile: null });
-    const armWhere = `${RESOLVED}${allArms.and}${winAnd}`;
-    const armParams = [...allArms.params, ...rc.params];
-    const armMoney = db
-      .prepare<string[], Record<string, unknown>>(
-        // Money from settled rows only, as the hero's: an open condor's entry fees are already on
-        // its row, and counting them here put a day of open trades' fees on the card while the
-        // hero, summing settled rows, read zero (2026-10-30). Open rows still make an arm's row,
-        // so an arm trading today keeps its gate counts.
-        `SELECT ${armCol} AS arm, symbol,
+      // -- By arm: the hero's money per arm, plus each arm's own slice of the gate's ledger, joined
+      //    in the map below (not in SQL — the attempts table has no pnl, the trades table no
+      //    outcome; the JOIN key is the arm name both sides already speak).
+      // The comparison card is every arm by design, so its scope drops the header's arm select
+      // (symbol and era still bind). Rows are arm x symbol, so the gate counts join on both.
+      const allArms = scopeSql(db, { ...scope, profile: null });
+      const armWhere = `${RESOLVED}${allArms.and}${winAnd}`;
+      const armParams = [...allArms.params, ...rc.params];
+      const armMoney = db
+        .prepare<string[], Record<string, unknown>>(
+          // Money from settled rows only, as the hero's: an open condor's entry fees are already on
+          // its row, and counting them here put a day of open trades' fees on the card while the
+          // hero, summing settled rows, read zero (2026-10-30). Open rows still make an arm's row,
+          // so an arm trading today keeps its gate counts.
+          `SELECT ${armCol} AS arm, symbol,
                 ${SETTLED} AS trades, ${NET} AS net,
                 COALESCE(SUM(pnl), 0) AS gross,
-                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN fees END), 0) AS fees_total
+                COALESCE(SUM(CASE WHEN pnl IS NOT NULL THEN fees END), 0) AS fees_total,
+                ${FEES_MISSING}
            FROM ic_trades WHERE ${armWhere} GROUP BY ${armCol}, symbol`,
-      )
-      .all(...armParams);
-    const armAttempt = buildAttemptScope(false);
-    const armAttemptWhere = armAttempt.clauses.length > 0 ? armAttempt.clauses.join(" AND ") : "1=1";
-    const attemptPerArm = attemptsAll(
-      `SELECT ${attemptArm} AS arm, symbol, COUNT(*) AS evaluated,
+        )
+        .all(...armParams);
+      const armAttempt = buildAttemptScope(false);
+      const armAttemptWhere = armAttempt.clauses.length > 0 ? armAttempt.clauses.join(" AND ") : "1=1";
+      const attemptPerArm = attemptsAll(
+        `SELECT ${attemptArm} AS arm, symbol, COUNT(*) AS evaluated,
               SUM(CASE WHEN outcome = 'filled' THEN 1 ELSE 0 END) AS filled
          FROM entry_attempts WHERE ${armAttemptWhere} GROUP BY ${attemptArm}, symbol`,
-      armAttempt.params,
-    );
-    const dominantPerArm = attemptsAll(
-      `SELECT ${attemptArm} AS arm, symbol, outcome, COUNT(*) AS n FROM entry_attempts
+        armAttempt.params,
+      );
+      const dominantPerArm = attemptsAll(
+        `SELECT ${attemptArm} AS arm, symbol, outcome, COUNT(*) AS n FROM entry_attempts
         WHERE ${armAttemptWhere} AND outcome != 'filled' GROUP BY ${attemptArm}, symbol, outcome`,
-      armAttempt.params,
-    );
-    // Rounding residual: each arm's net is round2 of ITS OWN exact value, so the arms' rounded
-    // sums can drift a cent from the hero's rounded total. The suite's money rule says rows add
-    // up, so the residual — display rounding, never a money error — is assigned to the
-    // largest-magnitude arm, the way a ledger foots a column.
-    const plugResidual = (rows: Array<{ net: number }>, total: number): void => {
-      const drift = Math.round(total * 100) - Math.round(rows.reduce((s, r) => s + r.net, 0) * 100);
-      if (drift !== 0 && rows.length > 0) {
-        const idx = rows.reduce((best, r, i) => (Math.abs(r.net) > Math.abs(rows[best]!.net) ? i : best), 0);
-        const row = rows[idx]!;
-        row.net = Math.round((row.net + drift / 100) * 100) / 100;
-      }
-    };
-    const arms = armMoney
-      .map((r) => {
+        armAttempt.params,
+      );
+      // Rounding residual: each arm's net is round2 of ITS OWN exact value, so the arms' rounded
+      // sums can drift a cent from the hero's rounded total. The suite's money rule says rows add
+      // up, so the residual — display rounding, never a money error — is assigned to the
+      // largest-magnitude arm, the way a ledger foots a column.
+      // An n/r total, or an n/r row, has no figure to foot: nothing is plugged.
+      const plugResidual = (rows: Array<{ net: number | null }>, total: number | null): void => {
+        if (total === null || rows.some((r) => r.net === null)) return;
+        const drift = Math.round(total * 100) - Math.round(rows.reduce((s, r) => s + (r.net ?? 0), 0) * 100);
+        if (drift !== 0 && rows.length > 0) {
+          const idx = rows.reduce((best, r, i) => (Math.abs(r.net ?? 0) > Math.abs(rows[best]!.net ?? 0) ? i : best), 0);
+          const row = rows[idx]!;
+          row.net = Math.round(((row.net ?? 0) + drift / 100) * 100) / 100;
+        }
+      };
+      // A settled condor whose fees were never recorded makes its row's net n/r, as the hero's is: a
+      // sum over it would count those fees at $0.
+      const netOf = (r: Record<string, unknown>) => Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0);
+      const arms = armMoney.map((r) => {
         const arm = str(r["arm"]) ?? "—";
         const symbol = str(r["symbol"]);
         const same = (x: Record<string, unknown>) => str(x["arm"]) === arm && str(x["symbol"]) === symbol;
@@ -2428,90 +2653,111 @@ export function readMeicSummary(
           filled: Number(ev?.["filled"] ?? 0),
           refused: ev === undefined ? 0 : Number(ev["evaluated"]) - Number(ev["filled"]),
           dominant: dom === undefined ? null : (str(dom["outcome"]) ?? null),
-          net: Math.round((Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0)) * 100) / 100,
+          net: feesUnrecorded(r) ? null : Math.round(netOf(r) * 100) / 100,
         };
       });
-    // Footed to the card's OWN total (every arm), not the hero's, which the arm select narrows.
-    const armsTotal = armMoney.reduce((sum, r) => sum + Number(r["gross"] ?? 0) - Number(r["fees_total"] ?? 0), 0);
-    plugResidual(arms, Math.round(armsTotal * 100) / 100);
-    arms.sort((a, b) => b.net - a.net);
+      // -- Set apart (#1738): what the pooled figures left out, one line per group, from the same
+      //    settled rows the by-arm card sums. Only with no arm picked: a picked arm reads alone.
+      const setApart =
+        scope.profile !== null
+          ? []
+          : (["control", "advised"] as const satisfies readonly MeicSetApartGroup[]).flatMap((group) => {
+              const rows = armMoney.filter((r) => meicSetApartGroup(str(r["arm"]) ?? "") === group && Number(r["trades"] ?? 0) > 0);
+              if (rows.length === 0) return [];
+              return [
+                {
+                  group,
+                  arms: new Set(rows.map((r) => str(r["arm"]))).size,
+                  trades: rows.reduce((n, r) => n + Number(r["trades"] ?? 0), 0),
+                  net: rows.some(feesUnrecorded) ? null : Math.round(rows.reduce((n, r) => n + netOf(r), 0) * 100) / 100,
+                },
+              ];
+            });
+      if (scope.profile === null) {
+        // The card's rows foot to what the slide shows beside them: the pooled arms to the hero, each
+        // set-apart group to its own line, so the card's total is the hero plus those lines to the cent.
+        for (const [group, total] of [[null, hero.net], ...setApart.map((l) => [l.group, l.net] as const)] as const) {
+          plugResidual(
+            arms.filter((a) => meicSetApartGroup(a.arm) === group),
+            total,
+          );
+        }
+      } else {
+        // With an arm picked the card (every arm) foots to its own total, not the narrowed hero's.
+        const armsTotal = armMoney.some(feesUnrecorded) ? null : armMoney.reduce((sum, r) => sum + netOf(r), 0);
+        plugResidual(arms, armsTotal === null ? null : Math.round(armsTotal * 100) / 100);
+      }
+      // Highest net first, n/r rows last.
+      arms.sort((a, b) => (a.net === null ? (b.net === null ? 0 : 1) : b.net === null ? -1 : b.net - a.net));
 
-    // -- Signal breakdowns: the module's buckets verbatim, over the window. Same denominators as
-    //    the deep-analytics read: resolved, settled rows; avg net re-derived per bucket, never an
-    //    average of averages.
-    const signalWhere = `${RESOLVED} AND pnl IS NOT NULL${sc.and}${winAnd}`;
-    const breakdown = (bucketExpr: string): MeicSummaryBreakdown[] =>
-      db
-        .prepare<string[], Record<string, unknown>>(
-          `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades,
-                  SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-                  AVG(pnl - COALESCE(fees, 0)) AS avg_net
+      // -- Signal breakdowns: the module's buckets verbatim, over the window. Same denominators as
+      //    the deep-analytics read: resolved, settled rows; avg net re-derived per bucket, never an
+      //    average of averages.
+      const signalWhere = `${RESOLVED} AND pnl IS NOT NULL${sc.and}${winAnd}`;
+      const breakdown = (bucketExpr: string): MeicSummaryBreakdown[] =>
+        db
+          .prepare<string[], Record<string, unknown>>(
+            `SELECT ${bucketExpr} AS bucket, COUNT(*) AS trades,
+                  ${BUCKET_NET}
              FROM ic_trades WHERE ${signalWhere} GROUP BY bucket ORDER BY bucket`,
-        )
-        .all(...params)
-        .map((r) => ({
-          bucket: String(r["bucket"] ?? "?"),
-          trades: Number(r["trades"] ?? 0),
-          winPct: Number(r["trades"] ?? 0) > 0 ? (Number(r["wins"] ?? 0) / Number(r["trades"] ?? 1)) * 100 : null,
-          avgNet: r["avg_net"] === null ? null : Math.round(Number(r["avg_net"]) * 100) / 100,
-        }));
-    const delta = breakdown(
-      `CASE WHEN ABS(COALESCE(call_delta_at_entry, 0)) < 0.10 THEN '<0.10'
+          )
+          .all(...params)
+          .map((r) => ({
+            bucket: String(r["bucket"] ?? "?"),
+            trades: Number(r["trades"] ?? 0),
+            ...bucketStats(r, Number(r["trades"] ?? 0)),
+          }));
+      const delta = breakdown(
+        `CASE WHEN ABS(COALESCE(call_delta_at_entry, 0)) < 0.10 THEN '<0.10'
             WHEN ABS(call_delta_at_entry) < 0.15 THEN '0.10-0.15'
             WHEN ABS(call_delta_at_entry) < 0.20 THEN '0.15-0.20'
             ELSE '>=0.20' END`,
-    );
-    const wing = breakdown(`CAST(CAST(wing_width AS INTEGER) AS TEXT) || '-wide'`);
-    // Weekday in CALENDAR order, Mon-Fri, every day present even at zero trades — the label's
-    // alphabetical order is not the week's order, and a day that didn't trade is part of the
-    // answer (0 trades is a fact of the week, not a missing bucket).
-    const weekdayRows = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT CASE CAST(strftime('%w', trade_date) AS INTEGER)
+      );
+      const wing = breakdown(`CAST(CAST(wing_width AS INTEGER) AS TEXT) || '-wide'`);
+      // Weekday in CALENDAR order, Mon-Fri, every day present even at zero trades — the label's
+      // alphabetical order is not the week's order, and a day that didn't trade is part of the
+      // answer (0 trades is a fact of the week, not a missing bucket).
+      const weekdayRows = db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT CASE CAST(strftime('%w', trade_date) AS INTEGER)
                WHEN 1 THEN 'Mon' WHEN 2 THEN 'Tue' WHEN 3 THEN 'Wed'
                WHEN 4 THEN 'Thu' WHEN 5 THEN 'Fri' END AS bucket,
                COUNT(*) AS trades, COUNT(DISTINCT trade_date) AS sessions,
-               SUM(CASE WHEN pnl - COALESCE(fees, 0) > 0 THEN 1 ELSE 0 END) AS wins,
-               AVG(pnl - COALESCE(fees, 0)) AS avg_net
+               ${BUCKET_NET}
           FROM ic_trades WHERE ${where} AND pnl IS NOT NULL
          GROUP BY bucket`,
-      )
-      .all(...params);
-    const byDay = new Map(weekdayRows.map((r) => [String(r["bucket"] ?? "?"), r]));
-    const weekday: MeicBreakdownRow[] = ["Mon", "Tue", "Wed", "Thu", "Fri"].map((day) => {
-      const r = byDay.get(day);
-      if (!r) return { bucket: day, trades: 0, sessions: 0, winPct: null, avgNet: null };
-      const trades = Number(r["trades"]);
-      return {
-        bucket: day,
-        trades,
-        sessions: Number(r["sessions"]),
-        winPct: trades > 0 ? (Number(r["wins"]) / trades) * 100 : null,
-        avgNet: r["avg_net"] === null ? null : Number(r["avg_net"]),
-      };
-    });
+        )
+        .all(...params);
+      const byDay = new Map(weekdayRows.map((r) => [String(r["bucket"] ?? "?"), r]));
+      const weekday: MeicBreakdownRow[] = ["Mon", "Tue", "Wed", "Thu", "Fri"].map((day) => {
+        const r = byDay.get(day);
+        if (!r) return { bucket: day, trades: 0, sessions: 0, winPct: null, avgNet: null };
+        const trades = Number(r["trades"]);
+        return {
+          bucket: day,
+          trades,
+          sessions: Number(r["sessions"]),
+          ...bucketStats(r, trades),
+        };
+      });
 
-    // -- Entries: the window's settled rows, newest first, ONE PAGE of 40 (the card says "page k
-    //    of n", the URL carries ?page=, and the count is the same settled rows the money figures
-    //    count — the slice's arithmetic stays closed over what it shows). Structure text is the
-    //    leg pair in the module's vocabulary; provisional = unsettled (mark, not settlement — the
-    //    honesty badge).
-    const ENTRY_PAGE_SIZE = 40;
-    const page = Math.max(1, Math.floor(entryPage ?? 1));
-    const entryTotal = Number(
-      (
-        db
-          .prepare<string[], Record<string, unknown>>(
-            `SELECT COUNT(*) AS n FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`,
-          )
-          .get(...params) ?? {}
-      )["n"] ?? 0,
-    );
-    const entryPages = Math.max(1, Math.ceil(entryTotal / ENTRY_PAGE_SIZE));
-    const entryPageClamped = Math.min(page, entryPages);
-    const entryRows = db
-      .prepare<[...string[], number, number], Record<string, unknown>>(
-        `SELECT entry_time, ${armCol} AS arm, symbol, net_credit, ${mult} AS mult,
+      // -- Entries: the window's settled rows, newest first, ONE PAGE of 40 (the card says "page k
+      //    of n", the URL carries ?page=, and the count is the same settled rows the money figures
+      //    count — the slice's arithmetic stays closed over what it shows). Structure text is the
+      //    leg pair in the module's vocabulary; provisional = unsettled (mark, not settlement — the
+      //    honesty badge).
+      const ENTRY_PAGE_SIZE = 40;
+      const page = Math.max(1, Math.floor(entryPage ?? 1));
+      const entryTotal = Number(
+        (db
+          .prepare<string[], Record<string, unknown>>(`SELECT COUNT(*) AS n FROM ic_trades WHERE ${where} AND pnl IS NOT NULL`)
+          .get(...params) ?? {})["n"] ?? 0,
+      );
+      const entryPages = Math.max(1, Math.ceil(entryTotal / ENTRY_PAGE_SIZE));
+      const entryPageClamped = Math.min(page, entryPages);
+      const entryRows = db
+        .prepare<[...string[], number, number], Record<string, unknown>>(
+          `SELECT entry_time, ${armCol} AS arm, symbol, net_credit, ${mult} AS mult,
                 status, pnl, fees, ${settleCol} AS settlement,
                 ${meicCol(db, "put_settle_value")} AS put_settle_value,
                 ${meicCol(db, "call_settle_value")} AS call_settle_value,
@@ -2520,67 +2766,72 @@ export function readMeicSummary(
                 exit_reason
            FROM ic_trades WHERE ${where} AND pnl IS NOT NULL ORDER BY id DESC
           LIMIT ? OFFSET ?`,
-      )
-      .all(...params, ENTRY_PAGE_SIZE, (entryPageClamped - 1) * ENTRY_PAGE_SIZE);
-    const entries = {
-      rows: entryRows.map((r) => {
-        const credit = (toNum(r["net_credit"]) ?? 0) * (toNum(r["mult"]) ?? 10000);
-        const gross = toNum(r["pnl"]);
-        const feeTotal = toNum(r["fees"]) ?? 0;
-        const setFees = toNum(r["settlement"]) ?? 0;
-        const net = gross === null ? null : Math.round((gross - feeTotal) * 100) / 100;
-        const exitKind = meicExitKind(
-          gross,
-          str(r["exit_reason"]),
-          setFees,
-          toNum(r["put_settle_value"]),
-          toNum(r["call_settle_value"]),
-          str(r["status"]),
-          toNum(r["put_stop_cost"]),
-          toNum(r["call_stop_cost"]),
-        );
-        const held = meicHeldSide(r);
-        return {
-          time: str(r["entry_time"]) === null ? null : (str(r["entry_time"]) ?? "").slice(11, 16),
-          arm: str(r["arm"]) ?? "—",
-          symbol: str(r["symbol"]) ?? "—",
-          credit: Math.round(credit * 100) / 100,
-          structure:
-            exitKind === "settled"
-              ? "settled"
-              : exitKind === "closed"
-                ? "stopped/closed"
-                : exitKind === "expired"
-                  ? "expired OTM"
-                  : held !== null
-                    ? `${held === "put" ? "call" : "put"} stopped, ${held} open`
-                    : str(r["status"]) ?? "open",
-          net: net ?? 0,
-          provisional: exitKind === null,
-        };
-      }),
-      total: entryTotal,
-      pages: entryPages,
-      page: entryPageClamped,
-    };
+        )
+        .all(...params, ENTRY_PAGE_SIZE, (entryPageClamped - 1) * ENTRY_PAGE_SIZE);
+      const entries = {
+        rows: entryRows.map((r) => {
+          const credit = (toNum(r["net_credit"]) ?? 0) * (toNum(r["mult"]) ?? 10000);
+          const gross = toNum(r["pnl"]);
+          const feeTotal = toNum(r["fees"]);
+          const setFees = toNum(r["settlement"]) ?? 0;
+          // No net without fees recorded: n/r, never gross less $0.
+          const net = gross === null || feeTotal === null ? null : Math.round((gross - feeTotal) * 100) / 100;
+          const exitKind = meicExitKind(
+            gross,
+            str(r["exit_reason"]),
+            setFees,
+            toNum(r["put_settle_value"]),
+            toNum(r["call_settle_value"]),
+            str(r["status"]),
+            toNum(r["put_stop_cost"]),
+            toNum(r["call_stop_cost"]),
+          );
+          const held = meicHeldSide(r);
+          return {
+            time: str(r["entry_time"]) === null ? null : (str(r["entry_time"]) ?? "").slice(11, 16),
+            arm: str(r["arm"]) ?? "—",
+            symbol: str(r["symbol"]) ?? "—",
+            credit: Math.round(credit * 100) / 100,
+            structure:
+              exitKind === "settled"
+                ? "settled"
+                : exitKind === "closed"
+                  ? "stopped/closed"
+                  : exitKind === "expired"
+                    ? "expired OTM"
+                    : held !== null
+                      ? `${held === "put" ? "call" : "put"} stopped, ${held} open`
+                      : (str(r["status"]) ?? "open"),
+            net,
+            provisional: exitKind === null,
+          };
+        }),
+        total: entryTotal,
+        pages: entryPages,
+        page: entryPageClamped,
+      };
 
-    return {
-      mode,
-      window: win,
-      era: eraBound ? era : null,
-      hero,
-      capturePct,
-      captureRawPct,
-      returnOnRisk,
-      legs,
-      pairs,
-      entryTime,
-      evaluations,
-      arms,
-      delta,
-      wing,
-      weekday,
-      entries,
-    };
-  })());
+      const slice: MeicSummarySlice = {
+        mode,
+        window: win,
+        era: eraBound ? era : null,
+        hero,
+        capturePct,
+        captureRawPct,
+        returnOnRisk,
+        legs,
+        pairs,
+        entryTime,
+        evaluations,
+        arms,
+        setApart,
+        delta,
+        wing,
+        weekday,
+        entries,
+      };
+      return { slice, held };
+    })(),
+  );
+  return withOpenMark(config, read.slice, read.held, now);
 }

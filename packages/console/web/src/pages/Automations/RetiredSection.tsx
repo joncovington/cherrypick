@@ -22,7 +22,10 @@ const HELP: CardHelpContent = {
   body: (
     <>
       <HelpSection title="What retiring does">
-        <p>It switches the automation off and keeps it off: its switch on the Groups tab is locked. It enters nothing new. Anything it holds is still managed to its exits, and its record and this page stay.</p>
+        <p>
+          It switches the automation off and keeps it off: its switch on the Groups tab is locked. It enters nothing new. Anything it holds
+          is still managed to its exits, and its record and this page stay.
+        </p>
       </HelpSection>
       <HelpSection title="Reinstating">
         <p>Reinstating unlocks it. It stays off until you switch it on in its group, and then it starts at its next entry still ahead.</p>
@@ -62,7 +65,14 @@ export function RetiredSection({ m, open }: { m: GroupsEditMember; open: number 
     <Section id="automation-retired" concept="stand" tag="retired" question="Is it retired, and should it be?">
       <Card title="retired" collapseKey="automations-automation-retired" className="lv-12" help={HELP}>
         <div className="ret-head">
-          <Toggle on={asking ? !retired : retired} label={`${m.name}: retired`} tone="off" pending={asking} disabled={busy} onChange={() => setAsking(!asking)} />
+          <Toggle
+            on={asking ? !retired : retired}
+            label={`${m.name}: retired`}
+            tone="off"
+            pending={asking}
+            disabled={busy}
+            onChange={() => setAsking(!asking)}
+          />
           <span className={retired ? "ret-state is-retired" : "ret-state"}>{retiredWords(m)}</span>
           {retired && <span className="muted">It is off and stays off until you reinstate it.</span>}
         </div>
@@ -93,7 +103,8 @@ export function RetiredSection({ m, open }: { m: GroupsEditMember; open: number 
           <div>
             <dt>Backtest</dt>
             <dd>
-              {m.verdict === "failed" ? "Failed" : m.verdict === "passed" ? "Passed" : "No verdict yet"} · <a href="#automation-working">how it compares ›</a>
+              {m.verdict === "failed" ? "Failed" : m.verdict === "passed" ? "Passed" : "No verdict yet"} ·{" "}
+              <a href="#automation-working">how it compares ›</a>
             </dd>
           </div>
           <div>

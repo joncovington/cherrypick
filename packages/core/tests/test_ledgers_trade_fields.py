@@ -109,3 +109,25 @@ def test_earnings_reads_its_epoch_stamps_in_et_and_records_no_spot():
     [r] = ledgers.READERS["earnings"](conn)
     assert r["entry_time"].startswith("2026-10-14T15:30") and r["exit_time"].startswith("2026-10-15T09:45")
     assert r["entry_spot"] is None and r["exit_spot"] is None
+
+
+def test_earnings_entry_premium_is_the_size_of_its_signed_entry_credit_x_100():
+    # Stored signed and already times quantity: a credit received is negative, a debit paid positive.
+    sql = (
+        "CREATE TABLE trades (symbol TEXT, profile TEXT, strategy TEXT, pnl REAL, entry_cost REAL, "
+        "exit_cost REAL, closed_at REAL, entry_credit REAL)"
+    )
+    for credit, premium in ((-2.35, 235.0), (1.1, 110.0), (None, None)):
+        conn = _conn(sql, ("AAPL", "default", "iron_fly", 10.0, 1.0, 1.0, 1.76e9, credit))
+        [r] = ledgers.READERS["earnings"](conn)
+        assert r["entry_premium"] == premium and r["entry_credit"] is None
+
+
+def test_an_earnings_ledger_older_than_entry_credit_reads_no_premium():
+    conn = _conn(
+        "CREATE TABLE trades (symbol TEXT, profile TEXT, strategy TEXT, pnl REAL, entry_cost REAL, "
+        "exit_cost REAL, closed_at REAL)",
+        ("AAPL", "default", "iron_fly", 10.0, 1.0, 1.0, 1.76e9),
+    )
+    [r] = ledgers.READERS["earnings"](conn)
+    assert r["entry_premium"] is None

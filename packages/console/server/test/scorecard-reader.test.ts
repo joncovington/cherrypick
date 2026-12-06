@@ -11,7 +11,15 @@ describe("readScorecard", () => {
     setScorecardCaller(() => ({
       ok: true,
       error: null,
-      json: { ok: true, rows: [row], eras: { meic: { status: "ok", start: "2026-11-03" } }, looks: [{ key: "decision_due", words: "w" }], counts: { decision_due: 1 }, min_sessions: 10, modules: ["meic"] },
+      json: {
+        ok: true,
+        rows: [row],
+        eras: { meic: { status: "ok", start: "2026-11-03" } },
+        looks: [{ key: "decision_due", words: "w" }],
+        counts: { decision_due: 1 },
+        min_sessions: 10,
+        modules: ["meic"],
+      },
     }));
     const out = await readScorecard();
     expect(out.error).toBeNull();

@@ -159,11 +159,13 @@ describe("the flies trade log sorts on the server", () => {
 
 describe("the earnings history sorts on the server", () => {
   const history = async (sort?: string, dir?: "asc" | "desc") =>
-    (await readEarnings(
-      config,
-      { trades: { limit: 2, offset: 0, ...(sort !== undefined ? { sort, dir } : {}) }, reviews: FIRST_PAGE },
-      "ALL",
-    )).trades;
+    (
+      await readEarnings(
+        config,
+        { trades: { limit: 2, offset: 0, ...(sort !== undefined ? { sort, dir } : {}) }, reviews: FIRST_PAGE },
+        "ALL",
+      )
+    ).trades;
 
   it("serves the whole history's best first, not the default page re-ordered", async () => {
     expect((await history()).rows.map((r) => r.gross)).toEqual([-300, -200]);
@@ -195,8 +197,6 @@ describe("each web table offers only the sorts its reader names", () => {
   });
 
   it("earnings", async () => {
-    expect(listIn(web("Earnings/EarningsHistory.tsx"), "HISTORY_SORTS").sort()).toEqual(
-      Object.keys(EARNINGS_HISTORY_SORTS).sort(),
-    );
+    expect(listIn(web("Earnings/EarningsHistory.tsx"), "HISTORY_SORTS").sort()).toEqual(Object.keys(EARNINGS_HISTORY_SORTS).sort());
   });
 });

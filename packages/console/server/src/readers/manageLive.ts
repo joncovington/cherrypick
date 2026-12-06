@@ -34,7 +34,13 @@ const WATCHDOG_FRESH_S = 1_800;
 /** Weekday and minutes since midnight on the New York clock. */
 function nyClock(now: number): { weekday: string; minutes: number } {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
       .formatToParts(new Date(now))
       .map((p) => [p.type, p.value]),
   );
@@ -64,8 +70,10 @@ function arr(v: unknown): unknown[] {
 }
 
 /** OCC 2010 → DXLink streamer symbol, as `cherrypick.core.streamcache.occ_to_streamer_symbol` keys
- *  the cache ("GLW   261120P00112500" → ".GLW261120P112.5"). "" for anything that is not an option. */
+ *  the cache ("GLW   261120P00112500" → ".GLW261120P112.5"). A streamer symbol already
+ *  (MEIC's ledgers record legs as `.SPXW261204P7250`) passes through; "" for anything else. */
 export function occToStreamer(occ: string): string {
+  if (occ.startsWith(".")) return occ;
   const root = occ.slice(0, 6).trim();
   const m = /^(\d{6})([CP])(\d{5})(\d{3})/.exec(occ.slice(6));
   if (!root || !m) return "";
@@ -121,9 +129,7 @@ export function readFresh(
     const unquoted = symbols.filter((s) => !s.startsWith(".") && !out.mids.has(s));
     if (unquoted.length > 0) {
       const trades = db
-        .prepare(
-          `SELECT symbol, last FROM stream_trades WHERE symbol IN (${unquoted.map(() => "?").join(",")}) AND updated_at >= ?`,
-        )
+        .prepare(`SELECT symbol, last FROM stream_trades WHERE symbol IN (${unquoted.map(() => "?").join(",")}) AND updated_at >= ?`)
         .all(...unquoted, cutoff) as Rec[];
       for (const t of trades) {
         const last = num(t["last"]);
@@ -234,9 +240,7 @@ function liveAccount(a: Rec, fresh: Fresh): ManageLiveAccount {
       theta = theta !== null && ok ? theta + g.theta! * l.quantity * l.scale : null;
       const shares = ok ? g.delta! * l.quantity * l.scale : null;
       bwd =
-        bwd !== null && shares !== null && beta !== null && spot !== null && benchSpot
-          ? bwd + (shares * beta * spot) / benchSpot
-          : null;
+        bwd !== null && shares !== null && beta !== null && spot !== null && benchSpot ? bwd + (shares * beta * spot) / benchSpot : null;
     }
   }
   const netLiq = num(a["net_liq"]);
@@ -262,7 +266,16 @@ export function readManageLive(
   const sessions = listSessions(config);
   const session = sessions[sessions.length - 1] ?? null;
   const maxAge = closed ? CLOSED_MAX_AGE_S : MAX_AGE_S;
-  const empty: ManageLivePayload = { session, oldestQuoteAt: null, maxAgeSeconds: maxAge, closedMarks: closed, trades: [], accounts: [], spots: {}, marks: {} };
+  const empty: ManageLivePayload = {
+    session,
+    oldestQuoteAt: null,
+    maxAgeSeconds: maxAge,
+    closedMarks: closed,
+    trades: [],
+    accounts: [],
+    spots: {},
+    marks: {},
+  };
   if (session === null) return empty;
   const doc = readEvalDoc(config.paths.manageDir, session);
   if (doc === null) {

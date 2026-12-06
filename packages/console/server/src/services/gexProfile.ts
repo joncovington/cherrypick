@@ -10,14 +10,7 @@ import fs from "node:fs";
 import Database from "better-sqlite3";
 import type { ConsoleConfig } from "../config.js";
 import path from "node:path";
-import {
-  computeGexProfile,
-  contestedWalls,
-  volumeTotals,
-  nearestZeroGamma,
-  netWalls,
-  type ChainEntryInput,
-} from "../analytics/gex.js";
+import { computeGexProfile, contestedWalls, volumeTotals, nearestZeroGamma, netWalls, type ChainEntryInput } from "../analytics/gex.js";
 
 /** Epoch seconds of an ET wall-clock time on a date, DST-aware via Intl. */
 export function etEpoch(date: string, time: string): number {
@@ -75,10 +68,7 @@ export const LEFTOVER_ROW_SECONDS = 600;
 export function etParts(nowMs: number): { date: string; minutes: number; weekday: number } {
   const d = new Date(nowMs);
   const date = d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-  const [h, m] = d
-    .toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false })
-    .split(":")
-    .map(Number);
+  const [h, m] = d.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour12: false }).split(":").map(Number);
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
   return { date, minutes: (h! % 24) * 60 + m!, weekday };
 }
@@ -93,10 +83,7 @@ export function etParts(nowMs: number): { date: string; minutes: number; weekday
  * chain, labelled -- today's after the bell, otherwise the latest one before today. Never a later
  * expiry. No NYSE holiday calendar here; on a holiday the expiry chip still names what is shown.
  */
-export function candidateExpirations(
-  expirations: string[],
-  nowMs: number,
-): { mode: "live" | "last_session"; order: string[] } {
+export function candidateExpirations(expirations: string[], nowMs: number): { mode: "live" | "last_session"; order: string[] } {
   const { date, minutes, weekday } = etParts(nowMs);
   const weekdayNow = weekday >= 1 && weekday <= 5;
   if (weekdayNow && minutes >= 9 * 60 + 30 && minutes < 16 * 60) {
@@ -152,9 +139,7 @@ export function buildGexProfile(
     db.pragma("busy_timeout = 2000");
 
     const trade = db
-      .prepare<[string], Record<string, unknown>>(
-        "SELECT last, volume, updated_at FROM stream_trades WHERE symbol = ?",
-      )
+      .prepare<[string], Record<string, unknown>>("SELECT last, volume, updated_at FROM stream_trades WHERE symbol = ?")
       .get(symbol);
     const spot = typeof trade?.["last"] === "number" ? trade["last"] : null;
     // Seconds-epoch, same as every other reader of this table (meic/flies/earnings providers).
@@ -168,15 +153,9 @@ export function buildGexProfile(
       )
       .all(symbol)
       .map((r) => r.expiration);
-    const greeksStmt = db.prepare<[string], Record<string, unknown>>(
-      "SELECT gamma, iv, updated_at FROM stream_greeks WHERE symbol = ?",
-    );
-    const oiStmt = db.prepare<[string], Record<string, unknown>>(
-      "SELECT open_interest FROM stream_oi WHERE symbol = ?",
-    );
-    const volStmt = db.prepare<[string], Record<string, unknown>>(
-      "SELECT volume FROM stream_trades WHERE symbol = ?",
-    );
+    const greeksStmt = db.prepare<[string], Record<string, unknown>>("SELECT gamma, iv, updated_at FROM stream_greeks WHERE symbol = ?");
+    const oiStmt = db.prepare<[string], Record<string, unknown>>("SELECT open_interest FROM stream_oi WHERE symbol = ?");
+    const volStmt = db.prepare<[string], Record<string, unknown>>("SELECT volume FROM stream_trades WHERE symbol = ?");
 
     // "Today" is the ET date: this read `toISOString()`, the UTC date, which turns over at 20:00 ET.
     const picked = candidateExpirations(expirations, nowMs);

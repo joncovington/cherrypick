@@ -82,23 +82,74 @@ describe("readMeicLive", () => {
     const { cfg, meic } = home();
     ledger(meic, [
       // Open, put side stopped out (its close cost is recorded), call side still held.
-      { ...IC, id: 1, trade_date: "2026-10-15", entry_time: "2026-10-15 12:31:00 ET", status: "partial",
-        net_credit: 0.29, put_credit: 0.12, call_credit: 0.17, put_stop_cost: 0.3, fill_confirmed_at: "2026-10-15 12:31:05 ET" },
+      {
+        ...IC,
+        id: 1,
+        trade_date: "2026-10-15",
+        entry_time: "2026-10-15 12:31:00 ET",
+        status: "partial",
+        net_credit: 0.29,
+        put_credit: 0.12,
+        call_credit: 0.17,
+        put_stop_cost: 0.3,
+        fill_confirmed_at: "2026-10-15 12:31:05 ET",
+      },
       // A working entry: the credit is the limit asked.
       { ...IC, id: 2, trade_date: "2026-10-15", status: "pending", net_credit: 0.31 },
       // Left open from an earlier session, call side closing at the broker.
-      { ...IC, id: 3, trade_date: "2026-10-14", status: "open", net_credit: 0.25, put_credit: 0.1, call_credit: 0.15,
-        call_stop_fill_status: "pending" },
+      {
+        ...IC,
+        id: 3,
+        trade_date: "2026-10-14",
+        status: "open",
+        net_credit: 0.25,
+        put_credit: 0.1,
+        call_credit: 0.15,
+        call_stop_fill_status: "pending",
+      },
       { ...IC, id: 4, trade_date: "2026-10-15", status: "cancelled", net_credit: 0.3, exit_reason: "unfilled_rejected" },
       // Stopped: a stop is a close, settlement recorded as zero.
-      { ...IC, id: 5, trade_date: "2026-10-13", status: "stopped", net_credit: 0.35, put_credit: 0.14, call_credit: 0.21,
-        pnl: -40, fees: 6.5, settlement_fees: 0, exit_reason: "stop_triggered" },
+      {
+        ...IC,
+        id: 5,
+        trade_date: "2026-10-13",
+        status: "stopped",
+        net_credit: 0.35,
+        put_credit: 0.14,
+        call_credit: 0.21,
+        pnl: -40,
+        fees: 6.5,
+        settlement_fees: 0,
+        exit_reason: "stop_triggered",
+      },
       // Expired with a side in the money: settled, $5 of the fee total is settlement.
-      { ...IC, id: 6, trade_date: "2026-10-12", status: "expired", net_credit: 0.25, put_credit: 0.1, call_credit: 0.15,
-        pnl: 25, fees: 7.6, settlement_fees: 5, exit_reason: "expired", put_settle_value: 0.4 },
+      {
+        ...IC,
+        id: 6,
+        trade_date: "2026-10-12",
+        status: "expired",
+        net_credit: 0.25,
+        put_credit: 0.1,
+        call_credit: 0.15,
+        pnl: 25,
+        fees: 7.6,
+        settlement_fees: 5,
+        exit_reason: "expired",
+        put_settle_value: 0.4,
+      },
       // Force-closed on a ledger row that never recorded its settlement split.
-      { ...IC, id: 7, trade_date: "2026-10-09", status: "force_closed", net_credit: 0.2, put_credit: 0.08, call_credit: 0.12,
-        pnl: 10, fees: 3, exit_reason: "force_close" },
+      {
+        ...IC,
+        id: 7,
+        trade_date: "2026-10-09",
+        status: "force_closed",
+        net_credit: 0.2,
+        put_credit: 0.08,
+        call_credit: 0.12,
+        pnl: 10,
+        fees: 3,
+        exit_reason: "force_close",
+      },
     ]);
 
     const p = readMeicLive(cfg, NOON);
@@ -115,7 +166,15 @@ describe("readMeicLive", () => {
     expect(overdue).toMatchObject({ overdue: true, putHeld: true, callHeld: true, callClosing: true, putClosing: false });
 
     const stopped = p.history.find((r) => r.id === 5)!;
-    expect(stopped).toMatchObject({ entryCash: 35, exitCash: -75, gross: -40, fees: 6.5, settlementFees: 0, net: -46.5, exitKind: "closed" });
+    expect(stopped).toMatchObject({
+      entryCash: 35,
+      exitCash: -75,
+      gross: -40,
+      fees: 6.5,
+      settlementFees: 0,
+      net: -46.5,
+      exitKind: "closed",
+    });
     const settled = p.history.find((r) => r.id === 6)!;
     expect(settled).toMatchObject({ entryCash: 25, exitCash: 0, gross: 25, fees: 2.6, settlementFees: 5, net: 17.4, exitKind: "settled" });
     const forced = p.history.find((r) => r.id === 7)!;
@@ -128,16 +187,39 @@ describe("readMeicLive", () => {
 
     // One row never recorded settlement, so the total is n/r, and what was recorded still closes
     // the identity.
-    expect(p.totals).toMatchObject({ trades: 3, sessions: 3, gross: -5, fees: 12.1, settlementFees: null, settlementRecorded: 5, net: -22.1 });
+    expect(p.totals).toMatchObject({
+      trades: 3,
+      sessions: 3,
+      gross: -5,
+      fees: 12.1,
+      settlementFees: null,
+      settlementRecorded: 5,
+      net: -22.1,
+    });
     expect(Math.round((p.totals.gross - p.totals.fees - p.totals.settlementRecorded) * 100) / 100).toBe(p.totals.net);
   });
 
   it("reads the arm record, the disarm time and the halt flag as separate facts", () => {
     const { cfg, root } = home();
-    fs.writeFileSync(path.join(root, "config", "meic.json"), JSON.stringify({ enable_live_trading: true, live: { symbol: "XSP", disarm_time: "16:30" } }));
-    fs.writeFileSync(path.join(root, "state", "meic-live-arm.json"), JSON.stringify({ date: "2026-10-15", at: "2026-10-15T07:46:27-04:00", armed_by: "live-meic-start" }));
+    fs.writeFileSync(
+      path.join(root, "config", "meic.json"),
+      JSON.stringify({ enable_live_trading: true, live: { symbol: "XSP", disarm_time: "16:30" } }),
+    );
+    fs.writeFileSync(
+      path.join(root, "state", "meic-live-arm.json"),
+      JSON.stringify({ date: "2026-10-15", at: "2026-10-15T07:46:27-04:00", armed_by: "live-meic-start" }),
+    );
     let p = readMeicLive(cfg, NOON);
-    expect(p.arm).toMatchObject({ armed: true, stale: false, date: "2026-10-15", disarmTime: "16:30", pastDisarm: false, halted: false, liveEnabled: true, symbol: "XSP" });
+    expect(p.arm).toMatchObject({
+      armed: true,
+      stale: false,
+      date: "2026-10-15",
+      disarmTime: "16:30",
+      pastDisarm: false,
+      halted: false,
+      liveEnabled: true,
+      symbol: "XSP",
+    });
     expect(p.ledger).toBe("absent");
 
     fs.writeFileSync(path.join(root, "state", "halt-live.flag"), "");
@@ -152,20 +234,34 @@ describe("readMeicLive", () => {
   it("defaults the disarm time to 17:00 and an unreadable config to unknown, never off", () => {
     const { cfg } = home();
     const p = readMeicLive(cfg, EVENING);
-    expect(p.arm).toMatchObject({ armed: false, stale: false, date: null, disarmTime: "17:00", pastDisarm: true, liveEnabled: null, symbol: null });
+    expect(p.arm).toMatchObject({
+      armed: false,
+      stale: false,
+      date: null,
+      disarmTime: "17:00",
+      pastDisarm: true,
+      liveEnabled: null,
+      symbol: null,
+    });
   });
 
   it("reads the orphan, hold and broker-health files beside the ledger", () => {
     const { cfg, meic } = home();
     fs.writeFileSync(
       path.join(meic, "live_orphans.json"),
-      JSON.stringify({ at: "2026-10-15T12:00:00-04:00", orphans: [{ order_id: 4417, status: "Live", underlying_symbol: "XSP", external_identifier: null }] }),
+      JSON.stringify({
+        at: "2026-10-15T12:00:00-04:00",
+        orphans: [{ order_id: 4417, status: "Live", underlying_symbol: "XSP", external_identifier: null }],
+      }),
     );
     fs.writeFileSync(
       path.join(meic, "live_held.json"),
       JSON.stringify({ unresolved: { "ext-b": "timeout", "ext-a": "timeout" }, unrecorded: { "ext-c": { order_id: 99 } } }),
     );
-    fs.writeFileSync(path.join(meic, "live_broker_health.json"), JSON.stringify({ last_ok_at: "2026-10-15T15:59:00+00:00", failing_since: null, failures: 0 }));
+    fs.writeFileSync(
+      path.join(meic, "live_broker_health.json"),
+      JSON.stringify({ last_ok_at: "2026-10-15T15:59:00+00:00", failing_since: null, failures: 0 }),
+    );
     const p = readMeicLive(cfg, NOON);
     expect(p.orphans).toEqual({
       at: "2026-10-15T12:00:00-04:00",
@@ -200,9 +296,25 @@ describe("readMeicLive", () => {
       // Put side already stopped: never marked, whatever the cache holds.
       { ...IC, ...legs("261015"), id: 2, trade_date: "2026-10-15", status: "partial", net_credit: 0.29, put_stop_cost: 0.3 },
       // One leg's quote is older than two minutes: no mark.
-      { ...IC, ...legs("261015"), long_call_symbol: "XSP   261015C00676000", id: 3, trade_date: "2026-10-15", status: "open", net_credit: 0.3 },
+      {
+        ...IC,
+        ...legs("261015"),
+        long_call_symbol: "XSP   261015C00676000",
+        id: 3,
+        trade_date: "2026-10-15",
+        status: "open",
+        net_credit: 0.3,
+      },
       // One leg quotes one side only: no mark.
-      { ...IC, ...legs("261015"), long_put_symbol: "XSP   261015P00656000", id: 4, trade_date: "2026-10-15", status: "open", net_credit: 0.3 },
+      {
+        ...IC,
+        ...legs("261015"),
+        long_put_symbol: "XSP   261015P00656000",
+        id: 4,
+        trade_date: "2026-10-15",
+        status: "open",
+        net_credit: 0.3,
+      },
     ]);
     const cache = path.join(root, "stream_cache.db");
     const db = new Database(cache);
@@ -233,7 +345,19 @@ describe("readMeicLive", () => {
 
   it("has no mark without a stream cache", () => {
     const { cfg, meic } = home();
-    ledger(meic, [{ ...IC, put_symbol: "XSP   261015P00660000", long_put_symbol: "XSP   261015P00658000", call_symbol: "XSP   261015C00672000", long_call_symbol: "XSP   261015C00674000", id: 1, trade_date: "2026-10-15", status: "open", net_credit: 0.29 }]);
+    ledger(meic, [
+      {
+        ...IC,
+        put_symbol: "XSP   261015P00660000",
+        long_put_symbol: "XSP   261015P00658000",
+        call_symbol: "XSP   261015C00672000",
+        long_call_symbol: "XSP   261015C00674000",
+        id: 1,
+        trade_date: "2026-10-15",
+        status: "open",
+        net_credit: 0.29,
+      },
+    ]);
     expect(readMeicLive(cfg, NOON).open[0]!.mark).toBeNull();
   });
 

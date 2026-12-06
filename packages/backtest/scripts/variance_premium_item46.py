@@ -69,6 +69,22 @@ from cherrypick.core import bs, fees, impliedvar
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
+
+#: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
+REPLAY_CORRECTIONS = (
+    {"on": "2026-11-19", "what": "core's stock fee schedule is re-rated to tastytrade's 2026 one (the "
+     "clearing fee on buys and sells, the SEC rate and the FINRA TAF), which an ETF leg's delivered "
+     "shares carry through assignment_round_trip_fee (#1574 read the cause)", "why": "a reproduce run "
+     "read only the cost, net and settlement columns moved, and what is computed from them (cost "
+     "stress, drawdown, the means by name, regime and neighbourhood); every cell's verdict is unchanged",
+     "decided": "suite rule: a number recorded wrong is fixed at once", "before_read": False},
+    {"on": "2026-12-04", "what": "the buy-back of a short call's delivered shares is charged the "
+     "stock clearing fee (core.fees.assignment_round_trip_fee, #1574)", "why": "the buy-back is an "
+     "ordinary stock buy; it moves the same cost and net columns, and every cell's verdict is "
+     "unchanged", "decided": "user, "
+     "2026-12-04: land it now as a fix to a number recorded wrong", "before_read": False},
+)  # fmt: skip
 
 GROUPS = {
     "equity_index": ("SPXW", "SPY", "QQQ", "IWM"),
@@ -649,7 +665,7 @@ def coverage() -> dict:
 def cmd_plan(args) -> int:
     reqs = build_requests()
     path = Path(args.out) if args.out else _out_dir() / "path_requests.json"
-    path.write_text(json.dumps({"requests": reqs}, indent=0), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=0))
     print(
         json.dumps(
             {
@@ -670,7 +686,7 @@ def cmd_coverage(args) -> int:
         return 2
     doc = coverage()
     path = Path(args.out) if args.out else _out_dir() / "coverage.json"
-    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1))
     short = sum(not c["enough"] for c in doc["cells"].values())
     print(json.dumps({"cells": len(doc["cells"]), "cells_under_min_cycles": short, "file": str(path)}))
     return 0
@@ -961,8 +977,8 @@ def cmd_study(args) -> int:
         result, trade_log = study(args.account, log=lambda m: print(m, file=sys.stderr), rep=rep)
     out = _out_dir()
     path = Path(args.json) if args.json else out / "results.json"
-    path.write_text(json.dumps(result, indent=1), encoding="utf-8")
-    (path.parent / "trades.json").write_text(json.dumps(trade_log), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1))
+    write_text_atomic(path.parent / "trades.json", json.dumps(trade_log))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     counts = {
         w: sum(c["verdict"] == w for c in result["cells"].values()) for w in ("pass", "fail", "no verdict")

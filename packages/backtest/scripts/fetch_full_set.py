@@ -9,14 +9,16 @@ What is asked for, and why each part has a store of its own, is `cherrypick.back
 script writes that module's request files into the set's result folder
 (`results/research/fullset/` under the backtest data directory) and declares the chain the research
 queue runs over them: a ten-request probe first, then the same-day stores, the end-of-day paths, open
-interest, the near expiries at one minute and the middle expiries at five minutes, one underlying at
-a time. Every fetch goes through the queue, so it keeps clear of the nightly fetch and of a held
-vendor session; nothing here calls the vendor.
+interest, the near expiries at one minute, the middle expiries at five minutes, one underlying at
+a time, and last SPX's long monthlies at five minutes, after a probe of their own. Every fetch goes
+through the queue, so it keeps clear of the nightly fetch and of a held vendor session; nothing here
+calls the vendor.
 
 Needs the vendor configured and its key set (`python -m cherrypick.backtest status`). On a tier that
 starts later than 2020 the vendor answers the earlier requests with nothing, recorded as `empty`.
-Resumable: every fetch skips what its store already holds. To extend the set later, run `plan` again
-(it plans through today) and queue the chain again.
+Resumable: every fetch skips what its store already holds. The orchestrator's `fullset-refresh` job
+extends the set each trading morning: it runs `plan --through` the last finished session and queues the
+chain again (without the probe) with each addition's. `plan` prints each addition's first session for it.
 
 Writes only the request files, and the stores the queued fetches write, under the backtest data
 directory (the stores in the marked vendor directory). Prints counts only.
@@ -32,6 +34,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import clock
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import fullset, fullsetadd, fullsetprogress, paths
 from cherrypick.backtest import settings as _settings
@@ -97,6 +100,10 @@ CHAIN = (
      "task_args": {"requests": "{results}/mid_GLD.json", "workers": 2}, "repeat": 2},
     {"step": "mid-tlt", "kind": "fetch-intraday-chains",
      "task_args": {"requests": "{results}/mid_TLT.json", "workers": 2}, "repeat": 2},
+    {"step": "probe-long", "kind": "fetch-intraday-chains",
+     "task_args": {"requests": "{results}/sample_long.json", "workers": 2}},
+    {"step": "long-spx", "kind": "fetch-intraday-chains",
+     "task_args": {"requests": "{results}/long_SPX.json", "workers": 2}, "repeat": 2},
 )  # fmt: skip
 
 #: One added underlying's rows (`add`, then the orchestrator's `fullset_add`), `{symbol}` its symbol,
@@ -133,8 +140,15 @@ def bars(interval: str, start: str, end: str) -> int:
 
 def estimate(doc: dict) -> int:
     """Rows a request file would store at most (every candidate listed, every strike quoted)."""
-    return sum(bars(r["interval"], r["start"], r["end"]) * 2 * (2 * r["strike_range"] + 1)
+    return sum(bars(r["interval"], r["start"], r["end"]) * 2 * _strikes(r)
                for r in doc.get("requests", []) if "interval" in r)  # fmt: skip
+
+
+def _strikes(request: dict) -> int:
+    """Strikes a side a request asks for: its range either side of the money, or, for the long part's
+    whole chain, `fullset.LONG_CHAIN_STRIKES`."""
+    width = request.get("strike_range")
+    return fullset.LONG_CHAIN_STRIKES if width is None else 2 * width + 1
 
 
 def last_session() -> str:
@@ -144,19 +158,22 @@ def last_session() -> str:
 
 def cmd_plan(args) -> int:
     through = args.through or last_session()
-    files = fullset.plan(args.start, through, fullsetadd.load(out_dir()))
+    additions = fullsetadd.load(out_dir())
+    files = fullset.plan(args.start, through, additions)
     out = out_dir()
     out.mkdir(parents=True, exist_ok=True)
     counts, gb = {}, 0.0
     for name, doc in files.items():
-        (out / name).write_text(json.dumps(doc), encoding="utf-8")
+        write_text_atomic(out / name, json.dumps(doc))
         n = len(doc.get("requests", doc.get("sessions", {})))
         counts[name] = n
-        if name != "sample.json":
+        if not name.startswith("sample"):  # a probe's requests are counted in the file it samples
             gb += estimate(doc) * ROW_BYTES / 1e9
     nxt = "python packages/orchestrator/run.py queue-chain --study fullset --script " + SCRIPT_REL
+    firsts = {s: e["from"] for s, e in sorted(additions.items())}
     print(json.dumps({"from": args.start, "through": through, "folder": str(out), "requests": counts,
-                      "intraday_gb_at_most": round(gb, 1), "next": nxt}, indent=1))  # fmt: skip
+                      "intraday_gb_at_most": round(gb, 1), "next": nxt, "additions": firsts},
+                     indent=1))  # fmt: skip
     return 0
 
 
@@ -181,7 +198,7 @@ def cmd_add(args) -> int:
         out.mkdir(parents=True, exist_ok=True)
         fullsetadd.add(symbol, start, clock.now_et().date(), out)
         for name, body in files.items():
-            (out / name).write_text(json.dumps(body), encoding="utf-8")
+            write_text_atomic(out / name, json.dumps(body))
         doc["additions"] = sorted(additions)
     print(json.dumps(doc))
     return 0

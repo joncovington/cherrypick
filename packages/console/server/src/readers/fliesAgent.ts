@@ -235,9 +235,7 @@ export function shapeQualification(raw: Record<string, unknown>): AgentQualifica
     strandRate: { rule: num(strand["rule"]), agent: num(strand["agent"]) },
     shadow: shadowOf(raw["shadow"]),
     liveClosesBuilt: bool(raw["live_closes_built"]),
-    criteria: (Array.isArray(raw["criteria"]) ? raw["criteria"] : [])
-      .map(criterion)
-      .filter((c): c is AgentCriterion => c !== null),
+    criteria: (Array.isArray(raw["criteria"]) ? raw["criteria"] : []).map(criterion).filter((c): c is AgentCriterion => c !== null),
     unlocked,
     offeredModes: strList(raw["offered_modes"]),
     perSession: perSession
@@ -261,9 +259,7 @@ export function shapeQualification(raw: Record<string, unknown>): AgentQualifica
     taggedCloses: (Array.isArray(raw["tagged_closes"]) ? raw["tagged_closes"] : [])
       .map(taggedClose)
       .filter((c): c is AgentTaggedClose => c !== null),
-    spend: (Array.isArray(raw["spend"]) ? raw["spend"] : [])
-      .map(spendRow)
-      .filter((s): s is AgentSpend => s !== null),
+    spend: (Array.isArray(raw["spend"]) ? raw["spend"] : []).map(spendRow).filter((s): s is AgentSpend => s !== null),
   };
 }
 
@@ -391,11 +387,7 @@ function readAgentConfig(config: ConsoleConfig): AgentConfigView | null {
 }
 
 // --------------------------------------------------------------------------- the paper ledger
-function readLedger(
-  config: ConsoleConfig,
-  session: string,
-  arms: string[],
-): { openTags: AgentOpenTag[]; refusals: AgentGateRefusal[] } {
+function readLedger(config: ConsoleConfig, session: string, arms: string[]): { openTags: AgentOpenTag[]; refusals: AgentGateRefusal[] } {
   const empty = { openTags: [], refusals: [] };
   const marks = arms.map(() => "?").join(", ");
   const outcome = readOnlyDb(path.join(config.paths.fliesDir, "paper_trades.db"), (db) => {

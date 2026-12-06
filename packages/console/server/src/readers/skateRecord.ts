@@ -99,7 +99,9 @@ export function readSkateRecord(config: ConsoleConfig): SkateRecordPayload {
     recorded: num(doc["recorded"]),
     added,
     settledNow:
-      now === null ? null : { skated: num(now["skated"]), tested: num(now["tested"]), through: num(now["through"]), waiting: num(now["waiting"]) },
+      now === null
+        ? null
+        : { skated: num(now["skated"]), tested: num(now["tested"]), through: num(now["through"]), waiting: num(now["waiting"]) },
     settled: num(verdict["settled"]),
     expiries: num(verdict["expiries"]),
     decisionGrade: verdict["decision_grade"] === true,

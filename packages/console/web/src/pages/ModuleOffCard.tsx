@@ -19,7 +19,10 @@ export function ModuleOffCard({ module, off }: { module: ModuleId; off: OffReaso
           <p>{off.reason}</p>
           <p className="muted">
             Nothing from it is shown anywhere in the console while it is off. Turn it back on from{" "}
-            <Link className="link" to="/config">Config</Link>.
+            <Link className="link" to="/config">
+              Config
+            </Link>
+            .
           </p>
         </section>
       </div>

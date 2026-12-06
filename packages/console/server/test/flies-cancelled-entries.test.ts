@@ -45,9 +45,7 @@ function seed(dir: string, file: string, rows: typeof ROWS): void {
     CREATE TABLE fly_books (trade_date TEXT, settlement_price REAL, settlement_source TEXT);
     CREATE TABLE fly_iterations (trade_date TEXT, underlying_price REAL, iteration_ts TEXT);
   `);
-  const insert = db.prepare(
-    `INSERT INTO fly_positions VALUES (?, ?, 'control', 'SPX', ?, ?, ?, 5, NULL, ?, 1, ?, ?, ?, NULL, ?)`,
-  );
+  const insert = db.prepare(`INSERT INTO fly_positions VALUES (?, ?, 'control', 'SPX', ?, ?, ?, 5, NULL, ?, 1, ?, ?, ?, NULL, ?)`);
   rows.forEach(([center, side, kind, net, fees, status, efs], i) =>
     insert.run(`p${i}`, DAY, kind, side, center, net, fees, status, efs, `${DAY}T10:${10 + i}:00`),
   );

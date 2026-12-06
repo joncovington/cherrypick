@@ -8,10 +8,21 @@ A `size` rule is one of:
 
     {"contracts": N}
     {"max_risk": dollars, "minimum": n}       the most contracts whose risk fits, never fewer than `minimum`
-    {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n, "minimum": n}
+    {"allocation_pct": p, "allocation": dollars, "max_dollars": x, "max_contracts": n, "minimum": n,
+     "compound": bool}
         the most contracts whose risk fits p% of the allocation, that budget capped at `max_dollars`
         and the count at `max_contracts`; `allocation` may be left to the group (`config.groups`),
         which gives each member its share of the group's allocation
+    {"group_allocation_pct": p, "max_dollars": x, "max_contracts": n, "minimum": n}
+        the same, from the whole of its group's allocation whatever its share: the share, where the
+        group sets one, is then only a cap on its risk (`member_max_risk`, under the group's max risk).
+        It needs a group with an allocation, and never compounds: a group's allocation is fixed
+
+**Compounding.** The allocation a percent size reads can move with results: the allocation plus the
+net P&L (verdict fill, the ledger's `net_pnl`) of the trades closed so far, floored at nothing. The
+rule's own `compound` decides: true is its own closed trades, false or absent is a fixed allocation.
+Compounding belongs to one automation: a group's allocation is fixed. `max_dollars` still caps the
+budget. `max_risk` and a count do not compound.
 
 with an optional `"progression": {"after": "loss"|"win", "step": n|"double", "floor": a, "ceiling": b}` on
 any of them: after each consecutive loss (or win) among the arm's closed trades, latest first, the count
@@ -34,12 +45,19 @@ SIZE_KEYS = {
     "contracts": frozenset({"contracts", "progression"}),
     "max_risk": frozenset({"max_risk", "minimum", "progression"}),
     "allocation_pct": frozenset(
-        {"allocation_pct", "allocation", "max_dollars", "max_contracts", "minimum", "progression"}
+        {"allocation_pct", "allocation", "max_dollars", "max_contracts", "minimum", "progression", "compound"}
+    ),
+    "group_allocation_pct": frozenset(
+        {"group_allocation_pct", "max_dollars", "max_contracts", "minimum", "progression"}
     ),
 }
+#: The percent sizes: the allocation each reads (`allocation_of`).
+PERCENT_KINDS = ("allocation_pct", "group_allocation_pct")
 PROGRESSION_KEYS = frozenset({"after", "step", "floor", "ceiling"})
 #: The keys `config.apply_groups` sets on a member as its `budget`.
-BUDGET_KEYS = frozenset({"group", "allocation", "group_max_risk", "member_max_risk", "members"})
+BUDGET_KEYS = frozenset(
+    {"group", "allocation", "group_allocation", "group_max_risk", "member_max_risk", "members"}
+)
 
 
 def _whole(v, least: int = 1) -> bool:
@@ -71,15 +89,17 @@ def problems(where: str, rule) -> list[str]:
         p.append(f"{where}.contracts: a whole number of at least 1")
     if kind == "max_risk" and not _positive(rule["max_risk"]):
         p.append(f"{where}.max_risk: dollars, more than 0")
-    if kind == "allocation_pct":
-        pct = rule["allocation_pct"]
+    if kind in PERCENT_KINDS:
+        pct = rule[kind]
         if not (_positive(pct) and pct <= 100):
-            p.append(f"{where}.allocation_pct: a percent, more than 0 and at most 100")
+            p.append(f"{where}.{kind}: a percent, more than 0 and at most 100")
         for k in ("allocation", "max_dollars"):
             if k in rule and not _positive(rule[k]):
                 p.append(f"{where}.{k}: dollars, more than 0")
         if "max_contracts" in rule and not _whole(rule["max_contracts"]):
             p.append(f"{where}.max_contracts: a whole number of at least 1")
+        if "compound" in rule and not isinstance(rule["compound"], bool):
+            p.append(f"{where}.compound: true or false")
     if "minimum" in rule and not _whole(rule["minimum"], 0):
         p.append(f"{where}.minimum: a whole number, 0 or more")
     if "progression" in rule:
@@ -115,9 +135,31 @@ def risk_per_contract(loss_per_share: float) -> float:
     return loss_per_share * pricing.MULTIPLIER
 
 
-def base(rule: dict, loss_per_share: float, *, allocation: float | None = None) -> int:
-    """The rule's own count, before any progression or group cap. `allocation` is the member's share of
-    its group's allocation, read when the rule states none."""
+def compounding(rule: dict) -> bool:
+    """Whether the allocation compounds: a percent size whose own `compound` is true. Absent is fixed."""
+    return "allocation_pct" in rule and rule.get("compound") is True
+
+
+def reads(name: str, rule: dict) -> list[str]:
+    """The arms whose closed results the arm's compounding allocation reads: none, or itself."""
+    return [name] if compounding(rule) else []
+
+
+def gain(name: str, rule: dict, by_arm: dict[str, list[float]]) -> float:
+    """The closed net the allocation has gained, whole-position dollars: the arm's own."""
+    return sum(sum(by_arm.get(n, [])) for n in reads(name, rule))
+
+
+def allocation_of(rule: dict, budget: dict) -> float | None:
+    """The allocation a percent size reads from its group's `budget` when it states none of its own: the
+    whole group's for `group_allocation_pct`, else the member's share of it."""
+    return budget.get("group_allocation" if "group_allocation_pct" in rule else "allocation")
+
+
+def base(rule: dict, loss_per_share: float, *, allocation: float | None = None, gained: float = 0.0) -> int:
+    """The rule's own count, before any progression or group cap. `allocation` is what a percent size
+    reads from its group (`allocation_of`) when the rule states none; `gained` is what compounding adds to
+    it (`gain`); an allocation compounded to nothing or less sizes no entry."""
     if "contracts" in rule:
         return int(rule["contracts"])
     per = risk_per_contract(loss_per_share)
@@ -128,7 +170,11 @@ def base(rule: dict, loss_per_share: float, *, allocation: float | None = None) 
         alloc = rule.get("allocation", allocation)
         if alloc is None:
             return 0
-        budget = float(alloc) * float(rule["allocation_pct"]) / 100.0
+        alloc = float(alloc) + gained
+        if alloc <= 0:
+            return 0
+        pct = next(rule[k] for k in PERCENT_KINDS if k in rule)
+        budget = alloc * float(pct) / 100.0
         if "max_dollars" in rule:
             budget = min(budget, float(rule["max_dollars"]))
         cap = rule.get("max_contracts")
@@ -188,19 +234,29 @@ def group_room(budget: dict, arm_name: str, open_positions) -> tuple[float | Non
 
 
 def count(
-    arm: dict, loss_per_share: float, *, results: list[float] | None = None, open_positions=()
+    arm: dict,
+    loss_per_share: float,
+    *,
+    results_by_arm: dict[str, list[float]] | None = None,
+    open_positions=(),
 ) -> tuple[int, dict]:
-    """The entry's contract count and how it was reached: {"base", "progressed"?, "group"?}. 0 means no
-    entry; `why` names the step that left none ("size" or "group_risk")."""
+    """The entry's contract count and how it was reached: {"base", "compounded"?, "progressed"?,
+    "group"?}. 0 means no entry; `why` names the step that left none ("size" or "group_risk").
+    `results_by_arm` is each arm's closed nets in close order: this arm's own, for a progression or for
+    compounding."""
     rule = arm["size"]
     budget = arm.get("budget") or {}
-    n = base(rule, loss_per_share, allocation=budget.get("allocation"))
+    results_by_arm = results_by_arm or {}
+    gained = gain(arm["name"], rule, results_by_arm)
+    n = base(rule, loss_per_share, allocation=allocation_of(rule, budget), gained=gained)
     how: dict = {"base": n}
+    if compounding(rule):
+        how["compounded"] = round(gained, 2)
     if n < 1:
         how["why"] = "size"
         return 0, how
     if "progression" in rule:
-        n = progressed(n, rule["progression"], list(results or []))
+        n = progressed(n, rule["progression"], results_by_arm.get(arm["name"], []))
         how["progressed"] = n
     if budget:
         room, read = group_room(budget, arm["name"], open_positions)

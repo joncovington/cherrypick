@@ -35,7 +35,10 @@ const REC_ITEM = /^\*\*(.+?)\*\*\s*(.*)$/;
 
 function figureNode(inner: string, key: string): ReactNode {
   const signed = inner.match(SIGNED_NUMBER);
-  const classes = [signed ? (signed[0][0] === "+" ? "note-figure-pos" : "note-figure-neg") : "", WHOLE_FIGURE.test(inner) ? "note-figure" : ""]
+  const classes = [
+    signed ? (signed[0][0] === "+" ? "note-figure-pos" : "note-figure-neg") : "",
+    WHOLE_FIGURE.test(inner) ? "note-figure" : "",
+  ]
     .filter(Boolean)
     .join(" ");
   return (

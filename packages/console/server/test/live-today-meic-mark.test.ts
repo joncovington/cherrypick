@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { LiveMeicOpenRow } from "@console/shared";
 import type { LiveTodayLoop } from "@console/shared";
-import { meicOpenMark, unrealisedOf } from "../src/readers/liveToday.js";
+import { unrealisedOf } from "../src/readers/liveToday.js";
+import { meicOpenMark } from "../src/readers/meicMark.js";
 
 /**
  * Live > today's MEIC mark (2026-11-07): the open condors' stream-cache marks summed as whole-position
@@ -32,7 +33,12 @@ const row = (over: Partial<LiveMeicOpenRow> = {}): LiveMeicOpenRow => ({
   feesToDate: 4,
   ...over,
 });
-const mark = (exitCash: number, at: string) => ({ at, mids: { shortPut: 0, longPut: 0, shortCall: 0, longCall: 0 }, closeCost: -exitCash / 100, exitCash });
+const mark = (exitCash: number, at: string) => ({
+  at,
+  mids: { shortPut: 0, longPut: 0, shortCall: 0, longCall: 0 },
+  closeCost: -exitCash / 100,
+  exitCash,
+});
 
 describe("MEIC's mark on Live > today", () => {
   it("sums entry credit and the close at the mark over every held condor, as of the oldest quote", () => {

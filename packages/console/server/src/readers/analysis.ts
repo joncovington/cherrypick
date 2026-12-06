@@ -1,11 +1,4 @@
-import type {
-  ArmAnalysis,
-  ArmRiskRow,
-  ArmsRiskResult,
-  ModuleAnalysisResult,
-  PerformanceModuleId,
-  TradingMode,
-} from "@console/shared";
+import type { ArmAnalysis, ArmRiskRow, ArmsRiskResult, ModuleAnalysisResult, PerformanceModuleId, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { suiteEra } from "./db.js";
 import { LIVE_LEDGER, MODULE_ERA, MODULE_SCHEMA, moduleLedgerPath } from "./performance.js";
@@ -89,9 +82,7 @@ export function riskRow(module: PerformanceModuleId, tag: string, a: ArmAnalysis
  * as an empty section; in live mode a module with no live ledger is simply not part of the answer.
  */
 export async function readArmsRisk(config: ConsoleConfig, mode: TradingMode = "paper"): Promise<ArmsRiskResult> {
-  const modules = (Object.keys(MODULE_SCHEMA) as PerformanceModuleId[]).filter(
-    (module) => mode === "paper" || module in LIVE_LEDGER,
-  );
+  const modules = (Object.keys(MODULE_SCHEMA) as PerformanceModuleId[]).filter((module) => mode === "paper" || module in LIVE_LEDGER);
   // Every module at once: eight subprocesses side by side, so a cold read costs the slowest module
   // (MEIC, ~3 s), not their sum. Results are folded back in the registry's order.
   const results = await Promise.all(modules.map((module) => readModuleAnalysis(config, module, "current", mode)));

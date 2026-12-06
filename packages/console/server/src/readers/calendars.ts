@@ -58,29 +58,111 @@ const KNOWN_COLUMNS: Record<string, string[]> = {
   dc_positions: [
     // The advisor stamps (2026-09-16/17, missing here until 2026-09-25, so every ledger reported
     // them as drift) and the settlement part of `fees` (2026-09-25).
-    "experiment_id", "advice_base", "settlement_fees",
-    "id", "position_id", "week_of", "entry_session", "arm", "side", "symbol", "structure",
-    "front_expiration", "back_expiration", "strike", "quantity", "entry_time", "entry_debit",
-    "entry_cost", "entry_slippage", "entry_spot", "entry_em", "entry_em_pct",
-    "entry_front_atm_call_mid", "entry_front_atm_put_mid", "entry_front_iv", "entry_back_iv",
-    "entry_term_structure", "entry_context", "advice_params", "status", "exit_reason", "closed_at",
-    "closed_session", "exit_value", "exit_cost", "exit_slippage", "settlement_spot",
-    "itm_settlements", "gross_pnl", "fees", "created_at", "updated_at",
+    "experiment_id",
+    "advice_base",
+    "settlement_fees",
+    "id",
+    "position_id",
+    "week_of",
+    "entry_session",
+    "arm",
+    "side",
+    "symbol",
+    "structure",
+    "front_expiration",
+    "back_expiration",
+    "strike",
+    "quantity",
+    "entry_time",
+    "entry_debit",
+    "entry_cost",
+    "entry_slippage",
+    "entry_spot",
+    "entry_em",
+    "entry_em_pct",
+    "entry_front_atm_call_mid",
+    "entry_front_atm_put_mid",
+    "entry_front_iv",
+    "entry_back_iv",
+    "entry_term_structure",
+    "entry_context",
+    "advice_params",
+    "status",
+    "exit_reason",
+    "closed_at",
+    "closed_session",
+    "exit_value",
+    "exit_cost",
+    "exit_slippage",
+    "settlement_spot",
+    "itm_settlements",
+    "gross_pnl",
+    "fees",
+    "created_at",
+    "updated_at",
   ],
   dc_legs: [
-    "id", "position_id", "leg_role", "occ_symbol", "streamer_symbol", "expiration", "strike",
-    "option_type", "action", "quantity", "entry_bid", "entry_ask", "entry_mid", "entry_iv",
-    "entry_delta", "status", "close_kind", "closed_at", "close_bid", "close_ask", "close_value",
-    "created_at", "updated_at",
+    "id",
+    "position_id",
+    "leg_role",
+    "occ_symbol",
+    "streamer_symbol",
+    "expiration",
+    "strike",
+    "option_type",
+    "action",
+    "quantity",
+    "entry_bid",
+    "entry_ask",
+    "entry_mid",
+    "entry_iv",
+    "entry_delta",
+    "status",
+    "close_kind",
+    "closed_at",
+    "close_bid",
+    "close_ask",
+    "close_value",
+    "created_at",
+    "updated_at",
   ],
   dc_marks: [
-    "id", "position_id", "leg_role", "marked_at", "session_date", "bid", "ask", "mid", "delta",
-    "iv", "vega", "spot", "quote_age_s", "usable", "refusal",
+    "id",
+    "position_id",
+    "leg_role",
+    "marked_at",
+    "session_date",
+    "bid",
+    "ask",
+    "mid",
+    "delta",
+    "iv",
+    "vega",
+    "spot",
+    "quote_age_s",
+    "usable",
+    "refusal",
   ],
   dc_assignments: [
-    "id", "position_id", "leg_role", "symbol", "assigned_session", "assigned_at", "direction",
-    "shares", "basis", "strike", "option_type", "status", "disposed_session", "disposed_at",
-    "disposal_price", "share_pnl", "fees", "created_at", "updated_at",
+    "id",
+    "position_id",
+    "leg_role",
+    "symbol",
+    "assigned_session",
+    "assigned_at",
+    "direction",
+    "shares",
+    "basis",
+    "strike",
+    "option_type",
+    "status",
+    "disposed_session",
+    "disposed_at",
+    "disposal_price",
+    "share_pnl",
+    "fees",
+    "created_at",
+    "updated_at",
   ],
 };
 
@@ -114,9 +196,7 @@ export function readCalendarsEntryAttempts(
   return withReadOnlyDb(dbPath(config), empty, (db) => ({
     tradeDate,
     rows: db
-      .prepare<[string], Record<string, unknown>>(
-        "SELECT outcome, block_detail FROM dc_entry_attempts WHERE trade_date = ?",
-      )
+      .prepare<[string], Record<string, unknown>>("SELECT outcome, block_detail FROM dc_entry_attempts WHERE trade_date = ?")
       .all(tradeDate)
       .map((r) => ({ outcome: str(r["outcome"]) ?? "", blockDetail: str(r["block_detail"]) })),
   }));
@@ -207,9 +287,7 @@ export function loadParams(config: ConsoleConfig): CalendarsParams {
  * when the page matters most.
  */
 function latestSession(db: DatabaseHandle): string | null {
-  const fromLoop = db
-    .prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM dc_loop_iterations")
-    .get()?.d;
+  const fromLoop = db.prepare<[], { d: string | null }>("SELECT MAX(session_date) AS d FROM dc_loop_iterations").get()?.d;
   if (fromLoop != null) return fromLoop;
   return db.prepare<[], { d: string | null }>("SELECT MAX(entry_session) AS d FROM dc_positions").get()?.d ?? null;
 }
@@ -244,11 +322,7 @@ function legsFor(db: DatabaseHandle, ids: string[]): Map<string, CalendarsLeg[]>
   return out;
 }
 
-function toPosition(
-  r: Record<string, unknown>,
-  legs: CalendarsLeg[],
-  pnl: Map<string, Unrealised>,
-): CalendarsPosition {
+function toPosition(r: Record<string, unknown>, legs: CalendarsLeg[], pnl: Map<string, Unrealised>): CalendarsPosition {
   const gross = num(r["gross_pnl"]);
   const fees = num(r["fees"]);
   return {
@@ -264,10 +338,7 @@ function toPosition(
     strike: num(r["strike"]),
     quantity: num(r["quantity"]),
     entryDebit: num(r["entry_debit"]),
-    entryCash:
-      num(r["entry_debit"]) === null
-        ? null
-        : Math.round(-Number(r["entry_debit"]) * 100 * (num(r["quantity"]) ?? 1) * 100) / 100,
+    entryCash: num(r["entry_debit"]) === null ? null : Math.round(-Number(r["entry_debit"]) * 100 * (num(r["quantity"]) ?? 1) * 100) / 100,
     entrySpot: num(r["entry_spot"]),
     entryEm: num(r["entry_em"]),
     entryEmPct: num(r["entry_em_pct"]),
@@ -308,11 +379,12 @@ function readPositions(
   pnl: Map<string, Unrealised> = unrealised(db),
 ): CalendarsPosition[] {
   const rows = db
-    .prepare<string[], Record<string, unknown>>(
-      `SELECT * FROM dc_positions WHERE ${where} ORDER BY week_of DESC, arm, side`,
-    )
+    .prepare<string[], Record<string, unknown>>(`SELECT * FROM dc_positions WHERE ${where} ORDER BY week_of DESC, arm, side`)
     .all(...params);
-  const legs = legsFor(db, rows.map((r) => str(r["position_id"]) ?? ""));
+  const legs = legsFor(
+    db,
+    rows.map((r) => str(r["position_id"]) ?? ""),
+  );
   return rows.map((r) => toPosition(r, legs.get(str(r["position_id"]) ?? "") ?? [], pnl));
 }
 
@@ -393,9 +465,7 @@ function readEmVsRealized(db: DatabaseHandle): CalendarsEmRow[] {
 function readMarkCoverage(db: DatabaseHandle, session: string | null): CalendarsIntegrity["markCoverage"] {
   if (session === null) return { session: null, marks: 0, refused: 0, refusalShare: null, refusals: [] };
   const totals = db
-    .prepare<[string], Record<string, unknown>>(
-      "SELECT COUNT(*) AS total, SUM(usable = 0) AS refused FROM dc_marks WHERE session_date = ?",
-    )
+    .prepare<[string], Record<string, unknown>>("SELECT COUNT(*) AS total, SUM(usable = 0) AS refused FROM dc_marks WHERE session_date = ?")
     .get(session);
   const marks = Number(totals?.["total"] ?? 0);
   const refused = Number(totals?.["refused"] ?? 0);
@@ -448,11 +518,7 @@ function dividendRefreshDue(declaredThrough: string | null, session: string | nu
  * empty week is never "no setup was there" — it is a refusal with a name, and that name plus the
  * feed counts underneath it is the whole card.
  */
-function readEntryWindow(
-  db: DatabaseHandle,
-  params: CalendarsParams,
-  session: string | null,
-): CalendarsEntryWindow {
+function readEntryWindow(db: DatabaseHandle, params: CalendarsParams, session: string | null): CalendarsEntryWindow {
   const empty: CalendarsEntryWindow = {
     session,
     windowStart: params.entryWindowStart,
@@ -488,11 +554,7 @@ function readEntryWindow(
     }));
 
   const entered =
-    Number(
-      db
-        .prepare<[string], { n: number }>("SELECT COUNT(*) AS n FROM dc_positions WHERE entry_session = ?")
-        .get(session)?.n ?? 0,
-    ) > 0;
+    Number(db.prepare<[string], { n: number }>("SELECT COUNT(*) AS n FROM dc_positions WHERE entry_session = ?").get(session)?.n ?? 0) > 0;
 
   // The collapsed journal's word for the week going untraded. Only the not-accepted rows: an
   // accepted decision is the entry itself, which `entered` already says.
@@ -558,8 +620,7 @@ export async function readCalendars(config: ConsoleConfig): Promise<CalendarsPay
     };
   });
   const settlement = params.symbols.map((symbol) => ({ symbol, style: params.settlement[symbol] ?? null }));
-  const tickCadence =
-    cadenceDoc === null ? null : { seconds: num(cadenceDoc["seconds"]), since: str(cadenceDoc["since"]) };
+  const tickCadence = cadenceDoc === null ? null : { seconds: num(cadenceDoc["seconds"]), since: str(cadenceDoc["since"]) };
 
   const empty: CalendarsPayload = {
     session: null,
@@ -598,9 +659,7 @@ export async function readCalendars(config: ConsoleConfig): Promise<CalendarsPay
     // The plan's entry session is the week the page speaks for. Where the bridge could not run,
     // fall back to the ledger's own latest entry session rather than showing no window at all.
     const entrySession =
-      plan?.entrySession ??
-      db.prepare<[], { d: string | null }>("SELECT MAX(trade_date) AS d FROM dc_entry_attempts").get()?.d ??
-      null;
+      plan?.entrySession ?? db.prepare<[], { d: string | null }>("SELECT MAX(trade_date) AS d FROM dc_entry_attempts").get()?.d ?? null;
 
     const weekOf = plan?.weekOf ?? db.prepare<[], { w: string | null }>("SELECT MAX(week_of) AS w FROM dc_positions").get()?.w ?? null;
 
@@ -635,15 +694,11 @@ export async function readCalendars(config: ConsoleConfig): Promise<CalendarsPay
             }));
 
     const openShares = Number(
-      db
-        .prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM dc_assignments WHERE status = 'open'")
-        .get()?.n ?? 0,
+      db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM dc_assignments WHERE status = 'open'").get()?.n ?? 0,
     );
 
     const breaks = db
-      .prepare<[], Record<string, unknown>>(
-        "SELECT break_date, key, note FROM measurement_breaks ORDER BY break_date DESC",
-      )
+      .prepare<[], Record<string, unknown>>("SELECT break_date, key, note FROM measurement_breaks ORDER BY break_date DESC")
       .all()
       .map((r) => ({ date: str(r["break_date"]) ?? "", key: str(r["key"]) ?? "", note: str(r["note"]) }));
 
@@ -765,7 +820,5 @@ export function readCalendarsWeeks(config: ConsoleConfig, range: DateRange = NO_
 
 /** Mirrors `analytics.week_detail()` — everything on file for one week, legs included. */
 export function readCalendarsWeek(config: ConsoleConfig, weekOf: string): CalendarsPosition[] {
-  return withReadOnlyDb<CalendarsPosition[]>(dbPath(config), [], (db) =>
-    readPositions(db, "week_of = ?", [weekOf]),
-  );
+  return withReadOnlyDb<CalendarsPosition[]>(dbPath(config), [], (db) => readPositions(db, "week_of = ?", [weekOf]));
 }

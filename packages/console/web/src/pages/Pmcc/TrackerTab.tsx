@@ -1,10 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
-import type {
-  PmccTracker,
-  PmccTrackerIndexRow,
-  PmccTrackerShort,
-  PmccTrackerWeek,
-} from "@console/shared";
+import type { PmccTracker, PmccTrackerIndexRow, PmccTrackerShort, PmccTrackerWeek } from "@console/shared";
 import { usePmccTracker, usePmccTrackerIndex } from "../../lib/api";
 import { Card, DataCard, PnlCell, sortRows, useSort } from "../../components/DataTable";
 import { TileGrid } from "../../components/performance/TileGrid";
@@ -68,15 +63,7 @@ function positionLink(id: string): string {
   return `?position=${encodeURIComponent(id)}`;
 }
 
-export function TrackerIndex({
-  rows,
-  loading,
-  error,
-}: {
-  rows: PmccTrackerIndexRow[];
-  loading: boolean;
-  error: string | null;
-}) {
+export function TrackerIndex({ rows, loading, error }: { rows: PmccTrackerIndexRow[]; loading: boolean; error: string | null }) {
   const sort = useSort();
   const shown = sortRows(rows, sort, {
     position: (r) => `${r.symbol} ${r.arm}`,
@@ -134,66 +121,82 @@ export function TrackerView({ t, updatedAt }: { t: PmccTracker; updatedAt?: numb
   const h = t.header;
   const p = t.position;
   const costs = h.costs;
-  const shortTotal =
-    h.shortRealised === null || h.shortOpen === null ? null : Math.round((h.shortRealised + h.shortOpen) * 100) / 100;
+  const shortTotal = h.shortRealised === null || h.shortOpen === null ? null : Math.round((h.shortRealised + h.shortOpen) * 100) / 100;
   const integrityNotes = t.integrity.weeksWithoutAShort.length > 0 || t.integrity.unpricedWeeks > 0 || (t.integrity.exposureTicks ?? 0) > 0;
   return (
     <>
       <Section concept="stand" tag="the position" question="What is this position worth now?">
-      <Card
-        title={`${p.symbol} · ${p.arm} · ${p.status === "closed" ? `closed ${p.closedSession ?? ""}` : "open"}`}
-        updatedAt={updatedAt}
-        help={integrityNotes ? integrityHelp(t) : undefined}
-        flag={integrityNotes ? "check the weeks" : undefined}
-      >
-        <p className="muted" style={{ marginTop: 0 }}>
-          {p.lifecycle === "held_long" ? "held long" : "weekly"} · opened {p.entrySession} at {fmtNum(p.entrySpot, 2)} ·{" "}
-          {h.shortsSold} short{h.shortsSold === 1 ? "" : "s"} sold · era {p.era ?? "—"} · <Link to="?">every position</Link>
-        </p>
-        {h.exits != null && p.status !== "closed" && (
-          <p style={{ marginTop: 0 }} title="The two exits that close a held-long position, from its own rules (management.evaluate_held_long).">
-            <span className="muted">stop</span>{" "}
-            {h.exits.stopNetAt === null ? (
-              <span className="muted">none on this arm</span>
-            ) : (
-              <>
-                at net {fmtCash(h.exits.stopNetAt)}
-                {h.exits.stopRoom !== null && <span className="muted"> ({fmtMoney(h.exits.stopRoom)} away)</span>}
-              </>
-            )}{" "}
-            · <span className="muted">long rolls on</span> {h.exits.longCloseOn}{" "}
-            <span className="muted">(long at {h.exits.longDte} DTE)</span>
+        <Card
+          title={`${p.symbol} · ${p.arm} · ${p.status === "closed" ? `closed ${p.closedSession ?? ""}` : "open"}`}
+          updatedAt={updatedAt}
+          help={integrityNotes ? integrityHelp(t) : undefined}
+          flag={integrityNotes ? "check the weeks" : undefined}
+        >
+          <p className="muted" style={{ marginTop: 0 }}>
+            {p.lifecycle === "held_long" ? "held long" : "weekly"} · opened {p.entrySession} at {fmtNum(p.entrySpot, 2)} · {h.shortsSold}{" "}
+            short{h.shortsSold === 1 ? "" : "s"} sold · era {p.era ?? "—"} · <Link to="?">every position</Link>
           </p>
-        )}
-        <TileGrid count={12}>
-          <Tile label="long cost" value={fmtCash(h.longCost)} title="what the long call cost, a debit" />
-          <Tile label="long value" value={fmtMoney(h.longValue)} title="the long at its latest usable mark" />
-          <Tile label="long gain / loss" value={fmtCash(h.longGain)} tone={tone(h.longGain)} />
-          <Tile
-            label="short calls"
-            value={fmtCash(shortTotal)}
-            tone={tone(shortTotal)}
-            title={`realised ${fmtCash(h.shortRealised)} · open ${fmtCash(h.shortOpen)}${h.shares ? ` · shares ${fmtCash(h.shares)}` : ""}`}
-          />
-          <Tile
-            label="costs"
-            value={fmtCash(costs?.total === null || costs?.total === undefined ? null : -costs.total)}
-            title={`fees ${fmtMoney(costs?.fees ?? null)} · slippage ${fmtMoney(costs?.slippage ?? null)} (charged as a cost in this module, and subtracted) · settlement ${costs?.settlement === null ? "n/r" : fmtMoney(costs?.settlement ?? null)}`}
-          />
-          <Tile label="net P&L" value={fmtCash(h.net)} tone={tone(h.net)} afterFees />
-          <Tile label="return on long cost" value={pct(h.returnOnLongCost)} tone={tone(h.returnOnLongCost)} title="net ÷ what the long cost — how the strategy's promoters quote it" />
-          <Tile label="return on notional" value={pct(h.returnOnNotional)} tone={tone(h.returnOnNotional)} title="net ÷ the stock value the position controls at entry (spot × 100 × qty)" />
-          <Tile label="underlying since open" value={pct(h.underlyingSinceOpen)} />
-          <Tile label="days in trade" value={h.daysInTrade === null ? "—" : String(h.daysInTrade)} />
-          <Tile label="net delta" value={h.netDelta === null ? "—" : `${fmtNum(h.netDelta, 0)} sh`} title="long delta minus short delta, in shares" />
-          <Tile
-            label="net extrinsic"
-            value={fmtCash(h.netExtrinsic)}
-            tone={tone(h.netExtrinsic)}
-            title={`extrinsic captured on the shorts ${fmtCash(h.extrinsicCaptured)} less the long's own extrinsic decay ${fmtMoney(h.longExtrinsicDecay)} — what the structure actually harvested`}
-          />
-        </TileGrid>
-      </Card>
+          {h.exits != null && p.status !== "closed" && (
+            <p
+              style={{ marginTop: 0 }}
+              title="The two exits that close a held-long position, from its own rules (management.evaluate_held_long)."
+            >
+              <span className="muted">stop</span>{" "}
+              {h.exits.stopNetAt === null ? (
+                <span className="muted">none on this arm</span>
+              ) : (
+                <>
+                  at net {fmtCash(h.exits.stopNetAt)}
+                  {h.exits.stopRoom !== null && <span className="muted"> ({fmtMoney(h.exits.stopRoom)} away)</span>}
+                </>
+              )}{" "}
+              · <span className="muted">long rolls on</span> {h.exits.longCloseOn}{" "}
+              <span className="muted">(long at {h.exits.longDte} DTE)</span>
+            </p>
+          )}
+          <TileGrid count={12}>
+            <Tile label="long cost" value={fmtCash(h.longCost)} title="what the long call cost, a debit" />
+            <Tile label="long value" value={fmtMoney(h.longValue)} title="the long at its latest usable mark" />
+            <Tile label="long gain / loss" value={fmtCash(h.longGain)} tone={tone(h.longGain)} />
+            <Tile
+              label="short calls"
+              value={fmtCash(shortTotal)}
+              tone={tone(shortTotal)}
+              title={`realised ${fmtCash(h.shortRealised)} · open ${fmtCash(h.shortOpen)}${h.shares ? ` · shares ${fmtCash(h.shares)}` : ""}`}
+            />
+            <Tile
+              label="costs"
+              value={fmtCash(costs?.total === null || costs?.total === undefined ? null : -costs.total)}
+              title={`fees ${fmtMoney(costs?.fees ?? null)} · slippage ${fmtMoney(costs?.slippage ?? null)} (charged as a cost in this module, and subtracted) · settlement ${costs?.settlement === null ? "n/r" : fmtMoney(costs?.settlement ?? null)}`}
+            />
+            <Tile label="net P&L" value={fmtCash(h.net)} tone={tone(h.net)} afterFees />
+            <Tile
+              label="return on long cost"
+              value={pct(h.returnOnLongCost)}
+              tone={tone(h.returnOnLongCost)}
+              title="net ÷ what the long cost — how the strategy's promoters quote it"
+            />
+            <Tile
+              label="return on notional"
+              value={pct(h.returnOnNotional)}
+              tone={tone(h.returnOnNotional)}
+              title="net ÷ the stock value the position controls at entry (spot × 100 × qty)"
+            />
+            <Tile label="underlying since open" value={pct(h.underlyingSinceOpen)} />
+            <Tile label="days in trade" value={h.daysInTrade === null ? "—" : String(h.daysInTrade)} />
+            <Tile
+              label="net delta"
+              value={h.netDelta === null ? "—" : `${fmtNum(h.netDelta, 0)} sh`}
+              title="long delta minus short delta, in shares"
+            />
+            <Tile
+              label="net extrinsic"
+              value={fmtCash(h.netExtrinsic)}
+              tone={tone(h.netExtrinsic)}
+              title={`extrinsic captured on the shorts ${fmtCash(h.extrinsicCaptured)} less the long's own extrinsic decay ${fmtMoney(h.longExtrinsicDecay)} — what the structure actually harvested`}
+            />
+          </TileGrid>
+        </Card>
       </Section>
 
       <Section concept="room" tag="what is open" question="Which short is out now, and what does the long hold?">
@@ -202,21 +205,21 @@ export function TrackerView({ t, updatedAt }: { t: PmccTracker; updatedAt?: numb
       </Section>
 
       <Section concept="hist" tag="the record" question="How has it done, one short at a time and across the weeks?">
-      <HistoryTable<PmccTrackerShort>
-        table="pmcc-tracker-shorts"
-        title="short-call log"
-        className="lv-12"
-        help={SHORT_LOG_HELP}
-        defs={SHORT_COLUMNS}
-        clientSort
-        rows={t.shorts}
-        rowKey={(r) => r.legRole}
-        loading={false}
-        empty="no short sold yet"
-        dateRange={false}
-      />
+        <HistoryTable<PmccTrackerShort>
+          table="pmcc-tracker-shorts"
+          title="short-call log"
+          className="lv-12"
+          help={SHORT_LOG_HELP}
+          defs={SHORT_COLUMNS}
+          clientSort
+          rows={t.shorts}
+          rowKey={(r) => r.legRole}
+          loading={false}
+          empty="no short sold yet"
+          dateRange={false}
+        />
 
-      <WeeksCard weeks={t.weeks} />
+        <WeeksCard weeks={t.weeks} />
       </Section>
     </>
   );
@@ -241,7 +244,10 @@ export function integrityHelp(t: PmccTracker): CardHelpContent {
         )}
         {t.integrity.unpricedWeeks > 0 && <p>{t.integrity.unpricedWeeks} week(s) could not be priced and show a dash.</p>}
         {(t.integrity.exposureTicks ?? 0) > 0 && (
-          <p>The short sat in the early-assignment region on {t.integrity.exposureTicks} marked tick(s) — unmodelled, so this is an upper bound.</p>
+          <p>
+            The short sat in the early-assignment region on {t.integrity.exposureTicks} marked tick(s) — unmodelled, so this is an upper
+            bound.
+          </p>
         )}
       </HelpWarn>
     ),
@@ -256,21 +262,66 @@ function CurrentShortCard({ t }: { t: PmccTracker }) {
         <p className="muted">no short open{t.position.status === "closed" ? " — the position is closed" : " — the next tick sells one"}</p>
       ) : (
         <div className="table-scroll">
-        <table className="data-table num-from-1">
-          <tbody>
-            <tr><td>strike · expiry</td><td>{fmtStrike(s.strike)} · {s.expiration} ({s.dte} DTE)</td></tr>
-            <tr><td>stock at sale</td><td>{fmtNum(s.stockAtSale, 2)}</td></tr>
-            <tr><td>premium</td><td>{fmtPrice(s.premium)}</td></tr>
-            <tr><td>intrinsic · extrinsic at sale</td><td>{fmtNum(s.intrinsicAtSale, 2)} · {fmtNum(s.extrinsicAtSale === null ? null : s.extrinsicAtSale / 100 / Math.max(1, t.position.quantity), 2)}</td></tr>
-            <tr><td>extrinsic sold</td><td>{fmtCash(s.extrinsicAtSale)}</td></tr>
-            <tr><td>extrinsic left</td><td>{fmtMoney(s.extrinsicNow)} {s.decayedPct !== null && <span className="muted">({fmtPct(s.decayedPct * 100, 0)} decayed)</span>}</td></tr>
-            <tr><td title="extrinsic sold ÷ what the long cost — the weekly figure the strategy targets at ~1%">extrinsic ÷ long cost</td><td>{s.extrinsicOnLongCostPct === null ? "—" : fmtPct(s.extrinsicOnLongCostPct * 100, 2)}</td></tr>
-            <tr><td title="stock at sale minus the premium">breakeven</td><td>{fmtNum(s.breakeven, 2)}</td></tr>
-            <tr><td>rolls at</td><td>{s.next.expiryRollAt}</td></tr>
-            {s.next.decayRollBelow !== null && <tr><td>early roll when extrinsic is under</td><td>{fmtMoney(s.next.decayRollBelow)}</td></tr>}
-            {s.next.breachAt !== null && <tr><td>rolls down if spot reaches</td><td>{fmtStrike(s.next.breachAt)}</td></tr>}
-          </tbody>
-        </table>
+          <table className="data-table num-from-1">
+            <tbody>
+              <tr>
+                <td>strike · expiry</td>
+                <td>
+                  {fmtStrike(s.strike)} · {s.expiration} ({s.dte} DTE)
+                </td>
+              </tr>
+              <tr>
+                <td>stock at sale</td>
+                <td>{fmtNum(s.stockAtSale, 2)}</td>
+              </tr>
+              <tr>
+                <td>premium</td>
+                <td>{fmtPrice(s.premium)}</td>
+              </tr>
+              <tr>
+                <td>intrinsic · extrinsic at sale</td>
+                <td>
+                  {fmtNum(s.intrinsicAtSale, 2)} ·{" "}
+                  {fmtNum(s.extrinsicAtSale === null ? null : s.extrinsicAtSale / 100 / Math.max(1, t.position.quantity), 2)}
+                </td>
+              </tr>
+              <tr>
+                <td>extrinsic sold</td>
+                <td>{fmtCash(s.extrinsicAtSale)}</td>
+              </tr>
+              <tr>
+                <td>extrinsic left</td>
+                <td>
+                  {fmtMoney(s.extrinsicNow)}{" "}
+                  {s.decayedPct !== null && <span className="muted">({fmtPct(s.decayedPct * 100, 0)} decayed)</span>}
+                </td>
+              </tr>
+              <tr>
+                <td title="extrinsic sold ÷ what the long cost — the weekly figure the strategy targets at ~1%">extrinsic ÷ long cost</td>
+                <td>{s.extrinsicOnLongCostPct === null ? "—" : fmtPct(s.extrinsicOnLongCostPct * 100, 2)}</td>
+              </tr>
+              <tr>
+                <td title="stock at sale minus the premium">breakeven</td>
+                <td>{fmtNum(s.breakeven, 2)}</td>
+              </tr>
+              <tr>
+                <td>rolls at</td>
+                <td>{s.next.expiryRollAt}</td>
+              </tr>
+              {s.next.decayRollBelow !== null && (
+                <tr>
+                  <td>early roll when extrinsic is under</td>
+                  <td>{fmtMoney(s.next.decayRollBelow)}</td>
+                </tr>
+              )}
+              {s.next.breachAt !== null && (
+                <tr>
+                  <td>rolls down if spot reaches</td>
+                  <td>{fmtStrike(s.next.breachAt)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
     </Card>
@@ -282,7 +333,20 @@ function LongLotsCard({ t }: { t: PmccTracker }) {
     <DataCard
       title="core position"
       className="fl-w8"
-      headers={["opened", "expiry", "DTE", "stock", "strike", "qty", "cost", "value", "gain / loss", "extrinsic paid", "extrinsic now", "delta"]}
+      headers={[
+        "opened",
+        "expiry",
+        "DTE",
+        "stock",
+        "strike",
+        "qty",
+        "cost",
+        "value",
+        "gain / loss",
+        "extrinsic paid",
+        "extrinsic now",
+        "delta",
+      ]}
       loading={false}
       rowCount={t.longLots.length}
       numFrom={3}
@@ -298,7 +362,9 @@ function LongLotsCard({ t }: { t: PmccTracker }) {
           <td>{l.quantity}</td>
           <td>{fmtCash(l.cost)}</td>
           <td>{fmtMoney(l.valueNow)}</td>
-          <td><PnlCell v={l.gain} /></td>
+          <td>
+            <PnlCell v={l.gain} />
+          </td>
           <td>{fmtMoney(l.extrinsicPaid)}</td>
           <td>{fmtMoney(l.extrinsicNow)}</td>
           <td>{fmtNum(l.deltaNow, 2)}</td>
@@ -314,7 +380,20 @@ function WeeksCard({ weeks }: { weeks: PmccTrackerWeek[] }) {
     <DataCard
       title="week by week"
       className="lv-12"
-      headers={["week", "week end", "spot", "long", "short open", "shorts realised", "costs", "net to date", "change", "on long cost", "on notional", "net delta"]}
+      headers={[
+        "week",
+        "week end",
+        "spot",
+        "long",
+        "short open",
+        "shorts realised",
+        "costs",
+        "net to date",
+        "change",
+        "on long cost",
+        "on notional",
+        "net delta",
+      ]}
       loading={false}
       rowCount={weeks.length}
       numFrom={2}
@@ -336,7 +415,9 @@ function WeeksCard({ weeks }: { weeks: PmccTrackerWeek[] }) {
           <td>{fmtCash(w.shortOpen)}</td>
           <td>{fmtCash(w.shortRealised)}</td>
           <td>{fmtCash(w.costs === null ? null : -w.costs)}</td>
-          <td><PnlCell v={w.net} /></td>
+          <td>
+            <PnlCell v={w.net} />
+          </td>
           <td>{fmtCash(w.change)}</td>
           <td>{pct(w.returnOnLongCost)}</td>
           <td>{pct(w.returnOnNotional)}</td>

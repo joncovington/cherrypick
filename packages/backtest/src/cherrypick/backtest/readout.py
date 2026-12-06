@@ -23,6 +23,7 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 
+from cherrypick.core import clock
 from cherrypick.core.db import connect_ro
 
 from . import licensing, paths, results, store
@@ -94,12 +95,43 @@ def _runs() -> tuple[list[dict], dict]:
     return runs, trials
 
 
+def _additions() -> dict:
+    from . import fullsetadd
+
+    try:
+        return fullsetadd.load()
+    except (OSError, ValueError):
+        return {}
+
+
+def store_freshness(settings: dict, inventory: dict | None = None, additions: dict | None = None) -> dict:
+    """How far each refreshed store has been answered against the latest closed session
+    (`stores.freshness`), from the inventory as last counted: it never counts a store."""
+    from . import stores
+
+    additions = _additions() if additions is None else additions
+    inv = (
+        inventory if inventory is not None else stores.inventory(settings, recount=False, additions=additions)
+    )
+    through = stores.latest_closed(clock.now_et())
+    return {
+        "through": through,
+        "stores": stores.freshness(inv["stores"], through=through, additions=additions),
+    }
+
+
 def _stores_inventory(settings: dict) -> dict:
     from . import stores
 
     try:
         # Never counts: the bridge's 30 s cannot hold a cold count (`stores.inventory`).
-        return stores.inventory(settings, recount=False)
+        additions = _additions()
+        inv = stores.inventory(settings, recount=False, additions=additions)
+        try:
+            fresh = store_freshness(settings, inv, additions)
+        except Exception as exc:  # noqa: BLE001 -- freshness never takes the store list with it
+            fresh = {"error": str(exc)}
+        return {**inv, "freshness": fresh}
     except Exception as exc:  # noqa: BLE001 -- the inventory never breaks the overview
         return {"error": str(exc), "stores": [], "undeclared": []}
 
@@ -382,6 +414,19 @@ def automation_runs(name: str) -> dict:
     return {"ok": True, "name": name, "runs": runs, "unreadable": unreadable}
 
 
+def _placebo_doc(run: str, licensed: bool, *, filtered: bool = False) -> dict | None:
+    """Run `run`'s random-entry placebo file beside its result (with `filtered`, its filtered control's),
+    or None while it is not written."""
+    from . import placebo
+
+    try:
+        path = placebo.file_for(paths.automations_dir(licensed) / f"{run}.json", filtered=filtered)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
 def automation_run(name: str, run: str) -> dict:
     """One Builder result's whole run card (`automationcards.card`), with whether it is licensed."""
     from . import automationcards
@@ -392,7 +437,13 @@ def automation_run(name: str, run: str) -> dict:
     for i, (doc, licensed) in enumerate(docs):
         if doc.get("name") == run:
             try:
-                out = automationcards.card(doc, name, docs[i - 1][0] if i else None)
+                out = automationcards.card(
+                    doc,
+                    name,
+                    docs[i - 1][0] if i else None,
+                    _placebo_doc(run, licensed),
+                    _placebo_doc(run, licensed, filtered=True),
+                )
             except (KeyError, TypeError, ValueError, AttributeError) as exc:
                 return {"ok": False, "error": f"the result could not be read: {exc}"}
             return {"ok": True, "licensed": licensed, **out}
@@ -483,8 +534,9 @@ def automation_readings(pairs: str) -> dict:
 
 def group_budget(pairs: str) -> dict:
     """A group's budget from its members' pinned Builder runs (`groupbudget.read`). `pairs` is
-    `automation=run,automation=run`: each run must be one of that automation's own Builder results."""
-    from . import groupbudget
+    `automation=run,automation=run`: each run must be one of that automation's own Builder results, made
+    at its saved size."""
+    from . import automationcards, groupbudget
 
     members = []
     for pair in [p for p in (pairs or "").split(",") if p]:
@@ -496,6 +548,11 @@ def group_budget(pairs: str) -> dict:
         if found is None:
             return {"ok": False, "error": f"no Builder run {run!r} for {name}"}
         doc, licensed = found
+        if automationcards.sizing_of(doc) == automationcards.ONE_CONTRACT:
+            return {
+                "ok": False,
+                "error": f"{run} was made at one contract: a budget reads a run at the saved size",
+            }
         trades = [t for t in doc.get("trades") or [] if isinstance(t, dict) and t.get("arm") == name]
         members.append(
             {"name": name, "run": run, "trades": trades, "span": doc.get("sessions"), "licensed": licensed}

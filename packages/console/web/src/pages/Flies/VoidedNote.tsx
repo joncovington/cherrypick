@@ -35,12 +35,14 @@ export function VoidedNote({ mode, filter }: { mode: TradingMode; filter: FliesF
 
   return (
     <p className="integrity-note" role="note">
-      <strong>{data.total} row{data.total === 1 ? "" : "s"} held back as void</strong> ({fmtMoney(data.pnl)}),
-      excluded from every total on this page.{" "}
+      <strong>
+        {data.total} row{data.total === 1 ? "" : "s"} held back as void
+      </strong>{" "}
+      ({fmtMoney(data.pnl)}), excluded from every total on this page.{" "}
       {data.byReason.map((r) => `${String(r.rows)}× ${r.arm}/${r.entryMode ?? "—"}: ${r.reason}`).join(" · ")}.{" "}
       <span className="muted">
-        A void row is one whose decisions rested on a defect a later fix proved wrong — not a losing
-        row, and not one a filter dropped. Those stay in every table.
+        A void row is one whose decisions rested on a defect a later fix proved wrong — not a losing row, and not one a filter dropped.
+        Those stay in every table.
       </span>
     </p>
   );

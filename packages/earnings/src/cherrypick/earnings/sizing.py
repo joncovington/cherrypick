@@ -36,6 +36,9 @@ from math import floor
 
 CONTRACT_MULTIPLIER = 100
 
+# What sizing takes for a top-level setting the config leaves out.
+DEFAULTS = {"available_capital_paper_mode": 0.0, "risk_pct_multiplier": 1.0, "max_contracts_per_leg": 1}
+
 
 def per_contract_max_loss(order: dict, config: dict) -> float | None:
     """Max loss for a single contract of `order`, in dollars, or None if it
@@ -99,9 +102,9 @@ def compute_position_size(order: dict, strategy_config: dict, config: dict) -> d
     one contract's max loss exceeds the risk budget, or "max_loss_unverified"
     when per-contract loss can't be computed from the order.
     """
-    capital = float(config.get("available_capital_paper_mode", 0.0))
+    capital = float(config.get("available_capital_paper_mode", DEFAULTS["available_capital_paper_mode"]))
     base_pct = strategy_config.get("max_risk_per_trade_pct")
-    multiplier = config.get("risk_pct_multiplier", 1.0)
+    multiplier = config.get("risk_pct_multiplier", DEFAULTS["risk_pct_multiplier"])
     if base_pct is None:
         return {"ok": False, "reason": "max_risk_per_trade_pct_missing"}
     risk_budget = capital * base_pct * multiplier
@@ -113,7 +116,7 @@ def compute_position_size(order: dict, strategy_config: dict, config: dict) -> d
         return {"ok": False, "reason": "non_positive_max_loss"}
 
     max_by_risk = floor(risk_budget / per_contract)
-    hard_cap = int(config.get("max_contracts_per_leg", 1))
+    hard_cap = int(config.get("max_contracts_per_leg", DEFAULTS["max_contracts_per_leg"]))
     quantity = min(max_by_risk, hard_cap)
 
     if quantity < 1:

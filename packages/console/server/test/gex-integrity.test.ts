@@ -27,12 +27,10 @@ beforeAll(() => {
       net_gex REAL, net_gex_vol REAL, zero_gamma REAL, call_wall REAL, put_wall REAL, expiration TEXT);
     CREATE TABLE daily_closes (symbol TEXT, trade_date TEXT, close REAL, recorded_at REAL, source TEXT);
   `);
-  const r = db.prepare(
-    "INSERT INTO gex_regime_history (symbol, trade_date, ts, spot) VALUES (?, ?, ?, ?)",
-  );
-  r.run("SPX", "2026-08-27", iso(30), 7700);       // fresh
+  const r = db.prepare("INSERT INTO gex_regime_history (symbol, trade_date, ts, spot) VALUES (?, ?, ?, ?)");
+  r.run("SPX", "2026-08-27", iso(30), 7700); // fresh
   r.run("SPX", "2026-08-27", iso(600), 7690);
-  r.run("XSP", "2026-08-27", iso(4 * 3600), 770);  // hours stale, but STILL on the latest session
+  r.run("XSP", "2026-08-27", iso(4 * 3600), 770); // hours stale, but STILL on the latest session
   // A retired symbol: last written weeks ago, on an older session. Its rows are history, not
   // staleness, and ageing it would put a permanent warning on the page.
   r.run("QQQ", "2026-07-29", "2026-07-29T16:00:00.000Z", 500);
@@ -47,16 +45,21 @@ beforeAll(() => {
 
   const c = db.prepare("INSERT INTO daily_closes (symbol, trade_date, close) VALUES (?, ?, ?)");
   c.run("SPX", "2026-08-27", 7700);
-  c.run("SPY", "2026-08-26", 766);                 // one day behind — the ordinary case
-  c.run("SKEW", "2025-09-10", 151);                // the real one: a year frozen
+  c.run("SPY", "2026-08-26", 766); // one day behind — the ordinary case
+  c.run("SKEW", "2025-09-10", 151); // the real one: a year frozen
   db.close();
   config = {
     port: 0,
     paths: {
-      cherrypick: tmp, streamCacheDb: path.join(tmp, "s.db"), watchdogLast: path.join(tmp, "w.json"),
-      orchestratorConfig: path.join(tmp, "c.json"), consoleData: path.join(tmp, "console"),
-      meicDir: path.join(tmp, "meic"), fliesDir: path.join(tmp, "flies"),
-      earningsDir: path.join(tmp, "earnings"), gexDir: path.join(tmp, "gex"),
+      cherrypick: tmp,
+      streamCacheDb: path.join(tmp, "s.db"),
+      watchdogLast: path.join(tmp, "w.json"),
+      orchestratorConfig: path.join(tmp, "c.json"),
+      consoleData: path.join(tmp, "console"),
+      meicDir: path.join(tmp, "meic"),
+      fliesDir: path.join(tmp, "flies"),
+      earningsDir: path.join(tmp, "earnings"),
+      gexDir: path.join(tmp, "gex"),
       overviewDir: path.join(tmp, "overview"),
       technicalsDir: path.join(tmp, "technicals"),
       meicRiskConfig: path.join(tmp, "r.json"),

@@ -23,10 +23,25 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const { ExternalReportsPage, barPercent, barScales, stackWidths } = await import("../src/pages/External/ExternalReportsPage");
 
 const report = (over: Record<string, unknown> = {}) => ({
-  id: "demo", title: "Demo report", source: "my script", asOf: "2026-11-09T16:30:00-05:00", staleAfterHours: 24,
-  summary: "one line", ageHours: 1, stale: false,
+  id: "demo",
+  title: "Demo report",
+  source: "my script",
+  asOf: "2026-11-09T16:30:00-05:00",
+  staleAfterHours: 24,
+  summary: "one line",
+  ageHours: 1,
+  stale: false,
   sections: [
-    { heading: "Closes", table: { columns: ["date", "close"], rows: [["d1", 1.5], ["d2", null]] } },
+    {
+      heading: "Closes",
+      table: {
+        columns: ["date", "close"],
+        rows: [
+          ["d1", 1.5],
+          ["d2", null],
+        ],
+      },
+    },
     { heading: "Notes", text: "plain words" },
   ],
   ...over,
@@ -116,8 +131,25 @@ describe("bars", () => {
     report({ sections: [{ heading: "Net", table: { columns: ["name", "net"], rows, ...(bars.length > 0 ? { bars } : {}) } }] });
 
   it("scales within the column, and a null has no bar", () => {
-    expect(barScales({ rows: [["a", 10], ["b", 5], ["c", null]], bars: [1] }).get(1)).toEqual({ max: 10, signed: false });
-    expect(barScales({ rows: [["a", 10], ["b", -20]], bars: [1] }).get(1)).toEqual({ max: 20, signed: true });
+    expect(
+      barScales({
+        rows: [
+          ["a", 10],
+          ["b", 5],
+          ["c", null],
+        ],
+        bars: [1],
+      }).get(1),
+    ).toEqual({ max: 10, signed: false });
+    expect(
+      barScales({
+        rows: [
+          ["a", 10],
+          ["b", -20],
+        ],
+        bars: [1],
+      }).get(1),
+    ).toEqual({ max: 20, signed: true });
     expect(barPercent(5, { max: 10, signed: false })).toBe(50);
     expect(barScales({ rows: [["a", null]], bars: [1] }).size).toBe(0); // nothing to scale
     expect(barScales({ rows: [["a", 0]], bars: [1] }).size).toBe(0);
@@ -125,7 +157,13 @@ describe("bars", () => {
   });
 
   it("draws a bar beside a number that stays as text, negatives left of a zero line in the other colour", () => {
-    set([barred([["a", 10], ["b", -5], ["c", null]])]);
+    set([
+      barred([
+        ["a", 10],
+        ["b", -5],
+        ["c", null],
+      ]),
+    ]);
     const html = render("/reports/external/demo");
     expect(html.match(/class="external-bar external-bar-signed"/g)).toHaveLength(2); // the null has none
     expect(html).toContain("external-bar-pos");
@@ -138,7 +176,12 @@ describe("bars", () => {
   });
 
   it("an all-positive column is a single-sided bar, and no hint draws none", () => {
-    set([barred([["a", 4], ["b", 2]])]);
+    set([
+      barred([
+        ["a", 4],
+        ["b", 2],
+      ]),
+    ]);
     expect(render("/reports/external/demo")).toContain('class="external-bar"');
     expect(render("/reports/external/demo")).not.toContain("external-bar-signed");
     set([barred([["a", 4]], [])]);
@@ -152,13 +195,26 @@ describe("bar options and the source foot", () => {
       sections: [
         {
           heading: "Scored",
-          table: { columns: ["name", { label: "score", format: "signed", tone: "sign", bar }], rows: [["a", 50], ["b", -25], ["c", null]] },
+          table: {
+            columns: ["name", { label: "score", format: "signed", tone: "sign", bar }],
+            rows: [
+              ["a", 50],
+              ["b", -25],
+              ["c", null],
+            ],
+          },
         },
       ],
     });
 
   it("a fixed scale draws against its own ends, not the column's largest", () => {
-    const table = { columns: ["n", { label: "s", bar: { scale: [-100, 100] as [number, number], track: true, own_column: true } }], rows: [["a", 50], ["b", -25]] };
+    const table = {
+      columns: ["n", { label: "s", bar: { scale: [-100, 100] as [number, number], track: true, own_column: true } }],
+      rows: [
+        ["a", 50],
+        ["b", -25],
+      ],
+    };
     const scale = barScales(table).get(1)!;
     expect(scale).toMatchObject({ min: -100, max: 100, signed: true, track: true, own: true });
     expect(barPercent(50, scale)).toBe(50);
@@ -170,7 +226,13 @@ describe("bar options and the source foot", () => {
   });
 
   it("without a scale a column bar keeps the column's largest magnitude, and the list is shorthand", () => {
-    const table = { rows: [["a", 10], ["b", 5]], columns: ["n", { label: "s", bar: {} }] };
+    const table = {
+      rows: [
+        ["a", 10],
+        ["b", 5],
+      ],
+      columns: ["n", { label: "s", bar: {} }],
+    };
     expect(barScales(table).get(1)).toEqual({ max: 10, signed: false });
     expect(barScales({ rows: table.rows, bars: [1] }).get(1)).toEqual({ max: 10, signed: false });
   });
@@ -213,10 +275,18 @@ describe("presentation hints", () => {
   const table = (columns: unknown[], rows: unknown[]) => ({ table: { columns, rows } });
 
   it("formats a column, right-aligned, and the figure stays as text", () => {
-    const html = one(table([{ label: "premium", format: "money" }, "name"], [[24040000, "x"], [null, "y"]]));
+    const html = one(
+      table(
+        [{ label: "premium", format: "money" }, "name"],
+        [
+          [24040000, "x"],
+          [null, "y"],
+        ],
+      ),
+    );
     expect(html).toContain('<th class="external-right">premium</th>');
     expect(html).toContain('<td class="external-right">$24.04M</td>');
-    expect(html).toContain("<td class=\"external-right\">—</td>");
+    expect(html).toContain('<td class="external-right">—</td>');
   });
 
   it("a sign tone colours by sign, and a cell's own tone beats the column's", () => {

@@ -245,8 +245,9 @@ alone):
     slide: its arms are compared in its own arm comparison table,
     whose `vs control` column is that module's changes rows by arm tag.
   - **A MEIC arm's page** (`/meic/arm/<name>`, framed as the arms tab, `pages/Meic/MeicArmPage.tsx`)
-    composes MEIC's own tabs with the arm fixed (changes slice, `PerformanceSlide`, attempts, costs,
-    regime cuts, analysis, history), so it reads nothing of its own. The header's arm picker moves
+    composes MEIC's own tabs with the arm fixed (its record from the performance, changes and backtest
+    reads in `pages/Meic/MeicArmRecord.tsx`, attempts, costs, regime cuts, analysis, history), so it
+    reads nothing of its own. The header's arm picker moves
     between arms' pages there. Calendars, contango, ladder and earnings (under its performance tab) use the shared
     `components/armpage/ModuleArmPage.tsx` (`/<module>/arm/<name>`): changes slice, the performance
     slide narrowed to the arm with `reference` the arm its changes row is read against (none for a
@@ -264,8 +265,9 @@ alone):
     `shapeRegimeCuts`; `pages/Automations/AutomationConditions.tsx` words each underlying's label).
   - **The shared costs tab** (`components/costs/SharedCosts.tsx`; earnings and ladder) renders
     `core.metrics.money` from the performance read, per arm and the module's own line: it sums
-    nothing. Ladder and weeklyput are in `PERFORMANCE_MODULE_SCHEMA`, so the shared performance and
-    analysis slides, Compare and the P&L calendar read them too.
+    nothing. Its cost drag column shows only where core gives a premium (earnings). Ladder and
+    weeklyput are in `PERFORMANCE_MODULE_SCHEMA`, so the shared performance and analysis slides,
+    Compare and the P&L calendar read them too.
   - **The Builder's form reads the module's schema and "Today, live"; neither writes.** The Builder
     is Automations' `builder` tab (`/builder` redirects there; `g u` is its tab chord,
     `navLinks.TAB_SHORTCUTS`). The form's choices are `cli builder-schema`
@@ -304,9 +306,12 @@ alone):
     second fill swaps out only the gates the last one added that still stand as added
     (`withFilterGates`). The lists and settings are the schema's (`entry_presets`). It writes no config.
   - **The Builder's backtest queues; it writes no config** (`/api/automations/builder/backtest`,
-    configcli `automation_backtest`). The route sends the name and at most one window key, the
-    module's own token for one of the suggestion's `windows` (checked by shape here, `WINDOW_KEY`);
-    dates and a store from the page are never sent. The orchestrator takes the window and the source
+    configcli `automation_backtest`). The route sends the name, at most one window key, the
+    module's own token for one of the suggestion's `windows` (checked by shape here, `WINDOW_KEY`),
+    and `one_contract` and `go_on` each only when true (any value but a boolean is refused); dates and
+    a store from the page are never sent. "one contract" beside Explore run is the first switch;
+    "Run anyway" on a run the driver's pre-flight stopped is the second. The card shows the run's
+    entries and warnings, its fills and closes and its sizing as the backtest read them. The orchestrator takes the window and the source
     from the automation's own backtest suggestion (our own stores first, the vendor's only while the
     licence allows new work, marked `licensed`), refuses a key the suggestion does not offer, where
     a run is not possible or one is already live, and adds one
@@ -330,8 +335,9 @@ alone):
     split are the backtest package's. Declare and the held-out test send the name, the search's id
     (`IDEA_SEARCH`) and one idea's id (`IDEA_ID`), checked by shape. Both read the search first, so a
     licensed search withheld by `backtestResultsOn` is never declared from or spent (403, fail
-    closed). Declare drafts a register row into the search's result; the row is added to the
-    register by hand.
+    closed). Declare also sends the mechanism the person typed (`mechanismOf`, at most 400
+    characters); the backtest drafts the row into the search's result and the orchestrator writes it
+    into the register. A read carries each declared item's register number (`items`).
   - **The Builder's settings grid queues, declares and tests the same way; it writes no config**
     (`/api/automations/builder/grid` and `/grids`, configcli `automation_grid` and `automation_grids`;
     `/grid-result`, `/grid-declare`, `/grid-holdout`, `BuilderGrid.tsx`). Try settings sends the name
@@ -350,6 +356,16 @@ alone):
     `change_words`, which the page prints as it is) and the model's
     hypothesis with the grid's scores, its refusals and its ideas, never a trade or a variant's
     automation. The page says a held-out pass is a reason to paper-test, never a verdict.
+  - **Backtest › library declares and saves one setting off**
+    (`/api/backtest/library/declare` and `/save`, configcli `library_declare` and `automation_save`
+    with `create_only`). Both send the result's id (`LIBRARY_RESULT`) and one setting's id
+    (`LIBRARY_POINT`), checked by shape, and read the library first, so a withheld licensed result is
+    never declared from or saved (403, fail closed). Declare drafts a register row into the result and
+    the orchestrator writes it into the register, the scout's mechanism unless one is typed; the
+    backtest refuses a signal entry its random-entry placebo has not answered yes for, and a signal with
+    filters until its filtered control has too. Save takes the
+    automation from the library's own read, never from the page, under a name not yet taken: the
+    editor refuses a name that exists, and a write when the file changed after it read it.
   - **Adding an underlying to the full set queues fetches; it writes no config**
     (`/api/automations/builder/fullset-plan`, configcli `fullset_plan`, a dry run, counts only; and
     `/api/automations/builder/fullset-add`, configcli `fullset_add`, behind the CSRF token). Offered
@@ -405,6 +421,7 @@ alone):
   same way, and earnings' history takes its `flagged` column from it. A histogram built here off `scan_log` once named gates that never blocked a candidate alone:
   `scan_log` pools four reason vocabularies and has no sole-blocker column, which `screen_metrics`
   already solves.
+- **Attribution is bridged read-only.** `services/attributionBridge.ts` runs core's `attribution list` and `read`, never `price`, so the console cannot write the store or touch an order. MEIC only, paper and live; the page text is in [docs/pages.md](docs/pages.md).
 - **Mirror a query, bridge a derivation.** A query can be checked against its source by reading both;
   a derivation with its own validation can only be checked by being the one that was validated. Where a
   module states read semantics but no callable surface for them, mirror them in TypeScript, name the

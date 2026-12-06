@@ -1,10 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { ConsoleConfig } from "../config.js";
-import {
-  readFliesGateSessions,
-  readFliesLiveGap,
-  readFliesSelector,
-} from "../services/fliesEvidenceBridge.js";
+import { readFliesGateSessions, readFliesLiveGap, readFliesSelector } from "../services/fliesEvidenceBridge.js";
 
 /**
  * The flies evidence pages' three reads (2026-10-12), each the module's own answer through

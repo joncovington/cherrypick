@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
+import { ARM_NAME, MECHANISM_MAX } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { callConfigCli, statusForCode, type BridgeOk, type BridgeRequest, type BridgeResult } from "../services/configBridge.js";
 import { readLockStatus } from "../services/liveLock.js";
@@ -40,8 +41,7 @@ export const RESUME_CONFIRMATION = "RESUME LIVE";
 /** The literal that must be typed to change the arm MEIC's live loop runs. Checked here and again by the orchestrator. */
 export const CHANGE_ARM_CONFIRMATION = "CHANGE ARM";
 
-/** An arm's name as the registry spells one; checked by shape here, judged by the orchestrator. */
-export const ARM_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+export { ARM_NAME };
 
 const MAX_PREF_KEY_CHARS = 64;
 const MAX_PREF_VALUE_CHARS = 16_384;
@@ -50,11 +50,22 @@ const MAX_AUTOMATION_CHARS = 32_768;
 const TARGETS = ["orchestrator", "meic", "flies", "gex", "earnings", "streamer", "meic-risk", "manage"] as const;
 
 /**
+ * The mechanism a person typed on Declare (#1772), passed on for the orchestrator to check and write
+ * into the register row: `{}` when none was typed, a refusal when it is not a short string.
+ */
+export function mechanismOf(body: Record<string, unknown>): { mechanism?: string } | string {
+  const m = body["mechanism"];
+  if (m === undefined || m === null || m === "") return {};
+  if (typeof m !== "string" || m.length > MECHANISM_MAX) return `mechanism is a sentence or two (at most ${MECHANISM_MAX} characters)`;
+  return { mechanism: m };
+}
+
+/**
  * Pass a refusal through with its meaning intact: a guarded pointer, a stale file and a validation
  * error are three different things for the page to say, and collapsing them to "save failed" would
  * make the one that matters most — the guarded one — look like a bug.
  */
-function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk | null {
+export function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk | null {
   if (result.ok) return result;
   void reply.code(statusForCode(result.code)).send({
     error: result.error,
@@ -65,6 +76,9 @@ function sendBridgeFailure(reply: FastifyReply, result: BridgeResult): BridgeOk 
   });
   return null;
 }
+
+/** The answer to a licensed result asked for while licensed results are withheld: the Builder's and the library's. */
+export const WITHHELD = { error: "a licensed result, not shown while licensed results are withheld", code: "withheld" } as const;
 
 /** A window key as the automations module writes one (`enrollment.windows`): `<source>:<start>:<end>`. */
 /** An underlying's root as the full set spells one (backtest `fullset.SYMBOL`). */
@@ -79,7 +93,9 @@ const AUTOMATION_NAME = /^[a-z0-9][a-z0-9-]{1,47}$/;
 /** Settings of plain values, each keyed by a setting's name; null when anything else. */
 function plainSettings(v: unknown): Record<string, string | number | boolean> | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
-  const ok = Object.entries(v as Record<string, unknown>).every(([k, x]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof x));
+  const ok = Object.entries(v as Record<string, unknown>).every(
+    ([k, x]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof x),
+  );
   return ok ? (v as Record<string, string | number | boolean>) : null;
 }
 /** An idea search's result name, and one idea's id in it (`dim:kind:index`, at most two joined by &). */
@@ -173,9 +189,14 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     if (body["confirm"] !== CHANGE_ARM_CONFIRMATION) {
       return reply.code(400).send({ error: `changing the live arm needs confirm: "${CHANGE_ARM_CONFIRMATION}"`, code: "confirm_required" });
     }
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "set_live_arm", module: "meic", arm, confirm: CHANGE_ARM_CONFIRMATION }));
+    const result = sendBridgeFailure(
+      reply,
+      await callConfigCli({ op: "set_live_arm", module: "meic", arm, confirm: CHANGE_ARM_CONFIRMATION }),
+    );
     if (result === null) return reply;
-    app.log.info(`live arm ${typeof result["changed"] === "boolean" && result["changed"] ? "changed" : "unchanged"}: ${arm}, from the console config page`);
+    app.log.info(
+      `live arm ${typeof result["changed"] === "boolean" && result["changed"] ? "changed" : "unchanged"}: ${arm}, from the console config page`,
+    );
     return {
       ok: true,
       changed: result["changed"] === true,
@@ -285,10 +306,16 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     const name = body["strategy"];
     const settings = body["settings"] ?? {};
     if (typeof name !== "string" || !STRATEGY_NAME.test(name)) return reply.code(400).send({ error: "strategy: a strategy's name" });
-    if (typeof settings !== "object" || settings === null || Array.isArray(settings)) return reply.code(400).send({ error: "settings: an object" });
-    const plain = Object.entries(settings as Record<string, unknown>).every(([k, v]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof v));
+    if (typeof settings !== "object" || settings === null || Array.isArray(settings))
+      return reply.code(400).send({ error: "settings: an object" });
+    const plain = Object.entries(settings as Record<string, unknown>).every(
+      ([k, v]) => STRATEGY_NAME.test(k) && ["string", "number", "boolean"].includes(typeof v),
+    );
     if (!plain) return reply.code(400).send({ error: "settings: plain values only" });
-    const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_strategy", strategy: name, settings: settings as Record<string, string | number | boolean> }));
+    const result = sendBridgeFailure(
+      reply,
+      await callConfigCli({ op: "automation_strategy", strategy: name, settings: settings as Record<string, string | number | boolean> }),
+    );
     if (result === null) return reply;
     const { ok: _ok, ...answer } = result;
     return answer;
@@ -311,7 +338,8 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     for (const f of filters as unknown[]) {
       const one = (f ?? {}) as Record<string, unknown>;
       const s = plainSettings(one["settings"] ?? {});
-      if (typeof one["filter"] !== "string" || !STRATEGY_NAME.test(one["filter"]) || s === null) return reply.code(400).send({ error: "filters: each a filter's name and plain settings" });
+      if (typeof one["filter"] !== "string" || !STRATEGY_NAME.test(one["filter"]) || s === null)
+        return reply.code(400).send({ error: "filters: each a filter's name and plain settings" });
       stacked.push({ filter: one["filter"], settings: s });
     }
     const result = sendBridgeFailure(reply, await callConfigCli({ op: "automation_entry", entry: name, settings, filters: stacked }));
@@ -377,7 +405,12 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     return readGroupBudgetFor(group);
   });
 
-  type GroupsBody = { groups: Record<string, unknown>; members: Record<string, string | null>; switches: Record<string, boolean>; starts?: Record<string, string> };
+  type GroupsBody = {
+    groups: Record<string, unknown>;
+    members: Record<string, string | null>;
+    switches: Record<string, boolean>;
+    starts?: Record<string, string>;
+  };
   const groupsBody = (body: Record<string, unknown>): GroupsBody | string => {
     const groups = body["groups"];
     const members = body["members"] ?? {};
@@ -393,14 +426,19 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     }
     for (const [name, g] of Object.entries(members as Record<string, unknown>)) {
       if (name.length === 0 || name.length > 48) return "a member's name is up to 48 characters";
-      if (g !== null && (typeof g !== "string" || g.length === 0 || g.length > 48)) return `members.${name}: a group name (up to 48 characters) or null`;
+      if (g !== null && (typeof g !== "string" || g.length === 0 || g.length > 48))
+        return `members.${name}: a group name (up to 48 characters) or null`;
     }
     for (const [name, on] of Object.entries(switches as Record<string, unknown>)) {
       if (name.length === 0 || name.length > 48) return "an automation's name is up to 48 characters";
       if (typeof on !== "boolean") return `switches.${name}: true or false`;
     }
     if (JSON.stringify(body).length > MAX_AUTOMATION_CHARS) return `the change is larger than ${MAX_AUTOMATION_CHARS} characters`;
-    const out: GroupsBody = { groups: groups as Record<string, unknown>, members: members as Record<string, string | null>, switches: switches as Record<string, boolean> };
+    const out: GroupsBody = {
+      groups: groups as Record<string, unknown>,
+      members: members as Record<string, string | null>,
+      switches: switches as Record<string, boolean>,
+    };
     if (Object.keys(starts).length > 0) out.starts = starts as Record<string, string>;
     return out;
   };
@@ -445,9 +483,10 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
    * The Builder's backtest (#1180): one explore run of one saved automation, queued on the research
    * queue by the orchestrator (`automationrun.queue`, a `script` row of the automation backtest driver).
    * Descriptive, no trial and no verdict; it writes no config and turns nothing on. The orchestrator
-   * refuses unless the automation's own suggestion says our data covers it. The name is sent, and at
-   * most one of the suggestion's own window keys: the dates and the store are the module's, never the
-   * page's, and the orchestrator refuses a key the module does not offer.
+   * refuses unless the automation's own suggestion says our data covers it. The name is sent, at most
+   * one of the suggestion's own window keys (the dates and the store are the module's, never the page's,
+   * and the orchestrator refuses a key the module does not offer), and two switches, each sent only when
+   * true: `one_contract` (the replay at one contract, #1704) and `go_on` (past the pre-flight, #1703).
    */
   app.post("/api/automations/builder/backtest", async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -457,8 +496,13 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     if (key !== undefined && (typeof key !== "string" || !WINDOW_KEY.test(key))) {
       return reply.code(400).send({ error: "window is one of the suggestion's window keys" });
     }
-    const ask: BridgeRequest =
-      typeof key === "string" ? { op: "automation_backtest", name: parsed.name, window: key } : { op: "automation_backtest", name: parsed.name };
+    const flags: Array<"one_contract" | "go_on"> = ["one_contract", "go_on"];
+    for (const f of flags) {
+      if (body[f] !== undefined && typeof body[f] !== "boolean") return reply.code(400).send({ error: `${f} is true or false` });
+    }
+    const ask: Extract<BridgeRequest, { op: "automation_backtest" }> = { op: "automation_backtest", name: parsed.name };
+    if (typeof key === "string") ask.window = key;
+    for (const f of flags) if (body[f] === true) ask[f] = true;
     const result = sendBridgeFailure(reply, await callConfigCli(ask));
     if (result === null) return reply;
     app.log.info(`automation backtest queued from the builder: ${parsed.name} (task ${String(result["task"] ?? "?")})`);
@@ -470,6 +514,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       window: result["window"] ?? null,
       source: result["source"] ?? null,
       key: result["key"] ?? null,
+      ...Object.fromEntries(flags.map((f) => [f, result[f] === true])),
     };
   });
 
@@ -505,7 +550,9 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     const result = sendBridgeFailure(reply, await callConfigCli({ op: "fullset_add", symbol, run: parsed.name }));
     if (result === null) return reply;
     const run = (result["run"] ?? null) as Record<string, unknown> | null;
-    app.log.info(`full set: ${symbol} added from the builder for ${parsed.name} (${String((result["tasks"] as unknown[] | undefined)?.length ?? 0)} rows)`);
+    app.log.info(
+      `full set: ${symbol} added from the builder for ${parsed.name} (${String((result["tasks"] as unknown[] | undefined)?.length ?? 0)} rows)`,
+    );
     return {
       ok: true,
       symbol,
@@ -599,7 +646,12 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     if (expected !== undefined && (typeof expected !== "number" || !Number.isFinite(expected))) {
       return reply.code(400).send({ error: "expectedMtime: a number" });
     }
-    const result = await callConfigCli({ op: "intent_set", trade, intent, ...(expected === undefined ? {} : { expected_mtime: expected }) });
+    const result = await callConfigCli({
+      op: "intent_set",
+      trade,
+      intent,
+      ...(expected === undefined ? {} : { expected_mtime: expected }),
+    });
     const done = sendBridgeFailure(reply, result);
     if (!done) return reply;
     app.log.info(`intent ${intent === null ? "cleared" : `set to ${intent}`} from the console: ${trade}`);
@@ -664,7 +716,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     const result = sendBridgeFailure(reply, await callConfigCli({ op, name, id }));
     if (result === null) return null;
     if (result["licensed"] !== false && !backtestResultsOn(await getFeatures())) {
-      reply.code(403).send({ error: "a licensed result, not shown while licensed results are withheld", code: "withheld" });
+      reply.code(403).send(WITHHELD);
       return null;
     }
     return result;
@@ -695,8 +747,13 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
         if (typeof id !== "string" || !spec.idPattern.test(id) || typeof item !== "string" || !spec.itemPattern.test(item)) {
           return reply.code(400).send({ error: `id is one of its ${spec.plural} and ${spec.key} one ${spec.key} in it` });
         }
+        const mechanism = i === 0 ? mechanismOf(body) : {};
+        if (typeof mechanism === "string") return reply.code(400).send({ error: mechanism });
         if ((await spec.read(reply, parsed.name, id)) === null) return reply;
-        const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, [spec.key]: item } as BridgeRequest));
+        const result = sendBridgeFailure(
+          reply,
+          await callConfigCli({ op, name: parsed.name, id, [spec.key]: item, ...mechanism } as BridgeRequest),
+        );
         if (result === null) return reply;
         app.log.info(`${i === 0 ? `${spec.key} declared` : "held-out test read"} from the builder: ${parsed.name} ${id} ${item}`);
         const { ok: _ok, ...out } = result;
@@ -709,8 +766,8 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
    * The idea search (#1294): "Find ideas" queues one search of the automation's newest long enough
    * Builder run (`ideaqueue.queue`, a `script` row; the run and the split are the backtest package's),
    * and the page reads the searches back. Declare drafts one surviving idea's register row into its
-   * result; the held-out test reads a declared idea's later sessions once. Neither writes a config or
-   * the register. A licensed result is shown, declared from or tested only while licensed results may
+   * result and the orchestrator writes it into the register with the mechanism the person typed; the
+   * held-out test reads a declared idea's later sessions once. Neither writes a config. A licensed result is shown, declared from or tested only while licensed results may
    * be shown; fail closed, as the run card is.
    */
   app.post("/api/automations/builder/ideas", async (req, reply) => {

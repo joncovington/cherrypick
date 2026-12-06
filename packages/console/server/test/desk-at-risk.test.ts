@@ -11,7 +11,15 @@ describe("sumDollarsAtRisk", () => {
   const debit = (p: { d: number | null }) => p.d;
 
   it("is per-share x 100 x quantity, summed", () => {
-    expect(sumDollarsAtRisk([{ d: 1.85, quantity: 2 }, { d: 0.6, quantity: 1 }], debit)).toBeCloseTo(430, 6);
+    expect(
+      sumDollarsAtRisk(
+        [
+          { d: 1.85, quantity: 2 },
+          { d: 0.6, quantity: 1 },
+        ],
+        debit,
+      ),
+    ).toBeCloseTo(430, 6);
   });
 
   it("reads a missing quantity as one contract, the ledgers' own rule", () => {
@@ -19,7 +27,15 @@ describe("sumDollarsAtRisk", () => {
   });
 
   it("skips an unrecorded amount, and is null when nothing is recorded -- never a zero", () => {
-    expect(sumDollarsAtRisk([{ d: null, quantity: 3 }, { d: 1, quantity: 1 }], debit)).toBeCloseTo(100, 6);
+    expect(
+      sumDollarsAtRisk(
+        [
+          { d: null, quantity: 3 },
+          { d: 1, quantity: 1 },
+        ],
+        debit,
+      ),
+    ).toBeCloseTo(100, 6);
     expect(sumDollarsAtRisk([{ d: null, quantity: 3 }], debit)).toBeNull();
     expect(sumDollarsAtRisk([], debit)).toBeNull();
   });

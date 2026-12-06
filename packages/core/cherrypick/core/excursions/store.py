@@ -38,7 +38,7 @@ STORED_SCHEMAS = frozenset({"meic_ic"})
 #: Bumped whenever the pricing changes what a stored row would say. `pricer_digest()` is pinned to it
 #: (tests/test_excursions_store.py), so a change to that code fails the suite until the version moves
 #: with it.
-PRICER_VERSION = 2
+PRICER_VERSION = 3
 
 
 def _without_docstrings(tree: ast.AST) -> ast.AST:

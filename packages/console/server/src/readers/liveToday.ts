@@ -72,6 +72,7 @@ import {
   readOrphans,
   totalsOf,
 } from "./meicLive.js";
+import { meicOpenMark } from "./meicMark.js";
 import { readBwb, readBwbHistory } from "./bwb.js";
 import { readLadderLive } from "./ladderLive.js";
 import { readLiveHandAll } from "./liveHand.js";
@@ -128,7 +129,12 @@ const INTENT = /^would place (buy|sell) (\S+) /;
 
 /** The ladder's session beside its money: lots bought and sold, and each buy a dry-run loop would rest
  *  (the journal's `dry_run` rows, their terms as the module wrote them). */
-export function ladderDayLines(journal: LadderLivePayload["journal"], session: string, bought: number, sold: number): { label: string; value: string }[] {
+export function ladderDayLines(
+  journal: LadderLivePayload["journal"],
+  session: string,
+  bought: number,
+  sold: number,
+): { label: string; value: string }[] {
   const lines = [
     { label: "Bought", value: String(bought) },
     { label: "Sold", value: String(sold) },
@@ -144,7 +150,10 @@ export function ladderDayLines(journal: LadderLivePayload["journal"], session: s
       d = {};
     }
     const limit = num(d["limit"]);
-    lines.push({ label: "Would have rested", value: `buy ${String(num(d["shares"]) ?? "?")} ${m[2]!} at ${limit === null ? "?" : limit.toFixed(2)}` });
+    lines.push({
+      label: "Would have rested",
+      value: `buy ${String(num(d["shares"]) ?? "?")} ${m[2]!} at ${limit === null ? "?" : limit.toFixed(2)}`,
+    });
   }
   return lines;
 }
@@ -179,10 +188,7 @@ function heldCount(dir: string): number {
   return h.unresolved.length + h.unrecorded.length;
 }
 
-function moneyOf(
-  rows: Array<{ gross: number | null; fees: number | null; settlementFees: number | null }>,
-  basis: string,
-): LiveTodayMoney {
+function moneyOf(rows: Array<{ gross: number | null; fees: number | null; settlementFees: number | null }>, basis: string): LiveTodayMoney {
   let gross = 0;
   let fees = 0;
   let feesTrades = 0;
@@ -384,7 +390,8 @@ function meicBreakerFigure(dbPath: string, session: string): number | null {
   const r = readOnlyDb(dbPath, (db) =>
     hasTable(db, "ic_trades")
       ? Number(
-          db.prepare<[string], { v: number | null }>("SELECT COALESCE(SUM(pnl), 0) AS v FROM ic_trades WHERE trade_date = ?").get(session)?.v ?? 0,
+          db.prepare<[string], { v: number | null }>("SELECT COALESCE(SUM(pnl), 0) AS v FROM ic_trades WHERE trade_date = ?").get(session)
+            ?.v ?? 0,
         )
       : null,
   );
@@ -397,7 +404,7 @@ function readMeicToday(config: ConsoleConfig, now: Date, login: string | null = 
   const p = readMeicLive(config, now, extra);
   const session = p.session;
   const meicCfg = readJson(path.join(config.paths.cherrypick, "config", "meic.json"));
-  const live = extra ? meicLiveBlock(meicCfg ?? {}, extra) ?? {} : liveBlock(meicCfg);
+  const live = extra ? (meicLiveBlock(meicCfg ?? {}, extra) ?? {}) : liveBlock(meicCfg);
   const dbPath = meicLiveDbPath(config, extra);
   const arm: LiveTodayArm = {
     armed: p.arm.armed,
@@ -443,12 +450,12 @@ function readMeicToday(config: ConsoleConfig, now: Date, login: string | null = 
     arm,
     loopState: meicLoopState(config, now, extra),
     open: p.open.filter((r) => !r.working).length,
-    working: p.open.filter((r) => r.working).length + p.open.filter((r) => r.putClosing).length + p.open.filter((r) => r.callClosing).length,
+    working:
+      p.open.filter((r) => r.working).length + p.open.filter((r) => r.putClosing).length + p.open.filter((r) => r.callClosing).length,
     workingBasis: "entry orders working, plus each side with a close order working",
     worstCase: null,
     worstCaseBasis: "the MEIC live reader records no worst case per IC",
-    entriesToday:
-      p.open.filter((r) => r.tradeDate === session && !r.working).length + todays.length,
+    entriesToday: p.open.filter((r) => r.tradeDate === session && !r.working).length + todays.length,
     today,
     pairs:
       p.ledger === "ok"
@@ -518,7 +525,12 @@ function readBwbToday(config: ConsoleConfig, session: string, minute: number): L
     };
   }
   const b = readBwb(config, "live");
-  const hist = readBwbHistory(config, { arm: null, symbol: null, range: { from: session, to: session } }, { limit: MAX_PAGE, offset: 0 }, "live");
+  const hist = readBwbHistory(
+    config,
+    { arm: null, symbol: null, range: { from: session, to: session } },
+    { limit: MAX_PAGE, offset: 0 },
+    "live",
+  );
   const held = b.openPositions.filter((p) => p.status !== "pending");
   const pending = b.openPositions.filter((p) => p.status === "pending");
   const worstParts = held.map((p) => (p.entryMaxLoss === null ? null : p.entryMaxLoss * 100 * (p.quantity ?? 1)));
@@ -556,13 +568,14 @@ function readBwbToday(config: ConsoleConfig, session: string, minute: number): L
           },
     open: held.length,
     working: pending.length,
-    worstCase: held.length === 0 ? 0 : worstParts.some((w) => w === null) ? null : -round2(worstParts.reduce<number>((s, w) => s + (w ?? 0), 0)),
+    worstCase:
+      held.length === 0 ? 0 : worstParts.some((w) => w === null) ? null : -round2(worstParts.reduce<number>((s, w) => s + (w ?? 0), 0)),
     pairs: [],
-    entriesToday:
-      held.filter((p) => p.entrySession === session).length + hist.rows.filter((r) => r.entrySession === session).length,
+    entriesToday: held.filter((p) => p.entrySession === session).length + hist.rows.filter((r) => r.entrySession === session).length,
     today: hist.total > hist.rows.length ? null : money,
     mark: {
-      value: held.length === 0 ? null : markParts.some((m) => m === null) ? null : round2(markParts.reduce<number>((s, m) => s + (m ?? 0), 0)),
+      value:
+        held.length === 0 ? null : markParts.some((m) => m === null) ? null : round2(markParts.reduce<number>((s, m) => s + (m ?? 0), 0)),
       at: null,
       basis: "unrealised net over the open positions: the latest usable mark at mid, less costs to date; n/r when any is unmarked",
     },
@@ -664,10 +677,17 @@ function attentionFor(l: LiveTodayLoop): LiveAttentionItem[] {
   const add = (kind: LiveAttentionItem["kind"], detail: string) => out.push({ loop: l.loop, kind, detail, to: l.to });
   if (l.ledger === "failed") add("ledger_unreadable", `the live ledger could not be read: ${l.ledgerError ?? "unknown error"}`);
   if (l.orphans.count > 0)
-    add("orphaned_orders", `${l.orphans.count} working broker order${l.orphans.count === 1 ? "" : "s"} no live ledger knows (sweep ${l.orphans.at ?? "time unknown"})`);
-  if (l.held > 0) add("held_submission", `${l.held} held submission${l.held === 1 ? "" : "s"}: no broker answer, or a fill the ledger never recorded`);
+    add(
+      "orphaned_orders",
+      `${l.orphans.count} working broker order${l.orphans.count === 1 ? "" : "s"} no live ledger knows (sweep ${l.orphans.at ?? "time unknown"})`,
+    );
+  if (l.held > 0)
+    add("held_submission", `${l.held} held submission${l.held === 1 ? "" : "s"}: no broker answer, or a fill the ledger never recorded`);
   if (l.breaker.tripped === true)
-    add("daily_loss_breaker", `daily-loss breaker tripped: ${l.breaker.figure ?? "?"} against a ${l.breaker.limit ?? "?"} limit; no new entries today`);
+    add(
+      "daily_loss_breaker",
+      `daily-loss breaker tripped: ${l.breaker.figure ?? "?"} against a ${l.breaker.limit ?? "?"} limit; no new entries today`,
+    );
   for (const o of l.overdue) {
     const parts = [
       o.positions > 0 ? `${o.positions} position${o.positions === 1 ? "" : "s"} still open` : null,
@@ -722,13 +742,28 @@ export function suiteOf(loops: LiveTodayLoop[]): LiveTodaySuite {
     if (l.ledger === "absent") excluded.push({ loop: l.loop, reason: "no live ledger on this machine" });
     else if (l.ledger === "failed" || l.today === null) {
       failed = true;
-      excluded.push({ loop: l.loop, reason: l.ledger === "failed" ? "the live ledger could not be read" : "today's rows could not all be read" });
+      excluded.push({
+        loop: l.loop,
+        reason: l.ledger === "failed" ? "the live ledger could not be read" : "today's rows could not all be read",
+      });
     } else summed.push(l.loop);
   }
   const armed = loops.filter((l) => l.arm.armed && !l.arm.pastDisarm).map((l) => l.loop);
   // A loop unread makes the total n/r; so does nothing read at all -- no ledger anywhere is not a flat day.
   if (failed || summed.length === 0)
-    return { loops: loops.length, armed, net: null, gross: null, fees: null, settlementFees: null, trades: null, summed: [], excluded, feesUnrecorded: [], unrealised: unrealisedOf(loops) };
+    return {
+      loops: loops.length,
+      armed,
+      net: null,
+      gross: null,
+      fees: null,
+      settlementFees: null,
+      trades: null,
+      summed: [],
+      excluded,
+      feesUnrecorded: [],
+      unrealised: unrealisedOf(loops),
+    };
   const read = loops.filter((l) => summed.includes(l.loop));
   const money = read.map((l) => l.today!);
   const sum = (f: (m: LiveTodayMoney) => number) => round2(money.reduce((s, m) => s + f(m), 0));
@@ -766,31 +801,6 @@ export function isRetired(l: Omit<LiveTodayLoop, "retired">): boolean {
   );
 }
 
-
-
-export const MEIC_MARK_BASIS =
-  "unrealised net if bought back now at the stream cache's mid: each held condor's entry credit less its cost to close and its fees to date; " +
-  "n/r when any held condor is unmarked (a side already closed, or a leg without a fresh two-sided quote) or has no fees recorded";
-
-/**
- * MEIC's loop mark (2026-11-07): the open condors' stream-cache marks (`meicLive.markOpen`), summed as
- * whole-position cash, entry credit plus the close at the mark, less each condor's fees to date (so it
- * reads as flies' and bwb's marks do, and the suite can total them). Nothing held is no mark; one held
- * condor without a mark makes the sum n/r rather than a part-sum that reads as the whole book. Entries
- * still working hold nothing and are left out. `at` is the oldest quote behind the sum.
- */
-export function meicOpenMark(open: LiveMeicOpenRow[]): LiveTodayLoop["mark"] {
-  const held = open.filter((r) => !r.working);
-  if (held.length === 0) return { value: null, at: null, basis: MEIC_MARK_BASIS };
-  const marked = held.flatMap((r) =>
-    r.mark !== null && r.entryCash !== null && r.feesToDate !== null ? [{ cash: r.entryCash + r.mark.exitCash - r.feesToDate, at: r.mark.at }] : [],
-  );
-  if (marked.length < held.length) return { value: null, at: null, basis: MEIC_MARK_BASIS };
-  const value = Math.round(marked.reduce((t, m) => t + m.cash, 0) * 100) / 100;
-  const at = marked.map((m) => m.at).sort()[0] ?? null;
-  return { value, at, basis: MEIC_MARK_BASIS };
-}
-
 /** MEIC's `--status` `dry_run`, as the chip shows it: only the status's own boolean counts, anything else is unknown. */
 export function dryRunOfMeic(r: LiveMeicReadiness): LiveDryRun {
   if (!r.ok || typeof r.dryRun !== "boolean") return "unknown";
@@ -818,14 +828,12 @@ export function readLiveToday(
     ...meicLiveAccounts(config).map((login) => readMeicToday(config, now, login)),
     readBwbToday(config, session, minute),
     readLadderToday(config, now, session, minute),
-  ].map(
-    (l): LiveTodayLoop => {
-      // A MEIC live account on another login is MEIC's: the module's switch is its switch.
-      const withSwitch = { ...l, moduleEnabled: enabled.get(l.loop.split(".")[0]!) ?? null };
-      const hasDryRun = l.loop === "ladder" || l.loop.split(".")[0] === "meic";
-      return { ...withSwitch, retired: isRetired(withSwitch), dryRun: hasDryRun ? (dryRuns[l.loop] ?? "unknown") : null };
-    },
-  );
+  ].map((l): LiveTodayLoop => {
+    // A MEIC live account on another login is MEIC's: the module's switch is its switch.
+    const withSwitch = { ...l, moduleEnabled: enabled.get(l.loop.split(".")[0]!) ?? null };
+    const hasDryRun = l.loop === "ladder" || l.loop.split(".")[0] === "meic";
+    return { ...withSwitch, retired: isRetired(withSwitch), dryRun: hasDryRun ? (dryRuns[l.loop] ?? "unknown") : null };
+  });
   // One hand view per account that carries one (another broker login's accounts after the first).
   const hands = readLiveHandAll(config, session);
   return {

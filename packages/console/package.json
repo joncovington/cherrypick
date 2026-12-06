@@ -9,11 +9,14 @@
     "test": "pnpm -r test",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write \"**/*.{ts,tsx,mts,mjs,js}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mts,mjs,js}\"",
     "ui-check": "node tools/ui-check.mjs",
     "state-preview": "node tools/state-preview.mjs"
   },
   "devDependencies": {
     "@console/shared": "workspace:*",
+    "prettier": "3.10.2",
     "puppeteer-core": "^25.12.0"
   }
 }

@@ -68,7 +68,15 @@ function textOf(node: ReactNode): string {
  * unless a raw-HTML plugin is added, and none is. Headings carry GitHub's anchor ids, so a link that
  * works on GitHub works here.
  */
-export function GuideMarkdown({ markdown, slugs, headingOffset = 0 }: { markdown: string; slugs: ReadonlySet<string>; headingOffset?: number }) {
+export function GuideMarkdown({
+  markdown,
+  slugs,
+  headingOffset = 0,
+}: {
+  markdown: string;
+  slugs: ReadonlySet<string>;
+  headingOffset?: number;
+}) {
   const seen = new Map<string, number>();
   const heading =
     (level: number) =>

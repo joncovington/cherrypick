@@ -48,6 +48,11 @@ def test_minute_of_day_ignores_the_zone_it_is_handed():
     assert clock.minute_of_day(naive) == clock.minute_of_day(aware) == 615
 
 
+def test_min_to_hhmm_is_the_inverse():
+    assert [clock.min_to_hhmm(m) for m in (0, 570, 945, 1439)] == ["00:00", "09:30", "15:45", "23:59"]
+    assert all(clock.hhmm_to_min(clock.min_to_hhmm(m), -1) == m for m in range(1440))
+
+
 def test_hhmm_to_min_parses_and_falls_back():
     assert clock.hhmm_to_min("09:30", 0) == 570
     assert clock.hhmm_to_min("16:00", 0) == 960
@@ -87,3 +92,16 @@ def test_no_module_re_derives_the_eastern_zone():
         if f.parent.name != "clock" and 'ZoneInfo("America/New_York")' in f.read_text(encoding="utf-8")
     ]
     assert offenders == []
+
+
+def test_iso_date_is_the_date_as_iso_text_and_refuses_anything_else():
+    import argparse
+
+    import pytest
+
+    from cherrypick.core.clock import iso_date
+
+    assert iso_date("2026-12-05") == "2026-12-05"
+    for text in ("12/05/2026", "2026-13-01", "../x", ""):
+        with pytest.raises(argparse.ArgumentTypeError, match="is not a YYYY-MM-DD date"):
+            iso_date(text)

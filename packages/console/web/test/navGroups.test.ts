@@ -1,11 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  FLIES_SLIDES,
-  NAV_DECL,
-  navGroups,
-  navSlideIds,
-  resolveSlide,
-} from "../src/lightbox/navGroups";
+import { FLIES_SLIDES, NAV_DECL, navGroups, navSlideIds, resolveSlide } from "../src/lightbox/navGroups";
 import { MODULE_ORDER } from "../src/lightbox/moduleOrder";
 
 /**
@@ -125,7 +119,6 @@ describe("every page's nav declaration", () => {
 });
 
 describe("a module that declares no groups", () => {
-
   it("groups whatever it is handed into one unlabelled run", () => {
     const slides = [
       { id: "a", label: "a" },

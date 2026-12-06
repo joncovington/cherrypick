@@ -302,13 +302,17 @@ def assignment_round_trip_fee(
 
     `ASSIGNMENT_FEE_PER_SETTLEMENT` for the exercise/assignment event itself -- the same charge and
     the same per-event (not per-contract) rule as cash settlement, which is why it is the constant
-    above and not a second one -- plus `stock_trade_fee` on whichever of the two share fills is a
-    sell. A long delivery sells at disposal; a short delivery sold at assignment and buys back.
+    above and not a second one -- plus `stock_trade_fee` on each of the two share fills the module
+    pays for. A long delivery is received at assignment and sold at disposal: one fill, the sell. A
+    short delivery sold at assignment and buys back at disposal: the sell at the assign price, and
+    the buy-back, which is an ordinary stock buy and carries the clearing fee.
     """
     if direction == "long":
         share_side = stock_trade_fee(shares, dispose_price, side="sell", ndigits=4)
     else:
-        share_side = stock_trade_fee(shares, assign_price, side="sell", ndigits=4)
+        share_side = stock_trade_fee(shares, assign_price, side="sell", ndigits=4) + stock_trade_fee(
+            shares, dispose_price, side="buy", ndigits=4
+        )
     return round(ASSIGNMENT_FEE_PER_SETTLEMENT + share_side, ndigits)
 
 

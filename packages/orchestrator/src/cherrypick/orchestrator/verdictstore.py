@@ -8,10 +8,16 @@ lists none), `recorded_at` and `recorded_by`, and writes its Result paragraph
 
 A study's verdict comes from the study kit's block in its result (`cherrypick.backtest.study.rule`): a
 `rule` of the kit's keys and, per arm, its `n`, `parts` and `verdict`, which the kit computes from the
-declared rule itself. An older script's verdict field can apply a check its declaration does not, so a
-result without the kit's block is refused here and recorded by hand with its status and outcome.
+declared rule itself. From item `studyautoqueue.AUTO_FROM` on, a study may judge itself instead: its
+result in `cherrypick.core.studyresult`'s shape (each arm's word and one-line why, and the rule it
+judged by echoed), recorded when that rule is the RULE (or FORECAST_RULE) literal its script declares
+on main (`declared_verdicts`). An older script's verdict field can apply a check its declaration does
+not, so an older result without the kit's block is refused here and recorded by hand with its status
+and outcome.
 
-The status is `passed` when an arm passed, `no_verdict` when no arm was judged, else `failed`; the
+The status is `passed` when an arm passed (`provisional` under the kit's yearly rule, #1771: a
+history pass the sessions after its declaration have yet to confirm), `no_verdict` when no arm was
+judged, else `failed`; the
 outcome is words (each arm and its word, never a figure); the result file is a `{home}/` path. A study
 is recorded once: a row that is not `declared` is refused, so a re-run never rewrites a verdict.
 
@@ -27,20 +33,30 @@ from datetime import datetime
 from pathlib import Path
 
 from cherrypick.core import home as core_home
+from cherrypick.core import studyresult
 from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
-KIT_KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits"}
+from . import verdictdraft
+
+#: The kit's RULE keys, its optional `holm` and `coverage` among them; a test holds this to the kit's own.
+KIT_KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits", "holm", "coverage", "years"}
 UNJUDGED = {"no verdict", "not read"}
-STATUSES = ("passed", "failed", "no_verdict")
+STATUSES = verdictdraft.RECORDED
 ITEM_STUDY = re.compile(r"^item\d+$")
 RESULT_PREFIX = "{home}/"
 
-HEAD = {"passed": "pass", "failed": "fail", "no_verdict": "no verdict"}
+#: `provisional` reads "history pass", never the word itself: `hypotheses.is_provisional` reads that
+#: word in an outcome for an older meaning (an earlier study read the same data).
+HEAD = {"passed": "pass", "failed": "fail", "no_verdict": "no verdict", "provisional": "history pass"}
 
 
 class Refused(ValueError):
     """The study cannot be recorded this way."""
+
+
+class NotProvisional(Refused):
+    """`read_forward` on a study that is not provisional: nothing to read, which is not a fault."""
 
 
 def kit_verdicts(doc: dict) -> dict[str, str]:
@@ -57,18 +73,20 @@ def kit_verdicts(doc: dict) -> dict[str, str]:
     return {a: str(w) for a, w in verdict.items()}
 
 
-def status_of(verdicts: dict[str, str]) -> str:
+def status_of(verdicts: dict[str, str], rule: dict | None = None) -> str:
+    """`passed` when an arm passed (`provisional` under the yearly rule, a history pass until its
+    forward read), `no_verdict` when no arm was judged, else `failed`."""
     words = set(verdicts.values())
     if "pass" in words:
-        return "passed"
+        return verdictdraft.status_for(verdictdraft.PASS, rule)
     if words <= UNJUDGED:
         return "no_verdict"
     return "failed"
 
 
-def outcome_of(verdicts: dict[str, str]) -> str:
+def outcome_of(verdicts: dict[str, str], rule: dict | None = None) -> str:
     arms = "; ".join(f"{a} {w}" for a, w in verdicts.items())
-    return f"{HEAD[status_of(verdicts)]}: {arms}, by the declared rule"
+    return f"{HEAD[status_of(verdicts, rule)]}: {arms}, by the declared rule"
 
 
 def home_path(p: Path | str, home: Path | None = None) -> str:
@@ -83,9 +101,18 @@ def home_path(p: Path | str, home: Path | None = None) -> str:
     return RESULT_PREFIX + rel.as_posix()
 
 
+def _head(status: str, day: str) -> str:
+    return f"- **Result ({day}): {HEAD[status]}.**"
+
+
+def forward_line(words: str, day: str) -> str:
+    """The Result paragraph's line for a closed forward read (`read_forward`)."""
+    return f"- **Forward read ({day}):** {words}."
+
+
 def plain_paragraph(status: str, outcome: str, day: str) -> str:
     """A Result paragraph for a hand record: the verdict word, then the outcome as given."""
-    return f"- **Result ({day}): {HEAD[status]}.**\n  {outcome}."
+    return f"{_head(status, day)}\n  {outcome}."
 
 
 def record(
@@ -109,7 +136,7 @@ def record(
         raise Refused(f"status is one of {', '.join(STATUSES)}")
     if not (isinstance(result, str) and result.startswith(RESULT_PREFIX) and result.endswith(".json")):
         raise Refused(f"the result must be a {RESULT_PREFIX}....json path")
-    if not outcome or re.search(r"\d+\.\d|\$", outcome):
+    if not outcome or hypotheses.FIGURE.search(outcome):
         raise Refused("the outcome is words only: no figures")
     target = hypotheses.register_path()
     reg = hypotheses.load()  # imports a row the plan declared but the register does not hold yet
@@ -141,25 +168,133 @@ def record(
     }
 
 
-def record_finished(study: str, output: str | Path, doc: dict | None, *, item: int, by: str) -> dict:
-    """The record of a finished study's kit result: its verdict from `doc`, `output` as the result, and
-    the kit's drafted Result paragraph (`verdictdraft`). `Refused` when the study is not an item, the
-    result carries no kit verdict, or it is recorded already."""
-    from . import verdictdraft
+def declared_verdicts(doc: dict, script: str, root: Path | None = None) -> dict[str, str]:
+    """Each arm's word from a result a study judged itself (`core.studyresult`'s shape), when the rule
+    it echoes is the one `script` declares in the checkout at `root`, which must be on main with the
+    script committed as it stands. `Refused` with why otherwise."""
+    from . import researchqueue, studyautoqueue
+
+    if doc.get("smoke") is True:
+        raise Refused("the result is a smoke's: a smoke is never a verdict")
+    root = root or researchqueue.repo_root()
+    why = studyautoqueue.on_branch(root) or studyautoqueue.on_main(root, script)
+    if why:
+        raise Refused(f"{why}, so its declared rule cannot be read from main")
+    try:
+        rule = studyresult.declared_rule((root / script).read_text(encoding="utf-8"))
+        return studyresult.verdicts(doc, rule)
+    except studyresult.Unrecordable as exc:
+        raise Refused(f"{script}: {exc}") from None
+    except OSError as exc:
+        raise Refused(f"{script} could not be read ({type(exc).__name__})") from None
+
+
+def declared_paragraph(status: str, doc: dict, day: str) -> str:
+    """A Result paragraph for a study that judged itself: the verdict word, then each arm's why."""
+    arms = "\n".join(f"  `{a}` {b['verdict']}: {b['why']}." for a, b in doc["arms"].items())
+    return f"{_head(status, day)}\n{arms}"
+
+
+def record_finished(
+    study: str,
+    output: str | Path,
+    doc: dict | None,
+    *,
+    item: int,
+    by: str,
+    script: str | None = None,
+    root: Path | None = None,
+) -> dict:
+    """The record of a finished study's result: its verdict from `doc`, `output` as the result, and its
+    Result paragraph. A kit result's verdict is the kit's, its paragraph drafted (`verdictdraft`); a
+    study the queue records by itself (`studyautoqueue.records_itself`) may instead have judged itself,
+    read by `declared_verdicts` against `script`. `Refused` when the study is not an item, the result is
+    neither, or it is recorded already."""
+    from . import studyautoqueue
 
     if not ITEM_STUDY.match(study or ""):
         raise Refused(f"{study} is not a register study")
     if not isinstance(doc, dict):
         raise Refused("the row wrote no result")
-    verdicts = kit_verdicts(doc)
     result = home_path(output)
     day = datetime.now(ET).date().isoformat()
-    where = "~/.cherrypick/" + result.removeprefix(RESULT_PREFIX).rsplit("/", 1)[0] + "/"
     try:
-        drafted = verdictdraft.draft(item, doc, day=day, provisional=False, results_dir=where)["paragraph"]
-    except (KeyError, TypeError, ValueError):
-        drafted = None
-    return record(study, status_of(verdicts), outcome_of(verdicts), result, by=by, paragraph=drafted)
+        verdicts = kit_verdicts(doc)
+    except Refused as kit:
+        if script is None or not studyautoqueue.records_itself(study):
+            raise
+        try:
+            verdicts = declared_verdicts(doc, script, root)
+        except Refused as exc:
+            raise Refused(f"{exc}; nor is it the study kit's block ({kit})") from None
+        paragraph = declared_paragraph(status_of(verdicts, doc.get("rule")), doc, day)
+    else:
+        where = "~/.cherrypick/" + result.removeprefix(RESULT_PREFIX).rsplit("/", 1)[0] + "/"
+        try:
+            paragraph = verdictdraft.draft(item, doc, day=day, provisional=False, results_dir=where)[
+                "paragraph"
+            ]
+        except (KeyError, TypeError, ValueError):
+            paragraph = None
+    rule = doc.get("rule")
+    return record(
+        study, status_of(verdicts, rule), outcome_of(verdicts, rule), result, by=by, paragraph=paragraph
+    )
+
+
+def read_forward(
+    study: str, output: str | Path, doc: dict | None, *, by: str, now: datetime | None = None
+) -> dict:
+    """A provisional study's forward read from a later run's result (`forwardread`), recorded once as
+    the row's `forward_read`. A read that confirms or kills sets the row's status, adds its words to
+    the outcome and a line to the Result paragraph (`result_line: false` when that file could not be
+    written); a drift is recorded and leaves the row provisional
+    for the user. Nothing is written while it collects. `NotProvisional` when the study is not
+    provisional; `Refused` when its read is recorded already or the result is not a yearly kit block."""
+    from . import forwardread, hypotheses
+
+    if not ITEM_STUDY.match(study or ""):
+        raise Refused(f"{study!r} is not a study slug like item90")
+    if not isinstance(doc, dict) or doc.get("smoke") is True or not verdictdraft.is_yearly(doc.get("rule")):
+        raise Refused("the result is not a yearly rule's verdict block")
+    try:
+        reads = forwardread.arm_reads(doc)
+    except (KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise Refused(f"the result's forward windows cannot be read ({type(exc).__name__})") from None
+    state = forwardread.row_state(reads)
+    target = hypotheses.register_path()
+    reg = hypotheses.load()
+    row = hypotheses.row_for(reg, study)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    if row.get("status") != verdictdraft.PROVISIONAL:
+        raise NotProvisional(f"{study} is not provisional ({row.get('status')})")
+    if row.get("forward_read"):
+        raise Refused(f"{study}'s forward read is recorded already")
+    if state == forwardread.COLLECTING:
+        return {"study": study, "state": state, "recorded": False, "status": row["status"]}
+    # Fixed words around the arms' names, so no figure can reach the outcome. An arm named like one
+    # (`a1.5`) is a name: refusing it would leave the row provisional for good.
+    words = forwardread.outcome(reads, state)
+    at = now or datetime.now(ET)
+    row["forward_read"] = {
+        "state": state, "arms": reads, "result": home_path(output),
+        "at": at.isoformat(timespec="seconds"), "by": by,
+    }  # fmt: skip
+    closed = state in forwardread.STATUS
+    if closed:
+        row["status"] = forwardread.STATUS[state]
+        row["outcome"] = f"{row.get('outcome')}; {words}" if row.get("outcome") else words
+    write_json_atomic(target, reg, default=None)
+    out = {"study": study, "state": state, "recorded": True, "status": row["status"]}
+    rpath = hypotheses.results_path(study)
+    if closed and rpath.exists():
+        try:
+            text = rpath.read_text(encoding="utf-8").rstrip()
+            rpath.write_text(f"{text}\n{forward_line(words, at.date().isoformat())}\n", encoding="utf-8")
+        except OSError:  # the read is recorded; its Result line is for a person to add
+            return {**out, "result_line": False}
+    return out
 
 
 def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> dict:

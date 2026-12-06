@@ -66,7 +66,18 @@ function rowNote(m: ReviewModule): ReactNode {
       </span>,
     );
   }
-  if (m.carriedPositions > 0) parts.push(<span key="cr" className="chip">{m.carriedPositions} carried</span>);
+  if (m.carriedPositions > 0)
+    parts.push(
+      <span key="cr" className="chip">
+        {m.carriedPositions} carried
+      </span>,
+    );
+  if (m.setApart.length > 0)
+    parts.push(
+      <span key="sa" className="chip" title="Arms the row leaves out, each on a line of its own when the row is opened">
+        {m.setApart.map((g) => g.group).join(", ")} set apart
+      </span>,
+    );
   return parts.length === 0 ? <span className="muted">—</span> : <span className="rv-note-parts">{parts}</span>;
 }
 
@@ -121,6 +132,16 @@ function ModuleDetail({ m }: { m: ReviewModule }) {
   if (!m.ok) return <p className="muted">{m.reason}</p>;
   return (
     <div className="rv-detail">
+      {m.setApart.map((g) => (
+        <p className="rv-line" key={g.group}>
+          <span className="stat-label">{g.group} set apart</span>
+          <span className="muted"> · {g.arms.length === 1 ? g.arms[0] : `${String(g.arms.length)} arms`} · </span>
+          <span className={pnlClass(g.net)}>{fmtGrouped(g.net)}</span> <span className="muted">net,</span>{" "}
+          <span className={pnlClass(g.onMaxRisk)}>{fmtFrac(g.onMaxRisk, 1)}</span> <span className="muted">on</span>{" "}
+          {fmtGrouped(g.capitalAtRisk)} <span className="muted">at risk,</span> {count(g.closed)} <span className="muted">closed</span>
+        </p>
+      ))}
+      {m.setApart.length > 0 && <p className="rv-line muted">The row is the arms alone; the groups above are set apart from it.</p>}
       {m.arms.length > 1 && <ArmsTable m={m} />}
       {collapsedArms(m).map((c) => (
         <p className="review-caveat" key={c}>
@@ -130,12 +151,17 @@ function ModuleDetail({ m }: { m: ReviewModule }) {
       ))}
       <p className="rv-line">
         <span className="stat-label">Expected vs observed</span>
-        <span className="muted"> · {m.expectedBasis ?? "no model"} · </span>
+        <span className="muted">
+          {" "}
+          · {m.expectedBasis ?? "no model"}
+          {m.setApart.length > 0 ? " · every arm, the set-apart ones included" : ""} ·{" "}
+        </span>
         {m.expected === null && m.observed === null ? (
           <span className="muted">nothing to compare this session</span>
         ) : (
           <>
-            {fmtGrouped(m.expected)} <span className="muted">expected</span> → {fmtGrouped(m.observed)} <span className="muted">observed</span>
+            {fmtGrouped(m.expected)} <span className="muted">expected</span> → {fmtGrouped(m.observed)}{" "}
+            <span className="muted">observed</span>
             {m.expected === null && <span className="muted"> (no model recorded)</span>}
           </>
         )}
@@ -261,7 +287,7 @@ const ERA_HELP: CardHelpContent = {
       <p>
         Summed from the built fact sets, not a fresh pass over the ledgers, so it cannot disagree with the sessions above and its depth is
         exactly what has been built. Each line is that module's cumulative net across the era's sessions; a module with one session gets no
-        line, because one point is not a trend.
+        line, because one point is not a trend. MEIC's is its arms alone, as its row above is: control and the advised arms are left out.
       </p>
     </HelpSection>
   ),
@@ -296,7 +322,7 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
     setOpened(next);
     requestAnimationFrame(() => document.getElementById(moduleAnchor(module))?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
-  const closedTotal = modules.reduce((n, m) => n + (m.ok ? m.closed : 0), 0);
+  const closedTotal = modules.reduce((n, m) => n + (m.ok ? m.closed + m.setApart.reduce((k, g) => k + g.closed, 0) : 0), 0);
   const latest = data?.sessions[data.sessions.length - 1];
   const sessionFilter = useFilterPanel({
     parts: [session === undefined || session === latest ? "latest session" : `session ${session}`],
@@ -304,7 +330,12 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
     reset: () => setSession(undefined),
     children: (
       <FilterGroup title="session" note="the fact set the review wrote that night">
-        <select className="chip review-session-select" value={current?.session ?? ""} onChange={(e) => setSession(e.target.value)} aria-label="Session">
+        <select
+          className="chip review-session-select"
+          value={current?.session ?? ""}
+          onChange={(e) => setSession(e.target.value)}
+          aria-label="Session"
+        >
           {(data?.sessions ?? [])
             .slice()
             .reverse()
@@ -348,14 +379,21 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
               title="Needs attention"
               className={`review-attention ${flags.length > 0 ? "review-attention-flagged" : ""}`}
               help={ATTENTION_HELP}
-              controls={flags.length === 0 ? <span className="chip chip-ok">clear</span> : <span className="chip chip-warn">{flags.length}</span>}
+              controls={
+                flags.length === 0 ? <span className="chip chip-ok">clear</span> : <span className="chip chip-warn">{flags.length}</span>
+              }
             >
               {flags.length === 0 ? (
                 <p className="muted">Every module ticked, none errored, and no unjournaled regime change.</p>
               ) : (
                 <ul className="review-flags rv-flags">
                   {flags.map((f) => (
-                    <FlagLine key={`${f.module ?? ""}${f.text}`} f={f} linkable={f.module !== null && rowModules.has(f.module)} onJump={jump} />
+                    <FlagLine
+                      key={`${f.module ?? ""}${f.text}`}
+                      f={f}
+                      linkable={f.module !== null && rowModules.has(f.module)}
+                      onJump={jump}
+                    />
                   ))}
                 </ul>
               )}
@@ -455,7 +493,9 @@ export function ReviewPage({ tabs }: { tabs?: ReactNode } = {}) {
                     return (
                       <div className="stat-tile" key={name}>
                         <span className="stat-label">{name}</span>
-                        <span className={`stat-value ${pnlClass(data.era.netByModule[name])}`}>{compactMoney(data.era.netByModule[name])}</span>
+                        <span className={`stat-value ${pnlClass(data.era.netByModule[name])}`}>
+                          {compactMoney(data.era.netByModule[name])}
+                        </span>
                         <Sparkline
                           values={trend.map((t) => t.net)}
                           title={`${name}: cumulative net across ${String(trend.length)} session${trend.length === 1 ? "" : "s"}`}

@@ -29,7 +29,8 @@ export function parseGuideIndex(text: string): HelpIndexGroup[] {
       continue;
     }
     const m = ITEM.exec(line);
-    if (m && groups.length > 0) groups[groups.length - 1]!.pages.push({ title: m[1]!, slug: m[2]!, description: m[3]!.trim(), headings: [] });
+    if (m && groups.length > 0)
+      groups[groups.length - 1]!.pages.push({ title: m[1]!, slug: m[2]!, description: m[3]!.trim(), headings: [] });
   }
   return groups.filter((g) => g.pages.length > 0);
 }
@@ -53,7 +54,9 @@ export function readHelpIndex(dir = GUIDE_DIR): HelpIndexPayload {
 
 /** The page's markdown, or null when the index does not list the slug or the file is missing. */
 export function readHelpPage(slug: string, dir = GUIDE_DIR): HelpPagePayload | null {
-  const page = readHelpIndex(dir).groups.flatMap((g) => g.pages).find((p) => p.slug === slug);
+  const page = readHelpIndex(dir)
+    .groups.flatMap((g) => g.pages)
+    .find((p) => p.slug === slug);
   if (page === undefined) return null;
   try {
     return { slug, title: page.title, markdown: fs.readFileSync(path.join(dir, `${slug}.md`), "utf-8") };

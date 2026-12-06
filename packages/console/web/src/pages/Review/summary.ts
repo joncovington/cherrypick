@@ -35,13 +35,21 @@ export function attention(modules: ReviewModule[], status: string | null): Flag[
       });
     }
     if (m.breaks === null) {
-      out.push({ level: "warn", module: m.module, text: "does not track measurement breaks — its trend assumes a continuity nothing verified" });
+      out.push({
+        level: "warn",
+        module: m.module,
+        text: "does not track measurement breaks — its trend assumes a continuity nothing verified",
+      });
     }
   }
   if (status === "provisional") {
     const carried = modules.filter((m) => m.ok && m.carriedPositions > 0);
     if (carried.length === 0) {
-      out.push({ level: "warn", module: null, text: "Provisional — the overnight module has not settled, so its realised P&L lands in the next session." });
+      out.push({
+        level: "warn",
+        module: null,
+        text: "Provisional — the overnight module has not settled, so its realised P&L lands in the next session.",
+      });
     }
     for (const m of carried) {
       const unknown = m.carriedCapitalUnknown > 0 ? ` (+${String(m.carriedCapitalUnknown)} of unknown capital)` : "";
@@ -62,14 +70,15 @@ export interface IdleModule {
 }
 
 /**
- * The table's rows are the modules with something to show: a trade closed, a position carried, or a
- * store that could not be read. Every other module shares one "no trades" line.
+ * The table's rows are the modules with something to show: a trade closed (by its arms or by a group
+ * set apart from them), a position carried, or a store that could not be read. Every other module
+ * shares one "no trades" line.
  */
 export function splitModules(modules: ReviewModule[]): { rows: ReviewModule[]; idle: IdleModule[] } {
   const rows: ReviewModule[] = [];
   const idle: IdleModule[] = [];
   for (const m of modules) {
-    if (!m.ok || m.closed > 0 || m.carriedPositions > 0) rows.push(m);
+    if (!m.ok || m.closed > 0 || m.setApart.length > 0 || m.carriedPositions > 0) rows.push(m);
     else idle.push({ module: m.module, note: m.loopTicked === false ? "loop did not tick" : null });
   }
   return { rows, idle };
@@ -91,7 +100,9 @@ export function collapsedArms(m: ReviewModule): string[] {
     if (!a.centredBy) continue;
     byRule.set(a.centredBy, [...(byRule.get(a.centredBy) ?? []), a.arm]);
   }
-  return [...byRule.entries()].filter(([, arms]) => arms.length > 1).map(([rule, arms]) => `${arms.slice().sort().join(", ")} all centred ${rule}`);
+  return [...byRule.entries()]
+    .filter(([, arms]) => arms.length > 1)
+    .map(([rule, arms]) => `${arms.slice().sort().join(", ")} all centred ${rule}`);
 }
 
 /** The row's anchor id, so an attention line can jump to it. */

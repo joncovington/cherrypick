@@ -1,10 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import {
-  readModuleMetrics,
-  resetMetricsCache,
-  setMetricsCaller,
-  shape,
-} from "../src/services/metricsBridge.js";
+import { readModuleMetrics, resetMetricsCache, setMetricsCaller, shape } from "../src/services/metricsBridge.js";
 
 /**
  * The console asks `core.metrics` for a schema's calibration reading rather than re-deriving it --
@@ -31,7 +26,10 @@ const READING = {
     groups: {
       control: {
         reading: { sample: 2, net_pnl: 50.0, capture_rate: { value: 0.4, n: 2 } },
-        session_nets: [["2026-08-20", 115.0], ["2026-08-21", -65.0]] as Array<[string, number]>,
+        session_nets: [
+          ["2026-08-20", 115.0],
+          ["2026-08-21", -65.0],
+        ] as Array<[string, number]>,
         trade_nets: [115.0, -65.0],
       },
     },
@@ -63,7 +61,10 @@ describe("the metrics bridge", () => {
 
   it("keeps the session regime labels the CLI reads beside the groups (#996 part 3)", () => {
     const regime = { ok: true, labels: { "2026-08-20": "uptrend" } };
-    const out = shape({ ok: true, json: { ok: true, schema: "meic_ic", n_records: 0, groups: {}, money: null, regime }, error: null }, "meic_ic");
+    const out = shape(
+      { ok: true, json: { ok: true, schema: "meic_ic", n_records: 0, groups: {}, money: null, regime }, error: null },
+      "meic_ic",
+    );
     expect(out.metrics?.regime).toEqual(regime);
     // An older core sends none, and none is passed on.
     const old = shape({ ok: true, json: { ok: true, schema: "meic_ic", n_records: 0, groups: {}, money: null }, error: null }, "meic_ic");

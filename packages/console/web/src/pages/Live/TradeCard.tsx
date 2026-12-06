@@ -309,12 +309,19 @@ export function timeSpreadModel(s: TimeSpreadStructure, capDollars: number | nul
     shape: `${s.label || s.kind} · ${s.direction}`,
     chips: (
       <>
-        {s.units !== null && s.units > 0 ? <span className="chip chip-ok">fits ×{s.units}</span> : <span className="chip chip-warn">too big</span>}
+        {s.units !== null && s.units > 0 ? (
+          <span className="chip chip-ok">fits ×{s.units}</span>
+        ) : (
+          <span className="chip chip-warn">too big</span>
+        )}
         {s.heldName ? <span className="chip">held name</span> : null}
       </>
     ),
     cash: debit,
-    side: [`${s.debitMid === null ? "—" : s.debitMid.toFixed(2)} db at mid${n > 1 ? ` × ${n}` : ""}`, `${dayMonth(s.front)} / ${dayMonth(s.back)}`],
+    side: [
+      `${s.debitMid === null ? "—" : s.debitMid.toFixed(2)} db at mid${n > 1 ? ` × ${n}` : ""}`,
+      `${dayMonth(s.front)} / ${dayMonth(s.back)}`,
+    ],
     bar: share(maxLoss, capDollars),
     barTitle: "the debit at risk, against the per-trade cap",
     label: `max loss ${fmtMoney(maxLoss)}${capDollars === null ? "" : ` of a ${fmtMoney(capDollars)} cap`}${s.binding ? ` · next stops at ${s.binding}` : ""}`,
@@ -397,7 +404,10 @@ export function deltaIdeaModel(i: ManageDeltaIdea, benchmark: string | null): Tr
       quote: quote(l.bid, l.ask, l.delta),
     })),
     after: [i.explanation, ...i.flags.map((f) => f.text)],
-    foot: [`theta ${i.thetaChange === null ? "—" : `${i.thetaChange >= 0 ? "+" : "−"}${fmtMoney(Math.abs(i.thetaChange))}`} per day · ${bp}`, "nothing is placed"],
+    foot: [
+      `theta ${i.thetaChange === null ? "—" : `${i.thetaChange >= 0 ? "+" : "−"}${fmtMoney(Math.abs(i.thetaChange))}`} per day · ${bp}`,
+      "nothing is placed",
+    ],
   };
 }
 
@@ -437,7 +447,9 @@ export function hedgeModel(s: ManageHedgeSuggestion, h: ManageHedges): TradeCard
       : ["no after-figures"],
     foot: [
       `break-even after ${fmtFrac(a?.breakevenPct ?? null, 2)}`,
-      s.pastCap ? "past the buying-power cap: offered anyway, because a debit spread only lowers the book's worst case" : "nothing is placed",
+      s.pastCap
+        ? "past the buying-power cap: offered anyway, because a debit spread only lowers the book's worst case"
+        : "nothing is placed",
     ],
   };
 }

@@ -12,12 +12,19 @@ script carries everything the process now asks of a study, empty where the decla
 - `CHAIN`, the queue steps (plan, fetch the paths it requests, study), queued with
   `run.py queue-chain --script <path>`;
 - `plan` and `study` subcommands, the study writing the kit's verdict block (one run, cut at the
-  rule's splits) beside the licence note, and a `reported` block whose every figure is computed
-  from the rows in a part that arm's verdict read (`cherrypick.backtest.study.reported`), so a
-  holdout the verdict left unread is never in a result file;
-- a progress file: `study` opens a `cherrypick.core.progress.Reporter` and hands it to `trades`,
-  which counts its sessions overall and per symbol, so the queue shows how far a long run has got,
-  its rate and ETA.
+  rule's splits) with each arm's one-line `why` (`result_doc`, the shape the queue records a verdict
+  from, `cherrypick.core.studyresult`, which the test file holds it to) beside the licence note, and
+  a `reported` block whose every figure is computed from the rows in a part that arm's verdict read
+  (`cherrypick.backtest.study.reported`), so a holdout the verdict left unread is never in a result
+  file, and a `long_run` block cut the same way: each arm year by year, with the market each year
+  (`cherrypick.backtest.study.longrun`, reported and never judged);
+- a progress file: `study` opens it through `study.run.reporter` and hands it to `trades`, which counts
+  its sessions overall and per symbol, so the queue shows how far a long run has got, its rate and ETA.
+  The cut of what is reported and the result file (a smoke marked `smoke: true`) come from the same
+  module, so a new study cannot leave them out.
+- a stall test that fails until the declaration fills `_small_store`: `trades` runs on a small invented
+  store under the stall guard (`packages/backtest/tests/stall_guard.py`), so a step that scans between
+  two reports fails.
 
 It writes code only, then prints the plan section's `register-row` block with the study's script and
 test filled in (`register_block`). The declaration fills the block's fields and the plan section, by
@@ -56,10 +63,10 @@ import json
 import sys
 from pathlib import Path
 
-from cherrypick.backtest.study import reported as kit_reported
 from cherrypick.backtest.study import rule as kit_rule
+from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.inputs import Inputs
-from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -118,7 +125,7 @@ def chain_store():
     return sqlite3.connect(f"file:{{db}}?mode=ro", uri=True)
 
 
-def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict[str, list[dict]]:
+def trades(inputs: Inputs, conn, rep) -> dict[str, list[dict]]:
     """Each arm's trades from one run over the whole history, each with its entry `date`, `net`,
     `bp`, `days`, `rate` and, when the delta bar applies, `financed` (see the kit's `rule`). Read
     the store only through `inputs` (`inputs.sessions`, `inputs.chain`): the paths this study asked
@@ -133,42 +140,43 @@ def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict[str, list[
 
 def report(rows: list[dict]) -> dict:
     """What the study reports beside the verdict for one arm. `cmd_study` hands it only the rows in a
-    part that arm's verdict read (`kit_reported.only_read`), so no figure here shows a holdout the
+    part that arm's verdict read (`study_run.reported_beside`), so no figure here shows a holdout the
     verdict left unread. Counts only, until the declaration names what else is reported."""
     return {{"n": len(rows)}}
 
 
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
-    path.write_text(json.dumps({{"requests": requests()}}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({{"requests": requests()}}, indent=1))
     print(json.dumps({{"written": str(path)}}))
     return 0
 
 
+def result_doc(arms: dict[str, list[dict]]) -> dict:
+    """The result: the kit's verdict block judged by RULE with each arm's one-line `why`, the shape the
+    queue records a verdict from (`cherrypick.core.studyresult`), and what is reported beside it."""
+    block = study_run.with_reasons(kit_rule.evaluate(RULE, arms))
+    doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
+    # Everything reported beside the verdict covers only the parts each arm's verdict read.
+    doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
+    # Year by year over the same parts, with the market each year: reported, never judged (#1770).
+    doc["long_run"] = study_run.long_run(block, arms, RULE["splits"])
+    return doc
+
+
 def cmd_study(args) -> int:
-    inputs = Inputs(out_dir() / "path_requests.json")
+    results = out_dir()
+    inputs = Inputs(results / "path_requests.json")
     conn = chain_store()
-    job = "item{n}-smoke" if args.smoke else "item{n}-study"
     try:
-        with core_progress.Reporter(job) as rep:
+        with study_run.reporter({n}, args.smoke) as rep:
             arms = trades(inputs, conn, rep)
-            block = kit_rule.evaluate(RULE, arms)
             read = inputs.fingerprint(conn)
     finally:
         conn.close()
-    doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
-    # Everything reported beside the verdict covers only the parts each arm's verdict read.
-    parts = kit_reported.read_parts(block)
-    doc["reported"] = {{a: report(kit_reported.only_read(arms[a], parts[a], RULE["splits"])) for a in arms}}
+    doc = result_doc(arms)
     doc["inputs"] = read
-    if args.smoke:
-        # A look at the sample, never a verdict: the queue fails it on an arm with no trades.
-        doc = {{**doc, "smoke": True, "verdict": "smoke"}}
-    name = "smoke.json" if args.smoke else "results.json"
-    path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
-    print(json.dumps({{"written": str(path), "verdict": doc["verdict"]}}))
-    return 0
+    return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -193,9 +201,13 @@ TEST = '''"""Item {n}'s script ({stem}.py): invented trades only, the store neve
 from __future__ import annotations
 
 import importlib.util
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
+from cherrypick.core import progress, studyresult
+from stall_guard import STEP, StallGuard
 
 from cherrypick.backtest.study import rule as kit_rule
 
@@ -211,6 +223,18 @@ def test_the_declared_rule_is_complete():
     kit_rule.check_rule(m.RULE)
 
 
+def test_the_result_is_one_the_queue_can_record():
+    # Fails until the declaration fills RULE. The queue records the verdict only from this shape, and
+    # holds the smoke to it: a result outside it is a study recorded by hand.
+    rows = [
+        {{"date": f"2024-01-{{d:02d}}", "net": 1.0, "bp": 100.0, "days": 1, "rate": 0.0, "financed": 0.0}}
+        for d in range(2, 9)
+    ]
+    doc = json.loads(json.dumps(m.result_doc({{"arm": rows}}), default=str))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
+
+
 def test_the_chain_samples_smokes_then_fetches_and_studies():
     assert [s["step"] for s in m.CHAIN] == ["plan", "fetch-sample", "smoke", "fetch-chains", "study"]
 
@@ -218,6 +242,26 @@ def test_the_chain_samples_smokes_then_fetches_and_studies():
 @pytest.mark.skip(reason="item {n}: write the replay's tests on invented trades")
 def test_the_replay():
     raise AssertionError
+
+
+def _small_store(tmp_path):
+    """Many rows under few sessions, so a scan of the store costs far more than a seek: write them to a
+    SQLite file under `tmp_path` and return `(inputs, path_to_the_file)`. Do not open the file here: the
+    test opens it under the guard, and a connection opened before the guard counts nothing."""
+    raise NotImplementedError("item {n}: build the small invented store the stall test runs `trades` on")
+
+
+def test_the_study_does_not_go_quiet(tmp_path):
+    # Fails until `_small_store` is written: a study that cannot show it reports as it goes is not done.
+    inputs, db = _small_store(tmp_path)
+    with StallGuard(limit=5 * STEP) as guard:
+        conn = sqlite3.connect(db)
+        try:
+            with progress.Reporter("item{n}-stall") as rep:
+                m.trades(inputs, conn, rep)
+        finally:
+            conn.close()
+    guard.assert_quiet()
 '''
 
 
@@ -258,6 +302,7 @@ def register_block(paths: list[Path]) -> str:
         "sample": "",
         "rule": "",
         "mechanism": "",
+        "card": {"purpose": "", "hypothesis": "", "hope": "", "if_pass": "", "if_fail": ""},
         "rivals": [{"explanation": "", "check": ""}],
         "scripts": [paths[0].as_posix()],
         "tests": [paths[1].as_posix()],

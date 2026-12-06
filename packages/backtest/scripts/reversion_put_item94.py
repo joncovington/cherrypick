@@ -32,6 +32,7 @@ from pathlib import Path
 from cherrypick.core import bs, fees, legbars, treasury
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest.study import checks as ck
@@ -584,9 +585,9 @@ def trades(inputs: Inputs, conn, plan_rows: list[dict], closes: dict, rep=None) 
 def cmd_plan(args) -> int:
     with core_progress.Reporter("item94-plan") as rep:
         doc = plan(args.workers, rep)
-    (out_dir() / "trades.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(out_dir() / "trades.json", json.dumps(doc, indent=1))
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
-    path.write_text(json.dumps({"requests": path_requests(doc["rows"])}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": path_requests(doc["rows"])}, indent=1))
     print(json.dumps({"written": str(path), "signals": doc["signals"], "baselines": doc["baselines"]}))
     return 0
 
@@ -614,7 +615,7 @@ def cmd_study(args) -> int:
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

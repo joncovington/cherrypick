@@ -107,20 +107,14 @@ function Metric({
   flashValue?: number | null;
 }) {
   const cls =
-    tone !== undefined
-      ? tone === "pos"
-        ? "pnl-pos"
-        : "pnl-neg"
-      : colored === undefined
-        ? ""
-        : colored >= 0
-          ? "pnl-pos"
-          : "pnl-neg";
+    tone !== undefined ? (tone === "pos" ? "pnl-pos" : "pnl-neg") : colored === undefined ? "" : colored >= 0 ? "pnl-pos" : "pnl-neg";
   const flashRef = useFlashOnChange<HTMLSpanElement>(flashValue);
   return (
     <div className={`gex-metric ${emphasis === true ? "gex-metric-em" : ""}`}>
       <span className="muted">{label}</span>
-      <span ref={flashRef} className={`gex-metric-value ${cls}`}>{value}</span>
+      <span ref={flashRef} className={`gex-metric-value ${cls}`}>
+        {value}
+      </span>
     </div>
   );
 }
@@ -207,7 +201,9 @@ export function RecordedToday({ symbol, data }: { symbol: string; data: GexPaylo
           </p>
         </>
       ) : (
-        <p className="muted">The recorder has written {rows.length === 0 ? "nothing" : "one snapshot"} for {symbol} today.</p>
+        <p className="muted">
+          The recorder has written {rows.length === 0 ? "nothing" : "one snapshot"} for {symbol} today.
+        </p>
       )}
       <p className="muted">
         Last recorded:{" "}
@@ -226,16 +222,16 @@ const GEX_HELP: CardHelpContent = {
   title: "GEX by strike",
   body: (
     <>
-    <HelpSection title="Reading the chart">
-      <p>
-        Net GEX by strike, with the spot, the zero-gamma flip and the call and put walls marked. OI vs volume sets positioning (open
-        interest) against the day's flow (volume); Net colours call-heavy strikes green and put-heavy red; Abs drops the sign. The walls on
-        the right come from the same chain, by open interest and by volume.
-      </p>
-    </HelpSection>
-    <HelpSection title="Why volume">
-      <p>{GEX_OI_NOTE}</p>
-    </HelpSection>
+      <HelpSection title="Reading the chart">
+        <p>
+          Net GEX by strike, with the spot, the zero-gamma flip and the call and put walls marked. OI vs volume sets positioning (open
+          interest) against the day's flow (volume); Net colours call-heavy strikes green and put-heavy red; Abs drops the sign. The walls
+          on the right come from the same chain, by open interest and by volume.
+        </p>
+      </HelpSection>
+      <HelpSection title="Why volume">
+        <p>{GEX_OI_NOTE}</p>
+      </HelpSection>
       <GuideLink to="/help/charts-and-gex#how-to-read-it-1" />
     </>
   ),
@@ -299,56 +295,71 @@ export function GexLightbox({ slide }: { slide: string }) {
       render: () => (
         <div className="pf-layout">
           <Section concept="risk" tag="gamma" question="Where does the dealer gamma sit?">
-          <GexOiNote />
-          <Card
-            title={`GEX by strike — ${view === "net" ? "net (green = call heavy, red = put heavy)" : view === "oivol" ? "net GEX, OI vs volume" : "absolute"}`}
-            className="lv-12"
-            help={GEX_HELP}
-            controls={viewFilter.button}
-          >
-            {viewFilter.body}
-            {p?.ok && p.series && p.spot !== undefined && p.totals ? (
-              <div className="gex-layout">
-                <div className="gex-chart-area">
-                  <GexProfileChart
-                    series={p.series}
-                    view={view}
-                    spot={p.spot}
-                    zeroGamma={p.volumeTotals?.zero_gamma_vol ?? null}
-                    callWall={p.volumeTotals?.call_wall_vol ?? null}
-                    putWall={p.volumeTotals?.put_wall_vol ?? null}
-                    spotHistory={p.spotHistory}
-                    spotSession={p.spotSession}
-                  />
-                </div>
-                <div className="gex-rail">
-                  <div className="gex-panel">
-                    <h2>open interest (positioning)</h2>
-                    <Metric label="total call GEX" value={fmtGexDollars(p.totals.total_call_gex)} tone="pos" />
-                    <Metric label="total put GEX" value={fmtGexDollars(-p.totals.total_put_gex)} tone="neg" />
-                    <Metric label="net GEX" value={fmtGexDollars(p.totals.net_gex)} colored={p.totals.net_gex} flashValue={p.totals.net_gex} emphasis />
-                    <Metric label="max GEX strike" value={String(p.totals.max_gex_strike ?? "—")} />
-                    <Metric label="call wall" value={fmtWall(p.totals.call_wall, p.wallAlternates?.oi.call)} tone="pos" />
-                    <Metric label="put wall" value={fmtWall(p.totals.put_wall, p.wallAlternates?.oi.put)} tone="neg" />
-                    <Metric label="zero gamma (flip)" value={p.totals.zero_gamma !== null ? p.totals.zero_gamma.toFixed(0) : "—"} />
+            <GexOiNote />
+            <Card
+              title={`GEX by strike — ${view === "net" ? "net (green = call heavy, red = put heavy)" : view === "oivol" ? "net GEX, OI vs volume" : "absolute"}`}
+              className="lv-12"
+              help={GEX_HELP}
+              controls={viewFilter.button}
+            >
+              {viewFilter.body}
+              {p?.ok && p.series && p.spot !== undefined && p.totals ? (
+                <div className="gex-layout">
+                  <div className="gex-chart-area">
+                    <GexProfileChart
+                      series={p.series}
+                      view={view}
+                      spot={p.spot}
+                      zeroGamma={p.volumeTotals?.zero_gamma_vol ?? null}
+                      callWall={p.volumeTotals?.call_wall_vol ?? null}
+                      putWall={p.volumeTotals?.put_wall_vol ?? null}
+                      spotHistory={p.spotHistory}
+                      spotSession={p.spotSession}
+                    />
                   </div>
-                  <div className="gex-panel">
-                    <h2>volume (flow)</h2>
-                    <Metric label="total call GEX" value={fmtGexDollars(p.volumeTotals?.total_call_gex_vol ?? 0)} tone="pos" />
-                    <Metric label="total put GEX" value={fmtGexDollars(-(p.volumeTotals?.total_put_gex_vol ?? 0))} tone="neg" />
-                    <Metric label="net GEX" value={fmtGexDollars(p.volumeTotals?.net_gex_vol ?? 0)} colored={p.volumeTotals?.net_gex_vol} flashValue={p.volumeTotals?.net_gex_vol} emphasis />
-                    <Metric label="call wall" value={fmtWall(p.volumeTotals?.call_wall_vol, p.wallAlternates?.vol.call)} tone="pos" />
-                    <Metric label="put wall" value={fmtWall(p.volumeTotals?.put_wall_vol, p.wallAlternates?.vol.put)} tone="neg" />
-                    <Metric label="zero gamma" value={p.volumeTotals?.zero_gamma_vol != null ? p.volumeTotals.zero_gamma_vol.toFixed(0) : "—"} />
+                  <div className="gex-rail">
+                    <div className="gex-panel">
+                      <h2>open interest (positioning)</h2>
+                      <Metric label="total call GEX" value={fmtGexDollars(p.totals.total_call_gex)} tone="pos" />
+                      <Metric label="total put GEX" value={fmtGexDollars(-p.totals.total_put_gex)} tone="neg" />
+                      <Metric
+                        label="net GEX"
+                        value={fmtGexDollars(p.totals.net_gex)}
+                        colored={p.totals.net_gex}
+                        flashValue={p.totals.net_gex}
+                        emphasis
+                      />
+                      <Metric label="max GEX strike" value={String(p.totals.max_gex_strike ?? "—")} />
+                      <Metric label="call wall" value={fmtWall(p.totals.call_wall, p.wallAlternates?.oi.call)} tone="pos" />
+                      <Metric label="put wall" value={fmtWall(p.totals.put_wall, p.wallAlternates?.oi.put)} tone="neg" />
+                      <Metric label="zero gamma (flip)" value={p.totals.zero_gamma !== null ? p.totals.zero_gamma.toFixed(0) : "—"} />
+                    </div>
+                    <div className="gex-panel">
+                      <h2>volume (flow)</h2>
+                      <Metric label="total call GEX" value={fmtGexDollars(p.volumeTotals?.total_call_gex_vol ?? 0)} tone="pos" />
+                      <Metric label="total put GEX" value={fmtGexDollars(-(p.volumeTotals?.total_put_gex_vol ?? 0))} tone="neg" />
+                      <Metric
+                        label="net GEX"
+                        value={fmtGexDollars(p.volumeTotals?.net_gex_vol ?? 0)}
+                        colored={p.volumeTotals?.net_gex_vol}
+                        flashValue={p.volumeTotals?.net_gex_vol}
+                        emphasis
+                      />
+                      <Metric label="call wall" value={fmtWall(p.volumeTotals?.call_wall_vol, p.wallAlternates?.vol.call)} tone="pos" />
+                      <Metric label="put wall" value={fmtWall(p.volumeTotals?.put_wall_vol, p.wallAlternates?.vol.put)} tone="neg" />
+                      <Metric
+                        label="zero gamma"
+                        value={p.volumeTotals?.zero_gamma_vol != null ? p.volumeTotals.zero_gamma_vol.toFixed(0) : "—"}
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : profile.isLoading ? (
-              <span className="skeleton skeleton-text" style={{ width: "50%" }} />
-            ) : (
-              <p className="muted">{p?.error ?? "no profile"}</p>
-            )}
-          </Card>
+              ) : profile.isLoading ? (
+                <span className="skeleton skeleton-text" style={{ width: "50%" }} />
+              ) : (
+                <p className="muted">{p?.error ?? "no profile"}</p>
+              )}
+            </Card>
           </Section>
           <Section concept="hist" tag="recorded" question="How has it moved today?">
             <RecordedToday symbol={symbol} data={data} />
@@ -362,47 +373,47 @@ export function GexLightbox({ slide }: { slide: string }) {
       render: () => (
         <div className="pf-layout">
           <Section concept="dir" tag="skew" question="How is volatility priced across strikes?">
-          <Card title="IV skew — call vs put by strike">
-            {p?.ok && p.series && p.spot !== undefined ? (
-              <IvSkewChart series={p.series} spot={p.spot} />
-            ) : (
-              <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-            )}
-          </Card>
+            <Card title="IV skew — call vs put by strike">
+              {p?.ok && p.series && p.spot !== undefined ? (
+                <IvSkewChart series={p.series} spot={p.spot} />
+              ) : (
+                <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+              )}
+            </Card>
           </Section>
 
           <Section concept="stand" tag="positioning" question="Where are the contracts?">
-          <Card title="Open interest by strike" help={OI_HELP}>
-            {p?.ok && p.series && p.spot !== undefined ? (
-              <StrikeBarsChart
-                series={p.series}
-                spot={p.spot}
-                bars={[
-                  { label: "call OI", color: "var(--pos)", value: (r) => r.call_oi },
-                  { label: "put OI", color: "var(--neg)", value: (r) => -r.put_oi },
-                  { label: "call vol", color: "color-mix(in srgb, var(--pos) 55%, var(--surface))", value: (r) => r.call_vol },
-                  { label: "put vol", color: "color-mix(in srgb, var(--neg) 55%, var(--surface))", value: (r) => -r.put_vol },
-                ]}
-              />
-            ) : (
-              <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-            )}
-          </Card>
+            <Card title="Open interest by strike" help={OI_HELP}>
+              {p?.ok && p.series && p.spot !== undefined ? (
+                <StrikeBarsChart
+                  series={p.series}
+                  spot={p.spot}
+                  bars={[
+                    { label: "call OI", color: "var(--pos)", value: (r) => r.call_oi },
+                    { label: "put OI", color: "var(--neg)", value: (r) => -r.put_oi },
+                    { label: "call vol", color: "color-mix(in srgb, var(--pos) 55%, var(--surface))", value: (r) => r.call_vol },
+                    { label: "put vol", color: "color-mix(in srgb, var(--neg) 55%, var(--surface))", value: (r) => -r.put_vol },
+                  ]}
+                />
+              ) : (
+                <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+              )}
+            </Card>
 
-          <Card title="Volume by strike (calls vs puts)">
-            {p?.ok && p.series && p.spot !== undefined ? (
-              <StrikeBarsChart
-                series={p.series}
-                spot={p.spot}
-                bars={[
-                  { label: "call vol", color: "var(--pos)", value: (r) => r.call_vol },
-                  { label: "put vol", color: "var(--neg)", value: (r) => -r.put_vol },
-                ]}
-              />
-            ) : (
-              <span className="skeleton skeleton-text" style={{ width: "40%" }} />
-            )}
-          </Card>
+            <Card title="Volume by strike (calls vs puts)">
+              {p?.ok && p.series && p.spot !== undefined ? (
+                <StrikeBarsChart
+                  series={p.series}
+                  spot={p.spot}
+                  bars={[
+                    { label: "call vol", color: "var(--pos)", value: (r) => r.call_vol },
+                    { label: "put vol", color: "var(--neg)", value: (r) => -r.put_vol },
+                  ]}
+                />
+              ) : (
+                <span className="skeleton skeleton-text" style={{ width: "40%" }} />
+              )}
+            </Card>
           </Section>
         </div>
       ),
@@ -420,7 +431,9 @@ export function GexLightbox({ slide }: { slide: string }) {
           {symbols.data && (
             <select className="chip review-session-select" value={symbol} onChange={(e) => setSymbol(e.target.value)} aria-label="symbol">
               {symbols.data.symbols.map((s) => (
-                <option key={s} value={s}>{s}</option>
+                <option key={s} value={s}>
+                  {s}
+                </option>
               ))}
             </select>
           )}
@@ -430,10 +443,7 @@ export function GexLightbox({ slide }: { slide: string }) {
             </span>
           )}
           {p?.ok && p.sessionMode === "last_session" && (
-            <span
-              className="chip chip-warn"
-              title="outside regular hours: the last session's chain, not a live reading"
-            >
+            <span className="chip chip-warn" title="outside regular hours: the last session's chain, not a live reading">
               last session{p.chainAsOf != null ? ` · as of ${formatAsOf(p.chainAsOf)} ET` : ""}
             </span>
           )}

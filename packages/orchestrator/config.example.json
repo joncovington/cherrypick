@@ -877,6 +877,16 @@
     "local_slots": 2,
     "blackout_before_minutes": 15,
     "blackout_after_minutes": 105,
+    "auto_queue": {
+      "_comment": "A declared study queues itself (job research-auto-queue, `run.py queue-auto`; #1766): every interval_minutes, the chain of each declared study from item 117 on whose card is whole and whose script is committed on main in this checkout, once. One it cannot queue is named on the watchdog's research.queue list with why. On with the queue; it adds queue rows only.",
+      "enabled": true,
+      "interval_minutes": 5
+    },
+    "fullset_refresh": {
+      "_comment": "The full set kept current (job fullset-refresh, `run.py fullset-refresh`; #1769): each trading day at `at` (ET) the set's request files are planned again through the last finished session and its chain (without the probe) and each addition's are queued at priority 10, study fullset-refresh. Every fetch skips what its store holds. Nothing is queued while new work may not use the vendor, before a set has been planned, while a fullset row is at work, or twice for one session. Its rows finish quietly: a failed or held one is on the watchdog's research.queue list. On with the queue.",
+      "enabled": true,
+      "at": "06:00"
+    },
     "forward_retests": {
       "_comment": "The monthly forward retests of passed items (job research-retests, `run.py retests --forward --apply`; #1085): each passed register row that declares `retest_forward` has its chain queued over the sessions since it was declared, through the run's date, as rows forward-<YYYY-MM>-<step>. OFF by default: each run queues vendor fetches. `day` of the month and `at` (local time).",
       "enabled": false,

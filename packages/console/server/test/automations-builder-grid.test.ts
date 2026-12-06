@@ -62,7 +62,14 @@ describe("Try settings", () => {
   });
 
   it("lists a licensed grid only while licensed results may be shown", async () => {
-    const list = { ok: true, tasks: [], grids: [{ name: ID, licensed: true }, { name: "grid-mine-2611171000", licensed: false }] } as BridgeResult;
+    const list = {
+      ok: true,
+      tasks: [],
+      grids: [
+        { name: ID, licensed: true },
+        { name: "grid-mine-2611171000", licensed: false },
+      ],
+    } as BridgeResult;
     fakeBridge({ automation_grids: list, features: features(false) });
     const shut = (await get("/api/automations/builder/grids?name=mine")).json();
     expect(shut.grids.map((g: { name: string }) => g.name)).toEqual(["grid-mine-2611171000"]);

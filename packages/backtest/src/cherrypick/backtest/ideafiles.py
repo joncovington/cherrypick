@@ -8,7 +8,9 @@ makes from one, Declare and the one held-out test.
   (`paths.automations_dir`): under `results/` when that run read the vendor's store (licensed, purged
   with it), beside it otherwise. Never into the repo.
 - **Declare** (`declare`) writes a surviving, testable idea's register row draft into its result, the
-  split already fixed. The row is added to the register on this machine by hand, with its mechanism.
+  split already fixed. The orchestrator, which asked for it, writes the row into the register with the
+  mechanism the person typed. A second Declare is refused with the stored draft, so a register write
+  that failed after the result was written can still be made.
 - **The held-out test** (`holdout`) reads the run's later sessions for one declared idea, once: a
   second test of the same idea is refused, and every use is logged on the result (`held_out_uses`).
   The part is the run's, shared with every other search and settings grid on that run, so a read
@@ -30,6 +32,7 @@ from cherrypick.core import home, jsonio
 from cherrypick.core.clock import ET
 
 from . import heldout, ideasearch, licensing, paths
+from .automationcards import ONE_CONTRACT, sizing_of
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,47}$")
 PREFIX = "ideas-"
@@ -71,11 +74,15 @@ def run_split(doc: dict) -> str | None:
 
 
 def plan(name: str) -> dict[str, Any]:
-    """The run a search of automation `name` would read, and the split fixed for it."""
+    """The run a search of automation `name` would read, and the split fixed for it: the newest run at
+    the saved size with enough entry sessions. A one-contract run is never chosen, so the grid and the
+    variants, which replay the automation that run stored, replay what it traded."""
     if not NAME.match(name or ""):
         return _err("name must be an automation's name")
     docs, _ = _builder_docs(name)
     for doc, licensed in reversed(docs):
+        if sizing_of(doc) == ONE_CONTRACT:
+            continue
         sessions = _entry_sessions(doc)
         if len(sessions) >= MIN_SESSIONS:
             return {
@@ -88,7 +95,7 @@ def plan(name: str) -> dict[str, Any]:
                 "split": run_split(doc),
             }
     return _err(
-        f"no Builder run of {name} has {MIN_SESSIONS} sessions with an entry yet; "
+        f"no Builder run of {name} at its saved size has {MIN_SESSIONS} sessions with an entry yet; "
         "run a longer window first (everything held)"
     )
 
@@ -103,6 +110,12 @@ def home_path(p: Path) -> str:
         return "{home}/" + p.resolve().relative_to(home.home().resolve()).as_posix()
     except ValueError:
         return p.as_posix()
+
+
+def from_home(written: str) -> Path:
+    """The path `home_path` wrote: `{home}/...` under this machine's home, any other as it is."""
+    head = "{home}/"
+    return home.home() / written[len(head) :] if written.startswith(head) else Path(written)
 
 
 def named_results(prefix: str, name: str) -> list[tuple[Path, dict, bool]]:
@@ -202,8 +215,10 @@ def declare(name: str, rid: str, idea: str, *, now: datetime | None = None) -> d
     if not (row.get("held_out") or {}).get("testable"):
         return _err("the held-out part cannot detect this idea's effect: not testable on our history")
     declared = doc.setdefault("declared", [])
-    if any(d.get("idea") == idea for d in declared):
-        return _err("this idea is declared already")
+    if before := next((d for d in declared if d.get("idea") == idea), None):
+        # The stored draft comes back with the refusal, so a register write that failed after this
+        # file was written can be made from it (#1772).
+        return {**_err("this idea is declared already"), "row": before.get("row")}
     draft = ideasearch.declaration(doc, idea, result_path=home_path(path))
     stamp = (now or datetime.now(ET)).isoformat(timespec="seconds")
     declared.append({"idea": idea, "at": stamp, "row": draft})

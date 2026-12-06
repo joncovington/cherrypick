@@ -5,8 +5,7 @@ import type { PmccTracker, PmccWeeklyRow } from "@console/shared";
 import { TrackerIndex, TrackerView, integrityHelp } from "../src/pages/Pmcc/TrackerTab";
 import { WeeklyByArm } from "../src/pages/Pmcc/WeeklyByArmCard";
 
-const text = (node: React.ReactElement) =>
-  renderToString(<MemoryRouter>{node}</MemoryRouter>).replace(/<!--\s*-->/g, "");
+const text = (node: React.ReactElement) => renderToString(<MemoryRouter>{node}</MemoryRouter>).replace(/<!--\s*-->/g, "");
 
 // The held-long fixture `packages/pmcc/tests/test_tracker.py` works out by hand, as the bridge
 // serves it (camelised): three weeks, one Friday roll, every cost at its own time.
@@ -82,22 +81,102 @@ const T: PmccTracker = {
   },
   shorts: [
     {
-      n: 1, legRole: "short_call_1", status: "closed", opened: "2026-08-24", closed: "2026-09-04", daysHeld: 11,
-      spotOpen: 70.6, spotClose: 71, strike: 68, expiration: "2026-09-04", sold: 3.65, bought: 3.05,
-      entry: 365, exit: -305, how: "rolled", why: "roll:expiry", gross: 60, fees: 1.26, slippage: 1.26, net: 57.48,
-      extrinsicSold: 105, extrinsicLeft: 5, extrinsicCaptured: 100,
+      n: 1,
+      legRole: "short_call_1",
+      status: "closed",
+      opened: "2026-08-24",
+      closed: "2026-09-04",
+      daysHeld: 11,
+      spotOpen: 70.6,
+      spotClose: 71,
+      strike: 68,
+      expiration: "2026-09-04",
+      sold: 3.65,
+      bought: 3.05,
+      entry: 365,
+      exit: -305,
+      how: "rolled",
+      why: "roll:expiry",
+      gross: 60,
+      fees: 1.26,
+      slippage: 1.26,
+      net: 57.48,
+      extrinsicSold: 105,
+      extrinsicLeft: 5,
+      extrinsicCaptured: 100,
     },
     {
-      n: 2, legRole: "short_call_2", status: "open", opened: "2026-09-04", closed: null, daysHeld: 5,
-      spotOpen: 71, spotClose: 71.4, strike: 70, expiration: "2026-09-11", sold: 2.45, bought: 2.0,
-      entry: 245, exit: -200, how: "open", why: null, gross: 45, fees: 1.12, slippage: 0.63, net: 43.25,
-      extrinsicSold: 145, extrinsicLeft: 60, extrinsicCaptured: 85,
+      n: 2,
+      legRole: "short_call_2",
+      status: "open",
+      opened: "2026-09-04",
+      closed: null,
+      daysHeld: 5,
+      spotOpen: 71,
+      spotClose: 71.4,
+      strike: 70,
+      expiration: "2026-09-11",
+      sold: 2.45,
+      bought: 2.0,
+      entry: 245,
+      exit: -200,
+      how: "open",
+      why: null,
+      gross: 45,
+      fees: 1.12,
+      slippage: 0.63,
+      net: 43.25,
+      extrinsicSold: 145,
+      extrinsicLeft: 60,
+      extrinsicCaptured: 85,
     },
   ],
   weeks: [
-    { week: "2026-W35", weekEnd: "2026-08-28", priced: true, spot: 70.9, longMark: 38, shortOpen: 25, shortRealised: 0, costs: 12.87, net: 32.13, change: 32.13, returnOnLongCost: 0.0085, returnOnNotional: 0.0046, netDelta: 14 },
-    { week: "2026-W36", weekEnd: "2026-09-04", priced: true, spot: 71, longMark: 38.2, shortOpen: 15, shortRealised: 60, costs: 15.39, net: 99.61, change: 67.48, returnOnLongCost: 0.0264, returnOnNotional: 0.0141, netDelta: 24 },
-    { week: "2026-W37", weekEnd: "2026-09-11", priced: true, spot: 71.4, longMark: 38.5, shortOpen: 45, shortRealised: 60, costs: 15.39, net: 159.61, change: 60, returnOnLongCost: 0.0422, returnOnNotional: 0.0226, netDelta: 21 },
+    {
+      week: "2026-W35",
+      weekEnd: "2026-08-28",
+      priced: true,
+      spot: 70.9,
+      longMark: 38,
+      shortOpen: 25,
+      shortRealised: 0,
+      costs: 12.87,
+      net: 32.13,
+      change: 32.13,
+      returnOnLongCost: 0.0085,
+      returnOnNotional: 0.0046,
+      netDelta: 14,
+    },
+    {
+      week: "2026-W36",
+      weekEnd: "2026-09-04",
+      priced: true,
+      spot: 71,
+      longMark: 38.2,
+      shortOpen: 15,
+      shortRealised: 60,
+      costs: 15.39,
+      net: 99.61,
+      change: 67.48,
+      returnOnLongCost: 0.0264,
+      returnOnNotional: 0.0141,
+      netDelta: 24,
+    },
+    {
+      week: "2026-W37",
+      weekEnd: "2026-09-11",
+      priced: true,
+      spot: 71.4,
+      longMark: 38.5,
+      shortOpen: 45,
+      shortRealised: 60,
+      costs: 15.39,
+      net: 159.61,
+      change: 60,
+      returnOnLongCost: 0.0422,
+      returnOnNotional: 0.0226,
+      netDelta: 21,
+    },
   ],
   integrity: { exposureTicks: 0, unpricedWeeks: 0, weeksWithoutAShort: [], costsBasis: "legs" },
   asOf: 0,
@@ -108,7 +187,7 @@ describe("the PMCC position tracker", () => {
     const html = text(<TrackerView t={T} />);
     expect(html).toContain("TQQQ · shield_hold · open");
     expect(html).toContain("+$159.61");
-    expect(html).toContain("-$3780.00"); // the long's cost, a debit
+    expect(html).toContain("-$3,780.00"); // the long's cost, a debit
     expect(html).toContain("+4.22%"); // on the long's cost, the promoters' way
     expect(html).toContain("+2.26%"); // on the stock value controlled
     expect(html).toContain("held long");
@@ -116,8 +195,8 @@ describe("the PMCC position tracker", () => {
 
   it("states a held-long position's two exits: the stop's level and room, and the long-roll date", () => {
     const html = text(<TrackerView t={T} />);
-    expect(html).toContain("-$1134.00"); // the stop, as a net-to-date level
-    expect(html).toContain("$1293.61 away");
+    expect(html).toContain("-$1,134.00"); // the stop, as a net-to-date level
+    expect(html).toContain("$1,293.61 away");
     expect(html).toContain("long rolls on");
     expect(html).toContain("2027-08-03");
     const before = { ...T, header: { ...T.header, exits: undefined } } as unknown as typeof T;
@@ -185,7 +264,13 @@ describe("the tracker's sortable tables", () => {
       net: 159.61,
     };
     expect(sortButtons(text(<TrackerIndex rows={[row]} loading={false} error={null} />))).toEqual([
-      "position", "lifecycle", "status", "opened", "closed", "shorts", "net",
+      "position",
+      "lifecycle",
+      "status",
+      "opened",
+      "closed",
+      "shorts",
+      "net",
     ]);
   });
 });

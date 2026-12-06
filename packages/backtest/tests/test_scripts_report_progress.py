@@ -43,6 +43,7 @@ EXEMPT: dict[str, str] = {
     "bullish_structures_bars_item79.py": "reports through item 64's trades()",
     "earnings_paper_screen_item67.py": "reports through item 31's run_study()",
     "fetch_addon_weeklies.py": "its fetch is addonfetch.fetch_spans, which reports per symbol",
+    "library_screen.py": "its replay is automation_backtest.replay_resumed, which reports per symbol",
     "fetch_full_set.py": "its fetches are queued fetch verbs, which report per symbol; `status` reads "
     "the set's progress per underlying",
     # repo-root scripts
@@ -50,6 +51,7 @@ EXEMPT: dict[str, str] = {
     "fetch_damodaran.py": "two downloads, no loop",
     "fetch_headlines.py": "reports overall; its feeds carry no symbol",
     "advisor_variants.py": "one model call for one automation; the replay after it reports",
+    "advisor_scout.py": "one model call, then the module's check of each candidate; no symbol to count by",
     "arm_column_migrate.py": "a one-off migration",
     "arm_column_preflight.py": "a one-off migration check",
     "boundary_2026_11_03.py": "a one-off boundary record",

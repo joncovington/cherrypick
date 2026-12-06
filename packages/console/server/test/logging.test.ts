@@ -21,7 +21,11 @@ describe("fatal handlers", () => {
       const proc = new EventEmitter();
       const lines: string[] = [];
       const exits: number[] = [];
-      installFatalHandlers(proc, (m) => lines.push(m), (c) => exits.push(c));
+      installFatalHandlers(
+        proc,
+        (m) => lines.push(m),
+        (c) => exits.push(c),
+      );
       proc.emit(event, payload);
       expect(lines).toHaveLength(1);
       expect(lines[0]).toContain(`fatal ${event}`);
@@ -34,7 +38,13 @@ describe("fatal handlers", () => {
   it("still exits when the logger itself throws", () => {
     const proc = new EventEmitter();
     const exits: number[] = [];
-    installFatalHandlers(proc, () => { throw new Error("log down"); }, (c) => exits.push(c));
+    installFatalHandlers(
+      proc,
+      () => {
+        throw new Error("log down");
+      },
+      (c) => exits.push(c),
+    );
     proc.emit("unhandledRejection", "a bare string reason");
     expect(exits).toEqual([1]);
   });

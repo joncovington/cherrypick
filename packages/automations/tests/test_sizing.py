@@ -59,6 +59,12 @@ def test_an_allocation_size_enters_through_the_engine():
         ({"allocation_pct": 2, "allocation": -5}, "allocation"),
         ({"allocation_pct": 2, "max_contracts": 0}, "max_contracts"),
         ({"allocation_pct": 2, "max_risk": 100}, "one of"),
+        ({"group_allocation_pct": 0}, "group_allocation_pct"),
+        ({"group_allocation_pct": 101}, "group_allocation_pct"),
+        ({"group_allocation_pct": 2, "allocation_pct": 2}, "one of"),
+        ({"group_allocation_pct": 2, "allocation": 1000}, "unknown key 'allocation'"),
+        ({"group_allocation_pct": 2, "compound": True}, "unknown key 'compound'"),
+        ({"group_allocation_pct": 2, "max_dollars": 0}, "max_dollars"),
         ({"contracts": 2, "minimum": 1}, "unknown key"),
         ({"contracts": 0}, "contracts"),
         ({"max_risk": 0}, "max_risk"),
@@ -129,6 +135,7 @@ def test_a_group_shares_its_allocation_and_caps_among_its_members():
         "group": "default",
         "members": sorted(A),
         "allocation": 25000.0,
+        "group_allocation": 100000.0,
         "group_max_risk": 2000.0,
         "member_max_risk": 500.0,
     }
@@ -169,6 +176,46 @@ def test_an_allocation_size_needs_an_allocation_from_somewhere():
     # A budget is the group's to set, never the arm's own.
     with pytest.raises(ValueError, match="budget"):
         config_mod.load_arms({"automations": {"iron-fly-1000": {"budget": {"group_max_risk": 1}}}})
+
+
+# --- a percent of the whole group allocation (#1853) -----------------------------------------------
+def test_a_percent_of_the_group_allocation_sizes_from_the_whole_while_its_share_caps_risk():
+    per = loss_per_share() * 100
+
+    def member(size, **group):
+        change = {"iron-fly-1000": {"size": size, "limits": {"max_open": 5, "per_day": 1}}}
+        spec = {"enabled": True, "allocation": 1e6, "shares": {"iron-fly-1000": 30}, **group}
+        return config_mod.load_arms({"automations": change, "groups": {"default": spec}})["iron-fly-1000"]
+
+    whole, slice_ = member({"group_allocation_pct": 5}), member({"allocation_pct": 5})
+    assert (whole["budget"]["group_allocation"], whole["budget"]["allocation"]) == (1e6, 300000.0)
+    # 5% of the group's $1,000,000, where a percent of an allocation reads its 30% share's $300,000.
+    assert engine.decide(whole, spx_snapshot()).entry.quantity == int(50000 // per)
+    assert engine.decide(slice_, spx_snapshot()).entry.quantity == int(15000 // per)
+    # Its share still caps its risk under the group's max risk: 30% of $100,000.
+    capped = member({"group_allocation_pct": 5}, max_risk=100000)
+    assert capped["budget"]["member_max_risk"] == 30000.0
+    assert engine.decide(capped, spx_snapshot()).entry.quantity == int(30000 // per)
+    # Its caps hold the count down as a percent of an allocation's do.
+    assert sizing.base({"group_allocation_pct": 2, "max_dollars": 500}, 4.0, allocation=50000) == 1
+    assert sizing.base({"group_allocation_pct": 10, "max_contracts": 3}, 4.0, allocation=50000) == 3
+    assert sizing.base({"group_allocation_pct": 2}, 4.0) == 0
+
+
+def test_a_percent_of_the_group_allocation_needs_a_group_with_one():
+    size = {"iron-fly-1000": {"size": {"group_allocation_pct": 2}}}
+    with pytest.raises(ValueError, match="group_allocation_pct: its group default has no allocation"):
+        config_mod.load_arms({"automations": size, "groups": {"default": {"enabled": True, "max_risk": 1e4}}})
+    alone = {"iron-fly-1000": {"size": {"group_allocation_pct": 2}, "group": None}}
+    with pytest.raises(ValueError, match="group_allocation_pct: it is in no group"):
+        config_mod.load_arms({"automations": alone})
+    # A dated change that takes the allocation away later is refused now, not on the day it starts.
+    later = {"enabled": True, "allocation": 1e5, "budget_changes": [{"from": "2099-01-05", "max_risk": 1e4}]}
+    dropped = "group_allocation_pct: its group default has no allocation from 2099-01-05"
+    with pytest.raises(ValueError, match=dropped):
+        config_mod.load_arms({"automations": size, "groups": {"default": later}})
+    kept = {**later, "budget_changes": [{"from": "2099-01-05", "allocation": 5e4}]}
+    assert config_mod.load_arms({"automations": size, "groups": {"default": kept}})["iron-fly-1000"]["budget"]
 
 
 def test_the_group_cap_cuts_the_count_to_fit_and_then_refuses():

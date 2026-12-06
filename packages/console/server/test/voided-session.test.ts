@@ -83,7 +83,10 @@ function seedFlies(dir: string): void {
 function seedMeic(dir: string): void {
   const db = new Database(path.join(dir, "paper_trades.db"));
   db.exec(fs.readFileSync(path.join(FIXTURES, "meic-ledger-schema.sql"), "utf-8"));
-  const arm = db.prepare("PRAGMA table_info(ic_trades)").all().some((c) => (c as { name: string }).name === "arm")
+  const arm = db
+    .prepare("PRAGMA table_info(ic_trades)")
+    .all()
+    .some((c) => (c as { name: string }).name === "arm")
     ? "arm"
     : "risk_profile";
   const trade = db.prepare(
@@ -91,9 +94,10 @@ function seedMeic(dir: string): void {
        wing_width, net_credit, quantity, created_at, updated_at)
      VALUES (?, 'SPX', ?, ?, 'control', 5950, 6050, 5, 1.2, 1, ?, ?)`,
   );
-  const attemptArm = db.prepare("PRAGMA table_info(entry_attempts)").all().some(
-    (c) => (c as { name: string }).name === "arm",
-  )
+  const attemptArm = db
+    .prepare("PRAGMA table_info(entry_attempts)")
+    .all()
+    .some((c) => (c as { name: string }).name === "arm")
     ? "arm"
     : "risk_profile";
   const attempt = db.prepare(

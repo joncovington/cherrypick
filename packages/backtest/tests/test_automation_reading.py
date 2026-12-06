@@ -213,3 +213,17 @@ def test_every_pinned_reading_in_one_read_each_cut_to_its_row(tmp_path, monkeypa
     assert readout.automation_readings(f"{NAME}=builder-other-2601010000")["ok"] is False
     assert readout.automation_readings(f"{NAME}={RUN}:forty")["ok"] is False
     assert readout.automation_readings("") == {"ok": True, "readings": {}}
+
+
+def test_a_computed_sample_larger_than_the_run_is_out_of_reach():
+    """The run's own 100 trades cannot tell a mean of 0.5 from zero: no target, basis `beyond_run`;
+    a mean of 29.5 needs fewer than the run holds; a declared sample stands however large."""
+    thin = [x + 1 for x in RUN_NETS]
+    r = automationref.reading(_doc(thin), NAME, _paper(1, 2, 3, 4, 5), resamples=50)
+    assert r["reference"]["sample_computed"] > len(thin)
+    assert r["sample"] == {"needed": None, "basis": "beyond_run", "have": 5}
+    wide = [x + 30 for x in RUN_NETS]
+    r = automationref.reading(_doc(wide), NAME, _paper(1, 2, 3, 4, 5), resamples=50)
+    assert r["sample"]["basis"] == "computed" and r["sample"]["needed"] <= len(wide)
+    r = automationref.reading(_doc(thin), NAME, _paper(1, 2, 3, 4, 5), resamples=50, declared=5000)
+    assert r["sample"] == {"needed": 5000, "basis": "declared", "have": 5}

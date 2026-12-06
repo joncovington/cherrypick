@@ -7,38 +7,84 @@ const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*
 
 function cell(bucket: string, over: Partial<RegimeCell> = {}): RegimeCell {
   return {
-    bucket, valueMin: null, valueMax: null, sessions: 8, trades: 60, netPnl: 900, avgPnl: 15, winRate: 0.8,
-    profitFactor: 1.5, completed: 40, completionRate: 0.67, thin: false, fragile: false, robustness: null,
-    history: null, ...over,
-  };  // fmt: skip
+    bucket,
+    valueMin: null,
+    valueMax: null,
+    sessions: 8,
+    trades: 60,
+    netPnl: 900,
+    avgPnl: 15,
+    winRate: 0.8,
+    profitFactor: 1.5,
+    completed: 40,
+    completionRate: 0.67,
+    thin: false,
+    fragile: false,
+    robustness: null,
+    history: null,
+    ...over,
+  }; // fmt: skip
 }
 
 function arm(name: string): RegimeArm {
   return {
-    arm: name, eraStart: "2026-09-29", eraBreak: null, sessions: 14, trades: 120, netPnl: 400, winRate: 0.78,
-    completed: null, completionRate: null, thin: false,
+    arm: name,
+    eraStart: "2026-09-29",
+    eraBreak: null,
+    sessions: 14,
+    trades: 120,
+    netPnl: 400,
+    winRate: 0.78,
+    completed: null,
+    completionRate: null,
+    thin: false,
     dimensions: {
       gex: {
-        coveragePct: 1, tagged: 120, untagged: 0, sessions: 14, effectiveN: 14, dailyScale: true,
-        degenerate: false, underpowered: false, paired: [],
+        coveragePct: 1,
+        tagged: 120,
+        untagged: 0,
+        sessions: 14,
+        effectiveN: 14,
+        dailyScale: true,
+        degenerate: false,
+        underpowered: false,
+        paired: [],
         buckets: [cell("positive"), cell("negative", { netPnl: -500, thin: true, fragile: null, sessions: 2 })],
       },
       trend: {
-        coveragePct: 1, tagged: 120, untagged: 0, sessions: 14, effectiveN: 14, dailyScale: true,
-        degenerate: false, underpowered: false, paired: [],
+        coveragePct: 1,
+        tagged: 120,
+        untagged: 0,
+        sessions: 14,
+        effectiveN: 14,
+        dailyScale: true,
+        degenerate: false,
+        underpowered: false,
+        paired: [],
         buckets: [cell("up", { netPnl: -700, fragile: true })],
       },
     },
-  };  // fmt: skip
+  }; // fmt: skip
 }
 
 function ok(arms: RegimeArm[], stale: { artifactSession: string; latestSession: string } | null = null): RegimeCutsPayload {
   const cuts = {
-    cutVersion: 2, module: "flies", generatedAt: null, session: "2026-10-16", symbol: "SPX", armColumn: "arm",
-    entryModes: null, thinBelowSessions: 3, minEffectiveN: null,
+    cutVersion: 2,
+    module: "flies",
+    generatedAt: null,
+    session: "2026-10-16",
+    symbol: "SPX",
+    armColumn: "arm",
+    entryModes: null,
+    thinBelowSessions: 3,
+    minEffectiveN: null,
     era: { start: null, key: null, boundingBreak: null, breaks: [], ignoredFuture: [], caveats: [] },
-    arms, crossTabs: [], dimensions: ["gex", "trend"], multiplicity: null, history: null,
-  } as RegimeCuts;  // fmt: skip
+    arms,
+    crossTabs: [],
+    dimensions: ["gex", "trend"],
+    multiplicity: null,
+    history: null,
+  } as RegimeCuts; // fmt: skip
   return { status: "ok", cuts, stale, sessions: ["2026-10-16"] };
 }
 

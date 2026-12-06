@@ -299,7 +299,7 @@ def evaluate_symbol(
     avg_volume = scanner.fetch_avg_volume(symbol, config)
     ivrv = scanner.fetch_iv_rv_ratio(symbol, config)
     iv_rv_ratio = ivrv["iv_rv_ratio"] if ivrv.get("ok") else None
-    lookback = config.get("winrate_lookback_quarters", 8)
+    lookback = scanner.winrate_lookback(config)
     winrate_result = scanner.compute_winrate(symbol, config, lookback)
     winrate = winrate_result["winrate"]
     winrate_sample_size = winrate_result["sample_size"]
@@ -429,7 +429,7 @@ def reverify_symbol(
 
     avg_volume = scanner.fetch_avg_volume(symbol, config)
     ivrv = scanner.fetch_iv_rv_ratio(symbol, config)
-    lookback = config.get("winrate_lookback_quarters", 8)
+    lookback = scanner.winrate_lookback(config)
     winrate_result = scanner.compute_winrate(symbol, config, lookback)
     move_stats = scanner.move_stats_from_quarters(symbol, winrate_result["realized_move_quarters"], config)
     scanner.apply_common_signals(

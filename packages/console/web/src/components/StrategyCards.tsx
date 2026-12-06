@@ -64,13 +64,7 @@ function ext(e: { value: number | null; unbounded: boolean }): string {
 
 /** Sentiment suggestion cards + the short-put income grid, both built from the
  *  EOD chain snapshot server-side. Clicking a card loads its legs into the editor. */
-export function StrategyCards({
-  symbol,
-  onApply,
-}: {
-  symbol: string;
-  onApply: (legs: ApiLeg[], expiration: string) => void;
-}) {
+export function StrategyCards({ symbol, onApply }: { symbol: string; onApply: (legs: ApiLeg[], expiration: string) => void }) {
   const [sentiment, setSentiment] = useState<string>("bullish");
   const valid = /^[A-Z][A-Z0-9./]{0,9}$/.test(symbol);
   const qc = useQueryClient();
@@ -97,8 +91,7 @@ export function StrategyCards({
   // single-symbol run, floored server-side) and refetch as data lands.
   const attempted = useRef<Set<string>>(new Set());
   const capture = useMutation({
-    mutationFn: (sym: string) =>
-      mutateJson<{ ok: boolean; reason?: string }>("/api/chain-eod/symbol", "POST", { symbol: sym }),
+    mutationFn: (sym: string) => mutateJson<{ ok: boolean; reason?: string }>("/api/chain-eod/symbol", "POST", { symbol: sym }),
     onSuccess: (result) => {
       if (result.ok) {
         void qc.invalidateQueries({ queryKey: ["builder-suggestions"] });
@@ -107,16 +100,14 @@ export function StrategyCards({
       }
     },
   });
-  const missing =
-    sugg.data?.error !== undefined && sugg.data.error.includes("no EOD chain snapshot");
+  const missing = sugg.data?.error !== undefined && sugg.data.error.includes("no EOD chain snapshot");
   useEffect(() => {
     if (!valid || !missing || capture.isPending || attempted.current.has(symbol)) return;
     attempted.current.add(symbol);
     capture.mutate(symbol);
   }, [valid, missing, symbol, capture]);
   const capturing = capture.isPending;
-  const captureFailed =
-    !capturing && capture.data !== undefined && !capture.data.ok ? capture.data.reason : undefined;
+  const captureFailed = !capturing && capture.data !== undefined && !capture.data.ok ? capture.data.reason : undefined;
 
   const emptyNote = (error: string | undefined): string => {
     if (capturing) return "no snapshot yet — capturing this symbol's chain now…";
@@ -130,12 +121,7 @@ export function StrategyCards({
         <div className="page-title-row">
           <h2 style={{ margin: 0 }}>Suggestions</h2>
           {SENTIMENTS.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={sentiment === key ? "btn" : "btn btn-quiet"}
-              onClick={() => setSentiment(key)}
-            >
+            <button key={key} type="button" className={sentiment === key ? "btn" : "btn btn-quiet"} onClick={() => setSentiment(key)}>
               {label}
             </button>
           ))}
@@ -160,9 +146,7 @@ export function StrategyCards({
                 onClick={() => onApply(c.legs, c.legs[0]?.expiration ?? "")}
               >
                 <span className="stat-label">{c.label}</span>
-                <span className="stat-value">
-                  {c.credit >= 0 ? `${fmtMoney(c.credit)} cr` : `${fmtMoney(-c.credit)} db`}
-                </span>
+                <span className="stat-value">{c.credit >= 0 ? `${fmtMoney(c.credit)} cr` : `${fmtMoney(-c.credit)} db`}</span>
                 <span className="muted" style={{ display: "block", fontSize: 12 }}>
                   max risk {ext(c.maxRisk)} · POP {c.pop !== null ? `${(c.pop * 100).toFixed(0)}%` : "—"}
                 </span>

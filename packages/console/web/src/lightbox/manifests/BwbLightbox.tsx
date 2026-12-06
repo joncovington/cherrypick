@@ -35,11 +35,14 @@ const BWB_LABEL = Object.fromEntries(BWB_SLIDES.map((s) => [s.id, s.label])) as 
 export function BwbLightbox({ slide }: { slide: string }) {
   const [mode, setMode] = useMode();
   const { data, isLoading, dataUpdatedAt } = useBwb(mode);
-  const loopState =
-    data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
+  const loopState = data?.today.lastIteration == null ? "no-data" : data.today.lastIteration.ageSeconds < 900 ? "live" : "idle";
 
   const slides: Array<SlideDef & { id: BwbSlideId }> = [
-    { id: "summary", label: BWB_LABEL.summary, render: () => <ModuleSummary module="bwb" mode={mode} today={<BwbSession data={data} loading={isLoading} mode={mode} />} /> },
+    {
+      id: "summary",
+      label: BWB_LABEL.summary,
+      render: () => <ModuleSummary module="bwb" mode={mode} today={<BwbSession data={data} loading={isLoading} mode={mode} />} />,
+    },
     {
       id: "decisions",
       label: BWB_LABEL.decisions,
@@ -68,16 +71,16 @@ export function BwbLightbox({ slide }: { slide: string }) {
                   body: (
                     <HelpSection title="An expected collision">
                       <p>
-                        Until an arm&rsquo;s add-on fires, its positions are the same as control&rsquo;s, an expected collision rather
-                        than a defect: read the fires first.
+                        Until an arm&rsquo;s add-on fires, its positions are the same as control&rsquo;s, an expected collision rather than
+                        a defect: read the fires first.
                       </p>
                     </HelpSection>
                   ),
                 }}
               >
                 <p className="muted" style={{ margin: 0 }}>
-                  Net by arm is on the <Link to="/bwb/summary">summary</Link>, and each arm against control, with paired
-                  statistics, is on <Link to="/compare/arms">Compare</Link>.
+                  Net by arm is on the <Link to="/bwb/summary">summary</Link>, and each arm against control, with paired statistics, is on{" "}
+                  <Link to="/compare/arms">Compare</Link>.
                 </p>
               </Card>
               <FireCountsCard

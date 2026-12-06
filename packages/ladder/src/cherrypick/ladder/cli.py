@@ -9,6 +9,7 @@
                --live-db); both ledgers read only
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
                the next buys (--date, default the latest; --live for the live ledger's session)
+    arm-settings  each declared arm's settings in words, for the console's Compare › settings
 
 The paper loop's own argv (`python -m cherrypick.ladder.paper_loop --once|--interval|--status`) is
 what the orchestrator drives. Keep these JSON shapes stable: the console will read them.
@@ -23,6 +24,7 @@ import pathlib
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 
 from cherrypick.core import home as _core_home  # noqa: E402
+from cherrypick.core.clock import iso_date  # noqa: E402
 
 
 def load_config(path: str | None = None) -> dict:
@@ -107,15 +109,6 @@ def cmd_day(args) -> int:
         paper.close()
 
 
-def _iso_day(text: str) -> str:
-    import datetime as _dt
-
-    try:
-        return _dt.date.fromisoformat(text).isoformat()
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a YYYY-MM-DD date") from None
-
-
 def cmd_check(args) -> int:
     """Would the paper loop stop on this config? Its own config steps, run ahead of the open; writes
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
@@ -132,7 +125,13 @@ def cmd_check(args) -> int:
     return _print(answer)
 
 
-def main(argv=None) -> int:
+def cmd_arm_settings(args) -> int:
+    from cherrypick.ladder import armwords
+
+    return _print(armwords.read(args.config))
+
+
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="ladder", description="cherrypick-ladder read side")
     ap.add_argument("--config")
     ap.add_argument("--db")
@@ -154,15 +153,20 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_equity)
     p = sub.add_parser("shadow")
     p.add_argument("--arm", help="the paper arm to compare (default: live.arm)")
-    p.add_argument("--since", type=_iso_day, help="first day, YYYY-MM-DD")
+    p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_shadow)
     p = sub.add_parser("day")
-    p.add_argument("--date", type=_iso_day, help="the session, YYYY-MM-DD (default: the latest with data)")
+    p.add_argument("--date", type=iso_date, help="the session, YYYY-MM-DD (default: the latest with data)")
     p.add_argument("--live", action="store_true", help="the live ledger's session instead of paper's")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_day)
-    args = ap.parse_args(argv)
+    sub.add_parser("arm-settings").set_defaults(fn=cmd_arm_settings)
+    return ap
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
     return args.fn(args)
 
 

@@ -15,7 +15,7 @@
  *
  * The one figure not off the ledger is an open condor's mark (2026-11-07): its four leg symbols, as the
  * ledger records them, read from the stream cache the streamer fills for MEIC's own live request, with
- * Live > positions' two-minute rule (`manageLive.readFresh`). Nothing is marked from a stale or
+ * Live > positions' two-minute rule (`meicMark.markCondors`). Nothing is marked from a stale or
  * one-sided quote, and a condor with a side already closed is not marked at all.
  *
  * Mirrors, not derivations: the open set is `live_loop.overdue_settlement`'s status list
@@ -48,15 +48,13 @@ import { hasColumn, hasTable, num, readJson, readOnlyDb, registryArm, str } from
 
 export { registryArm };
 import { meicTradeCash } from "./meic.js";
-import { occToStreamer, readFresh } from "./manageLive.js";
+import { markCondors, markLegsOf, type MarkLegs } from "./meicMark.js";
 import { readModuleGate } from "../services/liveLock.js";
 
 /** `live_loop.DEFAULT_DISARM`: the loop's own default when `live.disarm_time` is unset. */
 export const DEFAULT_DISARM = "17:00";
 
 const OPEN_STATUSES = ["pending", "open", "partial", "partial_entry"] as const;
-/** Live > positions' rule: a quote older than this is no mark. */
-export const MARK_MAX_AGE_S = 120;
 const RESOLVED_STATUSES = ["stopped", "expired", "force_closed"] as const;
 
 const EMPTY_TOTALS: LiveMeicTotals = {
@@ -105,9 +103,7 @@ function isMain(login: string | null | undefined): boolean {
  *  meic_trades.db` for one on another broker login (MEIC's `live_accounts`). Every sibling file the
  *  loop writes sits beside it. */
 export function meicLiveDbPath(config: ConsoleConfig, login: string | null = null): string {
-  return isMain(login)
-    ? path.join(config.paths.meicDir, "meic_trades.db")
-    : path.join(config.paths.meicDir, login!, "meic_trades.db");
+  return isMain(login) ? path.join(config.paths.meicDir, "meic_trades.db") : path.join(config.paths.meicDir, login!, "meic_trades.db");
 }
 
 /** MEIC's live accounts beyond the main one, as the orchestrator derives their jobs
@@ -140,9 +136,9 @@ export function meicLiveAccounts(config: ConsoleConfig): string[] {
 export function meicLiveBlock(meicCfg: Record<string, unknown>, login: string | null): Record<string, unknown> | null {
   const base = (typeof meicCfg["live"] === "object" && meicCfg["live"] !== null ? meicCfg["live"] : {}) as Record<string, unknown>;
   if (isMain(login)) return base;
-  const entries = (typeof meicCfg["live_accounts"] === "object" && meicCfg["live_accounts"] !== null
-    ? meicCfg["live_accounts"]
-    : {}) as Record<string, unknown>;
+  const entries = (
+    typeof meicCfg["live_accounts"] === "object" && meicCfg["live_accounts"] !== null ? meicCfg["live_accounts"] : {}
+  ) as Record<string, unknown>;
   const entry = entries[login!];
   if (typeof entry !== "object" || entry === null) return null;
   const out = { ...(entry as Record<string, unknown>) };
@@ -201,8 +197,7 @@ export function readHeld(dir: string): LiveMeicHeld {
   const doc = readJson(p);
   if (doc === null || Array.isArray(doc)) return { unresolved: ["<unreadable hold file>"], unrecorded: [] };
   const unresolvedRaw = doc["unresolved"];
-  const unresolved =
-    typeof unresolvedRaw === "object" && unresolvedRaw !== null ? Object.keys(unresolvedRaw as object).sort() : [];
+  const unresolved = typeof unresolvedRaw === "object" && unresolvedRaw !== null ? Object.keys(unresolvedRaw as object).sort() : [];
   const unrecordedRaw = doc["unrecorded"];
   const unrecorded =
     typeof unrecordedRaw === "object" && unrecordedRaw !== null
@@ -234,13 +229,6 @@ function col(db: Database.Database, name: string): string {
 
 function inList(values: readonly string[]): string {
   return values.map((v) => `'${v}'`).join(", ");
-}
-
-/** An open condor's legs as the cache keys them (short put, long put, short call, long call), and the
- *  dollars one point of the condor is worth. */
-interface MarkLegs {
-  symbols: [string, string, string, string];
-  scale: number;
 }
 
 interface Ledger {
@@ -277,10 +265,8 @@ function readLedger(db: Database.Database, session: string): Ledger {
       const working = status === "pending";
       const tradeDate = str(r["trade_date"]) ?? "";
       const id = num(r["id"]) ?? 0;
-      const symbols = ["put_symbol", "long_put_symbol", "call_symbol", "long_call_symbol"].map((k) => occToStreamer(str(r[k]) ?? ""));
-      if (symbols.every((s) => s !== "")) {
-        legs.set(id, { symbols: symbols as MarkLegs["symbols"], scale: (num(r["dollar_multiplier"]) ?? 100) * (num(r["quantity"]) ?? 1) });
-      }
+      const l = markLegsOf(r);
+      if (l !== null) legs.set(id, l);
       return {
         id,
         tradeDate,
@@ -316,25 +302,23 @@ function readLedger(db: Database.Database, session: string): Ledger {
          FROM ic_trades WHERE status IN (${inList(RESOLVED_STATUSES)}) ORDER BY trade_date DESC, id DESC`,
     )
     .all()
-    .map(
-      (r): LiveMeicHistoryRow => ({
-        mode: "live",
-        id: num(r["id"]) ?? 0,
-        tradeDate: str(r["trade_date"]) ?? "",
-        entryTime: str(r["entry_time"]),
-        symbol: str(r["symbol"]) ?? "",
-        arm: str(r["arm"]),
-        putStrike: num(r["put_strike"]),
-        callStrike: num(r["call_strike"]),
-        wingWidth: num(r["wing_width"]),
-        netCredit: num(r["net_credit"]),
-        quantity: num(r["quantity"]),
-        status: str(r["status"]) ?? "",
-        ...meicTradeCash(r),
-        exitReason: str(r["exit_reason"]),
-        ivRankAtEntry: num(r["iv_rank_at_entry"]),
-      }),
-    );
+    .map((r): LiveMeicHistoryRow => ({
+      mode: "live",
+      id: num(r["id"]) ?? 0,
+      tradeDate: str(r["trade_date"]) ?? "",
+      entryTime: str(r["entry_time"]),
+      symbol: str(r["symbol"]) ?? "",
+      arm: str(r["arm"]),
+      putStrike: num(r["put_strike"]),
+      callStrike: num(r["call_strike"]),
+      wingWidth: num(r["wing_width"]),
+      netCredit: num(r["net_credit"]),
+      quantity: num(r["quantity"]),
+      status: str(r["status"]) ?? "",
+      ...meicTradeCash(r),
+      exitReason: str(r["exit_reason"]),
+      ivRankAtEntry: num(r["iv_rank_at_entry"]),
+    }));
 
   return { open, history, totals: totalsOf(history), legs };
 }
@@ -386,17 +370,10 @@ export function totalsOf(rows: MeicTradeRow[]): LiveMeicTotals {
 export function markOpen(config: ConsoleConfig, open: LiveMeicOpenRow[], legs: Map<number, MarkLegs>, now: number): LiveMeicOpenRow[] {
   const markable = open.filter((r) => !r.working && !r.overdue && r.putHeld && r.callHeld && legs.has(r.id));
   if (markable.length === 0) return open;
-  const fresh = readFresh(config, markable.flatMap((r) => legs.get(r.id)!.symbols), now, MARK_MAX_AGE_S);
-  if (fresh.oldest === null) return open;
-  const at = new Date(fresh.oldest).toISOString();
+  const marks = markCondors(config, new Map(markable.map((r) => [r.id, legs.get(r.id)!])), now);
   return open.map((r) => {
-    if (!markable.includes(r)) return r;
-    const { symbols, scale } = legs.get(r.id)!;
-    const [shortPut, longPut, shortCall, longCall] = symbols.map((s) => fresh.mids.get(s) ?? null);
-    if (shortPut == null || longPut == null || shortCall == null || longCall == null) return r;
-    const closeCost = Math.round((shortPut + shortCall - longPut - longCall) * 10_000) / 10_000;
-    const exitCash = Math.round(-closeCost * scale * 100) / 100;
-    return { ...r, mark: { at, mids: { shortPut, longPut, shortCall, longCall }, closeCost, exitCash } };
+    const mark = marks.get(r.id);
+    return mark === undefined ? r : { ...r, mark };
   });
 }
 

@@ -123,8 +123,8 @@ function AccountTiles({ c }: { c: BacktestArmCards }) {
   if (a === null) {
     return (
       <p className="muted">
-        No account: this module records no capital at risk, so there is no peak risk to default to. Choose an account
-        above to read the percentages.
+        No account: this module records no capital at risk, so there is no peak risk to default to. Choose an account above to read the
+        percentages.
       </p>
     );
   }
@@ -134,8 +134,8 @@ function AccountTiles({ c }: { c: BacktestArmCards }) {
         <p>
           <span className="chip chip-missing">ruined {a.ruined_on}</span>{" "}
           <span className="muted">
-            The equity reached zero on {a.ruined_on}: an account this size would have stopped there, and every
-            percentage past it describes money that was not there.
+            The equity reached zero on {a.ruined_on}: an account this size would have stopped there, and every percentage past it describes
+            money that was not there.
           </span>
         </p>
       )}
@@ -158,7 +158,12 @@ function AccountTileRow({ a }: { a: NonNullable<BacktestArmCards["account"]> }) 
         n={a.years}
         nUnit="years"
       />
-      <Tile label="max drawdown" value={fmtFrac(a.max_drawdown, 1)} tone={a.max_drawdown > 0 ? "neg" : undefined} title="as a share of peak equity" />
+      <Tile
+        label="max drawdown"
+        value={fmtFrac(a.max_drawdown, 1)}
+        tone={a.max_drawdown > 0 ? "neg" : undefined}
+        title="as a share of peak equity"
+      />
       <Tile
         label="return / drawdown"
         value={fmtNum(a.return_to_drawdown)}
@@ -187,9 +192,8 @@ export function CompoundedLens({ c }: { c: BacktestArmCards }) {
   return (
     <>
       <p className="muted" style={{ fontSize: 12 }}>
-        <span className="chip chip-warn">lens</span> Not what the replay ran, and never part of a verdict. Each
-        session is re-sized to put {String(k.risk_pct)}% of the equity at that point at risk, one unit being the lots
-        the replay held that session,{" "}
+        <span className="chip chip-warn">lens</span> Not what the replay ran, and never part of a verdict. Each session is re-sized to put{" "}
+        {String(k.risk_pct)}% of the equity at that point at risk, one unit being the lots the replay held that session,{" "}
         {k.unit === "stop"
           ? "its risk what its stops lose at the trigger with both sides stopped (a gap through the trigger loses more)"
           : "its risk their max loss"}
@@ -204,7 +208,14 @@ export function CompoundedLens({ c }: { c: BacktestArmCards }) {
       <TileGrid count={6}>
         <Tile label="start" value={dollars(k.start)} title={`risk ${String(k.risk_pct)}% of equity per session`} />
         <Tile label="ending (whole)" value={dollars(w.ending)} tone={tone(w.ending - k.start)} afterFees />
-        <Tile label="CAGR (whole)" value={fmtFrac(w.cagr, 1)} tone={tone(w.cagr)} n={k.years} nUnit="years" title="compounded annual growth at whole contracts" />
+        <Tile
+          label="CAGR (whole)"
+          value={fmtFrac(w.cagr, 1)}
+          tone={tone(w.cagr)}
+          n={k.years}
+          nUnit="years"
+          title="compounded annual growth at whole contracts"
+        />
         <Tile
           label="max drawdown (whole)"
           value={fmtFrac(w.max_drawdown_pct, 1)}
@@ -213,7 +224,13 @@ export function CompoundedLens({ c }: { c: BacktestArmCards }) {
         />
         <Tile
           label="size (whole)"
-          value={w.units_max === 0 ? "none" : w.units_min === w.units_max ? `${String(w.units_max)}×` : `${String(w.units_min)}–${String(w.units_max)}×`}
+          value={
+            w.units_max === 0
+              ? "none"
+              : w.units_min === w.units_max
+                ? `${String(w.units_max)}×`
+                : `${String(w.units_min)}–${String(w.units_max)}×`
+          }
           title="units of the replay's lots held per session, smallest to largest"
         />
         <Tile
@@ -314,7 +331,11 @@ export function SizingCheck({
         </p>
       )}
       {onLensAt !== undefined && units > 0 && lensRisk !== null && lensRisk !== undefined && lensRisk > 0 && (
-        <button type="button" className="btn btn-quiet" onClick={() => onLensAt(Math.min(100, Math.round(lensRisk * 100) / 100), stop ? "stop" : "max_loss")}>
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => onLensAt(Math.min(100, Math.round(lensRisk * 100) / 100), stop ? "stop" : "max_loss")}
+        >
           {`show the compounded lens at this risk (${pctOf(lensRisk)}${stop ? ", stop distance" : ""})`}
         </button>
       )}
@@ -473,7 +494,9 @@ export function healthSentence(h: BacktestHealthCheck): string {
     case "edge_trend":
       return h.flag ? "The edge is decaying: the run's second half earns less than its first, beyond noise." : `Edge trend: ${h.value}.`;
     case "fee_drag":
-      return h.flag ? `Fees take ${fmtFrac(h.value, 1)} of the premium collected (${fmtFrac(h.bar, 0)} or more).` : `Fees take ${fmtFrac(h.value, 1)} of the premium.`;
+      return h.flag
+        ? `Fees take ${fmtFrac(h.value, 1)} of the premium collected (${fmtFrac(h.bar, 0)} or more).`
+        : `Fees take ${fmtFrac(h.value, 1)} of the premium.`;
   }
 }
 
@@ -485,7 +508,8 @@ export function HealthChecks({ c }: { c: BacktestArmCards }) {
   return (
     <>
       <div className="card-subhead">
-        health <span className={h.flags > 0 ? "chip chip-warn" : "chip chip-ok"}>{h.flags > 0 ? `${String(h.flags)} flagged` : "no flags"}</span>
+        health{" "}
+        <span className={h.flags > 0 ? "chip chip-warn" : "chip chip-ok"}>{h.flags > 0 ? `${String(h.flags)} flagged` : "no flags"}</span>
       </div>
       <ul style={{ margin: "4px 0 8px", paddingLeft: 18 }}>
         {ordered.map((x) => (
@@ -504,7 +528,11 @@ function SessionTiles({ c }: { c: BacktestArmCards }) {
   return (
     <TileGrid count={6}>
       <Tile label="net" value={fmtCash(net)} tone={tone(net)} afterFees n={c.equity.length} nUnit="sessions" />
-      <Tile label="max drawdown" value={fmtCash(c.max_drawdown === 0 ? 0 : -c.max_drawdown)} tone={c.max_drawdown > 0 ? "neg" : undefined} />
+      <Tile
+        label="max drawdown"
+        value={fmtCash(c.max_drawdown === 0 ? 0 : -c.max_drawdown)}
+        tone={c.max_drawdown > 0 ? "neg" : undefined}
+      />
       <Tile label="winning sessions" value={fmtFrac(s.win_rate, 1)} n={s.count} nUnit="traded" title="sessions with no trade are neither" />
       <Tile
         label="avg win / avg loss"
@@ -553,7 +581,11 @@ function TradeTiles({ c }: { c: BacktestArmCards }) {
   const t = c.trades;
   return (
     <TileGrid count={6}>
-      <Tile label="trades" value={fmtCount(t.count)} title={t.not_recorded ? `${String(t.not_recorded)} more with no recorded net` : undefined} />
+      <Tile
+        label="trades"
+        value={fmtCount(t.count)}
+        title={t.not_recorded ? `${String(t.not_recorded)} more with no recorded net` : undefined}
+      />
       <Tile label="winning trades" value={fmtFrac(t.win_rate, 1)} n={t.count} />
       <Tile label="avg winner" value={fmtCash(t.avg_win)} tone={tone(t.avg_win)} />
       <Tile label="avg loser" value={fmtCash(t.avg_loss)} tone={tone(t.avg_loss)} />
@@ -569,11 +601,9 @@ function EdgeTrend({ c }: { c: BacktestArmCards }) {
   const chip = e.verdict === "within noise" ? "chip" : e.verdict === "improving" ? "chip chip-ok" : "chip chip-missing";
   return (
     <p>
-      <span className={chip}>{e.verdict ?? "—"}</span>{" "}
-      <span className={signTone(e.mean_first)}>{fmtCash(e.mean_first)}</span> →{" "}
-      <span className={signTone(e.mean_second)}>{fmtCash(e.mean_second)}</span> per session, split at {e.split}. Change{" "}
-      {fmtCash(e.change)}; 95% block-bootstrap interval {e.ci95 === null ? "—" : `${fmtCash(e.ci95[0])} to ${fmtCash(e.ci95[1])}`}
-      .
+      <span className={chip}>{e.verdict ?? "—"}</span> <span className={signTone(e.mean_first)}>{fmtCash(e.mean_first)}</span> →{" "}
+      <span className={signTone(e.mean_second)}>{fmtCash(e.mean_second)}</span> per session, split at {e.split}. Change {fmtCash(e.change)};
+      95% block-bootstrap interval {e.ci95 === null ? "—" : `${fmtCash(e.ci95[0])} to ${fmtCash(e.ci95[1])}`}.
     </p>
   );
 }
@@ -586,7 +616,9 @@ function DrawdownTable({ c }: { c: BacktestArmCards }) {
         <thead>
           <tr>
             <th className="num">depth</th>
-            <th className="num" title="as a share of peak equity on the account above">depth %</th>
+            <th className="num" title="as a share of peak equity on the account above">
+              depth %
+            </th>
             <th>peak</th>
             <th>trough</th>
             <th className="num">sessions to trough</th>
@@ -770,17 +802,18 @@ export function RunCards({
               : " Account: this arm's own peak session risk, so arms differ; pick an amount to compare them."}
           </p>
           {settingsLine(arm!, c.settings) !== null && (
-            <p className="mono" style={{ fontSize: 12, margin: "4px 0" }} title={c.settings?.recorded ? JSON.stringify(c.settings.differs) : undefined}>
+            <p
+              className="mono"
+              style={{ fontSize: 12, margin: "4px 0" }}
+              title={c.settings?.recorded ? JSON.stringify(c.settings.differs) : undefined}
+            >
               {settingsLine(arm!, c.settings)}
             </p>
           )}
           {c.scorecard !== undefined && (
             <>
               <div className="card-subhead">stats, every arm</div>
-              <ScorecardTable
-                cards={Object.fromEntries(names.map((n) => [n, cards.arms?.[n]?.scorecard]))}
-                highlight={arm}
-              />
+              <ScorecardTable cards={Object.fromEntries(names.map((n) => [n, cards.arms?.[n]?.scorecard]))} highlight={arm} />
               <div className="card-subhead">insights: {arm}</div>
               <Insights card={c.scorecard} />
             </>

@@ -135,7 +135,21 @@ export function logSources(config: ConsoleConfig): Array<{ id: string; path: str
 }
 
 /** The Overview's merged view: watchdog, notify and the trading modules' own loops. */
-const DEFAULT_SOURCES = new Set(["watchdog", "notify", "meic", "flies", "earnings", "calendars", "pmcc", "curve", "contango", "weeklyput", "automations", "ladder", "bwb"]);
+const DEFAULT_SOURCES = new Set([
+  "watchdog",
+  "notify",
+  "meic",
+  "flies",
+  "earnings",
+  "calendars",
+  "pmcc",
+  "curve",
+  "contango",
+  "weeklyput",
+  "automations",
+  "ladder",
+  "bwb",
+]);
 
 /**
  * The merged default view leaves out a module the suite has turned off (`features`, decided in

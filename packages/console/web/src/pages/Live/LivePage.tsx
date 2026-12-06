@@ -7,15 +7,8 @@ import { EquityUnderwater } from "../../components/EquityUnderwater";
 import { MetricTiles } from "../../components/performance/MetricTiles";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
-import { fmtMoney, fmtPrice } from "../../lib/format";
-import {
-  CompletionCard,
-  CompletionTrend,
-  LiveVsPaperCard,
-  Tile as PerfTile,
-  fmtRatio,
-  tone as perfTone,
-} from "../Flies/PerformanceTab";
+import { fmtMoney, fmtPrice, plural } from "../../lib/format";
+import { CompletionCard, CompletionTrend, LiveVsPaperCard, Tile as PerfTile, fmtRatio, tone as perfTone } from "../Flies/PerformanceTab";
 import { Pager, usePage } from "../../components/ScopeBar";
 import { LiveChart } from "./LiveChart";
 import { LiveBoxes, StateLine } from "./liveParts";
@@ -70,10 +63,6 @@ function onRiskTitle(o: LiveOnRisk): string {
   );
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 /** "now" only while the page reads today's running session; any other session is named, or a
  *  retired module's last mark from days ago reads as live. */
 export function markTileLabel(d: Pick<LiveFliesPayload, "session" | "sessionBasis">): string {
@@ -114,8 +103,8 @@ const PERF_HELP: CardHelpContent = {
     <>
       <HelpWarn title="Few sessions">
         <p>
-          Ratios are annualised on 252 sessions from however many the pilot has traded: a ratio over that few sessions describes this stretch, not the strategy. A Sharpe above 3 on a
-          sample this small is a warning about the sample.
+          Ratios are annualised on 252 sessions from however many the pilot has traded: a ratio over that few sessions describes this
+          stretch, not the strategy. A Sharpe above 3 on a sample this small is a warning about the sample.
         </p>
       </HelpWarn>
       <HelpSection title="1-lot samples">
@@ -123,8 +112,8 @@ const PERF_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="Flies has no return on capital">
         <p>
-          The ledger carries no per-trade capital or ceiling, because a legged book&apos;s risk depends on completion. Return on session peak risk takes return on capital&apos;s place; capture
-          rate reads —.
+          The ledger carries no per-trade capital or ceiling, because a legged book&apos;s risk depends on completion. Return on session
+          peak risk takes return on capital&apos;s place; capture rate reads —.
         </p>
       </HelpSection>
     </>
@@ -136,9 +125,20 @@ function PerformanceCard({ perf }: { perf: LivePerformance }) {
   const t = perf.tiles;
   const r = perf.risk;
   return (
-    <Card title={`performance · ${perf.arm ?? "every arm"} · every live session`} collapseKey="live-flies-performance" className="lv-12" help={PERF_HELP} flag="few sessions">
+    <Card
+      title={`performance · ${perf.arm ?? "every arm"} · every live session`}
+      collapseKey="live-flies-performance"
+      className="lv-12"
+      help={PERF_HELP}
+      flag="few sessions"
+    >
       <TileGrid count={12}>
-        <PerfTile label="return on session peak risk" value={fmtReturn(perf.onRisk.ratio)} tone={perfTone(perf.onRisk.ratio)} title={onRiskTitle(perf.onRisk)} />
+        <PerfTile
+          label="return on session peak risk"
+          value={fmtReturn(perf.onRisk.ratio)}
+          tone={perfTone(perf.onRisk.ratio)}
+          title={onRiskTitle(perf.onRisk)}
+        />
         <PerfTile label="net P&L" value={fmtMoney(t.netPnl)} tone={perfTone(t.netPnl)} />
         <PerfTile label="trades · sessions" value={`${t.trades} · ${t.sessions}`} />
         <PerfTile label="win rate" value={t.winRatePct !== null ? `${t.winRatePct.toFixed(0)}%` : "—"} />
@@ -154,7 +154,12 @@ function PerformanceCard({ perf }: { perf: LivePerformance }) {
           tone="neg"
           title="peak-to-trough of the cumulative DAILY net; the calibration reading measures it trade by trade, so its figure can be larger"
         />
-        <PerfTile label="recovery factor" value={fmtRatio(r.recoveryFactor)} tone={perfTone(r.recoveryFactor)} title="net P&L over the largest daily drawdown" />
+        <PerfTile
+          label="recovery factor"
+          value={fmtRatio(r.recoveryFactor)}
+          tone={perfTone(r.recoveryFactor)}
+          title="net P&L over the largest daily drawdown"
+        />
       </TileGrid>
       {perf.equity.length === 0 ? <p className="muted">not enough history yet</p> : <EquityUnderwater equity={perf.equity} />}
       <BoxButtons>
@@ -175,7 +180,12 @@ export function PerformanceBox({ perf, tab }: { perf: LivePerformance; tab: stri
       </>
     );
   }
-  if (tab === "paper") return perf.liveVsPaper !== null ? <LiveVsPaperCard lvp={perf.liveVsPaper} /> : <p className="muted">no paper book to set beside the live one</p>;
+  if (tab === "paper")
+    return perf.liveVsPaper !== null ? (
+      <LiveVsPaperCard lvp={perf.liveVsPaper} />
+    ) : (
+      <p className="muted">no paper book to set beside the live one</p>
+    );
   if (tab === "calibration") {
     return perf.calibration.reading !== null ? (
       <>
@@ -185,7 +195,9 @@ export function PerformanceBox({ perf, tab }: { perf: LivePerformance; tab: stri
         <MetricTiles reading={perf.calibration.reading} peakRisk={perf.onRisk} />
       </>
     ) : (
-      <p className={perf.calibration.error !== null ? "pnl-neg" : "muted"}>{perf.calibration.error ?? "no closed live trades for this arm in the window"}</p>
+      <p className={perf.calibration.error !== null ? "pnl-neg" : "muted"}>
+        {perf.calibration.error ?? "no closed live trades for this arm in the window"}
+      </p>
     );
   }
   return (
@@ -218,7 +230,10 @@ export function PerformanceBox({ perf, tab }: { perf: LivePerformance; tab: stri
                   {s.peakRisk !== null ? fmtMoney(s.peakRisk) : "n/r"}
                 </td>
                 <td className="num">{hhmmOf(s.peakAt)}</td>
-                <td className={`num ${tone(s.onRisk)}`} title={s.complete ? "" : "still open — the settled net is not the day's result yet"}>
+                <td
+                  className={`num ${tone(s.onRisk)}`}
+                  title={s.complete ? "" : "still open — the settled net is not the day's result yet"}
+                >
                   {s.complete ? fmtReturn(s.onRisk) : "open"}
                 </td>
               </tr>
@@ -230,12 +245,12 @@ export function PerformanceBox({ perf, tab }: { perf: LivePerformance; tab: stri
   );
 }
 
-
 function fillState(p: LivePosition): string {
   if (p.status === "settled") return "settled";
   if (p.status === "cancelled") return `cancelled (${p.entryFillStatus ?? "?"})`;
   if (p.entryFillStatus === "pending") return "entry working";
-  if (p.completionFillStatus === "pending") return `completion resting${p.mark?.restingLimit != null ? ` @ ${p.mark.restingLimit.toFixed(2)}` : ""}`;
+  if (p.completionFillStatus === "pending")
+    return `completion resting${p.mark?.restingLimit != null ? ` @ ${p.mark.restingLimit.toFixed(2)}` : ""}`;
   if (p.kind === "fly") return "complete";
   return "open spread";
 }
@@ -247,7 +262,11 @@ function fillState(p: LivePosition): string {
  */
 export function positionModel(p: LivePosition, symbol: string): TradeCardModel {
   const q = p.quantity;
-  const legs = structureLegs(p.kind, p.side, p.center, p.wingWidth).map((l) => ({ buy: l.buy, text: `${l.n * q} ${l.strike}${l.right}`, quote: null }));
+  const legs = structureLegs(p.kind, p.side, p.center, p.wingWidth).map((l) => ({
+    buy: l.buy,
+    text: `${l.n * q} ${l.strike}${l.right}`,
+    quote: null,
+  }));
   const credit = fmtPrice(p.netCredit);
   const clock = hhmmOf(p.entryTime);
   const done = p.status === "settled";
@@ -266,7 +285,11 @@ export function positionModel(p: LivePosition, symbol: string): TradeCardModel {
     open: { date: clock, price: credit },
     legs,
     after: [
-      done ? `settled ${p.pnl === null ? "—" : fmtMoney(p.pnl)}` : p.mark ? `mark ${fmtMoney(p.mark.markPnl)} at ${hhmmOf(p.mark.at)}` : "no usable mark",
+      done
+        ? `settled ${p.pnl === null ? "—" : fmtMoney(p.pnl)}`
+        : p.mark
+          ? `mark ${fmtMoney(p.mark.markPnl)} at ${hhmmOf(p.mark.at)}`
+          : "no usable mark",
     ],
     foot: [`entered ${clock}`, p.completedAt !== null ? `completed ${hhmmOf(p.completedAt)}` : fillState(p)],
   };
@@ -331,12 +354,15 @@ const PILOT_HELP: CardHelpContent = {
     <>
       <HelpSection title="Settled, not marked">
         <p>
-          Each period&apos;s net is settled sessions only: flies settles at expiry, so today reads zero until the bell. The paper book&apos;s same sessions sit beside it, and net is also
-          shown as a share of the session&apos;s peak risk.
+          Each period&apos;s net is settled sessions only: flies settles at expiry, so today reads zero until the bell. The paper
+          book&apos;s same sessions sit beside it, and net is also shown as a share of the session&apos;s peak risk.
         </p>
       </HelpSection>
       <HelpSection title="The mark">
-        <p>A mark is a mid, not a fill. Exposure is every open position&apos;s own worst case, net of fees and the assignment reserve: the figure the buying-power cap reads.</p>
+        <p>
+          A mark is a mid, not a fill. Exposure is every open position&apos;s own worst case, net of fees and the assignment reserve: the
+          figure the buying-power cap reads.
+        </p>
       </HelpSection>
       <GuideLink to="/help/live#meic-and-flies" />
     </>
@@ -356,7 +382,10 @@ const POSITIONS_HELP: CardHelpContent = {
   title: "Live positions",
   body: (
     <HelpSection title="A position">
-      <p>Each fly or short vertical the pilot holds today: its legs, the credit it took in, its state, its floor and its mark. Activity, the journal of every decision, opens from the card.</p>
+      <p>
+        Each fly or short vertical the pilot holds today: its legs, the credit it took in, its state, its floor and its mark. Activity, the
+        journal of every decision, opens from the card.
+      </p>
     </HelpSection>
   ),
 };
@@ -380,7 +409,13 @@ export function LivePage() {
     d === undefined
       ? []
       : [
-          { id: "activity", kicker: "live positions ›", title: "Activity", tabs: [{ id: "feed", label: `${d.feed.length} decision${d.feed.length === 1 ? "" : "s"}` }], body: () => <ActivityBody feed={d.feed} /> },
+          {
+            id: "activity",
+            kicker: "live positions ›",
+            title: "Activity",
+            tabs: [{ id: "feed", label: `${d.feed.length} decision${d.feed.length === 1 ? "" : "s"}` }],
+            body: () => <ActivityBody feed={d.feed} />,
+          },
           {
             id: "perf",
             kicker: "performance ›",
@@ -402,18 +437,21 @@ export function LivePage() {
           <Card title="flies live" collapseKey="live-flies-pilot" help={PILOT_HELP}>
             {d && d.ledger !== "ok" && (
               <StateLine tone={d.ledger === "failed" ? "bad" : "note"}>
-                {d.ledger === "absent" ? "no live ledger on this machine yet — the pilot has not traded here" : `live ledger read failed: ${d.ledgerError ?? "unknown"}`}
+                {d.ledger === "absent"
+                  ? "no live ledger on this machine yet — the pilot has not traded here"
+                  : `live ledger read failed: ${d.ledgerError ?? "unknown"}`}
               </StateLine>
             )}
             {moduleOff && (
               <StateLine tone="warn">
-                module off: flies is switched off in the suite config (<code>modules.flies.enabled</code> is false), so its loops, paper and live, are not scheduled and this tab reads
-                history.
+                module off: flies is switched off in the suite config (<code>modules.flies.enabled</code> is false), so its loops, paper and
+                live, are not scheduled and this tab reads history.
               </StateLine>
             )}
             {d && lastCompleted && (
               <StateLine>
-                Showing <strong>{d.session}</strong>, the last session the pilot settled{moduleOff ? "" : " — today's session has not opened yet"}.
+                Showing <strong>{d.session}</strong>, the last session the pilot settled
+                {moduleOff ? "" : " — today's session has not opened yet"}.
               </StateLine>
             )}
             <div className="stats-grid">
@@ -441,7 +479,10 @@ export function LivePage() {
                   {heldPeak !== null ? (
                     // Settled: the last tick's exposure is the book just before the bell, which beside
                     // "0 open" reads as risk still on. The session's peak is what the day carried.
-                    <div className="stat-tile" title="nothing open or working: the largest worst case at expiry the book carried during the session, from the loop's own per-tick exposure — shown while the page reads this session">
+                    <div
+                      className="stat-tile"
+                      title="nothing open or working: the largest worst case at expiry the book carried during the session, from the loop's own per-tick exposure — shown while the page reads this session"
+                    >
                       <span className="stat-label">worst case at expiry · session peak / cap</span>
                       <span className={`stat-value ${bp && bp.cap && -heldPeak.worst > bp.cap ? "pnl-neg" : ""}`}>
                         {`${fmtMoney(-heldPeak.worst)} / ${bp?.cap == null ? "no cap" : fmtMoney(bp.cap)}`}
@@ -452,22 +493,38 @@ export function LivePage() {
                       </span>
                     </div>
                   ) : (
-                    <div className="stat-tile" title="every open position's own worst case, net of fees and the assignment reserve — the same figure the buying-power cap reads">
+                    <div
+                      className="stat-tile"
+                      title="every open position's own worst case, net of fees and the assignment reserve — the same figure the buying-power cap reads"
+                    >
                       <span className="stat-label">open exposure / cap</span>
                       <span className={`stat-value ${bp && bp.cap && bp.open > bp.cap ? "pnl-neg" : ""}`}>
                         {bp ? `${fmtMoney(bp.open)} / ${bp.cap === null ? "no cap" : fmtMoney(bp.cap)}` : "—"}
                       </span>
                       <span className="muted" style={{ display: "block", fontSize: 11 }}>
                         {capPct !== null ? `${capPct.toFixed(0)}% used · ` : ""}
-                        {d.today.open} open · {d.today.pending} working · {d.today.completionPct !== null ? `${d.today.completionPct.toFixed(0)}% complete` : "no completions"}
+                        {d.today.open} open · {d.today.pending} working ·{" "}
+                        {d.today.completionPct !== null ? `${d.today.completionPct.toFixed(0)}% complete` : "no completions"}
                       </span>
                     </div>
                   )}
-                  <div className="stat-tile" title={acct ? `broker account ${acct.account}, as of ${acct.at} — whole account, every module and manual trade included; a mid is not a fill` : bp?.accountError ?? "broker read unavailable"}>
+                  <div
+                    className="stat-tile"
+                    title={
+                      acct
+                        ? `broker account ${acct.account}, as of ${acct.at} — whole account, every module and manual trade included; a mid is not a fill`
+                        : (bp?.accountError ?? "broker read unavailable")
+                    }
+                  >
                     <span className="stat-label">account · broker</span>
                     <span className="stat-value">
-                      {acct?.derivativeBuyingPower !== null && acct?.derivativeBuyingPower !== undefined ? fmtMoney(acct.derivativeBuyingPower) : "—"}
-                      <span className="muted" style={{ fontSize: 11 }}> BP free</span>
+                      {acct?.derivativeBuyingPower !== null && acct?.derivativeBuyingPower !== undefined
+                        ? fmtMoney(acct.derivativeBuyingPower)
+                        : "—"}
+                      <span className="muted" style={{ fontSize: 11 }}>
+                        {" "}
+                        BP free
+                      </span>
                     </span>
                     <span className="muted" style={{ display: "block", fontSize: 11 }}>
                       {acct
@@ -482,7 +539,14 @@ export function LivePage() {
         </Section>
 
         <Section concept="dir" question="What is it holding?">
-          <Card title={`intraday · ${d?.session ?? ""}`} collapseKey="live-flies-intraday" className="lv-12" help={INTRADAY_HELP} updatedAt={dataUpdatedAt} isError={isError}>
+          <Card
+            title={`intraday · ${d?.session ?? ""}`}
+            collapseKey="live-flies-intraday"
+            className="lv-12"
+            help={INTRADAY_HELP}
+            updatedAt={dataUpdatedAt}
+            isError={isError}
+          >
             {d ? <LiveChart data={d} /> : <p className="muted">loading</p>}
           </Card>
           <Card
@@ -498,7 +562,10 @@ export function LivePage() {
               <p className="muted">loading</p>
             ) : (
               <ListViewContext.Provider value={view}>
-                <TradeCards models={(d?.positions ?? []).map((p) => positionModel(p, d?.arm.symbol ?? "SPX"))} empty="nothing entered today" />
+                <TradeCards
+                  models={(d?.positions ?? []).map((p) => positionModel(p, d?.arm.symbol ?? "SPX"))}
+                  empty="nothing entered today"
+                />
               </ListViewContext.Provider>
             )}
             <BoxButtons>

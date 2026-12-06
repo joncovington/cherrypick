@@ -1,10 +1,11 @@
-import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
+import type { CvarTail, FirstUnscored, MaeNetResult, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
 import { histogramBins } from "../../pages/Compare/NetHistogram";
 import { fmtCash, fmtNum } from "../../lib/format";
 import { signTone } from "../../lib/bridged";
 import { dayMonth } from "../../pages/Live/TradeCard";
 import { Tile } from "./Tile";
 import { TileGrid } from "./TileGrid";
+import { beforeUnscored, unscoredWords } from "./unscored";
 
 /**
  * The performance tab's four views for one arm (#996 part 3). Every figure is core's
@@ -51,7 +52,15 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
   const chart = (pick: (p: RollingEra["points"][number]) => number | null, values: number[], label: string, colour: string) => {
     const y = scaleY(Math.min(0, ...values), Math.max(0, ...values));
     return (
-      <svg className="pv-stretch" width="100%" height={VH} preserveAspectRatio="none" viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label={label}>
+      <svg
+        className="pv-stretch"
+        width="100%"
+        height={VH}
+        preserveAspectRatio="none"
+        viewBox={`0 0 ${VW} ${VH}`}
+        role="img"
+        aria-label={label}
+      >
         <line x1={PAD} x2={VW - PAD} y1={y(0)} y2={y(0)} stroke="var(--chart-grid-strong)" />
         {eras.map((e, k) => (
           <line key={`b${e.start}`} x1={x(offsets[k] ?? 0)} x2={x(offsets[k] ?? 0)} y1={4} y2={VH - 4} stroke="var(--amber-line)" />
@@ -74,7 +83,11 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
           label="this era"
           value={now !== undefined ? fmtCash(now[1]) : `${String(current.sessions)} of ${String(WINDOW)} sessions`}
           tone={now !== undefined ? tone(now[1]) : "dim"}
-          note={now !== undefined ? `net per session, last ${String(WINDOW)}` : `from ${dayMonth(current.start)}: its line starts at the ${String(WINDOW)}th`}
+          note={
+            now !== undefined
+              ? `net per session, last ${String(WINDOW)}`
+              : `from ${dayMonth(current.start)}: its line starts at the ${String(WINDOW)}th`
+          }
         />
         <Tile
           label={lastDrawn === undefined ? "no era long enough" : `${dayMonth(lastDrawn.start)} – ${dayMonth(lastDrawn.end)}, last window`}
@@ -95,8 +108,8 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
         </>
       )}
       <p className="muted pv-note">
-        Amber lines are where an era starts; each era&apos;s window starts over there, so no window mixes two set-ups. An era under{" "}
-        {WINDOW} sessions draws no line.
+        Amber lines are where an era starts; each era&apos;s window starts over there, so no window mixes two set-ups. An era under {WINDOW}{" "}
+        sessions draws no line.
       </p>
     </div>
   );
@@ -112,26 +125,59 @@ const REGIME_FILL: Record<string, string> = {
 /** The legend's order is the fill table's. */
 const REGIME_ORDER = Object.keys(REGIME_FILL);
 
-/** The arm's cumulative net with the market's trend each session as a ribbon under it. */
-export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Array<[string, number]>; regime: SessionRegime | undefined; byRegime: Record<string, RegimeNet> | undefined }) {
+/**
+ * The arm's cumulative net with the market's trend each session as a ribbon under it. The running net
+ * stops before the first session holding a trade with no recorded net (`firstUnscored`) and says so;
+ * the ribbon, which describes the market, runs to the last session.
+ */
+export function RegimeCard({
+  sessionNets,
+  regime,
+  byRegime,
+  firstUnscored,
+}: {
+  sessionNets: Array<[string, number]>;
+  regime: SessionRegime | undefined;
+  byRegime: Record<string, RegimeNet> | undefined;
+  firstUnscored: FirstUnscored | undefined;
+}) {
   if (sessionNets.length === 0) return <p className="muted">No sessions yet.</p>;
   if (regime === undefined || !regime.ok) return <p className="muted">{regime?.error ?? "The market regime could not be read."}</p>;
   const n = sessionNets.length;
   const cum: number[] = [];
   let run = 0;
-  for (const [, v] of sessionNets) cum.push((run += v));
+  for (const [, v] of beforeUnscored(sessionNets, firstUnscored)) cum.push((run += v));
+  const words = unscoredWords(firstUnscored);
   const y = scaleY(Math.min(0, ...cum), Math.max(0, ...cum));
   const x = (i: number) => +(PAD + ((VW - 2 * PAD) * i) / Math.max(n - 1, 1)).toFixed(1);
   const w = (VW - 2 * PAD) / Math.max(n - 1, 1);
   const d = cum.map((v, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(v)}`).join(" ");
   return (
     <div className="pv-card">
-      <svg className="pv-stretch" width="100%" height={VH + 22} preserveAspectRatio="none" viewBox={`0 0 ${VW} ${VH + 22}`} role="img" aria-label="cumulative net with the market's trend each session under it">
+      <svg
+        className="pv-stretch"
+        width="100%"
+        height={VH + 22}
+        preserveAspectRatio="none"
+        viewBox={`0 0 ${VW} ${VH + 22}`}
+        role="img"
+        aria-label="cumulative net with the market's trend each session under it"
+      >
         <line x1={PAD} x2={VW - PAD} y1={y(0)} y2={y(0)} stroke="var(--chart-grid-strong)" />
         <path d={d} fill="none" stroke="var(--pos)" strokeWidth={1.8} />
         {sessionNets.map(([s], i) => {
           const label = regime.labels[s] ?? "unmeasured";
-          return <rect key={s} x={+(x(i) - w / 2).toFixed(1)} y={VH + 6} width={+w.toFixed(2)} height={12} fill={REGIME_FILL[label] ?? REGIME_FILL["unmeasured"]} data-regime={label} />;
+          return (
+            <rect
+              key={s}
+              x={+(x(i) - w / 2).toFixed(1)}
+              y={VH + 6}
+              width={+w.toFixed(2)}
+              height={12}
+              fill={REGIME_FILL[label] ?? REGIME_FILL["unmeasured"]}
+              data-regime={label}
+            />
+          );
         })}
       </svg>
       <div className="pv-legend">
@@ -140,7 +186,15 @@ export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Arr
           return (
             <span key={k} className="pv-legend-item">
               <span className="pv-swatch" style={{ background: REGIME_FILL[k] }} aria-hidden="true" />
-              {k} · {r.sessions} {r.sessions === 1 ? "session" : "sessions"}{k === "unmeasured" ? "" : <> · <span className={signTone(r.mean)}>{fmtCash(r.mean)}</span> per session</>}
+              {k} · {r.sessions} {r.sessions === 1 ? "session" : "sessions"}
+              {k === "unmeasured" ? (
+                ""
+              ) : (
+                <>
+                  {" "}
+                  · <span className={signTone(r.mean)}>{fmtCash(r.mean)}</span> per session
+                </>
+              )}
             </span>
           );
         })}
@@ -149,13 +203,22 @@ export function RegimeCard({ sessionNets, regime, byRegime }: { sessionNets: Arr
         The ribbon is the market&apos;s trend each session (core.marketregime: SPX daily bars before the session, no look-ahead). A
         description of the market, never a gate.
       </p>
+      {words !== null && <p className="muted pv-note">{words}; its running net stops before that session.</p>}
     </div>
   );
 }
 
 // ------------------------------------------------------------------ tail
 /** Session nets binned, the worst sessions the CVaR averages banded, the CVaR marked. */
-export function TailCard({ sessionNets, tail, cvar }: { sessionNets: Array<[string, number]>; tail: CvarTail | null | undefined; cvar: number | null }) {
+export function TailCard({
+  sessionNets,
+  tail,
+  cvar,
+}: {
+  sessionNets: Array<[string, number]>;
+  tail: CvarTail | null | undefined;
+  cvar: number | null;
+}) {
   const values = sessionNets.map(([, v]) => v);
   if (values.length < 2) return <p className="muted">Under two sessions: no distribution yet.</p>;
   const bins = histogramBins(values);
@@ -172,23 +235,66 @@ export function TailCard({ sessionNets, tail, cvar }: { sessionNets: Array<[stri
           label={tail ? `CVaR, worst ${String(Math.round(tail.quantile * 100))}%` : "CVaR"}
           value={cvar === null ? "—" : fmtCash(cvar)}
           tone={cvar === null ? "dim" : tone(cvar)}
-          note={tail ? `${String(tail.count)} of ${String(tail.of)} sessions, ${fmtCash(tail.cut)} or worse` : `shown from 20 sessions; ${String(values.length)} so far`}
+          note={
+            tail
+              ? `${String(tail.count)} of ${String(tail.of)} sessions, ${fmtCash(tail.cut)} or worse`
+              : `shown from 20 sessions; ${String(values.length)} so far`
+          }
         />
         <Tile label="worst session" value={fmtCash(worst)} tone={tone(worst)} />
         <Tile label="best session" value={fmtCash(best)} tone={tone(best)} />
       </TileGrid>
-      <svg className="pv-stretch" width="100%" height={VH} preserveAspectRatio="none" viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label="session nets binned, the worst sessions the CVaR averages banded">
-        {tail ? <rect x={x(lo)} y={4} width={Math.max(0, x(tail.cut) - x(lo))} height={VH - 26} fill="var(--chart-orange)" fillOpacity={0.16} data-tail={tail.count} /> : null}
+      <svg
+        className="pv-stretch"
+        width="100%"
+        height={VH}
+        preserveAspectRatio="none"
+        viewBox={`0 0 ${VW} ${VH}`}
+        role="img"
+        aria-label="session nets binned, the worst sessions the CVaR averages banded"
+      >
+        {tail ? (
+          <rect
+            x={x(lo)}
+            y={4}
+            width={Math.max(0, x(tail.cut) - x(lo))}
+            height={VH - 26}
+            fill="var(--chart-orange)"
+            fillOpacity={0.16}
+            data-tail={tail.count}
+          />
+        ) : null}
         {bins.map((b) => {
           const h = ((VH - 30) * b.count) / top;
           return b.count === 0 ? null : (
-            <rect key={b.lo} x={x(b.lo) + 1} y={+(VH - 22 - h).toFixed(1)} width={Math.max(1, x(b.hi) - x(b.lo) - 2)} height={+h.toFixed(1)} fill={b.lo < 0 ? "var(--neg)" : "var(--chart-neutral)"} />
+            <rect
+              key={b.lo}
+              x={x(b.lo) + 1}
+              y={+(VH - 22 - h).toFixed(1)}
+              width={Math.max(1, x(b.hi) - x(b.lo) - 2)}
+              height={+h.toFixed(1)}
+              fill={b.lo < 0 ? "var(--neg)" : "var(--chart-neutral)"}
+            />
           );
         })}
         <line x1={x(0)} x2={x(0)} y1={4} y2={VH - 20} stroke="var(--chart-grid-strong)" />
-        {cvar !== null ? <line x1={x(cvar)} x2={x(cvar)} y1={4} y2={VH - 20} stroke="var(--chart-orange)" strokeWidth={1.5} strokeDasharray="4 3" data-cvar={cvar} /> : null}
+        {cvar !== null ? (
+          <line
+            x1={x(cvar)}
+            x2={x(cvar)}
+            y1={4}
+            y2={VH - 20}
+            stroke="var(--chart-orange)"
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+            data-cvar={cvar}
+          />
+        ) : null}
       </svg>
-      <p className="muted pv-note">One bar per range of session nets. The shaded band holds the worst sessions the CVaR averages; the dashed line is the CVaR. Report-only: no gate reads it.</p>
+      <p className="muted pv-note">
+        One bar per range of session nets. The shaded band holds the worst sessions the CVaR averages; the dashed line is the CVaR.
+        Report-only: no gate reads it.
+      </p>
     </div>
   );
 }
@@ -200,7 +306,13 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
   const pairs = tag === null ? maeNet.pairs : maeNet.pairs.filter((p) => p.tag === tag);
   const q = tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
   if (pairs.length === 0)
-    return <p className="muted">{tag === null ? "No position carries marks to pair." : `No marked position is tagged ${tag}, so there is nothing to pair for this arm.`}</p>;
+    return (
+      <p className="muted">
+        {tag === null
+          ? "No position carries marks to pair."
+          : `No marked position is tagged ${tag}, so there is nothing to pair for this arm.`}
+      </p>
+    );
   const SH = 220;
   const mLo = Math.min(...pairs.map((p) => p.mae), 0);
   const nLo = Math.min(...pairs.map((p) => p.net), 0);
@@ -211,8 +323,16 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
     <div className="pv-card">
       {q !== null && (
         <TileGrid count={3}>
-          <Tile label="worst quarter by MAE" value={`${String(q.worst.positions)} positions`} note={`${fmtCash(q.worst.mae_at_most)} or worse open · ${String(q.worst.closed_above)} closed above zero`} />
-          <Tile label="best quarter by MAE" value={`${String(q.best.positions)} positions`} note={`${fmtCash(q.best.mae_at_least)} or better open · ${String(q.best.closed_above)} closed above zero`} />
+          <Tile
+            label="worst quarter by MAE"
+            value={`${String(q.worst.positions)} positions`}
+            note={`${fmtCash(q.worst.mae_at_most)} or worse open · ${String(q.worst.closed_above)} closed above zero`}
+          />
+          <Tile
+            label="best quarter by MAE"
+            value={`${String(q.best.positions)} positions`}
+            note={`${fmtCash(q.best.mae_at_least)} or better open · ${String(q.best.closed_above)} closed above zero`}
+          />
           <Tile label="positions" value={String(q.positions)} note="paired with their trades" />
         </TileGrid>
       )}
@@ -220,13 +340,29 @@ export function MaeNetCard({ maeNet, tag }: { maeNet: MaeNetResult; tag: string 
         {maeNet.unmatched > 0 ? `${String(maeNet.unmatched)} with no matching trade, left out.` : "Every position paired with its trade."}
         {q === null ? " Under four positions: no quarters yet." : ""}
       </p>
-      <svg className="pv-scatter" width="100%" viewBox={`0 0 ${VW} ${SH}`} role="img" aria-label="each position's worst open loss against its net">
+      <svg
+        className="pv-scatter"
+        width="100%"
+        viewBox={`0 0 ${VW} ${SH}`}
+        role="img"
+        aria-label="each position's worst open loss against its net"
+      >
         <line x1={PAD} x2={VW - PAD} y1={y(0)} y2={y(0)} stroke="var(--chart-grid-strong)" />
         {pairs.map((p) => (
-          <circle key={p.id} cx={x(p.mae)} cy={y(p.net)} r={2.4} fill={p.net > 0 ? "var(--verdict-pass)" : "var(--chart-orange)"} fillOpacity={0.75} />
+          <circle
+            key={p.id}
+            cx={x(p.mae)}
+            cy={y(p.net)}
+            r={2.4}
+            fill={p.net > 0 ? "var(--verdict-pass)" : "var(--chart-orange)"}
+            fillOpacity={0.75}
+          />
         ))}
       </svg>
-      <p className="muted pv-note">One dot per position: across, the worst it was marked open (MAE, {fmtCash(mLo)} to $0); up, its net. Blue closed above zero, orange below.</p>
+      <p className="muted pv-note">
+        One dot per position: across, the worst it was marked open (MAE, {fmtCash(mLo)} to $0); up, its net. Blue closed above zero, orange
+        below.
+      </p>
     </div>
   );
 }

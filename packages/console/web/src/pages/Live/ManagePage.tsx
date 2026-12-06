@@ -23,12 +23,7 @@ import { WheelCards } from "./WheelCards";
 import { PositionCards } from "./PositionCards";
 import { pricingBox } from "./PricingBox";
 import { accountTitle } from "./accountTitle";
-import {
-  LiveMarksContext,
-  LiveStatus,
-  liveMarks,
-  useManageLive,
-} from "./LiveMarks";
+import { LiveMarksContext, LiveStatus, liveMarks, useManageLive } from "./LiveMarks";
 import { GuideLink } from "../../components/GuideLink";
 import { shapeOrder } from "../../lib/legShape";
 
@@ -128,7 +123,13 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
       <div className="md-cards">
         <DetailCard
           title="opened"
-          aside={t.chain && t.chain.rolls > 0 ? <span className="chip">{t.chain.rolls} roll{t.chain.rolls === 1 ? "" : "s"}</span> : null}
+          aside={
+            t.chain && t.chain.rolls > 0 ? (
+              <span className="chip">
+                {t.chain.rolls} roll{t.chain.rolls === 1 ? "" : "s"}
+              </span>
+            ) : null
+          }
         >
           {t.chain && t.chain.orders.length > 0 ? (
             <>
@@ -163,7 +164,9 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
                 ]}
               />
               {t.basis === "open_legs" && (
-                <p className="md-note">from the open legs' average prices: no order chain was reconciled, so earlier rolls are not counted</p>
+                <p className="md-note">
+                  from the open legs' average prices: no order chain was reconciled, so earlier rolls are not counted
+                </p>
               )}
             </>
           ) : (
@@ -233,7 +236,10 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
         )}
 
         {t.roll && (
-          <DetailCard title="proposed roll" aside={<span className="md-price">{t.roll.credit === null ? "—" : `${t.roll.credit.toFixed(2)} cr`}</span>}>
+          <DetailCard
+            title="proposed roll"
+            aside={<span className="md-price">{t.roll.credit === null ? "—" : `${t.roll.credit.toFixed(2)} cr`}</span>}
+          >
             <ul className="md-orders">
               {shapeOrder(t.roll.legs, (l) => ({ action: /^[BS]T[OC](?=\s)/.exec(l)?.[0] ?? null, text: l })).map((l, i) => (
                 <li key={i}>
@@ -262,18 +268,14 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
         <DetailCard title="rules" aside={<span className="muted">{t.fired.length} fired</span>}>
           {t.fired.length === 0 ? (
             <p className="md-note">
-              {t.heldForEarnings.length > 0
-                ? `none acting today: ${t.heldForEarnings.length} waiting for the earnings call`
-                : "none fired"}
+              {t.heldForEarnings.length > 0 ? `none acting today: ${t.heldForEarnings.length} waiting for the earnings call` : "none fired"}
             </p>
           ) : (
             <ul className="md-rules">
               {t.fired.map((f, i) => (
                 <li key={i}>
                   <span className="md-rule-head">
-                    <ActionChip action={f.action} /> <code>{f.rule}</code>
-                    {" "}
-                <EvidenceTag evidence={f.evidence} confidence={f.confidence} />
+                    <ActionChip action={f.action} /> <code>{f.rule}</code> <EvidenceTag evidence={f.evidence} confidence={f.confidence} />
                   </span>
                   <span className="md-sub">
                     {f.reason}
@@ -286,18 +288,18 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
         </DetailCard>
       </div>
       <div className="table-scroll">
-      <table className="data-table num-from-2">
-        <thead>
-          <HeadRow cols={legCols} />
-        </thead>
-        <tbody>
-          {shapeOrder(t.legs, (l) => ({ action: null, text: `${l.expiration ?? ""} ${l.label}` })).map((l, i) => (
-            <tr key={i}>
-              <Cells cols={legCols} row={l} />
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        <table className="data-table num-from-2">
+          <thead>
+            <HeadRow cols={legCols} />
+          </thead>
+          <tbody>
+            {shapeOrder(t.legs, (l) => ({ action: null, text: `${l.expiration ?? ""} ${l.label}` })).map((l, i) => (
+              <tr key={i}>
+                <Cells cols={legCols} row={l} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -437,12 +439,15 @@ const POSITIONS_HELP: CardHelpContent = {
     <>
       <HelpSection title="A card">
         <p>
-          Each trade&apos;s action from the ruleset, its net P&amp;L, its capture before fees, the days to its nearest short and its order chain.
-          Opening a card shows the whole chain and the evaluation.
+          Each trade&apos;s action from the ruleset, its net P&amp;L, its capture before fees, the days to its nearest short and its order
+          chain. Opening a card shows the whole chain and the evaluation.
         </p>
       </HelpSection>
       <HelpSection title="Sorts">
-        <p>P&amp;L by default; then days to the nearest short, capture, needs action first, and downside. Never credit or yield: nothing tested says either ranks a trade.</p>
+        <p>
+          P&amp;L by default; then days to the nearest short, capture, needs action first, and downside. Never credit or yield: nothing
+          tested says either ranks a trade.
+        </p>
       </HelpSection>
       <GuideLink to="/help/live#positions" />
     </>
@@ -480,7 +485,15 @@ function PositionsAccount({ a, loading, oversize }: { a: ManageAccount; loading:
 
 /** Portfolio: the account read as one book -- its size, its greeks against their bands, how it
  *  behaves if the market moves, and the trades sized to fit it. */
-function PortfolioAccount({ a, oversize, rules }: { a: ManageAccount; oversize: number | null; rules: Record<string, unknown> | null | undefined }) {
+function PortfolioAccount({
+  a,
+  oversize,
+  rules,
+}: {
+  a: ManageAccount;
+  oversize: number | null;
+  rules: Record<string, unknown> | null | undefined;
+}) {
   return (
     <PortfolioBoxes a={a} rules={rules}>
       <AccountTiles a={a} oversize={oversize} />
@@ -576,15 +589,15 @@ function evalHelp(view: keyof typeof VIEW_TITLE, data: ManagePayload | undefined
             ruleset {data?.ruleset ?? "—"} ({data?.rulesSource ?? "shipped default"}).
           </p>
           <p>
-            Live marks re-price the newest evaluation from the stream on its own basis and levels; the verdicts stay the
-            evaluation&apos;s. The head shows a line only when something qualifies the reading: a late snapshot, legs not
-            streaming, closing marks, a default ruleset or a rule warning.
+            Live marks re-price the newest evaluation from the stream on its own basis and levels; the verdicts stay the evaluation&apos;s.
+            The head shows a line only when something qualifies the reading: a late snapshot, legs not streaming, closing marks, a default
+            ruleset or a rule warning.
           </p>
         </HelpSection>
         <HelpSection title="What this is">
           <p>
-            Manage&apos;s evaluation of every trade in the account against the ruleset, every 30 minutes from 10:00 to 16:35 ET. Advice only:
-            marks are mids, and nothing here places an order.
+            Manage&apos;s evaluation of every trade in the account against the ruleset, every 30 minutes from 10:00 to 16:35 ET. Advice
+            only: marks are mids, and nothing here places an order.
           </p>
         </HelpSection>
         <HelpSection title="The money">
@@ -592,8 +605,8 @@ function evalHelp(view: keyof typeof VIEW_TITLE, data: ManagePayload | undefined
         </HelpSection>
         <HelpSection title="Marks and the model">
           <p>
-            Values and P&amp;L are the broker&apos;s mids. Payoffs, price stops, roll costs and greeks are modelled from each
-            leg&apos;s own implied volatility, at the ruleset&apos;s interest rate and the name&apos;s dividend yield.
+            Values and P&amp;L are the broker&apos;s mids. Payoffs, price stops, roll costs and greeks are modelled from each leg&apos;s own
+            implied volatility, at the ruleset&apos;s interest rate and the name&apos;s dividend yield.
             {view === "positions" ? " The pricing button above has the method and the yield each name was modelled at." : ""}
           </p>
         </HelpSection>
@@ -726,9 +739,8 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
       <Card title={title} isError={isError}>
         <p className="muted">
           No evaluation has been written yet. It runs every 30 minutes from 10:00 to 16:35 ET on trading days once{" "}
-          <code>manage.enabled</code> is true in
-          the orchestrator config (then re-run <code>install</code>), or by hand with <code>run.py manage</code>. The ruleset
-          is <code>~/.cherrypick/config/manage.json</code>.
+          <code>manage.enabled</code> is true in the orchestrator config (then re-run <code>install</code>), or by hand with{" "}
+          <code>run.py manage</code>. The ruleset is <code>~/.cherrypick/config/manage.json</code>.
         </p>
       </Card>
     );
@@ -736,101 +748,101 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
 
   return (
     <LiveMarksContext.Provider value={wantLive && live?.payload.session === data?.session ? live : null}>
-    <LiveBoxes boxes={view === "positions" ? [rulesetBox(data?.ruleset, data?.rules), pricingBox(data)] : []}>
-    <div className="view-fade" style={{ display: "grid", gap: "1rem" }}>
-      {/* The card's "as of" is the snapshot's time, not the browser's last poll: the poll re-reads
+      <LiveBoxes boxes={view === "positions" ? [rulesetBox(data?.ruleset, data?.rules), pricingBox(data)] : []}>
+        <div className="view-fade" style={{ display: "grid", gap: "1rem" }}>
+          {/* The card's "as of" is the snapshot's time, not the browser's last poll: the poll re-reads
           the same file every minute, and its clock said nothing about how old the marks were. */}
-      <EvalHead
-        wrap={view === "positions"}
-        card={
-      <Card
-        title={title}
-        updatedAt={snapMs ?? undefined}
-        isError={isError}
-        help={evalHelp(view, data)}
-        controls={
-          <>
-            {accountPicker}
-            {picker}
-            <BoxButton id="ruleset">ruleset</BoxButton>
-            <BoxButton id="pricing">pricing</BoxButton>
-          </>
-        }
-      >
-        {/* The session, the snapshot's time and the ruleset are in the ? help: the selects show the
+          <EvalHead
+            wrap={view === "positions"}
+            card={
+              <Card
+                title={title}
+                updatedAt={snapMs ?? undefined}
+                isError={isError}
+                help={evalHelp(view, data)}
+                controls={
+                  <>
+                    {accountPicker}
+                    {picker}
+                    <BoxButton id="ruleset">ruleset</BoxButton>
+                    <BoxButton id="pricing">pricing</BoxButton>
+                  </>
+                }
+              >
+                {/* The session, the snapshot's time and the ruleset are in the ? help: the selects show the
             session and the card's "as of" the time, so the head carries only what qualifies the reading. */}
-        {data && !data.rulesSource && (
-          <p className="muted" style={{ margin: 0 }}>
-            ruleset {data.ruleset ?? "—"}: the shipped default (no <code>manage.json</code>)
-          </p>
-        )}
-        {late !== null && (
-          <p
-            className="pnl-neg"
-            title="manage snapshots every 30 minutes, 10:00-16:35 ET; this only reads the file's time, and asks for no run"
-          >
-            the newest snapshot is {ageText(late * 60_000)} old: a 30-minute run looks to have been missed, so every mark,
-            greek and verdict here is older than the schedule says
-          </p>
-        )}
-        <LiveStatus
-          accounts={chosen === ALL_ACCOUNTS || chosen === null ? null : [chosen]}
-          day={view === "positions" || view === "portfolio"}
-        />
-        {data?.error && <p className="pnl-neg">evaluation error: {data.error}</p>}
-        {data?.snapshotStale && (
-          <p className="pnl-neg" title="the watchdog's manage.snapshot_version check; no broker read is made to fix it">
-            snapshot older than the code: {data.snapshotStale}
-          </p>
-        )}
-        {data?.preOpen && (
-          <p className="pnl-neg" title="manage's pre_open: the snapshot was taken before 09:30 ET on its own session">
-            taken {data.preOpen.takenAt ?? "—"} ET, before the open: spot and marks are the last session's close, so every delta,
-            theta and stress figure reads off it
-            {data.preOpen.expiringUnpriced.length
-              ? ` · options expiring today have no quote and are left unpriced (${data.preOpen.expiringUnpriced.join(", ")})`
-              : ""}{" "}
-            · a run after 09:30 reprices
-          </p>
-        )}
-        {data?.early && (
-          <p className="pnl-neg" title="manage's early: the marks were taken in the open's first half hour">
-            marks from {data.early.takenAt ?? "—"} ET, the opening half hour: prices, P&amp;L and needs-a-look stand; every
-            verdict is held until {data.early.verdictsFrom ?? "10:00"} ET, when the quotes have settled
-          </p>
-        )}
-        {data?.metricsError && (
-          <p className="muted">earnings and dividend dates unavailable ({data.metricsError}); price rules still ran</p>
-        )}
-        {data?.transactionsError && (
-          <p className="muted">
-            order chains unavailable ({data.transactionsError}): every trade is priced from its open legs, so a rolled
-            trade's earlier credits are not in its basis
-          </p>
-        )}
-        {(data?.ruleWarnings ?? []).map((w) => (
-          <p key={w} className="pnl-neg">
-            rules: {w}
-          </p>
-        ))}
-      </Card>
-        }
-      />
-      <VerdictsHeld.Provider value={data?.early ? (data.early.verdictsFrom ?? "10:00") : null}>
-        {shown.map((a) =>
-          view === "positions" ? (
-            <PositionsAccount key={a.account ?? "?"} a={a} loading={isLoading} oversize={oversizeMultiple(data?.rules)} />
-          ) : view === "portfolio" ? (
-            <PortfolioAccount key={a.account ?? "?"} a={a} oversize={oversizeMultiple(data?.rules)} rules={data?.rules} />
-          ) : view === "wheel" ? (
-            <WheelCards key={a.account ?? "?"} a={a} />
-          ) : (
-            <PmccCards key={a.account ?? "?"} a={a} rules={data?.rules} />
-          ),
-        )}
-      </VerdictsHeld.Provider>
-    </div>
-    </LiveBoxes>
+                {data && !data.rulesSource && (
+                  <p className="muted" style={{ margin: 0 }}>
+                    ruleset {data.ruleset ?? "—"}: the shipped default (no <code>manage.json</code>)
+                  </p>
+                )}
+                {late !== null && (
+                  <p
+                    className="pnl-neg"
+                    title="manage snapshots every 30 minutes, 10:00-16:35 ET; this only reads the file's time, and asks for no run"
+                  >
+                    the newest snapshot is {ageText(late * 60_000)} old: a 30-minute run looks to have been missed, so every mark, greek and
+                    verdict here is older than the schedule says
+                  </p>
+                )}
+                <LiveStatus
+                  accounts={chosen === ALL_ACCOUNTS || chosen === null ? null : [chosen]}
+                  day={view === "positions" || view === "portfolio"}
+                />
+                {data?.error && <p className="pnl-neg">evaluation error: {data.error}</p>}
+                {data?.snapshotStale && (
+                  <p className="pnl-neg" title="the watchdog's manage.snapshot_version check; no broker read is made to fix it">
+                    snapshot older than the code: {data.snapshotStale}
+                  </p>
+                )}
+                {data?.preOpen && (
+                  <p className="pnl-neg" title="manage's pre_open: the snapshot was taken before 09:30 ET on its own session">
+                    taken {data.preOpen.takenAt ?? "—"} ET, before the open: spot and marks are the last session's close, so every delta,
+                    theta and stress figure reads off it
+                    {data.preOpen.expiringUnpriced.length
+                      ? ` · options expiring today have no quote and are left unpriced (${data.preOpen.expiringUnpriced.join(", ")})`
+                      : ""}{" "}
+                    · a run after 09:30 reprices
+                  </p>
+                )}
+                {data?.early && (
+                  <p className="pnl-neg" title="manage's early: the marks were taken in the open's first half hour">
+                    marks from {data.early.takenAt ?? "—"} ET, the opening half hour: prices, P&amp;L and needs-a-look stand; every verdict
+                    is held until {data.early.verdictsFrom ?? "10:00"} ET, when the quotes have settled
+                  </p>
+                )}
+                {data?.metricsError && (
+                  <p className="muted">earnings and dividend dates unavailable ({data.metricsError}); price rules still ran</p>
+                )}
+                {data?.transactionsError && (
+                  <p className="muted">
+                    order chains unavailable ({data.transactionsError}): every trade is priced from its open legs, so a rolled trade's
+                    earlier credits are not in its basis
+                  </p>
+                )}
+                {(data?.ruleWarnings ?? []).map((w) => (
+                  <p key={w} className="pnl-neg">
+                    rules: {w}
+                  </p>
+                ))}
+              </Card>
+            }
+          />
+          <VerdictsHeld.Provider value={data?.early ? (data.early.verdictsFrom ?? "10:00") : null}>
+            {shown.map((a) =>
+              view === "positions" ? (
+                <PositionsAccount key={a.account ?? "?"} a={a} loading={isLoading} oversize={oversizeMultiple(data?.rules)} />
+              ) : view === "portfolio" ? (
+                <PortfolioAccount key={a.account ?? "?"} a={a} oversize={oversizeMultiple(data?.rules)} rules={data?.rules} />
+              ) : view === "wheel" ? (
+                <WheelCards key={a.account ?? "?"} a={a} />
+              ) : (
+                <PmccCards key={a.account ?? "?"} a={a} rules={data?.rules} />
+              ),
+            )}
+          </VerdictsHeld.Provider>
+        </div>
+      </LiveBoxes>
     </LiveMarksContext.Provider>
   );
 }

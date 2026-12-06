@@ -175,8 +175,16 @@ function readLedger(db: DatabaseHandle, today: string, now: Date): Read {
     ? all(db, "SELECT * FROM ladder_positions WHERE status = 'open' ORDER BY buy_time DESC, id DESC").map((r) => openLot(r, today, sells))
     : [];
   // The totals and the rows come from one list, so the chip cannot disagree with the table.
-  const sold = hasLots ? all(db, "SELECT * FROM ladder_positions WHERE status = 'closed' ORDER BY sell_time DESC, id DESC").map(closedLot) : [];
-  const orders = [...orderRows.filter((o) => num(o["final"]) !== 1), ...orderRows.filter((o) => num(o["final"]) === 1).slice(-ENDED_ORDERS).reverse()].map(order);
+  const sold = hasLots
+    ? all(db, "SELECT * FROM ladder_positions WHERE status = 'closed' ORDER BY sell_time DESC, id DESC").map(closedLot)
+    : [];
+  const orders = [
+    ...orderRows.filter((o) => num(o["final"]) !== 1),
+    ...orderRows
+      .filter((o) => num(o["final"]) === 1)
+      .slice(-ENDED_ORDERS)
+      .reverse(),
+  ].map(order);
   const iteration = hasTable(db, "ladder_loop_iterations")
     ? all(db, "SELECT ran_at, phase, status FROM ladder_loop_iterations ORDER BY ran_at DESC LIMIT 1")[0]
     : undefined;
@@ -193,7 +201,12 @@ function readLedger(db: DatabaseHandle, today: string, now: Date): Read {
     lastIteration:
       iteration === undefined || ranAt === null
         ? null
-        : { ranAt, phase: str(iteration["phase"]) ?? "", status: str(iteration["status"]) ?? "", ageSeconds: Math.max(0, now.getTime() / 1000 - ranAt) },
+        : {
+            ranAt,
+            phase: str(iteration["phase"]) ?? "",
+            status: str(iteration["status"]) ?? "",
+            ageSeconds: Math.max(0, now.getTime() / 1000 - ranAt),
+          },
   };
 }
 

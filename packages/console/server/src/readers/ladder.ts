@@ -182,7 +182,13 @@ export function configuredArms(config: ConsoleConfig): LadderArmDecl[] {
     .filter(([name, v]) => !name.startsWith("_") && typeof v === "object" && v !== null)
     .map(([arm, v]) => {
       const a = v as Record<string, unknown>;
-      return { arm, summary: str(a["_summary"]), entry: str(a["entry"]), target: str(a["target"]), enabled: typeof a["enabled"] === "boolean" ? a["enabled"] : null };
+      return {
+        arm,
+        summary: str(a["_summary"]),
+        entry: str(a["entry"]),
+        target: str(a["target"]),
+        enabled: typeof a["enabled"] === "boolean" ? a["enabled"] : null,
+      };
     });
 }
 
@@ -201,7 +207,9 @@ export function readLadder(config: ConsoleConfig, now: Date = new Date()): Ladde
           .map((r) => openLot(r, today))
       : [];
     const iteration = hasTable(db, "ladder_loop_iterations")
-      ? db.prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM ladder_loop_iterations ORDER BY ran_at DESC LIMIT 1").get()
+      ? db
+          .prepare<[], Record<string, unknown>>("SELECT ran_at, phase, status FROM ladder_loop_iterations ORDER BY ran_at DESC LIMIT 1")
+          .get()
       : undefined;
     const ranAt = iteration === undefined ? null : num(iteration["ran_at"]);
     return {

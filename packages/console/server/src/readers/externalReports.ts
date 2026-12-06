@@ -19,9 +19,7 @@ import { tableProblems } from "./externalHints.js";
 /** The whole file, in bytes: past this a runaway script is refused before it is parsed. */
 export const MAX_REPORT_BYTES = 512 * 1024;
 
-export const SCHEMA_PATH = path.join(
-  REPO_ROOT, "packages", "core", "cherrypick", "core", "schemas", "external_report.schema.json",
-);
+export const SCHEMA_PATH = path.join(REPO_ROOT, "packages", "core", "cherrypick", "core", "schemas", "external_report.schema.json");
 
 type Json = Record<string, unknown>;
 
@@ -152,7 +150,10 @@ export function readExternalReports(config: ConsoleConfig, nowMs: number = Date.
   const dir = externalDir(config);
   let names: string[];
   try {
-    names = fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort();
+    names = fs
+      .readdirSync(dir)
+      .filter((n) => n.endsWith(".json"))
+      .sort();
   } catch {
     return { reports: [], invalid: [], directoryExists: false };
   }

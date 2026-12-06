@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ExecutionModule, ExecutionWeek, SliceCell, SliceDimensionRead, SliceReport } from "@console/shared";
 import { ExecutionBody, executionCaption, gapLine, overrideLine, tradesCell, windowLine } from "../src/pages/Live/LiveExecution";
-import { dimensionLabel, dimensionSentence, fmtCi, fmtMean, fmtShare, overallSentence, placeboSentence } from "../src/pages/Compare/SlicesTab";
+import {
+  dimensionLabel,
+  dimensionSentence,
+  fmtCi,
+  fmtMean,
+  fmtShare,
+  overallSentence,
+  placeboSentence,
+} from "../src/pages/Compare/SlicesTab";
 
 const week = (over: Partial<ExecutionWeek>): ExecutionWeek => ({
   week: "2026-W42",
@@ -22,7 +30,11 @@ const week = (over: Partial<ExecutionWeek>): ExecutionWeek => ({
 describe("the execution card's lines", () => {
   it("names a clean week clean and counts each override kind", () => {
     expect(overrideLine(week({}))).toBe("clean");
-    const kinds = [{ kind: "manual_close", session: null, at: null }, { kind: "manual_close", session: null, at: null }, { kind: "kill_cleared", session: null, at: null }];
+    const kinds = [
+      { kind: "manual_close", session: null, at: null },
+      { kind: "manual_close", session: null, at: null },
+      { kind: "kill_cleared", session: null, at: null },
+    ];
     expect(overrideLine(week({ clean: false, overrides: kinds }))).toBe("manual close ×2, kill cleared");
   });
 
@@ -46,7 +58,15 @@ describe("the execution card's lines", () => {
   });
 
   it("in meic's lightbox, says which sessions its gap counts beside the condor-by-condor card", () => {
-    const m: ExecutionModule = { module: "meic", ok: true, reason: null, mirror: "live-shadow", weeks: [week({ trades: 2 })], gap: null, window: null };
+    const m: ExecutionModule = {
+      module: "meic",
+      ok: true,
+      reason: null,
+      mirror: "live-shadow",
+      weeks: [week({ trades: 2 })],
+      gap: null,
+      window: null,
+    };
     const html = renderToString(<ExecutionBody m={m} />).replace(/<!-- -->/g, "");
     expect(html).toContain("paper mirror live-shadow");
     expect(executionCaption(m)).toContain("over every session live was working, so it also counts paper's entries live missed");
@@ -93,7 +113,9 @@ describe("the slices tab's plain-English card", () => {
   });
 
   it("says an overlapping dimension could be chance, and says nothing where there is nothing to compare", () => {
-    expect(dimensionSentence(read("overlapping", cell("uptrend", 0.12, 0.1, 0.13), cell("mixed", 0.11, 0.1, 0.12)), "R")).toContain("could be chance");
+    expect(dimensionSentence(read("overlapping", cell("uptrend", 0.12, 0.1, 0.13), cell("mixed", 0.11, 0.1, 0.12)), "R")).toContain(
+      "could be chance",
+    );
     expect(dimensionSentence(read("one-group", cell("same day", 0.1, 0.05, 0.15), null), "R")).toBe(
       "Every trade fell in one group (same day), so there is nothing to compare here.",
     );
@@ -140,9 +162,9 @@ describe("the window trigger line", () => {
     expect(windowLine({ ...base, window: { window: 50, n: 3, mean: 20, se: null, baseline: null, z: null, would: "too_few" } })).toBe(
       "window trigger (reported, never enforced): 3 of 50 live trades so far",
     );
-    expect(
-      windowLine({ ...base, window: { window: 50, n: 50, mean: -20, se: 1.4, baseline: 10, z: -21.2, would: "alarm" } }),
-    ).toContain("would read alarm");
+    expect(windowLine({ ...base, window: { window: 50, n: 50, mean: -20, se: 1.4, baseline: 10, z: -21.2, would: "alarm" } })).toContain(
+      "would read alarm",
+    );
     expect(windowLine(base)).toBeNull();
   });
 });

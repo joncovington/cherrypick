@@ -4,7 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
-import { ladderDayDate, readLadderDay, readLadderLiveDay, resetLadderDayCache, setLadderDayCaller } from "../src/services/ladderDayBridge.js";
+import {
+  ladderDayDate,
+  readLadderDay,
+  readLadderLiveDay,
+  resetLadderDayCache,
+  setLadderDayCaller,
+} from "../src/services/ladderDayBridge.js";
 
 /**
  * The ladder's day read (`cli day`) is passed through as the module wrote it. These pin the argv, the
@@ -36,13 +42,34 @@ describe("the ladder day bridge", () => {
     });
     expect((await readLadderDay(config, "2026-12-01", 1)).data?.mode).toBe("paper");
     expect((await readLadderLiveDay(config, null, 1)).data?.mode).toBe("live");
-    expect(seen[0]).toEqual(["-m", "cherrypick.ladder.cli", "--db", path.join("data", "ladder", "paper_trades.db"), "day", "--date", "2026-12-01"]);
-    expect(seen[1]).toEqual(["-m", "cherrypick.ladder.cli", "--db", path.join("data", "ladder", "paper_trades.db"), "day", "--live", "--live-db", path.join("data", "ladder", "live_trades.db")]);
+    expect(seen[0]).toEqual([
+      "-m",
+      "cherrypick.ladder.cli",
+      "--db",
+      path.join("data", "ladder", "paper_trades.db"),
+      "day",
+      "--date",
+      "2026-12-01",
+    ]);
+    expect(seen[1]).toEqual([
+      "-m",
+      "cherrypick.ladder.cli",
+      "--db",
+      path.join("data", "ladder", "paper_trades.db"),
+      "day",
+      "--live",
+      "--live-db",
+      path.join("data", "ladder", "live_trades.db"),
+    ]);
   });
 
   it("is a failure with the module's reason, never an empty day", async () => {
     setLadderDayCaller(() => ({ ok: true, json: { ok: false, error: "no live ledger at x: the live loop has not ticked" }, error: null }));
-    expect(await readLadderLiveDay(config, null, 1)).toEqual({ ok: false, data: null, error: "no live ledger at x: the live loop has not ticked" });
+    expect(await readLadderLiveDay(config, null, 1)).toEqual({
+      ok: false,
+      data: null,
+      error: "no live ledger at x: the live loop has not ticked",
+    });
     resetLadderDayCache();
     setLadderDayCaller(() => ({ ok: false, json: null, error: "boom" }));
     expect(await readLadderDay(config, null, 1)).toEqual({ ok: false, data: null, error: "boom" });
@@ -76,7 +103,11 @@ function moduleDay(): Record<string, unknown> | null {
     "ledger.connect(db).close()",
     "raise SystemExit(cli.main(['--db', db, 'day', '--date', '2026-12-01']))",
   ].join("\n");
-  const out = spawnSync("python", ["-I", "-c", script, REPO, db], { encoding: "utf-8", timeout: 60_000, env: { ...process.env, CHERRYPICK_HOME: home } });
+  const out = spawnSync("python", ["-I", "-c", script, REPO, db], {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, CHERRYPICK_HOME: home },
+  });
   if (out.status !== 0 || typeof out.stdout !== "string") return null;
   try {
     return JSON.parse(out.stdout) as Record<string, unknown>;
@@ -90,7 +121,8 @@ const theirs = moduleDay();
 describe.skipIf(theirs === null)("the bridge passes on what the module itself prints", () => {
   it("has every key the page reads", () => {
     expect(theirs).toMatchObject({ ok: true, mode: "paper", date: "2026-12-01" });
-    for (const k of ["sessions", "hours", "live_arm", "loop", "funds", "fills", "skipped", "arms", "next_buys"]) expect(theirs).toHaveProperty(k);
+    for (const k of ["sessions", "hours", "live_arm", "loop", "funds", "fills", "skipped", "arms", "next_buys"])
+      expect(theirs).toHaveProperty(k);
     expect(Object.keys(theirs!["sessions"] as object).sort()).toEqual(["all", "latest", "next", "prev"]);
   });
 });

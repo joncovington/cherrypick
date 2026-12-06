@@ -39,7 +39,13 @@ describe("resolveColumns", () => {
 
   it("never lets a money column into the describe order", () => {
     expect(ids({ order: ["net", "gross", "date", "sym", "arm"], hidden: [] })).toEqual([
-      "date", "sym", "arm", "entry", "gross", "fees", "net",
+      "date",
+      "sym",
+      "arm",
+      "entry",
+      "gross",
+      "fees",
+      "net",
     ]);
   });
 

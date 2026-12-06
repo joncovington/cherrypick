@@ -54,7 +54,12 @@ const REPORT = {
   refused: {},
   arms: {
     control: { spec_hash: "c", summary: { sessions: 778, mean: 4.5, total: 3500 }, trades: 778 },
-    d12: { spec_hash: "a", summary: { sessions: 778, mean: -2.25 }, trades: 700, vs_control: { sessions: 778, mean_diff: -6.75, ci: [-9, -4] } },
+    d12: {
+      spec_hash: "a",
+      summary: { sessions: 778, mean: -2.25 },
+      trades: 700,
+      vs_control: { sessions: 778, mean_diff: -6.75, ci: [-9, -4] },
+    },
     d20: { spec_hash: "b", summary: { sessions: 778, mean: 6 }, trades: 760, vs_control: { sessions: 778, mean_diff: 1.5, ci: [-1, 4] } },
   },
   cards: { ok: true, arms: { control: cards(0), d12: cards(2), d20: cards(0) } },
@@ -79,7 +84,11 @@ const body = (tab: RunTab, report: BacktestRunReport | null = REPORT, arm: strin
 
 describe("runs as cards", () => {
   it("orders runs newest first, filters by module, and lists each module once", () => {
-    const runs = [listing({ run_id: "a", created_at: 1, module: "bwb" }), listing({ run_id: "b", created_at: 3 }), listing({ run_id: "c", created_at: 2 })];
+    const runs = [
+      listing({ run_id: "a", created_at: 1, module: "bwb" }),
+      listing({ run_id: "b", created_at: 3 }),
+      listing({ run_id: "c", created_at: 2 }),
+    ];
     expect(orderedRuns(runs, null).map((r) => r.run_id)).toEqual(["b", "c", "a"]);
     expect(orderedRuns(runs, "bwb").map((r) => r.run_id)).toEqual(["a"]);
     expect(runModules(runs)).toEqual(["meic", "bwb"]);
@@ -93,7 +102,9 @@ describe("runs as cards", () => {
     expect(out).toContain('class="chip chip-missing verdict-fail">fail<');
     expect(out).toContain(">d12<");
     expect(out).not.toContain("provisional");
-    expect(wrap(<RunTile r={listing({})} hero={false} nowMs={0} onOpen={() => undefined} />)).toContain("No study in the register names this run.");
+    expect(wrap(<RunTile r={listing({})} hero={false} nowMs={0} onOpen={() => undefined} />)).toContain(
+      "No study in the register names this run.",
+    );
   });
 
   it("draws each arm's interval against control untoned, its own net toned by sign", () => {

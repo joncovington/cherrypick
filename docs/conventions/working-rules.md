@@ -1,6 +1,6 @@
 # Working rules and vocabulary
 
-Moved from the root CLAUDE.md, which keeps a one-line summary of each.
+The root CLAUDE.md keeps a one-line summary of each.
 
 ## Deterministic first, and measurement boundaries
 
@@ -14,11 +14,10 @@ and reach outward only to ACT or to confirm a fill — an external streamer once
 hours and looked exactly like a quiet market. Where AI earns its place, contain it OUTSIDE the
 packages, in `scripts/` (`eod_narrative.py`, `morning_narrative.py`, `advisor_variants.py`,
 `flies_intraday_agent.py`), so a failure costs a narrative or one arm's decision and never a report, a
-ledger or a loop. Leaning away from this is a choice
-to write down.
+ledger or a loop. Leaning away from this is a choice to write down.
 
 **Measurement-affecting changes are batched to declared boundaries.** A measurement-affecting change
-alters what a session's numbers MEAN — tick cadence, entry pacing, gate semantics, a book's net
+alters what a session's numbers MEAN — tick cadence, entry pacing, gate semantics, a net
 definition, which arms exist. Each landing restarts the evidence clock, so hold them to a declared
 boundary, land them together, and journal the boundary once. A bug fix correcting a number the module
 was recording WRONG is not in this category and lands immediately. Pure code changes (refactors, read
@@ -28,9 +27,9 @@ surfaces, dedup) aren't either.
 
 **An `arm` is one configured variant, run as its own portfolio** — control and treatment, in the
 clinical sense. Modules shipped four names for it (`arm` in flies; `book` in bwb/pmcc/curve/calendars;
-`risk_profile` in meic; `profile` in earnings), and `core/ledgers.py` (`profile`) and the console's
-attempts reader (`armColumn`) disagree on the canonical one. **The word is now `arm`, everywhere a new
-name is chosen in the older modules.**
+`risk_profile` in meic; `profile` in earnings). `core/ledgers.py` and the console's attempts reader
+(`armColumnOf`) read each of them as `arm`. **The word is `arm`, everywhere a new name is chosen in
+the older modules.**
 
 **New work says `automation`.** A strategy built once and run forward in paper or replayed in a
 backtest (`packages/automations`) is an **automation**; a set of like automations switched as one is
@@ -82,7 +81,10 @@ check: it reads as coverage. A guard on a live-order path adds its mutant to
 `scripts/guard_mutants_plugin.py` in the same PR; a test fails a package that can place a live order and
 has none. The console's guards have the same table in vitest (`packages/console/tools/guard-mutants/`,
 run by `node tools/guard-mutants.mjs` in the console job): a guard on its live-arming surface adds
-its mutant there.
+its mutant there. An ordinary test needs less, but it too is seen to fail once: write it before the
+change it covers and run it red (a fix's test fails on the bug, a new behavior's test fails before
+the behavior exists), or, written after, break the code by hand once (undo the fix) and watch it fail.
+A guard is held to more because a later refactor can stop it firing while it stays green.
 
 **A correction to a study's replay is logged in the script.** A research script (`scripts/*_itemNN.py`)
 keeps `REPLAY_CORRECTIONS`: one entry per fix, with the date, the change, the reading that prompted it,
@@ -94,14 +96,56 @@ find folders or report progress (`orchestrator.studyversion`). A change to a pac
 result whose stamp depends on any module of that package reads stale once an entry is dated after its
 stamp, and the reproduce step reads its moves `expected`. A reproduce run that finds the result
 identical re-stamps it on the code now, and its day then counts as the stamp's. A fix to how a replay
-reads its data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose and the
-commit say why; the log is what lets a result say which replay produced it.
+reads its data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose
+and the commit say why; the log is what lets a result say which replay produced it.
+
+## Owner's calls
+
+Before a non-trivial change, the user-level `spec-writer` agent writes a spec that goes into the PR
+body. It covers the context, numbered acceptance criteria, what is out of scope, and the assumptions
+it took. It reads this section for the suite's tags and for the spec rules that apply here. When an
+assumption falls under one of these tags, the owner decides it, not the builder:
+
+| Tag | An assumption that |
+|---|---|
+| `measurement` | changes what a running study measures: tick cadence, entry pacing, gate semantics, a net definition, which arms exist. It lands at a declared boundary, batched (see above). |
+| `live` | touches a live order path, a live gate, an arm record, the halt flag, or the console's `live_arming` switch ([packages.md](packages.md) says which package holds which). |
+| `money` | adds, moves or redefines a column or total on a surface that shows a trade ([money-layout.md](money-layout.md)). |
+| `licence` | reads vendor data or anything derived from it, or could carry such data, or a figure from it, out of `~/.cherrypick` into the repo, a doc, a fixture, a PR or an issue. An ordinary repo edit is not one. |
+
+The suite's spec rules, on top of the agent's own:
+
+- **Console criteria** name the page, both widths (768 and 390), and both account views (one account and `?acct=all`).
+- **A new guard** names the mutant it adds. A new test says how it is seen to fail.
+- **No figures** from vendor data, the research register or results go in a spec or a PR body: verdicts and paths only.
+- **Account numbers** are masked `****1234`.
+- **A request that would cross a package boundary** in packages.md becomes the first Assumption, tagged. The spec then describes the version that stays inside the boundary.
+
+The user-level `approver` agent reads this section as well. After review, it labels a branch `low-risk` or
+`escalate` and never merges. On top of the four tags, it always escalates a change to:
+
+- the installers (`install.*`, `upgrade.*`, `uninstall.*`);
+- the supervisor (`supervisor.py`, `jobspec.py`, `watchdog.py` and `winservice.py` under
+  `packages/orchestrator/src/cherrypick/orchestrator/`);
+- the console's list of writes in packages.md;
+- a guard mutant table.
+
+It takes boundary-reviewer's report as given. A finding graded `blocking` or `owner's call` there
+means escalate.
+
+Every PR body carries an acceptance-criteria table, one row per criterion: `met` or `not met`, and the
+evidence. The section is in [the PR template](../../.github/pull_request_template.md). A console row
+names its screenshot and the widths and account views it was taken at. The table holds verdicts and
+commands only, under the same no-figures rule as the spec.
 
 ## Formatting
 
-Python is formatted by `ruff format`, which CI checks. TypeScript, CSS and Markdown have no formatter:
-they are formatted by hand, lines up to about 150 columns, and prose in JSX wrapped where it reads
-well. Prettier at any width rewrites much of every file, so the root `.prettierrc.json` sets
-`requirePragma`, and an editor's format-on-save or a stray `prettier --write` changes nothing. Keep an
-edit to the lines it means to change. Files are stored with LF line endings: a script that writes a
-file on Windows passes `newline="\n"`, or it rewrites every line.
+Python is formatted by `ruff format`, which CI checks. The console's scripts (`.ts`, `.tsx`, `.mts`,
+`.mjs`, `.js`) are formatted by prettier at 140 columns, set by the override in the root
+`.prettierrc.json`. The pre-commit hook formats staged ones, `pnpm format` in `packages/console`
+formats all of them, and `pnpm format:check` checks them in the console CI job.
+
+Everything else is formatted by hand. The root config sets `requirePragma`, so prettier leaves CSS
+and Markdown alone. It ignores that setting for JSON, so the root `.prettierignore` lists `*.json`. Keep a
+hand-formatted edit to the lines it means to change. Files are stored with LF line endings: a script
+that writes a file on Windows passes `newline="\n"`, or it rewrites every line.

@@ -1,14 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type {
-  BridgedResult,
-  SliceAnalysis,
-  SliceCell,
-  SliceDimensionRead,
-  SlicePlacebo,
-  SliceReport,
-  SliceReports,
-} from "@console/shared";
+import type { BridgedResult, SliceAnalysis, SliceCell, SliceDimensionRead, SlicePlacebo, SliceReport, SliceReports } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { obj as rec } from "./db.js";
 
@@ -107,7 +99,10 @@ export function readSlices(config: ConsoleConfig): BridgedResult<SliceReports> {
   const dir = slicesDir(config);
   let files: string[] = [];
   try {
-    files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+    files = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .sort();
   } catch {
     return { ok: true, data: { dir, reports: [] }, error: null };
   }

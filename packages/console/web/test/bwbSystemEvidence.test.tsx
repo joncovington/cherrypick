@@ -51,7 +51,27 @@ describe("the bwb live vs paper slide", () => {
       ledger: "ok",
       arm: "bounce",
       sessions: [
-        { session: "2026-10-13", cancelled: 0, same_structure: true, live_position: "a", paper_position: "b", live_status: "closed", live_credit: 1, live_limit: 1, live_mid_at_submit: 1, paper_credit: 1, credit_gap: 0, addon: null, addon_match: null, live_fees: 1, fees_source: "modeled", fee_variance: null, live_net: 10, paper_net: 8, net_gap: 2 },
+        {
+          session: "2026-10-13",
+          cancelled: 0,
+          same_structure: true,
+          live_position: "a",
+          paper_position: "b",
+          live_status: "closed",
+          live_credit: 1,
+          live_limit: 1,
+          live_mid_at_submit: 1,
+          paper_credit: 1,
+          credit_gap: 0,
+          addon: null,
+          addon_match: null,
+          live_fees: 1,
+          fees_source: "modeled",
+          fee_variance: null,
+          live_net: 10,
+          paper_net: 8,
+          net_gap: 2,
+        },
       ],
       totals: { sessions: 1, closed_pairs: 1, net_gap: 2, credit_gap: 0, addon_matched: 0, addon_judged: 0, reconciled: 0 },
       refusals: {},
@@ -88,12 +108,35 @@ describe("the bwb entry vol slide", () => {
     const vol: BwbVolEvidence = {
       entryContext: {
         ok: true,
-        data: { ok: true, ledger: "ok", positions: [row, { ...row, position_id: "b", entry_vix9d: null, vix9d_vix: null, gate_state: "unmeasured", entry_regime_reason: "VIX9D:stale" }] },
+        data: {
+          ok: true,
+          ledger: "ok",
+          positions: [
+            row,
+            { ...row, position_id: "b", entry_vix9d: null, vix9d_vix: null, gate_state: "unmeasured", entry_regime_reason: "VIX9D:stale" },
+          ],
+        },
         error: null,
       },
       regimeSplit: {
         ok: true,
-        data: { ok: true, ledger: "ok", gate: "VIX9D/VIX < 1 at entry", arms: { control: { unmeasured: { positions: 3, net_pnl: 12.5, fired: 0, net_per_trade: 4.17, first_session: "2026-09-16", last_session: "2026-10-08" } } } },
+        data: {
+          ok: true,
+          ledger: "ok",
+          gate: "VIX9D/VIX < 1 at entry",
+          arms: {
+            control: {
+              unmeasured: {
+                positions: 3,
+                net_pnl: 12.5,
+                fired: 0,
+                net_per_trade: 4.17,
+                first_session: "2026-09-16",
+                last_session: "2026-10-08",
+              },
+            },
+          },
+        },
         error: null,
       },
       ivPremium: { ok: false, data: null, error: "bwb evidence unavailable — exit 1" },
@@ -110,7 +153,19 @@ describe("the bwb entry vol slide", () => {
     expect(html).toContain("VIX9D:stale");
     // The entry-context table sorts by every reading; the reason is prose and stays a fixed header.
     const sortButtons = [...html.replace(/<!-- -->/g, "").matchAll(/<button type="button" class="th-sort">([^<]*)/g)].map((m) => m[1]);
-    expect(sortButtons).toEqual(["session", "arm", "status", "VIX9D", "VIX", "VIX3M", "9D / VIX", "VIX / 3M", "gate", "implied vol", "net"]);
+    expect(sortButtons).toEqual([
+      "session",
+      "arm",
+      "status",
+      "VIX9D",
+      "VIX",
+      "VIX3M",
+      "9D / VIX",
+      "VIX / 3M",
+      "gate",
+      "implied vol",
+      "net",
+    ]);
   });
 });
 
@@ -129,15 +184,50 @@ describe("System › data evidence", () => {
           recorded: 1,
           missing: ["2026-10-14"],
           sessions: [
-            { session: "2026-10-13", recorded: true, samples: 1560, first: "09:30:05", last: "16:00:00", gaps: [{ from: "11:00:00", to: "11:04:00", seconds: 240 }], max_gap_s: 240, no_spot: 2, no_spot_reasons: { spot_stale: 2 }, strikes_median: 80 },
-            { session: "2026-10-14", recorded: false, samples: 0, first: null, last: null, gaps: [], max_gap_s: null, no_spot: 0, no_spot_reasons: {}, strikes_median: null },
+            {
+              session: "2026-10-13",
+              recorded: true,
+              samples: 1560,
+              first: "09:30:05",
+              last: "16:00:00",
+              gaps: [{ from: "11:00:00", to: "11:04:00", seconds: 240 }],
+              max_gap_s: 240,
+              no_spot: 2,
+              no_spot_reasons: { spot_stale: 2 },
+              strikes_median: 80,
+            },
+            {
+              session: "2026-10-14",
+              recorded: false,
+              samples: 0,
+              first: null,
+              last: null,
+              gaps: [],
+              max_gap_s: null,
+              no_spot: 0,
+              no_spot_reasons: {},
+              strikes_median: null,
+            },
           ],
         },
       },
     };
     const iv: ImpliedVarEvidence = {
       checks: {
-        VIX: { ok: true, data: { ok: false, index: "VIX", days: 30, as_of: 0, published: 15.28, published_at: 0, reason: "not_bracketed", offered: [["2026-10-16", 4]] }, error: null },
+        VIX: {
+          ok: true,
+          data: {
+            ok: false,
+            index: "VIX",
+            days: 30,
+            as_of: 0,
+            published: 15.28,
+            published_at: 0,
+            reason: "not_bracketed",
+            offered: [["2026-10-16", 4]],
+          },
+          error: null,
+        },
       },
     };
     const html = render(

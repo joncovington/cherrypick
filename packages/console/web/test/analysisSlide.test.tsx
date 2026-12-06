@@ -2,12 +2,24 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ArmAnalysis, Breakdowns, CapitalReading, DrawdownEpisode, ExecutionReading } from "@console/shared";
-import { ArmCard, BreakdownTables, CapitalTiles, EpisodesTable, ExecutionTable, WindowLine } from "../src/components/analysis/AnalysisSlide";
+import {
+  ArmCard,
+  BreakdownTables,
+  CapitalTiles,
+  EpisodesTable,
+  ExecutionTable,
+  WindowLine,
+} from "../src/components/analysis/AnalysisSlide";
 
 const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*-->/g, "");
 
 /** An arm card reads the URL for its open lightbox, so it renders inside a router. */
-const card = (a: ArmAnalysis) => text(<MemoryRouter><ArmCard module="flies" tag="control" a={a} updatedAt={0} /></MemoryRouter>);
+const card = (a: ArmAnalysis) =>
+  text(
+    <MemoryRouter>
+      <ArmCard module="flies" tag="control" a={a} updatedAt={0} />
+    </MemoryRouter>,
+  );
 
 const episode = (over: Partial<DrawdownEpisode> = {}): DrawdownEpisode => ({
   peak_session: "2026-10-01",
@@ -80,7 +92,15 @@ describe("ArmCard", () => {
 
   it("draws days held as its own card, flagged as set by the exits, and none for a same-day book", () => {
     const row = (bucket: string, net: number, thin: boolean) => ({
-      bucket, trades: 6, sessions: thin ? 2 : 6, net, win_rate: net > 0 ? 0.8 : 0.3, avg_net: net / 6, best: 50, worst: -90, thin,
+      bucket,
+      trades: 6,
+      sessions: thin ? 2 : 6,
+      net,
+      win_rate: net > 0 ? 0.8 : 0.3,
+      avg_net: net / 6,
+      best: 50,
+      worst: -90,
+      thin,
     }); // fmt: skip
     const held = { min_sessions: 5, skipped: 3, rows: [row("1-6 days", 240, false), row("21+ days", -310, true)] };
     const html = card(arm({ held }));
@@ -156,7 +176,7 @@ function cap(over: Partial<CapitalReading> = {}): CapitalReading {
 describe("CapitalTiles", () => {
   it("shows the observed peak and its ratios, and says when no allocation is declared", () => {
     const html = text(<CapitalTiles c={cap()} />);
-    expect(html).toContain("$5525.00");
+    expect(html).toContain("$5,525.00");
     expect(html).toContain("-3.5%");
     expect(html).toContain("34.0%");
     expect(html).toContain("none declared");
@@ -196,7 +216,7 @@ describe("CapitalTiles", () => {
       capital_over_max_drawdown: 12.5,
     };
     const html = text(<CapitalTiles c={cap({ allocation })} />);
-    expect(html).toContain("$25000.00");
+    expect(html).toContain("$25,000.00");
     expect(html).toContain("1.2%");
     expect(html).toContain("12.5×");
     expect(html).toContain("10 of 30 sessions come before the first declared allocation");
@@ -224,7 +244,7 @@ function ladder(over: Partial<ExecutionReading> = {}): ExecutionReading {
 describe("ExecutionTable", () => {
   it("shows the net at each multiple and where it reaches zero", () => {
     const html = text(<ExecutionTable e={ladder()} />);
-    expect(html).toContain("$1463.04");
+    expect(html).toContain("$1,463.04");
     expect(html).toContain("-29.9%");
     expect(html).toContain("reaches zero at 4.3×");
     expect(html).toContain("charged as its own cost");
@@ -245,9 +265,16 @@ describe("ExecutionTable", () => {
 
 function breakdowns(): Breakdowns {
   const row = (bucket: string, sessions: number, net: number) => ({
-    bucket, trades: sessions * 7, sessions, net, win_rate: 0.75, avg_net: net / (sessions * 7), best: 120, worst: -90,
+    bucket,
+    trades: sessions * 7,
+    sessions,
+    net,
+    win_rate: 0.75,
+    avg_net: net / (sessions * 7),
+    best: 120,
+    worst: -90,
     thin: sessions < 5,
-  });  // fmt: skip
+  }); // fmt: skip
   return {
     min_sessions: 5,
     weekday: { rows: [row("Mon", 7, 300.35), row("Fri", 9, -1202.66)], skipped: 0 },
@@ -261,7 +288,7 @@ describe("BreakdownTables", () => {
   it("draws one column set for every dimension", () => {
     const html = text(<BreakdownTables b={breakdowns()} />);
     expect(html).toContain("day of week");
-    expect(html).toContain("-$1202.66");
+    expect(html).toContain("-$1,202.66");
     expect(html).toContain("scheduled releases that day");
   });
 
@@ -270,7 +297,7 @@ describe("BreakdownTables", () => {
     expect(html).toContain(">thin<");
     // The thin CPI row's net is drawn, but never in the loss colour a finding would get.
     expect(html).toMatch(/<td>-\$585\.21<\/td>/);
-    expect(html).toMatch(/class="pnl-neg">-\$1202\.66/);
+    expect(html).toMatch(/class="pnl-neg">-\$1,202\.66/);
   });
 
   it("says when a dimension has nothing to break down, and why", () => {

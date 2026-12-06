@@ -77,9 +77,20 @@ def test_the_agent_gets_no_tools_at_all():
     fence = common.tool_fence(eod.TOOLS)
     assert fence[-2:] == ["--tools", ""]
     assert "--strict-mcp-config" in fence and "--disable-slash-commands" in fence
+    assert "--allowedTools" not in fence
 
 
 def test_the_morning_agent_gets_web_search_and_nothing_else():
     common = _module("_common")
     morning = _module("morning_narrative")
     assert common.tool_fence(morning.TOOLS)[-2:] == ["--tools", "WebSearch"]
+
+
+def test_a_fenced_tool_is_granted_as_well_as_offered():
+    # A headless run refuses a tool that asks permission, so offering one without granting it left
+    # the scout's WebFetch refused on a machine whose settings do not allow it.
+    common = _module("_common")
+    fence = common.tool_fence(["WebSearch", "WebFetch"])
+    i = fence.index("--allowedTools")
+    assert fence[i + 1] == "WebSearch,WebFetch"
+    assert fence[-2:] == ["--tools", "WebSearch,WebFetch"]

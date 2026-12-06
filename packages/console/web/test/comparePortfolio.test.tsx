@@ -1,15 +1,37 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { portfolioArmLabel, type PnlDay, type PortfolioReading, type PortfolioSource } from "@console/shared";
-import { PortfolioView, armsByModule, backtestOptions, defaultArm, presetOf, readWindow, windowWords } from "../src/pages/Compare/PortfolioTab";
+import {
+  PortfolioView,
+  armsByModule,
+  backtestOptions,
+  defaultArm,
+  presetOf,
+  readWindow,
+  windowWords,
+} from "../src/pages/Compare/PortfolioTab";
 
 const html = (p: PortfolioReading) => renderToString(<PortfolioView p={p} />).replace(/<!--\s*-->/g, "");
 
 describe("the arm picker", () => {
   it("lists each module's arms and defaults to control, else its first arm the config still holds", () => {
-    const day = (module: PnlDay["module"], tag: string, history = false): PnlDay => ({ module, tag, session: "2026-10-16", net: 1, history });
+    const day = (module: PnlDay["module"], tag: string, history = false): PnlDay => ({
+      module,
+      tag,
+      session: "2026-10-16",
+      net: 1,
+      history,
+    });
     const m = armsByModule(
-      [day("flies", "range-high"), day("flies", "control"), day("earnings", "advised:x", true), day("earnings", "strat_test:iron_fly"), day("pmcc", "keltner", true), day("pmcc", "shield"), day("meic", "control")],
+      [
+        day("flies", "range-high"),
+        day("flies", "control"),
+        day("earnings", "advised:x", true),
+        day("earnings", "strat_test:iron_fly"),
+        day("pmcc", "keltner", true),
+        day("pmcc", "shield"),
+        day("meic", "control"),
+      ],
       (mod) => mod !== "meic",
     );
     expect([...m.keys()]).toEqual(["earnings", "flies", "pmcc"]);
@@ -27,8 +49,14 @@ describe("the arm picker", () => {
 
   it("offers each Builder automation's newest run and every study arm, labelled as backtests", () => {
     const src = (id: string, kind: PortfolioSource["kind"], arms: string[], at: string | null, licensed = false): PortfolioSource => ({
-      id, kind, label: kind === "study" ? "item 75 study-all" : id, arms, window: ["2025-11-17", "2026-11-16"], licensed, generated_at: at,
-    });  // fmt: skip
+      id,
+      kind,
+      label: kind === "study" ? "item 75 study-all" : id,
+      arms,
+      window: ["2025-11-17", "2026-11-16"],
+      licensed,
+      generated_at: at,
+    }); // fmt: skip
     const opts = backtestOptions([
       src("automations/builder-mine-2611161730", "builder", ["mine"], "2026-11-16T17:30:00"),
       src("automations/builder-mine-2611171730", "builder", ["mine"], "2026-11-17T17:30:00"),
@@ -54,12 +82,40 @@ const reading: PortfolioReading = {
   shared: { from: "2026-08-31", periods: 34, thin: false, arms: ["flies:control", "meic:control"], too_new: ["contango:control"] },
   min_periods: 20,
   arms: [
-    { key: "flies:control", periods_traded: 38, first: "2026-08-21", periods_in_span: 40, net: 1545.88, max_drawdown: 3379.47, sd: 500, scale: 0.998 },
-    { key: "meic:control", periods_traded: 38, first: "2026-08-21", periods_in_span: 40, net: 815241.1, max_drawdown: 91045.75, sd: 35000, scale: 0.0143 },
+    {
+      key: "flies:control",
+      periods_traded: 38,
+      first: "2026-08-21",
+      periods_in_span: 40,
+      net: 1545.88,
+      max_drawdown: 3379.47,
+      sd: 500,
+      scale: 0.998,
+    },
+    {
+      key: "meic:control",
+      periods_traded: 38,
+      first: "2026-08-21",
+      periods_in_span: 40,
+      net: 815241.1,
+      max_drawdown: 91045.75,
+      sd: 35000,
+      scale: 0.0143,
+    },
     { key: "pmcc:shield", periods_traded: 0, first: null, periods_in_span: 0, net: 0, max_drawdown: 0, sd: null, scale: null },
   ],
   no_closes: ["pmcc:shield"],
-  correlation: [{ a: "flies:control", b: "meic:control", zero_filled: 0.4791, zero_filled_periods: 40, similarity: 0.4971, similarity_periods: 37, thin: false }],
+  correlation: [
+    {
+      a: "flies:control",
+      b: "meic:control",
+      zero_filled: 0.4791,
+      zero_filled_periods: 40,
+      similarity: 0.4971,
+      similarity_periods: 37,
+      thin: false,
+    },
+  ],
   effective_arms: 2.71,
   drawdown: { combined: 6694.72, sum_of_arms: 11837.71, benefit: 0.4345, by_arm: {}, episode: { from: "2026-10-13", to: "2026-10-16" } },
   worst_periods: [{ period: "2026-10-16", net: -5730.62, arms_lost: 4, arms_traded: 4, by_arm: { "flies:control": -800 } }],
@@ -74,7 +130,8 @@ const reading: PortfolioReading = {
 describe("PortfolioView", () => {
   it("shows effective arms over the shared window, the drawdown saving, and each arm's scale", () => {
     const out = html(reading);
-    for (const s of ["2.71 of 2", "34 sessions", "combining saves", "43%", "×0.0143", "flies:control", "0.48", "0.50", "4 / 4"]) expect(out).toContain(s);
+    for (const s of ["2.71 of 2", "34 sessions", "combining saves", "43%", "×0.0143", "flies:control", "0.48", "0.50", "4 / 4"])
+      expect(out).toContain(s);
   });
 
   it("names an arm too new to count in effective arms", () => {
@@ -87,7 +144,10 @@ describe("PortfolioView", () => {
   });
 
   it("marks a correlation thin and drops its tone under min_periods", () => {
-    const thin = { ...reading, correlation: [{ ...reading.correlation[0]!, zero_filled: 0.9, zero_filled_periods: 8, similarity_periods: 8, thin: true }] };
+    const thin = {
+      ...reading,
+      correlation: [{ ...reading.correlation[0]!, zero_filled: 0.9, zero_filled_periods: 8, similarity_periods: 8, thin: true }],
+    };
     const out = html(thin);
     expect(out).toContain("thin");
     expect(out).not.toContain('class="pnl-neg">0.90');
@@ -95,10 +155,16 @@ describe("PortfolioView", () => {
 
   it("shows the risk held at once and names the arms it could not measure", () => {
     const open_risk = {
-      sessions: 3, peaks: { median: 900, p95: 1500, max: 1500 }, account: null, of_account: null,
+      sessions: 3,
+      peaks: { median: 900, p95: 1500, max: 1500 },
+      account: null,
+      of_account: null,
       worst_sessions: [{ session: "2026-10-14", peak: 1500, by_arm: { "meic:control": 1000, "flies:control": 500 } }],
-      measured: { "meic:control": 12 }, unmeasured: { "flies:control": 4 }, whole_session: {}, floor: true,
-    };  // fmt: skip
+      measured: { "meic:control": 12 },
+      unmeasured: { "flies:control": 4 },
+      whole_session: {},
+      floor: true,
+    }; // fmt: skip
     const out = html({ ...reading, open_risk });
     expect(out).toContain("risk held at once");
     expect(out).toContain("a floor");
@@ -128,7 +194,12 @@ describe("the window", () => {
     expect(w("last=20")).toEqual({ last: 20 });
     expect(w("from=--manifest&to=soon&last=7&compare=all")).toEqual({});
     expect(w("from=2026-13-45&to=2026-02-30")).toEqual({}); // shaped like dates, but no calendar day
-    expect([presetOf({}), presetOf({ from: "shared" }), presetOf({ last: 20 }), presetOf({ to: "2026-11-25" })]).toEqual(["suite", "shared", "last", "custom"]);
+    expect([presetOf({}), presetOf({ from: "shared" }), presetOf({ last: 20 }), presetOf({ to: "2026-11-25" })]).toEqual([
+      "suite",
+      "shared",
+      "last",
+      "custom",
+    ]);
     expect(windowWords({ last: 20, compare: "halves" }, "weeks")).toBe("last 20 weeks, and its halves");
     expect(windowWords({ from: "2026-10-13" }, "sessions")).toBe("2026-10-13 → the latest close");
   });
@@ -140,11 +211,25 @@ describe("the window", () => {
       compare: {
         how: "before",
         windows: [
-          { kind: "window", start: "2026-08-21", end: "2026-10-16", periods: 40, shared_periods: 34, thin: false, arms: 2, effective_arms: 1.71, drawdown: 6694.72, benefit: 0.4345, combined_net: 11062, top_pair: { a: "flies:control", b: "meic:control", r: 0.4791, periods: 40 }, no_closes: ["pmcc:shield"] },
+          {
+            kind: "window",
+            start: "2026-08-21",
+            end: "2026-10-16",
+            periods: 40,
+            shared_periods: 34,
+            thin: false,
+            arms: 2,
+            effective_arms: 1.71,
+            drawdown: 6694.72,
+            benefit: 0.4345,
+            combined_net: 11062,
+            top_pair: { a: "flies:control", b: "meic:control", r: 0.4791, periods: 40 },
+            no_closes: ["pmcc:shield"],
+          },
           { kind: "before", start: null, end: null },
         ],
       },
-    };  // fmt: skip
+    }; // fmt: skip
     const out = html(withCompare);
     expect(out).toContain("by window");
     expect(out).toContain("1.71 of 2");

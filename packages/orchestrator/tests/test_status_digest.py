@@ -482,6 +482,70 @@ def test_a_new_close_carries_the_net_moved_since_the_last_post():
     assert snapshot["modules"]["meic"] == {"closed": 3, "net": 480.0}
 
 
+def _meic_v11(**overrides) -> dict:
+    """A v11 MEIC block: the whole ledger in `results`, the arms alone in `pooled`, control and the
+    advised arms in `set_apart` (#1738)."""
+    block = dict(
+        results={"closed": 10, "net": 1000.0, "wins": 9, "losses": 1},
+        pooled={"closed": 3, "net": 40.0, "wins": 2, "losses": 1},
+        set_apart={
+            "control": {"arms": ["control"], "closed": 5, "net": 760.0, "wins": 5, "losses": 0},
+            "advised": {"arms": ["advised:late"], "closed": 2, "net": 200.0, "wins": 2, "losses": 0},
+            "idle": {"arms": ["idle"], "closed": 0, "net": 0.0, "wins": 0, "losses": 0},
+        },
+    )
+    return module_block(**{**block, **overrides})
+
+
+def test_meic_counts_its_arms_alone_with_the_groups_set_apart_beneath():
+    """#1779: the MEIC line is the pooled arms', as the review's row is; control and the advised arms
+    each read on a line of their own, never added into it."""
+    _, _, embed, snapshot = build(facts(meic=_meic_v11()))
+    paper = field(embed, "Paper")
+    assert "**meic** 4 entered · 3 closed 2W/1L +$40" in paper
+    assert "set apart: advised 2 closed 2W/0L +$200 · control 5 closed 5W/0L +$760" in paper
+    assert "+$1,000" not in paper
+    assert "idle" not in paper  # a group that closed nothing spends no words
+    assert snapshot["modules"]["meic"] == {"closed": 3, "net": 40.0, "pooled": True}
+
+
+def test_a_whole_ledger_snapshot_is_no_baseline_for_the_arms():
+    """The post before the digest read the arms alone kept the whole ledger's count; the next one
+    shows no 'since last' against it rather than a made-up move."""
+    prev = {"session": "2026-09-01", "modules": {"meic": {"closed": 8, "net": 900.0}}}
+    _, _, embed, _ = build(facts(meic=_meic_v11()), prev=prev)
+    assert "since last" not in field(embed, "Paper")
+    prev["modules"]["meic"]["pooled"] = True
+    _, _, embed, _ = build(facts(meic=_meic_v11()), prev=prev)
+    assert "(-$860 since last)" in field(embed, "Paper")
+    # Nor the other way: an arms snapshot against a set that pooled every arm.
+    whole = module_block(results={"closed": 10, "net": 1000.0, "wins": 9, "losses": 1})
+    _, _, embed, _ = build(facts(meic=whole), prev=prev)
+    assert "since last" not in field(embed, "Paper")
+
+
+def test_a_day_only_the_set_apart_arms_traded_is_not_quiet():
+    doc = facts(
+        meic=_meic_v11(
+            health={"loop_ticked": True, "entries": 1},
+            pooled={"closed": 0, "net": 0.0},
+            settles_intraday=True,
+            concentration={"sign_flips_without_largest": True, "largest": {"arm": "control"}},
+        )
+    )
+    paper = field(build(doc)[2], "Paper")
+    assert "**meic** 1 entered\n  set apart: advised 2 closed" in paper
+    assert "quiet" not in paper
+    # Control closed, so nothing is still to settle; and the whole ledger's concentration is not this line's.
+    assert "settles at the close" not in paper
+    assert "rests on" not in paper
+
+
+def test_a_line_of_set_apart_closes_alone_has_no_dangling_space():
+    doc = facts(meic=_meic_v11(health={"loop_ticked": True, "entries": 0}, pooled={"closed": 0, "net": 0.0}))
+    assert "**meic**\n  set apart: advised 2 closed" in field(build(doc)[2], "Paper")
+
+
 def test_unchanged_module_shows_no_delta():
     prev = {"session": "2026-09-01", "modules": {"meic": {"closed": 3, "net": 480.0, "entries": 4}}}
     _, _, embed, _ = build(facts(), prev=prev)

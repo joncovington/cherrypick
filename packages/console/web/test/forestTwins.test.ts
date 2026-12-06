@@ -6,11 +6,24 @@ type Arms = Parameters<typeof twinsOf>[0];
 
 function curve(pnl: number[]): Curve {
   return {
-    empty: false, positions: 1, prices: pnl.map((_, i) => 7700 + i), pnl, structures: [], centers: [], wing: 5,
+    empty: false,
+    positions: 1,
+    prices: pnl.map((_, i) => 7700 + i),
+    pnl,
+    structures: [],
+    centers: [],
+    wing: 5,
     floor: {
-      worst: Math.min(...pnl), worstAt: 7700, worstTail: "above", floorHolds: false, locked: false,
-      band: null, bandOpen: { below: false, above: false },
-      bands: [], bandsOpen: { below: false, above: false }, unboundedBelow: false,
+      worst: Math.min(...pnl),
+      worstAt: 7700,
+      worstTail: "above",
+      floorHolds: false,
+      locked: false,
+      band: null,
+      bandOpen: { below: false, above: false },
+      bands: [],
+      bandsOpen: { below: false, above: false },
+      unboundedBelow: false,
     },
   } as unknown as Curve;
 }
@@ -24,7 +37,12 @@ describe("the forest's identical curves", () => {
       { arm: "advised:x", curve: same, history: true },
       { arm: "control", curve: same, history: false },
     ];
-    expect(twinsOf(arms)).toEqual(new Map([["a-old", "control"], ["advised:x", "control"]]));
+    expect(twinsOf(arms)).toEqual(
+      new Map([
+        ["a-old", "control"],
+        ["advised:x", "control"],
+      ]),
+    );
   });
 
   it("names the first in order as the base where the config cannot say", () => {

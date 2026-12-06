@@ -15,7 +15,10 @@ const SLUGS = new Set(["first-week", "faq", "external-reports"]);
 
 describe("guideLink", () => {
   it("sends another guide to its Help page, keeping the anchor", () => {
-    expect(guideLink("external-reports.md#posting-to-discord", SLUGS)).toEqual({ kind: "help", to: "/help/external-reports#posting-to-discord" });
+    expect(guideLink("external-reports.md#posting-to-discord", SLUGS)).toEqual({
+      kind: "help",
+      to: "/help/external-reports#posting-to-discord",
+    });
     expect(guideLink("./faq.md", SLUGS)).toEqual({ kind: "help", to: "/help/faq" });
   });
   it("keeps an in-page anchor and an absolute URL", () => {
@@ -26,7 +29,9 @@ describe("guideLink", () => {
     expect(guideLink("../../INSTALL.md#updating-to-a-new-release", SLUGS).to).toBe(
       "https://github.com/joncovington/cherrypick/blob/main/INSTALL.md#updating-to-a-new-release",
     );
-    expect(guideLink("../configuration-and-storage.md", SLUGS).to).toBe("https://github.com/joncovington/cherrypick/blob/main/docs/configuration-and-storage.md");
+    expect(guideLink("../configuration-and-storage.md", SLUGS).to).toBe(
+      "https://github.com/joncovington/cherrypick/blob/main/docs/configuration-and-storage.md",
+    );
     expect(guideLink("not-listed.md", SLUGS).to).toBe("https://github.com/joncovington/cherrypick/blob/main/docs/guide/not-listed.md");
   });
 });
@@ -42,7 +47,7 @@ describe("guideImage", () => {
 describe("headingSlug", () => {
   it("matches GitHub's anchors", () => {
     expect(headingSlug("Posting to Discord")).toBe("posting-to-discord");
-    expect(headingSlug("What does \"P&L\" mean here?")).toBe("what-does-pl-mean-here");
+    expect(headingSlug('What does "P&L" mean here?')).toBe("what-does-pl-mean-here");
     expect(headingSlug("run.py status")).toBe("runpy-status");
     expect(headingSlug("A  B")).toBe("a--b");
     const seen = new Map<string, number>();
@@ -97,7 +102,10 @@ describe("parseFaq", () => {
 });
 
 const GROUPS: HelpIndexGroup[] = [
-  { title: "Start", pages: [{ slug: "first-week", title: "Your first week", description: "the daily rhythm", headings: ["Mornings", "After the close"] }] },
+  {
+    title: "Start",
+    pages: [{ slug: "first-week", title: "Your first week", description: "the daily rhythm", headings: ["Mornings", "After the close"] }],
+  },
   { title: "Questions", pages: [{ slug: "faq", title: "FAQ", description: "short answers", headings: ["Problems"] }] },
 ];
 

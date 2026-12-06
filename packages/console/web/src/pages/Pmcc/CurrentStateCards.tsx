@@ -26,8 +26,8 @@ const ARMS_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="History arms">
         <p>
-          An arm pmcc&apos;s config no longer holds, such as a past advisor experiment&apos;s book or an arm since deleted. Each is
-          listed on its own with its own result and never read against an arm the config still runs.
+          An arm pmcc&apos;s config no longer holds, such as a past advisor experiment&apos;s book or an arm since deleted. Each is listed
+          on its own with its own result and never read against an arm the config still runs.
         </p>
       </HelpSection>
     </>
@@ -127,9 +127,7 @@ function PositionRows({
             <td>{strikeAt(p.longStrike, p.longExpiration, heldLong)}</td>
             <td>
               {strikeAt(p.shortStrike, p.shortExpiration)}
-              {p.rollCount !== null && p.rollCount > 0 && (
-                <sup title={`rolled ${String(p.rollCount)}×`}>+{p.rollCount}</sup>
-              )}
+              {p.rollCount !== null && p.rollCount > 0 && <sup title={`rolled ${String(p.rollCount)}×`}>+{p.rollCount}</sup>}
             </td>
             <td>
               <TvCell tv={p.currentShortTv} threshold={heldLong ? null : params.tvCloseThreshold} />
@@ -139,9 +137,7 @@ function PositionRows({
             <td>
               <EntrySpreadCell pct={p.entryMaxSpreadPct} abs={p.entryMaxSpreadAbs} netTv={p.entryNetTv} />
             </td>
-            {!heldLong && (
-              <td>{fmtPct(p.downsideProtectionPct === null ? null : p.downsideProtectionPct * 100, 1)}</td>
-            )}
+            {!heldLong && <td>{fmtPct(p.downsideProtectionPct === null ? null : p.downsideProtectionPct * 100, 1)}</td>}
             <td>
               {p.exposedTicks > 0 ? (
                 <span
@@ -151,7 +147,10 @@ function PositionRows({
                   exposed {fmtPct(exposedShare, 0)}
                 </span>
               ) : settlementStyle[p.symbol] === "cash" ? (
-                <span className="muted" title="Cash-settled, European-exercise: no early-assignment risk exists, so this telemetry is exempt for it by design.">
+                <span
+                  className="muted"
+                  title="Cash-settled, European-exercise: no early-assignment risk exists, so this telemetry is exempt for it by design."
+                >
                   n/a — cash-settled
                 </span>
               ) : (
@@ -191,19 +190,12 @@ export function OpenTradesCard({
   const rows = data.openPositions
     .filter((p) => filterSymbol === null || p.symbol === filterSymbol)
     // Newest entry first; symbol and arm break ties within a session.
-    .sort(
-      (a, b) =>
-        b.entrySession.localeCompare(a.entrySession) ||
-        a.symbol.localeCompare(b.symbol) ||
-        a.arm.localeCompare(b.arm),
-    );
+    .sort((a, b) => b.entrySession.localeCompare(a.entrySession) || a.symbol.localeCompare(b.symbol) || a.arm.localeCompare(b.arm));
   const held = rows.filter((p) => p.lifecycle === "held_long");
   const weekly = rows.filter((p) => p.lifecycle !== "held_long");
   return (
     <Card title="open trades" collapseKey="pmcc-open-trades" updatedAt={updatedAt}>
-      {rows.length === 0 && (
-        <p className="muted">no open trades{filterSymbol === null ? "" : ` on ${filterSymbol}`}</p>
-      )}
+      {rows.length === 0 && <p className="muted">no open trades{filterSymbol === null ? "" : ` on ${filterSymbol}`}</p>}
       {held.length > 0 && <OpenTable title="held long" rows={held} params={data.params} heldLong />}
       {weekly.length > 0 && (
         <OpenTable
@@ -364,30 +356,30 @@ export function BookComparison({
         <section className="pmcc-compare">
           <h3>open, marked to market</h3>
           <div className="table-scroll">
-          <table className="data-table num-from-2">
-            <thead>
-              <tr>
-                <th>arm</th>
-                <th>symbol</th>
-                <th>open</th>
-                <th title="every leg at its latest usable mark or its close, shares held or covered, less every cost so far">
-                  net to date
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {open.map((o) => (
-                <tr key={`${o.arm}/${o.symbol}`}>
-                  <td className="mono">{o.arm}</td>
-                  <td>{o.symbol}</td>
-                  <td>{o.positions}</td>
-                  <td>
-                    <PnlCell v={o.net} />
-                  </td>
+            <table className="data-table num-from-2">
+              <thead>
+                <tr>
+                  <th>arm</th>
+                  <th>symbol</th>
+                  <th>open</th>
+                  <th title="every leg at its latest usable mark or its close, shares held or covered, less every cost so far">
+                    net to date
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {open.map((o) => (
+                  <tr key={`${o.arm}/${o.symbol}`}>
+                    <td className="mono">{o.arm}</td>
+                    <td>{o.symbol}</td>
+                    <td>{o.positions}</td>
+                    <td>
+                      <PnlCell v={o.net} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}
@@ -395,7 +387,10 @@ export function BookComparison({
         <p className="muted">
           no completed cycles yet — per-arm results fill in as positions close
           {data !== undefined && data.openCount > 0 && (
-            <> ({data.openCount} open position{data.openCount === 1 ? "" : "s"} so far)</>
+            <>
+              {" "}
+              ({data.openCount} open position{data.openCount === 1 ? "" : "s"} so far)
+            </>
           )}
         </p>
       ) : (
@@ -406,8 +401,7 @@ export function BookComparison({
               <ul className="integrity-plain-list">
                 {others.map((t) => (
                   <li key={t.arm}>
-                    <span className="mono">{t.arm}</span> · {t.positions} cycle{t.positions === 1 ? "" : "s"} · net{" "}
-                    <PnlCell v={t.net} />
+                    <span className="mono">{t.arm}</span> · {t.positions} cycle{t.positions === 1 ? "" : "s"} · net <PnlCell v={t.net} />
                   </li>
                 ))}
               </ul>
@@ -417,21 +411,21 @@ export function BookComparison({
           <section className="pmcc-compare">
             <h3>net by arm</h3>
             <div className="table-scroll">
-            <table className="data-table num-from-1">
-              <tbody>
-                {totals.map((t) => (
-                  <tr key={t.arm}>
-                    <td>{t.arm}</td>
-                    <td style={{ width: "50%" }}>
-                      <SignedBar value={t.net ?? 0} maxAbs={maxAbs} compact />
-                    </td>
-                    <td>
-                      <PnlCell v={t.net} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              <table className="data-table num-from-1">
+                <tbody>
+                  {totals.map((t) => (
+                    <tr key={t.arm}>
+                      <td>{t.arm}</td>
+                      <td style={{ width: "50%" }}>
+                        <SignedBar value={t.net ?? 0} maxAbs={maxAbs} compact />
+                      </td>
+                      <td>
+                        <PnlCell v={t.net} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
         </>

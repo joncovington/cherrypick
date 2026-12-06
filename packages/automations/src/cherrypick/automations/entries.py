@@ -61,10 +61,20 @@ LIMITS = frozenset(
         "no_expiry",
         "no_far_expiry",
         "one_per_expiry",
+        "group_per_day",
+        "group_max_open",
+        "group_same_side",
     }
 )
 STRUCTURE = frozenset({"unpriced", "unrealistic_price", "undefined_risk"})
 SIZE = frozenset({"size", "group_risk"})
+
+#: A replay that entered under this share of the sessions open to it is flagged (`entry_share`), and
+#: the pre-flight refuses a check that fails on more than the rest of the sampled sessions.
+ENTRY_FLOOR = 0.5
+#: Limits that pass a session over because of what the automation already holds or the calendar: every
+#: limit but a missing expiry, which is the store's, not the rule's.
+HELD = LIMITS - {"no_expiry", "no_far_expiry"}
 
 
 def step(reason: str) -> str:
@@ -85,6 +95,68 @@ def step(reason: str) -> str:
     if reason in SIZE:
         return "size"
     return "due"
+
+
+def by_rule(reason: str) -> bool:
+    """Whether the automation's own rule passed the session over: its trigger did not fire, it held
+    what its limits allow, the day was a half day or an event it skips, or one of its gates said no.
+    Every other reason is a session it could have entered and did not: missing data, no listed
+    expiry, a strike not listed, no price, or a size of none."""
+    return reason in TRIGGER or reason in HELD or reason.startswith(("event:", "gate:"))
+
+
+def entry_share(reasons: Mapping[str, int], floor: float = ENTRY_FLOOR) -> dict:
+    """How many of the sessions open to the automation a replay entered (#1702). `reasons` is a run's
+    `{last reason or entered: sessions}`. `available` is every decided session less those its own rule
+    passed over (`by_rule`), and `share` is entered over available. `lost` groups the other sessions by
+    the step that lost them, most first, each with its causes, and `warning` names the largest when the
+    share is under `floor` (None otherwise, or when no session was open to it)."""
+    counts = {str(k): int(v) for k, v in reasons.items() if int(v) > 0}
+    due = sum(counts.values())
+    entered = counts.get("entered", 0)
+    passed_over = sum(n for r, n in counts.items() if r != "entered" and by_rule(r))
+    available = due - passed_over
+    by_step: dict[str, list[tuple[str, int]]] = {}
+    for r, n in counts.items():
+        if r != "entered" and not by_rule(r):
+            by_step.setdefault(step(r), []).append((r, n))
+    lost = sorted(
+        (
+            {
+                "step": k,
+                "sessions": sum(n for _, n in causes),
+                "causes": [
+                    {"reason": r, "sessions": n} for r, n in sorted(causes, key=lambda c: (-c[1], c[0]))
+                ],
+            }
+            for k, causes in by_step.items()
+        ),
+        key=lambda s: (-s["sessions"], s["step"]),
+    )
+    share = round(entered / available, 4) if available else None
+    warning = None
+    if share is not None and share < floor:
+        top = lost[0] if lost else None
+        why = (
+            f"; most were lost at {top['step']} ({top['sessions']}), "
+            f"chiefly {top['causes'][0]['reason']} ({top['causes'][0]['sessions']})"
+            if top
+            else ""
+        )
+        warning = (
+            f"entered {entered} of the {available} sessions open to it ({share:.0%}), "
+            f"under the {floor:.0%} floor{why}"
+        )
+    return {
+        "due": due,
+        "entered": entered,
+        "passed_over": passed_over,
+        "available": available,
+        "share": share,
+        "floor": floor,
+        "lost": lost,
+        "warning": warning,
+    }
 
 
 def funnel(reasons: Mapping[str, int], pending: int = 0) -> dict:

@@ -114,6 +114,16 @@ def _has_results(results_dir: Path) -> bool:
         return False
 
 
+def _assume_key(service: str, key: str) -> bool:
+    return True
+
+
+def backtest_feature_keyless(today: date | None = None) -> dict[str, Any]:
+    """`backtest_feature` without the keyring: whether the licence and the data allow new vendor work,
+    for a reader that must never touch a secret, even for presence (the watchdog's tick)."""
+    return backtest_feature(today, key_present=_assume_key)
+
+
 def results_feature(today: date | None = None) -> dict[str, Any]:
     """{"available": bool, "reasons": [...]}: whether results derived from the vendor's data may be
     shown. Available only when nothing below failed; the keyring is never read."""
