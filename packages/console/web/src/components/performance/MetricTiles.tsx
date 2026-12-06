@@ -123,9 +123,9 @@ export function statisticsLine(reading: Record<string, unknown>, unit: string): 
 }
 
 /**
- * `peakRisk` is flies' stand-in for return on capital, which its ledger cannot carry (a legged
+ * `peakRisk` is flies' stand-in for return on capital traded, which its ledger cannot carry (a legged
  * book's risk depends on completion): Σ net over Σ session peak risk. Passed, it takes that tile's
- * place; every other module passes nothing and keeps return on capital.
+ * place; every other module passes nothing and keeps return on capital traded.
  */
 export function MetricTiles({
   reading,

@@ -19,6 +19,7 @@ import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { ArmRegime } from "./ArmRegime";
+import { NO_SPAN, SPAN_WORDS } from "../../lib/peakSpan";
 import { fmtRun, fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
 import { useModuleAnalysis, type PerformanceModuleId } from "../../lib/api";
 import { ArmList, openingArm, type ArmListRow } from "../performance/ArmList";
@@ -73,14 +74,12 @@ export function WindowLine({ w }: { w: ArmWindow }) {
   return (
     <p className="muted" style={{ fontSize: 11, marginTop: 0 }} title={b?.reason ?? undefined}>
       read from <strong>{w.read_from ?? w.start ?? "the first trade"}</strong>
-      {byEntry ? `, its first entry — within ${bound}${w.start === null ? "" : ` from ${w.start}`}: ${why}` : ` — ${bound}: ${why}`}
+      {byEntry
+        ? `, its first entry — ${w.start === null ? "no window start bounds it" : `within ${bound} from ${w.start}`}: ${why}`
+        : ` — ${bound}: ${why}`}
     </p>
   );
 }
-
-/** The peak's span as words (`core.analysis.capital.peak_risk` decides it); the fallback where core gives none. */
-const SPAN_WORDS: Record<NonNullable<PeakRiskReading["span"]>, string> = { at_once: "at once", one_session: "in one session" };
-const NO_SPAN = "at once or in one session";
 
 /** How each basis made the peak, for its tile's title. */
 const BASIS_HOW: Record<NonNullable<PeakRiskReading["basis"]>, string> = {

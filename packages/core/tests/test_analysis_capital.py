@@ -61,6 +61,17 @@ def test_an_untimed_same_session_position_counts_as_open_all_session():
     assert p["peak"] == 500 and p["untimed"] == 2
 
 
+def test_an_intraday_peak_with_untimed_rows_behind_it_is_one_session():
+    t = "2026-10-16T{}:00-04:00"
+    records = [
+        _r(1000, "2026-10-16", entry_time=t.format("10:00"), exit_time=t.format("11:00")),
+        _r(300, "2026-10-16"),  # untimed: counted as open all session
+    ]
+    p = capital.peak_risk(records)
+    assert p["basis"] == "intraday" and p["untimed"] == 1
+    assert p["span"] == "one_session"
+
+
 def test_peak_is_withheld_when_no_trade_records_capital():
     p = capital.peak_risk([_r(None, "2026-10-16")])
     assert p["peak"] is None and "capital" in p["withheld"]

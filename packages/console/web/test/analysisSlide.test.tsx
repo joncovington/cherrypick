@@ -418,6 +418,24 @@ describe("WindowLine", () => {
     expect(before).toContain("read from <strong>2026-08-21</strong> — the suite window: r");
   });
 
+  it("names no window bound where the window has no start and the first entry set the read", () => {
+    const html = text(
+      <WindowLine
+        w={{
+          scope: "suite",
+          start: null,
+          first_entry: "2026-11-16",
+          read_from: "2026-11-16",
+          read_from_set_by: "first_entry",
+          break: null,
+          reason: "r",
+        }}
+      />,
+    );
+    expect(html).toContain("read from <strong>2026-11-16</strong>, its first entry — no window start bounds it: r");
+    expect(html).not.toContain("within");
+  });
+
   it("names the suite window and why the arm is read over it", () => {
     const html = text(
       <WindowLine

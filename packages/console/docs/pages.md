@@ -601,8 +601,11 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
     rows are not read.
 **The arms tab's risk columns** (#994; `pages/Compare/compareColumns.tsx::riskColumns` over
 `GET /api/analysis` → `readers/analysis.ts::readArmsRisk`) — each arm's `core.analysis` reading beside
-its paired comparison, under its own header ("risk, own window"): the window it reads (its era where
-its module's breaks name one, else the suite window, with its sessions), peak risk, net over the
+its paired comparison, under its own header ("risk, own window"): where it reads from (`read_from`:
+its first entry, marked, where that comes after its window opens, else its era where its module's
+breaks name one, else the suite window, with its sessions), peak risk (its header names the span,
+"at once" or "in one session", where every arm shown shares one, else neither; each figure's title
+gives its own), net over the
 largest peak, drawdown over peak, the block-reordered 95th percentile, net without the top 10%, the
 current session run and the slippage breakeven. Read from and peak risk sit in the row; the rest in
 the open arm's line. The two reads stay separate: `core.compare`'s scope and the risk reading's window

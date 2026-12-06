@@ -233,6 +233,8 @@ export interface ArmRiskRow {
   sessions: number;
   net: number | null;
   peakRisk: number | null;
+  /** Whether `peakRisk` is the most held at once or the most used in one session (`PeakRiskReading.span`). */
+  peakSpan: "at_once" | "one_session" | null;
   /** The arm's whole net over its largest peak -- never "return on peak risk" (the performance
    *  slide's Σ net / Σ session peaks). */
   netOverLargestPeak: number | null;

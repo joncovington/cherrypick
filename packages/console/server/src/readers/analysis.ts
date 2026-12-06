@@ -63,6 +63,7 @@ export function riskRow(module: PerformanceModuleId, tag: string, a: ArmAnalysis
     sessions: a.stress.sessions,
     net,
     peakRisk: a.capital?.peak_risk.peak ?? null,
+    peakSpan: a.capital?.peak_risk.span ?? null,
     netOverLargestPeak: a.capital?.return_on_peak_risk ?? null,
     maxDrawdown: a.stress.historical,
     drawdownOverPeak: a.capital?.max_drawdown_over_peak_risk ?? null,
