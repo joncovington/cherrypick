@@ -168,13 +168,19 @@ def test_a_live_arm_reads_the_closes_it_took_not_the_account(tmp_path, capsys):
     )
     conn.commit()
     conn.close()
-    manifest = [{"key": "meic:pm-200", "db": str(path), "schema": "meic_ic", "tag": "pm-200", "era": None}]
+    # An era on a schema whose records carry none is ignored, as it always was, not refused.
+    manifest = [
+        {"key": f"meic:{tag}", "db": str(path), "schema": "meic_ic", "tag": tag, "era": era}
+        for tag, era in (("pm-200", "stray"), ("live", None))
+    ]
     cli.main(
         ["read", "--manifest", json.dumps(manifest), "--start", START, "--end", END, "--weights", "booked"]
     )
     doc = json.loads(capsys.readouterr().out)
     assert doc["ok"] and doc["failures"] == []
-    assert doc["arms"][0]["net"] == 3.0  # (10-1) + (-5-1); the close with no arm recorded stays under 'live'
+    nets = {a["key"]: a["net"] for a in doc["arms"]}
+    # (10-1) + (-5-1); the close with no arm recorded stays under the account.
+    assert nets == {"meic:pm-200": 3.0, "meic:live": 98.0}
 
 
 def test_an_unreadable_arm_is_named_not_read_as_zeros(capsys, tmp_path):

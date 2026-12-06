@@ -1634,8 +1634,9 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
     metrics, analysis and excursions CLIs share, so a position's excursion, its net and its analysis
     are the same trade. `era` keeps only records stamped with it (a schema in `ERA_SCHEMAS`; any other
     is refused rather than silently unfiltered); `ALL`, or none, applies no era filter. Each record
-    reads under the arm that took it (`by_arm_that_took_it`). A failed read, the caller's included, is
-    `WindowRefused`, never a traceback."""
+    reads under the arm that took it (`by_arm_that_took_it`), so a live MEIC close is never under the
+    account here: the live kill check, which counts the account's book, reads `READERS` directly. A
+    failed read, the caller's included, is `WindowRefused`, never a traceback."""
     reader = READERS.get(canonical_schema(schema))
     if reader is None:
         raise WindowRefused(f"unknown schema {schema!r}")
