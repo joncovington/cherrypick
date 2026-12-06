@@ -243,6 +243,18 @@ def test_chain_fetches_the_long_part_last():
     assert steps[-1] == "long-spx"
 
 
+def test_a_probe_of_the_long_part_runs_just_before_it():
+    """A whole-chain window on a far monthly is asked of no other part, so ten of them go first: a
+    vendor that will not serve one stops the chain there, not after days of refusals."""
+    chain = _chain()
+    steps = [s["step"] for s in chain]
+    assert steps.index("probe-long") == steps.index("long-spx") - 1
+    probe = chain[steps.index("probe-long")]["task_args"]["requests"]
+    assert Path(probe).name == "sample_long.json"
+    files = fullset.plan("2026-01-05", "2026-01-30")
+    assert files["sample_long.json"] == fullset.sample(files["long_SPX.json"], fullset.SAMPLE_REQUESTS)
+
+
 def test_the_long_store_is_declared_and_refreshed():
     entry = next(e for e in stores.STORES if e["file"] == "SPX-long-5m.db")
     assert entry["refreshed"] is True and "SPX-long-5m.db" in stores.REFRESHED
@@ -271,8 +283,8 @@ def test_progress_counts_the_long_part_for_spx_and_nothing_for_the_others(tmp_pa
     conn.execute('CREATE TABLE intraday_chain_requests (symbol TEXT, session TEXT, expiration TEXT, '
                  'start TEXT, "end" TEXT, interval TEXT, status TEXT)')  # fmt: skip
     r = doc["requests"][0]
-    conn.execute("INSERT INTO intraday_chain_requests VALUES (?, ?, ?, ?, ?, ?, 'complete')",
-                 (r["symbol"], r["session"], r["expiration"], r["start"], r["end"], r["interval"]))  # fmt: skip
+    key = (r["symbol"], r["session"], r["expiration"], r["start"], r["end"], r["interval"])
+    conn.execute("INSERT INTO intraday_chain_requests VALUES (?, ?, ?, ?, ?, ?, 'complete')", key)
     conn.commit()
     conn.close()
     out = fp.progress(vendor, where)

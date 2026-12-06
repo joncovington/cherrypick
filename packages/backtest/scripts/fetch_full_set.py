@@ -10,8 +10,9 @@ script writes that module's request files into the set's result folder
 (`results/research/fullset/` under the backtest data directory) and declares the chain the research
 queue runs over them: a ten-request probe first, then the same-day stores, the end-of-day paths, open
 interest, the near expiries at one minute, the middle expiries at five minutes, one underlying at
-a time, and last the long monthlies at five minutes for the underlyings that have them. Every fetch goes through the queue, so it keeps clear of the nightly fetch and of a held
-vendor session; nothing here calls the vendor.
+a time, and last SPX's long monthlies at five minutes, after a probe of their own. Every fetch goes
+through the queue, so it keeps clear of the nightly fetch and of a held vendor session; nothing here
+calls the vendor.
 
 Needs the vendor configured and its key set (`python -m cherrypick.backtest status`). On a tier that
 starts later than 2020 the vendor answers the earlier requests with nothing, recorded as `empty`.
@@ -98,6 +99,8 @@ CHAIN = (
      "task_args": {"requests": "{results}/mid_GLD.json", "workers": 2}, "repeat": 2},
     {"step": "mid-tlt", "kind": "fetch-intraday-chains",
      "task_args": {"requests": "{results}/mid_TLT.json", "workers": 2}, "repeat": 2},
+    {"step": "probe-long", "kind": "fetch-intraday-chains",
+     "task_args": {"requests": "{results}/sample_long.json", "workers": 2}},
     {"step": "long-spx", "kind": "fetch-intraday-chains",
      "task_args": {"requests": "{results}/long_SPX.json", "workers": 2}, "repeat": 2},
 )  # fmt: skip

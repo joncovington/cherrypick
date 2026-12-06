@@ -787,8 +787,10 @@ IWM, GLD and TLT from 2020-01-01 in three stores per underlying (same-day at 60 
 expiry's end-of-day path and open interest. SPX has a fourth intraday store, `SPX-long-5m.db`: the
 standard monthlies 30-120 days out under the AM-settled `SPX` root, every strike, at five minutes
 (`fullset.LONG_DAYS`, the spec's `long_root`), so a structure with a far wing (a 3-delta put about 100
-days out) is marked intraday. The middle store's strike range stops short of that wing. The long part
-is fetched last and is never planned for an addition. The plan asks for candidate expiries by the
+days out) is marked intraday. The middle store's strike range stops short of that wing, so a study
+holding one reads the long store alone, never a union with the middle store over the days both hold.
+The long part is fetched last, after ten of its own requests as a probe, and is never planned for an
+addition. The plan asks for candidate expiries by the
 exchanges' rules, never the vendor's listing, so planning holds no vendor session; an expiry never listed comes back
 `empty` once. `plan` writes the request files, the script's CHAIN queues the fetches (probe first), and
 `status` reads overall, per-part and per-underlying progress from the stores' own ledgers
