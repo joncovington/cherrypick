@@ -15,6 +15,7 @@ import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { readingWords } from "../../components/changes/ChangesSlide";
 import { ArmBacktestSection } from "../../components/armpage/ArmBacktest";
+import { WaitingLine } from "../../components/armpage/WaitingLine";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost } from "../Flies/FliesBoxes";
 import { ArmStrip, armNetAndSessions, recordUnit } from "../../components/performance/ArmStrip";
@@ -276,12 +277,7 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
           ) : (
             <RecordCards name={name} data={data} g={g} updatedAt={dataUpdatedAt} />
           )}
-          {said.length > 0 && (
-            <section className="card lv-12 ar-waiting" aria-label="waiting on data">
-              <span>Waiting on data</span>
-              <span className="muted">{said.join(" · ")}</span>
-            </section>
-          )}
+          <WaitingLine items={said.map((what) => ({ when: null, what }))} />
         </Section>
         {showBacktest && <ArmBacktestSection module="meic" arm={name} />}
       </div>
