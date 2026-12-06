@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 
-from cherrypick.core import calendar as cal
+from cherrypick.core.clock import close_min
 
 from . import gates
 
@@ -223,8 +223,7 @@ def final(rows: list[dict], *, today: date, now_minute: int) -> list[dict]:
     for r in rows:
         if r["outcome"] == "pending":
             day = date.fromisoformat(str(r["entry_session"]))
-            h, m = cal.session_close_hhmm(day).split(":")
-            if day < today or (day == today and now_minute >= int(h) * 60 + int(m)):
+            if day < today or (day == today and now_minute >= close_min(day)):
                 r = {**r, "outcome": "missed"}
         out.append(r)
     return out
