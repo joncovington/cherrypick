@@ -202,6 +202,25 @@ describe("CapitalTiles", () => {
     expect(old).toContain(">peak risk<");
   });
 
+  it("labels a withheld peak plainly even where core gives a span", () => {
+    const html = text(
+      <CapitalTiles
+        c={cap({ peak_risk: { ...cap().peak_risk, peak: null, withheld: "no trade records its capital", span: "at_once" } })}
+      />,
+    );
+    expect(html).toContain(">peak risk<");
+    expect(html).not.toContain("peak risk at once");
+  });
+
+  it("says in the peak's title how each basis made it, and reads a missing basis as summed by session", () => {
+    const title = (basis: "session" | "intraday" | "mixed" | null) =>
+      text(<CapitalTiles c={cap({ peak_risk: { ...cap().peak_risk, basis, span: basis === "intraday" ? "at_once" : "one_session" } })} />);
+    expect(title("intraday")).toContain("summed where positions&#x27; entry and exit times overlap");
+    expect(title("mixed")).toContain("positions open across sessions, plus same-session positions where their times overlap");
+    expect(title("session")).toContain("positions summed over every session they were open");
+    expect(title(null)).toContain("positions summed over every session they were open");
+  });
+
   it("never names its net-over-largest-peak the performance slide's return on peak risk", () => {
     // Two different ratios: Σ net / Σ session peaks there, whole net / largest peak here.
     const html = text(<CapitalTiles c={cap()} />);

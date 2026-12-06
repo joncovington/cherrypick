@@ -6,9 +6,15 @@ describe("binTradeNets", () => {
     expect(binTradeNets([37.03, 60, 150])[0]!.lo).toBe(0);
   });
 
-  it("ends an all-loser arm's axis at $0", () => {
+  it("ends an all-loser arm's axis at $0, binned over the range up to it", () => {
     const bins = binTradeNets([-37.03, -60, -150]);
     expect(bins[bins.length - 1]!.hi).toBe(0);
+    // The width is chosen over -150..0 (50), not over the trades alone (-150..-37.03, which gives 20).
+    expect(bins.map((b) => [b.lo, b.hi, b.n])).toEqual([
+      [-150, -100, 1],
+      [-100, -50, 1],
+      [-50, 0, 1],
+    ]);
   });
 
   it("keeps a trade of exactly $0 beside the losers, and an arm of only $0 trades", () => {

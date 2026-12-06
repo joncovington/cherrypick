@@ -43,6 +43,18 @@ def test_same_session_positions_overlap_only_where_their_times_do():
     assert p["span"] == "at_once"
 
 
+def test_a_multi_day_position_beside_timed_same_session_ones_is_mixed_and_one_session():
+    t = "2026-10-16T{}:00-04:00"
+    records = [
+        _r(500, "2026-10-17", entry_session="2026-10-15"),  # held across the 16th
+        _r(1000, "2026-10-16", entry_time=t.format("10:00"), exit_time=t.format("11:00")),
+        _r(700, "2026-10-16", entry_time=t.format("10:30"), exit_time=t.format("11:30")),
+    ]
+    p = capital.peak_risk(records)
+    assert p["peak"] == 2200 and p["session"] == "2026-10-16"
+    assert p["basis"] == "mixed" and p["span"] == "one_session"
+
+
 def test_an_untimed_same_session_position_counts_as_open_all_session():
     records = [_r(200, "2026-10-16"), _r(300, "2026-10-16")]
     p = capital.peak_risk(records)
