@@ -399,7 +399,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     });
     const words = text(render("/", <MeicSummary {...PROPS} />));
     expect(words).toContain("open, markedn/r");
-    expect(words).toContain("1 of 3 condors held could not be marked");
+    expect(words).toContain("1 of 3 condors held could not be marked or have no fees recorded");
     expect(words).toContain("marked netn/r");
   });
 

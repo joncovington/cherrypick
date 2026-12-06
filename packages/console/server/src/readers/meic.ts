@@ -2088,7 +2088,7 @@ interface HeldCondor {
  */
 function withOpenMark(config: ConsoleConfig, slice: MeicSummarySlice, held: HeldCondor[], now: Date): MeicSummarySlice {
   const today = etToday(now);
-  const reachesToday = (slice.window.to ?? slice.window.from ?? "") >= today;
+  const reachesToday = (slice.window.to ?? today) >= today;
   if (held.length === 0 || !reachesToday) return slice;
   const markable = held.filter((h) => h.tradeDate === today && h.bothSidesHeld && h.legs !== null);
   const marks = markCondors(config, new Map(markable.map((h) => [h.id, h.legs!])), now.getTime());
@@ -2205,22 +2205,24 @@ export function readMeicSummary(
         if (Number(r["net"] ?? 0) > 0) daysWon += 1;
         else if (Number(r["net"] ?? 0) < 0) daysLost += 1;
       }
+      // Held, as the live loop counts it: a `partial_entry` condor holds legs too (it is never marked).
+      const heldWhere = `status IN ('open', 'partial', 'partial_entry')${sc.and}${winAnd}`;
       const open =
         db
           .prepare<string[], Record<string, unknown>>(
             `SELECT COUNT(*) AS n,
                 COALESCE(SUM((wing_width - COALESCE(net_credit, 0.0)) * ${mult}), 0.0) AS cap
-           FROM ic_trades WHERE status IN ('open', 'partial')${sc.and}${winAnd}`,
+           FROM ic_trades WHERE ${heldWhere}`,
           )
           .get(...params) ?? {};
       // The same held rows, each as the mark needs it (`withOpenMark`, outside the memo).
       const legCol = (name: string) => `${meicCol(db, name)} AS ${name}`;
       const held: HeldCondor[] = db
         .prepare<string[], Record<string, unknown>>(
-          `SELECT id, trade_date, net_credit, put_credit, call_credit, quantity, fees, put_stop_cost, call_stop_cost,
+          `SELECT id, trade_date, status, net_credit, put_credit, call_credit, quantity, fees, put_stop_cost, call_stop_cost,
                 ${legCol("dollar_multiplier")}, ${legCol("put_symbol")}, ${legCol("long_put_symbol")},
                 ${legCol("call_symbol")}, ${legCol("long_call_symbol")}
-           FROM ic_trades WHERE status IN ('open', 'partial')${sc.and}${winAnd}`,
+           FROM ic_trades WHERE ${heldWhere}`,
         )
         .all(...params)
         .map((r) => {
@@ -2231,7 +2233,7 @@ export function readMeicSummary(
             tradeDate: str(r["trade_date"]) ?? "",
             entryCash: meicEntryCash(num(r["net_credit"]), num(r["put_credit"]), num(r["call_credit"]), mult, qty),
             feesToDate: num(r["fees"]),
-            bothSidesHeld: num(r["put_stop_cost"]) === null && num(r["call_stop_cost"]) === null,
+            bothSidesHeld: str(r["status"]) !== "partial_entry" && num(r["put_stop_cost"]) === null && num(r["call_stop_cost"]) === null,
             legs: markLegsOf(r),
           };
         });

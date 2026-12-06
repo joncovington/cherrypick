@@ -120,6 +120,17 @@ describe("the today tab's open mark", () => {
     db.close();
   });
 
+  it("marks on the all-time window, and counts a partly filled condor as held but unmarked", () => {
+    const { db, config } = home();
+    condor(db, 1);
+    expect(readMeicSummary(config, "paper", ALL, "all", null, 1, NOON).hero.openMark).toMatchObject({ value: 42, unmarked: 0 });
+    condor(db, 2, { status: "partial_entry" });
+    const s = readMeicSummary(config, "paper", ALL, "all", null, 1, NOON);
+    expect(s.hero.openTrades).toBe(2);
+    expect(s.hero.openMark).toMatchObject({ value: null, unmarked: 1 });
+    db.close();
+  });
+
   it("is nothing with nothing held", () => {
     const { db, config } = home();
     const s = readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON);

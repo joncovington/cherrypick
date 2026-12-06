@@ -157,7 +157,7 @@ function SessionCard({ s }: { s: MeicSummarySlice }) {
               tone={mark.value === null ? "dim" : tone(mark.value)}
               note={
                 mark.value === null
-                  ? `${mark.unmarked} of ${plural(h.openTrades, "condor")} held could not be marked`
+                  ? `${mark.unmarked} of ${plural(h.openTrades, "condor")} held could not be marked or have no fees recorded`
                   : `${plural(h.openTrades, "condor")} held · marked ${etClock(mark.at)}`
               }
             />

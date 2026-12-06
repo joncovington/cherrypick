@@ -55,7 +55,6 @@ import { readModuleGate } from "../services/liveLock.js";
 export const DEFAULT_DISARM = "17:00";
 
 const OPEN_STATUSES = ["pending", "open", "partial", "partial_entry"] as const;
-/** Live > positions' rule: a quote older than this is no mark. */
 const RESOLVED_STATUSES = ["stopped", "expired", "force_closed"] as const;
 
 const EMPTY_TOTALS: LiveMeicTotals = {
