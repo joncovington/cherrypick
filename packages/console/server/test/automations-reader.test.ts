@@ -40,6 +40,8 @@ interface Pos {
   symbol: string;
   entry: string;
   exit?: string;
+  /** The wall-clock time the close was booked (`exit_time`). */
+  booked?: string;
   reason?: string;
   entryValue: number;
   exitValue?: number;
@@ -71,6 +73,7 @@ const CLOSED: Pos[] = [
     symbol: "SPX",
     entry: "2026-11-02",
     exit: "2026-11-03",
+    booked: "2026-11-03T11:00:00-05:00",
     reason: "profit_target",
     entryValue: 150,
     exitValue: -40,
@@ -143,6 +146,7 @@ const CLOSED: Pos[] = [
     symbol: "GLD",
     entry: "2026-11-04",
     exit: "2026-11-05",
+    booked: "2026-11-06T09:30:00-05:00", // a settlement books the morning after its expiry
     reason: "settlement",
     entryValue: -210,
     exitValue: 330,
@@ -166,9 +170,9 @@ beforeAll(() => {
 
   const pos = db.prepare(
     `INSERT INTO automations_positions (position_id, arm, symbol, entry_session, expiration, quantity, entry_spot, entry_mid, capital,
-       entry_value, entry_fees, entry_slippage, entry_json, status, exit_reason, exit_session, exit_value, gross_pnl, fees, settlement,
+       entry_value, entry_fees, entry_slippage, entry_json, status, exit_reason, exit_session, exit_time, exit_value, gross_pnl, fees, settlement,
        slippage, net_pnl, net_stress, net_mid)
-     VALUES (@id, @arm, @symbol, @entry, @exp, 1, 6000, 1.5, 850, @entryValue, 1.3, 2.5, @entryJson, @status, @reason, @exit,
+     VALUES (@id, @arm, @symbol, @entry, @exp, 1, 6000, 1.5, 850, @entryValue, 1.3, 2.5, @entryJson, @status, @reason, @exit, @booked,
        @exitValue, @gross, @fees, @settlement, @slippage, @net, @stress, @mid)`,
   );
   const leg = db.prepare("INSERT INTO automations_legs (position_id, leg_role, right, side, strike, status) VALUES (?,?,?,?,?,?)");
@@ -184,6 +188,7 @@ beforeAll(() => {
       status: "closed",
       reason: p.reason,
       exit: p.exit,
+      booked: p.booked ?? null,
       exitValue: p.exitValue,
       gross: p.gross,
       fees: p.fees,
@@ -208,6 +213,7 @@ beforeAll(() => {
       status: "open",
       reason: null,
       exit: null,
+      booked: null,
       exitValue: null,
       gross: null,
       fees: null,
@@ -319,6 +325,14 @@ describe("automations' closed structures", () => {
     expect([debit.entryCash, debit.exitCash]).toEqual([-200, 80]);
     expect(debit.exitKind).toBe("closed");
     expect(debit.exitReason).toBe("time");
+  });
+
+  it("carry the date the close was booked, which is the morning after a settlement's expiry", () => {
+    const rows = history().rows;
+    const settled = rows.find((r) => r.positionId === `${ZZ}:2026-11-04`)!;
+    expect([settled.exitSession, settled.bookedOn]).toEqual(["2026-11-05", "2026-11-06"]);
+    expect(rows.find((r) => r.positionId === "alpha:2026-11-02")!.bookedOn).toBe("2026-11-03");
+    expect(rows.find((r) => r.positionId === "alpha:2026-11-03")!.bookedOn).toBeNull(); // no recorded time
   });
 
   it("carry the stress and mid nets as context beside the net", () => {

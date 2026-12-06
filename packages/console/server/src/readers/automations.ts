@@ -327,6 +327,8 @@ export function automationsTradeCash(r: Record<string, unknown>, legs: Automatio
     expiration: str(r["expiration"]) ?? "",
     entrySession: str(r["entry_session"]) ?? "",
     exitSession: str(r["exit_session"]),
+    // `exit_time` is an ET timestamp, so its first ten characters are the ET date.
+    bookedOn: str(r["exit_time"])?.slice(0, 10) ?? null,
     exitReason: str(r["exit_reason"]),
     quantity: num(r["quantity"]) ?? 1,
     // The one per-share figure: the structure's net price at the mid.
