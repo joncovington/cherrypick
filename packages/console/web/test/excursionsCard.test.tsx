@@ -77,16 +77,19 @@ describe("ExcursionsCard", () => {
     const html = text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />);
     expect(html).not.toContain("all arms");
     expect(html).toContain("$20.00");
+    expect(html).toContain("$40.00"); // its own MFE median
     expect(html).not.toContain("$12.50");
+    expect(html).not.toContain("$25.00"); // not the pooled MFE median
   });
 
   it("where the arms hold the same lots, the tab reads one row per arm and no pooled median (#1740)", () => {
     const data = {
       ...OK.data!,
-      notPricedByTag: { noflip: { "no position 'x'": 2 } },
+      notPriced: { "no position 'x'": 2, "no position 'y'": 3 },
+      notPricedByTag: { noflip: { "no position 'x'": 2 }, ghost: { "no position 'y'": 3 } },
       distributionByTag: {
         control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } },
-        noflip: { mae: { median: -5, n: 1 }, mfe: { median: 10, n: 1 } },
+        noflip: { mae: { median: -5, n: 3 }, mfe: { median: 10, n: 3 } },
       },
     };
     const html = text(<ExcursionsCard excursions={{ ...OK, data: { ...data, armsShareLots: true } }} />);
@@ -96,7 +99,23 @@ describe("ExcursionsCard", () => {
     expect(html).not.toContain("$25.00"); // the pooled MFE median
     expect(html).toMatch(/control.*-\$20\.00.*\$40\.00/s);
     expect(html).toMatch(/noflip.*-\$5\.00.*\$10\.00.*2 not priced/s);
+    expect(html).toContain('<td>control</td><td class="num">1</td>'); // each arm's priced count
+    expect(html).toContain('<td>noflip</td><td class="num">3</td>');
+    // An arm whose every position was left out still has its row.
+    expect(html).toMatch(/<td>ghost<\/td><td class="num">0<\/td>.*?3 not priced/s);
     expect(html).not.toContain("not priced, so left out");
+  });
+
+  it("where the arms hold the same lots, an arm's page still shows that arm's own tiles (#1740)", () => {
+    const data = {
+      ...OK.data!,
+      armsShareLots: true,
+      distributionByTag: { control: { mae: { median: -20, n: 1 }, mfe: { median: 40, n: 1 } } },
+    };
+    const html = text(<ExcursionsCard excursions={{ ...OK, data }} arm="control" />);
+    expect(html).toContain("MAE median");
+    expect(html).toContain("$40.00");
+    expect(html).not.toContain("<th");
   });
 
   it("draws every arm as before when the picked arm has no positions here", () => {

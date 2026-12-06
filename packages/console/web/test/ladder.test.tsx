@@ -13,7 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { LadderToday, LadderPositions, LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
-const { lotModel, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
+const { heldLots, lotModel, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -193,11 +193,21 @@ describe("ladder's open lots", () => {
     );
     expect(out.match(/22 × 40\.86/g)?.length).toBe(1);
     expect(out.match(/24 × 40\.86/g)?.length).toBe(1);
-    expect(out).toContain("at the bid, gross");
+    expect(out).toContain("open lots · at the bid, gross");
+    expect(out).toContain("(-$104.72 each)"); // a lot two arms hold: each arm's figure
+    expect(out).toContain("(-$114.24)</span>"); // one arm's lot: no "each"
+    expect(out).toMatch(/class="chip"[^>]*>chain<\/span><span class="chip"[^>]*>session<\/span>/);
     // Per-arm subtotals, the module's own (`ladder summary`): chain holds one lot, session two.
     expect(out).toMatch(/chain<\/td><td[^>]*>1<\/td>.*?-\$104\.72/s);
     expect(out).toMatch(/session<\/td><td[^>]*>2<\/td>.*?-\$218\.96/s);
     expect(out).not.toMatch(/<\/td><span/); // every figure sits in a cell, never straight in the row
+  });
+
+  it("keeps two fills of the same fund, price and shares at different times apart (#1740)", () => {
+    const at = (buyTime: string) =>
+      lot({ positionId: buyTime, symbol: "SOXL", quantity: 22, buyPrice: 40.86, buySession: "2026-12-04", buyTime });
+    expect(heldLots([at("2026-12-04T08:15:43-05:00"), at("2026-12-04T09:30:00-05:00")])).toHaveLength(2);
+    expect(heldLots([at("2026-12-04T08:15:43-05:00"), at("2026-12-04T08:15:43-05:00")])).toHaveLength(1);
   });
 
   it("says no lot is held on an empty book", () => {

@@ -152,6 +152,22 @@ describe("the MAE-against-net card", () => {
     expect(html).not.toContain("Under four positions"); // nor the pooled line
     expect(html).toMatch(/strat_test:iron_fly.*4.*-\$300\.00.*-\$20\.00/s);
     expect(html).toMatch(/strat_test:iron_condor.*under four positions/s);
+    // Sorted by arm, though the reading listed iron_fly first.
+    expect(html.indexOf("strat_test:iron_condor")).toBeLessThan(html.indexOf("strat_test:iron_fly"));
+    expect(html).toContain("A lot several arms hold is one dot per arm, drawn on top of each other.");
+    expect(text(<MaeNetCard maeNet={{ ...MAE, byTag }} tag={null} />)).not.toContain("one dot per arm");
+  });
+
+  it("where the arms hold the same lots, an arm's page keeps its quarter tiles (#1740)", () => {
+    const iron = {
+      positions: 4,
+      worst: { positions: 1, closed_above: 0, mae_at_most: -300 },
+      best: { positions: 1, closed_above: 1, mae_at_least: -20 },
+    };
+    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag: { "strat_test:iron_fly": iron } }} tag="strat_test:iron_fly" armsShareLots />);
+    expect(html).toContain("or worse open");
+    expect(html).toContain("paired with their trades");
+    expect(html).not.toContain("<th");
   });
 });
 

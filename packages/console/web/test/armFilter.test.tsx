@@ -173,6 +173,10 @@ describe("the arm list as the analysis picker", () => {
   it("says the sessions column counts sessions with a close (#1740)", () => {
     const html = renderToString(<ArmList rows={[]} worstHead="worst session" onPick={() => {}} />);
     expect(html).toContain("sessions with a close");
+    // A phone's row says it too, under the arm's name.
+    const row = { tag: "session", sessions: 10, trades: 20, net: 940.23, fall: -1484.98, worst: 38.31 };
+    const one = renderToString(<ArmList rows={[row]} worstHead="worst session" onPick={() => {}} />).replace(/<!--\s*-->/g, "");
+    expect(one).toMatch(/<span class="num">10<\/span> sessions with a close ·/);
   });
 
   it("links each row to its page where the module has them", () => {
