@@ -4,8 +4,10 @@ and cancels the row."""
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -14,6 +16,7 @@ from datetime import datetime
 import pytest
 from cherrypick.core import procs
 
+from cherrypick import cli
 from cherrypick.orchestrator import researchqueue as rq
 from cherrypick.orchestrator.util import pid_alive
 
@@ -80,6 +83,7 @@ class _Slow:
 
     def communicate(self, timeout=None):
         self.waits += 1
+        assert self.waits < 50, "the wait never ended"  # a broken stop fails here instead of hanging
         if self.on_wait:
             self.on_wait(self.waits)
         if not self.ended:
@@ -88,7 +92,7 @@ class _Slow:
         return "half a run\n", None
 
 
-def test_the_wait_asks_at_each_look_and_stops_the_tree_once():
+def test_the_wait_asks_at_each_look_and_stops_the_tree_once_while_it_goes():
     proc, asked, stopped = _Slow(), iter([False, True, True, True]), []
 
     def stop(pid):
@@ -98,6 +102,15 @@ def test_the_wait_asks_at_each_look_and_stops_the_tree_once():
 
     out, was = rq.wait_or_stop(proc, lambda: next(asked), stop, poll=0)
     assert (out, was, stopped) == ("half a run\n", True, [4242])
+
+
+def test_a_tree_still_there_is_stopped_again_every_few_looks(monkeypatch):
+    monkeypatch.setattr(rq, "RESTOP_LOOKS", 3)
+    proc, stopped = _Slow(), []
+    proc.on_wait = lambda waits: setattr(proc, "ended", waits >= 9)  # the first kills fail
+    out, was = rq.wait_or_stop(proc, lambda: True, stopped.append, poll=0)
+    # Looks 1-8 time out: a stop at the first, then at every third look after it.
+    assert (was, stopped) == (True, [4242, 4242, 4242])
 
 
 def test_a_task_that_ends_by_itself_was_not_stopped():
@@ -151,6 +164,27 @@ def test_the_progress_files_and_an_output_this_run_wrote_go_and_an_older_output_
     assert rq.clear_partial({"id": 7, "output": None}, since) == []
 
 
+def test_an_output_written_the_moment_the_run_began_goes_and_a_folder_or_missing_one_is_skipped(q):
+    out = q["tmp"] / "out.json"
+    out.write_text("partial", encoding="utf-8")
+    assert rq.clear_partial({"id": 7, "output": str(out)}, out.stat().st_mtime) == ["out.json"]
+    assert rq.clear_partial({"id": 7, "output": str(q["tmp"])}, 0) == [] and q["tmp"].is_dir()
+    assert rq.clear_partial({"id": 7, "output": str(q["tmp"] / "gone.json")}, 0) == []
+
+
+def test_a_busy_store_is_not_a_stop_request():
+    class Busy:
+        def execute(self, *a):
+            raise sqlite3.OperationalError("database is locked")
+
+    assert rq._stop_asked(Busy(), 1) is False
+
+
+def test_the_runner_stops_with_the_tree_kill_unless_told_otherwise():
+    assert inspect.signature(rq.run_next).parameters["stop"].default is procs.terminate_tree
+    assert inspect.signature(rq.recover).parameters["stop"].default is procs.terminate_tree
+
+
 # --- the runner ---------------------------------------------------------------------------------------
 
 
@@ -193,6 +227,36 @@ def test_a_row_asked_to_stop_is_ended_cleared_and_cancelled(q, monkeypatch):
     assert not (q["progress"] / "q1.json").exists()
 
 
+def test_a_request_seen_only_after_the_task_ended_is_still_a_stop(q, monkeypatch):
+    monkeypatch.setattr(rq, "STOP_POLL_SECONDS", 0)
+
+    def ask(waits):  # asked between the last look and the end of the task
+        if waits == 2:
+            assert rq.request_stop(1, path=q["db"])["ok"]
+            proc.ended = True
+
+    proc, stopped = _Slow(on_wait=ask), []
+    result, sent = _run(q, proc, stopped)
+    assert stopped == [] and result["status"] == "cancelled"
+    assert _status(q["db"])["status"] == "cancelled" and len(sent) == 1
+
+
+def test_a_row_another_pass_already_ended_is_left_cancelled_with_one_notice(q, monkeypatch):
+    monkeypatch.setattr(rq, "STOP_POLL_SECONDS", 0)
+
+    def ended_elsewhere(waits):  # another lane's recover stopped the tree and cancelled the row
+        if waits == 2:
+            _set(q["db"], "UPDATE tasks SET status = 'cancelled', pid = NULL, note = 'stopped by hand"
+                          " (queue-stop)', stop_requested_at = NULL WHERE id = 1")  # fmt: skip
+            proc.ended = True
+
+    proc, stopped = _Slow(on_wait=ended_elsewhere), []
+    result, sent = _run(q, proc, stopped)
+    assert result["status"] == "cancelled" and sent == []
+    row = _status(q["db"])
+    assert row["status"] == "cancelled" and row["note"] == "stopped by hand (queue-stop)"
+
+
 def test_a_request_left_on_a_row_is_cleared_when_it_starts_again(q, monkeypatch):
     monkeypatch.setattr(rq, "STOP_POLL_SECONDS", 0)
     _set(q["db"], "UPDATE tasks SET stop_requested_at = '2026-10-24T19:00:00' WHERE id = 1")
@@ -223,6 +287,56 @@ def test_a_row_asked_to_stop_whose_runner_is_gone_is_cancelled_and_cleared(q, mo
     assert row["note"] == "stopped by hand (queue-stop); removed q1.json, out.json" and not out.exists()
 
 
+def test_a_row_asked_to_stop_whose_task_is_still_there_has_its_tree_stopped(q, monkeypatch):
+    _set(q["db"], "UPDATE tasks SET status = 'running', pid = 111, started_at = '2026-10-24T19:00:00',"
+                  " stop_requested_at = '2026-10-24T19:00:00' WHERE id = 1")  # fmt: skip
+    monkeypatch.setattr(rq, "pid_alive", lambda pid: True)
+    stopped = []
+    conn = rq.connect(q["db"])
+    with conn:
+        assert rq.recover(conn, stopped.append) == []
+    conn.close()
+    assert (
+        stopped == [111] and _status(q["db"])["status"] == "running"
+    )  # its runner, or a later pass, ends it
+    _set(q["db"], "UPDATE tasks SET stop_requested_at = NULL WHERE id = 1")
+    conn = rq.connect(q["db"])
+    with conn:
+        rq.recover(conn, stopped.append)
+    conn.close()
+    assert stopped == [111]  # a live task nobody asked to stop is left alone
+
+
+def test_an_output_older_than_the_stopped_run_is_kept(q, monkeypatch):
+    out = q["tmp"] / "out.json"
+    out.write_text("an earlier run's conclusion", encoding="utf-8")
+    os.utime(out, (1_000, 1_000))
+    _set(q["db"], "UPDATE tasks SET status = 'running', pid = 111, output = ?,"
+                  " started_at = '2026-10-24T19:00:00',"
+                  " stop_requested_at = '2026-10-24T19:00:00' WHERE id = 1", str(out))  # fmt: skip
+    monkeypatch.setattr(rq, "pid_alive", lambda pid: False)
+    conn = rq.connect(q["db"])
+    with conn:
+        rq.recover(conn)
+    conn.close()
+    assert out.exists() and _status(q["db"])["note"] == "stopped by hand (queue-stop)"
+
+
+def test_a_row_restarted_since_is_left_alone_files_and_all(q):
+    (q["progress"] / "q1.json").write_text("{}", encoding="utf-8")
+    _set(q["db"], "UPDATE tasks SET status = 'running', pid = 222, started_at = '2026-10-24T19:00:00',"
+                  " stop_requested_at = '2026-10-24T19:30:00' WHERE id = 1")  # fmt: skip
+    conn = rq.connect(q["db"])
+    with conn:
+        stale = {"id": 1, "pid": 111, "output": None, "started_at": "2026-10-24T18:00:00"}
+        assert rq.end_stopped(conn, stale) == {"note": "stopped by hand (queue-stop)", "removed": [],
+                                               "ended": False}  # fmt: skip
+    conn.close()
+    row = _status(q["db"])
+    assert (row["status"], row["pid"], row["note"]) == ("running", 222, None)
+    assert row["stop_requested_at"] == "2026-10-24T19:30:00" and (q["progress"] / "q1.json").exists()
+
+
 def test_a_gone_runner_with_no_request_is_queued_again_as_before(q, monkeypatch):
     _set(
         q["db"],
@@ -234,3 +348,27 @@ def test_a_gone_runner_with_no_request_is_queued_again_as_before(q, monkeypatch)
         assert rq.recover(conn) == [1]
     conn.close()
     assert _status(q["db"])["status"] == "queued"
+
+
+# --- the command ------------------------------------------------------------------------------------
+
+
+def _cli(monkeypatch, capsys, *argv):
+    monkeypatch.setattr(cli.sys, "argv", ["run.py", *argv])
+    code = 0
+    try:
+        cli.main()
+    except SystemExit as e:
+        code = e.code
+    out = capsys.readouterr().out
+    return code, json.loads(out) if out.strip() else None
+
+
+def test_queue_stop_asks_the_queue_and_exits_by_the_answer(monkeypatch, capsys):
+    asked = []
+    answers = {1: {"ok": True, "id": 1}, 2: {"ok": False, "error": "task 2 has not started"}}
+    monkeypatch.setattr(rq, "request_stop", lambda task_id: asked.append(task_id) or answers[task_id])
+    assert _cli(monkeypatch, capsys, "queue-stop", "--task-id", "1") == (0, {"ok": True, "id": 1})
+    assert _cli(monkeypatch, capsys, "queue-stop", "--task-id", "2") == (1, answers[2])
+    assert _cli(monkeypatch, capsys, "queue-stop")[0] == 2
+    assert asked == [1, 2]

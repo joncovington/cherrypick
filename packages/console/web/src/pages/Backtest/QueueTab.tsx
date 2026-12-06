@@ -29,7 +29,8 @@ import { GuideLink } from "../../components/GuideLink";
  * up next (numbered, each with the orchestrator's own reason for waiting), the last week's failures
  * and the last month's runs outside the queue. A card opens a lightbox (`?task=`): overview, arguments,
  * result and the log's tail.
- * Read-only: rows are added with `run.py queue-add` and cancelled with `run.py queue-cancel`.
+ * Read-only: rows are added with `run.py queue-add`, cancelled with `run.py queue-cancel` and stopped
+ * while running with `run.py queue-stop`.
  */
 
 const STATUS_CHIP: Record<ResearchTask["status"], string> = {
@@ -1130,7 +1131,8 @@ export function BacktestQueueTab() {
                 <code>
                   run.py queue-add --study &lt;study&gt; [--step &lt;step&gt;] --task &lt;kind&gt; --task-args &apos;&#123;…&#125;&apos;
                 </code>
-                ; cancel a queued one with <code>run.py queue-cancel --task-id N</code>. Read-only here.
+                ; cancel a queued one with <code>run.py queue-cancel --task-id N</code>, stop a running one with{" "}
+                <code>run.py queue-stop --task-id N</code>. Read-only here.
               </p>
             </HelpSection>
             <HelpSection title="Where results are">
