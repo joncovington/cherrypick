@@ -193,6 +193,18 @@ STORES: list[dict[str, Any]] = [
             },
         )
     ),
+    # The full set's long part: one store per underlying whose spec names it.
+    *(
+        {
+            "file": fullset.long_store(sym),
+            "refreshed": True,
+            "holds": f"{sym} standard monthlies {fullset.LONG_DAYS[0]}-{fullset.LONG_DAYS[1]} days out, "
+            f"every strike, each session at five minutes, from {fullset.START}",
+            "built_by": "packages/backtest/scripts/fetch_full_set.py (its CHAIN, research queue)",
+            "used_by": "any study of the set holding a far wing (long-dated flies, ratio spreads)",
+        }
+        for sym in fullset.LONG_SYMBOLS
+    ),
     # The full set's additions (`fullsetadd`): every underlying added on this machine shares these,
     # each row keyed by its symbol, so adding one declares no new file.
     {
@@ -430,6 +442,7 @@ OWN: dict[str, tuple[str, ...]] = {
         for s in fullset.SYMBOLS
         for f in (fullset.near_store, fullset.mid_store)
     },
+    **{fullset.long_store(s): (fullset.SPEC[s]["long_root"],) for s in fullset.LONG_SYMBOLS},
 }
 
 

@@ -47,7 +47,8 @@ PRIORITY = 10
 #: Rows read back per study: a night is about 23 rows and 5 an addition, so this reaches every row a
 #: live one can wait on, where the queue's default 200 soon would not.
 HISTORY = 5000
-#: The set's probe has passed by the time there is a set to extend.
+#: The set's probe has passed by the time there is a set to extend. The long part's probe stays: a
+#: night may be the long fetch's first run, and once its requests are complete (or settled) it passes.
 SKIP_STEPS = frozenset({"probe"})
 
 

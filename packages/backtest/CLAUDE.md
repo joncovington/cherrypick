@@ -783,15 +783,21 @@ a request is sent.
 
 **The full set** (`fullset.py`, pure; `packages/backtest/scripts/fetch_full_set.py`): SPX, QQQ, XSP, SPY,
 IWM, GLD and TLT from 2020-01-01 in three stores per underlying (same-day at 60 s under the `full` tag,
-1-7 days out at one minute, 8-90 days out at five minutes), plus every weekly, monthly and quarter-end
-expiry's end-of-day path and open interest. The plan asks for candidate expiries by the exchanges' rules,
-never the vendor's listing, so planning holds no vendor session; an expiry never listed comes back
-`empty` once. `plan` writes the request files, the script's CHAIN queues the fetches (probe first), and
-`status` reads overall, per-part and per-underlying progress from the stores' own ledgers
-(`fullsetprogress.py`, also `read fullset` for the console's Data tab). The same-day part's total is the
-span's sessions less the days its store records as listing no same-day expiry (`vendor_unlisted_days`,
-written by every `fetch`; `fetch --listing-only`, a `fetch-sessions` row's `listing_only`, records them
-and pulls no session).
+1-7 days out at one minute, 8-90 days out at five minutes) and a fourth for SPX alone, plus every weekly,
+monthly and quarter-end expiry's end-of-day path and open interest. SPX's fourth store is
+`SPX-long-5m.db`: the standard monthlies 30-120 days out under the AM-settled `SPX` root, every strike,
+at five minutes (`fullset.LONG_DAYS`, the spec's `long_root`), so a structure with a far wing (a 3-delta
+put about 100 days out) is marked intraday. The middle store's strike range stops short of that wing, so
+a study holding one reads the long store alone, never a union with the middle store over the days both
+hold. The long part is fetched last, after ten of its own requests as a probe (the nightly refresh drops
+the set's probe but keeps this one), and is never planned for an addition. The plan asks for candidate
+expiries by the exchanges' rules, never the vendor's listing, so planning holds no vendor session; an
+expiry never listed comes back `empty` once. `plan` writes the request files, the script's CHAIN queues
+the fetches (a probe first, and another before the long part), and `status` reads overall, per-part and
+per-underlying progress from the stores' own ledgers (`fullsetprogress.py`, also `read fullset` for the
+console's Data tab). The same-day part's total is the span's sessions less the days its store records as
+listing no same-day expiry (`vendor_unlisted_days`, written by every `fetch`; `fetch --listing-only`, a
+`fetch-sessions` row's `listing_only`, records them and pulls no session).
 
 **Additions to the full set** (`fullsetadd.py`, the script's `add SYM [--from] [--dry-run]` and
 `ADD_CHAIN`): another underlying, added on this machine and recorded in the set's folder

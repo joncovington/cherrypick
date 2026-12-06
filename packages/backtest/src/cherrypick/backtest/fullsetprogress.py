@@ -19,7 +19,7 @@ from . import fullset, paths
 
 STUDY = "fullset"
 FINISHED = ("complete", "empty")
-PARTS = ("zero", "eod", "oi", "near", "mid")
+PARTS = ("zero", "eod", "oi", "near", "mid", "long")
 INTRADAY_LEDGER = (
     'SELECT symbol, session, expiration, start, "end", interval, status FROM intraday_chain_requests'
 )
@@ -113,7 +113,9 @@ def progress(vendor: Path, where: Path | None = None) -> dict:
                        for r in own_paths["requests"] if r["symbol"] in spec["eod"]]  # fmt: skip
         parts["eod"] = tally(planned_eod, eod_ledger)
         parts["oi"] = tally([(spec["root"], d) for d in own_days], oi_ledger)
-        for name, store in (("near", fullset.near_store(sym)), ("mid", fullset.mid_store(sym))):
+        # An underlying without a long part has no `long_<sym>.json`, so that part plans nothing.
+        for name, store in (("near", fullset.near_store(sym)), ("mid", fullset.mid_store(sym)),
+                            ("long", fullset.long_store(sym))):  # fmt: skip
             doc = _load(where, f"{name}_{sym}.json") or {"requests": []}
             keys = [(r["symbol"], r["session"], r["expiration"], r["start"], r["end"], r["interval"])
                     for r in doc["requests"]]  # fmt: skip
