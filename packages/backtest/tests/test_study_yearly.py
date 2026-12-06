@@ -71,7 +71,7 @@ def test_a_yearly_rule_is_accepted_and_needs_no_holdout_floor():
         ({"years": None}, "years"),
         ({"holdout_min_n": 30}, "holdout"),
         ({"splits": []}, "years"),
-        ({"splits": "monthly"}, "splits"),
+        ({"splits": "monthly", "years": None, "holdout_min_n": 30}, "splits is a list"),
         ({"years": {**RULE["years"], "declared": "2026-02-30"}}, "declared"),
         ({"years": {**RULE["years"], "min_trades": 0}}, "min_trades"),
         ({"years": {**RULE["years"], "baseline": ""}}, "baseline"),
@@ -118,7 +118,7 @@ def test_each_year_is_a_part_and_the_sessions_after_the_declaration_are_not_read
     ]
     assert a["parts"][-1] == {"from": DECLARED, "before": None, "n": len(forward), "verdict": ru.NOT_READ}
     assert a["verdict"] == ck.PASS and a["n"] == 300 + len(forward)
-    assert a["history"]["n"] == 300
+    assert a["history"]["n"] == 300 and (a["history"]["from"], a["history"]["before"]) == (None, DECLARED)
 
 
 def test_a_rule_with_listed_splits_judges_as_before_and_writes_no_cuts():
@@ -164,6 +164,7 @@ def test_a_year_under_the_floor_is_shown_and_not_counted():
     y2023 = block["arms"]["A"]["parts"][3]
     assert y2023["n"] == 10 and y2023["counted"] is False and y2023["verdict"] == ck.NO_VERDICT
     assert years_of(block)["counted"] == 5 and years_of(block)["beat_bills"] == 3
+    assert years_of(block)["above_zero"] == 3  # the 2026 year above zero is under the floor
 
 
 def test_a_year_above_zero_can_still_fall_short_of_bills():
@@ -208,6 +209,13 @@ def test_a_baseline_year_under_the_floor_is_not_hard():
     assert years_of(block)["hard"] == 0
 
 
+def test_an_arms_hard_year_under_its_floor_is_not_counted_among_its_hard_years():
+    arm = history([UP]) + year(2021, UP, n=10) + history([UP] * 4, first=2022)
+    block = ru.evaluate(RULE, {"control": LOSING_CONTROL, "A": arm})
+    assert block["arms"]["A"]["parts"][1]["hard"] is True
+    assert years_of(block)["hard"] == 1 and years_of(block)["hard_beat"] == 1
+
+
 def test_the_baseline_must_be_one_of_the_arms():
     with pytest.raises(ValueError, match="baseline"):
         ru.evaluate(RULE, {"A": history([UP] * 6)})
@@ -220,6 +228,7 @@ def test_no_counted_year_is_no_verdict():
     rule = {**RULE, "min_n": 5, "years": {**RULE["years"], "min_trades": 60}}
     block = judge({"A": history([UP] * 6)}, rule)
     assert years_of(block)["counted"] == 0 and block["verdict"]["A"] == ck.NO_VERDICT
+    assert study_run.with_reasons(block)["arms"]["A"]["why"] == "no year held enough trades to count"
 
 
 def test_a_history_that_fails_its_bars_fails_and_its_years_are_still_shown():
@@ -233,6 +242,46 @@ def test_holm_reads_the_history_p():
     rule = {**RULE, "holm": {"alpha": 0.05, "bars": ["capital"]}}
     block = judge({"A": history([UP] * 6)}, rule)
     assert block["arms"]["A"]["holm"]["ok"] is True and block["holm_alpha"] == 0.05
+
+
+WEAK = history([0.0005] * 6, sd=0.0015)  # passes every bar at a p near 1e-7
+
+
+def test_holm_turns_a_history_pass_it_refuses_into_a_fail():
+    rule = {**RULE, "holm": {"alpha": 1e-9, "bars": ["capital"]}}
+    block = judge({"A": history([UP] * 6), "B": WEAK}, rule)
+    b = block["arms"]["B"]
+    assert (
+        b["holm"]["ok"] is False and b["history"]["verdict"] == ck.FAIL and "holm" in b["history"]["failed"]
+    )
+    assert b["verdict"] == ck.FAIL and "failed" not in b
+    assert block["verdict"]["A"] == ck.PASS
+
+
+def test_holms_p_is_the_largest_of_the_named_bars():
+    part = {"bars": {"capital": {"p": 0.01}, "delta": {"p": 0.04}, "tail": {}}}
+    assert ru._holm_p(part, ["capital", "delta"]) == 0.04
+    assert ru._holm_p(part, ["capital", "tail"]) == 1.0
+
+
+def test_coverage_reads_the_history_summed_over_its_years_and_never_the_forward_part():
+    rule = {**RULE, "coverage": {"max_skipped_share": 0.10}}
+    hist = history([UP] * 6)
+    forward = [r for r in year(2026, UP) if r["date"] >= DECLARED]
+    days, later = [r["date"] for r in hist], [r["date"] for r in forward]
+    late = [d for d in days if d >= "2024-01-01"]
+    coverage = {
+        "control": {"eligible": [], "skipped": []},
+        "at": {"eligible": days + later, "skipped": late[:30] + later},  # 30 of 300: at the floor
+        "over": {"eligible": days, "skipped": late[:31]},  # 31 of 300, all in the last two years
+        "lost": {"eligible": days, "skipped": days},
+    }
+    arms = {"control": CONTROL, "at": hist + forward, "over": hist, "lost": history([DOWN] * 6)}
+    block = ru.evaluate(rule, arms, coverage=coverage)
+    assert block["verdict"] == {"control": ck.PASS, "at": ck.PASS, "over": ck.NO_VERDICT, "lost": ck.FAIL}
+    assert block["arms"]["over"]["history"]["why"] == ru.UNPRICED
+    assert block["coverage"]["at"][len(block["splits"])] == {"eligible": len(later), "skipped": len(later)}
+    assert block["coverage"]["over"][4] == {"eligible": 50, "skipped": 31}
 
 
 def test_coverage_over_the_history_floors_an_arm():
@@ -257,8 +306,10 @@ def test_the_forward_reference_is_the_historys_net_over_bills_per_session_traded
         {"date": "2024-01-12", "net": 2.0, "bp": 365.0, "days": 1, "rate": 1.0},
     ]
     assert ru.session_excess(rows) == [4.0, 1.0]
-    ref = judge({"A": history([UP] * 6)})["arms"]["A"]["reference"]
-    assert ref["n"] == 300 and ref["mean"] > 0 and ref["sd"] > 0
+    twice = history([UP] * 6) + history([UP] * 6, seed=2)  # two trades every session
+    forward = [{**r, "net": 100.0} for r in year(2026, UP) if r["date"] >= DECLARED]
+    ref = judge({"A": twice + forward})["arms"]["A"]["reference"]
+    assert ref["n"] == 300 and 0 < ref["mean"] < 0.01 and ref["sd"] > 0
 
 
 # --- why --------------------------------------------------------------------------------------------
@@ -272,3 +323,26 @@ def test_a_yearly_arm_says_why_in_years():
     assert failed == "beat bills in 4 of 6 years and in 0 of its 2 hard years"
     lost = study_run.with_reasons(judge({"A": history([DOWN] * 6)}))["arms"]["A"]["why"]
     assert lost.startswith("the history failed on capital")
+
+
+@pytest.mark.parametrize(
+    "history, said",
+    [
+        (
+            {"verdict": ck.NO_VERDICT, "why": "too many entries unpriced"},
+            "the history: too many entries unpriced",
+        ),
+        (
+            {
+                "verdict": ck.NO_VERDICT,
+                "bars": {"capital": {"verdict": ck.NO_VERDICT, "why": "40 trades, under 80"}},
+            },
+            "the history: 40 trades, under 80",
+        ),
+        ({"verdict": ck.NO_VERDICT, "bars": {}}, "the history: too little to judge"),
+        ({"verdict": ck.FAIL, "failed": []}, "the history failed on the declared bars"),
+    ],
+)
+def test_a_yearly_arm_without_a_history_pass_says_what_its_history_found(history, said):
+    arm = {"n": 1, "history": history, "years": {}, "parts": [], "verdict": history["verdict"]}
+    assert study_run.with_reasons({"arms": {"A": arm}})["arms"]["A"]["why"] == said
