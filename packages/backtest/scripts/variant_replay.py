@@ -51,7 +51,7 @@ from cherrypick.automations import builderform  # noqa: E402
 from cherrypick.core import jsonio, progress  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
-from cherrypick.backtest import exitgrid, ideafiles, ideasearch, paths, settings  # noqa: E402
+from cherrypick.backtest import exitgrid, ideafiles, ideasearch, ledger, paths, settings  # noqa: E402
 from cherrypick.backtest import variantgrid as vg  # noqa: E402
 
 JOB = "variant_replay-run"
@@ -232,6 +232,11 @@ def cmd_run(args) -> int:
             tick=lambda _done: rep.advance("draws", key=symbol),
         )
     licensed = licensed or source.licensed
+    # Counted before the result is written: a result on disk is always in the suite's ledger.
+    points = ledger.arm_points(
+        {key: got["chosen"][arm] for key, arm in got["names"].items() if arm in got["chosen"]}
+    )
+    ledger.record("advisor_variants", args.out, points, start, end)
     result = {
         "name": args.out,
         "kind": "advisor_variants",

@@ -46,7 +46,7 @@ from cherrypick.automations import events  # noqa: E402
 from cherrypick.core import jsonio, progress  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
-from cherrypick.backtest import exitgrid, ideafiles, licensing, paths, settings  # noqa: E402
+from cherrypick.backtest import exitgrid, ideafiles, ledger, licensing, paths, settings  # noqa: E402
 
 JOB = "exit_grid-run"
 #: The code a grid's replay rests on, for resuming it: the Builder backtest's, and this script.
@@ -190,6 +190,10 @@ def cmd_run(args) -> int:
             tick=lambda _done: rep.advance("draws", key=symbol),
         )
     match = matches_run(base_trades, doc)
+    # Counted before the result is written: a result on disk is always in the suite's ledger.
+    ledger.record(
+        "settings_grid", args.out, ledger.arm_points({v: row["arm"] for v, row in grid.items()}), start, end
+    )
     result = {
         "name": args.out,
         "kind": "settings_grid",

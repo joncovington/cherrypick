@@ -79,7 +79,7 @@ from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 from cherrypick.core.jsonio import write_text_atomic
 
-from . import paths, results, splitrule, stats, store
+from . import ledger, paths, results, splitrule, stats, store
 
 MODULE = "flies"
 SCHEMA = "fly_book"
@@ -781,6 +781,8 @@ def run(
                 }
             log(f"{day} ok")
     report = _summarise(rconn, run_id, arms, specs, hashes, per_arm, window, mod=mod)
+    if window in ("design", ALL):  # the same runs `_summarise` counts as trials, written to the ledger too
+        ledger.try_runner(mod.name, {arm: hashes[arm] for arm in arms}, lo, hi)
     report.update(
         {
             "run_id": run_id,

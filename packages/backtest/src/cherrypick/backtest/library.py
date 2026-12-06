@@ -56,7 +56,7 @@ from typing import Any
 
 from cherrypick.core import automationkey, db, jsonio
 
-from . import exitgrid, ideasearch, paths, placebo, splitrule, stats, variantgrid
+from . import exitgrid, ideasearch, ledger, paths, placebo, splitrule, stats, variantgrid
 
 #: The scout's batch kind (`advisor.scout.KIND_BATCH`), held to its source by `tests/test_library.py`.
 KIND_BATCH = "advisor-scout-batch"
@@ -156,6 +156,7 @@ def _ledger():
 def record(batch: str, cid: str, points: Mapping[str, str], win: Mapping[str, str]) -> int:
     """Count each point's trade once per window in the library: the rows added. The same trade on the
     same window adds none; on another window it is another look at the data, so another trial."""
+    ledger.record("library", f"{batch}/{cid}", points, win["first"], win["last"])  # the suite's, unread yet
     with _ledger() as conn, conn:
         return conn.executemany(
             "INSERT OR IGNORE INTO trials (trade_sha, first, last, batch, candidate, point, planned_at) "

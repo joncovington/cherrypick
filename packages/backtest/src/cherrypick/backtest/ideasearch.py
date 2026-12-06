@@ -401,6 +401,11 @@ def adds(conds, feats, design, nets) -> dict | None:
 
 
 # --------------------------------------------------------------------------- the search
+def menu_ids(trades: Sequence[dict], feats: Mapping[str, Mapping], split: str) -> list[str]:
+    """The ideas `search` tries over these trades, by id: its menu, on the design sessions it reads."""
+    return sorted(menu(feats, list(session_nets(splitrule.design_trades(trades, split)))))
+
+
 def search(
     trades: Sequence[dict],
     feats: Mapping[str, Mapping],

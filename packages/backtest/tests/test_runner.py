@@ -9,7 +9,7 @@ from datetime import date, timedelta
 import pytest
 from test_fetch import FakeClient, _rows
 
-from cherrypick.backtest import fetch, paths, results, runner, settings, store, vixfetch
+from cherrypick.backtest import fetch, ledger, paths, results, runner, settings, store, vixfetch
 
 DAYS = ["2025-03-04", "2025-03-05", "2026-10-14", "2026-10-15"]
 #: After the holdout window: a run from here reads only the fixture's last two sessions and spends nothing.
@@ -115,6 +115,17 @@ def test_design_runs_are_trials_counted_once_per_spec(world):
     cfg["arms"]["range-high"]["gate"] = "y"
     (home / "config" / "flies.json").write_text(json.dumps(cfg), encoding="utf-8")
     assert _run(s, "design")["trials_for_module"] == 3, "a changed parameter is a new trial"
+
+
+def test_design_and_whole_history_runs_are_in_the_suites_ledger_too_and_a_holdout_run_is_not(world):
+    s, _ = world
+    _run(s, "design")
+    assert ledger.count() == 2, "control and range-high on the design window"
+    _run(s, "design")
+    assert ledger.count() == 2, "the same trial again adds nothing"
+    _run(s, "all", start=FORWARD)
+    assert ledger.count() == 4, "the same specs on another window are other trials there"
+    assert results.trial_count(results.connect(), "flies") == 2, "the count the run shows is its own store's"
 
 
 def test_the_holdout_needs_asking_for_and_is_spent_once(world):
