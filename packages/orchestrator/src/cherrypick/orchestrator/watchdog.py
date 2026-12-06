@@ -1751,7 +1751,7 @@ def _store_freshness_off(cfg: dict[str, Any]) -> str | None:
 
     if not cfgmod.research_queue_settings(cfg)["fullset_refresh"]["enabled"]:
         return "the nightly refresh is off"
-    gate = backtestgate.backtest_feature(key_present=lambda service, key: True)
+    gate = backtestgate.backtest_feature_keyless()
     return None if gate["available"] else "; ".join(gate["reasons"])
 
 
@@ -1762,7 +1762,7 @@ def _ask_store_freshness(cfg: dict[str, Any]) -> dict[str, Any]:
     if off:
         return {"off": off}
     try:
-        r = _run_module(cfgmod.ROOT, ["-m", "cherrypick.backtest", "read", "freshness"], timeout=60)
+        r = _run_module(cfgmod.ROOT, ["-m", "cherrypick.backtest", "read", "freshness"], timeout=30)
         payload = first_json(r.stdout or "")
     except Exception as exc:  # noqa: BLE001 -- a check that cannot run must not break the sweep
         return {"error": f"{type(exc).__name__}: {exc}"}
@@ -1776,8 +1776,8 @@ def _ask_store_freshness(cfg: dict[str, Any]) -> dict[str, Any]:
             for s in stores
             if s.get("state") == "behind"
         },
-        "fresh": sorted(s["file"] for s in stores if s.get("state") == "fresh"),
-        "unknown": sorted(s["file"] for s in stores if s.get("state") not in ("fresh", "behind")),
+        "fresh": sum(s.get("state") == "fresh" for s in stores),
+        "unknown": sum(s.get("state") not in ("fresh", "behind") for s in stores),
     }
 
 
@@ -1795,14 +1795,13 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
     path = _freshness_state_path()
     cache = util.read_json(path)
     try:
-        asked = datetime.fromisoformat(str(cache.get("at")))
-    except ValueError:
-        asked = None
-    if ask and (asked is None or now_et - asked >= _FRESHNESS_EVERY):
+        due = now_et - datetime.fromisoformat(str(cache.get("at"))) >= _FRESHNESS_EVERY
+    except (ValueError, TypeError):  # never asked, or a stamp that cannot be read
+        due = True
+    if ask and due:
         cache = {"at": now_et.isoformat(timespec="seconds"), "verdict": _ask_store_freshness(cfg)}
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+            util.atomic_write_json(path, cache)
         except OSError:
             pass  # uncached: the next tick asks again, which costs one subprocess
     verdict = cache.get("verdict") or {}
@@ -1816,15 +1815,16 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
             )
         ]  # fmt: skip
     through, behind = verdict.get("through"), verdict.get("behind") or {}
-    unjudged = f"; {len(verdict['unknown'])} not judged" if verdict.get("unknown") else ""
+    unjudged = f"; {verdict['unknown']} not judged" if verdict.get("unknown") else ""
     if not behind:
         return [
             Finding(
                 "backtest.freshness", OK, "Stores current",
-                f"{len(verdict.get('fresh') or [])} store(s) current through {through}{unjudged}.",
+                f"{verdict.get('fresh', 0)} store(s) current through {through}{unjudged}.",
             )
         ]  # fmt: skip
-    listed = "; ".join(f"{f} last {v['last']} ({v['behind']} behind)" for f, v in sorted(behind.items()))
+    names = sorted(behind)
+    listed = "; ".join(f"{f} last {behind[f]['last']} ({behind[f]['behind']} behind)" for f in names)
     return [
         Finding(
             "backtest.freshness",
@@ -1832,7 +1832,7 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
             f"{len(behind)} store(s) behind {through}",
             f"New studies read stores that are behind: {listed}{unjudged}. The fullset-refresh job queues "
             "their fetches each trading morning; a failed or held one is on the research-queue list.",
-            members=tuple(sorted(behind)),
+            members=tuple(names),
         )
     ]
 
