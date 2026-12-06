@@ -127,6 +127,7 @@ describe("the Size section shows both notes", () => {
   const form = (size: Record<string, unknown>, closedTrades: number | null) =>
     html(
       <BuilderForm
+        groupAllocation={null}
         schema={SCHEMA}
         spec={{ symbol: "SPX", legs: [], size }}
         labels={{}}
@@ -154,6 +155,7 @@ describe("the Size section shows both notes", () => {
     const stale = { empty: false, stale: true, data: null, last: { name: "x", symbol: "SPX", state: "placed", max_loss: 400 } } as never;
     const out = html(
       <BuilderForm
+        groupAllocation={null}
         schema={SCHEMA}
         spec={{ symbol: "SPX", legs: [], size: { allocation_pct: 10, allocation: 10000 } }}
         labels={{}}

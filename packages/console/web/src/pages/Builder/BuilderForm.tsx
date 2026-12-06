@@ -947,7 +947,7 @@ export function BuilderForm({
   setPreset,
   payoff,
   closedTrades,
-  groupAllocation = null,
+  groupAllocation,
 }: {
   schema: BuilderSchema;
   spec: Spec;
@@ -964,8 +964,9 @@ export function BuilderForm({
   payoff: Payoff;
   /** Closed paper trades under this name, for the note on turning compounding on. */
   closedTrades?: number | null;
-  /** Its group's allocation today (`groupAllocationOf`): null offers no percent of the group's. */
-  groupAllocation?: number | null;
+  /** Its group's allocation today (`groupAllocationOf`): null offers no percent of the group's. Required,
+   *  so a page that forgets it fails to compile rather than never offering the size. */
+  groupAllocation: number | null;
 }) {
   const tips = useTips();
   const W = schema.words;
