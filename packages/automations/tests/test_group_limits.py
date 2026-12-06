@@ -191,3 +191,32 @@ def test_the_groups_read_counts_each_rule_that_refused():
         "max_open": 1,
         "same_side": 2,
     }
+
+
+# --- the Groups page's check -------------------------------------------------------------------------
+def test_a_limit_set_on_a_group_that_has_run_starts_at_the_next_session():
+    from cherrypick.automations import groupedit
+
+    sat, monday = date(2026, 11, 21), "2026-11-23"
+    ran = {"enabled": True, "start": "2026-11-16", "allocation": 10000}
+    r = groupedit.check({"groups": {"default": ran}}, {"groups": {"default": {**ran, "max_open": 3}}}, sat)
+    assert r["problems"] == []
+    assert "max_open" not in r["block"]["default"]
+    assert r["block"]["default"]["budget_changes"] == [{"from": monday, "allocation": 10000.0, "max_open": 3}]
+    # A group that has not run takes it as given.
+    new = {"enabled": False}
+    r = groupedit.check({"groups": {"default": new}}, {"groups": {"default": {**new, "max_open": 3}}}, sat)
+    assert r["block"]["default"]["max_open"] == 3 and "budget_changes" not in r["block"]["default"]
+
+
+def test_the_page_saving_the_view_as_it_stands_keeps_a_groups_limits():
+    from cherrypick.automations import groupedit
+
+    sat = date(2026, 11, 21)
+    ran = {"enabled": True, "start": "2026-11-16", "max_open": 3, "exclude": "same_side"}
+    (g,) = groupedit.view({"groups": {"default": ran}}, sat)["groups"]
+    assert (g["max_open"], g["exclude"]) == (3, "same_side")
+    keys = ("enabled", "start", "allocation", "max_risk", "shares", "per_day", "max_open", "exclude")
+    sent = {k: g[k] for k in keys if k in g}
+    r = groupedit.check({"groups": {"default": ran}}, {"groups": {"default": sent}}, sat)
+    assert r["problems"] == [] and r["block"]["default"] == ran

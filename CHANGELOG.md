@@ -126,6 +126,14 @@ beyond the latest release.
   again over" its two halves or as long before it adds a by-window card: the same arms' headline
   figures over each window, side by side, each with its sessions and marked thin where they are few.
   `core.portfolio read` takes `--from`, `--last` and `--compare`. Nothing to do.
+- **A group can limit what its members hold together** (#1732). In `automations.json`, a group may set
+  `per_day` (the most entries its members make in a session), `max_open` (the most positions they hold
+  open at once) and `exclude`: `same_side` skips a member's entry while the group holds a position on
+  the same symbol leaning the same way (a short call spread is bearish, a short put spread bullish, an
+  even condor or a calendar neutral), `same_side_expiry` only on the same expiry too. Each refusal is
+  recorded by the rule that bound it. On a group that has run, a limit starts at a session like a budget
+  change (`budget_changes`), so its earlier sessions read unchanged; the Groups page does not edit them
+  yet. Nothing to do unless you set one.
 
 ### Fixes
 

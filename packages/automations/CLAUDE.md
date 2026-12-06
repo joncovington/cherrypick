@@ -116,7 +116,7 @@ false, reinstating sets false and leaves `enabled` false, so it trades only once
 What it holds is still managed to its exits.
 
 **A group's budget** (`config.groups`, `budgets.py`). A budget is `allocation`, `max_risk` and
-`shares`. Once a group has run (switched on with no start, or its start come), the Groups check
+`shares`, and the group's limits (`per_day`, `max_open`, `exclude`; below). Once a group has run (switched on with no start, or its start come), the Groups check
 (`groupedit.check`) never rewrites the budget it ran on: a different one is a dated change in
 `budget_changes` (`[{"from": session, **budget}]`, the budget whole, dates rising) from the next
 session (`groupedit.next_session`: the first not yet open, today's before the 09:30 ET open), replacing
@@ -147,8 +147,9 @@ when one member has no bound. The groups view carries it, each member's `shape` 
 stacked (`analytics`' line with its running net), the net and drawdown as shares of the
 allocation each trade's session carried (`config.budget_at`, the configured figure), added, never compounded, the most `capital` open at once against its `max_risk` and each member's against its
 share (a position counts from its entry session through its exit session, so the figure is an upper
-bound at a session's grain), the sessions missed with `group_risk` by which cap bound (the one with
-less room in the check's own reading), and `core.portfolio` over the members' net per session. The
+bound at a session's grain), the sessions missed with a group rule by which one bound
+(`group_risk` by its cap or the member's share, the one with less room in the check's own reading;
+`per_day`, `max_open`, `same_side`), and `core.portfolio` over the members' net per session. The
 automations in no group are one line beside them. Membership is the config's now. Read-only.
 
 **The config check** (`configcheck.py`, `cli check [--stdin]`). Would the paper loop refuse this config? It
@@ -188,6 +189,23 @@ the maximum loss at the mid, whole-position dollars, the paper ledger's `capital
 count to fit and refuses the entry (`group_risk`) when not one fits; a size's `minimum` never lifts it
 over the cap. The driver's book and the paper ledger give the engine the same two readings, each open
 position's risk and each arm's closed results in close order.
+
+**A group's limits** (#1732). A group may also set `per_day`, the most entries its members make together
+in a session, `max_open`, the most positions they hold open together, and `exclude`: `same_side` skips a
+member's entry while the group holds an open position on the same symbol leaning the same way, and
+`same_side_expiry` only when that position is on the entry's expiry too. A structure leans by its payoff at
+expiry below every strike against above them, each leg at intrinsic (`model.direction`): a short call
+spread is bearish, a short put spread and a poor man's covered call bullish, an iron condor with even
+wings, a calendar and a double calendar neutral; neutral matches neutral, since two of them stack the same
+bet. The counts are checked beside the arm's own limits, the exclusion once the strikes are placed;
+each refusal is its own reason (`group_per_day`, `group_max_open`, `group_same_side`). The limits are part
+of the budget, so a running group's change is dated like any other, and `config.apply_groups` puts every
+dated row on each member (`group_limits`) for the engine to read the session's (`config.limits_at`): a
+session before a change decides as it did. An open position carries its symbol and lean (`OpenPosition`),
+from `engine.held` in the driver's book and the paper tick, and from its ledger row and legs in the paper
+loop (`feed.open_positions`); one recorded before they were kept matches nothing. The backtest driver
+replays one symbol, so a group spanning symbols counts only that symbol's members there, as with its cap.
+The Groups page does not edit them yet.
 
 **Safeguards are stated, never defaulted.** Every arm's `limits` names `max_open` and `per_day`; the
 engine reads them with no fallback, so an arm cannot run under a cap it did not state. `per_day` is 1:
