@@ -200,6 +200,14 @@ def test_long_expiries_are_the_monthlies_30_to_120_days_out():
     assert exps == [date(2026, 2, 20), date(2026, 3, 20), date(2026, 4, 17)]
 
 
+def test_long_expiries_hold_a_monthly_exactly_30_and_120_days_out_and_not_one_day_more():
+    feb, may = date(2026, 2, 20), date(2026, 5, 15)  # third Fridays
+    assert feb in fullset.long_expiries(feb - timedelta(days=30))
+    assert feb not in fullset.long_expiries(feb - timedelta(days=29))
+    assert may in fullset.long_expiries(may - timedelta(days=120))
+    assert may not in fullset.long_expiries(may - timedelta(days=121))
+
+
 def test_long_part_is_spx_alone_under_its_monthly_root():
     assert fullset.LONG_SYMBOLS == ("SPX",)
     assert fullset.long_store("SPX") == "SPX-long-5m.db"
