@@ -31,25 +31,25 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** One arm as the module printed it, or null when it is not that shape. */
 function armOf(v: unknown): ArmSettings | null {
   if (!isObj(v) || typeof v["name"] !== "string" || !Array.isArray(v["rows"])) return null;
-  const rows = v["rows"]
-    .filter(
-      (r): r is Record<string, string> =>
-        isObj(r) &&
-        SECTIONS.has(String(r["section"])) &&
-        typeof r["key"] === "string" &&
-        typeof r["label"] === "string" &&
-        typeof r["value"] === "string",
-    )
-    .map((r): ArmSettings["rows"][number] => ({
-      section: r["section"] as ArmSettings["rows"][number]["section"],
-      key: r["key"]!,
-      label: r["label"]!,
-      value: r["value"]!,
-      ...(r["scope"] === "module" ? { scope: "module" as const } : {}),
-    }));
-  // A module that names no state runs every arm it lists (MEIC lists only its running arms).
-  const state: ArmState = STATES.has(String(v["state"])) ? (v["state"] as ArmState) : "running";
-  const reason = typeof v["reason"] === "string" ? v["reason"] : null;
+  const rows = v["rows"].filter(
+    (r): r is ArmSettings["rows"][number] =>
+      isObj(r) &&
+      SECTIONS.has(String(r["section"])) &&
+      typeof r["key"] === "string" &&
+      typeof r["label"] === "string" &&
+      typeof r["value"] === "string" &&
+      (r["scope"] === undefined || r["scope"] === "module"),
+  );
+  // An arm that names no state runs; one whose state the tab cannot read is never said to.
+  const named = v["state"] !== undefined;
+  const known = STATES.has(String(v["state"]));
+  const state: ArmState = !named ? "running" : known ? (v["state"] as ArmState) : "off";
+  const reason =
+    named && !known
+      ? `the module gave a state the tab cannot read: ${String(v["state"])}`
+      : typeof v["reason"] === "string"
+        ? v["reason"]
+        : null;
   return { name: v["name"], state, reason, spec: isObj(v["spec"]) ? v["spec"] : {}, rows };
 }
 

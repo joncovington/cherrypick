@@ -91,7 +91,7 @@ function fromArm(q: UseQueryResult<ArmSettingsResult> | undefined, ref: Extract<
   const label = `${moduleName(ref.module)} · ${ref.name}`;
   const arm = q?.data?.arms.find((a) => a.name === ref.name);
   const why = q?.isError ? errorText(q) : (q?.data?.error ?? (q?.data && !arm ? "not an arm of the module" : null));
-  const kind = arm?.state === "off" ? "arm, off" : arm?.state === "retired" ? "arm, retired" : "arm";
+  const kind = arm && arm.state !== "running" ? `arm, ${arm.state}` : "arm";
   return { label, kind, spec: arm?.spec ?? null, own: arm?.rows ?? [], why, loading: q?.isLoading ?? true, note: q?.data?.note ?? null };
 }
 
@@ -251,7 +251,7 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
                   ref: { kind: "arm", module: owner, name: a.name } as RunRef,
                   text: a.text,
                 })),
-                armList.off,
+                armList.greyed,
               )
             : null}
         </>

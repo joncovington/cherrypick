@@ -95,7 +95,7 @@ export function baseOf(values: unknown[]): number {
   return values.findIndex((v) => v !== null && v !== UNREAD);
 }
 
-function rowOf(section: SettingSection, key: string, label: string, values: Array<string | null>): SettingRow {
+function rowOf(section: SettingSection, key: string, label: string, values: Array<string | null>, moduleWide = false): SettingRow {
   const shown = values.map((v) => v ?? UNREAD);
   const base = baseOf(shown);
   return {
@@ -104,7 +104,7 @@ function rowOf(section: SettingSection, key: string, label: string, values: Arra
     label,
     values: shown,
     differs: shown.map((v, i) => base >= 0 && i !== base && v !== UNREAD && v !== shown[base]),
-    moduleWide: false,
+    moduleWide,
   };
 }
 
@@ -191,15 +191,15 @@ export function settingRows(
   const sharedKeys = new Set(shared.map((r) => r.key));
   const byKey = new Map<string, ArmSettingRow>();
   for (const r of own.flatMap((rows) => rows ?? [])) if (!sharedKeys.has(r.key)) byKey.set(r.key, r);
-  const theirs = [...byKey.values()].map((one) => ({
-    ...rowOf(
+  const theirs = [...byKey.values()].map((one) =>
+    rowOf(
       one.section,
       one.key,
       one.label,
       specs.map((s, i) => (s === null ? null : (ownOf(i, one.key) ?? NOT_A_SETTING))),
+      one.scope === "module",
     ),
-    moduleWide: one.scope === "module",
-  }));
+  );
   return [...shared, ...theirs];
 }
 
@@ -210,16 +210,16 @@ export function settingRows(
  */
 export function armChoices(arms: ArmSettings[]): {
   offer: Array<{ name: string; text: string }>;
-  off: Array<{ text: string; why: string }>;
+  greyed: Array<{ text: string; why: string }>;
 } {
   const offer: Array<{ name: string; text: string }> = [];
-  const off: Array<{ text: string; why: string }> = [];
+  const greyed: Array<{ text: string; why: string }> = [];
   for (const a of arms) {
-    if (!ARM_NAME.test(a.name)) off.push({ text: a.name, why: "its name cannot be carried in the address" });
-    else if (a.state === "retired") off.push({ text: a.name, why: a.reason ?? "retired" });
+    if (!ARM_NAME.test(a.name)) greyed.push({ text: a.name, why: "its name cannot be carried in the address" });
+    else if (a.state === "retired") greyed.push({ text: a.name, why: a.reason ?? "retired" });
     else offer.push({ name: a.name, text: a.state === "off" ? `${a.name} (off)` : a.name });
   }
-  return { offer, off };
+  return { offer, greyed };
 }
 
 /** The rows by section, a section with none left out: what both the table and the phone's blocks draw. */

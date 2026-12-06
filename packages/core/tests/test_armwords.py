@@ -154,3 +154,14 @@ def test_each_arm_carries_its_state_and_the_module_its_note():
     ]
     assert doc["note"] == "winding down"
     assert arm_settings("mod", [("a", {}, {})], TABLE, skip=())["note"] is None
+
+
+def test_a_state_or_scope_the_tab_cannot_read_is_refused():
+    import pytest
+
+    with pytest.raises(ValueError):
+        Setting("x", "TRADE", "X", scope="arms")
+    with pytest.raises(ValueError):
+        arm_settings("mod", [("a", {}, {})], TABLE, skip=(), states={"a": ("asleep", None)})
+    with pytest.raises(ValueError):
+        arm_settings("mod", [("a", {}, {})], TABLE, skip=(), states={"typo": ("off", None)})

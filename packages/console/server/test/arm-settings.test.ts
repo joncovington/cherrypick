@@ -49,13 +49,11 @@ describe("a module's arms in words", () => {
             state: "off",
             reason: "not enabled",
             spec: {},
-            rows: [
-              { ...ROW, scope: "module" },
-              { ...ROW, scope: "arm" },
-            ],
+            rows: [{ ...ROW, scope: "module" }, { ...ROW, scope: "arm" }, ROW],
           },
           { name: "b", state: "retired", reason: "retired 2026-10-15", spec: {}, rows: [] },
           { name: "c", state: "asleep", reason: 3, spec: {}, rows: [] },
+          { name: "d", reason: 3, spec: {}, rows: [] },
         ],
       },
     }));
@@ -64,7 +62,8 @@ describe("a module's arms in words", () => {
     expect(out.arms.map((a) => [a.name, a.state, a.reason])).toEqual([
       ["a", "off", "not enabled"],
       ["b", "retired", "retired 2026-10-15"],
-      ["c", "running", null],
+      ["c", "off", "the module gave a state the tab cannot read: asleep"],
+      ["d", "running", null],
     ]);
     expect(out.arms[0]!.rows).toEqual([{ ...ROW, scope: "module" }, ROW]);
   });

@@ -15,11 +15,11 @@ from collections.abc import Mapping
 
 from cherrypick.core import config as _cfg
 from cherrypick.core.armwords import Setting, arm_settings, automation_row, words
+from cherrypick.core.clock import RTH_CLOSE_MINUTE, min_to_hhmm
 
 from cherrypick.weeklyput import clock, engine, paper_loop, stream_request
 
 MODULE = "weeklyput"
-REGULAR_CLOSE_MIN = 16 * 60  # a half day is not traded, so the window always reads off the 16:00 close
 
 TABLE = (
     Setting("long_delta", "TRADE", "Long put delta", absent="none: a naked put"),
@@ -38,61 +38,56 @@ TABLE = (
 SKIP = frozenset({"quantity", "names", "enabled", "arm", "source", "stream_cache_db"})
 
 
-def base_params(config: Mapping) -> dict:
+def base_params(config: dict) -> dict:
     """The module's own settings as the loop reads them, its code defaults included."""
     return {
         **clock.WINDOW_DEFAULTS,
         "put_band": list(stream_request.DEFAULT_PUT_BAND),
-        **paper_loop.defaults(dict(config)),
+        **paper_loop.defaults(config),
     }
 
 
-def _hhmm(minute: int) -> str:
-    return f"{minute // 60:02d}:{minute % 60:02d}"
-
-
-def shared(config: Mapping, base: Mapping, params: Mapping) -> tuple[dict, list[dict]]:
+def shared(symbols: str, params: Mapping) -> tuple[dict, list[dict]]:
     """The settings an automation also has: the entry weekday and size in the automation format, and
-    the names, legs, expiry and entry window on the automation's own rows."""
-    try:
-        symbols = ", ".join(paper_loop.arm_names(dict(config), str(params["arm"])))
-    except (ValueError, TypeError) as exc:
-        symbols = f"its names do not read: {exc}"
+    the names, legs, expiry and entry window on the automation's own rows. `params` holds the
+    module's window (module-wide, laid over the arm's); a half day is not traded, so it reads off
+    the regular close."""
     legs = f"sell the put nearest {words(engine.TARGET_DELTA)} delta"
     if params.get("long_delta") is not None:
         legs += f", buy the put nearest {words(params['long_delta'])} delta below it"
-    start = REGULAR_CLOSE_MIN - int(base["decision_minutes_before_close"])
-    end = start + int(base["decision_window_minutes"])
+    start = RTH_CLOSE_MINUTE - int(params["decision_minutes_before_close"])
+    end = start + int(params["decision_window_minutes"])
     rows = [
         automation_row("symbol", symbols),
         automation_row("legs", legs),
         automation_row("expiry", f"the weekly expiry {clock.TENOR_DAYS} days out, never a monthly week"),
-        automation_row("when", f"{_hhmm(start)} to {_hhmm(end)} ET on the entry session"),
+        automation_row("when", f"{min_to_hhmm(start)} to {min_to_hhmm(end)} ET on the entry session"),
     ]
     return {"weekdays": [4], "size": {"contracts": params.get("quantity", 1)}}, rows
 
 
-def _state(config: dict, arm: str, block: Mapping) -> tuple[str, str | None]:
-    """running, or off with why: not enabled, or a block the loop refuses (as `sound_arms` does)."""
-    if not (block or {}).get("enabled", True):
-        return "off", "not enabled"
-    try:
-        paper_loop.long_delta(paper_loop.merged_params(config, arm))
-        paper_loop.arm_names(config, arm)
-    except (ValueError, TypeError) as exc:
-        return "off", str(exc)
-    return "running", None
-
-
 def settings(config: Mapping) -> dict:
-    """Every declared arm's settings, each resolved as the paper loop resolves it."""
+    """Every declared arm's settings, each resolved as the paper loop resolves it, and whether it
+    runs by the loop's own test (`paper_loop.sound_arm`)."""
     config = dict(config)
-    declared = _cfg.registry(config, label=MODULE)
-    base = base_params(config)
-    arms = [(a, paper_loop.merged_params(config, a), dict(block or {})) for a, block in declared.items()]
-    states = {a: _state(config, a, block) for a, block in declared.items()}
+    arms, states, symbols = [], {}, {}
+    for arm, block in _cfg.registry(config, label=MODULE).items():
+        own = dict(block or {})
+        arms.append((arm, paper_loop.merged_params(config, arm), own))
+        try:
+            symbols[arm] = ", ".join(paper_loop.sound_arm(config, arm))
+            states[arm] = ("running", None) if own.get("enabled", True) else ("off", "not enabled")
+        except (ValueError, TypeError) as exc:
+            symbols[arm] = f"its names do not read: {exc}"
+            states[arm] = ("off", str(exc))
     return arm_settings(
-        MODULE, arms, TABLE, SKIP, lambda p: shared(config, base, p), base=base, states=states
+        MODULE,
+        arms,
+        TABLE,
+        SKIP,
+        lambda p: shared(symbols[p["arm"]], p),
+        base=base_params(config),
+        states=states,
     )
 
 

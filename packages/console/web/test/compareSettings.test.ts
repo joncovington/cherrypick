@@ -244,7 +244,7 @@ describe("a module-wide setting and an arm's state (#1798)", () => {
       spec: {},
       rows: [],
     });
-    const { offer, off } = armChoices([
+    const { offer, greyed } = armChoices([
       arm("unhedged", "running"),
       arm("spread-long3", "off", "not enabled"),
       arm("atm_calendar", "retired", "retired 2026-10-15"),
@@ -255,7 +255,7 @@ describe("a module-wide setting and an arm's state (#1798)", () => {
       { name: "unhedged", text: "unhedged" },
       { name: "spread-long3", text: "spread-long3 (off)" },
     ]);
-    expect(off).toEqual([
+    expect(greyed).toEqual([
       { text: "atm_calendar", why: "retired 2026-10-15" },
       { text: "old", why: "retired" },
       { text: "x".repeat(65), why: "its name cannot be carried in the address" },

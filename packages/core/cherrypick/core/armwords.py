@@ -35,6 +35,10 @@ from typing import Any
 
 # What an arm reads when it leaves a setting to the module's default.
 DEFAULT = "the default"
+# An arm's state: running today, declared but not running (still comparable), or retired.
+STATES = ("running", "off", "retired")
+# A setting each arm reads from its own block, or one the module reads once for every arm.
+SCOPES = ("arm", "module")
 
 
 def _fixed(d: Decimal) -> str:
@@ -99,6 +103,10 @@ class Setting:
     scope: str = "arm"
     absent: str = DEFAULT
 
+    def __post_init__(self) -> None:
+        if self.scope not in SCOPES or self.kind not in KINDS:
+            raise ValueError(f"{self.key}: scope must be one of {SCOPES} and kind one of {sorted(KINDS)}")
+
 
 # The automation rows a module's own words can fill (Compare › settings' own layout).
 AUTOMATION_ROWS = {
@@ -130,30 +138,32 @@ def arm_rows(
     table: Iterable[Setting],
     keys: Iterable[str],
     extras: Iterable[str] = (),
-    base: Mapping | None = None,
-    own: Mapping | None = None,
-    unread: Iterable[Setting] = (),
 ) -> list[dict]:
-    """The rows of one arm: each table setting in `keys` (a module-wide one read from `base`), then
-    a row under OTHER for each of `extras` (keys some arm sets that the table does not know), then
-    one for each module-wide setting in `unread` that some arm sets in `own` though it is not read.
-    A setting the arm leaves out reads its `absent` word."""
+    """The rows of one arm: each table setting in `keys`, then a row under OTHER for each of `extras`
+    (keys some arm sets that the table does not know). A setting the arm leaves out reads its
+    `absent` word."""
     keys = set(keys)
-    base = base or {}
-    own = own or {}
 
     def value(s: Setting) -> str:
-        src = base if s.scope == "module" else params
-        return words(src[s.key], s.kind) if s.key in src else s.absent
+        return words(params[s.key], s.kind) if s.key in params else s.absent
 
     rows = [_row(module, s.key, s.section, s.label, value(s), s.scope) for s in table if s.key in keys]
-    rows += [_row(module, k, "OTHER", k, words(params[k]) if k in params else DEFAULT) for k in extras]
-    for s in unread:
-        said = "not set"
-        if s.key in own:
-            said = f"{words(own[s.key], s.kind)}, not read: the module's value runs"
-        rows.append(_row(module, f"{s.key}:arm", "OTHER", f"{s.label}, set on this arm", said))
-    return rows
+    return rows + [_row(module, k, "OTHER", k, value(Setting(k, "OTHER", k))) for k in extras]
+
+
+def _unread_rows(module: str, unread: Iterable[Setting], own: Mapping) -> list[dict]:
+    """One OTHER row for each module-wide setting some arm sets though the module never reads it
+    there: this arm's value and that it is not read, or that this arm does not set it."""
+    return [
+        _row(
+            module,
+            f"{s.key}:arm",
+            "OTHER",
+            f"{s.label}, set on this arm",
+            f"{words(own[s.key], s.kind)}, not read: the module's value runs" if s.key in own else "not set",
+        )
+        for s in unread
+    ]
 
 
 def arm_settings(
@@ -172,27 +182,29 @@ def arm_settings(
     every arm. `shared(params)` gives an arm's automation-format fragment and its rows on the keys an
     automation row also has.
 
-    `base` is the module's own resolved config, read for a module-wide setting. `states` maps an
-    arm's name to (state, reason); an arm it leaves out is running. `note` is the module's word for
-    the tab, or None."""
-    arms = list(arms)
+    `base` is the module's own resolved config: a module-wide setting reads its value there, laid
+    over every arm's. `states` maps an arm's name to (state, reason), each state one of `STATES`; an
+    arm it leaves out is running. `note` is the module's word for the tab, or None."""
     table = list(table)
-    base = base or {}
-    states = states or {}
-
-    def holds(s: Setting) -> bool:
-        return s.key in base if s.scope == "module" else any(s.key in params for _, params, _ in arms)
-
-    held = {s.key for s in table if holds(s)}
-    known = _known(table, skip)
-    set_by_arms = (k for _, _, own in arms for k in own)
-    extras = list(dict.fromkeys(k for k in set_by_arms if not k.startswith("_") and k not in known))
-    unread = [s for s in table if s.scope == "module" and any(s.key in own for _, _, own in arms)]
-    out = []
+    names = set()
+    module_wide = {s.key: base[s.key] for s in table if s.scope == "module" and base and s.key in base}
+    resolved = []
     for name, params, own in arms:
+        names.add(name)
+        resolved.append((name, {**params, **module_wide}, own))
+    states = dict(states or {})
+    if set(states) - names or any(st not in STATES for st, _ in states.values()):
+        raise ValueError(f"{module}: states must name its arms, each one of {STATES}: {states}")
+    held = {s.key for s in table if any(s.key in params for _, params, _ in resolved)}
+    known = _known(table, skip)
+    set_by_arms = (k for _, _, own in resolved for k in own)
+    extras = list(dict.fromkeys(k for k in set_by_arms if not k.startswith("_") and k not in known))
+    unread = [s for s in table if s.scope == "module" and any(s.key in own for _, _, own in resolved)]
+    out = []
+    for name, params, own in resolved:
         spec, rows = shared(params) if shared else ({}, [])
         state, reason = states.get(name, ("running", None))
-        rows = rows + arm_rows(module, params, table, held, extras, base, own, unread)
+        rows = rows + arm_rows(module, params, table, held, extras) + _unread_rows(module, unread, own)
         out.append({"name": name, "state": state, "reason": reason, "spec": spec, "rows": rows})
     return {"ok": True, "module": module, "note": note, "arms": out}
 

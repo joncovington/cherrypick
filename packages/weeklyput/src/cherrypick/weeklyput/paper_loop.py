@@ -27,6 +27,7 @@ import time
 from datetime import date, datetime
 
 from cherrypick.core import calendar as _cal
+from cherrypick.core import clock as _clock
 from cherrypick.core import config as _cfg
 from cherrypick.core import paperloop as _paperloop
 from cherrypick.core.clock import minutes_since as _minutes_since
@@ -294,6 +295,14 @@ def run_marks(config: dict, conn, *, cache_path: str, when: datetime, force: boo
 
 
 # --------------------------------------------------------------------------- enter
+def sound_arm(config: dict, arm: str) -> dict[str, dict]:
+    """The names an arm sells, once its own block reads: raises what `sound_arms` refuses it for (a
+    bad `long_delta` or `names`). The one test of an arm's block, so the console's word on whether an
+    arm runs (`armwords`) is the loop's own."""
+    long_delta(merged_params(config, arm))
+    return arm_names(config, arm)
+
+
 def sound_arms(config: dict, conn, day: date) -> dict[str, dict[str, dict]]:
     """{arm: its names} for each enabled arm whose own block reads. An arm whose `names` or
     `long_delta` is wrong is refused alone (`config_error`, journaled), so it never stops the other
@@ -301,8 +310,7 @@ def sound_arms(config: dict, conn, day: date) -> dict[str, dict[str, dict]]:
     out = {}
     for arm in enabled_arms(config):
         try:
-            long_delta(merged_params(config, arm))
-            out[arm] = arm_names(config, arm)
+            out[arm] = sound_arm(config, arm)
         except (ValueError, TypeError) as exc:
             db.record_decision(
                 conn,
@@ -653,7 +661,7 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         "date": today.isoformat(),
         "half_day": half_day,
         "decision_window": (
-            None if half_day else f"{start // 60:02d}:{start % 60:02d}-{end // 60:02d}:{end % 60:02d} ET"
+            None if half_day else f"{_clock.min_to_hhmm(start)}-{_clock.min_to_hhmm(end)} ET"
         ),
         "entry_today": entering.isoformat() if entering and not half_day else None,
         "entry_refused": HALF_DAY_REASON if entering and half_day else None,
