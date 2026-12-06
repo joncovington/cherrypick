@@ -223,7 +223,7 @@ class Windows:
         for bar, k, b, a, u in conn.execute(
             "SELECT bar, strike, bid, ask, underlying FROM intraday_chain_quotes "
             f"WHERE symbol = ? AND session = ? AND expiration = ? AND bar IN ({','.join('?' * len(bars))}) "
-            f"AND strike IN ({','.join('?' * len(strikes))}) AND right IN ('PUT', 'P')",
+            f"AND strike IN ({','.join('?' * len(strikes))}) AND UPPER(right) IN ('PUT', 'P')",
             (self.root, session, expiry, *bars, *strikes),
         ):
             slot = out.setdefault(bar, {"bar": bar, "legs": {}, "underlying": None})

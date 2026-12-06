@@ -391,6 +391,19 @@ def test_a_window_the_study_did_not_request_is_refused(tmp_path):
         conn.close()
 
 
+def test_marks_read_puts_however_the_store_spells_the_right(tmp_path):
+    inputs, db = _store(tmp_path, lambda day, bar: 5000.0, through="2024-01-10")
+    conn = sqlite3.connect(db)
+    try:
+        exp = inputs.expiries("2024-01-03")[0]
+        before = inputs.marks(conn, "2024-01-03", exp, [4000.0, 4500.0])
+        conn.execute("UPDATE intraday_chain_quotes SET right = lower(right)")
+        after = inputs.marks(conn, "2024-01-03", exp, [4000.0, 4500.0])
+    finally:
+        conn.close()
+    assert before and after == before
+
+
 # --------------------------------------------------------------------------- the gate
 
 
