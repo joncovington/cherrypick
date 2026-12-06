@@ -99,7 +99,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
 - **Every new result carries the long run** (`study.longrun.long_run`, written by the scaffold as
   `long_run`): each arm year by year over the same read parts, with the sessions it traded, its net,
   its worst drawdown, the market that year in words (SPY's return beyond ±5% rising or falling, else
-  flat; the year's mean VIX under 16 calm, over 22 volatile) and a whole-run row. It is reported beside
+  flat; the year's mean VIX under 16 calm, over 22 volatile, both read only to the run's last trade)
+  and a whole-run row. The sessions are stored as pieces (weekdays, the day coverage began, the run's
+  last day) for the console to word. It is reported beside
   the verdict and never judged; `left_out` names the parts the verdict did not read.
 - **A run into the holdout needs a design pass on record** where the declaration reads the holdout
   only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design

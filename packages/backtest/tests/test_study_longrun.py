@@ -4,6 +4,7 @@ read, with the sessions it traded, its net, its worst drawdown and the market th
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, timedelta
 
 import pytest
 
@@ -45,23 +46,50 @@ def test_a_year_with_no_close_before_it_is_measured_from_its_first():
     assert longrun.market_words(2021, {"2021-01-04": 100.0, "2021-12-31": 104.0}, {}) == "flat"
 
 
-@pytest.mark.parametrize(
-    "days, first, last, words",
-    [
-        (["2020-01-06", "2020-01-08", "2020-01-10"], False, False, "Mon Wed Fri"),
-        ([f"2022-05-{d:02d}" for d in range(16, 21)], True, False, "every day from May"),
-        (["2026-01-05", "2026-12-04"], False, True, "Mon Fri to Dec 4"),
-        (["2024-01-02"], True, True, "Tue to Jan 2"),
-        (["2023-03-06", "2023-03-08"], False, False, "Mon Wed"),
-    ],
-)
-def test_the_sessions_say_the_weekdays_traded_and_where_the_run_starts_and_ends(days, first, last, words):
-    assert longrun.sessions_words(days, first, last) == words
+def _days(start: str, end: str, weekdays: set[int]) -> list[str]:
+    d, out = date.fromisoformat(start), []
+    while d <= date.fromisoformat(end):
+        if d.weekday() in weekdays:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def test_the_sessions_hold_the_weekdays_traded_and_where_the_run_starts_and_ends():
+    assert longrun.sessions(["2020-01-06", "2020-01-08", "2020-01-10"], True, False, set()) == {
+        "weekdays": ["Mon", "Wed", "Fri"], "from": None, "to": None,
+    }  # fmt: skip
+    assert longrun.sessions(["2020-03-02", "2020-03-04"], True, False, set())["from"] == "2020-03-02"
+    assert longrun.sessions(["2026-01-05", "2026-12-04"], False, True, {0, 4}) == {
+        "weekdays": ["Mon", "Fri"], "from": None, "to": "2026-12-04",
+    }  # fmt: skip
+    # A later year that starts after January with no weekday new to the run began nothing.
+    assert longrun.sessions(["2023-03-06", "2023-03-08"], False, False, {0, 2})["from"] is None
+
+
+def test_a_year_whose_index_added_expiries_says_from_when_its_coverage_widened():
+    # Mon/Wed/Fri until the index listed Tuesday and Thursday expiries in May 2022.
+    mwf = {0, 2, 4}
+    rows = [
+        _row(d, 1)
+        for d in _days("2021-01-04", "2022-04-29", mwf) + _days("2022-05-02", "2022-12-30", set(range(5)))
+    ]
+    years = longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, {}))["arms"]["a"]["years"]
+    assert [(y["year"], y["sessions"]) for y in years] == [
+        (2021, {"weekdays": ["Mon", "Wed", "Fri"], "from": None, "to": None}),
+        (2022, {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03", "to": "2022-12-30"}),
+    ]
+
+
+def test_a_sparse_arm_says_from_only_for_a_weekday_new_to_the_run():
+    rows = [_row(d, 1) for d in ["2021-02-01", "2021-03-03", "2022-04-04", "2022-06-08", "2022-07-05"]]
+    years = longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, {}))["arms"]["a"]["years"]
+    assert [y["sessions"]["from"] for y in years] == ["2021-02-01", "2022-07-05"]
 
 
 def test_each_year_and_the_whole_run_carry_net_and_the_worst_drawdown():
     rows = [_row("2021-03-01", 100), _row("2021-04-01", -150), _row("2021-05-03", 30),
-            _row("2022-02-01", -40), _row("2022-03-01", -20), _row("2022-04-01", 70)]  # fmt: skip
+            _row("2022-10-03", -40), _row("2022-11-01", -20), _row("2022-12-30", 70)]  # fmt: skip
     out = longrun.long_run(_block("pass"), {"a": rows}, [], market=(CLOSES, VIX))
     assert out["reported"] == "beside the verdict, never judged" and out["market"] == "SPY"
     table = out["arms"]["a"]
@@ -70,9 +98,9 @@ def test_each_year_and_the_whole_run_carry_net_and_the_worst_drawdown():
         (2022, 3, 10.0, -60.0, "falling, volatile"),
     ]
     assert table["all"] == {
-        "years": 2, "n": 6, "net": -10.0, "drawdown": -180.0, "from": "2021-03-01", "to": "2022-04-01",
+        "years": 2, "n": 6, "net": -10.0, "drawdown": -180.0, "from": "2021-03-01", "to": "2022-12-30",
     }  # fmt: skip
-    assert table["years"][0]["sessions"] == "Mon Thu from Mar"
+    assert table["years"][0]["sessions"] == {"weekdays": ["Mon", "Thu"], "from": "2021-03-01", "to": None}
     assert table["left_out"] == []
 
 
@@ -115,7 +143,7 @@ def test_the_market_is_read_from_this_machines_stores(tmp_path, monkeypatch):
     monkeypatch.setattr(
         longrun.volindex, "closes", lambda index: {"2021-06-01": 14.0} if index == "VIX" else {}
     )
-    out = longrun.long_run(_block("pass"), {"a": [_row("2021-06-01", 1)]}, [])
+    out = longrun.long_run(_block("pass"), {"a": [_row("2021-12-31", 1)]}, [])
     assert out["arms"]["a"]["years"][0]["market"] == "rising, calm"
     assert longrun.market_closes("SPY") == {"2020-12-31": 100.0, "2021-12-31": 120.0}
 
@@ -127,6 +155,14 @@ def test_without_the_stores_the_market_says_nothing(tmp_path, monkeypatch):
     db.parent.mkdir()
     sqlite3.connect(db).close()  # a history file with no bars yet
     assert longrun.market_closes() == {}
+
+
+def test_the_market_is_read_only_to_the_runs_last_trade():
+    # A store that grew after the study's window does not move its words.
+    closes = {"2021-12-31": 100.0, "2022-03-01": 101.0, "2022-11-30": 80.0}
+    vix = {"2022-03-01": 14.0, "2022-11-30": 40.0}
+    out = longrun.long_run(_block("pass"), {"a": [_row("2022-03-01", 1)]}, [], market=(closes, vix))
+    assert out["arms"]["a"]["years"][0]["market"] == "flat, calm"
 
 
 def test_the_kit_offers_it_beside_its_other_tail_steps():

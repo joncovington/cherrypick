@@ -10,13 +10,18 @@ words; then one row for the whole run. It changes no verdict.
 the parts that were not, so the table can say where it stops.
 
 **The sessions it covers.** A daily same-day rule reaches the earliest years only on the weekdays that
-had an expiry then. Each year says which weekdays the arm traded ("every day", or the days by name),
-from which month in its first year, and to which day in its last.
+had an expiry then. Each year's `sessions` holds the weekdays the arm traded, `from` the day its
+coverage began inside the year (the run's first trade in its first year; in a later year, the first
+day it traded a weekday new to the run, as when an index added its Tuesday and
+Thursday expiries) when that is after January, and `to` the run's last trade in its last year. The
+console words them.
 
 **The market in words** (the user's rule, 2026-12-05): rising, falling or flat from SPY's return over
 the year (from the last close before it; beyond 5% either way), and calm or volatile from the year's
 mean VIX close (under 16, over 22). Both are read from stores already on this machine (the stock
-history's daily bars, the Cboe VIX file); a year either cannot read says nothing rather than a guess.
+history's daily bars, by file and read-only; the Cboe VIX file), only to the run's last trade, so the
+words move with the study's own window and not with a store that grew after it; a year either cannot
+read says nothing rather than a guess.
 
 **Drawdown** is the worst fall of the year's running net from its high, the running sum starting at
 zero (`core.killcriteria.drawdown_and_streak`), over the arm's trades in entry order, as a negative
@@ -33,15 +38,13 @@ from statistics import fmean
 from cherrypick.core import home, killcriteria, volindex
 
 from . import reported as kit_reported
-from .rule import NOT_READ
 
 #: SPY's return over a year beyond which it is rising or falling.
 TREND = 0.05
 #: The year's mean VIX close under which it is calm, and over which it is volatile.
 CALM, VOLATILE = 16.0, 22.0
 MARKET = "SPY"
-WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri")
-MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def market_closes(symbol: str = MARKET) -> dict[str, float]:
@@ -79,22 +82,31 @@ def market_words(year: int, closes: Mapping[str, float], vix: Mapping[str, float
     return words
 
 
-def sessions_words(days: list[str], first: bool, last: bool) -> str:
-    """The weekdays a year's trades fell on ("every day" for all five), from which month in the run's
-    first year and to which day in its last."""
-    seen = {date.fromisoformat(d).weekday() for d in days}
-    words = "every day" if seen >= set(range(5)) else " ".join(WEEKDAYS[i] for i in sorted(seen) if i < 5)
-    start, end = date.fromisoformat(min(days)), date.fromisoformat(max(days))
-    if first and start.month > 1:
-        words += f" from {MONTHS[start.month - 1]}"
-    if last:
-        words += f" to {MONTHS[end.month - 1]} {end.day}"
-    return words
+def sessions(days: list[str], first: bool, last: bool, seen_before: set[int]) -> dict:
+    """A year's coverage from its sorted trade dates: the weekdays traded, the day coverage began
+    inside the year when after January (see the module), and the run's last day in its last year.
+    `seen_before` is the weekdays the run traded in earlier years."""
+    weekdays = {date.fromisoformat(d).weekday() for d in days}
+    if first:
+        start = days[0]
+    else:
+        new = {}
+        for d in days:
+            new.setdefault(date.fromisoformat(d).weekday(), d)
+        start = min((d for w, d in new.items() if w not in seen_before), default=None)
+    return {
+        "weekdays": [WEEKDAYS[w] for w in sorted(weekdays)],
+        "from": start if start and start[5:7] != "01" else None,
+        "to": days[-1] if last else None,
+    }
 
 
-def _drawdown(rows: list[dict]) -> float:
-    dd, _ = killcriteria.drawdown_and_streak([float(r["net"]) for r in rows])
-    return -dd if dd else 0.0
+def _summary(rows: list[dict]) -> dict:
+    """The trades' count, net and worst drawdown: the running net's worst fall from its high, as a
+    negative dollar figure (0.0 when it never fell)."""
+    nets = [float(r["net"]) for r in rows]
+    dd, _ = killcriteria.drawdown_and_streak(nets)
+    return {"n": len(nets), "net": round(sum(nets), 2), "drawdown": -dd if dd else 0.0}
 
 
 def _arm(rows: list[dict], closes: Mapping[str, float], vix: Mapping[str, float]) -> dict:
@@ -105,25 +117,15 @@ def _arm(rows: list[dict], closes: Mapping[str, float], vix: Mapping[str, float]
     for r in rows:
         by_year.setdefault(int(r["date"][:4]), []).append(r)
     order = sorted(by_year)
-    years = [
-        {
-            "year": y,
-            "sessions": sessions_words([r["date"] for r in by_year[y]], y == order[0], y == order[-1]),
-            "n": len(by_year[y]),
-            "net": round(sum(float(r["net"]) for r in by_year[y]), 2),
-            "drawdown": _drawdown(by_year[y]),
-            "market": market_words(y, closes, vix),
-        }
-        for y in order
-    ]
-    whole = {
-        "years": len(order),
-        "n": len(rows),
-        "net": round(sum(float(r["net"]) for r in rows), 2),
-        "drawdown": _drawdown(rows),
-        "from": rows[0]["date"],
-        "to": rows[-1]["date"],
-    }
+    years, seen = [], set()
+    for y in order:
+        days = [r["date"] for r in by_year[y]]
+        cover = sessions(days, y == order[0], y == order[-1], seen)
+        seen |= {date.fromisoformat(d).weekday() for d in days}
+        years.append(
+            {"year": y, "sessions": cover, **_summary(by_year[y]), "market": market_words(y, closes, vix)}
+        )
+    whole = {"years": len(order), **_summary(rows), "from": rows[0]["date"], "to": rows[-1]["date"]}
     return {"years": years, "all": whole}
 
 
@@ -137,13 +139,17 @@ def long_run(
     `market` is (SPY closes, VIX closes) by session; read from this machine's stores when not given."""
     closes, vix = market if market is not None else (market_closes(), volindex.closes("VIX"))
     parts = kit_reported.read_parts(block)
+    kept = {a: kit_reported.only_read(rows, parts[a], splits) for a, rows in arms.items()}
+    end = max((r["date"] for rows in kept.values() for r in rows), default="")
+    closes = {d: c for d, c in closes.items() if d <= end}
+    vix = {d: v for d, v in vix.items() if d <= end}
     out = {}
-    for a, rows in arms.items():
-        table = _arm(kit_reported.only_read(rows, parts[a], splits), closes, vix)
+    for a, rows in kept.items():
+        table = _arm(rows, closes, vix)
         table["left_out"] = [
             {"from": p.get("from"), "before": p.get("before")}
-            for p in block["arms"][a]["parts"]
-            if p.get("verdict") == NOT_READ
+            for i, p in enumerate(block["arms"][a]["parts"])
+            if i not in parts[a]
         ]
         out[a] = table
     return {"reported": "beside the verdict, never judged", "market": MARKET, "arms": out}
