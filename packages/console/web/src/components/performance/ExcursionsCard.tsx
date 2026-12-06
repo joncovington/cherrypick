@@ -37,6 +37,9 @@ const EXCURSIONS_HELP: CardHelpContent = {
  * origin reads as "closed near entry" and a cluster in the far lower-right reads as "wide swings
  * both ways," without reading 94 rows of a table.
  */
+/** Positions left out, each count with its reason: `12 — no usable mark …; 1 — no position 'x'`. */
+const leftOutWords = (counts: [string, number][]): string => counts.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ");
+
 /** One row per arm: its priced positions, its own MAE and MFE medians, and how many it left out. */
 function ByArmTable({
   byTag,
@@ -68,7 +71,7 @@ function ByArmTable({
               <td className="num">{String(d?.mae.n ?? 0)}</td>
               <td className="num pnl-neg">{fmtMoney(d?.mae.median ?? null)}</td>
               <td className="num pnl-pos">{fmtMoney(d?.mfe.median ?? null)}</td>
-              <td className="num muted" title={out.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ") || undefined}>
+              <td className="num muted" title={leftOutWords(out) || undefined}>
                 {left === 0 ? "none" : `${String(left)} not priced`}
               </td>
             </tr>
@@ -212,7 +215,7 @@ export function ExcursionsCard({
       )}
       {!perArm && unpriced.length > 0 && (
         <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
-          not priced, so left out: {unpriced.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ")}
+          not priced, so left out: {leftOutWords(unpriced)}
         </p>
       )}
       {absent && positions.length > 0 && (
