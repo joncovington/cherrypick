@@ -35,6 +35,7 @@ from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import reported as kit_reported
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
+from cherrypick.backtest.study.inputs import Undeclared
 
 ITEM = 117
 
@@ -140,7 +141,6 @@ def sample(doc: dict, sessions: int = SAMPLE_SESSIONS) -> dict:
 
 def last_session() -> str:
     """The last finished session: the trading day before today, ET (as the full set plans it)."""
-    from cherrypick.core import calendar as cal
     from cherrypick.core import clock
 
     return cal.previous_trading_day(clock.now_et().date()).isoformat()
@@ -160,10 +160,6 @@ def grid(start: str, end: str, minutes: int) -> list[str]:
     return out
 
 
-class Undeclared(KeyError):
-    """A window the study's requests file does not name."""
-
-
 class Windows:
     """The intraday windows one study declared, read from its requests file (`intradayfetch`'s
     format). Every read names a session, expiry and bar inside one of them; anything else is
@@ -175,11 +171,14 @@ class Windows:
         self.file = Path(requests_file)
         self.store = intradayfetch.request_store(self.file)
         self.keys, _ranges = intradayfetch.read_request_file(self.file)
+        roots = {k[0] for k in self.keys}
+        steps = {k[5] for k in self.keys}
+        if len(roots) != 1 or len(steps) != 1:
+            raise SystemExit(f"{self.file.name} names more than one root or interval: {roots} {steps}")
+        self.root, self.step = roots.pop(), int(steps.pop().rstrip("m"))
         self.by_session: dict[str, dict[str, tuple[str, str]]] = {}
-        for sym, day, exp, start, end, _interval in self.keys:
-            self.root = sym
+        for _sym, day, exp, start, end, _interval in self.keys:
             self.by_session.setdefault(day, {})[exp] = (start, end)
-            self.step = int(_interval.rstrip("m"))
 
     def sessions(self) -> list[str]:
         return sorted(self.by_session)
@@ -220,14 +219,12 @@ class Windows:
         out: dict[str, dict] = {}
         if not bars or not strikes:
             return out
-        for bar, k, r, b, a, u in conn.execute(
-            "SELECT bar, strike, right, bid, ask, underlying FROM intraday_chain_quotes "
+        for bar, k, b, a, u in conn.execute(
+            "SELECT bar, strike, bid, ask, underlying FROM intraday_chain_quotes "
             f"WHERE symbol = ? AND session = ? AND expiration = ? AND bar IN ({','.join('?' * len(bars))}) "
-            f"AND strike IN ({','.join('?' * len(strikes))})",
+            f"AND strike IN ({','.join('?' * len(strikes))}) AND right IN ('PUT', 'P')",
             (self.root, session, expiry, *bars, *strikes),
         ):
-            if not str(r).upper().startswith("P"):
-                continue
             slot = out.setdefault(bar, {"bar": bar, "legs": {}, "underlying": None})
             slot["legs"][float(k)] = {"bid": b, "ask": a}
             if u is not None:
@@ -394,7 +391,7 @@ def pm_loss(e: Entry, qty: dict[str, int]) -> float:
     return -worst
 
 
-def adverse(quote: dict | None, entry_quote: dict, strike: float, qty: int, spot: float) -> dict:
+def adverse(entry_quote: dict, strike: float, qty: int, spot: float) -> dict:
     """An exit leg with no two-sided quote: a short at intrinsic plus its entry spread, a long at
     intrinsic less it, never below zero; returned as a zero-width quote at that price."""
     width = entry_quote["ask"] - entry_quote["bid"]
@@ -414,8 +411,8 @@ class Position:
     open_costs: dict[str, dict] = field(default_factory=dict)
 
 
-def open_position(e: Entry, slot: int) -> Position:
-    p = Position(e, slot, due="")
+def open_position(e: Entry, slot: int, due: str) -> Position:
+    p = Position(e, slot, due)
     for arm, qty in ARMS.items():
         slip, spread = leg_cost(e.quotes, qty)
         p.debit[arm] = value(e.quotes, qty) + slip
@@ -446,8 +443,9 @@ def close_trades(p: Position, bar_session: str, bar: dict, reason: str, rate: fl
             quotes[n] = q
         else:
             forced.append(n)
-            quotes[n] = adverse(q, p.entry.quotes[n], k, ARMS["pl5"][n], spot)
+            quotes[n] = adverse(p.entry.quotes[n], k, ARMS["pl5"][n], spot)
     held = days_between(p.entry.session, bar_session)
+    mark = round(value(quotes, ARMS["pl5"]) - p.debit["pl5"], 2)
     out = {}
     for arm, qty in ARMS.items():
         slip, spread = leg_cost(quotes, qty)
@@ -463,7 +461,7 @@ def close_trades(p: Position, bar_session: str, bar: dict, reason: str, rate: fl
             "days": held, "rate": rate, "expiry": p.entry.expiry, "slot": p.slot, "reason": reason,
             "fees": round(oc["fees"] + close_fee, 2), "slippage": round(oc["slippage"] + slip, 2),
             "spread": round(oc["spread"] + spread, 2), "cost": round(cost, 2),
-            "mark": round(value(quotes, ARMS["pl5"]) - p.debit["pl5"], 2), "forced_legs": forced,
+            "mark": mark, "forced_legs": forced,
             "spot_in": p.entry.underlying, "spot_out": spot,
             "deltas": {n: round(d, 4) for n, d in p.entry.deltas.items()},
             "dte": days_between(p.entry.session, p.entry.expiry),
@@ -500,6 +498,10 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
     why_skipped: dict[str, int] = {}
     half_days = 0
 
+    def record(p: Position, day: str, bar: dict, reason: str) -> None:
+        for arm, t in close_trades(p, day, bar, reason, rate(p.entry.session)).items():
+            arms[arm].append(t)
+
     def walk(p: Position, day: str, bars: dict[str, dict], lo: str, hi: str) -> bool:
         """Check `p` at each bar in (lo, hi]; close it at the first that crosses. True when closed."""
         for b, bar in bars.items():
@@ -509,10 +511,7 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
             if pnl is None:
                 continue
             if pnl >= TAKE or pnl <= STOP:
-                for arm, t in close_trades(
-                    p, day, bar, "take" if pnl >= TAKE else "stop", rate(p.entry.session)
-                ).items():
-                    arms[arm].append(t)
+                record(p, day, bar, "take" if pnl >= TAKE else "stop")
                 return True
         return False
 
@@ -527,8 +526,7 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
             if walk(p, day, bars, "", ENTRY_BAR):
                 book.remove(p)
             elif day >= p.due and ENTRY_BAR in bars:
-                for arm, t in close_trades(p, day, bars[ENTRY_BAR], "time", rate(p.entry.session)).items():
-                    arms[arm].append(t)
+                record(p, day, bars[ENTRY_BAR], "time")
                 book.remove(p)
         # The entry: priced on every full session (the year coverage), taken when a slot is free. A
         # half day is no entry day (the suite's rule); what is open is still marked and closed.
@@ -549,9 +547,8 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
                 skipped.append(day)
                 why_skipped[why] = why_skipped.get(why, 0) + 1
             else:
-                slot = min({0, 1} - {q.slot for q in book})
-                p = open_position(e, slot)
-                p.due = due_session(sessions, i)
+                slot = min(set(range(SLOTS)) - {q.slot for q in book})
+                p = open_position(e, slot, due_session(sessions, i))
                 book.append(p)
                 marks[id(p)] = inputs.marks(conn, day, exp, sorted(set(e.strikes.values())), after=ENTRY_BAR)
         # After the entry bar.
@@ -608,7 +605,7 @@ def gate(block: dict, arms: dict[str, list[dict]], priceable: dict[str, bool]) -
         "expiry_t": None if t_exp is None else round(t_exp, 3), "expiries": len(by_exp),
         "cost_stress": stressed, "year_coverage": share, "years_short": short,
     }  # fmt: skip
-    out = {**block, "arms": {a: dict(b) for a, b in block["arms"].items()}, "verdict": dict(block["verdict"])}
+    out = {**block, "arms": {a: dict(b) for a, b in block["arms"].items()}}
     if short:
         for b in out["arms"].values():
             if b["verdict"] != ck.FAIL:
@@ -616,16 +613,16 @@ def gate(block: dict, arms: dict[str, list[dict]], priceable: dict[str, bool]) -
                     ck.NO_VERDICT,
                     f"years under the coverage floor: {', '.join(short)}",
                 )
-    b = out["arms"][arm]
-    if b["verdict"] == ck.PASS:
+    judged = out["arms"][arm]
+    if judged["verdict"] == ck.PASS:
         failed = []
         if t_exp is None or t_exp < JUDGED["expiry_t_bar"]:
             failed.append("expiry_t")
         if stressed["verdict"] != ck.PASS:
             failed.append("cost_stress")
         if failed:
-            b["verdict"], b["failed"] = ck.FAIL, [*(b.get("failed") or []), *failed]
-            b["why_gate"] = f"failed the script's gate on {', '.join(failed)}"
+            judged["verdict"], judged["failed"] = ck.FAIL, [*(judged.get("failed") or []), *failed]
+            judged["why_gate"] = f"failed the script's gate on {', '.join(failed)}"
     out["verdict"] = {a: b["verdict"] for a, b in out["arms"].items()}
     return out, read
 
@@ -653,6 +650,13 @@ def report(rows: list[dict]) -> dict:
     def total(f):
         return round(sum(f(r) for r in rows), 2)
 
+    # The other fills, on the same trades and exits: reported, never judged.
+    fills = {
+        "mid": lambda r: r["net"] + r["slippage"],
+        "halfway_to_natural": lambda r: r["net"] + r["slippage"] - r["spread"] / 4,
+        "2x_costs": lambda r: r["net"] - r["fees"] - r["slippage"],
+    }
+
     return {
         "n": len(rows),
         "win_rate": round(len(wins) / len(rows), 4),
@@ -665,15 +669,10 @@ def report(rows: list[dict]) -> dict:
         "ended_below_entry": {"n": len(below), "net": round(sum(r["net"] for r in below), 2)},
         "ended_above_entry": {"n": len(above), "net": round(sum(r["net"] for r in above), 2)},
         "net": total(lambda r: r["net"]),
-        "net_at_mid": total(lambda r: r["net"] + r["slippage"]),
-        "net_halfway_to_natural": total(lambda r: r["net"] + r["slippage"] - r["spread"] / 4),
-        "net_at_2x_costs": total(lambda r: r["net"] - r["fees"] - r["slippage"]),
-        # The capital bar at each other fill, on the same trades and exits: reported, never judged.
-        "capital_at": {
-            "mid": capital(rows, lambda r: r["net"] + r["slippage"]),
-            "halfway_to_natural": capital(rows, lambda r: r["net"] + r["slippage"] - r["spread"] / 4),
-            "2x_costs": capital(rows, lambda r: r["net"] - r["fees"] - r["slippage"]),
-        },
+        "net_at_mid": total(fills["mid"]),
+        "net_halfway_to_natural": total(fills["halfway_to_natural"]),
+        "net_at_2x_costs": total(fills["2x_costs"]),
+        "capital_at": {k: capital(rows, f) for k, f in fills.items()},
         "bill_on_defined_risk": total(lambda r: ck.bill_on(r["bp"], r["rate"], r["days"])),
         "bill_on_pm": total(lambda r: ck.bill_on(r["pm_bp"], r["rate"], r["days"])),
         "mean_bp": round(sum(r["bp"] for r in rows) / len(rows), 2),
@@ -731,21 +730,20 @@ def result_doc(run: dict) -> dict:
 # --------------------------------------------------------------------------- commands
 
 
-def cmd_plan(args) -> int:
-    path = Path(args.out) if args.out else out_dir() / "intraday_requests.json"
-    doc = requests(last_session())
+def write_requests(args, name: str, doc: dict) -> int:
+    path = Path(args.out) if args.out else out_dir() / name
     path.write_text(json.dumps(doc), encoding="utf-8")
     print(json.dumps({"written": str(path), "requests": len(doc["requests"])}))
     return 0
 
 
+def cmd_plan(args) -> int:
+    return write_requests(args, "intraday_requests.json", requests(last_session()))
+
+
 def cmd_sample(args) -> int:
     doc = json.loads((out_dir() / "intraday_requests.json").read_text(encoding="utf-8"))
-    path = Path(args.out) if args.out else out_dir() / "sample_requests.json"
-    small = sample(doc)
-    path.write_text(json.dumps(small), encoding="utf-8")
-    print(json.dumps({"written": str(path), "requests": len(small["requests"])}))
-    return 0
+    return write_requests(args, "sample_requests.json", sample(doc))
 
 
 def cmd_study(args) -> int:

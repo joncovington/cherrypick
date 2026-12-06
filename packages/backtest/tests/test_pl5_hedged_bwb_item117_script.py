@@ -259,9 +259,9 @@ def test_a_half_day_is_no_entry_day(tmp_path):
 
 def test_an_unquoted_exit_leg_is_priced_against_the_trade():
     entry_quote = {"bid": 1.0, "ask": 1.4}
-    assert m.adverse(None, entry_quote, 4000.0, -2, 3900.0) == {"bid": 100.4, "ask": 100.4}
-    assert m.adverse(None, entry_quote, 4000.0, 1, 3900.0) == {"bid": 99.6, "ask": 99.6}
-    assert m.adverse(None, entry_quote, 3000.0, 1, 3900.0) == {"bid": 0.0, "ask": 0.0}
+    assert m.adverse(entry_quote, 4000.0, -2, 3900.0) == {"bid": 100.4, "ask": 100.4}
+    assert m.adverse(entry_quote, 4000.0, 1, 3900.0) == {"bid": 99.6, "ask": 99.6}
+    assert m.adverse(entry_quote, 3000.0, 1, 3900.0) == {"bid": 0.0, "ask": 0.0}
 
 
 def test_a_window_the_study_did_not_request_is_refused(tmp_path):
