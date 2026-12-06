@@ -362,6 +362,15 @@ and MEIC runners with their statistics, and the flow fetch (below). The flow tes
 `flowstudy.py` (pure), the stores are read by `packages/backtest/scripts/flow_signal_item32.py`, which reads its grid
 from the plan file (`packages/backtest/scripts/flow_fetch_plan.py`, never recounted from the calendar) and spends the
 holdout once (a marker is written before the read).
+**Where a history is cut** (`parts.py`, pure): one rule for every tool that reads a split. A split date
+opens the part after it (`part`; with one split, `is_design` before it), days compare as `YYYY-MM-DD`
+text and a trade by its entry session's (`session_of`, none sorts before every split), a split is fixed
+a share of a span in calendar days by Python's `round` (`split_at`; the Builder tools and the library
+take two thirds), a design part ends the day before its split (`day_before`), and the runner's windows
+are closed intervals (`overlaps`), a whole-history run ending at `OPEN_END`. The study kit's
+`rule.part_of`, the placebo's `part_of`, `ideasearch.split_date`, the library's window and design reads,
+the grid's and the variants' and the runner's holdout check all read it; `tests/test_window_rule.py`
+pins each.
 **The end-of-day chain fetch** (`chainfetch.py`, `fetch-chains`, `chains-status`):
 - **Event-driven:** a study writes the (name, session, expiry) requests it needs, and this fetches
   exactly those, one session-chain a request, into `vendor/<name>/eod_chains.db` beside the marker.

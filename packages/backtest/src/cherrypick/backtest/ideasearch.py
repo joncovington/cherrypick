@@ -38,10 +38,12 @@ import math
 import statistics
 from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 from cherrypick.core import indicators, robustness, stats
+
+from . import parts
 
 KIND = "verdict"
 #: The split's place in the run's span: the search reads the first two thirds.
@@ -122,9 +124,9 @@ def _cost(t: dict) -> float:
 
 
 def split_date(first: str, last: str, share: float = SPLIT_SHARE) -> str:
-    """The day `share` of the way from `first` to `last`: the first held-out session is on or after it."""
-    a, b = date.fromisoformat(first), date.fromisoformat(last)
-    return (a + timedelta(days=round((b - a).days * share))).isoformat()
+    """The day `share` of the way from `first` to `last`: the first held-out session is on or after it
+    (`parts.split_at`)."""
+    return parts.split_at(first, last, share)
 
 
 def session_nets(trades: Iterable[dict]) -> dict[str, float]:
@@ -411,10 +413,8 @@ def search(
     """The idea search over one run's trades, reading the P&L of design trades only (entered before
     `split`). Held-out sessions are counted by name, for each idea's planned test size. `tick` is
     the placebo's progress callback (`core.stats.menu_placebo`)."""
-    design_trades = [t for t in trades if str(t.get("session") or "")[:10] < split]
-    held = sorted(
-        {str(t.get("session") or "")[:10] for t in trades if str(t.get("session") or "")[:10] >= split}
-    )
+    design_trades = parts.design_trades(trades, split)
+    held = sorted({parts.session_of(t) for t in parts.held_trades(trades, split)})
     nets = session_nets(design_trades)
     design = list(nets)
     base = {
@@ -532,7 +532,7 @@ def holdout(
     """A declared idea's one test, on the sessions entered on or after `split`: the sessions it would
     have skipped must have lost, the interval's upper bound (one-sided 95%) below zero. Fewer than
     `HELD_MIN` skipped sessions gives no verdict."""
-    nets = session_nets(t for t in trades if str(t.get("session") or "")[:10] >= split)
+    nets = session_nets(parts.held_trades(trades, split))
     held = list(nets)
     sk = skips(parse_cid(idea), feats, held)
     vals = [nets[s] for s in sk]

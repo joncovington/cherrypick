@@ -40,7 +40,7 @@ from typing import Any
 
 from cherrypick.core import jsonio, robustness
 
-from . import exitgrid
+from . import exitgrid, parts
 
 KIND_BRIEF = "advisor-variants-brief"
 KIND_BATCH = "advisor-variants-batch"
@@ -347,7 +347,7 @@ def family(earlier: Sequence[Mapping[str, Any]], run: str, split: str) -> dict[s
         if doc.get("run") != run or doc.get("split") != split:
             continue
         trades = doc.get("trades") or {}
-        design = [s for s in doc.get("replayed_sessions") or [] if s < split]
+        design = parts.design_days(doc.get("replayed_sessions") or [], split)
         for vid in doc.get("variants") or {}:
             out[f"{doc.get('name')}/{vid}"] = exitgrid.changes(
                 trades.get("base") or [], trades.get(vid) or [], design
@@ -375,7 +375,7 @@ def search(
 ) -> dict:
     """The batch read over its design sessions with every earlier variant on the run in the count.
     `variants` is `admit`'s; `settings` holds each variant's trades and its neighbors'."""
-    design = [s for s in sessions if s < split]
+    design = parts.design_days(sessions, split)
     return exitgrid.score(
         base,
         settings,

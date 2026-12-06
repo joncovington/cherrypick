@@ -37,7 +37,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import exitgrid
+from . import exitgrid, parts
 
 #: The draws, the seed and the floors, fixed once for every run card and library screen.
 RULE = {"draws": 20, "seed": 1730, "t_bar": 2.0, "min_trades": 30, "min_sessions": 20}
@@ -123,7 +123,8 @@ def base_arm(name: str) -> str:
 
 
 def part_of(day: str, split: str | None) -> str:
-    return "design" if split is None or day < split else "holdout"
+    """The part `day` falls in (`parts.is_design`): "design" before the split, or with none."""
+    return "design" if parts.is_design(day, split) else "holdout"
 
 
 def draw_minutes(

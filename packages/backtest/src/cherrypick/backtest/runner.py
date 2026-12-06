@@ -78,7 +78,7 @@ from cherrypick.core import procs as core_procs
 from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 
-from . import paths, results, stats, store
+from . import parts, paths, results, stats, store
 
 MODULE = "flies"
 SCHEMA = "fly_book"
@@ -568,14 +568,14 @@ def _window(settings: dict, name: str) -> tuple[str, str]:
     if name == ALL:
         # One run over the whole history (#1077): from the design window's start through whatever
         # the store holds; a study cuts it at its declared splits afterwards (`study.rule.cut`).
-        return settings["windows"]["design"][0], "9999-12-31"
+        return settings["windows"]["design"][0], parts.OPEN_END
     return tuple(settings["windows"][name])
 
 
 def reads_holdout(settings: dict, lo: str, hi: str) -> bool:
-    """Whether a span [lo, hi] reaches into the holdout window's dates."""
+    """Whether a span [lo, hi] reaches into the holdout window's dates (`parts.overlaps`)."""
     h_lo, h_hi = settings["windows"]["holdout"]
-    return lo <= h_hi and hi >= h_lo
+    return parts.overlaps(lo, hi, h_lo, h_hi)
 
 
 def run(
