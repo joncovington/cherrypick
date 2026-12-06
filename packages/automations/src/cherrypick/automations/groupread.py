@@ -103,7 +103,7 @@ def refused_words(by: str, value, symbol: str | None) -> str:
     (`words.GROUP_REFUSED_DETAIL`: the count, or the lean held on `symbol`) where the detail kept it."""
     name = words.GROUP_REFUSED[by]
     said = words.GROUP_REFUSED_DETAIL.get(by)
-    if said is None or value is None or isinstance(value, dict) or ("{symbol}" in said and not symbol):
+    if said is None or not isinstance(value, (int, str)) or ("{symbol}" in said and not symbol):
         return name
     return f"{name}: {said.format(value=value, symbol=symbol)}"
 

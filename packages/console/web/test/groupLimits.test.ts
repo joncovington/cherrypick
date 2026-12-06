@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { GroupsEditView } from "@console/shared";
 import {
+  limitCount,
   limitSentences,
   limitsMoved,
   limitValue,
@@ -89,7 +90,17 @@ describe("a group's limits", () => {
       "the same bet: SPX already held leaning bullish",
     );
     expect(refusedRow({ session: "s", automation: "a", by: "per_day" }, R)).toBe("the group's entries a day");
-    expect(refusedRow({ session: "s", automation: "a", by: "share" }, undefined)).toBe("share");
+    // Before the module's words load, each rule still reads by its name.
+    expect(refusedRow({ session: "s", automation: "a", by: "share" }, undefined)).toBe("its share");
+    expect(refusedFoot({ cap: 1, share: 0, unknown: 0, per_day: 2, latest: [] }, undefined)).toBe(
+      "1 by the group's cap · 2 by the group's entries a day",
+    );
+  });
+
+  it("takes a count limit as a whole number above 0, blank as none, anything else as not one", () => {
+    expect(limitCount(" 3 ")).toBe(3);
+    expect(limitCount("")).toBeUndefined();
+    for (const bad of ["0", "-1", "2.5", "two"]) expect(limitCount(bad)).toBeNull();
   });
 
   it("lists a limit's change with the others, and undoes it alone", () => {

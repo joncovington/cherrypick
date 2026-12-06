@@ -22,6 +22,15 @@ export function money(v: number | undefined): string {
   return v === undefined ? "none" : `$${v.toLocaleString("en-US")}`;
 }
 
+/** A count limit typed as text: blank is none (undefined), a whole number above 0 is the limit, anything
+ *  else is not one (null), as `config` refuses it. */
+export function limitCount(text: string): number | undefined | null {
+  const t = text.trim();
+  if (t === "") return undefined;
+  const n = Number(t);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /** A limit's label in lower case, as a sentence or the change list reads it. */
 export function limitLabel(k: LimitKey, w: LimitWords): string {
   return (w?.[k]?.label ?? k).toLowerCase();
@@ -75,8 +84,18 @@ export function refusedTotal(r: Refused): number {
   return REFUSED_ORDER.reduce((n, k) => n + (r[k] ?? 0), 0);
 }
 
+/** The rules' names until the module's words (`words.GROUP_REFUSED`) load: the same words. */
+const RULE_NAMES: Record<string, string> = {
+  cap: "the group's cap",
+  share: "its share",
+  unknown: "the group's risk (which cap was not recorded)",
+  per_day: "the group's entries a day",
+  max_open: "the group's most open",
+  same_side: "the same bet",
+};
+
 function ruleName(by: string, words: Record<string, string> | undefined): string {
-  return words?.[by] ?? by;
+  return words?.[by] ?? RULE_NAMES[by] ?? by;
 }
 
 /** The rules that refused anything, each with its count, in the module's words (`words.GROUP_REFUSED`). */

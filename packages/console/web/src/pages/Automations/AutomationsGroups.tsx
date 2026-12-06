@@ -35,6 +35,7 @@ import {
   limitLabel,
   limitSentences,
   limitsMoved,
+  limitCount,
   limitValue,
   money,
   pendingWords,
@@ -838,12 +839,14 @@ function GroupControls({
   const [unlocked, setUnlocked] = useState(false);
   const words = useGroupWords().limits;
   const set = (key: "allocation" | "max_risk" | "per_day" | "max_open", text: string) => {
-    const v = numberOrUndefined(text);
+    const v = key === "per_day" || key === "max_open" ? limitCount(text) : numberOrUndefined(text);
+    if (v === null) return false;
     const next: GroupSpec = { ...spec };
     if (v === undefined) delete next[key];
     else next[key] = v;
     if (next.allocation === undefined && next.max_risk === undefined) delete next.shares;
     onChange(next);
+    return true;
   };
   const setExclude = (v: string) => {
     const next: GroupSpec = { ...spec };
@@ -979,7 +982,10 @@ function GroupControls({
                   min={1}
                   placeholder="any"
                   defaultValue={spec[k] ?? ""}
-                  onBlur={(e) => set(k, e.currentTarget.value)}
+                  onBlur={(e) => {
+                    // Not a whole number above 0: nothing is staged, and the field shows the limit again.
+                    if (!set(k, e.currentTarget.value)) e.currentTarget.value = String(spec[k] ?? "");
+                  }}
                 />
                 <span className="muted grp-hint">{limitHint(k, words, dated ? nextSession : null)}</span>
               </div>

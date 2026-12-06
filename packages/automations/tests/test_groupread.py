@@ -151,6 +151,10 @@ def test_a_group_limit_refusal_counts_under_its_rule_and_says_what_bound():
     bare = [limit("a", "2026-11-06", "group_same_side", "bullish", symbol=None)]
     (row,) = groupread.read(ARMS, SPEC, [], bare)["groups"][0]["refused"]["latest"]
     assert row["words"] == "the same bet"
+    # A value that is neither a count nor a word names the rule alone.
+    odd = [limit("a", "2026-11-06", "group_max_open", [1, 2])]
+    (row,) = groupread.read(ARMS, SPEC, [], odd)["groups"][0]["refused"]["latest"]
+    assert row["words"] == "the group's most open"
 
 
 def test_members_that_move_together_read_so_and_a_short_record_is_thin():
