@@ -689,7 +689,7 @@ closes. Under the strip the reading's tiles leave out its sample and net, which 
 Its cumulative chart stops an arm's line before the first session holding a trade with no recorded
 net (`first_unscored` from `core.metrics read`, `firstUnscored` on the group), and a line under the
 chart names the arm, that session and how many trades lack a net; the drawdown and regime cards
-still read every session (#1858). Its cumulative card draws the drawdown
+still read every session. Its cumulative card draws the drawdown
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls

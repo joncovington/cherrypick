@@ -20,8 +20,8 @@ the same way, so modules can be compared. Flies is the reference implementation;
   `n/r`, and so does every total, average and win rate built over it, never gross less $0. A row
   with no net is neither a win nor a loss. The console's MEIC day series stop before the first day
   holding such a row: that day reads `n/r`, and so does every cumulative, drawdown and ratio from it
-  on. Every module's cumulative net chart stops each arm's line before the first session holding a
-  trade with no net, and says so under the chart.
+  on. The cumulative net card on a module's performance tab and on an arm's page stops each arm's
+  line before the first session holding a trade with no net, and says so under the chart.
 - **Slippage is its own column and says which model it is.** Where the modelled fill already concedes
   it (flies, meic) it is inside gross — shown as a measure, never subtracted again. Where fills are at
   mid and slippage is charged as a cost (bwb, calendars, pmcc, curve, earnings) it is its own cost
