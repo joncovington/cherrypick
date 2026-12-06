@@ -379,6 +379,36 @@ describe("GET /api/attribution", () => {
     expect(trade.paperOnly).toBeUndefined();
   });
 
+  it("never answers live from a paper read of the same arm or trade, or the other way round", async () => {
+    const arms: string[] = [];
+    const trades: string[] = [];
+    setAttributionCallers(
+      (db) => {
+        arms.push(path.basename(db));
+        return Promise.resolve(
+          path.basename(db) === "meic_trades.db"
+            ? { ...LIST, arms: { same: totals({ trades: 9 }) } }
+            : { ...LIST, arms: { same: totals({ trades: 4 }) } },
+        );
+      },
+      (db) => {
+        trades.push(path.basename(db));
+        // An attributed read is the one the bridge keeps, so this is the answer a shared key would reuse.
+        const arm = path.basename(db) === "meic_trades.db" ? "dc-35" : "control";
+        return Promise.resolve({ ok: true, attributed: true, position_id: "SAME", arm, ...money, steps: [] });
+      },
+    );
+    const q = "/api/attribution?module=meic&arm=same&era=2026-01-02";
+    const paper = (await app.inject({ method: "GET", url: q })).json();
+    const live = (await app.inject({ method: "GET", url: `${q}&mode=live` })).json();
+    expect([paper.data.totals.trades, live.data.totals.trades]).toEqual([4, 9]);
+    expect(arms).toEqual(["paper_trades.db", "meic_trades.db"]);
+    const t = "/api/attribution/trade?module=meic&position=SAME";
+    expect((await app.inject({ method: "GET", url: t })).json().trade.arm).toBe("control");
+    expect((await app.inject({ method: "GET", url: `${t}&mode=live` })).json().trade.arm).toBe("dc-35");
+    expect(trades).toEqual(["paper_trades.db", "meic_trades.db"]);
+  });
+
   it("refuses an unknown module and a missing arm or position by name", async () => {
     expect((await app.inject({ method: "GET", url: "/api/attribution?module=nope&arm=x" })).statusCode).toBe(404);
     expect((await app.inject({ method: "GET", url: "/api/attribution?module=meic" })).statusCode).toBe(400);
