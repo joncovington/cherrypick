@@ -344,7 +344,12 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     const words = text(render("/", <MeicSummary {...PROPS} />));
     expect(words).toContain("control n/r on 9 trades");
     expect(words).toContain("+$170.61");
-    expect(words).toMatch(/window blockedn\/r/); // the control row's net cell
+    expect(words).toContain("n/r: fees not recorded on one of that row's condors");
+    const page = render("/", <MeicSummary {...PROPS} />);
+    // The control row's own net cell.
+    expect(page).toMatch(
+      /<td>control<span class="ts-muted"> · set apart<\/span><\/td>(?:(?!<\/tr>).)*<td class="num"><span class="ts-muted">n\/r<\/span><\/td><\/tr>/s,
+    );
   });
 
   it("an open condor is counted with its risk, and the strip says it is not marked here", () => {

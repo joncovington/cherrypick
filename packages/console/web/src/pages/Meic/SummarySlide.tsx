@@ -590,9 +590,7 @@ function ByArm({ s, className }: { s: MeicSummarySlice; className?: string }) {
                 <td className="ts-muted">{a.dominant === null ? "—" : a.dominant.replace(/_/g, " ")}</td>
                 <td className="num">
                   {a.net === null ? (
-                    <span className="ts-muted" title="fees not recorded on one of its condors">
-                      n/r
-                    </span>
+                    <span className="ts-muted">n/r</span>
                   ) : (
                     <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
                   )}
@@ -602,6 +600,7 @@ function ByArm({ s, className }: { s: MeicSummarySlice; className?: string }) {
           </tbody>
         </table>
       </div>
+      {s.arms.some((a) => a.net === null) && <p className="ts-muted">n/r: fees not recorded on one of that row's condors.</p>}
     </TsCard>
   );
 }

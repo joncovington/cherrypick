@@ -2590,11 +2590,11 @@ export function readMeicSummary(
         }
       } else {
         // With an arm picked the card (every arm) foots to its own total, not the narrowed hero's.
-        const armsTotal = armMoney.reduce((sum, r) => sum + netOf(r), 0);
-        plugResidual(arms, Math.round(armsTotal * 100) / 100);
+        const armsTotal = armMoney.some(unrecordedFees) ? null : armMoney.reduce((sum, r) => sum + netOf(r), 0);
+        plugResidual(arms, armsTotal === null ? null : Math.round(armsTotal * 100) / 100);
       }
-      // n/r rows last.
-      arms.sort((a, b) => (b.net ?? -Infinity) - (a.net ?? -Infinity));
+      // Highest net first, n/r rows last.
+      arms.sort((a, b) => (a.net === null ? (b.net === null ? 0 : 1) : b.net === null ? -1 : b.net - a.net));
 
       // -- Signal breakdowns: the module's buckets verbatim, over the window. Same denominators as
       //    the deep-analytics read: resolved, settled rows; avg net re-derived per bucket, never an
