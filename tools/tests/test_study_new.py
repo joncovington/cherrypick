@@ -94,6 +94,19 @@ def test_what_the_study_reports_is_cut_to_the_parts_its_verdict_read(repo):
     assert ast.unparse(reported[0].value) == "study_run.reported_beside(block, arms, RULE['splits'], report)"
 
 
+def test_every_result_carries_the_long_run_over_the_parts_its_verdict_read(repo):
+    # The year-by-year table beside the verdict (#1770) is the kit's, cut like `reported`.
+    script, _ = sn.write("item78", "dividend_spread", repo=repo)
+    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "result_doc")
+    long_run = [
+        n
+        for n in ast.walk(study)
+        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['long_run']" for t in n.targets)
+    ]
+    assert long_run, "result_doc writes no long_run block"
+    assert ast.unparse(long_run[0].value) == "study_run.long_run(block, arms, RULE['splits'])"
+
+
 def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_there(repo):
     # The queue records a verdict only from `core.studyresult`'s shape: the kit's block with each arm's
     # `why`. The generated test runs the same check on invented trades, so a declaration that breaks

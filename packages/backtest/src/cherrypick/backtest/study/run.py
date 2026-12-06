@@ -7,6 +7,8 @@ are the same everywhere and the queue reads them:
   whole study (`item78-study`), so the queue and the console show how far it has got.
 - `reported_beside`: what the study reports beside its verdict, each arm's rows cut to the parts that
   verdict read (`reported`), so a holdout the verdict left unread is never in a result file.
+- `long_run`: each arm's trades year by year beside the verdict, over the parts it read: the sessions
+  traded, net, worst drawdown and the market that year in words (`longrun`, #1770). Never judged.
 - `with_reasons`: the kit's block with each arm's `why`, one line saying how it got its word, which
   puts the block in the one shape the queue records a verdict from (`cherrypick.core.studyresult`).
 - `write_result`: the result file and the line the step prints. A smoke is marked `smoke: true` with
@@ -27,6 +29,7 @@ from cherrypick.core import progress as core_progress
 from . import checks as ck
 from . import reported as kit_reported
 from . import rule as kit_rule
+from .longrun import long_run  # noqa: F401 -- the kit's tail, called as `study_run.long_run`
 
 
 def reporter(item: int | str, smoke: bool) -> core_progress.Reporter:

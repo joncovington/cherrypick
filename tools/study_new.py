@@ -16,7 +16,8 @@ script carries everything the process now asks of a study, empty where the decla
   from, `cherrypick.core.studyresult`, which the test file holds it to) beside the licence note, and
   a `reported` block whose every figure is computed from the rows in a part that arm's verdict read
   (`cherrypick.backtest.study.reported`), so a holdout the verdict left unread is never in a result
-  file;
+  file, and a `long_run` block cut the same way: each arm year by year, with the market each year
+  (`cherrypick.backtest.study.longrun`, reported and never judged);
 - a progress file: `study` opens it through `study.run.reporter` and hands it to `trades`, which counts
   its sessions overall and per symbol, so the queue shows how far a long run has got, its rate and ETA.
   The cut of what is reported and the result file (a smoke marked `smoke: true`) come from the same
@@ -157,6 +158,8 @@ def result_doc(arms: dict[str, list[dict]]) -> dict:
     doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
     # Everything reported beside the verdict covers only the parts each arm's verdict read.
     doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
+    # Year by year over the same parts, with the market each year: reported, never judged (#1770).
+    doc["long_run"] = study_run.long_run(block, arms, RULE["splits"])
     return doc
 
 
