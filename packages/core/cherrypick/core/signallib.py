@@ -11,7 +11,9 @@ second name is visible as the same version (`same_as`). Editing a signal adds a 
 because a finished run names the one it read.
 
 A reference is `{"library": "<name>", "version": "<hash>"}` wherever a signal spec goes (a trigger's
-`signal`, an `only_when` entry). The version is required: a reference never floats to the latest, so a
+`signal`, an `only_when` entry). A reference in an `only_when` entry may also carry that filter's own
+keys (`signals.FILTER_RULES`: `bar_minutes`), kept beside the spec it resolves to, so a library filter
+reads bars of its own width. The version is required: a reference never floats to the latest, so a
 paper automation moves to a new version only when its config is edited to name it, which is a
 measurement change and is made at a boundary. `resolve` replaces every reference with a copy of its spec
 and lists the (name, version) pairs it used, which a run card records.
@@ -135,27 +137,27 @@ def is_ref(x: object) -> bool:
 
 def resolve(obj: Any, lib: Mapping) -> tuple[Any, list[tuple[str, str]]]:
     """`obj` with every reference replaced by a copy of its spec, and the (name, version) pairs used in
-    the order met. A reference without a version, with other keys, or naming what the library lacks
-    raises."""
+    the order met. A reference in an `only_when` entry keeps its filter keys beside its spec. A
+    reference without a version, with other keys, or naming what the library lacks raises."""
     used: list[tuple[str, str]] = []
 
-    def walk(x, where):
+    def walk(x, where, in_filter=False):
         if is_ref(x):
-            extra = set(x) - REF_KEYS
+            own = set(signals.FILTER_RULES) if in_filter else set()
+            extra = set(x) - REF_KEYS - own
             if extra:
-                raise ValueError(
-                    f"{where}: a signal reference takes only library and version, not {sorted(extra)[0]!r}"
-                )
+                takes = "library, version and the filter's own keys" if in_filter else "library and version"
+                raise ValueError(f"{where}: a signal reference takes only {takes}, not {sorted(extra)[0]!r}")
             if not isinstance(x.get("version"), str) or not x["version"]:
                 raise ValueError(f"{where}: a signal reference names its version")
             spec = get(lib, x["library"], x["version"])
             if (x["library"], x["version"]) not in used:
                 used.append((x["library"], x["version"]))
-            return spec
+            return {**spec, **{k: x[k] for k in own if k in x}}
         if isinstance(x, Mapping):
-            return {k: walk(v, f"{where}.{k}") for k, v in x.items()}
+            return {k: walk(v, f"{where}.{k}", k == "only_when") for k, v in x.items()}
         if isinstance(x, list):
-            return [walk(v, f"{where}[{i}]") for i, v in enumerate(x)]
+            return [walk(v, f"{where}[{i}]", in_filter) for i, v in enumerate(x)]
         return x
 
     return walk(obj, "spec"), used
