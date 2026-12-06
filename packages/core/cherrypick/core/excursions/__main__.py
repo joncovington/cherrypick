@@ -49,8 +49,8 @@ def cmd_list(args) -> dict:
     try:
         with ledgers.open_window(args.db, args.schema, args.start, args.end, args.era) as (conn, records):
             price, stored = store.pricer_for(args.schema, conn, args.db, getattr(args, "store", None))
-            # Tagged as core.metrics groups them, so a position and its net pair under one arm.
-            out = positions(conn, args.schema, ledgers.by_arm_that_took_it(records), price=price)
+            # Each under its arm as core.metrics groups it (`open_window`), so a position and its net pair.
+            out = positions(conn, args.schema, records, price=price)
     except (ledgers.WindowRefused, sqlite3.Error) as refused:
         return {"ok": False, "error": str(refused)}
     return {"ok": True, "schema": args.schema, **({"stored": stored} if stored else {}), **out}

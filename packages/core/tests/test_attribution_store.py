@@ -316,6 +316,21 @@ def test_list_limits_rows_and_filters_an_arm_but_the_totals_cover_every_arm(tmp_
     assert [r["arm"] for r in wide["rows"]] == ["wide"] and wide["total"]["trades"] == 2
 
 
+def test_a_live_close_is_priced_and_listed_under_the_arm_that_took_it(tmp_path):
+    """MEIC's live ledger tags every close `arm = 'live'` (the account) and the arm in `live_arm`: the
+    price, list and read commands all name the arm, so an arm page in live mode finds its trades."""
+    db, history = _files(tmp_path)
+    _edit(db, "ALTER TABLE ic_trades ADD COLUMN live_arm TEXT")
+    _edit(db, "UPDATE ic_trades SET live_arm = arm, arm = 'live'")
+    _price(tmp_path, db, history)
+    out = _list(tmp_path, db, arm="wide")
+    assert set(out["arms"]) == {"control", "wide"} and out["not_priced_yet"] == 0
+    assert [r["arm"] for r in out["rows"]] == ["wide"]
+    pid = out["rows"][0]["position_id"]
+    read = _read(tmp_path, db, history, pid)
+    assert read["stored"] and read["arm"] == "wide"
+
+
 def test_a_trade_over_the_bound_is_listed_with_its_cause(tmp_path, monkeypatch):
     db, history = _files(tmp_path)
     monkeypatch.setattr(A, "RESIDUAL_BOUND_FLOOR", -1.0)  # every residual is past it

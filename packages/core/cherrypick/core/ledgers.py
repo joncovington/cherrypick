@@ -1633,8 +1633,10 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
     the caller's own reads beside them: `with open_window(...) as (conn, records)`. The one read the
     metrics, analysis and excursions CLIs share, so a position's excursion, its net and its analysis
     are the same trade. `era` keeps only records stamped with it (a schema in `ERA_SCHEMAS`; any other
-    is refused rather than silently unfiltered); `ALL`, or none, applies no era filter. A failed read,
-    the caller's included, is `WindowRefused`, never a traceback."""
+    is refused rather than silently unfiltered); `ALL`, or none, applies no era filter. Each record
+    reads under the arm that took it (`by_arm_that_took_it`), so a live MEIC close is never under the
+    account here: the live kill check, which counts the account's book, reads `READERS` directly. A
+    failed read, the caller's included, is `WindowRefused`, never a traceback."""
     reader = READERS.get(canonical_schema(schema))
     if reader is None:
         raise WindowRefused(f"unknown schema {schema!r}")
@@ -1649,7 +1651,7 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
         records = reader(conn, start, end)
         if scoped:
             records = [r for r in records if r.get("era") == era]
-        yield conn, records
+        yield conn, by_arm_that_took_it(records)
     except sqlite3.OperationalError as exc:
         raise WindowRefused(f"cannot read {str(db)!r}: {exc}") from exc
     finally:
@@ -1659,12 +1661,13 @@ def open_window(db, schema: str, start: str | None = None, end: str | None = Non
 def by_arm_that_took_it(records: list[dict]) -> list[dict]:
     """`records` with each one's `arm` set to the arm that took it, for a read that compares arms.
 
-    A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The
-    readers keep the account, because the live kill check counts a live book by it, so a read surface
-    calls this on its own copy: the metrics, analysis and excursions bridges do. A record with no
-    `live_arm` keeps its `arm`. The console's own live reads name the arm in SQL (`registryArm` in the
-    console server's `readers/db.ts`), which also falls back to the trade's filled entry attempt; no
-    live close on file has an attempt where it lacks `live_arm`, as `live_arm_backfill` copies them."""
+    A live MEIC close's `arm` is the account ('live'); the arm it ran under is its `live_arm`. The readers
+    keep the account, because the live kill check counts a live book by it, so a read surface reads
+    through `open_window` (or `read_window`), which calls this: the metrics, analysis, excursions,
+    attribution and portfolio CLIs do. A record with no `live_arm` keeps its `arm`. The console's own live
+    reads name the arm in SQL (`registryArm` in the console server's `readers/db.ts`), which also falls
+    back to the trade's filled entry attempt; no live close on file has an attempt where it lacks
+    `live_arm`, as `live_arm_backfill` copies them."""
     for r in records:
         r["arm"] = r.get("live_arm") or r["arm"]
     return records

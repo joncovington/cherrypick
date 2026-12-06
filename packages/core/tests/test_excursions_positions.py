@@ -162,22 +162,3 @@ def test_list_reads_the_window_metrics_reads_and_answers_in_json(tmp_path, capsy
     assert rc == 0 and doc["ok"] and doc["schema"] == "earnings"
     assert [p["id"] for p in doc["positions"]] == ["E"]
     assert asked == [("earnings", "2026-08-21", None, None)]
-
-
-def test_list_tags_a_live_close_with_the_arm_that_took_it(tmp_path, capsys, monkeypatch):
-    """As the metrics bridge groups it, so an arm's page finds its live positions under its own name."""
-    conn = _earnings(tmp_path)
-
-    @contextmanager
-    def window(db, schema, start, end, era):
-        yield (
-            conn,
-            [
-                {"position_id": None, "arm": "live", "live_arm": "pm-200"},
-                {"position_id": None, "arm": "live"},
-            ],
-        )
-
-    monkeypatch.setattr(ledgers, "open_window", window)
-    cli.main(["list", "--db", str(tmp_path / "earnings.db"), "--schema", "earnings"])
-    assert set(json.loads(capsys.readouterr().out)["not_priced_by_tag"]) == {"pm-200", "live"}

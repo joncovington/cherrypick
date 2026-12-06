@@ -150,6 +150,39 @@ def test_the_cli_reads_each_arm_as_the_metrics_cli_does(tmp_path, capsys):
     assert doc["arms"][0]["net"] == 22.0  # (10-1) + (20-1) + (-5-1)
 
 
+def test_a_live_arm_reads_the_closes_it_took_not_the_account(tmp_path, capsys):
+    """A live MEIC close's `arm` is the account ('live'); the console asks for the arm that took it,
+    as `core.metrics` groups it, so the read matches on `live_arm`."""
+    path = tmp_path / "meic_trades.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE ic_trades (symbol TEXT, arm TEXT, live_arm TEXT, pnl REAL, fees REAL, exit_time TEXT)"
+    )
+    conn.executemany(
+        "INSERT INTO ic_trades VALUES ('SPX', 'live', ?, ?, 1.0, ?)",
+        [
+            ("pm-200", 10.0, "2026-09-14T15:45:00"),
+            ("pm-200", -5.0, "2026-09-15T15:45:00"),
+            (None, 99.0, "2026-09-14T15:45:00"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    # An era on a schema whose records carry none is ignored, as it always was, not refused.
+    manifest = [
+        {"key": f"meic:{tag}", "db": str(path), "schema": "meic_ic", "tag": tag, "era": era}
+        for tag, era in (("pm-200", "stray"), ("live", None))
+    ]
+    cli.main(
+        ["read", "--manifest", json.dumps(manifest), "--start", START, "--end", END, "--weights", "booked"]
+    )
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["ok"] and doc["failures"] == []
+    nets = {a["key"]: a["net"] for a in doc["arms"]}
+    # (10-1) + (-5-1); the close with no arm recorded stays under the account.
+    assert nets == {"meic:pm-200": 3.0, "meic:live": 98.0}
+
+
 def test_an_unreadable_arm_is_named_not_read_as_zeros(capsys, tmp_path):
     manifest = [
         {
