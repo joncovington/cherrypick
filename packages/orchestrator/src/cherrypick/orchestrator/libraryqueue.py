@@ -31,7 +31,7 @@ from typing import Any
 from cherrypick.core import advisorfiles
 
 from . import declarerow, researchqueue
-from .ideaqueue import UNAVAILABLE, Backtest, _backtest, _err
+from .ideaqueue import UNAVAILABLE, Backtest, _backtest, _err, answer
 
 STUDY = "library"
 DRIVER = "packages/backtest/scripts/library_screen.py"
@@ -80,8 +80,9 @@ def results(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _b
     out = backtest(["library", "results"])
     if out is None:
         return _err(UNAVAILABLE, "unavailable")
+    by_result = declarerow.numbered("library")
     for r in out.get("results") or [] if out.get("ok") else []:
-        r["items"] = declarerow.numbered("library", str(r.get("name")))
+        r["items"] = by_result.get(str(r.get("name")), {})
     return out
 
 
@@ -93,10 +94,5 @@ def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _b
         return _err("library_declare needs a library result's name as 'id'")
     if not (isinstance(point, str) and POINT.fullmatch(point)):
         return _err("library_declare needs one point of that result as 'point'")
-    if why := declarerow.mechanism_problem(req, required=False):
-        return _err(why)
-    out = backtest(["library", "declare", "--id", rid, "--point", point])
-    if out is None:
-        return _err(UNAVAILABLE, "unavailable")
-    out = declarerow.finish(out, req)
-    return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")
+    argv = ["library", "declare", "--id", rid, "--point", point]
+    return answer(declarerow.declare(lambda: backtest(argv), req, required=False))

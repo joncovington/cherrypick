@@ -210,12 +210,7 @@ export function GridView({
           .
         </p>
       )}
-      <DeclaredItems
-        rows={declared.map((r) => ({ id: r.id, label: r.setting, declaration: r.declaration }))}
-        items={grid.items}
-        busy={busy}
-        onDeclare={onDeclare}
-      />
+      <DeclaredItems rows={declared} label={(r) => r.setting} items={grid.items} busy={busy} onDeclare={onDeclare} />
     </div>
   );
 }

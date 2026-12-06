@@ -36,6 +36,7 @@ from .ideaqueue import (
     _err,
     _name,
     _step,
+    declare_item,
     item_verb,
     read_result,
     stamp_of,
@@ -135,7 +136,7 @@ def grid(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _back
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """Declare one surviving setting: its row drafted into its result, the split already fixed, then
     written into the register with the mechanism the person typed."""
-    return item_verb(RESULTS, "declare", req, backtest)
+    return declare_item(RESULTS, req, backtest)
 
 
 def holdout(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:

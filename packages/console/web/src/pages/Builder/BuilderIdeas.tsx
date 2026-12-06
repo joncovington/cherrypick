@@ -163,12 +163,7 @@ export function IdeaSearchView({
           </li>
         ))}
       </ol>
-      <DeclaredItems
-        rows={declared.map((r) => ({ id: r.id, label: r.idea, declaration: r.declaration }))}
-        items={search.items}
-        busy={busy}
-        onDeclare={onDeclare}
-      />
+      <DeclaredItems rows={declared} label={(r) => r.idea} items={search.items} busy={busy} onDeclare={onDeclare} />
     </div>
   );
 }

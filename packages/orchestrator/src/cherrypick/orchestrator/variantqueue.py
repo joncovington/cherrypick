@@ -35,7 +35,18 @@ from cherrypick.core.clock import ET
 
 from . import config as cfgmod
 from . import researchqueue, studychain
-from .ideaqueue import LIVE, Backtest, Results, _backtest, _err, _name, item_verb, read_result, stamp_of
+from .ideaqueue import (
+    LIVE,
+    Backtest,
+    Results,
+    _backtest,
+    _err,
+    _name,
+    declare_item,
+    item_verb,
+    read_result,
+    stamp_of,
+)
 
 STUDY = "variants"
 ASK = "scripts/advisor_variants.py"
@@ -180,7 +191,7 @@ def batch(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _bac
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """Declare one surviving variant: its row drafted into its result, the split already fixed, then
     written into the register with the mechanism the person typed."""
-    return item_verb(RESULTS, "declare", req, backtest)
+    return declare_item(RESULTS, req, backtest)
 
 
 def holdout(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:

@@ -168,12 +168,7 @@ export function VariantView({
           </ul>
         </details>
       )}
-      <DeclaredItems
-        rows={declared.map((r) => ({ id: r.id, label: r.name ?? r.id, declaration: r.declaration }))}
-        items={batch.items}
-        busy={busy}
-        onDeclare={onDeclare}
-      />
+      <DeclaredItems rows={declared} label={(r) => r.name ?? r.id} items={batch.items} busy={busy} onDeclare={onDeclare} />
       <p className="muted builder-variant-hindsight">
         A held-out pass is a reason to try a variant in paper, saved as an automation and switched off, never a verdict.
       </p>

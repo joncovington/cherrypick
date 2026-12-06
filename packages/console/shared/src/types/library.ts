@@ -74,6 +74,9 @@ export interface LibraryBoard {
 
 /** A library result's name and one of its points, as the backtest package spells them. */
 export const LIBRARY_RESULT = /^library-\d{10}-c[1-9]\d*$/;
+/** The most a mechanism typed on Declare may run to (#1772): a sentence or two. The orchestrator's
+ * `declarerow.MECHANISM_MAX` holds the same number and checks the words. */
+export const MECHANISM_MAX = 400;
 export const LIBRARY_POINT = /^(base|[a-z_]+=(off|x?\d+(\.\d+)?))$/;
 
 /** An arm's or an automation's name as the registry spells one: checked by shape, judged by the orchestrator. */

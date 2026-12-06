@@ -155,15 +155,6 @@ def import_time_paths():
     return IMPORT_TIME_PATHS
 
 
-#: The back-pointer key and the item key of each tool whose Declare writes a register row (#1772).
-DRAFT_TOOLS = {
-    "ideas": ("idea_search", "idea"),
-    "grid": ("settings_grid", "setting"),
-    "variants": ("advisor_variant", "variant"),
-    "library": ("library", "point"),
-}
-
-
 @pytest.fixture
 def drafted():
     """A register row as the backtest drafts it on Declare: `drafted(tool, result, item)`, the result
@@ -171,7 +162,10 @@ def drafted():
     library's, the mechanism."""
 
     def make(tool: str, result: str, item: str, *, mechanism=None) -> dict:
-        key, item_key = DRAFT_TOOLS[tool]
+        from cherrypick.orchestrator import declarerow, hypotheses
+
+        key = declarerow.key_of(tool)
+        item_key = hypotheses.BACK[key]["item"]
         return {
             "id": None,
             "study": None,

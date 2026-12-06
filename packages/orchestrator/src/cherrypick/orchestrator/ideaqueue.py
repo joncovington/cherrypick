@@ -195,26 +195,44 @@ def read_result(tool: Results, req: dict[str, Any], backtest: Backtest) -> dict[
         return _err(UNAVAILABLE, "unavailable")
     if not out.get("ok"):
         return _err(str(out.get("error") or f"no such {tool.one}"), "not_found")
-    return {**out, "items": declarerow.numbered(declarerow.BACK_OF_GROUP[tool.group], one[1])}
+    return {**out, "items": declarerow.numbered(declarerow.key_of(tool.group)).get(one[1], {})}
 
 
-def item_verb(tool: Results, verb: str, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
-    """`declare` or `holdout` of one item of a result, by the backtest package's own verb."""
+def answer(out: dict[str, Any] | None) -> dict[str, Any]:
+    """A write's reply as the console takes it: the backtest's answer, unavailable when it could not
+    be asked, a refusal under its own code (`invalid` when it gives none)."""
+    if out is None:
+        return _err(UNAVAILABLE, "unavailable")
+    return (
+        out if out.get("ok") else _err(str(out.get("error") or "refused"), str(out.get("code") or "invalid"))
+    )
+
+
+def item_argv(tool: Results, verb: str, req: dict[str, Any]) -> list[str] | dict[str, Any]:
+    """The backtest command for `verb` on one item of a result, or the refusal of a request that does
+    not name one by shape."""
     one = one_result(tool, req)
     if isinstance(one, dict):
         return one
     item = req.get(tool.key)
     if not isinstance(item, str) or not tool.item.match(item):
         return _err(f"needs one {tool.key} of that {tool.one} as '{tool.key}'")
-    if verb == "declare" and (why := declarerow.mechanism_problem(req, required=True)):
-        return _err(why)
-    out = backtest([tool.group, verb, "--name", one[0], "--id", one[1], f"--{tool.key}", item])
-    if out is None:
-        return _err(UNAVAILABLE, "unavailable")
-    if verb == "declare":
-        # The draft is in the result now; the register row is written from it (#1772).
-        out = declarerow.finish(out, req)
-    return out if out.get("ok") else _err(str(out.get("error") or "refused"), "invalid")
+    return [tool.group, verb, "--name", one[0], "--id", one[1], f"--{tool.key}", item]
+
+
+def item_verb(tool: Results, verb: str, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
+    """The held-out test of one item of a result, by the backtest package's own verb."""
+    argv = item_argv(tool, verb, req)
+    return argv if isinstance(argv, dict) else answer(backtest(argv))
+
+
+def declare_item(tool: Results, req: dict[str, Any], backtest: Backtest) -> dict[str, Any]:
+    """Declare one item of a result: the backtest drafts its row, then the register is written
+    (`declarerow.declare`), with the mechanism the person typed."""
+    argv = item_argv(tool, "declare", req)
+    if isinstance(argv, dict):
+        return argv
+    return answer(declarerow.declare(lambda: backtest(argv), req, required=True))
 
 
 RESULTS = Results(STUDY, "idea searches", "search", "idea-search", "ideas", "idea", IDEA)
@@ -228,7 +246,7 @@ def search(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _ba
 def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:
     """Declare one surviving idea: its row drafted into its result, the split already fixed, then
     written into the register with the mechanism the person typed."""
-    return item_verb(RESULTS, "declare", req, backtest)
+    return declare_item(RESULTS, req, backtest)
 
 
 def holdout(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _backtest) -> dict[str, Any]:

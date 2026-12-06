@@ -12,7 +12,7 @@ A new study's row is declared in its plan section, as one fenced `register-row` 
 and `load` imports each declared row the register does not hold yet, so declaring a study is one PR and
 no row is copied by hand. The repo never holds the register itself (`tools/check_docs.py` rule 13).
 A Builder search's idea, setting or variant, or a library point, is declared from its result instead
-(#1772): `add_declared` writes the row its tool drafted, which points back to that result (`BACKS`)
+(#1772): `add_declared` writes the row its tool drafted, which points back to that result (`BACK`)
 in place of a plan section, scripts and tests.
 
 - `check`: every row is well formed, and every pointer names a heading that exists in the repo plan.
@@ -124,18 +124,44 @@ FIGURE = re.compile(r"\d+\.\d|\$")
 #: The key a row declared from a Builder search or a library result carries in place of a plan section
 #: (#1772): the result it was drafted from and the item in it, the split already fixed there. Its one
 #: held-out test is run from that tool, never by a script of the chain.
-BACKS = ("idea_search", "settings_grid", "advisor_variant", "library")
-#: The item a back-pointer names, by its key.
-BACK_ITEM = {
-    "idea_search": "idea",
-    "settings_grid": "setting",
-    "advisor_variant": "variant",
-    "library": "point",
-}
+#: Each key: the item it names, the backtest verb group that declares it, the tool and what it found in
+#: words, and whether its held-out test can be run yet.
+BACK = {
+    "idea_search": {
+        "item": "idea", "group": "ideas", "tool": "the idea search", "held_out": True,
+        "what": "an entry filter the Builder's idea search found",
+    },
+    "settings_grid": {
+        "item": "setting", "group": "grid", "tool": "the settings grid", "held_out": True,
+        "what": "an exit or width setting the Builder's settings grid found",
+    },
+    "advisor_variant": {
+        "item": "variant", "group": "variants", "tool": "the variants", "held_out": True,
+        "what": "a variant the advisor proposed and the Builder replayed",
+    },
+    "library": {
+        "item": "point", "group": "library", "tool": "the library", "held_out": False,
+        "what": "a strategy the library scout found and screened",
+    },
+}  # fmt: skip
+BACKS = tuple(BACK)
 
 
 class Refused(ValueError):
     """A card or an action this register will not take, with the reason."""
+
+
+class Held(Refused):
+    """An item declared from a result that the register holds already, as item `item`."""
+
+    def __init__(self, item: int | None, words: str):
+        super().__init__(f"this {words} is item {item} already")
+        self.item = item
+
+
+def words(text) -> str:
+    """Text on one line, its runs of space made one."""
+    return " ".join(str(text or "").split())
 
 
 def _card_due(row: dict, rid) -> bool:
@@ -152,7 +178,7 @@ def same_item(a: tuple[str, dict] | None, b: tuple[str, dict] | None) -> bool:
     """Whether two back-pointers name one item: the same tool, result and item."""
     if a is None or b is None or a[0] != b[0]:
         return False
-    item = BACK_ITEM[a[0]]
+    item = BACK[a[0]]["item"]
     return a[1].get("result") == b[1].get("result") and a[1].get(item) == b[1].get(item)
 
 
@@ -166,8 +192,8 @@ def _back_problems(row: dict, tag: str) -> list[str]:
     out = []
     if not (isinstance(back.get("result"), str) and back["result"].startswith(RESULT_PREFIX)):
         out.append(f"{tag}: {key}.result must be a {RESULT_PREFIX}... path")
-    if not back.get(BACK_ITEM[key]):
-        out.append(f"{tag}: {key} names its {BACK_ITEM[key]}")
+    if not back.get(BACK[key]["item"]):
+        out.append(f"{tag}: {key} names its {BACK[key]['item']}")
     return out
 
 
@@ -326,12 +352,13 @@ def anchors(md: str) -> set[str]:
     return {_anchor(m.group(1)) for m in re.finditer(r"^#{1,6} (.+)$", md, re.M)}
 
 
-def check(reg: dict, *, root: Path | None = None) -> list[str]:
-    """Problems with the register, and with any register-row block in the plan; empty means sound."""
+def check(reg: dict, *, root: Path | None = None, plan: bool = True) -> list[str]:
+    """Problems with the register, and with any register-row block in the plan (`plan`); empty means
+    sound."""
     root = root or repo_root()
     problems, seen_ids, seen_studies = [], set(), set()
     try:
-        problems += plan_rows((root / PLAN).read_text(encoding="utf-8"))[1]
+        problems += plan_rows((root / PLAN).read_text(encoding="utf-8"))[1] if plan else []
     except OSError:
         pass
     owners: dict[str, int] = {}
@@ -406,6 +433,11 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
             and held["why"].strip()
         ):
             problems.append(f"{tag}: holdout_seen must be {{on: YYYY-MM-DD, why: words}}")
+        recipe = row.get("retest")
+        if recipe is not None and not (
+            isinstance(recipe, dict) and recipe.get("kind") and isinstance(recipe.get("args"), dict)
+        ):
+            problems.append(f"{tag}: retest must be {{kind, args}} as the research queue takes them")
         if back_of(row) is not None and not row.get("pointer"):
             # Declared from its result (#1772): the back-pointer stands where the plan section would.
             problems += _back_problems(row, tag)
@@ -425,11 +457,6 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
             problems.append(f"{tag}: pointer {pointer} names no heading")
         elif not row.get("legacy"):
             problems += _result_problems(row, tag, result_state(_result_text(row)))
-        recipe = row.get("retest")
-        if recipe is not None and not (
-            isinstance(recipe, dict) and recipe.get("kind") and isinstance(recipe.get("args"), dict)
-        ):
-            problems.append(f"{tag}: retest must be {{kind, args}} as the research queue takes them")
     for i, rc in enumerate(reg.get("rule_changes", [])):
         missing = [k for k in ("date", "module", "arm", "change", "evidence") if not rc.get(k)]
         if missing:
@@ -708,31 +735,36 @@ def plans_md() -> str:
     return main + "\n" + here
 
 
-def add_declared(draft: dict, *, mechanism: str, card: dict, retest_note: str, plan_md: str = "") -> dict:
+def add_declared(
+    draft: dict, *, mechanism: str, card: dict, retest_note: str, plan_md: str | None = None
+) -> dict:
     """Write the row a Builder search or a library result drafted (#1772) into the register, once: the
-    next free item number (`next_id`, over the register and `plan_md`), its study `item<N>`, declared,
-    with the mechanism the person gave, its card and why it has no yearly re-test. The draft must carry
-    one back-pointer (`BACKS`); an item already in the register is refused, and so is a row the
-    register's check would refuse. Returns the row."""
+    next free item number (`next_id`, over the register and the plans, `plans_md` unless given), its
+    study `item<N>`, declared, with the mechanism the person gave, its card and why it has no yearly
+    re-test. The draft must carry one back-pointer (`BACKS`); an item already in the register is
+    refused (`Held`), and so is a row with no mechanism or one the register's check would refuse.
+    Returns the row."""
     back = back_of(draft)
     if back is None:
         raise Refused("a declared row names the result it was drafted from")
     reg = load()
     if (held := row_declared(reg, back)) is not None:
-        raise Refused(f"this {BACK_ITEM[back[0]]} is item {held.get('id')} already")
-    rid = next_id(reg, plan_md=plan_md)
+        raise Held(held.get("id"), BACK[back[0]]["item"])
+    if not words(mechanism):
+        raise Refused("type its mechanism, then Declare again")
+    rid = next_id(reg, plan_md=plans_md() if plan_md is None else plan_md)
     row = {
         **draft,
         "id": rid,
         "study": f"item{rid}",
         "status": "declared",
         "outcome": None,
-        "mechanism": " ".join(str(mechanism or "").split()),
+        "mechanism": words(mechanism),
         "card": card,
         "retest_note": retest_note,
     }
     # The row's own problems only: the plan's are not this row's to answer.
-    problems = [p for p in check({"hypotheses": [row]}) if p.startswith(f"row {rid}:")]
+    problems = check({"hypotheses": [row]}, plan=False)
     if problems:
         raise Refused("; ".join(problems))
     reg.setdefault("hypotheses", []).append(row)

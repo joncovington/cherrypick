@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { ARM_NAME } from "@console/shared";
+import { ARM_NAME, MECHANISM_MAX } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { callConfigCli, statusForCode, type BridgeOk, type BridgeRequest, type BridgeResult } from "../services/configBridge.js";
 import { readLockStatus } from "../services/liveLock.js";
@@ -54,9 +54,6 @@ const TARGETS = ["orchestrator", "meic", "flies", "gex", "earnings", "streamer",
  * error are three different things for the page to say, and collapsing them to "save failed" would
  * make the one that matters most — the guarded one — look like a bug.
  */
-/** The most a typed mechanism may run to: a sentence or two. The orchestrator checks its words. */
-export const MECHANISM_MAX = 400;
-
 /**
  * The mechanism a person typed on Declare (#1772), passed on for the orchestrator to check and write
  * into the register row: `{}` when none was typed, a refusal when it is not a short string.
