@@ -53,12 +53,13 @@ def _quotes(spot: float, years: float, vol: float = VOL) -> list[tuple]:
     return out
 
 
-def _store(tmp_path, spot, *, through="2024-06-28", bars=("10:00", "11:30", "14:00"), frozen=False):
-    """The full set's own long requests for SPX from 2024-01-02, written as the study's requests file,
+def _store(tmp_path, spot, *, start="2024-01-02", through="2024-06-28", bars=("10:00", "11:30", "14:00"),
+           frozen=False):  # fmt: skip
+    """The full set's own long requests for SPX from `start`, written as the study's requests file,
     and an invented store answering them at `bars`: `spot(session, bar)` gives the underlying, every
     strike priced at a flat vol. `frozen` prices every session as if it were the first (no decay).
     Returns (Windows, path to the store)."""
-    doc = fullset.long_requests("SPX", "2024-01-02", through)
+    doc = fullset.long_requests("SPX", start, through)
     req = tmp_path / "intraday_requests.json"
     req.write_text(json.dumps(doc), encoding="utf-8")
     db = tmp_path / "SPX-long-5m.db"
@@ -111,7 +112,7 @@ def _invented_run(pl5_net=60.0, bwb_net=-5.0, years=range(2020, 2027), per_year=
     days = sorted({t["date"] for t in arms["pl5"]})
     cover = {"eligible": days, "skipped": []}
     return {"arms": arms, "coverage": {a: cover for a in arms}, "sessions": dict.fromkeys(days, True),
-            "skipped": {}, "open": 0}  # fmt: skip
+            "skipped": {}, "open": 0, "half_days": 0}  # fmt: skip
 
 
 # --------------------------------------------------------------------------- the declaration
@@ -239,6 +240,14 @@ def test_net_carries_fees_and_slippage_both_ways(tmp_path):
     assert t["net"] == pytest.approx(-(t["fees"] + t["slippage"]), abs=0.02)
 
 
+def test_a_half_day_is_no_entry_day(tmp_path):
+    # 2024-07-03 closes at 13:00. Frozen prices hold both slots once filled: 07-02, then 07-05.
+    run = _run(tmp_path, lambda day, bar: 5000.0, start="2024-07-02", through="2024-07-12", frozen=True)
+    assert run["coverage"]["pl5"]["eligible"] == ["2024-07-02", "2024-07-05"]
+    assert run["half_days"] == 1
+    assert "2024-07-03" not in run["sessions"]
+
+
 def test_an_unquoted_exit_leg_is_priced_against_the_trade():
     entry_quote = {"bid": 1.0, "ask": 1.4}
     assert m.adverse(None, entry_quote, 4000.0, -2, 3900.0) == {"bid": 100.4, "ask": 100.4}
@@ -290,6 +299,20 @@ def test_a_history_year_under_the_coverage_floor_is_no_verdict():
     doc = m.result_doc(run)
     assert doc["judged"]["years_short"] == ["2022"]
     assert doc["verdict"]["pl5"] == "no verdict"
+
+
+def test_the_smoke_writes_a_result_the_queue_can_record(tmp_path, monkeypatch):
+    inputs, db = _store(tmp_path, lambda day, bar: 5000.0, through="2024-03-28")
+    (tmp_path / "sample_requests.json").write_text(inputs.file.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(m, "out_dir", lambda: tmp_path)
+    monkeypatch.setattr(m, "chain_store", lambda store: sqlite3.connect(db))
+    monkeypatch.setattr(m, "bill_reader", lambda: _flat_rate)
+    assert m.main(["study", "--smoke"]) == 0
+    doc = json.loads((tmp_path / "smoke.json").read_text(encoding="utf-8"))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
+    assert doc["arms"]["pl5"]["n"] > 0
+    assert doc["inputs"]["complete"] == doc["inputs"]["windows"]
 
 
 # --------------------------------------------------------------------------- the stall guard

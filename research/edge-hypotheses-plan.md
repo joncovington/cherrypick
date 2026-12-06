@@ -11337,7 +11337,8 @@ out by day 60, a horizon none of them read.
   same way on every session; never the vendor's.
 - **Entry:** the 11:30 ET bar. Two slots, always filled, at most one entry a session: the first
   entries on the first two sessions the store holds an eligible monthly, and a slot freed by an exit
-  refills at the next 11:30 bar (the same session when the exit came at or before it).
+  refills at the next 11:30 bar (the same session when the exit came at or before it). A half day
+  (an early close) is no entry day, the suite's rule; open positions are still marked and closed.
 - **Exits, checked at every five-minute bar from the bar after entry:** the position's mark P&L
   (each leg at its mid, against the entry fill with its slippage, fees aside) at or above +$250
   closes it at that bar; at or below
@@ -11389,7 +11390,7 @@ the years `bwb` lost, so `pl5` must beat bills in at least half of them.
   - the long run by year with the market each year (`study.longrun`);
   - holds where SPX ended below its entry against holds where it ended above;
   - the win rate, mean winner and loser, and each stop's overshoot past -$1,000 (bar to bar gaps);
-  - the verdict at mid and at halfway to natural; at 2x costs;
+  - the capital bar at mid, at halfway to natural and at 2x costs, on the same trades and exits;
   - buying power under a portfolio-margin reading (the worst loss over SPX -8% to +6% at each leg's
     entry vol), and the bill charge it implies;
   - the delta and expiry of every entry, and entries skipped for no eligible monthly or no
@@ -11418,8 +11419,8 @@ the years `bwb` lost, so `pl5` must beat bills in at least half of them.
   - The bill is the 3-month Treasury rate before each entry (`treasury.yield_before`); a gap over the
     stale bound stops the run rather than guess.
 - **Coverage:** before any verdict, each history year must hold an eligible monthly with all three
-  strikes two-sided at 11:30 on at least 90% of its stored sessions (from the store's own rows); a
-  year under that makes both arms no verdict, the short years named. The kit's `coverage` key then
+  strikes two-sided at 11:30 on at least 90% of its stored full sessions (from the store's own rows);
+  a year under that makes each arm the bars did not already fail no verdict, the short years named. The kit's `coverage` key then
   bounds unpriced entries.
 - **Minimum detectable effect:** from the history run's spread of nets per trade, stated beside the
   verdict, so a no verdict reads "no edge larger than X". Not paired: the question is the arm against
@@ -11450,7 +11451,7 @@ the years `bwb` lost, so `pl5` must beat bills in at least half of them.
   "measure": "net per trade after fees and the verdict fill, less the 3-month bill on its defined-risk maximum loss, marked at five-minute bars",
   "expected": "the hedged fly beats the bill on its capital in most years and in at least half the years the plain fly lost, at 1.5x costs and with trades averaged per expiry",
   "sample": "SPX monthlies 2020-01-02 to the declared date from the full set's long store (five-minute bars, every strike); the video's own backtest covers the same span, so the history is not out of sample and a pass is provisional until the forward part is read",
-  "rule": "Kit yearly rule over one run: capital bar t >= 2.0 on >= 100 trades, tail bar (per year from the sample, 10,000 resamples, seed 117), delta bar not applicable (deltas net about zero at entry); beat bills in a majority of counted years (>= 20 trades) and at least half of the hard years (years bwb lost); Holm 0.05 across pl5 and bwb on the capital bar; <= 10% of eligible entries unpriced. Judged beside the block: expiry-averaged capital t >= 2.0, and the capital bar passes at 1.5x costs. Forward: 60 sessions, >= 10 trades, kill z -2.0, drift z -1.0.",
+  "rule": "Kit yearly rule over one run: capital bar t >= 2.0 on >= 100 trades, tail bar (per year from the sample, 10,000 resamples, seed 117), delta bar not applicable (deltas net about zero at entry); beat bills in a majority of counted years (>= 20 trades) and at least half of the hard years (years bwb lost); Holm 0.05 across pl5 and bwb on the capital bar; <= 10% of eligible entries unpriced. Judged beside the block: expiry-averaged capital t >= 2.0, and the capital bar passes at 1.5x costs; a history year with a priceable entry on < 90% of its full sessions is no verdict. Forward: 60 sessions, >= 10 trades, kill z -2.0, drift z -1.0.",
   "mechanism": "short downside skew between the 30- and 3-delta puts, sold far enough out that decay pays before the market arrives, with an extra far put against a fast fall",
   "card": {
     "purpose": "Test a trade from a reviewed video, a put broken-wing butterfly about a hundred days out with one extra far put, closed at a fixed profit, a fixed loss or a time limit.",

@@ -28,6 +28,7 @@ from datetime import date
 from pathlib import Path
 
 from cherrypick.core import bs, chaindelta, fees, progress
+from cherrypick.core import calendar as cal
 from cherrypick.core.stats import mean_sd
 
 from cherrypick.backtest.study import checks as ck
@@ -60,8 +61,9 @@ RULE = {
 
 #: Judged by this script beside the kit's block, on the history (`gate`): the capital bar's t with
 #: `arm`'s trades first averaged per expiry, the capital bar at `cost_stress` times fees and slippage
-#: (the base run's exits held), and each history year's sessions with a priceable entry. A kit pass
-#: that fails the first two is a fail; a year under `year_coverage` makes every arm no verdict.
+#: (the base run's exits held), and each history year's full sessions with a priceable entry. A kit
+#: pass that fails the first two is a fail; a year under `year_coverage` makes every arm the bars did
+#: not fail no verdict (as the kit's own coverage key does).
 JUDGED = {"arm": "pl5", "expiry_t_bar": 2.0, "cost_stress": 1.5, "year_coverage": 0.90}
 
 #: The research-queue chain. The sample (whole sessions, `SAMPLE_SESSIONS`) is fetched first and the
@@ -496,6 +498,7 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
     skipped: list[str] = []
     priceable: dict[str, bool] = {}
     why_skipped: dict[str, int] = {}
+    half_days = 0
 
     def walk(p: Position, day: str, bars: dict[str, dict], lo: str, hi: str) -> bool:
         """Check `p` at each bar in (lo, hi]; close it at the first that crosses. True when closed."""
@@ -527,15 +530,20 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
                 for arm, t in close_trades(p, day, bars[ENTRY_BAR], "time", rate(p.entry.session)).items():
                     arms[arm].append(t)
                 book.remove(p)
-        # The entry: priced on every session (the year coverage), taken when a slot is free.
-        exp = pick_expiry(day, inputs.expiries(day))
-        e, why = (
-            (None, "no eligible monthly")
-            if exp is None
-            else entry_for(day, exp, inputs.chain_at(conn, day, exp, ENTRY_BAR))
-        )
-        priceable[day] = e is not None
-        if len(book) < SLOTS:
+        # The entry: priced on every full session (the year coverage), taken when a slot is free. A
+        # half day is no entry day (the suite's rule); what is open is still marked and closed.
+        if cal.is_early_close(date.fromisoformat(day)):
+            half_days += 1
+            e = None
+        else:
+            exp = pick_expiry(day, inputs.expiries(day))
+            e, why = (
+                (None, "no eligible monthly")
+                if exp is None
+                else entry_for(day, exp, inputs.chain_at(conn, day, exp, ENTRY_BAR))
+            )
+            priceable[day] = e is not None
+        if len(book) < SLOTS and day in priceable:
             eligible.append(day)
             if e is None:
                 skipped.append(day)
@@ -559,6 +567,7 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
         "sessions": priceable,
         "skipped": why_skipped,
         "open": len(book),
+        "half_days": half_days,
     }
 
 
@@ -578,8 +587,8 @@ def excess(r: dict) -> float:
 
 def gate(block: dict, arms: dict[str, list[dict]], priceable: dict[str, bool]) -> tuple[dict, dict]:
     """`JUDGED` on the history: (the block with any word it changes, what it read). A history year
-    under the coverage floor makes every arm no verdict; a kit pass for `JUDGED["arm"]` that fails the
-    expiry-averaged t or the cost stress is a fail."""
+    under the coverage floor makes every arm the bars did not fail no verdict; a kit pass for
+    `JUDGED["arm"]` that fails the expiry-averaged t or the cost stress is a fail."""
     declared = RULE["years"]["declared"]
     arm = JUDGED["arm"]
     hist = [r for r in arms[arm] if r["date"] < declared]
@@ -588,10 +597,7 @@ def gate(block: dict, arms: dict[str, list[dict]], priceable: dict[str, bool]) -
         by_exp.setdefault(r["expiry"], []).append(excess(r))
     t_exp = _t([sum(v) / len(v) for v in by_exp.values()])
     x = JUDGED["cost_stress"] - 1
-    stressed = ck.capital_check(
-        [r["net"] - x * (r["fees"] + r["slippage"]) for r in hist], [r["bp"] for r in hist],
-        [r["days"] for r in hist], [r["rate"] for r in hist], t_bar=RULE["t_bar"], min_n=RULE["min_n"],
-    )  # fmt: skip
+    stressed = capital(hist, lambda r: r["net"] - x * (r["fees"] + r["slippage"]))
     years: dict[str, list[bool]] = {}
     for day, ok in priceable.items():
         if day < declared:
@@ -624,6 +630,14 @@ def gate(block: dict, arms: dict[str, list[dict]], priceable: dict[str, bool]) -
     return out, read
 
 
+def capital(rows: list[dict], net) -> dict:
+    """The kit's capital bar on `rows` with each trade's net read by `net`."""
+    return ck.capital_check(
+        [net(r) for r in rows], [r["bp"] for r in rows], [r["days"] for r in rows], [r["rate"] for r in rows],
+        t_bar=RULE["t_bar"], min_n=RULE["min_n"],
+    )  # fmt: skip
+
+
 def report(rows: list[dict]) -> dict:
     """What is reported beside the verdict for one arm, over the rows its verdict read."""
     if not rows:
@@ -654,6 +668,12 @@ def report(rows: list[dict]) -> dict:
         "net_at_mid": total(lambda r: r["net"] + r["slippage"]),
         "net_halfway_to_natural": total(lambda r: r["net"] + r["slippage"] - r["spread"] / 4),
         "net_at_2x_costs": total(lambda r: r["net"] - r["fees"] - r["slippage"]),
+        # The capital bar at each other fill, on the same trades and exits: reported, never judged.
+        "capital_at": {
+            "mid": capital(rows, lambda r: r["net"] + r["slippage"]),
+            "halfway_to_natural": capital(rows, lambda r: r["net"] + r["slippage"] - r["spread"] / 4),
+            "2x_costs": capital(rows, lambda r: r["net"] - r["fees"] - r["slippage"]),
+        },
         "bill_on_defined_risk": total(lambda r: ck.bill_on(r["bp"], r["rate"], r["days"])),
         "bill_on_pm": total(lambda r: ck.bill_on(r["pm_bp"], r["rate"], r["days"])),
         "mean_bp": round(sum(r["bp"] for r in rows) / len(rows), 2),
@@ -700,7 +720,11 @@ def result_doc(run: dict) -> dict:
     doc["paired"] = paired(block, arms)
     # Year by year over the same parts, with the market each year: reported, never judged (#1770).
     doc["long_run"] = study_run.long_run(block, arms, cuts)
-    doc["entries"] = {"skipped": run["skipped"], "open_at_end": run["open"]}
+    doc["entries"] = {
+        "skipped": run["skipped"],
+        "open_at_end": run["open"],
+        "half_days": run["half_days"],
+    }
     return doc
 
 
