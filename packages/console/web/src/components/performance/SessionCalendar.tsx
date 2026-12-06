@@ -25,8 +25,12 @@ export function dayMonth(iso: string): string {
   return new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
-/** The weeks of `days`, oldest first: each its Monday and its five weekdays (undefined where absent). */
-export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells: Array<SessionDay | undefined>; net: number | null }> {
+/** The weeks of `days`, oldest first: each its Monday, its five weekdays (undefined where absent) and
+ *  its net, null where it has no session with one, and n/r (`unrecorded`, net null) where a day in it
+ *  has no net for want of fees. */
+export function calendarWeeks(
+  days: SessionDay[],
+): Array<{ monday: string; cells: Array<SessionDay | undefined>; net: number | null; unrecorded: boolean }> {
   const weeks = new Map<string, Array<SessionDay | undefined>>();
   for (const d of days) {
     const { monday, weekday } = weekOf(d.date);
@@ -40,24 +44,29 @@ export function calendarWeeks(days: SessionDay[]): Array<{ monday: string; cells
   }
   return [...weeks.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([monday, cells]) => ({
-      monday,
-      cells,
-      net: cells.some((c) => c?.net !== undefined) ? Math.round(cells.reduce((s, c) => s + (c?.net ?? 0), 0) * 100) / 100 : null,
-    }));
+    .map(([monday, cells]) => {
+      const unrecorded = cells.some((c) => c?.unrecorded === true);
+      const net =
+        !unrecorded && cells.some((c) => c?.net !== undefined)
+          ? Math.round(cells.reduce((s, c) => s + (c?.net ?? 0), 0) * 100) / 100
+          : null;
+      return { monday, cells, net, unrecorded };
+    });
 }
 
 /** What a session's cell shows: its class, its figure and its title. */
 function shows(d: SessionDay): { cls: string; text: string; title: string } {
   const { net, partial } = d;
   const base =
-    net === undefined
-      ? partial === undefined
-        ? { cls: " sc-unknown", text: "—", title: "no record of this session" }
-        : { cls: "", text: "partial", title: "nothing closed" }
-      : d.quiet === true
-        ? { cls: " sc-quiet", text: "$0", title: "ran, closed nothing" }
-        : { cls: "", text: fmtCash(net), title: fmtCash(net) };
+    d.unrecorded === true
+      ? { cls: " sc-nr", text: "n/r", title: "closed a condor whose fees are not recorded, so no net" }
+      : net === undefined
+        ? partial === undefined
+          ? { cls: " sc-unknown", text: "—", title: "no record of this session" }
+          : { cls: "", text: "partial", title: "nothing closed" }
+        : d.quiet === true
+          ? { cls: " sc-quiet", text: "$0", title: "ran, closed nothing" }
+          : { cls: "", text: fmtCash(net), title: fmtCash(net) };
   return partial === undefined
     ? base
     : { cls: `${base.cls} sc-partial`, text: base.text, title: `${base.title}; the loop was down ${partial.from}–${partial.to} ET` };
@@ -84,7 +93,7 @@ export function Cell({ d, maxAbs, onPick }: { d: SessionDay | undefined; maxAbs:
         };
   // A session the loop ran (a close, $0, or part of one) opens on a click where the page offers one;
   // a holiday or a date nothing is known of does not.
-  const opens = onPick !== undefined && (net !== undefined || d.partial !== undefined);
+  const opens = onPick !== undefined && (net !== undefined || d.partial !== undefined || d.unrecorded === true);
   const Tag = opens ? "button" : "div";
   return (
     <Tag
@@ -140,8 +149,9 @@ export function SessionCalendar({
   if (weeks.length === 0) return <p className="muted">no sessions yet</p>;
   const shown = weeks.flatMap((w) => w.cells).filter((d): d is SessionDay => d !== undefined);
   const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
-  const ran = shown.filter((d) => d.net !== undefined || d.partial !== undefined).length;
-  const closed = shown.filter((d) => d.net !== undefined && d.quiet !== true).length;
+  const ran = shown.filter((d) => d.net !== undefined || d.partial !== undefined || d.unrecorded === true).length;
+  const closed = shown.filter((d) => (d.net !== undefined && d.quiet !== true) || d.unrecorded === true).length;
+  const unrecorded = shown.filter((d) => d.unrecorded === true).length;
   const partial = shown.filter((d) => d.partial !== undefined).length;
   return (
     <>
@@ -167,7 +177,7 @@ export function SessionCalendar({
           <div className="sc-wd">week</div>
           {weeks.map((w) => (
             <div key={`t-${w.monday}`} className={`sc-t${w.net === null ? "" : w.net < 0 ? " neg" : w.net > 0 ? " pos" : ""}`}>
-              {w.net === null ? "—" : fmtCash(w.net)}
+              {w.unrecorded ? "n/r" : w.net === null ? "—" : fmtCash(w.net)}
             </div>
           ))}
         </div>
@@ -178,6 +188,7 @@ export function SessionCalendar({
         {loopLog ? "$0 ran and closed nothing" : "this module keeps no log of its loop's runs, so a session with no close reads —, not $0"};
         closed: no market; ½: closed early.
         {partial > 0 && ` Dashed: the loop was down for part of the session (${String(partial)}).`}
+        {unrecorded > 0 && ` n/r: a condor's fees are not recorded, so the session and its week have no net (${String(unrecorded)}).`}
       </p>
     </>
   );

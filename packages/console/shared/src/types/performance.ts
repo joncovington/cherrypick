@@ -106,6 +106,8 @@ export interface SessionDay {
   partial?: { from: string; to: string };
   holiday?: boolean;
   early_close?: boolean;
+  /** The console's own: a session that closed a condor whose fees are not recorded, so it has no net (n/r). */
+  unrecorded?: boolean;
 }
 
 /** `core.analysis.underwater`: each session's depth below the running high (zero or below), the last

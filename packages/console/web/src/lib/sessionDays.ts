@@ -21,11 +21,12 @@ function isoDay(d: Date): string {
  * date any arm's calendar has a figure for (a close, or $0 quiet) is a session the loop ran.
  *
  * As in core: a date the scope closed something on reads its net; a holiday reads closed; a session
- * the loop ran whole that the scope closed nothing on reads $0 quiet; a session it was down for part
+ * the loop ran whole that the scope closed nothing on reads $0 quiet; a date whose net is null (a
+ * condor's fees not recorded) is `unrecorded`, a session with no net rather than an unknown one; a session it was down for part
  * of carries `partial` and is never quiet; a date nothing is known of has no net. The days run from
  * the scope's first close to the latest session the loop ran or the scope closed.
  */
-export function scopedSessionDays(nets: Array<{ date: string; net: number }>, frames: SessionDay[][]): SessionDay[] {
+export function scopedSessionDays(nets: Array<{ date: string; net: number | null }>, frames: SessionDay[][]): SessionDay[] {
   if (nets.length === 0) return [];
   const marks = new Map<string, DayMarks>();
   for (const calendar of frames) {
@@ -54,7 +55,8 @@ export function scopedSessionDays(nets: Array<{ date: string; net: number }>, fr
     const m = marks.get(iso);
     const cell: SessionDay = { date: iso };
     // A recorded close stands, so the cells add up to the week.
-    if (net !== undefined) cell.net = net;
+    if (net === null) cell.unrecorded = true;
+    else if (net !== undefined) cell.net = net;
     else if (m?.holiday === true) cell.holiday = true;
     else if (m?.ran === true && m.partial === undefined) Object.assign(cell, { net: 0, quiet: true });
     if (m?.partial !== undefined && m.holiday !== true) cell.partial = m.partial;

@@ -39,3 +39,24 @@ export function bucketStats(r: Record<string, unknown>, trades: number): { winPc
 export function settledWithoutFees(r: Record<string, unknown>): boolean {
   return r["pnl"] != null && r["fees"] == null;
 }
+
+/** Where a day series stops for unrecorded fees: how many settled condors in it lack fees, and the
+ *  first day holding one (null with none). */
+export interface FeesUnrecorded {
+  condors: number;
+  from: string | null;
+}
+
+/**
+ * A day series (rows by `trade_date`, in date order, each selected with `FEES_MISSING`) up to the
+ * first day holding a settled condor without fees. A day's net there is unknown, so every cumulative
+ * figure from it on is too: the series stops before it rather than read that day as gross less $0,
+ * and says where and how many beside it.
+ */
+export function untilFeesUnrecorded<T extends Record<string, unknown>>(rows: T[]): { rows: T[]; unrecorded: FeesUnrecorded } {
+  const gap = rows.findIndex(feesUnrecorded);
+  const condors = rows.reduce((s, r) => s + Number(r["fees_missing"] ?? 0), 0);
+  return gap === -1
+    ? { rows, unrecorded: { condors, from: null } }
+    : { rows: rows.slice(0, gap), unrecorded: { condors, from: String(rows[gap]!["trade_date"]) } };
+}

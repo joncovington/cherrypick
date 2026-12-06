@@ -43,8 +43,18 @@ import { payoffAt, type Leg } from "../analytics/payoff.js";
 import { shapeOf, summaryWindow } from "./summary/common.js";
 import { cachedQuote } from "./streamcache.js";
 import { markCondors, markLegsOf, sumMarks, type MarkLegs } from "./meicMark.js";
-import { BUCKET_NET, FEES_MISSING, MEIC_NET, bucketStats, feesRecorded, feesUnrecorded, settledWithoutFees } from "./meicNet.js";
-import { equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
+import {
+  BUCKET_NET,
+  FEES_MISSING,
+  MEIC_NET,
+  bucketStats,
+  feesRecorded,
+  feesUnrecorded,
+  settledWithoutFees,
+  untilFeesUnrecorded,
+  type FeesUnrecorded,
+} from "./meicNet.js";
+import { EMPTY_RISK, equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
 
 /**
  * The era the module counts as evidence. Its own analytics narrow to this by
@@ -880,8 +890,10 @@ export interface MeicPerformance {
     profitFactor: number | null;
     maxDrawdown: number | null;
   }>;
-  /** Daily equity path on a $100k bankroll, with the underwater curve. */
+  /** Daily equity path on a $100k bankroll, with the underwater curve. It stops before the first day
+   *  holding a condor without recorded fees (`seriesFees`), and the risk ratios are then n/r. */
   equity: Array<{ date: string; netPnl: number; equity: number; drawdown: number }>;
+  seriesFees: FeesUnrecorded;
   risk: {
     sharpe: number | null;
     sortino: number | null;
@@ -891,19 +903,21 @@ export interface MeicPerformance {
     undersampledFlag: boolean;
     sharpeOverfitFlag: boolean;
   };
+  /** A period holding a condor without recorded fees reads n/r (null), and so does every cumulative
+   *  from it on; `trades` still counts it. */
   periods: Array<{
     period: string;
     trades: number;
-    netPnl: number;
-    cumulative: number;
+    netPnl: number | null;
+    cumulative: number | null;
     winRatePct: number | null;
     profitFactor: number | null;
     avgWin: number | null;
     avgLoss: number | null;
     expectancy: number | null;
   }>;
-  /** One cumulative net line per (symbol × arm) study stream. */
-  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }> }>;
+  /** One cumulative net line per (symbol × arm) study stream, each stopping as the equity path does. */
+  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }>; fees: FeesUnrecorded }>;
   bySession: MeicBreakdownRow[];
   byIvRank: MeicBreakdownRow[];
   regimeCoverage: Array<{ dimension: string; tagged: number; untagged: number; coveragePct: number; degenerate: boolean }>;
@@ -934,6 +948,7 @@ export function readMeicPerformance(
     mode,
     arms: [],
     equity: [],
+    seriesFees: { condors: 0, from: null },
     risk: {
       sharpe: null,
       sortino: null,
@@ -1068,45 +1083,57 @@ export function readMeicPerformance(
     // These two read gross `SUM(pnl)` while the calendar beside them read net, so one MEIC page
     // showed two different curves both labelled net. Net-of-fees is the module-wide definition
     // (core.ledgers, flies, and the calendar below all use it), and fees are a real drag on this
-    // strategy -- a gross equity curve overstates every drawdown recovery.
-    const dailyRows = db
-      .prepare<string[], Record<string, unknown>>(
-        `SELECT trade_date, COALESCE(SUM(pnl - COALESCE(fees, 0)), 0) AS net FROM ic_trades WHERE ${where}
-          GROUP BY trade_date ORDER BY trade_date`,
-      )
-      .all(...params);
-    const equity = equityCurve(dailyRows.map((r) => ({ date: String(r["trade_date"]), net: Number(r["net"]) })));
+    // strategy -- a gross equity curve overstates every drawdown recovery. A day holding a condor
+    // without recorded fees has no net, so the path stops before it (`untilFeesUnrecorded`).
+    const daily = untilFeesUnrecorded(
+      db
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT trade_date, COALESCE(SUM(${MEIC_NET}), 0) AS net, ${FEES_MISSING} FROM ic_trades WHERE ${where}
+            GROUP BY trade_date ORDER BY trade_date`,
+        )
+        .all(...params),
+    );
+    const equity = equityCurve(daily.rows.map((r) => ({ date: String(r["trade_date"]), net: Number(r["net"]) })));
 
     // --- risk-adjusted metrics from the DAILY series regardless of display granularity ---
-    const risk = riskSummary(equity);
+    // Over the whole window or not at all: ratios over the stretch before a gap would read as the window's.
+    const risk = daily.unrecorded.from === null ? riskSummary(equity) : { ...EMPTY_RISK, sampleSize: equity.length };
 
     // --- per-period series ---
     const tradeRows = db
       .prepare<string[], Record<string, unknown>>(`SELECT trade_date, pnl, fees FROM ic_trades WHERE ${where} ORDER BY trade_date`)
       .all(...params);
-    const buckets = new Map<string, number[]>();
+    // A period holding a condor without recorded fees has no net, and no cumulative from it on.
+    const buckets = new Map<string, { nets: number[]; feesMissing: number }>();
     for (const r of tradeRows) {
       const key = periodKey(granularity, String(r["trade_date"]));
-      let list = buckets.get(key);
-      if (list === undefined) {
-        list = [];
-        buckets.set(key, list);
+      let bucket = buckets.get(key);
+      if (bucket === undefined) {
+        bucket = { nets: [], feesMissing: 0 };
+        buckets.set(key, bucket);
       }
-      if (r["pnl"] !== null) list.push(Number(r["pnl"]) - Number(r["fees"] ?? 0));
+      if (settledWithoutFees(r)) bucket.feesMissing += 1;
+      else if (r["pnl"] !== null) bucket.nets.push(Number(r["pnl"]) - Number(r["fees"]));
     }
-    let runningCum = 0;
+    let runningCum: number | null = 0;
     const periods = [...buckets.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([period, nets]) => {
+      .map(([period, { nets, feesMissing }]) => {
+        const trades = nets.length + feesMissing;
+        if (feesMissing > 0) {
+          runningCum = null;
+          const nr = { netPnl: null, winRatePct: null, profitFactor: null, avgWin: null, avgLoss: null, expectancy: null };
+          return { period, trades, cumulative: null, ...nr };
+        }
         const net = nets.reduce((s, v) => s + v, 0);
-        runningCum += net;
+        if (runningCum !== null) runningCum += net;
         const wins = nets.filter((v) => v > 0);
         const losses = nets.filter((v) => v <= 0);
         const gw = wins.reduce((s, v) => s + v, 0);
         const gl = Math.abs(losses.reduce((s, v) => s + v, 0));
         return {
           period,
-          trades: nets.length,
+          trades,
           netPnl: net,
           cumulative: runningCum,
           winRatePct: nets.length > 0 ? (wins.length / nets.length) * 100 : null,
@@ -1122,25 +1149,28 @@ export function readMeicPerformance(
       ? (() => {
           const rows = db
             .prepare<string[], Record<string, unknown>>(
-              `SELECT ${armColumn} AS arm, trade_date, COALESCE(SUM(pnl - COALESCE(fees, 0)), 0) AS net FROM ic_trades
+              `SELECT ${armColumn} AS arm, trade_date, COALESCE(SUM(${MEIC_NET}), 0) AS net, ${FEES_MISSING} FROM ic_trades
                 WHERE ${RESOLVED} AND ${armColumn} IS NOT NULL${eraOn ? " AND era = ?" : ""}
                 GROUP BY arm, trade_date ORDER BY arm, trade_date`,
             )
             .all(...(eraOn ? [activeEra] : []));
-          const byArm = new Map<string, Array<{ date: string; cumulative: number }>>();
-          const running = new Map<string, number>();
+          const byArm = new Map<string, Array<Record<string, unknown>>>();
           for (const r of rows) {
             const arm = String(r["arm"]);
-            const next = (running.get(arm) ?? 0) + Number(r["net"]);
-            running.set(arm, next);
             let list = byArm.get(arm);
             if (list === undefined) {
               list = [];
               byArm.set(arm, list);
             }
-            list.push({ date: String(r["trade_date"]), cumulative: next });
+            list.push(r);
           }
-          return [...byArm.entries()].map(([arm, points]) => ({ arm, points }));
+          // Each arm's line stops before its own first day without recorded fees, as the equity path does.
+          return [...byArm.entries()].map(([arm, days]) => {
+            const kept = untilFeesUnrecorded(days);
+            let running = 0;
+            const points = kept.rows.map((r) => ({ date: String(r["trade_date"]), cumulative: (running += Number(r["net"])) }));
+            return { arm, points, fees: kept.unrecorded };
+          });
         })()
       : [];
 
@@ -1197,6 +1227,7 @@ export function readMeicPerformance(
       mode,
       arms,
       equity,
+      seriesFees: daily.unrecorded,
       risk,
       periods,
       studyArms,
@@ -1240,8 +1271,9 @@ const ENTRY_HOUR = `
 
 export interface MeicDeepAnalytics {
   mode: TradingMode;
-  /** Per trade date: gross, fees, net, count — the calendar heatmap's cells. */
-  calendar: Array<{ date: string; net: number; trades: number }>;
+  /** Per trade date: net and count — the calendar heatmap's cells. A day holding a condor without
+   *  recorded fees has no net (null, n/r). */
+  calendar: Array<{ date: string; net: number | null; trades: number }>;
   nlv: Array<{ date: string; nlv: number }>;
   byDelta: MeicBreakdownRow[];
   byWing: MeicBreakdownRow[];
@@ -1259,11 +1291,11 @@ export function readMeicDeepAnalytics(config: ConsoleConfig, mode: TradingMode, 
     const sc = pooledScopeSql(db, scope);
     const calendar = db
       .prepare<string[], Record<string, unknown>>(
-        `SELECT trade_date, SUM(pnl) - SUM(COALESCE(fees, 0)) AS net, COUNT(*) AS trades
+        `SELECT trade_date, SUM(${MEIC_NET}) AS net, COUNT(*) AS trades, ${FEES_MISSING}
            FROM ic_trades WHERE ${RESOLVED} AND pnl IS NOT NULL${sc.and} GROUP BY trade_date ORDER BY trade_date`,
       )
       .all(...sc.params)
-      .map((r) => ({ date: String(r["trade_date"]), net: Number(r["net"]), trades: Number(r["trades"]) }));
+      .map((r) => ({ date: String(r["trade_date"]), net: feesRecorded(r, Number(r["net"])), trades: Number(r["trades"]) }));
 
     const nlvEra = eraDateSql(scope.era, "summary_date");
     const nlv = db
