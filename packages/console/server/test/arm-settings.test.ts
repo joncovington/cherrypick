@@ -78,6 +78,7 @@ describe("a module's arms in words", () => {
   it("offers only the modules that word their arms", () => {
     expect(isArmSettingModule("meic")).toBe(true);
     expect(isArmSettingModule("weeklyput")).toBe(true);
+    expect(isArmSettingModule("ladder")).toBe(true);
     for (const m of ["flies", "../meic", "MEIC", ""]) expect(isArmSettingModule(m)).toBe(false);
   });
 });

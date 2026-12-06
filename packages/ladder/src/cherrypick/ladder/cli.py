@@ -9,6 +9,7 @@
                --live-db); both ledgers read only
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
                the next buys (--date, default the latest; --live for the live ledger's session)
+    arm-settings  each declared arm's settings in words, for the console's Compare › settings
 
 The paper loop's own argv (`python -m cherrypick.ladder.paper_loop --once|--interval|--status`) is
 what the orchestrator drives. Keep these JSON shapes stable: the console will read them.
@@ -132,7 +133,13 @@ def cmd_check(args) -> int:
     return _print(answer)
 
 
-def main(argv=None) -> int:
+def cmd_arm_settings(args) -> int:
+    from cherrypick.ladder import armwords
+
+    return _print(armwords.read(args.config))
+
+
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="ladder", description="cherrypick-ladder read side")
     ap.add_argument("--config")
     ap.add_argument("--db")
@@ -162,7 +169,12 @@ def main(argv=None) -> int:
     p.add_argument("--live", action="store_true", help="the live ledger's session instead of paper's")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_day)
-    args = ap.parse_args(argv)
+    sub.add_parser("arm-settings").set_defaults(fn=cmd_arm_settings)
+    return ap
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
     return args.fn(args)
 
 

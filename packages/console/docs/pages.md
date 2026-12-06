@@ -1774,7 +1774,7 @@ same, and a setting one run leaves out reads "none". A run whose settings cannot
 shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
 the Builder's draft by name, and `run:<run>` through the run card's `spec`, the automation as that
 explore run ran it, and `arm:<module>:<arm>` (#1798, the module checked against `ARM_SETTING_MODULES`,
-MEIC and weeklyput today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
+MEIC, weeklyput and ladder today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
 `readers/armSettings.ts` → `python -m cherrypick.<module>.cli arm-settings`. The module words each
 arm it offers itself (`core.armwords`, its own table): what the automation format can say (weekdays,
 size) comes as that format and reads in the Builder's words, its symbol, legs, expiry and entry window
