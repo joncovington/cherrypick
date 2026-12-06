@@ -17,7 +17,7 @@ from cherrypick.orchestrator import verdictstore as vs
 YEARLY = {
     "t_bar": 2.0, "min_n": 80, "tail": {}, "delta": False, "splits": "yearly",
     "years": {"declared": "2026-12-07", "min_trades": 20, "baseline": "control",
-              "forward": {"sessions": 40, "min_trades": 10}},
+              "forward": {"sessions": 40, "min_trades": 10, "kill_z": -2.0, "drift_z": -1.0}},
 }  # fmt: skip
 LISTED = {
     "t_bar": 2.0,
