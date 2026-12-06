@@ -80,6 +80,7 @@ class _Slow:
 
     def __init__(self, on_wait=None):
         self.pid, self.returncode, self.waits, self.on_wait, self.ended = 4242, None, 0, on_wait, False
+        self.code = 1  # the exit code once it ends
 
     def communicate(self, timeout=None):
         self.waits += 1
@@ -88,7 +89,7 @@ class _Slow:
             self.on_wait(self.waits)
         if not self.ended:
             raise subprocess.TimeoutExpired("task", timeout)
-        self.returncode = 1
+        self.returncode = self.code
         return "half a run\n", None
 
 
@@ -239,6 +240,54 @@ def test_a_request_seen_only_after_the_task_ended_is_still_a_stop(q, monkeypatch
     result, sent = _run(q, proc, stopped)
     assert stopped == [] and result["status"] == "cancelled"
     assert _status(q["db"])["status"] == "cancelled" and len(sent) == 1
+
+
+def test_a_task_that_finished_cleanly_before_a_late_request_keeps_its_result(q, monkeypatch):
+    monkeypatch.setattr(rq, "STOP_POLL_SECONDS", 0)
+
+    def ask(waits):
+        if waits == 2:
+            assert rq.request_stop(1, path=q["db"])["ok"]
+            proc.ended = True
+
+    proc, stopped = _Slow(on_wait=ask), []
+    proc.code = 0
+    result, sent = _run(q, proc, stopped)
+    assert result["status"] != "cancelled" and _status(q["db"])["status"] != "cancelled"
+    assert not any("stopped" in title for _, title, _ in sent)
+
+
+def _with_output(q, out):
+    _set(q["db"], "UPDATE tasks SET output = ? WHERE id = 1", str(out))
+
+
+def test_the_runner_removes_an_output_this_run_created(q, monkeypatch):
+    monkeypatch.setattr(rq, "STOP_POLL_SECONDS", 0)
+    out = q["tmp"] / "out.json"
+    _with_output(q, out)
+
+    def write_then_ask(waits):
+        if waits == 2:
+            out.write_text("partial", encoding="utf-8")
+            assert rq.request_stop(1, path=q["db"])["ok"]
+
+    result, _ = _run(q, _Slow(on_wait=write_then_ask), [])
+    assert result["removed"] == ["out.json"] and not out.exists()
+
+
+def test_the_runner_keeps_an_output_that_was_there_before_even_once_rewritten(q, monkeypatch):
+    monkeypatch.setattr(rq, "STOP_POLL_SECONDS", 0)
+    out = q["tmp"] / "out.json"
+    out.write_text("forty earlier passes", encoding="utf-8")
+    _with_output(q, out)
+
+    def rewrite_then_ask(waits):
+        if waits == 2:
+            out.write_text("half of pass forty-one", encoding="utf-8")
+            assert rq.request_stop(1, path=q["db"])["ok"]
+
+    result, _ = _run(q, _Slow(on_wait=rewrite_then_ask), [])
+    assert result["status"] == "cancelled" and result["removed"] == [] and out.exists()
 
 
 def test_a_row_another_pass_already_ended_is_left_cancelled_with_one_notice(q, monkeypatch):

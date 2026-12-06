@@ -113,6 +113,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -1258,11 +1259,14 @@ def clear_partial(row: dict, since: float) -> list[str]:
     return removed
 
 
-def end_stopped(conn: sqlite3.Connection, row: dict, exit_code: int | None = None) -> dict:
+def end_stopped(
+    conn: sqlite3.Connection, row: dict, exit_code: int | None = None, since: float | None = None
+) -> dict:
     """End a row stopped by hand, by its runner or, once the runner is gone, by `recover`: the row is
-    cancelled, what the run left is removed (`clear_partial`, against the row's `started_at`) and the
-    note names what went. Only the run that was asked: a row restarted or ended since is left alone,
-    files included. The note, the names removed, and whether this call ended the row (`ended`)."""
+    cancelled, what the run left is removed (`clear_partial`, against `since`, the runner's own cut-off;
+    without one, the row's `started_at`) and the note names what went. Only the run that was asked: a
+    row restarted or ended since is left alone, files included. The note, the names removed, and
+    whether this call ended the row (`ended`)."""
     note = "stopped by hand (queue-stop)"
     cur = conn.execute(
         "UPDATE tasks SET status = 'cancelled', finished_at = ?, pid = NULL, exit_code = ?, note = ?,"
@@ -1271,8 +1275,9 @@ def end_stopped(conn: sqlite3.Connection, row: dict, exit_code: int | None = Non
     )
     if cur.rowcount != 1:
         return {"note": note, "removed": [], "ended": False}
-    began = datetime.fromisoformat(row["started_at"]).replace(tzinfo=ET).timestamp()
-    removed = clear_partial(row, began)
+    if since is None:
+        since = datetime.fromisoformat(row["started_at"]).replace(tzinfo=ET).timestamp()
+    removed = clear_partial(row, since)
     if removed:
         note += f"; removed {', '.join(removed)}"
         conn.execute("UPDATE tasks SET note = ? WHERE id = ?", (note, row["id"]))
@@ -1689,6 +1694,11 @@ def run_next(
             # The task's progress file (core.progress): the job writes it, its children report beside
             # it, and queue-list reads it -- no counting subprocess per row.
             env = dict(os.environ, **{_progress.ENV: str(progress_file(pick["id"]))})
+            # What a stop may remove of the declared output: only a file this run created. One there
+            # before is an earlier run's, even once this run has rewritten it; one absent then is this
+            # run's whatever its time (a file's clock runs coarser than ours).
+            had = bool(pick.get("output")) and Path(str(pick["output"])).expanduser().exists()
+            since = math.inf if had else -math.inf
             proc = spawn(
                 argv,
                 stdout=subprocess.PIPE,
@@ -1711,10 +1721,13 @@ def run_next(
         out, stopped = wait_or_stop(proc, lambda: _stop_asked(conn, pick["id"]), stop)
         fh.write(out or "")
         fh.close()
-        # Asked after the last look, or already ended by another pass's `recover`: a stop all the same.
-        if stopped or _stop_asked(conn, pick["id"]):
+        # Asked after the last look, or ended by another pass's `recover`: a stop all the same, unless
+        # the task finished cleanly by itself first, whose result stands.
+        if stopped or (proc.returncode != 0 and _stop_asked(conn, pick["id"])):
             with conn:
-                ended = end_stopped(conn, {**pick, "started_at": started, "pid": proc.pid}, proc.returncode)
+                ended = end_stopped(
+                    conn, {**pick, "started_at": started, "pid": proc.pid}, proc.returncode, since
+                )
             from . import hypotheses
 
             if ended["ended"]:  # one notice, from whichever pass ended the row
