@@ -219,3 +219,63 @@ def test_the_page_saving_the_view_as_it_stands_keeps_a_groups_limits():
     sent = {k: g[k] for k in keys if k in g}
     r = groupedit.check({"groups": {"default": ran}}, {"groups": {"default": sent}}, sat)
     assert r["problems"] == [] and r["block"]["default"] == ran
+
+
+# --- a structure that leans ------------------------------------------------------------------------
+def put_half(name: str) -> dict:
+    """The iron fly's put side alone: a short put spread, bullish."""
+    a = copy.deepcopy(A[FLY])
+    a["name"], a["legs"] = name, [g for g in a["legs"] if g["right"] == "P"]
+    return a
+
+
+def test_a_bullish_entry_leans_alike_on_the_tick_in_the_book_and_in_the_ledger():
+    entry = engine.decide(put_half("puts"), spx_snapshot()).entry
+    assert engine.held(entry, "SPX").direction == "bullish"
+    book = driver.Book()
+    book.open.append(engine.Position(entry, put_half("puts")))
+    assert book.open_positions()[0].direction == "bullish"
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(db._SCHEMA)
+    conn.execute(
+        "INSERT INTO automations_positions (position_id, arm, symbol, entry_session, expiration, entry_value,"
+        " entry_json, status, capital) VALUES ('p1', 'puts', 'SPX', ?, '2026-11-20', 0, '{}', 'open', 0)",
+        (MON,),
+    )
+    for leg in entry.legs:
+        conn.execute(
+            "INSERT INTO automations_legs (position_id, leg_role, right, side, strike, status)"
+            " VALUES ('p1', ?, ?, ?, ?, 'open')",
+            (leg.name, leg.right, leg.side * entry.quantity, leg.strike),
+        )
+    (row,) = feed.open_positions(conn, date(2026, 11, 16))
+    assert (row.symbol, row.direction) == ("SPX", "bullish")
+
+
+def test_on_one_tick_the_exclusion_parts_the_ways_a_group_leans():
+    loaded = config_mod.load_arms(
+        {
+            "automations": {FLY: {}, "puts": put_half("puts"), "puts-again": put_half("puts-again")},
+            "groups": {"default": {"enabled": True, "exclude": "same_side"}},
+        }
+    )
+    mine = {n: loaded[n] for n in (FLY, "puts", "puts-again")}
+    out = {d.arm: d for d in paper.decide_all(mine, spx_snapshot())}
+    # The fly is neutral, the first put spread bullish: both enter; the second put spread leans the
+    # first's way and is skipped.
+    assert out[FLY].enter and out["puts"].enter
+    assert out["puts-again"].reason == "group_same_side" and out["puts-again"].checks[-1][2] == "bullish"
+    assert ("group_same_side", True, "bullish") in out["puts"].checks
+
+
+def test_a_groups_per_day_counts_only_this_sessions_entries():
+    arm = group(per_day=1)[FLY]
+    assert engine.decide(arm, spx_snapshot(entries={COPY: ["2026-11-13"]})).enter
+
+
+def test_each_group_refusal_is_worded_and_counted_as_a_limit():
+    from cherrypick.automations import day, entries
+
+    for reason in groupread.REFUSALS:
+        assert reason in day.REASON_WORDS and reason in (entries.LIMITS | entries.SIZE), reason
