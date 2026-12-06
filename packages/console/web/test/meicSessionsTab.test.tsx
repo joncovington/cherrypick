@@ -184,6 +184,8 @@ describe("the daily summaries' row (#1829)", () => {
     ).replace(/<!-- -->/g, "");
   it("reads a session's win rate and net n/r while a condor that session has no fees recorded", () => {
     expect(cells(row({ netPnl: null, winRatePct: null })).match(/<span class="muted">n\/r<\/span>/g)).toHaveLength(2);
+    // The win rate follows the net: a session without a net has no win rate either.
+    expect(cells(row({ netPnl: null, winRatePct: 50 }))).not.toContain("50.0");
     const recorded = cells(row({}));
     expect(recorded).not.toContain("n/r");
     expect(recorded).toContain("<td>66.7</td>");

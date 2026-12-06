@@ -457,7 +457,7 @@ export function MeicForestCard({ mode, scope }: { mode: TradingMode; scope: Meic
                     {a.arm} — {a.positions.length} {a.positions.length === 1 ? "condor" : "condors"}
                     {!live &&
                       a.outcome !== undefined &&
-                      (a.outcome.realisedNet === null ? (
+                      (typeof a.outcome.realisedNet !== "number" ? (
                         <span className="muted"> · made n/r (fees not recorded)</span>
                       ) : (
                         <span className={a.outcome.realisedNet >= 0 ? "pnl-pos" : "pnl-neg"}>
