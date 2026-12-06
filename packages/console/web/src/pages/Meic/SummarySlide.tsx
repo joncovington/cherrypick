@@ -21,7 +21,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
-import { fmtCount, plural } from "../../lib/format";
+import { fmtCount, fmtDollarsShort, plural } from "../../lib/format";
 import { etClock } from "../../lib/etTime";
 import { feeDragPct, meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
@@ -468,6 +468,25 @@ function Evaluations({ s, className }: { s: MeicSummarySlice; className?: string
  * ------------------------------------------------------------------------- */
 
 /** The window is one session: its by-wing, by-delta and by-weekday splits say nothing yet. */
+/** A weekday column's figure, and at $1,000 or more its short form (`-$1.2K`) for a phone's narrow
+ *  column: the full one, cents and all, stays in the column's title. Null below $1,000, which fits. */
+export function weekdayShort(v: number): string | null {
+  return Math.abs(v) < 1000 ? null : `${v < 0 ? "-" : "+"}${fmtDollarsShort(v)}`;
+}
+
+/** The figure under a weekday column: in full, and where it has a short form, that too, which a
+ *  phone shows in its place (`.ts-wday-short`). */
+function WeekdayFigure({ v }: { v: number }) {
+  const short = weekdayShort(v);
+  if (short === null) return <>{fmtUsd(v)}</>;
+  return (
+    <>
+      <span className="ts-wday-full">{fmtUsd(v)}</span>
+      <span className="ts-wday-short">{short}</span>
+    </>
+  );
+}
+
 export function oneDay(s: Pick<MeicSummarySlice, "window">): boolean {
   return s.window.from !== null && s.window.from === s.window.to;
 }
@@ -519,7 +538,7 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
                   {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
                 </span>
               </div>
-              <div className="ts-wday-sub">{v === null ? "n/r" : fmtUsd(v)}</div>
+              <div className="ts-wday-sub">{v === null ? "n/r" : <WeekdayFigure v={v} />}</div>
             </div>
           );
         })}

@@ -5221,6 +5221,27 @@ select.text-input {
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
+.ts-wday-short {
+  display: none;
+}
+/* On a phone five columns are a fifth of the card each, narrower than a day and its two pills in a
+ * row: the label stacks, the day above its count and win rate, and a figure of $1,000 or more takes
+ * its short form (the full one stays in the column's title). */
+@media (max-width: 560px) {
+  .ts-week {
+    gap: 0.4rem;
+  }
+  .ts-wday-label {
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .ts-wday-full {
+    display: none;
+  }
+  .ts-wday-short {
+    display: inline;
+  }
+}
 
 /* Trade summary — the entries pager: quiet arrows in the card's aside, the page stated between. */
 .ts-pager {

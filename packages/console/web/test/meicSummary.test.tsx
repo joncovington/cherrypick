@@ -23,7 +23,7 @@ vi.mock("../src/lib/api", () => ({
   useMeicSummary: useMeicSummaryMock,
 }));
 
-const { MeicSummary, openSuffix } = await import("../src/pages/Meic/SummarySlide");
+const { MeicSummary, openSuffix, weekdayShort } = await import("../src/pages/Meic/SummarySlide");
 const { etToday } = await import("../src/components/table/DateRange");
 
 const html = (node: React.ReactElement) =>
@@ -296,6 +296,25 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     expect(page).toContain('<div class="ts-wday-sub">n/r</div>');
     // A day that did not trade is no figure to miss: $0.
     expect(page).toMatch(/Thu[\s\S]*?<div class="ts-wday-sub">\+\$0\.00<\/div>/);
+  });
+
+  it("a weekday figure of $1,000 or more carries its short form for a phone, a smaller one only itself (#1839)", () => {
+    expect(weekdayShort(1234.56)).toBe("+$1.2K");
+    expect(weekdayShort(-1000)).toBe("-$1.0K");
+    expect(weekdayShort(-999.99)).toBeNull();
+    const week = slice({
+      window: { from: "2026-10-05", to: "2026-10-09", label: "week of 2026-10-05" },
+      weekday: [
+        { bucket: "Thu", trades: 4, winPct: 50, avgNet: -1234.56 },
+        { bucket: "Fri", trades: 10, winPct: 80, avgNet: 140.2 },
+      ],
+    });
+    useMeicSummaryMock.mockReturnValueOnce({ data: week, isLoading: false, isError: false, error: null });
+    const page = render("/", <MeicSummary {...PROPS} />);
+    expect(page).toContain(
+      '<div class="ts-wday-sub"><span class="ts-wday-full">-$1,234.56</span><span class="ts-wday-short">-$1.2K</span></div>',
+    );
+    expect(page).toContain('<div class="ts-wday-sub">+$140.20</div>');
   });
 
   it("the entries page rides the URL — ?page=2 reaches the query and the pager renders", () => {
