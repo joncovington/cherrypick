@@ -1,4 +1,4 @@
-import { ARM_SECTIONS, type ArmSettingRow, type BuilderSchema, type BuilderWords } from "@console/shared";
+import { ARM_NAME, ARM_SECTIONS, type ArmSettingRow, type ArmSettings, type BuilderSchema, type BuilderWords } from "@console/shared";
 import type { Seg } from "../Builder/sentence";
 import {
   entrySegs,
@@ -32,6 +32,8 @@ export interface SettingRow {
   values: string[];
   /** Whether each run's value differs from the first readable run's. That run never does, nor an unread one. */
   differs: boolean[];
+  /** A setting the module reads once for every arm: what runs, whatever an arm's own block says. */
+  moduleWide: boolean;
 }
 
 const UNREAD = "—";
@@ -96,7 +98,14 @@ export function baseOf(values: unknown[]): number {
 function rowOf(section: SettingSection, key: string, label: string, values: Array<string | null>): SettingRow {
   const shown = values.map((v) => v ?? UNREAD);
   const base = baseOf(shown);
-  return { section, key, label, values: shown, differs: shown.map((v, i) => base >= 0 && i !== base && v !== UNREAD && v !== shown[base]) };
+  return {
+    section,
+    key,
+    label,
+    values: shown,
+    differs: shown.map((v, i) => base >= 0 && i !== base && v !== UNREAD && v !== shown[base]),
+    moduleWide: false,
+  };
 }
 
 /** The rows, in order: each one setting, or one row per kind any run sets. */
@@ -182,15 +191,35 @@ export function settingRows(
   const sharedKeys = new Set(shared.map((r) => r.key));
   const byKey = new Map<string, ArmSettingRow>();
   for (const r of own.flatMap((rows) => rows ?? [])) if (!sharedKeys.has(r.key)) byKey.set(r.key, r);
-  const theirs = [...byKey.values()].map((one) =>
-    rowOf(
+  const theirs = [...byKey.values()].map((one) => ({
+    ...rowOf(
       one.section,
       one.key,
       one.label,
       specs.map((s, i) => (s === null ? null : (ownOf(i, one.key) ?? NOT_A_SETTING))),
     ),
-  );
+    moduleWide: one.scope === "module",
+  }));
   return [...shared, ...theirs];
+}
+
+/**
+ * A module's arms as the "which arm" list offers them: a running arm by its name, an off one (declared,
+ * not running today) marked off but still offered, and a retired one, or one whose name the address
+ * cannot carry (`ARM_NAME`: it would drop out of `?r=` on reload), greyed with why.
+ */
+export function armChoices(arms: ArmSettings[]): {
+  offer: Array<{ name: string; text: string }>;
+  off: Array<{ text: string; why: string }>;
+} {
+  const offer: Array<{ name: string; text: string }> = [];
+  const off: Array<{ text: string; why: string }> = [];
+  for (const a of arms) {
+    if (!ARM_NAME.test(a.name)) off.push({ text: a.name, why: "its name cannot be carried in the address" });
+    else if (a.state === "retired") off.push({ text: a.name, why: a.reason ?? "retired" });
+    else offer.push({ name: a.name, text: a.state === "off" ? `${a.name} (off)` : a.name });
+  }
+  return { offer, off };
 }
 
 /** The rows by section, a section with none left out: what both the table and the phone's blocks draw. */

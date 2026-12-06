@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import type { ArmSettingRow, BuilderSchema } from "@console/shared";
+import type { ArmSettingRow, ArmSettings, BuilderSchema } from "@console/shared";
 import FIXTURE from "./fixtures/builderSchema.json";
-import { NOT_A_SETTING, bySection, sameCount, settingRows, weekdayWords } from "../src/pages/Compare/compareSettings";
+import { NOT_A_SETTING, armChoices, bySection, sameCount, settingRows, weekdayWords } from "../src/pages/Compare/compareSettings";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../src/lib/runRef";
 
 /** Compare › settings (#1733): which runs the address names, and their settings row by row. Invented specs only. */
@@ -222,5 +222,43 @@ describe("a module's arm (#1798)", () => {
     expect(row(rows, "meic:novel").section).toBe("OTHER");
     expect(row(rows, "meic:min_iv_rank").section).toBe("FILTERS");
     expect(bySection(rows).map(([sec]) => sec)).toEqual(["TRADE", "ENTRY", "FILTERS", "SIZE", "OTHER"]);
+  });
+});
+
+describe("a module-wide setting and an arm's state (#1798)", () => {
+  it("marks a row module-wide when its module reads it once for every arm", () => {
+    const wide: ArmSettingRow = { section: "ENTRY", key: "weeklyput:window", label: "Window", value: "10 min", scope: "module" };
+    const arm = { weekdays: [4], size: { contracts: 1 } };
+    const mine: ArmSettingRow[] = [{ section: "FILTERS", key: "meic:min_iv_rank", label: "Least IV rank", value: "30%" }, wide];
+    const rows = settingRows(W, SCHEMA, [arm, arm], [mine, mine]);
+    expect(row(rows, "weeklyput:window").moduleWide).toBe(true);
+    expect(row(rows, "meic:min_iv_rank").moduleWide).toBe(false);
+    expect(row(rows, "symbol").moduleWide).toBe(false);
+  });
+
+  it("offers a running arm by name and an off one marked off, and greys a retired or unaddressable one with why", () => {
+    const arm = (name: string, state: ArmSettings["state"], reason: string | null = null): ArmSettings => ({
+      name,
+      state,
+      reason,
+      spec: {},
+      rows: [],
+    });
+    const { offer, off } = armChoices([
+      arm("unhedged", "running"),
+      arm("spread-long3", "off", "not enabled"),
+      arm("atm_calendar", "retired", "retired 2026-10-15"),
+      arm("old", "retired"),
+      arm("x".repeat(65), "running"),
+    ]);
+    expect(offer).toEqual([
+      { name: "unhedged", text: "unhedged" },
+      { name: "spread-long3", text: "spread-long3 (off)" },
+    ]);
+    expect(off).toEqual([
+      { text: "atm_calendar", why: "retired 2026-10-15" },
+      { text: "old", why: "retired" },
+      { text: "x".repeat(65), why: "its name cannot be carried in the address" },
+    ]);
   });
 });

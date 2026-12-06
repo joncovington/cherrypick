@@ -30,20 +30,55 @@ describe("a module's arms in words", () => {
     const out = await readArmSettings("meic", 1);
     expect(out.error).toBeNull();
     expect(out.arms).toEqual([
-      { name: "control", spec: { size: { contracts: 1 } }, rows: [ROW] },
-      { name: "tight", spec: {}, rows: [ROW] },
+      { name: "control", state: "running", reason: null, spec: { size: { contracts: 1 } }, rows: [ROW] },
+      { name: "tight", state: "running", reason: null, spec: {}, rows: [ROW] },
     ]);
+    expect(out.note).toBeNull();
+  });
+
+  it("carries each arm's state and reason, a module-wide row's scope and the module's note", async () => {
+    setArmSettingsCaller(() => ({
+      ok: true,
+      error: null,
+      json: {
+        ok: true,
+        note: "winding down",
+        arms: [
+          {
+            name: "a",
+            state: "off",
+            reason: "not enabled",
+            spec: {},
+            rows: [
+              { ...ROW, scope: "module" },
+              { ...ROW, scope: "arm" },
+            ],
+          },
+          { name: "b", state: "retired", reason: "retired 2026-10-15", spec: {}, rows: [] },
+          { name: "c", state: "asleep", reason: 3, spec: {}, rows: [] },
+        ],
+      },
+    }));
+    const out = await readArmSettings("weeklyput", 4);
+    expect(out.note).toBe("winding down");
+    expect(out.arms.map((a) => [a.name, a.state, a.reason])).toEqual([
+      ["a", "off", "not enabled"],
+      ["b", "retired", "retired 2026-10-15"],
+      ["c", "running", null],
+    ]);
+    expect(out.arms[0]!.rows).toEqual([{ ...ROW, scope: "module" }, ROW]);
   });
 
   it("says why when the module refuses or cannot run", async () => {
     setArmSettingsCaller(() => ({ ok: true, error: null, json: { ok: false, error: "no registry" } }));
     expect((await readArmSettings("meic", 2)).error).toBe("no registry");
     setArmSettingsCaller(() => ({ ok: false, error: "not installed", json: null }));
-    expect(await readArmSettings("meic", 3)).toEqual({ module: "meic", arms: [], error: "not installed" });
+    expect(await readArmSettings("meic", 3)).toEqual({ module: "meic", arms: [], note: null, error: "not installed" });
   });
 
   it("offers only the modules that word their arms", () => {
     expect(isArmSettingModule("meic")).toBe(true);
+    expect(isArmSettingModule("weeklyput")).toBe(true);
     for (const m of ["flies", "../meic", "MEIC", ""]) expect(isArmSettingModule(m)).toBe(false);
   });
 });

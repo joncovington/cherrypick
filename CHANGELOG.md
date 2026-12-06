@@ -16,8 +16,10 @@ beyond the latest release.
 - **Compare has a settings tab** (#1733). Up to six runs side by side, each setting in the Builder's own
   words, a value that differs from the first readable run's marked, and only the differences shown until you ask
   for the rest. A run is a library setting, a saved automation, or one of its Builder explore runs as it
-  ran. Tick settings in the library and its bar links them here. MEIC's arms can be set there too
-  (#1798), each setting in the module's own words beside the Builder's.
+  ran. Tick settings in the library and its bar links them here. MEIC's and weeklyput's arms can be
+  set there too (#1798), each setting in the module's own words beside the Builder's. A setting the module
+  reads once for every arm is marked module-wide, and an arm that is declared but not running today can
+  still be picked, marked off.
 - **The console's Backtest page has a library tab** (#1733). Every candidate the scout admitted and the
   library screened, with each of its settings: structure, entry, trades, net after fees on the design
   sessions, whether it beats a random entry time, and its rank across every try. Filter by symbol, days

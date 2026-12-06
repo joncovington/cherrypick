@@ -1,9 +1,9 @@
-import { ARM_SECTIONS, type ArmSettingModule, type ArmSettings, type ArmSettingsResult } from "@console/shared";
+import { ARM_SECTIONS, ARM_STATES, type ArmSettingModule, type ArmState, type ArmSettings, type ArmSettingsResult } from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 
 /**
- * A module's arms in words (#1798): `python -m cherrypick.<module>.cli arm-settings`, each running arm
+ * A module's arms in words (#1798): `python -m cherrypick.<module>.cli arm-settings`, each declared arm
  * resolved and worded by the module itself and passed through. Config read only; no figure.
  */
 
@@ -25,26 +25,40 @@ export function setArmSettingsCaller(fn?: Caller): void {
 }
 
 const SECTIONS = new Set<string>(ARM_SECTIONS);
+const STATES = new Set<string>(ARM_STATES);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One arm as the module printed it, or null when it is not that shape. */
 function armOf(v: unknown): ArmSettings | null {
   if (!isObj(v) || typeof v["name"] !== "string" || !Array.isArray(v["rows"])) return null;
-  const rows = v["rows"].filter(
-    (r): r is ArmSettings["rows"][number] =>
-      isObj(r) &&
-      SECTIONS.has(String(r["section"])) &&
-      typeof r["key"] === "string" &&
-      typeof r["label"] === "string" &&
-      typeof r["value"] === "string",
-  );
-  return { name: v["name"], spec: isObj(v["spec"]) ? v["spec"] : {}, rows };
+  const rows = v["rows"]
+    .filter(
+      (r): r is Record<string, string> =>
+        isObj(r) &&
+        SECTIONS.has(String(r["section"])) &&
+        typeof r["key"] === "string" &&
+        typeof r["label"] === "string" &&
+        typeof r["value"] === "string",
+    )
+    .map((r): ArmSettings["rows"][number] => ({
+      section: r["section"] as ArmSettings["rows"][number]["section"],
+      key: r["key"]!,
+      label: r["label"]!,
+      value: r["value"]!,
+      ...(r["scope"] === "module" ? { scope: "module" as const } : {}),
+    }));
+  // A module that names no state runs every arm it lists (MEIC lists only its running arms).
+  const state: ArmState = STATES.has(String(v["state"])) ? (v["state"] as ArmState) : "running";
+  const reason = typeof v["reason"] === "string" ? v["reason"] : null;
+  return { name: v["name"], state, reason, spec: isObj(v["spec"]) ? v["spec"] : {}, rows };
 }
 
 export async function readArmSettings(module: ArmSettingModule, now: number = Date.now()): Promise<ArmSettingsResult> {
   const res = await memo.get(module, TTL_MS, now, () => caller(module));
-  if (!res.ok) return { module, arms: [], error: res.error };
-  if (res.json?.["ok"] !== true) return { module, arms: [], error: String(res.json?.["error"] ?? `${module}'s arms could not be read`) };
+  if (!res.ok) return { module, arms: [], note: null, error: res.error };
+  if (res.json?.["ok"] !== true)
+    return { module, arms: [], note: null, error: String(res.json?.["error"] ?? `${module}'s arms could not be read`) };
   const arms = Array.isArray(res.json["arms"]) ? res.json["arms"].map(armOf).filter((a): a is ArmSettings => a !== null) : [];
-  return { module, arms, error: null };
+  const note = typeof res.json["note"] === "string" ? res.json["note"] : null;
+  return { module, arms, note, error: null };
 }
