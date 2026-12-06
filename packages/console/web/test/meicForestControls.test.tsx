@@ -26,3 +26,41 @@ describe("the MEIC forest's controls", () => {
     for (const part of ["x width auto", "book total", "y range auto", "each condor shown"]) expect(out).toContain(part);
   });
 });
+
+describe("the MEIC forest's realised figures (#1829)", () => {
+  const arm = (name: string, realisedNet: number | null) => ({
+    arm: name,
+    positions: [{ icOrderId: `${name}-1`, putStrike: 6600, callStrike: 6700, wingWidth: 10, netCredit: 1, quantity: 1 }],
+    prices: [6550, 6650, 6750],
+    pnl: [-900, 100, -900],
+    outcome: { entered: 1, stopped: 0, expired: 1, open: 0, realisedNet },
+    perPosition: [],
+  });
+  it("reads an arm with a condor without fees made n/r, and draws no total line", () => {
+    const scope = { day: null, symbol: null, profile: null, era: null };
+    const client = new QueryClient();
+    client.setQueryData(["meic-forest", "paper", scope, null], {
+      mode: "paper",
+      tradeDate: "2026-12-03",
+      symbol: "SPX",
+      symbols: ["SPX"],
+      tradesToday: 2,
+      openPositions: 0,
+      asEntered: [arm("bp-25k", null), arm("bp-10k", 97)],
+      arms: [],
+      releasedStrikes: [],
+      lastSpot: null,
+    });
+    const out = renderToString(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <MeicForestCard mode="paper" scope={scope} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ).replace(/<!-- -->/g, "");
+    expect(out).toContain('bp-25k — 1 condor<span class="muted"> · made n/r (fees not recorded)</span>');
+    expect(out).toContain('bp-10k — 1 condor<span class="pnl-pos"> · made $97.00</span>');
+    // One arm's realised figure is n/r, so the total is too: no dashed line.
+    expect(out).not.toContain("actually realised");
+  });
+});

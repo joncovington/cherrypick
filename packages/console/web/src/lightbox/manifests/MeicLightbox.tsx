@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { MeicArmPage, meicArmHref } from "../../pages/Meic/MeicArmPage";
 import { ModuleCosts } from "../../components/costs/ModuleCosts";
 import { useQuery } from "@tanstack/react-query";
-import { meicSetApartGroup, type TradingMode } from "@console/shared";
+import { meicSetApartGroup, type MeicSummaryRow, type TradingMode } from "@console/shared";
 import { useMeic, getJson } from "../../lib/api";
 import { useMode } from "../../lib/useMode";
 import { ModeToggle } from "../../components/ModeToggle";
@@ -125,6 +125,21 @@ function useMeicAnalytics(mode: TradingMode, symbol: string | null, profile: str
 /** The sessions the header's select offers: the newest 20 with a close, and ahead of them the day it
  *  names where that is not one of them (a day opened from the sessions calendar can be older, or one
  *  that closed nothing), so the select never reads a day it does not show. */
+/** One session in the daily summaries: its win rate and net n/r while a condor that session has no fees recorded. */
+export function SessionSummaryRow({ s }: { s: MeicSummaryRow }) {
+  return (
+    <tr>
+      <td>{s.summaryDate}</td>
+      <td>{s.symbol ?? "—"}</td>
+      <td>{fmtNum(s.totalEntries, 0)}</td>
+      <td>{fmtNum(s.entriesFilled, 0)}</td>
+      <td>{fmtNum(s.entriesStopped, 0)}</td>
+      <td>{s.netPnl === null ? <span className="muted">n/r</span> : fmtNum(s.winRatePct, 1)}</td>
+      <td>{s.netPnl === null ? <span className="muted">n/r</span> : <PnlCell v={s.netPnl} />}</td>
+    </tr>
+  );
+}
+
 export function sessionChoices(day: string | null, newest: string[]): string[] {
   return day !== null && !newest.includes(day) ? [day, ...newest] : newest;
 }
@@ -412,16 +427,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
               updatedAt={dataUpdatedAt}
             >
               {summaries.map((s) => (
-                <tr key={`${s.summaryDate}-${s.symbol}`}>
-                  <td>{s.summaryDate}</td>
-                  <td>{s.symbol ?? "—"}</td>
-                  <td>{fmtNum(s.totalEntries, 0)}</td>
-                  <td>{fmtNum(s.entriesFilled, 0)}</td>
-                  <td>{fmtNum(s.entriesStopped, 0)}</td>
-                  {/* n/r while a condor that session has no fees recorded. */}
-                  <td>{s.netPnl === null ? <span className="muted">n/r</span> : fmtNum(s.winRatePct, 1)}</td>
-                  <td>{s.netPnl === null ? <span className="muted">n/r</span> : <PnlCell v={s.netPnl} />}</td>
-                </tr>
+                <SessionSummaryRow key={`${s.summaryDate}-${s.symbol}`} s={s} />
               ))}
             </DataCard>
           </Section>
