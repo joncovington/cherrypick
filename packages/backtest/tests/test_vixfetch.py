@@ -337,3 +337,197 @@ def test_a_standalone_run_that_leaves_a_session_without_a_series_is_not_done(tmp
     doc = _own_file(progress)
     assert doc["state"] == "failed"
     assert [p["name"] for p in doc["phases"]] == ["vix"] and list(doc["phases"][0]["by"]) == ["SPX"]
+
+
+# --- The recorder's own VIX: what the live loop read, copied where the vendor leaves a session without one.
+
+EARLIER = "2026-10-15"
+VIX_COLS = "trade_date, ts, reading, symbol, value, basis_ts, usable, reason"
+
+
+def _at(day: str, minute: int) -> float:
+    """09:30 ET on `day` plus `minute` minutes."""
+    return datetime.fromisoformat(f"{day}T09:30").replace(tzinfo=ET).timestamp() + 60 * minute
+
+
+def _recorder(days=(DAY,), *, minutes=390, value=17.0, table=True):
+    """The gex recorder's file under the test home, holding `minutes` usable VIX minutes from the open
+    for each of `days`, one unusable row, and a vix9d reading the copy must leave behind."""
+    import sqlite3
+
+    path = regime.default_history_db()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    if table:
+        for ddl in store.RECORDER_DDL:
+            conn.execute(ddl)
+        for day in days:
+            rows = [
+                (day, _at(day, m), "vix", "VIX", value + m / 1000, _at(day, m), 1, None)
+                for m in range(minutes)
+            ]
+            rows.append((day, _at(day, 0) + 5, "vix", "VIX", None, None, 0, "stale"))
+            rows.append((day, _at(day, 0), "vix9d", "VIX9D", 15.0, _at(day, 0), 1, None))
+            conn.executemany(f"INSERT INTO market_regime_history ({VIX_COLS}) VALUES (?,?,?,?,?,?,?,?)", rows)
+    conn.commit()
+    conn.close()
+    return path
+
+
+def _rows_of(path, day: str, reading: str = "vix") -> list[tuple]:
+    import sqlite3
+
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute(
+            f"SELECT {VIX_COLS} FROM market_regime_history WHERE trade_date = ? AND reading = ? "
+            "ORDER BY ts, usable",
+            (day, reading),
+        ).fetchall()
+    finally:
+        conn.close()
+
+
+class OnValue(FakeVix):
+    """The Value tier: every VIX request refused for the account."""
+
+    def vix_minutes(self, day, expiration):
+        self.calls.append((day, expiration))
+        from cherrypick.backtest.vendor import VendorRefusal
+
+        raise VendorRefusal("not_on_tier", "this tier's quotes carry no underlying price")
+
+
+def test_a_session_the_vendor_refuses_is_copied_from_the_recorder_as_it_stands(tmp_path):
+    s = _store(tmp_path)
+    rec = _recorder()
+    out = vixfetch.fetch_vix(s, OnValue(), "SPX", DAY, DAY, log=lambda _m: None)
+    held = _rows_of(store.db_path(s, "SPX"), DAY)
+    assert held == _rows_of(rec, DAY) and len(held) == 391, "every column, the unusable row too"
+    assert _rows_of(store.db_path(s, "SPX"), DAY, "vix9d") == []
+    assert out["recorded"] == {DAY: 391} and out["written"] == {}
+    assert out["refused"] == {} and out["empty"] == []
+    assert vixfetch.shortfall(out) is None, "a pass the recorder completes is a success"
+    block = regime.markets_at([_at(DAY, 61) + 20], history_db=store.db_path(s, "SPX"))[0]
+    assert block["status"] == "measured" and block["readings"]["vix"]["value"] == pytest.approx(17.061)
+
+
+def test_the_vendor_still_stops_at_its_first_tier_refusal_when_the_recorder_fills_the_rest(tmp_path):
+    s = _store(tmp_path, days=(EARLIER, DAY))
+    _recorder(days=(EARLIER, DAY))
+    client = OnValue()
+    out = vixfetch.fetch_vix(s, client, "SPX", EARLIER, DAY, log=lambda _m: None)
+    assert client.calls == [(EARLIER, "2026-10-21")]
+    assert "not_on_tier" in out["aborted"]
+    assert sorted(out["recorded"]) == [EARLIER, DAY] and out["refused"] == {}
+    assert vixfetch.shortfall(out) is None
+
+
+def test_the_vendor_goes_first_and_the_recorder_fills_only_what_it_left(tmp_path):
+    """On a tier that serves VIX the vendor's series stands; the recorder fills only a session it
+    refused."""
+    s = _store(tmp_path, days=(EARLIER, DAY))
+    _recorder(days=(EARLIER, DAY), value=30.0)
+
+    class OneRefused(FakeVix):
+        def vix_minutes(self, day, expiration):
+            self.calls.append((day, expiration))
+            if day == EARLIER:
+                raise RuntimeError("no_data: No data found")
+            return self.minutes
+
+    out = vixfetch.fetch_vix(s, OneRefused(), "SPX", EARLIER, DAY, log=lambda _m: None)
+    assert out["written"] == {DAY: 2} and out["recorded"] == {EARLIER: 391}
+    assert {v for _d, _t, _r, _s, v, *_ in _rows_of(store.db_path(s, "SPX"), DAY)} == {16.0, 16.2}
+
+
+def test_a_session_already_holding_vix_is_never_replaced_by_the_recorder(tmp_path):
+    s = _store(tmp_path)
+    vixfetch.fetch_vix(s, FakeVix(), "SPX", DAY, DAY, log=lambda _m: None)
+    before = _rows_of(store.db_path(s, "SPX"), DAY)
+    _recorder(value=40.0)
+    again = vixfetch.fetch_vix(s, OnValue(), "SPX", DAY, DAY, log=lambda _m: None)
+    assert again["recorded"] == {}
+    refetched = vixfetch.fetch_vix(s, OnValue(), "SPX", DAY, DAY, refetch=True, log=lambda _m: None)
+    assert refetched["recorded"] == {}, "a refetch the vendor refuses never lets the recorder overwrite"
+    assert _rows_of(store.db_path(s, "SPX"), DAY) == before
+
+
+def test_a_thin_recorded_session_is_not_copied(tmp_path):
+    """A session is copied only when its usable VIX minutes cover RECORDED_MIN_COVERAGE of the session:
+    a thinner one stays without VIX, so the readers keep their fallback for it."""
+    s = _store(tmp_path, days=(EARLIER, DAY))
+    _recorder(days=(EARLIER,), minutes=312)  # 80% of 390
+    _recorder(days=(DAY,), minutes=311)
+    out = vixfetch.fetch_vix(s, OnValue(), "SPX", EARLIER, DAY, log=lambda _m: None)
+    assert list(out["recorded"]) == [EARLIER]
+    assert list(out["refused"]) == [DAY] and _rows_of(store.db_path(s, "SPX"), DAY) == []
+    assert "1 session(s)" in vixfetch.shortfall(out) and "not_on_tier" in vixfetch.shortfall(out)
+
+
+def test_an_early_close_session_is_measured_against_its_own_length(tmp_path):
+    early = "2026-11-27"  # the day after Thanksgiving closes at 13:00: 210 minutes
+    s = _store(tmp_path, days=(early,))
+    _recorder(days=(early,), minutes=200)
+    out = vixfetch.fetch_vix(s, OnValue(), "SPX", early, early, log=lambda _m: None)
+    assert list(out["recorded"]) == [early]
+
+
+@pytest.mark.parametrize("table", [False, True])
+def test_without_a_recorder_the_pass_is_as_it_was_and_creates_nothing(tmp_path, table):
+    s = _store(tmp_path)
+    path = regime.default_history_db()
+    if table:
+        _recorder(table=False)  # the file, without the table
+    out = vixfetch.fetch_vix(s, OnValue(), "SPX", DAY, DAY, log=lambda _m: None)
+    assert out["recorded"] == {} and list(out["refused"]) == [DAY]
+    assert path.exists() is table
+
+
+def test_the_recorder_is_only_ever_read(tmp_path):
+    s = _store(tmp_path)
+    rec = _recorder()
+    before = rec.read_bytes()
+    vixfetch.fetch_vix(s, OnValue(), "SPX", DAY, DAY, log=lambda _m: None)
+    assert rec.read_bytes() == before
+
+
+def test_each_session_counts_once_whoever_fills_it(tmp_path):
+    from cherrypick.core import progress
+
+    s = _store(tmp_path, days=("2026-10-14", EARLIER, DAY))
+    _recorder(days=(EARLIER,))
+    rep = progress.Reporter("vix-once")
+    vixfetch.fetch_vix(s, OnValue(), "SPX", "2026-10-14", DAY, log=lambda _m: None, progress=rep)
+    vix = _vix_phase(rep)
+    assert (vix["done"], vix["total"]) == (3, 3)
+    again = progress.Reporter("vix-again")
+    vixfetch.fetch_vix(
+        s, None, "SPX", "2026-10-14", DAY, recorded_only=True, log=lambda _m: None, progress=again
+    )
+    vix = _vix_phase(again)
+    assert (vix["done"], vix["total"]) == (3, 3)
+
+
+def test_fetch_vix_recorded_only_copies_without_a_vendor_login(tmp_path, monkeypatch, capsys):
+    import json
+
+    from cherrypick.backtest import __main__ as cli
+    from cherrypick.backtest import vendor
+
+    s = {**_store(tmp_path, days=(EARLIER, DAY)), "enabled": True}
+    _recorder(days=(DAY,))
+    monkeypatch.setattr(cli.settings, "load", lambda _path=None: s)
+
+    def no_login(_s):
+        raise AssertionError("--recorded-only must not log in")
+
+    monkeypatch.setattr(vendor, "client_for", no_login)
+    assert cli.main(["fetch-vix", "--recorded-only", "--from", EARLIER, "--to", DAY]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["recorded"] == {DAY: 391} and report["not_recorded"] == [EARLIER]
+    assert report["refused"] == {}
+    assert cli.main(["fetch-vix", "--recorded-only", "--refetch", "--from", DAY, "--to", DAY]) == 2
+    assert "--refetch" in capsys.readouterr().err
+    monkeypatch.setattr(cli.settings, "load", lambda _path=None: {**s, "enabled": False})
+    assert cli.main(["fetch-vix", "--recorded-only", "--from", DAY, "--to", DAY]) == 2

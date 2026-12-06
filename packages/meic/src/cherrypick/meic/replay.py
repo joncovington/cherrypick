@@ -153,7 +153,7 @@ def vol_inputs(day: str, vix: list[tuple[str, float, float]], vix1d: list[tuple[
 
 def intraday_vix(history_db: Path, stamps: list[float]) -> dict[float, float]:
     """VIX at or before each stamp from the history file's `market_regime_history` (the recorder's own
-    readings, or the vendor store's from VIX options), through `core.regime.markets_at`, its staleness
+    readings, or the vendor store's from VIX options or copied from the recorder), through `core.regime.markets_at`, its staleness
     rule included. Stamps with no usable reading are absent."""
     from cherrypick.core import regime  # function-local: only the replay reads the regime series
 

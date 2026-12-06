@@ -19,7 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from cherrypick.core import progress
+from cherrypick.core import progress, regime
+from cherrypick.core.clock import ET
 from stall_guard import STEP, StallGuard
 from test_addonfetch import EXP as ADDON_EXP
 from test_addonfetch import FakeClient as AddonClient
@@ -43,6 +44,7 @@ from cherrypick.backtest import (
     oifetch,
     settings,
     store,
+    vixfetch,
 )
 
 #: Decoy rows in each large table. A scan of one costs several VM instructions a row, so far more
@@ -198,6 +200,36 @@ def _sessions(tmp_path: Path) -> Case:
     )
 
 
+def _recorded_vix(tmp_path: Path) -> Case:
+    """`fetch-vix --recorded-only`: the store's sessions, the VIX rows read from the recorder's file
+    (the big file here) by session, never by a scan of it."""
+    from datetime import datetime
+
+    s = _settings(tmp_path)
+    sessions = {SESSION_DAY: session_rows(SESSION_DAY, cadence=900)}
+    fetch.fetch(s, SessionClient(sessions), "SPX", SESSION_DAY, SESSION_DAY, log=quiet)
+    rec = regime.default_history_db()
+    rec.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(rec)
+    for ddl in store.RECORDER_DDL:
+        conn.execute(ddl)
+    opens = datetime.fromisoformat(f"{SESSION_DAY}T09:30").replace(tzinfo=ET).timestamp()
+    conn.executemany(
+        "INSERT INTO market_regime_history VALUES (?, ?, 'vix', 'VIX', ?, ?, 1, NULL)",
+        [(SESSION_DAY, opens + 60 * m, 17.0, opens + 60 * m) for m in range(390)],
+    )
+    conn.commit()
+    conn.close()
+
+    def run():
+        for _ in range(2):  # fresh, then resumed (the session then holds VIX)
+            vixfetch.fetch_vix(s, None, "SPX", SESSION_DAY, SESSION_DAY, recorded_only=True, log=quiet)
+
+    # One step writes a whole session's rows (about 22k instructions for 390): that item's own limit,
+    # with decoys whose scan is far past it.
+    return Case(rec, ("market_regime_history",), run, limit=40 * STEP, rows=WIDE_DECOYS)
+
+
 CASES = {
     "intraday chains": _intraday,
     "chains": _chains,
@@ -206,6 +238,7 @@ CASES = {
     "flow": _flow,
     "addon weeklies": _addon,
     "sessions and vix": _sessions,
+    "recorded vix": _recorded_vix,
 }
 #: The CLI verbs each case runs (the session case runs `fetch` and then the VIX pass `fetch-vix` is).
 VERBS = {
@@ -216,6 +249,7 @@ VERBS = {
     "flow": ("fetch-flow",),
     "addon weeklies": ("fetch-addon-weeklies",),
     "sessions and vix": ("fetch", "fetch-vix"),
+    "recorded vix": ("fetch-vix",),
 }
 MAIN = Path(__file__).resolve().parents[1] / "src" / "cherrypick" / "backtest" / "__main__.py"
 

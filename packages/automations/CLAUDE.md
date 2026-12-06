@@ -316,8 +316,8 @@ any file in the gex recorder's schema (our recorder, the vendor's 0DTE stores) t
 through the paper loop and through the driver to the same trade, to the cent. Choosing the store and
 writing the result is the backtest package's `scripts/automation_backtest.py`. Item 75's own driver
 stays as its study left it. **VIX in a backtest** is the store's reading at the minute. Where the store
-holds none in the whole session (a minute missing inside a session it does read stays without one) (the full set's same-day stores and `SPX-15s.db` hold no VIX; our recorder's and
-`SPX-60s.db` do), it is the previous session's close, the last level known before the session, and the
+holds none in the whole session (a minute missing inside a session it does read stays without one) (the full set's same-day stores hold the recorder's VIX from 2026-08-24 and none before;
+`SPX-15s.db` holds none; our recorder's and `SPX-60s.db` do), it is the previous session's close, the last level known before the session, and the
 snapshot says so (`vix_from_prior_close`): a level gate reads it, and `vix_change_pct` reads no change
 since that close. The session's own close is never read inside it (`IntradayChainHistory.vix_at`);
 only the end-of-day chains' one 15:59 tick reads that session's close.
