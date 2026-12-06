@@ -11,6 +11,7 @@ import {
 } from "@console/shared";
 import path from "node:path";
 import type {
+  FeesUnrecorded,
   LiveTodayLoop,
   MeicDivergence,
   MeicPayload,
@@ -52,7 +53,6 @@ import {
   feesUnrecorded,
   settledWithoutFees,
   untilFeesUnrecorded,
-  type FeesUnrecorded,
 } from "./meicNet.js";
 import { EMPTY_RISK, equityCurve, periodKey, riskSummary, stdev } from "../analytics/riskMetrics.js";
 

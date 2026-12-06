@@ -14,25 +14,7 @@ export interface DailyRisk {
   sharpeOverfitFlag: boolean;
 }
 
-/** Settled condors without recorded fees in the window, and the first day holding one: the daily
- *  series has no net from that day, so the ratios and the drawdown over it are n/r. */
-export interface UnrecordedFees {
-  condors: number;
-  from: string | null;
-}
-
-/** True when the window holds a day whose net is unknown for want of fees. */
-export function feesGap(fees: UnrecordedFees | undefined): fees is UnrecordedFees & { from: string } {
-  return fees !== undefined && fees.from !== null;
-}
-
-/** "n/r from 2026-06-29: 1 condor's fees are not recorded" */
-export function feesGapWords(fees: UnrecordedFees & { from: string }): string {
-  const who = fees.condors === 1 ? "1 condor's fees are" : `${String(fees.condors)} condors' fees are`;
-  return `n/r from ${fees.from}: ${who} not recorded`;
-}
-
-function ratio(v: number | null, nr = false): string {
+function ratio(v: number | null, nr: boolean): string {
   if (nr) return "n/r";
   return v === null ? "—" : v.toFixed(2);
 }
@@ -54,15 +36,16 @@ function tone(v: number | null): "pos" | "neg" | "dim" {
 export function DailyRiskTiles({
   risk,
   maxDrawdown,
-  fees,
+  notRecorded = null,
 }: {
   risk: DailyRisk | undefined;
   maxDrawdown: number | null;
-  /** MEIC's: where the daily series stops for unrecorded fees. Every tile but the sessions is then n/r. */
-  fees?: UnrecordedFees;
+  /** Why the daily series has no net over the whole window (a page's own words), or null. Every tile
+   *  but the sessions then reads n/r: a figure over part of the window would read as the whole. */
+  notRecorded?: string | null;
 }) {
   const n = risk?.sampleSize ?? 0;
-  const nr = feesGap(fees);
+  const nr = notRecorded !== null;
   return (
     <>
       <TileGrid count={6}>
@@ -100,23 +83,23 @@ export function DailyRiskTiles({
 }
 
 /** The flag a card holding these tiles wears: a thin sample leads, then an implausible Sharpe. */
-export function dailyRiskFlag(risk: DailyRisk | undefined, fees?: UnrecordedFees): string | undefined {
-  if (feesGap(fees)) return "fees not recorded";
+export function dailyRiskFlag(risk: DailyRisk | undefined, notRecorded: string | null = null): string | undefined {
+  if (notRecorded !== null) return "not recorded";
   if (risk?.undersampledFlag === true) return "too few sessions";
   if (risk?.sharpeOverfitFlag === true) return "sharpe on a small sample";
   return undefined;
 }
 
 /** What the tiles are, for the card's ?: the warnings first when they apply, then how they are read. */
-export function dailyRiskNote(risk: DailyRisk | undefined, fees?: UnrecordedFees) {
+export function dailyRiskNote(risk: DailyRisk | undefined, notRecorded: string | null = null) {
   const n = risk?.sampleSize ?? 0;
   return (
     <>
-      {feesGap(fees) && (
-        <HelpWarn title="Fees not recorded">
+      {notRecorded !== null && (
+        <HelpWarn title="Not recorded">
           <p>
-            {feesGapWords(fees)}, so that day has no net and the daily series stops before it. Ratios and a drawdown over part of the window
-            would read as the whole, so they are n/r until the fees are recorded.
+            {notRecorded}, so the daily series stops before it. Ratios and a drawdown over part of the window would read as the whole, so
+            they are n/r.
           </p>
         </HelpWarn>
       )}

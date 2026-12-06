@@ -113,16 +113,16 @@ describe("MEIC's day series with a condor whose fees are not recorded (#1835)", 
     const out = tab(true);
     const tiles = out.slice(0, out.indexOf("arm comparison"));
     expect(tiles.match(/>n\/r</g)).toHaveLength(5);
-    expect(tiles).toContain("fees not recorded");
-    expect(out).toContain("n/r from 2026-11-03: 2 condors&#x27; fees are not recorded, so the curve stops before that day.");
-    expect(out).toContain("bp-25k: n/r from 2026-11-03: 2 condors&#x27; fees are not recorded; its line stops before that day.");
+    expect(tiles).toContain(">not recorded<");
+    expect(out).toContain("n/r from 2026-11-03: fees not recorded on 2 condors, so the curve stops before that day.");
+    expect(out).toContain("bp-25k: n/r from 2026-11-03: fees not recorded on 2 condors; its line stops before that day.");
     expect(out).not.toContain("bp-10k: n/r");
   });
 
   it("says nothing of it when every fee is recorded", () => {
     const out = tab(false);
     expect(out).not.toContain("n/r");
-    expect(out).not.toContain("fees not recorded");
+    expect(out).not.toContain("not recorded");
   });
 
   it("names the periods without a net, and none where every period has one", () => {

@@ -54,6 +54,11 @@ export function calendarWeeks(
     });
 }
 
+/** A session the loop ran: a close, $0, part of one, or a close with no net for want of fees. */
+function ran(d: SessionDay): boolean {
+  return d.net !== undefined || d.partial !== undefined || d.unrecorded === true;
+}
+
 /** What a session's cell shows: its class, its figure and its title. */
 function shows(d: SessionDay): { cls: string; text: string; title: string } {
   const { net, partial } = d;
@@ -93,7 +98,7 @@ export function Cell({ d, maxAbs, onPick }: { d: SessionDay | undefined; maxAbs:
         };
   // A session the loop ran (a close, $0, or part of one) opens on a click where the page offers one;
   // a holiday or a date nothing is known of does not.
-  const opens = onPick !== undefined && (net !== undefined || d.partial !== undefined || d.unrecorded === true);
+  const opens = onPick !== undefined && ran(d);
   const Tag = opens ? "button" : "div";
   return (
     <Tag
@@ -149,7 +154,7 @@ export function SessionCalendar({
   if (weeks.length === 0) return <p className="muted">no sessions yet</p>;
   const shown = weeks.flatMap((w) => w.cells).filter((d): d is SessionDay => d !== undefined);
   const maxAbs = Math.max(...shown.map((d) => Math.abs(d.net ?? 0)), 1);
-  const ran = shown.filter((d) => d.net !== undefined || d.partial !== undefined || d.unrecorded === true).length;
+  const sessions = shown.filter(ran).length;
   const closed = shown.filter((d) => (d.net !== undefined && d.quiet !== true) || d.unrecorded === true).length;
   const unrecorded = shown.filter((d) => d.unrecorded === true).length;
   const partial = shown.filter((d) => d.partial !== undefined).length;
@@ -183,8 +188,8 @@ export function SessionCalendar({
         </div>
       </div>
       <p className="muted sc-note">
-        {loopLog ? `${String(ran)} sessions, ${String(closed)} with a close.` : `${String(closed)} sessions with a close.`} Green for a gain
-        and red for a loss, deeper the larger;{" "}
+        {loopLog ? `${String(sessions)} sessions, ${String(closed)} with a close.` : `${String(closed)} sessions with a close.`} Green for a
+        gain and red for a loss, deeper the larger;{" "}
         {loopLog ? "$0 ran and closed nothing" : "this module keeps no log of its loop's runs, so a session with no close reads —, not $0"};
         closed: no market; ½: closed early.
         {partial > 0 && ` Dashed: the loop was down for part of the session (${String(partial)}).`}

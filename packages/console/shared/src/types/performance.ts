@@ -99,6 +99,13 @@ export interface ArmMarked {
  *  and closed nothing; no `net` where nothing is known of it. `partial` where the loop made no pass
  *  for over half an hour of the regular session (`core.analysis.loop_gap`), the gap's ET from and to,
  *  with or without a net, never quiet. Display only: metrics count closes. */
+/** Where a MEIC day series stops for unrecorded fees: how many settled condors in its window lack
+ *  fees, and the first day holding one (null with none). From that day the series has no net. */
+export interface FeesUnrecorded {
+  condors: number;
+  from: string | null;
+}
+
 export interface SessionDay {
   date: string;
   net?: number;

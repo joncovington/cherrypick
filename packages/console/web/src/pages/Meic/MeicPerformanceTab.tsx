@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { meicSetApartGroup, type ChangeRow, type TradingMode } from "@console/shared";
+import { meicSetApartGroup, type ChangeRow, type FeesUnrecorded, type TradingMode } from "@console/shared";
 import { READING_CHIP, gapWords, readingWords } from "../../components/changes/ChangesSlide";
 import { useModuleChanges, getJson } from "../../lib/api";
 import { historyFoldLabel, standingLabel, useArmStandings } from "../../components/performance/ArmList";
@@ -15,14 +15,8 @@ import { TabStrip } from "../../components/ScopeBar";
 import { Section } from "../../components/Section";
 import { powerNote, WithheldNote } from "../../lib/power";
 import { BucketTable, type BreakdownRow } from "./MeicBreakdownsPanel";
-import {
-  DailyRiskTiles,
-  dailyRiskFlag,
-  dailyRiskNote,
-  feesGap,
-  feesGapWords,
-  type UnrecordedFees,
-} from "../../components/performance/DailyRiskTiles";
+import { DailyRiskTiles, dailyRiskFlag, dailyRiskNote } from "../../components/performance/DailyRiskTiles";
+import { plural } from "../../lib/format";
 import { tokenAlpha } from "../../components/chart/cssvars";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../Flies/FliesBoxes";
@@ -43,7 +37,7 @@ interface Performance {
   }>;
   /** Stops before the first day holding a condor without recorded fees (`seriesFees`). */
   equity: Array<{ date: string; netPnl: number; equity: number; drawdown: number }>;
-  seriesFees: UnrecordedFees;
+  seriesFees: FeesUnrecorded;
   risk: {
     sharpe: number | null;
     sortino: number | null;
@@ -65,7 +59,7 @@ interface Performance {
     avgLoss: number | null;
     expectancy: number | null;
   }>;
-  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }>; fees: UnrecordedFees }>;
+  studyArms: Array<{ arm: string; points: Array<{ date: string; cumulative: number }>; fees: FeesUnrecorded }>;
   bySession: BreakdownRow[];
   byIvRank: BreakdownRow[];
   regimeCoverage: Array<{ dimension: string; tagged: number; untagged: number; coveragePct: number; degenerate: boolean }>;
@@ -210,6 +204,11 @@ export function setApartWords(lines: StudyArm[]): string {
   return `${who.charAt(0).toUpperCase()}${who.slice(1)}: ${trades} hundreds of condors a session, so on the arms' axis ${flatten} flatten them.`;
 }
 
+/** "n/r from 2026-06-29: fees not recorded on 1 condor", or null while the series has a net throughout. */
+export function feesGapWords(fees: FeesUnrecorded | undefined): string | null {
+  return fees?.from == null ? null : `n/r from ${fees.from}: fees not recorded on ${plural(fees.condors, "condor")}`;
+}
+
 /** The periods without a net for want of fees, said under the bars: null where every period has one. */
 export function periodGapNote(periods: Performance["periods"]): string | null {
   const nr = periods.filter((p) => p.netPnl === null && p.trades > 0);
@@ -220,7 +219,10 @@ export function periodGapNote(periods: Performance["periods"]): string | null {
 
 /** The study lines that stop short for unrecorded fees, one sentence each; empty when none does. */
 export function studyGapNotes(lines: StudyArm[]): string[] {
-  return lines.flatMap((a) => (feesGap(a.fees) ? [`${a.arm}: ${feesGapWords(a.fees)}; its line stops before that day.`] : []));
+  return lines.flatMap((a) => {
+    const words = feesGapWords(a.fees);
+    return words === null ? [] : [`${a.arm}: ${words}; its line stops before that day.`];
+  });
 }
 
 /** One axis of study lines with its legend. */
@@ -376,7 +378,7 @@ export function MeicPerformanceTab({
   const risk = data?.risk;
   const equity = data?.equity ?? [];
   const periods = data?.periods ?? [];
-  const seriesFees = data?.seriesFees;
+  const seriesGap = feesGapWords(data?.seriesFees);
   const periodNote = periodGapNote(periods);
   const study = splitStudyArms(data?.studyArms ?? []);
 
@@ -398,13 +400,13 @@ export function MeicPerformanceTab({
           className="lv-12"
           collapseKey="meic-perf-risk"
           updatedAt={dataUpdatedAt}
-          help={{ title: "Risk-adjusted ratios", body: dailyRiskNote(risk, seriesFees) }}
-          flag={dailyRiskFlag(risk, seriesFees)}
+          help={{ title: "Risk-adjusted ratios", body: dailyRiskNote(risk, seriesGap) }}
+          flag={dailyRiskFlag(risk, seriesGap)}
         >
           <DailyRiskTiles
             risk={risk}
             maxDrawdown={equity.length > 0 ? Math.max(...equity.map((e) => e.drawdown), 0) : null}
-            fees={seriesFees}
+            notRecorded={seriesGap}
           />
         </Card>
 
@@ -516,7 +518,7 @@ export function MeicPerformanceTab({
                   { label: "underwater", color: "var(--neg)" },
                 ]}
               />
-              {feesGap(seriesFees) && <p className="muted">{feesGapWords(seriesFees)}, so the curve stops before that day.</p>}
+              {seriesGap !== null && <p className="muted">{seriesGap}, so the curve stops before that day.</p>}
             </>
           )}
         </Card>

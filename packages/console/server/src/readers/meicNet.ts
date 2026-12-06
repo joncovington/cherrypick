@@ -6,6 +6,8 @@
  * beside it, over the same rows, and goes n/r through `feesRecorded` when any row lacks its fees.
  */
 
+import type { FeesUnrecorded } from "@console/shared";
+
 /** A row's net: `pnl - fees`, NULL while it is unsettled or its fees are unrecorded. */
 export const MEIC_NET = "(pnl - fees)";
 
@@ -38,13 +40,6 @@ export function bucketStats(r: Record<string, unknown>, trades: number): { winPc
 /** `FEES_MISSING` for one row already read: settled (`pnl` recorded) without fees. */
 export function settledWithoutFees(r: Record<string, unknown>): boolean {
   return r["pnl"] != null && r["fees"] == null;
-}
-
-/** Where a day series stops for unrecorded fees: how many settled condors in it lack fees, and the
- *  first day holding one (null with none). */
-export interface FeesUnrecorded {
-  condors: number;
-  from: string | null;
 }
 
 /**
