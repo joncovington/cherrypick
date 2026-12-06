@@ -91,7 +91,12 @@ export function LadderToday({ data }: { data: LadderPayload | undefined }) {
 export function LadderPositions({ data, summary }: { data: LadderPayload | undefined; summary?: LadderSummary }) {
   if (data !== undefined && !data.dbPresent) return absentCard();
   const lots = heldLots(data?.openLots ?? []);
-  const holding = summary?.ok ? armNames(undefined, summary).filter((a) => (summary.arms[a]?.open ?? 0) > 0) : [];
+  const holding = summary?.ok
+    ? armNames(undefined, summary).flatMap((a) => {
+        const s = summary.arms[a];
+        return s !== undefined && s.open > 0 ? [[a, s] as const] : [];
+      })
+    : [];
   return (
     <div className="pf-layout">
       <Section concept="stand" tag="the book" question="Which lots are held, and where do they stand?">
@@ -174,7 +179,7 @@ export function LadderPositions({ data, summary }: { data: LadderPayload | undef
                       }
                     >
                       ({l.unrealisedAtBid === null ? "—" : fmtMoney(l.unrealisedAtBid)}
-                      {holders.length > 1 ? ` each` : ""})
+                      {holders.length > 1 ? " each" : ""})
                     </span>
                   </>
                 )}
@@ -196,16 +201,13 @@ export function LadderPositions({ data, summary }: { data: LadderPayload | undef
               "Each arm's open lots and what they are up or down at the last bid, before the fees on a sale: the module's own figure (ladder summary). Arms are never added together: a lot several arms hold counts once in each.",
             )}
           >
-            {holding.map((a) => {
-              const s = summary!.arms[a]!;
-              return (
-                <tr key={a}>
-                  <td>{a}</td>
-                  <td>{String(s.open)}</td>
-                  <PnlCell v={s.unrealisedAtBid} />
-                </tr>
-              );
-            })}
+            {holding.map(([a, s]) => (
+              <tr key={a}>
+                <td>{a}</td>
+                <td>{String(s.open)}</td>
+                <PnlCell v={s.unrealisedAtBid} />
+              </tr>
+            ))}
           </DataCard>
         )}
       </Section>

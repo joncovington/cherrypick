@@ -1,5 +1,6 @@
 import { fmtMoney } from "../../lib/format";
 import type { ExcursionsResult } from "../../lib/api";
+import type { ArmDistributions } from "@console/shared";
 import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
 import { Tile } from "./Tile";
@@ -41,13 +42,7 @@ const EXCURSIONS_HELP: CardHelpContent = {
 const leftOutWords = (counts: [string, number][]): string => counts.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ");
 
 /** One row per arm: its priced positions, its own MAE and MFE medians, and how many it left out. */
-function ByArmTable({
-  byTag,
-  notPricedByTag,
-}: {
-  byTag: NonNullable<NonNullable<ExcursionsResult["data"]>["distributionByTag"]>;
-  notPricedByTag: Record<string, Record<string, number>>;
-}) {
+function ByArmTable({ byTag, notPricedByTag }: { byTag: ArmDistributions; notPricedByTag: Record<string, Record<string, number>> }) {
   const tags = [...new Set([...Object.keys(byTag), ...Object.keys(notPricedByTag)])].sort();
   return (
     <table className="data-table">
@@ -82,16 +77,7 @@ function ByArmTable({
   );
 }
 
-export function ExcursionsCard({
-  excursions,
-  arm = null,
-  byArm = false,
-}: {
-  excursions: ExcursionsResult;
-  arm?: string | null;
-  /** The module's arms hold the same lots (ladder): with no arm picked, one row per arm and no pooled median. */
-  byArm?: boolean;
-}) {
+export function ExcursionsCard({ excursions, arm = null }: { excursions: ExcursionsResult; arm?: string | null }) {
   if (!excursions.ok || excursions.data === null) {
     return (
       <Card title="excursions (MAE / MFE)" collapseKey="performance-excursions">
@@ -100,7 +86,7 @@ export function ExcursionsCard({
     );
   }
 
-  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag, distributionByTag } = excursions.data;
+  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag, distributionByTag, armsShareLots } = excursions.data;
   // An arm's page counts its own positions left out, never the whole module's. A reading from a server
   // older than the split has no per-arm counts: it says none rather than the module's as the arm's.
   const unpriced = Object.entries(arm === null ? notPriced : (notPricedByTag?.[arm] ?? {})).sort((a, b) => b[1] - a[1]);
@@ -117,7 +103,8 @@ export function ExcursionsCard({
   const mae = own?.mae ?? maeDistribution;
   const mfe = own?.mfe ?? mfeDistribution;
   const pooledOnArm = picked !== null && own === undefined;
-  const perArm = byArm && arm === null && distributionByTag !== undefined;
+  // Arms that hold the same lots (ladder) read per arm on the tab: a pooled median counts a lot per arm.
+  const perArm = armsShareLots === true && arm === null && distributionByTag !== undefined;
 
   const width = 1150;
   const height = 320;

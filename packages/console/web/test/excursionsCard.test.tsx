@@ -89,7 +89,9 @@ describe("ExcursionsCard", () => {
         noflip: { mae: { median: -5, n: 1 }, mfe: { median: 10, n: 1 } },
       },
     };
-    const html = text(<ExcursionsCard excursions={{ ...OK, data }} byArm />);
+    const html = text(<ExcursionsCard excursions={{ ...OK, data: { ...data, armsShareLots: true } }} />);
+    // The same reading from a module whose arms trade apart keeps the pooled tiles.
+    expect(text(<ExcursionsCard excursions={{ ...OK, data }} />)).toContain("$12.50");
     expect(html).not.toContain("$12.50"); // the pooled MAE median
     expect(html).not.toContain("$25.00"); // the pooled MFE median
     expect(html).toMatch(/control.*-\$20\.00.*\$40\.00/s);

@@ -56,6 +56,7 @@ export function targetsText(holders: HeldLot["holders"]): string {
 export function heldLots(open: LadderOpenLot[]): HeldLot[] {
   const byFill = new Map<string, HeldLot>();
   for (const l of open) {
+    // ladder_positions carries no fill or order id shared across arms (position_id is per arm), so a fill is its fund, time, price and shares.
     const key = `${l.symbol}|${l.buyTime}|${String(l.buyPrice)}|${String(l.quantity)}`;
     const held = byFill.get(key) ?? { key, lot: l, holders: [] };
     held.holders.push({ arm: l.arm, positionId: l.positionId, targetPrice: l.targetPrice, targetStage: l.targetStage });

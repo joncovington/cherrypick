@@ -279,7 +279,6 @@ export function PerformanceSlide({
   reference = "control",
   armLink,
   setApart,
-  armsShareLots = false,
 }: {
   module: PerformanceModuleId;
   mode?: TradingMode;
@@ -295,9 +294,6 @@ export function PerformanceSlide({
   /** The module's rule for the arms its pooled figures leave out (MEIC: `meicSetApartGroup`). With no arm
    *  picked, the cumulative chart draws them beneath the arms, on an axis of their own (#1779). */
   setApart?: (arm: string) => string | null;
-  /** The module's arms hold the same lots (ladder: every arm can buy the same fill). With no arm picked,
-   *  the excursion and worst-open-loss cards read one row per arm, never a figure pooled across arms. */
-  armsShareLots?: boolean;
   /** The page's arm picker (flies, MEIC): narrows the arm cards and exit reasons to that arm.
    *  The cumulative chart keeps the reference beside it (`chartReference`). null is every arm. */
   arm?: string | null;
@@ -442,10 +438,10 @@ export function PerformanceSlide({
 
       {data.excursions.ok && (
         <Section concept="risk" question="How far did positions swing?">
-          <ExcursionsCard excursions={data.excursions} arm={arm} byArm={armsShareLots} />
+          <ExcursionsCard excursions={data.excursions} arm={arm} />
           {data.maeNet !== undefined && (
             <Card title="worst open loss against net" collapseKey={`performance-${module}-mae-net`} updatedAt={dataUpdatedAt}>
-              <MaeNetCard maeNet={data.maeNet} tag={arm} byArm={armsShareLots} />
+              <MaeNetCard maeNet={data.maeNet} tag={arm} armsShareLots={data.excursions.data?.armsShareLots === true} />
             </Card>
           )}
         </Section>

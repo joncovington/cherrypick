@@ -1,4 +1,4 @@
-import type { CvarTail, FirstUnscored, MaeNetResult, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
+import type { CvarTail, FirstUnscored, MaeNetResult, MaeQuartiles, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
 import { histogramBins } from "../../pages/Compare/NetHistogram";
 import { fmtCash, fmtNum } from "../../lib/format";
 import { signTone } from "../../lib/bridged";
@@ -300,6 +300,11 @@ export function TailCard({
 }
 
 // ------------------------------------------------------------------ MAE against net
+/** One quarter in a cell: its MAE bound and how many of its positions closed above zero. */
+function quarter(bound: string, q: { positions: number; closed_above: number }): string {
+  return `${bound} · ${String(q.closed_above)} of ${String(q.positions)} closed above zero`;
+}
+
 /** Each arm's MAE quarters (core's `byTag`), one row per arm, for a module whose arms hold the same lots. */
 function MaeQuartersByArm({ byTag }: { byTag: MaeNetResult["byTag"] }) {
   return (
@@ -313,46 +318,56 @@ function MaeQuartersByArm({ byTag }: { byTag: MaeNetResult["byTag"] }) {
         </tr>
       </thead>
       <tbody>
-        {Object.keys(byTag)
-          .sort()
-          .map((arm) => {
-            const q = byTag[arm];
-            return (
-              <tr key={arm}>
-                <td>{arm}</td>
-                {q === null || q === undefined ? (
-                  <td className="muted" colSpan={3}>
-                    under four positions: no quarters yet
-                  </td>
-                ) : (
-                  <>
-                    <td className="num">{String(q.positions)}</td>
-                    <td className="num">
-                      {fmtCash(q.worst.mae_at_most)} or worse · {String(q.worst.closed_above)} of {String(q.worst.positions)} closed above
-                      zero
-                    </td>
-                    <td className="num">
-                      {fmtCash(q.best.mae_at_least)} or better · {String(q.best.closed_above)} of {String(q.best.positions)} closed above
-                      zero
-                    </td>
-                  </>
-                )}
-              </tr>
-            );
-          })}
+        {Object.entries(byTag)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([arm, q]) => (
+            <tr key={arm}>
+              <td>{arm}</td>
+              {q === null ? (
+                <td className="muted" colSpan={3}>
+                  under four positions: no quarters yet
+                </td>
+              ) : (
+                <>
+                  <td className="num">{String(q.positions)}</td>
+                  <td className="num">{quarter(`${fmtCash(q.worst.mae_at_most)} or worse`, q.worst)}</td>
+                  <td className="num">{quarter(`${fmtCash(q.best.mae_at_least)} or better`, q.best)}</td>
+                </>
+              )}
+            </tr>
+          ))}
       </tbody>
     </table>
   );
 }
 
-/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. With
- *  `byArm` (ladder, whose arms hold the same lots) and no arm picked, the quarters are each arm's,
- *  never pooled: a pooled quarter would count one lot once per arm holding it. */
-export function MaeNetCard({ maeNet, tag, byArm = false }: { maeNet: MaeNetResult; tag: string | null; byArm?: boolean }) {
+/** Core's MAE quartiles over the positions shown, as tiles. */
+function MaeQuartileTiles({ q }: { q: MaeQuartiles }) {
+  return (
+    <TileGrid count={3}>
+      <Tile
+        label="worst quarter by MAE"
+        value={`${String(q.worst.positions)} positions`}
+        note={`${fmtCash(q.worst.mae_at_most)} or worse open · ${String(q.worst.closed_above)} closed above zero`}
+      />
+      <Tile
+        label="best quarter by MAE"
+        value={`${String(q.best.positions)} positions`}
+        note={`${fmtCash(q.best.mae_at_least)} or better open · ${String(q.best.closed_above)} closed above zero`}
+      />
+      <Tile label="positions" value={String(q.positions)} note="paired with their trades" />
+    </TileGrid>
+  );
+}
+
+/** Each position's worst open loss against its net, with core's MAE quartiles; unmatched said. Where the
+ *  module's arms hold the same lots (`armsShareLots`, ladder) and no arm is picked, the quarters are each
+ *  arm's, never pooled: a pooled quarter would count one lot once per arm holding it. */
+export function MaeNetCard({ maeNet, tag, armsShareLots = false }: { maeNet: MaeNetResult; tag: string | null; armsShareLots?: boolean }) {
   if (!maeNet.ok) return <p className="muted">{maeNet.error ?? "Could not pair the excursions with their nets."}</p>;
   const pairs = tag === null ? maeNet.pairs : maeNet.pairs.filter((p) => p.tag === tag);
-  const perArm = byArm && tag === null;
-  const q = perArm ? null : tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
+  const perArm = armsShareLots && tag === null;
+  const q = tag === null ? maeNet.quartiles : (maeNet.byTag[tag] ?? null);
   if (pairs.length === 0)
     return (
       <p className="muted">
@@ -367,28 +382,24 @@ export function MaeNetCard({ maeNet, tag, byArm = false }: { maeNet: MaeNetResul
   const nHi = Math.max(...pairs.map((p) => p.net), 0);
   const x = (v: number) => +(PAD + ((VW - 2 * PAD) * (v - mLo)) / (0 - mLo || 1)).toFixed(1);
   const y = scaleY(nLo, nHi, SH);
+  const paired =
+    maeNet.unmatched > 0 ? `${String(maeNet.unmatched)} with no matching trade, left out.` : "Every position paired with its trade.";
   return (
     <div className="pv-card">
-      {q !== null && (
-        <TileGrid count={3}>
-          <Tile
-            label="worst quarter by MAE"
-            value={`${String(q.worst.positions)} positions`}
-            note={`${fmtCash(q.worst.mae_at_most)} or worse open · ${String(q.worst.closed_above)} closed above zero`}
-          />
-          <Tile
-            label="best quarter by MAE"
-            value={`${String(q.best.positions)} positions`}
-            note={`${fmtCash(q.best.mae_at_least)} or better open · ${String(q.best.closed_above)} closed above zero`}
-          />
-          <Tile label="positions" value={String(q.positions)} note="paired with their trades" />
-        </TileGrid>
+      {perArm ? (
+        <>
+          <p className="muted pv-note">{paired}</p>
+          <MaeQuartersByArm byTag={maeNet.byTag} />
+        </>
+      ) : (
+        <>
+          {q !== null && <MaeQuartileTiles q={q} />}
+          <p className="muted pv-note">
+            {paired}
+            {q === null ? " Under four positions: no quarters yet." : ""}
+          </p>
+        </>
       )}
-      <p className="muted pv-note">
-        {maeNet.unmatched > 0 ? `${String(maeNet.unmatched)} with no matching trade, left out.` : "Every position paired with its trade."}
-        {q === null && !perArm ? " Under four positions: no quarters yet." : ""}
-      </p>
-      {perArm && <MaeQuartersByArm byTag={maeNet.byTag} />}
       <svg
         className="pv-scatter"
         width="100%"

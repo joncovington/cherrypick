@@ -146,7 +146,7 @@ describe("the MAE-against-net card", () => {
       },
       "strat_test:iron_condor": null,
     };
-    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag }} tag={null} byArm />);
+    const html = text(<MaeNetCard maeNet={{ ...MAE, byTag }} tag={null} armsShareLots />);
     expect(html).not.toContain("paired with their trades"); // the pooled tiles' positions count
     expect(html).not.toContain("or worse open"); // nor the pooled quarter tiles' notes
     expect(html).not.toContain("Under four positions"); // nor the pooled line

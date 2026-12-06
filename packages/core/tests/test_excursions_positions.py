@@ -178,3 +178,34 @@ def test_list_gives_each_arm_its_own_medians(tmp_path, monkeypatch):
     assert doc["distribution_by_tag"] == {
         "a": {"mae": {"median": -80.0, "n": 1}, "mfe": {"median": 30.0, "n": 1}},
     }
+
+
+def test_one_arms_medians_are_the_pooled_ones():
+    """Guard: `by_tag` copies the pinned `positions` median (kept out of that module so nothing is
+    re-priced), so over rows that hold one arm the two must agree, rounding included."""
+    rows = [
+        {"tag": "a", "mae": mae, "mfe": mfe}
+        for mae, mfe in [(-10.005, 3.335), (-20.0, 4.0), (-30.015, 5.125), (-40.0, 6.0)]
+    ]
+    pooled = excursions.positions(
+        None,
+        "earnings",
+        [{"position_id": str(i), "arm": "a", **r} for i, r in enumerate(rows)],
+        price=lambda pid, r: {"mae": r["mae"], "mfe": r["mfe"], "n": 1, "basis": "b"},
+    )
+    assert cli.by_tag(pooled["positions"]) == {
+        "a": {"mae": pooled["mae_distribution"], "mfe": pooled["mfe_distribution"]}
+    }
+
+
+def test_list_says_whether_the_arms_hold_the_same_lots(tmp_path, monkeypatch):
+    conn = _earnings(tmp_path)
+
+    @contextmanager
+    def window(db, schema, start, end, era):
+        yield conn, []
+
+    monkeypatch.setattr(ledgers, "open_window", window)
+    assert cli.cmd_list(_ns(db="x.db", schema="earnings"))["arms_share_lots"] is False
+    assert cli.cmd_list(_ns(db="x.db", schema="ladder_lot"))["arms_share_lots"] is True
+    assert ledgers.arms_share_lots("ladder_lot") and not ledgers.arms_share_lots("meic_ic")

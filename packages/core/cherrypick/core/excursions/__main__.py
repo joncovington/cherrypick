@@ -9,13 +9,13 @@ Commands:
 keeps no marks for is ok with `recorded: false` and the reason: that is an answer, not a failure.
 
 `list` is {"ok": true, "schema": ..., **positions(...), "distribution_by_tag": {arm: {"mae", "mfe":
-{median, n}}}}: every closed record over the window, read as `core.metrics` reads them
-(`ledgers.open_window`), so each position pairs with its net, and each arm's medians over its own
-positions alone. An unknown
-schema or an unreadable db is {"ok": false, "error": ...}, never a traceback. For a schema in
-`store.STORED_SCHEMAS` (MEIC) the positions come from the store the nightly job writes, not priced on
-the read, and `stored` says from where and when it last priced: a record it has not priced yet is
-counted under `store.NOT_PRICED_YET`.
+{median, n}}}, "arms_share_lots": bool}: every closed record over the window, read as `core.metrics`
+reads them (`ledgers.open_window`), so each position pairs with its net; each arm's medians over its
+own positions alone; and whether the schema's arms hold the same lots (`ledgers.arms_share_lots`),
+where only the per-arm figures mean anything. An unknown schema or an unreadable db is {"ok": false,
+"error": ...}, never a traceback. For a schema in `store.STORED_SCHEMAS` (MEIC) the positions come from
+the store the nightly job writes, not priced on the read, and `stored` says from where and when it last
+priced: a record it has not priced yet is counted under `store.NOT_PRICED_YET`.
 
 `price` is the nightly job (`excursions-meic`): each ledger's closed records priced into the store
 (`store.price_ledger`), {"ok": ..., "ledgers": [{"db", "records", "priced", "not_priced", "kept"} or
@@ -77,6 +77,7 @@ def cmd_list(args) -> dict:
         **({"stored": stored} if stored else {}),
         **out,
         "distribution_by_tag": by_tag(out["positions"]),
+        "arms_share_lots": ledgers.arms_share_lots(args.schema),
     }
 
 
