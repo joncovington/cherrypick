@@ -26,6 +26,8 @@ from cherrypick.core import db as _core_db
 from cherrypick.core import home as _home
 from cherrypick.core import ledgerstore as _ledgerstore
 
+from .model import Leg
+
 _SCHEMA = """
 -- One row per structure. `position_id` = "<arm>:<entry_session>" (an arm enters at most once a session).
 -- Money is signed cash flow, whole-position dollars: entry_value is the credit (+) or debit (-) at
@@ -333,6 +335,19 @@ def set_peak_pnl(conn, position_id: str, value: float) -> None:
         (value, position_id),
     )
     conn.commit()
+
+
+def open_legs(conn) -> dict[str, list]:
+    """{position_id: [Leg]} of every open position's legs, in one read: what `feed.open_positions` leans
+    each position by (`pricing.direction`)."""
+    out: dict[str, list] = {}
+    rows = conn.execute(
+        "SELECT l.position_id, l.leg_role, l.right, l.side, l.strike FROM automations_legs l"
+        " JOIN automations_positions p ON p.position_id = l.position_id WHERE p.status = 'open' ORDER BY l.id"
+    )
+    for r in rows:
+        out.setdefault(r["position_id"], []).append(Leg(r["leg_role"], r["right"], r["side"], r["strike"]))
+    return out
 
 
 def legs(conn, position_id: str) -> list[dict]:

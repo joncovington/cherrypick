@@ -28,7 +28,7 @@ from cherrypick.core import home as _home
 from cherrypick.core import signallib
 
 from . import arms as arms_mod
-from . import enrollment
+from . import enrollment, model
 
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 
@@ -88,13 +88,13 @@ def load_arms(config: dict, *, library: dict | None = None) -> dict[str, dict]:
 GROUP_KEYS = {
     "enabled", "allocation", "max_risk", "shares", "per_day", "max_open", "exclude", "start", "budget_changes"
 }  # fmt: skip
-#: A group's limits on what its members hold together (`limits_at`): read by the engine, never by `sizing`.
+#: A group's limits on what its members hold together: read by the engine, never by `sizing`.
 GROUP_LIMIT_KEYS = ("per_day", "max_open", "exclude")
 #: A group's budget: its money (what `budget` hands `sizing`) and its limits, what a dated change replaces
 #: whole.
 BUDGET_KEYS = ("allocation", "max_risk", "shares", *GROUP_LIMIT_KEYS)
 #: What a group's `exclude` may name: an open position of the group's on the same symbol leaning the same
-#: way (`model.direction`), or that and on the same expiry too.
+#: way (`pricing.direction`), or that and on the same expiry too.
 EXCLUDES = ("same_side", "same_side_expiry")
 
 
@@ -174,21 +174,7 @@ def history(row: dict) -> list[dict]:
 def budget_at(row: dict, day: str) -> dict:
     """The budget a group (a `groups` row) carries on session `day`: the latest change from on or before it,
     else the first."""
-    out = {}
-    for b in history(row):
-        if b["from"] is None or b["from"] <= day:
-            out = {k: v for k, v in b.items() if k != "from"}
-    return out
-
-
-def limits_at(limits: dict, day: str) -> dict:
-    """The limits a member's group (`apply_groups`' `group_limits`) holds it to on session `day`, read
-    from the dated rows: a change starts at its session, so a session before it decides as it did."""
-    out: dict = {}
-    for row in limits["dated"]:
-        if row["from"] is None or row["from"] <= day:
-            out = {k: row[k] for k in GROUP_LIMIT_KEYS if k in row}
-    return out
+    return model.as_of(history(row), day)
 
 
 def groups(config: dict, today: date | None = None) -> dict[str, dict]:
@@ -268,9 +254,9 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
     is still managed and settled. A group no arm belongs to may be kept, switched off (one being set up),
     and is refused switched on; it is refused too while an arm names a group the block does not, the
     misspelling that would leave that arm trading: `"defualt": off` beside arms in `default`. So is a
-    share for an arm outside the group. Each member
-    of a group with limits carries them dated (`group_limits`: its group, its members and each dated row),
-    which the engine reads for the session it decides (`limits_at`). Each member
+    share for an arm outside the group. Each member of a group with limits carries them dated
+    (`group_limits`: its members and each dated row), which the engine reads for the session it decides
+    (`model.as_of`). Each member
     of a group with an allocation or cap carries its `budget` (`budget`), which `sizing` reads; an
     `allocation_pct` size with neither its own allocation nor a group's is refused."""
     switches = groups(config)
@@ -306,7 +292,7 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
             arm = {**arm, "budget": b}
         dated = history(spec) if g is not None else []
         if any(k in row for row in dated for k in GROUP_LIMIT_KEYS):
-            arm = {**arm, "group_limits": {"group": g, "members": sorted(members[g]), "dated": [
+            arm = {**arm, "group_limits": {"members": sorted(members[g]), "dated": [
                 {"from": row["from"], **{k: row[k] for k in GROUP_LIMIT_KEYS if k in row}} for row in dated
             ]}}  # fmt: skip
         size = arm["size"]

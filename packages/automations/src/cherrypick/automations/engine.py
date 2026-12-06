@@ -15,8 +15,7 @@ from cherrypick.core import entrychecks, signals
 from . import gates as gates_mod
 from . import indicators as ind
 from . import pricing, sizing, strikes
-from .config import limits_at
-from .model import Chain, Decision, Entry, Leg, OpenPosition, Snapshot, direction, far_legs, hhmm
+from .model import Chain, Decision, Entry, Leg, OpenPosition, Snapshot, as_of, far_legs, hhmm
 
 ET = ZoneInfo("America/New_York")
 OHLC = ("open", "high", "low", "close")
@@ -242,7 +241,7 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
         if gap < lim["every_days"]:
             return fail("every_days", gap)
     together = arm.get("group_limits")
-    group = limits_at(together, snap.session) if together else {}
+    group = as_of(together["dated"], snap.session) if together else {}
     members = set(together["members"]) if together else set()
     if "per_day" in group:
         today = sum(snap.entries.get(m, []).count(snap.session) for m in members)
@@ -290,7 +289,7 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
         return fail(why)
     ok("strikes", {leg.name: leg.strike for leg in legs})
     if "exclude" in group:
-        lean = direction(legs)
+        lean = pricing.direction(legs)
         alike = any(
             p.arm in members
             for p in snap.open_positions
@@ -419,7 +418,8 @@ def risk(entry: Entry) -> float:
 def held(entry: Entry, symbol: str) -> OpenPosition:
     """What the engine reads of `entry` once it is held: the one form the driver's book and the paper
     tick give it (the paper ledger's is `feed.open_positions`, from the same fields)."""
-    return OpenPosition(entry.arm, entry.session, entry.expiry, risk(entry), symbol, direction(entry.legs))
+    lean = pricing.direction(entry.legs)
+    return OpenPosition(entry.arm, entry.session, entry.expiry, risk(entry), symbol, lean)
 
 
 # --------------------------------------------------------------------------- holding

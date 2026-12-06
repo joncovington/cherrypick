@@ -194,13 +194,13 @@ position's risk and each arm's closed results in close order.
 in a session, `max_open`, the most positions they hold open together, and `exclude`: `same_side` skips a
 member's entry while the group holds an open position on the same symbol leaning the same way, and
 `same_side_expiry` only when that position is on the entry's expiry too. A structure leans by its payoff at
-expiry below every strike against above them, each leg at intrinsic (`model.direction`): a short call
+expiry below every strike against above them, each leg at intrinsic (`pricing.direction`): a short call
 spread is bearish, a short put spread and a poor man's covered call bullish, an iron condor with even
 wings, a calendar and a double calendar neutral; neutral matches neutral, since two of them stack the same
 bet. The counts are checked beside the arm's own limits, the exclusion once the strikes are placed;
 each refusal is its own reason (`group_per_day`, `group_max_open`, `group_same_side`). The limits are part
 of the budget, so a running group's change is dated like any other, and `config.apply_groups` puts every
-dated row on each member (`group_limits`) for the engine to read the session's (`config.limits_at`): a
+dated row on each member (`group_limits`) for the engine to read the session's (`model.as_of`, as `config.budget_at` reads a budget): a
 session before a change decides as it did. An open position carries its symbol and lean (`OpenPosition`),
 from `engine.held` in the driver's book and the paper tick, and from its ledger row and legs in the paper
 loop (`feed.open_positions`); one recorded before they were kept matches nothing. The backtest driver

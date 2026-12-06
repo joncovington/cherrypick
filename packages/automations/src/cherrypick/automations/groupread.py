@@ -38,8 +38,6 @@ from . import analytics
 from . import config as config_mod
 
 NO_GROUP = None
-#: A group rule's refusal reason and the name `refused` counts it under (`group_risk` reads `bound_by`).
-REFUSALS = {"group_per_day": "per_day", "group_max_open": "max_open", "group_same_side": "same_side"}
 
 
 def line(rows: list[dict]) -> dict:
@@ -82,6 +80,16 @@ def bound_by(detail: str | None) -> str:
     # The tighter cap bound; on a tie the group's, which binds every member.
     key = min(room, key=lambda k: (room[k], k != "group_max_risk"))
     return "cap" if key == "group_max_risk" else "share"
+
+
+#: A group rule's refusal reason and the name `refused` counts it under; `group_risk`'s is the cap that
+#: bound, read from the check (`bound_by`).
+REFUSALS = {
+    "group_risk": bound_by,
+    "group_per_day": lambda _: "per_day",
+    "group_max_open": lambda _: "max_open",
+    "group_same_side": lambda _: "same_side",
+}
 
 
 def _share(v: float | None, of: float | None) -> float | None:
@@ -175,12 +183,12 @@ def read(
                     "of_limit": _share(None if pr is None else pr["peak"], limit),
                 }
             )
-        refused = {"cap": 0, "share": 0, "unknown": 0, **dict.fromkeys(REFUSALS.values(), 0)}
+        refused = dict.fromkeys(("cap", "share", "unknown", "per_day", "max_open", "same_side"), 0)
         latest = []
         for r in sorted(register, key=lambda r: str(r["entry_session"]), reverse=True):
-            why = r.get("refusal")
-            if r["arm"] in mine and r["outcome"] == "missed" and (why == "group_risk" or why in REFUSALS):
-                by = bound_by(r.get("detail")) if why == "group_risk" else REFUSALS[why]
+            read = REFUSALS.get(r.get("refusal"))
+            if r["arm"] in mine and r["outcome"] == "missed" and read is not None:
+                by = read(r.get("detail"))
                 refused[by] += 1
                 if len(latest) < 10:
                     latest.append({"session": str(r["entry_session"]), "automation": r["arm"], "by": by})

@@ -12,9 +12,9 @@ from datetime import date
 import pytest
 from market import spx_snapshot
 
-from cherrypick.automations import arms, db, driver, engine, feed, groupread, paper
+from cherrypick.automations import arms, db, driver, engine, feed, groupread, paper, pricing
 from cherrypick.automations import config as config_mod
-from cherrypick.automations.model import Leg, OpenPosition, direction
+from cherrypick.automations.model import Leg, OpenPosition
 
 A = arms.load_arms()
 MON = "2026-11-16"
@@ -53,8 +53,7 @@ def held(arm: str, *, symbol="SPX", lean="neutral", expiry=MON) -> OpenPosition:
     ],
 )
 def test_a_structure_leans_by_its_payoff_below_its_strikes_against_above_them(legs, lean):
-    assert direction([Leg("x", r, s, k) for r, s, k in legs]) == lean
-    assert direction([{"right": r, "side": s, "strike": k} for r, s, k in legs]) == lean
+    assert pricing.direction([Leg("x", r, s, k) for r, s, k in legs]) == lean
 
 
 # --- the counts --------------------------------------------------------------------------------------
