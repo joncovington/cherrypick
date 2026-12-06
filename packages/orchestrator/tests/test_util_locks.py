@@ -80,7 +80,7 @@ def test_atomic_write_json_round_trip_and_replace(tmp_path):
     assert json.loads(p.read_text(encoding="utf-8")) == {"a": 1}
     util.atomic_write_json(p, {"a": 2})
     assert json.loads(p.read_text(encoding="utf-8")) == {"a": 2}
-    assert not p.with_name(p.name + ".tmp").exists()
+    assert not list(p.parent.glob("*.tmp"))
 
 
 def _refusing_open(times: int):

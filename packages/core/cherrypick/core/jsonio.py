@@ -9,9 +9,11 @@ formatting differences that change the bytes on disk.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
+import secrets
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -50,8 +52,8 @@ def write_json_atomic(
     separators: tuple[str, str] | None = None,
     sort_keys: bool = False,
 ) -> Path:
-    """Write `payload` as JSON to `path` via `<name>.tmp` beside it and `os.replace`, creating the
-    directory if needed. Returns the target path.
+    """Write `payload` as JSON to `path` via a temp file beside it and `os.replace`
+    (`write_text_atomic`), creating the directory if needed. Returns the target path.
 
     `indent=None` writes the compact one-line form. `default=None` makes a non-JSON value raise
     `TypeError` instead of being written as its `str()` -- for artifacts whose schema is validated
@@ -67,15 +69,25 @@ def write_json_atomic(
 
 
 def write_text_atomic(path: Path | str, text: str) -> Path:
-    """Write `text` to `path` via `<name>.tmp` beside it and `os.replace`, creating the directory
+    """Write `text` to `path` via a temp file beside it and `os.replace`, creating the directory
     if needed. Returns the target path. UTF-8 in text mode, like `write_json_atomic`, which is
-    built on it; the replace is retried on a Windows PermissionError (`replace_with_retry`)."""
+    built on it; the replace is retried on a Windows PermissionError (`replace_with_retry`).
+
+    The temp file is `<name>.<pid>.<random>.tmp`, each writer's own, so two writers to one target
+    each move their own text into place. A process killed mid-write leaves its temp file behind,
+    and nothing reads or sweeps one. Not `tempfile.mkstemp`, whose owner-only mode the replace
+    would carry onto the target."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(target.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    replace_with_retry(tmp, target)
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        replace_with_retry(tmp, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
     return target
 
 
