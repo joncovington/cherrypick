@@ -106,10 +106,11 @@ def test_results_are_the_backtest_packages_own_read():
     assert lq.results({}, {}, backtest=_Backtest(None))["code"] == "unavailable"
 
 
-def test_declare_passes_one_result_and_point_checked_by_shape():
+def test_declare_passes_one_result_and_point_checked_by_shape(drafted):
     """Shown to fail: a name or a point passed on unchecked reaches the backtest's command line."""
     name = f"library-{STAMP}-c1"
-    bt = _Backtest({"ok": True, "id": name, "point": "base"})
+    row = drafted("library", name, "width=x1.5", mechanism="The scout's reason.")
+    bt = _Backtest({"ok": True, "id": name, "point": "width=x1.5", "row": row})
     assert lq.declare({}, {"id": name, "point": "width=x1.5"}, backtest=bt)["ok"]
     assert bt.calls == [["library", "declare", "--id", name, "--point", "width=x1.5"]]
     for bad in ({"id": "library-x", "point": "base"}, {"id": name, "point": "--id"}, {"id": name}, {}):

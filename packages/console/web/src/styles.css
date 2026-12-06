@@ -12707,6 +12707,47 @@ svg.vol-curve text {
   color: var(--surface);
   background: var(--verdict-fail);
 }
+/* Declare asks for the mechanism in one line, wrapping on a phone; a declared item names its item. */
+.builder-declare {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem 0.6rem;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.builder-declare label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+.builder-declare input {
+  font: 13px inherit;
+  color: var(--text);
+  background: var(--canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 4px 8px;
+  min-height: 32px;
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 600px) {
+  .builder-declare input,
+  .builder-declare .btn {
+    min-height: 44px;
+  }
+}
+.builder-idea-declared {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+.builder-idea-declared p {
+  margin: 0;
+}
 .builder-idea-declaration pre {
   font-size: 0.75rem;
   white-space: pre-wrap;

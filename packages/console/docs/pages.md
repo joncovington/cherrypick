@@ -920,8 +920,9 @@ look at is on both. Filters and the sort are pure (`libraryView.ts`): an idea sh
 settings matches, with the settings that do. A licensed result is withheld by the server while
 `backtest_results` is not true: its rows and its place in the ranking never leave it, and only the
 count does. The library's count of tries and each shown setting's deflated Sharpe still count every
-try, a withheld one's included, so the deflation is never understated. Declare (`POST /api/backtest/library/declare`, configcli `library_declare`) passes the
-backtest's refusal on as worded, so a signal entry not yet beating a random entry time shows why;
+try, a withheld one's included, so the deflation is never understated. Declare (`POST /api/backtest/library/declare`, configcli `library_declare`) writes the setting's
+register row and shows its item number (a setting in its result and not yet in the register offers
+Declare again); it passes the backtest's refusal on as worded, so a signal entry not yet beating a random entry time shows why;
 Save as automation (`POST /api/backtest/library/save`) takes the automation from the library's own
 read, never from the page, has the module check it, refuses a name already taken and saves it off
 through `automation_save`. Neither is offered on a withheld result. A tick on each setting (up to six)

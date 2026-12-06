@@ -13,6 +13,13 @@ beyond the latest release.
 
 ### What's new
 
+- **Declare writes the register row itself** (#1772). Declaring an idea, a setting or a variant the
+  Builder found asks for its mechanism, one sentence on why it might hold, and writes its register
+  row: the next free item number, a card, and a pointer back to its result. A library setting takes
+  the scout's mechanism. The declared item shows its item number and is on the studies board, and the
+  "copy it into the register by hand" step is gone. A Declare whose register write failed offers
+  Declare again, which writes the row from the stored draft.
+
 - **An automation in a group can size from the group's whole allocation** (#1853). A new size, a
   percent of the group's allocation (`group_allocation_pct`), takes as many contracts as fit that
   percent of the whole allocation, with the same dollar, contract and minimum caps as a percent of an

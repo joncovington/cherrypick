@@ -157,7 +157,11 @@ def test_batches_lists_this_automations_rows_and_results():
 def test_one_batch_and_its_two_writes_go_to_the_backtest_by_name_batch_and_variant():
     bt = _Backtest({"ok": True})
     assert vq.batch({}, {"name": "mine", "id": "variants-mine-2611291400"}, backtest=bt)["ok"]
-    vq.declare({}, {"name": "mine", "id": "variants-mine-2611291400", "variant": "v2"}, backtest=bt)
+    vq.declare(
+        {},
+        {"name": "mine", "id": "variants-mine-2611291400", "variant": "v2", "mechanism": "A reason."},
+        backtest=bt,
+    )
     vq.holdout({}, {"name": "mine", "id": "variants-mine-2611291400", "variant": "v2"}, backtest=bt)
     assert bt.calls == [
         ["read", "variant-batch", "--name", "mine", "--id", "variants-mine-2611291400"],

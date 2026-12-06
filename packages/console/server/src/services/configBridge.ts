@@ -61,19 +61,19 @@ export type BridgeRequest =
   | { op: "automation_ideas"; name: string }
   | { op: "automation_idea_searches"; name: string }
   | { op: "automation_idea_search"; name: string; id: string }
-  | { op: "automation_idea_declare"; name: string; id: string; idea: string }
+  | { op: "automation_idea_declare"; name: string; id: string; idea: string; mechanism?: string }
   | { op: "automation_idea_holdout"; name: string; id: string; idea: string }
   | { op: "library_results" }
-  | { op: "library_declare"; id: string; point: string }
+  | { op: "library_declare"; id: string; point: string; mechanism?: string }
   | { op: "automation_grid"; name: string }
   | { op: "automation_grids"; name: string }
   | { op: "automation_grid_result"; name: string; id: string }
-  | { op: "automation_grid_declare"; name: string; id: string; setting: string }
+  | { op: "automation_grid_declare"; name: string; id: string; setting: string; mechanism?: string }
   | { op: "automation_grid_holdout"; name: string; id: string; setting: string }
   | { op: "automation_variants"; name: string }
   | { op: "automation_variant_batches"; name: string }
   | { op: "automation_variant_batch"; name: string; id: string }
-  | { op: "automation_variant_declare"; name: string; id: string; variant: string }
+  | { op: "automation_variant_declare"; name: string; id: string; variant: string; mechanism?: string }
   | { op: "automation_variant_holdout"; name: string; id: string; variant: string }
   | { op: "automation_draft"; name: string; automation?: Record<string, unknown> }
   | { op: "automation_today"; name: string; automation?: Record<string, unknown> }

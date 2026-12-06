@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { ARM_NAME } from "@console/shared";
+import { ARM_NAME, MECHANISM_MAX } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { callConfigCli, statusForCode, type BridgeOk, type BridgeRequest, type BridgeResult } from "../services/configBridge.js";
 import { readLockStatus } from "../services/liveLock.js";
@@ -48,6 +48,17 @@ const MAX_PREF_VALUE_CHARS = 16_384;
 const MAX_AUTOMATION_CHARS = 32_768;
 
 const TARGETS = ["orchestrator", "meic", "flies", "gex", "earnings", "streamer", "meic-risk", "manage"] as const;
+
+/**
+ * The mechanism a person typed on Declare (#1772), passed on for the orchestrator to check and write
+ * into the register row: `{}` when none was typed, a refusal when it is not a short string.
+ */
+export function mechanismOf(body: Record<string, unknown>): { mechanism?: string } | string {
+  const m = body["mechanism"];
+  if (m === undefined || m === null || m === "") return {};
+  if (typeof m !== "string" || m.length > MECHANISM_MAX) return `mechanism is a sentence or two (at most ${MECHANISM_MAX} characters)`;
+  return { mechanism: m };
+}
 
 /**
  * Pass a refusal through with its meaning intact: a guarded pointer, a stale file and a validation
@@ -736,8 +747,13 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
         if (typeof id !== "string" || !spec.idPattern.test(id) || typeof item !== "string" || !spec.itemPattern.test(item)) {
           return reply.code(400).send({ error: `id is one of its ${spec.plural} and ${spec.key} one ${spec.key} in it` });
         }
+        const mechanism = i === 0 ? mechanismOf(body) : {};
+        if (typeof mechanism === "string") return reply.code(400).send({ error: mechanism });
         if ((await spec.read(reply, parsed.name, id)) === null) return reply;
-        const result = sendBridgeFailure(reply, await callConfigCli({ op, name: parsed.name, id, [spec.key]: item } as BridgeRequest));
+        const result = sendBridgeFailure(
+          reply,
+          await callConfigCli({ op, name: parsed.name, id, [spec.key]: item, ...mechanism } as BridgeRequest),
+        );
         if (result === null) return reply;
         app.log.info(`${i === 0 ? `${spec.key} declared` : "held-out test read"} from the builder: ${parsed.name} ${id} ${item}`);
         const { ok: _ok, ...out } = result;
@@ -750,8 +766,8 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
    * The idea search (#1294): "Find ideas" queues one search of the automation's newest long enough
    * Builder run (`ideaqueue.queue`, a `script` row; the run and the split are the backtest package's),
    * and the page reads the searches back. Declare drafts one surviving idea's register row into its
-   * result; the held-out test reads a declared idea's later sessions once. Neither writes a config or
-   * the register. A licensed result is shown, declared from or tested only while licensed results may
+   * result and the orchestrator writes it into the register with the mechanism the person typed; the
+   * held-out test reads a declared idea's later sessions once. Neither writes a config. A licensed result is shown, declared from or tested only while licensed results may
    * be shown; fail closed, as the run card is.
    */
   app.post("/api/automations/builder/ideas", async (req, reply) => {
