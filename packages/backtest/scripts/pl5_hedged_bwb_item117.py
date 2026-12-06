@@ -23,6 +23,7 @@ import json
 import math
 import sqlite3
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -469,6 +470,16 @@ def close_trades(p: Position, bar_session: str, bar: dict, reason: str, rate: fl
     return out
 
 
+def time_bar(p: Position, bars: dict[str, dict]) -> str | None:
+    """The bar a due position's time exit takes: the entry bar, or when it lacks a leg's two-sided
+    quote the first later bar that day that has them all; with none, the first bar from the entry bar
+    on (its unquoted legs priced against the trade). None when the day has no such bar."""
+    later = [b for b in bars if b >= ENTRY_BAR]
+    return next(
+        (b for b in later if trigger_pnl(p, bars[b]["legs"]) is not None), later[0] if later else None
+    )
+
+
 def due_session(sessions: list[str], i: int) -> str:
     """The first session in the run 60 or more calendar days after `sessions[i]`, else the day it
     would fall on (past the run: the trade stays open)."""
@@ -481,7 +492,8 @@ def due_session(sessions: list[str], i: int) -> str:
 def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, rate=None) -> dict:
     """Each arm's trades from one run over the whole history, plus what the gates and the coverage
     key read: `{"arms": {arm: [trade]}, "coverage": {arm: {eligible, skipped}}, "sessions": {session:
-    priceable}, "skipped": {why: n}, "open": n}`. Reads the store only through `inputs`.
+    priceable}, "skipped": {session: why}, "open": n, "half_days": [session]}`. Reads the store only
+    through `inputs`.
 
     Two slots, at most one entry a session at the entry bar, a slot freed at or before that bar
     refilled there. Every open position is marked at every bar of every session; an exit at the entry
@@ -494,8 +506,8 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
     eligible: list[str] = []
     skipped: list[str] = []
     priceable: dict[str, bool] = {}
-    why_skipped: dict[str, int] = {}
-    half_days = 0
+    why_skipped: dict[str, str] = {}
+    half_days: list[str] = []
 
     def record(p: Position, day: str, bar: dict, reason: str) -> None:
         for arm, t in close_trades(p, day, bar, reason, rate(p.entry.session)).items():
@@ -524,14 +536,13 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
             bars = marks[id(p)]
             if walk(p, day, bars, "", ENTRY_BAR):
                 book.remove(p)
-            elif day >= p.due and (at := next((b for b in bars if b >= ENTRY_BAR), None)):
-                # At the entry bar; when its quotes are missing, the first bar after it that day.
+            elif day >= p.due and (at := time_bar(p, bars)):
                 record(p, day, bars[at], "time")
                 book.remove(p)
         # The entry: priced on every full session (the year coverage), taken when a slot is free. A
         # half day is no entry day (the suite's rule); what is open is still marked and closed.
         if cal.is_early_close(date.fromisoformat(day)):
-            half_days += 1
+            half_days.append(day)
             e = None
         else:
             exp = pick_expiry(day, inputs.expiries(day))
@@ -545,7 +556,7 @@ def trades(inputs: Windows, conn: sqlite3.Connection, rep: progress.Reporter, ra
             eligible.append(day)
             if e is None:
                 skipped.append(day)
-                why_skipped[why] = why_skipped.get(why, 0) + 1
+                why_skipped[day] = why
             else:
                 slot = min(set(range(SLOTS)) - {q.slot for q in book})
                 p = open_position(e, slot, due_session(sessions, i))
@@ -721,9 +732,9 @@ def result_doc(run: dict) -> dict:
     # Year by year over the same parts, with the market each year: reported, never judged (#1770).
     doc["long_run"] = study_run.long_run(block, arms, cuts)
     doc["entries"] = {
-        "skipped": run["skipped"],
+        "skipped": dict(sorted(Counter(run["skipped"].values()).items())),
         "open_at_end": run["open"],
-        "half_days": run["half_days"],
+        "half_days": len(run["half_days"]),
     }
     return doc
 
@@ -748,11 +759,14 @@ def cmd_sample(args) -> int:
 
 
 def stored_only(run: dict, stored: set[str]) -> dict:
-    """The run with both coverage readings (the year floor's and the kit's `coverage` key) over the
-    stored sessions only: a window not yet fetched is neither priced nor skipped."""
+    """The run with both coverage readings (the year floor's and the kit's `coverage` key), the skip
+    reasons and the half days over the stored sessions only: a window not yet fetched is neither
+    priced nor skipped."""
     return {
         **run,
         "sessions": {d: ok for d, ok in run["sessions"].items() if d in stored},
+        "skipped": {d: why for d, why in run["skipped"].items() if d in stored},
+        "half_days": [d for d in run["half_days"] if d in stored],
         "coverage": {
             a: {k: [d for d in days if d in stored] for k, days in c.items()}
             for a, c in run["coverage"].items()

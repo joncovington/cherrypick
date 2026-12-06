@@ -113,7 +113,7 @@ def _invented_run(pl5_net=60.0, bwb_net=-5.0, years=range(2020, 2027), per_year=
     days = sorted({t["date"] for t in arms["pl5"]})
     cover = {"eligible": days, "skipped": []}
     return {"arms": arms, "coverage": {a: cover for a in arms}, "sessions": dict.fromkeys(days, True),
-            "skipped": {}, "open": 0, "half_days": 0}  # fmt: skip
+            "skipped": {}, "open": 0, "half_days": []}  # fmt: skip
 
 
 # --------------------------------------------------------------------------- the declaration
@@ -312,6 +312,28 @@ def test_a_time_exit_with_no_entry_bar_quotes_takes_the_next_bar(tmp_path):
     )  # fmt: skip
 
 
+def test_a_time_exit_with_a_partly_quoted_entry_bar_takes_the_next_whole_bar(tmp_path):
+    # The due day's 11:30 bar is there, but the lower long has no bid in it.
+    still = lambda day, bar: 5000.0  # noqa: E731
+    inputs, db = _store(tmp_path, still, start="2024-02-20", through="2024-05-10", frozen=True)
+    conn = sqlite3.connect(db)
+    try:
+        e, _ = m.entry_for(
+            "2024-02-20", "2024-05-17", inputs.chain_at(conn, "2024-02-20", "2024-05-17", "11:30")
+        )
+        conn.execute(
+            "UPDATE intraday_chain_quotes SET bid = NULL WHERE session = '2024-04-22' AND bar = '11:30' "
+            "AND expiration = '2024-05-17' AND right = 'PUT' AND strike = ?",
+            (e.strikes["lower"],),
+        )
+        first = m.trades(inputs, conn, _Quiet(), rate=_flat_rate)["arms"]["pl5"][0]
+    finally:
+        conn.close()
+    assert (first["date"], first["exit"], first["exit_bar"], first["reason"], first["forced_legs"]) == (
+        "2024-02-20", "2024-04-22", "14:00", "time", [],
+    )  # fmt: skip
+
+
 def test_a_slot_freed_at_the_entry_bar_refills_there(tmp_path):
     run = _run(tmp_path, lambda day, bar: 5000.0, through="2024-06-28", frozen=True)
     pl5 = run["arms"]["pl5"]
@@ -330,7 +352,7 @@ def test_a_half_day_is_no_entry_day(tmp_path):
     # 2024-07-03 closes at 13:00. Frozen prices hold both slots once filled: 07-02, then 07-05.
     run = _run(tmp_path, lambda day, bar: 5000.0, start="2024-07-02", through="2024-07-12", frozen=True)
     assert run["coverage"]["pl5"]["eligible"] == ["2024-07-02", "2024-07-05"]
-    assert run["half_days"] == 1
+    assert run["half_days"] == ["2024-07-03"]
     assert "2024-07-03" not in run["sessions"]
 
 
@@ -414,8 +436,12 @@ def test_a_short_year_does_not_hide_a_failed_script_bar():
 def test_both_coverage_readings_count_stored_sessions_only():
     run = _invented_run()
     gone = sorted(run["sessions"])[-3:]
+    run["skipped"] = {gone[0]: "no chain at the entry bar", sorted(run["sessions"])[0]: "no parity forward"}
+    run["half_days"] = [gone[1]]
     out = m.stored_only(run, set(run["sessions"]) - set(gone))
     assert not set(gone) & set(out["sessions"])
+    assert out["skipped"] == {sorted(run["sessions"])[0]: "no parity forward"}
+    assert out["half_days"] == []
     for c in out["coverage"].values():
         assert not set(gone) & (set(c["eligible"]) | set(c["skipped"]))
     assert out["arms"] is run["arms"]
