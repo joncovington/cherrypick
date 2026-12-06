@@ -89,6 +89,7 @@ the queue fails at zero), each part's range, `n` and bars, and the arm's `verdic
 from __future__ import annotations
 
 import ast
+from bisect import bisect_right
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -429,11 +430,8 @@ def forward_window(rows: list[dict], stored: list[str], forward: dict) -> dict |
     closed at the first one by which there are `forward["sessions"]` of them and `rows` (the forward
     part's trades) hold `forward["min_trades"]` entered; None while they do not."""
     entered = sorted(r["date"] for r in rows)
-    taken = 0
     for i, day in enumerate(stored):
-        while taken < len(entered) and entered[taken] <= day:
-            taken += 1
-        if i + 1 >= forward["sessions"] and taken >= forward["min_trades"]:
+        if i + 1 >= forward["sessions"] and bisect_right(entered, day) >= forward["min_trades"]:
             inside = [r for r in rows if r["date"] <= day]
             return {"through": day, "sessions": i + 1, "n": len(inside), "values": session_excess(inside)}
     return None
