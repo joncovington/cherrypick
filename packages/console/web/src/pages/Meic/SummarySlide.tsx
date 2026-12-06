@@ -467,15 +467,14 @@ function Evaluations({ s, className }: { s: MeicSummarySlice; className?: string
  * into invisibility, and volume has its own honest row in the entry-time card.
  * ------------------------------------------------------------------------- */
 
-/** The window is one session: its by-wing, by-delta and by-weekday splits say nothing yet. */
-/** A weekday column's figure, and at $1,000 or more its short form (`-$1.2K`) for a phone's narrow
+/** A weekday column's figure, and at $1,000 or more its short form (`-$1.2K`) for a narrow card's
  *  column: the full one, cents and all, stays in the column's title. Null below $1,000, which fits. */
 export function weekdayShort(v: number): string | null {
   return Math.abs(v) < 1000 ? null : `${v < 0 ? "-" : "+"}${fmtDollarsShort(v)}`;
 }
 
 /** The figure under a weekday column: in full, and where it has a short form, that too, which a
- *  phone shows in its place (`.ts-wday-short`). */
+ *  narrow card shows in its place (`.ts-wday-short`). */
 function WeekdayFigure({ v }: { v: number }) {
   const short = weekdayShort(v);
   if (short === null) return <>{fmtUsd(v)}</>;
@@ -487,6 +486,7 @@ function WeekdayFigure({ v }: { v: number }) {
   );
 }
 
+/** The window is one session: its by-wing, by-delta and by-weekday splits say nothing yet. */
 export function oneDay(s: Pick<MeicSummarySlice, "window">): boolean {
   return s.window.from !== null && s.window.from === s.window.to;
 }
@@ -509,39 +509,41 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
         </span>
       }
     >
-      <div className="ts-week">
-        {rows.map((r) => {
-          const v = valueOf(r);
-          const h = `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%`;
-          const tip = [
-            r.bucket,
-            ...(v === null
-              ? ["n/r: fees not recorded on a condor here"]
-              : [`avg ${fmtUsd(r.avgNet ?? 0)}/trade`, `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`]),
-            `${r.trades} ${r.trades === 1 ? "trade" : "trades"}`,
-            r.winPct === null ? "nothing settled" : `win ${r.winPct.toFixed(1)}%`,
-          ].join(" · ");
-          return (
-            <div className="ts-wday" key={r.bucket} title={tip}>
-              {/* Fixed half-height in px; the bar is a percentage of it, up or down from zero. */}
-              <div className="ts-wday-axis" style={{ height: "90px" }}>
-                {v === null ? null : v >= 0 ? (
-                  <div className="ts-vbar ts-pos" style={{ height: h }} />
-                ) : (
-                  <div className="ts-vbar ts-neg" style={{ height: h }} />
-                )}
+      <div className="ts-week-box">
+        <div className="ts-week">
+          {rows.map((r) => {
+            const v = valueOf(r);
+            const h = `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%`;
+            const tip = [
+              r.bucket,
+              ...(v === null
+                ? ["n/r: fees not recorded on a condor here"]
+                : [`avg ${fmtUsd(r.avgNet ?? 0)}/trade`, `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`]),
+              `${r.trades} ${r.trades === 1 ? "trade" : "trades"}`,
+              r.winPct === null ? "nothing settled" : `win ${r.winPct.toFixed(1)}%`,
+            ].join(" · ");
+            return (
+              <div className="ts-wday" key={r.bucket} title={tip}>
+                {/* Fixed half-height in px; the bar is a percentage of it, up or down from zero. */}
+                <div className="ts-wday-axis" style={{ height: "90px" }}>
+                  {v === null ? null : v >= 0 ? (
+                    <div className="ts-vbar ts-pos" style={{ height: h }} />
+                  ) : (
+                    <div className="ts-vbar ts-neg" style={{ height: h }} />
+                  )}
+                </div>
+                <div className="ts-wday-label">
+                  <span className="ts-wday-day">{r.bucket}</span>
+                  <span className="ts-wday-pill">{r.trades}</span>
+                  <span className={`ts-wday-pill ${r.winPct === null ? "" : r.winPct >= 50 ? "ts-wday-win" : "ts-wday-lose"}`}>
+                    {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
+                  </span>
+                </div>
+                <div className="ts-wday-sub">{v === null ? "n/r" : <WeekdayFigure v={v} />}</div>
               </div>
-              <div className="ts-wday-label">
-                <span className="ts-wday-day">{r.bucket}</span>
-                <span className="ts-wday-pill">{r.trades}</span>
-                <span className={`ts-wday-pill ${r.winPct === null ? "" : r.winPct >= 50 ? "ts-wday-win" : "ts-wday-lose"}`}>
-                  {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
-                </span>
-              </div>
-              <div className="ts-wday-sub">{v === null ? "n/r" : <WeekdayFigure v={v} />}</div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </TsCard>
   );

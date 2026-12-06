@@ -5165,6 +5165,11 @@ select.text-input {
 
 /* Trade summary — weekday card: calendar-order columns on a true zero baseline (a negative day
  * drops below it), with count and win-% pills beside the day label. */
+/* The card's own width decides the layout below, not the viewport: a phone, a tablet's narrow
+ * column and a split pane all give five columns too narrow for a label in a row. */
+.ts-week-box {
+  container: wday / inline-size;
+}
 .ts-week {
   display: flex;
   gap: 0.9rem;
@@ -5224,10 +5229,10 @@ select.text-input {
 .ts-wday-short {
   display: none;
 }
-/* On a phone five columns are a fifth of the card each, narrower than a day and its two pills in a
- * row: the label stacks, the day above its count and win rate, and a figure of $1,000 or more takes
- * its short form (the full one stays in the column's title). */
-@media (max-width: 560px) {
+/* Under 600px of card, five columns are each narrower than a day and its two pills in a row: the
+ * label stacks, the day above its count and win rate, and a figure of $1,000 or more takes its short
+ * form (the full one stays in the column's title). */
+@container wday (max-width: 600px) {
   .ts-week {
     gap: 0.4rem;
   }

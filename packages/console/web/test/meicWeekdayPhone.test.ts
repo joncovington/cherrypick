@@ -1,33 +1,19 @@
 import { describe, it, expect } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { block } from "./cssBlock";
 
 /**
- * #1839: on a phone the today tab's by-weekday card has five columns a fifth of the card wide, too
- * narrow for a day and its two pills in a row, or for a figure in the thousands. Measured in a browser
- * at 360, 390 and 768 (see the PR); this holds the CSS that produced it: under 560px the label stacks
- * and a figure's short form takes the full one's place, and above it the short form is hidden.
+ * #1839: in a narrow card (a phone, a tablet's column, a split pane) the today tab's by-weekday card
+ * has five columns too narrow for a day and its two pills in a row, or for a figure in the thousands.
+ * Measured in a browser at 360, 390 and 768 (see the PR); this holds the CSS that produced it: the
+ * card's own width decides, and under 600px of it the label stacks and a figure's short form takes
+ * the full one's place; above it the short form is hidden.
  */
-const css = fs
-  .readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "styles.css"), "utf8")
-  .replace(/\r\n/g, "\n");
+describe("the by-weekday card in a narrow card (#1839)", () => {
+  const phone = block(/@container wday \(max-width: 600px\)\s*\{/);
 
-/** The body of the first rule block whose header matches `header`, braces balanced. */
-function block(header: RegExp): string {
-  const m = header.exec(css);
-  expect(m, `no ${header} in styles.css`).not.toBeNull();
-  const open = css.indexOf("{", m!.index);
-  let depth = 0;
-  for (let i = open; i < css.length; i++) {
-    if (css[i] === "{") depth++;
-    if (css[i] === "}" && --depth === 0) return css.slice(open + 1, i);
-  }
-  throw new Error(`unbalanced ${header}`);
-}
-
-describe("the by-weekday card on a phone (#1839)", () => {
-  const phone = block(/@media \(max-width: 560px\)\s*\{\s*\.ts-week/);
+  it("is laid out by the card's own width, not the viewport", () => {
+    expect(block(/^\.ts-week-box\s*\{/m)).toMatch(/container:\s*wday \/ inline-size/);
+  });
 
   it("stacks each day's label, the day above its count and win rate", () => {
     expect(block(/\.ts-wday-label\s*\{/)).not.toMatch(/flex-direction/);
