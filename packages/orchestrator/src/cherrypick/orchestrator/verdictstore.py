@@ -15,7 +15,9 @@ on main (`declared_verdicts`). An older script's verdict field can apply a check
 not, so an older result without the kit's block is refused here and recorded by hand with its status
 and outcome.
 
-The status is `passed` when an arm passed, `no_verdict` when no arm was judged, else `failed`; the
+The status is `passed` when an arm passed (`provisional` under the kit's yearly rule, #1771: a
+history pass the sessions after its declaration have yet to confirm), `no_verdict` when no arm was
+judged, else `failed`; the
 outcome is words (each arm and its word, never a figure); the result file is a `{home}/` path. A study
 is recorded once: a row that is not `declared` is refused, so a re-run never rewrites a verdict.
 
@@ -35,14 +37,18 @@ from cherrypick.core import studyresult
 from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
+from . import verdictdraft
+
 #: The kit's RULE keys, its optional `holm` and `coverage` among them; a test holds this to the kit's own.
 KIT_KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits", "holm", "coverage", "years"}
 UNJUDGED = {"no verdict", "not read"}
-STATUSES = ("passed", "failed", "no_verdict")
+STATUSES = verdictdraft.RECORDED
 ITEM_STUDY = re.compile(r"^item\d+$")
 RESULT_PREFIX = "{home}/"
 
-HEAD = {"passed": "pass", "failed": "fail", "no_verdict": "no verdict"}
+#: `provisional` reads "history pass", never the word itself: `hypotheses.is_provisional` reads that
+#: word in an outcome for an older meaning (an earlier study read the same data).
+HEAD = {"passed": "pass", "failed": "fail", "no_verdict": "no verdict", "provisional": "history pass"}
 
 
 class Refused(ValueError):
@@ -63,18 +69,20 @@ def kit_verdicts(doc: dict) -> dict[str, str]:
     return {a: str(w) for a, w in verdict.items()}
 
 
-def status_of(verdicts: dict[str, str]) -> str:
+def status_of(verdicts: dict[str, str], rule: dict | None = None) -> str:
+    """`passed` when an arm passed (`provisional` under the yearly rule, a history pass until its
+    forward read), `no_verdict` when no arm was judged, else `failed`."""
     words = set(verdicts.values())
     if "pass" in words:
-        return "passed"
+        return verdictdraft.status_for(verdictdraft.PASS, rule)
     if words <= UNJUDGED:
         return "no_verdict"
     return "failed"
 
 
-def outcome_of(verdicts: dict[str, str]) -> str:
+def outcome_of(verdicts: dict[str, str], rule: dict | None = None) -> str:
     arms = "; ".join(f"{a} {w}" for a, w in verdicts.items())
-    return f"{HEAD[status_of(verdicts)]}: {arms}, by the declared rule"
+    return f"{HEAD[status_of(verdicts, rule)]}: {arms}, by the declared rule"
 
 
 def home_path(p: Path | str, home: Path | None = None) -> str:
@@ -193,7 +201,7 @@ def record_finished(
     study the queue records by itself (`studyautoqueue.records_itself`) may instead have judged itself,
     read by `declared_verdicts` against `script`. `Refused` when the study is not an item, the result is
     neither, or it is recorded already."""
-    from . import studyautoqueue, verdictdraft
+    from . import studyautoqueue
 
     if not ITEM_STUDY.match(study or ""):
         raise Refused(f"{study} is not a register study")
@@ -210,7 +218,7 @@ def record_finished(
             verdicts = declared_verdicts(doc, script, root)
         except Refused as exc:
             raise Refused(f"{exc}; nor is it the study kit's block ({kit})") from None
-        paragraph = declared_paragraph(status_of(verdicts), doc, day)
+        paragraph = declared_paragraph(status_of(verdicts, doc.get("rule")), doc, day)
     else:
         where = "~/.cherrypick/" + result.removeprefix(RESULT_PREFIX).rsplit("/", 1)[0] + "/"
         try:
@@ -219,7 +227,10 @@ def record_finished(
             ]
         except (KeyError, TypeError, ValueError):
             paragraph = None
-    return record(study, status_of(verdicts), outcome_of(verdicts), result, by=by, paragraph=paragraph)
+    rule = doc.get("rule")
+    return record(
+        study, status_of(verdicts, rule), outcome_of(verdicts, rule), result, by=by, paragraph=paragraph
+    )
 
 
 def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> dict:
