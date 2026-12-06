@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 from . import checks as ck
 from . import reported as kit_reported
@@ -99,6 +100,6 @@ def write_result(doc: dict, *, smoke: bool, results: Path, out: str | None = Non
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     path = Path(out) if out else results / ("smoke.json" if smoke else "results.json")
     path.parent.mkdir(parents=True, exist_ok=True)  # a long run must not lose its verdict to a missing folder
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0

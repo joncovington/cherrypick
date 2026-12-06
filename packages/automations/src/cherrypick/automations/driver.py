@@ -117,7 +117,7 @@ def snapshot_at(
     vix_prior = volindex.before(vix_daily or {}, session, 1)
     prior_close = vix_prior[-1] if vix_prior and wants_vix else None
     vix = history.vix_at(session, minute) if wants_vix else None
-    # A store with no VIX reading in the whole session (the full set's same-day stores hold none):
+    # A store with no VIX reading in the whole session (which stores hold VIX: backtest CLAUDE.md):
     # the previous session's close, the last level known before the session, flagged as such. A
     # minute missing inside a session the store does read stays without one, as live would.
     from_prior = vix is None and prior_close is not None and not history.vix_held(session)

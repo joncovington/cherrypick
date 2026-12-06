@@ -45,6 +45,7 @@ from pathlib import Path
 from cherrypick.core import bs, progress, streamcache
 from cherrypick.core import calendar as cal
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.spreadbook import exit_spread_blocks
 from cherrypick.curve import clock as curve_clock
 from cherrypick.curve import engine, management
@@ -1032,7 +1033,7 @@ def cmd_plan(args) -> int:
     days = trading_days(START, END)
     todo, stored = drop_stored(path_requests(days), store_coverage(_chain_store()))
     path = Path(args.out) if args.out else _out_dir() / "chain_requests.json"
-    path.write_text(json.dumps({"requests": todo}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": todo}, indent=1))
     report = {"requests": len(todo), "already_stored": stored, "file": str(path)}
     try:
         ratios = load_ratios()
@@ -1046,7 +1047,7 @@ def cmd_plan(args) -> int:
                      "start": "10:00", "end": "10:30", "interval": "5m"}
                 )  # fmt: skip
         ipath = path.with_name("intraday_requests.json")
-        ipath.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+        write_text_atomic(ipath, json.dumps({"requests": reqs}, indent=1))
         report["intraday_requests"] = len(reqs)
         report["intraday_file"] = str(ipath)
     except (OSError, KeyError, ValueError) as exc:
@@ -1176,7 +1177,7 @@ def cmd_study(args) -> int:
     finally:
         conn.close()
     path = Path(args.json) if args.json else _out_dir() / "results.json"
-    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1, default=str))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"verdict": {a: v["verdict"] for a, v in result["verdict"].items()}, "file": str(path)}))
     return 0

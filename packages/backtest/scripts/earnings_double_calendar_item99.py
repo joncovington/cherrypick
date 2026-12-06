@@ -36,6 +36,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import fees, progress, robustness, treasury
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import rule as kit_rule
 
@@ -714,22 +715,22 @@ def cmd_plan(args) -> int:
     reports, span = e31.reports_from_document(cal_doc)
     plan, dropped = build_plan(events, reports, span)
     out = results_dir()
-    (out / "calendar.json").write_text(json.dumps(cal_doc), encoding="utf-8")
+    write_text_atomic(out / "calendar.json", json.dumps(cal_doc))
     reqs = requests_of(plan)
     design_n = sum(1 for r in plan if part_of(r["entry_session"]) == "design")
     b1_path = results_dir("item52") / "trades.json"
     b1 = json.loads(b1_path.read_text(encoding="utf-8")) if b1_path.exists() else []
     mde = planned_mde(b1, design_n)
-    (out / "plan.json").write_text(
+    write_text_atomic(
+        out / "plan.json",
         json.dumps(
             {"events": plan, "dropped": dropped, "planned_mde": mde, "planned_design": design_n}, indent=1
         ),
-        encoding="utf-8",
     )
     path = Path(args.out) if args.out else out / "intraday_requests.json"
-    path.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=1))
     sample = out / "intraday_sample.json"
-    sample.write_text(json.dumps({"requests": reqs[: SPEC["sample_requests"]]}, indent=1), encoding="utf-8")
+    write_text_atomic(sample, json.dumps({"requests": reqs[: SPEC["sample_requests"]]}, indent=1))
     parts = Counter(part_of(r["entry_session"]) for r in plan)
     print(json.dumps({"written": str(path), "events": len(plan), "parts": dict(parts),
                       "requests": len(reqs), "dropped": dropped}))  # fmt: skip
@@ -935,7 +936,7 @@ def cmd_study(args) -> int:
         body = {**judge(res["trades"], rate_reader()), "reported": reported_block(res),
                 "judged_years": sorted(years)}  # fmt: skip
         name = "results.json"
-        (out / "trades.json").write_text(json.dumps(res["trades"], default=str), encoding="utf-8")
+        write_text_atomic(out / "trades.json", json.dumps(res["trades"], default=str))
     doc = {
         "licence": "derived from licensed vendor data: never commit or publish",
         "item": 99,
@@ -949,7 +950,7 @@ def cmd_study(args) -> int:
         "corrections": list(REPLAY_CORRECTIONS),
     }
     path = Path(args.out) if args.out else out / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

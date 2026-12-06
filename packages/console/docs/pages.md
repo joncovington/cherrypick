@@ -688,13 +688,15 @@ no strip: a fall by session alone reads $0 for an arm that sank between
 closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
 Its cumulative chart stops an arm's line before the first session holding a trade with no recorded
 net (`first_unscored` from `core.metrics read`, `firstUnscored` on the group), and a line under the
-chart names the arm, that session and how many trades lack a net; the drawdown and regime cards
-still read every session. Its cumulative card draws the drawdown
+chart names the arm, that session and how many trades lack a net. The drawdown chart and the regime
+card's running net stop before the same session, each with its own line saying so; the drawdown's
+figures and the regime tiles still read every session. Its cumulative card draws the drawdown
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
 that recovered. An arm that never closed a session below its high gets a line saying so, not a chart
-of a flat zero. Under it, "Which days made money?" lays the arm's sessions out as a calendar
+of a flat zero. An arm with a trade whose net is not recorded gets the chart only if it fell before
+that session, never the "Never below" line, and always the line saying where the chart stops. Under it, "Which days made money?" lays the arm's sessions out as a calendar
 (`SessionCalendar`, `core.analysis.session_calendar` through `core.metrics read`): a row a weekday, a
 column a week from the arm's first entry, each cell the day's closed net and each week's net along the
 bottom. A session the loop ran that closed nothing reads $0, a holiday reads closed, an early close
@@ -725,7 +727,8 @@ An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the sa
 the automations module's performance read: `StandingLine` under its path back, and the drawdown
 (`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It
 reads the current measurement era by session; the drawdown tile reads the automations line by trade,
-so the two can differ. Neither shows until the performance read has the automation.
+so the two can differ. Neither shows until the performance read has the automation. Its drawdown
+chart stops where its net stops being recorded, as on an arm's page.
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
@@ -741,7 +744,9 @@ picked, the tab says to pick one, except where it lists the arms (earnings): eac
 - **Cumulative net by regime:** the arm's running net over a ribbon of each session's market trend
   (`core.marketregime`'s uptrend / range / downtrend, from SPX daily bars before the session). A
   session with no label is drawn as unmeasured, never as a trend, and the tiles give net per session
-  under each label. The regime describes the market; it gates nothing.
+  under each label. The regime describes the market; it gates nothing. The running net stops before
+  the first session holding a trade with no recorded net and says so; the ribbon runs to the last
+  session.
 - **Session nets and the tail:** the session nets binned, with the sessions the CVaR averages
   shaded. Core gives the count and the cut, so the band is exactly the CVaR's tail ("6 of 67
   sessions"). Report-only. Under 20 sessions it says how many it has.
@@ -920,8 +925,9 @@ look at is on both. Filters and the sort are pure (`libraryView.ts`): an idea sh
 settings matches, with the settings that do. A licensed result is withheld by the server while
 `backtest_results` is not true: its rows and its place in the ranking never leave it, and only the
 count does. The library's count of tries and each shown setting's deflated Sharpe still count every
-try, a withheld one's included, so the deflation is never understated. Declare (`POST /api/backtest/library/declare`, configcli `library_declare`) passes the
-backtest's refusal on as worded, so a signal entry not yet beating a random entry time shows why;
+try, a withheld one's included, so the deflation is never understated. Declare (`POST /api/backtest/library/declare`, configcli `library_declare`) writes the setting's
+register row and shows its item number (a setting in its result and not yet in the register offers
+Declare again); it passes the backtest's refusal on as worded, so a signal entry not yet beating a random entry time shows why;
 Save as automation (`POST /api/backtest/library/save`) takes the automation from the library's own
 read, never from the page, has the module check it, refuses a name already taken and saves it off
 through `automation_save`. Neither is offered on a withheld result. A tick on each setting (up to six)

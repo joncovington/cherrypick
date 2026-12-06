@@ -87,7 +87,9 @@ def test_declare_drafts_only_a_surviving_testable_idea_once(world):
     assert ideafiles.declare("mine", OUT, loser)["error"].startswith("only an idea that survived")
     made = ideafiles.declare("mine", OUT, top)
     assert made["ok"] and made["row"]["status"] == "declared" and out["split"] in made["row"]["rule"]
-    assert ideafiles.declare("mine", OUT, top)["error"] == "this idea is declared already"
+    repeat = ideafiles.declare("mine", OUT, top)
+    assert repeat["error"] == "this idea is declared already"
+    assert repeat["row"] == made["row"], "the stored draft comes back, for a register write that failed"
     again = ideafiles.search_result("mine", OUT)
     assert again["declared"] == [top] and again["rows"][0]["declaration"]["idea_search"]["idea"] == top
 

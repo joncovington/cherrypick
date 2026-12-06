@@ -273,7 +273,8 @@ def test_declare_only_a_survivor_and_test_it_once(stored):
     assert gridfiles.declare("fly", rid, "noise=0")["ok"] is False
     got = gridfiles.declare("fly", rid, "good")
     assert got["ok"] and got["row"]["settings_grid"]["split"] and got["row"]["id"] is None
-    assert gridfiles.declare("fly", rid, "good")["ok"] is False, "once"
+    repeat = gridfiles.declare("fly", rid, "good")
+    assert repeat["ok"] is False and repeat["row"] == got["row"], "once, the stored draft handed back"
     first = gridfiles.holdout("fly", rid, "good", {})
     assert first["ok"] and first["verdict"] == "passed" and first["uses"] == 1
     assert gridfiles.holdout("fly", rid, "good", {})["ok"] is False, "the held-out part is read once"

@@ -137,6 +137,8 @@ describe("Declare", () => {
     const res = await post("/api/backtest/library/declare", { id: OURS, point: "base", extra: "x" });
     expect(res.statusCode).toBe(200);
     expect(seen.at(-1)).toEqual({ op: "library_declare", id: OURS, point: "base" });
+    await post("/api/backtest/library/declare", { id: OURS, point: "base", mechanism: "Puts are dear." });
+    expect(seen.at(-1)).toEqual({ op: "library_declare", id: OURS, point: "base", mechanism: "Puts are dear." });
     expect(res.json()).toMatchObject({ ok: true, id: OURS, point: "base" });
   });
 
@@ -152,6 +154,14 @@ describe("Declare", () => {
     fakeBridge({ library_results: BOARD, features: features(true) });
     for (const body of [{ id: "library-x", point: "base" }, { id: OURS, point: "--id" }, { id: OURS }, {}]) {
       expect((await post("/api/backtest/library/declare", body)).statusCode).toBe(400);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("refuses a mechanism that is not a short string, asking nothing (#1772)", async () => {
+    fakeBridge({ library_results: BOARD, features: features(true) });
+    for (const mechanism of ["x".repeat(401), 7, ["a"]]) {
+      expect((await post("/api/backtest/library/declare", { id: OURS, point: "base", mechanism })).statusCode).toBe(400);
     }
     expect(seen).toEqual([]);
   });

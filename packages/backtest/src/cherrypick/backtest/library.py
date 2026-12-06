@@ -37,7 +37,7 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
 - **Each point's automation** (`automations`): the candidate as the scout wrote it, from its sealed
   batch, and each setting that automation with its one change, so a person can save any of them.
 - **Declare** (`declaration`) drafts a passing point's register row, its sources and mechanism the
-  scout's, its split already fixed. The row is added to the register by hand. A candidate that enters
+  scout's, its split already fixed. The orchestrator writes the row into the register. A candidate that enters
   on a signal is declared only once its placebo answers yes, and one whose signal keeps filters only once
   its filtered control does too (`why_not_declared`); a result whose plan cannot be read is never
   declared.
@@ -502,8 +502,9 @@ def named(rid: str) -> tuple[Path, dict[str, Any]] | None:
 
 
 def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
-    """Draft one passing point's register row into its result, once. The row goes into the register by
-    hand; its held-out test is a later replay of the sessions from the split."""
+    """Draft one passing point's register row into its result, once; a second Declare is refused with
+    the stored draft. The orchestrator, which asked for it, writes the row into the register; its
+    held-out test is a later replay of the sessions from the split."""
     found = named(rid)
     if found is None:
         return {"ok": False, "error": f"no library result {rid!r}"}
@@ -511,6 +512,10 @@ def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
     row = next((r for r in doc.get("rows") or [] if r.get("id") == point), None)
     if row is None:
         return {"ok": False, "error": f"no point {point!r} in {rid}"}
+    if before := next((d for d in doc.get("declared") or [] if d.get("point") == point), None):
+        # The stored draft comes back with the refusal, so a register write that failed after this
+        # file was written can be made from it (#1772).
+        return {"ok": False, "error": "this point is declared already", "row": before.get("row")}
     plan, signal, refused = plan_read(rid)
     inside = _inside_of(path, doc, plan)
     if why := why_not_declared(doc, row, _placebo_of(path, doc, signal), signal, refused, inside):

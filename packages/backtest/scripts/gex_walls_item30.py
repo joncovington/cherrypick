@@ -55,6 +55,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
 from cherrypick.core.gex import compute_gex_profile, net_walls
+from cherrypick.core.jsonio import write_text_atomic
 
 NAMES = ("SPY", "AAPL")
 WINDOWS = {
@@ -358,7 +359,7 @@ def cmd_requests(args) -> int:
                 }
             )
     path = Path(args.out) if args.out else _out_dir() / "chain_requests.json"
-    path.write_text(json.dumps({"requests": out}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": out}, indent=1))
     print(json.dumps({"requests": len(out), "file": str(path)}))
     return 0
 
@@ -366,10 +367,7 @@ def cmd_requests(args) -> int:
 def cmd_plan(args) -> int:
     days = sorted({d for w0, w1 in WINDOWS.values() for d in sessions(w0, w1)})
     path = Path(args.out) if args.out else _out_dir() / "oi_plan.json"
-    path.write_text(
-        json.dumps({"sessions": {d.isoformat(): list(NAMES) for d in days}}, indent=0),
-        encoding="utf-8",
-    )
+    write_text_atomic(path, json.dumps({"sessions": {d.isoformat(): list(NAMES) for d in days}}, indent=0))
     print(json.dumps({"sessions": len(days), "names": len(NAMES), "file": str(path)}))
     return 0
 
@@ -507,7 +505,7 @@ def cmd_study(args) -> int:
     )
     result["run_id"] = f"item30-{date.today().isoformat()}"
     path = Path(args.json) if args.json else _out_dir() / "results.json"
-    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1, default=str))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"verdict": result["verdict"], "file": str(path)}))
     return 0

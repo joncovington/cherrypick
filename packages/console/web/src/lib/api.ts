@@ -1587,8 +1587,9 @@ export function useLibraryBoard() {
   });
 }
 
-/** Declare one passing point of a library result (#1733): its register row drafted into the result. */
-export function libraryDeclare(id: string, point: string): Promise<{ ok: boolean; error?: string }> {
+/** Declare one passing point of a library result (#1733): its row drafted into the result and written
+ * into the register (#1772), with the scout's mechanism. */
+export function libraryDeclare(id: string, point: string): Promise<{ ok: boolean; error?: string; item?: number }> {
   return builderPost("/api/backtest/library/declare", { id, point });
 }
 
@@ -1716,9 +1717,10 @@ export function builderFindIdeas(name: string): Promise<IdeaActionResult> {
   return builderPost<IdeaActionResult>("/api/automations/builder/ideas", { name });
 }
 
-/** Draft one surviving idea's register row into its search, the split already fixed. */
-export function ideaDeclare(name: string, id: string, idea: string): Promise<IdeaActionResult> {
-  return builderPost<IdeaActionResult>("/api/automations/builder/idea-declare", { name, id, idea });
+/** Declare one surviving idea: its row drafted into its search, the split already fixed, and written
+ * into the register with the mechanism the person typed (#1772). */
+export function ideaDeclare(name: string, id: string, idea: string, mechanism: string): Promise<IdeaActionResult> {
+  return builderPost<IdeaActionResult>("/api/automations/builder/idea-declare", { name, id, idea, mechanism });
 }
 
 /** A declared idea's one held-out test. It cannot be repeated. */
@@ -1741,9 +1743,10 @@ export function builderTrySettings(name: string): Promise<GridActionResult> {
   return builderPost<GridActionResult>("/api/automations/builder/grid", { name });
 }
 
-/** Draft one surviving setting's register row into its grid, the split already fixed. */
-export function gridDeclare(name: string, id: string, setting: string): Promise<GridActionResult> {
-  return builderPost<GridActionResult>("/api/automations/builder/grid-declare", { name, id, setting });
+/** Declare one surviving setting: its row drafted into its grid, the split already fixed, and written
+ * into the register with the mechanism the person typed (#1772). */
+export function gridDeclare(name: string, id: string, setting: string, mechanism: string): Promise<GridActionResult> {
+  return builderPost<GridActionResult>("/api/automations/builder/grid-declare", { name, id, setting, mechanism });
 }
 
 /** A declared setting's one held-out test. It cannot be repeated. */
@@ -1776,9 +1779,10 @@ export function builderSuggestVariants(name: string): Promise<VariantActionResul
   return builderPost<VariantActionResult>("/api/automations/builder/variants", { name });
 }
 
-/** Draft one surviving variant's register row into its batch, the split already fixed. */
-export function variantDeclare(name: string, id: string, variant: string): Promise<VariantActionResult> {
-  return builderPost<VariantActionResult>("/api/automations/builder/variant-declare", { name, id, variant });
+/** Declare one surviving variant: its row drafted into its batch, the split already fixed, and written
+ * into the register with the mechanism the person typed (#1772). */
+export function variantDeclare(name: string, id: string, variant: string, mechanism: string): Promise<VariantActionResult> {
+  return builderPost<VariantActionResult>("/api/automations/builder/variant-declare", { name, id, variant, mechanism });
 }
 
 /** A declared variant's one held-out test. It cannot be repeated. */

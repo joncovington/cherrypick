@@ -73,6 +73,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import fees as core_fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.pmcc import clock, engine, management
 
 # ------------------------------------------------------------------------------------------------
@@ -1474,7 +1475,7 @@ def cmd_listing(args) -> int:
     if conn:
         conn.close()
     path = out_dir / "listing_requests.json"
-    path.write_text(json.dumps({"requests": gaps}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": gaps}, indent=1))
     print(json.dumps({"per_symbol": per_symbol, "unanswered": len(gaps), "file": str(path)}, indent=1))
     return 0
 
@@ -1520,7 +1521,7 @@ def cmd_plan(args) -> int:
                   if conn else [x for x in ledger if x["symbol"] == sym])
     ]  # fmt: skip
     ledger_path = out_dir / "chain_requests_ledger.json"
-    ledger_path.write_text(json.dumps({"requests": ledger_net}, indent=1), encoding="utf-8")
+    write_text_atomic(ledger_path, json.dumps({"requests": ledger_net}, indent=1))
     order = ["XSP(SPY)", "QQQ", "IWM", "GLD", "SLV", "SMH", *STOCKS]
     per_symbol, files = {}, {}
     for name in core_progress.track(
@@ -1539,7 +1540,7 @@ def cmd_plan(args) -> int:
             },
         }
         path = out_dir / f"chain_requests_{SYMBOLS[name][0]}.json"
-        path.write_text(json.dumps({"requests": net}, indent=1), encoding="utf-8")
+        write_text_atomic(path, json.dumps({"requests": net}, indent=1))
         files[name] = str(path)
     if conn:
         conn.close()
@@ -1990,7 +1991,7 @@ def cmd_study(args, guards_only: bool = False) -> int:
         **{k: v for k, v in res.items() if k != "verdict"},
     }
     path = Path(args.json) if args.json else _out_dir() / "results.json"
-    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1, default=str))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"verdict": result["verdict"], "file": str(path)}))
     return 0

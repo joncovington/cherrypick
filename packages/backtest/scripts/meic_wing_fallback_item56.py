@@ -32,6 +32,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+from cherrypick.core.jsonio import write_text_atomic
+
 from cherrypick.backtest import paths
 
 _spec = importlib.util.spec_from_file_location(
@@ -182,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         "verdict": "pass" if any(v.get("verdict") == "pass" for v in tests.values()) else "fail",
     }
     path = Path(args.json) if args.json else out_dir / f"study-{args.window}-{start}-{end}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"],
                       **{a: v.get("verdict") for a, v in tests.items()}}, indent=1))  # fmt: skip
     return 0

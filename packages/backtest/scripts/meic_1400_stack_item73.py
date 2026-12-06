@@ -48,6 +48,7 @@ import sys
 from pathlib import Path
 
 from cherrypick.core import home, robustness
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import paths, runner
@@ -223,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
 
     registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
     reg_path = out_dir() / "meic.risk.json"
-    reg_path.write_text(json.dumps(study_registry(registry), indent=1), encoding="utf-8")
+    write_text_atomic(reg_path, json.dumps(study_registry(registry), indent=1))
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
 
     s = _settings.load(None)
@@ -272,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         "proposed_count": proposed_count(incs),
     }
     path = out_dir() / f"study-{args.window}-{start}-{end}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "proposed_count": doc["proposed_count"],
                       **{k: v.get("verdict") for k, v in incs.items()}}, indent=1))  # fmt: skip
     return 0

@@ -243,14 +243,25 @@ an empty session. `fetch` is resumable (a complete session is skipped) and `--re
 session before rewriting it.
 
 **The VIX minute series (`vixfetch`).** MEIC's replay reads VIX at each tick, because MEIC
-moves its delta band the moment VIX crosses 18, 25 or 35. The account's tier refuses the index
-endpoints, but every VIX option reports the VIX index as its underlying price, so one narrow request
-a session (nearest expiry after it, one strike each side, one-minute bars) gives the day's series.
+moves its delta band the moment VIX crosses 18, 25 or 35. The account's index subscription is the
+free one, so the index endpoints are refused. On a tier with greeks every VIX option reports the VIX
+index as its underlying price, so one narrow request a session (nearest expiry after it, one strike
+each side, one-minute bars) gives the day's series. On Value the quotes carry no underlying price and
+every request is refused `not_on_tier`: the pass stops at the first one (`_stops_the_pass`).
+A session the vendor leaves without a series is then copied from the gex recorder's own history
+(`core.regime.default_history_db()`, opened read-only), the rows as they stand, `reading = 'vix'`
+only, and only when its usable minutes cover `RECORDED_MIN_COVERAGE` (80%) of the session's regular
+hours; a thinner session stays without VIX. The vendor goes first, the recorder never replaces a series
+a store holds (not under `--refetch` either), and without a recorder (another installer) the copy is
+a no-op. The report lists the copied sessions under `recorded`.
 It is written into `market_regime_history`, the recorder's table, in the recorder's own form
 (`reading = 'vix'`, `symbol = 'VIX'`), so `core.regime` reads a vendor session as it reads a recorded
 one; the mirror tests hold that table equal to gex's too. `fetch` fills it for the sessions it
 writes; `fetch-vix --from --to` backfills stored sessions (resumable, `--refetch` replaces, never an
-empty series), and exits 1 when any session was refused or came back empty. It reports a `vix` phase under the
+empty series), and exits 1 when any session is left without VIX, refused or empty, after the
+recorder's copy. `fetch-vix --recorded-only` copies from the recorder alone, with no vendor login and
+no session lock, so it runs while a fetch holds the session; a session the recorder cannot fill is
+listed `not_recorded` and does not fail it, and it refuses `--refetch`. It reports a `vix` phase under the
 job `backtest-fetch-vix`, counting each session once it is done and the ones it already holds as skipped;
 the file ends `failed` on the same shortfall. A session without VIX
 rows replays on the Cboe daily open, so a MEIC run records each session's VIX source and states
@@ -264,7 +275,10 @@ python-dotenv without declaring it, so the extra lists both.
 ## Data is taken as recorded
 
 A store recorded by our own recorders, or fetched from a subscribed vendor, is not checked against
-another source before a run: nothing locks history. What a store cannot carry (a quote's age, the
+another source before a run: nothing locks history. VIX in the stores comes from two sources, and the
+rows carry no marker of which: `SPX-60s.db` holds the vendor's option-derived series through
+2026-11-16 and the recorder's from 2026-11-17; the full set's same-day stores (`full` tag) hold the
+recorder's from 2026-08-24 and none before. What a store cannot carry (a quote's age, the
 feed's gamma, a sub-minute tick before 2026) is declared above and stated as a limit by each study.
 
 **MEIC's delta source** is a measurement boundary: MEIC paper before 2026-10-27 chose strikes by the
@@ -604,7 +618,9 @@ over every try are reported beside it. `held_out.testable` is `planned_mde` over
 count against the uplift left after the menu's luck (`uplift_shrunk`). The result,
 `ideas-<automation>-<stamp>.json`, sits beside its run (licensed when the run was) with every
 session's features. `ideas declare` drafts a surviving testable idea's register row into it (no
-figures; the id, study and mechanism are the declarer's); `ideas holdout` reads a declared idea's
+figures; the id, study and mechanism are left for the orchestrator, which writes the row into the
+register with the mechanism the person typed); a second Declare is refused with the stored draft, so a
+register write that failed can be made from it; `ideas holdout` reads a declared idea's
 later sessions once, by the rule in its row, and logs each use in `held_out_uses`. A licensed run is
 searched or tested only while the licence allows new work. `read idea-searches` and `read
 idea-search` serve the Builder.
@@ -678,7 +694,8 @@ replaces one already written. It keeps each variant's name, change and hypothesi
 batch's hashes and model, and every replay's trades. Its reads (`read variant-batches`, `read
 variant-batch`; `variantfiles.py`) serve the rows with each variant's name, change and hypothesis, its
 refusals and the batch's ideas, never a trade or a variant's automation. `variants declare` drafts a
-surviving, testable variant's register row into the result (`variantgrid.declaration`: `setup` the
+surviving, testable variant's register row into the result, for the orchestrator to write into the
+register (`variantgrid.declaration`: `setup` the
 automation, `side` `variant`, no figures, the model's hypothesis kept as what was proposed and never as
 the mechanism), and `variants holdout` reads its later sessions once by the grid's own rule
 (`exitgrid.holdout`), logged in `held_out_uses` and counted in the run's shared part; both are the
@@ -732,7 +749,8 @@ count, never a trade. Each row also carries **its automation as a person can sav
 setting that automation with its one change (`exitgrid.setting`, the function the grid itself builds
 its settings with), so a setting loads to the trade the plan counted; a result whose plan or batch is
 gone or changed carries none and says why (`automations_refused`). `library declare --id --point`
-drafts a passing point's register row into its result once (`declaration`: `side` `entry`, the scout's
+drafts a passing point's register row into its result once, for the orchestrator to write into the
+register (a second Declare is refused with the stored draft) (`declaration`: `side` `entry`, the scout's
 sources and mechanism, the split, the library's trial count as the rival's check). **A signal entry is
 declared only once its placebo answers yes** (`why_not_declared`, mutant `library-declare-ungated`):
 "no", "too few" and "not run" refuse, and so does a result whose sealed plan cannot be read, since

@@ -130,6 +130,13 @@ describe("a batch read", () => {
     const out = html(<VariantView batch={BATCH} />);
     expect(out).not.toMatch(/item \d+|#\d{3,}/);
   });
+
+  it("names a declared variant by its register item, and never asks for a copy by hand", () => {
+    const rows = BATCH.rows.map((r, i) => (i === 0 ? { ...r, declaration: { status: "declared" } } : r));
+    const out = html(<VariantView batch={{ ...BATCH, rows, items: { [BATCH.rows[0]!.id]: 133 } }} />);
+    expect(out).toContain("item 133");
+    expect(out).not.toContain("hypotheses.json");
+  });
 });
 
 describe("the batch list", () => {

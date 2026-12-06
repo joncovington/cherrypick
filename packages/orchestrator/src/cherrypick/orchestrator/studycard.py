@@ -26,7 +26,7 @@ from datetime import date, timedelta
 
 from . import researchqueue as rq
 from .forwardcheck import COLLECTING, DRIFT, INVALID, KILL
-from .hypotheses import PROVISIONAL, VERDICTS
+from .hypotheses import BACK, PROVISIONAL, VERDICTS, back_of
 
 ON = ("you", "queue", "forward", "code", "nothing")
 #: Paper sessions before a pace is read from them: fewer says nothing about when.
@@ -152,6 +152,12 @@ def _waiting(row, tasks, forward, written, has_script, today, unqueued=None) -> 
         return "you", "Its result is written: record the verdict."
     if row.get("forward") and not row.get("scripts"):
         return ("forward", "Paper sessions: not read here.") if unread else _forward_only(forward, today)
+    if (back := back_of(row)) is not None:
+        # Declared from a Builder search or a library result (#1772): no chain, one held-out test.
+        tool = BACK[back[0]]
+        if not tool["held_out"]:
+            return "code", f"Declared from {tool['tool']}: its one held-out replay is not built yet."
+        return "you", f"Declared from {tool['tool']}: run its one held-out test there."
     if not has_script:
         return "code", "Its script is not in this checkout yet."
     if not [t for t in tasks if t.get("status") != "cancelled"]:

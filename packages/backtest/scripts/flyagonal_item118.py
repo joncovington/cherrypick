@@ -47,7 +47,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from cherrypick.core import calendar as cal
-from cherrypick.core import fees, progress, robustness
+from cherrypick.core import chaindelta, fees, progress, robustness
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.fullset import MID_DAYS, NEAR_DAYS, weekly_expiry
 from cherrypick.backtest.study import checks as ck
@@ -55,7 +56,18 @@ from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-06",
+        "what": "The spot is the short expiry's put-call parity forward at the bar "
+        "(core.chaindelta.forward_from_parity), not the median of the rows' underlying column.",
+        "why": "The full set's chain stores leave the underlying column empty, so the smoke run found "
+        "no spot and placed no week.",
+        "decided": "the suite's method for these stores (automations IntradayChainHistory), put to the "
+        "owner with the fix; no trade had been placed, so nothing was read",
+        "before_read": True,
+    },
+)
 
 #: The kit's three bars on the one judged arm, over one run cut at the backtest's holdout date.
 RULE = {
@@ -207,7 +219,7 @@ def store_for(session: str, expiry: str) -> str | None:
 
 # --------------------------------------------------------------------------- the store
 QUOTES_SQL = (
-    "SELECT strike, right, bid, ask, delta, underlying FROM intraday_chain_quotes "
+    "SELECT strike, right, bid, ask, delta FROM intraday_chain_quotes "
     "WHERE symbol = ? AND session = ? AND expiration = ? AND bar = ?"
 )
 
@@ -237,9 +249,9 @@ class Store:
             sql += f" AND strike IN ({','.join('?' * len(ks))})"
             args += ks
         out = {}
-        for k, r, bid, ask, delta, und in self.conns[part].execute(sql, args):
+        for k, r, bid, ask, delta in self.conns[part].execute(sql, args):
             right = "C" if str(r).upper().startswith("C") else "P"
-            out[(float(k), right)] = {"bid": bid, "ask": ask, "delta": delta, "underlying": und}
+            out[(float(k), right)] = {"bid": bid, "ask": ask, "delta": delta}
         self.keys += 1
         self.rows += len(out)
         self.digest.update(f"{session}|{expiry}|{bar}|{len(out)};".encode())
@@ -286,9 +298,11 @@ def two_sided(q: dict | None) -> bool:
 
 
 def spot_of(chain: dict) -> float | None:
-    """The bar's underlying: the median of what its rows record."""
-    xs = [q["underlying"] for q in chain.values() if q.get("underlying")]
-    return statistics.median(xs) if xs else None
+    """The bar's spot: the expiry's put-call parity forward, F = K + C - P at the strike whose call and
+    put mids are closest (the stores hold no underlying); None without a quoted pair."""
+    return chaindelta.forward_from_parity(
+        {"strike": k, "right": r, "bid": q["bid"], "ask": q["ask"]} for (k, r), q in chain.items()
+    )
 
 
 # --------------------------------------------------------------------------- the position
@@ -343,7 +357,7 @@ def build(w: dict, short_chain: dict, long_chain: dict, spot: float, v: dict) ->
 
 
 #: What a long leg beyond the bar's listed strikes is sold at: nothing.
-BEYOND = {"bid": 0.0, "ask": 0.0, "delta": 0.0, "underlying": None, "beyond": True}
+BEYOND = {"bid": 0.0, "ask": 0.0, "delta": 0.0, "beyond": True}
 
 
 def quotes_for(legs: list[tuple], chains: dict, beyond=None) -> list[dict] | None:
@@ -620,7 +634,7 @@ def out_dir() -> Path:
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "plan.json"
     plan = weeks(WINDOW["from"], WINDOW["through"])
-    path.write_text(json.dumps({"weeks": plan}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"weeks": plan}, indent=1))
     print(json.dumps({"written": str(path), "weeks": len(plan)}))
     return 0
 

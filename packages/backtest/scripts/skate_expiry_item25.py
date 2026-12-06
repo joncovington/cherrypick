@@ -59,6 +59,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import legbars
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 _spec = importlib.util.spec_from_file_location(
     "pcr", Path(__file__).resolve().parents[3] / "scripts" / "premium_cycle_replay.py"
@@ -564,7 +565,7 @@ def cmd_requests(args) -> int:
     names = sorted({s for (s,) in vend.execute("SELECT DISTINCT symbol FROM eod_chain_paths")})
     reqs = path_requests(have, names)
     out = Path(args.out) if args.out else _out_dir() / "path_requests.json"
-    out.write_text(json.dumps({"requests": reqs}, indent=0), encoding="utf-8")
+    write_text_atomic(out, json.dumps({"requests": reqs}, indent=0))
     print(json.dumps({"names": len(names), "requests": len(reqs), "file": str(out)}))
     return 0
 
@@ -624,7 +625,7 @@ def cmd_reports(args) -> int:
         "holes": [d.isoformat() for d in holes],
         "dates": {s: [d.isoformat() for d in v] for s, v in dates.items()},
     }
-    out.write_text(json.dumps(body), encoding="utf-8")
+    write_text_atomic(out, json.dumps(body))
     hit = sum(1 for d, syms in filled.items() for s in names if s in syms)
     print(json.dumps({"names": len(names), "holes": len(holes), "filled_from_nasdaq": hit, "file": str(out)}))
     return 0
@@ -675,7 +676,7 @@ def cmd_study(args) -> int:
             result["windows"][wname] = w
     result["verdict"] = judge(result["windows"]["design"], result["windows"]["holdout"])
     out = Path(args.json) if args.json else _out_dir() / "results.json"
-    out.write_text(json.dumps(result, default=str), encoding="utf-8")
+    write_text_atomic(out, json.dumps(result, default=str))
     for arm, v in result["verdict"].items():
         print(
             arm, v["verdict"], {k: x for k, x in v["checks"].items() if not x}, "holm" if v["holm_ok"] else ""

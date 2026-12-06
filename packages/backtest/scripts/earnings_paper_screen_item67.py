@@ -46,6 +46,7 @@ from pathlib import Path
 
 from cherrypick.core import progress, robustness
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 _spec = importlib.util.spec_from_file_location(
     "earnings_item31", Path(__file__).with_name("earnings_item31.py")
@@ -235,7 +236,7 @@ def cmd_mde(args) -> int:
             robustness.planned_mde(vals, e31.MIN_TRADES["design"], paired=False) if len(vals) > 1 else None
         )
     doc = {"planned_n": e31.MIN_TRADES["design"], "source": "item 31 per-trade net share", "arms": out}
-    (out_dir / "mde.json").write_text(json.dumps(e31.clean(doc), indent=1), encoding="utf-8")
+    write_text_atomic(out_dir / "mde.json", json.dumps(e31.clean(doc), indent=1))
     print(json.dumps({"file": str(out_dir / "mde.json")}))
     return 0
 
@@ -272,9 +273,9 @@ def cmd_study(args) -> int:
         conn.close()
     fomc, cpi = e31.macro_calendar(src / "macro_calendar.json")
     result = summarise_results(records, fomc, cpi)
-    (out_dir / "trades.json").write_text(json.dumps(e31.clean(records)), encoding="utf-8")
+    write_text_atomic(out_dir / "trades.json", json.dumps(e31.clean(records)))
     path = out_dir / "results.json"
-    path.write_text(json.dumps(e31.clean(result), indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(e31.clean(result), indent=1, default=str))
     path.with_suffix(".md").write_text(report(e31.clean(result)), encoding="utf-8")
     print(json.dumps({"verdict": {k: v["verdict"] for k, v in result["verdict"].items()}, "file": str(path)}))
     return 0

@@ -51,6 +51,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 ARM = "live-1400"
 MODULE = "meic"
@@ -314,7 +315,7 @@ def cmd_calendar(args) -> int:
         "cpi": {"status": cpi_status, "dates": cpi},
     }
     path = _public_dir() / "calendar.json"
-    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1))
     print(json.dumps({"file": str(path), "fomc_scheduled": len(fomc["scheduled"]),
                       "fomc_unscheduled": len(fomc["unscheduled"]), "cpi": cpi_status,
                       "cpi_dates": len(cpi)}))  # fmt: skip
@@ -461,7 +462,7 @@ def cmd_study(args) -> int:
     }
     result["run_id"] = f"item33-{date.today().isoformat()}"
     path = Path(args.json) if args.json else _out_dir() / "results.json"
-    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=1, default=str))
     path.with_suffix(".md").write_text(report(result), encoding="utf-8")
     print(json.dumps({"verdict": result["verdict"], "file": str(path)}))
     return 0
