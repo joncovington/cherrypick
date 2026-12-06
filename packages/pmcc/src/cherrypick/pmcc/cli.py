@@ -10,6 +10,7 @@ Subcommands (all read-only over the module's own ledger):
     tracker    one position week by week: header, the long, every short, the weekly roll-up
     tracker-index  every position the tracker can open, open ones first
     weekly     the arms' weekly A/B: per (arm, symbol, week), the change in net P&L
+    arm-settings  each arm's settings in words, for the console's Compare › settings
 
 The paper loop's own argv (`python -m cherrypick.pmcc.paper_loop --once|--interval|--settle|
 --status`) is what the orchestrator drives; this CLI is the human read side.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+from datetime import date
 
 # Package root (holds config.example.json): src/cherrypick/pmcc/cli.py -> parents[3] — the package root.
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
@@ -284,7 +286,22 @@ def cmd_weekly(args) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def cmd_arm_settings(args) -> int:
+    from cherrypick.pmcc import armwords
+
+    print(json.dumps(armwords.read(args.config, args.session), indent=2, default=str))
+    return 0
+
+
+def _session(text: str) -> str:
+    """An ISO date, refused otherwise: an arm's start date compares as ISO text."""
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an ISO date: {text}") from None
+
+
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="pmcc", description="PMCC deep-ITM covered-call paper module")
     ap.add_argument("--config")
     ap.add_argument("--db")
@@ -317,8 +334,16 @@ def main(argv=None) -> int:
     p_weekly = sub.add_parser("weekly", help="the arms' weekly A/B")
     p_weekly.add_argument("--era", default=None, help="one era, or 'ALL'. Defaults to the current era.")
     p_weekly.set_defaults(func=cmd_weekly)
+    p_arms = sub.add_parser("arm-settings", help="each arm's settings in words")
+    p_arms.add_argument(
+        "--session", type=_session, help="the ISO date whose state to show (default: today in Eastern)"
+    )
+    p_arms.set_defaults(func=cmd_arm_settings)
+    return ap
 
-    args = ap.parse_args(argv)
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
     return args.func(args)
 
 
