@@ -24,6 +24,7 @@ import pathlib
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 
 from cherrypick.core import home as _core_home  # noqa: E402
+from cherrypick.core.clock import iso_date  # noqa: E402
 
 
 def load_config(path: str | None = None) -> dict:
@@ -108,15 +109,6 @@ def cmd_day(args) -> int:
         paper.close()
 
 
-def _iso_day(text: str) -> str:
-    import datetime as _dt
-
-    try:
-        return _dt.date.fromisoformat(text).isoformat()
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a YYYY-MM-DD date") from None
-
-
 def cmd_check(args) -> int:
     """Would the paper loop stop on this config? Its own config steps, run ahead of the open; writes
     nothing (`core.configcheck`). Exit 0 with the answer either way: the answer is the verdict."""
@@ -161,11 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_equity)
     p = sub.add_parser("shadow")
     p.add_argument("--arm", help="the paper arm to compare (default: live.arm)")
-    p.add_argument("--since", type=_iso_day, help="first day, YYYY-MM-DD")
+    p.add_argument("--since", type=iso_date, help="first day, YYYY-MM-DD")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_shadow)
     p = sub.add_parser("day")
-    p.add_argument("--date", type=_iso_day, help="the session, YYYY-MM-DD (default: the latest with data)")
+    p.add_argument("--date", type=iso_date, help="the session, YYYY-MM-DD (default: the latest with data)")
     p.add_argument("--live", action="store_true", help="the live ledger's session instead of paper's")
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_day)

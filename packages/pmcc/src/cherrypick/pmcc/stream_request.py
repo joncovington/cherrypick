@@ -121,7 +121,7 @@ def write(config: dict, conn, db_path: str, *, cache_path: str, today: date | No
     from cherrypick.pmcc import paper_loop as _paper_loop  # circular at module scope
 
     arms = _paper_loop.session_books(config, today.isoformat())
-    max_positions = int(defaults.get("max_positions", 3))
+    max_positions = int(defaults.get("max_positions", engine.MODULE_DEFAULTS["max_positions"]))
     # A paced held-long arm enters only the first symbols its walk reaches; the rest get no widened
     # window and no year-long expiry today. See `paper_loop.paced_reach`.
     reach = _paper_loop.paced_reach(config, conn, cache_path=cache_path, day=today.isoformat())

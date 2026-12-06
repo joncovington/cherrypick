@@ -1784,7 +1784,7 @@ same, and a setting one run leaves out reads "none". A run whose settings cannot
 shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
 the Builder's draft by name, and `run:<run>` through the run card's `spec`, the automation as that
 explore run ran it, and `arm:<module>:<arm>` (#1798, the module checked against `ARM_SETTING_MODULES`,
-MEIC, weeklyput, ladder and earnings today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
+MEIC, weeklyput, pmcc, ladder and earnings today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
 `readers/armSettings.ts` → `python -m cherrypick.<module>.cli arm-settings`. The module words each
 arm it offers itself (`core.armwords`, its own table): what the automation format can say (weekdays,
 size) comes as that format and reads in the Builder's words, its symbol, legs, expiry and entry window
@@ -1793,7 +1793,9 @@ A setting a run has no such thing as reads "no such setting"; one an arm leaves 
 "the default", or the module's own word where leaving it out means something ("none: a naked put"); a
 setting an arm's structure never reads, "does not apply". earnings lists each registered strategy as
 its arm (`strat_test:<strategy>`), by its own settings even when its trades share one book
-(`strat_test_portfolio: combined`).
+(`strat_test_portfolio: combined`). pmcc lists each arm its loop runs and each its config declares, by
+lifecycle: the held-long rules on a weekly arm and the weekly exit on a held-long one do not apply;
+while `defaults.wind_down` is set every arm reads off and the module's note says so.
 A setting the module reads once for every arm is marked module-wide and reads the module's value; an
 arm that sets one anyway gets a row under OTHER saying its value is not read. "Which arm" offers each
 arm the module lists: a running one by name, one declared but not running today marked "(off)" (it

@@ -108,3 +108,16 @@ def test_the_command_files_a_signal_and_prints_its_reference(tmp_path, monkeypat
     assert signallib.main(["show", "s"]) == 0
     assert json.loads(capsys.readouterr().out)["versions"][0]["spec"] == CROSS
     assert signallib.main(["show", "nope"]) == 1
+
+
+def test_a_filter_reference_carries_its_own_bar_width_and_only_a_filter_s():
+    lib = signallib.empty()
+    v1, _ = signallib.add(lib, "s", CROSS)
+    spec = {**CROSS, "only_when": [{"library": "s", "version": v1, "bar_minutes": 15}]}
+    out, used = signallib.resolve({"signal": spec}, lib)
+    assert out["signal"]["only_when"] == [{**CROSS, "bar_minutes": 15}]
+    assert used == [("s", v1)] and signallib.refs({"signal": spec}) == [("s", v1)]
+    with pytest.raises(ValueError, match="takes only"):  # a trigger's signal is no filter
+        signallib.resolve({"signal": {"library": "s", "version": v1, "bar_minutes": 15}}, lib)
+    with pytest.raises(ValueError, match="takes only"):  # a filter's own keys, nothing else
+        signallib.resolve({"signal": {**CROSS, "only_when": [{"library": "s", "version": v1, "b": 5}]}}, lib)

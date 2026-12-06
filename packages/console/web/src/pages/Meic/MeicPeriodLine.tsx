@@ -1,3 +1,4 @@
+import { signTone } from "../../lib/bridged";
 import { fmtMoney } from "../../lib/format";
 
 export interface PeriodRow {
@@ -24,8 +25,7 @@ export function MeicPeriodLine({ periods }: { periods: PeriodRow[] }) {
     <p className="pf-periods">
       {foldPeriods(periods).map((p) => (
         <span key={p.label} className="pf-period">
-          <span className="pf-period-label">{p.label.toLowerCase()}</span>{" "}
-          <b className={p.net > 0 ? "pos" : p.net < 0 ? "neg" : "muted"}>{fmtMoney(p.net)}</b>{" "}
+          <span className="pf-period-label">{p.label.toLowerCase()}</span> <b className={signTone(p.net)}>{fmtMoney(p.net)}</b>{" "}
           <span className="muted">
             {p.trades} trades{p.wins + p.losses > 0 ? ` · ${((p.wins / (p.wins + p.losses)) * 100).toFixed(0)}% won` : ""}
           </span>

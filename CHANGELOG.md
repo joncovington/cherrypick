@@ -16,16 +16,17 @@ beyond the latest release.
 - **A new study result shows the long run year by year** (#1770). Each arm's sessions, net and worst
   drawdown in every year it traded, the market that year in words (rising, falling or flat, calm or
   volatile), and the whole run in one row. Only the parts the verdict read are in it, and nothing in it
-  changes the verdict.
+  changes the verdict. The console's study report draws it as a table under the arms.
 - **Compare has a settings tab** (#1733). Up to six runs side by side, each setting in the Builder's own
   words, a value that differs from the first readable run's marked, and only the differences shown until you ask
   for the rest. A run is a library setting, a saved automation, or one of its Builder explore runs as it
-  ran. Tick settings in the library and its bar links them here. MEIC's, weeklyput's, ladder's and earnings'
-  arms can be set there too (#1798), each setting in the module's own words beside the Builder's. A setting
+  ran. Tick settings in the library and its bar links them here. MEIC's, weeklyput's, PMCC's, ladder's and
+  earnings' arms can be set there too (#1798), each setting in the module's own words beside the Builder's. A setting
   the module reads once for every arm is marked module-wide, an arm that is declared but not running today
   can still be picked, marked off, and a ladder fund that sizes its own lots reads after the arm's lot size.
   Each earnings strategy is an arm, a retired one greyed with the date it retired, and a setting its
-  structure never reads says "does not apply".
+  structure never reads says "does not apply". PMCC's arms read off while it winds down, with a note that
+  says so, and a setting an arm's lifecycle never reads says "does not apply" there too.
 - **The console's Backtest page has a library tab** (#1733). Every candidate the scout admitted and the
   library screened, with each of its settings: structure, entry, trades, net after fees on the design
   sessions, whether it beats a random entry time, and its rank across every try. Filter by symbol, days
@@ -125,6 +126,9 @@ beyond the latest release.
   again over" its two halves or as long before it adds a by-window card: the same arms' headline
   figures over each window, side by side, each with its sessions and marked thin where they are few.
   `core.portfolio read` takes `--from`, `--last` and `--compare`. Nothing to do.
+- **A library filter can read bars of its own width** (#1789). A signal-library reference in an
+  automation's `only_when` may carry `bar_minutes`, as a filter written in place can; before, it read
+  the trigger's bars only.
 
 ### Fixes
 

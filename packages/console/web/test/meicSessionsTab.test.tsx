@@ -45,9 +45,9 @@ describe("MEIC's calendar periods on one line (#1739)", () => {
       ),
     );
     expect(out).toContain("week");
-    expect(out).toContain('<b class="pos">$1,234.50</b>');
+    expect(out).toContain('<b class="pnl-pos">$1,234.50</b>');
     expect(out).toContain("40 trades · 98% won");
-    expect(out).toContain('<b class="neg">');
+    expect(out).toContain('<b class="pnl-neg">');
     expect(out).toContain("8 trades · 83% won");
     expect(out).toContain('<b class="muted">$0.00</b>');
   });

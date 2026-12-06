@@ -9,13 +9,13 @@ from cherrypick.review import __main__ as cli
 
 
 def test_iso_date_passes_a_date_through():
-    assert cli._iso_date("2026-10-26") == "2026-10-26"
+    assert cli.iso_date("2026-10-26") == "2026-10-26"
 
 
 @pytest.mark.parametrize("bad", ["../x", "..\\x", "2026-13-01", "today", "", "2026-10-26/../../y"])
 def test_iso_date_refuses_anything_else(bad):
     with pytest.raises(argparse.ArgumentTypeError):
-        cli._iso_date(bad)
+        cli.iso_date(bad)
 
 
 @pytest.mark.parametrize(("flags", "rebuild"), [([], False), (["--rebuild"], True)])

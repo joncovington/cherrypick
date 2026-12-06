@@ -1,7 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import type { StudyReport, StudyReportArm } from "@console/shared";
-import { ADVICE_WORD, BASELINE_ROW, ReportBody, baselineRisk, measureT, measureValue, windowFill } from "../src/pages/Backtest/StudyReport";
+import type { StudyLongRunYear, StudyReport, StudyReportArm } from "@console/shared";
+import {
+  ADVICE_WORD,
+  BASELINE_ROW,
+  LongRun,
+  ReportBody,
+  baselineRisk,
+  measureT,
+  measureValue,
+  windowFill,
+} from "../src/pages/Backtest/StudyReport";
 import { mondayOf } from "../src/pages/Backtest/StudyWeek";
 import { DIALOG_TABS } from "../src/pages/Backtest/StudyCards";
 
@@ -49,6 +58,7 @@ const REPORT: StudyReport = {
   reading: [{ kind: "trades_less", text: "**wide trades better but trades less (design).**" }],
   advice: [{ kind: "new_study", text: "Declare a fallback study: take **wide** first.", why: "wide beats the baseline when both trade" }],
   failedSteps: [],
+  longRun: [],
 };
 
 describe("the Report tab", () => {
@@ -116,5 +126,113 @@ describe("This week", () => {
     expect(mondayOf(new Date("2026-11-08T12:00:00Z"))).toBe("2026-11-02"); // Sunday
     expect(mondayOf(new Date("2026-11-02T09:00:00Z"))).toBe("2026-11-02");
     expect(mondayOf(new Date("2026-01-01T09:00:00Z"))).toBe("2025-12-29");
+  });
+});
+
+describe("gains and losses in the report's tables", () => {
+  it("are coloured with the console's own classes", () => {
+    const html = renderToString(<ReportBody report={REPORT} />);
+    // The design row's mean (12) and the holdout's (-3); the holdout's paired difference (-1).
+    expect(html).toMatch(/<td class="pnl-pos">12\.0?0?<\/td>/);
+    expect(html).toMatch(/<td class="pnl-neg">-3\.0?0?<\/td>/);
+    expect(html).toContain('<span class="pnl-neg">-1.00</span>');
+    expect(html).not.toMatch(/class="(pos|neg)"/);
+  });
+});
+
+describe("the long run, year by year", () => {
+  const y = (over: Partial<StudyLongRunYear>): StudyLongRunYear => ({
+    year: 2021,
+    sessions: "Mon Wed Fri",
+    n: 150,
+    net: 1234.5,
+    drawdown: -400,
+    market: "rising, calm",
+    ...over,
+  });
+
+  const one = (arm: string, leftOut: { from: string | null; before: string | null }[] = []) => ({
+    arm,
+    years: [y({})],
+    all: { years: 1, n: 150, net: 1234.5, drawdown: -400 },
+    leftOut,
+  });
+
+  it("names each arm above its table when there is more than one, and its file when there are several", () => {
+    const stop = { from: "2023-01-01", before: null };
+    const twoArms = renderToString(<LongRun tables={[{ file: "results.json", arms: [one("wide", [stop]), one("narrow", [stop])] }]} />);
+    expect(twoArms).toContain('<div class="card-subhead">wide</div>');
+    expect(twoArms).toContain('<div class="card-subhead">narrow</div>');
+    // Each arm says where its own table stops.
+    expect(twoArms.split("Not shown, from 2023-01-01").length - 1).toBe(2);
+    const twoFiles = renderToString(
+      <LongRun
+        tables={[
+          {
+            file: "design.json",
+            arms: [
+              one("wide", [
+                { from: null, before: "2020-01-01" },
+                { from: "2023-01-01", before: "2024-01-01" },
+              ]),
+            ],
+          },
+          { file: "holdout.json", arms: [one("wide")] },
+        ]}
+      />,
+    );
+    expect(twoFiles).toContain('<div class="card-subhead">wide · design.json</div>');
+    expect(twoFiles).toContain('<div class="card-subhead">wide · holdout.json</div>');
+    expect(twoFiles).toContain("Not shown, before 2020-01-01 and 2023-01-01 to 2024-01-01: the verdict did not read it.");
+    expect(twoFiles.split("Not shown,").length - 1).toBe(1);
+  });
+
+  it("draws each year, the whole run, and where it stops; nothing when the study wrote none", () => {
+    const html = renderToString(
+      <LongRun
+        tables={[
+          {
+            file: "results.json",
+            arms: [
+              {
+                arm: "wide",
+                years: [y({}), y({ year: 2022, sessions: "to Dec 30", net: -310.5, drawdown: -900, market: null })],
+                all: { years: 2, n: 300, net: 924, drawdown: -1300 },
+                leftOut: [{ from: "2023-01-01", before: null }],
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("The long run, year by year");
+    expect(html).toContain("+$1,234.50");
+    expect(html).toContain("-$310.50");
+    expect(html).toContain("rising, calm");
+    expect(html).toContain("to Dec 30");
+    expect(html).toContain("2 years");
+    expect(html).toContain("-$1,300.00");
+    expect(html).toContain("never judged");
+    expect(html).toContain("Not shown, from 2023-01-01: the verdict did not read it.");
+    expect(html).toContain('<td class="pnl-pos">+$1,234.50</td>');
+    expect(html).toContain('<td class="pnl-neg">-$1,300.00</td>');
+    // Each year's drawdown and the whole run's net are toned; a market the study could not read is a dash.
+    expect(html).toContain('<td class="pnl-neg">-$900.00</td>');
+    expect(html).toContain('<td class="pnl-pos">+$924.00</td>');
+    expect(html).toContain("<td>2022</td><td>to Dec 30</td>");
+    expect(html).toContain("<td>—</td>");
+    expect(html).toContain("<b>ALL</b>");
+    expect(html).toContain("every market above");
+    // One arm needs no name above its table.
+    expect(html).not.toContain("card-subhead");
+    expect(renderToString(<LongRun tables={[]} />)).toBe("");
+    expect(renderToString(<ReportBody report={REPORT} />)).not.toContain("The long run");
+    const tables = [
+      {
+        file: "results.json",
+        arms: [{ arm: "wide", years: [y({})], all: { years: 1, n: 150, net: 1234.5, drawdown: -400 }, leftOut: [] }],
+      },
+    ];
+    expect(renderToString(<ReportBody report={{ ...REPORT, longRun: tables }} />)).toContain("The long run, year by year");
   });
 });

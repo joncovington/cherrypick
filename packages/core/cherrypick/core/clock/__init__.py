@@ -86,6 +86,17 @@ def hhmm_to_min(value: str, default: int) -> int:
         return default
 
 
+def iso_date(text: str) -> str:
+    """A command-line date as ISO text, refused at the argument otherwise: an ISO date compares as text,
+    and one that names a file can carry no path fragment. For argparse's `type=`."""
+    import argparse
+
+    try:
+        return date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a YYYY-MM-DD date") from None
+
+
 def min_to_hhmm(minute: int) -> str:
     """Minutes-of-day as 'HH:MM': `hhmm_to_min`'s inverse."""
     return f"{minute // 60:02d}:{minute % 60:02d}"
