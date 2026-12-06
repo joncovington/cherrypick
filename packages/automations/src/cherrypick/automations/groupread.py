@@ -18,9 +18,10 @@ closely its members' results move together. Pure over the ledger's rows and the 
   closed, or still open. The peak is read at the sessions something entered, where the sum can rise. A
   position closed earlier in the session another entered counts with it, so the figure is an upper
   bound at a session's grain. The same is read per member against its share of the cap.
-- **Refused**: the sessions a member missed with `group_risk` as its last reason, by which cap bound
-  (the group's or the member's share, the one with less room in the check's own reading). As with the
-  entry funnel, a session counts by its last try.
+- **Refused**: the sessions a member missed with a group's rule as its last reason, by which rule bound:
+  the risk cap (`cap`) or the member's share of it (`share`), the one with less room in the check's own
+  reading; the group's entries in a session (`per_day`); its open positions (`max_open`); or its
+  exclusion (`same_side`). As with the entry funnel, a session counts by its last try.
 - **Together**: `core.portfolio` over the members' net per session (by the session each trade closed):
   each pair's correlation both ways, the effective number of members, and how much combining cut the
   drawdown. Every figure carries the periods behind it and `thin` under `core.portfolio.MIN_PERIODS`.
@@ -37,6 +38,8 @@ from . import analytics
 from . import config as config_mod
 
 NO_GROUP = None
+#: A group rule's refusal reason and the name `refused` counts it under (`group_risk` reads `bound_by`).
+REFUSALS = {"group_per_day": "per_day", "group_max_open": "max_open", "group_same_side": "same_side"}
 
 
 def line(rows: list[dict]) -> dict:
@@ -172,11 +175,12 @@ def read(
                     "of_limit": _share(None if pr is None else pr["peak"], limit),
                 }
             )
-        refused = {"cap": 0, "share": 0, "unknown": 0}
+        refused = {"cap": 0, "share": 0, "unknown": 0, **dict.fromkeys(REFUSALS.values(), 0)}
         latest = []
         for r in sorted(register, key=lambda r: str(r["entry_session"]), reverse=True):
-            if r["arm"] in mine and r["outcome"] == "missed" and r.get("refusal") == "group_risk":
-                by = bound_by(r.get("detail"))
+            why = r.get("refusal")
+            if r["arm"] in mine and r["outcome"] == "missed" and (why == "group_risk" or why in REFUSALS):
+                by = bound_by(r.get("detail")) if why == "group_risk" else REFUSALS[why]
                 refused[by] += 1
                 if len(latest) < 10:
                     latest.append({"session": str(r["entry_session"]), "automation": r["arm"], "by": by})

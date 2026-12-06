@@ -79,6 +79,35 @@ class OpenPosition:
     #: Its maximum loss at entry, whole-position dollars (`sizing`'s risk): what a group cap counts. 0 on
     #: a position recorded before it was kept, which a cap then does not count.
     risk: float = 0.0
+    #: Its underlying and which way it leans (`direction`): what a group's exclusion compares. Empty on a
+    #: position recorded before they were kept, which an exclusion then matches with nothing.
+    symbol: str = ""
+    direction: str = ""
+
+
+def direction(legs) -> str:
+    """Which way a structure leans: "bullish", "bearish" or "neutral", from its payoff at expiry a point
+    below every strike against a point above them, each leg at its intrinsic value (a far leg's time value
+    left out). A short call spread pays below and loses above, so it is bearish; a short put spread is
+    bullish; a long call over a short one (a poor man's covered call) is bullish; an iron condor with even
+    wings, a calendar and a double calendar are neutral. `legs` are `Leg`s or the ledger's leg rows
+    ({right, side, strike}), `side` signed contracts."""
+
+    def at(spot: float) -> float:
+        total = 0.0
+        for g in legs:
+            right, side, strike = (
+                (g["right"], g["side"], g["strike"]) if isinstance(g, dict) else (g.right, g.side, g.strike)
+            )
+            value = spot - float(strike) if str(right).upper().startswith("C") else float(strike) - spot
+            total += float(side) * max(value, 0.0)
+        return total
+
+    strikes = [float(g["strike"] if isinstance(g, dict) else g.strike) for g in legs]
+    if not strikes:
+        return "neutral"
+    lean = at(max(strikes) + 1.0) - at(min(strikes) - 1.0)
+    return "bullish" if lean > 1e-9 else "bearish" if lean < -1e-9 else "neutral"
 
 
 @dataclass

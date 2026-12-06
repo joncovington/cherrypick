@@ -15,7 +15,8 @@ from cherrypick.core import entrychecks, signals
 from . import gates as gates_mod
 from . import indicators as ind
 from . import pricing, sizing, strikes
-from .model import Chain, Decision, Entry, Leg, Snapshot, far_legs, hhmm
+from .config import limits_at
+from .model import Chain, Decision, Entry, Leg, OpenPosition, Snapshot, direction, far_legs, hhmm
 
 ET = ZoneInfo("America/New_York")
 OHLC = ("open", "high", "low", "close")
@@ -240,6 +241,17 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
         gap = (snap.session_date - date.fromisoformat(max(mine))).days
         if gap < lim["every_days"]:
             return fail("every_days", gap)
+    together = arm.get("group_limits")
+    group = limits_at(together, snap.session) if together else {}
+    members = set(together["members"]) if together else set()
+    if "per_day" in group:
+        today = sum(snap.entries.get(m, []).count(snap.session) for m in members)
+        if today >= group["per_day"]:
+            return fail("group_per_day", today)
+    if "max_open" in group:
+        holding = sum(1 for p in snap.open_positions if p.arm in members)
+        if holding >= group["max_open"]:
+            return fail("group_max_open", holding)
     ok("limits")
 
     expiry = resolve_expiry(arm, snap)
@@ -277,6 +289,18 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
     if legs is None:
         return fail(why)
     ok("strikes", {leg.name: leg.strike for leg in legs})
+    if "exclude" in group:
+        lean = direction(legs)
+        alike = any(
+            p.arm in members
+            for p in snap.open_positions
+            if p.symbol == snap.symbol
+            and p.direction == lean
+            and (group["exclude"] != "same_side_expiry" or p.expiry == expiry)
+        )
+        if alike:
+            return fail("group_same_side", lean)
+        ok("group_same_side", lean)
 
     quotes = pricing.quotes_for(legs, chain)
     prices = pricing.structure_prices(quotes) if quotes else None
@@ -390,6 +414,12 @@ def size(rule: dict, loss_per_share: float) -> int:
 def risk(entry: Entry) -> float:
     """An entry's risk, whole-position dollars: what `OpenPosition.risk` holds."""
     return round(entry.max_loss * pricing.MULTIPLIER * entry.quantity, 2)
+
+
+def held(entry: Entry, symbol: str) -> OpenPosition:
+    """What the engine reads of `entry` once it is held: the one form the driver's book and the paper
+    tick give it (the paper ledger's is `feed.open_positions`, from the same fields)."""
+    return OpenPosition(entry.arm, entry.session, entry.expiry, risk(entry), symbol, direction(entry.legs))
 
 
 # --------------------------------------------------------------------------- holding

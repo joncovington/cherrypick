@@ -85,9 +85,17 @@ def load_arms(config: dict, *, library: dict | None = None) -> dict[str, dict]:
 
 
 #: The keys a group may carry in the file. `budget_changes` is written by the Groups page's save alone.
-GROUP_KEYS = {"enabled", "allocation", "max_risk", "shares", "start", "budget_changes"}
-#: A group's budget: what `budget` hands `sizing`, and what a dated change replaces whole.
-BUDGET_KEYS = ("allocation", "max_risk", "shares")
+GROUP_KEYS = {
+    "enabled", "allocation", "max_risk", "shares", "per_day", "max_open", "exclude", "start", "budget_changes"
+}  # fmt: skip
+#: A group's limits on what its members hold together (`limits_at`): read by the engine, never by `sizing`.
+GROUP_LIMIT_KEYS = ("per_day", "max_open", "exclude")
+#: A group's budget: its money (what `budget` hands `sizing`) and its limits, what a dated change replaces
+#: whole.
+BUDGET_KEYS = ("allocation", "max_risk", "shares", *GROUP_LIMIT_KEYS)
+#: What a group's `exclude` may name: an open position of the group's on the same symbol leaning the same
+#: way (`model.direction`), or that and on the same expiry too.
+EXCLUDES = ("same_side", "same_side_expiry")
 
 
 def _dollars(v) -> bool:
@@ -124,13 +132,22 @@ def _budget(where: str, spec: dict) -> dict:
         if not ("allocation" in row or "max_risk" in row):
             raise ValueError(f"{where}.shares: a share of nothing (no allocation or max_risk)")
         row["shares"] = {m: float(v) for m, v in shares.items()}
+    for k in ("per_day", "max_open"):
+        if k in spec:
+            if not (isinstance(spec[k], int) and not isinstance(spec[k], bool) and spec[k] > 0):
+                raise ValueError(f"{where}.{k}: a whole number, more than 0")
+            row[k] = spec[k]
+    if "exclude" in spec:
+        if spec["exclude"] not in EXCLUDES:
+            raise ValueError(f"{where}.exclude: one of {', '.join(EXCLUDES)}")
+        row["exclude"] = spec["exclude"]
     return row
 
 
 def _changes(where: str, raw) -> list[dict]:
     """A group's `budget_changes`: [{"from": session, **budget}], each a whole budget, dates rising."""
     if not isinstance(raw, list):
-        raise ValueError(f"{where}: a list of {{from, allocation?, max_risk?, shares?}}")
+        raise ValueError(f"{where}: a list of {{from, and any of {', '.join(BUDGET_KEYS)}}}")
     out, last = [], ""
     for i, c in enumerate(raw):
         at = f"{where}[{i}]"
@@ -164,6 +181,16 @@ def budget_at(row: dict, day: str) -> dict:
     return out
 
 
+def limits_at(limits: dict, day: str) -> dict:
+    """The limits a member's group (`apply_groups`' `group_limits`) holds it to on session `day`, read
+    from the dated rows: a change starts at its session, so a session before it decides as it did."""
+    out: dict = {}
+    for row in limits["dated"]:
+        if row["from"] is None or row["from"] <= day:
+            out = {k: row[k] for k in GROUP_LIMIT_KEYS if k in row}
+    return out
+
+
 def groups(config: dict, today: date | None = None) -> dict[str, dict]:
     """The `groups` block, `_`-prefixed notes dropped, each group with the budget it carries `today`
     (Eastern, unless given). A group not named is on, with no budget.
@@ -173,6 +200,10 @@ def groups(config: dict, today: date | None = None) -> dict[str, dict]:
              "max_risk": dollars,        a cap on the group's open risk at once
              "shares": {member: pct},    each member's slice of both (at most 100 in all); a member
                                          not listed has no slice of its own, only the group's cap
+             "per_day": n,               the most entries its members make together in a session
+             "max_open": n,              the most positions its members hold open together
+             "exclude": "same_side"      a member skips an entry when the group already holds one on
+                      | "same_side_expiry"  its symbol leaning the same way (and on its expiry)
              "budget_history": [...]}}   the budget from each date (`history`), when it has changed
 
     A budget changes on a date (`budget_changes`, each `{"from": session, **budget}`, the budget whole), so
@@ -238,6 +269,8 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
     and is refused switched on; it is refused too while an arm names a group the block does not, the
     misspelling that would leave that arm trading: `"defualt": off` beside arms in `default`. So is a
     share for an arm outside the group. Each member
+    of a group with limits carries them dated (`group_limits`: its group, its members and each dated row),
+    which the engine reads for the session it decides (`limits_at`). Each member
     of a group with an allocation or cap carries its `budget` (`budget`), which `sizing` reads; an
     `allocation_pct` size with neither its own allocation nor a group's is refused."""
     switches = groups(config)
@@ -271,6 +304,11 @@ def apply_groups(arms: dict[str, dict], config: dict) -> dict[str, dict]:
         b = budget(g, spec, name, members[g]) if g is not None else None
         if b is not None:
             arm = {**arm, "budget": b}
+        dated = history(spec) if g is not None else []
+        if any(k in row for row in dated for k in GROUP_LIMIT_KEYS):
+            arm = {**arm, "group_limits": {"group": g, "members": sorted(members[g]), "dated": [
+                {"from": row["from"], **{k: row[k] for k in GROUP_LIMIT_KEYS if k in row}} for row in dated
+            ]}}  # fmt: skip
         size = arm["size"]
         if "allocation_pct" in size and "allocation" not in size and "allocation" not in (b or {}):
             raise ValueError(f"{name}.size.allocation_pct: no allocation, its own or its group's")

@@ -24,7 +24,7 @@ from . import arms as arms_mod
 from . import db, provider
 from . import indicators as ind
 from . import strikes as strikes_mod
-from .model import Chain, OpenPosition, Snapshot, hhmm
+from .model import Chain, OpenPosition, Snapshot, direction, hhmm
 from .snapshot import build
 
 OPEN_MINUTE = ind.OPEN_MINUTE
@@ -302,9 +302,17 @@ def prior_trails(conn, symbol: str, today: date) -> dict[str, list[tuple[int, fl
 
 def open_positions(conn, today: date) -> list[OpenPosition]:
     """What the engine counts as open: a position expiring today stops counting toward an arm's limit at
-    that day's open, as the backtest counts it (item 75's declared reading)."""
+    that day's open, as the backtest counts it (item 75's declared reading). Its symbol and lean are read
+    from its own row and legs, as `engine.held` reads them from the entry."""
     return [
-        OpenPosition(p["arm"], p["entry_session"], p["expiration"], float(p.get("capital") or 0.0))
+        OpenPosition(
+            p["arm"],
+            p["entry_session"],
+            p["expiration"],
+            float(p.get("capital") or 0.0),
+            p["symbol"],
+            direction(db.legs(conn, p["position_id"])),
+        )
         for p in db.open_positions(conn)
         if p["expiration"] > today.isoformat()
     ]
