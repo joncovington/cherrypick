@@ -960,8 +960,8 @@ picked, the strip ends there and the net and sessions under it are its closes up
 no close in the window says so; while the read is out, or if it failed, the line says that. In live
 the record is the arm that took each close (the trade's `live_arm`); a live close from before that
 column is grouped as `live`. Under it its checks: fills of attempts, and the refusal that turned most away as a count of the checks,
-in words that cover every reason its outcome collects ("134 of 392 refused: outside the entry window,
-on a blackout day, or at a cap"; `OUTCOMES` in `components/chart/tokens.ts`), the bar its share. Arms sort by realised net this session; a losing arm's
+in words that cover every reason its outcome collects ("134 of 392 refused: outside its entry window,
+on a no-entry day, or at an entry limit"; `OUTCOMES` in `components/chart/tokens.ts`), the bar its share. Arms sort by realised net this session; a losing arm's
 tile has a red edge. Control on another scale (`controlScaleOf`, the Backtest tiles' rule) is
 dashed, sorts last, says "not ranked", and is left out of the large tile. A tile opens the arm's page
 (`/meic/arm/<name>`, with the page's query); an old `?arm=` link goes to that page with the rest of

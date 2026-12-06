@@ -240,6 +240,7 @@ function RecordLine({ t, perf }: { t: ArmTile; perf: ArmPerf }) {
 
 export function ArmTileView({ t, spot, to, perf }: { t: ArmTile; spot: number | null; to: string; perf: ArmPerf }) {
   const refusal = t.otherScale ? null : t.refusal;
+  const refused = t.otherScale ? "not ranked" : refusal === null ? null : `${refusal.count} of ${refusal.of} refused: ${refusal.reason}`;
   const cls = ["study-tile", "meic-arm-tile", t.realised !== null && t.realised < 0 ? "is-neg" : "", t.otherScale ? "is-other-scale" : ""]
     .filter(Boolean)
     .join(" ");
@@ -260,12 +261,8 @@ export function ArmTileView({ t, spot, to, perf }: { t: ArmTile; spot: number | 
       </span>
       <RecordLine t={t} perf={perf} />
       <span className="meic-arm-checks">
-        <span className="meic-arm-checks-line">
-          <span>{t.attempts === null ? "no checks recorded" : `${t.fills ?? 0} filled of ${t.attempts} checks`}</span>
-          <span>
-            {t.otherScale ? "not ranked" : refusal === null ? "" : `${refusal.count} of ${refusal.of} refused: ${refusal.reason}`}
-          </span>
-        </span>
+        <span>{t.attempts === null ? "no checks recorded" : `${t.fills ?? 0} filled of ${t.attempts} checks`}</span>
+        {refused !== null && <span>{refused}</span>}
         <span className="meic-arm-bar" aria-hidden="true">
           <span style={{ width: `${refusal === null ? 0 : ((refusal.count / refusal.of) * 100).toFixed(1)}%` }} />
         </span>

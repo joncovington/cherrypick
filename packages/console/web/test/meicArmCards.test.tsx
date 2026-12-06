@@ -84,7 +84,7 @@ describe("the MEIC arm tiles", () => {
     const html = text(tile(quiet, null));
     expect(html).toContain("no book to draw");
     expect(html).toContain("0 filled of 80 checks");
-    expect(html).toContain("80 of 80 refused: outside the entry window, on a blackout day, or at a cap");
+    expect(html).toContain("80 of 80 refused: outside its entry window, on a no-entry day, or at an entry limit");
     expect(html).not.toContain("100%");
   });
 
@@ -118,9 +118,9 @@ describe("the MEIC arm tiles", () => {
 
   it("says each refusal in words, and an outcome it does not know by its own name", () => {
     const refusal = (key: string) => armTiles([], [rail("a", 10, 0, { [key]: 4 })])[0]!.refusal!.reason;
-    expect(refusal("duplicate_blocked")).toBe("a structure already held");
-    expect(refusal("gate_blocked")).toBe("an entry gate");
-    expect(refusal("no_candidate")).toBe("no strikes cleared every gate");
+    expect(refusal("duplicate_blocked")).toBe("the same structure already held");
+    expect(refusal("gate_blocked")).toBe("an entry gate or a wait");
+    expect(refusal("no_candidate")).toBe("no usable strikes");
     expect(refusal("new_rule_blocked")).toBe("new rule blocked");
   });
 
@@ -137,6 +137,8 @@ describe("the MEIC arm tiles", () => {
   it("draws no refusal bar for an arm with no refusal, nor for control on another scale", () => {
     const [a] = armTiles([forestArm("a", 4, 10)], [rail("a", 40, 4, {})]);
     expect(tile(a!, null)).toContain('style="width:0%"');
+    expect(tile(a!, null)).not.toContain("<span></span>");
+    expect(text(tile(a!, null))).not.toContain("refused");
     const c = armTiles([forestArm("control", 296, 900), forestArm("a", 5, 10)], [rail("control", 400, 296, { window_blocked: 104 })]).find(
       (t) => t.arm === "control",
     )!;

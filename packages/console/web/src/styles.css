@@ -7468,18 +7468,13 @@ select.text-input {
   color: var(--text-muted);
 }
 
+/* The fills, then the refusal in words under them (the words run long, so each has the line), then
+   the refusal's bar. */
 .meic-arm-checks {
   margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-/* The fills, then the refusal in words under them: the words run long, so each has the line. */
-.meic-arm-checks-line {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   font-size: 11.5px;
   color: var(--text-muted);
 }

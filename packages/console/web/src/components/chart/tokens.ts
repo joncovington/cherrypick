@@ -28,7 +28,7 @@ export const SPOT_COLOR = "var(--amber-line)";
 /**
  * The attempt-outcome vocabulary, in the order a refusal is most worth knowing about --
  * extracted from `components/Attempts.tsx`'s own `OUTCOMES`, the single source both the ArmRail
- * and the AttemptTimeline read through `COLOR_OF`/`LABEL_OF`. `no_fill` is deliberately its own
+ * and the AttemptTimeline read through `OUTCOME_COLOR_OF` and their own short labels. `no_fill` is deliberately its own
  * entry and its own colour: under a fill-based cadence clock an entry that cleared every gate and
  * simply did not fill neither spent the arm's slot nor was refused by a rule, and colouring it as
  * a gate refusal would make the gates look stricter than they are. `reason` says in words why an
@@ -44,15 +44,15 @@ export const OUTCOMES = [
     reason: "the sign rule, or a strike already held",
     color: "var(--chart-special)",
   },
-  { key: "duplicate_blocked", label: "duplicate", reason: "a structure already held", color: "#c9628a" },
-  { key: "gate_blocked", label: "gate", reason: "an entry gate", color: "#e88a5c" },
+  { key: "duplicate_blocked", label: "duplicate", reason: "the same structure already held", color: "#c9628a" },
+  { key: "gate_blocked", label: "gate", reason: "an entry gate or a wait", color: "#e88a5c" },
   {
     key: "window_blocked",
     label: "window",
-    reason: "outside the entry window, on a blackout day, or at a cap",
+    reason: "outside its entry window, on a no-entry day, or at an entry limit",
     color: "#8a9c4a",
   },
-  { key: "no_candidate", label: "no candidate", reason: "no strikes cleared every gate", color: "#6c7480" },
+  { key: "no_candidate", label: "no candidate", reason: "no usable strikes", color: "#6c7480" },
   { key: "no_fill", label: "no fill", reason: "it cleared every gate and did not fill", color: "var(--amber-line)" },
 ] as const;
 
