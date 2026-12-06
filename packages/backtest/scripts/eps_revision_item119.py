@@ -197,15 +197,23 @@ def build_reports(inputs: dict, rule: dict, *, first: str, through: str) -> tupl
     each drop by reason."""
     dropped: Counter = Counter()
     rows: list[dict] = []
+    candidates, latest = [], {}
     for symbol, day_s, when in inputs["reports"]:
         if not first <= day_s <= through:
             continue
-        d = _day(day_s)
-        target = target_period(inputs["history"].get(symbol, []), d, rule)
+        target = target_period(inputs["history"].get(symbol, []), _day(day_s), rule)
         if target is None:
             dropped["no target period"] += 1
             continue
+        candidates.append((symbol, day_s, when, target))
+        key = (symbol, target[0])
+        latest[key] = max(latest.get(key, ""), day_s)  # a revised date replaces the tentative one
+    for symbol, day_s, when, target in candidates:
         period_end, reported, hist_est = target
+        if latest[(symbol, period_end)] != day_s:
+            dropped["duplicate report"] += 1
+            continue
+        d = _day(day_s)
         early, late, why = snapshot_pair(inputs["estimates"].get(symbol, []), period_end, d, rule)
         if early is None or late is None:
             dropped[why] += 1
@@ -362,16 +370,16 @@ def judge_test(movers: list[dict], rule: dict, name: str, *, resamples: int | No
     outcome, sign = spec["outcome"], spec["sign"]
     top = rule["quintiles"] - 1
     years = counted_years(movers, rule)
-    out: dict = {"n": len(movers), "years_counted": len(years)}
-    if len(years) < rule["min_years"] or len(movers) < rule["min_movers"]:
-        return {
-            **out,
-            "verdict": NO_VERDICT,
-            "why": f"{len(movers)} movers in {len(years)} counted years: too few",
-        }
     total = spread(movers, outcome, top)
     bs = rule["bootstrap"]
     se = quarter_boot_se(movers, outcome, top, resamples=resamples or bs["resamples"], seed=bs["seed"])
+    limit = None if se is None else rule["t_bar"] * se  # the smallest spread the t bar can tell from noise
+    out: dict = {"n": len(movers), "years_counted": len(years), "detectable": limit}
+    if len(years) < rule["min_years"] or len(movers) < rule["min_movers"]:
+        why = f"{len(movers)} movers in {len(years)} counted years: too few"
+        if limit is not None:
+            why += f", so no spread larger than {_fmt(limit, 4)} can be told from noise"
+        return {**out, "verdict": NO_VERDICT, "why": why}
     t = _t_stat(total, se)
     by_year = {y: spread(rs, outcome, top) for y, rs in years.items()}
     signed = sum(1 for v in by_year.values() if v is not None and sign * v > 0)
@@ -388,7 +396,8 @@ def judge_test(movers: list[dict], rule: dict, name: str, *, resamples: int | No
     if out["verdict"] == PASS:
         out["why"] = f"{head} and both name-halves; provisional until the forward read"
     else:
-        out["why"] = f"{head}; fails {', '.join(k for k, ok in checks.items() if not ok)}"
+        failed = ", ".join(k for k, ok in checks.items() if not ok)
+        out["why"] = f"{head}; fails {failed}; the t bar detects {_fmt(limit, 4)}"
     return out
 
 
@@ -582,11 +591,14 @@ def read_clone(earn, stocks, names: list[str], first: str, through: str) -> dict
         f"AND act_symbol IN ({marks}) ORDER BY act_symbol, date",
         (lo, *keys),
     )
-    prices: dict[str, dict] = {}
-    for s, d, c in sc.fetchall():
-        p = prices.setdefault(spelled[s], {"d": [], "c": []})
-        p["d"].append(d.isoformat())
-        p["c"].append(float(c))
+    closes: dict[str, dict[str, float]] = {}
+    for (
+        s,
+        d,
+        c,
+    ) in sc.fetchall():  # two spellings of one name may both hold a date: one close each, in date order
+        closes.setdefault(spelled[s], {})[d.isoformat()] = float(c)
+    prices = {n: {"d": sorted(p), "c": [p[d] for d in sorted(p)]} for n, p in closes.items()}
     sc.execute(
         f"SELECT act_symbol, ex_date FROM split WHERE ex_date >= %s AND act_symbol IN ({marks})",
         (lo, *keys),
@@ -600,7 +612,7 @@ def read_clone(earn, stocks, names: list[str], first: str, through: str) -> dict
         "sales": dict(snaps["sales_estimate"]),
         "history": dict(history),
         "prices": prices,
-        "splits": dict(splits),
+        "splits": {n: sorted(set(v)) for n, v in splits.items()},
     }
 
 
@@ -635,6 +647,13 @@ def cmd_fetch(args) -> int:
         if args.window == "forward"
         else {"from": rule["first_report"], "through": rule["through"]}
     )
+    if args.window == "forward" and date.today() < _day(rule["forward"]["read_after"]):
+        print(
+            json.dumps(
+                {"ok": False, "error": f"the forward window is fetched from {rule['forward']['read_after']}"}
+            )
+        )
+        return 1
     names, updated_on = universe_names()
     conns = [
         mysql.connector.connect(
@@ -649,6 +668,7 @@ def cmd_fetch(args) -> int:
             c.close()
     inputs["universe"] = {"updated_on": updated_on, "names": len(names)}
     inputs["window"] = {"from": window["from"], "through": window["through"]}
+    inputs["fetched_on"] = date.today().isoformat()
     inputs["fingerprint"] = fingerprint(inputs)
     default = "inputs_forward.json" if args.window == "forward" else "inputs.json"
     path = Path(args.out) if args.out else out_dir() / default
@@ -669,6 +689,10 @@ def _read_json(path: Path) -> dict:
 def cmd_study(args) -> int:
     rule = FORECAST_RULE
     inputs = _read_json(Path(args.inputs) if args.inputs else out_dir() / "inputs.json")
+    bad = window_problem(inputs, rule["first_report"], rule["through"])
+    if bad:
+        print(json.dumps({"ok": False, "error": bad}))
+        return 1
     first = (_day(rule["through"]) - timedelta(days=730)).isoformat() if args.smoke else rule["first_report"]
     rows, dropped = build_reports(inputs, rule, first=first, through=rule["through"])
     with core_progress.Reporter(f"eps_revision_item{ITEM}-study") as rep:
@@ -691,14 +715,39 @@ def cmd_study(args) -> int:
     return 0
 
 
-def forward_refusal(rule: dict, today: date, history: dict, *, spent: bool) -> str | None:
-    """Why the forward read may not run now: it is read once, after its declared date, and only confirms a
-    history pass."""
+def window_problem(inputs: dict, first: str, through: str) -> str | None:
+    """Why `inputs` do not hold the window a step reads: they must cover it."""
+    w = inputs.get("window") or {}
+    if w.get("from") is None or w.get("through") is None or w["from"] > first or w["through"] < through:
+        return f"the inputs cover {w.get('from')} to {w.get('through')}, not {first} to {through}"
+    return None
+
+
+def forward_refusal(
+    rule: dict, today: date, history_doc: dict | None, inputs: dict | None, *, spent: bool
+) -> str | None:
+    """Why the forward read may not run now: it is read once, after its declared date, on inputs fetched
+    after it, and only to confirm a history result the real rule judged."""
+    fw = rule["forward"]
     if spent:
         return "the forward read is spent: forward.json exists"
-    if today < _day(rule["forward"]["read_after"]):
-        return f"the forward read waits for {rule['forward']['read_after']}"
-    if not any((history.get(n) or {}).get("verdict") == PASS for n in rule["tests"]):
+    if today < _day(fw["read_after"]):
+        return f"the forward read waits for {fw['read_after']}"
+    if inputs is None:
+        return "there are no forward inputs: run fetch --window forward"
+    fetched = inputs.get("fetched_on")
+    if fetched is None or _day(fetched) < _day(fw["read_after"]):
+        when = fetched or "an unknown date"
+        return f"the forward inputs were fetched on {when}, before {fw['read_after']}: fetch again"
+    bad = window_problem(inputs, fw["from"], fw["through"])
+    if bad:
+        return bad
+    if history_doc is None:
+        return "there is no history result to confirm"
+    if history_doc.get("smoke") or history_doc.get("verdict") == "smoke":
+        return "the history result is a smoke, not the study's"
+    arms = history_doc.get("arms") or {}
+    if not any((arms.get(n) or {}).get("verdict") == PASS for n in rule["tests"]):
         return "no test passed history, so there is nothing to confirm"
     return None
 
@@ -706,15 +755,18 @@ def forward_refusal(rule: dict, today: date, history: dict, *, spent: bool) -> s
 def cmd_forward(args) -> int:
     rule = FORECAST_RULE
     fw = rule["forward"]
-    results, path = out_dir() / "results.json", Path(args.out) if args.out else out_dir() / "forward.json"
-    history = _read_json(Path(args.history) if args.history else results).get("arms", {})
-    why_not = forward_refusal(rule, date.today(), history, spent=path.exists())
+    spent = out_dir() / "forward.json"
+    path = Path(args.out) if args.out else spent
+    results = Path(args.history) if args.history else out_dir() / "results.json"
+    where = Path(args.inputs) if args.inputs else out_dir() / "inputs_forward.json"
+    history_doc = _read_json(results) if results.exists() else None
+    inputs = _read_json(where) if where.exists() else None
+    why_not = forward_refusal(rule, date.today(), history_doc, inputs, spent=spent.exists() or path.exists())
     if why_not:
         print(json.dumps({"ok": False, "error": why_not}))
         return 1
-    inputs = _read_json(Path(args.inputs) if args.inputs else out_dir() / "inputs_forward.json")
     rows, dropped = build_reports(inputs, rule, first=fw["from"], through=fw["through"])
-    doc = forward_doc(rows, history, rule)
+    doc = forward_doc(rows, history_doc["arms"], rule)
     doc["dropped"] = dict(dropped)
     doc["inputs"] = inputs.get("fingerprint")
     _emit(path, doc, {"verdict": doc["verdict"]})
