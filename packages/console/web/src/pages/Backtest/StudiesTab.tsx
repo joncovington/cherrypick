@@ -33,7 +33,7 @@ export function resultsLine(row: StudyRow): string {
 export function headline(board: StudiesBoard): string {
   const count = (g: StudyGroup) => board.rows.filter((r) => r.group === g).length;
   const finished = board.rows.filter((r) => r.group === "finished");
-  const by = ["passed", "failed", "no_verdict", "retired"]
+  const by = ["passed", "provisional", "failed", "no_verdict", "retired"]
     .map((s) => [s, finished.filter((r) => r.status === s).length] as const)
     .filter(([, n]) => n > 0)
     .map(([s, n]) => `${n} ${statusWord(s)}`);

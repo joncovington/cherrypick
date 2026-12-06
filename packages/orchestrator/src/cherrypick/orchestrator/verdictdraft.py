@@ -24,11 +24,42 @@ BAR_WORDS = {
     "delta": "the delta bar (edge beyond its financed delta)",
 }
 STATUS = {PASS: "passed", FAIL: "failed", NO_VERDICT: "no_verdict"}
+YEARLY = "yearly"
 NUMBER = re.compile(r"\d[\d.,]*")
 ORDINALS = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth"}
 
 
+def is_yearly(rule) -> bool:
+    """Whether a study's rule is the kit's yearly rule (#1771), whose pass is a history pass, recorded
+    `provisional` until the sessions after its declaration confirm it."""
+    return isinstance(rule, dict) and rule.get("splits") == YEARLY
+
+
+def _bars(failed: list) -> str:
+    return " and ".join(BAR_WORDS.get(b, b) for b in failed) or "its bars"
+
+
+def _yearly_words(arm: str, a: dict) -> str:
+    """A yearly arm in words: its history's bars, then its years (`rule._evaluate_yearly`)."""
+    hist, years = a.get("history") or {}, a.get("years") or {}
+    if hist.get("verdict") == FAIL:
+        return f"`{arm}` fails {_bars(hist.get('failed') or [])} over the history"
+    if hist.get("verdict") != PASS:
+        return f"`{arm}` is no verdict: too few trades for its declared floor"
+    if not years.get("counted"):
+        return f"`{arm}` is no verdict: no year held enough trades to count"
+    head = f"`{arm}` passes the history's bars"
+    if not years.get("majority"):
+        return f"{head} but does not beat bills in most of its years"
+    if years.get("hard_half") is False:
+        return f"{head} but does not beat bills in half its hard years"
+    hard = ", the hard ones included" if years.get("hard_half") else ""
+    return f"{head} and beats bills in most of its years{hard}"
+
+
 def _arm_words(arm: str, a: dict) -> str:
+    if "years" in a:
+        return _yearly_words(arm, a)
     parts = a.get("parts") or []
     word = a.get("verdict")
     if word == PASS:
@@ -59,9 +90,10 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
     """The Result paragraph, the register status and outcome, and any figure the check found."""
     arms = block.get("arms") or {}
     word = study_word(block)
+    yearly = is_yearly(block.get("rule"))
     passed = sorted(a for a, b in arms.items() if b.get("verdict") == PASS)
     head = {
-        PASS: f"pass, {', '.join(f'`{a}`' for a in passed)}",
+        PASS: f"{'history pass' if yearly else 'pass'}, {', '.join(f'`{a}`' for a in passed)}",
         FAIL: "fail, every arm",
         NO_VERDICT: "no verdict",
     }
@@ -69,7 +101,10 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
     lines = [f"- **Result ({tag}): {head[word]}.**"]
     for arm, a in sorted(arms.items()):
         unread = any(p.get("verdict") == NOT_READ for p in a.get("parts", []))
-        tail = "; the holdouts after it are not read" if unread else ""
+        if yearly:
+            tail = "; the sessions after its declaration are read forward" if a.get("verdict") == PASS else ""
+        else:
+            tail = "; the holdouts after it are not read" if unread else ""
         lines.append(f"  {_arm_words(arm, a)}{tail}.")
     lines.append(f"  Every figure is in the local result (`{results_dir}`).")
     paragraph = "\n".join(lines)
@@ -78,7 +113,7 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
         outcome = f"provisional: {outcome}"
     allowed = allowed_words(item, block, day)
     return {
-        "status": STATUS[word],
+        "status": "provisional" if yearly and word == PASS else STATUS[word],
         "paragraph": paragraph,
         "outcome": outcome,
         "figures": figures(paragraph + "\n" + outcome, allowed),

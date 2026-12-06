@@ -751,7 +751,7 @@ export interface ChainStep {
 }
 
 const TASK_STATE: Record<string, ChainState> = { done: "done", running: "running", queued: "queued", failed: "failed", stopped: "failed" };
-const FINISHED_STATUSES = ["passed", "failed", "no_verdict", "retired", "observation"];
+const FINISHED_STATUSES = ["passed", "provisional", "failed", "no_verdict", "retired", "observation"];
 
 function isFetch(t: StudyTask): boolean {
   return (t.kind ?? "").startsWith("fetch") || /fetch/i.test(t.step);

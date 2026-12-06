@@ -25,7 +25,7 @@ from datetime import date, timedelta
 
 from . import researchqueue as rq
 from .forwardcheck import COLLECTING, DRIFT, INVALID, KILL
-from .hypotheses import VERDICTS
+from .hypotheses import PROVISIONAL, VERDICTS
 
 ON = ("you", "queue", "forward", "code", "nothing")
 #: Paper sessions before a pace is read from them: fewer says nothing about when.
@@ -114,6 +114,8 @@ def _waiting(row, tasks, forward, written, has_script, today, unqueued=None) -> 
     if status == "observation":
         return "nothing", "An observation: nothing runs."
     unread, forward = forward is None, list(forward or [])
+    if status == PROVISIONAL:
+        return "forward", "Its history passed: the sessions after its declaration confirm it."
     if status in VERDICTS:
         return _after_verdict(row, forward, today)
     # An open failure with no later run of its name (`by`): a name that failed twice is one job, and

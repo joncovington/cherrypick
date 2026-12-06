@@ -51,14 +51,20 @@ from cherrypick.core.jsonio import write_json_atomic
 from .researchqueue import SCRIPT_DIRS, repo_root
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
-#: no verdict and no result files, sits with the finished rows, and is never re-tested.
-STATUSES = ("observation", "declared", "running", "passed", "failed", "no_verdict", "retired")
+#: no verdict and no result files, sits with the finished rows, and is never re-tested. `provisional`
+#: (#1771): a history pass under the yearly rule, recorded with its result and not a pass until the
+#: sessions after its declaration confirm it; never counted as judged or passed by `false_passes`, never
+#: re-tested, and apart from `is_provisional`, which reads the word in an older verdict's outcome.
+PROVISIONAL = "provisional"
+STATUSES = ("observation", "declared", "running", "passed", PROVISIONAL, "failed", "no_verdict", "retired")
 REJECTED = ("failed",)
 RETESTABLE = ("declared", "passed", "failed", "no_verdict")
 MATCH_ON = ("setup", "side", "structure", "window")
 FOUR_PARTS = ("measure", "expected", "sample", "rule")
 REQUIRED_NEW = (*FOUR_PARTS, "mechanism", *MATCH_ON)
 VERDICTS = ("passed", "failed", "no_verdict")
+#: The statuses a recorded result stands behind: a verdict, or a history pass waiting on its forward read.
+RECORDED = (*VERDICTS, PROVISIONAL)
 RESULT_PREFIX = "{home}/"
 ITEM_STUDY = re.compile(r"^item\d+$")
 REREAD_AFTER = 100
@@ -310,7 +316,7 @@ def check(reg: dict, *, root: Path | None = None) -> list[str]:
                 isinstance(r, dict) and r.get("explanation") and r.get("check") for r in rivals
             ):
                 problems.append(f"{tag}: a new hypothesis names its rival explanations, each with its check")
-            if row.get("status") in VERDICTS and not row.get("results"):
+            if row.get("status") in RECORDED and not row.get("results"):
                 problems.append(f"{tag}: a verdict names its result files in results")
         results = row.get("results")
         if results is not None and not (
@@ -421,7 +427,7 @@ def _act_change(study: str, state: str, link: str | None, note: str | None, at: 
         if state == "none":
             row.pop("acted", None)
             return
-        if row.get("status") not in VERDICTS:
+        if row.get("status") not in RECORDED:
             raise Refused(f"{study} has no result yet ({row.get('status')}): nothing to act on")
         acted = {"state": state, "link": link, "note": note}
         row["acted"] = {
@@ -509,7 +515,7 @@ def _result_problems(row: dict, tag: str, state: str | None) -> list[str]:
     """A row and its Result file must agree on whether the verdict is recorded (#1067): a verdict row
     whose Result still says not yet run, or a declared row whose Result is written."""
     status = row.get("status")
-    if status in VERDICTS and state == "pending":
+    if status in RECORDED and state == "pending":
         return [f"{tag}: status {status} but its Result still says {PENDING}"]
     if status == "declared" and state == "recorded":
         return [f"{tag}: its Result is recorded but its status is still declared"]
@@ -799,7 +805,7 @@ def board(
                 x.update(dict.fromkeys(FIGURE_FIELDS))
         active = any(q.get("status") in ACTIVE for q in tasks)
         status = r.get("status")
-        if status in VERDICTS or status == "retired":
+        if status in RECORDED or status == "retired":
             group = "finished"
         elif status == "observation":
             group = "observation"
