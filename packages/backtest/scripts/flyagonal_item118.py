@@ -47,7 +47,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from cherrypick.core import calendar as cal
-from cherrypick.core import fees, progress, robustness
+from cherrypick.core import chaindelta, fees, progress, robustness
 
 from cherrypick.backtest.fullset import MID_DAYS, NEAR_DAYS, weekly_expiry
 from cherrypick.backtest.study import checks as ck
@@ -55,7 +55,18 @@ from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-06",
+        "what": "The spot is the short expiry's put-call parity forward at the bar "
+        "(core.chaindelta.forward_from_parity), not the median of the rows' underlying column.",
+        "why": "The full set's chain stores leave the underlying column empty, so the smoke run found "
+        "no spot and placed no week.",
+        "decided": "the suite's method for these stores (automations IntradayChainHistory); the owner "
+        "asked for the study to run",
+        "before_read": True,
+    },
+)
 
 #: The kit's three bars on the one judged arm, over one run cut at the backtest's holdout date.
 RULE = {
@@ -286,9 +297,11 @@ def two_sided(q: dict | None) -> bool:
 
 
 def spot_of(chain: dict) -> float | None:
-    """The bar's underlying: the median of what its rows record."""
-    xs = [q["underlying"] for q in chain.values() if q.get("underlying")]
-    return statistics.median(xs) if xs else None
+    """The bar's spot: the expiry's put-call parity forward, F = K + C - P at the strike whose call and
+    put mids are closest (the stores hold no underlying); None without a quoted pair."""
+    return chaindelta.forward_from_parity(
+        {"strike": k, "right": r, "bid": q["bid"], "ask": q["ask"]} for (k, r), q in chain.items()
+    )
 
 
 # --------------------------------------------------------------------------- the position

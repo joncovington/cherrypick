@@ -347,3 +347,27 @@ def test_the_delta_neighbours_are_flagged_a_plateau_or_a_lone_peak():
              "move": 0.0, "fills": {}, "variants": variants}]  # fmt: skip
     got = m.report(rows)["neighbourhood"]
     assert (got["call"]["verdict"], got["put"]["verdict"]) == ("lone_peak", "plateau")
+
+
+# --------------------------------------------------------------------------- the spot
+def test_the_spot_is_the_expirys_parity_forward_the_stores_leaving_underlying_empty():
+    # The full set's chain stores hold no underlying; the spot is F = K + C - P at the strike whose
+    # call and put mids are closest, the suite's method for these stores.
+    chain = {
+        (5000.0, "C"): {"bid": 50.0, "ask": 51.0, "delta": 0.5, "underlying": None},
+        (5000.0, "P"): {"bid": 40.0, "ask": 41.0, "delta": -0.5, "underlying": None},
+        (5100.0, "C"): {"bid": 10.0, "ask": 11.0, "delta": 0.2, "underlying": None},
+    }
+    assert m.spot_of(chain) == pytest.approx(5010.0)
+    assert m.spot_of({(5100.0, "C"): chain[(5100.0, "C")]}) is None
+
+
+def test_a_store_with_no_underlying_still_trades(tmp_path):
+    plan, paths = _small_store(tmp_path)
+    for p in paths.values():
+        conn = sqlite3.connect(p)
+        conn.execute("UPDATE intraday_chain_quotes SET underlying = NULL")
+        conn.commit()
+        conn.close()
+    (arms, coverage), _ = _run(plan, paths)
+    assert len(arms["placed"]) == 1 and coverage["placed"]["skipped"] == []
