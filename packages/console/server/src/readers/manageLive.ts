@@ -70,8 +70,10 @@ function arr(v: unknown): unknown[] {
 }
 
 /** OCC 2010 → DXLink streamer symbol, as `cherrypick.core.streamcache.occ_to_streamer_symbol` keys
- *  the cache ("GLW   261120P00112500" → ".GLW261120P112.5"). "" for anything that is not an option. */
+ *  the cache ("GLW   261120P00112500" → ".GLW261120P112.5"). A streamer symbol already
+ *  (MEIC's ledgers record legs as `.SPXW261204P7250`) passes through; "" for anything else. */
 export function occToStreamer(occ: string): string {
+  if (occ.startsWith(".")) return occ;
   const root = occ.slice(0, 6).trim();
   const m = /^(\d{6})([CP])(\d{5})(\d{3})/.exec(occ.slice(6));
   if (!root || !m) return "";
