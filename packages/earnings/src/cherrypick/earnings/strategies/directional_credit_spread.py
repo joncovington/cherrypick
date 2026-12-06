@@ -112,11 +112,7 @@ def fetch_price_and_term_structure(
             method=scanner.expected_move_method(config),
         )
 
-        winrate_result = scanner.compute_winrate(
-            symbol,
-            config,
-            scanner.winrate_lookback(config),
-        )
+        winrate_result = scanner.compute_winrate(symbol, config, scanner.winrate_lookback(config))
         realized_move_dispersion = None
         if winrate_result.get("ok"):
             realized_moves = [

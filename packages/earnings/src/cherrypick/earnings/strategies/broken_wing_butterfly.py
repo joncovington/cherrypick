@@ -98,11 +98,7 @@ def fetch_price_and_expected_move(
         expected_move = STRADDLE_TO_EM_FACTOR * (front_call["mid"] + front_put["mid"])
         expected_move_pct = expected_move / price
 
-        winrate_result = scanner.compute_winrate(
-            symbol,
-            config,
-            scanner.winrate_lookback(config),
-        )
+        winrate_result = scanner.compute_winrate(symbol, config, scanner.winrate_lookback(config))
         realized_move_dispersion = None
         if winrate_result.get("ok"):
             realized_moves = [

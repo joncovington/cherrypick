@@ -88,11 +88,7 @@ def fetch_price_and_term_structure(
         liquidity = scanner.fetch_liquidity_criteria(symbol, front_exp, expirations, front_call, front_put)
 
         # Entry condition: Check realized move history for consistency
-        winrate_result = scanner.compute_winrate(
-            symbol,
-            config,
-            scanner.winrate_lookback(config),
-        )
+        winrate_result = scanner.compute_winrate(symbol, config, scanner.winrate_lookback(config))
 
         realized_move_dispersion = None
         if winrate_result.get("ok"):
