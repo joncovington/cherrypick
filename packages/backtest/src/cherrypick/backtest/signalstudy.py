@@ -57,6 +57,8 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import signals as sg
 from cherrypick.core import volindex
 
+from . import splitrule
+
 #: Where bars come from, and whether a result over them is derived from licensed data.
 SOURCES = {
     "history": {"intraday": False, "licensed": False},
@@ -351,7 +353,7 @@ def difference(fired: Mapping, control: Mapping) -> dict | None:
 
 
 def in_span(request: Mapping, session: str) -> bool:
-    return request.get("from", "") <= session <= request.get("through", "9999-12-31")
+    return request.get("from", "") <= session <= request.get("through", splitrule.OPEN_END)
 
 
 def control_entries(

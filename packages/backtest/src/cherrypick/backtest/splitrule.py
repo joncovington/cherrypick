@@ -33,7 +33,8 @@ def part(day: str, splits: Sequence[str]) -> int:
 
 def before(day: str, split: str) -> bool:
     """Whether `day` is in the design part of a history cut once at `split`. A missing split raises
-    TypeError at the first comparison; only `is_design` reads it as no held-out part."""
+    TypeError when a day is compared (an empty list compares none); only `is_design` reads it as no
+    held-out part."""
     return day < split
 
 
