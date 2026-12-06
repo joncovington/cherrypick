@@ -189,7 +189,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   must stay purgeable (a marked directory the backup skips). The network is reached by the fetch only,
   the key lives in the keyring only, and a run is a pure function of the local store. A study result's
   year-by-year long run also reads two public local files, by file and read-only: SPY's daily closes
-  from the technicals stock history and the Cboe VIX file. No AI, no broker. The
+  from the technicals stock history and the Cboe VIX file. The VIX pass also reads the gex recorder's
+  `gex_history.db`, read-only through `cherrypick.core`, to copy its VIX rows into a vendor store's session
+  the vendor left without one. No AI, no broker. The
   library screen's trial ledger and plans (`data/library/trials.db`, `data/library/plans/`) hold
   hashes and names only; its results over our own recording sit beside them, with their trades. One
   write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry
