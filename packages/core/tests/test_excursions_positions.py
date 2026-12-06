@@ -170,7 +170,13 @@ def test_list_tags_a_live_close_with_the_arm_that_took_it(tmp_path, capsys, monk
 
     @contextmanager
     def window(db, schema, start, end, era):
-        yield conn, [{"position_id": None, "arm": "live", "live_arm": "pm-200"}, {"position_id": None, "arm": "live"}]
+        yield (
+            conn,
+            [
+                {"position_id": None, "arm": "live", "live_arm": "pm-200"},
+                {"position_id": None, "arm": "live"},
+            ],
+        )
 
     monkeypatch.setattr(ledgers, "open_window", window)
     cli.main(["list", "--db", str(tmp_path / "earnings.db"), "--schema", "earnings"])

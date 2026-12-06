@@ -234,7 +234,9 @@ def live_db(tmp_path):
     """MEIC's live ledger: every row's `arm` is the account ('live'); the arm that took it is `live_arm`."""
     path = tmp_path / "meic_trades.db"
     conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE ic_trades (symbol TEXT, arm TEXT, live_arm TEXT, pnl REAL, fees REAL, exit_time TEXT)")
+    conn.execute(
+        "CREATE TABLE ic_trades (symbol TEXT, arm TEXT, live_arm TEXT, pnl REAL, fees REAL, exit_time TEXT)"
+    )
     conn.executemany(
         "INSERT INTO ic_trades (symbol, arm, live_arm, pnl, fees, exit_time) VALUES (?,?,?,?,?,?)",
         [
