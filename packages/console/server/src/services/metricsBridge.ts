@@ -1,5 +1,6 @@
 import type {
   CvarTail,
+  FirstUnscored,
   MaeNetResult,
   RegimeNet,
   RollingEra,
@@ -34,6 +35,9 @@ export interface ModuleMetricsGroup {
   reading: Record<string, unknown>;
   /** [session, net] pairs in session order -- `core.metrics.session_nets_dated`. */
   session_nets: Array<[string, number]>;
+  /** The earliest session holding a record with no net, and how many (`core.metrics.first_unscored`);
+   *  absent from an older core. */
+  first_unscored?: FirstUnscored;
   /** Raw per-trade net P&L, in the same row order the schema's reader returned them. */
   trade_nets: number[];
   /** The group's money laid out to add up (`core.metrics.money`); absent from an older core. */

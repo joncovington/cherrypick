@@ -143,6 +143,18 @@ describe("readModulePerformance", () => {
     expect(out.groups[0]?.underwater).toEqual(underwater);
   });
 
+  it("passes core's first unscored session through, for the cumulative line to stop at (#1848)", async () => {
+    const first_unscored = { session: "2026-08-20", records: 2 };
+    setMetricsCaller(() => ({
+      ...READING,
+      metrics: { ...READING.metrics, groups: { control: { ...READING.metrics.groups.control, first_unscored } } },
+    }));
+    const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
+    expect(out.groups[0]?.firstUnscored).toEqual({ session: "2026-08-20", records: 2 });
+    // The series it stops is passed through whole.
+    expect(out.groups[0]?.sessionNets).toEqual([["2026-08-20", 12.5]]);
+  });
+
   it("era='current' bounds start to the suite's own data_epoch date", async () => {
     const seen: Array<[string | null, string | null]> = [];
     setMetricsCaller((_db, _schema, start, end) => {

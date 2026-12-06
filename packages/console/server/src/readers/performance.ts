@@ -181,6 +181,7 @@ export async function readModulePerformance(
     tag,
     reading: g.reading,
     sessionNets: g.session_nets,
+    ...(g.first_unscored ? { firstUnscored: g.first_unscored } : {}),
     tradeNets: g.trade_nets,
     ...(g.money ? { money: g.money } : {}),
     ...(g.rolling ? { rolling: g.rolling } : {}),

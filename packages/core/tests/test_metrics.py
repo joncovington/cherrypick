@@ -159,6 +159,40 @@ def test_session_nets_dated_matches_session_nets_values_and_order():
     assert [v for _, v in dated] == metrics.session_nets(records)
 
 
+def test_first_unscored_names_the_earliest_session_holding_a_record_with_no_net():
+    records = [
+        _rec(20.0, session="2026-07-21"),
+        {"net_pnl": None, "session": "2026-07-23"},
+        _rec(5.0, session="2026-07-22"),
+        {"net_pnl": None, "session": "2026-07-22"},  # beside a scored record: still the gap
+        _rec(-3.0, session="2026-07-24"),
+    ]
+    assert metrics.first_unscored(records) == {"session": "2026-07-22", "records": 2}
+    # The count is the reading's own.
+    assert metrics.first_unscored(records)["records"] == metrics.calibration_reading(records)["unscored"]
+
+
+def test_first_unscored_names_a_session_that_has_no_net_at_all():
+    # Every record of 07-22 lacks a net, so the session is missing from the series it cuts.
+    records = [
+        _rec(20.0, session="2026-07-21"),
+        {"net_pnl": None, "session": "2026-07-22"},
+        _rec(1.0, session="2026-07-23"),
+    ]
+    assert "2026-07-22" not in dict(metrics.session_nets_dated(records))
+    assert metrics.first_unscored(records) == {"session": "2026-07-22", "records": 1}
+
+
+def test_first_unscored_is_empty_when_every_record_has_a_net_or_none_has_a_session():
+    assert metrics.first_unscored([_rec(1.0, session="2026-07-21")]) == {"session": None, "records": 0}
+    assert metrics.first_unscored([]) == {"session": None, "records": 0}
+    # Unscored, but on no session: nothing to cut at, still counted.
+    assert metrics.first_unscored([{"net_pnl": None, "session": None}]) == {"session": None, "records": 1}
+    # Beside one that has a session, it is counted and the cut falls on the other.
+    both = [{"net_pnl": None, "session": None}, {"net_pnl": None, "session": "2026-07-22"}]
+    assert metrics.first_unscored(both) == {"session": "2026-07-22", "records": 2}
+
+
 def _days(n, entries_per_day=1, day_net=lambda i: 10.0 if i % 3 else -12.0):
     """`n` sessions, each split across `entries_per_day` equal entries that sum to that day's net."""
     return [

@@ -44,12 +44,23 @@ export interface GroupMoney {
   cost_drag_pct?: number | null;
 }
 
+/** The earliest session holding a trade with no recorded net, and how many such trades the group
+ *  holds (`core.metrics.first_unscored`, the reading's `unscored`). A running total over
+ *  `sessionNets` has no net from that session on. `session` is null when every trade has a net. */
+export interface FirstUnscored {
+  session: string | null;
+  records: number;
+}
+
 export interface ModulePerformanceGroup {
   tag: string;
   reading: Record<string, unknown>;
   /** Absent from an older core. */
   money?: GroupMoney;
   sessionNets: Array<[string, number]>;
+  /** Where `sessionNets` stops being whole (`core.metrics.first_unscored`); the cumulative card stops
+   *  its line there. Absent from an older core. */
+  firstUnscored?: FirstUnscored;
   tradeNets: number[];
   /**
    * Flies only: return on peak risk, standing in for `return_on_capital`, which flies cannot have

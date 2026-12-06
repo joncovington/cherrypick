@@ -18,6 +18,8 @@ flag, applies no era filter.
 Output: {"ok": true, "schema": ..., "n_records": N,
          "groups": {tag: {"reading": <calibration_reading>,
                            "session_nets": [[session, net], ...],
+                           "first_unscored": {"session": first session holding a record with
+                                              no net, or null, "records": how many},
                            "trade_nets": [net, ...],
                            "rolling", "tail", "underwater" (`core.analysis.underwater`),
                            "money": {trades, unrecorded, gross, fees, settlement, slippage, net,
@@ -52,6 +54,7 @@ from cherrypick.core.profiles import group_by_tag
 from . import (
     calibration_reading,
     cvar_tail,
+    first_unscored,
     mae_quartiles,
     money,
     net_by_label,
@@ -170,6 +173,9 @@ def cmd_read(args) -> dict:
         return {
             "reading": calibration_reading(group),
             "session_nets": [list(pair) for pair in dated],
+            # The earliest session holding a record with no net, and how many: a running total over
+            # `session_nets` has no net from there on, so a cumulative chart stops before it (#1848).
+            "first_unscored": first_unscored(group),
             # #996 part 3: the rolling window restarting at each era, the CVaR's own tail, and net
             # by the market's trend, each computed here so the page only draws them.
             "rolling": rolling_eras(dated, starts),

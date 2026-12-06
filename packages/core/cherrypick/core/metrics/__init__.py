@@ -358,6 +358,19 @@ def session_nets_dated(records: Sequence[Mapping]) -> list[tuple[str, float]]:
     return [(s, round(by_session[s], 2)) for s in sorted(by_session)]
 
 
+def first_unscored(records: Sequence[Mapping]) -> dict:
+    """Where the session series stops being whole: the earliest session holding a record with no
+    recorded net, and how many such records there are (`calibration_reading`'s `unscored`).
+
+    `session_nets_dated` leaves such a record out, so that session's figure is the other records'
+    net alone, and a session where none has a net is missing. A running total drawn over the series
+    has no net from that session on; a chart stops there (#1848). The series itself is unchanged.
+    `session` is None when every record has a net, or no unscored record carries a session."""
+    gaps = [r for r in records if r.get("net_pnl") is None]
+    sessions = [r["session"] for r in gaps if r.get("session")]
+    return {"session": min(sessions) if sessions else None, "records": len(gaps)}
+
+
 def money(records: Sequence[Mapping]) -> dict:
     """A group's money in the suite's layout (`docs/conventions/money-layout.md`): gross, then fees,
     settlement and slippage each in its own column, then net, so that gross - fees - settlement -
