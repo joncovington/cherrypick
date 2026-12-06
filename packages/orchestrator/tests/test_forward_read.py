@@ -197,8 +197,15 @@ def test_a_forward_retest_of_a_passed_row_reads_nothing_and_its_other_steps_reco
     assert said == "a forward retest of a study that is not provisional: nothing read"
     assert hy.load()["hypotheses"][0]["status"] == "passed"
     register_rows([_row()])
-    assert "not recorded" in rq.record_verdict(_task("forward-2027-03-plan"), doc(a=arm(read="kill")))
+    said = rq.record_verdict(_task("forward-2027-03-plan"), {"paths": []})
+    assert said == "not a register study's result: not recorded"
     assert "forward_read" not in hy.load()["hypotheses"][0]
+
+
+def test_a_forward_retest_reads_its_result_whatever_the_recipe_names_the_step(register_rows):
+    register_rows([_row()])
+    said = rq.record_verdict(_task("forward-2027-03-run"), doc(a=arm(read="kill")))
+    assert said == "forward read recorded on this machine: kill, now failed"
 
 
 def test_a_refused_forward_read_is_said_never_raised(register_rows):

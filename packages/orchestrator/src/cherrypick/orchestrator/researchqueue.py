@@ -776,22 +776,16 @@ def verdict_words(doc: dict | None) -> str | None:
     return ", ".join(f"{a} {w}" for a, w in v.items())
 
 
-#: A forward retest's study step (`hypotheses.forward_plan`), whose result a provisional row reads.
-FORWARD_STUDY_STEP = re.compile(r"^forward-\d{4}-\d{2}-study")
-
-
 def _read_forward(row: dict, doc: dict | None) -> str:
     """A provisional study's forward read from its forward retest's result (`verdictstore.read_forward`),
     said in words for the finish notice. A study that is not provisional is left alone. Never raises."""
-    from . import hypotheses, verdictstore
+    from . import verdictstore
 
-    study = str(row.get("study"))
     try:
-        entry = next((h for h in hypotheses.load().get("hypotheses", []) if h.get("study") == study), None)
-        if entry is None or entry.get("status") != verdictstore.verdictdraft.PROVISIONAL:
-            return "a forward retest of a study that is not provisional: nothing read"
         out = Path(str(row.get("output"))).expanduser()
-        rec = verdictstore.read_forward(study, out, doc, by=f"queue task {row['id']}")
+        rec = verdictstore.read_forward(str(row.get("study")), out, doc, by=f"queue task {row['id']}")
+    except verdictstore.NotProvisional:
+        return "a forward retest of a study that is not provisional: nothing read"
     except verdictstore.Refused as exc:
         return f"forward read not recorded: {exc}"
     except (OSError, ValueError, KeyError) as exc:
@@ -807,12 +801,15 @@ def record_verdict(row: dict, doc: dict | None) -> str:
     `itemNN` study records (a smoke, plan or context row writes a verdict block too, and is not the
     result); where the register lists a result file, only that file. Never raises: a study left
     unrecorded is named, and the queue goes on."""
-    from . import hypotheses, verdictstore
+    from . import hypotheses, verdictdraft, verdictstore
 
     study, step = str(row.get("study") or ""), str(row.get("step") or "")
-    if verdictstore.ITEM_STUDY.match(study) and FORWARD_STUDY_STEP.match(step):
+    if not verdictstore.ITEM_STUDY.match(study):
+        return "not a register study's result: not recorded"
+    # A forward retest's step whose result is a yearly verdict block, whatever the recipe names it.
+    if hypotheses.is_forward_step(step) and verdictdraft.is_yearly((doc or {}).get("rule")):
         return _read_forward(row, doc)
-    if not verdictstore.ITEM_STUDY.match(study) or not step.startswith("study"):
+    if not step.startswith("study"):
         return "not a register study's result: not recorded"
     try:
         reg = hypotheses.load()

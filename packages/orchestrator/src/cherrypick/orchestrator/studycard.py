@@ -42,13 +42,18 @@ def consequence(row: dict) -> str | None:
     return None if not text or text.lower().startswith("nothing") else text
 
 
+def _drifted(row: dict) -> bool:
+    """A provisional row whose forward read drifted: the user decides (`forwardread`)."""
+    return (row.get("forward_read") or {}).get("state") == DRIFT
+
+
 def needs_decision(row: dict) -> bool:
     """A result nobody has acted on that asks for it: every pass, a fail that names a consequence, and
     a provisional row whose forward read drifted."""
     if row.get("acted"):
         return False
     if row.get("status") == PROVISIONAL:
-        return (row.get("forward_read") or {}).get("state") == DRIFT
+        return _drifted(row)
     if row.get("status") not in ("passed", "failed"):
         return False
     return row["status"] == "passed" or consequence(row) is not None
@@ -123,7 +128,7 @@ def _waiting(row, tasks, forward, written, has_script, today, unqueued=None) -> 
     if status == PROVISIONAL:
         if row.get("acted"):
             return _acted_line(row["acted"])
-        if (row.get("forward_read") or {}).get("state") == DRIFT:
+        if _drifted(row):
             return "you", "Its forward read drifted below its history: decide what to do and record it."
         return "forward", "Its history passed: the sessions after its declaration confirm it."
     if status in VERDICTS:

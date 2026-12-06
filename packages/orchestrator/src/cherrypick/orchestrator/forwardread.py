@@ -24,12 +24,11 @@ Pure functions over the result document; `verdictstore.read_forward` records it.
 from __future__ import annotations
 
 from . import forwardcheck as fc
+from .forwardcheck import COLLECTING, CONFIRM, DRIFT, KILL
 
 PASS = "pass"
-#: A row's read that is still open, and the read the user decides on.
-COLLECTING, DRIFT = fc.COLLECTING, fc.DRIFT
 #: The status a closed read gives the row; a drift leaves it provisional.
-STATUS = {fc.CONFIRM: "passed", fc.KILL: "failed"}
+STATUS = {CONFIRM: "passed", KILL: "failed"}
 
 
 def arm_reads(doc: dict) -> dict[str, dict]:
@@ -59,7 +58,7 @@ def row_state(reads: dict[str, dict]) -> str:
         return COLLECTING
     if DRIFT in states:
         return DRIFT
-    return fc.CONFIRM if fc.CONFIRM in states else fc.KILL
+    return CONFIRM if CONFIRM in states else KILL
 
 
 def _named(reads: dict[str, dict], state: str) -> str:
@@ -69,10 +68,10 @@ def _named(reads: dict[str, dict], state: str) -> str:
 def outcome(reads: dict[str, dict], state: str) -> str:
     """The words a closed read adds to the row's outcome: no figures, and never the older
     "provisional" word."""
-    if state == fc.CONFIRM:
-        killed = _named(reads, fc.KILL)
+    if state == CONFIRM:
+        killed = _named(reads, KILL)
         tail = f"; {killed} ran clearly below its history" if killed else ""
-        return f"confirmed forward: {_named(reads, fc.CONFIRM)}{tail}"
-    if state == fc.KILL:
-        return f"failed forward: {_named(reads, fc.KILL)} ran clearly below its history"
+        return f"confirmed forward: {_named(reads, CONFIRM)}{tail}"
+    if state == KILL:
+        return f"failed forward: {_named(reads, KILL)} ran clearly below its history"
     return f"drifted forward: {_named(reads, DRIFT)} ran below its history; for the user to decide"

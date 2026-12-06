@@ -55,6 +55,10 @@ class Refused(ValueError):
     """The study cannot be recorded this way."""
 
 
+class NotProvisional(Refused):
+    """`read_forward` on a study that is not provisional: nothing to read, which is not a fault."""
+
+
 def kit_verdicts(doc: dict) -> dict[str, str]:
     """Each arm's verdict word from the kit's block; `Refused` when the result does not carry one."""
     rule, arms, verdict = doc.get("rule"), doc.get("arms"), doc.get("verdict")
@@ -99,6 +103,11 @@ def home_path(p: Path | str, home: Path | None = None) -> str:
 
 def _head(status: str, day: str) -> str:
     return f"- **Result ({day}): {HEAD[status]}.**"
+
+
+def forward_line(words: str, day: str) -> str:
+    """The Result paragraph's line for a closed forward read (`read_forward`)."""
+    return f"- **Forward read ({day}):** {words}."
 
 
 def plain_paragraph(status: str, outcome: str, day: str) -> str:
@@ -239,8 +248,8 @@ def read_forward(
     """A provisional study's forward read from a later run's result (`forwardread`), recorded once as
     the row's `forward_read`. A read that confirms or kills sets the row's status, adds its words to
     the outcome and a line to the Result paragraph; a drift is recorded and leaves the row provisional
-    for the user. Nothing is written while it collects. `Refused` when the study is not provisional,
-    its read is recorded already, or the result is not a yearly kit block."""
+    for the user. Nothing is written while it collects. `NotProvisional` when the study is not
+    provisional; `Refused` when its read is recorded already or the result is not a yearly kit block."""
     from . import forwardread, hypotheses
 
     if not ITEM_STUDY.match(study or ""):
@@ -254,11 +263,11 @@ def read_forward(
     state = forwardread.row_state(reads)
     target = hypotheses.register_path()
     reg = hypotheses.load()
-    row = next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
+    row = hypotheses.row_for(reg, study)
     if row is None:
         raise Refused(f"no register row for {study}")
     if row.get("status") != verdictdraft.PROVISIONAL:
-        raise Refused(f"{study} is not provisional ({row.get('status')})")
+        raise NotProvisional(f"{study} is not provisional ({row.get('status')})")
     if row.get("forward_read"):
         raise Refused(f"{study}'s forward read is recorded already")
     if state == forwardread.COLLECTING:
@@ -271,16 +280,15 @@ def read_forward(
         "state": state, "arms": reads, "result": home_path(output),
         "at": at.isoformat(timespec="seconds"), "by": by,
     }  # fmt: skip
-    if state in forwardread.STATUS:
+    closed = state in forwardread.STATUS
+    if closed:
         row["status"] = forwardread.STATUS[state]
         row["outcome"] = f"{row.get('outcome')}; {words}" if row.get("outcome") else words
     write_json_atomic(target, reg, default=None)
     rpath = hypotheses.results_path(study)
-    if state in forwardread.STATUS and rpath.exists():
+    if closed and rpath.exists():
         text = rpath.read_text(encoding="utf-8").rstrip()
-        rpath.write_text(
-            f"{text}\n- **Forward read ({at.date().isoformat()}):** {words}.\n", encoding="utf-8"
-        )
+        rpath.write_text(f"{text}\n{forward_line(words, at.date().isoformat())}\n", encoding="utf-8")
     return {"study": study, "state": state, "recorded": True, "status": row["status"]}
 
 

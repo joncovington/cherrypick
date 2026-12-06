@@ -1005,6 +1005,19 @@ def uses_vendor(recipe: dict) -> bool:
     )
 
 
+FORWARD_STEP = re.compile(r"^forward-\d{4}-\d{2}-")
+
+
+def forward_step(stamp: str, step: str) -> str:
+    """A forward retest's queue step: the recipe's step under the month it runs in."""
+    return f"forward-{stamp}-{step}"
+
+
+def is_forward_step(step: str) -> bool:
+    """Whether a queue step is one of a forward retest's (`forward_step`)."""
+    return bool(FORWARD_STEP.match(step or ""))
+
+
 def forward_plan(
     reg: dict, today, results_for=None, *, queued=frozenset(), licence_ended: bool = False
 ) -> dict:
@@ -1028,7 +1041,8 @@ def forward_plan(
     already, lapsed = [], []
     for r in reg.get("hypotheses", []):
         # A provisional row is retested until its forward read is recorded (`verdictstore.read_forward`).
-        if r.get("status") != "passed" and (r.get("status") != PROVISIONAL or r.get("forward_read")):
+        due = r.get("status") == "passed" or (r.get("status") == PROVISIONAL and not r.get("forward_read"))
+        if not due:
             continue
         if any(t.get("forward") == stamp for t in r.get("retests") or []):
             done.append(r["study"])
@@ -1043,11 +1057,11 @@ def forward_plan(
         if licence_ended and uses_vendor(recipe):
             lapsed.append(r["study"])
             continue
-        if any(name.startswith(f"{r['study']}/forward-{stamp}-") for name in queued):
+        if any(name.startswith(f"{r['study']}/{forward_step(stamp, '')}") for name in queued):
             already.append(r["study"])
             continue
         subs = {"through": today.isoformat(), "stamp": stamp}
-        steps = [{**_fill_forward(s, subs), "step": f"forward-{stamp}-{s['step']}"} for s in recipe["steps"]]
+        steps = [{**_fill_forward(s, subs), "step": forward_step(stamp, s["step"])} for s in recipe["steps"]]
         chains[r["study"]] = {
             "script": recipe["script"],
             "rows": studychain.plan_rows(steps, r["study"], recipe["script"], results_for(r["study"])),
