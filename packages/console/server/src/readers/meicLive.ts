@@ -41,6 +41,7 @@ import type {
   LiveMeicOrphan,
   LiveMeicPayload,
   LiveMeicTotals,
+  LiveTodayLoop,
   MeicTradeRow,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
@@ -48,7 +49,7 @@ import { hasColumn, hasTable, num, readJson, readOnlyDb, registryArm, str } from
 
 export { registryArm };
 import { meicTradeCash } from "./meic.js";
-import { occToStreamer, readFresh } from "./manageLive.js";
+import { legToStreamer, readFresh } from "./manageLive.js";
 import { readModuleGate } from "../services/liveLock.js";
 
 /** `live_loop.DEFAULT_DISARM`: the loop's own default when `live.disarm_time` is unset. */
@@ -235,7 +236,7 @@ function inList(values: readonly string[]): string {
 
 /** An open condor's legs as the cache keys them (short put, long put, short call, long call), and the
  *  dollars one point of the condor is worth. */
-interface MarkLegs {
+export interface MarkLegs {
   symbols: [string, string, string, string];
   scale: number;
 }
@@ -274,7 +275,7 @@ function readLedger(db: Database.Database, session: string): Ledger {
       const working = status === "pending";
       const tradeDate = str(r["trade_date"]) ?? "";
       const id = num(r["id"]) ?? 0;
-      const symbols = ["put_symbol", "long_put_symbol", "call_symbol", "long_call_symbol"].map((k) => occToStreamer(str(r[k]) ?? ""));
+      const symbols = ["put_symbol", "long_put_symbol", "call_symbol", "long_call_symbol"].map((k) => legToStreamer(str(r[k]) ?? ""));
       if (symbols.every((s) => s !== "")) {
         legs.set(id, { symbols: symbols as MarkLegs["symbols"], scale: (num(r["dollar_multiplier"]) ?? 100) * (num(r["quantity"]) ?? 1) });
       }
@@ -377,27 +378,67 @@ export function totalsOf(rows: MeicTradeRow[]): LiveMeicTotals {
   };
 }
 
+export type CondorMark = NonNullable<LiveMeicOpenRow["mark"]>;
+
+/** Each condor in `legs` whose four legs all have a fresh mid (`MARK_MAX_AGE_S`), marked by its id: the
+ *  cost to buy it back at the mids and that cost as whole-position cash. A condor missing a mid is absent. */
+export function markCondors(config: ConsoleConfig, legs: Map<number, MarkLegs>, now: number): Map<number, CondorMark> {
+  const out = new Map<number, CondorMark>();
+  if (legs.size === 0) return out;
+  const fresh = readFresh(
+    config,
+    [...legs.values()].flatMap((l) => l.symbols),
+    now,
+    MARK_MAX_AGE_S,
+  );
+  if (fresh.oldest === null) return out;
+  const at = new Date(fresh.oldest).toISOString();
+  for (const [id, { symbols, scale }] of legs) {
+    const [shortPut, longPut, shortCall, longCall] = symbols.map((s) => fresh.mids.get(s) ?? null);
+    if (shortPut == null || longPut == null || shortCall == null || longCall == null) continue;
+    const closeCost = Math.round((shortPut + shortCall - longPut - longCall) * 10_000) / 10_000;
+    const exitCash = Math.round(-closeCost * scale * 100) / 100;
+    out.set(id, { at, mids: { shortPut, longPut, shortCall, longCall }, closeCost, exitCash });
+  }
+  return out;
+}
+
 /** Each held, filled condor whose four legs all have a fresh mid, marked; every other row unchanged. */
 export function markOpen(config: ConsoleConfig, open: LiveMeicOpenRow[], legs: Map<number, MarkLegs>, now: number): LiveMeicOpenRow[] {
   const markable = open.filter((r) => !r.working && !r.overdue && r.putHeld && r.callHeld && legs.has(r.id));
   if (markable.length === 0) return open;
-  const fresh = readFresh(
-    config,
-    markable.flatMap((r) => legs.get(r.id)!.symbols),
-    now,
-    MARK_MAX_AGE_S,
-  );
-  if (fresh.oldest === null) return open;
-  const at = new Date(fresh.oldest).toISOString();
+  const marks = markCondors(config, new Map(markable.map((r) => [r.id, legs.get(r.id)!])), now);
   return open.map((r) => {
-    if (!markable.includes(r)) return r;
-    const { symbols, scale } = legs.get(r.id)!;
-    const [shortPut, longPut, shortCall, longCall] = symbols.map((s) => fresh.mids.get(s) ?? null);
-    if (shortPut == null || longPut == null || shortCall == null || longCall == null) return r;
-    const closeCost = Math.round((shortPut + shortCall - longPut - longCall) * 10_000) / 10_000;
-    const exitCash = Math.round(-closeCost * scale * 100) / 100;
-    return { ...r, mark: { at, mids: { shortPut, longPut, shortCall, longCall }, closeCost, exitCash } };
+    const mark = marks.get(r.id);
+    return mark === undefined ? r : { ...r, mark };
   });
+}
+
+export const MEIC_MARK_BASIS =
+  "unrealised net if bought back now at the stream cache's mid: each held condor's entry credit less its cost to close and its fees to date; " +
+  "n/r when any held condor is unmarked (a side already closed, or a leg without a fresh two-sided quote) or has no fees recorded";
+
+/**
+ * MEIC's loop mark (2026-11-07): the open condors' stream-cache marks (`markOpen`), summed as
+ * whole-position cash, entry credit plus the close at the mark, less each condor's fees to date (so it
+ * reads as flies' and bwb's marks do, and the suite can total them). Nothing held is no mark; one held
+ * condor without a mark makes the sum n/r rather than a part-sum that reads as the whole book. Entries
+ * still working hold nothing and are left out. `at` is the oldest quote behind the sum.
+ */
+export function meicOpenMark(
+  open: ReadonlyArray<Pick<LiveMeicOpenRow, "working" | "mark" | "entryCash" | "feesToDate">>,
+): LiveTodayLoop["mark"] {
+  const held = open.filter((r) => !r.working);
+  if (held.length === 0) return { value: null, at: null, basis: MEIC_MARK_BASIS };
+  const marked = held.flatMap((r) =>
+    r.mark !== null && r.entryCash !== null && r.feesToDate !== null
+      ? [{ cash: r.entryCash + r.mark.exitCash - r.feesToDate, at: r.mark.at }]
+      : [],
+  );
+  if (marked.length < held.length) return { value: null, at: null, basis: MEIC_MARK_BASIS };
+  const value = Math.round(marked.reduce((t, m) => t + m.cash, 0) * 100) / 100;
+  const at = marked.map((m) => m.at).sort()[0] ?? null;
+  return { value, at, basis: MEIC_MARK_BASIS };
 }
 
 export function readMeicLive(config: ConsoleConfig, now: Date = new Date(), login: string | null = null): LiveMeicPayload {

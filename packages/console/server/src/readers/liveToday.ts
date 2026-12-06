@@ -65,6 +65,7 @@ import {
   meicLiveAccounts,
   meicLiveBlock,
   meicLiveDbPath,
+  meicOpenMark,
   minutesOf,
   readBrokerHealth,
   readHeld,
@@ -800,30 +801,7 @@ export function isRetired(l: Omit<LiveTodayLoop, "retired">): boolean {
   );
 }
 
-export const MEIC_MARK_BASIS =
-  "unrealised net if bought back now at the stream cache's mid: each held condor's entry credit less its cost to close and its fees to date; " +
-  "n/r when any held condor is unmarked (a side already closed, or a leg without a fresh two-sided quote) or has no fees recorded";
-
-/**
- * MEIC's loop mark (2026-11-07): the open condors' stream-cache marks (`meicLive.markOpen`), summed as
- * whole-position cash, entry credit plus the close at the mark, less each condor's fees to date (so it
- * reads as flies' and bwb's marks do, and the suite can total them). Nothing held is no mark; one held
- * condor without a mark makes the sum n/r rather than a part-sum that reads as the whole book. Entries
- * still working hold nothing and are left out. `at` is the oldest quote behind the sum.
- */
-export function meicOpenMark(open: LiveMeicOpenRow[]): LiveTodayLoop["mark"] {
-  const held = open.filter((r) => !r.working);
-  if (held.length === 0) return { value: null, at: null, basis: MEIC_MARK_BASIS };
-  const marked = held.flatMap((r) =>
-    r.mark !== null && r.entryCash !== null && r.feesToDate !== null
-      ? [{ cash: r.entryCash + r.mark.exitCash - r.feesToDate, at: r.mark.at }]
-      : [],
-  );
-  if (marked.length < held.length) return { value: null, at: null, basis: MEIC_MARK_BASIS };
-  const value = Math.round(marked.reduce((t, m) => t + m.cash, 0) * 100) / 100;
-  const at = marked.map((m) => m.at).sort()[0] ?? null;
-  return { value, at, basis: MEIC_MARK_BASIS };
-}
+export { MEIC_MARK_BASIS, meicOpenMark } from "./meicLive.js";
 
 /** MEIC's `--status` `dry_run`, as the chip shows it: only the status's own boolean counts, anything else is unknown. */
 export function dryRunOfMeic(r: LiveMeicReadiness): LiveDryRun {
