@@ -331,6 +331,8 @@ def test_the_yearly_table_and_what_is_reported_are_cut_where_the_block_was():
     cut = longrun.long_run(block, arms, block["splits"], market=({}, {}))
     assert longrun.long_run(block, arms, "yearly", market=({}, {})) == cut
     assert longrun.long_run(block, arms, market=({}, {})) == cut
+    # A list that is not the block's own (a stale one) cannot re-number a yearly block's parts.
+    assert longrun.long_run(block, arms, ["2026-03-02"], market=({}, {})) == cut
     counts = study_run.reported_beside(block, arms, "yearly", lambda rows: len(rows))
     # The history's trades only: the forward part from the declaration is unread.
     assert counts == {"control": 180, "wide": 173, "calm": 180, "narrow": 180}

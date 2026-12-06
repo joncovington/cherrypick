@@ -243,6 +243,7 @@ describe("the long run, year by year", () => {
     // A study under dated splits has no against-bills column and no note about it.
     expect(html).not.toContain("against bills");
     expect(html).not.toContain("Against bills");
+    expect(html).not.toContain("study-long-run-bills");
   });
 
   it("draws a yearly study's years against bills in the verdict colours, with what it means", () => {
@@ -270,6 +271,8 @@ describe("the long run, year by year", () => {
       />,
     );
     expect(html).toContain("<th>against bills</th>");
+    // Only a table with the column is drawn wider (a phone scrolls the rest less).
+    expect(html).toContain('<table class="data-table study-long-run-bills">');
     expect(html).toContain('<td class="against-held">held</td>');
     expect(html).toContain('<td class="against-short">fell short, a hard year</td>');
     expect(html).toContain('<td class="muted">too few trades</td>');

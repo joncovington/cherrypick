@@ -387,7 +387,7 @@ function Against({ against }: { against: StudyAgainstBills | null }) {
 function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
   const yearly = arm.all.against !== null || arm.years.some((y) => y.against !== null);
   return (
-    <table className="data-table">
+    <table className={yearly ? "data-table study-long-run-bills" : "data-table"}>
       <thead>
         <tr>
           <th>year</th>

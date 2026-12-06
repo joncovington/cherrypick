@@ -251,9 +251,11 @@ def cuts_of(block: dict) -> list[str]:
 
 
 def cuts_for(block: dict, splits=None) -> list[str]:
-    """The cuts a tail helper reads the block's rows at: the block's own (`cuts_of`) when it is given
-    none or a yearly rule's word, as a script passing `RULE["splits"]` does; else the dates given."""
-    return cuts_of(block) if splits is None or splits == YEARLY else splits
+    """The cuts a tail helper reads the block's rows at: a yearly block's own (`cuts_of`) whatever it is
+    given, since its parts are numbered by them, and any block's own when given none; else the dates
+    given (a dated rule's, as a script passing `RULE["splits"]` does)."""
+    yearly = splits == YEARLY or block.get("rule", {}).get("splits") == YEARLY
+    return cuts_of(block) if splits is None or yearly else splits
 
 
 def _excess(r: dict) -> float:
