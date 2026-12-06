@@ -3,7 +3,7 @@ last finished session, so a store a new study reads is never more than a session
 
 **`run`** (the `fullset-refresh` job, `run.py fullset-refresh`) plans the set's request files again
 through one `through` (`fetch_full_set.py plan --through`, by subprocess; each addition from its own
-first session) and queues, whole, in study `STUDY` at `PRIORITY`: the set's `CHAIN` without its probes,
+first session) and queues, whole, in study `STUDY` at `PRIORITY`: the set's `CHAIN` without its probe,
 then each addition's `ADD_CHAIN`. Every fetch is resumable, so a row whose store already holds what it
 asks for finishes at once, done. A fetch runs once a night (its `repeat` is dropped): the next night
 retries what one could not get.
@@ -47,8 +47,9 @@ PRIORITY = 10
 #: Rows read back per study: a night is about 23 rows and 5 an addition, so this reaches every row a
 #: live one can wait on, where the queue's default 200 soon would not.
 HISTORY = 5000
-#: The set's probes (its own, and the long part's) have passed by the time there is a set to extend.
-SKIP_STEPS = frozenset({"probe", "probe-long"})
+#: The set's probe has passed by the time there is a set to extend. The long part's probe stays: a
+#: night may be the long fetch's first run, and once its requests are complete (or settled) it passes.
+SKIP_STEPS = frozenset({"probe"})
 
 
 def state_path() -> Path:
@@ -72,7 +73,7 @@ def _once(chain: list[dict]) -> list[dict]:
 
 
 def plan_rows(through: str, additions: dict[str, str], *, root: Path, results: Path) -> list[dict]:
-    """The night's rows, in order: the set's chain (no probes), then each addition's, each fetch once,
+    """The night's rows, in order: the set's chain (no probe), then each addition's, each fetch once,
     every row at `PRIORITY`. `additions` is each added symbol's first session."""
     script = root / fullsetadd.SCRIPT
     chain = _once(studychain.read_chain(script))
