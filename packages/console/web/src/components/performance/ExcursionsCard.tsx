@@ -37,35 +37,37 @@ const leftOutWords = (counts: [string, number][]): string => counts.map(([reason
 function ByArmTable({ byTag, notPricedByTag }: { byTag: ArmDistributions; notPricedByTag: Record<string, Record<string, number>> }) {
   const tags = [...new Set([...Object.keys(byTag), ...Object.keys(notPricedByTag)])].sort();
   return (
-    <table className="data-table">
-      <thead>
-        <tr>
-          <th>arm</th>
-          <th className="num">priced</th>
-          <th className="num">MAE median</th>
-          <th className="num">MFE median</th>
-          <th className="num">left out</th>
-        </tr>
-      </thead>
-      <tbody>
-        {tags.map((tag) => {
-          const d = byTag[tag];
-          const out = Object.entries(notPricedByTag[tag] ?? {});
-          const left = out.reduce((n, [, k]) => n + k, 0);
-          return (
-            <tr key={tag}>
-              <td>{tag}</td>
-              <td className="num">{String(d?.mae.n ?? 0)}</td>
-              <td className="num pnl-neg">{fmtMoney(d?.mae.median ?? null)}</td>
-              <td className="num pnl-pos">{fmtMoney(d?.mfe.median ?? null)}</td>
-              <td className="num muted" title={leftOutWords(out) || undefined}>
-                {left === 0 ? "none" : `${String(left)} not priced`}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>arm</th>
+            <th className="num">priced</th>
+            <th className="num">MAE median</th>
+            <th className="num">MFE median</th>
+            <th className="num">left out</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tags.map((tag) => {
+            const d = byTag[tag];
+            const out = Object.entries(notPricedByTag[tag] ?? {});
+            const left = out.reduce((n, [, k]) => n + k, 0);
+            return (
+              <tr key={tag}>
+                <td>{tag}</td>
+                <td className="num">{String(d?.mae.n ?? 0)}</td>
+                <td className="num pnl-neg">{fmtMoney(d?.mae.median ?? null)}</td>
+                <td className="num pnl-pos">{fmtMoney(d?.mfe.median ?? null)}</td>
+                <td className="num muted" title={leftOutWords(out) || undefined}>
+                  {left === 0 ? "none" : `${String(left)} not priced`}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

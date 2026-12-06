@@ -205,7 +205,9 @@ export function LadderPositions({ data, summary }: { data: LadderPayload | undef
               <tr key={a}>
                 <td>{a}</td>
                 <td>{String(s.open)}</td>
-                <PnlCell v={s.unrealisedAtBid} />
+                <td>
+                  <PnlCell v={s.unrealisedAtBid} />
+                </td>
               </tr>
             ))}
           </DataCard>

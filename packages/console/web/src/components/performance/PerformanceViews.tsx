@@ -308,36 +308,38 @@ function quarter(bound: string, q: { positions: number; closed_above: number }):
 /** Each arm's MAE quarters (core's `byTag`), one row per arm, for a module whose arms hold the same lots. */
 function MaeQuartersByArm({ byTag }: { byTag: MaeNetResult["byTag"] }) {
   return (
-    <table className="data-table">
-      <thead>
-        <tr>
-          <th>arm</th>
-          <th className="num">positions</th>
-          <th className="num">worst quarter by MAE</th>
-          <th className="num">best quarter by MAE</th>
-        </tr>
-      </thead>
-      <tbody>
-        {Object.entries(byTag)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([arm, q]) => (
-            <tr key={arm}>
-              <td>{arm}</td>
-              {q === null ? (
-                <td className="muted" colSpan={3}>
-                  under four positions: no quarters yet
-                </td>
-              ) : (
-                <>
-                  <td className="num">{String(q.positions)}</td>
-                  <td className="num">{quarter(`${fmtCash(q.worst.mae_at_most)} or worse`, q.worst)}</td>
-                  <td className="num">{quarter(`${fmtCash(q.best.mae_at_least)} or better`, q.best)}</td>
-                </>
-              )}
-            </tr>
-          ))}
-      </tbody>
-    </table>
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>arm</th>
+            <th className="num">positions</th>
+            <th className="num">worst quarter by MAE</th>
+            <th className="num">best quarter by MAE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(byTag)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([arm, q]) => (
+              <tr key={arm}>
+                <td>{arm}</td>
+                {q === null ? (
+                  <td className="muted" colSpan={3}>
+                    under four positions: no quarters yet
+                  </td>
+                ) : (
+                  <>
+                    <td className="num">{String(q.positions)}</td>
+                    <td className="num">{quarter(`${fmtCash(q.worst.mae_at_most)} or worse`, q.worst)}</td>
+                    <td className="num">{quarter(`${fmtCash(q.best.mae_at_least)} or better`, q.best)}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

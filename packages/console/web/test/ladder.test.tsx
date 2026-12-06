@@ -197,6 +197,7 @@ describe("ladder's open lots", () => {
     // Per-arm subtotals, the module's own (`ladder summary`): chain holds one lot, session two.
     expect(out).toMatch(/chain<\/td><td[^>]*>1<\/td>.*?-\$104\.72/s);
     expect(out).toMatch(/session<\/td><td[^>]*>2<\/td>.*?-\$218\.96/s);
+    expect(out).not.toMatch(/<\/td><span/); // every figure sits in a cell, never straight in the row
   });
 
   it("says no lot is held on an empty book", () => {
