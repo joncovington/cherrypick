@@ -214,12 +214,13 @@ def apply_lot_split(conn, position_id: str, update: dict, record: dict) -> bool:
     return True
 
 
-def last_dry_run(conn, arm: str, symbol: str, reason: str) -> dict | None:
-    """The newest dry-run journal row for this intended order (any day), or None."""
+def last_dry_run(conn, arm: str, symbol: str, reason: str, mode: str = "dry_run") -> dict | None:
+    """The newest dry-run journal row for this intended order (any day), or None. `mode` is `dry_run`
+    for an intent and `sell_check` for the would-be sell of a buy intent."""
     r = conn.execute(
-        "SELECT * FROM ladder_decisions WHERE mode = 'dry_run' AND arm = ? AND symbol = ? AND reason = ? "
+        "SELECT * FROM ladder_decisions WHERE mode = ? AND arm = ? AND symbol = ? AND reason = ? "
         "ORDER BY id DESC LIMIT 1",
-        (arm, symbol, reason),
+        (mode, arm, symbol, reason),
     ).fetchone()
     return dict(r) if r else None
 
