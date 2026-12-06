@@ -78,6 +78,16 @@ describe("the draft", () => {
     expect(changeItems(VIEW, d)).toEqual([]);
   });
 
+  it("carries a group's limits through, which the page does not edit", () => {
+    const view: GroupsEditView = {
+      ...VIEW,
+      groups: VIEW.groups.map((g) => ({ ...g, per_day: 2, max_open: 3, exclude: "same_side" as const })),
+    };
+    const d = startDraft(view);
+    expect(d.groups["default"]).toMatchObject({ per_day: 2, max_open: 3, exclude: "same_side" });
+    expect(changeItems(view, d)).toEqual([]);
+  });
+
   it("lists each change in words, and sends only what changes", () => {
     const d = startDraft(VIEW);
     const draft = {

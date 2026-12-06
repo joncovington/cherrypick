@@ -50,7 +50,7 @@ class Book:
     _counted: int = field(default=0, init=False, repr=False)
 
     def open_positions(self) -> list[OpenPosition]:
-        return [OpenPosition(p.arm, p.entry.session, p.entry.expiry, engine.risk(p.entry)) for p in self.open]
+        return [engine.held(p.entry, p.symbol) for p in self.open]
 
     def results(self) -> dict[str, list[float]]:
         """Each arm's closed trades' net P&L at the verdict fill, in the order they closed. Read every

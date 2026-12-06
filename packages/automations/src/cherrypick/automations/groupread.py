@@ -18,9 +18,10 @@ closely its members' results move together. Pure over the ledger's rows and the 
   closed, or still open. The peak is read at the sessions something entered, where the sum can rise. A
   position closed earlier in the session another entered counts with it, so the figure is an upper
   bound at a session's grain. The same is read per member against its share of the cap.
-- **Refused**: the sessions a member missed with `group_risk` as its last reason, by which cap bound
-  (the group's or the member's share, the one with less room in the check's own reading). As with the
-  entry funnel, a session counts by its last try.
+- **Refused**: the sessions a member missed with a group's rule as its last reason, by which rule bound:
+  the risk cap (`cap`) or the member's share of it (`share`), the one with less room in the check's own
+  reading; the group's entries in a session (`per_day`); its open positions (`max_open`); or its
+  exclusion (`same_side`). As with the entry funnel, a session counts by its last try.
 - **Together**: `core.portfolio` over the members' net per session (by the session each trade closed):
   each pair's correlation both ways, the effective number of members, and how much combining cut the
   drawdown. Every figure carries the periods behind it and `thin` under `core.portfolio.MIN_PERIODS`.
@@ -79,6 +80,16 @@ def bound_by(detail: str | None) -> str:
     # The tighter cap bound; on a tie the group's, which binds every member.
     key = min(room, key=lambda k: (room[k], k != "group_max_risk"))
     return "cap" if key == "group_max_risk" else "share"
+
+
+#: A group rule's refusal reason and the name `refused` counts it under; `group_risk`'s is the cap that
+#: bound, read from the check (`bound_by`).
+REFUSALS = {
+    "group_risk": bound_by,
+    "group_per_day": lambda _: "per_day",
+    "group_max_open": lambda _: "max_open",
+    "group_same_side": lambda _: "same_side",
+}
 
 
 def _share(v: float | None, of: float | None) -> float | None:
@@ -172,11 +183,12 @@ def read(
                     "of_limit": _share(None if pr is None else pr["peak"], limit),
                 }
             )
-        refused = {"cap": 0, "share": 0, "unknown": 0}
+        refused = dict.fromkeys(("cap", "share", "unknown", "per_day", "max_open", "same_side"), 0)
         latest = []
         for r in sorted(register, key=lambda r: str(r["entry_session"]), reverse=True):
-            if r["arm"] in mine and r["outcome"] == "missed" and r.get("refusal") == "group_risk":
-                by = bound_by(r.get("detail"))
+            read = REFUSALS.get(r.get("refusal"))
+            if r["arm"] in mine and r["outcome"] == "missed" and read is not None:
+                by = read(r.get("detail"))
                 refused[by] += 1
                 if len(latest) < 10:
                     latest.append({"session": str(r["entry_session"]), "automation": r["arm"], "by": by})

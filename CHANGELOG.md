@@ -129,6 +129,17 @@ beyond the latest release.
 - **A library filter can read bars of its own width** (#1789). A signal-library reference in an
   automation's `only_when` may carry `bar_minutes`, as a filter written in place can; before, it read
   the trigger's bars only.
+- **A group can limit what its members hold together** (#1732). In `automations.json`, a group may set
+  `per_day` (the most entries its members make in a session), `max_open` (the most positions they hold
+  open at once) and `exclude`: `same_side` skips a member's entry while the group holds a position on
+  the same symbol leaning the same way (a short call spread is bearish, a short put spread bullish, an
+  even condor or a calendar neutral), `same_side_expiry` only on the same expiry too. Each refusal is
+  recorded by the rule that bound it. On a group that has run, a limit starts at a session like a budget
+  change, so its earlier sessions read unchanged. The Groups page does not edit them yet: to set one on a
+  running group by hand, add a `budget_changes` row from the next session carrying the whole budget,
+  its allocation, cap and shares as well as the limit (a row replaces the budget whole). A limit written
+  at the top of a group that has run reads on every session, earlier ones included. Nothing to do unless
+  you set one.
 
 ### Fixes
 

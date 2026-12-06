@@ -237,6 +237,11 @@ export interface GroupSpec {
   max_risk?: number;
   /** Each member's percent of the allocation and the cap, at most 100 in all. */
   shares?: Record<string, number>;
+  /** The group's limits on what its members hold together (`config.groups`). The page carries them
+   *  through unchanged; it does not edit them yet. */
+  per_day?: number;
+  max_open?: number;
+  exclude?: "same_side" | "same_side_expiry";
 }
 
 /** A group on the Groups pages: its spec with the budget its NEXT session carries (what a change starts
