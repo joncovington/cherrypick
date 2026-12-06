@@ -1849,13 +1849,22 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
         ]  # fmt: skip
     names = sorted(behind)
     listed = "; ".join(f"{f} last {behind[f]['last']} ({behind[f]['behind']} behind)" for f in names)
+    from . import backtestgate, fullsetrefresh
+
+    no_key = util.read_json(cfgmod.state_file("fullset-refresh.json")).get(fullsetrefresh.KEY_SKIP)
+    # The job alone reads the keyring; it leaves the date it found none, which this tick reads as a file.
+    why = (
+        f"The fullset-refresh job found {backtestgate.NO_KEY} on {no_key}, so it cannot fetch them."
+        if no_key
+        else "The fullset-refresh job queues their fetches each trading morning; a failed or held one is "
+        "on the research-queue list."
+    )
     return out + [
         Finding(
             "backtest.freshness",
             WARN,
             f"{len(behind)} store(s) behind {through}",
-            f"New studies read stores that are behind: {listed}{unjudged}. The fullset-refresh job queues "
-            "their fetches each trading morning; a failed or held one is on the research-queue list.",
+            f"New studies read stores that are behind: {listed}{unjudged}. {why}",
             members=tuple(names),
         )
     ]

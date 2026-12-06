@@ -261,3 +261,46 @@ def test_the_verb_says_what_it_did_and_fails_when_it_could_not(monkeypatch, caps
     with pytest.raises(SystemExit) as exit_:
         cli.cmd_fullset_refresh({}, SimpleNamespace())
     assert exit_.value.code == 1
+
+
+NO_KEY = {"available": False, "reasons": ["no vendor key in the keyring"]}
+
+
+def _state(tmp):
+    return json.loads((tmp / "state.json").read_text(encoding="utf-8"))
+
+
+def test_a_night_skipped_for_want_of_the_vendor_key_is_recorded_beside_the_last_session(setup):
+    go, calls, _, tmp = setup
+    (tmp / "state.json").write_text('{"through": "2026-12-04"}', encoding="utf-8")
+    out = go(feature=lambda: NO_KEY)
+    assert out["ok"] and out["queued"] == [] and "no vendor key in the keyring" in out["skipped"]
+    assert _state(tmp) == {"through": "2026-12-04", "no_key": "2026-12-08"}, "the last session is kept"
+    assert calls["plan"] == [] and calls["queued"] == []
+
+
+def test_a_key_skip_is_recorded_on_a_machine_that_has_queued_nothing_yet(setup):
+    go, _, _, tmp = setup
+    go(feature=lambda: NO_KEY)
+    assert _state(tmp) == {"no_key": "2026-12-08"}
+
+
+def test_a_licence_or_data_skip_is_not_a_key_skip(setup):
+    go, _, _, tmp = setup
+    go(feature=lambda: {"available": False, "reasons": ["vendor licence ended", "no vendor data"]})
+    assert not (tmp / "state.json").exists()
+
+
+def test_a_night_that_finds_the_key_again_clears_the_record_even_when_it_queues_nothing(setup):
+    go, calls, queue, tmp = setup
+    go(feature=lambda: NO_KEY)
+    (tmp / "state.json").write_text('{"through": "2026-12-04", "no_key": "2026-12-08"}', encoding="utf-8")
+    queue[fr.STUDY].append(
+        _row(2, "zero-spx", "running")
+    )  # the gate passes, then a row at work skips the night
+    out = go(today=date(2026, 12, 9))
+    assert "still running" in out["skipped"] and calls["queued"] == []
+    assert _state(tmp) == {"through": "2026-12-04"}
+    queue[fr.STUDY].clear()
+    go(today=date(2026, 12, 9))
+    assert _state(tmp) == {"through": "2026-12-08"}, "a night that queues replaces the whole record"
