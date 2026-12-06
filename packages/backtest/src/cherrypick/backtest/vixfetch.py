@@ -81,7 +81,10 @@ def _recorder():
     path = core_regime.default_history_db()
     if not path.exists():
         return None
-    conn = core_db.connect_ro(path, row_factory=None)
+    try:
+        conn = core_db.connect_ro(path, row_factory=None)
+    except sqlite3.Error:
+        return None
     try:
         conn.execute("SELECT 1 FROM market_regime_history LIMIT 0")
     except sqlite3.Error:
@@ -167,8 +170,9 @@ def fetch_vix(
             rep.finish("failed" if shortfall(report) else "done")
         return report
     conn = store.connect(settings, symbol, cadence)
-    rec = _recorder()
+    rec = None
     try:
+        rec = _recorder()
         sym = symbol.upper()
         asked = _sessions(conn, symbol, start, end)
         days = [d for d in asked if refetch or not _has_vix(conn, d)]

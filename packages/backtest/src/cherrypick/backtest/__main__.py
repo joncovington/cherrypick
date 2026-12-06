@@ -183,6 +183,11 @@ def cmd_fetch_vix(args) -> int:
     if why:
         print(f"fetch-vix incomplete: {why}", file=sys.stderr)
         return 1
+    if report.get("aborted"):
+        stopped = report["aborted"]
+        print(f"fetch-vix: the vendor stopped ({stopped}); the recorder filled the rest", file=sys.stderr)
+    if report.get("not_recorded"):
+        print(f"fetch-vix: {len(report['not_recorded'])} session(s) not in the recorder", file=sys.stderr)
     return 0
 
 
