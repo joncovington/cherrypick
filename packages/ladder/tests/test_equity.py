@@ -55,8 +55,9 @@ def test_realized_climbs_while_the_marked_line_shows_the_held_loss(ledger):
     points = analytics.equity(ledger)["arms"]["a"]
     thu, fri = points
     assert thu["realized"] == 0.0 and thu["open_lots"] == 1
-    assert thu["unrealized"] == rules.money(10, 93.0, 92.0)["net_pnl"]
-    held = rules.money(10, 90.0, 81.0)["net_pnl"]
+    # Gross at the bid, before the cost of selling, as the arm strip and the today page mark (#1741).
+    assert thu["unrealized"] == rules.money(10, 93.0, 92.0)["gross_pnl"]
+    held = rules.money(10, 90.0, 81.0)["gross_pnl"]
     assert fri["realized"] == won["net_pnl"] > 0
     assert fri["unrealized"] == held < 0
     assert fri["marked"] == round(won["net_pnl"] + held, 2) < fri["realized"]
@@ -88,7 +89,7 @@ def test_a_session_with_no_bid_is_a_gap_never_a_carried_price(ledger):
     for p in points[1:3]:
         assert p["unrealized"] is None and p["marked"] is None and p["unmarked"] == 1
         assert p["realized"] == 0.0 and p["open_lots"] == 1
-    assert points[3]["marked"] == rules.money(10, 93.0, 95.0)["net_pnl"]
+    assert points[3]["marked"] == rules.money(10, 93.0, 95.0)["gross_pnl"]
 
 
 def test_each_arm_starts_at_its_first_buy_and_can_be_read_alone(ledger):

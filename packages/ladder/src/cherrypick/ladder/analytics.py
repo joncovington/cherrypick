@@ -107,9 +107,9 @@ def _sessions(first: str, last: str) -> list[str]:
 def equity(conn, arm: str | None = None) -> dict:
     """Each arm's book by session, from its first buy to the last session the ledger saw.
 
-    Per session: `realized` is the cumulative net of lots sold by its close; `unrealized` is what
-    the lots still open at its close would net if sold at that session's last bid, by the same
-    `rules.money` a sale books (both fills' fees included); `marked` is the two together. A lot
+    Per session: `realized` is the cumulative net of lots sold by its close; `unrealized` is the
+    lots still open at its close gross at that session's last bid, before the cost of selling (the
+    basis the arm strip and the today page use); `marked` is the two together. A lot
     bought and sold in one session is realized only. A session where an open lot's fund has no bid
     (the loop did not run, or read no quote) has `unrealized` and `marked` None and counts the lot
     in `unmarked`: a gap, never a carried-forward price. The latest session is marked at its latest
@@ -144,7 +144,7 @@ def equity(conn, arm: str | None = None) -> dict:
                     if bid is None:
                         unmarked += 1
                     else:
-                        unrealized += rules.money(r["quantity"], r["buy_price"], bid)["net_pnl"]
+                        unrealized += rules.money(r["quantity"], r["buy_price"], bid)["gross_pnl"]
             u = None if unmarked else round(unrealized, 2)
             points.append(
                 {

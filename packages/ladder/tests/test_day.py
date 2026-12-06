@@ -153,8 +153,9 @@ def test_marks_held_lots_from_the_previous_close_and_new_ones_from_cost(ledger, 
     _lot(ledger, "chain:TQQQ:old", "chain", qty=20, level=48.0, buy=48.0, bought="2026-11-19")
     _lot(ledger, "chain:TQQQ:new", "chain", qty=22, level=44.64, buy=44.64, bought=TUE, anchor=48.0)
     row = next(a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "chain")
-    old_now, old_before = rules.money(20, 48.0, 46.0)["net_pnl"], rules.money(20, 48.0, 44.0)["net_pnl"]
-    new_now = rules.money(22, 44.64, 46.0)["net_pnl"]
+    # Gross at the bid, before the cost of selling: the basis the arm strip and the open lots use (#1741).
+    old_now, old_before = 20 * (46.0 - 48.0), 20 * (44.0 - 48.0)
+    new_now = 22 * (46.0 - 44.64)
     assert row["open_at_close"] == 2
     assert row["marked_change"] == round(old_now - old_before + new_now, 2)
     assert row["unrealized"] == round(old_now + new_now, 2)

@@ -21,9 +21,9 @@
   reference close (this session's posted close) is known: recorded by the next session's ticks, or
   posted in the stream cache. Null until then.
 
-Marks are what a sale at the session's last bid would net, by `rules.money` (both fills' fees), as
-`analytics.equity` marks. A lot bought this session is marked from its cost; a lot held over from
-the previous session's last bid.
+Marks are gross at the session's last bid, before the cost of selling: shares times the bid less
+the buy price, the basis the arm strip (`core.excursions.armmarked`) and the open lots use. A lot
+bought this session is marked from its cost; a lot held over from the previous session's last bid.
 
 `live_day` is the live ledger's session: the arm and disarm from the suite's arm journal, the
 dry-run intents and blocks from the journal, the orders and lots of the session, the last tick's
@@ -324,7 +324,7 @@ def _arm_rows(
             if bid is None:
                 unmarked += 1
                 continue
-            now = rules.money(lot["quantity"], lot["buy_price"], bid)["net_pnl"]
+            now = rules.money(lot["quantity"], lot["buy_price"], bid)["gross_pnl"]
             unreal += now
             before = 0.0
             if lot["buy_session"] < day:
@@ -332,7 +332,7 @@ def _arm_rows(
                 if pb is None:
                     unmarked += 1
                     continue
-                before = rules.money(lot["quantity"], lot["buy_price"], pb)["net_pnl"]
+                before = rules.money(lot["quantity"], lot["buy_price"], pb)["gross_pnl"]
             change += now - before
         out[arm] = {
             "arm": arm,
