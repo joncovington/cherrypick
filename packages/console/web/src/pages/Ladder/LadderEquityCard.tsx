@@ -291,9 +291,9 @@ export function LadderEquityCard({
             <HelpSection title="The lines">
               <p>
                 Realized (dashed) is the net of the lots sold by each session&apos;s close. Marked (solid) adds the lots still open, each
-                valued at what selling it at that session&apos;s last bid would net, both fills&apos; fees included. The shading between
-                them is the open lots: red where they are under water, green where they are ahead. The latest session is marked at its
-                latest tick, so it moves while the session runs.
+                valued gross at that session&apos;s last bid, before the cost of selling, as the arm strip and the today tab mark them. The
+                shading between them is the open lots: red where they are under water, green where they are ahead. The latest session is
+                marked at its latest tick, so it moves while the session runs.
               </p>
               <p>
                 Each arm keeps its own book, so the panels are alternatives side by side, never added together. They share one scale. The

@@ -5,6 +5,8 @@ import {
   LADDER_HOSPITAL_DAYS,
   type LadderArmDecl,
   type LadderHistoryRow,
+  type LadderLivePayload,
+  type LadderLiveStatus,
   type LadderPayload,
   type LadderStatus,
   type LadderSummary,
@@ -22,6 +24,7 @@ import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { StatusLine } from "../../components/summary/ModuleSummary";
 import { useLadderDay, useLadderHistory } from "../../lib/api";
 import { LadderPaperDay, useDayParam } from "./LadderDay";
+import { LadderLiveBrief } from "./LadderLive";
 import { fmtMoney } from "../../lib/format";
 import { TradeCard } from "../Live/TradeCard";
 import { lotModel, pctOfCost, price, targetText, whenEt } from "./ladderModels";
@@ -74,15 +77,26 @@ function armNames(status: LadderStatus | undefined, summary: LadderSummary | und
 }
 
 /** The today tab: the session as what happened (`LadderDay.tsx`, the module's `cli day`), with the
- *  stepper's session in `?day=`. */
-export function LadderToday({ data }: { data: LadderPayload | undefined }) {
+ *  stepper's session in `?day=`, led by the arm picked in the header (else the live arm), and the live
+ *  loop's line and gates under it where the module has a live block. */
+export function LadderToday({
+  data,
+  arm = null,
+  live,
+  liveStatus,
+}: {
+  data: LadderPayload | undefined;
+  arm?: string | null;
+  live?: LadderLivePayload;
+  liveStatus?: LadderLiveStatus;
+}) {
   const date = useDayParam();
   const day = useLadderDay(date);
   if (data !== undefined && !data.dbPresent) return absentCard();
   return (
     <div className="pf-layout">
       <StatusLine module="ladder" mode="paper" />
-      <LadderPaperDay res={day.data} />
+      <LadderPaperDay res={day.data} arm={arm} live={<LadderLiveBrief live={live} status={liveStatus} />} />
     </div>
   );
 }
