@@ -5169,6 +5169,7 @@ select.text-input {
  * column and a split pane all give five columns too narrow for a label in a row. */
 .ts-week-box {
   container: wday / inline-size;
+  width: 100%;
 }
 .ts-week {
   display: flex;

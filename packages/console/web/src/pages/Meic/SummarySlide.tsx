@@ -467,10 +467,14 @@ function Evaluations({ s, className }: { s: MeicSummarySlice; className?: string
  * into invisibility, and volume has its own honest row in the entry-time card.
  * ------------------------------------------------------------------------- */
 
-/** A weekday column's figure, and at $1,000 or more its short form (`-$1.2K`) for a narrow card's
- *  column: the full one, cents and all, stays in the column's title. Null below $1,000, which fits. */
+/** A weekday column's figure at $1,000 or more, short enough for a narrow card's column: whole
+ *  dollars (`-$1,235`), exact to the dollar since a phone has no hover to read the title by, and
+ *  from $100,000 thousands (`+$124K`). Null below $1,000, where the full figure fits. */
 export function weekdayShort(v: number): string | null {
-  return Math.abs(v) < 1000 ? null : `${v < 0 ? "-" : "+"}${fmtDollarsShort(v)}`;
+  const a = Math.abs(v);
+  if (a < 1000) return null;
+  const sign = v < 0 ? "-" : "+";
+  return a < 100_000 ? `${sign}$${Math.round(a).toLocaleString("en-US")}` : `${sign}${fmtDollarsShort(v)}`;
 }
 
 /** The figure under a weekday column: in full, and where it has a short form, that too, which a

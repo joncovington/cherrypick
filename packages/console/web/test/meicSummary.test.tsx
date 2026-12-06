@@ -299,9 +299,12 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
   });
 
   it("a weekday figure of $1,000 or more carries its short form for a phone, a smaller one only itself (#1839)", () => {
-    expect(weekdayShort(1234.56)).toBe("+$1.2K");
-    expect(weekdayShort(-1000)).toBe("-$1.0K");
+    expect(weekdayShort(1234.56)).toBe("+$1,235");
+    expect(weekdayShort(-1000)).toBe("-$1,000");
     expect(weekdayShort(-999.99)).toBeNull();
+    // Whole dollars up to $100,000, so a figure near it never rounds to a misleading "$100.0K".
+    expect(weekdayShort(99_960)).toBe("+$99,960");
+    expect(weekdayShort(-123_456.78)).toBe("-$123K");
     const week = slice({
       window: { from: "2026-10-05", to: "2026-10-09", label: "week of 2026-10-05" },
       weekday: [
@@ -312,7 +315,7 @@ describe("MeicSummary (trade summary, the one-read slide)", () => {
     useMeicSummaryMock.mockReturnValueOnce({ data: week, isLoading: false, isError: false, error: null });
     const page = render("/", <MeicSummary {...PROPS} />);
     expect(page).toContain(
-      '<div class="ts-wday-sub"><span class="ts-wday-full">-$1,234.56</span><span class="ts-wday-short">-$1.2K</span></div>',
+      '<div class="ts-wday-sub"><span class="ts-wday-full">-$1,234.56</span><span class="ts-wday-short">-$1,235</span></div>',
     );
     expect(page).toContain('<div class="ts-wday-sub">+$140.20</div>');
     // The columns sit in the container the narrow-card layout is keyed to (`meicWeekdayPhone.test.ts`).

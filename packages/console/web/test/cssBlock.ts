@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The web app's stylesheet, line endings normalised, for a test that pins the CSS a browser
+/** The web app's stylesheet, line endings normalized, for a test that pins the CSS a browser
  *  measurement was taken against. */
 export const css = fs
   .readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "styles.css"), "utf8")
