@@ -165,6 +165,13 @@ beyond the latest release.
 
 ### Fixes
 
+- **`ladder shadow` judges the decision, not the share count (#1496).** A live dry-run buy and a paper
+  lot at the same level now read `agree` whatever size each was bought at; a sizing gap was reading as a
+  mismatch (live sizes from its own `lot_dollars`, paper from the arm's). Each side's lot size and the
+  shares it implies are shown beside the verdict, with a `sizing` note on a paired row and the
+  `sizing_gaps` and `live_off_config` counts in the summary. `differs` is gone. The sizes are read from
+  the config as it stands, since neither ledger stores them.
+
 - **A session cut short is not a quiet one (#1736).** An arm's calendar read the 2 Dec outage (the
   host down 09:45–20:37 ET) as a session its loop ran and closed nothing in. A session the loop made
   no pass in for over half an hour of the regular session now has a dashed edge and reads partial,
