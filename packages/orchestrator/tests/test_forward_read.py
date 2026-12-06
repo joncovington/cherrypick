@@ -290,10 +290,34 @@ def test_only_a_passed_or_provisional_row_is_retested_forward(status):
     assert plan(_row(status=status, retest_forward=RECIPE))["chains"] == {}
 
 
-def test_a_figure_in_the_words_is_refused_and_nothing_is_written(register_rows):
+def test_an_arm_named_like_a_figure_is_still_read(register_rows):
     register_rows([_row()])
-    with pytest.raises(vs.Refused, match="no figures"):
-        vs.read_forward("item90", _out(), doc(**{"a1.5": arm(read="confirm")}), by="t")
+    rec = vs.read_forward("item90", _out(), doc(**{"a1.5": arm(read="confirm")}), by="t")
+    assert rec["status"] == "passed" and hy.load()["hypotheses"][0]["outcome"].endswith("`a1.5`")
+
+
+def test_a_closed_window_with_no_reference_is_refused(register_rows):
+    register_rows([_row()])
+    with pytest.raises(vs.Refused, match="cannot be read"):
+        vs.read_forward("item90", _out(), doc(a={**arm(read="confirm"), "reference": None}), by="t")
+
+
+def test_a_result_line_that_cannot_be_written_is_said(register_rows, monkeypatch):
+    register_rows([_row()], results={"item90": "- **Result (2026-12-08):** history pass."})
+
+    def locked(*a, **k):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(type(hy.results_path("item90")), "write_text", locked)
+    said = rq.record_verdict(_task(), doc(a=arm(read="confirm")))
+    assert said.endswith("now passed; its Result line could not be written")
+    assert hy.load()["hypotheses"][0]["status"] == "passed"
+
+
+def test_a_forward_row_with_no_output_is_said(register_rows):
+    register_rows([_row()])
+    said = rq.record_verdict({**_task(), "output": None}, doc(a=arm(read="confirm")))
+    assert said == "forward read not recorded: the row names no result file"
     assert "forward_read" not in hy.load()["hypotheses"][0]
 
 

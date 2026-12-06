@@ -45,6 +45,8 @@ def arm_reads(doc: dict) -> dict[str, dict]:
         if window is None:
             out[arm] = {"state": COLLECTING}
             continue
+        if not isinstance(a.get("reference"), dict):
+            raise TypeError(f"{arm}: a closed window with no history reference")
         obs = {str(i): v for i, v in enumerate(window["values"])}
         state = fc.judge(spec, obs, a["reference"])["state"]
         out[arm] = {"state": state, **{k: window[k] for k in ("through", "sessions", "n")}}

@@ -781,8 +781,10 @@ def _read_forward(row: dict, doc: dict | None) -> str:
     said in words for the finish notice. A study that is not provisional is left alone. Never raises."""
     from . import verdictstore
 
+    if not row.get("output"):
+        return "forward read not recorded: the row names no result file"
     try:
-        out = Path(str(row.get("output"))).expanduser()
+        out = Path(str(row["output"])).expanduser()
         rec = verdictstore.read_forward(str(row.get("study")), out, doc, by=f"queue task {row['id']}")
     except verdictstore.NotProvisional:
         return "a forward retest of a study that is not provisional: nothing read"
@@ -792,7 +794,8 @@ def _read_forward(row: dict, doc: dict | None) -> str:
         return f"forward read not recorded ({type(exc).__name__}: {exc})"
     if not rec["recorded"]:
         return "forward read collecting: its window has not closed"
-    return f"forward read recorded on this machine: {rec['state']}, now {rec['status'].replace('_', ' ')}"
+    said = f"forward read recorded on this machine: {rec['state']}, now {rec['status'].replace('_', ' ')}"
+    return said if rec.get("result_line") is not False else f"{said}; its Result line could not be written"
 
 
 def record_verdict(row: dict, doc: dict | None) -> str:

@@ -247,7 +247,8 @@ def read_forward(
 ) -> dict:
     """A provisional study's forward read from a later run's result (`forwardread`), recorded once as
     the row's `forward_read`. A read that confirms or kills sets the row's status, adds its words to
-    the outcome and a line to the Result paragraph; a drift is recorded and leaves the row provisional
+    the outcome and a line to the Result paragraph (`result_line: false` when that file could not be
+    written); a drift is recorded and leaves the row provisional
     for the user. Nothing is written while it collects. `NotProvisional` when the study is not
     provisional; `Refused` when its read is recorded already or the result is not a yearly kit block."""
     from . import forwardread, hypotheses
@@ -272,9 +273,9 @@ def read_forward(
         raise Refused(f"{study}'s forward read is recorded already")
     if state == forwardread.COLLECTING:
         return {"study": study, "state": state, "recorded": False, "status": row["status"]}
+    # Fixed words around the arms' names, so no figure can reach the outcome. An arm named like one
+    # (`a1.5`) is a name: refusing it would leave the row provisional for good.
     words = forwardread.outcome(reads, state)
-    if hypotheses.FIGURE.search(words):
-        raise Refused("the outcome is words only: no figures")
     at = now or datetime.now(ET)
     row["forward_read"] = {
         "state": state, "arms": reads, "result": home_path(output),
@@ -285,11 +286,15 @@ def read_forward(
         row["status"] = forwardread.STATUS[state]
         row["outcome"] = f"{row.get('outcome')}; {words}" if row.get("outcome") else words
     write_json_atomic(target, reg, default=None)
+    out = {"study": study, "state": state, "recorded": True, "status": row["status"]}
     rpath = hypotheses.results_path(study)
     if closed and rpath.exists():
-        text = rpath.read_text(encoding="utf-8").rstrip()
-        rpath.write_text(f"{text}\n{forward_line(words, at.date().isoformat())}\n", encoding="utf-8")
-    return {"study": study, "state": state, "recorded": True, "status": row["status"]}
+        try:
+            text = rpath.read_text(encoding="utf-8").rstrip()
+            rpath.write_text(f"{text}\n{forward_line(words, at.date().isoformat())}\n", encoding="utf-8")
+        except OSError:  # the read is recorded; its Result line is for a person to add
+            return {**out, "result_line": False}
+    return out
 
 
 def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> dict:
