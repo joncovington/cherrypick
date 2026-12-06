@@ -19,8 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from cherrypick.core import progress, regime
-from cherrypick.core.clock import ET
+from cherrypick.core import progress
 from stall_guard import STEP, StallGuard
 from test_addonfetch import EXP as ADDON_EXP
 from test_addonfetch import FakeClient as AddonClient
@@ -34,6 +33,7 @@ from test_flowfetch import FakeClient as FlowClient
 from test_intradayfetch import FakeWindows, _key
 from test_oifetch import DAY as OI_DAY
 from test_oifetch import FakeClient as OiClient
+from test_vixfetch import _recorder as recorder
 
 from cherrypick.backtest import (
     addonfetch,
@@ -203,23 +203,10 @@ def _sessions(tmp_path: Path) -> Case:
 def _recorded_vix(tmp_path: Path) -> Case:
     """`fetch-vix --recorded-only`: the store's sessions, the VIX rows read from the recorder's file
     (the big file here) by session, never by a scan of it."""
-    from datetime import datetime
-
     s = _settings(tmp_path)
     sessions = {SESSION_DAY: session_rows(SESSION_DAY, cadence=900)}
     fetch.fetch(s, SessionClient(sessions), "SPX", SESSION_DAY, SESSION_DAY, log=quiet)
-    rec = regime.default_history_db()
-    rec.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(rec)
-    for ddl in store.RECORDER_DDL:
-        conn.execute(ddl)
-    opens = datetime.fromisoformat(f"{SESSION_DAY}T09:30").replace(tzinfo=ET).timestamp()
-    conn.executemany(
-        "INSERT INTO market_regime_history VALUES (?, ?, 'vix', 'VIX', ?, ?, 1, NULL)",
-        [(SESSION_DAY, opens + 60 * m, 17.0, opens + 60 * m) for m in range(390)],
-    )
-    conn.commit()
-    conn.close()
+    rec = recorder(days=(SESSION_DAY,))
 
     def run():
         for _ in range(2):  # fresh, then resumed (the session then holds VIX)

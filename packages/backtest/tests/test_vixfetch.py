@@ -3,12 +3,14 @@ it reads a recorded one; resumable; never an empty series; one session's failure
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime
 
 import pytest
 from cherrypick.core import regime
 from cherrypick.core.clock import ET
 from test_fetch import DAY, _rows
+from test_fetch import _ts as _ts_at
 
 from cherrypick.backtest import fetch, settings, store, vixfetch
 
@@ -347,14 +349,12 @@ VIX_COLS = "trade_date, ts, reading, symbol, value, basis_ts, usable, reason"
 
 def _at(day: str, minute: int) -> float:
     """09:30 ET on `day` plus `minute` minutes."""
-    return datetime.fromisoformat(f"{day}T09:30").replace(tzinfo=ET).timestamp() + 60 * minute
+    return _ts_at(day, 9, 30) + 60 * minute
 
 
 def _recorder(days=(DAY,), *, minutes=390, value=17.0, table=True):
     """The gex recorder's file under the test home, holding `minutes` usable VIX minutes from the open
     for each of `days`, one unusable row, and a vix9d reading the copy must leave behind."""
-    import sqlite3
-
     path = regime.default_history_db()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
@@ -375,8 +375,6 @@ def _recorder(days=(DAY,), *, minutes=390, value=17.0, table=True):
 
 
 def _rows_of(path, day: str, reading: str = "vix") -> list[tuple]:
-    import sqlite3
-
     conn = sqlite3.connect(path)
     try:
         return conn.execute(

@@ -28,11 +28,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from cherrypick.core import calendar as core_calendar
 from cherrypick.core import db as core_db
 from cherrypick.core import progress as core_progress
 from cherrypick.core import regime as core_regime
-from cherrypick.core.clock import ET
+from cherrypick.core.clock import ET, RTH_OPEN_MINUTE, close_min
 
 from . import store
 from .vendor import FATAL, VendorRefusal
@@ -43,6 +42,8 @@ SYMBOL = "VIX"
 EXPIRIES_TRIED = 3
 #: The progress file of a `fetch-vix` run of its own (inside `fetch` the caller's file carries it).
 JOB = "backtest-fetch-vix"
+#: `market_regime_history`'s columns, in the recorder's order.
+COLUMNS = "trade_date, ts, reading, symbol, value, basis_ts, usable, reason"
 #: A recorded session is copied only when its usable VIX minutes cover this share of the session's
 #: regular hours: a thinner one stays without VIX, so the readers keep their fallback for it.
 RECORDED_MIN_COVERAGE = 0.8
@@ -93,16 +94,16 @@ def _recorded(rec, day: str) -> list[tuple] | None:
     """`day`'s VIX rows in the recorder, every column as it stands, or None when its usable minutes
     cover less than RECORDED_MIN_COVERAGE of the session's regular hours."""
     rows = rec.execute(
-        "SELECT trade_date, ts, reading, symbol, value, basis_ts, usable, reason FROM market_regime_history "
-        "WHERE trade_date = ? AND reading = ? ORDER BY ts",
+        f"SELECT {COLUMNS} FROM market_regime_history WHERE trade_date = ? AND reading = ? ORDER BY ts",
         (day, READING),
     ).fetchall()
+    if not rows:
+        return None
     d = date.fromisoformat(day)
-    opens = datetime(d.year, d.month, d.day, 9, 30, tzinfo=ET).timestamp()
-    hh, mm = (int(x) for x in core_calendar.session_close_hhmm(d).split(":"))
-    closes = datetime(d.year, d.month, d.day, hh, mm, tzinfo=ET).timestamp()
-    minutes = {int((r[1] - opens) // 60) for r in rows if r[6] and opens <= r[1] < closes}
-    return rows if len(minutes) >= RECORDED_MIN_COVERAGE * (closes - opens) / 60 else None
+    midnight = datetime(d.year, d.month, d.day, tzinfo=ET).timestamp()
+    session = range(RTH_OPEN_MINUTE, close_min(d))
+    minutes = {int((r[1] - midnight) // 60) for r in rows if r[6]} & set(session)
+    return rows if len(minutes) >= RECORDED_MIN_COVERAGE * len(session) else None
 
 
 def _copy_recorded(conn, rec, days, *, progress=None, sym: str = "", log=print) -> tuple[dict, list]:
@@ -114,10 +115,7 @@ def _copy_recorded(conn, rec, days, *, progress=None, sym: str = "", log=print) 
             rows = _recorded(rec, day) if rec is not None and not _has_vix(conn, day) else None
             if rows:
                 conn.executemany(
-                    "INSERT INTO market_regime_history "
-                    "(trade_date, ts, reading, symbol, value, basis_ts, usable, reason) "
-                    "VALUES (?,?,?,?,?,?,?,?)",
-                    rows,
+                    f"INSERT INTO market_regime_history ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows
                 )
                 conn.commit()
                 recorded[day] = len(rows)
@@ -134,9 +132,7 @@ def write_series(conn, day: str, minutes: list[tuple[float, float]]) -> int:
     """Replace `day`'s VIX rows with `minutes` ((epoch, value)), in one transaction."""
     conn.execute("DELETE FROM market_regime_history WHERE trade_date = ? AND reading = ?", (day, READING))
     conn.executemany(
-        "INSERT INTO market_regime_history "
-        "(trade_date, ts, reading, symbol, value, basis_ts, usable, reason) "
-        "VALUES (?, ?, ?, ?, ?, ?, 1, NULL)",
+        f"INSERT INTO market_regime_history ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, 1, NULL)",
         [(day, ts, READING, SYMBOL, value, ts) for ts, value in minutes],
     )
     conn.commit()
@@ -183,15 +179,9 @@ def fetch_vix(
             return {"sessions": len(days), "written": {}, "recorded": recorded, "empty": [], "refused": {},
                     "not_recorded": left}  # fmt: skip
         report = _from_vendor(conn, client, days, sym=sym, log=log, progress=progress)
-        # The sessions the vendor left without a series, from the recorder: those its pass counted
-        # already, the rest (after a stop) counted here.
+        # The sessions the vendor left without a series, from the recorder (the vendor's pass counted them).
         missing = [d for d in days if d in report["refused"] or d in report["empty"]]
-        counted = set(report.pop("counted"))
-        recorded, _left = _copy_recorded(conn, rec, [d for d in missing if d in counted], sym=sym, log=log)
-        late, _ = _copy_recorded(
-            conn, rec, [d for d in missing if d not in counted], progress=progress, sym=sym, log=log
-        )
-        recorded.update(late)
+        recorded, _ = _copy_recorded(conn, rec, missing, log=log)
         for day in recorded:
             report["refused"].pop(day, None)
         report["empty"] = [d for d in report["empty"] if d not in recorded]
@@ -204,24 +194,16 @@ def fetch_vix(
 
 
 def _from_vendor(conn, client, days: list[str], *, sym: str, log, progress) -> dict:
-    """The vendor's pass over `days`: VIX options' underlying price, the nearest expiries first.
-    `counted` lists the sessions it counted in `progress` (a stop leaves the rest uncounted)."""
-    written, empty, refused, counted = {}, [], {}, []
+    """The vendor's pass over `days`: VIX options' underlying price, the nearest expiries first. Every
+    session is counted in `progress`, those a stop leaves included."""
+    written, empty, refused = {}, [], {}
     stop = None  # a refusal that is the account's, not the session's: the pass stops
+    left = days  # the sessions a stop leaves, from the one it stopped on
     try:
         expirations = sorted(client.expirations(SYMBOL)) if days else []
     except Exception as exc:  # noqa: BLE001 -- the listing refused: every session waits, nothing raises
-        reason = f"vix_expirations: {type(exc).__name__}: {exc}"[:200]
-        progress.note(f"stopped: {reason}")
-        return {
-            "sessions": len(days),
-            "written": written,
-            "empty": empty,
-            "refused": dict.fromkeys(days, reason),
-            "aborted": reason,
-            "counted": counted,
-        }
-    for day in days:
+        stop = f"vix_expirations: {type(exc).__name__}: {exc}"[:200]
+    for i, day in enumerate([] if stop else days):
         try:
             # The nearest expiry is sometimes a thin weekly the vendor holds nothing for (2022-12-01,
             # 2022-12-28, 2022-12-30, 2026-05-20); every expiry reports the same spot index, so the
@@ -243,6 +225,7 @@ def _from_vendor(conn, client, days: list[str], *, sym: str, log, progress) -> d
                 if minutes:
                     break
             if stop:
+                left = days[i:]
                 break
             if not minutes and last_error is not None:
                 refused[day] = last_error
@@ -253,18 +236,14 @@ def _from_vendor(conn, client, days: list[str], *, sym: str, log, progress) -> d
             written[day] = write_series(conn, day, minutes)
             log(f"{day} vix {written[day]} minutes")
         finally:
-            progress.advance("vix", current=day, key=sym)
-            counted.append(day)
-    report = {
-        "sessions": len(days),
-        "written": written,
-        "empty": empty,
-        "refused": refused,
-        "counted": counted,
-    }
+            if not stop:
+                progress.advance("vix", current=day, key=sym)
+    report = {"sessions": len(days), "written": written, "empty": empty, "refused": refused}
     if stop:
         progress.note(f"stopped: {stop}")
-        refused.update(dict.fromkeys(days[days.index(day) :], stop))
+        refused.update(dict.fromkeys(left, stop))
+        for day in left:
+            progress.advance("vix", current=day, key=sym)
         report["aborted"] = stop
     return report
 
