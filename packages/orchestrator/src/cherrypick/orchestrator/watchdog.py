@@ -1851,13 +1851,14 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
     listed = "; ".join(f"{f} last {behind[f]['last']} ({behind[f]['behind']} behind)" for f in names)
     from . import backtestgate, fullsetrefresh
 
-    no_key = util.read_json(cfgmod.state_file("fullset-refresh.json")).get(fullsetrefresh.KEY_SKIP)
+    refresh = util.read_json(cfgmod.state_file("fullset-refresh.json"))
+    no_key = refresh.get(fullsetrefresh.KEY_SKIP) if isinstance(refresh, dict) else None
     why = (
         "The fullset-refresh job queues their fetches each trading morning; a failed or held one is "
         "on the research-queue list."
     )
     if no_key:  # the job alone reads the keyring and leaves the date; this tick reads only the file
-        why = f"The fullset-refresh job found {backtestgate.NO_KEY} on {no_key}, so it cannot fetch them."
+        why = f"The fullset-refresh job found {backtestgate.NO_KEY} on {no_key}, so it could not fetch them."
     return out + [
         Finding(
             "backtest.freshness",

@@ -31,6 +31,7 @@ rows and its own state file.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -132,7 +133,8 @@ def run(
     if backtestgate.NO_KEY in reasons:
         doc[KEY_SKIP] = (today or clock.now_et().date()).isoformat()
     if doc != before:
-        jsonio.write_json_atomic(state, doc)
+        with contextlib.suppress(OSError):  # advisory: a locked state folder must not fail the night
+            jsonio.write_json_atomic(state, doc)
     if not gate.get("available"):
         return _skip("new work may not use the vendor: " + "; ".join(reasons))
     results = results or studychain.results_for(fullsetadd.STUDY)

@@ -315,3 +315,15 @@ def test_a_night_skipped_for_another_reason_after_a_key_skip_clears_the_record(s
     assert _state(tmp) == {"through": "2026-12-04"}, (
         "the finding must not blame a key the gate no longer names"
     )
+
+
+def test_a_record_that_cannot_be_written_does_not_fail_the_night(setup, monkeypatch):
+    """The record is advisory: a locked or full state folder must not turn a clean skip into a crash."""
+    go, _, _, _ = setup
+
+    def refuse(path, payload, **kw):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(fr.jsonio, "write_json_atomic", refuse)
+    out = go(feature=lambda: NO_KEY)
+    assert out["ok"] and out["queued"] == [] and "no vendor key" in out["skipped"]

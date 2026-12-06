@@ -232,3 +232,13 @@ def test_the_finding_is_unchanged_while_the_job_has_not_recorded_a_missing_key(b
     [f] = watchdog._check_store_freshness({}, MORNING)
     assert "key" not in f.message
     assert f.message.endswith("a failed or held one is on the research-queue list.")
+
+
+@pytest.mark.parametrize("text", ["null", "[]", '"no_key"', "{"])
+def test_a_refresh_state_file_that_is_not_an_object_leaves_the_finding_as_it_was(backtest, text):
+    from cherrypick.orchestrator import config as cfgmod
+
+    backtest(VERDICT)
+    cfgmod.state_file("fullset-refresh.json").write_text(text, encoding="utf-8")
+    [f] = watchdog._check_store_freshness({}, MORNING)
+    assert f.status == WARN and f.message.endswith("a failed or held one is on the research-queue list.")
