@@ -1207,13 +1207,25 @@ def validate(spec: object, path: str = "signal") -> None:
             raise ValueError(f"{path}.{key}: bad value {spec[key]!r}")
     if spec.get("reset", 0) and spec["kind"] in _NO_VALUE:
         raise ValueError(f"{path}.reset: {spec['kind']} has no value to reset by")
-    for i, other in enumerate(spec.get("only_when", ())):
-        where = f"{path}.only_when[{i}]"
+    validate_filters(spec.get("only_when", ()), f"{path}.only_when")
+
+
+def validate_filters(filters: Sequence, path: str = "only_when") -> None:
+    """A list of `only_when` filters: each a signal, with a filter's own keys (`FILTER_RULES`) beside it."""
+    for i, other in enumerate(filters):
+        where = f"{path}[{i}]"
         if isinstance(other, Mapping):
             for key, ok in FILTER_RULES.items():
                 if key in other and not ok(other[key]):
                     raise ValueError(f"{where}.{key}: must be a positive whole number")
         validate(_own(other) if isinstance(other, Mapping) else other, where)
+
+
+def filters_hold(filters: Sequence[Mapping], bars: Sequence[Bar], events: Events = None) -> list[bool]:
+    """Whether every `only_when` filter's state is true at each bar (each on its own bars where it names
+    `bar_minutes`): where a signal's firing is kept, or a fixed time's entry made."""
+    states = [_filter_state(other, bars, events) for other in filters]
+    return [all(s[i] is True for s in states) for i in range(len(bars))]
 
 
 def _own(spec: Mapping) -> dict:
@@ -1333,8 +1345,8 @@ def firings(spec: Mapping, bars: Sequence[Bar], events: Events = None) -> list[F
         carry=mode == "continuous" and bool(spec.get("seed", True)),
         every_bar=mode == "each",
     )
-    filters = [_filter_state(other, bars, events) for other in spec.get("only_when", ())]
-    picks = [i for i in picks if all(f[i] is True for f in filters)]
+    holds = filters_hold(spec.get("only_when", ()), bars, events)
+    picks = [i for i in picks if holds[i]]
     latest = spec.get("latest")
     if latest is not None:
         cut = _minute(latest)

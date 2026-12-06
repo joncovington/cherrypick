@@ -30,13 +30,17 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
   of the losses.
 - **The placebo** (`placebo.py`): the candidate as published and each passing setting, replayed at
   random entry minutes on the design sessions, written once beside the result
-  (`library-<stamp>-<id>.placebo.json`, by point). Each row reads "beats a random entry time?".
+  (`library-<stamp>-<id>.placebo.json`, by point). Each row reads "beats a random entry time?". A
+  candidate whose signal keeps `only_when` filters also has the filtered control (#1792,
+  `.filtered-placebo.json`): the same draws entered only where its filters hold, read "beats a random
+  entry time inside its filters?" beside it (`placebo_filtered`).
 - **Each point's automation** (`automations`): the candidate as the scout wrote it, from its sealed
   batch, and each setting that automation with its one change, so a person can save any of them.
 - **Declare** (`declaration`) drafts a passing point's register row, its sources and mechanism the
   scout's, its split already fixed. The row is added to the register by hand. A candidate that enters
-  on a signal is declared only once its placebo answers yes (`why_not_declared`); a result whose plan
-  cannot be read is never declared.
+  on a signal is declared only once its placebo answers yes, and one whose signal keeps filters only once
+  its filtered control does too (`why_not_declared`); a result whose plan cannot be read is never
+  declared.
 """
 
 from __future__ import annotations
@@ -299,18 +303,32 @@ def placebo_points(doc: Mapping[str, Any]) -> list[str]:
     return [r["id"] for r in doc.get("rows") or [] if r["id"] == BASE or r.get("passes")]
 
 
-def _placebo_of(path: Path, doc: Mapping[str, Any], signal: bool | None) -> dict[str, Any]:
+def _placebo_of(
+    path: Path, doc: Mapping[str, Any], signal: bool | None, *, filtered: bool = False
+) -> dict[str, Any]:
     """Each point's "beats a random entry time?": its answer once the placebo file is written, "not
-    run" before for each point it replays, none for a fixed-time entry or a point it does not."""
+    run" before for each point it replays, none for a fixed-time entry or a point it does not. With
+    `filtered`, the filtered control's, `signal` then saying whether the candidate's signal keeps filters."""
+    kind, question = (
+        (placebo.KIND_FILTERED, placebo.QUESTION_FILTERED) if filtered else (placebo.KIND, placebo.QUESTION)
+    )
     try:
-        written = json.loads(placebo.file_for(path).read_text(encoding="utf-8"))
+        written = json.loads(placebo.file_for(path, filtered=filtered).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         written = None
-    if isinstance(written, dict) and written.get("kind") == placebo.KIND:
+    if isinstance(written, dict) and written.get("kind") == kind:
         return dict(written.get("arms") or {})
     if not signal:
         return {}
-    return {pid: {"question": placebo.QUESTION, "answer": placebo.NOT_RUN} for pid in placebo_points(doc)}
+    return {pid: {"question": question, "answer": placebo.NOT_RUN} for pid in placebo_points(doc)}
+
+
+def _inside_of(path: Path, doc: Mapping[str, Any], plan: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Each point's filtered control (`_placebo_of`), or None where the candidate's signal keeps no
+    filters (or its plan cannot be read): what `why_not_declared` reads as `inside`."""
+    if plan is None or placebo.filters_of(plan.get("arm") or {}) is None:
+        return None
+    return _placebo_of(path, doc, True, filtered=True)
 
 
 def sealed_plan(name: str) -> dict[str, Any]:
@@ -367,11 +385,13 @@ def why_not_declared(
     beats: Mapping[str, Any],
     signal: bool | None,
     refused: str | None,
+    inside: Mapping[str, Any] | None = None,
 ) -> str | None:
     """Why a point cannot be declared, or None when it can: it must pass the design read, not be
-    declared already, and, where the candidate enters on a signal, beat a random entry time. `signal`
-    and `refused` are `plan_read`'s: a plan that cannot be read refuses, since nobody can then tell
-    what the entry waits for."""
+    declared already, and, where the candidate enters on a signal, beat a random entry time, and where
+    that signal keeps filters, beat one inside them too (`inside`, the filtered control's answers; None
+    for a signal without filters). `signal` and `refused` are `plan_read`'s: a plan that cannot be read
+    refuses, since nobody can then tell what the entry waits for."""
     point = row.get("id")
     if not row.get("passes"):
         return "only a point that passed the design read can be declared"
@@ -380,9 +400,17 @@ def why_not_declared(
     if signal is None:
         return refused or "its plan cannot be read"
     got = (beats.get(point) or {}).get("answer")
-    if not signal or got == placebo.YES:
-        return None
-    return f"a signal entry is declared only once it beats a random entry time (it reads {got or 'not run'})"
+    if signal and got != placebo.YES:
+        return (
+            f"a signal entry is declared only once it beats a random entry time (it reads {got or 'not run'})"
+        )
+    within = None if inside is None else (inside.get(point) or {}).get("answer")
+    if signal and inside is not None and within != placebo.YES:
+        return (
+            "a signal entry with filters is declared only once it also beats a random entry time inside them"
+            f" (it reads {within or 'not run'})"
+        )
+    return None
 
 
 # --------------------------------------------------------------------------- results and Declare
@@ -426,6 +454,7 @@ def results() -> dict[str, Any]:
     for path, doc, licensed in docs:
         plan, signal, refused = plan_read(str(doc.get("name")))
         beats = _placebo_of(path, doc, signal)
+        inside = _inside_of(path, doc, plan)
         saved, unsaved = {}, refused
         if plan is not None:
             try:
@@ -442,8 +471,9 @@ def results() -> dict[str, Any]:
             "automations_refused": unsaved,
             "rows": [
                 {**r, "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"]),
+                 "placebo_filtered": None if inside is None else inside.get(r["id"]),
                  "automation": saved.get(r["id"]),
-                 "why_not": why_not_declared(doc, r, beats, signal, refused)}
+                 "why_not": why_not_declared(doc, r, beats, signal, refused, inside)}
                 for r in doc.get("rows") or []
             ],
             "declared": [d.get("point") for d in doc.get("declared") or []],
@@ -484,8 +514,9 @@ def declare(rid: str, point: str, *, now: str) -> dict[str, Any]:
     row = next((r for r in doc.get("rows") or [] if r.get("id") == point), None)
     if row is None:
         return {"ok": False, "error": f"no point {point!r} in {rid}"}
-    _plan, signal, refused = plan_read(rid)
-    if why := why_not_declared(doc, row, _placebo_of(path, doc, signal), signal, refused):
+    plan, signal, refused = plan_read(rid)
+    inside = _inside_of(path, doc, plan)
+    if why := why_not_declared(doc, row, _placebo_of(path, doc, signal), signal, refused, inside):
         return {"ok": False, "error": why}
     from . import ideafiles
 

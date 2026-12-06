@@ -32,7 +32,10 @@ writes the result:
   costs several times the run: `placebo --name <run>` replays each signal-entered arm's structure at
   minutes drawn from its own entries, every session, and writes `<run>.placebo.json` beside the result,
   once. `run --queue-placebo` (the Builder's) queues that step on the research queue when the result is
-  written and a signal-entered arm traded, so a run that fails leaves nothing waiting.
+  written and a signal-entered arm traded, so a run that fails leaves nothing waiting. `placebo --name
+  <run> --filtered` is the filtered control (#1792) of each arm whose signal keeps `only_when` filters:
+  the same draws entered only where the filters hold, written to `<run>.filtered-placebo.json`, queued
+  beside the plain step when such an arm traded.
 - **The summary** carries, per automation, sessions entered against the sessions open to it (`entered`,
   `available`), and in `entries` how the rest were lost and a warning under the floor
   (`automations.entries.entry_share`), the net at each fill kind, the closes by
@@ -683,7 +686,12 @@ def queue_placebo(run: str, chosen: dict[str, dict], trades: list[dict]) -> dict
     if not any(placebo.is_signal(a) and n in traded for n, a in chosen.items()):
         return None
     step = f"{run.removeprefix(PLACEBO_STUDY + '-')}-placebo"
-    return queue_step(PLACEBO_STUDY, DRIVER, ["placebo", "--name", run], step)
+    out = queue_step(PLACEBO_STUDY, DRIVER, ["placebo", "--name", run], step)
+    if any(placebo.filters_of(a) and n in traded for n, a in chosen.items()):
+        out["filtered"] = queue_step(
+            PLACEBO_STUDY, DRIVER, ["placebo", "--name", run, "--filtered"], f"{step}-filtered"
+        )
+    return out
 
 
 def queue_step(study: str, driver_path: str, args: list[str], step: str) -> dict:
@@ -717,11 +725,13 @@ def replay_placebo(
     job: str,
     store: str | None = None,
     count: int | None = None,
+    filtered: bool = False,
 ):
     """`arms`' random-entry placebo over `first`..`last` of `source`'s store: (the sessions, the book).
     `trades` are each arm's own, by its name, the minutes it draws from. Raises `Refused` when the store
     cannot be read, or differs from the run's (`store`, `count` sessions): the control replays what the
-    run replayed. The Builder's placebo step and the library's both replay here."""
+    run replayed. The Builder's placebo step and the library's both replay here; with `filtered`, the
+    filtered control on the same draws (`placebo.arms_for`)."""
     s = settings.load(None)
     cfg = ens_config.load_config()
     with progress.Reporter(job) as rep:
@@ -744,7 +754,7 @@ def replay_placebo(
         rep.split("placebo", [symbol] * len(sessions), unit="days")
         for session in sessions:
             rep.at("placebo", session)
-            todays = placebo.arms_for(session, arms, drawn)
+            todays = placebo.arms_for(session, arms, drawn, filtered=filtered)
             if todays:
                 book = driver.run(todays, h, [session], events=calendar, costs=cfg, vix_daily=vix_daily,
                                   volumes=volumes, book=book)  # fmt: skip
@@ -753,22 +763,24 @@ def replay_placebo(
 
 
 def cmd_placebo(args) -> int:
-    """Replay each signal-entered arm of run `args.name` at random entry minutes and write the answer."""
+    """Replay each signal-entered arm of run `args.name` at random entry minutes and write the answer;
+    with `--filtered`, each one with filters inside them."""
+    filtered = bool(getattr(args, "filtered", False))
     path = find_result(args.name)
     if path is None:
         print(json.dumps({"ok": False, "error": f"no result {args.name!r}"}))
         return 1
-    out = placebo.file_for(path)
+    out = placebo.file_for(path, filtered=filtered)
     if out.exists():
         print(json.dumps({"ok": False, "error": f"{out.name} is written already: a placebo is write-once"}))
         return 1
     doc = json.loads(path.read_text(encoding="utf-8"))
     one = doc.get("sizing") == automationcards.ONE_CONTRACT
-    replayed = {
-        n: one_contract(a) if one else a for n, a in (doc.get("arms") or {}).items() if placebo.is_signal(a)
-    }
+    takes = placebo.filters_of if filtered else placebo.is_signal
+    replayed = {n: one_contract(a) if one else a for n, a in (doc.get("arms") or {}).items() if takes(a)}
     if not replayed:
-        print(json.dumps({"ok": True, "path": None, "why": "no arm enters on a signal"}))
+        why = "no arm's signal keeps filters" if filtered else "no arm enters on a signal"
+        print(json.dumps({"ok": True, "path": None, "why": why}))
         return 0
     if not doc.get("sessions"):
         print(json.dumps({"ok": False, "error": f"{args.name} replayed no session"}))
@@ -778,13 +790,13 @@ def cmd_placebo(args) -> int:
     try:
         sessions, book = replay_placebo(
             replayed, trades, doc["symbol"], first, last, doc["source"], job="automation_backtest-placebo",
-            store=doc.get("store"), count=doc.get("session_count"),
+            store=doc.get("store"), count=doc.get("session_count"), filtered=filtered,
         )  # fmt: skip
     except Refused as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
     now = datetime.now(ET).isoformat(timespec="seconds")
-    result = placebo.document(args.name, sessions, trades, book.trades, now=now)
+    result = placebo.document(args.name, sessions, trades, book.trades, now=now, filtered=filtered)
     if out.exists():  # again: another placebo of this run may have finished while this one replayed
         print(json.dumps({"ok": False, "error": f"{out.name} is written already: a placebo is write-once"}))
         return 1
@@ -828,6 +840,11 @@ def main(argv: list[str] | None = None) -> int:
     rn.set_defaults(fn=cmd_run)
     pl = sub.add_parser("placebo", help="replay a run's signal-entered arms at random entry minutes")
     pl.add_argument("--name", required=True, help="the run's result name")
+    pl.add_argument(
+        "--filtered",
+        action="store_true",
+        help="the filtered control: entered only where the signal's filters hold",
+    )
     pl.set_defaults(fn=cmd_placebo)
     args = ap.parse_args(argv)
     return args.fn(args)

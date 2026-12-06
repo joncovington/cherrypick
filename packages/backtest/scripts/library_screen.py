@@ -28,7 +28,9 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
 - **placebo** replays the candidate as published and each passing setting at random entry minutes on
   the same design sessions (`automation_backtest.replay_placebo`, `cherrypick.backtest.placebo`), and
   writes `library-<stamp>-<id>.placebo.json` beside the result, by point, once. It costs several
-  times the run, so it is a queue row of its own.
+  times the run, so it is a queue row of its own. `placebo --filtered` is the filtered control
+  (#1792), for a candidate whose signal keeps `only_when` filters: the same draws entered only where
+  they hold, into `library-<stamp>-<id>.filtered-placebo.json`. `screen` queues each that is due.
 
 Progress is reported overall and per symbol by the replay itself (`automation_backtest.replay_resumed`).
 """
@@ -283,19 +285,27 @@ def screen(batch_path: Path, cid: str) -> dict:
         out = {**run_plan(path), "planned": planned is not None}
     written = library.named(name)
     store = written is not None and written[1].get("store")  # a result from before stores were recorded: none
-    if not store or placebo.file_for(written[0]).exists():
+    if not store:
         return out
-    _plan, signal, refused = library.plan_read(name)
+    plan, signal, refused = library.plan_read(name)
     if signal is None:  # said, never skipped quietly: Declare refuses this result for the same reason
-        out["placebo"] = {"queued": False, "error": refused}
-    elif signal:
-        out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], f"{stamp}-{cid}-placebo")
+        if not placebo.file_for(written[0]).exists():
+            out["placebo"] = {"queued": False, "error": refused}
+        return out
+    step = f"{stamp}-{cid}-placebo"
+    if signal and not placebo.file_for(written[0]).exists():
+        out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], step)
+    if placebo.filters_of(plan.get("arm") or {}) and not placebo.file_for(written[0], filtered=True).exists():
+        out["placebo_filtered"] = ab.queue_step(
+            STUDY, DRIVER, ["placebo", "--result", name, "--filtered"], f"{step}-filtered"
+        )
     return out
 
 
-def run_placebo(name: str) -> dict:
+def run_placebo(name: str, filtered: bool = False) -> dict:
     """Replay result `name`'s candidate as published and each passing setting at random entry minutes
-    on its design sessions, and write the placebo file once: the answer `placebo` prints."""
+    on its design sessions, and write the placebo file once: the answer `placebo` prints. With
+    `filtered`, the filtered control, entered only where the signal's filters hold."""
     found = library.named(name)
     if found is None:
         raise exit_grid.Stop(f"no library result {name!r}")
@@ -304,12 +314,14 @@ def run_placebo(name: str) -> dict:
         raise exit_grid.Stop(
             f"{name} records no store: its placebo could replay other data than its run's", 2
         )
-    out = placebo.file_for(path)
+    out = placebo.file_for(path, filtered=filtered)
     if out.exists():
         raise exit_grid.Stop(f"{out.name} is written already: a placebo is write-once")
     plan, base, grid = the_plan(library.plan_file(name))
     if not placebo.is_signal(base):
         return {"ok": True, "path": None, "why": "the candidate does not enter on a signal"}
+    if filtered and placebo.filters_of(base) is None:
+        return {"ok": True, "path": None, "why": "the candidate's signal keeps no filters"}
     by_point = {library.BASE: base, **{vid: row["arm"] for vid, row in grid.items()}}
     chosen = [pid for pid in library.placebo_points(doc) if pid in by_point]
     arms = {by_point[pid]["name"]: {**by_point[pid], "enabled": True} for pid in chosen}
@@ -319,12 +331,13 @@ def run_placebo(name: str) -> dict:
         sessions, book = ab.replay_placebo(
             arms, trades, doc["symbol"], win["first"], win["design_last"], doc.get("source"),
             job=PLACEBO_JOB, store=doc.get("store"), count=(doc.get("replayed") or {}).get("count"),
+            filtered=filtered,
         )  # fmt: skip
     except ab.Refused as exc:
         raise exit_grid.Stop(str(exc), 2) from exc
     if library.design_only(sessions, win["split"]) != sessions:
         raise exit_grid.Stop("a held-out session reached the placebo")
-    written = placebo.document(name, sessions, trades, book.trades, now=_now())
+    written = placebo.document(name, sessions, trades, book.trades, now=_now(), filtered=filtered)
     written["arms"] = {pid: written["arms"][by_point[pid]["name"]] for pid in chosen}
     if out.exists():  # again: another placebo of this result may have finished while this one replayed
         raise exit_grid.Stop(f"{out.name} is written already: a placebo is write-once")
@@ -337,7 +350,7 @@ def cmd_screen(args) -> int:
 
 
 def cmd_placebo(args) -> int:
-    return _answer(lambda: run_placebo(args.result))
+    return _answer(lambda: run_placebo(args.result, args.filtered))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -361,6 +374,9 @@ def main(argv: list[str] | None = None) -> int:
         "placebo", help="replay a result's passing points at random entry minutes (the queue's)"
     )
     pb.add_argument("--result", required=True, help="the result's name, library-YYMMDDHHMM-cN")
+    pb.add_argument(
+        "--filtered", action="store_true", help="the filtered control: inside the signal's filters"
+    )
     pb.set_defaults(fn=cmd_placebo)
     args = ap.parse_args(argv)
     return args.fn(args)

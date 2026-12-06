@@ -31,7 +31,9 @@ each session did or did not enter. This reads those back; its money figures are 
   sessions, cost stress, the bootstrap drawdown range and profitable quarters. In-sample, one run.
 - **Beats a random entry time?** (`placebo`, `cherrypick.backtest.placebo.of`): for an automation that
   enters on a signal, its random-entry placebo's answer (yes, no or too few), or `not run` until that
-  step has written its file. None for a fixed-time entry.
+  step has written its file. None for a fixed-time entry. Beside it, for a signal that keeps `only_when`
+  filters, **beats a random entry time inside its filters?** (`placebo_filtered`, #1792), the filtered
+  control's answer the same way; None for one without filters.
 - **What a run changed** is the difference between this run's stored automation and the previous
   run's (by `generated_at`), key by key.
 
@@ -387,9 +389,15 @@ def trade_log(trades: list[dict]) -> list[dict]:
     return out
 
 
-def card(doc: dict, name: str, previous: dict | None = None, placebo_doc: dict | None = None) -> dict:
+def card(
+    doc: dict,
+    name: str,
+    previous: dict | None = None,
+    placebo_doc: dict | None = None,
+    filtered_doc: dict | None = None,
+) -> dict:
     """The whole run card for automation `name` in result `doc` (`previous`: the run before it;
-    `placebo_doc`: its random-entry placebo, when written)."""
+    `placebo_doc`: its random-entry placebo, when written; `filtered_doc`: its filtered control's)."""
     trades = [t for t in doc.get("trades") or [] if t.get("arm", name) == name]
     summary = (doc.get("summary") or {}).get(name) or {}
     one_contract = sizing_of(doc) == ONE_CONTRACT
@@ -419,6 +427,7 @@ def card(doc: dict, name: str, previous: dict | None = None, placebo_doc: dict |
         "years": years(trades),
         "robustness": robustness_reads(trades),
         "placebo": placebo.of(spec, placebo_doc, name),
+        "placebo_filtered": placebo.of(spec, filtered_doc, name, filtered=True),
         "skips": skips(summary.get("reasons")),
         "previous": previous.get("name") if previous else None,
         "changes": changes(automation_of(previous, name) if previous else None, spec),

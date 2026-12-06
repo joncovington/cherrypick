@@ -752,3 +752,53 @@ def test_a_retried_screen_says_why_it_queues_no_placebo_for_a_changed_plan(world
         "error": "its plan was changed after it was written",
     }
     assert len(seen["queued"]) == queued
+
+
+# --------------------------------------------------------------------------- the filtered control (#1792)
+ABOVE = {
+    "kind": "range",
+    "a": {"name": "close"},
+    "low": 1,
+    "high": 100000,
+    "direction": "enters",
+    "seed": True,
+}
+FILTERED = {
+    **TRADE,
+    "entry": {
+        "kind": "trigger",
+        "trigger": {
+            "signal": {"kind": "gap", "direction": "up", "pct": 0.1, "only_when": [ABOVE]},
+            "window": {"open": "09:45", "close": "12:00"},
+            "within": 5,
+        },
+        "bar_minutes": 5,
+    },
+}
+
+
+def test_a_candidate_whose_signal_keeps_filters_queues_both_controls_and_reads_both(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch, FILTERED)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["placebo"]["queued"] and out["placebo_filtered"]["queued"], out
+    name = library.result_name(STAMP, "c1")
+    assert [(kw["step"], spec["args"]) for (_s, _k, spec), kw in seen["queued"]] == [
+        (f"{STAMP}-c1-placebo", ["placebo", "--result", name]),
+        (f"{STAMP}-c1-placebo-filtered", ["placebo", "--result", name, "--filtered"]),
+    ]
+    (result,) = library.results()["results"]
+    base = next(r for r in result["rows"] if r["id"] == library.BASE)
+    assert base["placebo_filtered"] == {"question": placebo.QUESTION_FILTERED, "answer": placebo.NOT_RUN}
+    code, done = _main("placebo", "--result", name, "--filtered")
+    assert code == 0 and done["path"].endswith(placebo.SUFFIX_FILTERED), done
+    assert json.loads(Path(done["path"]).read_text(encoding="utf-8"))["kind"] == placebo.KIND_FILTERED
+    assert not list(paths.library_dir(False).glob(f"*{placebo.SUFFIX}")), "the plain control is its own run"
+    (result,) = library.results()["results"]
+    base = next(r for r in result["rows"] if r["id"] == library.BASE)
+    assert (
+        base["placebo_filtered"]["answer"] != placebo.NOT_RUN and base["placebo"]["answer"] == placebo.NOT_RUN
+    )
+    # A signal without filters reads no filtered control.
+    assert library._inside_of(Path("x.json"), {}, {"arm": SIGNAL}) is None

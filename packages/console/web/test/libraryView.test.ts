@@ -15,6 +15,7 @@ import {
   shapeWords,
   sourcesLabel,
   randomOf,
+  insideOf,
   shownIdeas,
   signalKindOf,
   structureOf,
@@ -209,6 +210,13 @@ describe("the tabs, the filters and the sort", () => {
     const fixed = { ...signal, signal: false };
     expect(randomOf(fixed, fixed.rows[0]!)).toBe("fixed time");
     expect(randomOf(signal, row("x", { placebo: { answer: "yes" } }))).toBe("yes");
+  });
+
+  it("reads the control inside a signal's filters only where the setting keeps filters (#1792)", () => {
+    expect(insideOf(row("base", { placebo: { answer: "yes" } }))).toBeNull();
+    expect(insideOf(row("base", { placebo: { answer: "yes" }, placebo_filtered: null }))).toBeNull();
+    expect(insideOf(row("base", { placebo_filtered: { answer: "not run" } }))).toBe("not run");
+    expect(insideOf(row("base", { placebo_filtered: { answer: "no" } }))).toBe("no");
   });
 
   it("sorts ideas by their best setting", () => {

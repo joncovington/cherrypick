@@ -132,12 +132,13 @@ def events_for(trigger: dict, snap: Snapshot) -> dict[str, list[str]] | None:
     """The event dates a trigger's signal reads, from the snapshot's calendar over the stretch it can
     reach: `{label: [ISO dates]}`, or None when it names no event. A label whose stretch is not wholly
     known is left out, so core refuses the signal rather than read the unknown days as quiet."""
-    labels = event_labels(trigger.get("signal"))
+    reads = trigger.get("signal") or {"only_when": trigger.get("only_when", [])}  # a fixed time's filters
+    labels = event_labels(reads)
     if not labels:
         return None
     if snap.events is None:
         return {}
-    day, reach = date.fromisoformat(snap.session), timedelta(days=_event_reach(trigger.get("signal")))
+    day, reach = date.fromisoformat(snap.session), timedelta(days=_event_reach(reads))
     out = {}
     for label in sorted(labels):
         found = snap.events.dates(label, day - reach, day + reach, snap.symbol)

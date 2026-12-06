@@ -414,12 +414,13 @@ def automation_runs(name: str) -> dict:
     return {"ok": True, "name": name, "runs": runs, "unreadable": unreadable}
 
 
-def _placebo_doc(run: str, licensed: bool) -> dict | None:
-    """Run `run`'s random-entry placebo file beside its result, or None while it is not written."""
+def _placebo_doc(run: str, licensed: bool, *, filtered: bool = False) -> dict | None:
+    """Run `run`'s random-entry placebo file beside its result (with `filtered`, its filtered control's),
+    or None while it is not written."""
     from . import placebo
 
     try:
-        path = placebo.file_for(paths.automations_dir(licensed) / f"{run}.json")
+        path = placebo.file_for(paths.automations_dir(licensed) / f"{run}.json", filtered=filtered)
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
@@ -437,7 +438,11 @@ def automation_run(name: str, run: str) -> dict:
         if doc.get("name") == run:
             try:
                 out = automationcards.card(
-                    doc, name, docs[i - 1][0] if i else None, _placebo_doc(run, licensed)
+                    doc,
+                    name,
+                    docs[i - 1][0] if i else None,
+                    _placebo_doc(run, licensed),
+                    _placebo_doc(run, licensed, filtered=True),
                 )
             except (KeyError, TypeError, ValueError, AttributeError) as exc:
                 return {"ok": False, "error": f"the result could not be read: {exc}"}

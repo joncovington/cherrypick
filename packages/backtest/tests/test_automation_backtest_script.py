@@ -610,3 +610,76 @@ def test_a_signal_arm_that_never_traded_queues_no_placebo(stub_run, monkeypatch)
     added = []
     monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append(a) or {"id": 3})
     assert ab.main(_args("--queue-placebo")) == 0 and added == []
+
+
+# --- the filtered control (#1792) ----------------------------------------------------------------------
+ABOVE = {
+    "kind": "range",
+    "a": {"name": "close"},
+    "low": 1,
+    "high": 100000,
+    "direction": "enters",
+    "seed": True,
+}
+FILTERED_ENTRY = {
+    "kind": "trigger",
+    "trigger": {
+        "signal": {"kind": "gap", "direction": "up", "pct": 0.1, "only_when": [ABOVE]},
+        "window": {"open": "09:45", "close": "12:00"},
+        "within": 5,
+    },
+    "bar_minutes": 5,
+}
+
+
+def test_a_signal_with_filters_queues_its_filtered_control_beside_the_plain_one(
+    stub_run, monkeypatch, capsys
+):
+    stub_run["trade"] = True
+    arm = {**ab.ens_config.load_arms({})["a"], "entry": FILTERED_ENTRY}
+    monkeypatch.setattr(ab.ens_config, "load_arms", lambda cfg: {"a": arm})
+    added = []
+    monkeypatch.setattr(ab, "queue_add", lambda *a, **k: added.append((a, k)) or {"id": len(added)})
+    assert ab.main(_args("--queue-placebo")) == 0
+    assert [(a[2]["args"], k["step"]) for a, k in added] == [
+        (["placebo", "--name", "builder-a-2612041000"], "a-2612041000-placebo"),
+        (["placebo", "--name", "builder-a-2612041000", "--filtered"], "a-2612041000-placebo-filtered"),
+    ]
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["placebo"] == {
+        "queued": True,
+        "task": 1,
+        "filtered": {"queued": True, "task": 2},
+    }
+
+
+def test_the_filtered_control_replays_inside_the_filters_into_its_own_file(placebo_run, monkeypatch, capsys):
+    from cherrypick.backtest import placebo
+
+    doc = {**placebo_run["doc"], "arms": {"a": {**placebo_run["doc"]["arms"]["a"], "entry": FILTERED_ENTRY}}}
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(json.dumps(doc), encoding="utf-8")
+    seen = []
+
+    def run(arms, hist, sessions, **kw):
+        seen.append(arms)
+        for n, a in arms.items():
+            assert a["entry"]["trigger"]["only_when"] == [ABOVE] and a["entry"]["bar_minutes"] == 5
+            kw["book"].trades.append({"arm": n, "session": sessions[0], "net": {"verdict": 1.0}})
+        return kw["book"]
+
+    monkeypatch.setattr(ab.driver, "run", run)
+    assert ab.main(["placebo", "--name", "builder-a-2612041000", "--filtered"]) == 0
+    written = json.loads(
+        (placebo_run["out"] / "builder-a-2612041000.filtered-placebo.json").read_text(encoding="utf-8")
+    )
+    assert written["kind"] == placebo.KIND_FILTERED
+    assert written["arms"]["a"]["question"] == placebo.QUESTION_FILTERED
+    assert all(n.startswith("a~f") for arms in seen for n in arms)
+    assert not (placebo_run["out"] / "builder-a-2612041000.placebo.json").exists()  # the plain one's own
+    # A run whose signal keeps no filters has no filtered control.
+    (placebo_run["out"] / "builder-a-2612041000.filtered-placebo.json").unlink()
+    (placebo_run["out"] / "builder-a-2612041000.json").write_text(
+        json.dumps(placebo_run["doc"]), encoding="utf-8"
+    )
+    capsys.readouterr()
+    assert ab.main(["placebo", "--name", "builder-a-2612041000", "--filtered"]) == 0
+    assert json.loads(capsys.readouterr().out)["path"] is None

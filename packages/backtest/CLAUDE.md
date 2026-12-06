@@ -574,7 +574,13 @@ above its placebo's per-session mean at t >= 2 and in each half of the run, no o
 sides are pooled per session, the placebo by stream: draw N is `<arm>~pNN` every session, so the arm's
 own limits carry across sessions as they do for the arm. The step refuses a store or session count that
 differs from the run's; the card's `placebo` reads `not run` until the file is written, and is None
-for a fixed-time entry. Item 90's control is the reference (`tests/test_placebo.py` holds the draws and
+for a fixed-time entry. **The filtered control** (#1792; `--filtered`, queued beside the plain one) is
+the same step for an arm whose intraday signal keeps `only_when` filters (`placebo.filters_of`): the
+arm's structure at the plain control's drawn minutes, entered only where every filter holds on the last
+bar done by then (a fixed-time trigger with the arm's filters, draw N `<arm>~fNN`), written once to
+`<run>.filtered-placebo.json`, and read as "beats a random entry time inside its filters?" on the card
+(`placebo_filtered`). An edge that lives in the filters alone beats the plain control and not this one.
+A daily signal takes none. Item 90's control is the reference (`tests/test_placebo.py` holds the draws and
 the read to its own); items 90 and 97 keep their copies.
 
 **The idea search** (`ideasearch.py`, pure; `ideafiles.py`; `scripts/idea_search.py`) reads one Builder
@@ -709,7 +715,9 @@ replays the candidate as published and each passing setting at random entry minu
 sessions of the store the result records (refused when it records none)
 (`automation_backtest.replay_placebo`, `placebo.py`) and writes `library-<stamp>-<id>.placebo.json`
 beside the result, by point, once; each row's `placebo` reads "beats a random entry time?" or `not run`
-until then. `library_screen.py screen --batch --candidate` is the research queue's job for one candidate
+until then. A candidate whose signal keeps filters is also queued its filtered control (`placebo
+--result --filtered`, `library-<stamp>-<id>.filtered-placebo.json`), read as each row's
+`placebo_filtered`. `library_screen.py screen --batch --candidate` is the research queue's job for one candidate
 (queued by the orchestrator's `library_queue`): its window and chain store from the automations module's
 suggestion (`drafts.draft` from shipped defaults only, as the plan loads it; a candidate our data does
 not cover, or whose chains need different stores, is refused and never counted), then `plan`, then `run`,
@@ -725,7 +733,9 @@ sources and mechanism, the split, the library's trial count as the rival's check
 declared only once its placebo answers yes** (`why_not_declared`, mutant `library-declare-ungated`):
 "no", "too few" and "not run" refuse, and so does a result whose sealed plan cannot be read, since
 nobody can then tell what its entry waits for (mutant `library-plan-unread`); a retried `screen` of
-such a result queues no placebo and says why. Each row's `why_not` says the same to a reader, and is
+such a result queues no placebo and says why. **A signal entry with filters is declared only once its
+filtered control also answers yes** (#1792; the Declare boundary is 2026-12-05: points declared before it
+were read against the plain control alone). Each row's `why_not` says the same to a reader, and is
 empty where the point can be declared.
 The held-out test of a declared point is a later replay of the sessions from the split.
 

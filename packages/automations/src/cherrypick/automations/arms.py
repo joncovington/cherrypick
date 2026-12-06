@@ -93,9 +93,11 @@ def _trigger_problems(
     except ValueError as exc:
         return [str(exc)]
     trigger = entry["trigger"]
-    if "signal" not in trigger:
+    if "signal" not in trigger and not trigger.get("only_when"):
         return [] if "bar_minutes" not in entry else [f"{where}.bar_minutes: a fixed time reads no bars"]
-    reads = signals.needs_volume(trigger["signal"])
+    # A fixed time kept inside filters reads its filters' bars as a signal does (`core.entrychecks`).
+    read, at = (trigger["signal"], "trigger.signal") if "signal" in trigger else (trigger, "trigger")
+    reads = signals.needs_volume(read)
     if "volume" in entry:
         v = entry["volume"]
         if not reads:
@@ -104,14 +106,14 @@ def _trigger_problems(
             return [f"{where}.volume: the symbol whose volume weighs the bars"]
         if trigger.get("daily"):
             return [f"{where}.volume: a daily signal's bars carry no volume yet"]
-        if _relative_volume_n(trigger["signal"]) > PRIOR_SESSIONS:
-            return [f"{where}.trigger.signal: relative volume over more than {PRIOR_SESSIONS} sessions"]
+        if _relative_volume_n(read) > PRIOR_SESSIONS:
+            return [f"{where}.{at}: relative volume over more than {PRIOR_SESSIONS} sessions"]
     elif reads:
-        return [f"{where}.trigger.signal: reads bar volume; declare `volume`, whose volume weighs the bars"]
+        return [f"{where}.{at}: reads bar volume; declare `volume`, whose volume weighs the bars"]
     # Each `only_when` filter that reads bars of its own width: (its path, its minutes).
     wide = [
-        (f"{where}.trigger.signal.only_when[{i}].bar_minutes", o["bar_minutes"])
-        for i, o in enumerate(trigger["signal"].get("only_when", ()))
+        (f"{where}.{at}.only_when[{i}].bar_minutes", o["bar_minutes"])
+        for i, o in enumerate(read.get("only_when", ()))
         if "bar_minutes" in o
     ]
     if trigger.get("daily"):
@@ -903,8 +905,9 @@ def volume_symbols(arm: dict) -> set[str]:
 
 
 def reads_prior_trail(arm: dict) -> bool:
-    """Whether an intraday signal trigger (entry or signal exit, not daily) reads earlier sessions."""
-    return any("signal" in t and not t.get("daily") for t in _triggers(arm))
+    """Whether an intraday signal trigger, or a fixed time kept inside filters (entry or signal exit, not
+    daily), reads earlier sessions."""
+    return any(("signal" in t or "only_when" in t) and not t.get("daily") for t in _triggers(arm))
 
 
 def load_arms(overrides: dict | None = None) -> dict[str, dict]:
