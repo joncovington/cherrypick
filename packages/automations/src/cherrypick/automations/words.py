@@ -827,7 +827,7 @@ SIZES: dict[str, Words] = {
         },
     },
     "group_allocation_pct": {
-        "label": "Share of the group's allocation",
+        "label": "Group's allocation",
         "about": "The most contracts whose risk fits a percent of its group's whole allocation. Its share of"
         " the group, if it has one, then only caps its risk under the group's max risk.",
         "sentence": "Trade as many as fit {group_allocation_pct}% of the group's allocation",
