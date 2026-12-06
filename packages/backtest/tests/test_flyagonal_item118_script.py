@@ -354,9 +354,9 @@ def test_the_spot_is_the_expirys_parity_forward_the_stores_leaving_underlying_em
     # The full set's chain stores hold no underlying; the spot is F = K + C - P at the strike whose
     # call and put mids are closest, the suite's method for these stores.
     chain = {
-        (5000.0, "C"): {"bid": 50.0, "ask": 51.0, "delta": 0.5, "underlying": None},
-        (5000.0, "P"): {"bid": 40.0, "ask": 41.0, "delta": -0.5, "underlying": None},
-        (5100.0, "C"): {"bid": 10.0, "ask": 11.0, "delta": 0.2, "underlying": None},
+        (5000.0, "C"): {"bid": 50.0, "ask": 51.0, "delta": 0.5},
+        (5000.0, "P"): {"bid": 40.0, "ask": 41.0, "delta": -0.5},
+        (5100.0, "C"): {"bid": 10.0, "ask": 11.0, "delta": 0.2},
     }
     assert m.spot_of(chain) == pytest.approx(5010.0)
     assert m.spot_of({(5100.0, "C"): chain[(5100.0, "C")]}) is None

@@ -218,7 +218,7 @@ def store_for(session: str, expiry: str) -> str | None:
 
 # --------------------------------------------------------------------------- the store
 QUOTES_SQL = (
-    "SELECT strike, right, bid, ask, delta, underlying FROM intraday_chain_quotes "
+    "SELECT strike, right, bid, ask, delta FROM intraday_chain_quotes "
     "WHERE symbol = ? AND session = ? AND expiration = ? AND bar = ?"
 )
 
@@ -248,9 +248,9 @@ class Store:
             sql += f" AND strike IN ({','.join('?' * len(ks))})"
             args += ks
         out = {}
-        for k, r, bid, ask, delta, und in self.conns[part].execute(sql, args):
+        for k, r, bid, ask, delta in self.conns[part].execute(sql, args):
             right = "C" if str(r).upper().startswith("C") else "P"
-            out[(float(k), right)] = {"bid": bid, "ask": ask, "delta": delta, "underlying": und}
+            out[(float(k), right)] = {"bid": bid, "ask": ask, "delta": delta}
         self.keys += 1
         self.rows += len(out)
         self.digest.update(f"{session}|{expiry}|{bar}|{len(out)};".encode())
@@ -356,7 +356,7 @@ def build(w: dict, short_chain: dict, long_chain: dict, spot: float, v: dict) ->
 
 
 #: What a long leg beyond the bar's listed strikes is sold at: nothing.
-BEYOND = {"bid": 0.0, "ask": 0.0, "delta": 0.0, "underlying": None, "beyond": True}
+BEYOND = {"bid": 0.0, "ask": 0.0, "delta": 0.0, "beyond": True}
 
 
 def quotes_for(legs: list[tuple], chains: dict, beyond=None) -> list[dict] | None:
