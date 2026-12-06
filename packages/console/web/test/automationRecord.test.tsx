@@ -190,6 +190,23 @@ describe("one automation's page", () => {
     ).toBe("");
   });
 
+  it("passes where the automation's net stops being recorded to its drawdown (#1858)", () => {
+    const u = {
+      series: [
+        ["2026-11-16", -5],
+        ["2026-11-17", -12],
+      ] as [string, number][],
+      current: -12,
+      max: -12,
+      typical: -12,
+      recovery_days: null,
+      episodes: 1,
+      closed: 0,
+    };
+    const out = html(<DrawdownCard u={u} firstUnscored={{ session: "2026-11-17", records: 1 }} />, client());
+    expect(out).toContain("n/r from 2026-11-17: net not recorded on 1 trade; the drawdown chart stops before that session");
+  });
+
   it("says so when no automation has the name", () => {
     const out = html(<AutomationRecordPage name="gone" />, client());
     expect(out).toContain("No automation named gone.");

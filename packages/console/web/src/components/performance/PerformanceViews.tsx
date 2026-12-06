@@ -1,10 +1,11 @@
-import type { CvarTail, MaeNetResult, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
+import type { CvarTail, FirstUnscored, MaeNetResult, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
 import { histogramBins } from "../../pages/Compare/NetHistogram";
 import { fmtCash, fmtNum } from "../../lib/format";
 import { signTone } from "../../lib/bridged";
 import { dayMonth } from "../../pages/Live/TradeCard";
 import { Tile } from "./Tile";
 import { TileGrid } from "./TileGrid";
+import { beforeUnscored, unscoredWords } from "./unscored";
 
 /**
  * The performance tab's four views for one arm (#996 part 3). Every figure is core's
@@ -124,22 +125,29 @@ const REGIME_FILL: Record<string, string> = {
 /** The legend's order is the fill table's. */
 const REGIME_ORDER = Object.keys(REGIME_FILL);
 
-/** The arm's cumulative net with the market's trend each session as a ribbon under it. */
+/**
+ * The arm's cumulative net with the market's trend each session as a ribbon under it. The running net
+ * stops before the first session holding a trade with no recorded net (`firstUnscored`) and says so;
+ * the ribbon, which describes the market, runs to the last session.
+ */
 export function RegimeCard({
   sessionNets,
   regime,
   byRegime,
+  firstUnscored,
 }: {
   sessionNets: Array<[string, number]>;
   regime: SessionRegime | undefined;
   byRegime: Record<string, RegimeNet> | undefined;
+  firstUnscored?: FirstUnscored;
 }) {
   if (sessionNets.length === 0) return <p className="muted">No sessions yet.</p>;
   if (regime === undefined || !regime.ok) return <p className="muted">{regime?.error ?? "The market regime could not be read."}</p>;
   const n = sessionNets.length;
   const cum: number[] = [];
   let run = 0;
-  for (const [, v] of sessionNets) cum.push((run += v));
+  for (const [, v] of beforeUnscored(sessionNets, firstUnscored)) cum.push((run += v));
+  const words = unscoredWords(firstUnscored);
   const y = scaleY(Math.min(0, ...cum), Math.max(0, ...cum));
   const x = (i: number) => +(PAD + ((VW - 2 * PAD) * i) / Math.max(n - 1, 1)).toFixed(1);
   const w = (VW - 2 * PAD) / Math.max(n - 1, 1);
@@ -195,6 +203,7 @@ export function RegimeCard({
         The ribbon is the market&apos;s trend each session (core.marketregime: SPX daily bars before the session, no look-ahead). A
         description of the market, never a gate.
       </p>
+      {words !== null && <p className="muted pv-note">{words}; its running net stops before that session.</p>}
     </div>
   );
 }

@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AreaSeries, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
-import type { Underwater } from "@console/shared";
+import type { FirstUnscored, Underwater } from "@console/shared";
 import { fmtMoney } from "../../lib/format";
 import { canvasPalette } from "../chart/cssvars";
 import { Tile } from "./Tile";
 import { TileGrid } from "./TileGrid";
+import { beforeUnscored, unscoredWords } from "./unscored";
 
 const PAL = canvasPalette();
 
@@ -12,11 +13,19 @@ const PAL = canvasPalette();
  * One arm's drawdown, under its cumulative chart on the same dates: how far below its highest net so
  * far it sat after each session, with the current, deepest and typical falls and the mean days from a
  * high to a new one. Every figure is core's (`core.analysis.underwater`); the page only draws them.
+ *
+ * The chart stops before the arm's first session holding a trade with no recorded net
+ * (`firstUnscored`), as its cumulative line does, and says so; the figures still read every session.
  */
-export function UnderwaterCard({ u }: { u: Underwater }) {
+export function UnderwaterCard({ u, firstUnscored }: { u: Underwater; firstUnscored?: FirstUnscored }) {
   const loss = (v: number) => (v === 0 ? "dim" : "neg");
-  // Never below its high: a chart of a flat zero drew a red band that read as a loss.
+  // Memoised, so a render with the same answer does not reset the chart's data.
+  const depths = useMemo(() => drawnDepths(u, firstUnscored), [u, firstUnscored]);
+  const words = unscoredWords(firstUnscored);
+  // Never below its high: a chart of a flat zero drew a red band that read as a loss. A fall that
+  // comes only after the cut draws nothing, and the note says why, rather than either of those.
   const fell = u.max < 0;
+  const drawn = depths.some(([, d]) => d < 0);
   return (
     <div className="uw">
       <p className="uw-head">drawdown · below the highest net so far, by session</p>
@@ -40,13 +49,25 @@ export function UnderwaterCard({ u }: { u: Underwater }) {
           nUnit="recovered"
         />
       </TileGrid>
-      {fell ? <UnderwaterChart u={u} /> : <p className="muted uw-none">Never below its high at a session's close in this window.</p>}
+      {drawn ? (
+        <UnderwaterChart depths={depths} />
+      ) : fell ? null : (
+        <p className="muted uw-none">Never below its high at a session's close in this window.</p>
+      )}
+      {words !== null && (
+        <p className="muted">{words}; the drawdown chart stops before that session, and the figures above it read every session.</p>
+      )}
     </div>
   );
 }
 
+/** The falls the chart draws: core's series before the first unscored session (`beforeUnscored`). */
+export function drawnDepths(u: Underwater, f: FirstUnscored | undefined): Array<[string, number]> {
+  return beforeUnscored(u.series, f);
+}
+
 /** The fall below the high after each session, filled from the line up to zero. */
-function UnderwaterChart({ u }: { u: Underwater }) {
+function UnderwaterChart({ depths }: { depths: Array<[string, number]> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const areaRef = useRef<ISeriesApi<"Area"> | null>(null);
@@ -83,9 +104,9 @@ function UnderwaterChart({ u }: { u: Underwater }) {
     const area = areaRef.current;
     if (area === null) return;
     const fresh = area.data().length === 0;
-    area.setData(u.series.map(([session, depth]) => ({ time: (Date.parse(session + "T00:00:00Z") / 1000) as UTCTimestamp, value: depth })));
+    area.setData(depths.map(([session, depth]) => ({ time: (Date.parse(session + "T00:00:00Z") / 1000) as UTCTimestamp, value: depth })));
     if (fresh) chartRef.current?.timeScale().fitContent();
-  }, [u]);
+  }, [depths]);
 
   return <div ref={hostRef} style={{ height: "9rem" }} />;
 }

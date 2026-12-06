@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { GroupsEditMember, GroupsEditView, Underwater } from "@console/shared";
+import type { FirstUnscored, GroupsEditMember, GroupsEditView, Underwater } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
@@ -175,11 +175,11 @@ const DRAWDOWN_HELP: CardHelpContent = {
 };
 
 /** The automation's drawdown by session, from its group of the performance read; nothing before it has a session. */
-export function DrawdownCard({ u }: { u: Underwater | undefined }) {
+export function DrawdownCard({ u, firstUnscored }: { u: Underwater | undefined; firstUnscored?: FirstUnscored }) {
   if (u === undefined || u.series.length === 0) return null;
   return (
     <Card title="drawdown by session" collapseKey="automations-automation-underwater" className="lv-12" help={DRAWDOWN_HELP}>
-      <UnderwaterCard u={u} />
+      <UnderwaterCard u={u} firstUnscored={firstUnscored} />
     </Card>
   );
 }
@@ -274,7 +274,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
           foot={line === undefined || line.trades === 0 ? "none closed yet" : `${String(line.wins)} with a net above zero`}
         />
         <FliesTile title="open now" value={String(open)} tone="dim" foot="held to the posted close or to its exit" />
-        <DrawdownCard u={reading?.underwater} />
+        <DrawdownCard u={reading?.underwater} firstUnscored={reading?.firstUnscored} />
         <DidCards name={name} line={line} />
         <OpenTable positions={positions} loading={book.isLoading} />
         <ClosedStructures arm={name} />

@@ -13,7 +13,7 @@ import {
 import type { ModulePerformanceGroup, MeasurementBreak } from "../../lib/api";
 import { groupBreaks } from "./breakGroups";
 import { dayMonth } from "./SessionCalendar";
-import { plural } from "../../lib/format";
+import { beforeUnscored, unscoredWords } from "./unscored";
 import { ARM_COLORS } from "../chart/tokens";
 import { canvasPalette as _pal, resolveColor } from "../chart/cssvars";
 
@@ -24,23 +24,16 @@ export function colourSlot(firstColour: number, i: number): number {
   return (firstColour + i) % ARM_COLORS.length;
 }
 
-/**
- * The sessions an arm's line draws: every one before the first session holding a trade with no
- * recorded net (`firstUnscored`, from core). From there the running total is unknown, so the line
- * stops rather than pass over it (#1848). Compared by date, so a session missing from the series
- * because none of its trades has a net still stops it. `sessionNets` itself stays whole.
- */
+/** The sessions an arm's line draws: every one before its first unscored session (`beforeUnscored`). */
 export function drawnNets(g: ModulePerformanceGroup): Array<[string, number]> {
-  const stop = g.firstUnscored?.session ?? null;
-  return stop === null ? g.sessionNets : g.sessionNets.filter(([s]) => s < stop);
+  return beforeUnscored(g.sessionNets, g.firstUnscored);
 }
 
 /** One sentence per line that stops short, for under the chart; empty when every line is whole. */
 export function unscoredNotes(groups: ModulePerformanceGroup[]): string[] {
   return groups.flatMap((g) => {
-    const f = g.firstUnscored;
-    if (f?.session == null) return [];
-    return [`${g.tag}: n/r from ${f.session}: net not recorded on ${plural(f.records, "trade")}; its line stops before that session.`];
+    const words = unscoredWords(g.firstUnscored);
+    return words === null ? [] : [`${g.tag}: ${words}; its line stops before that session.`];
   });
 }
 
