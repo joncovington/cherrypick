@@ -734,7 +734,7 @@ declared only once its placebo answers yes** (`why_not_declared`, mutant `librar
 "no", "too few" and "not run" refuse, and so does a result whose sealed plan cannot be read, since
 nobody can then tell what its entry waits for (mutant `library-plan-unread`); a retried `screen` of
 such a result queues no placebo and says why. **A signal entry with filters is declared only once its
-filtered control also answers yes** (#1792; the Declare boundary is 2026-12-05: points declared before it
+filtered control also answers yes** (#1792; the Declare boundary is 2026-12-06: points declared before it
 were read against the plain control alone). Each row's `why_not` says the same to a reader, and is
 empty where the point can be declared.
 The held-out test of a declared point is a later replay of the sessions from the split.
