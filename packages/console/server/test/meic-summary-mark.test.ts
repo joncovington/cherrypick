@@ -96,6 +96,18 @@ describe("the today tab's open mark", () => {
     db.close();
   });
 
+  it("leaves a condor unmarked when one of its quotes is older than two minutes", () => {
+    const { db, config } = home();
+    condor(db, 1);
+    condor(db, 2, { long_call_symbol: ".SPXW261015C6720" });
+    const c = new Database(config.paths.streamCacheDb);
+    c.prepare("INSERT INTO stream_quotes VALUES ('.SPXW261015C6720', 0.02, 0.04, NULL, ?)").run(AT - 200);
+    c.close();
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY, 1, NOON);
+    expect(s.hero.openMark).toMatchObject({ value: null, unmarked: 1 });
+    db.close();
+  });
+
   it("is not marked on a window that ends before today, and a past session's row left open is unmarked", () => {
     const { db, config } = home();
     condor(db, 1, { trade_date: "2026-10-14" });
