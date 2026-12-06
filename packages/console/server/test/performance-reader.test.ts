@@ -157,16 +157,16 @@ describe("readModulePerformance", () => {
 
   it("passes core's held arms through apart from the groups, and none where core has none (#1737)", async () => {
     const held = {
-      "dc-1428-spx": {
+      "demo-arm-a": {
         basis: "gross_at_mid",
         at: "mid",
         closed: 0,
-        open: -1107.5,
+        open: -500,
         open_n: 2,
-        marked: -1107.5,
-        as_of: "2026-12-04T15:48:28-05:00",
-        ticks: 30,
-        deepest: { depth: -1257.5, at: "2026-12-04T15:03:06-05:00", high: 0, high_at: null },
+        marked: -500,
+        as_of: "2026-10-14T15:30:00-04:00",
+        ticks: 10,
+        deepest: { depth: -800, at: "2026-10-14T15:00:00-04:00", high: 0, high_at: null },
         unmarked: 0,
       },
     };

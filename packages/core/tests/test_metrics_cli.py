@@ -311,14 +311,14 @@ def test_an_arm_holding_positions_with_no_close_reads_in_held_only(tmp_path, mei
     conn.executemany(
         "INSERT INTO automations_positions VALUES (?,?,?,?,?,?)",
         [
-            ("A1", "with-close", "2026-12-01T10:00:00-05:00", 100.0, "open", None),
-            ("H1", "held-only", "2026-12-01T10:00:00-05:00", 500.0, "open", None),
-            ("H2", "held-only", "2026-12-02T10:00:00-05:00", 300.0, "open", None),
+            ("A1", "with-close", "2026-10-05T10:00:00-05:00", 100.0, "open", None),
+            ("H1", "held-only", "2026-10-05T10:00:00-05:00", 500.0, "open", None),
+            ("H2", "held-only", "2026-10-06T10:00:00-05:00", 300.0, "open", None),
         ],
     )
     conn.executemany(
         "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES (?,?,?,?)",
-        [("H1", "2026-12-01T11:00:00-05:00", 1, -900.0), ("H2", "2026-12-02T11:00:00-05:00", 1, -400.0)],
+        [("H1", "2026-10-05T11:00:00-05:00", 1, -900.0), ("H2", "2026-10-06T11:00:00-05:00", 1, -400.0)],
     )
     conn.commit()
     conn.close()
@@ -351,17 +351,17 @@ def _automations_ledger(tmp_path) -> str:
         "exit_session, exit_time, entry_value, gross_pnl, fees, settlement, slippage, net_pnl, exit_reason, "
         "status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
-            ("C1", "closer", "SPX", 1, "2026-12-01", "2026-12-01T10:00:00-05:00", "2026-12-02",
-             "2026-12-02T10:00:00-05:00", 300.0, 120.0, 5.0, 0.0, 5.0, 110.0, "target", "closed"),
-            ("H1", "holder", "SPX", 1, "2026-12-01", "2026-12-01T10:00:00-05:00", None, None, 500.0,
+            ("C1", "closer", "SPX", 1, "2026-10-05", "2026-10-05T10:00:00-05:00", "2026-10-06",
+             "2026-10-06T10:00:00-05:00", 300.0, 120.0, 5.0, 0.0, 5.0, 110.0, "target", "closed"),
+            ("H1", "holder", "SPX", 1, "2026-10-05", "2026-10-05T10:00:00-05:00", None, None, 500.0,
              None, None, None, None, None, None, "open"),
-            ("C2", "closer", "SPX", 1, "2026-12-02", "2026-12-02T10:00:00-05:00", None, None, 200.0,
+            ("C2", "closer", "SPX", 1, "2026-10-06", "2026-10-06T10:00:00-05:00", None, None, 200.0,
              None, None, None, None, None, None, "open"),
         ],
     )  # fmt: skip
     conn.executemany(
         "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES (?,?,?,?)",
-        [("C1", "2026-12-01T11:00:00-05:00", 1, -250.0), ("H1", "2026-12-01T11:00:00-05:00", 1, -900.0)],
+        [("C1", "2026-10-05T11:00:00-05:00", 1, -250.0), ("H1", "2026-10-05T11:00:00-05:00", 1, -900.0)],
     )
     conn.commit()
     conn.close()
@@ -396,7 +396,9 @@ def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close
     )
     conn.commit()
     conn.close()
-    days = [c["date"] for c in cli.cmd_read(_args(db=path, schema="pmcc"))["groups"]["control"]["calendar"]]
+    days = [
+        c["date"] for c in cli.cmd_read(_args(db=str(path), schema="pmcc"))["groups"]["control"]["calendar"]
+    ]
     assert days[0] == "2026-10-05" and "2026-10-09" in days
 
 
@@ -406,6 +408,6 @@ def test_held_is_the_live_book_so_a_read_cut_at_an_end_date_carries_none(tmp_pat
     path = _automations_ledger(tmp_path)
     assert set(cli.cmd_read(_args(db=path, schema="automations_trade", era=None))["held"]) == {"holder"}
     assert set(cli.cmd_read(_args(db=path, schema="automations_trade", era="ALL"))["held"]) == {"holder"}
-    bounded = cli.cmd_read(_args(db=path, schema="automations_trade", era=None, end="2026-12-03"))
+    bounded = cli.cmd_read(_args(db=path, schema="automations_trade", era=None, end="2026-10-07"))
     assert "held" not in bounded
     assert set(bounded["groups"]) == {"closer"}

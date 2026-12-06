@@ -66,11 +66,11 @@ describe("an arm's strip", () => {
   });
 
   it("draws a held-only arm as a marked strip with nothing closed", () => {
-    const g = heldGroup("dc-1428-spx", { ...LADDER.marked!, closed: 0, open: -1107.5, marked: -1107.5, open_n: 2 });
+    const g = heldGroup("demo-arm-a", { ...LADDER.marked!, closed: 0, open: -500, marked: -500, open_n: 2 });
     expect(g.strip).toBe("marked");
-    expect(g.tag).toBe("dc-1428-spx");
+    expect(g.tag).toBe("demo-arm-a");
     const out = html(<ArmStrip module="automations" g={g} />);
     expect(out).toContain("nothing closed yet");
-    expect(out).toContain("-$1,107.50");
+    expect(out).toContain("-$500.00");
   });
 });
