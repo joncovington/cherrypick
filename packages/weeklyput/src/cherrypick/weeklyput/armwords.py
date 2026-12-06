@@ -48,22 +48,27 @@ def base_params(config: dict) -> dict:
 
 
 def shared(symbols: str, params: Mapping) -> tuple[dict, list[dict]]:
-    """The settings an automation also has: the entry weekday and size in the automation format, and
-    the names, legs, expiry and entry window on the automation's own rows. `params` holds the
-    module's window (module-wide, laid over the arm's); a half day is not traded, so it reads off
-    the regular close."""
+    """The settings an automation also has: the size in the automation format, and the names, legs,
+    expiry and entry window on the automation's own rows. `params` holds the module's window
+    (module-wide, laid over the arm's); a half day is not traded, so it reads off the regular close.
+    No weekday: the entry session is the one 7 days before the expiry, a Thursday when a holiday
+    moves the expiry, so the when row says so rather than a fixed day."""
     legs = f"sell the put nearest {words(engine.TARGET_DELTA)} delta"
     if params.get("long_delta") is not None:
         legs += f", buy the put nearest {words(params['long_delta'])} delta below it"
-    start = RTH_CLOSE_MINUTE - int(params["decision_minutes_before_close"])
-    end = start + int(params["decision_window_minutes"])
+    try:
+        start = RTH_CLOSE_MINUTE - int(params["decision_minutes_before_close"])
+        end = start + int(params["decision_window_minutes"])
+        when = f"{min_to_hhmm(start)} to {min_to_hhmm(end)} ET, {clock.TENOR_DAYS} days before the expiry"
+    except (KeyError, TypeError, ValueError) as exc:
+        when = f"the window does not read: {exc!r}"
     rows = [
         automation_row("symbol", symbols),
         automation_row("legs", legs),
         automation_row("expiry", f"the weekly expiry {clock.TENOR_DAYS} days out, never a monthly week"),
-        automation_row("when", f"{min_to_hhmm(start)} to {min_to_hhmm(end)} ET on the entry session"),
+        automation_row("when", when),
     ]
-    return {"weekdays": [4], "size": {"contracts": params.get("quantity", 1)}}, rows
+    return {"size": {"contracts": params.get("quantity", 1)}}, rows
 
 
 def settings(config: Mapping) -> dict:
@@ -77,7 +82,8 @@ def settings(config: Mapping) -> dict:
         try:
             symbols[arm] = ", ".join(paper_loop.sound_arm(config, arm))
             states[arm] = ("running", None) if own.get("enabled", True) else ("off", "not enabled")
-        except (ValueError, TypeError) as exc:
+        # Wider than the loop's own catch: one arm's block must never stop the others being read.
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
             symbols[arm] = f"its names do not read: {exc}"
             states[arm] = ("off", str(exc))
     return arm_settings(

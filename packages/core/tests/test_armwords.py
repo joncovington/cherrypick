@@ -138,6 +138,13 @@ def test_a_module_wide_setting_reads_the_module_and_an_arm_that_sets_it_is_told_
     assert labels == ["Window, set on this arm"]
 
 
+def test_a_module_wide_setting_the_module_has_none_of_reads_absent_never_the_arm_s_value():
+    doc = arm_settings("mod", [("a", {"window": 99}, {"window": 99})], MODULE_WIDE, skip=(), base={})
+    rows = {r["key"]: r["value"] for r in doc["arms"][0]["rows"]}
+    assert "mod:window" not in rows
+    assert rows["mod:window:arm"] == "99 min, not read: the module's value runs"
+
+
 def test_each_arm_carries_its_state_and_the_module_its_note():
     doc = arm_settings(
         "mod",

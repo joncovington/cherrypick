@@ -187,11 +187,15 @@ def arm_settings(
     arm it leaves out is running. `note` is the module's word for the tab, or None."""
     table = list(table)
     names = set()
-    module_wide = {s.key: base[s.key] for s in table if s.scope == "module" and base and s.key in base}
+    base = base or {}
+    # A module-wide setting reads the module's value; one the module has none of is absent, never
+    # the arm's own value, which the module does not read.
+    wide = {s.key for s in table if s.scope == "module"}
+    module_wide = {k: base[k] for k in wide if k in base}
     resolved = []
     for name, params, own in arms:
         names.add(name)
-        resolved.append((name, {**params, **module_wide}, own))
+        resolved.append((name, {**{k: v for k, v in params.items() if k not in wide}, **module_wide}, own))
     states = dict(states or {})
     if set(states) - names or any(st not in STATES for st, _ in states.values()):
         raise ValueError(f"{module}: states must name its arms, each one of {STATES}: {states}")

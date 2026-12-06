@@ -35,11 +35,12 @@ def test_each_declared_arm_resolves_as_the_loop_does():
     assert spread["legs"] == "sell the put nearest 0.1 delta, buy the put nearest 0.03 delta below it"
     assert naked["weeklyput:long_delta"] == "none: a naked put" and spread["weeklyput:long_delta"] == "0.03"
     assert naked["expiry"] == "the weekly expiry 7 days out, never a monthly week"
-    assert naked["when"] == "15:45 to 15:55 ET on the entry session"
+    assert naked["when"] == "15:45 to 15:55 ET, 7 days before the expiry"
     assert naked["weeklyput:max_quote_age_seconds"] == "120 s"
     assert naked["weeklyput:put_band"] == "1.5%, 12%"
     arm = doc["arms"][0]
-    assert arm["spec"] == {"weekdays": [4], "size": {"contracts": 1}}
+    # No weekday: a holiday moves the entry session off Friday, so the when row says it instead.
+    assert arm["spec"] == {"size": {"contracts": 1}}
 
 
 def test_an_arm_not_enabled_or_not_sound_is_off_and_says_why():
@@ -60,7 +61,7 @@ def test_a_module_wide_setting_an_arm_sets_reads_the_module_and_says_the_arm_val
     naked, spread = _rows(doc, "unhedged"), _rows(doc, "spread-long3")
     key = "weeklyput:decision_window_minutes"
     assert naked[key] == "10 min" == spread[key]
-    assert naked["when"] == "15:45 to 15:55 ET on the entry session"
+    assert naked["when"] == "15:45 to 15:55 ET, 7 days before the expiry"
     assert naked["weeklyput:decision_window_minutes:arm"] == "30 min, not read: the module's value runs"
     assert spread["weeklyput:decision_window_minutes:arm"] == "not set"
     scopes = {r["key"]: r.get("scope") for r in doc["arms"][0]["rows"]}
@@ -71,7 +72,9 @@ def test_the_window_follows_the_module_defaults():
     config = copy.deepcopy(EXAMPLE)
     config["defaults"]["decision_minutes_before_close"] = 30
     config["defaults"]["decision_window_minutes"] = 20
-    assert _rows(armwords.settings(config), "unhedged")["when"] == "15:30 to 15:50 ET on the entry session"
+    assert (
+        _rows(armwords.settings(config), "unhedged")["when"] == "15:30 to 15:50 ET, 7 days before the expiry"
+    )
 
 
 def test_an_arm_whose_long_delta_the_loop_refuses_is_off_and_says_so():
@@ -88,3 +91,12 @@ def test_the_size_is_the_arm_s_own_and_the_put_band_falls_back_to_the_code():
     doc = armwords.settings(config)
     assert doc["arms"][0]["spec"]["size"] == {"contracts": 2}
     assert _rows(doc, "unhedged")["weeklyput:put_band"] == "1.5%, 12%"
+
+
+def test_a_window_that_does_not_read_is_said_so_and_never_stops_the_read():
+    config = copy.deepcopy(EXAMPLE)
+    config["defaults"]["decision_window_minutes"] = "ten"
+    config["arms"]["spread-long3"]["names"] = "SPY"
+    doc = armwords.settings(config)
+    assert _rows(doc, "unhedged")["when"].startswith("the window does not read")
+    assert [a["name"] for a in doc["arms"]] == ["unhedged", "spread-long3"]

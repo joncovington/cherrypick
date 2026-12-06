@@ -31,15 +31,17 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** One arm as the module printed it, or null when it is not that shape. */
 function armOf(v: unknown): ArmSettings | null {
   if (!isObj(v) || typeof v["name"] !== "string" || !Array.isArray(v["rows"])) return null;
-  const rows = v["rows"].filter(
-    (r): r is ArmSettings["rows"][number] =>
-      isObj(r) &&
-      SECTIONS.has(String(r["section"])) &&
-      typeof r["key"] === "string" &&
-      typeof r["label"] === "string" &&
-      typeof r["value"] === "string" &&
-      (r["scope"] === undefined || r["scope"] === "module"),
-  );
+  const rows = v["rows"]
+    .filter(
+      (r): r is ArmSettings["rows"][number] =>
+        isObj(r) &&
+        SECTIONS.has(String(r["section"])) &&
+        typeof r["key"] === "string" &&
+        typeof r["label"] === "string" &&
+        typeof r["value"] === "string",
+    )
+    // A scope the tab cannot read keeps its row, read as the arm's own.
+    .map(({ scope, ...r }) => (scope === "module" ? { ...r, scope } : r));
   // An arm that names no state runs; one whose state the tab cannot read is never said to.
   const named = v["state"] !== undefined;
   const known = STATES.has(String(v["state"]));

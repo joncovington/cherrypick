@@ -65,7 +65,7 @@ describe("a module's arms in words", () => {
       ["c", "off", "the module gave a state the tab cannot read: asleep"],
       ["d", "running", null],
     ]);
-    expect(out.arms[0]!.rows).toEqual([{ ...ROW, scope: "module" }, ROW]);
+    expect(out.arms[0]!.rows).toEqual([{ ...ROW, scope: "module" }, ROW, ROW]);
   });
 
   it("says why when the module refuses or cannot run", async () => {

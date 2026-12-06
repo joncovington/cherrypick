@@ -10,8 +10,8 @@
     arm-settings  each declared arm's settings in words, for the console's Compare › settings
 
 The paper loop's own argv (`python -m cherrypick.weeklyput.paper_loop --once|--interval|--status`)
-is what the orchestrator drives. The console reads `status`, `cycles` and `summary`: keep their
-JSON shapes stable.
+is what the orchestrator drives. The console reads `status`, `cycles`, `summary` and `arm-settings`:
+keep their JSON shapes stable.
 """
 
 from __future__ import annotations
