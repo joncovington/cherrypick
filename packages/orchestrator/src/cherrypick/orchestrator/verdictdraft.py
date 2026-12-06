@@ -88,7 +88,8 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
 def allowed_words(item: int, block: dict, day: str) -> set[str]:
     """What the figure check lets through: the item, the dates the run was cut at (a yearly block's
     own `splits`, else its rule's list), the arms' names and the day."""
-    cuts = block["splits"] if "splits" in block else (block.get("rule") or {}).get("splits", [])
+    listed = (block.get("rule") or {}).get("splits", [])
+    cuts = block.get("splits", []) if listed == "yearly" else listed
     return {str(item), *cuts, *(block.get("arms") or {}), *day.split("-"), day}
 
 

@@ -77,3 +77,8 @@ def test_a_yearly_blocks_cut_dates_are_allowed_and_its_rules_word_is_not_spelt_o
     assert vd.allowed_words(9, block, "2026-12-05") == {
         "9", "2025-01-01", "2026-03-02", "A", "2026", "12", "05", "2026-12-05",
     }  # fmt: skip
+
+
+def test_a_listed_blocks_own_splits_key_is_not_taken_for_its_cuts():
+    block = {"rule": {"splits": ["2021-06-01"]}, "splits": ["1999-01-01"], "arms": {}}
+    assert vd.allowed_words(9, block, "2026-12-05") == {"9", "2021-06-01", "2026", "12", "05", "2026-12-05"}
