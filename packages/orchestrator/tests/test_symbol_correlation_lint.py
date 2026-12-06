@@ -192,6 +192,10 @@ def test_a_deliberate_pair_excuses_only_itself():
     assert offending_pairs({"weeklyput": ["SPX", "SPY", "XSP"]}) == {
         "weeklyput": [("SPX", "XSP"), ("SPY", "XSP")]
     }
+    # automations holds SPX beside SPY for the IRA's sake, and no other S&P vehicle.
+    assert offending_pairs({"automations": ["SPX", "SPY", "XSP"]}) == {
+        "automations": [("SPX", "XSP"), ("SPY", "XSP")]
+    }
 
 
 def test_no_module_trades_one_index_through_two_vehicles():
