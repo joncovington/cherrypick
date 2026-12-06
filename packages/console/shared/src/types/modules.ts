@@ -1614,8 +1614,8 @@ export interface MeicSummarySlice {
     winPct: number | null;
     wins: number;
     /** Sessions whose net was positive / negative over the window — the rings' session arc. */
-    daysWon: number;
-    daysLost: number;
+    daysWon: number | null;
+    daysLost: number | null;
     openTrades: number;
     /** The held condors marked at the stream cache's mid, as the Live page marks MEIC's (`meicOpenMark`):
      *  entry credit plus the close at the mark, less fees to date, before closing costs. Null where the
@@ -1657,7 +1657,7 @@ export interface MeicSummarySlice {
     hour: string;
     label: string;
     offSession: boolean;
-    net: number;
+    net: number | null;
     count: number;
     avg: number | null;
     winPct: number | null;
@@ -1696,7 +1696,15 @@ export interface MeicSummarySlice {
    *  tables keep the full log. `provisional` marks an unsettled row (a mark, not a print) — none
    *  are listed, and `total` counts the same settled rows the money figures count. */
   entries: {
-    rows: Array<{ time: string | null; arm: string; symbol: string; credit: number; structure: string; net: number; provisional: boolean }>;
+    rows: Array<{
+      time: string | null;
+      arm: string;
+      symbol: string;
+      credit: number;
+      structure: string;
+      net: number | null;
+      provisional: boolean;
+    }>;
     total: number;
     pages: number;
     page: number;

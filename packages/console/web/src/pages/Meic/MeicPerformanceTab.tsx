@@ -27,11 +27,12 @@ interface Performance {
     sessions: number;
     grossPnl: number;
     fees: number;
-    netPnl: number;
+    /** Null (n/r), with the win rate, expectancy and profit factor, while a settled row lacks fees. */
+    netPnl: number | null;
     winRatePct: number | null;
     expectancy: number | null;
     profitFactor: number | null;
-    maxDrawdown: number;
+    maxDrawdown: number | null;
   }>;
   equity: Array<{ date: string; netPnl: number; equity: number; drawdown: number }>;
   risk: {
@@ -415,13 +416,23 @@ export function MeicPerformanceTab({
                         <td className="muted">{p.sessions}</td>
                         <td>{fmtMoney(p.grossPnl)}</td>
                         <td className="pnl-neg">{fmtMoney(-p.fees)}</td>
+                        <td>{p.netPnl === null ? <span className="muted">n/r</span> : <PnlCell v={p.netPnl} />}</td>
+                        <td>{p.netPnl === null ? <span className="muted">n/r</span> : fmtPct(p.winRatePct)}</td>
                         <td>
-                          <PnlCell v={p.netPnl} />
+                          {p.netPnl === null ? <span className="muted">n/r</span> : p.expectancy !== null ? fmtMoney(p.expectancy) : "—"}
                         </td>
-                        <td>{fmtPct(p.winRatePct)}</td>
-                        <td>{p.expectancy !== null ? fmtMoney(p.expectancy) : "—"}</td>
-                        <td>{p.profitFactor !== null ? p.profitFactor.toFixed(2) : "—"}</td>
-                        <td className="pnl-neg">{fmtMoney(-p.maxDrawdown)}</td>
+                        <td>
+                          {p.netPnl === null ? (
+                            <span className="muted">n/r</span>
+                          ) : p.profitFactor !== null ? (
+                            p.profitFactor.toFixed(2)
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="pnl-neg">
+                          {p.maxDrawdown === null ? <span className="muted">n/r</span> : fmtMoney(-p.maxDrawdown)}
+                        </td>
                         <td>
                           <VsControl row={vsByArm.get(p.arm)} arm={p.arm} />
                         </td>

@@ -116,6 +116,36 @@ describe("MEIC's arms in one table", () => {
     expect(out).toContain("cumulative net P&amp;L");
   });
 
+  it("reads an arm's net, win rate, expectancy, profit factor and drawdown n/r while a condor there has no fees recorded (#1829)", () => {
+    const empty = {
+      equity: [],
+      risk: {
+        sharpe: null,
+        sortino: null,
+        calmar: null,
+        recoveryFactor: null,
+        sampleSize: 0,
+        undersampledFlag: true,
+        sharpeOverfitFlag: false,
+      },
+      periods: [],
+      studyArms: [],
+      bySession: [],
+      byIvRank: [],
+      regimeCoverage: [],
+    };
+    const arm = { arm: "bp-10k", trades: 10, sessions: 5, grossPnl: 120, fees: 20 };
+    const c = new QueryClient();
+    c.setQueryData(["meic-performance", "paper", "daily", null, null, null], {
+      ...empty,
+      arms: [{ ...arm, netPnl: null, winRatePct: null, expectancy: null, profitFactor: null, maxDrawdown: null }],
+    });
+    c.setQueryData(["performance", "meic", "ALL", "paper"], { ok: true, groups: [] });
+    const out = html(<MeicPerformanceTab mode="paper" symbol={null} profile={null} />, c);
+    const row = /<a href="\/meic\/arm\/bp-10k">bp-10k<\/a>[\s\S]*?<\/tr>/.exec(out)?.[0] ?? "";
+    expect(row.match(/<span class="muted">n\/r<\/span>/g)).toHaveLength(5);
+  });
+
   it("marks each arm's standing in the table: retired chipped with its date and faded, history folded", () => {
     const arm = (name: string, net: number) => ({
       arm: name,

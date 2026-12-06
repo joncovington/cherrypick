@@ -1039,7 +1039,13 @@ capital and coverage, fee drag, open risk). Each figure appears once. While any 
 window never recorded its fees the reader returns the net null (`feesMissing` says how many), and
 every figure read over it is n/r too: net per condor, the win rate, fees, fee drag, capture and
 return on risk. By arm and the set-apart line take the same rule row by row: an arm's row or a
-group's line with such a condor reads n/r, and the card says why under its table. While the window
+group's line with such a condor reads n/r, and the card says why under its table. The cards below
+take it too: an entry-hour bar, a delta, wing or weekday bucket and an entries row holding such a
+condor read n/r, as do the sessions won and lost and the pairs' fee bar. Every MEIC reader builds a
+net through `readers/meicNet.ts` (`MEIC_NET`, NULL without fees, and the `FEES_MISSING` count beside
+it), so the performance tab's arm table, the calendar periods line, the sessions table and the
+forest's realised figure read n/r the same way. The day and cumulative series (equity, drawdown,
+the period bars, the study-arm lines and the deep calendar) still count a missing fee as $0. While the window
 reaches today (all time does) and something is held, `partial_entry` included as the loop counts it, the reader marks it as Live marks MEIC's book (`meicOpenMark`:
 entry credit plus the close at the stream cache's mids, less fees to date), outside its memo so the
 mark moves with the quotes: the open tile shows the mark and its time, and the third tile becomes the

@@ -3,11 +3,11 @@ import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ModulePerformanceResult, SessionDay } from "@console/shared";
+import type { MeicSummaryRow, ModulePerformanceResult, SessionDay } from "@console/shared";
 import { Cell, SessionCalendar } from "../src/components/performance/SessionCalendar";
 import { MeicPeriodLine, foldPeriods } from "../src/pages/Meic/MeicPeriodLine";
 import { MeicDeepCards } from "../src/pages/Meic/MeicDeepCards";
-import { sessionChoices } from "../src/lightbox/manifests/MeicLightbox";
+import { SessionSummaryRow, sessionChoices } from "../src/lightbox/manifests/MeicLightbox";
 import { stepDay } from "../src/lib/stepDay";
 
 const period = (label: string, net: number, trades: number) => ({ label, net, trades, wins: trades, losses: 0 });
@@ -159,5 +159,35 @@ describe("the header's session select (#1739)", () => {
     const days = sessionChoices("2026-10-01", newest);
     expect(stepDay(days, "2026-10-01", "2026-12-05", 1)).toBe("2026-12-03");
     expect(stepDay(days, "2026-10-01", "2026-12-05", -1)).toBe("2026-10-01");
+  });
+});
+
+describe("the daily summaries' row (#1829)", () => {
+  const row = (over: Partial<MeicSummaryRow>): MeicSummaryRow => ({
+    mode: "paper",
+    summaryDate: "2026-12-03",
+    symbol: "SPX",
+    totalEntries: 9,
+    entriesFilled: 9,
+    entriesStopped: 1,
+    netPnl: 155,
+    winRatePct: 66.7,
+    ...over,
+  });
+  const cells = (r: MeicSummaryRow) =>
+    renderToString(
+      <table>
+        <tbody>
+          <SessionSummaryRow s={r} />
+        </tbody>
+      </table>,
+    ).replace(/<!-- -->/g, "");
+  it("reads a session's win rate and net n/r while a condor that session has no fees recorded", () => {
+    expect(cells(row({ netPnl: null, winRatePct: null })).match(/<span class="muted">n\/r<\/span>/g)).toHaveLength(2);
+    // The win rate follows the net: a session without a net has no win rate either.
+    expect(cells(row({ netPnl: null, winRatePct: 50 }))).not.toContain("50.0");
+    const recorded = cells(row({}));
+    expect(recorded).not.toContain("n/r");
+    expect(recorded).toContain("<td>66.7</td>");
   });
 });

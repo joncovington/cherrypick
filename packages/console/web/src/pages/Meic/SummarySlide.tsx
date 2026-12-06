@@ -279,8 +279,9 @@ function ByEntryTime({ s, className }: { s: MeicSummarySlice; className?: string
   const [face, , setFace] = useFace("breakdown:by entry time", PER_FACES);
   const rows = s.entryTime;
   if (rows.length === 0) return <TsEmpty what="by entry time" className={className} />;
-  const valueOf = (b: (typeof rows)[number]) => (face === "total" ? b.net : (b.avg ?? 0));
-  const maxAvg = Math.max(...rows.map((b) => Math.abs(valueOf(b))), 1);
+  // An hour whose net is n/r (a condor there has no fees recorded) draws no bar.
+  const valueOf = (b: (typeof rows)[number]) => (b.net === null ? null : face === "total" ? b.net : (b.avg ?? 0));
+  const maxAvg = Math.max(...rows.map((b) => Math.abs(valueOf(b) ?? 0)), 1);
   const maxCount = Math.max(...rows.map((b) => b.count), 1);
   return (
     <TsCard
@@ -295,19 +296,20 @@ function ByEntryTime({ s, className }: { s: MeicSummarySlice; className?: string
       <div className="ts-times">
         {rows.map((b) => {
           const avg = valueOf(b);
-          const h = `${((Math.abs(avg) / maxAvg) * 100).toFixed(1)}%`;
+          const h = `${((Math.abs(avg ?? 0) / maxAvg) * 100).toFixed(1)}%`;
           const evidence = `${((b.count / maxCount) * 100).toFixed(1)}%`;
           const tip = [
             b.label + (b.offSession ? " (off-session)" : ""),
-            `avg ${fmtUsd(b.avg ?? 0)}/trade`,
+            b.net === null ? "n/r: fees not recorded on a condor here" : `avg ${fmtUsd(b.avg ?? 0)}/trade`,
             `${b.count} ${b.count === 1 ? "entry" : "entries"}`,
-            b.winPct === null ? "nothing settled" : `win ${b.winPct.toFixed(1)}%`,
-            `total ${fmtUsd(b.net)}`,
+            ...(b.net === null ? [] : [b.winPct === null ? "nothing settled" : `win ${b.winPct.toFixed(1)}%`, `total ${fmtUsd(b.net)}`]),
           ].join(" · ");
           return (
             <div className="ts-time" key={b.hour} title={tip}>
               <div className="ts-time-area">
-                {avg >= 0 ? (
+                {avg === null ? (
+                  <span className="ts-muted">n/r</span>
+                ) : avg >= 0 ? (
                   <div className="ts-vbar ts-pos" style={{ height: h }} />
                 ) : (
                   <div className="ts-vbar ts-neg ts-marker" style={{ height: h }} />
@@ -384,7 +386,13 @@ function EntriesTable({ s, onPage }: { s: MeicSummarySlice; onPage: (p: number) 
                 <td className="num ts-pos">{fmtUsd(e.credit)}</td>
                 <td className="ts-muted">{e.structure}</td>
                 <td className="num">
-                  <span className={e.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(e.net)}</span>
+                  {e.net === null ? (
+                    <span className="ts-muted" title="fees not recorded">
+                      n/r
+                    </span>
+                  ) : (
+                    <span className={e.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(e.net)}</span>
+                  )}
                   {e.provisional && <span className="ts-badge ts-badge-warn">provisional</span>}
                 </td>
               </tr>
@@ -468,8 +476,10 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
   const [face, , setFace] = useFace("breakdown:by weekday", PER_FACES);
   const rows = s.weekday;
   if (rows.length === 0) return <TsEmpty what="by weekday" className={className} />;
-  const valueOf = (r: (typeof rows)[number]) => (face === "total" ? (r.avgNet ?? 0) * r.trades : (r.avgNet ?? 0));
-  const max = Math.max(...rows.map((r) => Math.abs(valueOf(r))), 1);
+  // A day that traded with no average has a condor without fees: n/r, no bar. A day that did not trade is $0.
+  const unrecorded = (r: (typeof rows)[number]) => r.trades > 0 && r.avgNet === null;
+  const valueOf = (r: (typeof rows)[number]) => (unrecorded(r) ? null : face === "total" ? (r.avgNet ?? 0) * r.trades : (r.avgNet ?? 0));
+  const max = Math.max(...rows.map((r) => Math.abs(valueOf(r) ?? 0)), 1);
   return (
     <TsCard
       title="by weekday"
@@ -483,11 +493,12 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
       <div className="ts-week">
         {rows.map((r) => {
           const v = valueOf(r);
-          const h = `${((Math.abs(v) / max) * 100).toFixed(1)}%`;
+          const h = `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%`;
           const tip = [
             r.bucket,
-            `avg ${fmtUsd(r.avgNet ?? 0)}/trade`,
-            `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`,
+            ...(v === null
+              ? ["n/r: fees not recorded on a condor here"]
+              : [`avg ${fmtUsd(r.avgNet ?? 0)}/trade`, `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`]),
             `${r.trades} ${r.trades === 1 ? "trade" : "trades"}`,
             r.winPct === null ? "nothing settled" : `win ${r.winPct.toFixed(1)}%`,
           ].join(" · ");
@@ -495,7 +506,7 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
             <div className="ts-wday" key={r.bucket} title={tip}>
               {/* Fixed half-height in px; the bar is a percentage of it, up or down from zero. */}
               <div className="ts-wday-axis" style={{ height: "90px" }}>
-                {v >= 0 ? (
+                {v === null ? null : v >= 0 ? (
                   <div className="ts-vbar ts-pos" style={{ height: h }} />
                 ) : (
                   <div className="ts-vbar ts-neg" style={{ height: h }} />
@@ -508,7 +519,7 @@ function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowL
                   {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
                 </span>
               </div>
-              <div className="ts-wday-sub">{fmtUsd(v)}</div>
+              <div className="ts-wday-sub">{v === null ? "n/r" : fmtUsd(v)}</div>
             </div>
           );
         })}
