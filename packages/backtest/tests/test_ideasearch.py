@@ -245,6 +245,21 @@ def test_reward_over_risk_is_the_sessions_first_entrys_ceiling_over_its_max_loss
     assert "2024-01-09" not in got  # a session with no trade is simply absent
 
 
+def test_a_trade_with_no_readable_minute_sorts_last_and_one_with_no_session_is_dropped():
+    trades = [
+        {"session": "2024-01-02", "max_profit": 900.0, "risk": 900.0},  # no minute
+        {
+            "session": "2024-01-02",
+            "entry_minute": True,
+            "max_profit": 800.0,
+            "risk": 800.0,
+        },  # a bool is no minute
+        {"session": "2024-01-02", "entry_minute": 600, "max_profit": 100.0, "risk": 400.0},
+        {"entry_minute": 570, "max_profit": 100.0, "risk": 100.0},  # no session
+    ]
+    assert ids.session_reward_risk(trades) == {"2024-01-02": 0.25}
+
+
 def test_reward_over_risk_bands_are_fixed_by_the_structure_and_a_missing_one_reads_none():
     sessions, bars, vix = _hl_world()
     s0, s1, s2, s3, s4 = sessions[60:65]
