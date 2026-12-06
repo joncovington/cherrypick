@@ -7,7 +7,7 @@ added on this machine (`plan_added`, into the shared `ADDED_*` stores; `fullseta
 span** starts at `START` (2020-01-01, the furthest the Value tier reaches) and runs through the day
 the plan is made, so planning again later extends it and a re-run fetches only what is new.
 
-**The four parts**, each in stores of its own so no study store changes under it:
+**The five parts**, each in stores of its own so no study store changes under it:
 
 - **Same-day expiries**, every session at 60 s with 40 strikes each side: the `full` store tag,
   `<SYM>-60s-full.db`, fetched by `fetch --store-tag full` (the research queue's `fetch-sessions`).
@@ -17,6 +17,12 @@ the plan is made, so planning again later extends it and a re-run fetches only w
   each session at five minutes: `<SYM>-mid-5m.db`, by `fetch-intraday-chains`. An underlying whose
   spec names `mid_daily_days` (SPX, 28) also takes every trading-day expiry out to that many days,
   so a calendar entered on any weekday finds both its expiries.
+- **Long expiries** (`LONG_DAYS`), the standard monthlies 30 to 120 days out, every strike, each
+  session at five minutes: `<SYM>-long-5m.db`, by `fetch-intraday-chains`, for the underlyings whose
+  spec names a `long_root` (SPX, under its AM-settled monthly root `SPX`: the far monthlies trade
+  there, not under SPXW). The middle part's strike range stops well short of a far wing (a 3-delta
+  put about 100 days out sits roughly a quarter below spot), so a structure that holds one is
+  marked intraday only here. A listed monthly's whole chain is small enough to ask for whole.
 - **End-of-day chains**, every strike: each weekly, monthly and quarter-end expiry's daily path over
   its life inside the span (monthlies reach back `MONTHLY_PATH_DAYS`, which takes in the LEAPS), by
   `fetch-chain-paths` into `eod_chains.db`; and open interest for every session, by `fetch-oi`.
@@ -54,6 +60,7 @@ SPEC: dict[str, dict[str, Any]] = {
         "near_strikes": 60,
         "mid_strikes": 120,
         "mid_daily_days": 28,
+        "long_root": "SPX",
     },
     "QQQ": {"root": "QQQ", "eod": ("QQQ",), "near_strikes": 30, "mid_strikes": 60},
     "XSP": {"root": "XSP", "eod": ("XSP",), "near_strikes": 30, "mid_strikes": 60},
@@ -68,6 +75,12 @@ NEAR_INTERVAL = "1m"
 MID_DAYS = (8, 90)
 MID_WEEKLY_DAYS = 45
 MID_INTERVAL = "5m"
+#: The long part's monthlies, calendar days out, and its cadence.
+LONG_DAYS = (30, 120)
+LONG_INTERVAL = "5m"
+#: Strikes a side an SPX monthly lists, roughly: what the plan's size estimate counts for a long
+#: request, which asks for the whole chain. An estimate only.
+LONG_CHAIN_STRIKES = 400
 #: How far before its expiry each end-of-day path starts (clipped to the span's start).
 WEEKLY_PATH_DAYS = 60
 QUARTERLY_PATH_DAYS = 400
@@ -105,8 +118,22 @@ def mid_store(symbol: str) -> str:
     return f"{symbol}-mid-5m.db" if symbol in SPEC else ADDED_MID
 
 
+#: The underlyings with a long part, in fetch order. Never an addition: an added underlying plans only
+#: the near and middle parts (`plan_added`).
+LONG_SYMBOLS = tuple(s for s in SYMBOLS if SPEC[s].get("long_root"))
+
+
+def long_store(symbol: str) -> str:
+    return f"{symbol}-long-5m.db"
+
+
 #: Every intraday store this set writes: `intradayfetch` accepts a request file naming one of these.
-INTRADAY_STORES = (*(f(s) for s in SYMBOLS for f in (near_store, mid_store)), ADDED_NEAR, ADDED_MID)
+INTRADAY_STORES = (
+    *(f(s) for s in SYMBOLS for f in (near_store, mid_store)),
+    *(long_store(s) for s in LONG_SYMBOLS),
+    ADDED_NEAR,
+    ADDED_MID,
+)
 
 
 def sessions(start: str, through: str) -> list[date]:
@@ -200,6 +227,25 @@ def mid_requests(symbol: str, start: str, through: str) -> dict:
     return {"store": mid_store(symbol), "requests": out}
 
 
+def long_expiries(day: date) -> list[date]:
+    """A session's long expiries: the standard monthlies `LONG_DAYS` out."""
+    return monthlies(day + timedelta(days=LONG_DAYS[0]), day + timedelta(days=LONG_DAYS[1]))
+
+
+def long_requests(symbol: str, start: str, through: str) -> dict:
+    """Every session's long expiries, open to close at five minutes, every strike (no
+    `strike_range`), for `long_store(symbol)`. Refused for an underlying without the part."""
+    if symbol not in LONG_SYMBOLS:
+        raise ValueError(f"{symbol} has no long part")
+    root, out = SPEC[symbol]["long_root"], []
+    for d in sessions(start, through):
+        lo, hi = _window(d)
+        for e in long_expiries(d):
+            out.append({"symbol": root, "session": d.isoformat(), "expiration": e.isoformat(),
+                        "start": lo, "end": hi, "interval": LONG_INTERVAL})  # fmt: skip
+    return {"store": long_store(symbol), "requests": out}
+
+
 def path_requests(start: str, through: str, symbols: tuple[str, ...] = SYMBOLS) -> dict:
     """Each candidate expiry's end-of-day path inside the span, for every end-of-day root: weeklies
     from `WEEKLY_PATH_DAYS` before, quarter-ends from `QUARTERLY_PATH_DAYS`, monthlies (and so the
@@ -252,6 +298,8 @@ def plan(start: str, through: str, added: dict[str, dict] | None = None) -> dict
     for sym in SYMBOLS:
         files[f"near_{sym}.json"] = near_requests(sym, start, through)
         files[f"mid_{sym}.json"] = mid_requests(sym, start, through)
+    for sym in LONG_SYMBOLS:
+        files[f"long_{sym}.json"] = long_requests(sym, start, through)
     files["sample.json"] = sample(files["near_SPX.json"], SAMPLE_REQUESTS)
     files["paths.json"] = path_requests(start, through)
     files["oi_plan.json"] = oi_plan(start, through)

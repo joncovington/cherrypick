@@ -264,7 +264,8 @@ python packages/backtest/scripts/fetch_full_set.py status
 intraday parts could take (a few hundred gigabytes, so point `store.dir` at a big drive first).
 `queue-chain` queues the fetches on the research queue: a ten-request probe first, so a subscription that
 cannot serve the set stops at once, then each underlying's same-day expiries, the end-of-day chains,
-open interest, the expiries 1 to 7 days out at one minute, and those 8 to 90 days out at five minutes.
+open interest, the expiries 1 to 7 days out at one minute, those 8 to 90 days out at five minutes,
+and last, for SPX, the monthlies 30 to 120 days out at five minutes with every strike.
 It runs for days at two requests at a time, and resumes wherever it stopped. `status` shows how far it
 has got, overall, for each part and for each underlying, and so does the **Full set fetch** card at the
 top of Backtest → Data. To bring the set up to date later, run `plan`

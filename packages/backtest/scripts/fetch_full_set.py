@@ -9,8 +9,8 @@ What is asked for, and why each part has a store of its own, is `cherrypick.back
 script writes that module's request files into the set's result folder
 (`results/research/fullset/` under the backtest data directory) and declares the chain the research
 queue runs over them: a ten-request probe first, then the same-day stores, the end-of-day paths, open
-interest, the near expiries at one minute and the middle expiries at five minutes, one underlying at
-a time. Every fetch goes through the queue, so it keeps clear of the nightly fetch and of a held
+interest, the near expiries at one minute, the middle expiries at five minutes, one underlying at
+a time, and last the long monthlies at five minutes for the underlyings that have them. Every fetch goes through the queue, so it keeps clear of the nightly fetch and of a held
 vendor session; nothing here calls the vendor.
 
 Needs the vendor configured and its key set (`python -m cherrypick.backtest status`). On a tier that
@@ -98,6 +98,8 @@ CHAIN = (
      "task_args": {"requests": "{results}/mid_GLD.json", "workers": 2}, "repeat": 2},
     {"step": "mid-tlt", "kind": "fetch-intraday-chains",
      "task_args": {"requests": "{results}/mid_TLT.json", "workers": 2}, "repeat": 2},
+    {"step": "long-spx", "kind": "fetch-intraday-chains",
+     "task_args": {"requests": "{results}/long_SPX.json", "workers": 2}, "repeat": 2},
 )  # fmt: skip
 
 #: One added underlying's rows (`add`, then the orchestrator's `fullset_add`), `{symbol}` its symbol,
@@ -134,8 +136,15 @@ def bars(interval: str, start: str, end: str) -> int:
 
 def estimate(doc: dict) -> int:
     """Rows a request file would store at most (every candidate listed, every strike quoted)."""
-    return sum(bars(r["interval"], r["start"], r["end"]) * 2 * (2 * r["strike_range"] + 1)
+    return sum(bars(r["interval"], r["start"], r["end"]) * 2 * _strikes(r)
                for r in doc.get("requests", []) if "interval" in r)  # fmt: skip
+
+
+def _strikes(request: dict) -> int:
+    """Strikes a side a request asks for: its range either side of the money, or, for the long part's
+    whole chain, `fullset.LONG_CHAIN_STRIKES`."""
+    width = request.get("strike_range")
+    return fullset.LONG_CHAIN_STRIKES if width is None else 2 * width + 1
 
 
 def last_session() -> str:
