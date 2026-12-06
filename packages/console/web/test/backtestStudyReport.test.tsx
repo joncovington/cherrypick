@@ -163,19 +163,28 @@ describe("the long run, year by year", () => {
     const twoArms = renderToString(<LongRun tables={[{ file: "results.json", arms: [one("wide", [stop]), one("narrow", [stop])] }]} />);
     expect(twoArms).toContain('<div class="card-subhead">wide</div>');
     expect(twoArms).toContain('<div class="card-subhead">narrow</div>');
-    // One stop said once, however many arms share it; a part with no start is no stop.
-    expect(twoArms).toContain("It stops at 2023-01-01:");
+    // Each arm says where its own table stops.
+    expect(twoArms.split("Not shown, from 2023-01-01").length - 1).toBe(2);
     const twoFiles = renderToString(
       <LongRun
         tables={[
-          { file: "design.json", arms: [one("wide", [{ from: null, before: "2020-01-01" }])] },
+          {
+            file: "design.json",
+            arms: [
+              one("wide", [
+                { from: null, before: "2020-01-01" },
+                { from: "2023-01-01", before: "2024-01-01" },
+              ]),
+            ],
+          },
           { file: "holdout.json", arms: [one("wide")] },
         ]}
       />,
     );
     expect(twoFiles).toContain('<div class="card-subhead">wide · design.json</div>');
     expect(twoFiles).toContain('<div class="card-subhead">wide · holdout.json</div>');
-    expect(twoFiles).not.toContain("It stops at");
+    expect(twoFiles).toContain("Not shown, before 2020-01-01 and 2023-01-01 to 2024-01-01: the verdict did not read it.");
+    expect(twoFiles.split("Not shown,").length - 1).toBe(1);
   });
 
   it("draws each year, the whole run, and where it stops; nothing when the study wrote none", () => {
@@ -204,7 +213,7 @@ describe("the long run, year by year", () => {
     expect(html).toContain("2 years");
     expect(html).toContain("-$1,300.00");
     expect(html).toContain("never judged");
-    expect(html).toContain("It stops at 2023-01-01");
+    expect(html).toContain("Not shown, from 2023-01-01: the verdict did not read it.");
     expect(html).toContain('<td class="pnl-pos">+$1,234.50</td>');
     expect(html).toContain('<td class="pnl-neg">-$1,300.00</td>');
     // Each year's drawdown and the whole run's net are toned; a market the study could not read is a dash.

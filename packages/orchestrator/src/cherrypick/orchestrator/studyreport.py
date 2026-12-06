@@ -380,6 +380,12 @@ def _num_or(d: dict, key: str, default=None):
 
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_DAY = re.compile(r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
+
+
+def _day(x) -> str | None:
+    """An ISO day as the study wrote it, or None for anything else."""
+    return x if isinstance(x, str) and _DAY.fullmatch(x) else None
 
 
 def sessions_words(cover: dict) -> str:
@@ -389,17 +395,22 @@ def sessions_words(cover: dict) -> str:
     weekdays = [d for d in cover.get("weekdays") or [] if isinstance(d, str)]
     every = all(d in weekdays for d in ("Mon", "Tue", "Wed", "Thu", "Fri"))
     words = "every day" if every else " ".join(weekdays)
-    start, end = _str(cover.get("from")), _str(cover.get("to"))
+    start, end = _day(cover.get("from")), _day(cover.get("to"))
     if start:
         words += f" from {_MONTHS[int(start[5:7]) - 1]}"
     if not end:
-        return words
+        return words.strip()
     to = f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}"
-    return to if every and not start else f"{words} {to}"
+    return to if every and not start else f"{words} {to}".strip()
 
 
 def _long_run_year(y) -> dict | None:
-    if not isinstance(y, dict) or not isinstance(y.get("year"), int) or not _num(y.get("net")):
+    if (
+        not isinstance(y, dict)
+        or not _num(y.get("year"))
+        or not isinstance(y["year"], int)
+        or not _num(y.get("net"))
+    ):
         return None
     return {
         "year": y["year"],
@@ -428,9 +439,9 @@ def _long_run_arm(arm: str, t) -> dict | None:
             "drawdown": _num_or(whole, "drawdown"),
         },
         "left_out": [
-            {"from": _str(p.get("from")), "before": _str(p.get("before"))}
+            {"from": _day(p.get("from")), "before": _day(p.get("before"))}
             for p in t.get("left_out") or []
-            if isinstance(p, dict)
+            if isinstance(p, dict) and (_day(p.get("from")) or _day(p.get("before")))
         ],
     }
 

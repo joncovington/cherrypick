@@ -410,3 +410,29 @@ def test_the_long_run_keeps_only_what_it_can_read():
     assert table["all"] == {"years": 2, "n": None, "net": 6.0, "drawdown": None}
     assert table["left_out"] == [{"from": "2024-01-01", "before": "2025-01-01"}]
     assert sr.long_run([{"name": "r.json", "data": {"long_run": _long_run(all={"net": "6"})}}]) == []
+
+
+@pytest.mark.parametrize("bad", ["2024", "2024-13-01", "May", 20240501, None])
+def test_a_coverage_date_it_cannot_read_is_left_out_of_the_words_not_a_crash(bad):
+    cover = {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": bad, "to": bad}
+    assert sr.sessions_words(cover) == "every day"
+    block = _long_run(years=[{"year": 2022, "net": 1.0, "sessions": cover}], all={"net": 1.0})
+    assert (
+        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["sessions"]
+        == "every day"
+    )
+
+
+def test_a_year_with_no_weekdays_and_a_start_reads_cleanly():
+    assert sr.sessions_words({"weekdays": [], "from": "2022-05-03"}) == "from May"
+    assert sr.sessions_words({"weekdays": [], "to": "2022-12-30"}) == "to Dec 30"
+
+
+def test_a_year_that_is_true_or_false_is_not_a_year_and_an_empty_left_out_part_is_dropped():
+    block = _long_run(
+        years=[{"year": True, "net": 1.0}, {"year": 2022, "net": 2.0}],
+        left_out=[{}, {"from": "May", "before": None}, {"from": "May", "before": "2020-01-01"}],
+    )
+    table = sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]
+    assert [y["year"] for y in table["years"]] == [2022]
+    assert table["left_out"] == [{"from": None, "before": "2020-01-01"}]

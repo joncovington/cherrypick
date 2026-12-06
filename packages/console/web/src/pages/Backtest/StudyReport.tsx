@@ -410,12 +410,20 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
   );
 }
 
+/** Where an arm's table stops: each part its verdict did not read. */
+function Stops({ arm }: { arm: StudyLongRunArm }) {
+  const parts = arm.leftOut.map((p) =>
+    p.from === null ? `before ${p.before ?? "?"}` : p.before === null ? `from ${p.from}` : `${p.from} to ${p.before}`,
+  );
+  if (parts.length === 0) return null;
+  return <p className="muted study-report-note">{`Not shown, ${parts.join(" and ")}: the verdict did not read it.`}</p>;
+}
+
 /** Each arm's long run, year by year over the parts its verdict read: reported beside the verdict
  *  and never judged. An arm is named above its table when there is more than one. */
 export function LongRun({ tables }: { tables: StudyLongRun[] }) {
   if (tables.length === 0) return null;
   const many = tables.length > 1 || tables.some((t) => t.arms.length > 1);
-  const stops = [...new Set(tables.flatMap((t) => t.arms.flatMap((a) => a.leftOut.flatMap((p) => (p.from === null ? [] : [p.from])))))];
   return (
     <section className="study-report-table study-long-run">
       <h4>The long run, year by year</h4>
@@ -424,13 +432,13 @@ export function LongRun({ tables }: { tables: StudyLongRun[] }) {
           <div key={`${t.file}|${a.arm}`}>
             {many ? <div className="card-subhead">{tables.length > 1 ? `${a.arm} · ${t.file}` : a.arm}</div> : null}
             <LongRunTable arm={a} />
+            <Stops arm={a} />
           </div>
         )),
       )}
       <p className="muted study-report-note">
         Reported beside the verdict, never judged. A year&apos;s sessions are the weekdays the arm traded; &ldquo;from&rdquo; is the month
         its coverage began or widened.
-        {stops.length > 0 ? ` It stops at ${stops.join(", ")}: the verdict did not read what follows.` : null}
       </p>
     </section>
   );
