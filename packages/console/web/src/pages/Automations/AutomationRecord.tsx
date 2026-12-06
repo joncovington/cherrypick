@@ -30,6 +30,7 @@ import { RetiredSection } from "./RetiredSection";
 import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
+import { ArmStrip } from "../../components/performance/ArmStrip";
 
 /**
  * One automation's page (`/automations/automation/<name>`): everything about one automation in one
@@ -255,6 +256,12 @@ export function AutomationRecordPage({ name }: { name: string }) {
       </Section>
       <WorkingSection name={name} />
       <Section id="automation-record" concept="hist" tag="what it did" question="What has it done on paper?">
+        {/* Closed, open at its mark and the two together, where core marks the automation whole (#1737). */}
+        {reading?.strip !== undefined && (
+          <Card title="closed, open and marked" collapseKey="automations-automation-strip" className="lv-12">
+            <ArmStrip module="automations" g={reading} ruled={false} />
+          </Card>
+        )}
         <FliesTile
           title="net P&L"
           value={line === undefined ? (perf.data === undefined ? null : "—") : fmtMoney(line.net)}

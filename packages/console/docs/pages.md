@@ -679,8 +679,11 @@ performance.
 back (`StandingLine`): its chip and what it means for the arm. Its record leads with a strip of five
 (`ArmStrip`): closed net, open at its mark, the two together (marked net, before closing costs), the
 deepest the two fell below their high, and its sessions (every session the loop ran, and how many had
-a close). The marked figures come from one replay (`core.excursions.armmarked`, ladder so far: each
-held lot at the fund's minute bid), so they reconcile. `core.metrics read` names the strip each group
+a close). The marked figures come from one replay (`core.excursions.armmarked`), so they reconcile:
+ladder prices each held lot at the fund's minute bid; automations prices each held structure at its
+own recorded mark, at mid, the one its excursions read, and values each close as it lands. A
+position never marked while held adds nothing until it closes, and the fall's note counts it; one
+held now with no mark leaves open and marked net as "—", never a partial sum. `core.metrics read` names the strip each group
 gets (`strip`): `marked` where it marks the arm, `by_session` for a module that holds nothing past the
 close (`core.ledgers.holds_overnight`; MEIC and flies), where open reads none and the fall is closed,
 by session. A module that holds positions and does not yet mark its arms whole gets neither and draws
@@ -723,9 +726,11 @@ runs once, and the calendar's marks are read beside it, not after it.
 
 The analysis slide's first section on the page is "the run", so it does not repeat the reading's
 "the record".
-An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
-the automations module's performance read: `StandingLine` under its path back, and the drawdown
-(`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It
+An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same three pieces from
+the automations module's performance read: `StandingLine` under its path back, the arm strip
+(`ArmStrip`, marked) leading "what it did", and the drawdown (`DrawdownCard`, the same
+`UnderwaterCard`), a full-width card under the tiles. The strip shows only for an automation with a
+close in the read window, since core groups by the closed records. It
 reads the current measurement era by session; the drawdown tile reads the automations line by trade,
 so the two can differ. Neither shows until the performance read has the automation. Its drawdown
 chart stops where its net stops being recorded, as on an arm's page.

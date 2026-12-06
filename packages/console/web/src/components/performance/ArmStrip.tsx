@@ -67,7 +67,10 @@ export function ArmStrip({
         : {
             value: fmtCash(m.open),
             tone: tone(m.open),
-            note: `${plural(m.open_n, unit)} held · ${m.at} ${m.as_of?.slice(11, 16) ?? ""}`.trim(),
+            // A position held now with no usable mark leaves the open figure unknown, never partial.
+            note: `${plural(m.open_n, unit)} held · ${
+              m.open === null ? "not every one marked" : `${m.at} ${m.as_of?.slice(11, 16) ?? ""}`.trim()
+            }`,
           };
   const markedNet = m === undefined ? closedNet : m.marked;
   const fall =
@@ -76,6 +79,8 @@ export function ArmStrip({
       : m.deepest === null
         ? { value: 0, note: "marked: never below its high" }
         : { value: m.deepest.depth, note: `marked · ${when(m.deepest.at)}, from ${fmtCash(m.deepest.high)}` };
+  // A position never marked while held adds nothing to the fall until it closes: say how many.
+  const blind = m?.unmarked ? ` · leaves out ${plural(m.unmarked, unit)} with no mark` : "";
   return (
     <TileGrid count={5} style={ruled ? { marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid var(--border)" } : undefined}>
       <Tile
@@ -95,7 +100,7 @@ export function ArmStrip({
         label="deepest below its high"
         value={fall.value === null ? "—" : fall.value === 0 ? "$0.00" : fmtCash(fall.value)}
         tone={fall.value === null || fall.value === 0 ? "dim" : "neg"}
-        note={fall.note}
+        note={`${fall.note}${blind}`}
       />
       <Tile label="sessions" value={String(sessions.count)} tone="dim" note={sessions.note} />
     </TileGrid>

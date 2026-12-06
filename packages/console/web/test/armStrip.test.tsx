@@ -54,4 +54,14 @@ describe("an arm's strip", () => {
     expect(out).toContain("-$260.50");
     expect(out).toContain("closed, by session");
   });
+
+  it("says what it could not mark, and never shows a partial open figure", () => {
+    const g: ModulePerformanceGroup = {
+      ...LADDER,
+      marked: { ...LADDER.marked!, open: null, marked: null, unmarked: 2 },
+    };
+    const out = html(<ArmStrip module="ladder" g={g} />);
+    expect(out).toContain("3 lots held · not every one marked");
+    expect(out).toContain("leaves out 2 lots with no mark");
+  });
 });

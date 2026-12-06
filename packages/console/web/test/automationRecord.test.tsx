@@ -169,6 +169,48 @@ describe("one automation's page", () => {
     expect(record).toContain("-$42.50");
   });
 
+  it("leads its record with the marked strip where core marks the automation whole (#1737)", () => {
+    const c = client(VIEW, { "iron-condor-1345": line({ trades: 2, net: 269.96 }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: "iron-condor-1345",
+          reading: { sample: 2, net_pnl: 269.96, sessions: 2 },
+          sessionNets: [],
+          tradeNets: [],
+          strip: "marked",
+          marked: {
+            basis: "gross_at_mid",
+            at: "mid",
+            closed: 269.96,
+            open: -1107.5,
+            open_n: 2,
+            marked: -837.54,
+            as_of: "2026-12-04T15:51:29-05:00",
+            ticks: 18,
+            deepest: { depth: -1358.77, at: "2026-12-04T15:51:29-05:00", high: 751.23, high_at: "2026-12-03T15:02:26-05:00" },
+            unmarked: 0,
+          },
+        },
+      ],
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name="iron-condor-1345" />, c);
+    const record = out.slice(out.indexOf('id="automation-record"'), out.indexOf('id="automation-entries"'));
+    expect(record).toContain("open, marked");
+    expect(record).toContain("-$1,107.50");
+    expect(record).toContain("2 trades held · mid 15:51");
+    expect(record).toContain("-$837.54");
+    expect(record.indexOf("open, marked")).toBeLessThan(record.indexOf("closed trades"));
+  });
+
+  it("draws no strip where core does not mark the automation", () => {
+    const c = client(VIEW, { "iron-condor-1345": line({ trades: 9, net: 128 }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [{ tag: "iron-condor-1345", reading: {}, sessionNets: [], tradeNets: [] }],
+    } as unknown as ModulePerformanceResult);
+    expect(html(<AutomationRecordPage name="iron-condor-1345" />, c)).not.toContain("open, marked");
+  });
+
   it("passes where the automation's net stops to the drawdown on its page (#1858)", () => {
     const c = client(VIEW, { "iron-condor-1345": line({ trades: 9, net: 128 }) });
     c.setQueryData(["performance", "automations", "current", "paper"], {

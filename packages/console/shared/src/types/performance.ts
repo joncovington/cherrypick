@@ -104,6 +104,9 @@ export interface ArmMarked {
   as_of: string | null;
   ticks: number;
   deepest: { depth: number; at: string; high: number; high_at: string | null } | null;
+  /** Positions with no usable mark while held, which add nothing to the fall until they close
+   *  (modules that record each position's own mark); absent for ladder. */
+  unmarked?: number;
 }
 
 /** Where a MEIC day series stops for unrecorded fees: how many settled condors in its window lack

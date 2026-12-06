@@ -78,7 +78,7 @@ def test_the_high_starts_at_zero(tmp_path):
 
 
 def test_a_schema_that_does_not_mark_its_arms_has_none(tmp_path):
-    assert excursions.arm_marked(_ladder(tmp_path), "weeklyput_put", "a", CLOSED) is None
+    assert excursions.arm_marked(_ladder(tmp_path), "no_such_schema", "a", CLOSED) is None
 
 
 def test_a_sold_lot_with_no_sale_time_is_never_held_open(tmp_path):
