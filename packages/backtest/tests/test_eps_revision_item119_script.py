@@ -126,7 +126,7 @@ def test_the_snapshots_are_the_last_before_the_report_and_the_last_four_weeks_ea
 
 
 def test_the_revision_is_percent_of_the_earlier_consensus_and_needs_a_base():
-    assert m.revision_pct(2.0, 2.2, 0.10) == 10.0 or abs(m.revision_pct(2.0, 2.2, 0.10) - 10.0) < 1e-9
+    assert abs(m.revision_pct(2.0, 2.2, 0.10) - 10.0) < 1e-9
     assert abs(m.revision_pct(-2.0, -1.0, 0.10) - 50.0) < 1e-9  # a loss that shrank is a rise
     assert m.revision_pct(0.05, 0.5, 0.10) is None and m.revision_pct(0.0, 1.0, 0.0) is None
     assert m.revision_pct(None, 1.0, 0.10) is None
@@ -187,9 +187,9 @@ def test_quintiles_are_inside_each_quarter_and_the_baseline_and_thin_quarters_ar
 
 def test_a_tied_revision_is_ranked_by_symbol():
     rows = [
-        {"symbol": s, "quarter": "2020Q1", "year": 2020, "revision": 5.0} for s in "EDCBA" * 5 for _ in (0,)
+        {"symbol": f"{s}{i}", "quarter": "2020Q1", "year": 2020, "revision": 5.0}
+        for i, s in enumerate("EDCBA" * 5)
     ]
-    rows = [dict(r, symbol=f"{r['symbol']}{i}") for i, r in enumerate(rows)]
     movers, _ = m.quintiled(rows, RULE)
     assert movers[0]["symbol"].startswith("A") and [r["q"] for r in movers[:5]] == [0] * 5
 
@@ -306,8 +306,7 @@ class _Cursor:
         assert sql.count("%s") == len(params)
         self.sql.append(sql)
         self.params.append(params)
-        key = next(k for k in self.tables if f"FROM {k}" in sql)
-        self._rows = self.tables[k] if (k := key) else []
+        self._rows = self.tables[next(k for k in self.tables if f"FROM {k}" in sql)]
 
     def fetchall(self) -> list:
         return self._rows

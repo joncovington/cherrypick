@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import bisect
-import hashlib
 import json
 import random
 import statistics
@@ -33,7 +32,10 @@ from pathlib import Path
 
 from cherrypick.core import progress as core_progress
 from cherrypick.core import robustness
-from cherrypick.core.jsonio import write_text_atomic
+from cherrypick.core.jsonio import canonical_sha256, write_text_atomic
+
+#: The register item this script runs.
+ITEM = 119
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -86,7 +88,7 @@ OUTCOMES = ("beat", "surprise", "move1", "drift5", "drift21")
 #: Calendar days before the first report the price rows start, so the four-week return has a base.
 PRICE_MARGIN_DAYS = 70
 #: How far before a report a snapshot can lie and still be read (the earlier mark, 28 days, and its slack).
-SNAPSHOT_REACH_DAYS = 35
+SNAPSHOT_REACH_DAYS = FORECAST_RULE["snapshot_gap_days"] + FORECAST_RULE["snapshot_slack_days"]
 
 
 # --------------------------------------------------------------------------- pure pieces
@@ -338,6 +340,10 @@ def cell_boot_se(movers: list[dict], outcome: str, top: int, *, resamples: int, 
     return statistics.stdev(draws) if len(draws) > 1 else None
 
 
+def _t_stat(total: float | None, se: float | None) -> float | None:
+    return None if total is None or not se else total / se
+
+
 def _fmt(v: float | None, places: int) -> str:
     return "n/a" if v is None else f"{v:.{places}f}"
 
@@ -359,7 +365,7 @@ def judge_test(movers: list[dict], rule: dict, name: str, *, resamples: int | No
     total = spread(movers, outcome, top)
     bs = rule["bootstrap"]
     se = quarter_boot_se(movers, outcome, top, resamples=resamples or bs["resamples"], seed=bs["seed"])
-    t = None if total is None or not se else total / se
+    t = _t_stat(total, se)
     by_year = {y: spread(rs, outcome, top) for y, rs in years.items()}
     signed = sum(1 for v in by_year.values() if v is not None and sign * v > 0)
     halves = {h: spread([r for r in movers if r["half"] == h], outcome, top) for h in (0, 1)}
@@ -385,7 +391,7 @@ def judge(movers: list[dict], rule: dict, *, resamples: int | None = None, repor
         tests[name] = judge_test(movers, rule, name, resamples=resamples)
         if reporter is not None:
             reporter.advance("tests", key="reports", current=name)
-    returns = [tests[n]["verdict"] for n in tests if n != "beat"]
+    returns = {t["verdict"] for n, t in tests.items() if n != "beat"}
     if tests["beat"]["verdict"] == PASS and PASS not in returns:
         tests["beat"]["why"] += "; beat effect with no return effect: priced in"
     return {"tests": tests}
@@ -399,7 +405,7 @@ def result_doc(
     block = judge(movers, rule, resamples=resamples, reporter=rep)
     arms = {n: {"n": t["n"], "verdict": t["verdict"], "why": t["why"]} for n, t in block["tests"].items()}
     return {
-        "item": 119,
+        "item": ITEM,
         "rule": rule,
         "window": {"from": rule["first_report"], "through": rule["through"]},
         "reports": len(rows),
@@ -426,7 +432,7 @@ def forward_doc(rows: list[dict], history: dict, rule: dict, *, resamples: int |
             movers, spec["outcome"], top,
             resamples=resamples or rule["bootstrap"]["resamples"], seed=rule["bootstrap"]["seed"],
         )  # fmt: skip
-        t = None if total is None or not se else total / se
+        t = _t_stat(total, se)
         if len(movers) < fw["min_movers"] or t is None:
             word = NO_VERDICT
         else:
@@ -436,7 +442,7 @@ def forward_doc(rows: list[dict], history: dict, rule: dict, *, resamples: int |
         arms[name] = {"n": len(movers), "verdict": word, "why": why}
         tests[name] = {"spread": total, "se": se, "t": t}
     return {
-        "item": 119,
+        "item": ITEM,
         "forward": True,
         "rule": rule,
         "window": {"from": fw["from"], "through": fw["through"]},
@@ -499,31 +505,26 @@ def reported(rows: list[dict], movers: list[dict], rule: dict) -> dict:
 
 def fingerprint(inputs: dict) -> dict:
     """What the run read, as counts and a hash of the rows: never an estimate or a price on its own."""
-    h = hashlib.sha256()
-    counts = {}
-    for key in ("reports", "estimates", "sales", "history", "prices", "splits"):
-        v = inputs[key]
-        h.update(json.dumps(v, sort_keys=True, separators=(",", ":")).encode())
-        counts[key] = len(v)
-    return {"counts": counts, "sha256": h.hexdigest()}
+    keys = ("reports", "estimates", "sales", "history", "prices", "splits")
+    return {
+        "counts": {k: len(inputs[k]) for k in keys},
+        "sha256": canonical_sha256({k: inputs[k] for k in keys}),
+    }
 
 
 def _spellings(symbol: str) -> set[str]:
     return {symbol, symbol.replace("/", "."), symbol.replace(".", "/")}
 
 
-def _marks(n: int) -> str:
-    return ",".join(["%s"] * n)
-
-
 def read_clone(earn, stocks, names: list[str], first: str, through: str) -> dict:
     """The rows the study reads, from open connections to the clone's `earnings` and `stocks` databases."""
     spelled = {sp: n for n in names for sp in _spellings(n)}
     keys = tuple(spelled)
+    marks = ",".join(["%s"] * len(keys))
     ec, sc = earn.cursor(), stocks.cursor()
     ec.execute(
         f"SELECT act_symbol, date, `when` FROM earnings_calendar WHERE date BETWEEN %s AND %s "
-        f"AND act_symbol IN ({_marks(len(keys))})",
+        f"AND act_symbol IN ({marks})",
         (first, through, *keys),
     )
     seen: dict[tuple[str, str], str] = {}
@@ -542,7 +543,7 @@ def read_clone(earn, stocks, names: list[str], first: str, through: str) -> dict
     for table, into in snaps.items():
         ec.execute(
             f"SELECT act_symbol, date, period_end_date, consensus, `count` FROM {table} "
-            f"WHERE date >= %s AND date < %s AND act_symbol IN ({_marks(len(keys))})",
+            f"WHERE date >= %s AND date < %s AND act_symbol IN ({marks})",
             (lo_snap, through, *keys),
         )
         for s, d, pe, cons, n in ec.fetchall():
@@ -553,7 +554,7 @@ def read_clone(earn, stocks, names: list[str], first: str, through: str) -> dict
             into[name].append([d.isoformat(), pe.isoformat(), None if cons is None else float(cons), n])
     ec.execute(
         f"SELECT act_symbol, period_end_date, reported, estimate FROM eps_history "
-        f"WHERE period_end_date >= %s AND act_symbol IN ({_marks(len(keys))})",
+        f"WHERE period_end_date >= %s AND act_symbol IN ({marks})",
         ((_day(first) - timedelta(days=200)).isoformat(), *keys),
     )
     history: dict[str, list] = defaultdict(list)
@@ -564,7 +565,7 @@ def read_clone(earn, stocks, names: list[str], first: str, through: str) -> dict
     lo = (_day(first) - timedelta(days=PRICE_MARGIN_DAYS)).isoformat()
     sc.execute(
         f"SELECT act_symbol, date, close FROM ohlcv WHERE date >= %s AND close IS NOT NULL "
-        f"AND act_symbol IN ({_marks(len(keys))}) ORDER BY act_symbol, date",
+        f"AND act_symbol IN ({marks}) ORDER BY act_symbol, date",
         (lo, *keys),
     )
     prices: dict[str, dict] = {}
@@ -573,7 +574,7 @@ def read_clone(earn, stocks, names: list[str], first: str, through: str) -> dict
         p["d"].append(d.isoformat())
         p["c"].append(float(c))
     sc.execute(
-        f"SELECT act_symbol, ex_date FROM split WHERE ex_date >= %s AND act_symbol IN ({_marks(len(keys))})",
+        f"SELECT act_symbol, ex_date FROM split WHERE ex_date >= %s AND act_symbol IN ({marks})",
         (lo, *keys),
     )
     splits: dict[str, list] = defaultdict(list)
@@ -603,7 +604,7 @@ def universe_names() -> tuple[list[str], str]:
 def out_dir() -> Path:
     from cherrypick.backtest import paths
 
-    d = paths.results_dir() / "research" / "item119"
+    d = paths.results_dir() / "research" / f"item{ITEM}"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -642,6 +643,11 @@ def cmd_fetch(args) -> int:
     return 0
 
 
+def _emit(path: Path, doc: dict, summary: dict) -> None:
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
+    print(json.dumps({"written": str(path), **summary}))
+
+
 def _read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -651,7 +657,7 @@ def cmd_study(args) -> int:
     inputs = _read_json(Path(args.inputs) if args.inputs else out_dir() / "inputs.json")
     first = (_day(rule["through"]) - timedelta(days=730)).isoformat() if args.smoke else rule["first_report"]
     rows, dropped = build_reports(inputs, rule, first=first, through=rule["through"])
-    with core_progress.Reporter("eps_revision_item119-study") as rep:
+    with core_progress.Reporter(f"eps_revision_item{ITEM}-study") as rep:
         rep.split("tests", ["reports"] * len(rule["tests"]), unit="tests")
         doc = result_doc(rows, dropped, rule, resamples=200 if args.smoke else None, rep=rep)
     doc["inputs"] = inputs.get("fingerprint")
@@ -660,8 +666,7 @@ def cmd_study(args) -> int:
         doc["smoke"] = True
         doc["verdict"] = "smoke"
     path = Path(args.out) if args.out else out_dir() / ("smoke.json" if args.smoke else "results.json")
-    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
-    print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
+    _emit(path, doc, {"verdict": doc["verdict"]})
     return 0
 
 
@@ -675,8 +680,7 @@ def cmd_forward(args) -> int:
     doc["dropped"] = dict(dropped)
     doc["inputs"] = inputs.get("fingerprint")
     path = Path(args.out) if args.out else out_dir() / "forward.json"
-    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
-    print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
+    _emit(path, doc, {"verdict": doc["verdict"]})
     return 0
 
 
