@@ -9,7 +9,10 @@ asks for finishes at once, done. A fetch runs once a night (its `repeat` is drop
 retries what one could not get.
 
 It queues nothing, and says why, when:
-- new work may not use the vendor (`backtestgate.backtest_feature`, read when it runs);
+- new work may not use the vendor (`backtestgate.backtest_feature`, read when it runs). When the key
+  is what is missing, the date goes into `state/fullset-refresh.json` as `no_key`, beside the last
+  session queued, for the store-freshness finding to name; the next run that does not find it missing
+  clears it;
 - no set has been planned on this machine (no `paths.json` in its folder): it extends a set, never
   starts one;
 - a row of the set's own study, queued by hand or by the Builder's addition, is queued or running:
@@ -28,7 +31,7 @@ rows and its own state file.
 
 from __future__ import annotations
 
-import json
+import contextlib
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -38,9 +41,11 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import clock, jsonio
 from cherrypick.core import home as _home
 
-from . import backtestgate, fullsetadd, researchqueue, studychain
+from . import backtestgate, fullsetadd, researchqueue, studychain, util
 
 STUDY = "fullset-refresh"
+#: The state file's field for the date a night was skipped for want of the vendor key.
+KEY_SKIP = "no_key"
 #: The set's own rows' priority: ahead of every other row (the user's rule of 2026-11-17, kept for the
 #: nightly rows on 2026-12-05).
 PRIORITY = 10
@@ -56,12 +61,15 @@ def state_path() -> Path:
     return _home.state_dir() / "fullset-refresh.json"
 
 
+def _read_state(state: Path) -> dict[str, Any]:
+    """The state file's fields; empty when there is none, or it is unreadable."""
+    doc = util.read_json(state)
+    return doc if isinstance(doc, dict) else {}
+
+
 def _queued_through(state: Path) -> str | None:
     """The session the last refresh was queued through; None when none was, or the file is unreadable."""
-    try:
-        return json.loads(state.read_text(encoding="utf-8")).get("through")
-    except (OSError, ValueError, AttributeError):
-        return None
+    return _read_state(state).get("through")
 
 
 def _once(chain: list[dict]) -> list[dict]:
@@ -116,9 +124,19 @@ def run(
     root: Path | None = None,
 ) -> dict[str, Any]:
     """Queue the night's refresh of the full set, or say why not."""
+    state = state or state_path()
     gate = feature()
+    reasons = gate.get("reasons") or []
+    # The record follows the last run: set when the key is what is missing, gone otherwise.
+    before = _read_state(state)
+    doc = {k: v for k, v in before.items() if k != KEY_SKIP}
+    if backtestgate.NO_KEY in reasons:
+        doc[KEY_SKIP] = (today or clock.now_et().date()).isoformat()
+    if doc != before:
+        with contextlib.suppress(OSError):  # advisory: a locked state folder must not fail the night
+            jsonio.write_json_atomic(state, doc)
     if not gate.get("available"):
-        return _skip("new work may not use the vendor: " + "; ".join(gate.get("reasons") or []))
+        return _skip("new work may not use the vendor: " + "; ".join(reasons))
     results = results or studychain.results_for(fullsetadd.STUDY)
     if not (results / "paths.json").exists():
         return _skip("no full set has been planned on this machine to extend")
@@ -142,7 +160,6 @@ def run(
         return _skip(f"a held refresh row could not be cancelled: {refused[0].get('error')}")
     # The last finished session on the morning it runs: the trading day before.
     through = cal.previous_trading_day(today or clock.now_et().date()).isoformat()
-    state = state or state_path()
     if not cancelled and _queued_through(state) == through:
         return _skip(f"the refresh through {through} is already queued")
     planned = plan(["plan", "--through", through])
