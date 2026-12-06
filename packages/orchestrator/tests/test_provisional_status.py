@@ -92,14 +92,10 @@ def test_the_false_pass_count_leaves_provisional_rows_out_of_both_counts():
     assert out["families"]["x"]["passed_ids"] == [1]
 
 
-def test_a_provisional_row_is_neither_retested_yearly_nor_retested_forward_as_a_pass():
-    row = {"id": 90, "study": "item90", "status": "provisional",
-           "retest": {"kind": "script", "args": []},
-           "retest_forward": {"script": "s.py", "steps": []}}  # fmt: skip
+def test_a_provisional_row_is_not_retested_yearly():
+    row = {"id": 90, "study": "item90", "status": "provisional", "retest": {"kind": "script", "args": []}}
     plan = hy.retest_plan({"hypotheses": [row]}, 2027)
     assert plan["queue"] == [] and "item90" not in plan["needs_recipe"]
-    fwd = hy.forward_plan({"hypotheses": [row]}, date(2027, 1, 4), results_for=lambda s: None)
-    assert fwd["chains"] == {} and "item90" not in fwd["needs_recipe"]
 
 
 def test_a_provisional_row_can_be_acted_on(isolated_register, register_rows):

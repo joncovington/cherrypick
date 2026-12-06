@@ -233,6 +233,57 @@ def record_finished(
     )
 
 
+def read_forward(
+    study: str, output: str | Path, doc: dict | None, *, by: str, now: datetime | None = None
+) -> dict:
+    """A provisional study's forward read from a later run's result (`forwardread`), recorded once as
+    the row's `forward_read`. A read that confirms or kills sets the row's status, adds its words to
+    the outcome and a line to the Result paragraph; a drift is recorded and leaves the row provisional
+    for the user. Nothing is written while it collects. `Refused` when the study is not provisional,
+    its read is recorded already, or the result is not a yearly kit block."""
+    from . import forwardread, hypotheses
+
+    if not ITEM_STUDY.match(study or ""):
+        raise Refused(f"{study!r} is not a study slug like item90")
+    if not isinstance(doc, dict) or doc.get("smoke") is True or not verdictdraft.is_yearly(doc.get("rule")):
+        raise Refused("the result is not a yearly rule's verdict block")
+    try:
+        reads = forwardread.arm_reads(doc)
+    except (KeyError, TypeError, IndexError) as exc:
+        raise Refused(f"the result's forward windows cannot be read ({type(exc).__name__})") from None
+    state = forwardread.row_state(reads)
+    target = hypotheses.register_path()
+    reg = hypotheses.load()
+    row = next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    if row.get("status") != verdictdraft.PROVISIONAL:
+        raise Refused(f"{study} is not provisional ({row.get('status')})")
+    if row.get("forward_read"):
+        raise Refused(f"{study}'s forward read is recorded already")
+    if state == forwardread.COLLECTING:
+        return {"study": study, "state": state, "recorded": False, "status": row["status"]}
+    words = forwardread.outcome(reads, state)
+    if hypotheses.FIGURE.search(words):
+        raise Refused("the outcome is words only: no figures")
+    at = now or datetime.now(ET)
+    row["forward_read"] = {
+        "state": state, "arms": reads, "result": home_path(output),
+        "at": at.isoformat(timespec="seconds"), "by": by,
+    }  # fmt: skip
+    if state in forwardread.STATUS:
+        row["status"] = forwardread.STATUS[state]
+        row["outcome"] = f"{row.get('outcome')}; {words}" if row.get("outcome") else words
+    write_json_atomic(target, reg, default=None)
+    rpath = hypotheses.results_path(study)
+    if state in forwardread.STATUS and rpath.exists():
+        text = rpath.read_text(encoding="utf-8").rstrip()
+        rpath.write_text(
+            f"{text}\n- **Forward read ({at.date().isoformat()}):** {words}.\n", encoding="utf-8"
+        )
+    return {"study": study, "state": state, "recorded": True, "status": row["status"]}
+
+
 def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> dict:
     """Mark a recorded study's holdout as seen though its verdict did not read it: `holdout_seen`,
     `{on, why}`, on its register row. Its result files hold holdout figures written beside a verdict
