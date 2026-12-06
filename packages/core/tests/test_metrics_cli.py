@@ -73,6 +73,24 @@ def test_session_nets_are_date_paired_and_match_session_nets_dated(meic_db):
     assert [list(p) for p in session_nets_dated(records)] == control["session_nets"]
 
 
+def test_each_group_says_where_its_first_unscored_record_falls(meic_db):
+    # A settled control condor whose fees were never recorded: no net, so no score.
+    conn = sqlite3.connect(meic_db)
+    conn.execute(
+        "INSERT INTO ic_trades (symbol, risk_profile, pnl, fees, exit_time) VALUES "
+        "('SPX', 'control', 40.0, NULL, '2026-08-21T15:45:00')"
+    )
+    conn.commit()
+    conn.close()
+    groups = cli.cmd_read(_args(db=meic_db, schema="meic_ic"))["groups"]
+    control = groups["control"]
+    assert control["first_unscored"] == {"session": "2026-08-21", "records": 1}
+    assert control["first_unscored"]["records"] == control["reading"]["unscored"]
+    # Additive: the series it cuts at draw time is unchanged, the unscored row left out as before.
+    assert control["session_nets"] == [["2026-08-20", 115.0], ["2026-08-21", -65.0]]
+    assert groups["aggressive"]["first_unscored"] == {"session": None, "records": 0}
+
+
 def test_each_group_carries_its_underwater_path_from_its_session_nets(meic_db):
     control = cli.cmd_read(_args(db=meic_db, schema="meic_ic"))["groups"]["control"]
     assert control["underwater"]["series"] == [["2026-08-20", 0.0], ["2026-08-21", -65.0]]

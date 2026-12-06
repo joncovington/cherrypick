@@ -24,11 +24,33 @@ export function colourSlot(firstColour: number, i: number): number {
 }
 
 /**
- * The line grouped markers ride: the one with the most sessions (the first of those). A line that starts
- * late places a marker by its own count of points, not by date, so markers on it would sit weeks early.
+ * The sessions an arm's line draws: every one before the first session holding a trade with no
+ * recorded net (`firstUnscored`, from core). From there the running total is unknown, so the line
+ * stops rather than pass over it (#1848). Compared by date, so a session missing from the series
+ * because none of its trades has a net still stops it. `sessionNets` itself stays whole.
+ */
+export function drawnNets(g: ModulePerformanceGroup): Array<[string, number]> {
+  const stop = g.firstUnscored?.session ?? null;
+  return stop === null ? g.sessionNets : g.sessionNets.filter(([s]) => s < stop);
+}
+
+/** One sentence per line that stops short, for under the chart; empty when every line is whole. */
+export function unscoredNotes(groups: ModulePerformanceGroup[]): string[] {
+  return groups.flatMap((g) => {
+    const f = g.firstUnscored;
+    if (f?.session == null) return [];
+    const trades = `${String(f.records)} trade${f.records === 1 ? "" : "s"}`;
+    return [`${g.tag}: n/r from ${f.session}: net not recorded on ${trades}; its line stops before that session.`];
+  });
+}
+
+/**
+ * The line grouped markers ride: the one with the most sessions drawn (the first of those). A line that
+ * starts late places a marker by its own count of points, not by date, so markers on it would sit weeks
+ * early.
  */
 export function markerHost(groups: ModulePerformanceGroup[]): number {
-  return groups.reduce((best, g, i) => (g.sessionNets.length > groups[best]!.sessionNets.length ? i : best), 0);
+  return groups.reduce((best, g, i) => (drawnNets(g).length > drawnNets(groups[best]!).length ? i : best), 0);
 }
 
 /**
@@ -62,7 +84,9 @@ export function CumulativeCard({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const host = markerHost(groups);
-  const hostSessions = groups[host]?.sessionNets;
+  const hostGroup = groups[host];
+  const hostSessions = useMemo(() => (hostGroup === undefined ? undefined : drawnNets(hostGroup)), [hostGroup]);
+  const notes = unscoredNotes(groups);
   const breakGroups = useMemo(
     () =>
       grouped && hostSessions !== undefined
@@ -116,7 +140,7 @@ export function CumulativeCard({
 
     groups.forEach((g, i) => {
       let cum = 0;
-      const points = g.sessionNets.map(([session, net]) => {
+      const points = drawnNets(g).map(([session, net]) => {
         cum += net;
         return { time: t(session), value: cum };
       });
@@ -160,6 +184,11 @@ export function CumulativeCard({
       <div ref={hostRef} style={{ height: "18rem" }}>
         {groups.length === 0 && <p className="muted">not enough session history yet</p>}
       </div>
+      {notes.map((note) => (
+        <p key={note} className="muted">
+          {note}
+        </p>
+      ))}
       {breakGroups.length > 0 && (
         <>
           <ol className="ar-breaks">

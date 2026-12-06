@@ -685,7 +685,11 @@ gets (`strip`): `marked` where it marks the arm, `by_session` for a module that 
 close (`core.ledgers.holds_overnight`; MEIC and flies), where open reads none and the fall is closed,
 by session. A module that holds positions and does not yet mark its arms whole gets neither and draws
 no strip: a fall by session alone reads $0 for an arm that sank between
-closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries. Its cumulative card draws the drawdown
+closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
+Its cumulative chart stops an arm's line before the first session holding a trade with no recorded
+net (`first_unscored` from `core.metrics read`, `firstUnscored` on the group), and a line under the
+chart names the arm, that session and how many trades lack a net; the drawdown and regime cards
+still read every session (#1858). Its cumulative card draws the drawdown
 under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
 `core.metrics read`): the fall below the highest net so far per session, with the current, deepest
 and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
