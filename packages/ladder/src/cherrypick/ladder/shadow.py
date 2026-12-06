@@ -20,7 +20,8 @@ is what `capped` reads. Sells are not compared: a dry-run book holds no lots to 
 sized from, so both come from the config as it reads now (`live_lot_dollars`, `paper_lot_dollars`).
 Each live row carries `lot_dollars` and `expected_shares` (`rules.lot_shares` of it at the level), each
 paper row its `lot_dollars`, and a paired row a `sizing` note: `same` (equal shares), `lot_dollars` (they
-differ and each side's shares are its own lot size's at the level) or `unexplained`. `summary` counts
+differ and each side's shares are its own lot size's at the level), `unexplained`, or `unknown` when
+a lot size is not known). `summary` counts
 `sizing_gaps` (paired rows not `same`) and `live_off_config` (live buys whose shares differ from
 `expected_shares`). None of it moves `consistent` or `mismatches`; an unknown lot size reads null.
 """
@@ -141,9 +142,11 @@ def _expected(lot_dollars, level: float) -> int | None:
 def _sizing(live_shares: int, paper_shares: int, level: float, live_dollars, paper_dollars) -> str:
     if live_shares == paper_shares:
         return "same"
+    if live_dollars is None or paper_dollars is None:
+        return "unknown"  # a lot size the config could not give: a missing input, not a fault
     explained = live_shares == _expected(live_dollars, level) and paper_shares == _expected(
         paper_dollars, level
-    )  # an unknown size expects None, which no share count equals
+    )
     return "lot_dollars" if explained else "unexplained"
 
 

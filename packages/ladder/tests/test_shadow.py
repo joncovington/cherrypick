@@ -173,6 +173,15 @@ def test_a_gap_the_lot_sizes_do_not_explain_is_unexplained_and_a_live_size_off_i
     assert out["summary"]["live_off_config"] == 1 and out["summary"]["mismatches"] == 0
 
 
+def test_a_gap_with_a_lot_size_the_config_could_not_give_is_unknown_not_unexplained(ledgers):
+    live, paper = ledgers
+    live_buy(live, "TQQQ", 1, 10, 4991)
+    paper_lot(paper, "TQQQ", 1, 20, 49.91, "10:05")
+    out = run(live, paper, live_lot_dollars=500, paper_lot_dollars={"TQQQ": None})
+    assert verdicts(out)[1]["funds"]["TQQQ"]["rows"][0]["sizing"] == "unknown"
+    assert out["summary"]["sizing_gaps"] == 1
+
+
 def test_a_live_size_off_its_config_is_counted_when_paper_never_bought(ledgers):
     live, paper = ledgers
     live_buy(live, "TQQQ", 1, 22, 4557)
@@ -364,6 +373,25 @@ def test_a_funds_own_lot_size_is_the_paper_size_the_cli_reads(ledgers, tmp_path,
         "--live-db", str(tmp_path / "live_trades.db"), config=config,
     )  # fmt: skip
     assert out["days"][0]["funds"]["TQQQ"]["rows"][0]["paper"]["lot_dollars"] == 1500
+
+
+def test_a_config_the_sizes_cannot_be_read_from_still_gets_the_report(ledgers, tmp_path, monkeypatch, capsys):
+    live, paper = ledgers
+    live_buy(live, "TQQQ", 1, 10, 4991)
+    paper_lot(paper, "TQQQ", 1, 20, 49.91, "10:05")
+    live.close()
+    paper.close()
+    config = {
+        "live": {"arm": "session", "symbols": ["tqqq"]},
+        "names": "not a table",
+        "arms": {"session": {}},
+    }
+    _, out = _cli(
+        monkeypatch, capsys, "--db", str(tmp_path / "paper_trades.db"), "shadow",
+        "--live-db", str(tmp_path / "live_trades.db"), config=config,
+    )  # fmt: skip
+    row = out["days"][0]["funds"]["TQQQ"]["rows"][0]
+    assert out["ok"] and row["verdict"] == "agree" and row["paper"]["lot_dollars"] is None
 
 
 def test_the_cli_answers_in_json_when_the_live_loop_has_never_ticked(tmp_path, monkeypatch, capsys):

@@ -107,7 +107,10 @@ def cmd_shadow(args) -> int:
     try:
         paper = db.connect_ro(args.db)
         try:
-            sizes = _shadow_lot_dollars(config, block, arm, funds)
+            try:
+                sizes = _shadow_lot_dollars(config, block, arm, funds)
+            except (AttributeError, TypeError, ValueError):
+                sizes = {}  # only shown beside the verdicts: unreadable, they show null
             return _print(shadow.report(live, paper, arm=arm, funds=funds, since=args.since, **sizes))
         finally:
             paper.close()
