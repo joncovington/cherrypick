@@ -96,6 +96,11 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   so a holdout a failed design left unread never appears in a file the console or a person reads. A
   recorded study whose files break this is marked `holdout_seen` on its register row
   (`tools/mark_holdout_seen.py`): its holdout is spent, and the Report tab shows its design rows only.
+- **Every new result carries the long run** (`study.longrun.long_run`, written by the scaffold as
+  `long_run`): each arm year by year over the same read parts, with the sessions it traded, its net,
+  its worst drawdown, the market that year in words (SPY's return beyond ±5% rising or falling, else
+  flat; the year's mean VIX under 16 calm, over 22 volatile) and a whole-run row. It is reported beside
+  the verdict and never judged; `left_out` names the parts the verdict did not read.
 - **A run into the holdout needs a design pass on record** where the declaration reads the holdout
   only after one. A flag alone (`--allow-holdout`) is not enough: the script reads its own design
   result through `study.holdout.refusal`, which refuses a missing file, another window, or any arm

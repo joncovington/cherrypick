@@ -1,0 +1,133 @@
+"""The long run beside a study's verdict (#1770): each arm year by year over the parts its verdict
+read, with the sessions it traded, its net, its worst drawdown and the market that year. Never judged."""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from cherrypick.backtest.study import longrun
+from cherrypick.backtest.study import run as study_run
+from cherrypick.backtest.study.rule import NOT_READ
+
+
+def _row(day: str, net: float) -> dict:
+    return {"date": day, "net": net}
+
+
+def _block(*verdicts: str, splits=("2023-01-01",)) -> dict:
+    bounds = [None, *splits, None]
+    parts = [{"from": bounds[i], "before": bounds[i + 1], "verdict": v} for i, v in enumerate(verdicts)]
+    return {"arms": {"a": {"parts": parts}}}
+
+
+#: SPY closes: 2021 from 100 to 120 (rising), 2022 to 96 (falling), 2023 to 98 (flat).
+CLOSES = {
+    "2020-12-31": 100.0,
+    "2021-06-01": 110.0,
+    "2021-12-31": 120.0,
+    "2022-12-30": 96.0,
+    "2023-12-29": 98.0,
+}
+VIX = {"2021-03-01": 14.0, "2021-09-01": 15.0, "2022-03-01": 30.0, "2022-09-01": 25.0, "2023-06-01": 19.0}
+
+
+@pytest.mark.parametrize(
+    "year, words",
+    [(2021, "rising, calm"), (2022, "falling, volatile"), (2023, "flat"), (2019, None)],
+)
+def test_each_year_is_worded_from_its_return_and_its_mean_vix(year, words):
+    assert longrun.market_words(year, CLOSES, VIX) == words
+
+
+def test_a_year_with_no_close_before_it_is_measured_from_its_first():
+    assert longrun.market_words(2021, {"2021-01-04": 100.0, "2021-12-31": 104.0}, {}) == "flat"
+
+
+@pytest.mark.parametrize(
+    "days, first, last, words",
+    [
+        (["2020-01-06", "2020-01-08", "2020-01-10"], False, False, "Mon Wed Fri"),
+        ([f"2022-05-{d:02d}" for d in range(16, 21)], True, False, "every day from May"),
+        (["2026-01-05", "2026-12-04"], False, True, "Mon Fri to Dec 4"),
+        (["2024-01-02"], True, True, "Tue to Jan 2"),
+        (["2023-03-06", "2023-03-08"], False, False, "Mon Wed"),
+    ],
+)
+def test_the_sessions_say_the_weekdays_traded_and_where_the_run_starts_and_ends(days, first, last, words):
+    assert longrun.sessions_words(days, first, last) == words
+
+
+def test_each_year_and_the_whole_run_carry_net_and_the_worst_drawdown():
+    rows = [_row("2021-03-01", 100), _row("2021-04-01", -150), _row("2021-05-03", 30),
+            _row("2022-02-01", -40), _row("2022-03-01", -20), _row("2022-04-01", 70)]  # fmt: skip
+    out = longrun.long_run(_block("pass"), {"a": rows}, [], market=(CLOSES, VIX))
+    assert out["reported"] == "beside the verdict, never judged" and out["market"] == "SPY"
+    table = out["arms"]["a"]
+    assert [(y["year"], y["n"], y["net"], y["drawdown"], y["market"]) for y in table["years"]] == [
+        (2021, 3, -20.0, -150.0, "rising, calm"),
+        (2022, 3, 10.0, -60.0, "falling, volatile"),
+    ]
+    assert table["all"] == {
+        "years": 2, "n": 6, "net": -10.0, "drawdown": -180.0, "from": "2021-03-01", "to": "2022-04-01",
+    }  # fmt: skip
+    assert table["years"][0]["sessions"] == "Mon Thu from Mar"
+    assert table["left_out"] == []
+
+
+def test_a_year_that_never_fell_has_no_drawdown():
+    out = longrun.long_run(_block("pass"), {"a": [_row("2021-03-01", 5), _row("2021-03-02", 5)]}, [],
+                           market=({}, {}))  # fmt: skip
+    year = out["arms"]["a"]["years"][0]
+    assert year["drawdown"] == 0.0 and year["market"] is None
+
+
+def test_a_holdout_the_verdict_left_unread_is_never_in_the_table():
+    rows = [_row("2022-06-01", 10), _row("2023-06-01", 999)]
+    out = longrun.long_run(_block("fail", NOT_READ), {"a": rows}, ["2023-01-01"], market=(CLOSES, VIX))
+    table = out["arms"]["a"]
+    assert [y["year"] for y in table["years"]] == [2022] and table["all"]["net"] == 10.0
+    assert table["left_out"] == [{"from": "2023-01-01", "before": None}]
+
+
+def test_a_holdout_a_design_pass_opened_is_in_the_table():
+    rows = [_row("2022-06-01", 10), _row("2023-06-01", 5)]
+    out = longrun.long_run(_block("pass", "fail"), {"a": rows}, ["2023-01-01"], market=(CLOSES, VIX))
+    assert [y["year"] for y in out["arms"]["a"]["years"]] == [2022, 2023]
+
+
+def test_an_arm_with_no_trade_read_has_an_empty_table():
+    out = longrun.long_run(_block("no verdict"), {"a": []}, [], market=(CLOSES, VIX))
+    assert out["arms"]["a"] == {"years": [], "all": None, "left_out": []}
+
+
+def test_the_market_is_read_from_this_machines_stores(tmp_path, monkeypatch):
+    db = tmp_path / "technicals" / "history.db"
+    db.parent.mkdir()
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE bars (symbol TEXT, date TEXT, open REAL, high REAL, low REAL, close REAL)")
+    bars = [("SPY", "2020-12-31", 100.0), ("SPY", "2021-12-31", 120.0), ("QQQ", "2021-12-31", 1.0)]
+    conn.executemany("INSERT INTO bars VALUES (?, ?, 0, 0, 0, ?)", bars)
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(longrun.home, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(
+        longrun.volindex, "closes", lambda index: {"2021-06-01": 14.0} if index == "VIX" else {}
+    )
+    out = longrun.long_run(_block("pass"), {"a": [_row("2021-06-01", 1)]}, [])
+    assert out["arms"]["a"]["years"][0]["market"] == "rising, calm"
+    assert longrun.market_closes("SPY") == {"2020-12-31": 100.0, "2021-12-31": 120.0}
+
+
+def test_without_the_stores_the_market_says_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(longrun.home, "data_dir", lambda name: tmp_path / name)
+    assert longrun.market_closes() == {}
+    db = tmp_path / "technicals" / "history.db"
+    db.parent.mkdir()
+    sqlite3.connect(db).close()  # a history file with no bars yet
+    assert longrun.market_closes() == {}
+
+
+def test_the_kit_offers_it_beside_its_other_tail_steps():
+    assert study_run.long_run is longrun.long_run
