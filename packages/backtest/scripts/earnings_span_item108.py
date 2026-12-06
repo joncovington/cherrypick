@@ -22,6 +22,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.stats import stationary_indices
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
@@ -230,7 +231,7 @@ def cmd_study(args) -> int:
         if args.out
         else results_dir("item108") / ("smoke.json" if args.smoke else "results.json")
     )
-    out.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(out, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(out), "verdict": doc["verdict"]}))
     return 0
 

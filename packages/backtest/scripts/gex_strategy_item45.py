@@ -60,6 +60,7 @@ from zoneinfo import ZoneInfo
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
+from cherrypick.core.jsonio import write_text_atomic
 
 PILOT_NAMES = ("AAPL", "JPM", "KO")
 CELL_P_NAMES = ("AAPL", "GOOG", "MSFT", "JPM", "WMT", "HD", "DIS", "KO", "CAT", "MS", "MCD", "COST")
@@ -348,7 +349,7 @@ def listed_expiries(
 def cmd_plan(args) -> int:
     days = cell_days(args.cell)
     path = Path(args.out) if args.out else _out_dir() / f"oi_plan_{args.cell}.json"
-    path.write_text(json.dumps({"sessions": days}, indent=0), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"sessions": days}, indent=0))
     print(
         json.dumps(
             {
@@ -368,7 +369,7 @@ def cmd_requests(args) -> int:
         listed = listed_expiries(_oi_store(), days, rep)
     built = build_requests(days, listed)
     path = Path(args.out) if args.out else _out_dir() / f"chain_requests_{args.cell}.json"
-    path.write_text(json.dumps({"requests": built["requests"]}, indent=0), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": built["requests"]}, indent=0))
     print(
         json.dumps(
             {
@@ -606,7 +607,7 @@ def cmd_pilot(args) -> int:
         }
     result["basis"] = basis({k: v["accepted"] for k, v in result["samplings"].items()})
     out = Path(args.out) if args.out else _out_dir() / "pilot.json"
-    out.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    write_text_atomic(out, json.dumps(result, indent=1))
     print(json.dumps({"basis": result["basis"], "file": str(out)}))
     return 0
 

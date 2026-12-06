@@ -32,6 +32,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import fees, progress, treasury
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study.inputs import Inputs
@@ -618,12 +619,10 @@ def cmd_plan(args) -> int:
     reports, span = e31.reports_from_document(doc)
     plan, dropped = build_plan(events, reports, span)
     out = results_dir()
-    (out / "plan.json").write_text(
-        json.dumps({"events": plan, "dropped": dropped}, indent=1), encoding="utf-8"
-    )
+    write_text_atomic(out / "plan.json", json.dumps({"events": plan, "dropped": dropped}, indent=1))
     reqs = requests_of(plan)
     path = Path(args.out) if args.out else out / "path_requests.json"
-    path.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=1))
     print(json.dumps({"written": str(path), "events": len(plan), "requests": len(reqs), "dropped": dropped}))
     return 0
 
@@ -810,7 +809,7 @@ def cmd_study(args) -> int:
         "inputs": read,
     }
     path = Path(args.out) if args.out else out / name
-    path.write_text(json.dumps(doc_out, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc_out, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc_out["verdict"]}))
     return 0
 

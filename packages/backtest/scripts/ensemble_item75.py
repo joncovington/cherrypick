@@ -42,6 +42,7 @@ from cherrypick.automations.model import OpenPosition
 from cherrypick.core import calendar as cal
 from cherrypick.core import home, killcriteria, progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest import greeks, paths
 from cherrypick.backtest import settings as _settings
@@ -860,8 +861,8 @@ def main(argv: list[str] | None = None) -> int:
         out = args.out or base
         out.mkdir(parents=True, exist_ok=True)
         files = request_files([s for s in spx.sessions if s >= STORE_START])
-        (out / "requests-chains.json").write_text(json.dumps(files["chains"]), encoding="utf-8")
-        (out / "plan-oi.json").write_text(json.dumps(files["oi"]), encoding="utf-8")
+        write_text_atomic(out / "requests-chains.json", json.dumps(files["chains"]))
+        write_text_atomic(out / "plan-oi.json", json.dumps(files["oi"]))
         print(
             json.dumps(
                 {
@@ -877,7 +878,7 @@ def main(argv: list[str] | None = None) -> int:
         out = study(spx, intra, gld_daily_closes(), load_events(), only or None, reporter=rep)
     target = args.json or base / f"study-{out['window'][0]}-all.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(target, json.dumps(out, indent=1, default=str))
     print(json.dumps({"verdict": out["verdict"], "written": str(target)}))
     return 0
 

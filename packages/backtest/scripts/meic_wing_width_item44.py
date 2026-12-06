@@ -41,6 +41,7 @@ import sys
 from pathlib import Path
 
 from cherrypick.core import home
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.procs import default_workers
 
 from cherrypick.backtest import paths, results, runner, store
@@ -117,7 +118,7 @@ def coverage(settings: dict) -> dict:
         "note": f"share of {HOURS[0]}:00 {SHORT_DELTA:g}-delta shorts whose {WIDEST}-point wing is quoted "
         "in the same sample; quotes only, no P&L",
     }
-    (out_dir() / "coverage.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(out_dir() / "coverage.json", json.dumps(doc, indent=1))
     return doc
 
 
@@ -138,7 +139,7 @@ def plan(settings: dict) -> dict:
         "note": f"share of {i43.WINDOW[0]}-{i43.WINDOW[1]} five-minute intervals on which multi "
         "(2 bars, ATR) is not STABLE, over the wide store; spot only, no P&L",
     }
-    (out_dir() / "plan.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    write_text_atomic(out_dir() / "plan.json", json.dumps(doc, indent=1))
     return doc
 
 
@@ -244,7 +245,7 @@ def study(settings: dict, window: str, workers: int) -> dict:
     rate = plan_doc["refusal_rate"]
     registry = json.loads((home.config_dir() / "meic.risk.json").read_text(encoding="utf-8"))
     reg_path = out_dir() / "meic.risk.json"
-    reg_path.write_text(json.dumps(study_registry(registry, rate), indent=1), encoding="utf-8")
+    write_text_atomic(reg_path, json.dumps(study_registry(registry, rate), indent=1))
     os.environ["MEIC_RISK_CONFIG"] = str(reg_path)
 
     borrowed = spent_runs(STORE_CHECK) if holdout else {}
@@ -325,7 +326,7 @@ def study(settings: dict, window: str, workers: int) -> dict:
         },
     }
     path = out_dir() / f"study-{window}-{start}-{end}.json"
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     return {
         "written": str(path),
         "verdict": doc["verdict"],

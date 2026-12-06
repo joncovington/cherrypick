@@ -53,6 +53,7 @@ from cherrypick.core import fees as core_fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
 from cherrypick.core import treasury
+from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
@@ -852,8 +853,8 @@ def requests() -> list[dict]:
             lot.hospital = hospital_index(bars, lot, last)
         out += path_requests(sym, bars, lots, expiries[sym], split_dates, last)
         hospital[sym] = sum(lot.hospital is not None for lot in lots)
-    (out_dir() / "plan.json").write_text(
-        json.dumps({"start": START, "end": end, "hospital_lots": hospital}), encoding="utf-8"
+    write_text_atomic(
+        out_dir() / "plan.json", json.dumps({"start": START, "end": end, "hospital_lots": hospital})
     )
     return out
 
@@ -935,7 +936,7 @@ def trades(inputs: Inputs, conn, rep: core_progress.Reporter, names=NAMES) -> tu
 def cmd_plan(args) -> int:
     path = Path(args.out) if args.out else out_dir() / "path_requests.json"
     reqs = requests()
-    path.write_text(json.dumps({"requests": reqs}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"requests": reqs}, indent=1))
     print(json.dumps({"written": str(path), "requests": len(reqs)}))
     return 0
 
@@ -960,7 +961,7 @@ def cmd_study(args) -> int:
     doc["trades"] = {a: [{k: v for k, v in r.items() if k != "kit"} for r in rows] for a, rows in per.items()}
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

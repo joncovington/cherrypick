@@ -67,6 +67,7 @@ from cherrypick.core import bs, chaindelta, fees, progress, robustness
 from cherrypick.core import calendar as cal
 from cherrypick.core import stats as core_stats
 from cherrypick.core.clock import ET
+from cherrypick.core.jsonio import write_text_atomic
 
 FIRST_REPORT = date(2020, 1, 22)
 LAST_REPORT = date(2026, 7, 14)
@@ -370,11 +371,11 @@ def cmd_plan(args) -> int:
     counts["verdict_updated_on"] = updated
     out = Path(args.out) if args.out else _out_dir() / "events.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(
+    write_text_atomic(
+        out,
         json.dumps(
             {"generated": datetime.now().isoformat(timespec="seconds"), "counts": counts, "events": events}
         ),
-        encoding="utf-8",
     )
     print(json.dumps(counts, indent=2))
     print(f"wrote {out}")
@@ -388,9 +389,7 @@ def cmd_pilot(args) -> int:
     events = json.loads((d / "events.json").read_text(encoding="utf-8"))["events"]
     requests = pilot_requests(events)
     req_path = d / "pilot-requests.json"
-    req_path.write_text(
-        json.dumps({"seed": SEED, "per_year": PILOT_PER_YEAR, "requests": requests}), encoding="utf-8"
-    )
+    write_text_atomic(req_path, json.dumps({"seed": SEED, "per_year": PILOT_PER_YEAR, "requests": requests}))
     print(f"{len(requests)} pilot requests ({len(requests) // 2} events) in {req_path}")
     store = intradayfetch.db_path(settings.load(None))
     if not store.exists():
@@ -405,7 +404,7 @@ def cmd_pilot(args) -> int:
         rule=f"intraday if at least {THRESHOLD:.0%} complete in every year, else end_of_day",
         threshold=THRESHOLD,
     )
-    (d / "pilot.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    write_text_atomic(d / "pilot.json", json.dumps(report, indent=2))
     print(json.dumps({k: report[k] for k in ("requests", "unanswered", "decided", "basis")}))
     return 0
 
@@ -784,7 +783,7 @@ def cmd_requests(args) -> int:
     names = sorted({e["symbol"] for e in events})
     rows = dolt_all_reports(names, args.host, args.port)
     cal_doc = calendar_document(rows)
-    (d / "calendar.json").write_text(json.dumps(cal_doc), encoding="utf-8")
+    write_text_atomic(d / "calendar.json", json.dumps(cal_doc))
     reports, span = reports_from_document(cal_doc)
     plan = request_plan(events, reports, span)
     store = chainfetch.db_path(settings.load(None))
@@ -797,8 +796,8 @@ def cmd_requests(args) -> int:
             conn.close()
     todo = minus_stored(plan, stored)
     chains, paths = request_files(todo)
-    (d / "eod-chain-requests.json").write_text(json.dumps(chains), encoding="utf-8")
-    (d / "eod-path-requests.json").write_text(json.dumps(paths), encoding="utf-8")
+    write_text_atomic(d / "eod-chain-requests.json", json.dumps(chains))
+    write_text_atomic(d / "eod-path-requests.json", json.dumps(paths))
     out = {
         "events": len(events),
         "planned_singles": len(plan["singles"]),
@@ -2209,7 +2208,7 @@ def cmd_replay_check(args) -> int:
             finally:
                 bconn.close()
         bar_out = d / "intraday-replay-check-requests.json"
-        bar_out.write_text(json.dumps({"requests": bar_todo}), encoding="utf-8")
+        write_text_atomic(bar_out, json.dumps({"requests": bar_todo}))
         print(json.dumps({"intraday_requests": len(bar_todo), "intraday_file": str(bar_out)}))
     if args.requests_only or not store.exists():
         singles = {}
@@ -2227,7 +2226,7 @@ def cmd_replay_check(args) -> int:
                 conn.close()
         todo = [k for k in singles if k not in stored["singles"]]
         out = d / "eod-replay-check-requests.json"
-        out.write_text(json.dumps(request_files({"singles": todo, "paths": []})[0]), encoding="utf-8")
+        write_text_atomic(out, json.dumps(request_files({"singles": todo, "paths": []})[0]))
         print(
             json.dumps(
                 {
@@ -2250,7 +2249,7 @@ def cmd_replay_check(args) -> int:
     finally:
         conn.close()
         bconn.close()
-    (d / "replay-check.json").write_text(json.dumps({**report_, "rows": results}, indent=1), encoding="utf-8")
+    write_text_atomic(d / "replay-check.json", json.dumps({**report_, "rows": results}, indent=1))
     print(json.dumps(report_, indent=2))
     return 0 if report_["ok"] else 2
 
@@ -2369,9 +2368,9 @@ def cmd_study(args) -> int:
         conn.close()
     fomc, cpi = macro_calendar(d / "macro_calendar.json")
     result = summarise_results(records, fomc, cpi)
-    (d / "trades.json").write_text(json.dumps(clean(records)), encoding="utf-8")
+    write_text_atomic(d / "trades.json", json.dumps(clean(records)))
     path = d / "results.json"
-    path.write_text(json.dumps(clean(result), indent=1, default=str), encoding="utf-8")
+    write_text_atomic(path, json.dumps(clean(result), indent=1, default=str))
     path.with_suffix(".md").write_text(report(clean(result)), encoding="utf-8")
     print(json.dumps({"verdict": {k: v["verdict"] for k, v in result["verdict"].items()}, "file": str(path)}))
     return 0

@@ -82,6 +82,7 @@ from cherrypick.core import bs
 from cherrypick.core import fees as core_fees
 from cherrypick.core import progress as core_progress
 from cherrypick.core import stats as core_stats
+from cherrypick.core.jsonio import write_text_atomic
 
 NAMES = ("SOXL", "TQQQ")
 DROP = 0.07
@@ -671,7 +672,7 @@ def cmd_expirations(args) -> int:
     finally:
         client.close()
     out = _out_dir() / "expirations.json"
-    out.write_text(json.dumps({"expirations": got}), encoding="utf-8")
+    write_text_atomic(out, json.dumps({"expirations": got}))
     print(json.dumps({s: [len(v), v[0], v[-1]] for s, v in got.items()} | {"file": str(out)}))
     return 0
 
@@ -685,7 +686,7 @@ def cmd_plan(args) -> int:
         days, split_dates = load_days(sym)
         reqs += path_requests(sym, days, expiries[sym], split_dates)
     out = Path(args.out) if args.out else _out_dir() / "path_requests.json"
-    out.write_text(json.dumps({"requests": reqs}, indent=0), encoding="utf-8")
+    write_text_atomic(out, json.dumps({"requests": reqs}, indent=0))
     by_name = {s: sum(r["symbol"] == s for r in reqs) for s in NAMES}
     print(json.dumps({"requests": len(reqs), "by_name": by_name, "file": str(out)}))
     return 0
@@ -750,7 +751,7 @@ def cmd_study(args) -> int:
         conn.close()
     result["verdict"] = judge(result["windows"]["design"], result["windows"]["holdout"])
     out = Path(args.json) if args.json else _out_dir() / "results.json"
-    out.write_text(json.dumps(result, default=str), encoding="utf-8")
+    write_text_atomic(out, json.dumps(result, default=str))
     out.with_suffix(".md").write_text(report(result), encoding="utf-8")
     for arm, v in result["verdict"].items():
         failed = [k for k, x in v.get("checks", {}).items() if not x]

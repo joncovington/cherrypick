@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from cherrypick.core import robustness
+from cherrypick.core.jsonio import write_text_atomic
 
 from . import results
 
@@ -160,6 +161,6 @@ def annotate(files: Iterable[str | Path], build: Callable[[dict], dict]) -> list
         p = Path(f)
         doc = json.loads(p.read_text(encoding="utf-8"))
         doc["grid"] = build(doc)
-        p.write_text(json.dumps(doc, indent=1, default=str), encoding="utf-8")
+        write_text_atomic(p, json.dumps(doc, indent=1, default=str))
         done.append(str(p))
     return done
