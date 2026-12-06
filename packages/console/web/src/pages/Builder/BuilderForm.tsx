@@ -783,10 +783,7 @@ function SizeSection({
   const st = schema.types?.size;
   const setSize = (next: Obj) => onChange(withKey(spec, "size", next));
   const setLimit = (k: string, v: unknown) => onChange(withKey(spec, "limits", withKey(limits, k, v)));
-  const hint =
-    kind === "allocation_pct" || kind === "group_allocation_pct"
-      ? allocationHint(size, payoff.stale ? null : payoff.data?.max_loss, groupAllocation)
-      : null;
+  const hint = allocationHint(size, payoff.stale ? null : payoff.data?.max_loss, groupAllocation);
   // A percent of the group's allocation is offered only to an automation whose group has one, unless
   // its size already says it.
   const kinds = Object.keys(schema.sizes).filter((k) => k !== "group_allocation_pct" || k === kind || groupAllocation !== null);

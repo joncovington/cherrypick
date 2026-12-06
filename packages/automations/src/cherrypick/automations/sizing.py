@@ -53,11 +53,6 @@ SIZE_KEYS = {
 }
 #: The percent sizes: the allocation each reads (`allocation_of`).
 PERCENT_KINDS = ("allocation_pct", "group_allocation_pct")
-#: Why a percent of the group's allocation states no key of its own for these.
-_GROUP_READS = {
-    "allocation": "a group_allocation_pct size reads its group's allocation",
-    "compound": "a group's allocation is fixed, so a group_allocation_pct size does not compound",
-}
 PROGRESSION_KEYS = frozenset({"after", "step", "floor", "ceiling"})
 #: The keys `config.apply_groups` sets on a member as its `budget`.
 BUDGET_KEYS = frozenset(
@@ -87,9 +82,6 @@ def problems(where: str, rule) -> list[str]:
     if kind is None:
         return [f"{where}: one of {sorted(SIZE_KEYS)}"]
     extra = set(rule) - SIZE_KEYS[kind]
-    if kind == "group_allocation_pct" and extra & set(_GROUP_READS):
-        k = sorted(extra & set(_GROUP_READS))[0]
-        return [f"{where}.{k}: {_GROUP_READS[k]}"]
     if extra:
         return [f"{where}: unknown key {sorted(extra)[0]!r} for {kind}"]
     p = []
@@ -181,7 +173,7 @@ def base(rule: dict, loss_per_share: float, *, allocation: float | None = None, 
         alloc = float(alloc) + gained
         if alloc <= 0:
             return 0
-        pct = rule["allocation_pct"] if "allocation_pct" in rule else rule["group_allocation_pct"]
+        pct = next(rule[k] for k in PERCENT_KINDS if k in rule)
         budget = alloc * float(pct) / 100.0
         if "max_dollars" in rule:
             budget = min(budget, float(rule["max_dollars"]))
