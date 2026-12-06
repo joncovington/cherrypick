@@ -245,3 +245,42 @@ def test_a_tie_keeps_the_first_high_and_the_first_trough():
         "high": 100.0,
         "high_at": datetime(2026, 11, 20, 10, tzinfo=ET).isoformat(),
     }
+
+
+def test_a_cancelled_row_is_neither_held_nor_unmarked(tmp_path):
+    """A row that never held a position (cancelled, rejected) is no part of the arm's holdings."""
+    conn = _automations(tmp_path)
+    _add(conn, "X1", "a", _iso(21, 9), 100.0, "cancelled", None)
+    _add(conn, "X2", "a", _iso(21, 9), 100.0, "rejected", None)
+    m = excursions.arm_marked(conn, "automations_trade", "a", CLOSED)
+    assert (m["open"], m["open_n"], m["unmarked"], m["marked"]) == (80.0, 1, 0, 360.0)
+
+
+def test_an_arm_with_no_position_the_replay_can_read_has_none(tmp_path):
+    """Its only open row has an entry time nobody can read: nothing is held and nothing closed, which
+    is not "nothing held, $0.00"."""
+    conn = _automations(tmp_path)
+    _add(conn, "BAD", "c", "not a time", 100.0, "open", None)
+    assert excursions.arm_marked(conn, "automations_trade", "c", []) is None
+
+
+def test_a_float_residue_is_not_a_fall(tmp_path):
+    """P1 closes for the 0.1 it was marked at, so the arm is unchanged at the close; the running sum
+    of 0.2, 0.1 and 0.35 leaves a residue far under a cent that must not read as a fall."""
+    conn = sqlite3.connect(tmp_path / "residue.db")
+    conn.execute(
+        "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, entry_time TEXT, entry_value REAL, "
+        "status TEXT, exit_time TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE automations_marks (id INTEGER PRIMARY KEY, position_id TEXT, ts TEXT, usable INTEGER, "
+        "mark_value REAL)"
+    )
+    _add(conn, "P1", "a", _iso(24, 9), 0.0, "closed", _iso(24, 13))
+    _add(conn, "P2", "a", _iso(24, 9), 0.0, "open", None)
+    for pid, marks in (("P1", (0.2, 0.1)), ("P2", (0.2, 0.35))):
+        for minute, value in enumerate(marks):
+            _mark(conn, pid, _iso(24, 10, minute), value)
+    m = excursions.arm_marked(conn, "automations_trade", "a", [{"position_id": "P1", "net_pnl": 0.1}])
+    assert m["deepest"] is None
+    assert (m["closed"], m["open"], m["marked"]) == (0.1, 0.35, 0.45)

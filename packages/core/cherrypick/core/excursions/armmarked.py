@@ -153,7 +153,8 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     closing costs, the basis `core.excursions` prices the position's MAE and MFE from). A position
     with no usable mark yet adds nothing until it closes, then its recorded net; `unmarked` counts
     those with none while held. A position held now with no usable mark leaves `open` and `marked`
-    unknown, never a partial sum. `positions_sql` gives (id, entry time, exit time, status) and
+    unknown, never a partial sum; None where no position of the arm can be read. `positions_sql` gives
+    (id, entry time, exit time, status) of the open and closed ones and
     `marks_sql` (time, id, gross at the mark or NULL where unusable), in time order, each for `?` = arm.
     """
     sold = {r["position_id"]: float(r["net_pnl"]) for r in closed if r.get("net_pnl") is not None}
@@ -164,6 +165,8 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
         if since is None or (status == "closed" and (pid not in sold or until is None)):
             continue  # outside the read window, or sold at a time the ledger does not say
         held[pid] = _Held(since, until)
+    if not held:
+        return None  # nothing the replay can read: not "nothing held, $0.00"
     closes = sorted((p.until, pid) for pid, p in held.items() if p.until is not None)
     mark: dict[str, float] = {}  # each position still held at its latest usable mark
     marked: set[str] = set()  # every position that had one while held
@@ -172,7 +175,8 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     e = 0
 
     def _flush(when) -> None:
-        fall.add(closed_net + open_sum, when)
+        # To the cent: the running sum carries float residue far under one, which is no fall.
+        fall.add(round(closed_net + open_sum, 2), when)
 
     def close_through(when) -> None:
         """Book each close up to `when` (every one left, given None), valued as it lands: a position
@@ -242,7 +246,8 @@ def _mark_table_marked(spec: _MarkTable, conn, arm: str, closed: list[dict], cac
         conn,
         arm,
         closed,
-        f"SELECT position_id, entry_time, {spec.exit_col}, status FROM {spec.positions} WHERE arm = ?",
+        f"SELECT position_id, entry_time, {spec.exit_col}, status FROM {spec.positions} "
+        "WHERE arm = ? AND status IN ('open', 'closed')",
         f"SELECT m.ts, m.position_id, {_USABLE_GROSS} "
         f"FROM {spec.marks} m JOIN {spec.positions} p ON p.position_id = m.position_id "
         "WHERE p.arm = ? ORDER BY m.ts, m.id",

@@ -331,9 +331,9 @@ def test_an_arm_holding_positions_with_no_close_reads_in_held_only(tmp_path, mei
     assert "held" not in cli.cmd_read(_args(db=meic_db, schema="meic_ic"))
 
 
-def test_read_puts_an_arm_with_a_close_in_groups_and_a_held_only_arm_in_held(tmp_path):
-    """Through `cmd_read` itself: the arm that closed something is a group with its marked strip,
-    even while it holds another position, and only the arm that closed nothing is in `held`."""
+def _automations_ledger(tmp_path) -> str:
+    """An automations ledger: arm `closer` closed one structure and holds another, arm `holder` holds
+    one and closed nothing."""
     path = tmp_path / "automations.db"
     conn = sqlite3.connect(path)
     conn.execute(
@@ -365,7 +365,14 @@ def test_read_puts_an_arm_with_a_close_in_groups_and_a_held_only_arm_in_held(tmp
     )
     conn.commit()
     conn.close()
-    out = cli.cmd_read(_args(db=str(path), schema="automations_trade", era=None))
+    return str(path)
+
+
+def test_read_puts_an_arm_with_a_close_in_groups_and_a_held_only_arm_in_held(tmp_path):
+    """Through `cmd_read` itself: the arm that closed something is a group with its marked strip,
+    even while it holds another position, and only the arm that closed nothing is in `held`."""
+    path = _automations_ledger(tmp_path)
+    out = cli.cmd_read(_args(db=path, schema="automations_trade", era=None))
     assert set(out["groups"]) == {"closer"}
     assert out["groups"]["closer"]["strip"] == "marked"
     assert out["groups"]["closer"]["marked"]["closed"] == 110.0
@@ -389,7 +396,16 @@ def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close
     )
     conn.commit()
     conn.close()
-    days = [
-        c["date"] for c in cli.cmd_read(_args(db=str(path), schema="pmcc"))["groups"]["control"]["calendar"]
-    ]
+    days = [c["date"] for c in cli.cmd_read(_args(db=path, schema="pmcc"))["groups"]["control"]["calendar"]]
     assert days[0] == "2026-10-05" and "2026-10-09" in days
+
+
+def test_held_is_the_live_book_so_a_read_cut_at_an_end_date_carries_none(tmp_path):
+    """`held` reads what is open now whatever window was asked for, so it is emitted only for a read
+    with no end date and no era scope (`ALL` scopes nothing)."""
+    path = _automations_ledger(tmp_path)
+    assert set(cli.cmd_read(_args(db=path, schema="automations_trade", era=None))["held"]) == {"holder"}
+    assert set(cli.cmd_read(_args(db=path, schema="automations_trade", era="ALL"))["held"]) == {"holder"}
+    bounded = cli.cmd_read(_args(db=path, schema="automations_trade", era=None, end="2026-12-03"))
+    assert "held" not in bounded
+    assert set(bounded["groups"]) == {"closer"}
