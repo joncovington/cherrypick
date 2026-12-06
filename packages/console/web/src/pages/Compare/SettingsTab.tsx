@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import {
-  ARM_NAME,
   ARM_SETTING_MODULES,
   type ArmSettingRow,
   type ArmSettingsResult,
@@ -24,7 +23,7 @@ import {
 import { MODULE_LABEL, isModuleId } from "../../lightbox/moduleOrder";
 import { MAX_RUNS, parseRuns, runParam, runWhen, type RunRef } from "../../lib/runRef";
 import { settingLabel } from "../Backtest/libraryView";
-import { baseOf, bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
+import { armChoices, baseOf, bySection, sameCount, settingRows, type SettingRow } from "./compareSettings";
 
 /**
  * Compare › settings (#1733): any runs side by side, their settings in the Builder's own words, a value
@@ -45,6 +44,8 @@ interface Resolved {
   /** Why the settings could not be read, or null. */
   why: string | null;
   loading: boolean;
+  /** A module arm's module's own word for the tab (that it is winding down, say), or null. */
+  note?: string | null;
 }
 
 const LETTERS = "ABCDEF";
@@ -89,8 +90,9 @@ const moduleName = (m: string): string => (isModuleId(m) ? MODULE_LABEL[m] : m);
 function fromArm(q: UseQueryResult<ArmSettingsResult> | undefined, ref: Extract<RunRef, { kind: "arm" }>): Resolved {
   const label = `${moduleName(ref.module)} · ${ref.name}`;
   const arm = q?.data?.arms.find((a) => a.name === ref.name);
-  const why = q?.isError ? errorText(q) : (q?.data?.error ?? (q?.data && !arm ? "not a running arm of the module" : null));
-  return { label, kind: "arm", spec: arm?.spec ?? null, own: arm?.rows ?? [], why, loading: q?.isLoading ?? true };
+  const why = q?.isError ? errorText(q) : (q?.data?.error ?? (q?.data && !arm ? "not an arm of the module" : null));
+  const kind = arm && arm.state !== "running" ? `arm, ${arm.state}` : "arm";
+  return { label, kind, spec: arm?.spec ?? null, own: arm?.rows ?? [], why, loading: q?.isLoading ?? true, note: q?.data?.note ?? null };
 }
 
 /** Each run's settings, read the way its kind is kept: the library's one read, a draft by name, a run card, a module's arms. */
@@ -144,6 +146,7 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
   const autos = useAutomationsBuilder();
   const runs = useBuilderRuns(owner, kind === "run" && owner !== "");
   const moduleArms = useArmSettings(owner, kind === "arm" && owner !== "");
+  const armList = armChoices(moduleArms.data?.arms ?? []);
   const have = new Set(refs.map(runParam));
   const names = (autos.data?.automations ?? []).map((a) => a.name);
   const pick = (r: RunRef) => {
@@ -244,13 +247,11 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
           {owner !== ""
             ? choose(
                 "which arm",
-                // Only a name the address can carry (`ARM_NAME`): another would drop out of `?r=` on reload.
-                (moduleArms.data?.arms ?? [])
-                  .filter((a) => ARM_NAME.test(a.name))
-                  .map((a) => ({ ref: { kind: "arm", module: owner, name: a.name } as RunRef, text: a.name })),
-                (moduleArms.data?.arms ?? [])
-                  .filter((a) => !ARM_NAME.test(a.name))
-                  .map((a) => ({ text: a.name, why: "its name cannot be carried in the address" })),
+                armList.offer.map((a) => ({
+                  ref: { kind: "arm", module: owner, name: a.name } as RunRef,
+                  text: a.text,
+                })),
+                armList.greyed,
               )
             : null}
         </>
@@ -283,7 +284,10 @@ function SettingsTable({ runs, rows, base }: { runs: Resolved[]; rows: SettingRo
             </tr>,
             ...these.map((row) => (
               <tr key={row.key}>
-                <td className="muted">{row.label}</td>
+                <td className="muted">
+                  {row.label}
+                  <ModuleWide row={row} />
+                </td>
                 {row.values.map((v, i) => (
                   <td key={i} className={cellClass(row, i, base)}>
                     {v}
@@ -298,6 +302,9 @@ function SettingsTable({ runs, rows, base }: { runs: Resolved[]; rows: SettingRo
   );
 }
 
+/** The mark on a setting the module reads once for every arm. */
+const ModuleWide = ({ row }: { row: SettingRow }) => (row.moduleWide ? <span className="cs-scope">module-wide</span> : null);
+
 function SettingsStack({ rows, base }: { rows: SettingRow[]; base: number }) {
   return (
     <div className="cs-narrow">
@@ -307,7 +314,10 @@ function SettingsStack({ rows, base }: { rows: SettingRow[]; base: number }) {
         </div>,
         ...these.map((row) => (
           <div key={row.key} className="cs-set">
-            <h5>{row.label}</h5>
+            <h5>
+              {row.label}
+              <ModuleWide row={row} />
+            </h5>
             {row.values.map((v, i) => (
               <div key={i} className={`cs-val ${cellClass(row, i, base)}`}>
                 <b>{LETTERS[i]}</b>
@@ -371,6 +381,11 @@ export function SettingsTab() {
           ))}
           <AddRun refs={refs} add={(r) => setRefs([...refs, r])} />
         </div>
+        {[...new Set(runs.flatMap((r) => (r.note ? [r.note] : [])))].map((n) => (
+          <p key={n} className="cs-note cs-sm">
+            {n}
+          </p>
+        ))}
         {problems.length > 0 ? (
           <ul className="cs-why muted cs-sm">
             {problems.map((p) => (

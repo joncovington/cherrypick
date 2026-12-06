@@ -148,3 +148,17 @@ def test_the_add_chain_is_a_literal_naming_the_shared_tag_and_the_additions_file
     files = {Path(s["task_args"].get("requests") or s["task_args"].get("plan") or "").name for s in chain[1:]}
     assert files == {f.replace("ABC", "{symbol}") for f in fullset.added_files("ABC")}
     assert all(s["step"].startswith("add-{sym}-") for s in chain)
+
+
+def test_the_plan_names_each_addition_and_its_first_session_for_the_nightly_refresh(
+    tmp_path, monkeypatch, capsys
+):
+    mod = _script()
+    monkeypatch.setattr(mod, "out_dir", lambda: tmp_path)
+    fullsetadd.add("ABC", "2026-11-02", TODAY, tmp_path)
+    fullsetadd.add("ABD", "2026-11-09", TODAY, tmp_path)
+    assert mod.main(["plan", "--from", "2026-10-01", "--through", "2026-11-13"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["through"] == "2026-11-13"
+    assert doc["additions"] == {"ABC": "2026-11-02", "ABD": "2026-11-09"}, "each from its own first session"
+    assert (tmp_path / "near_ABC.json").exists()

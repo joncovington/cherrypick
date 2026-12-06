@@ -16,8 +16,10 @@ beyond the latest release.
 - **Compare has a settings tab** (#1733). Up to six runs side by side, each setting in the Builder's own
   words, a value that differs from the first readable run's marked, and only the differences shown until you ask
   for the rest. A run is a library setting, a saved automation, or one of its Builder explore runs as it
-  ran. Tick settings in the library and its bar links them here. MEIC's arms can be set there too
-  (#1798), each setting in the module's own words beside the Builder's.
+  ran. Tick settings in the library and its bar links them here. MEIC's and weeklyput's arms can be
+  set there too (#1798), each setting in the module's own words beside the Builder's. A setting the module
+  reads once for every arm is marked module-wide, and an arm that is declared but not running today can
+  still be picked, marked off.
 - **The console's Backtest page has a library tab** (#1733). Every candidate the scout admitted and the
   library screened, with each of its settings: structure, entry, trades, net after fees on the design
   sessions, whether it beats a random entry time, and its rank across every try. Filter by symbol, days
@@ -51,7 +53,9 @@ beyond the latest release.
   study from the scaffold writes that shape and tests it.
 - **Each store new studies read says how far it is current** (#1769). The backtest's inventory read
   gives each such store's last session and how many sessions it is behind, and a new study may read
-  only those stores.
+  only those stores. Each trading morning at 06:00 ET the `fullset-refresh` job queues the full set's
+  fetches through the last finished session, with each added underlying's, ahead of other research.
+  Its tasks finish without a message; one that fails is on the watchdog's list.
 - **A study says why it exists** (#1765). A new study declares a card in its `register-row` block:
   purpose, hypothesis, what we hope to find, and what changes if it passes and if it fails. A block
   without it is refused. `run.py study-card` shows a study's card, writes one for a study declared

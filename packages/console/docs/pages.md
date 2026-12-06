@@ -1774,10 +1774,15 @@ same, and a setting one run leaves out reads "none". A run whose settings cannot
 shape): `library:<result>:<point>` through the library's withholding read, `automation:<name>` through
 the Builder's draft by name, and `run:<run>` through the run card's `spec`, the automation as that
 explore run ran it, and `arm:<module>:<arm>` (#1798, the module checked against `ARM_SETTING_MODULES`,
-MEIC today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
+MEIC and weeklyput today; the arm's name may hold colons) through `GET /api/arms/settings/:module` →
 `readers/armSettings.ts` → `python -m cherrypick.<module>.cli arm-settings`. The module words each
-running arm itself (`core.armwords`, its own table): what the automation format can say (weekdays,
+arm it offers itself (`core.armwords`, its own table): what the automation format can say (weekdays,
 size) comes as that format and reads in the Builder's words, its symbol, legs, expiry and entry window
 fill the automation's own rows, and the rest are rows of their own under the five sections and OTHER.
 A setting a run has no such thing as reads "no such setting"; one an arm leaves to its module reads
-"the default". It reads settings only, never a figure, and writes nothing.
+"the default", or the module's own word where leaving it out means something ("none: a naked put").
+A setting the module reads once for every arm is marked module-wide and reads the module's value; an
+arm that sets one anyway gets a row under OTHER saying its value is not read. "Which arm" offers each
+arm the module lists: a running one by name, one declared but not running today marked "(off)" (it
+can still be compared), and a retired one greyed with its reason. A note the module gives (that it is
+winding down, say) shows above the rows. It reads settings only, never a figure, and writes nothing.

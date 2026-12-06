@@ -49,6 +49,9 @@ CATCHUP_MINUTES = {
     "reconcile": 240,
     "log-archive": 7 * 24 * 60,
     "research-retests": 7 * 24 * 60,
+    # The full set's nightly refresh: one queued later the same day plans through the same session,
+    # and the next trading morning's covers a missed one anyway.
+    "fullset-refresh": 12 * 60,
     # A missed night is worth running late in the day rather than not at all; the online backup API
     # makes a copy under a writing loop safe.
     "suite-backup": 20 * 60,
@@ -308,6 +311,7 @@ RETRY_ON_FAILURE = {
     "futures-contracts": 2,
     "report-screener-greeks": 1,
     "backtest-fetch": 1,
+    "fullset-refresh": 1,
     # A pipeline retries from the step that failed (`pipeline.py`): the fetches it holds were retried
     # twice each as jobs of their own.
     "morning-data": 2,
@@ -1874,6 +1878,25 @@ def derive_jobs(
             enabled_reason=""
             if aqs["enabled"]
             else "disabled in config (research_queue.enabled or research_queue.auto_queue.enabled)",
+        ),
+    )
+    fsr = rqs["fullset_refresh"]
+    add(
+        "fullset-refresh",
+        lambda: JobSpec(
+            id="fullset-refresh",
+            # The full set kept current (#1769, orchestrator/fullsetrefresh.py): plans its request files
+            # through the last finished session and queues its chain at the set's priority. Adds queue
+            # rows only; the vendor lane runs them.
+            argv=_run_py(pythonw, launcher, "fullset-refresh"),
+            kind=KIND_DAILY,
+            at_et=fsr["at"],
+            catchup_minutes=CATCHUP_MINUTES["fullset-refresh"],
+            trading_days_only=True,
+            enabled=fsr["enabled"],
+            enabled_reason=""
+            if fsr["enabled"]
+            else "disabled in config (research_queue.enabled or research_queue.fullset_refresh.enabled)",
         ),
     )
     rms = cfgmod.reminders_settings(cfg)

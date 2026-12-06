@@ -86,6 +86,11 @@ def hhmm_to_min(value: str, default: int) -> int:
         return default
 
 
+def min_to_hhmm(minute: int) -> str:
+    """Minutes-of-day as 'HH:MM': `hhmm_to_min`'s inverse."""
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
 def minutes_since(ts: str | None, when: datetime) -> float | None:
     """Minutes from the ISO stamp `ts` to `when`, or None when `ts` is empty or unparseable. A stamp
     with no offset is read as ET, the way every persisted timestamp here is written."""
