@@ -188,8 +188,8 @@ it states none), a `max_risk` on its members' open risk at once, and `shares`, e
 both. `config.apply_groups` puts each member's slice on it as `budget`, with the whole allocation beside
 it (`group_allocation`); an arm never writes one. A `group_allocation_pct` size reads the whole
 (`sizing.allocation_of`), so its share, where it has one, is only a cap on its risk, and only under a
-group `max_risk`. It states no `allocation` and never compounds; one outside a group with an allocation
-is refused, and the Builder offers it only to an automation whose group has one. Risk is
+group `max_risk`. It states no `allocation` and never compounds; one outside a group with an allocation, today or under
+a change dated later, is refused, and the Builder offers it only to an automation whose group has one. Risk is
 the maximum loss at the mid, whole-position dollars, the paper ledger's `capital`. A group cap cuts the
 count to fit and refuses the entry (`group_risk`) when not one fits; a size's `minimum` never lifts it
 over the cap. The driver's book and the paper ledger give the engine the same two readings, each open

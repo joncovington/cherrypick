@@ -209,6 +209,12 @@ def test_a_percent_of_the_group_allocation_needs_a_group_with_one():
     alone = {"iron-fly-1000": {"size": {"group_allocation_pct": 2}, "group": None}}
     with pytest.raises(ValueError, match="group_allocation_pct: it is in no group"):
         config_mod.load_arms({"automations": alone})
+    # A dated change that takes the allocation away later is refused now, not on the day it starts.
+    later = {"enabled": True, "allocation": 1e5, "budget_changes": [{"from": "2099-01-05", "max_risk": 1e4}]}
+    with pytest.raises(ValueError, match="group_allocation_pct: its group default has no allocation from 2099-01-05"):
+        config_mod.load_arms({"automations": size, "groups": {"default": later}})
+    kept = {**later, "budget_changes": [{"from": "2099-01-05", "allocation": 5e4}]}
+    assert config_mod.load_arms({"automations": size, "groups": {"default": kept}})["iron-fly-1000"]["budget"]
 
 
 def test_the_group_cap_cuts_the_count_to_fit_and_then_refuses():
