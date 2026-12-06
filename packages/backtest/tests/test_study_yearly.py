@@ -91,6 +91,7 @@ def test_whole_z_values_and_a_drift_z_of_zero_are_accepted(zs):
         ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": False}}}, "kill_z < drift_z"),
         ({"years": {**RULE["years"], "forward": {**FORWARD, "drift_z": "-1"}}}, "kill_z < drift_z"),
         ({"years": {**RULE["years"], "forward": {**FORWARD, "z": 1}}}, "forward"),
+        ({"years": {**RULE["years"], "forward": {**FORWARD, "kill_z": float("-inf")}}}, "kill_z < drift_z"),
         ({"years": {**RULE["years"], "extra": 1}}, "years"),
     ],
 )

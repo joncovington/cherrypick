@@ -89,6 +89,7 @@ the queue fails at zero), each part's range, `n` and bars, and the arm's `verdic
 from __future__ import annotations
 
 import ast
+import math
 from bisect import bisect_right
 from collections import Counter
 from datetime import date
@@ -202,7 +203,7 @@ def _check_years(years) -> None:
 
 
 def _number(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def read_rule(script: Path) -> dict | None:
