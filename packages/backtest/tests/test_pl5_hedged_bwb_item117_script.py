@@ -6,7 +6,7 @@ import importlib.util
 import json
 import sqlite3
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -92,9 +92,9 @@ def _run(tmp_path, spot, **kw):
         conn.close()
 
 
-def _trade(day, net, *, expiry="2024-12-20", reason="take", bp=10_000.0):
+def _trade(day, net, *, expiry="2024-12-20", reason="take", bp=10_000.0, fees=10.0):
     return {"date": day, "exit": day, "net": net, "bp": bp, "days": 10, "rate": 0.04, "expiry": expiry,
-            "slot": 0, "reason": reason, "fees": 10.0, "slippage": 20.0, "spread": 80.0, "cost": 30.0,
+            "slot": 0, "reason": reason, "fees": fees, "slippage": 20.0, "spread": 80.0, "cost": 30.0,
             "mark": net, "forced_legs": [], "spot_in": 5000.0, "spot_out": 5010.0, "deltas": {},
             "dte": 100, "pm_bp": 3000.0}  # fmt: skip
 
@@ -166,6 +166,23 @@ def test_the_monthly_nearest_100_days_inside_80_to_120():
     assert m.pick_expiry("2024-01-02", ["2024-02-16", "2024-06-21"]) is None
 
 
+def test_the_monthly_range_is_80_to_120_days_inclusive():
+    day = date(2024, 1, 2)
+
+    def out(*days):
+        return [(day + timedelta(days=d)).isoformat() for d in days]
+
+    assert m.pick_expiry(day.isoformat(), out(79, 121)) is None
+    assert m.pick_expiry(day.isoformat(), out(79, 80)) == out(80)[0]
+    assert m.pick_expiry(day.isoformat(), out(120, 121)) == out(120)[0]
+
+
+def test_the_time_limit_falls_on_the_session_exactly_60_days_out():
+    # 2024-01-01 plus 60 days is 2024-03-01 (a leap year).
+    assert m.due_session(["2024-01-01", "2024-02-29", "2024-03-01", "2024-03-04"], 0) == "2024-03-01"
+    assert m.due_session(["2024-01-01", "2024-02-29"], 0) == "9999-12-31"
+
+
 def test_the_strikes_are_the_declared_deltas():
     rows = [{"strike": k, "right": "P" if r == "PUT" else "C", "bid": b, "ask": a, "underlying": 5000.0}
             for k, r, b, a in _quotes(5000.0, 100 / 365)]  # fmt: skip
@@ -201,6 +218,32 @@ def test_a_crash_stops_both_slots_at_the_bar_that_crosses(tmp_path):
         ("2024-01-03", "2024-01-10", "14:00", "stop"),
     ]
     assert all(t["mark"] <= m.STOP for t in first)
+    assert [t["slot"] for t in first] == [0, 1]
+
+
+def test_a_crash_at_the_entry_bar_stops_there_and_the_slots_refill_at_once(tmp_path):
+    def spot(day, bar):
+        return 5000.0 if (day, bar) < ("2024-01-10", "11:30") else 4450.0
+
+    run = _run(tmp_path, spot, through="2024-01-31")
+    pl5 = run["arms"]["pl5"]
+    assert [(t["date"], t["exit"], t["exit_bar"], t["reason"]) for t in pl5[:2]] == [
+        ("2024-01-02", "2024-01-10", "11:30", "stop"),
+        ("2024-01-03", "2024-01-10", "11:30", "stop"),
+    ]
+    # A freed slot is taken at that bar (still open when the run ends).
+    cover = run["coverage"]["pl5"]
+    assert "2024-01-10" in cover["eligible"] and "2024-01-10" not in cover["skipped"]
+    assert run["open"] >= 1
+
+
+def test_a_target_reached_before_the_entry_bar_takes_there(tmp_path):
+    # A still underlying with the chain decaying: the mark climbs to the target, crossed at 10:00.
+    run = _run(tmp_path, lambda day, bar: 5000.0, through="2024-02-29")
+    t = run["arms"]["pl5"][0]
+    assert (t["date"], t["reason"], t["exit_bar"]) == ("2024-01-02", "take", "10:00")
+    assert t["mark"] >= m.TAKE
+    assert run["arms"]["bwb"][0]["reason"] == "take"
 
 
 def test_two_slots_at_most_one_entry_a_session_and_the_plain_fly_mirrors(tmp_path):
@@ -257,6 +300,18 @@ def test_a_half_day_is_no_entry_day(tmp_path):
     assert "2024-07-03" not in run["sessions"]
 
 
+def test_a_half_day_still_marks_and_closes_what_is_open(tmp_path):
+    # The fall comes after the entry bar, before the 13:00 close: the half day's later bars are read.
+    def spot(day, bar):
+        return 5000.0 if (day, bar) < ("2024-07-03", "12:30") else 4450.0
+
+    run = _run(tmp_path, spot, start="2024-07-01", through="2024-07-12", bars=("10:00", "11:30", "12:30"))
+    assert [(t["date"], t["exit"], t["exit_bar"]) for t in run["arms"]["pl5"][:2]] == [
+        ("2024-07-01", "2024-07-03", "12:30"),
+        ("2024-07-02", "2024-07-03", "12:30"),
+    ]
+
+
 def test_an_unquoted_exit_leg_is_priced_against_the_trade():
     entry_quote = {"bid": 1.0, "ask": 1.4}
     assert m.adverse(entry_quote, 4000.0, -2, 3900.0) == {"bid": 100.4, "ask": 100.4}
@@ -307,7 +362,19 @@ def test_a_history_year_under_the_coverage_floor_is_no_verdict():
         run["sessions"][d] = False
     doc = m.result_doc(run)
     assert doc["judged"]["years_short"] == ["2022"]
-    assert doc["verdict"]["pl5"] == "no verdict"
+    assert doc["verdict"] == {"pl5": "no verdict", "bwb": "fail"}  # a fail stays a fail
+
+
+def test_the_gate_reads_the_history_only():
+    run = _invented_run()
+    block = kit_rule.evaluate(m.RULE, run["arms"], coverage=run["coverage"], sessions=sorted(run["sessions"]))
+    # After the declared date: trades that would sink both gate checks, and sessions never priced.
+    later = [f"2026-12-{d:02d}" for d in range(8, 32)]
+    arms = {a: [*rows, *(_trade(d, -5000.0, fees=900.0) for d in later)] for a, rows in run["arms"].items()}
+    priceable = {**run["sessions"], **dict.fromkeys(later, False)}
+    out, read = m.gate(block, arms, priceable)
+    assert out["arms"]["pl5"]["verdict"] == "pass"
+    assert read["years_short"] == []
 
 
 def test_the_smoke_writes_a_result_the_queue_can_record(tmp_path, monkeypatch):
