@@ -52,8 +52,6 @@ STUDY = "variants"
 ASK = "scripts/advisor_variants.py"
 REPLAY = "packages/backtest/scripts/variant_replay.py"
 ASK_SUFFIX = "-ask"
-#: A call in these states never ran to the end, so the replay held behind it never will.
-DEAD = researchqueue.DEAD
 #: A variant's id in a batch, as the advisor gives it.
 VARIANT = re.compile(r"^v[1-9][0-9]*$")
 
@@ -88,15 +86,10 @@ def queue(
     if cfgmod.missing_capabilities(cfg, ("claude",)):
         return _err("asking for variants needs the claude capability (run.py capabilities)", "unavailable")
     mine = [r for r in rows(study=STUDY) if _mine(r, name)]
-    dead = {r["step"] for r in mine if str(r["step"]).endswith(ASK_SUFFIX) and r.get("status") in DEAD}
-    live = []
-    for r in mine:
-        if r.get("status") not in LIVE:
-            continue
-        if r.get("status") == "queued" and f"{r['step']}{ASK_SUFFIX}" in dead:
-            cancel(int(r["id"]))
-            continue
-        live.append(r)
+    held = {r["id"] for r in researchqueue.held_behind_dead(mine)}
+    for task in held:
+        cancel(int(task))
+    live = [r for r in mine if r.get("status") in LIVE and r["id"] not in held]
     if live:
         return _err(f"variants of {name} are already {live[0]['status']} (task {live[0]['id']})", "conflict")
     plan = backtest(["ideas", "plan", "--name", name])

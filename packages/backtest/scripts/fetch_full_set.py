@@ -44,9 +44,10 @@ STUDY = "fullset"
 SCRIPT_REL = "packages/backtest/scripts/fetch_full_set.py"
 
 #: The queue's rows, in order (`queue-chain --study fullset`). The probe runs first: a tier or
-#: entitlement the set cannot use fails it, and every row after it is held.
+#: entitlement the set cannot use fails it, and every row after it is held. It is `once`: a setup
+#: step the nightly refresh leaves out.
 CHAIN = (
-    {"step": "probe", "kind": "fetch-intraday-chains",
+    {"step": "probe", "kind": "fetch-intraday-chains", "once": True,
      "task_args": {"requests": "{results}/sample.json", "workers": 2}},
     {"step": "zero-spx", "kind": "fetch-sessions",
      "task_args": {"store_tag": "full", "dataset": "SPX", "cadence": 60, "from": "2020-01-01",

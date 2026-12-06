@@ -327,3 +327,13 @@ def test_a_record_that_cannot_be_written_does_not_fail_the_night(setup, monkeypa
     monkeypatch.setattr(fr.jsonio, "write_json_atomic", refuse)
     out = go(feature=lambda: NO_KEY)
     assert out["ok"] and out["queued"] == [] and "no vendor key" in out["skipped"]
+
+
+def test_the_refresh_leaves_out_a_step_the_chain_marks_once_and_drops_every_repeat():
+    chain = [
+        {"step": "setup", "kind": "fetch-chains", "task_args": {}, "once": True},
+        {"step": "fetch", "kind": "fetch-chains", "task_args": {}, "repeat": 2},
+    ]
+    assert fr._once(chain) == [
+        {"step": "fetch", "kind": "fetch-chains", "task_args": {}, "priority": fr.PRIORITY}
+    ]

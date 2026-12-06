@@ -234,3 +234,28 @@ def test_every_committed_chain_reads():
     for p in scripts:
         if "CHAIN" in p.read_text(encoding="utf-8"):
             sc.read_chain(p)
+
+
+def test_the_last_session_is_the_trading_day_before_the_date_given_or_today(monkeypatch):
+    from datetime import date
+
+    assert sc.previous_session(date(2026, 12, 7)) == "2026-12-04", "a Monday looks back to Friday"
+    assert sc.previous_session(date(2026, 12, 8)) == "2026-12-07"
+    monkeypatch.setattr(sc._clock, "now_et", lambda: __import__("datetime").datetime(2026, 12, 8, 9, 0))
+    assert sc.previous_session() == "2026-12-07"
+
+
+def test_a_once_step_is_a_boolean_marker_a_chain_still_queues():
+    step = {"step": "probe", "kind": "fetch-chains", "task_args": {"requests": "{results}/r.json"}}
+    assert sc.check([{**step, "once": True}])[0]["once"] is True
+    with pytest.raises(sc.BadChain, match="once"):
+        sc.check([{**step, "once": "yes"}])
+    rows = sc.plan_rows([{**step, "once": True}], "item1", "scripts/x_item1.py", Path("r"))
+    assert [r["step"] for r in rows] == ["probe"], "queue-chain keeps it"
+    assert "once" not in rows[0], "a row carries no marker: only the refresh reads it"
+
+
+def test_the_full_sets_setup_steps_are_the_ones_marked_once():
+    root = Path(__file__).resolve().parents[3]
+    chain = sc.read_chain(root / "packages/backtest/scripts/fetch_full_set.py")
+    assert {s["step"] for s in chain if s.get("once")} == {"probe"}

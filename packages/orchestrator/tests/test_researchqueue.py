@@ -1288,3 +1288,36 @@ def test_a_refused_notice_names_the_study(files, tmp_path, monkeypatch, register
         licence=lambda: None,
     )
     assert sent == ["Research task refused: A rule at the open (item17/first)"]
+
+
+def test_the_rows_held_behind_a_dead_prerequisite_are_the_queued_ones_whose_newest_prerequisite_died():
+    def r(i, step, status, after=None):
+        return {"id": i, "study": "s", "step": step, "status": status, "after": after}
+
+    for dead in rq.DEAD:
+        rows = [r(1, "a", "done"), r(5, "a", dead), r(6, "b", "queued", "s/a"), r(7, "c", "running", "s/a")]
+        assert [x["id"] for x in rq.held_behind_dead(rows)] == [6], "only a queued row is held"
+    revived = [r(1, "a", "failed"), r(5, "a", "done"), r(6, "b", "queued", "s/a")]
+    assert rq.held_behind_dead(revived) == [], "the newest row by that name is the one read"
+    assert rq.held_behind_dead([r(6, "b", "queued", "s/missing"), r(7, "c", "queued")]) == []
+
+
+def test_a_stopped_refresh_row_is_as_quiet_as_a_done_one(files, tmp_path, monkeypatch):
+    """A fetch its row's own stop-by stopped ends `stopped`: another study's says so, the refresh's not."""
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
+    db = tmp_path / "q.db"
+    for study in ("fullset-refresh", "fullset"):
+        rq.add(
+            study,
+            "fetch-chains",
+            {"requests": str(files["req"])},
+            step="cut",
+            stop_by="2026-10-26T12:00",
+            path=db,
+        )
+    when = "2026-10-26T11:59"  # within a minute of the row's own stop-by: it ends stopped, not requeued
+    result, _, sent = _run(db, when, out='{"complete": 1, "stopped": true}')
+    assert result["status"] == "stopped" and sent == []
+    result, _, sent = _run(db, when, out='{"complete": 1, "stopped": true}')
+    assert result["status"] == "stopped" and sent == [("INFO", "Research task stopped: fullset/cut")]

@@ -37,7 +37,6 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from cherrypick.core import calendar as cal
 from cherrypick.core import clock, jsonio
 from cherrypick.core import home as _home
 
@@ -52,9 +51,6 @@ PRIORITY = 10
 #: Rows read back per study: a night is about 23 rows and 5 an addition, so this reaches every row a
 #: live one can wait on, where the queue's default 200 soon would not.
 HISTORY = 5000
-#: The set's probe has passed by the time there is a set to extend. The long part's probe stays: a
-#: night may be the long fetch's first run, and once its requests are complete (or settled) it passes.
-SKIP_STEPS = frozenset({"probe"})
 
 
 def state_path() -> Path:
@@ -73,10 +69,13 @@ def _queued_through(state: Path) -> str | None:
 
 
 def _once(chain: list[dict]) -> list[dict]:
+    """Each fetch once, at `PRIORITY`, leaving out a step the chain marks `once` (the set's probe has
+    passed by the time there is a set to extend; the long part's stays, as a night may be that fetch's
+    first run)."""
     return [
         {**{k: v for k, v in s.items() if k != "repeat"}, "priority": PRIORITY}
         for s in chain
-        if s["step"] not in SKIP_STEPS
+        if not s.get("once")
     ]
 
 
@@ -94,17 +93,7 @@ def plan_rows(through: str, additions: dict[str, str], *, root: Path, results: P
 def held(rows: list[dict]) -> bool:
     """Whether a queued refresh row waits on one that failed, stopped or was cancelled (the newest row
     by that name, as the queue reads it), and so can never run."""
-    newest: dict[str, dict] = {}
-    for r in rows:
-        key = f"{r['study']}/{r['step']}"
-        if key not in newest or r["id"] > newest[key]["id"]:
-            newest[key] = r
-    return any(
-        r["status"] == "queued"
-        and r.get("after") in newest
-        and newest[r["after"]]["status"] in researchqueue.DEAD
-        for r in rows
-    )
+    return bool(researchqueue.held_behind_dead(rows))
 
 
 def _skip(why: str, **extra: Any) -> dict[str, Any]:
@@ -159,7 +148,7 @@ def run(
         # One started between the read and the cancel: that night runs on, and the next refresh decides.
         return _skip(f"a held refresh row could not be cancelled: {refused[0].get('error')}")
     # The last finished session on the morning it runs: the trading day before.
-    through = cal.previous_trading_day(today or clock.now_et().date()).isoformat()
+    through = studychain.previous_session(today)
     if not cancelled and _queued_through(state) == through:
         return _skip(f"the refresh through {through} is already queued")
     planned = plan(["plan", "--through", through])
