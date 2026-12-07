@@ -147,18 +147,64 @@ def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
     return (reply or None), model_id
 
 
+def _num(v) -> float | int:
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+
+def parse_claude_usage(stdout: str) -> dict | None:
+    """What one `--output-format json` call reported it used: its cost in dollars (the CLI's own figure,
+    at list prices), its turns, its web searches and fetches, and per model the tokens and cost. Only
+    these numbers are kept; None when the output is not the CLI's JSON object."""
+    try:
+        obj = json.loads((stdout or "").strip())
+    except ValueError:
+        return None
+    if not isinstance(obj, dict) or "result" not in obj:
+        return None
+    tools = (obj.get("usage") or {}).get("server_tool_use") or {}
+    models = obj.get("modelUsage") if isinstance(obj.get("modelUsage"), dict) else {}
+    return {
+        "cost_usd": _num(obj.get("total_cost_usd")),
+        "turns": _num(obj.get("num_turns")),
+        "web_searches": _num(tools.get("web_search_requests")),
+        "web_fetches": _num(tools.get("web_fetch_requests")),
+        "models": {
+            str(name): {
+                "input_tokens": _num(u.get("inputTokens")),
+                "output_tokens": _num(u.get("outputTokens")),
+                "cache_read_tokens": _num(u.get("cacheReadInputTokens")),
+                "cache_creation_tokens": _num(u.get("cacheCreationInputTokens")),
+                "cost_usd": _num(u.get("costUSD")),
+            }
+            for name, u in models.items()
+            if isinstance(u, dict)
+        },
+    }
+
+
+def run_claude_json_usage(
+    payload: str, *, prompt: str, model: str | None, timeout: int, tools: tuple[str, ...] = ()
+) -> tuple[str | None, str | None, str | None, dict | None]:
+    """`run_claude_json`, with what the call reported it used (`parse_claude_usage`) as a fourth item."""
+    out, error = _claude(lambda exe: claude_json_argv(exe, prompt, model, tools), payload, timeout)
+    if error:
+        return None, None, error, None
+    usage = parse_claude_usage(out)
+    reply, model_id = parse_claude_json(out)
+    if reply is None:
+        return None, model_id, "claude returned nothing", usage
+    return reply, model_id, None, usage
+
+
 def run_claude_json(
     payload: str, *, prompt: str, model: str | None, timeout: int, tools: tuple[str, ...] = ()
 ) -> tuple[str | None, str | None, str | None]:
     """`claude_json_argv` over `payload` on stdin: (reply, resolved model id, error), exactly one of
     reply and error set. Never raises: a model's answer is never worth raising over."""
-    out, error = _claude(lambda exe: claude_json_argv(exe, prompt, model, tools), payload, timeout)
-    if error:
-        return None, None, error
-    reply, model_id = parse_claude_json(out)
-    if reply is None:
-        return None, model_id, "claude returned nothing"
-    return reply, model_id, None
+    reply, model_id, error, _ = run_claude_json_usage(
+        payload, prompt=prompt, model=model, timeout=timeout, tools=tools
+    )
+    return reply, model_id, error
 
 
 def warn(source: str, title: str, message: str) -> None:

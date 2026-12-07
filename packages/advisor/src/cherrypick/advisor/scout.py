@@ -303,10 +303,12 @@ def admit(
     model: str | None,
     model_id: str | None,
     at: str,
+    usage: Mapping[str, Any] | None = None,
 ) -> dict:
     """The batch a reply becomes: every candidate admitted or refused with its reason, nothing run.
     `checks` is the module's check of each first-stage candidate, by name; `known` the trade hash of
-    every automation saved on this machine."""
+    every automation saved on this machine; `usage` what the model's call reported it used (cost,
+    turns, web searches and fetches, tokens per model), kept as given inside the seal."""
     payload, items, error = _parse(raw)
     out: dict[str, Any] = {
         "kind": KIND_BATCH,
@@ -315,6 +317,7 @@ def admit(
         "raw_sha256": _b.raw_sha256(raw),
         "model": model,
         "model_id": model_id,
+        "usage": dict(usage) if usage else None,
         "created_at": at,
         "candidates": [],
         "refused": [],

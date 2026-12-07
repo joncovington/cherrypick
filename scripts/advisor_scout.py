@@ -25,6 +25,11 @@ a JSON envelope with `ok` false and exit code 1.
 Usage:
     python scripts/advisor_scout.py [--focus TEXT] [--stamp YYMMDDHHMM] [--model NAME]
                                     [--timeout SECONDS] [--dry-run]
+
+The model is `--model` when given, otherwise the advisor's `scout_model` in the suite config, or its
+`deep_model` (the one the variants ask) when that is unset; a config that names none is an error, never
+the CLI's own default. What the call reported it used (cost, turns, web searches and fetches, tokens per
+model) is in the run's output and its batch.
 """
 
 from __future__ import annotations
@@ -88,6 +93,20 @@ def _json(argv: list[str], label: str, payload: str | None = None) -> tuple[dict
     return doc, None
 
 
+def _config_model() -> tuple[str | None, str | None]:
+    """The advisor's `scout_model` from the suite config, or its `deep_model` when that is unset."""
+    try:
+        from cherrypick.orchestrator import config as cfgmod
+
+        settings = cfgmod.advisor_settings(cfgmod.load_config())
+    except Exception as exc:  # noqa: BLE001 - any failure is the envelope's error, never a traceback
+        return None, f"advisor settings unreadable ({type(exc).__name__}: {exc}); pass --model"
+    model = settings.get("scout_model") or settings.get("deep_model")
+    if not (isinstance(model, str) and model.strip()):
+        return None, "advisor.scout_model or advisor.deep_model must name the model to ask; pass --model"
+    return model.strip(), None
+
+
 def _inputs(focus: str | None) -> tuple[dict | None, str | None]:
     """The inputs document: the module's catalog and the focus, nothing of this machine's."""
     catalog, error = _json([*AUTOMATIONS, "scout-catalog"], "automations scout-catalog")
@@ -137,10 +156,11 @@ def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
         brief_text = Path(out["brief"]).read_text(encoding="utf-8")
     except OSError as exc:
         return {**out, "error": f"brief unreadable: {type(exc).__name__}: {exc}"}
-    reply, model_id, error = _common.run_claude_json(
+    reply, model_id, error, usage = _common.run_claude_json_usage(
         brief_text, prompt=PROMPT, model=args.model, timeout=args.timeout, tools=TOOLS
     )
     out["model_id"] = model_id
+    out["usage"] = usage
     if reply is None:
         return {**out, "error": error or "claude produced nothing"}
     raw_path = tmp / "reply.txt"
@@ -153,8 +173,10 @@ def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
         return {**out, "error": error}
     (tmp / "checks.json").write_text(json.dumps(checks), encoding="utf-8")
     (tmp / "known.json").write_text(json.dumps(known), encoding="utf-8")
+    (tmp / "usage.json").write_text(json.dumps(usage), encoding="utf-8")
     admit = ["scout-admit", "--stamp", stamp, "--raw", str(raw_path)]
     admit += ["--checks", str(tmp / "checks.json"), "--known", str(tmp / "known.json")]
+    admit += ["--usage", str(tmp / "usage.json")]
     if args.model:
         admit += ["--model", args.model]
     if model_id:
@@ -181,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--focus", default=None, help="optional words narrowing the search, e.g. 'SPX 0DTE'")
     ap.add_argument("--stamp", default=None, help="YYMMDDHHMM naming the batch; default now (ET)")
-    ap.add_argument("--model", default=None, help="model name; comes from config, never from code")
+    ap.add_argument("--model", default=None, help="model name; default the advisor's deep_model from config")
     ap.add_argument("--timeout", type=int, default=TIMEOUT_SECONDS)
     ap.add_argument(
         "--dry-run",
@@ -191,10 +213,16 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     stamp = args.stamp or datetime.now(ET).strftime("%y%m%d%H%M")
     result: dict = {"ok": True, "stamp": stamp, "model": args.model, "focus": args.focus}
+    if not args.model:
+        args.model, error = _config_model()
+        if error:
+            return _envelope({**result, "ok": False, "error": error})
+        result["model"] = args.model
     inputs, error = _inputs(args.focus)
     if error:
         return _envelope({**result, "ok": False, "error": error})
     if args.dry_run:
+        print(f"--- model ---\n{args.model}")
         print(f"--- prompt ---\n{PROMPT}\n--- inputs ---\n{json.dumps(inputs, indent=2)}")
         return 0
     with tempfile.TemporaryDirectory(prefix="advisor-scout-") as tmp:

@@ -178,6 +178,9 @@ def cmd_scout_admit(args) -> dict[str, Any]:
     known = json.loads(Path(args.known).read_text(encoding="utf-8"))
     if not isinstance(checks, dict) or not isinstance(known, dict) or not isinstance(known.get("shas"), list):
         return {"ok": False, "error": "checks must be an object by name, known an object with shas"}
+    usage = json.loads(Path(args.usage).read_text(encoding="utf-8")) if args.usage else None
+    if usage is not None and not isinstance(usage, dict):
+        return {"ok": False, "error": "usage must be an object"}
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
     at = now_et().isoformat(timespec="seconds")
     batch = _scout.admit(
@@ -188,6 +191,7 @@ def cmd_scout_admit(args) -> dict[str, Any]:
         model=args.model,
         model_id=args.model_id,
         at=at,
+        usage=usage,
     )
     if not _write_once(batch_path, batch):
         return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
@@ -237,6 +241,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sadmit.add_argument("--checks", required=True, help="the module's check of each candidate, by name")
     p_sadmit.add_argument("--known", required=True, help="the trade hashes saved on this machine")
     p_sadmit.add_argument("--model", default=None, help="the model name the script asked for")
+    p_sadmit.add_argument("--usage", default=None, help="what the model's call reported it used (JSON)")
     p_sadmit.add_argument(
         "--model-id", dest="model_id", default=None, help="the exact model id that answered"
     )
