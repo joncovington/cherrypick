@@ -18,7 +18,11 @@ exactly where it was.
 
 The state file is what makes the staleness VISIBLE: `state/dolt_data.json` records the calendar's
 furthest date, and the watchdog reads that file (it is stdlib-and-files only, so it cannot query
-Dolt itself) to warn before the horizon runs out rather than after.
+Dolt itself) to warn before the horizon runs out rather than after. It also records how many
+announcements lie ahead of today before and after the pull, so the watchdog can tell an upstream
+update that deleted future announcements from a clone that is not being pulled: on 2026-12-05
+upstream's weekly calendar update removed every date after 12-04 and added none, and the pull that
+brought it in reported success.
 
 After the pulls it compacts any clone whose loose storage has grown past a threshold (see
 `compact_loose`): each pull leaves uncompressed table files behind, and on 2026-10-01 the first
@@ -38,6 +42,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from cherrypick.core import home as _home
 from cherrypick.core import progress
@@ -166,6 +171,33 @@ def calendar_max_date(
     return None, error
 
 
+def _read_forward_once(after: str) -> int:
+    import mysql.connector as _mysql
+
+    cn = _mysql.connect(host="127.0.0.1", port=3306, user="root", database="earnings", connection_timeout=15)
+    try:
+        cur = cn.cursor()
+        cur.execute("SELECT COUNT(*) FROM earnings_calendar WHERE date > %s", (after,))
+        row = cur.fetchone()
+        return int(row[0]) if row else 0
+    finally:
+        cn.close()
+
+
+def forward_count(after: str, read=None) -> int | None:
+    """How many announcements are dated after `after`, or None when the calendar cannot be read.
+    One attempt: a missing count only means the watchdog cannot compare this pull, and the date read
+    above already carries the error."""
+    try:
+        return (read or _read_forward_once)(after)
+    except Exception:  # noqa: BLE001 -- a count is optional; the max-date read reports failures
+        return None
+
+
+def _today_et() -> str:
+    return datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+
+
 # Compaction. Dolt keeps a clone's history in compressed archives (`*.darc`); each pull adds
 # uncompressed table files beside them, plus its write journal, and nothing reclaims either until
 # a garbage collection rewrites them. Compacting only past a threshold makes it free on the days
@@ -264,6 +296,9 @@ def main(argv=None) -> int:
 
     base = _data_dir()
     results = {}
+    # The same cutoff before and after, so the difference is what the pull did, not the passing day.
+    today = _today_et()
+    forward_before = None if args.dry_run else forward_count(today)
     if not args.dry_run:
         # The "symbol" of a pull is the clone's name: the split is per database.
         for name in progress.track(
@@ -288,6 +323,12 @@ def main(argv=None) -> int:
         "earnings_calendar_max_date": max_date,
         "earnings_calendar_error": error,
         "earnings_calendar_checked_at": datetime.now(UTC).isoformat(),
+        # What the pull did to the announcements still ahead; the watchdog warns on a sharp drop.
+        "earnings_calendar_forward": {
+            "after": today,
+            "before_pull": forward_before,
+            "after_pull": forward_count(today),
+        },
     }
     if not args.dry_run:
         _write_state(payload)

@@ -149,3 +149,60 @@ def test_a_pull_the_server_refuses_is_recorded_not_retried_by_the_cli(tmp_path, 
 
     got = rdd._pull(_bare_clone(tmp_path), via_server=conflicted)
     assert got["ok"] is False and got["via"] == "server" and "merge conflict" in got["reason"]
+
+
+# ----------------------------------------------------------------- future announcements lost upstream
+#
+# 2026-12-05: upstream's weekly calendar update deleted every announcement after 12-04 and added
+# none. The pull "succeeded"; the running-out warning fired but told the reader to rerun the pull,
+# which could not help. A drop that keeps one far-off date would not have warned at all.
+
+
+def test_a_pull_records_the_future_announcements_before_and_after_it(monkeypatch):
+    counts = iter([197, 0])
+    written = {}
+    monkeypatch.setattr(rdd, "_read_forward_once", lambda after: next(counts))
+    monkeypatch.setattr(
+        rdd, "_pull", lambda repo: {"ok": True, "via": "server", "tail": ["merge successful"]}
+    )
+    monkeypatch.setattr(rdd, "calendar_max_date", lambda: ("2026-12-04", None))
+    monkeypatch.setattr(rdd, "compact_loose", lambda base, names: {})
+    monkeypatch.setattr(rdd.progress, "track", lambda items, **kw: items)
+    monkeypatch.setattr(rdd, "_write_state", written.update)
+    assert rdd.main([]) == 0
+    forward = written["earnings_calendar_forward"]
+    assert forward["before_pull"] == 197 and forward["after_pull"] == 0 and forward["after"]
+
+
+def test_a_count_that_cannot_be_read_is_none_not_an_error():
+    def refused(after):
+        raise ConnectionError("refused")
+
+    assert rdd.forward_count("2026-12-06", read=refused) is None
+
+
+def _forward(before, after):
+    return {"after": "2026-12-06", "before_pull": before, "after_pull": after}
+
+
+def _far_horizon():
+    return (watchdog.timeutil.now_et().date() + watchdog.timedelta(days=30)).isoformat()
+
+
+def test_a_pull_that_removes_most_future_announcements_warns_even_with_a_far_horizon():
+    _state(earnings_calendar_max_date=_far_horizon(), earnings_calendar_forward=_forward(197, 40))
+    finding = _calendar_finding()
+    assert finding.status == watchdog.WARN
+    assert "197" in finding.message and "40" in finding.message and "upstream" in finding.message
+
+
+def test_a_short_horizon_after_an_upstream_drop_names_upstream_not_the_pull():
+    _state(earnings_calendar_max_date="2026-01-02", earnings_calendar_forward=_forward(197, 0))
+    finding = _calendar_finding()
+    assert finding.status == watchdog.WARN and "upstream" in finding.message
+    assert "Run scripts/refresh_dolt_data.py" not in finding.message
+
+
+def test_an_ordinary_update_that_moves_a_few_dates_stays_ok():
+    _state(earnings_calendar_max_date=_far_horizon(), earnings_calendar_forward=_forward(197, 190))
+    assert _calendar_finding().status == watchdog.OK
