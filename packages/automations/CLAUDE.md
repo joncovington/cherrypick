@@ -36,6 +36,9 @@ reading open, the engine fixes one and says so here, because each is a measureme
   stochastic's smoothed %K is the line compared with a level.
 - **Gap** is the open against the previous close; **change** is spot against the previous close; **open
   change** is spot against today's open (the first spot at or after 09:30 on a replay, as paper takes it).
+- **Opening range width** is the high less the low of the session's first `minutes`, in percent of the
+  low (the width `core.signals`' consolidation break measures), read from the spot trail up to the
+  snapshot's minute. It fails until the range is done.
 - **IV gates** read the underlying's Cboe vol index (`core.volindex`: VIX for SPX, GVZ for GLD), its close
   before the session, as the signal study's expected move does: `vol_index_rank` and
   `vol_index_percentile` against its `lookback` closes before that (252 by default), `vol_index_minus_rv`

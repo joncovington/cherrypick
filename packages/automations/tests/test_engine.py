@@ -212,6 +212,33 @@ def test_orb_enters_once_at_the_breakout_minute():
     assert engine.decide(arm, skipped).reason == "event:FirstWeekly"
 
 
+def test_opening_range_width_reads_the_range_as_a_percent_of_its_low():
+    """The 30-minute range of `orb_trail` runs 6000 to 6004: 4 / 6000 * 100 = 0.0667% wide."""
+    arm = copy.deepcopy(A["orb-put-spread"])
+    snap = spx_snapshot(minute=640, tr=[p for p in orb_trail() if p[0] <= 640], spot=6008.0)
+    arm["gates"] = [{"gate": "opening_range_width_pct", "minutes": 30, "min": 0.06, "max": 0.07}]
+    assert engine.decide(arm, snap).enter
+    arm["gates"] = [{"gate": "opening_range_width_pct", "minutes": 30, "min": 0.2}]
+    assert why(None, snap, arm)[0] == "gate:opening_range_width_pct"
+
+
+def test_opening_range_width_fails_until_the_range_is_done():
+    from cherrypick.automations import gates
+
+    fn = gates.REGISTRY["opening_range_width_pct"][1]
+    tr = [p for p in orb_trail() if p[0] <= 640]
+    done = gates.Ctx(snap=spx_snapshot(minute=640, tr=tr), arm={}, chain=None, expiry="")
+    ok, v = fn(done, minutes=30, min=0.06)
+    assert ok and v == pytest.approx(4 / 6000 * 100)
+    early = gates.Ctx(
+        snap=spx_snapshot(minute=590, tr=[p for p in tr if p[0] <= 590]), arm={}, chain=None, expiry=""
+    )
+    assert fn(early, minutes=30) == (False, None)
+    # a trail that runs past the snapshot's minute is read only up to it
+    ahead = gates.Ctx(snap=spx_snapshot(minute=590, tr=tr), arm={}, chain=None, expiry="")
+    assert fn(ahead, minutes=30) == (False, None)
+
+
 def test_orb_gex_gates_block():
     arm = A["orb-put-spread"]
     tr = [p for p in orb_trail() if p[0] <= 640]

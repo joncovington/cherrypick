@@ -376,6 +376,12 @@ GATES: dict[str, Words] = {
         "about": "The price against today's open, in percent.",
         "sentence": "the move since the open is {range}%",
     },
+    "opening_range_width_pct": {
+        "label": "Opening range width",
+        "group": "Price move",
+        "about": "The high less the low of the session's first minutes, in percent of the low.",
+        "sentence": "the first {minutes} minutes' range is {range}% wide",
+    },
     "above_ma": {
         "label": "Above a moving average",
         "group": "Trend",
