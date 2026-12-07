@@ -795,6 +795,7 @@ def _trade(pos, kind, session, minute, exit_credit, exit_slip, close_fee, settle
         "legs": [g.to_dict() for g in e.legs],
         "quantity": e.quantity,
         "risk": risk(e),
+        "max_profit": None if e.max_profit is None else round(e.max_profit * mult, 2),
         "entry_mid": e.prices["mid"],
         "exit_kind": kind,
         "exit_session": session,

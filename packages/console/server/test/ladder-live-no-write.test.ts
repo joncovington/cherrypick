@@ -18,7 +18,8 @@ const read = (p: string) => fs.readFileSync(p, "utf-8");
 const READER = read(path.join(SRC, "readers", "ladderLive.ts"));
 const BRIDGE = read(path.join(SRC, "services", "ladderLiveBridge.ts"));
 const PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLive.tsx"));
-// The live today tab's day view (shared with paper's): its stepper is two links, never a control.
+// The live today tab's day view (shared with paper's): its stepper is two links plus a page-local calendar
+// toggle that sends nothing (the one control the day view is allowed; see the check below).
 const DAY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderDay.tsx"));
 const HISTORY_PAGE = read(path.join(WEB, "pages", "Ladder", "LadderLiveHistory.tsx"));
 const LIGHTBOX = read(path.join(WEB, "lightbox", "manifests", "LadderLightbox.tsx"));
@@ -82,6 +83,15 @@ describe("the ladder's live surface has no write path", () => {
   });
 
   it("gives the live pages no control: no button, form, input, fetch, mutation or handler", () => {
+    // The day view's one control: the stepper's date button, which opens the session calendar and sends
+    // nothing, and the calendar's own close button in the same popover. Both are matched whole, attribute
+    // for attribute, so any other button or handler (or a change to these) still trips the checks below.
+    const day = code(DAY_PAGE)
+      .replace(
+        /<button\s+type="button"\s+ref=\{trigger\}\s+className="ld-step-day ld-step-pick"\s+aria-expanded=\{open\}\s+aria-haspopup="dialog"\s+aria-label="Pick a session"\s+onClick=\{\(\) => setOpen\(\(o\) => !o\)\}\s*>/,
+        "",
+      )
+      .replace(/<button\s+type="button"\s+className="btn btn-quiet ld-cal-close"\s+aria-label="Close"\s+onClick=\{close\}\s*>/, "");
     for (const bad of [
       /<button/i,
       /<form/i,
@@ -97,7 +107,7 @@ describe("the ladder's live surface has no write path", () => {
       /method:\s*["'](POST|PUT|PATCH|DELETE)/i,
     ]) {
       expect(bad.test(code(PAGE)), `the live page matches ${String(bad)}`).toBe(false);
-      expect(bad.test(code(DAY_PAGE)), `the day view matches ${String(bad)}`).toBe(false);
+      expect(bad.test(day), `the day view matches ${String(bad)}`).toBe(false);
     }
   });
 

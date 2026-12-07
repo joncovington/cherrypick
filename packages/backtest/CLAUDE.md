@@ -606,9 +606,13 @@ run and hands back entry filters as hypotheses, never a change. `ideas plan` nam
 120 or more entry sessions and fixes the split two thirds of the way through its span; the
 orchestrator puts both in the queued command. The search reads the P&L of trades entered before the
 split only (the later sessions are counted by name, for each idea's planned test size). The menu is
-fixed in code (`DIMS`, `EVENT_LABELS`): each bin or tail of the prior close's VIX, RSI(14), 200-day
-trend and move, VIX over 20-day realised volatility, the opening gap, the weekday and each event
-label, read from our own daily bars, VIX closes and the event calendar; pairs are two single bins
+fixed in code (`DIMS`, `EVENT_LABELS`): each bin or tail of the prior close's VIX, RSI(14), ADX(14)
+(under 20, 20-25, 25-40, 40 and over; a bar that lacks a high or low reads none until 14 good bars follow), 200-day
+trend and move, VIX over 20-day realised volatility, the opening gap, the session's first entry's
+reward over risk (the engine's recorded `max_profit` over `risk`, `session_reward_risk`; bands under
+0.25, 0.25-0.5, 0.5-1, 1 and over; a run made before the ceiling was recorded reads none), the weekday
+and each event label, read from our own daily bars, VIX closes, the run's trades and the event
+calendar; pairs are two single bins
 of two dimensions. A candidate skips 10 or more design sessions and at most half. It survives only
 if the skipped sessions' bootstrap interval is below zero, it beats the best random filter of the
 whole menu (`core.stats.menu_placebo`, `p_menu` at most 0.05), no ordered condition is a lone peak,

@@ -145,7 +145,7 @@ def cmd_groups_read(args) -> int:
     if Path(db.resolve_path(args.db)).exists():
         conn = db.connect_ro(args.db)
         positions = [dict(r) for r in conn.execute("SELECT * FROM automations_positions")]
-        register = db.entries(conn)
+        register = _final(db.entries(conn))
     else:
         positions, register = [], []
     return _print({"ok": True, **groupread.read(arms, config_mod.groups(config), positions, register)})
@@ -198,13 +198,23 @@ def cmd_reference_check(args) -> int:
     return _print(references.check(config_mod.load_config(args.config), req))
 
 
+def _final(rows: list[dict]) -> list[dict]:
+    """The register as it stands now: a finished session's `pending` row reads as `missed`."""
+    from cherrypick.core.clock import minute_of_day, now_et
+
+    from . import entries
+
+    now = now_et()
+    return entries.final(rows, today=now.date(), now_minute=minute_of_day(now))
+
+
 def _register(db_path: str | None) -> list[dict]:
     """Every register row, or none when the ledger does not exist yet. Read-only."""
     from . import db
 
     if not Path(db.resolve_path(db_path)).exists():
         return []
-    return db.entries(db.connect_ro(db_path))
+    return _final(db.entries(db.connect_ro(db_path)))
 
 
 def cmd_entries(args) -> int:

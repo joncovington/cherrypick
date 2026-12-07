@@ -1,5 +1,6 @@
 import {
   LADDER_HOSPITAL_DAYS,
+  type LadderLiveDay,
   type LadderLiveGate,
   type LadderLiveOrder,
   type LadderLivePayload,
@@ -9,13 +10,12 @@ import { Link } from "react-router-dom";
 import { Card, DataCard } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
-import { FliesTile } from "../Flies/FliesSession";
 import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
 import { price, targetText, whenEt } from "./ladderModels";
 import { useLadderLiveDay } from "../../lib/api";
 import { LadderLiveDayView, useDayParam } from "./LadderDay";
-import { isSelfDisarm } from "./ladderDayWords";
-import { etToday } from "../../lib/etTime";
+import { armedWords, gateState, isSelfDisarm, liveStatusWords, liveStory } from "./ladderDayWords";
+import { etTimeOfDay, etToday } from "../../lib/etTime";
 
 /**
  * The ladder's pages under the frame's Live mode (issue #1337): the live loop's state and its own
@@ -100,17 +100,17 @@ function GateCard({ status, endedAt = null }: { status: LadderLiveStatus | undef
       )}
     >
       {gates.map((g) => {
-        const ended = !g.ok && g.name === "arm.record" && endedAt !== null;
+        const tone = gateState(g, status, endedAt !== null);
         return (
           <tr key={g.name}>
             <td className="mono">{g.name}</td>
             <td>
-              <span className={g.ok ? "chip chip-ok" : ended ? "chip" : "chip chip-bad"}>
-                {g.ok ? "holds" : ended ? `ended ${endedAt}` : "fails"}
+              <span className={tone === "ok" ? "chip chip-ok" : tone === "bad" ? "chip chip-bad" : "chip"}>
+                {tone === "ok" ? "holds" : tone === "end" ? `ended ${endedAt ?? ""}` : tone === "wait" ? "waits" : "fails"}
               </span>
             </td>
             <td className="muted">{BLOCKS[g.blocks]}</td>
-            <td className={g.ok ? "muted" : undefined} style={{ textAlign: "left" }}>
+            <td className={tone === "ok" || tone === "wait" ? "muted" : undefined} style={{ textAlign: "left" }}>
               {g.reason || "—"}
             </td>
           </tr>
@@ -120,68 +120,87 @@ function GateCard({ status, endedAt = null }: { status: LadderLiveStatus | undef
   );
 }
 
-function StateTiles({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus | undefined }) {
-  const ok = status?.ok === true;
-  const held = status?.held;
-  const heldCount = held === undefined ? null : held.unresolved.length + held.unrecorded;
-  const orphans = live?.orphans.count ?? null;
+/** Today's session is over: a day that is no session at all (a weekend, a holiday), or a session day
+ *  with the clock at or past the loop's window end. Before the window opens on a session day it is not
+ *  over, whatever the ledger holds for the day yet: the arm record a day needs is the next one's only
+ *  once this one has ended. */
+export function sessionClosed(isSession: boolean, end: string, now: number = Date.now()): boolean {
+  return !isSession || etTimeOfDay(now).slice(0, 5) >= end;
+}
+
+/** Whether today's session is over, by the clock and the market's calendar, whichever day the page is
+ *  showing. The module says whether today is a session (`today`); an older one does not, and the
+ *  weekday decides (a holiday then reads open until the module says otherwise). Null before a day has
+ *  loaded: unknown, never closed. */
+export function liveClosed(day: LadderLiveDay | null, now: number = Date.now()): boolean | null {
+  if (day === null) return null;
+  const today = etToday(new Date(now));
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  // A payload read before midnight says nothing of today: its flag is used only on its own date.
+  const isSession = day.today?.date === today ? day.today.session : weekday !== 0 && weekday !== 6;
+  return sessionClosed(isSession, day.hours?.end ?? "20:00", now);
+}
+
+/** The live loop's state in one line: the mode, whether it is armed, ready or waiting for the day's
+ *  arm record (neutral, the ordinary state), and the account, arm, halt flag, held submissions,
+ *  orphans and loop beside it. The detail of each is in the gate table and the cards below. */
+export function LiveStatusLine({
+  live,
+  status,
+  armName = null,
+  funds = [],
+  closed,
+}: {
+  live: LadderLivePayload | undefined;
+  status: LadderLiveStatus | undefined;
+  armName?: string | null;
+  funds?: string[];
+  closed: boolean | null;
+}) {
   const iteration = live?.lastIteration ?? null;
+  const w = liveStatusWords(status, {
+    arm: armName,
+    funds,
+    closed,
+    orphans: live?.orphans.count ?? null,
+    loop:
+      live === undefined ? null : iteration === null ? "no tick" : `${iteration.status}, last tick ${ageLabel(iteration.ageSeconds)} ago`,
+  });
+  const m = modeWords(status);
   return (
-    <>
-      <FliesTile
-        title="mode"
-        value={status === undefined ? null : modeWords(status).label}
-        tone={status?.mode === "live" ? "neg" : "dim"}
-        foot={status?.mode === "live" ? "real orders, when every gate holds" : "no order is sent"}
-      />
-      <FliesTile
-        title="ready"
-        value={!ok ? null : status.ready ? "ready" : "not ready"}
-        tone={!ok ? "dim" : status.ready ? "pos" : "neg"}
-        foot={!ok ? "status unavailable" : status.unmetGates.length === 0 ? "every gate holds" : `unmet: ${status.unmetGates.join(", ")}`}
-      />
-      <FliesTile
-        title="armed today"
-        value={!ok ? null : status.armedToday ? "armed" : "not armed"}
-        tone="dim"
-        foot={!ok ? "status unavailable" : status.armedFor === null ? "no arm record" : `arm record for ${status.armedFor}`}
-      />
-      <FliesTile
-        title="halt flag"
-        value={!ok ? null : status.haltFlag ? "set" : "clear"}
-        tone={!ok ? "dim" : status.haltFlag ? "neg" : "dim"}
-        foot="a set flag stops new buys; held lots keep their sells"
-      />
-      <FliesTile
-        title="held submissions"
-        value={heldCount === null ? null : String(heldCount)}
-        tone={heldCount !== null && heldCount > 0 ? "neg" : "dim"}
-        foot={
-          heldCount === null
-            ? "status unavailable"
-            : heldCount === 0
-              ? "nothing is waiting on a broker answer"
-              : "an uncertain submit is held; the loop refuses what it covers"
-        }
-      />
-      <FliesTile
-        title="orphans"
-        value={orphans === null ? null : String(orphans)}
-        tone={orphans !== null && orphans > 0 ? "neg" : "dim"}
-        foot={live?.orphans.at ? `last sweep ${live.orphans.at}` : "no sweep recorded"}
-      />
-      <FliesTile title="account" value={!ok ? null : (status.account ?? "none")} tone="dim" foot="the designated account, masked" />
-      <FliesTile
-        title="loop"
-        value={live === undefined ? null : iteration === null ? "no tick" : iteration.status}
-        tone="dim"
-        foot={
-          iteration === null
-            ? "no tick recorded in the live ledger"
-            : `last tick ${ageLabel(iteration.ageSeconds)} ago · ${iteration.phase}`
-        }
-      />
-    </>
+    <p className={`ld-livestatus ld-livestatus-${w.tone}`} role="status">
+      <span className={m.tone === "live" ? "badge badge-live" : "badge badge-dryrun"}>{m.tone === "live" ? "LIVE" : m.label}</span>{" "}
+      <strong>{w.head}</strong> {w.facts.length > 0 && <span className="muted">{w.facts.join(" · ")}</span>}
+    </p>
+  );
+}
+
+/** The live loop on the paper today page: its line, its latest session in a sentence and the gates.
+ *  Drawn only where the module has a live block (its status lists gates). Read only. */
+export function LadderLiveBrief({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus | undefined }) {
+  if (status === undefined || !status.ok || status.gates.length === 0) return null;
+  return <LiveBrief live={live} status={status} />;
+}
+
+/** The brief's body, which owns the live-day read: it is only mounted where the module has a live block. */
+function LiveBrief({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus }) {
+  const day = useLadderLiveDay(null);
+  const d = day.data?.ok === true ? day.data.data : null;
+  const closed = liveClosed(d);
+  // As on the live tab: today's own self-disarm is what explains the arm record's gate.
+  const ended = d !== null && d.date === etToday() && isSelfDisarm(d.armed.disarm_reason) ? d.armed.disarmed_at : null;
+  return (
+    <Section concept="dir" tag="live" question="Is the live loop ready?">
+      <Card title="the live loop" collapseKey="ladder-day-live" className="wh-wide ld-card">
+        <LiveStatusLine live={live} status={status} armName={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
+        {d !== null && (
+          <p className="muted ld-small ld-note">
+            {d.date}: {armedWords(d)} {liveStory(d).rest}
+          </p>
+        )}
+      </Card>
+      <GateCard status={status} endedAt={ended} />
+    </Section>
   );
 }
 
@@ -519,9 +538,12 @@ export function LadderLiveToday({ live, status }: { live: LadderLivePayload | un
   // The gates are today's: a session's self-disarm explains the arm record's gate only when it is today's.
   const d = day.data?.data ?? null;
   const ended = d !== null && d.date === etToday() && isSelfDisarm(d.armed.disarm_reason) ? d.armed.disarmed_at : null;
+  const closed = liveClosed(d);
   const detail = (
     <Section concept="dir" tag="detail" question="Every gate, check and journal row">
-      <StateTiles live={live} status={status} />
+      <Card title="the live loop" collapseKey="ladder-live-line" className="lv-12">
+        <LiveStatusLine live={live} status={status} armName={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
+      </Card>
       {(status === undefined || gates.length > 0) && <GateCard status={status} endedAt={ended} />}
       {(status === undefined || checks !== null) && <ChecksCards status={status} />}
       {showJournal && <Journal live={live} />}

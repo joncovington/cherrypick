@@ -13,17 +13,17 @@
 - **skipped**: the levels an arm reached and did not buy, from the loop's refusals (a cap, a half
   day, a lot too small), folded across the arms that skipped together, with the held count and cap.
 - **arms**: per arm, live arm first, the lots bought and sold, the realized money of the lots sold
-  (gross, fees, net), the lots open at the close, their marked change over the session and their
-  unrealized net at the close. Arms trade the same fills, so nothing here adds arms together.
+  (gross, fees, net), the lots open at the close and their marked change over the session, gross at
+  the session's last bid. Arms trade the same fills, so nothing here adds arms together.
 - **next_buys**: where each arm would buy next at the session's close, by the module's own
   `rules.buy_level` and `paper_loop.chain_anchor`, folded by level; an arm at a cap has none.
 - **next_session**: the next session's levels the same way, from the book at this close, once its
   reference close (this session's posted close) is known: recorded by the next session's ticks, or
   posted in the stream cache. Null until then.
 
-Marks are what a sale at the session's last bid would net, by `rules.money` (both fills' fees), as
-`analytics.equity` marks. A lot bought this session is marked from its cost; a lot held over from
-the previous session's last bid.
+Marks are gross at the session's last bid, before the cost of selling: shares times the bid less
+the buy price, the basis the arm strip (`core.excursions.armmarked`) and the open lots use. A lot
+bought this session is marked from its cost; a lot held over from the previous session's last bid.
 
 `live_day` is the live ledger's session: the arm and disarm from the suite's arm journal, the
 dry-run intents and blocks from the journal, the orders and lots of the session, the last tick's
@@ -317,22 +317,21 @@ def _arm_rows(
     for arm, lots in lots_by_arm.items():
         held = [lot for lot in _as_of_close(lots, day) if lot["status"] == "open"]
         sold = [lot for lot in lots if lot["status"] == "closed" and lot["sell_session"] == day]
-        change = unreal = 0.0
+        change = 0.0
         unmarked = 0
         for lot in held:
             bid = bids.get((day, lot["symbol"]))
             if bid is None:
                 unmarked += 1
                 continue
-            now = rules.money(lot["quantity"], lot["buy_price"], bid)["net_pnl"]
-            unreal += now
+            now = rules.money(lot["quantity"], lot["buy_price"], bid)["gross_pnl"]
             before = 0.0
             if lot["buy_session"] < day:
                 pb = bids.get((prev_day, lot["symbol"])) if prev_day else None
                 if pb is None:
                     unmarked += 1
                     continue
-                before = rules.money(lot["quantity"], lot["buy_price"], pb)["net_pnl"]
+                before = rules.money(lot["quantity"], lot["buy_price"], pb)["gross_pnl"]
             change += now - before
         out[arm] = {
             "arm": arm,
@@ -343,7 +342,6 @@ def _arm_rows(
             "net_pnl": _round(sum(lot["net_pnl"] or 0.0 for lot in sold)),
             "open_at_close": len(held),
             "marked_change": None if unmarked else _round(change),
-            "unrealized": None if unmarked else _round(unreal),
             "unmarked": unmarked,
             "open_lots": [
                 {
@@ -593,6 +591,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         | {r[0] for r in live.execute("SELECT DISTINCT session_date FROM ladder_loop_iterations") if r[0]}
     )
     day = _pick_day(live_days, day)
+    today = _et.today_iso()
     block = live_gates.live_block(config)
     arm = str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
     pilot = sorted({str(f).strip().upper() for f in (block.get("symbols") or []) if str(f).strip()})
@@ -679,6 +678,9 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         "mode": "live",
         "date": day,
         "sessions": _stepper(live_days, day),
+        # Whether today is a session by the market's calendar, whatever the ledger holds for it yet: a page
+        # reads the loop's closed state from this and the clock, never from "no row today".
+        "today": {"date": today, "session": _cal.is_trading_day(date.fromisoformat(today))},
         "arm": arm,
         "funds": pilot,
         "dry_run": block.get("dry_run") is not False,
