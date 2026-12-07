@@ -741,6 +741,21 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
 _EARNINGS_CALENDAR_MIN_DAYS = 7
 
 
+def _earnings_calendar_drop(raw: dict[str, Any]) -> str | None:
+    """Why the calendar is suspect when a pull deleted most of the announcements ahead of today and
+    they have not come back. `scripts/refresh_dolt_data.py` decides that and keeps the record until
+    they recover; this only reports it. None when there is no record."""
+    drop = raw.get("earnings_calendar_drop")
+    if not isinstance(drop, dict):
+        return None
+    return (
+        f"The pull on {drop.get('pulled_on')} cut the announcements dated after {drop.get('after')} from "
+        f"{drop.get('before_pull')} to {drop.get('after_pull')}, and they have not come back: upstream's "
+        "calendar update deleted future dates. The pull itself worked, so rerunning it will not "
+        "restore them; compare the earnings clone's last two earnings_calendar commits."
+    )
+
+
 def _check_earnings_calendar(cfg: dict[str, Any]) -> list[Finding]:
     """Warn while the earnings announcement calendar is RUNNING OUT, not after it has.
 
@@ -786,6 +801,7 @@ def _check_earnings_calendar(cfg: dict[str, Any]) -> list[Finding]:
         remaining = (datetime.fromisoformat(max_date).date() - timeutil.now_et().date()).days
     except ValueError:
         return []
+    drop = _earnings_calendar_drop(raw)
     if remaining < _EARNINGS_CALENDAR_MIN_DAYS:
         return [
             Finding(
@@ -794,8 +810,18 @@ def _check_earnings_calendar(cfg: dict[str, Any]) -> list[Finding]:
                 "Earnings calendar running out",
                 f"The announcement calendar reaches only {max_date} ({remaining} day(s) ahead). "
                 "Past it the scanner finds nothing and the module stops trading SILENTLY — no "
-                "error, no ledger row. Run scripts/refresh_dolt_data.py or check the "
-                "earnings-dolt-pull step.",
+                "error, no ledger row. "
+                + (drop or "Run scripts/refresh_dolt_data.py or check the earnings-dolt-pull step."),
+            )
+        ]
+    if drop:
+        return [
+            Finding(
+                "earnings.calendar",
+                WARN,
+                "Earnings calendar lost future announcements",
+                f"The calendar still reaches {max_date}, but the scanner has fewer earnings to "
+                f"look at. {drop}",
             )
         ]
     return [

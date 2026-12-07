@@ -18,7 +18,12 @@ exactly where it was.
 
 The state file is what makes the staleness VISIBLE: `state/dolt_data.json` records the calendar's
 furthest date, and the watchdog reads that file (it is stdlib-and-files only, so it cannot query
-Dolt itself) to warn before the horizon runs out rather than after.
+Dolt itself) to warn before the horizon runs out rather than after. It also records how many
+announcements lie ahead of today before and after the pull, and a drop record (see `calendar_drop`)
+when a pull deleted most of them, kept until they come back. That is how the watchdog tells an
+upstream update that deleted future announcements from a clone that is not being pulled: on
+2026-12-05 upstream's weekly calendar update removed every date after 12-04 and added none, and the
+pull that brought it in reported success.
 
 After the pulls it compacts any clone whose loose storage has grown past a threshold (see
 `compact_loose`): each pull leaves uncompressed table files behind, and on 2026-10-01 the first
@@ -38,6 +43,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from cherrypick.core import home as _home
 from cherrypick.core import progress
@@ -166,6 +172,67 @@ def calendar_max_date(
     return None, error
 
 
+def _read_forward_once(after: str) -> int:
+    import mysql.connector as _mysql
+
+    cn = _mysql.connect(host="127.0.0.1", port=3306, user="root", database="earnings", connection_timeout=15)
+    try:
+        cur = cn.cursor()
+        cur.execute("SELECT COUNT(*) FROM earnings_calendar WHERE date > %s", (after,))
+        row = cur.fetchone()
+        return int(row[0]) if row else 0
+    finally:
+        cn.close()
+
+
+def forward_count(after: str, read=None, attempts: int = READ_ATTEMPTS, pause=None) -> int | None:
+    """How many announcements are dated after `after`, or None when the calendar cannot be read.
+    Retried like the date read: the count after a pull is the one most likely to land while the
+    server is still settling, and a missing count is a pull the drop check cannot judge."""
+    read = read or _read_forward_once
+    pause = pause if pause is not None else (lambda: time.sleep(READ_PAUSE_S))
+    for attempt in range(attempts):
+        if attempt:
+            pause()
+        try:
+            return read(after)
+        except Exception:  # noqa: BLE001 -- a count is optional; the max-date read reports failures
+            continue
+    return None
+
+
+# A pull that leaves fewer than half the announcements that were ahead of today, and at least this
+# many fewer, is upstream deleting future dates (2026-12-05: 197 -> 0), not dates moving: an
+# ordinary weekly update adds rows, and a reschedule moves one rather than deleting it.
+DROP_MIN_ROWS = 20
+
+
+def _sharp_drop(before, after) -> bool:
+    return (
+        isinstance(before, int)
+        and isinstance(after, int)
+        and before - after >= DROP_MIN_ROWS
+        and after * 2 < before
+    )
+
+
+def calendar_drop(before: int | None, after: int | None, today: str, previous: dict | None) -> dict | None:
+    """The drop record the watchdog warns on. This pull's, when it cut the announcements ahead of
+    today sharply; otherwise the previous one, for as long as the count has not recovered to half
+    what it was before that drop -- the next day's pull compares nothing with nothing, and a warning
+    that cleared then would go quiet while the dates were still missing. None once they are back."""
+    if _sharp_drop(before, after):
+        return {"pulled_on": today, "after": today, "before_pull": before, "after_pull": after}
+    if isinstance(previous, dict) and isinstance(previous.get("before_pull"), int):
+        if not isinstance(after, int) or after * 2 < previous["before_pull"]:
+            return previous
+    return None
+
+
+def _today_et() -> str:
+    return datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+
+
 # Compaction. Dolt keeps a clone's history in compressed archives (`*.darc`); each pull adds
 # uncompressed table files beside them, plus its write journal, and nothing reclaims either until
 # a garbage collection rewrites them. Compacting only past a threshold makes it free on the days
@@ -230,14 +297,17 @@ def _write_state(payload: dict) -> None:
     write_json_atomic(_home.state_dir() / STATE_NAME, payload, indent=2, default=None)
 
 
+def _read_state() -> dict:
+    try:
+        return json.loads((_home.state_dir() / STATE_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def recheck() -> dict:
     """Re-read the calendar into the existing state file without pulling -- how a read that failed
     transiently is cleared the same day instead of warning until the next pull."""
-    path = _home.state_dir() / STATE_NAME
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        payload = {}
+    payload = _read_state()
     max_date, error = calendar_max_date()
     payload.update(
         {
@@ -264,6 +334,9 @@ def main(argv=None) -> int:
 
     base = _data_dir()
     results = {}
+    # The same cutoff before and after, so the difference is what the pull did, not the passing day.
+    today = _today_et()
+    forward_before = None if args.dry_run else forward_count(today, attempts=1)
     if not args.dry_run:
         # The "symbol" of a pull is the clone's name: the split is per database.
         for name in progress.track(
@@ -280,6 +353,7 @@ def main(argv=None) -> int:
     # After the calendar read, so a compaction can never delay the number the watchdog acts on; and
     # only for clones that pulled cleanly -- a failed pull is the thing to look at, not its storage.
     compaction = {} if args.dry_run else compact_loose(base, [n for n, r in results.items() if r.get("ok")])
+    forward_after = None if args.dry_run else forward_count(today)
     payload = {
         "refreshed_at": datetime.now(UTC).isoformat(),
         "databases": results,
@@ -288,6 +362,15 @@ def main(argv=None) -> int:
         "earnings_calendar_max_date": max_date,
         "earnings_calendar_error": error,
         "earnings_calendar_checked_at": datetime.now(UTC).isoformat(),
+        # What the pull did to the announcements still ahead, and the drop the watchdog warns on.
+        "earnings_calendar_forward": {
+            "after": today,
+            "before_pull": forward_before,
+            "after_pull": forward_after,
+        },
+        "earnings_calendar_drop": calendar_drop(
+            forward_before, forward_after, today, _read_state().get("earnings_calendar_drop")
+        ),
     }
     if not args.dry_run:
         _write_state(payload)
