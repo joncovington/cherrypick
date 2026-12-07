@@ -196,14 +196,16 @@ def test_a_replay_held_behind_a_failed_call_is_cancelled_and_never_blocks_the_ne
     tmp_path, monkeypatch
 ):
     monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path))
-    for dead in ("failed", "stopped", "cancelled"):
-        held = [{"id": 7, "step": "mine-2611291300-ask", "status": dead},
-                {"id": 8, "step": "mine-2611291300", "status": "queued"}]  # fmt: skip
+    for dead in researchqueue.DEAD:
+        held = [{"id": 7, "study": "variants", "step": "mine-2611291300-ask", "status": dead},
+                {"id": 8, "study": "variants", "step": "mine-2611291300", "status": "queued",
+                 "after": "variants/mine-2611291300-ask"}]  # fmt: skip
         q = _Queue(held)
         assert _queue(q)["ok"], dead
         assert q.cancelled == [8], "the held replay can never run, so it goes"
-    waiting = [{"id": 7, "step": "mine-2611291300-ask", "status": "running"},
-               {"id": 8, "step": "mine-2611291300", "status": "queued"}]  # fmt: skip
+    waiting = [{"id": 7, "study": "variants", "step": "mine-2611291300-ask", "status": "running"},
+               {"id": 8, "study": "variants", "step": "mine-2611291300", "status": "queued",
+                "after": "variants/mine-2611291300-ask"}]  # fmt: skip
     q = _Queue(waiting)
     assert _queue(q)["code"] == "conflict" and q.cancelled == [], "a replay waiting on a live call stays"
 

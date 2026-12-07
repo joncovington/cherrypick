@@ -27,6 +27,8 @@ before the ET date the chain is queued (a fetch that runs through the last finis
   `step-2`, ...), each after the one before, so a later pass retries what an earlier one could
   not get, and a pass with nothing left to do is done. A plan that must plan again from what was
   fetched declares its second plan and fetch steps explicitly.
+- A step may declare `"once": true`: a setup step (the full set's probe) that `queue-chain` queues and the
+  nightly refresh (`fullsetrefresh`) leaves out. No later step should read its `output`.
 - Every step is checked before any row is added: one live row per name, and each kind's arguments. A
   chain is queued whole or not at all.
 
@@ -38,14 +40,17 @@ from __future__ import annotations
 import ast
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import calendar as _cal
+from cherrypick.core import clock as _clock
 from cherrypick.core import home as _home
 
 from . import researchqueue as rq
 
-STEP_KEYS = frozenset({"step", "kind", "args", "task_args", "output", "priority", "repeat"})
+STEP_KEYS = frozenset({"step", "kind", "args", "task_args", "output", "priority", "repeat", "once"})
 #: The most passes a repeated fetch unrolls to.
 MAX_REPEAT = 10
 
@@ -99,6 +104,8 @@ def check(chain, name: str = "CHAIN") -> list[dict]:
                 )
             if type(repeat) is not int or not 1 <= repeat <= MAX_REPEAT:
                 raise BadChain(f"{name}: step {s['step']!r}: repeat is a whole number, 1 to {MAX_REPEAT}")
+        if "once" in s and type(s["once"]) is not bool:
+            raise BadChain(f"{name}: step {s['step']!r}: once is true or false")
         for n in step_names(s["step"], repeat):
             if n in seen:
                 raise BadChain(f"{name}: step {n!r} appears twice")
@@ -136,6 +143,12 @@ def _fill(value: Any, subs: dict[str, str]) -> Any:
     return value
 
 
+def previous_session(today: date | None = None) -> str:
+    """The last finished session: the trading day before `today` (the ET date now, unless given). The
+    one source of the chain's `{last_session}` and of the night a refresh runs through."""
+    return _cal.previous_trading_day(today or _clock.now_et().date()).isoformat()
+
+
 def plan_rows(
     chain: list[dict],
     study: str,
@@ -147,10 +160,7 @@ def plan_rows(
     """The rows a chain queues, in order: each one's study, step, kind, task args, output and after.
     `last_session` fills `{last_session}` (the trading day before today ET, unless a caller fixes it)."""
     if last_session is None:
-        from cherrypick.core import calendar as _cal
-        from cherrypick.core import clock as _clock
-
-        last_session = _cal.previous_trading_day(_clock.now_et().date()).isoformat()
+        last_session = previous_session()
     subs = {"results": results.as_posix(), "home": _home.home().as_posix(), "last_session": last_session}
     rows, prev = [], after
     for s in chain:

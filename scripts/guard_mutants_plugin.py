@@ -62,6 +62,10 @@ def _no_groups(*_args, **_kwargs):
     return {}
 
 
+def _places_live(broker, spec):
+    return broker.place(spec, True)
+
+
 def _unguarded(_log, fn, *args, **kwargs):
     return fn(*args, **kwargs)
 
@@ -456,6 +460,7 @@ REPLACEMENTS = {
     "devnull_stderr": lambda: _devnull_stderr,
     "nothing": lambda: _nothing,
     "always_false": lambda: _always_false,
+    "places_live": lambda: _places_live,
     "gone_at_once": lambda: _gone_at_once,
     "no_groups": lambda: _no_groups,
     "unguarded": lambda: _unguarded,
@@ -1274,6 +1279,18 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.live_tick",
         attr="dry_run",
         replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-sell-check-dry",
+        breaks="the ladder's sell check or intent validation submits live instead of the broker's dry run",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_the_sell_check_places_nothing_and_writes_no_lot_or_order",
+            "tests/test_live_tick.py::test_a_dry_run_intent_carries_the_brokers_validation",
+        ),
+        module="cherrypick.ladder.live_tick",
+        attr="dry_run_place",
+        replacement="places_live",
     ),
     Mutant(
         id="ladder-adapter-gates",

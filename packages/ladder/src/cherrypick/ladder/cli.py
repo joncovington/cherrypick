@@ -66,10 +66,37 @@ def cmd_equity(args) -> int:
     return _print({"ok": True, **analytics.equity(conn, args.arm), "breaks": db.measurement_breaks(conn)})
 
 
+def _positive(value) -> float | None:
+    return (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+        else None
+    )
+
+
+def _shadow_lot_dollars(config: dict, block: dict, arm: str, funds: list) -> dict:
+    """The lot sizes `ladder shadow` shows beside its verdicts, as each side resolves them from the
+    config now: live's `live.lot_dollars`, and paper's for each fund (the arm's, then the fund's own).
+    An arm that is not an enabled one, or a size that is not a positive number, is None."""
+    from cherrypick.ladder import paper_loop, stream_request
+
+    params = paper_loop.arms(config).get(arm)
+    spec = stream_request.names(config)
+    names = {str(f).strip().upper() for f in funds}
+    paper = {
+        n: None
+        if params is None
+        else _positive(paper_loop.name_params(params, spec.get(n, {}))["lot_dollars"])
+        for n in names
+    }
+    return {"live_lot_dollars": _positive(block.get("lot_dollars")), "paper_lot_dollars": paper}
+
+
 def cmd_shadow(args) -> int:
     from cherrypick.ladder import db, live_db, live_gates, shadow
 
-    block = live_gates.live_block(load_config(args.config))
+    config = load_config(args.config)
+    block = live_gates.live_block(config)
     arm = args.arm or str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
     funds = block.get("symbols") if isinstance(block.get("symbols"), list) else []
     live_path = args.live_db or live_db.live_db_path()
@@ -80,7 +107,11 @@ def cmd_shadow(args) -> int:
     try:
         paper = db.connect_ro(args.db)
         try:
-            return _print(shadow.report(live, paper, arm=arm, funds=funds, since=args.since))
+            try:
+                sizes = _shadow_lot_dollars(config, block, arm, funds)
+            except (AttributeError, TypeError, ValueError):
+                sizes = {}  # only shown beside the verdicts: unreadable, they show null
+            return _print(shadow.report(live, paper, arm=arm, funds=funds, since=args.since, **sizes))
         finally:
             paper.close()
     finally:

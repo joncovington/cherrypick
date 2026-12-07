@@ -207,3 +207,38 @@ def test_doctor_says_ok_when_every_store_is_current_and_warns_when_the_check_rai
     monkeypatch.setattr(watchdog, "_check_store_freshness", boom)
     [c] = doctor._store_freshness_checks({})
     assert c.status == doctor.WARN and "RuntimeError: cache unreadable" in c.detail
+
+
+def _refresh_state(**fields):
+    from cherrypick.orchestrator import config as cfgmod
+
+    path = cfgmod.state_file("fullset-refresh.json")
+    path.write_text(json.dumps(fields), encoding="utf-8")
+
+
+def test_the_finding_says_the_refresh_cannot_fetch_when_the_job_found_no_vendor_key(backtest):
+    backtest(VERDICT)
+    _refresh_state(through="2026-12-04", no_key="2026-12-07")
+    [f] = watchdog._check_store_freshness({}, MORNING)
+    assert f.status == WARN and f.members == ("eod_chains.db", "open_interest.db")
+    assert "open_interest.db last 2026-11-16 (15 behind)" in f.message
+    assert "no vendor key in the keyring" in f.message and "2026-12-07" in f.message
+    assert backtest.keys == [True], "the tick read a state file, never the keyring"
+
+
+def test_the_finding_is_unchanged_while_the_job_has_not_recorded_a_missing_key(backtest):
+    backtest(VERDICT)
+    _refresh_state(through="2026-12-07")
+    [f] = watchdog._check_store_freshness({}, MORNING)
+    assert "key" not in f.message
+    assert f.message.endswith("a failed or held one is on the research-queue list.")
+
+
+@pytest.mark.parametrize("text", ["null", "[]", '"no_key"', "{"])
+def test_a_refresh_state_file_that_is_not_an_object_leaves_the_finding_as_it_was(backtest, text):
+    from cherrypick.orchestrator import config as cfgmod
+
+    backtest(VERDICT)
+    cfgmod.state_file("fullset-refresh.json").write_text(text, encoding="utf-8")
+    [f] = watchdog._check_store_freshness({}, MORNING)
+    assert f.status == WARN and f.message.endswith("a failed or held one is on the research-queue list.")

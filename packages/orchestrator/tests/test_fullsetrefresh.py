@@ -261,3 +261,79 @@ def test_the_verb_says_what_it_did_and_fails_when_it_could_not(monkeypatch, caps
     with pytest.raises(SystemExit) as exit_:
         cli.cmd_fullset_refresh({}, SimpleNamespace())
     assert exit_.value.code == 1
+
+
+NO_KEY = {"available": False, "reasons": ["no vendor key in the keyring"]}
+
+
+def _state(tmp):
+    return json.loads((tmp / "state.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ('{"through": "2026-12-04"}', {"through": "2026-12-04", "no_key": "2026-12-08"}),
+        (None, {"no_key": "2026-12-08"}),
+    ],
+)
+def test_a_night_skipped_for_want_of_the_vendor_key_is_recorded_beside_the_last_session(setup, before, after):
+    go, calls, _, tmp = setup
+    if before:
+        (tmp / "state.json").write_text(before, encoding="utf-8")
+    out = go(feature=lambda: NO_KEY)
+    assert out["ok"] and out["queued"] == [] and "no vendor key in the keyring" in out["skipped"]
+    assert _state(tmp) == after, "the last session is kept when there is one"
+    assert calls["plan"] == [] and calls["queued"] == []
+
+
+def test_a_licence_or_data_skip_is_not_a_key_skip(setup):
+    go, _, _, tmp = setup
+    go(feature=lambda: {"available": False, "reasons": ["vendor licence ended", "no vendor data"]})
+    assert not (tmp / "state.json").exists()
+
+
+def test_a_night_that_finds_the_key_again_clears_the_record_even_when_it_queues_nothing(setup):
+    go, calls, queue, tmp = setup
+    go(feature=lambda: NO_KEY)
+    (tmp / "state.json").write_text('{"through": "2026-12-04", "no_key": "2026-12-08"}', encoding="utf-8")
+    queue[fr.STUDY].append(
+        _row(2, "zero-spx", "running")
+    )  # the gate passes, then a row at work skips the night
+    out = go(today=date(2026, 12, 9))
+    assert "still running" in out["skipped"] and calls["queued"] == []
+    assert _state(tmp) == {"through": "2026-12-04"}
+    queue[fr.STUDY].clear()
+    go(today=date(2026, 12, 9))
+    assert _state(tmp) == {"through": "2026-12-08"}, "a night that queues replaces the whole record"
+
+
+def test_a_night_skipped_for_another_reason_after_a_key_skip_clears_the_record(setup):
+    go, _, _, tmp = setup
+    (tmp / "state.json").write_text('{"through": "2026-12-04", "no_key": "2026-12-08"}', encoding="utf-8")
+    go(today=date(2026, 12, 9), feature=lambda: {"available": False, "reasons": ["vendor key not checked"]})
+    assert _state(tmp) == {"through": "2026-12-04"}, (
+        "the finding must not blame a key the gate no longer names"
+    )
+
+
+def test_a_record_that_cannot_be_written_does_not_fail_the_night(setup, monkeypatch):
+    """The record is advisory: a locked or full state folder must not turn a clean skip into a crash."""
+    go, _, _, _ = setup
+
+    def refuse(path, payload, **kw):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(fr.jsonio, "write_json_atomic", refuse)
+    out = go(feature=lambda: NO_KEY)
+    assert out["ok"] and out["queued"] == [] and "no vendor key" in out["skipped"]
+
+
+def test_the_refresh_leaves_out_a_step_the_chain_marks_once_and_drops_every_repeat():
+    chain = [
+        {"step": "setup", "kind": "fetch-chains", "task_args": {}, "once": True},
+        {"step": "fetch", "kind": "fetch-chains", "task_args": {}, "repeat": 2},
+    ]
+    assert fr._once(chain) == [
+        {"step": "fetch", "kind": "fetch-chains", "task_args": {}, "priority": fr.PRIORITY}
+    ]
