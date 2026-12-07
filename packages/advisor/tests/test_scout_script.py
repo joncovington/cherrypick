@@ -76,11 +76,13 @@ ANSWER = json.dumps(
         "result": REPLY,
         "total_cost_usd": 1.25,
         "num_turns": 7,
-        "usage": {"server_tool_use": {"web_search_requests": 3, "web_fetch_requests": 4}},
+        # The CLI's real shape: its built-in web tools leave server_tool_use at zero and count
+        # searches per model; it reports no count of fetches anywhere.
+        "usage": {"server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}},
         "modelUsage": {
             "claude-test-1": {"inputTokens": 10, "outputTokens": 20, "cacheReadInputTokens": 30,
-                              "cacheCreationInputTokens": 40, "costUSD": 1.0},
-            "claude-house-1": {"inputTokens": 1, "outputTokens": 2, "costUSD": 0.25},
+                              "cacheCreationInputTokens": 40, "webSearchRequests": 2, "costUSD": 1.0},
+            "claude-house-1": {"inputTokens": 1, "outputTokens": 2, "webSearchRequests": 1, "costUSD": 0.25},
         },
     }
 )  # fmt: skip
@@ -88,12 +90,11 @@ USAGE = {
     "cost_usd": 1.25,
     "turns": 7,
     "web_searches": 3,
-    "web_fetches": 4,
     "models": {
         "claude-test-1": {"input_tokens": 10, "output_tokens": 20, "cache_read_tokens": 30,
-                          "cache_creation_tokens": 40, "cost_usd": 1.0},
+                          "cache_creation_tokens": 40, "web_searches": 2, "cost_usd": 1.0},
         "claude-house-1": {"input_tokens": 1, "output_tokens": 2, "cache_read_tokens": 0,
-                           "cache_creation_tokens": 0, "cost_usd": 0.25},
+                           "cache_creation_tokens": 0, "web_searches": 1, "cost_usd": 0.25},
     },
 }  # fmt: skip
 
