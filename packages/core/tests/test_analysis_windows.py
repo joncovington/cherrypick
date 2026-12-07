@@ -146,3 +146,17 @@ def test_the_cli_names_each_arms_first_entry_and_where_its_read_starts(tmp_path)
         assert (control["read_from"], control["read_from_set_by"]) == ("2026-10-01", "first_entry")
     rh = cli.cmd_read(_args(tmp_path))["groups"]["range-high"]["window"]
     assert (rh["read_from"], rh["read_from_set_by"]) == ("2026-10-13", "first_entry")
+
+
+def test_the_cli_says_whether_the_schema_holds_shares(tmp_path):
+    _flies(tmp_path / "f.db")
+    assert cli.cmd_read(_args(tmp_path))["holds_shares"] is False
+
+
+def test_the_cli_names_the_sessions_the_stress_test_and_the_sharpe_wait_for(tmp_path):
+    from cherrypick.core import metrics
+    from cherrypick.core.analysis import STRESS_MIN_SESSIONS
+
+    _flies(tmp_path / "f.db")
+    out = cli.cmd_read(_args(tmp_path))["thresholds"]
+    assert out == {"stress_sessions": STRESS_MIN_SESSIONS, "sharpe_sessions": metrics.MIN_EFFECTIVE_N}

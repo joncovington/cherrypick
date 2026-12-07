@@ -104,7 +104,7 @@ describe("ArmCard", () => {
     }); // fmt: skip
     const held = { min_sessions: 5, skipped: 3, rows: [row("1-6 days", 240, false), row("21+ days", -310, true)] };
     const html = card(arm({ held }));
-    expect(html).toContain("by days held");
+    expect(html).toContain("by calendar days held");
     expect(html).toContain("set by the exits");
     expect(html).toContain("21+ days");
     expect(html).toContain("-$310.00");

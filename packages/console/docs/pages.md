@@ -679,27 +679,36 @@ or names no arm, the card says so. It has no analysis tab either, and `/weeklypu
 performance.
 
 **An arm's page** (`components/armpage/ModuleArmPage.tsx`) puts the arm's standing under the path
-back (`StandingLine`): its chip and what it means for the arm. Its record leads with a strip of five
-(`ArmStrip`): closed net, open at its mark, the two together (marked net, before closing costs), the
-deepest the two fell below their high, and its sessions (every session the loop ran, and how many had
-a close). The marked figures come from one replay (`core.excursions.armmarked`, ladder so far: each
-held lot at the fund's minute bid), so they reconcile. `core.metrics read` names the strip each group
-gets (`strip`): `marked` where it marks the arm, `by_session` for a module that holds nothing past the
-close (`core.ledgers.holds_overnight`; MEIC and flies), where open reads none and the fall is closed,
-by session. A module that holds positions and does not yet mark its arms whole gets neither and draws
-no strip: a fall by session alone reads $0 for an arm that sank between
-closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
-Its cumulative chart stops an arm's line before the first session holding a trade with no recorded
-net (`first_unscored` from `core.metrics read`, `firstUnscored` on the group), and a line under the
-chart names the arm, that session and how many trades lack a net. The drawdown chart and the regime
-card's running net stop before the same session, each with its own line saying so; the drawdown's
-figures and the regime tiles still read every session. Its cumulative card draws the drawdown
-under the running net, on the same dates (`UnderwaterCard`, `core.analysis.underwater` through
-`core.metrics read`): the fall below the highest net so far per session, with the current, deepest
-and typical (median episode) falls and the mean calendar days from a high to a new one over the falls
-that recovered. An arm that never closed a session below its high gets a line saying so, not a chart
-of a flat zero. An arm with a trade whose net is not recorded gets the chart only if it fell before
-that session, never the "Never below" line, and always the line saying where the chart stops. Under it, "Which days made money?" lays the arm's sessions out as a calendar
+back (`StandingLine`): its chip and what it means for the arm. Its record (`ArmRecord.tsx`) reads top to
+bottom, and draws a placeholder of fixed height until both its reads (performance and analysis) land,
+so no card appears and then folds away. One line says where the figures are read from: core's
+`read_from` and what set it ("its first entry", or where the arm's era or the suite window opens), the
+sessions with a close and the ledger. One line per row of the changes read says the arm against what it
+is read against (`ControlLine.tsx`, shared with MEIC's page); a control says who is read against it.
+
+**The record** leads with a strip of five (`ArmStrip`): closed net, open at its mark, the two together
+(marked net, before closing costs), the deepest the two fell below their high, and its sessions (every
+session the loop ran, and how many had a close). The marked figures come from one replay
+(`core.excursions.armmarked`, ladder so far: each held lot at the fund's minute bid), so they
+reconcile. `core.metrics read` names the strip each group gets (`strip`): `marked` where it marks the
+arm, `by_session` for a module that holds nothing past the close (`core.ledgers.holds_overnight`; MEIC
+and flies), where open reads none and the fall is closed, by session. A module that holds positions and
+does not yet mark its arms whole gets neither and draws no strip: a fall by session alone reads $0 for
+an arm that sank between closes. The reading's tiles follow in two rows, edge and risk, each figure
+once: the strip carries the sample and net, and the per-trade drawdown is left out (the strip's fall is
+the arm's). A book that holds a fund's shares (`core.ledgers.holds_shares`, `holdsShares` on the
+analysis read: ladder) has no max profit, so no capture rate. The per-session Sharpe and P(Sharpe > 0)
+wait for core's minimum sessions (`thresholds.sharpeSessions`). The per-trade histogram is under them.
+
+One chart draws the running net (`ArmCumulative`): the closed net session by session, the arm marked now
+and its deepest fall below its high (both from `marked`, a dot and a dashed drop, each named with core's
+figure in the legend), the reference it is read against, the measurement breaks, and the market's trend
+each session as a ribbon under it with each trend's net per session. Its y-axis steps on round values
+(1, 2, 2.5 or 5 of a power of ten) and tops out at the first step at or above the highest value. Its
+labels are HTML, so the stretched chart never distorts them. The closed line stops before the first
+session holding a trade with no recorded net (`first_unscored` from `core.metrics read`,
+`firstUnscored` on the group), and the note under the chart names that session and how many trades lack
+a net. Exit reasons and the measurement breaks open from under it. Then "Which days made money?" lays the arm's sessions out as a calendar
 (`SessionCalendar`, `core.analysis.session_calendar` through `core.metrics read`): a row a weekday, a
 column a week from the arm's first entry, each cell the day's closed net and each week's net along the
 bottom. A session the loop ran that closed nothing reads $0, a holiday reads closed, an early close
@@ -708,6 +717,18 @@ half an hour of the regular session (`core.analysis.loop_gap`, from the loop log
 down, the loop stopped) has a dashed edge, reads partial where it closed nothing and never $0, and
 says the gap in its title. A module that keeps no loop log (MEIC; `loopLog` false) cannot tell a quiet
 session from an unknown one, and the note under the calendar says so. It is display only: the metrics still count the sessions with a close.
+
+**The risk** follows: what the arm holds now where the module passes it (ladder's open lots for the
+arm, at the bid and gross, with the calendar days each has been held, and no total: the strip states
+the open figure), how far positions swung (the excursions, and the worst open loss against net), the
+session nets binned with an x-axis (the CVaR once it has its sessions), the stress test once it has its
+sessions, and the arm's peak risk. **The run** is the session and trade runs, the best and worst trade,
+net by calendar days held, and the rolling window once an era has 20 sessions. **Edge** is the net
+without the biggest winners, the net at worse fills where slippage is recorded, and the breakdowns,
+folded (without the release, VIX and term cuts for a book of shares). Last, one "waiting on data" line
+(`WaitingLine.tsx`) names every figure still short of data with when it shows, grouped by that
+threshold, from core's own numbers (`At 20 sessions (9 now): the rolling mean and Sharpe, session CVaR,
+the reordered and block stress tests.`), and an allocation not declared ("Not set").
 
 MEIC's sessions tab draws the same calendar for the page's scope (`scopedSessionDays` in
 `lib/sessionDays.ts`): each cell the scope's own closed net from the deep read, so the symbol and arm
@@ -724,8 +745,6 @@ with its trades and sessions. A cut left with nothing to compare is one line at 
 (`powerNote`). On the sessions tab the deep read waits until the page knows its era (`ready`), so it
 runs once, and the calendar's marks are read beside it, not after it.
 
-The analysis slide's first section on the page is "the run", so it does not repeat the reading's
-"the record".
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
 the automations module's performance read: `StandingLine` under its path back, and the drawdown
 (`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It

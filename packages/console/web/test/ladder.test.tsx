@@ -12,7 +12,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderToday, LadderPositions, LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
+const { LadderToday, LadderPositions, LadderArms, LadderArmLots, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
 const { heldLots, lotModel, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
@@ -241,6 +241,22 @@ describe("ladder's open lots", () => {
 
   it("says no lot is held on an empty book", () => {
     expect(html(<LadderPositions data={payload({ openLots: [] })} />)).toContain("no lot is held");
+  });
+});
+
+describe("an arm's open lots, on its page", () => {
+  it("lists only that arm's lots, at the bid and gross, with calendar days held", () => {
+    const out = html(<LadderArmLots data={payload()} arm="once" />);
+    expect(out).toContain("open lots · at the bid, gross");
+    expect(out).toContain("TQQQ");
+    expect(out).not.toContain("SOXL");
+    expect(out).toContain("20 × 46.50");
+    expect(out).toContain("1 calendar day");
+    expect(out).toContain("-$8.00");
+  });
+
+  it("says so when the arm holds nothing", () => {
+    expect(html(<LadderArmLots data={payload()} arm="chain" />)).toContain("chain holds no lot");
   });
 });
 

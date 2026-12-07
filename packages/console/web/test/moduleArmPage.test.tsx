@@ -47,7 +47,7 @@ describe("an arm's page in calendars and contango", () => {
     expect(baseWords("control", undefined)).toContain("the control");
   });
 
-  it("reads against control, what it did and its analysis, in that order", () => {
+  it("leads with the arm against control, then the record, the risk, the run and edge, in that order", () => {
     const out = html(<ModuleArmPage module="contango" name="tight-exit" />);
     const at = ARM_JUMPS.map((j) => out.indexOf(`id="${j.id}"`));
     expect(at.every((i) => i > -1)).toBe(true);

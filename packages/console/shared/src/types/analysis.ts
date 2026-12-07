@@ -217,6 +217,13 @@ export interface ModuleAnalysisResult {
   nRecords: number;
   /** The declared-allocation file the read used, and why it applied nothing if it was refused. */
   allocations: { path: string | null; error: string | null };
+  /** The module holds a fund's shares, not an option structure (`core.ledgers.holds_shares`): the arm
+   *  page leaves out capture rate and the release, VIX and term cuts, which have nothing to read there.
+   *  Absent on a failed read. */
+  holdsShares?: boolean;
+  /** The sessions the stress test and the per-session Sharpe and P(Sharpe > 0) wait for, so the arm
+   *  page's waiting line can say when each shows. Absent from an older core. */
+  thresholds?: { stressSessions: number; sharpeSessions: number };
   groups: ModuleAnalysisGroup[];
   error: string | null;
 }

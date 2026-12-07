@@ -1402,6 +1402,16 @@ def arms_share_lots(schema: str) -> bool:
     return schema in ARMS_SHARE_LOTS
 
 
+#: Schemas that hold a fund's shares, not an option structure: no max profit, so no capture rate, and no
+#: option regime, so no release, VIX or term cut. A display fact: no figure is read differently for it.
+SHARE_SCHEMAS = frozenset({"ladder_lot", "contango_etf"})
+
+
+def holds_shares(schema: str) -> bool:
+    """Whether `schema` holds a fund's shares (`SHARE_SCHEMAS`) rather than an option structure."""
+    return canonical_schema(schema) in SHARE_SCHEMAS
+
+
 def holds_overnight(schema: str) -> bool:
     """Whether `schema` can hold a position past the close (its open reader is not `_no_overnight`)."""
     return OPEN_READERS.get(schema) is not _no_overnight

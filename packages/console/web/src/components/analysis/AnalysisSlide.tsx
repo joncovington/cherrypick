@@ -94,7 +94,7 @@ const BASIS_HOW: Record<NonNullable<PeakRiskReading["basis"]>, string> = {
  * in one session as core's `span` says, and the allocation a person declared for it. Six tiles, so the
  * row never comes out ragged.
  */
-export function CapitalTiles({ c }: { c: CapitalReading }) {
+export function CapitalTiles({ c, peakOnly = false }: { c: CapitalReading; peakOnly?: boolean }) {
   const p = c.peak_risk;
   const a = c.allocation;
   const peakSpan = p.withheld === null && p.span ? SPAN_WORDS[p.span] : null;
@@ -106,9 +106,11 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
         BASIS_HOW[p.basis ?? "session"] +
         (p.untimed > 0 ? `; ${String(p.untimed)} without times counted as open all session` : "");
   const declared = a.current !== null;
+  // With no allocation declared, an arm's page says so on its waiting line and draws the peak's three.
+  const peak = peakOnly && !declared;
   return (
     <>
-      <TileGrid count={6}>
+      <TileGrid count={peak ? 3 : 6}>
         <Tile
           label={peakSpan === null ? "peak risk" : `peak risk ${peakSpan}`}
           value={fmtMoney(p.peak)}
@@ -132,30 +134,34 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
           tone={lossTone(c.max_drawdown_over_peak_risk)}
           title={`the session max drawdown as a share of the most the arm had at risk ${atRisk}`}
         />
-        <Tile
-          label="allocation"
-          value={declared ? fmtMoney(a.current) : "none declared"}
-          tone="dim"
-          title={
-            declared
-              ? a.declared.map((d) => `${fmtMoney(d.capital)} from ${d.from}${d.note ? ` (${d.note})` : ""}`).join("; ")
-              : "no allocation is declared for this arm in arm_capital.json"
-          }
-        />
-        <Tile
-          label="return on allocation"
-          value={fmtFrac(a.return, 1)}
-          tone={tone(a.return)}
-          n={declared ? a.covered : null}
-          nUnit="sessions"
-          afterFees={declared}
-        />
-        <Tile
-          label="allocation / max drawdown"
-          value={a.capital_over_max_drawdown === null ? "—" : `${fmtNum(a.capital_over_max_drawdown, 1)}×`}
-          tone="dim"
-          title="the latest declared allocation over the dollar max drawdown of the sessions it covers"
-        />
+        {!peak && (
+          <>
+            <Tile
+              label="allocation"
+              value={declared ? fmtMoney(a.current) : "none declared"}
+              tone="dim"
+              title={
+                declared
+                  ? a.declared.map((d) => `${fmtMoney(d.capital)} from ${d.from}${d.note ? ` (${d.note})` : ""}`).join("; ")
+                  : "no allocation is declared for this arm in arm_capital.json"
+              }
+            />
+            <Tile
+              label="return on allocation"
+              value={fmtFrac(a.return, 1)}
+              tone={tone(a.return)}
+              n={declared ? a.covered : null}
+              nUnit="sessions"
+              afterFees={declared}
+            />
+            <Tile
+              label="allocation / max drawdown"
+              value={a.capital_over_max_drawdown === null ? "—" : `${fmtNum(a.capital_over_max_drawdown, 1)}×`}
+              tone="dim"
+              title="the latest declared allocation over the dollar max drawdown of the sessions it covers"
+            />
+          </>
+        )}
       </TileGrid>
       {p.withheld !== null && (
         <p className="muted" style={{ fontSize: 11 }}>
@@ -356,10 +362,10 @@ export function BreakdownTables({ b, only }: { b: Breakdowns; only?: keyof Omit<
 }
 
 /** The breakdowns card's reading: per dimension, how many buckets, how many are thin, how many trades went unbucketed. */
-function BreakdownSummary({ b }: { b: Breakdowns }) {
+function BreakdownSummary({ b, only }: { b: Breakdowns; only?: ReadonlyArray<keyof Omit<Breakdowns, "min_sessions">> }) {
   const rows = DIMENSION_LABELS.flatMap(([key, , head]) => {
     const t = b[key];
-    return t === undefined ? [] : [{ key, head, t }];
+    return t === undefined || (only !== undefined && !only.includes(key)) ? [] : [{ key, head, t }];
   });
   return (
     <div className="table-scroll">
@@ -577,39 +583,243 @@ const HELD_HELP: CardHelpContent = {
 
 type BreakdownKey = (typeof DIMENSION_LABELS)[number][0];
 
-export function ArmCard({
-  module,
+/** The cuts that read an option's market (scheduled releases, VIX, the VIX term): nothing to read for
+ *  a book that holds a fund's shares (`holdsShares`), so the arm page leaves them out. */
+export const OPTION_CUTS: ReadonlySet<BreakdownKey> = new Set<BreakdownKey>(["event", "vix", "term"]);
+
+/** The breakdown dimensions an arm has rows for, less `omit`, one lightbox tab each. */
+export function breakdownTabs(cuts: Breakdowns | undefined, omit?: ReadonlySet<BreakdownKey>): Array<{ id: BreakdownKey; label: string }> {
+  if (cuts === undefined) return [];
+  return DIMENSION_LABELS.filter(([k]) => cuts[k] !== undefined && omit?.has(k) !== true).map(([k, title, head]) => ({
+    id: k,
+    label: head || title,
+  }));
+}
+
+/** The stress test is withheld (too few sessions): the arm page folds it into its waiting line. */
+export function stressWithheld(a: ArmAnalysis): string | null {
+  return a.stress.withheld;
+}
+
+/** Runs and extremes: session and trade runs, the best and worst trade. */
+export function RunsCard({ a, cardKey, updatedAt }: { a: ArmAnalysis; cardKey: string; updatedAt: number }) {
+  const s = a.stress;
+  const cov = a.coverage;
+  return (
+    <Card title="runs and extremes" collapseKey={cardKey} updatedAt={updatedAt} help={RUNS_HELP}>
+      <TileGrid count={6}>
+        <Tile label="longest up run" value={String(a.session_streaks.longest_win)} tone="dim" nUnit="sessions" n={s.sessions} />
+        <Tile label="longest down run" value={String(a.session_streaks.longest_loss)} tone="dim" nUnit="sessions" n={s.sessions} />
+        <Tile label="current run" value={run(a.session_streaks)} tone="dim" title="sessions in a row up or down, as the series ends" />
+        <Tile
+          label="trade runs"
+          value={`${String(a.streaks.longest_win)} W / ${String(a.streaks.longest_loss)} L`}
+          tone="dim"
+          n={cov.trades}
+          title="longest runs counted trade by trade; where a session holds several positions the session runs are the ones that say how many days in a row"
+        />
+        <Tile
+          label="best trade"
+          value={fmtMoney(a.best_trade?.net ?? null)}
+          tone={tone(a.best_trade?.net ?? null)}
+          afterFees
+          title={a.best_trade?.session ?? undefined}
+        />
+        <Tile
+          label="worst trade"
+          value={fmtMoney(a.worst_trade?.net ?? null)}
+          tone={tone(a.worst_trade?.net ?? null)}
+          afterFees
+          title={a.worst_trade?.session ?? undefined}
+        />
+      </TileGrid>
+      {(cov.entry_spot < cov.trades || cov.entry_time < cov.trades) && (
+        <p className="muted" style={{ fontSize: 11 }}>
+          recorded on {String(cov.entry_time)} of {String(cov.trades)} trades: entry time; {String(cov.entry_spot)}: entry spot;{" "}
+          {String(cov.exit_spot)}: exit spot
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/** P&L by calendar days held, where the arm holds past the day (core leaves `held` null otherwise). */
+export function HeldCard({ a, cardKey, updatedAt }: { a: ArmAnalysis; cardKey: string; updatedAt: number }) {
+  if (a.held === undefined || a.held === null) return null;
+  return (
+    <Card title="by calendar days held" collapseKey={cardKey} updatedAt={updatedAt} help={HELD_HELP} flag="set by the exits">
+      <HeldRows t={a.held} />
+      {a.held.skipped > 0 && (
+        <p className="muted" style={{ fontSize: 11 }}>
+          {String(a.held.skipped)} trades not bucketed: no recorded entry or exit time
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Drawdowns and the stress test. On an arm's page (`armPage`) the arm's strip already says how deep it
+ * fell, so the card keeps only what the strip does not: how many falls, and the stress test.
+ */
+export function StressCard({
   tag,
   a,
+  cardKey,
   updatedAt,
-  regime,
+  armPage = false,
 }: {
-  module: PerformanceModuleId;
   tag: string;
   a: ArmAnalysis;
+  cardKey: string;
   updatedAt: number;
-  /** The arm's nightly regime panel (`ArmRegime`), for a module that writes regime cuts. Passed in
-   *  rather than fetched here, so the card itself holds no data hook. */
-  regime?: ReactNode;
+  armPage?: boolean;
 }) {
   const lb = useOpenParam("an");
   const s = a.stress;
   const dd = a.drawdowns;
   const deepest = dd.deepest[0]?.depth ?? null;
-  const cov = a.coverage;
-  const key = (part: string) => `analysis-${module}-${tag}-${part}`;
   const stressTitle =
     s.withheld !== null
       ? `withheld: ${s.withheld}`
       : `the ${String(Math.round(s.quantile * 100))}th percentile of ${String(s.resamples)} reorderings of the same ${String(s.sessions)} sessions`;
+  return (
+    <Card
+      title={armPage ? "the stress test" : "drawdowns and the stress test"}
+      collapseKey={cardKey}
+      updatedAt={updatedAt}
+      help={DRAWDOWN_HELP}
+    >
+      <TileGrid count={armPage ? 3 : 6}>
+        <Tile label="drawdowns" value={String(dd.count)} tone="dim" title="falls below a previous high, by session" />
+        {!armPage && <Tile label="deepest (session)" value={fmtMoney(loss(deepest))} tone={lossTone(deepest)} afterFees />}
+        {!armPage && (
+          <Tile
+            label="open drawdown"
+            value={dd.open === null ? "none" : fmtMoney(loss(dd.open.depth))}
+            tone={dd.open === null ? "dim" : lossTone(dd.open.depth)}
+            title={dd.open !== null ? `below the ${dd.open.peak_session ?? "start"} high since ${dd.open.low_session}'s low` : undefined}
+          />
+        )}
+        {!armPage && (
+          <Tile
+            label="max drawdown (session)"
+            value={fmtMoney(loss(s.historical))}
+            tone={lossTone(s.historical)}
+            n={s.sessions}
+            nUnit="sessions"
+          />
+        )}
+        <Tile label="reordered, 95th pct" value={fmtMoney(loss(s.reordered))} tone={lossTone(s.reordered)} title={stressTitle} />
+        <Tile
+          label={`blocks of ${String(s.block)}, 95th pct`}
+          value={fmtMoney(loss(s.grouped))}
+          tone={lossTone(s.grouped)}
+          title={
+            s.withheld !== null ? stressTitle : `${stressTitle}, moved in blocks of ${String(s.block)} so a bad stretch stays together`
+          }
+        />
+      </TileGrid>
+      {s.withheld !== null && (
+        <p className="muted" style={{ fontSize: 11 }}>
+          stress test withheld — {s.withheld}
+        </p>
+      )}
+      {dd.deepest.length > 0 && (
+        <div className="pf-mores pf-push">
+          <BoxOpen lb={lb} id={`${tag}~drawdowns`}>
+            deepest drawdowns
+          </BoxOpen>
+        </div>
+      )}
+    </Card>
+  );
+}
 
-  // Breakdown dimensions that have rows, one lightbox tab each.
+/** How the result holds up without its biggest winners. */
+export function DurabilityCard({ a, cardKey, updatedAt }: { a: ArmAnalysis; cardKey: string; updatedAt: number }) {
+  return (
+    <Card title="without the biggest winners" collapseKey={cardKey} updatedAt={updatedAt} help={DURABILITY_HELP} flag="not re-run">
+      <DurabilityTable d={a.durability} />
+    </Card>
+  );
+}
+
+/** The net at worse fills, where the module models slippage. */
+export function ExecutionCard({ a, cardKey, updatedAt }: { a: ArmAnalysis; cardKey: string; updatedAt: number }) {
+  if (a.execution === undefined) return null;
+  return (
+    <Card title="worse fills" collapseKey={cardKey} updatedAt={updatedAt} help={EXECUTION_HELP}>
+      <ExecutionTable e={a.execution} />
+    </Card>
+  );
+}
+
+/** The arm's capital: its peak at risk and any declared allocation. */
+export function CapitalCard({
+  a,
+  cardKey,
+  updatedAt,
+  armPage = false,
+}: {
+  a: ArmAnalysis;
+  cardKey: string;
+  updatedAt: number;
+  /** On an arm's page an undeclared allocation is the waiting line's, so only the peak's tiles show. */
+  armPage?: boolean;
+}) {
+  if (a.capital === undefined) return null;
+  return (
+    <Card title="capital" collapseKey={cardKey} updatedAt={updatedAt} help={CAPITAL_HELP}>
+      <CapitalTiles c={a.capital} peakOnly={armPage} />
+    </Card>
+  );
+}
+
+/** The breakdowns card's reading and a tab per cut (`breakdownTabs`), each opening its table. */
+export function BreakdownsCard({
+  tag,
+  cuts,
+  tabs,
+  cardKey,
+  updatedAt,
+  defaultCollapsed,
+}: {
+  tag: string;
+  cuts: Breakdowns;
+  tabs: Array<{ id: BreakdownKey; label: string }>;
+  cardKey: string;
+  updatedAt: number;
+  /** Folded until opened (an arm's page, where the breakdowns follow its record). */
+  defaultCollapsed?: boolean;
+}) {
+  const lb = useOpenParam("an");
+  const shown = tabs.map((t) => t.id);
+  return (
+    <Card
+      title={`breakdowns: ${tabs.map((t) => t.label).join(" · ")}`}
+      collapseKey={cardKey}
+      updatedAt={updatedAt}
+      help={BREAKDOWN_HELP}
+      flag="not predictions"
+      defaultCollapsed={defaultCollapsed}
+    >
+      <BreakdownSummary b={cuts} only={shown} />
+      <div className="pf-mores pf-push">
+        {tabs.map((t, i) => (
+          <BoxOpen key={t.id} lb={lb} id={`${tag}~breakdowns`} tab={i === 0 ? undefined : t.id}>
+            {t.label}
+          </BoxOpen>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/** The lightboxes an arm's analysis cards open: its deepest drawdowns, and its breakdowns by `tabs`. */
+export function analysisBoxes(tag: string, a: ArmAnalysis, tabs: Array<{ id: BreakdownKey; label: string }>): FliesBox[] {
+  const dd = a.drawdowns;
   const cuts = a.buckets;
-  const cutTabs: Array<{ id: BreakdownKey; label: string }> =
-    cuts === undefined
-      ? []
-      : DIMENSION_LABELS.filter(([k]) => cuts[k] !== undefined).map(([k, title, head]) => ({ id: k, label: head || title }));
-
   const boxes: FliesBox[] = [];
   if (dd.deepest.length > 0) {
     boxes.push({
@@ -631,15 +841,38 @@ export function ArmCard({
       ),
     });
   }
-  if (cuts !== undefined) {
+  if (cuts !== undefined && tabs.length > 0) {
     boxes.push({
       id: `${tag}~breakdowns`,
       kicker: `${tag} › breakdowns`,
       title: "P&L by what was known at entry",
-      tabs: cutTabs,
+      tabs,
       body: (tab) => <BreakdownTables b={cuts} only={tab as BreakdownKey} />,
     });
   }
+  return boxes;
+}
+
+export function ArmCard({
+  module,
+  tag,
+  a,
+  updatedAt,
+  regime,
+}: {
+  module: PerformanceModuleId;
+  tag: string;
+  a: ArmAnalysis;
+  updatedAt: number;
+  /** The arm's nightly regime panel (`ArmRegime`), for a module that writes regime cuts. Passed in
+   *  rather than fetched here, so the card itself holds no data hook. */
+  regime?: ReactNode;
+}) {
+  const lb = useOpenParam("an");
+  const key = (part: string) => `analysis-${module}-${tag}-${part}`;
+  const cuts = a.buckets;
+  const cutTabs = breakdownTabs(cuts);
+  const boxes = analysisBoxes(tag, a, cutTabs);
 
   return (
     <div className="an-arm">
@@ -649,133 +882,23 @@ export function ArmCard({
       </div>
 
       <Section concept="hist" tag="the run" question="How has it run?">
-        <Card title="runs and extremes" collapseKey={key("runs")} updatedAt={updatedAt} help={RUNS_HELP}>
-          <TileGrid count={6}>
-            <Tile label="longest up run" value={String(a.session_streaks.longest_win)} tone="dim" nUnit="sessions" n={s.sessions} />
-            <Tile label="longest down run" value={String(a.session_streaks.longest_loss)} tone="dim" nUnit="sessions" n={s.sessions} />
-            <Tile label="current run" value={run(a.session_streaks)} tone="dim" title="sessions in a row up or down, as the series ends" />
-            <Tile
-              label="trade runs"
-              value={`${String(a.streaks.longest_win)} W / ${String(a.streaks.longest_loss)} L`}
-              tone="dim"
-              n={cov.trades}
-              title="longest runs counted trade by trade; where a session holds several positions the session runs are the ones that say how many days in a row"
-            />
-            <Tile
-              label="best trade"
-              value={fmtMoney(a.best_trade?.net ?? null)}
-              tone={tone(a.best_trade?.net ?? null)}
-              afterFees
-              title={a.best_trade?.session ?? undefined}
-            />
-            <Tile
-              label="worst trade"
-              value={fmtMoney(a.worst_trade?.net ?? null)}
-              tone={tone(a.worst_trade?.net ?? null)}
-              afterFees
-              title={a.worst_trade?.session ?? undefined}
-            />
-          </TileGrid>
-          {(cov.entry_spot < cov.trades || cov.entry_time < cov.trades) && (
-            <p className="muted" style={{ fontSize: 11 }}>
-              recorded on {String(cov.entry_time)} of {String(cov.trades)} trades: entry time; {String(cov.entry_spot)}: entry spot;{" "}
-              {String(cov.exit_spot)}: exit spot
-            </p>
-          )}
-        </Card>
-        {a.held !== undefined && a.held !== null && (
-          <Card title="by days held" collapseKey={key("held")} updatedAt={updatedAt} help={HELD_HELP} flag="set by the exits">
-            <HeldRows t={a.held} />
-            {a.held.skipped > 0 && (
-              <p className="muted" style={{ fontSize: 11 }}>
-                {String(a.held.skipped)} trades not bucketed: no recorded entry or exit time
-              </p>
-            )}
-          </Card>
-        )}
+        <RunsCard a={a} cardKey={key("runs")} updatedAt={updatedAt} />
+        <HeldCard a={a} cardKey={key("held")} updatedAt={updatedAt} />
       </Section>
 
       <Section concept="risk" tag="how bad" question="How deep did it fall, and how much did it risk?">
-        <Card title="drawdowns and the stress test" collapseKey={key("drawdowns")} updatedAt={updatedAt} help={DRAWDOWN_HELP}>
-          <TileGrid count={6}>
-            <Tile label="drawdowns" value={String(dd.count)} tone="dim" title="falls below a previous high, by session" />
-            <Tile label="deepest (session)" value={fmtMoney(loss(deepest))} tone={lossTone(deepest)} afterFees />
-            <Tile
-              label="open drawdown"
-              value={dd.open === null ? "none" : fmtMoney(loss(dd.open.depth))}
-              tone={dd.open === null ? "dim" : lossTone(dd.open.depth)}
-              title={dd.open !== null ? `below the ${dd.open.peak_session ?? "start"} high since ${dd.open.low_session}'s low` : undefined}
-            />
-            <Tile
-              label="max drawdown (session)"
-              value={fmtMoney(loss(s.historical))}
-              tone={lossTone(s.historical)}
-              n={s.sessions}
-              nUnit="sessions"
-            />
-            <Tile label="reordered, 95th pct" value={fmtMoney(loss(s.reordered))} tone={lossTone(s.reordered)} title={stressTitle} />
-            <Tile
-              label={`blocks of ${String(s.block)}, 95th pct`}
-              value={fmtMoney(loss(s.grouped))}
-              tone={lossTone(s.grouped)}
-              title={
-                s.withheld !== null ? stressTitle : `${stressTitle}, moved in blocks of ${String(s.block)} so a bad stretch stays together`
-              }
-            />
-          </TileGrid>
-          {s.withheld !== null && (
-            <p className="muted" style={{ fontSize: 11 }}>
-              stress test withheld — {s.withheld}
-            </p>
-          )}
-          {dd.deepest.length > 0 && (
-            <div className="pf-mores pf-push">
-              <BoxOpen lb={lb} id={`${tag}~drawdowns`}>
-                deepest drawdowns
-              </BoxOpen>
-            </div>
-          )}
-        </Card>
-
-        {a.capital !== undefined && (
-          <Card title="capital" collapseKey={key("capital")} updatedAt={updatedAt} help={CAPITAL_HELP}>
-            <CapitalTiles c={a.capital} />
-          </Card>
-        )}
+        <StressCard tag={tag} a={a} cardKey={key("drawdowns")} updatedAt={updatedAt} />
+        <CapitalCard a={a} cardKey={key("capital")} updatedAt={updatedAt} />
       </Section>
 
       <Section concept="edge" tag="edge" question="Does the edge survive the biggest winners and worse fills?">
-        <Card
-          title="without the biggest winners"
-          collapseKey={key("durability")}
-          updatedAt={updatedAt}
-          help={DURABILITY_HELP}
-          flag="not re-run"
-        >
-          <DurabilityTable d={a.durability} />
-        </Card>
-
-        {a.execution !== undefined && (
-          <Card title="worse fills" collapseKey={key("execution")} updatedAt={updatedAt} help={EXECUTION_HELP}>
-            <ExecutionTable e={a.execution} />
-          </Card>
-        )}
+        <DurabilityCard a={a} cardKey={key("durability")} updatedAt={updatedAt} />
+        <ExecutionCard a={a} cardKey={key("execution")} updatedAt={updatedAt} />
       </Section>
 
       {(cuts !== undefined || regime !== undefined) && (
         <Section concept="dir" tag="what shaped it" question="What was known at entry when it made or lost money?">
-          {cuts !== undefined && (
-            <Card title="breakdowns" collapseKey={key("breakdowns")} updatedAt={updatedAt} help={BREAKDOWN_HELP} flag="not predictions">
-              <BreakdownSummary b={cuts} />
-              <div className="pf-mores pf-push">
-                {cutTabs.map((t, i) => (
-                  <BoxOpen key={t.id} lb={lb} id={`${tag}~breakdowns`} tab={i === 0 ? undefined : t.id}>
-                    {t.label}
-                  </BoxOpen>
-                ))}
-              </div>
-            </Card>
-          )}
+          {cuts !== undefined && <BreakdownsCard tag={tag} cuts={cuts} tabs={cutTabs} cardKey={key("breakdowns")} updatedAt={updatedAt} />}
           {regime}
         </Section>
       )}

@@ -2,18 +2,20 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ArmStanding, ChangeRow, ChangesModule, PerformanceModuleId } from "@console/shared";
 import { useModuleChanges } from "../../lib/api";
-import { AnalysisSlide } from "../analysis/AnalysisSlide";
-import { ChangesSection } from "../changes/ChangesSlide";
-import { PerformanceSlide } from "../performance/PerformanceSlide";
 import { STANDING_NOTE, standingLabel, useArmStandings } from "../performance/ArmList";
+import { ARM_RECORD_JUMPS, ArmRecord } from "./ArmRecord";
+import { isControl } from "./ControlLine";
+
+export { baseWords, isControl } from "./ControlLine";
 
 /**
  * One arm's page for a module on the shared slides (`/<module>/arm/<name>`, framed as its arms tab):
- * against control (its changes row), what it did (the performance slide narrowed to the arm: its card,
- * its running net beside control's, its exit reasons and breaks) and its analysis. Each section is the
- * module's own tab with the arm fixed, so the page reads nothing of its own. A module may put one
- * section of its own first (`lead`): earnings' strategy verdict for the arm. MEIC has its own page
- * (`pages/Meic/MeicArmPage.tsx`) with its attempts, costs, regime cuts and history besides.
+ * the path back, where the arm stands, then its record (`ArmRecord`: the read window and the arm
+ * against control in a line each, the record, the risk, the run, edge and what still waits on data).
+ * It reads the module's performance, analysis and changes, the reads its tabs make. A module may put
+ * one section of its own first (`lead`, earnings' strategy verdict for the arm) and pass what the arm
+ * holds now (`holdings`, ladder's open lots). MEIC has its own page (`pages/Meic/MeicArmPage.tsx`) with
+ * its attempts, costs, regime cuts and history besides.
  */
 
 export type ArmPageModule = PerformanceModuleId & ChangesModule;
@@ -21,11 +23,7 @@ export type ArmPageModule = PerformanceModuleId & ChangesModule;
 /** The jump to a module's own first section, where it gives one. */
 export const LEAD_JUMP_ID = "arm-lead";
 
-export const ARM_JUMPS = [
-  { id: "arm-control", label: "Against control" },
-  { id: "arm-record", label: "What it did" },
-  { id: "arm-analysis", label: "Analysis" },
-] as const;
+export const ARM_JUMPS = ARM_RECORD_JUMPS;
 
 export function armHref(module: string, name: string): string {
   return `/${module}/arm/${encodeURIComponent(name)}`;
@@ -40,21 +38,6 @@ export function armParamTarget(params: URLSearchParams, hrefFor: (name: string) 
   rest.delete("arm");
   const search = rest.toString();
   return `${hrefFor(arm)}${search === "" ? "" : `?${search}`}`;
-}
-
-/** Whether `name` is a control: other arms are read against it and it has no row of its own (calendars
- *  keeps one per weekday, `friday:control`). Before the changes read lands, the name says. */
-export function isControl(name: string, rows: ChangeRow[] | undefined): boolean {
-  if (rows === undefined) return name === "control" || name.endsWith(":control");
-  return rows.some((r) => r.against === name) && !rows.some((r) => r.arm === name);
-}
-
-/** What a base's page says: the arms read against it by name (a module's control, or the strategy a
- *  variant is read against), or that it is the control before the changes read lands. */
-export function baseWords(name: string, rows: ChangeRow[] | undefined): string {
-  const against = (rows ?? []).filter((r) => r.against === name).map((r) => r.name);
-  if (against.length === 0) return "This is the control: the module's other arms are read against it.";
-  return `Read against it: ${against.join(", ")}. It has no row of its own.`;
 }
 
 /** The arm drawn beside `name` on its page: what its own row is read against (`control` until the
@@ -80,6 +63,7 @@ export function ModuleArmPage({
   name,
   back = { to: `/${module}/arms`, label: "arms" },
   lead,
+  holdings,
 }: {
   module: ArmPageModule;
   name: string;
@@ -87,11 +71,11 @@ export function ModuleArmPage({
   back?: { to: string; label: string };
   /** A section of the module's own, drawn first with its own jump (earnings' verdict for the arm). */
   lead?: { label: string; node: ReactNode };
+  /** What the arm holds now, from the module's own read (ladder's open lots), first under its risk. */
+  holdings?: ReactNode;
 }) {
   const jumps = lead === undefined ? ARM_JUMPS : [{ id: LEAD_JUMP_ID, label: lead.label }, ...ARM_JUMPS];
-  const changes = useModuleChanges(module);
-  const rows = changes.data?.rows;
-  const control = isControl(name, rows);
+  const rows = useModuleChanges(module).data?.rows;
   // Drawn beside the arm: what its own row is read against, none for a control.
   const reference = referenceFor(name, rows);
   const standing = useArmStandings(module).get(name);
@@ -111,15 +95,7 @@ export function ModuleArmPage({
         ))}
       </nav>
       {lead !== undefined && <div id={LEAD_JUMP_ID}>{lead.node}</div>}
-      <div id="arm-control">
-        {control ? <p className="muted">{baseWords(name, rows)}</p> : <ChangesSection module={module} arm={name} />}
-      </div>
-      <div id="arm-record">
-        <PerformanceSlide module={module} arm={name} reference={reference} />
-      </div>
-      <div id="arm-analysis">
-        <AnalysisSlide module={module} arm={name} onArmPage />
-      </div>
+      <ArmRecord module={module} name={name} reference={reference} holdings={holdings} />
     </div>
   );
 }

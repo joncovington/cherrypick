@@ -19,6 +19,11 @@ export interface ModuleAnalysis {
   n_records: number;
   /** The declared-allocation file read for `--module`, and the reason it applied nothing, if so. */
   allocations: { path: string | null; error: string | null };
+  /** Whether the schema holds a fund's shares rather than an option structure (`core.ledgers.holds_shares`). */
+  holds_shares?: boolean;
+  /** The sessions the stress test and the per-session Sharpe wait for (`core.analysis`'s
+   *  `STRESS_MIN_SESSIONS`, `core.metrics.MIN_EFFECTIVE_N`). Absent from an older core. */
+  thresholds?: { stress_sessions: number; sharpe_sessions: number };
   groups: Record<string, ArmAnalysis>;
 }
 
@@ -26,6 +31,14 @@ export interface ModuleAnalysisBridgeResult {
   ok: boolean;
   analysis: ModuleAnalysis | null;
   error: string | null;
+}
+
+function thresholdsOf(raw: unknown): ModuleAnalysis["thresholds"] {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const t = raw as Record<string, unknown>;
+  return typeof t["stress_sessions"] === "number" && typeof t["sharpe_sessions"] === "number"
+    ? { stress_sessions: t["stress_sessions"], sharpe_sessions: t["sharpe_sessions"] }
+    : undefined;
 }
 
 function allocationsOf(raw: unknown): ModuleAnalysis["allocations"] {
@@ -100,6 +113,8 @@ function shape(res: SpawnedJson, schema: string): ModuleAnalysisBridgeResult {
       schema: typeof res.json["schema"] === "string" ? (res.json["schema"] as string) : schema,
       n_records: typeof res.json["n_records"] === "number" ? (res.json["n_records"] as number) : 0,
       allocations: allocationsOf(res.json["allocations"]),
+      holds_shares: res.json["holds_shares"] === true,
+      thresholds: thresholdsOf(res.json["thresholds"]),
       groups: (res.json["groups"] ?? {}) as Record<string, ArmAnalysis>,
     },
     error: null,

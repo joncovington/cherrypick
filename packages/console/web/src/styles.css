@@ -137,7 +137,11 @@ body {
   display: grid;
   grid-template-columns: 222px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* The visible height: on a phone 100vh counts the browser's toolbar, so the last row (the status
+     bar) ran under it, cut off and over the content's foot. dvh follows the toolbar; 100vh stays for a
+     browser without it. */
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   /* The rail's icon column (2026-10, icon-first rail), declared on the shell so the brand head
      — a sibling of the nav, not a child — shares it. `--nav-ic-col` centres a 20px glyph at 32px,
@@ -3902,7 +3906,7 @@ select.text-input {
   .statusbar {
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding: 0.3rem 0.6rem;
+    padding: 0.3rem 0.6rem calc(0.3rem + env(safe-area-inset-bottom, 0px));
   }
   .mf-sub {
     padding: 0.4rem 0.6rem;
@@ -10765,6 +10769,88 @@ button.chip[aria-pressed][data-hue="special"],
 .pv-axis-label {
   font-size: 11px;
 }
+/* A stretched chart's axis labels, in HTML so the SVG's stretch never distorts the text: each label
+   is placed at its value's share of the width (or height), centred there. */
+.pv-xaxis {
+  position: relative;
+  height: 14px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.pv-xaxis > span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.pv-xaxis > span:first-child {
+  transform: none;
+}
+.pv-xaxis > span:last-child {
+  transform: translateX(-100%);
+}
+/* An arm's one running-net chart (components/performance/ArmCumulative.tsx): the y labels in a
+   column of their own, the marked-now and deepest dots in HTML so they stay round on a stretched SVG. */
+.ac-chart {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+}
+.ac-yaxis {
+  position: relative;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ac-yaxis > span {
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+.ac-plot {
+  position: relative;
+  min-width: 0;
+}
+.ac-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.ac-dot.is-now {
+  background: var(--chart-orange);
+}
+.ac-dot.is-low {
+  background: var(--neg);
+}
+.ac-key {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px solid var(--accent);
+}
+.ac-key.is-now {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chart-orange);
+}
+.ac-key.is-low {
+  border-top: 2px dashed var(--neg);
+}
+.ac-key.is-ref {
+  border-top-color: var(--chart-neutral);
+}
+.ac-key.is-break {
+  border-top: 2px dashed var(--amber-line);
+}
+/* The arm page's record while its reads land: the height of its first cards, so nothing jumps. */
+.ar-loading {
+  min-height: 640px;
+}
 .pv-note {
   font-size: 12px;
   margin: 0;
@@ -16038,7 +16124,8 @@ span.b-start {
   font-weight: 600;
   color: var(--text);
 }
-.pf-row > .card.ar-waiting {
+.pf-row > .card.ar-waiting,
+.pf-layout > .card.ar-waiting {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;

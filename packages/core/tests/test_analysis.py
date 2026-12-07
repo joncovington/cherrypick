@@ -448,6 +448,13 @@ def test_holds_overnight_follows_the_open_readers():
     assert ledgers.holds_overnight("ladder_lot") and ledgers.holds_overnight("weeklyput_put")
 
 
+def test_holds_shares_names_the_schemas_that_hold_a_funds_shares():
+    """A fund's shares have no max profit and no option regime: no capture rate, release, VIX or term cut."""
+    assert ledgers.holds_shares("ladder_lot") and ledgers.holds_shares("contango_etf")
+    for schema in ("meic_ic", "fly_book", "earnings", "weeklyput_put", "automations_trade", "pmcc"):
+        assert not ledgers.holds_shares(schema)
+
+
 def test_a_live_meic_close_is_analysed_under_the_arm_that_took_it(tmp_path):
     """The analysis bridge groups as the metrics bridge does: a live close under its `live_arm`."""
     path = tmp_path / "meic_trades.db"

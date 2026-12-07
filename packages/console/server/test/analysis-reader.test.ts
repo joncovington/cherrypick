@@ -93,6 +93,23 @@ describe("readModuleAnalysis", () => {
     expect((await readModuleAnalysis(config, "automations", "current", "live")).ok).toBe(false);
   });
 
+  it("says whether the module holds a fund's shares, false where core does not say", async () => {
+    setAnalysisCaller(() => ({ ...OK, analysis: { ...OK.analysis!, holds_shares: true } }));
+    expect((await readModuleAnalysis(fakeConfig(null), "ladder")).holdsShares).toBe(true);
+    resetAnalysisCache();
+    setAnalysisCaller(() => OK);
+    expect((await readModuleAnalysis(fakeConfig(null), "flies")).holdsShares).toBe(false);
+  });
+
+  it("passes on the sessions a withheld figure waits for, none where core does not say", async () => {
+    const thresholds = { stress_sessions: 20, sharpe_sessions: 14 };
+    setAnalysisCaller(() => ({ ...OK, analysis: { ...OK.analysis!, thresholds } }));
+    expect((await readModuleAnalysis(fakeConfig(null), "ladder")).thresholds).toEqual({ stressSessions: 20, sharpeSessions: 14 });
+    resetAnalysisCache();
+    setAnalysisCaller(() => OK);
+    expect((await readModuleAnalysis(fakeConfig(null), "flies")).thresholds).toBeUndefined();
+  });
+
   it("passes the arms through by tag", async () => {
     setAnalysisCaller(() => OK);
     const out = await readModuleAnalysis(fakeConfig(null), "flies", "ALL");

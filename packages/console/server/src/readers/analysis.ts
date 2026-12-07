@@ -45,6 +45,10 @@ export async function readModuleAnalysis(
     era: eraOut,
     nRecords: res.analysis.n_records,
     allocations: res.analysis.allocations,
+    holdsShares: res.analysis.holds_shares === true,
+    ...(res.analysis.thresholds !== undefined && {
+      thresholds: { stressSessions: res.analysis.thresholds.stress_sessions, sharpeSessions: res.analysis.thresholds.sharpe_sessions },
+    }),
     groups,
     error: null,
   };

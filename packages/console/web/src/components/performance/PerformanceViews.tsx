@@ -1,10 +1,10 @@
 import type { CvarTail, FirstUnscored, MaeNetResult, MaeQuartiles, RegimeNet, RollingEra, SessionRegime } from "@console/shared";
 import { histogramBins } from "../../pages/Compare/NetHistogram";
-import { fmtCash, fmtNum } from "../../lib/format";
+import { fmtCash, fmtDollarsShort, fmtNum } from "../../lib/format";
 import { signTone } from "../../lib/bridged";
 import { dayMonth } from "../../pages/Live/TradeCard";
 import { Tile } from "./Tile";
-import { TileGrid } from "./TileGrid";
+import { TileGrid, tileCount } from "./TileGrid";
 import { beforeUnscored, unscoredWords } from "./unscored";
 
 /**
@@ -28,7 +28,7 @@ function scaleY(lo: number, hi: number, h = VH) {
 
 // ------------------------------------------------------------------ rolling
 /** `core.metrics.ROLLING_WINDOW`: where each era's line starts. */
-const WINDOW = 20;
+export const ROLLING_WINDOW = 20;
 
 /** One line per era, restarting at each era start; an era under the window draws none and says so. */
 export function RollingCard({ eras }: { eras: RollingEra[] }) {
@@ -67,7 +67,7 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
         ))}
         {eras.map((e, k) => {
           const pts = e.points
-            .map((p, j) => [x((offsets[k] ?? 0) + WINDOW - 1 + j), pick(p)] as const)
+            .map((p, j) => [x((offsets[k] ?? 0) + ROLLING_WINDOW - 1 + j), pick(p)] as const)
             .filter((p): p is readonly [number, number] => p[1] !== null);
           if (pts.length === 0) return null;
           const d = pts.map(([px, v], j) => `${j === 0 ? "M" : "L"}${px},${y(v)}`).join(" ");
@@ -81,12 +81,12 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
       <TileGrid count={3}>
         <Tile
           label="this era"
-          value={now !== undefined ? fmtCash(now[1]) : `${String(current.sessions)} of ${String(WINDOW)} sessions`}
+          value={now !== undefined ? fmtCash(now[1]) : `${String(current.sessions)} of ${String(ROLLING_WINDOW)} sessions`}
           tone={now !== undefined ? tone(now[1]) : "dim"}
           note={
             now !== undefined
-              ? `net per session, last ${String(WINDOW)}`
-              : `from ${dayMonth(current.start)}: its line starts at the ${String(WINDOW)}th`
+              ? `net per session, last ${String(ROLLING_WINDOW)}`
+              : `from ${dayMonth(current.start)}: its line starts at the ${String(ROLLING_WINDOW)}th`
           }
         />
         <Tile
@@ -98,32 +98,37 @@ export function RollingCard({ eras }: { eras: RollingEra[] }) {
         <Tile label="eras" value={String(eras.length)} note={eras.map((e) => `${dayMonth(e.start)}: ${String(e.sessions)}`).join(" · ")} />
       </TileGrid>
       {all.length === 0 ? (
-        <p className="muted pv-note">No era has {WINDOW} sessions yet, so there is no line to draw.</p>
+        <p className="muted pv-note">No era has {ROLLING_WINDOW} sessions yet, so there is no line to draw.</p>
       ) : (
         <>
-          <div className="pv-axis-label muted">net per session, {WINDOW}-session mean</div>
-          {chart((p) => p[1], means, `${String(WINDOW)}-session rolling mean net per session, one line per era`, "var(--accent)")}
-          <div className="pv-axis-label muted">Sharpe per session, {WINDOW}-session window</div>
-          {chart((p) => p[2], sharpes, `${String(WINDOW)}-session rolling per-session Sharpe, one line per era`, "var(--chart-special)")}
+          <div className="pv-axis-label muted">net per session, {ROLLING_WINDOW}-session mean</div>
+          {chart((p) => p[1], means, `${String(ROLLING_WINDOW)}-session rolling mean net per session, one line per era`, "var(--accent)")}
+          <div className="pv-axis-label muted">Sharpe per session, {ROLLING_WINDOW}-session window</div>
+          {chart(
+            (p) => p[2],
+            sharpes,
+            `${String(ROLLING_WINDOW)}-session rolling per-session Sharpe, one line per era`,
+            "var(--chart-special)",
+          )}
         </>
       )}
       <p className="muted pv-note">
-        Amber lines are where an era starts; each era&apos;s window starts over there, so no window mixes two set-ups. An era under {WINDOW}{" "}
-        sessions draws no line.
+        Amber lines are where an era starts; each era&apos;s window starts over there, so no window mixes two set-ups. An era under{" "}
+        {ROLLING_WINDOW} sessions draws no line.
       </p>
     </div>
   );
 }
 
 // ------------------------------------------------------------------ regime
-const REGIME_FILL: Record<string, string> = {
+export const REGIME_FILL: Record<string, string> = {
   uptrend: "var(--chart-special-2)",
   range: "var(--chart-neutral)",
   downtrend: "var(--amber-line)",
   unmeasured: "var(--surface-hover)",
 };
 /** The legend's order is the fill table's. */
-const REGIME_ORDER = Object.keys(REGIME_FILL);
+export const REGIME_ORDER = Object.keys(REGIME_FILL);
 
 /**
  * The arm's cumulative net with the market's trend each session as a ribbon under it. The running net
@@ -209,15 +214,24 @@ export function RegimeCard({
 }
 
 // ------------------------------------------------------------------ tail
-/** Session nets binned, the worst sessions the CVaR averages banded, the CVaR marked. */
+/** An axis label: whole dollars, short, signed (`-$100`, `$0`, `$1.2K`). */
+function axisMoney(v: number): string {
+  return `${v < 0 ? "-" : ""}${fmtDollarsShort(v)}`;
+}
+
+/** Session nets binned, the worst sessions the CVaR averages banded, the CVaR marked. On an arm's
+ *  page (`armPage`) the worst session is the tiles' and a CVaR still waiting is the waiting line's,
+ *  so neither tile is drawn here. */
 export function TailCard({
   sessionNets,
   tail,
   cvar,
+  armPage = false,
 }: {
   sessionNets: Array<[string, number]>;
   tail: CvarTail | null | undefined;
   cvar: number | null;
+  armPage?: boolean;
 }) {
   const values = sessionNets.map(([, v]) => v);
   if (values.length < 2) return <p className="muted">Under two sessions: no distribution yet.</p>;
@@ -228,20 +242,24 @@ export function TailCard({
   const x = (v: number) => +(PAD + ((VW - 2 * PAD) * (v - lo)) / (hi - lo || 1)).toFixed(1);
   const worst = Math.min(...values);
   const best = Math.max(...values);
+  const showCvar = !armPage || cvar !== null;
+  const ticks = lo < 0 && hi > 0 ? [lo, 0, hi] : [lo, hi];
   return (
     <div className="pv-card">
-      <TileGrid count={3}>
-        <Tile
-          label={tail ? `CVaR, worst ${String(Math.round(tail.quantile * 100))}%` : "CVaR"}
-          value={cvar === null ? "—" : fmtCash(cvar)}
-          tone={cvar === null ? "dim" : tone(cvar)}
-          note={
-            tail
-              ? `${String(tail.count)} of ${String(tail.of)} sessions, ${fmtCash(tail.cut)} or worse`
-              : `shown from 20 sessions; ${String(values.length)} so far`
-          }
-        />
-        <Tile label="worst session" value={fmtCash(worst)} tone={tone(worst)} />
+      <TileGrid count={tileCount(Number(showCvar) + Number(!armPage) + 1)}>
+        {showCvar && (
+          <Tile
+            label={tail ? `CVaR, worst ${String(Math.round(tail.quantile * 100))}%` : "CVaR"}
+            value={cvar === null ? "—" : fmtCash(cvar)}
+            tone={cvar === null ? "dim" : tone(cvar)}
+            note={
+              tail
+                ? `${String(tail.count)} of ${String(tail.of)} sessions, ${fmtCash(tail.cut)} or worse`
+                : `shown from 20 sessions; ${String(values.length)} so far`
+            }
+          />
+        )}
+        {!armPage && <Tile label="worst session" value={fmtCash(worst)} tone={tone(worst)} />}
         <Tile label="best session" value={fmtCash(best)} tone={tone(best)} />
       </TileGrid>
       <svg
@@ -291,9 +309,17 @@ export function TailCard({
           />
         ) : null}
       </svg>
+      <div className="pv-xaxis muted" aria-hidden="true">
+        {ticks.map((v) => (
+          <span key={v} style={{ left: `${String(+((x(v) / VW) * 100).toFixed(2))}%` }}>
+            {axisMoney(v)}
+          </span>
+        ))}
+      </div>
       <p className="muted pv-note">
-        One bar per range of session nets. The shaded band holds the worst sessions the CVaR averages; the dashed line is the CVaR.
-        Report-only: no gate reads it.
+        {cvar === null && armPage
+          ? "One bar per range of session nets."
+          : "One bar per range of session nets. The shaded band holds the worst sessions the CVaR averages; the dashed line is the CVaR. Report-only: no gate reads it."}
       </p>
     </div>
   );

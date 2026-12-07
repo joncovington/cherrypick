@@ -87,6 +87,58 @@ export function LadderToday({ data }: { data: LadderPayload | undefined }) {
   );
 }
 
+/**
+ * One arm's open lots, first under the risk on its page: the module's own rows for that arm, each at
+ * its last bid, whole position and gross (before the fees on a sale), and the calendar days it has been
+ * held. No total: the arm's strip states what it holds at its mark, from core's replay.
+ */
+export function LadderArmLots({ data, arm }: { data: LadderPayload | undefined; arm: string }) {
+  const lots = (data?.openLots ?? []).filter((l) => l.arm === arm);
+  return (
+    <DataCard
+      title="open lots · at the bid, gross"
+      className="lv-12"
+      headers={["fund", "bought (ET)", "target", "lot", "held", "bid", "value at the bid, gross"]}
+      loading={data === undefined}
+      rowCount={lots.length}
+      numFrom={3}
+      empty={`${arm} holds no lot`}
+    >
+      {lots.map((l) => (
+        <tr key={l.positionId}>
+          <td>{l.symbol}</td>
+          <td>{whenEt(l.buySession, l.buyTime)}</td>
+          <td>{targetText(l)}</td>
+          <td>
+            {String(l.quantity)} × {price(l.buyPrice)}
+          </td>
+          <td title="calendar days from the session it was bought">
+            {String(l.daysHeld)} calendar {l.daysHeld === 1 ? "day" : "days"}
+          </td>
+          <td title={l.lastMarkTime === null ? "not marked yet" : `marked ${whenEt(l.lastMarkTime.slice(0, 10), l.lastMarkTime)} ET`}>
+            {price(l.lastBid)}
+          </td>
+          <td>
+            {l.valueAtBid === null ? (
+              "—"
+            ) : (
+              <>
+                {fmtMoney(l.valueAtBid)}{" "}
+                <span
+                  className={l.unrealisedAtBid !== null && l.unrealisedAtBid < 0 ? "pnl-neg" : "pnl-pos"}
+                  title="value at the bid less the cost"
+                >
+                  ({l.unrealisedAtBid === null ? "—" : fmtMoney(l.unrealisedAtBid)})
+                </span>
+              </>
+            )}
+          </td>
+        </tr>
+      ))}
+    </DataCard>
+  );
+}
+
 /** The open-lots tab: each lot held, once however many arms hold it, and each arm's open lots at the bid. */
 export function LadderPositions({ data, summary }: { data: LadderPayload | undefined; summary?: LadderSummary }) {
   if (data !== undefined && !data.dbPresent) return absentCard();

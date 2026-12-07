@@ -15,6 +15,8 @@ regime history the entries are joined to (`core.regime`), for every schema but f
 
 Output: {"ok": true, "schema": ..., "version": N, "n_records": N,
          "allocations": {"module", "path", "error"}, "regime": {"joined", "history_db", "reason"},
+         "holds_shares": bool (`ledgers.holds_shares`),
+         "thresholds": {"stress_sessions": int, "sharpe_sessions": int},
          "groups": {tag: <arm_reading> + "window"}}
 where `tag` is the arm and each group's `window` is `windows.arm_windows`' entry for it plus
 `first_entry`, the earliest entry among the records read (`windows.first_entry`), and
@@ -29,10 +31,10 @@ import json
 import sys
 from pathlib import Path
 
-from cherrypick.core import ledgers, regime
+from cherrypick.core import ledgers, metrics, regime
 from cherrypick.core.profiles import group_by_tag
 
-from . import VERSION, arm_reading, buckets, capital, windows
+from . import STRESS_MIN_SESSIONS, VERSION, arm_reading, buckets, capital, windows
 
 #: Schemas whose module cuts its P&L by the recorded regime itself (core.regimecuts).
 OWN_REGIME_CUTS = frozenset({"fly_book", "meic_ic"})
@@ -114,6 +116,9 @@ def cmd_read(args) -> dict:
         "window": {"mode": mode, "as_of": as_of, "breaks": break_schema, "floor": args.start},
         "allocations": allocations,
         "regime": regime_join,
+        "holds_shares": ledgers.holds_shares(args.schema),
+        # The sessions a withheld figure waits for, so a page can say when it will show.
+        "thresholds": {"stress_sessions": STRESS_MIN_SESSIONS, "sharpe_sessions": metrics.MIN_EFFECTIVE_N},
         "groups": groups,
     }
 

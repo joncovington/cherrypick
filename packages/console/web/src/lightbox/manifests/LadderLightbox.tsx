@@ -12,7 +12,15 @@ import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
 import { LadderLiveHistory } from "../../pages/Ladder/LadderLiveHistory";
 import { LadderLiveLots, LadderLiveToday, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
-import { LadderArms, LadderDecisions, LadderHelp, LadderHistory, LadderPositions, LadderToday } from "../../pages/Ladder/LadderPages";
+import {
+  LadderArmLots,
+  LadderArms,
+  LadderDecisions,
+  LadderHelp,
+  LadderHistory,
+  LadderPositions,
+  LadderToday,
+} from "../../pages/Ladder/LadderPages";
 import { ModuleFrame } from "../ModuleFrame";
 import { LADDER_SLIDES, type LadderSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -91,7 +99,7 @@ function LadderFrame({ slide }: { slide: string }) {
       label: LABEL.arms,
       render: () =>
         armPage !== null ? (
-          <ModuleArmPage module="ladder" name={armPage} />
+          <ModuleArmPage module="ladder" name={armPage} holdings={<LadderArmLots data={data} arm={armPage} />} />
         ) : (
           <LadderArms summary={summary.data} status={status.data} decl={data?.arms} />
         ),

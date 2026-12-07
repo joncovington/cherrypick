@@ -16,6 +16,9 @@ import { Section } from "../../components/Section";
 import { readingWords } from "../../components/changes/ChangesSlide";
 import { ArmBacktestSection } from "../../components/armpage/ArmBacktest";
 import { WaitingLine } from "../../components/armpage/WaitingLine";
+import { ControlLines } from "../../components/armpage/ControlLine";
+
+export { controlLines, type ControlLine } from "../../components/armpage/ControlLine";
 import { useOpenParam } from "../Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost } from "../Flies/FliesBoxes";
 import { ArmStrip, armNetAndSessions, recordUnit } from "../../components/performance/ArmStrip";
@@ -57,42 +60,6 @@ export function readWindow(era: Pick<ModulePerformanceResult["era"], "from">, g:
   return `${from}${to === null ? "" : ` to ${dayMonth(to)}`} · ${plural(n, "session")} with a close · every symbol · ${mode}`;
 }
 
-export interface ControlLine {
-  lead: string;
-  /** The gap with its interval, drawn in its sign's colour; null before a paired session. */
-  gap: string | null;
-  tone: "pnl-pos" | "pnl-neg" | "";
-  tail: string;
-}
-
-/** The arm's rows from the changes reader, one line each: the gap per condor (or per session, as the
- *  row is read), its interval, the sessions, the reading and how far a decision is. */
-export function controlLines(rows: ChangeRow[], arm: string, unit: string): ControlLine[] {
-  return rows
-    .filter((r) => r.arm === arm)
-    .map((r) => {
-      const lead = r.kind === "arm" ? `Against ${r.against}` : `${r.name}, against its one held-out test`;
-      const g = r.gap;
-      const perTrade = r.basis === "per_trade" && g?.per_trade != null;
-      const v = g === null ? null : perTrade ? g.per_trade : g.per_session;
-      const ci = g === null ? null : perTrade ? g.per_trade_ci : g.per_session_ci;
-      if (v === null) return { lead, gap: null, tone: "", tail: `no paired session yet, ${readingWords(r)}.` };
-      const n = r.sessions_to_decision;
-      const decision =
-        r.reading !== "leaning" && r.reading !== "too_early"
-          ? ""
-          : n === null
-            ? "; a decision is out of reach"
-            : `; ${plural(n, "more session")} to a decision`;
-      return {
-        lead,
-        gap: `${fmtMoney(v)} per ${perTrade ? unit : "session"}${ci ? ` [${fmtMoney(ci[0])}, ${fmtMoney(ci[1])}]` : ""}`,
-        tone: v < 0 ? "pnl-neg" : v > 0 ? "pnl-pos" : "",
-        tail: `${r.sessions === null ? "" : ` over ${plural(r.sessions, "session")}`}, ${readingWords(r)}${decision}.`,
-      };
-    });
-}
-
 /** The backtest folds into the waiting line only when no stored run has tried the arm: a matched run,
  *  a withheld one (a licence statement) or a failed read keeps its card. */
 export function backtestWaiting(d: ArmBacktestReading | undefined): string | null {
@@ -112,47 +79,6 @@ export function excursionsWaiting(ex: ExcursionsResult, arm: string, unit: strin
 export function maeNetWaiting(m: MaeNetResult | undefined, arm: string): string | null {
   if (m === undefined || !m.ok || m.pairs.some((p) => p.tag === arm)) return null;
   return `worst open loss: no marked position is tagged ${arm}`;
-}
-
-function ControlLines({ name }: { name: string }) {
-  const q = useModuleChanges("meic");
-  if (name === "control") return <p className="muted ar-line">This is the control: every other arm is read against it.</p>;
-  if (q.data === undefined) {
-    return <p className="muted ar-line">Against control: {q.isError ? "could not read the changes." : "reading the changes…"}</p>;
-  }
-  if (q.data.error !== null) return <p className="muted ar-line">Against control: {q.data.error}</p>;
-  const lines = controlLines(q.data.rows, name, UNIT);
-  const withheld = q.data.withheld;
-  const hidden = withheld > 0 && (
-    <p className="muted ar-line">
-      {withheld} declared {withheld === 1 ? "item is" : "items are"} not shown: {withheld === 1 ? "its run is" : "their runs are"} licensed,
-      and licensed results are hidden now.
-    </p>
-  );
-  if (lines.length === 0)
-    return (
-      <>
-        <p className="muted ar-line">Nothing is under test for it.</p>
-        {hidden}
-      </>
-    );
-  return (
-    <>
-      {lines.map((l, i) => (
-        <p key={i} className="muted ar-line">
-          {l.lead}: {l.gap !== null && <b className={l.tone}>{l.gap}</b>}
-          {l.tail}
-          {i === lines.length - 1 && (
-            <>
-              {" "}
-              <Link to="/meic/changes">the change under test ›</Link>
-            </>
-          )}
-        </p>
-      ))}
-      {hidden}
-    </>
-  );
 }
 
 function RecordCards({
@@ -268,7 +194,12 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
     <>
       <div id="meic-arm-record" className="pf-layout">
         {g !== undefined && <p className="muted ar-line">{readWindow(data.era, g, data.mode)}</p>}
-        <ControlLines name={name} />
+        <ControlLines
+          module="meic"
+          name={name}
+          unit={UNIT}
+          base={name === "control" ? "This is the control: every other arm is read against it." : null}
+        />
         <Section concept="stand" tag="the record" question={question}>
           {g === undefined ? (
             <Card title="performance" updatedAt={dataUpdatedAt}>
