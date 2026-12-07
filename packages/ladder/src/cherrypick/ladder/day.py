@@ -253,10 +253,21 @@ def _fills(lots: list[dict], day: str) -> list[dict]:
 SKIP_REASONS = (
     "name_cap_full",
     "arm_cap_full",
+    "group_cap_full",
+    "dollar_ceiling",
     "lot_too_small",
     paper_loop.HALF_DAY_REASON,
     "no_reference_close",
 )
+
+
+#: The arm's setting each cap skip names: lot counts, and the follower's dollar ceiling in dollars.
+CAP_KEYS = {
+    "name_cap_full": "max_open_lots",
+    "arm_cap_full": "max_open_lots_total",
+    "group_cap_full": "max_open_lots_per_group",
+    "dollar_ceiling": "max_open_dollars",
+}
 
 
 def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) -> list[dict]:
@@ -274,9 +285,9 @@ def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) ->
             d = json.loads(detail) if detail else {}
         except ValueError:
             d = {}
-        cap_key = "max_open_lots" if reason == "name_cap_full" else "max_open_lots_total"
         p = paper_loop.name_params(params[arm], names.get(symbol, {})) if arm in params else {}
-        cap = p.get(cap_key) if reason in ("name_cap_full", "arm_cap_full") else None
+        cap_key = CAP_KEYS.get(reason)
+        cap = p.get(cap_key) if cap_key else None
         key = (symbol, reason, _hm(first), _hm(last), d.get("level"), d.get("held"))
         g = groups.setdefault(
             key,
@@ -287,7 +298,10 @@ def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) ->
                 "to": _hm(last),
                 "level": d.get("level"),
                 "held": d.get("held"),
-                "cap": int(cap) if cap is not None else None,
+                "cap": (cap if reason == "dollar_ceiling" else int(cap)) if cap is not None else None,
+                # The follower's live caps: which correlated group was full, and the open lots' cost.
+                "group": d.get("group"),
+                "open_cost": d.get("open_cost"),
                 "arms": [],
                 "occurrences": 0,
             },

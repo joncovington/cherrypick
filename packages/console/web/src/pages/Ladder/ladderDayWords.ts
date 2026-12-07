@@ -8,7 +8,7 @@ import type {
   LadderLiveGate,
   LadderLiveStatus,
 } from "@console/shared";
-import { fmtCash } from "../../lib/format";
+import { fmtCash, fmtMoney } from "../../lib/format";
 import { price } from "./ladderModels";
 
 /**
@@ -340,6 +340,14 @@ const SKIP_WHY: Record<string, (s: LadderDaySkip) => string> = {
   name_cap_full: (s) =>
     `${s.held ?? "?"} ${s.symbol} lots already held${s.cap !== null ? `, the cap for one fund (${String(s.cap)})` : ", the cap for one fund"}.`,
   arm_cap_full: (s) => `The arm already held ${s.held ?? "its"} lots across funds, its cap${s.cap !== null ? ` (${String(s.cap)})` : ""}.`,
+  group_cap_full: (s) =>
+    s.held !== null
+      ? `${String(s.held)} lots already held across ${s.group ?? "a correlated group"}, the cap for one group${s.cap !== null ? ` (${String(s.cap)})` : ""}.`
+      : `The arm already held its lots across ${s.group ?? "a correlated group"}, the cap for one group${s.cap !== null ? ` (${String(s.cap)})` : ""}.`,
+  dollar_ceiling: (s) =>
+    `Another lot would take the open lots past the dollar ceiling${s.cap !== null ? ` (${fmtMoney(s.cap)})` : ""}${
+      s.open_cost != null ? `: ${fmtMoney(s.open_cost)} already open` : ""
+    }.`,
   lot_too_small: () => "A lot at this price came to fewer shares than the minimum.",
   half_day_no_entries: () => "An early close: no new lot all day, by rule. Held lots are still sold.",
   no_reference_close: () => "No previous close was posted, so there was no level to buy at.",
