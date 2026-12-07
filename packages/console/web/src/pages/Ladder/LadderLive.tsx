@@ -147,19 +147,19 @@ export function liveClosed(day: LadderLiveDay | null, now: number = Date.now()):
 export function LiveStatusLine({
   live,
   status,
-  arm = null,
+  armName = null,
   funds = [],
   closed,
 }: {
   live: LadderLivePayload | undefined;
   status: LadderLiveStatus | undefined;
-  arm?: string | null;
+  armName?: string | null;
   funds?: string[];
   closed: boolean | null;
 }) {
   const iteration = live?.lastIteration ?? null;
   const w = liveStatusWords(status, {
-    arm,
+    arm: armName,
     funds,
     closed,
     orphans: live?.orphans.count ?? null,
@@ -192,7 +192,7 @@ function LiveBrief({ live, status }: { live: LadderLivePayload | undefined; stat
   return (
     <Section concept="dir" tag="live" question="Is the live loop ready?">
       <Card title="the live loop" collapseKey="ladder-day-live" className="wh-wide ld-card">
-        <LiveStatusLine live={live} status={status} arm={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
+        <LiveStatusLine live={live} status={status} armName={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
         {d !== null && (
           <p className="muted ld-small ld-note">
             {d.date}: {armedWords(d)} {liveStory(d).rest}
@@ -542,7 +542,7 @@ export function LadderLiveToday({ live, status }: { live: LadderLivePayload | un
   const detail = (
     <Section concept="dir" tag="detail" question="Every gate, check and journal row">
       <Card title="the live loop" collapseKey="ladder-live-line" className="lv-12">
-        <LiveStatusLine live={live} status={status} arm={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
+        <LiveStatusLine live={live} status={status} armName={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
       </Card>
       {(status === undefined || gates.length > 0) && <GateCard status={status} endedAt={ended} />}
       {(status === undefined || checks !== null) && <ChecksCards status={status} />}
