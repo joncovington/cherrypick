@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### What's new
 
+- **The ladder's dry run checks the sell too (#1496).** With the live loop armed in dry-run, each buy it
+  would place is now followed by the broker's own dry run of the `GTC Ext` sell that buy would lead to, on
+  a hypothetical lot priced by the planner's own rule. The broker's answer (order type, fee lines,
+  buying-power effect) is journaled as a `sell_check` row beside the intent; nothing is placed and no lot,
+  order or position is written. It rides on `live.validate_dry_run`.
+
 - **Declare writes the register row itself** (#1772). Declaring an idea, a setting or a variant the
   Builder found asks for its mechanism, one sentence on why it might hold, and writes its register
   row: the next free item number, a card, and a pointer back to its result. A library setting takes
@@ -164,6 +170,13 @@ beyond the latest release.
   already held on that symbol). Nothing to do unless you set one.
 
 ### Fixes
+
+- **`ladder shadow` judges the decision, not the share count (#1496).** A live dry-run buy and a paper
+  lot at the same level now read `agree` whatever size each was bought at; a sizing gap was reading as a
+  mismatch (live sizes from its own `lot_dollars`, paper from the arm's). Each side's lot size and the
+  shares it implies are shown beside the verdict, with a `sizing` note on a paired row and the
+  `sizing_gaps` and `live_off_config` counts in the summary. `differs` is gone. The sizes are read from
+  the config as it stands, since neither ledger stores them.
 
 - **A session cut short is not a quiet one (#1736).** An arm's calendar read the 2 Dec outage (the
   host down 09:45–20:37 ET) as a session its loop ran and closed nothing in. A session the loop made

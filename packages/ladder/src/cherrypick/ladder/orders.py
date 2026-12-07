@@ -465,9 +465,7 @@ def _plan_sells(
                 {"kind": "no_whole_shares_after_split", "lot": lot["id"], "symbol": lot["symbol"]}
             )
             continue
-        tgt = rules.target(
-            rule["target"], cost=lot["cost"], shares=lot["shares"], age=age, gain=float(rule["gain"])
-        )
+        tgt = sell_target(lot, rule, age)
         terms = _terms(lot["shares"], tgt)
         orders = by_lot.get(_slug(lot["id"]), [])
         right = [o for o in orders if o[1]["terms"] == terms]
@@ -485,18 +483,57 @@ def _plan_sells(
         if tries >= MAX_SELL_ATTEMPTS:
             out.alerts.append({"kind": "sell_ended_repeatedly", "lot": lot["id"], "symbol": lot["symbol"]})
             continue
-        eid = base if tries == 0 else f"{base}.r{tries}"
-        out.actions.append(
-            Action(
-                "place",
-                "sell",
-                lot["symbol"],
-                f"target {tgt:.2f}",
-                eid,
-                spec=sell_spec(lot["symbol"], lot["shares"], tgt, eid),
-                lot=lot["id"],
-            )  # fmt: skip
-        )
+        out.actions.append(sell_action(lot, tgt, tries))
+
+
+def sell_target(lot: dict, rule: dict, age: int) -> float:
+    """The price a lot's sell rests at: the arm's target rule on the lot's cost, shares and age."""
+    return rules.target(
+        rule["target"], cost=lot["cost"], shares=lot["shares"], age=age, gain=float(rule["gain"])
+    )
+
+
+def sell_action(lot: dict, tgt: float, tries: int = 0) -> Action:
+    """The place action for a lot's sell at `tgt`: the client id (with a retry suffix after `tries` ended
+    attempts) and the `GTC Ext` limit spec. The planner's sells and the dry-run sell check both come here."""
+    base = sell_id(lot["id"], lot["shares"], tgt)
+    eid = base if tries == 0 else f"{base}.r{tries}"
+    return Action(
+        "place",
+        "sell",
+        lot["symbol"],
+        f"target {tgt:.2f}",
+        eid,
+        spec=sell_spec(lot["symbol"], lot["shares"], tgt, eid),
+        lot=lot["id"],
+    )  # fmt: skip
+
+
+def buy_session(parsed: dict) -> str:
+    """The session date (YYYY-MM-DD) a parsed buy client id was placed for."""
+    s = parsed["session"]
+    return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+
+
+def buy_lot_id(arm: str, parsed: dict) -> str:
+    """The id of the lot a parsed buy client id becomes: `<arm>:<fund>:<session>:<n>`, the id paper uses."""
+    return f"{arm}:{parsed['symbol']}:{buy_session(parsed)}:{parsed['n']}"
+
+
+def hypothetical_sell(buy_client_id: str, shares: int, level: float, arm: str, rule: dict) -> Action | None:
+    """The sell a buy intent would lead to once it filled at its level: a lot made from the intent
+    (id as the tick makes it from a buy, cost the level, age 0) and the planner's own sell for it.
+    None for a client id that is not one of our buys. The lot exists only to price this one order."""
+    parsed = parse_id(buy_client_id)
+    if parsed is None or parsed["side"] != "buy" or shares < 1:
+        return None
+    lot = {
+        "id": buy_lot_id(arm, parsed),
+        "symbol": parsed["symbol"],
+        "shares": int(shares),
+        "cost": float(level),
+    }
+    return sell_action(lot, sell_target(lot, rule, 0))
 
 
 def _as_date(value):
