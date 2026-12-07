@@ -153,6 +153,22 @@ def standing_reason(config: dict, record: dict | None) -> str:
     return "standing"
 
 
+def switched_off(config: dict, *, suite_switch: bool | None) -> list[str]:
+    """The switches a person turned off, by gate name: what ends a standing arm. Only `live.enabled`,
+    the `gate0_confirmed` attestation and `modules.ladder.enabled` count, and the last only when the
+    suite config was read and says false (`suite_switch` None means it could not be read). A read that
+    failed (the keyring, a config caught mid-write) or a bad limit blocks a tick and ends nothing."""
+    live = live_block(config)
+    off = []
+    if live.get("enabled") is not True:
+        off.append("live.enabled")
+    if not attested(live.get("gate0_confirmed")):
+        off.append("live.gate0_confirmed")
+    if suite_switch is False:
+        off.append("modules.ladder.enabled")
+    return off
+
+
 def standing_arm(config: dict, record: dict | None) -> bool:
     """The arm stands every trading day until a person disarms it: the record was stamped `persists`
     at the YES and `live.arm_persists` is still a literal true. Otherwise the arm is per-day."""

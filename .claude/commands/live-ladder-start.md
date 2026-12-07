@@ -18,7 +18,7 @@ the live config's `arm_persists`, which `--status` reports:
   (default 20:00 ET) ends the day, and tomorrow needs a fresh run of this command.
 - **Standing** (`arm_persists` true): the arm holds every trading day until it is stopped (`--stop`, the
   console's switch, or `live_loop --disarm`). Each `disarm_at` still ends that session's buys. It also
-  ends by itself when a gate that blocks everything goes off, or when it was given in dry-run and
+  ends by itself when a person switches off `live.enabled`, the `gate0_confirmed` attestation or `modules.ladder.enabled`, or when it was given in dry-run and
   `live.dry_run` is later set to false.
 
 `--stop`: disarm, see "Stop" below. Anything else: the arm flow.

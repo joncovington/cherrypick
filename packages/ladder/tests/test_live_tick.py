@@ -1141,3 +1141,49 @@ def test_a_blocking_gate_off_ends_a_standing_arm(standing):
     assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["gate_off"]
     assert out["disarmed"] is True and out["unmet_gates"] == ["live.enabled"]
     assert out["resting_buys_left"] is True and standing.broker.calls == []
+
+
+def test_an_unreadable_keyring_blocks_the_tick_but_keeps_a_standing_arm(standing, monkeypatch):
+    monkeypatch.setattr(live_loop, "_designated", lambda: None)  # the keyring could not be read
+    out = live_tick.run_once(
+        live_config(arm_persists=True), broker=standing.broker, conn=standing.conn,
+        cache_path=standing.cache.path, when=at("09:00", LATER), designated="",
+    )  # fmt: skip
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+    assert standing.broker.calls == []
+
+
+def test_an_unreadable_suite_config_blocks_the_tick_but_keeps_a_standing_arm(standing, managed_home):
+    (managed_home / "config.json").write_text('{"modules": {"ladder": {"enab', encoding="utf-8")  # mid-write
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+def test_the_module_switched_off_in_a_readable_suite_config_ends_a_standing_arm(standing, managed_home):
+    (managed_home / "config.json").write_text(
+        json.dumps({"modules": {"ladder": {"enabled": False}}}), encoding="utf-8"
+    )
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert out["disarmed"] is True and disarm_reasons() == ["gate_off"]
+
+
+def test_an_attestation_emptied_ends_a_standing_arm(standing):
+    out = tick(standing, live_config(arm_persists=True, gate0_confirmed=""), "09:00", day=LATER)
+    assert out["disarmed"] is True and disarm_reasons() == ["gate_off"]
+
+
+def test_a_bad_limit_blocks_the_tick_but_keeps_a_standing_arm(standing):
+    out = tick(standing, live_config(arm_persists=True, lot_dollars=0), "09:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_a_failed_read_at_disarm_at_keeps_a_standing_arm(standing, managed_home):
+    """The per-day arm disarms past disarm_at with a gate unmet, so the watchdog does not read a record
+    that outlived its day as a failed stop. A standing record outlives every day by design."""
+    (managed_home / "config.json").write_text('{"modules": {"ladder": {"enab', encoding="utf-8")  # mid-write
+    out = tick(standing, live_config(arm_persists=True), "20:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []

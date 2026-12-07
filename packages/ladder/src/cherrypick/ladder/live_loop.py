@@ -23,7 +23,8 @@ The arm is per day unless `live.arm_persists` is a literal true when it is given
 - **Standing** (`live_gates.standing_arm`): the record is stamped `persists` and the arm holds every
   trading day until a person disarms it. Each `disarm_at` still cancels the session's resting buys and
   places none until the next `session_start`; the record stays. The tick ends a standing arm itself
-  when a gate that blocks everything is unmet, or when it was given in dry-run and `live.dry_run` is
+  when a person switches off `live.enabled`, the attestation or the module (`live_gates.switched_off`;
+  a read that fails only blocks the tick), or when it was given in dry-run and `live.dry_run` is
   now false, so real orders always follow a fresh YES.
 """
 
@@ -77,6 +78,10 @@ def arm_stamp_date() -> str | None:
 
 def arm_record() -> dict | None:
     return _live.read_arm_record(MODULE)
+
+
+def suite_switch() -> bool | None:
+    return _live.suite_module_switch(MODULE)
 
 
 STANDING_NOTE = "the arm stands every trading day until a person disarms it (`--disarm`)"

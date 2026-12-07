@@ -1020,6 +1020,23 @@ def live_armed_modules(now: datetime | None = None) -> list[str]:
     return armed
 
 
+# A live tick takes seconds (the ladder's lock gives one three minutes); one still running this long
+# past the cutoff under a standing arm is stuck, and the backstop halts as it does for a per-day arm.
+STANDING_STUCK_TICK_MINUTES = 5
+
+
+def _running_minutes(started: Any, now: datetime) -> float:
+    """Minutes since a job run started (`job_run_info`'s `last_run_time`), or infinity when unknown, so
+    a run whose start cannot be read counts as stuck rather than fine."""
+    try:
+        then = datetime.fromisoformat(str(started))
+    except ValueError:
+        return float("inf")
+    if then.tzinfo is None:
+        then = then.astimezone()
+    return (now.astimezone(then.tzinfo) - then).total_seconds() / 60
+
+
 def _standing_arms_of_disabled_modules(cfg: dict[str, Any]) -> list[Finding]:
     """A standing arm (`jobspec.record_stands`) of a module switched off in the suite config. No live
     job is derived for a disabled module, so no tick of its own sees the gate go off; the watchdog
@@ -2230,9 +2247,14 @@ def _check_live(
     now_minute = now_et.hour * 60 + now_et.minute
     past_disarm_window = now_minute >= disarm_minute + grace or (armed_for and armed_for != today)
     if standing:
-        # Only a tick still running past the cutoff is a failed stop; the record itself stays.
+        # Only a tick stuck past the cutoff is a failed stop; the record itself stays. A tick that began
+        # just before the cutoff and is still finishing as the watchdog passes is not stuck.
         info = supersnap.job_run_info(job_id) or {}
-        past_disarm_window = now_minute >= disarm_minute + grace and bool(info.get("still_running"))
+        past_disarm_window = (
+            now_minute >= disarm_minute + grace
+            and bool(info.get("still_running"))
+            and _running_minutes(info.get("last_run_time"), now_et) >= STANDING_STUCK_TICK_MINUTES
+        )
     # A record the supervisor no longer acts on (a past day's, or today's past the window) while no
     # live tick is running and no legacy task exists is INERT: the job that would read it is off. It
     # outlives the window only when the machine was off at disarm time -- the tick that deletes it

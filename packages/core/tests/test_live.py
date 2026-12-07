@@ -189,3 +189,15 @@ def test_read_arm_record_is_none_when_absent_or_unreadable():
     live.arm_record_path("ladder").parent.mkdir(parents=True, exist_ok=True)
     live.arm_record_path("ladder").write_text("not json", encoding="utf-8")
     assert live.read_arm_record("ladder") is None
+
+
+def test_suite_module_switch_keeps_off_apart_from_unreadable():
+    path = _home.config_path()
+    assert live.suite_module_switch("ladder") is None  # no config at all
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"modules": {"ladder": {"enab', encoding="utf-8")
+    assert live.suite_module_switch("ladder") is None
+    path.write_text(json.dumps({"modules": {"ladder": {"enabled": False}}}), encoding="utf-8")
+    assert live.suite_module_switch("ladder") is False
+    path.write_text(json.dumps({"modules": {"ladder": {"enabled": True}}}), encoding="utf-8")
+    assert live.suite_module_switch("ladder") is True

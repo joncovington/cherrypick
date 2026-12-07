@@ -96,7 +96,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `live.gate0_confirmed`, both guarded) and in dry-run (`live.dry_run` true, guarded), with no
   `live.task_name`. `live_loop --arm --confirm YES`, `--install-task` and `--disarm` write and remove
   the arm record: per-day, or standing every trading day until a person disarms it when the guarded
-  `live.arm_persists` is true (a gate going off, or `dry_run` going false on an arm given in dry-run,
+  `live.arm_persists` is true (switching off `live.enabled`, the attestation or the module, or `dry_run` going false on an arm given in dry-run,
   ends a standing arm). `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
   adapter (designated account only): it reads the broker (orders, fills, fees and the account's
   positions, which it compares with its own ledger's shares and never adopts), reconciles a separate live ledger

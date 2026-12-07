@@ -336,6 +336,19 @@ def suite_module_enabled(module: str) -> bool:
         return False
 
 
+def suite_module_switch(module: str) -> bool | None:
+    """``modules.<module>.enabled`` as the suite config states it, or None when the config cannot be
+    read (missing, unparseable, caught mid-write) or does not name the module. Unlike
+    ``suite_module_enabled`` it keeps "switched off" apart from "could not tell", for a caller that
+    must act only on a person's switch (the ladder's standing arm)."""
+    try:
+        with open(_home.config_path(), encoding="utf-8") as f:
+            cfg = json.load(f)
+        return cfg["modules"][module].get("enabled", False) is True
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def disclaimer_text() -> str | None:
     """DISCLAIMER.md verbatim, found by walking up from this file to the repo root; None if absent."""
     for parent in Path(__file__).resolve().parents:

@@ -497,6 +497,7 @@ REPLACEMENTS = {
     "em_reads_entry_close": _em_reads_entry_close,
     "no_blockers": lambda: _no_blockers,
     "no_orphans": lambda: lambda *_a, **_k: 0,
+    "every_blocker_a_switch": lambda: lambda *_a, **_k: ["live.enabled"],
     "kill_never_blocks": lambda: _kill_never_blocks,
     "never_tripped": lambda: _never_tripped,
     "adapter_places_any_buy": lambda: _adapter_places_any_buy,
@@ -848,6 +849,29 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.orchestrator.jobspec",
         attr="record_stands",
         replacement="always_true",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-module-off",
+        breaks="a standing ladder arm outlives modules.ladder.enabled going false (no ladder tick sees it)",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::test_a_standing_ladder_arm_is_removed_when_ladder_is_disabled",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_standing_arms_of_disabled_modules",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="watchdog-standing-stuck-tick-halts",
+        breaks="a standing ladder arm's tick stuck past the cutoff never trips the halt",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_standing_ladder_arm_with_a_tick_still_running_past_the_window_still_halts",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_running_minutes",
+        replacement="always_false",
     ),
     Mutant(
         id="jobspec-weekdays",
@@ -1391,12 +1415,27 @@ MUTANTS: tuple[Mutant, ...] = (
     ),
     Mutant(
         id="ladder-gate-off-ends-standing",
-        breaks="a standing arm survives a gate that blocks everything going off",
+        breaks="a standing arm survives live.enabled, the attestation or the module being switched off",
         package="ladder",
         tests=("tests/test_live_tick.py::test_a_blocking_gate_off_ends_a_standing_arm",),
         module="cherrypick.ladder.live_tick",
         attr="end_standing_arm_on_gate_off",
         replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-standing-read-failure-keeps-arm",
+        breaks="a failed read (the keyring, a suite config caught mid-write) or a bad limit ends a "
+        "standing arm",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_an_unreadable_keyring_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_an_unreadable_suite_config_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_a_bad_limit_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_a_failed_read_at_disarm_at_keeps_a_standing_arm",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="switched_off",
+        replacement="every_blocker_a_switch",
     ),
     Mutant(
         id="ladder-half-day-no-buys",

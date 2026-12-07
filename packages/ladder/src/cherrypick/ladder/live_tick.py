@@ -985,12 +985,12 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
 
 
 # --------------------------------------------------------------------------- the tick
-def end_standing_arm_on_gate_off(log=_log) -> bool:
-    """A gate that blocks everything went off under a standing arm: end the arm, so real orders resume
-    only after a fresh YES. Resting buys are day orders and are left to the broker, as on a per-day arm
-    whose gate goes off; the log says so. True when the record was removed."""
+def end_standing_arm_on_gate_off(off: list[str], log=_log) -> bool:
+    """A person switched a gate off under a standing arm (`live_gates.switched_off`): end the arm, so
+    real orders resume only after a fresh YES. Resting buys are day orders and are left to the broker,
+    as on a per-day arm whose gate goes off; the log says so. True when the record was removed."""
     log(
-        "disarm: a gate that blocks everything is unmet, ending the standing arm; any resting "
+        f"disarm: switched off ({', '.join(off)}), ending the standing arm; any resting "
         "ladder buy stays at the broker until the session ends, so check it"
     )
     return bool(live_loop.uninstall_task(actor="ladder-tick", reason="gate_off").get("ok"))
@@ -1042,11 +1042,12 @@ def run_once(
     if blockers:
         log("tick: gates unmet, nothing read: " + "; ".join(f"{g.name}: {g.reason}" for g in blockers))
         out = {**summary, "skipped": "gates_unmet", "unmet_gates": [g.name for g in blockers]}
-        if standing and end_standing_arm_on_gate_off(log):
+        off = live_gates.switched_off(config, suite_switch=live_loop.suite_switch()) if standing else []
+        if off and end_standing_arm_on_gate_off(off, log):
             return {**out, "disarmed": True, "resting_buys_left": True}
         # The self-disarm still happens: an arm record left valid past disarm_at reads to the
         # supervisor's watchdog as a failed self-disarm, and it sets the suite-wide halt flag.
-        if armed_for == day and now_min >= live_gates.disarm_minute(config):
+        if armed_for == day and not standing and now_min >= live_gates.disarm_minute(config):
             log(f"disarm: past disarm_at ({live.get('disarm_at')}) with gates unmet; nothing was read")
             live_loop.uninstall_task(actor="ladder-tick", reason="past_disarm_at_gates_unmet")
             out["disarmed"] = True

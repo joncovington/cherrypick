@@ -33,7 +33,8 @@ nothing until you also set `live.dry_run` to `false`. `live_loop --status` lists
 verdict (no broker call). Arming is one day at a time: `live_loop --arm --confirm YES`, the
 `/live-ladder-start` command, or, with `live_arming` on in `console.json`, the switch on the Live page.
 Set `live.arm_persists` to `true` by hand and the next arm stands every trading day until you disarm it
-instead; a gate going off, or `live.dry_run` going false on an arm given in dry-run, ends it.
+instead; switching off `live.enabled`, the attestation or the module, or `live.dry_run` going false on
+an arm given in dry-run, ends it.
 The supervisor's `ladder-live` job (from the suite config's `modules.ladder.live`) runs `live_loop --once`
 every minute while the arm record is valid, and not otherwise. In dry-run each buy it would place
 is also checked at the broker, with the sell that buy would lead to (a `sell_check` row in the journal; nothing

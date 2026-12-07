@@ -124,7 +124,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `persists` and the `dry_run` it was given under, and holds every trading day until a person disarms
   it; the supervisor runs the job from 08:00 to the cutoff on trading days (`jobspec.ARM_PERSISTS`). It
   stands only while the stamp and the key both hold (`live_gates.standing_arm`). The tick ends it when a
-  gate that blocks everything is unmet (`gate_off`; resting buys are left to expire) or when it was
+  person switched off `live.enabled`, the attestation or `modules.ladder.enabled` in a suite config that
+  read cleanly (`live_gates.switched_off`, `gate_off`; resting buys are left to expire; a failed read or
+  any other unmet gate only blocks the tick) or when it was
   given in dry-run and `dry_run` is now false (`dry_run_went_live`); the watchdog ends it when
   `modules.ladder.enabled` goes false (`module_disabled`). `--status` reports `arm_persists`,
   `standing`, `standing_reason` and `armed_since`; `armed_for` reads today while the arm stands.

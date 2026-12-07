@@ -269,3 +269,19 @@ def test_the_arm_gate_refuses_a_dry_run_stamp_once_live():
     cfg = persisting(dry_run=False)
     g = by_name(gates(cfg, armed_for="2026-11-20", went_live=True))["arm.record"]
     assert not g.ok and "dry-run" in g.reason
+
+
+@pytest.mark.parametrize(
+    ("live", "suite_switch", "off"),
+    [
+        ({}, True, []),
+        ({}, None, []),  # the suite config could not be read: not a switch
+        ({}, False, ["modules.ladder.enabled"]),
+        ({"enabled": False}, True, ["live.enabled"]),
+        ({"gate0_confirmed": ""}, True, ["live.gate0_confirmed"]),
+        ({"lot_dollars": 0}, True, []),  # a bad limit blocks, but is no switch
+    ],
+)
+def test_only_deliberate_switches_end_a_standing_arm(live, suite_switch, off):
+    cfg = persisting(**live)
+    assert live_gates.switched_off(cfg, suite_switch=suite_switch) == off

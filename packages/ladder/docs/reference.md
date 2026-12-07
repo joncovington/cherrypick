@@ -34,9 +34,12 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     console's switch). It stands only while the stamp is there and the key is still true
     (`live_gates.standing_arm`, `standing_reason`); with either gone the record is per-day again, and a
     record from another day is removed as `record_not_today`.
-  - *What ends a standing arm on its own:* the tick finds a gate that blocks everything unmet
-    (`gate_off`; resting buys are day orders and are left to the broker, and the log says to check
-    them); it was given in dry-run and `live.dry_run` is now false (`dry_run_went_live`, whatever the
+  - *What ends a standing arm on its own:* the tick finds a switch a person turned off
+    (`live_gates.switched_off`: `live.enabled` not true, the attestation emptied, or
+    `modules.ladder.enabled` false in a suite config that read cleanly; `gate_off`; resting buys are day
+    orders and are left to the broker, and the log says to check them). A read that fails (the keyring,
+    a suite config caught mid-write, `core.live.suite_module_switch` None) or any other unmet gate only
+    blocks that tick; it was given in dry-run and `live.dry_run` is now false (`dry_run_went_live`, whatever the
     record's date, and the `arm.record` gate refuses it too, so the adapter does); the module is
     switched off in the suite config, which no ladder tick sees, so the watchdog removes it
     (`module_disabled`). Going from live back to dry-run does not end it.

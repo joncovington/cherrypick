@@ -311,7 +311,7 @@ def test_a_standing_ladder_arm_with_a_tick_still_running_past_the_window_still_h
         {
             "ladder-live": {
                 "enabled": True,
-                "last_start": _iso_ago(0.5, _LADDER_PAST),
+                "last_start": _iso_ago(10, _LADDER_PAST),
                 "running_pid": os.getpid(),
             }
         }
@@ -319,6 +319,35 @@ def test_a_standing_ladder_arm_with_a_tick_still_running_past_the_window_still_h
     out = wd._check_live("ladder", _ladder_mcfg(), _LADDER_PAST, False)
     assert any(f.key == "ladder.live_disarm" and f.status == CRITICAL for f in out)
     assert (tmp_path / "halt-live.flag").exists()
+
+
+def test_a_standing_ladder_tick_finishing_at_the_cutoff_does_not_halt(monkeypatch, tmp_path):
+    """A standing record is still there at the cutoff, as a per-day one is not: a tick that started at
+    20:29:50 and is still finishing when the watchdog passes at 20:30:05 is no failed stop."""
+    at_cutoff = datetime(2026, 7, 30, 20, 30, 5)
+    _setup(monkeypatch, tmp_path, status_obj={"armed_for": _TODAY, "standing": True})
+    _arm_standing()
+    running = {"enabled": True, "last_start": _iso_ago(0.25, at_cutoff), "running_pid": os.getpid()}
+    _jobs({"ladder-live": running})
+    out = wd._check_live("ladder", _ladder_mcfg(), at_cutoff, False)
+    assert not (tmp_path / "halt-live.flag").exists()
+    assert not any(f.status == CRITICAL for f in out)
+
+
+@pytest.mark.parametrize(
+    "when",
+    [datetime(2026, 8, 1, 10, 0), datetime(2026, 7, 30, 7, 0)],  # a Saturday; a weekday before 08:00
+    ids=["saturday", "before-the-window"],
+)
+def test_a_standing_ladder_arm_off_hours_is_kept_and_raises_nothing(monkeypatch, tmp_path, when):
+    status = {"armed_for": when.date().isoformat(), "armed_today": True, "standing": True}
+    _setup(monkeypatch, tmp_path, status_obj=status)
+    _arm_standing()
+    _jobs({"ladder-live": {"enabled": True, "last_start": _iso_ago(60 * 14, when), "last_exit_code": 0}})
+    out = wd._check_live("ladder", _ladder_mcfg(), when, False)
+    assert supervisor.arm_record_path("ladder").exists()
+    assert not (tmp_path / "halt-live.flag").exists()
+    assert not any(f.status == CRITICAL for f in out), [(f.key, f.message) for f in out]
 
 
 def test_a_standing_arm_stamp_on_another_module_is_not_honoured(monkeypatch, tmp_path):
