@@ -27,7 +27,7 @@
     "TQQQ": {}
   },
   "arms_header": "===== the arms =====",
-  "_arms_note": "entry: once (at most one lot a session, at 93% of the previous close), chain (the first lot at 93% of the previous close, each further lot at 93% of the last lot bought, across sessions while lots are open) or session (each session's n-th lot at 93%^n of the previous close, whatever older lots are held; each level once a session). target: fixed (104% of cost) or decay (104% to day 30, breakeven after costs to day 120, then 95% of cost).",
+  "_arms_note": "entry: once (at most one lot a session, at 93% of the previous close), chain (the first lot at 93% of the previous close, each further lot at 93% of the last lot bought, across sessions while lots are open) or session (each session's n-th lot at 93%^n of the previous close, whatever older lots are held; each level once a session). target: fixed (104% of cost) or decay (104% to day 30, breakeven after costs to day 120, then 95% of cost). An arm holding only follows_live: true is a follower: each tick it takes the rule of the arm live.arm names and the live block's funds, lot size, caps, dollar ceiling and buy window, so its lots are paper's twin of what live trades; it holds no setting of its own and trades every session, armed or not.",
   "arms": {
     "chain": {
       "_summary": "Item 26's chain: lots 7% apart, each 7% under the last lot bought while any is open, each sold at +4%.",
@@ -52,6 +52,11 @@
       "entry": "session",
       "target": "fixed",
       "enabled": true
+    },
+    "live-shadow": {
+      "_summary": "Paper's twin of the live loop: the rule of live.arm with the live block's funds, lot size, caps, dollar ceiling and buy window, read each tick. It cannot mirror settled cash, the drawdown breaker, broker fills, the halt flag or whether live is armed. Off: switching it on is a measurement boundary (one arms break row).",
+      "follows_live": true,
+      "enabled": false
     }
   },
   "live_header": "===== the live path: gates, the daily arm and an order path that ships in dry-run, shipped OFF =====",

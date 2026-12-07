@@ -16,6 +16,12 @@ For each enabled arm and each fund, against one usable quote:
    most one lot a session. A lot sold this tick frees its slot now, as a live account's would.
 
 A fund with no usable quote, or no posted reference close, does nothing that tick and says so.
+
+**The follower.** An arm whose block is only `follows_live: true` has no settings of its own: each
+tick it takes the rule of the arm `live.arm` names and the live block's funds, lot size, caps and
+buy window (`follower_params`), so its book is paper's twin of what live trades. It refuses on live's
+group cap and dollar ceiling as well as paper's two caps. It cannot mirror settled cash, the drawdown
+breaker on the live mark, broker fills, the halt flag or whether live is armed: it trades every session.
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ from cherrypick.core import looplock
 from cherrypick.core.clock import ET, hhmm_to_min, minute_of_day, now_et
 
 from cherrypick.ladder import cli as climod
-from cherrypick.ladder import db, provider, rules, stream_request
+from cherrypick.ladder import db, live_gates, provider, rules, stream_request
 
 DEFAULTS = {
     "lot_dollars": 1000.0,
@@ -84,18 +90,117 @@ def arm_params(config: dict, arm: str, block: dict) -> dict:
     return p
 
 
-def arms(config: dict) -> dict[str, dict]:
-    """{arm: params} for every enabled arm, each with its entry and target rule checked."""
+#: The keys a follower's block may hold; any other is a hand-kept value the follower would not read.
+FOLLOWER_KEYS = frozenset({"enabled", "follows_live"})
+
+
+def is_follower(block) -> bool:
+    """A block that follows the live block (`follows_live: true`) rather than holding a rule."""
+    return isinstance(block, dict) and block.get("follows_live") is True
+
+
+def _declared(config: dict) -> dict[str, dict]:
+    """Every enabled arm's block, in the registry's order."""
     out = {}
     for arm, block in _cfg.registry(config, label="ladder", log=_log).items():
         block = block or {}
         if str(arm).startswith("_") or block.get("enabled", True) is False:
+            continue
+        out[arm] = block
+    return out
+
+
+def _rule_arms(config: dict, declared: dict[str, dict]) -> dict[str, dict]:
+    out = {}
+    for arm, block in declared.items():
+        if is_follower(block):
             continue
         try:
             out[arm] = arm_params(config, arm, block)
         except ValueError as exc:
             _log(f"arm {arm}: {exc}; skipped")
     return out
+
+
+def follower_params(config: dict, arm: str, block: dict, rule_arms: dict[str, dict] | None = None) -> dict:
+    """A follower's params, from the live block as it reads now: the rule of the arm `live.arm` names
+    (entry, target, drop, gain, min_shares), the live funds, lot size, caps and buy window. Raises
+    ValueError, with why, when it cannot follow: no live block, invalid live limits, a `live.arm` that
+    is not an enabled rule arm, live funds outside `names`, or a value of its own in the block."""
+    own = sorted(k for k in block if not str(k).startswith("_") and k not in FOLLOWER_KEYS)
+    if own:
+        raise ValueError(
+            f"a follower takes its settings from the live block; it does not read {', '.join(own)}"
+        )
+    live = live_gates.live_block(config)
+    if not live:
+        raise ValueError("no live block to follow")
+    problems = live_gates.limit_problems(live)
+    if problems:
+        raise ValueError(f"the live limits are not valid: {problems[0]}")
+    if rule_arms is None:
+        rule_arms = _rule_arms(config, _declared(config))
+    live_arm = str(live.get("arm") or "").strip()
+    if not live_arm:
+        raise ValueError("live.arm is not set")
+    if live_arm not in rule_arms:
+        raise ValueError(f"live.arm {live_arm!r} is not an enabled arm with a rule of its own")
+    raw = live.get("symbols")
+    funds = (
+        [str(s).strip().upper() for s in raw if isinstance(s, str) and s.strip()]
+        if isinstance(raw, list)
+        else []
+    )
+    if not funds:
+        raise ValueError("live.symbols is empty")
+    names = stream_request.names(config)
+    outside = [f for f in funds if f not in names]
+    if outside:
+        raise ValueError(f"live.symbols {', '.join(outside)} not in names")
+    groups = {
+        str(g): [str(m).strip().upper() for m in members]
+        for g, members in (live.get("correlated_groups") or {}).items()
+        if not str(g).startswith("_")
+    }
+    return {
+        **rule_arms[live_arm],
+        "arm": arm,
+        "follows": live_arm,
+        "funds": funds,
+        "lot_dollars": float(live["lot_dollars"]),
+        "max_open_lots": int(live["max_open_lots"]),
+        "max_open_lots_total": int(live["max_open_lots_total"]),
+        "max_open_lots_per_group": int(live["max_open_lots_per_group"]),
+        "correlated_groups": groups,
+        "max_open_dollars": float(live["max_open_dollars"]),
+        "buy_start": str(live["session_start"]),
+        "buy_end": str(live["disarm_at"]),
+    }
+
+
+def arms(config: dict) -> dict[str, dict]:
+    """{arm: params} for every enabled arm, in the registry's order: each rule arm with its entry and
+    target rule checked, and each follower resolved from the live block (`follower_params`). An arm
+    that does not resolve is skipped and logged."""
+    declared = _declared(config)
+    rules_ = _rule_arms(config, declared)
+    out = {}
+    for arm, block in declared.items():
+        if not is_follower(block):
+            if arm in rules_:
+                out[arm] = rules_[arm]
+            continue
+        try:
+            out[arm] = follower_params(config, arm, block, rules_)
+        except ValueError as exc:
+            _log(f"arm {arm}: {exc}; skipped")
+    return out
+
+
+def twin_arm(config: dict) -> str | None:
+    """The follower that runs now (the first, in the registry's order), or None: the paper arm the
+    live readers pair against."""
+    return next((a for a, p in arms(config).items() if "follows" in p), None)
 
 
 def config_steps(config: dict) -> None:
@@ -116,8 +221,19 @@ FUND_KEYS = ("lot_dollars", "min_shares", "max_open_lots")
 
 
 def name_params(params: dict, spec: dict) -> dict:
-    """An arm's params with the fund's own overrides (lot size, cap) laid over them."""
+    """An arm's params with the fund's own overrides (lot size, cap) laid over them. A follower takes
+    none: its sizes are live's, which no fund overrides."""
+    if "follows" in params:
+        return dict(params)
     return {**params, **{k: v for k, v in spec.items() if k in FUND_KEYS}}
+
+
+def buys_here(params: dict, symbol: str, when: datetime) -> bool:
+    """Whether the arm may buy this fund now: a follower only its live funds, inside live's window."""
+    if "follows" not in params:
+        return True
+    window = {"session_start": params["buy_start"], "session_end": params["buy_end"]}
+    return symbol in params["funds"] and in_hours(when, window)
 
 
 def in_hours(when: datetime, params: dict) -> bool:
@@ -236,6 +352,21 @@ def _refuse(conn, p: dict, symbol: str, today: date, reason: str, detail=None) -
     )
 
 
+def _group_full(conn, p: dict, symbol: str) -> dict | None:
+    """The first correlated group holding `symbol` that is at the follower's group cap, or None.
+    Live's own count (`orders._Occupancy`): open lots across the group's funds."""
+    cap = int(p["max_open_lots_per_group"])
+    open_by_fund: dict[str, int] = {}
+    for lot in db.open_lots(conn, p["arm"]):
+        open_by_fund[str(lot["symbol"]).upper()] = open_by_fund.get(str(lot["symbol"]).upper(), 0) + 1
+    for name, members in p["correlated_groups"].items():
+        if symbol in members:
+            held = sum(open_by_fund.get(m, 0) for m in members)
+            if held >= cap:
+                return {"group": name, "held": held}
+    return None
+
+
 def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: date, stamp: str) -> int:
     session = today.isoformat()
     bought = 0
@@ -260,10 +391,27 @@ def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: d
         if db.open_count(conn, p["arm"]) >= int(p["max_open_lots_total"]):
             _refuse(conn, p, symbol, today, "arm_cap_full", {"level": level})
             return bought
+        if "follows" in p:
+            full = _group_full(conn, p, symbol)
+            if full is not None:
+                _refuse(conn, p, symbol, today, "group_cap_full", {"level": level, **full})
+                return bought
         shares = rules.lot_shares(float(p["lot_dollars"]), level)
         if shares < int(p["min_shares"]):
             _refuse(conn, p, symbol, today, "lot_too_small", {"level": level, "shares": shares})
             return bought
+        if "follows" in p:
+            held_cost = sum(int(x["quantity"]) * float(x["buy_price"]) for x in db.open_lots(conn, p["arm"]))
+            if held_cost + shares * level > float(p["max_open_dollars"]) + 1e-9:
+                _refuse(
+                    conn,
+                    p,
+                    symbol,
+                    today,
+                    "dollar_ceiling",
+                    {"level": level, "shares": shares, "open_cost": round(held_cost, 2)},
+                )
+                return bought
         pid = f"{p['arm']}:{symbol}:{session}:{n}"
         now = stamp
         fill = rules.buy_fill(level, q["ask"], q.get("prev_ask"))
@@ -335,6 +483,7 @@ def run_once(
 
     funds = stream_request.names(config)
     armset = arms(config)
+    _note_followers(conn, config, armset, today.isoformat())
     # One instant for the whole tick, the tick's own: its snapshot and every lot it buys or sells carry
     # it, so the chain anchor's event order is the order ticks happened in and a lot names its tick.
     stamp = when.astimezone(ET).isoformat(timespec="seconds")
@@ -364,7 +513,10 @@ def run_once(
                 continue
             marks += db.open_count(conn, arm)
             sold = run_sells(conn, p, symbol, q, today=today, stamp=stamp)
-            if not force and _cal.is_early_close(today):
+            if not buys_here(p, symbol, when):
+                # A follower buys only live's funds, inside live's window; what it holds still sells.
+                bought = 0
+            elif not force and _cal.is_early_close(today):
                 # Half days (an NYSE early close) are not tradeable, by rule: no new lot, all day,
                 # extended hours included. What the arm already holds is still marked and sold.
                 _refuse(conn, p, symbol, today, HALF_DAY_REASON)
@@ -387,6 +539,35 @@ def run_once(
     return {"ok": True, "phase": "session", "actions": actions, "by_arm": out}
 
 
+def _note_followers(conn, config: dict, armset: dict[str, dict], day: str) -> None:
+    """Journal a follower joining: one `arms` row dated the first session it resolves, the roster
+    before it and with it (pmcc's `_note_arm_starts`). `arms` does not cut the other arms' era. No
+    second row while the latest `arms` row already lists it. Best-effort, as pmcc's is."""
+    try:
+        followers = [a for a, p in armset.items() if "follows" in p]
+        if not followers:
+            return
+        rows = [r for r in db.measurement_breaks(conn) if r["key"] == "arms"]
+        listed = set((rows[-1]["new_value"] or "").split(", ")) if rows else set()
+        for arm in followers:
+            if arm in listed:
+                continue
+            before = [a for a in armset if a != arm and (a not in followers or a in listed)]
+            p = armset[arm]
+            db.record_measurement_break(
+                conn,
+                break_date=day,
+                key="arms",
+                old_value=", ".join(before),
+                new_value=", ".join([*before, arm]),
+                note=f"{arm} joins from {day}, following live.arm {p['follows']} on {', '.join(p['funds'])} "
+                "with the live limits; the arms already running keep their rules",
+            )
+            listed.add(arm)
+    except Exception as exc:  # noqa: BLE001 -- never let telemetry break the loop
+        _log(f"follower journaling failed (non-fatal): {type(exc).__name__}: {exc}")
+
+
 def run_status(config: dict, conn, *, cache_path: str) -> dict:
     """The watchdog's health object: files only, no broker, no network."""
     when = now_et()
@@ -398,6 +579,8 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         ref = provider.reference_close(cache_path, symbol, today)
         levels = {}
         for arm, params in arms(config).items():
+            if "follows" in params and symbol not in params["funds"]:
+                continue
             lots = _all_lots(conn, arm, symbol)
             anchor = chain_anchor(lots) if params["entry"] == "chain" else None
             levels[arm] = rules.buy_level(

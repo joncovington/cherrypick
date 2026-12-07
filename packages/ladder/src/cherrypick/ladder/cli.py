@@ -92,12 +92,22 @@ def _shadow_lot_dollars(config: dict, block: dict, arm: str, funds: list) -> dic
     return {"live_lot_dollars": _positive(block.get("lot_dollars")), "paper_lot_dollars": paper}
 
 
+def _twin(config: dict) -> str | None:
+    """The follower that runs now (paper's twin of live), or None; never fails the report."""
+    from cherrypick.ladder import paper_loop
+
+    try:
+        return paper_loop.twin_arm(config)
+    except Exception:  # noqa: BLE001 - only picks the default arm; the report reads what it can
+        return None
+
+
 def cmd_shadow(args) -> int:
     from cherrypick.ladder import db, live_db, live_gates, shadow
 
     config = load_config(args.config)
     block = live_gates.live_block(config)
-    arm = args.arm or str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
+    arm = args.arm or _twin(config) or str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
     funds = block.get("symbols") if isinstance(block.get("symbols"), list) else []
     live_path = args.live_db or live_db.live_db_path()
     if not pathlib.Path(live_path).exists():

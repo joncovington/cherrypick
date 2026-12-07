@@ -404,3 +404,43 @@ def test_the_cli_refuses_a_since_that_is_not_a_date(monkeypatch, capsys):
     with pytest.raises(SystemExit) as stop:
         cli.main(["shadow", "--since", "11/20"])
     assert stop.value.code == 2 and "not a YYYY-MM-DD date" in capsys.readouterr().err
+
+
+def test_the_cli_pairs_against_the_follower_when_one_runs(ledgers, tmp_path, monkeypatch, capsys):
+    live, paper = ledgers
+    live_buy(live, "TQQQ", 1, 10, 4991)
+    paper_lot(paper, "TQQQ", 1, 10, 49.91, "10:05", arm="live-shadow")
+    live.close()
+    paper.close()
+    config = {
+        "live": {
+            "arm": "session",
+            "symbols": ["tqqq"],
+            "lot_dollars": 500,
+            "max_open_lots": 2,
+            "max_open_lots_total": 2,
+            "max_open_lots_per_group": 2,
+            "correlated_groups": {},
+            "max_open_dollars": 1000,
+            "drawdown_breaker_frac": 0.5,
+            "hospital_alert_days": 18,
+            "session_start": "08:15",
+            "disarm_at": "20:00",
+        },
+        "defaults": {"lot_dollars": 1000},
+        "names": {"TQQQ": {"lot_dollars": 750}},
+        "arms": {"session": {"entry": "session", "target": "fixed"}, "live-shadow": {"follows_live": True}},
+    }
+    _, out = _cli(
+        monkeypatch,
+        capsys,
+        "--db",
+        str(tmp_path / "paper_trades.db"),
+        "shadow",
+        "--live-db",
+        str(tmp_path / "live_trades.db"),
+        config=config,
+    )
+    assert out["arm"] == "live-shadow" and out["summary"]["consistent_days"] == 1
+    row = out["days"][0]["funds"]["TQQQ"]["rows"][0]
+    assert row["live"]["lot_dollars"] == 500 == row["paper"]["lot_dollars"]
