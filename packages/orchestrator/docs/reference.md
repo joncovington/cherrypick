@@ -240,9 +240,11 @@ list and flags are in [docs/orchestrator-cli.md](../../../docs/orchestrator-cli.
 - The end-of-day review is `packages/review`: jobs `review-provisional` (16:30 ET) and `review-final`
   (10:15 next morning), trading days only, invoke `python -m cherrypick.review`
   (`cfgmod.review_settings`; on by default, opt out with `"review": {"enabled": false}`).
-- The advisor schedules nothing. Its one setting, `advisor.deep_model`, is the model a batch of
-  variants asks (`variantqueue.py`, `cfgmod.advisor_settings`); the paper-experiment loop's other
-  `advisor.*` keys are ignored where an older config carries them.
+- The advisor schedules nothing. Its settings are two model names (`cfgmod.advisor_settings`):
+  `advisor.deep_model`, the model a batch of variants asks (`variantqueue.py`), and
+  `advisor.scout_model`, the scout's (`scripts/advisor_scout.py`), which falls back to `deep_model`
+  when unset. The paper-experiment loop's other `advisor.*` keys are ignored where an older config
+  carries them.
 - The review's script is a job like any other — spawned, never imported, never on the watchdog tick.
 
 **The trade notifier's sources.** `trade_notifier.run` reads each enabled module's paper ledger

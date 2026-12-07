@@ -49,7 +49,8 @@ python -m cherrypick.advisor variant-admit --automation A --stamp YYMMDDHHMM --r
 python scripts/advisor_scout.py --focus "SPX 0DTE"   # --model <name> overrides; or --dry-run
 ```
 
-The model named by `advisor.deep_model` in `~/.cherrypick/config.json` answers, on a machine with
+The model named by `advisor.deep_model` in `~/.cherrypick/config.json` answers the variants, and
+`advisor.scout_model` (falling back to `deep_model`) the scout, on a machine with
 the `claude` capability (Claude Code, recorded by `run.py capabilities`).
 
 See [CLAUDE.md](CLAUDE.md) for the operating contract and the guardrails that are enforced by tests

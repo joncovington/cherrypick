@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 from cherrypick.core import automationkey
 
+from cherrypick.advisor import briefs as briefs_mod
+
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "advisor_scout.py"
 STAMP = "2612041800"
@@ -68,7 +70,32 @@ def _shim(directory: Path, body: str) -> None:
         launcher.chmod(0o755)
 
 
-ANSWER = json.dumps({"type": "result", "result": REPLY, "modelUsage": {"claude-test-1": {"costUSD": 1.0}}})
+ANSWER = json.dumps(
+    {
+        "type": "result",
+        "result": REPLY,
+        "total_cost_usd": 1.25,
+        "num_turns": 7,
+        "usage": {"server_tool_use": {"web_search_requests": 3, "web_fetch_requests": 4}},
+        "modelUsage": {
+            "claude-test-1": {"inputTokens": 10, "outputTokens": 20, "cacheReadInputTokens": 30,
+                              "cacheCreationInputTokens": 40, "costUSD": 1.0},
+            "claude-house-1": {"inputTokens": 1, "outputTokens": 2, "costUSD": 0.25},
+        },
+    }
+)  # fmt: skip
+USAGE = {
+    "cost_usd": 1.25,
+    "turns": 7,
+    "web_searches": 3,
+    "web_fetches": 4,
+    "models": {
+        "claude-test-1": {"input_tokens": 10, "output_tokens": 20, "cache_read_tokens": 30,
+                          "cache_creation_tokens": 40, "cost_usd": 1.0},
+        "claude-house-1": {"input_tokens": 1, "output_tokens": 2, "cache_read_tokens": 0,
+                           "cache_creation_tokens": 0, "cost_usd": 0.25},
+    },
+}  # fmt: skip
 
 
 def _checks(found):
@@ -121,6 +148,8 @@ def test_a_reply_becomes_a_sealed_batch_of_checked_candidates(script, tmp_home, 
     batch = json.loads(Path(out["batch"]).read_text(encoding="utf-8"))
     assert batch["candidates"][0]["automation"]["enabled"] is False
     assert batch["candidates"][0]["trade_sha256"] == automationkey.spec_sha(TRADE)
+    assert out["usage"] == USAGE and batch["usage"] == USAGE, "the run's cost is in its output and its batch"
+    assert briefs_mod.intact(batch), "the usage is inside the seal"
     brief = json.loads(Path(out["brief"]).read_text(encoding="utf-8"))
     assert brief["focus"] == "SPX 0DTE"
 
@@ -137,7 +166,7 @@ def test_inputs_that_cannot_be_read_ask_nothing_and_write_nothing(tmp_home, tmp_
     module = _module()
     monkeypatch.setattr(module, "_inputs", lambda focus: (None, "automations scout-catalog failed"))
     called = []
-    monkeypatch.setattr(module._common, "run_claude_json", lambda *a, **k: called.append(1))
+    monkeypatch.setattr(module._common, "run_claude_json_usage", lambda *a, **k: called.append(1))
     code, out = _main(module, tmp_path, monkeypatch, None)
     assert code == 1 and out["error"] == "automations scout-catalog failed"
     assert not called and not (tmp_home / "data" / "advisor" / "scout").exists()
@@ -195,7 +224,10 @@ def _fake_orchestrator_config(monkeypatch, advisor: dict) -> None:
 
     config = types.ModuleType("cherrypick.orchestrator.config")
     config.load_config = lambda: {"advisor": advisor}
-    config.advisor_settings = lambda cfg: {"deep_model": cfg["advisor"].get("deep_model", "opus")}
+    config.advisor_settings = lambda cfg: {
+        "deep_model": cfg["advisor"].get("deep_model", "opus"),
+        "scout_model": cfg["advisor"].get("scout_model"),
+    }
     package = types.ModuleType("cherrypick.orchestrator")
     package.config = config
     monkeypatch.setitem(sys.modules, "cherrypick.orchestrator", package)
@@ -208,9 +240,9 @@ def _no_model_flag(module, monkeypatch) -> tuple[int, dict, list]:
 
     def fake(brief, *, prompt, model, timeout, tools):
         asked.append(model)
-        return None, None, "stopped after the model was named"
+        return None, None, "stopped after the model was named", None
 
-    monkeypatch.setattr(module._common, "run_claude_json", fake)
+    monkeypatch.setattr(module._common, "run_claude_json_usage", fake)
     buf = io.StringIO()
     with redirect_stdout(buf):
         code = module.main(["--stamp", STAMP])
@@ -222,6 +254,12 @@ def test_without_model_the_advisors_deep_model_answers(script, monkeypatch):
     code, out, asked = _no_model_flag(script, monkeypatch)
     assert asked == ["fable"] and out["model"] == "fable"
     assert code == 1 and out["error"].startswith("stopped after the model was named")
+
+
+def test_the_scouts_own_model_comes_before_deep_model(script, monkeypatch):
+    _fake_orchestrator_config(monkeypatch, {"deep_model": "fable", "scout_model": "sonnet"})
+    code, out, asked = _no_model_flag(script, monkeypatch)
+    assert asked == ["sonnet"] and out["model"] == "sonnet"
 
 
 def test_a_config_naming_no_model_asks_nothing_and_writes_nothing(script, tmp_home, monkeypatch):

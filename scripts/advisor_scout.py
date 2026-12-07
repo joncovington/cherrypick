@@ -26,8 +26,10 @@ Usage:
     python scripts/advisor_scout.py [--focus TEXT] [--stamp YYMMDDHHMM] [--model NAME]
                                     [--timeout SECONDS] [--dry-run]
 
-The model is `--model` when given, otherwise the advisor's `deep_model` in the suite config (the one
-the variants ask); a config that names none is an error, never the CLI's own default.
+The model is `--model` when given, otherwise the advisor's `scout_model` in the suite config, or its
+`deep_model` (the one the variants ask) when that is unset; a config that names none is an error, never
+the CLI's own default. What the call reported it used (cost, turns, web searches and fetches, tokens per
+model) is in the run's output and its batch.
 """
 
 from __future__ import annotations
@@ -91,16 +93,17 @@ def _json(argv: list[str], label: str, payload: str | None = None) -> tuple[dict
     return doc, None
 
 
-def _deep_model() -> tuple[str | None, str | None]:
-    """The advisor's `deep_model` from the suite config, the model the variants ask too."""
+def _config_model() -> tuple[str | None, str | None]:
+    """The advisor's `scout_model` from the suite config, or its `deep_model` when that is unset."""
     try:
         from cherrypick.orchestrator import config as cfgmod
 
-        model = cfgmod.advisor_settings(cfgmod.load_config())["deep_model"]
+        settings = cfgmod.advisor_settings(cfgmod.load_config())
     except Exception as exc:  # noqa: BLE001 - any failure is the envelope's error, never a traceback
-        return None, f"advisor.deep_model unreadable ({type(exc).__name__}: {exc}); pass --model"
+        return None, f"advisor settings unreadable ({type(exc).__name__}: {exc}); pass --model"
+    model = settings.get("scout_model") or settings.get("deep_model")
     if not (isinstance(model, str) and model.strip()):
-        return None, "advisor.deep_model must name the model to ask; pass --model"
+        return None, "advisor.scout_model or advisor.deep_model must name the model to ask; pass --model"
     return model.strip(), None
 
 
@@ -153,10 +156,11 @@ def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
         brief_text = Path(out["brief"]).read_text(encoding="utf-8")
     except OSError as exc:
         return {**out, "error": f"brief unreadable: {type(exc).__name__}: {exc}"}
-    reply, model_id, error = _common.run_claude_json(
+    reply, model_id, error, usage = _common.run_claude_json_usage(
         brief_text, prompt=PROMPT, model=args.model, timeout=args.timeout, tools=TOOLS
     )
     out["model_id"] = model_id
+    out["usage"] = usage
     if reply is None:
         return {**out, "error": error or "claude produced nothing"}
     raw_path = tmp / "reply.txt"
@@ -169,8 +173,10 @@ def _attempt(args, stamp: str, inputs: dict, tmp: Path) -> dict:
         return {**out, "error": error}
     (tmp / "checks.json").write_text(json.dumps(checks), encoding="utf-8")
     (tmp / "known.json").write_text(json.dumps(known), encoding="utf-8")
+    (tmp / "usage.json").write_text(json.dumps(usage), encoding="utf-8")
     admit = ["scout-admit", "--stamp", stamp, "--raw", str(raw_path)]
     admit += ["--checks", str(tmp / "checks.json"), "--known", str(tmp / "known.json")]
+    admit += ["--usage", str(tmp / "usage.json")]
     if args.model:
         admit += ["--model", args.model]
     if model_id:
@@ -208,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     stamp = args.stamp or datetime.now(ET).strftime("%y%m%d%H%M")
     result: dict = {"ok": True, "stamp": stamp, "model": args.model, "focus": args.focus}
     if not args.model:
-        args.model, error = _deep_model()
+        args.model, error = _config_model()
         if error:
             return _envelope({**result, "ok": False, "error": error})
         result["model"] = args.model

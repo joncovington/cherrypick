@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### What's new
 
+- **The scout has a model of its own and shows what each run cost** (#1905). `advisor.scout_model`
+  names the scout's model (the example config sets `sonnet`); unset, it falls back to
+  `advisor.deep_model`, and `--model` still overrides both. A config that names neither is an error that
+  asks no model. Each run's output and its batch keep what the call reported it used: its cost at list
+  prices, turns, web searches and fetches, and tokens per model.
+
 - **The ladder's dry run checks the sell too (#1496).** With the live loop armed in dry-run, each buy it
   would place is now followed by the broker's own dry run of the `GTC Ext` sell that buy would lead to, on
   a hypothetical lot priced by the planner's own rule. The broker's answer (order type, fee lines,
