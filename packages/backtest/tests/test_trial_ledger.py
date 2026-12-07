@@ -65,6 +65,16 @@ def test_the_library_writes_its_own_ledger_and_the_suites():
     assert library.count() == ledger.count() == 2
 
 
+def test_a_failed_ledger_write_does_not_fail_a_library_plan(monkeypatch):
+    def broken(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(ledger, "record", broken)
+    win = {"first": W[0], "last": W[1]}
+    assert library.record("2612041800", "c1", {"base": "a"}, win) == 1
+    assert library.count() == 1 and ledger.count() == 0
+
+
 def test_the_library_count_is_the_old_stores_whatever_the_suite_ledger_holds():
     ledger.record("settings_grid", "g", {"v": "z", "w": "y", "u": "x"}, *W)
     win = {"first": W[0], "last": W[1]}
@@ -93,6 +103,14 @@ def test_the_idea_menu_is_read_on_the_design_sessions_only(monkeypatch):
     trades = [{"session": "2025-01-02", "net": 1.0}, {"session": "2025-06-02", "net": 1.0}]
     ideasearch.menu_ids(trades, {}, "2025-06-01")
     assert seen == [["2025-01-02"]]
+
+
+def test_an_idea_searched_at_another_split_is_another_trial(monkeypatch):
+    monkeypatch.setattr(ideasearch, "menu", lambda feats, design: {"a": []})
+    trades = [{"session": "2025-01-02", "net": 1.0}, {"session": "2025-06-02", "net": 1.0}]
+    first = ledger.idea_points({"symbol": "SPY"}, "r", trades, {}, "2025-03-01")
+    other = ledger.idea_points({"symbol": "SPY"}, "r", trades, {}, "2025-06-01")
+    assert first["a"] != other["a"]
 
 
 def test_a_grids_points_are_the_hashes_of_the_trades_they_describe():

@@ -77,13 +77,15 @@ def cmd_run(args) -> int:
             flags.update(event_flags(calendar, [sess], symbol))
             rep.advance("features", key=symbol, current=sess)
         feats = ideasearch.features(sessions, bars, vix, flags)
+        # Counted before the search: a result on disk is in the suite's ledger, and a failure costs no search.
+        points = ledger.idea_points(
+            (doc.get("arms") or {}).get(args.name), args.run, trades, feats, args.split
+        )
+        ledger.record("idea_search", args.out, points, sessions[0], sessions[-1])
         rep.split("draws", [symbol] * args.draws, unit="draws")
         searched = ideasearch.search(
             trades, feats, args.split, draws=args.draws, tick=lambda _done: rep.advance("draws", key=symbol)
         )
-    # Counted before the result is written: a result on disk is always in the suite's ledger.
-    points = ledger.idea_points((doc.get("arms") or {}).get(args.name), args.run, trades, feats, args.split)
-    ledger.record("idea_search", args.out, points, sessions[0], sessions[-1])
     result = {
         "name": args.out,
         "kind": "idea_search",

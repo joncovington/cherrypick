@@ -205,6 +205,11 @@ def cmd_run(args) -> int:
     symbol = str(doc["symbol"]).upper()
     start, end = doc["sessions"][0], doc["sessions"][-1]
     ran = bool(got["variants"])
+    # Counted before the replay: a result on disk is in the suite's ledger, and a failure costs no replay.
+    points = ledger.arm_points(
+        {key: got["chosen"][arm] for key, arm in got["names"].items() if arm in got["chosen"]}
+    )
+    ledger.record("advisor_variants", args.out, points, start, end)
     with progress.Reporter(JOB) as rep:
         try:
             source, store, h, sessions, vix_daily, volumes = eg.the_store(args.name, base, doc, s, rep)
@@ -232,11 +237,6 @@ def cmd_run(args) -> int:
             tick=lambda _done: rep.advance("draws", key=symbol),
         )
     licensed = licensed or source.licensed
-    # Counted before the result is written: a result on disk is always in the suite's ledger.
-    points = ledger.arm_points(
-        {key: got["chosen"][arm] for key, arm in got["names"].items() if arm in got["chosen"]}
-    )
-    ledger.record("advisor_variants", args.out, points, start, end)
     result = {
         "name": args.out,
         "kind": "advisor_variants",

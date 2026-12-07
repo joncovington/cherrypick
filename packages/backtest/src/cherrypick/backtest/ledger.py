@@ -12,6 +12,11 @@ It holds a hash, a window, the tool, a name and a time, and no figure, so it sit
 reader, kept for the flip and the tests. Every count a result shows still comes from the old stores
 (`results.trial_count`, `library.count`), and `READ_FROM` is the date the readers move here.
 
+A tool with an old store of its own (the runner, the library) writes here after it, best-effort: that
+store can seed this one, so a failed write here fails nothing. The batches (idea search, settings grid,
+variant batch) have no old store and write here before their replay, so a failed write stops them early
+and a result on disk is always counted.
+
 The key is `(trade_sha, first, last)`, the library's own, so seeding it from the library's ledger lands
 on the same rows. The runner's trials carry no window of their own (a spec's design and whole-history
 runs are one trial there): they are written here with the window the run read, so a spec run on both
@@ -75,10 +80,11 @@ def count() -> int:
 
 def idea_points(base: Mapping[str, Any] | None, run: str, trades, feats, split: str) -> dict[str, str]:
     """An idea search's trials: the run's own trade with one idea's skips, each named by the run's trade
-    hash (its automation's, or its own name where the run holds none) and the idea's id in the menu."""
+    hash (its automation's, or its own name where the run holds none), the idea's id in the menu and the
+    split, which decides the design sessions the menu is read on."""
     base_sha = automationkey.spec_sha(base) if isinstance(base, Mapping) else jsonio.canonical_sha256(run)
     return {
-        idea: jsonio.canonical_sha256({"base": base_sha, "idea": idea})
+        idea: jsonio.canonical_sha256({"base": base_sha, "idea": idea, "split": split})
         for idea in ideasearch.menu_ids(trades, feats, split)
     }
 
@@ -88,11 +94,11 @@ def arm_points(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
     return {point: automationkey.spec_sha(arm) for point, arm in arms.items()}
 
 
-def try_runner(module: str, hashes: Mapping[str, str], first: str, last: str) -> int:
-    """The runner's trials, written after its own store has them. The old store is the one that counts
-    and can seed this one (each run row keeps its window), so a failed write here is left for the
-    flip's seeding and does not fail the run."""
+def try_record(tool: str, name: str, points: Mapping[str, str], first: str, last: str) -> int:
+    """`record`, for a tool whose own store counts and can seed this one (the runner's run rows and the
+    library's ledger keep their windows): a failed write is left for the flip's seeding and does not
+    fail the run or the plan."""
     try:
-        return record("runner", module, hashes, first, last)
+        return record(tool, name, points, first, last)
     except (sqlite3.Error, OSError):
         return 0

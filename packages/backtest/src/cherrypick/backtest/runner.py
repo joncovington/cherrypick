@@ -782,7 +782,7 @@ def run(
             log(f"{day} ok")
     report = _summarise(rconn, run_id, arms, specs, hashes, per_arm, window, mod=mod)
     if window in ("design", ALL):  # the same runs `_summarise` counts as trials, written to the ledger too
-        ledger.try_runner(mod.name, hashes, lo, hi)
+        ledger.try_record("runner", mod.name, hashes, lo, hi)
     report.update(
         {
             "run_id": run_id,
