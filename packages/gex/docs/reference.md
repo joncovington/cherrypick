@@ -149,5 +149,5 @@ cache, so repoint it at a private file (e.g. `data/stream_cache.db`) first. The
 engine refuses the shared path to any writer but `packages/streamer`, so on a default config it exits
 saying so.
 
-Suite context: the root [documentation index](../../docs/README.md), especially
-[strategy-engines.md](../../docs/strategy-engines.md).
+Suite context: the root [documentation index](../../../docs/README.md), especially
+[strategy-engines.md](../../../docs/strategy-engines.md).

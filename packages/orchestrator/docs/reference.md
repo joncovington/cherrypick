@@ -206,8 +206,8 @@ a NEW sibling folder, never over the old; a rollback restores the pre-upgrade ba
 migrate forward and old code must not read new data. Data migrations live in `orchestrator/migrations/`
 (its docstring: prefer a compatibility shim or a doctor warning to a migration) and must match the
 release manifest (`release/manifest.json`, read by the release workflow and by `upgrade`). The step
-list and flags are in [docs/orchestrator-cli.md](../../docs/orchestrator-cli.md) and
-[docs/guide/upgrading.md](../../docs/guide/upgrading.md).
+list and flags are in [docs/orchestrator-cli.md](../../../docs/orchestrator-cli.md) and
+[docs/guide/upgrading.md](../../../docs/guide/upgrading.md).
 
 **This package holds no AI and no review or advisor logic; it only schedules and queues them.**
 - The position evaluation is `packages/manage`: job `manage-eval` (10:00 ET, trading days, OFF until
