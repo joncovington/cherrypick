@@ -623,6 +623,191 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- backfill
+def _refusal(reason: str, why: str) -> dict:
+    return {"ok": False, "refused": reason, "why": why}
+
+
+def _backfill_check(conn, config: dict, *, arm: str, day: str, replace: bool) -> dict | tuple[dict, list]:
+    """The refusals, before anything is written: the arm's params and the session's ticks, or a refusal."""
+    declared = _declared(config)
+    if arm not in declared:
+        return _refusal("unknown_arm", f"{arm!r} is not an enabled arm")
+    if not is_follower(declared[arm]):
+        return _refusal("not_a_follower", f"{arm!r} is a rule arm: it ticked its sessions itself")
+    try:
+        params = follower_params(config, arm, declared[arm])
+    except ValueError as exc:
+        return _refusal("unresolved_arm", str(exc))
+    if not _cal.is_trading_day(date.fromisoformat(day)):
+        return _refusal("not_a_trading_day", f"{day} is not a trading day")
+    ticks = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT id, ts, symbol, status, bid, ask, ref_close FROM ladder_snapshots "
+            "WHERE trade_date = ? AND kind = 'tick' ORDER BY id",
+            (day,),
+        )
+    ]
+    if not ticks:
+        return _refusal("no_recorded_ticks", f"paper recorded no tick on {day}")
+    later = conn.execute(
+        "SELECT MAX(trade_date) FROM ladder_snapshots WHERE kind = 'tick' AND trade_date > ?", (day,)
+    ).fetchone()[0]
+    if later:
+        return _refusal(
+            "not_the_latest_session", f"paper has ticked {later} since: only the latest session replays"
+        )
+    joined = [
+        r
+        for r in db.measurement_breaks(conn)
+        if r["key"] == "arms" and r["break_date"] <= day and arm in (r["new_value"] or "").split(", ")
+    ]
+    if not joined:
+        return _refusal("not_joined", f"no `arms` break has {arm} joining on or before {day}")
+    held = conn.execute(
+        "SELECT COUNT(*) FROM ladder_positions WHERE arm = ? AND buy_session = ?", (arm, day)
+    ).fetchone()[0]
+    said = conn.execute(
+        "SELECT COUNT(*) FROM ladder_decisions WHERE arm = ? AND trade_date = ?", (arm, day)
+    ).fetchone()[0]
+    if (held or said) and not replace:
+        return _refusal("has_rows", f"{arm} has {held} lots and {said} decisions on {day}: pass --replace")
+    sold = conn.execute(
+        "SELECT COUNT(*) FROM ladder_positions WHERE arm = ? AND buy_session < ? AND sell_session = ?",
+        (arm, day, day),
+    ).fetchone()[0]
+    if sold:
+        return _refusal(
+            "sold_from_an_earlier_session",
+            f"{arm} sold {sold} lot(s) bought before {day} that day; a replay cannot redo it",
+        )
+    return params, ticks
+
+
+def _replay(conn, config: dict, params: dict, ticks: list[dict], *, day: str) -> dict:
+    """Run the arm through the ticks as `run_once` would, writing only its lots and decisions, each
+    stamped with its tick's own time. No snapshot, iteration, heartbeat or cache read."""
+    session = date.fromisoformat(day)
+    base = defaults(config)
+    names = stream_request.names(config)
+    half = _cal.is_early_close(session)
+    prev: dict[str, dict] = {}
+    bought = sold = replayed = 0
+    try:
+        for t in ticks:
+            when = datetime.fromisoformat(t["ts"])
+            if not in_hours(when, base):
+                continue
+            replayed += 1
+            db._store.now = lambda ts=t["ts"]: ts  # noqa: SLF001 -- every row the replay writes carries its tick's time
+            symbol = str(t["symbol"]).upper()
+            p = name_params(params, names.get(symbol, {}))
+            if t["status"] != "ok" or t["bid"] is None or t["ask"] is None:
+                _refuse(conn, p, symbol, session, "no_fresh_quote")
+                continue
+            q = {"bid": t["bid"], "ask": t["ask"], **prev.get(symbol, {"prev_bid": None, "prev_ask": None})}
+            prev[symbol] = {"prev_bid": t["bid"], "prev_ask": t["ask"]}
+            sold += run_sells(conn, p, symbol, q, today=session, stamp=t["ts"])
+            if not buys_here(p, symbol, when):
+                continue
+            if half:
+                _refuse(conn, p, symbol, session, HALF_DAY_REASON)
+                continue
+            bought += run_buys(conn, p, symbol, q, t["ref_close"], today=session, stamp=t["ts"])
+    finally:
+        db._store.__dict__.pop("now", None)  # noqa: SLF001 -- back to the store's own clock
+    lots = [r[0] for r in conn.execute(
+        "SELECT position_id FROM ladder_positions WHERE arm = ? AND buy_session = ? ORDER BY position_id",
+        (params["arm"], day),
+    )]  # fmt: skip
+    return {"ticks": replayed, "bought": bought, "sold": sold, "lots": lots}
+
+
+def _delete_session(conn, arm: str, day: str) -> dict:
+    lots = conn.execute("DELETE FROM ladder_positions WHERE arm = ? AND buy_session = ?", (arm, day)).rowcount
+    said = conn.execute("DELETE FROM ladder_decisions WHERE arm = ? AND trade_date = ?", (arm, day)).rowcount
+    conn.commit()
+    return {"lots": lots, "decisions": said}
+
+
+def replay_session(
+    config: dict, db_path: str, *, arm: str, day: str, replace: bool = False, dry_run: bool = False
+) -> dict:
+    """Backfill one session for a follower that joined late: replay it through paper's recorded ticks
+    of that session, as if it had ticked them. Only the latest session, only a follower that has joined
+    (its `arms` break), and only its own rows: with `replace`, its lots bought that session and its
+    decisions that session are deleted first. Holds the paper loop's lock, after a backup of the ledger
+    beside it (`.bak-backfill-<stamp>`). `dry_run` replays on an in-memory copy and writes nothing.
+    Returns the counts and the lots, or a refusal ({ok: false, refused, why})."""
+    import sqlite3
+
+    source = db.connect(db_path)
+    try:
+        checked = _backfill_check(source, config, arm=arm, day=day, replace=replace)
+        if isinstance(checked, dict):
+            return checked
+        params, ticks = checked
+        if dry_run:
+            mem = sqlite3.connect(":memory:")
+            mem.row_factory = source.row_factory
+            source.backup(mem)
+            deleted = _delete_session(mem, arm, day)
+            out = _replay(mem, config, params, ticks, day=day)
+            mem.close()
+            return {
+                "ok": True,
+                "dry_run": True,
+                "arm": arm,
+                "date": day,
+                "backup": None,
+                "deleted": deleted,
+                **out,
+            }
+        lock = os.path.join(os.path.dirname(os.path.abspath(db_path)), "paper_loop.lock")
+        if not looplock.acquire(lock, 180, alive=looplock.pid_alive):
+            return _refusal(
+                "loop_running", "the paper loop holds its lock: try again after its tick, or after hours"
+            )
+        try:
+            backup = f"{db_path}.bak-backfill-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+            with sqlite3.connect(backup) as out_conn:
+                source.backup(out_conn)
+            out_conn.close()
+            deleted = _delete_session(source, arm, day) if replace else {"lots": 0, "decisions": 0}
+            out = _replay(source, config, params, ticks, day=day)
+            db.record_decision(
+                source,
+                trade_date=day,
+                arm=arm,
+                symbol="-",
+                mode="backfill",
+                reason="replayed",
+                accepted=True,
+                detail=json.dumps(
+                    {"backup": backup, "deleted": deleted, **{k: out[k] for k in ("ticks", "bought", "sold")}}
+                ),
+            )
+            _log(
+                f"{arm}: backfilled {day} from {out['ticks']} ticks: bought {out['bought']}, "
+                f"sold {out['sold']}; backup {backup}"
+            )
+        finally:
+            looplock.release(lock)
+        return {
+            "ok": True,
+            "dry_run": False,
+            "arm": arm,
+            "date": day,
+            "backup": backup,
+            "deleted": deleted,
+            **out,
+            "recovery": "writes commit one by one: restore the backup file if this was wrong",
+        }
+    finally:
+        source.close()
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="cherrypick-ladder paper session driver")
     ap.add_argument("--config")
