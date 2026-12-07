@@ -1,23 +1,31 @@
-import type { ReactNode } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import type { BridgedResult, LadderDay, LadderDayFund, LadderDayNextBuy, LadderLiveDay, LadderLiveStatus } from "@console/shared";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import type { BridgedResult, LadderDay, LadderDayFund, LadderLiveDay, LadderLiveStatus } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { TabLink } from "../Flies/FliesFilter";
 import { etToday } from "../../lib/etTime";
+import { usePopover } from "../../lib/useModalDialog";
+import { useModulePerformance } from "../../lib/api";
+import { SessionCalendar } from "../../components/performance/SessionCalendar";
 import {
+  armedWords,
   fillArms,
   isSelfDisarm,
   fillNet,
   fillWhy,
+  focalArm,
+  foldLevels,
+  gateState,
   liveRows,
   liveStory,
   longDate,
   nearestLevel,
-  nextWhy,
   paperStory,
+  paperStrip,
   price,
+  restingWords,
   sharedGaps,
   sharesText,
   signed,
@@ -29,10 +37,11 @@ import {
 
 /**
  * The ladder's today tab, told as what happened (`cli day`, the module's `day.py`): the session in a
- * sentence and four tiles, each fund's price through the session against its levels, every fill (the
- * arms that shared one on one line), each arm's money, and where each arm buys next. The day stepper
- * moves between the sessions the ledger holds. Every figure, fold and level is the module's; the page
- * draws and words them, and adds no arm to another.
+ * sentence beside the day stepper (its date opens a calendar of the arm's sessions), a strip of five
+ * for the arm the page leads with (picked in the header, else the live arm), each fund's price through
+ * the session against its levels with each next-buy level once, every fill (the arms that shared one
+ * on one line), and each arm's money. Every figure, fold and level is the module's; the page draws
+ * and words them, and adds no arm to another.
  */
 
 function note(title: string, text: string): CardHelpContent {
@@ -62,15 +71,33 @@ function dayHref(search: string, d: string | null): string {
   return q === "" ? "?" : `?${q}`;
 }
 
-/** Two links, not controls: stepping changes only which session the page reads. */
+/** Two links and the date: stepping changes only which session the page reads. Where a `calendar` is
+ *  given, the date is a button that opens it (a session picked there is the page's `?day=`). */
 export function DayStepper({
   sessions,
   date,
+  calendar,
 }: {
   sessions: { prev: string | null; next: string | null; latest: string | null } | undefined;
   date: string | null;
+  calendar?: (close: () => void) => ReactNode;
 }) {
   const { search } = useLocation();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // The popover joins the layer stack: Esc closes it alone and hands focus back to the date, a press
+  // outside it (and not on a dialog opened over it) closes it, and the j/k shortcuts stand aside.
+  usePopover(wrap, open, () => setOpen(false), { returnTo: trigger });
+  useEffect(() => {
+    if (open) pop.current?.focus();
+  }, [open]);
+  // The close button and a pick are not Esc: they hand focus back to the date themselves.
+  const dismiss = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
   const prev = sessions?.prev ?? null;
   const next = sessions?.next ?? null;
   const step = (to: string | null, label: string, glyph: string) =>
@@ -83,15 +110,77 @@ export function DayStepper({
         {glyph}
       </Link>
     );
+  const day = (
+    <>
+      <span className="ld-step-label">
+        {date === null ? "—" : longDate(date)}
+        {calendar !== undefined && " ▾"}
+      </span>
+      <span className="ld-step-iso mono">{date ?? ""}</span>
+    </>
+  );
   return (
-    <nav className="ld-stepper" aria-label="session">
-      {step(prev, "Previous session", "‹")}
-      <div className="ld-step-day">
-        <span className="ld-step-label">{date === null ? "—" : longDate(date)}</span>
-        <span className="ld-step-iso mono">{date ?? ""}</span>
+    <div className="ld-stepper-wrap" ref={wrap}>
+      <nav className="ld-stepper" aria-label="session">
+        {step(prev, "Previous session", "‹")}
+        {calendar === undefined ? (
+          <div className="ld-step-day">{day}</div>
+        ) : (
+          <button
+            type="button"
+            ref={trigger}
+            className="ld-step-day ld-step-pick"
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            aria-label="Pick a session"
+            onClick={() => setOpen((o) => !o)}
+          >
+            {day}
+          </button>
+        )}
+        {step(next, "Next session", "›")}
+      </nav>
+      {open && calendar !== undefined && (
+        <div className="ld-cal-pop" role="dialog" aria-label="Pick a session" ref={pop} tabIndex={-1}>
+          {calendar(dismiss)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The arm's sessions as a calendar to pick a day from: its closed net per session (core's own
+ *  `calendar`, the arm page's), this day ringed. A session picked becomes `?day=`. */
+export function DayCalendar({ arm, date, latest, close }: { arm: string | null; date: string; latest: string | null; close: () => void }) {
+  const perf = useModulePerformance("ladder");
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const group = arm === null ? undefined : perf.data?.groups.find((g) => g.tag === arm);
+  return (
+    <>
+      <div className="ld-cal-head">
+        <strong>Sessions · {arm ?? "no arm"}</strong>
+        <span className="muted ld-small">closed net</span>
+        <button type="button" className="btn btn-quiet ld-cal-close" aria-label="Close" onClick={close}>
+          ×
+        </button>
       </div>
-      {step(next, "Next session", "›")}
-    </nav>
+      {perf.data === undefined ? (
+        <p className="muted ld-small">Reading the sessions…</p>
+      ) : group?.calendar === undefined ? (
+        <p className="muted ld-small">No calendar for this arm: step with the arrows.</p>
+      ) : (
+        <SessionCalendar
+          days={group.calendar}
+          weeks={8}
+          current={date}
+          onPick={(d) => {
+            close();
+            void navigate(dayHref(search, d === latest ? null : d), { replace: true });
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -126,7 +215,10 @@ function minuteOf(hm: string): number {
 export interface ChartModel {
   points: string;
   ref: { y: number; price: number } | null;
-  levels: { y: number; price: number; label: string }[];
+  /** The levels the session bought at, each once: the legend names them. */
+  bought: { y: number; price: number }[];
+  /** The nearest next-buy level, drawn only: the levels line under the chart names it with its arms. */
+  next: { y: number; price: number } | null;
   marks: { x: number; y: number; kind: "buy" | "sell" | "low" }[];
   gaps: { x: number; w: number }[];
   ticks: { label: string; left: number }[];
@@ -139,25 +231,18 @@ export function chartModel(day: LadderDay, symbol: string, f: LadderDayFund): Ch
   const x = (hm: string) => Math.round((PAD + ((W - 2 * PAD) * (minuteOf(hm) - t0)) / (t1 - t0)) * 10) / 10;
   const fills = day.fills.filter((fl) => fl.symbol === symbol);
   const near = nearestLevel(day.next_buys[symbol]);
-  const levels: { price: number; label: string }[] = [];
-  const add = (p: number | undefined | null, label: string) => {
-    if (p === undefined || p === null || levels.some((l) => Math.abs(l.price - p) < 0.005)) return;
-    levels.push({ price: p, label });
-  };
-  for (const fl of fills.filter((x2) => x2.side === "buy")) add(fl.lots[0]?.level, "bought at");
-  if (near?.price != null)
-    add(
-      near.price,
-      fills.some((x2) => x2.side === "buy")
-        ? "next buy"
-        : near.arms.length > 1
-          ? `buy, ${String(near.arms.length)} arms`
-          : `buy, ${near.arms[0] ?? ""}`,
-    );
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
+  const bought: number[] = [];
+  for (const fl of fills) {
+    const p = fl.side === "buy" ? fl.lots[0]?.level : undefined;
+    if (p != null && !bought.some((b) => same(b, p))) bought.push(p);
+  }
+  const next = near?.price != null && !bought.some((b) => same(b, near.price!)) ? near.price : null;
   const values = [
     ...f.path.map((p) => p[1]),
     ...fills.map((fl) => fl.price),
-    ...levels.map((l) => l.price),
+    ...bought,
+    ...(next !== null ? [next] : []),
     ...(f.ref_close !== null ? [f.ref_close] : []),
   ];
   let lo = Math.min(...values);
@@ -181,11 +266,48 @@ export function chartModel(day: LadderDay, symbol: string, f: LadderDayFund): Ch
   return {
     points: f.path.map(([hm, mid]) => `${String(x(hm))},${String(y(mid))}`).join(" "),
     ref: f.ref_close === null ? null : { y: y(f.ref_close), price: f.ref_close },
-    levels: levels.map((l) => ({ ...l, y: y(l.price) })),
+    bought: bought.map((p) => ({ price: p, y: y(p) })),
+    next: next === null ? null : { price: next, y: y(next) },
     marks,
     gaps,
     ticks,
   };
+}
+
+/** A fund's next-buy levels, each once with every arm that rests there: this close's, then the next
+ *  session's once its reference close has posted. */
+function FundLevels({ day, symbol }: { day: LadderDay; symbol: string }) {
+  const now = foldLevels(day.next_buys[symbol]);
+  const following = day.next_session ?? null;
+  const ahead = following?.buys[symbol];
+  const ref = following?.ref_closes[symbol];
+  const line = (levels: { price: number; arms: string[] }[]) =>
+    levels.map((l, i) => (
+      <span key={l.price}>
+        {i > 0 && "; "}
+        <span className="mono">{price(l.price)}</span> · {l.arms.join(", ")}
+      </span>
+    ));
+  return (
+    <div className="ld-levels ld-small">
+      {now.length > 0 && (
+        <span>
+          <i className="ld-key ld-key-lvl" aria-hidden="true" />
+          next buy {line(now)}
+        </span>
+      )}
+      {following === null ? (
+        <span className="muted">next session: its levels show once this session&apos;s close posts</span>
+      ) : ahead !== undefined && ref !== undefined ? (
+        <span className="muted">
+          next session, {longDate(following.date)}, from the {price(ref)} close
+          {following.half_day ? " (a half day: the ladder takes no new lot, so these never rest)" : ""}: {line(foldLevels(ahead))}
+        </span>
+      ) : (
+        <span className="muted">next session, {longDate(following.date)}: no level for this fund</span>
+      )}
+    </div>
+  );
 }
 
 function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: LadderDayFund }) {
@@ -213,7 +335,7 @@ function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: Ladd
           <rect key={`${String(g.x)}-${String(g.w)}`} className="ld-gap" x={g.x} y={0} width={g.w} height={H} />
         ))}
         {m.ref !== null && <line className="ld-ref" x1={PAD} x2={W - PAD} y1={m.ref.y} y2={m.ref.y} />}
-        {m.levels.map((l) => (
+        {[...m.bought, ...(m.next !== null ? [m.next] : [])].map((l) => (
           <line key={l.price} className="ld-lvl" x1={PAD} x2={W - PAD} y1={l.y} y2={l.y} />
         ))}
         {m.points !== "" && <polyline className="ld-path" points={m.points} />}
@@ -235,10 +357,11 @@ function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: Ladd
             previous close <span className="mono">{price(m.ref.price)}</span>
           </span>
         )}
-        {m.levels.map((l) => (
+        {/* The next buy level is named once, with its arms, in the levels line under the chart. */}
+        {m.bought.map((l) => (
           <span key={l.price}>
             <i className="ld-key ld-key-lvl" aria-hidden="true" />
-            {l.label} <span className="mono">{price(l.price)}</span>
+            bought at <span className="mono">{price(l.price)}</span>
           </span>
         ))}
         {hasBuy && (
@@ -266,6 +389,7 @@ function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: Ladd
           </span>
         )}
       </div>
+      <FundLevels day={day} symbol={symbol} />
     </div>
   );
 }
@@ -365,25 +489,26 @@ function paperRows(day: LadderDay): Row[] {
 }
 
 // --------------------------------------------------------------------------- the net
+/** Each arm's money for the session, live arm first. Marked change is gross at the closing bid, the
+ *  strip's basis. Each cell carries its label, so below 480 px a row stacks as a card. */
 function ArmsNet({ day }: { day: LadderDay }) {
+  const tone = (v: number | null) => (v === null || v === 0 ? "muted" : v > 0 ? "pnl-pos" : "pnl-neg");
   return (
     <div className="ld-table-wrap">
-      <table className="ld-table">
+      <table className="ld-table ld-stack">
         <thead>
           <tr>
             <th scope="col">Arm</th>
             <th scope="col">Bought</th>
             <th scope="col">Sold</th>
             <th scope="col">Realized net</th>
-            <th scope="col">Open at close</th>
-            <th scope="col">Marked change today</th>
-            <th scope="col">Unrealized at close</th>
+            <th scope="col">Marked change</th>
+            <th scope="col">Held at close</th>
           </tr>
         </thead>
         <tbody>
           {day.arms.map((a) => {
             const none = a.open_at_close === 0;
-            const tone = (v: number | null) => (v === null || v === 0 ? "muted" : v > 0 ? "pnl-pos" : "pnl-neg");
             return (
               <tr key={a.arm}>
                 <td>
@@ -391,20 +516,23 @@ function ArmsNet({ day }: { day: LadderDay }) {
                   {a.live && <span className="ld-livechip">LIVE ARM</span>}
                   {!a.enabled && <span className="muted ld-small"> history</span>}
                 </td>
-                <td className="mono">{a.bought}</td>
-                <td className="mono">{a.sold}</td>
-                <td className="mono">
+                <td className="mono" data-l="bought">
+                  {a.bought}
+                </td>
+                <td className="mono" data-l="sold">
+                  {a.sold}
+                </td>
+                <td className="mono" data-l="realized net">
                   <div className={`ld-strong ${tone(a.net_pnl)}`}>{signed(a.net_pnl)}</div>
                   <div className="ld-small muted">
                     {a.sold === 0 ? "nothing sold" : `gross ${a.gross_pnl.toFixed(2)} − fees ${a.fees.toFixed(2)}`}
                   </div>
                 </td>
-                <td className="mono">{a.open_at_close}</td>
-                <td className={`mono ${none ? "muted" : tone(a.marked_change)}`}>
+                <td className={`mono ${none ? "muted" : tone(a.marked_change)}`} data-l="marked change">
                   {none ? "—" : a.marked_change === null ? "n/r" : signed(a.marked_change)}
                 </td>
-                <td className={`mono ${none ? "muted" : tone(a.unrealized)}`}>
-                  {none ? "—" : a.unrealized === null ? "n/r" : signed(a.unrealized)}
+                <td className="mono" data-l="held at close">
+                  {a.open_at_close}
                 </td>
               </tr>
             );
@@ -415,84 +543,78 @@ function ArmsNet({ day }: { day: LadderDay }) {
   );
 }
 
-function NextRows({ rows, drops }: { rows: LadderDayNextBuy[]; drops: LadderDay["drops"] }) {
-  return (
-    <>
-      {rows.map((r: LadderDayNextBuy) => (
-        <div key={`${r.basis}-${String(r.price)}-${r.arms.join(",")}`} className="ld-next-row">
-          <span className="mono ld-next-price">{r.price === null ? "—" : price(r.price)}</span>
-          <span className="mono ld-small">{r.arms.join(" · ")}</span>
-          <span className="muted ld-small ld-next-why">{nextWhy(r, drops)}</span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-function NextBuys({ day }: { day: LadderDay }) {
-  const following = day.next_session ?? null;
-  return (
-    <div className="ld-next">
-      {Object.entries(day.next_buys).map(([symbol, rows]) => {
-        const f = day.funds[symbol];
-        const ahead = following?.buys[symbol];
-        const ref = following?.ref_closes[symbol];
-        return (
-          <div key={symbol} className="ld-next-fund">
-            <div className="ld-fund-head">
-              <span className="mono ld-fund-sym">{symbol}</span>
-              <span className="muted ld-small">
-                {f?.last_bid != null ? `last bid ${price(f.last_bid)} · ` : ""}previous close {price(f?.ref_close ?? null)}
-              </span>
-            </div>
-            <span className="muted ld-small ld-next-when">at this session&apos;s close</span>
-            <NextRows rows={rows} drops={day.drops} />
-            {following !== null && ahead !== undefined && ref !== undefined ? (
-              <>
-                <span className="muted ld-small ld-next-when">
-                  next session, {longDate(following.date)}: from the {price(ref)} close
-                  {following.half_day ? " · a half day: the ladder takes no new lot, so these never rest" : ""}
-                </span>
-                <NextRows rows={ahead} drops={day.drops} />
-              </>
-            ) : (
-              <span className="muted ld-small ld-next-when">next session: its levels show once this session&apos;s close posts</span>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // --------------------------------------------------------------------------- paper
-export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefined }) {
+export function LadderPaperDay({
+  res,
+  arm = null,
+  live = null,
+}: {
+  res: BridgedResult<LadderDay> | undefined;
+  /** The arm picked in the header; null leads with the live arm. */
+  arm?: string | null;
+  /** The live loop's section, where the module has one. */
+  live?: ReactNode;
+}) {
   if (res === undefined) return <p className="muted">Reading the session…</p>;
   if (!res.ok || res.data === null) return <p className="integrity-warn">{res.error ?? "The ladder's day read is unavailable."}</p>;
   const day = res.data;
   const story = paperStory(day);
+  const focal = focalArm(day, arm);
+  const strip = paperStrip(day, focal, story);
   const rows = paperRows(day);
+  const resting = restingWords(day);
+  const lastAt = Object.values(day.funds).reduce<string | null>(
+    (at, f) => (f.last_at !== null && (at === null || f.last_at > at) ? f.last_at : at),
+    null,
+  );
   return (
     <>
-      <DayStepper sessions={day.sessions} date={day.date} />
-      <Section concept="stand" tag="the day" question="What happened?">
+      <div className="ld-dayhead">
+        <div className="ld-dayhead-story">
+          <span className="ld-tile-k">the session</span>
+          <p className="ld-headline">{story.headline}</p>
+          {story.sub !== "" && <p className="ld-sub">{story.sub}</p>}
+        </div>
+        <DayStepper
+          sessions={day.sessions}
+          date={day.date}
+          calendar={(close) => <DayCalendar arm={focal?.arm ?? null} date={day.date} latest={day.sessions.latest} close={close} />}
+        />
+      </div>
+      <Section
+        concept="stand"
+        tag="the day"
+        question={focal === null ? "What happened?" : focal.live ? "How did the live arm do?" : `How did ${focal.arm} do?`}
+      >
         <Card
-          title="the session"
+          title={focal === null ? "the session" : `${focal.arm}${focal.live ? " · the live arm" : ""}`}
           collapseKey="ladder-day-story"
           className="wh-wide ld-card"
           help={note(
-            "The session",
-            "One sentence for the session, then the tiles: lots bought and sold (the arms that took the same fill each count their own lot), how close the price came to a buy or what was skipped at a cap, and whether quotes were read all day. Each chart is the fund's mid through the session, its previous close, the nearest buy levels and every fill. All of it is the module's own day read.",
+            "The strip",
+            "The arm the page leads with: the one picked in the header, else the live arm. Its net is the lots it sold this session, after fees. Marked change is what its lots open at the close moved through the session, gross at the closing bid, before the cost of selling: the basis the arm strip and the open lots use. Quotes say whether the loop read prices all session. Next buy is where the arm rests next: the next session's level once this session's close has posted, else this close's. The arms share fills, so no figure adds them.",
           )}
         >
-          <p className="ld-headline">{story.headline}</p>
-          {story.sub !== "" && <p className="ld-sub">{story.sub}</p>}
-          <Tiles tiles={story.tiles} />
+          <p className="muted ld-small ld-note">
+            {lastAt === null ? "No quote read this session." : `At the ${lastAt} bid, before closing costs.`}
+          </p>
+          <Tiles tiles={strip} />
+        </Card>
+        <Card
+          title="each fund through the day"
+          collapseKey="ladder-day-funds"
+          className="wh-wide ld-card"
+          help={note(
+            "Each fund",
+            "Each chart is the fund's mid through the session, its previous close, the nearest buy levels and every fill. Under it, each arm's next buy level, once per level with the arms that rest there.",
+          )}
+        >
           <div className="ld-funds">
             {Object.entries(day.funds).map(([symbol, f]) => (
               <FundChart key={symbol} day={day} symbol={symbol} f={f} />
             ))}
           </div>
+          {resting !== "" && <p className="muted ld-small ld-note">{resting}</p>}
         </Card>
       </Section>
       <Section concept="add" tag="fills" question="What did it buy and sell?">
@@ -512,31 +634,18 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
           />
         </Card>
       </Section>
-      <Section concept="hist" tag="net" question="What did each arm make?">
+      <Section concept="hist" tag="the arms" question="How did each arm do today?">
         <Card
-          title="each arm"
+          title="net per arm"
           collapseKey="ladder-day-net"
           className="wh-wide ld-card"
           help={note(
             "Each arm",
-            "The arms share fills, so their nets are never added together. Realized net is gross less fees on the lots sold this session; settlement and slippage are zero for shares. Marked change is what the lots open at the close moved through the session, at the closing bid, as a sale there would net. Unrealized is the open lots against their cost, the same way.",
+            "The arms share fills, so their nets are never added together. Realized net is gross less fees on the lots sold this session; settlement and slippage are zero for shares. Marked change is what the lots open at the close moved through the session, gross at the closing bid, before the cost of selling, as the strip and the open lots mark them.",
           )}
         >
           <p className="muted ld-small ld-note">The arms share fills, so their nets are not added together. The live arm is first.</p>
           <ArmsNet day={day} />
-        </Card>
-      </Section>
-      <Section concept="add" tag="next" question="Where would each arm buy next?">
-        <Card
-          title="next buys"
-          collapseKey="ladder-day-next"
-          className="wh-wide ld-card"
-          help={note(
-            "Next buys",
-            "Each arm's next level at this session's close, from the module's own rule. Arms at the same level share a line. The chain arm buys under its last lot while it holds one, so its level can sit far under the others.",
-          )}
-        >
-          <NextBuys day={day} />
           <div className="pf-mores">
             <TabLink to="/ladder/positions">Open lots</TabLink>
             <TabLink to="/ladder/history">History</TabLink>
@@ -544,6 +653,7 @@ export function LadderPaperDay({ res }: { res: BridgedResult<LadderDay> | undefi
           </div>
         </Card>
       </Section>
+      {live}
     </>
   );
 }
@@ -577,28 +687,25 @@ function ArmedStrip({ day }: { day: LadderLiveDay }) {
           </span>
         ))}
       </div>
-      <span className="muted ld-small">
-        {a.armed_at === null
-          ? "Not armed this session."
-          : `Armed at ${a.armed_at}${a.disarmed_at !== null ? ` · ${isSelfDisarm(a.disarm_reason) ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed"}`}
-      </span>
+      <span className="muted ld-small">{armedWords(day)}</span>
     </div>
   );
 }
 
 /** The gates in one line: each holds, or one that failed. An arm record that ended with a normal
- *  self-disarm is the day ending, not a failure, and reads so. */
+ *  self-disarm is the day ending, not a failure, and reads so; one not yet written, with every other
+ *  gate holding and the loop not armed, is how each day starts and waits (neutral, never red). */
 export function gateChips(
   status: LadderLiveStatus | undefined,
   day: LadderLiveDay | null,
   today: string = etToday(),
-): { name: string; tone: "ok" | "end" | "bad" }[] {
+): { name: string; tone: "ok" | "end" | "wait" | "bad" }[] {
   // The gates are today's: only today's own self-disarm explains today's arm record.
   const ended = day !== null && day.date === today && isSelfDisarm(day.armed.disarm_reason);
-  return (status?.gates ?? []).map((g) => ({
-    name: g.name === "arm.record" && !g.ok && ended ? `today's arm: ended ${day?.armed.disarmed_at ?? ""}` : g.name,
-    tone: g.ok ? "ok" : g.name === "arm.record" && ended ? "end" : "bad",
-  }));
+  return (status?.gates ?? []).map((g) => {
+    const tone = gateState(g, status, ended);
+    return { name: tone === "end" ? `today's arm: ended ${day?.armed.disarmed_at ?? ""}` : g.name, tone };
+  });
 }
 
 export function LadderLiveDayView({
@@ -635,6 +742,7 @@ export function LadderLiveDayView({
   const holding = chips.filter((c) => c.tone === "ok").length;
   const bad = chips.filter((c) => c.tone === "bad");
   const ended = chips.some((c) => c.tone === "end");
+  const waits = chips.some((c) => c.tone === "wait");
   return (
     <>
       <DayStepper sessions={day.sessions} date={day.date} />
@@ -707,7 +815,7 @@ export function LadderLiveDayView({
             {status === undefined || !status.ok
               ? "The module's status could not be read, so readiness is not known."
               : bad.length === 0
-                ? `${String(holding)} of ${String(chips.length)} gates hold.${ended ? ` Today's arm ended at ${day.armed.disarmed_at ?? "the disarm time"}, as it does every day: arm again from the Live page before the next session.` : ""}`
+                ? `${String(holding)} of ${String(chips.length)} gates hold.${ended ? ` Today's arm ended at ${day.armed.disarmed_at ?? "the disarm time"}, as it does every day: arm again from the Live page before the next session.` : waits ? " The arm record waits for the session's own: it arms when one is written, from the Live page." : ""}`
                 : `${String(holding)} of ${String(chips.length)} gates hold. Unmet: ${bad.map((c) => c.name).join(", ")}.`}
           </p>
           <div className="ld-gates">

@@ -19,6 +19,8 @@ beyond the latest release.
   buying-power effect) is journaled as a `sell_check` row beside the intent; nothing is placed and no lot,
   order or position is written. It rides on `live.validate_dry_run`.
 
+- **The idea search tries ADX and reward over risk** (#1641). Two more entry-time features join its menu: ADX(14) at the prior close, and the session's first entry's reward over risk. A backtest trade now records its structure's maximum profit beside its risk, so runs made from now on carry the ratio; an older run reads none for it, and a filter never fires on a session it cannot read. The wider menu raises the bar every later search must beat, and no recorded result moves.
+
 - **Declare writes the register row itself** (#1772). Declaring an idea, a setting or a variant the
   Builder found asks for its mechanism, one sentence on why it might hold, and writes its register
   row: the next free item number, a card, and a pointer back to its result. A library setting takes

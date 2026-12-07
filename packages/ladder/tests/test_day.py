@@ -153,11 +153,11 @@ def test_marks_held_lots_from_the_previous_close_and_new_ones_from_cost(ledger, 
     _lot(ledger, "chain:TQQQ:old", "chain", qty=20, level=48.0, buy=48.0, bought="2026-11-19")
     _lot(ledger, "chain:TQQQ:new", "chain", qty=22, level=44.64, buy=44.64, bought=TUE, anchor=48.0)
     row = next(a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "chain")
-    old_now, old_before = rules.money(20, 48.0, 46.0)["net_pnl"], rules.money(20, 48.0, 44.0)["net_pnl"]
-    new_now = rules.money(22, 44.64, 46.0)["net_pnl"]
+    # Gross at the bid, before the cost of selling: the basis the arm strip and the open lots use (#1741).
+    old_now, old_before = 20 * (46.0 - 48.0), 20 * (44.0 - 48.0)
+    new_now = 22 * (46.0 - 44.64)
     assert row["open_at_close"] == 2
     assert row["marked_change"] == round(old_now - old_before + new_now, 2)
-    assert row["unrealized"] == round(old_now + new_now, 2)
 
 
 def test_a_lot_sold_after_the_session_was_still_open_at_its_close(ledger, cfg):
@@ -440,6 +440,14 @@ def test_a_live_lot_held_through_a_past_session_is_open_at_its_close(live, ledge
     out = day.live_day(cfg, live, ledger, TUE)
     assert out["net"]["open_at_close"] == 1 and out["net"]["bought"] == 0 and out["net"]["sold"] == 0
     assert out["hours"] == {"start": "08:15", "end": "20:00"}
+
+
+def test_the_live_day_says_whether_today_is_a_session(live, ledger, cfg, monkeypatch):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    # Tuesday, a Saturday, and Thanksgiving: by the trading calendar, whatever the ledger holds for the day
+    for today, session in [("2026-12-01", True), ("2026-12-05", False), ("2026-11-26", False)]:
+        monkeypatch.setattr(day._et, "today_iso", lambda today=today: today)
+        assert day.live_day(cfg, live, ledger, TUE)["today"] == {"date": today, "session": session}
 
 
 def test_the_live_day_counts_paper_twin_lots_on_the_pilot_funds_only(live, ledger, cfg):
