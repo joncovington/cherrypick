@@ -30,7 +30,7 @@ from .snapshot import build
 
 OPEN_MINUTE = ind.OPEN_MINUTE
 VIX_GATES = ("sd_change", "vix_level", "vix_change_pct")
-TRAIL_GATES = ("rsi", "stoch")
+TRAIL_GATES = ("rsi", "stoch", "opening_range_width_pct")
 #: Gates that read the underlying's vol index closes, and how many closes each needs.
 IV_GATES = ("vol_index_rank", "vol_index_percentile", "vol_index_minus_rv")
 

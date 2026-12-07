@@ -98,6 +98,7 @@ GATE_PARAMS = {
     "k_smooth": INT1,
     "d_smooth": INT1,
     "lookback": INT1,
+    "minutes": INT1,
     "strikes": INT1,
     "kind": _enum(("sma", "ema")),
     "mode": _enum(("nearest", "above", "below")),

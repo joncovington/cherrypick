@@ -312,6 +312,9 @@ def test_the_feed_reads_what_a_rule_needs():
     assert feed.reads(base)["trail"]
     base["legs"][0]["strike"] = {"rule": "gex_max", "measure": "put_oi", "strikes": 10}
     assert feed.reads(base)["gex"]
+    assert not feed.reads(base)["trail"]
+    base["gates"] = [{"gate": "opening_range_width_pct", "minutes": 30, "min": 0.2}]
+    assert feed.reads(base)["trail"], "a time entry with the range-width gate still records the trail"
 
 
 def test_monthly_is_a_flag():
