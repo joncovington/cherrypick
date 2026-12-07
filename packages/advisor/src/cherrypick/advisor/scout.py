@@ -308,7 +308,7 @@ def admit(
     """The batch a reply becomes: every candidate admitted or refused with its reason, nothing run.
     `checks` is the module's check of each first-stage candidate, by name; `known` the trade hash of
     every automation saved on this machine; `usage` what the model's call reported it used (cost,
-    turns, web searches and fetches, tokens per model), kept as given inside the seal."""
+    turns, web searches, tokens per model), kept as given inside the seal."""
     payload, items, error = _parse(raw)
     out: dict[str, Any] = {
         "kind": KIND_BATCH,

@@ -17,7 +17,13 @@ beyond the latest release.
   names the scout's model (the example config sets `sonnet`); unset, it falls back to
   `advisor.deep_model`, and `--model` still overrides both. A config that names neither is an error that
   asks no model. Each run's output and its batch keep what the call reported it used: its cost at list
-  prices, turns, web searches and fetches, and tokens per model.
+  prices, turns, web searches, and tokens, searches and cost per model. The batch's model id is the
+  model asked, not whichever model cost the most.
+
+- **A model call loads none of your own Claude Code settings.** Every fenced call (the scout, the
+  variants, the narratives) now passes `--setting-sources=`, so it inherits no advisor model, hook or
+  plugin from your settings. An advisor model named there was being asked on every scout run and cost
+  more than the answer.
 
 - **The ladder's dry run checks the sell too (#1496).** With the live loop armed in dry-run, each buy it
   would place is now followed by the broker's own dry run of the `GTC Ext` sell that buy would lead to, on

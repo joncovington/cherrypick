@@ -32,9 +32,15 @@ def tool_fence(allowed: list[str]) -> list[str]:
     as `claude_json_argv` uses, which is this with nothing allowed.
 
     `--allowedTools` grants the same tools: `--tools` only makes a tool available, and a headless run
-    refuses one that asks permission (WebFetch) unless it is granted here or in the user's settings."""
+    refuses one that asks permission (WebFetch) unless it is granted here.
+
+    `--setting-sources=` loads no settings file at all (user, project or local), so a call inherits no
+    advisor model, hook, plugin or permission from the person's own Claude Code settings: an advisor
+    named there was asked on every scout run and cost more than the answer. One token, so a shim that
+    drops an empty argument cannot swallow the flag after it."""
     grant = ["--allowedTools", ",".join(allowed)] if allowed else []
     return [
+        "--setting-sources=",
         "--strict-mcp-config",
         "--mcp-config",
         '{"mcpServers": {}}',
@@ -119,7 +125,21 @@ def claude_json_argv(exe: str, prompt: str, model: str | None, tools: tuple[str,
     return [*argv, "--output-format", "json", *tool_fence(list(tools))]
 
 
-def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
+def _answering(usage: dict, model: str | None) -> str | None:
+    """The `modelUsage` entry that answered: the one the asked-for name picks out (the id itself, or an
+    alias such as `sonnet` inside it), else the most expensive. A tool's own model can cost more than
+    the answer, so cost alone names the wrong one whenever a name was asked for."""
+    if not usage:
+        return None
+    if model:
+        wanted = model.strip().lower()
+        hits = [m for m in usage if m.lower() == wanted] or [m for m in usage if wanted in m.lower()]
+        if len(hits) == 1:
+            return hits[0]
+    return max(usage, key=lambda m: float((usage[m] or {}).get("costUSD") or 0.0))
+
+
+def parse_claude_json(stdout: str, model: str | None = None) -> tuple[str | None, str | None]:
     """(reply text, resolved model id). `--output-format json` wraps the reply in one object whose
     `result` is the text and whose `modelUsage` is keyed by the exact model id; an older CLI, or a
     shim, may still print bare text, which is accepted as the reply with no id.
@@ -139,12 +159,7 @@ def parse_claude_json(stdout: str) -> tuple[str | None, str | None]:
     reply = obj.get("result")
     reply = reply.strip() if isinstance(reply, str) else None
     usage = obj.get("modelUsage")
-    model_id = (
-        max(usage, key=lambda m: float((usage[m] or {}).get("costUSD") or 0.0))
-        if isinstance(usage, dict) and usage
-        else None
-    )
-    return (reply or None), model_id
+    return (reply or None), _answering(usage if isinstance(usage, dict) else {}, model)
 
 
 def _num(v) -> float | int:
@@ -153,31 +168,33 @@ def _num(v) -> float | int:
 
 def parse_claude_usage(stdout: str) -> dict | None:
     """What one `--output-format json` call reported it used: its cost in dollars (the CLI's own figure,
-    at list prices), its turns, its web searches and fetches, and per model the tokens and cost. Only
-    these numbers are kept; None when the output is not the CLI's JSON object."""
+    at list prices), its turns, its web searches, and per model the tokens, searches and cost. Only
+    these numbers are kept; None when the output is not the CLI's JSON object.
+
+    Searches are counted per model (`webSearchRequests`): the built-in web tools leave the top-level
+    `server_tool_use` at zero. The CLI reports no count of web fetches anywhere, so none is kept."""
     try:
         obj = json.loads((stdout or "").strip())
     except ValueError:
         return None
     if not isinstance(obj, dict) or "result" not in obj:
         return None
-    tools = (obj.get("usage") or {}).get("server_tool_use") or {}
     models = obj.get("modelUsage") if isinstance(obj.get("modelUsage"), dict) else {}
+    models = {name: u for name, u in models.items() if isinstance(u, dict)}
     return {
         "cost_usd": _num(obj.get("total_cost_usd")),
         "turns": _num(obj.get("num_turns")),
-        "web_searches": _num(tools.get("web_search_requests")),
-        "web_fetches": _num(tools.get("web_fetch_requests")),
+        "web_searches": sum(_num(u.get("webSearchRequests")) for u in models.values()),
         "models": {
             str(name): {
                 "input_tokens": _num(u.get("inputTokens")),
                 "output_tokens": _num(u.get("outputTokens")),
                 "cache_read_tokens": _num(u.get("cacheReadInputTokens")),
                 "cache_creation_tokens": _num(u.get("cacheCreationInputTokens")),
+                "web_searches": _num(u.get("webSearchRequests")),
                 "cost_usd": _num(u.get("costUSD")),
             }
             for name, u in models.items()
-            if isinstance(u, dict)
         },
     }
 
@@ -190,7 +207,7 @@ def run_claude_json_usage(
     if error:
         return None, None, error, None
     usage = parse_claude_usage(out)
-    reply, model_id = parse_claude_json(out)
+    reply, model_id = parse_claude_json(out, model)
     if reply is None:
         return None, model_id, "claude returned nothing", usage
     return reply, model_id, None, usage

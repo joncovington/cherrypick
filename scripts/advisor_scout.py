@@ -28,7 +28,7 @@ Usage:
 
 The model is `--model` when given, otherwise the advisor's `scout_model` in the suite config, or its
 `deep_model` (the one the variants ask) when that is unset; a config that names none is an error, never
-the CLI's own default. What the call reported it used (cost, turns, web searches and fetches, tokens per
+the CLI's own default. What the call reported it used (cost, turns, web searches, tokens per
 model) is in the run's output and its batch.
 """
 

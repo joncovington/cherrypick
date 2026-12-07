@@ -13,12 +13,14 @@ a script the research queue runs can never be imported by a loop. It calls the m
 `scripts/_common.py` (`run_claude_json`).
 
 One channel in, one out. In: the sealed brief on **stdin**, with **no tools at all** for the variants
-— `--tools ""`, `--strict-mcp-config` with an empty server list, no slash commands — and only web
-search and web fetch for the scout (below); each script's test asserts its argv. Out: strict JSON, admitted here. The exact model id that answered is recorded in
-the batch beside the configured name (`advisor.deep_model` for the variants, `advisor.scout_model` for
+— `--tools ""`, `--strict-mcp-config` with an empty server list, no slash commands, and no settings
+file (`--setting-sources=`, so no advisor model, hook or plugin of the person's own) — and only web
+search and web fetch for the scout (below); each script's test asserts its argv. Out: strict JSON,
+admitted here. The model id that answered (the `modelUsage` entry the asked-for name picks out) is
+recorded in the batch beside the configured name (`advisor.deep_model` for the variants, `advisor.scout_model` for
 the scout, falling back to `deep_model`; on argv; no model id appears in this suite's code). A scout
-batch also keeps what the call reported it used: its cost at list prices, turns, web searches and
-fetches, and tokens per model (`usage`).
+batch also keeps what the call reported it used: its cost at list prices, turns, web searches, and
+tokens, searches and cost per model (`usage`). The CLI reports no count of web fetches.
 
 This package imports only core, and reads nothing but the files it is handed: it cannot reach a live
 account, a module's config or any ledger.
