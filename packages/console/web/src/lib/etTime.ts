@@ -98,13 +98,21 @@ const ET_DAY = new Intl.DateTimeFormat("en-CA", {
 });
 
 // The three time fields toLocaleTimeString defaults to; a DateTimeFormat with none of them prints the date.
+// `hourCycle: "h23"`, not `hour12: false`: some engines read the latter as h24 and print midnight as 24.
 const ET_TIME_OF_DAY = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York",
-  hour12: false,
-  hour: "numeric",
+  hourCycle: "h23",
+  hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
 });
+
+/** `HH:MM:SS` from a formatter's parts, midnight as 00 whatever cycle the engine used (a leading 24 is 00). */
+export function hmsOfParts(parts: Intl.DateTimeFormatPart[]): string {
+  const of = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const h = of("hour") === "24" ? "00" : of("hour");
+  return `${h.padStart(2, "0")}:${of("minute")}:${of("second")}`;
+}
 
 /** Today's date in New York, `2026-10-20`: the suite's session calendar, whatever the viewer's timezone. */
 export function etToday(now: Date = new Date()): string {
@@ -113,7 +121,7 @@ export function etToday(now: Date = new Date()): string {
 
 /** An instant's ET time of day with seconds, `14:32:05`: a freshness stamp. */
 export function etTimeOfDay(ms: number): string {
-  return ET_TIME_OF_DAY.format(new Date(ms));
+  return hmsOfParts(ET_TIME_OF_DAY.formatToParts(new Date(ms)));
 }
 
 /** The `HH:MM` of an ISO-style timestamp, read as written and not zoned. A dash when there is none. */

@@ -97,7 +97,6 @@ export interface LadderDayArm {
   open_at_close: number;
   /** Null when an open lot has no mark at this close or the previous one. */
   marked_change: number | null;
-  unrealized: number | null;
   unmarked: number;
   open_lots: LadderDayOpenLot[];
 }
@@ -170,6 +169,9 @@ export interface LadderLiveDay {
   dry_run: boolean;
   /** The live loop's window: its session start and its own disarm time. Absent from an older module. */
   hours?: { start: string; end: string };
+  /** Today by the market's calendar (a weekday that is not an NYSE holiday), whatever the ledger holds for it
+   *  yet. Absent from an older module: the page then goes by the weekday. */
+  today?: { date: string; session: boolean };
   armed: {
     armed_at: string | null;
     armed_by: string | null;
