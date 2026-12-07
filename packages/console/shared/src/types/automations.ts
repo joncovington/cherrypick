@@ -117,6 +117,8 @@ export interface AutomationsHistoryRow extends TradeMoney {
   expiration: string;
   entrySession: string;
   exitSession: string | null;
+  /** The ET date the close was booked (`exit_time`). It differs from `exitSession` for a settlement, which books the morning after its expiry; null on a row with no recorded time. */
+  bookedOn: string | null;
   exitReason: string | null;
   netStress: number | null;
   netMid: number | null;

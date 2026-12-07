@@ -26,7 +26,7 @@ import { GuideLink } from "../../components/GuideLink";
 import { useAutomationsHistory, useGroupUnits } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtNum } from "../../lib/format";
 import { TradeCard, TradeCards } from "../Live/TradeCard";
-import { automationHref, closedModel, floorFoot, dailyCurve, openModel, shapeWords } from "./automationsModels";
+import { automationHref, closedModel, closedOn, floorFoot, dailyCurve, openModel, shapeWords } from "./automationsModels";
 import { AutomationsDayView } from "./AutomationsDay";
 import { ByToggle, groupHref, groupRows, useBy, type By } from "./GroupUnit";
 
@@ -159,11 +159,28 @@ export function AutomationsPositions({ data }: { data: AutomationsPayload | unde
 
 const MONEY = tradeMoneyColumns<AutomationsHistoryRow>("the whole structure at the mid per share: a credit or a debit");
 
-const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
+export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
   { id: "arm", header: "arm", kind: "describe", render: (r) => <Link to={automationHref(r.arm)}>{r.arm}</Link>, sortValue: (r) => r.arm },
   { id: "symbol", header: "name", kind: "describe", render: (r) => r.symbol, sortValue: (r) => r.symbol },
   { id: "entered", header: "entered", kind: "describe", render: (r) => r.entrySession, sortValue: (r) => r.entrySession },
-  { id: "closed", header: "closed", kind: "describe", render: (r) => r.exitSession ?? "—", sortValue: (r) => r.exitSession },
+  {
+    id: "closed",
+    header: "closed",
+    title:
+      "the date the close was booked; a settlement books the morning after its expiry, which is named beside it. The date range and the performance views follow the exit session",
+    kind: "describe",
+    render: (r) => {
+      const { date, expiry } = closedOn(r);
+      return expiry === null ? (
+        date
+      ) : (
+        <>
+          {date} <span className="muted">· exp {expiry}</span>
+        </>
+      );
+    },
+    sortValue: (r) => r.bookedOn ?? r.exitSession,
+  },
   ...MONEY.describe.filter((c) => c.id !== "how"),
   {
     id: "how",
