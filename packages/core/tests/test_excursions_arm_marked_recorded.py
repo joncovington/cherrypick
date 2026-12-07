@@ -134,7 +134,8 @@ def test_a_closed_position_with_no_close_time_is_left_out(tmp_path):
     m = excursions.arm_marked(
         conn, "automations_trade", "a", [*CLOSED, {"position_id": "P3", "net_pnl": 5.0}]
     )
-    assert (m["closed"], m["open"], m["open_n"], m["unmarked"]) == (280.0, 80.0, 1, 0)
+    assert (m["closed"], m["open"], m["open_n"], m["unmarked"]) == (285.0, 80.0, 1, 0)
+    assert m["marked"] == 365.0  # its recorded net is booked: closed + open reconciles with the read
     assert m["deepest"]["depth"] == -210.0
 
 
@@ -322,3 +323,40 @@ def test_a_close_is_booked_after_the_whole_pass_at_its_instant(tmp_path):
     assert m["ticks"] == 2
     assert m["marked"] == 400.0
     assert m["deepest"] is None
+
+
+def test_a_sold_position_whose_entry_time_does_not_parse_is_still_booked_at_its_exit(tmp_path):
+    """The read's closed net counts it, so the strip's does too, at the close it has."""
+    conn = _automations(tmp_path)
+    _add(conn, "P6", "a", "not a time", 100.0, "closed", _iso(24, 10, 30))
+    closed = [*CLOSED, {"position_id": "P6", "net_pnl": 40.0}]
+    m = excursions.arm_marked(conn, "automations_trade", "a", closed)
+    assert (m["closed"], m["open"], m["marked"]) == (320.0, 80.0, 400.0)
+
+
+def test_a_sold_position_with_no_time_at_all_is_booked_into_closed(tmp_path):
+    conn = _automations(tmp_path)
+    _add(conn, "P6", "a", "not a time", 100.0, "closed", "also not")
+    closed = [*CLOSED, {"position_id": "P6", "net_pnl": 40.0}]
+    m = excursions.arm_marked(conn, "automations_trade", "a", closed)
+    assert (m["closed"], m["open"], m["marked"]) == (320.0, 80.0, 400.0)
+
+
+def test_as_of_is_the_last_mark_pass_not_a_later_close(tmp_path):
+    """The strip prints "mid HH:MM" beside open: a close after the last pass does not move it."""
+    conn = _automations(tmp_path)
+    _add(conn, "P7", "a", _iso(24, 9), 100.0, "closed", _iso(24, 14))
+    closed = [*CLOSED, {"position_id": "P7", "net_pnl": 10.0}]
+    m = excursions.arm_marked(conn, "automations_trade", "a", closed)
+    assert m["as_of"] == _iso(24, 11)
+    assert m["ticks"] == 7  # the 14:00 close is still a tick of the fall
+
+
+def test_the_marks_read_are_only_those_of_the_positions_held(tmp_path):
+    """Work follows the window: a position outside the read has its marks left in the ledger."""
+    conn = _automations(tmp_path)
+    seen: list[str] = []
+    conn.set_trace_callback(seen.append)
+    excursions.arm_marked(conn, "automations_trade", "a", CLOSED)
+    marks = [q for q in seen if "FROM automations_marks" in q]
+    assert len(marks) == 1 and "P1" in marks[0] and "OLD" not in marks[0]

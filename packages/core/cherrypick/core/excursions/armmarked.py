@@ -7,6 +7,7 @@ this reads an arm, never prices one position, so a change here re-prices nothing
 
 from __future__ import annotations
 
+import json
 from functools import partial
 from typing import NamedTuple
 
@@ -147,24 +148,38 @@ class _Held(NamedTuple):
     until: object  # aware datetime of the close; None while held
 
 
-def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, marks_sql: str, at: str) -> dict:
+def _recorded_marked(
+    conn, arm: str, closed: list[dict], positions_sql: str, marks_sql: str, at: str
+) -> dict | None:
     """The arm marked whole at each position's own recorded mark: on every mark, the net of the
     positions it has closed so far plus each one it holds at its latest usable mark (gross, before
     closing costs, the basis `core.excursions` prices the position's MAE and MFE from). A position
     with no usable mark yet adds nothing until it closes, then its recorded net; `unmarked` counts
     those with none while held. A position held now with no usable mark leaves `open` and `marked`
-    unknown, never a partial sum; None where no position of the arm can be read. `positions_sql` gives
-    (id, entry time, exit time, status) of the open and closed ones and
-    `marks_sql` (row id, time, position id, gross at the mark or NULL where unusable), each for `?` = arm;
-    the replay puts them in real time itself, since the stamps are text and offsets do not sort as text.
+    unknown, never a partial sum; None where no position of the arm can be read. A position the read
+    sold but whose times the replay cannot read still counts its recorded net in `closed` (at its exit
+    where that parses, else after the last mark), so closed plus open is the read's closed net plus
+    what is held. `positions_sql` gives (id, entry time, exit time, status) of the open and closed ones
+    and `marks_sql` (row id, time, position id, gross at the mark or NULL where unusable) for `?` = arm
+    and, after it, `?` = a JSON list of the position ids to read (`WHERE ... IN json_each`); the replay
+    puts them in real time itself, since the stamps are text and offsets do not sort as text.
     """
     sold = {r["position_id"]: float(r["net_pnl"]) for r in closed if r.get("net_pnl") is not None}
     held: dict[str, _Held] = {}
+    booked_only = 0  # sold with no readable entry: never held in the replay, so never "unmarked"
+    unplaced = 0.0  # sold in the read at times the ledger does not say: in closed, never in the fall
     for pid, entered, exited, status in conn.execute(positions_sql, (arm,)):
         since = as_et(entered)
         until = as_et(exited) if status == "closed" else None
-        if since is None or (status == "closed" and (pid not in sold or until is None)):
-            continue  # outside the read window, or sold at a time the ledger does not say
+        if status == "closed" and pid in sold and (since is None or until is None):
+            if until is None:
+                unplaced += sold[pid]
+            else:
+                held[pid] = _Held(until, until)  # no entry to mark from: booked at its exit alone
+                booked_only += 1
+            continue
+        if since is None or (status == "closed" and pid not in sold):
+            continue  # outside the read window
         held[pid] = _Held(since, until)
     if not held:
         return None  # nothing the replay can read: not "nothing held, $0.00"
@@ -197,12 +212,18 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     def end_pass(when) -> None:
         """One tick for the pass at `when`: every mark of it applied, then the closes at that instant,
         then one valuation, so no tick reads a book half through its own instant."""
+        nonlocal last_pass
         close_through(when, flush=False)
         _flush(when)
+        last_pass = when
 
     pending = None  # the time of the marks read and not yet valued: one pass marks every position
+    last_pass = None  # the last pass that marked anything: the strip's "as of" beside open
     stamped = sorted(
-        ((as_et(ts), row_id, pid, gross) for row_id, ts, pid, gross in conn.execute(marks_sql, (arm,))),
+        (
+            (as_et(ts), row_id, pid, gross)
+            for row_id, ts, pid, gross in conn.execute(marks_sql, (arm, json.dumps(sorted(held))))
+        ),
         key=lambda r: (r[0] is None, r[0], r[1]),
     )
     for when, _, pid, gross in stamped:
@@ -220,6 +241,7 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     if pending is not None:
         end_pass(pending)
     close_through(None)  # closes after the last mark
+    closed_net += unplaced
     now = [pid for pid, p in held.items() if p.until is None]
     open_value = sum(mark[pid] for pid in now) if all(pid in mark for pid in now) else None
     return {
@@ -229,10 +251,10 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
         "open": None if open_value is None else round(open_value, 2),
         "open_n": len(now),
         "marked": None if open_value is None else round(closed_net + open_value, 2),
-        "as_of": None if fall.last_at is None else iso_et(fall.last_at),
+        "as_of": None if last_pass is None else iso_et(last_pass),
         "ticks": fall.ticks,
         "deepest": fall.deepest,
-        "unmarked": len(held) - len(marked),
+        "unmarked": len(held) - booked_only - len(marked),
     }
 
 
@@ -263,7 +285,7 @@ def _mark_table_marked(spec: _MarkTable, conn, arm: str, closed: list[dict], cac
         "WHERE arm = ? AND status IN ('open', 'closed')",
         f"SELECT m.id, m.ts, m.position_id, {_USABLE_GROSS} "
         f"FROM {spec.marks} m JOIN {spec.positions} p ON p.position_id = m.position_id "
-        "WHERE p.arm = ?",
+        "WHERE p.arm = ? AND m.position_id IN (SELECT value FROM json_each(?))",
         spec.at,
     )
 
