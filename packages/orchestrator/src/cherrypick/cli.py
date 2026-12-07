@@ -2636,6 +2636,19 @@ def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
         finally:
             conn.close()
 
+    def marked_for(module: str, schema: str, arm: str, sessions: list[str]) -> dict:
+        mcfg = modules.get(module)
+        path = cfgmod.paper_db_path(mcfg, module) if mcfg else None
+        if path is None or not path.exists():
+            return {"series": {}, "books": {}}
+        conn = ledgers.connect_ro(path)
+        try:
+            return forwardcheck.marked_sides(conn, schema, arm, sessions)
+        except sqlite3.Error:
+            return {"series": {}, "books": {}}
+        finally:
+            conn.close()
+
     from cherrypick.orchestrator import reminders, vendorlicence
 
     ended = vendorlicence.ended(vendorlicence.status())
@@ -2649,6 +2662,7 @@ def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
         forwardcheck.read_result(core_home.home()),
         licence_ended=ended,
         enrolled_rows=forwardcheck.enrolled(statuses),
+        marked_for=marked_for,
     )
     return out
 
