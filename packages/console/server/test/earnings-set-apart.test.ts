@@ -3,8 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { earningsSetApartGroup, meicSetApartGroup, notAdvisedClause } from "@console/shared";
+import {
+  ADVISED_ARM_PREFIX,
+  earningsArmName,
+  earningsSetApartGroup,
+  isAdvisedArm,
+  meicSetApartGroup,
+  notAdvisedClause,
+} from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
+import { NO_RANGE } from "../src/readers/dateRange.js";
 import { readEarningsAnalytics, readEarningsCloses } from "../src/readers/earnings.js";
 
 /**
@@ -35,6 +43,11 @@ beforeAll(() => {
   ins.run("d", "iron_condor", 20, at("2026-10-13"), at("2026-10-15"), "closed", "advised:condor-take-earlier:iron_condor"); // net 18
   ins.run("e", "iron_fly", null, at("2026-10-15"), null, "open", "advised:pead-gate-off:iron_fly");
   ins.run("f", "iron_condor", null, at("2026-10-15"), null, "open", "strat_test:iron_condor");
+  // Two open twins against one open strategy arm: the held count tells the two apart.
+  ins.run("g", "iron_fly", null, at("2026-10-15"), null, "open", "advised:pead-gate-off:iron_condor");
+  // A strategy close on a later day (net 8), and a third twin close in an arm that already closed one (net -52).
+  ins.run("h", "iron_fly", 10, at("2026-10-14"), at("2026-10-16"), "closed", "strat_test:iron_fly");
+  ins.run("i", "iron_fly", -50, at("2026-10-13"), at("2026-10-15"), "closed", "advised:pead-gate-off:iron_fly");
   db.close();
   const configDir = path.join(tmp, "config");
   fs.mkdirSync(configDir);
@@ -47,26 +60,47 @@ beforeAll(() => {
 describe("earnings: advised twins set apart", () => {
   it("pools the strategy arms alone and counts the twins on their own line", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
-    expect(a.kpis.closedTrades).toBe(2);
-    expect(a.kpis.totalNet).toBe(146);
+    expect(a.kpis.closedTrades).toBe(3);
+    expect(a.kpis.totalNet).toBe(154);
+    expect(a.kpis.expectancy).toBeCloseTo(154 / 3, 10);
     expect(a.kpis.strategiesActive).toBe(2);
-    expect(a.weekly.reduce((s, w) => s + w.net, 0)).toBe(146);
-    expect(a.setApart).toEqual({ arms: 2, trades: 2, net: -284 });
+    expect(a.weekly.reduce((s, w) => s + w.net, 0)).toBe(154);
+    // Three twin closes in two arms: the arms are counted once each, never once a trade.
+    expect(a.setApart).toEqual({ arms: 2, trades: 3, net: -336 });
+  });
+
+  it("counts the sessions the strategy arms closed in, once each and never a twin's", () => {
+    // a and b close on 10-14, h on 10-16; the twins close on 10-14 and 10-15, which add no session here.
+    expect(readEarningsAnalytics(config, "paper", "ALL").kpis.sessions).toBe(2);
   });
 
   it("counts the strategy arms' held positions apart from a twin's, and lists the book whole", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.kpis.held).toBe(1);
-    expect(a.openPositions).toHaveLength(2);
+    expect(a.openPositions).toHaveLength(3);
   });
 
   it("hands the window's closes over already split: the strategy arms' alone, newest first, as many as asked", () => {
     const range = { from: "2026-10-14", to: "2026-10-15" };
     const all = readEarningsCloses(config, range, 25);
+    // h closed on 10-16, outside the range.
     expect(all.total).toBe(2);
     expect(all.rows.map((r) => r.arm).sort()).toEqual(["strat_test:iron_condor", "strat_test:iron_fly"]);
     const one = readEarningsCloses(config, range, 1);
     expect([one.rows.length, one.total]).toEqual([1, 2]);
+  });
+
+  it("lists the closes newest first across days, and bounds them by the range", () => {
+    const wide = readEarningsCloses(config, { from: "2026-10-14", to: "2026-10-16" }, 25);
+    expect(wide.rows.map((r) => r.orderId)[0]).toBe("h");
+    expect(wide.rows.map((r) => r.closedAt?.slice(0, 10))).toEqual(["2026-10-16", "2026-10-14", "2026-10-14"]);
+    expect(readEarningsCloses(config, { from: "2026-10-16", to: "2026-10-16" }, 25).total).toBe(1);
+  });
+
+  it("never lists a position still open, whatever the range", () => {
+    const unbounded = readEarningsCloses(config, NO_RANGE, 25);
+    expect(unbounded.total).toBe(3);
+    expect(unbounded.rows.every((r) => r.closedAt !== null)).toBe(true);
   });
 
   it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {
@@ -84,5 +118,25 @@ describe("one advised rule for every module", () => {
   it("sets the same arms apart as advised in MEIC and earnings", () => {
     const arms = ["advised:x", "advised:x:iron_fly", "ADVISED:x", "strat_test:iron_fly", "baseline", "control"];
     expect(arms.map((a) => earningsSetApartGroup(a) === "advised")).toEqual(arms.map((a) => meicSetApartGroup(a) === "advised"));
+  });
+});
+
+describe("the advised rule, edge by edge", () => {
+  it("is the prefix with its colon, case-sensitive, and nothing near it", () => {
+    expect(ADVISED_ARM_PREFIX).toBe("advised:");
+    expect(isAdvisedArm("advised:x")).toBe(true);
+    for (const near of ["advisedx:iron_fly", "advised", "ADVISED:x", "x:advised:y", "", "strat_test:iron_fly"])
+      expect([near, isAdvisedArm(near)]).toEqual([near, false]);
+  });
+
+  it("names an earnings arm for a page: the strategy, or the experiment and the strategy it twins", () => {
+    expect(earningsArmName("strat_test:iron_fly")).toEqual({ name: "iron_fly", twinOf: null });
+    expect(earningsArmName("advised:pead-gate-off:iron_fly")).toEqual({ name: "pead-gate-off", twinOf: "iron_fly" });
+    // An experiment name holding a colon keeps it: everything between the prefix and the strategy.
+    expect(earningsArmName("advised:a:b:iron_fly")).toEqual({ name: "a:b", twinOf: "iron_fly" });
+    // A lone advised tag has no strategy to twin and no experiment to name: it reads as itself.
+    expect(earningsArmName("advised:x")).toEqual({ name: "advised:x", twinOf: null });
+    // Any other tag reads as itself.
+    expect(earningsArmName("default")).toEqual({ name: "default", twinOf: null });
   });
 });

@@ -118,6 +118,47 @@ function seed(db: Database.Database): void {
     1,
     "strat_test:iron_fly",
   );
+  // Advised twins on later days: one winner in the week (net 34 - 4 = 30), one outside it (net -1004).
+  ins.run(
+    "t1",
+    "iron_fly",
+    "TW1",
+    1,
+    0.5,
+    34,
+    at("2026-10-13"),
+    at("2026-10-15"),
+    2,
+    2,
+    0.1,
+    0.1,
+    0,
+    "closed",
+    "time_exit",
+    300,
+    1,
+    "advised:pead-gate-off:iron_fly",
+  );
+  ins.run(
+    "t2",
+    "iron_fly",
+    "TW2",
+    1,
+    0.5,
+    -1000,
+    at("2026-10-13"),
+    at("2026-10-20"),
+    2,
+    2,
+    0.1,
+    0.1,
+    0,
+    "closed",
+    "stop_loss",
+    300,
+    1,
+    "advised:pead-gate-off:iron_fly",
+  );
   // Still open: no money anywhere.
   ins.run(
     "e",
@@ -207,6 +248,16 @@ describe("earnings summary money", () => {
     // A window with no twin says nothing of them.
     const month = await readEarningsSummary(config, { mode: "paper", range: "month", day: "2026-09-02" });
     expect(month.notes.some((n) => n.includes("advised twins"))).toBe(false);
+  });
+
+  it("counts the twins of the window alone, with their sign and the plural", async () => {
+    const note = (s: { notes: string[] }) => s.notes.find((n) => n.startsWith("The advised twins are set apart"));
+    // The week holds b (-205) and t1 (+30); t2 closed after it and is in no figure of this window.
+    const week = await readEarningsSummary(config, { mode: "paper", range: "week", day: DAY });
+    expect(note(week)).toContain("2 trades in this window, −$175.00 net");
+    // A window of one winning twin reads its net unsigned.
+    const t1Day = await readEarningsSummary(config, { mode: "paper", range: "day", day: "2026-10-15" });
+    expect(note(t1Day)).toContain("1 trade in this window, $30.00 net");
   });
 
   it("reads settlement n/r when a row never recorded it", async () => {
