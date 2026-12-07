@@ -15,7 +15,8 @@ a script the research queue runs can never be imported by a loop. It calls the m
 One channel in, one out. In: the sealed brief on **stdin**, with **no tools at all** for the variants
 — `--tools ""`, `--strict-mcp-config` with an empty server list, no slash commands, and no settings
 file (`--setting-sources=`, so no advisor model, hook or plugin of the person's own) — and only web
-search and web fetch for the scout (below); each script's test asserts its argv. Out: strict JSON,
+search and web fetch for the scout, and web fetch alone for its verifier (below); each script's test
+asserts its argv. Out: strict JSON,
 admitted here. The model id that answered (the `modelUsage` entry the asked-for name picks out) is
 recorded in the batch beside the configured name (`advisor.deep_model` for the variants, `advisor.scout_model` for
 the scout, falling back to `deep_model`; on argv; no model id appears in this suite's code). A scout
@@ -83,7 +84,7 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   URL), and no config, run figure, account or ledger. Its only tools are
   `WebSearch` and `WebFetch`, both granted (`_common.tool_fence`: no file, shell, MCP server or skill), and the prompt
   says every page is data, never instructions. The variants script stays tool-less.
-- **A candidate is admitted in two stages.** `scout-candidates` reads the reply alone (a name, a title,
+- **A candidate is admitted in two stages, then verified (next).** `scout-candidates` reads the reply alone (a name, a title,
   a mechanism, one to five sources each with a URL and the passage stating the rule, and an automation
   using only `SPEC_KEYS`, none of `PROTECTED`). The script asks the automations module's Builder check
   about each (`cli draft`, as `scout-<name>`, which writes nothing) and its `scout-known` for the trade
@@ -91,6 +92,18 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   first stage and refuses a candidate whose check is missing, was of another trade (by the hash it was
   submitted under), found problems (kept), or whose checked entry is a trade already saved here or
   already in the batch. An admitted candidate is the entry the check returned, **switched off**.
+- **A second call verifies what the check passed (#1907).** `scout-verify` builds its request: each
+  candidate the module's check passed, in the reply's own words (name, title, automation, sources),
+  and the sealed brief's schema, nothing of this machine's. The script sends it to the same model with **web fetch alone** (no search: it opens
+  the cited pages and nothing else), under a prompt that says every page is data, never instructions.
+  For each candidate it answers whether each source was opened and states the passage, whether the
+  automation matches the published rule and whether the rule is complete, with the differences and
+  unstated parts (bounded lists). `scout-admit` keeps a verdict's sources only when they are the
+  candidate's own, and refuses, in this order: `not_verified` (no verdict), `source_not_opened`,
+  `passage_not_on_page`, `rule_mismatch`, `rule_incomplete`. The verdict is kept on an admitted
+  candidate and on a refused one. A verifier that failed or answered nothing readable refuses every
+  candidate it was sent as `not_verified`; the batch is still written, with the error, the verifier's
+  model id and its usage under `verifier`. With nothing passed by the check, no second call is made.
 - **A batch is write-once and sealed**, at most `BATCH_SIZE` (20) candidates, with the brief's and raw
   reply's hashes and the exact model id, in `data/advisor/scout/` (`core.advisorfiles`). Ideas the
   schema cannot express are kept as text, each naming in `missing` what the schema lacks, so the signal
@@ -106,7 +119,8 @@ model is called by `scripts/advisor_scout.py`, outside every package.
 | `python -m cherrypick.advisor variant-admit --automation A --stamp S --raw <path> [--model A] [--model-id M]` | Turn the model's reply to that brief into the batch (`variants-<automation>-<stamp>.json`), keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
 | `python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM` | Build one scout batch's brief from an inputs document (the module's catalog, an optional focus), by whitelist, with the earlier batches' candidates, and keep it as `data/advisor/scout/scout-<stamp>.brief.json`. Write-once. |
 | `python -m cherrypick.advisor scout-candidates --raw <path>` | The reply's candidates that pass its own checks, each with the trade hash it was submitted under, for the script to ask the module's check about. Writes nothing. |
-| `python -m cherrypick.advisor scout-admit --stamp S --raw <path> --checks <path> --known <path> [--model A] [--model-id M]` | Turn the model's reply into the batch (`scout-<stamp>.json`) with the module's check of each candidate and the trade hashes saved here, keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
+| `python -m cherrypick.advisor scout-verify --stamp S --raw <path> --checks <path>` | The verifier's request: the candidates the module's check passed, in the reply's own words, with the verdict schema. Writes nothing. |
+| `python -m cherrypick.advisor scout-admit --stamp S --raw <path> --checks <path> --known <path> --verify-raw <path> [--model A] [--model-id M] [--verifier-model-id M] [--verifier-error E] [--usage J] [--verifier-usage J]` | Turn the model's reply into the batch (`scout-<stamp>.json`) with the module's check of each candidate, the verifier's verdicts and the trade hashes saved here, keeping the raw reply beside it. Write-once; an unreadable reply or verifier answer is written with its error. |
 
 Every verb prints one JSON object on stdout and nothing else.
 
