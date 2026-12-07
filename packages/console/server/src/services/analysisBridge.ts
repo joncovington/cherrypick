@@ -21,9 +21,10 @@ export interface ModuleAnalysis {
   allocations: { path: string | null; error: string | null };
   /** Whether the schema holds a fund's shares rather than an option structure (`core.ledgers.holds_shares`). */
   holds_shares?: boolean;
-  /** The sessions the stress test and the per-session Sharpe wait for (`core.analysis`'s
-   *  `STRESS_MIN_SESSIONS`, `core.metrics.MIN_EFFECTIVE_N`). Absent from an older core. */
-  thresholds?: { stress_sessions: number; sharpe_sessions: number };
+  /** The sessions the stress test, the per-session Sharpe and the rolling window wait for
+   *  (`core.analysis`'s `STRESS_MIN_SESSIONS`, `core.metrics.MIN_EFFECTIVE_N` and `ROLLING_WINDOW`).
+   *  Absent from an older core. */
+  thresholds?: { stress_sessions: number; sharpe_sessions: number; rolling_sessions: number };
   groups: Record<string, ArmAnalysis>;
 }
 
@@ -36,8 +37,8 @@ export interface ModuleAnalysisBridgeResult {
 function thresholdsOf(raw: unknown): ModuleAnalysis["thresholds"] {
   if (typeof raw !== "object" || raw === null) return undefined;
   const t = raw as Record<string, unknown>;
-  return typeof t["stress_sessions"] === "number" && typeof t["sharpe_sessions"] === "number"
-    ? { stress_sessions: t["stress_sessions"], sharpe_sessions: t["sharpe_sessions"] }
+  return typeof t["stress_sessions"] === "number" && typeof t["sharpe_sessions"] === "number" && typeof t["rolling_sessions"] === "number"
+    ? { stress_sessions: t["stress_sessions"], sharpe_sessions: t["sharpe_sessions"], rolling_sessions: t["rolling_sessions"] }
     : undefined;
 }
 

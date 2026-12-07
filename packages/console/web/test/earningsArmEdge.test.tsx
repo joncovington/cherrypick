@@ -3,7 +3,8 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { VerdictArm, VerdictResult } from "@console/shared";
-import { ARM_JUMPS, LEAD_JUMP_ID, ModuleArmPage } from "../src/components/armpage/ModuleArmPage";
+import { LEAD_JUMP_ID, ModuleArmPage } from "../src/components/armpage/ModuleArmPage";
+import { ARM_RECORD_JUMPS } from "../src/components/armpage/ArmRecord";
 import { EarningsArmEdge, WORST_TOP } from "../src/pages/Earnings/EarningsArmEdge";
 import { EDGE_LABEL, EarningsEdgeSection } from "../src/pages/Earnings/EarningsVerdict";
 import { NAV_DECL, resolveSlide } from "../src/lightbox/navGroups";
@@ -161,7 +162,7 @@ describe("earnings' verdict on an arm's page", () => {
         lead={{ label: EDGE_LABEL, node: <EarningsArmEdge name="strat_test:iron_fly" era={null} /> }}
       />,
     );
-    const at = [LEAD_JUMP_ID, ...ARM_JUMPS.map((j) => j.id)].map((id) => out.indexOf(`id="${id}"`));
+    const at = [LEAD_JUMP_ID, ...ARM_RECORD_JUMPS.map((j) => j.id)].map((id) => out.indexOf(`id="${id}"`));
     expect(at.every((i) => i > -1)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(out).toContain(`href="#${LEAD_JUMP_ID}">${EDGE_LABEL}</a>`);

@@ -10,14 +10,8 @@ import type {
   ModulePerformanceGroup,
   ModulePerformanceResult,
 } from "@console/shared";
-import {
-  MeicArmRecord,
-  backtestWaiting,
-  controlLines,
-  excursionsWaiting,
-  maeNetWaiting,
-  readWindow,
-} from "../src/pages/Meic/MeicArmRecord";
+import { MeicArmRecord, backtestWaiting, controlLines, readWindow } from "../src/pages/Meic/MeicArmRecord";
+import { excursionsWaiting, maeNetWaiting } from "../src/components/armpage/waitingWords";
 import { groupBreaks } from "../src/components/performance/breakGroups";
 import { markerHost } from "../src/components/performance/CumulativeCard";
 import { statisticsLine } from "../src/components/performance/MetricTiles";

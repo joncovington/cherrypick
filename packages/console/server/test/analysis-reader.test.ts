@@ -102,9 +102,13 @@ describe("readModuleAnalysis", () => {
   });
 
   it("passes on the sessions a withheld figure waits for, none where core does not say", async () => {
-    const thresholds = { stress_sessions: 20, sharpe_sessions: 14 };
+    const thresholds = { stress_sessions: 20, sharpe_sessions: 14, rolling_sessions: 20 };
     setAnalysisCaller(() => ({ ...OK, analysis: { ...OK.analysis!, thresholds } }));
-    expect((await readModuleAnalysis(fakeConfig(null), "ladder")).thresholds).toEqual({ stressSessions: 20, sharpeSessions: 14 });
+    expect((await readModuleAnalysis(fakeConfig(null), "ladder")).thresholds).toEqual({
+      stressSessions: 20,
+      sharpeSessions: 14,
+      rollingSessions: 20,
+    });
     resetAnalysisCache();
     setAnalysisCaller(() => OK);
     expect((await readModuleAnalysis(fakeConfig(null), "flies")).thresholds).toBeUndefined();

@@ -16,6 +16,7 @@ import { Section } from "../../components/Section";
 import { readingWords } from "../../components/changes/ChangesSlide";
 import { ArmBacktestSection } from "../../components/armpage/ArmBacktest";
 import { WaitingLine } from "../../components/armpage/WaitingLine";
+import { excursionsWaiting, maeNetWaiting } from "../../components/armpage/waitingWords";
 import { ControlLines } from "../../components/armpage/ControlLine";
 
 export { controlLines, type ControlLine } from "../../components/armpage/ControlLine";
@@ -65,20 +66,6 @@ export function readWindow(era: Pick<ModulePerformanceResult["era"], "from">, g:
 export function backtestWaiting(d: ArmBacktestReading | undefined): string | null {
   if (d === undefined || d.error !== null || d.chosen !== null) return null;
   return `vs its backtest: no stored run has tried ${d.arm}'s settings as they are now`;
-}
-
-/** The excursions fold when none of the arm's positions is priced; a failed read keeps its card. */
-export function excursionsWaiting(ex: ExcursionsResult, arm: string, unit: string): string | null {
-  if (!ex.ok || ex.data === null || ex.data.positions.some((p) => p.tag === arm)) return null;
-  const n = Object.values(ex.data.notPricedByTag?.[arm] ?? {}).reduce((s, c) => s + c, 0);
-  const what = n > 0 ? `${fmtCount(n)} ${unit}${n === 1 ? "" : "s"}` : `${unit}s`;
-  return `excursions: none of its ${what} priced yet`;
-}
-
-/** The worst open loss folds when no marked position carries the arm's tag; a failed read keeps its card. */
-export function maeNetWaiting(m: MaeNetResult | undefined, arm: string): string | null {
-  if (m === undefined || !m.ok || m.pairs.some((p) => p.tag === arm)) return null;
-  return `worst open loss: no marked position is tagged ${arm}`;
 }
 
 function RecordCards({

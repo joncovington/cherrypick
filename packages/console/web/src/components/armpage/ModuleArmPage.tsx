@@ -6,8 +6,6 @@ import { STANDING_NOTE, standingLabel, useArmStandings } from "../performance/Ar
 import { ARM_RECORD_JUMPS, ArmRecord } from "./ArmRecord";
 import { isControl } from "./ControlLine";
 
-export { baseWords, isControl } from "./ControlLine";
-
 /**
  * One arm's page for a module on the shared slides (`/<module>/arm/<name>`, framed as its arms tab):
  * the path back, where the arm stands, then its record (`ArmRecord`: the read window and the arm
@@ -22,8 +20,6 @@ export type ArmPageModule = PerformanceModuleId & ChangesModule;
 
 /** The jump to a module's own first section, where it gives one. */
 export const LEAD_JUMP_ID = "arm-lead";
-
-export const ARM_JUMPS = ARM_RECORD_JUMPS;
 
 export function armHref(module: string, name: string): string {
   return `/${module}/arm/${encodeURIComponent(name)}`;
@@ -74,7 +70,7 @@ export function ModuleArmPage({
   /** What the arm holds now, from the module's own read (ladder's open lots), first under its risk. */
   holdings?: ReactNode;
 }) {
-  const jumps = lead === undefined ? ARM_JUMPS : [{ id: LEAD_JUMP_ID, label: lead.label }, ...ARM_JUMPS];
+  const jumps = lead === undefined ? ARM_RECORD_JUMPS : [{ id: LEAD_JUMP_ID, label: lead.label }, ...ARM_RECORD_JUMPS];
   const rows = useModuleChanges(module).data?.rows;
   // Drawn beside the arm: what its own row is read against, none for a control.
   const reference = referenceFor(name, rows);

@@ -221,9 +221,9 @@ export interface ModuleAnalysisResult {
    *  page leaves out capture rate and the release, VIX and term cuts, which have nothing to read there.
    *  Absent on a failed read. */
   holdsShares?: boolean;
-  /** The sessions the stress test and the per-session Sharpe and P(Sharpe > 0) wait for, so the arm
-   *  page's waiting line can say when each shows. Absent from an older core. */
-  thresholds?: { stressSessions: number; sharpeSessions: number };
+  /** The sessions the stress test, the per-session Sharpe and P(Sharpe > 0), and the rolling window
+   *  wait for, so the arm page's waiting line can say when each shows. Absent from an older core. */
+  thresholds?: { stressSessions: number; sharpeSessions: number; rollingSessions: number };
   groups: ModuleAnalysisGroup[];
   error: string | null;
 }

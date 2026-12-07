@@ -1,5 +1,6 @@
 import type { MeasurementBreak, ModulePerformanceGroup, RegimeNet, SessionRegime } from "@console/shared";
-import { fmtCash, fmtDollarsShort, fmtMoney, plural } from "../../lib/format";
+import { fmtAxisDollars, fmtCash, fmtMoney, plural } from "../../lib/format";
+import { niceTicks } from "../chart/scales";
 import { signTone } from "../../lib/bridged";
 import { REGIME_FILL, REGIME_ORDER } from "./PerformanceViews";
 import { dayMonth } from "./SessionCalendar";
@@ -19,24 +20,9 @@ const VH = 180;
 const PAD = 8;
 const RIBBON = 12;
 
-/** Round y-axis steps (1, 2, 2.5 or 5 of a power of ten, about four of them) over [lo, hi], widened to
- *  hold zero: the top tick is the first at or above `hi`, so the line's top sits near the chart's. */
-export function niceTicks(lo: number, hi: number): number[] {
-  const a = Math.min(0, lo);
-  const b = Math.max(0, hi);
-  if (b - a === 0) return [0, 1];
-  const raw = (b - a) / 4;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = ([1, 2, 2.5, 5, 10].find((m) => m * mag >= raw) ?? 10) * mag;
-  const ticks: number[] = [];
-  for (let v = Math.floor(a / step) * step; v <= Math.ceil(b / step) * step + step / 2; v += step) ticks.push(+v.toFixed(6));
-  return ticks;
-}
-
-/** A tick's label: whole dollars, short, signed. */
-function tickLabel(v: number): string {
-  return `${v < 0 ? "-" : ""}${fmtDollarsShort(v)}`;
-}
+/** The y-axis: round steps (1, 2, 2.5 or 5 of a power of ten, about four of them) holding zero, the top
+ *  tick the first at or above the highest value. */
+const yTicks = (lo: number, hi: number) => niceTicks(lo, hi, 4, { steps: [1, 2, 2.5, 5, 10], cover: true });
 
 /** Each of `dates`' running total of `nets` up to and including it. */
 function runningAt(dates: string[], nets: Array<[string, number]>): number[] {
@@ -90,7 +76,7 @@ export function ArmCumulative({
   // Placed, not stated: the low is drawn at its high less its depth; the label states core's depth.
   const low = deep === null ? null : deep.high + deep.depth;
   const values = [...closed, ...(ref ?? []), ...(now === null ? [] : [now]), ...(deep === null || low === null ? [] : [deep.high, low])];
-  const ticks = niceTicks(Math.min(...values), Math.max(...values));
+  const ticks = yTicks(Math.min(...values), Math.max(...values));
   const lo = ticks[0] as number;
   const hi = ticks[ticks.length - 1] as number;
   const n = dates.length;
@@ -110,7 +96,7 @@ export function ArmCumulative({
         <div className="ac-yaxis muted" aria-hidden="true">
           {ticks.map((v) => (
             <span key={v} style={{ top: pctY(y(v)) }}>
-              {tickLabel(v)}
+              {fmtAxisDollars(v)}
             </span>
           ))}
         </div>

@@ -76,6 +76,11 @@ export function fmtDollarsShort(v: number | null): string {
   return `$${a.toFixed(0)}`;
 }
 
+/** A chart axis label: whole dollars, short, signed (`-$100`, `$0`, `$1.2K`). */
+export function fmtAxisDollars(v: number): string {
+  return `${v < 0 ? "-" : ""}${fmtDollarsShort(v)}`;
+}
+
 /** A whole count with separators, `40,900`. */
 export function fmtCount(v: number | null): string {
   return v === null ? "—" : Math.round(v).toLocaleString("en-US");

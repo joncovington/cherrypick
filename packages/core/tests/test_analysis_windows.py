@@ -159,4 +159,8 @@ def test_the_cli_names_the_sessions_the_stress_test_and_the_sharpe_wait_for(tmp_
 
     _flies(tmp_path / "f.db")
     out = cli.cmd_read(_args(tmp_path))["thresholds"]
-    assert out == {"stress_sessions": STRESS_MIN_SESSIONS, "sharpe_sessions": metrics.MIN_EFFECTIVE_N}
+    assert out == {
+        "stress_sessions": STRESS_MIN_SESSIONS,
+        "sharpe_sessions": metrics.MIN_EFFECTIVE_N,
+        "rolling_sessions": metrics.ROLLING_WINDOW,
+    }

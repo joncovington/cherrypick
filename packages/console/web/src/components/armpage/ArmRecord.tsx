@@ -14,12 +14,12 @@ import { Card } from "../DataTable";
 import { Section } from "../Section";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost } from "../../pages/Flies/FliesBoxes";
-import { excursionsWaiting, maeNetWaiting } from "../../pages/Meic/MeicArmRecord";
+import { excursionsWaiting, maeNetWaiting } from "./waitingWords";
 import { ArmStrip, recordUnit } from "../performance/ArmStrip";
 import { ArmCumulative } from "../performance/ArmCumulative";
 import { ExcursionsCard } from "../performance/ExcursionsCard";
 import { MetricTiles, type MetricTileKey } from "../performance/MetricTiles";
-import { MaeNetCard, ROLLING_WINDOW, RollingCard, TailCard } from "../performance/PerformanceViews";
+import { MaeNetCard, RollingCard, TailCard } from "../performance/PerformanceViews";
 import { chartReference, cumulativeHelp, exitsAndBreaks, recordQuestion, referenceWords } from "../performance/PerformanceSlide";
 import { SessionCalendar, calendarUntil, calendarWeeks, dayMonth } from "../performance/SessionCalendar";
 import { TradeNetHistogram } from "../performance/TradeNetHistogram";
@@ -70,6 +70,12 @@ function sessionsOf(g: ModulePerformanceGroup): number {
   return typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length;
 }
 
+/** The per-session Sharpe pair is still refused: core names the sessions it waits for and the arm has fewer.
+ *  Both the tiles it leaves out and the waiting line that says so read this one answer. */
+function sharpeWaiting(g: ModulePerformanceGroup, thresholds: Thresholds): boolean {
+  return thresholds !== undefined && sessionsOf(g) < thresholds.sharpeSessions;
+}
+
 /** Where the arm's figures are read from (core's `read_from`, and what set it), over how many sessions
  *  with a close, on which ledger: the page's one window line. */
 export function armReadLine(w: ArmWindow, sessions: number, mode: TradingMode): string {
@@ -89,7 +95,7 @@ export function armReadLine(w: ArmWindow, sessions: number, mode: TradingMode): 
 export function armTileOmissions(g: ModulePerformanceGroup, holdsShares: boolean, thresholds: Thresholds): Set<MetricTileKey> {
   const out = new Set<MetricTileKey>(["maxDrawdown"]);
   if (holdsShares) out.add("capture");
-  if (thresholds !== undefined && sessionsOf(g) < thresholds.sharpeSessions) {
+  if (sharpeWaiting(g, thresholds)) {
     out.add("sessionSharpe");
     out.add("psr");
   }
@@ -114,16 +120,16 @@ export function armWaiting({
 }): WaitingItem[] {
   const out: WaitingItem[] = [];
   const sessions = sessionsOf(g);
-  if (thresholds !== undefined && sessions < thresholds.sharpeSessions) {
+  if (thresholds !== undefined && sharpeWaiting(g, thresholds)) {
     out.push({ when: at(thresholds.sharpeSessions, sessions), what: "per-session Sharpe and P(Sharpe > 0)" });
   }
   const eras = g.rolling ?? [];
   const current = eras.at(-1);
-  if (current !== undefined && eras.every((e) => e.points.length === 0)) {
+  if (thresholds !== undefined && current !== undefined && eras.every((e) => e.points.length === 0)) {
     const when =
       eras.length > 1
-        ? `At ${String(ROLLING_WINDOW)} sessions in its era (${String(current.sessions)} now)`
-        : at(ROLLING_WINDOW, current.sessions);
+        ? `At ${String(thresholds.rollingSessions)} sessions in its era (${String(current.sessions)} now)`
+        : at(thresholds.rollingSessions, current.sessions);
     out.push({ when, what: "the rolling mean and Sharpe" });
   }
   const cvarMin = g.reading["cvar_min_sessions"];
@@ -243,6 +249,7 @@ export function ArmRecord({
   const said = g === undefined ? [] : armWaiting({ g, a, thresholds, excursions: excursionsWait, maeNet: maeNetWait });
   const hasRolling = (g?.rolling ?? []).some((e) => e.points.length > 0);
   const cvar = g !== undefined && typeof g.reading["cvar"] === "number" ? g.reading["cvar"] : null;
+  const cvarMin = typeof g?.reading["cvar_min_sessions"] === "number" ? g.reading["cvar_min_sessions"] : undefined;
 
   return (
     <div className="pf-layout">
@@ -302,7 +309,7 @@ export function ArmRecord({
         )}
         {g !== undefined && g.sessionNets.length >= 2 && (
           <Card title="session nets" collapseKey={key("tail")} updatedAt={updatedAt} flag="report-only">
-            <TailCard sessionNets={g.sessionNets} tail={g.tail} cvar={cvar} armPage />
+            <TailCard sessionNets={g.sessionNets} tail={g.tail} cvar={cvar} armPage cvarMin={cvarMin} />
           </Card>
         )}
         {a !== undefined && a.stress.withheld === null && <StressCard tag={name} a={a} cardKey={key("stress")} updatedAt={anAt} armPage />}
@@ -313,8 +320,12 @@ export function ArmRecord({
         {a !== undefined && <RunsCard a={a} cardKey={key("runs")} updatedAt={anAt} />}
         {a !== undefined && <HeldCard a={a} cardKey={key("held")} updatedAt={anAt} />}
         {g !== undefined && hasRolling && (
-          <Card title={`rolling · ${String(ROLLING_WINDOW)} sessions`} collapseKey={key("rolling")} updatedAt={updatedAt}>
-            <RollingCard eras={g.rolling ?? []} />
+          <Card
+            title={`rolling · ${thresholds === undefined ? "" : `${String(thresholds.rollingSessions)} `}sessions`}
+            collapseKey={key("rolling")}
+            updatedAt={updatedAt}
+          >
+            <RollingCard eras={g.rolling ?? []} windowSessions={thresholds?.rollingSessions} />
           </Card>
         )}
       </Section>

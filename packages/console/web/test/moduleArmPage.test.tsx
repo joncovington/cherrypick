@@ -3,7 +3,9 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ModulePerformanceResult } from "@console/shared";
-import { ARM_JUMPS, ModuleArmPage, armHref, baseWords, isControl, referenceFor } from "../src/components/armpage/ModuleArmPage";
+import { ModuleArmPage, armHref, referenceFor } from "../src/components/armpage/ModuleArmPage";
+import { ARM_RECORD_JUMPS } from "../src/components/armpage/ArmRecord";
+import { baseWords, isControl } from "../src/components/armpage/ControlLine";
 import { PerformanceSlide } from "../src/components/performance/PerformanceSlide";
 import { railSlide } from "../src/components/shell/Shell";
 
@@ -49,7 +51,7 @@ describe("an arm's page in calendars and contango", () => {
 
   it("leads with the arm against control, then the record, the risk, the run and edge, in that order", () => {
     const out = html(<ModuleArmPage module="contango" name="tight-exit" />);
-    const at = ARM_JUMPS.map((j) => out.indexOf(`id="${j.id}"`));
+    const at = ARM_RECORD_JUMPS.map((j) => out.indexOf(`id="${j.id}"`));
     expect(at.every((i) => i > -1)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(out).toContain('<a href="/contango/arms">arms</a> / <b>tight-exit</b>');

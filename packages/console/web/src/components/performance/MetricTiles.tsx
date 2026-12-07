@@ -280,6 +280,7 @@ export function MetricTiles({
       />
     ),
   ].filter((t) => t !== false);
+  const leading = lead === false ? [] : lead;
   if (omit === undefined) {
     return (
       <TileGrid count={underStrip ? 10 : 12}>
@@ -291,11 +292,11 @@ export function MetricTiles({
   }
   return (
     <>
-      <TileGrid count={tileCount(edge.length)}>{edge}</TileGrid>
-      <TileGrid count={tileCount(risk.length + (lead === false ? 0 : lead.length))}>
-        {lead}
-        {risk}
+      <TileGrid count={tileCount(edge.length + leading.length)}>
+        {leading}
+        {edge}
       </TileGrid>
+      <TileGrid count={tileCount(risk.length)}>{risk}</TileGrid>
     </>
   );
 }

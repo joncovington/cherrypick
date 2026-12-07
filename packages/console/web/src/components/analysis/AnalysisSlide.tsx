@@ -596,11 +596,6 @@ export function breakdownTabs(cuts: Breakdowns | undefined, omit?: ReadonlySet<B
   }));
 }
 
-/** The stress test is withheld (too few sessions): the arm page folds it into its waiting line. */
-export function stressWithheld(a: ArmAnalysis): string | null {
-  return a.stress.withheld;
-}
-
 /** Runs and extremes: session and trade runs, the best and worst trade. */
 export function RunsCard({ a, cardKey, updatedAt }: { a: ArmAnalysis; cardKey: string; updatedAt: number }) {
   const s = a.stress;

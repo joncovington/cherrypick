@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ArmAnalysis, ModuleAnalysisResult, ModulePerformanceGroup, ModulePerformanceResult } from "@console/shared";
 import { ARM_RECORD_JUMPS, ArmRecord, armReadLine, armTileOmissions, armWaiting } from "../src/components/armpage/ArmRecord";
-import { niceTicks } from "../src/components/performance/ArmCumulative";
+import { niceTicks } from "../src/components/chart/scales";
 import { MetricTiles } from "../src/components/performance/MetricTiles";
 import { TailCard } from "../src/components/performance/PerformanceViews";
 
@@ -137,7 +137,7 @@ function analysis(over: Partial<ArmAnalysis> = {}): ArmAnalysis {
   };
 }
 
-const THRESHOLDS = { stressSessions: 20, sharpeSessions: 14 };
+const THRESHOLDS = { stressSessions: 20, sharpeSessions: 14, rollingSessions: 20 };
 
 function perf(g: ModulePerformanceGroup, module: "ladder" | "contango" = "ladder"): ModulePerformanceResult {
   return {
@@ -235,6 +235,16 @@ describe("the tiles under the strip, each figure once", () => {
     expect(options.has("sessionSharpe")).toBe(false);
   });
 
+  it("leaves the sample and net tiles in with no strip above, and still omits what it is told", () => {
+    const html = text(<MetricTiles reading={group().reading} omit={new Set(["capture", "maxDrawdown"])} />);
+    expect(html).toContain('stat-label">sample');
+    expect(html).toContain('stat-label">net P&amp;L');
+    // They lead the edge row, ahead of the win rate.
+    expect(html.indexOf('stat-label">sample')).toBeLessThan(html.indexOf('stat-label">win rate'));
+    expect(html).not.toContain("capture rate");
+    expect(html).not.toContain("max drawdown (per trade)");
+  });
+
   it("draws only the tiles not omitted", () => {
     const html = text(<MetricTiles reading={group().reading} underStrip omit={new Set(["capture", "maxDrawdown"])} />);
     expect(html).not.toContain("capture rate");
@@ -245,14 +255,16 @@ describe("the tiles under the strip, each figure once", () => {
 
 describe("the cumulative chart's y-axis", () => {
   it("is fitted near the top value, on round steps that hold zero", () => {
-    const t = niceTicks(-211, 880);
+    const t = niceTicks(-211, 880, 4, { steps: [1, 2, 2.5, 5, 10], cover: true });
     const step = t[1]! - t[0]!;
     expect(t.at(-1)!).toBeGreaterThanOrEqual(880);
     expect(t.at(-1)! - 880).toBeLessThan(step);
     expect(t[0]!).toBeLessThanOrEqual(-211);
     expect(t).toContain(0);
     expect([1, 2, 2.5, 5].some((m) => Number.isInteger(step / m) && Math.log10(step / m) % 1 === 0)).toBe(true);
-    expect(niceTicks(0, 0)).toEqual([0, 1]);
+    // Without the option the shared helper is unchanged: ticks inside the range, round steps of 1, 2, 5.
+    expect(niceTicks(10, 90, 4)).toEqual([20, 40, 60, 80]);
+    expect(niceTicks(0, 0, 4, { cover: true })).toEqual([0]);
   });
 });
 
