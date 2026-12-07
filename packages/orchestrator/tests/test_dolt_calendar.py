@@ -190,6 +190,9 @@ def test_a_count_that_cannot_be_read_is_none_not_an_error():
 def test_a_sharp_drop_is_recorded_and_a_few_moved_dates_are_not():
     assert rdd.calendar_drop(197, 0, "2026-12-06", None)["before_pull"] == 197
     assert rdd.calendar_drop(197, 190, "2026-12-06", None) is None
+    assert rdd.calendar_drop(500, 300, "2026-12-06", None) is None  # many fewer, but not under half
+    assert rdd.calendar_drop(30, 12, "2026-12-06", None) is None  # under half, but under 20 fewer
+    assert rdd.calendar_drop(25, 5, "2026-12-06", None) is not None  # exactly 20 fewer counts
 
 
 def test_the_drop_is_kept_by_the_next_pull_while_the_dates_are_still_missing():
@@ -202,6 +205,8 @@ def test_the_drop_is_kept_by_the_next_pull_while_the_dates_are_still_missing():
 def test_the_drop_clears_once_the_dates_come_back():
     first = rdd.calendar_drop(197, 0, "2026-12-06", None)
     assert rdd.calendar_drop(0, 190, "2026-12-13", first) is None
+    even = rdd.calendar_drop(100, 0, "2026-12-06", None)
+    assert rdd.calendar_drop(0, 50, "2026-12-13", even) is None  # back to half is recovered
 
 
 def _drop(before, after):
