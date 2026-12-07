@@ -180,6 +180,11 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   only, and has no control. It reads the gates through this command and never re-derives them, so
   changing the `--status` document's keys means changing `ladderLiveBridge.ts`, whose test runs the real
   command. The suite-wide Live page lists the ladder from the same ledger and the arm record.
+- **Paper's twin.** The follower arm (`follows_live: true`, `paper_loop.follower_params`) runs the
+  planner's rule and limits in paper: `live.arm`'s rule, `live.symbols`, `lot_dollars`, the per-fund,
+  total and group caps, `max_open_dollars` and `session_start`..`disarm_at`. It does not mirror settled
+  cash, the drawdown breaker, broker fills, the halt flag, the arm state or resting-buy order across
+  several funds (paper has no resting orders).
 - **The planner (`orders.plan`)** is pure: it takes the live block, the arm's rule, each fund's
   reference close, the open lots, the broker's working orders, the day's fills per fund, the funds'
   marks and the time, and returns place, cancel and keep actions per fund. Unarmed it returns nothing.

@@ -39,6 +39,7 @@ def test_each_declared_arm_resolves_as_the_loop_does():
         ("once", "running"),
         ("decay", "running"),
         ("session", "running"),
+        ("live-shadow", "off"),
     ]
     decay = _rows(doc, "decay")
     assert decay["symbol"] == "TQQQ"
@@ -103,3 +104,52 @@ def test_the_loop_still_skips_an_arm_whose_rule_it_does_not_know():
     config = copy.deepcopy(EXAMPLE)
     config["arms"]["decay"]["target"] = "trail"
     assert "decay" not in paper_loop.arms(config) and "chain" in paper_loop.arms(config)
+
+
+def _follower_config():
+    config = copy.deepcopy(EXAMPLE)
+    config["names"]["SOXL"] = {"lot_dollars": 500}
+    config["arms"]["live-shadow"] = {"follows_live": True}
+    config["live"].update(
+        symbols=["SOXL"],
+        lot_dollars=250,
+        max_open_lots=2,
+        max_open_lots_total=2,
+        max_open_dollars=600,
+        max_open_lots_per_group=2,
+        session_start="09:30",
+        disarm_at="16:00",
+    )
+    return config
+
+
+def test_a_follower_reads_the_live_settings():
+    doc = armwords.settings(_follower_config())
+    arm = next(a for a in doc["arms"] if a["name"] == "live-shadow")
+    assert arm["state"] == "running"
+    rows = _rows(doc, "live-shadow")
+    assert rows["symbol"] == "SOXL"
+    assert rows["when"] == "09:30 to 16:00 ET"
+    assert rows["ladder:follows"] == "session"
+    assert (rows["ladder:entry"], rows["ladder:target"]) == ("session", "fixed")
+    assert rows["ladder:lot_dollars"] == "$250"  # no fund's own size after it
+    assert rows["ladder:max_open_lots"] == "2" and rows["ladder:max_open_lots_total"] == "2"
+    assert rows["ladder:max_open_dollars"] == "$600" and rows["ladder:max_open_lots_per_group"] == "2"
+    # The rule arms keep their own rows.
+    assert _rows(doc, "session")["ladder:lot_dollars"] == "$1000 · SOXL: $500"
+
+
+def test_an_unresolvable_follower_reads_off_with_why():
+    config = _follower_config()
+    config["live"]["symbols"] = ["XYZ"]
+    arm = next(a for a in armwords.settings(config)["arms"] if a["name"] == "live-shadow")
+    assert arm["state"] == "off" and "XYZ" in arm["reason"]
+    config = _follower_config()
+    config["arms"]["live-shadow"]["lot_dollars"] = 100
+    arm = next(a for a in armwords.settings(config)["arms"] if a["name"] == "live-shadow")
+    assert arm["state"] == "off" and "lot_dollars" in arm["reason"]
+
+
+def test_every_setting_a_follower_holds_is_worded_or_skipped():
+    keys = set(paper_loop.arms(_follower_config())["live-shadow"]) | set(paper_loop.FOLLOWER_KEYS)
+    assert unknown_keys(keys, armwords.TABLE, armwords.SKIP) == []

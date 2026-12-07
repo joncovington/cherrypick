@@ -419,6 +419,15 @@ def _next_buys(
 
 
 # --------------------------------------------------------------------------- paper
+def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> dict[str, dict]:
+    """Each arm that buys `symbol`, with the fund's own sizes laid over it: a follower only its live funds."""
+    return {
+        arm: paper_loop.name_params(p, names[symbol])
+        for arm, p in params.items()
+        if "follows" not in p or symbol in p["funds"]
+    }
+
+
 def paper_day(config: dict, conn, day: str | None = None) -> dict:
     all_days = sessions(conn)
     day = _pick_day(all_days, day)
@@ -461,7 +470,7 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
     next_buys, following, nxt = {}, {}, None
     traded = [s for s in funds if s in names]
     for symbol in traded:
-        per = {arm: paper_loop.name_params(p, names[symbol]) for arm, p in params.items()}
+        per = _on_fund(params, names, symbol)
         next_buys.update(_next_buys(lots_by_arm, per, [symbol], day, refs))
     next_refs: dict[str, float | None] = {}
     try:  # the next session is an extra: a read that fails here leaves it out, never the day
@@ -469,7 +478,7 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         next_refs = _next_refs(conn, config, traded, day, nxt)
         for symbol in traded:
             if next_refs.get(symbol) is not None:
-                per = {arm: paper_loop.name_params(p, names[symbol]) for arm, p in params.items()}
+                per = _on_fund(params, names, symbol)
                 following.update(_next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day))
     except Exception:  # noqa: BLE001
         following = {}
@@ -594,6 +603,8 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
     today = _et.today_iso()
     block = live_gates.live_block(config)
     arm = str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
+    # Paper's twin: the follower while one runs (live's funds and limits), else live.arm's own arm.
+    twin_arm = paper_loop.twin_arm(config) or arm
     pilot = sorted({str(f).strip().upper() for f in (block.get("symbols") or []) if str(f).strip()})
     rows = live.execute(
         "SELECT mode, symbol, reason, accepted, occurrences, first_ts, last_ts, detail FROM ladder_decisions "
@@ -669,7 +680,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         for r in paper.execute(
             "SELECT symbol, buy_session, sell_session, status, net_pnl FROM ladder_positions WHERE arm = ? "
             "AND (buy_session = ? OR sell_session = ?)",
-            (arm, day, day),
+            (twin_arm, day, day),
         )
         if r["symbol"] in pilot
     ]
@@ -710,7 +721,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         },
         "paper_lows": lows,
         "paper_twin": {
-            "arm": arm,
+            "arm": twin_arm,
             "bought": sum(1 for t in twin if t["buy_session"] == day),
             "sold": sum(1 for t in twin if t["sell_session"] == day),
             "net_pnl": _round(sum(t["net_pnl"] or 0.0 for t in twin if t["sell_session"] == day)),

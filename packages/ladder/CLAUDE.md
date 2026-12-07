@@ -36,6 +36,16 @@ Nothing here says the rule has an edge.
 - **Size:** whole shares, never more than `lot_dollars`; a lot under `min_shares` is refused.
 - **Caps:** `max_open_lots` per arm per fund, `max_open_lots_total` per arm across funds. Each arm
   keeps its own book.
+- **The follower (`live-shadow`, `follows_live: true`).** An arm block holding only the marker is
+  paper's twin of live (`paper_loop.follower_params`): each tick it takes the rule of the arm `live.arm`
+  names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), with
+  no fund's own size, and also refuses at live's group cap (`group_cap_full`) and dollar ceiling
+  (`dollar_ceiling`, open cost plus the new lot at its level). It follows the live block as it reads now,
+  unpinned, and trades every session, armed or not; it cannot mirror settled cash, the drawdown breaker,
+  broker fills or the halt flag. It is skipped, with why, when it cannot resolve (no valid live block, a
+  `live.arm` that is not a rule arm, live funds outside `names`, or a value of its own in its block); a
+  lot on a fund live left still sells. `live.arm` can never name it. Its first session journals one
+  `arms` measurement break. Ships off in the example.
 
 ## What paper adds, and says
 
@@ -81,8 +91,8 @@ arm's settings in words for the console's Compare › settings, a fund's own lot
 `cli.py` (status, lots, summary, equity, shadow, day, arm-settings), `day.py` (one session as what happened, for the console's today tab:
 fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
 across arms; the skips at a cap, the quote gaps, the next levels at the close and, once its close posts, the next session's; with `--live` the live
-ledger's session, its arm and disarm from the arm journal and paper's twin arm; read only), `shadow.py` (the shadow report: each armed day's live dry-run buys
-paired by level with `live.arm`'s paper lots in `live.symbols`, read-only over both ledgers and outside
+ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs; read only), `shadow.py` (the shadow report: each armed day's live dry-run buys
+paired by level with paper's twin, the follower while one runs and else `live.arm`'s arm, in `live.symbols`, read-only over both ledgers and outside
 the order layer; its docstring has the verdicts), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,
 the arm and the commands; none imports anything that trades), `orders.py` (the pure order planner and
 the executor over an injected broker), `live_db.py` (the live ledger), `live_tick.py` (the broker

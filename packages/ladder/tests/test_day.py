@@ -467,3 +467,45 @@ def test_the_cli_says_when_there_is_no_live_ledger(ledger, tmp_path, capsys, mon
     rc = cli.main(["--db", paper, "day", "--live", "--live-db", str(tmp_path / "none.db")])
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and out["ok"] is False and "no live ledger" in out["error"]
+
+
+FOLLOW_LIVE = {
+    "arm": "session",
+    "symbols": ["SOXL"],
+    "lot_dollars": 250,
+    "max_open_lots": 2,
+    "max_open_lots_total": 2,
+    "max_open_lots_per_group": 2,
+    "correlated_groups": {"semis": ["TQQQ", "SOXL"]},
+    "max_open_dollars": 600,
+    "drawdown_breaker_frac": 0.5,
+    "hospital_alert_days": 18,
+    "session_start": "08:15",
+    "disarm_at": "20:00",
+}
+
+
+@pytest.fixture
+def follow(config):
+    return {
+        **config,
+        "names": {"TQQQ": {}, "SOXL": {}},
+        "arms": {**config["arms"], "live-shadow": {"follows_live": True}},
+        "live": FOLLOW_LIVE,
+    }
+
+
+def test_a_follower_has_next_levels_only_on_its_funds(ledger, follow):
+    _full_day(ledger, TUE, [49.0] * 12)
+    for i in range(12):
+        _tick(ledger, TUE, f"{8 + i:02d}:15", 49.0, symbol="SOXL")
+    nxt = day.paper_day(follow, ledger, TUE)["next_buys"]
+    assert not any("live-shadow" in r["arms"] for r in nxt["TQQQ"])
+    assert any("live-shadow" in r["arms"] for r in nxt["SOXL"])
+
+
+def test_the_live_days_twin_is_the_follower(live, ledger, follow, managed_home):
+    out = day.live_day(follow, live, ledger, TUE)
+    assert out["arm"] == "session" and out["paper_twin"]["arm"] == "live-shadow"
+    off = {**follow, "arms": {**follow["arms"], "live-shadow": {"follows_live": True, "enabled": False}}}
+    assert day.live_day(off, live, ledger, TUE)["paper_twin"]["arm"] == "session"

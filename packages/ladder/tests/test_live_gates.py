@@ -285,3 +285,15 @@ def test_the_arm_gate_refuses_a_dry_run_stamp_once_live():
 def test_only_deliberate_switches_end_a_standing_arm(live, suite_switch, off):
     cfg = persisting(**live)
     assert live_gates.switched_off(cfg, suite_switch=suite_switch) == off
+
+
+def test_live_arm_cannot_name_a_follower():
+    from cherrypick.ladder import paper_loop
+
+    cfg = ready_config()
+    cfg["arms"]["live-shadow"] = {"follows_live": True, "enabled": True}
+    assert "live-shadow" in paper_loop.arms(cfg)  # it resolves while live.arm is a rule arm
+    cfg["live"]["arm"] = "live-shadow"
+    names = list(paper_loop.arms(cfg))
+    assert "live-shadow" not in names
+    assert not by_name(gates(cfg, arm_names=names))["live.arm"].ok
