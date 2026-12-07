@@ -15,6 +15,13 @@ W = ("2025-01-02", "2025-12-31")
 OTHER = ("2024-01-02", "2024-12-31")
 
 
+def _rows():
+    with sqlite3.connect(ledger.ledger_path()) as conn:
+        return [
+            tuple(r) for r in conn.execute("SELECT trade_sha, first, last, tool, name, point FROM trials")
+        ]
+
+
 def test_a_trade_is_one_trial_per_window_whichever_tool_counted_it():
     assert ledger.count() == 0
     assert ledger.record("library", "b/c1", {"base": "a", "x=1": "b"}, *W) == 2
@@ -22,6 +29,14 @@ def test_a_trade_is_one_trial_per_window_whichever_tool_counted_it():
     assert ledger.record("settings_grid", "g", {"v": "b", "w": "c"}, *W) == 1, "a trade another tool tried"
     assert ledger.record("settings_grid", "g", {"v": "b"}, *OTHER) == 1, "another window is another look"
     assert ledger.count() == 4
+
+
+def test_each_row_says_what_counted_it_and_on_which_window():
+    ledger.record("settings_grid", "g1", {"v": "abc"}, *W)
+    assert _rows() == [("abc", *W, "settings_grid", "g1", "v")]
+    win = {"first": W[0], "last": W[1]}
+    library.record("2612041800", "c1", {"base": "d"}, win)
+    assert ("d", *W, "library", "2612041800/c1", "base") in _rows()
 
 
 def test_it_holds_a_hash_a_window_and_what_counted_it_and_no_figure():
@@ -70,6 +85,14 @@ def test_an_idea_search_counts_every_idea_of_its_menu_not_the_rows_it_keeps(monk
     assert ledger.idea_points(None, "run1", trades, {}, "2025-06-01") != ledger.idea_points(
         None, "run2", trades, {}, "2025-06-01"
     ), "a run holding no automation is named by its own name"
+
+
+def test_the_idea_menu_is_read_on_the_design_sessions_only(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ideasearch, "menu", lambda feats, design: seen.append(list(design)) or {})
+    trades = [{"session": "2025-01-02", "net": 1.0}, {"session": "2025-06-02", "net": 1.0}]
+    ideasearch.menu_ids(trades, {}, "2025-06-01")
+    assert seen == [["2025-01-02"]]
 
 
 def test_a_grids_points_are_the_hashes_of_the_trades_they_describe():
