@@ -5,7 +5,7 @@
     lots       every lot with its money laid out to add up (--arm, --open, --closed)
     summary    each arm's forward read: lots, net, holds, what is still open
     equity     each arm by session: realized net, and realized plus open lots marked at the bid
-    shadow     each armed day's live dry-run buys against paper's arm that day (--arm, --since,
+    shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
                the next buys (--date, default the latest; --live for the live ledger's session)
