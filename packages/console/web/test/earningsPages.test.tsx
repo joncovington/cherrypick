@@ -64,7 +64,7 @@ const open = () => ({
 });
 
 const A: EarningsAnalytics = {
-  kpis: { totalNet: 4907.77, closedTrades: 472, expectancy: 10.4, strategiesActive: 7, sessions: 55, held: 0 },
+  kpis: { totalNet: 4907.77, closedTrades: 472, expectancy: 10.4, strategiesActive: 5, sessions: 55, held: 0, arms: 7 },
   openPositions: [open()],
   weekly: [
     { week: "2026-W48", net: -4531.95 },
@@ -198,7 +198,7 @@ describe("earnings today: the window's closes", () => {
 
   it("draws the closes the server split and limited, and points to the history for the rest", () => {
     stub.closes = { rows: [row({ orderId: "b" }), row({ orderId: "a", symbol: "ZZB" })], total: 30 };
-    const out = html(<EarningsDayCloses window={WINDOW} label="Fri 4 Dec" />);
+    const out = html(<EarningsDayCloses mode="paper" window={WINDOW} label="Fri 4 Dec" />);
     expect(out).toContain("closed · 30 trades · strategy arms");
     expect(out).toContain("28 more in the");
     expect(out).toContain("-$5.12");
@@ -206,14 +206,26 @@ describe("earnings today: the window's closes", () => {
 
   it("points to the history only when the window holds more than it draws", () => {
     stub.closes = { rows: [row({ orderId: "a" })], total: 1 };
-    expect(html(<EarningsDayCloses window={WINDOW} label="Fri 4 Dec" />)).not.toContain("more in the");
+    expect(html(<EarningsDayCloses mode="paper" window={WINDOW} label="Fri 4 Dec" />)).not.toContain("more in the");
   });
 
   it("asks the server for the rows it draws, 25, over the window it is given", () => {
     stub.closesCalls.length = 0;
     stub.closes = { rows: [], total: 0 };
-    html(<EarningsDayCloses window={{ from: "2026-12-01", to: "2026-12-05", label: "week" }} label="week" />);
-    expect(stub.closesCalls.at(-1)).toEqual([{ from: "2026-12-01", to: "2026-12-05" }, 25]);
+    html(<EarningsDayCloses mode="paper" window={{ from: "2026-12-01", to: "2026-12-05", label: "week" }} label="week" />);
+    expect(stub.closesCalls.at(-1)).toEqual(["paper", { from: "2026-12-01", to: "2026-12-05" }, 25]);
+  });
+
+  it("asks for the ledger of the mode the page is in", () => {
+    stub.closesCalls.length = 0;
+    stub.closes = { rows: [], total: 0 };
+    html(<EarningsDayCloses mode="live" window={WINDOW} label="Fri 4 Dec" />);
+    expect(stub.closesCalls.at(-1)?.[0]).toBe("live");
+  });
+
+  it("prints the minute a close landed on the ET clock, whatever zone the stamp is in", () => {
+    stub.closes = { rows: [row({ orderId: "u", symbol: "ZZU", closedAt: "2026-12-04T15:10:00.000Z" })], total: 1 };
+    expect(text(html(<EarningsDayCloses mode="paper" window={WINDOW} label="Fri 4 Dec" />))).toContain("· 10:10");
   });
 
   it("names each close's name, arm, exit and the minute it closed, and an arm-less one by its strategy", () => {
@@ -231,7 +243,7 @@ describe("earnings today: the window's closes", () => {
       ],
       total: 2,
     };
-    const out = text(html(<EarningsDayCloses window={WINDOW} label="Fri 4 Dec" />));
+    const out = text(html(<EarningsDayCloses mode="paper" window={WINDOW} label="Fri 4 Dec" />));
     expect(out).toContain("ZZA · iron_condor stop loss · 10:10");
     expect(out).toContain("ZZB · atm_calendar n/r · 15:45");
     expect(out).not.toContain("strat_test:");
@@ -239,16 +251,16 @@ describe("earnings today: the window's closes", () => {
 
   it("lays each close's money out as signed cash, costs out as negatives and a zero kept", () => {
     stub.closes = { rows: [row({ fees: 5.12, settlementFees: 0, slippage: 89.25, gross: 400, net: 305.63 })], total: 1 };
-    const out = text(html(<EarningsDayCloses window={WINDOW} label="Fri 4 Dec" />));
+    const out = text(html(<EarningsDayCloses mode="paper" window={WINDOW} label="Fri 4 Dec" />));
     expect(out).toContain("$400.00 -$5.12 $0.00 -$89.25 $305.63");
   });
 
   it("asks the day's question for a day and the window's for a longer one, and says so when nothing closed", () => {
     stub.closes = { rows: [], total: 0 };
-    const day = html(<EarningsDayCloses window={WINDOW} label="Fri 4 Dec" />);
+    const day = html(<EarningsDayCloses mode="paper" window={WINDOW} label="Fri 4 Dec" />);
     expect(day).toContain("What closed on Fri 4 Dec?");
     expect(day).toContain("nothing a strategy arm closed in this window");
-    const week = html(<EarningsDayCloses window={{ ...WINDOW, label: "week" }} label="week" />);
+    const week = html(<EarningsDayCloses mode="paper" window={{ ...WINDOW, label: "week" }} label="week" />);
     expect(week).toContain("What closed in this week?");
     expect(week).not.toContain("What closed on");
   });

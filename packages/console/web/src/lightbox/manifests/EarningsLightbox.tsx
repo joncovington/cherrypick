@@ -121,7 +121,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
           module="earnings"
           mode={mode}
           today={<EarningsSession analytics={a} loading={analytics.isLoading} />}
-          windowDetail={(window, label) => <EarningsDayCloses window={window} label={label} />}
+          windowDetail={(window, label) => <EarningsDayCloses mode={mode} window={window} label={label} />}
         />
       ),
     },

@@ -117,6 +117,12 @@ function earningsTradeCash(
   };
 }
 
+/** A closed trade whose money is whole: closed, with a gross and a net. The one rule the summary's
+ *  tiles and the closes list both count by. */
+export function isSettledClose(t: EarningsTradeRow): t is EarningsTradeRow & { closedAt: string; gross: number; net: number } {
+  return t.closedAt !== null && t.gross !== null && t.net !== null;
+}
+
 function readTrades(dbPath: string, mode: TradingMode, since: string | null): EarningsTradeRow[] {
   return withReadOnlyDb<EarningsTradeRow[]>(dbPath, [], (db) =>
     db
@@ -450,8 +456,16 @@ export interface EarningsAnalytics {
   mode: TradingMode;
   /** Strategy-dashboard KPIs: net = pnl − entry_cost − exit_cost on closed trades. */
   /** `sessions`: the sessions with a close, as core.metrics counts them. `held`: the strategy arms'
-   *  positions open now (a twin's is not in it). */
-  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number; sessions: number; held: number };
+   *  positions open now (a twin's is not in it). `arms`: the registry's arm count, which names the scope. */
+  kpis: {
+    totalNet: number;
+    closedTrades: number;
+    expectancy: number | null;
+    strategiesActive: number;
+    sessions: number;
+    held: number;
+    arms: number;
+  };
   /** Every open position, the twins' included: the positions tab lists the book whole. */
   openPositions: Array<{
     strategy: string;
@@ -478,7 +492,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
   const dbPath = path.join(config.paths.earningsDir, file);
   const empty: EarningsAnalytics = {
     mode,
-    kpis: { totalNet: 0, closedTrades: 0, expectancy: null, strategiesActive: 0, sessions: 0, held: 0 },
+    kpis: { totalNet: 0, closedTrades: 0, expectancy: null, strategiesActive: 0, sessions: 0, held: 0, arms: 0 },
     openPositions: [],
     weekly: [],
     setApart: { arms: 0, trades: 0, net: 0 },
@@ -527,7 +541,14 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
            FROM trades WHERE closed_at IS NULL ORDER BY expiration`,
       )
       .all();
-    const held = openRows.filter((r) => !isAdvisedArm(String(r["arm"]))).length;
+    // The strategy arms' held: the books the registry holds, as `closed` is, and no twin.
+    const held = Number(
+      db
+        .prepare<[string], Record<string, unknown>>(
+          `SELECT COUNT(*) AS n FROM trades WHERE closed_at IS NULL AND ${registryBooksOnly(db, config)} AND ${pooledClause}`,
+        )
+        .get(pooledParam)?.["n"] ?? 0,
+    );
     const openPositions = openRows.map((r) => {
       const credit = num(r["entry_credit"]);
       const entryCost = num(r["entry_cost"]);
@@ -557,6 +578,8 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         strategiesActive: strategies.size,
         sessions: new Set(closed.map((r) => sessionDate(r["closed_at"])).filter((d) => d !== null)).size,
         held,
+        // The arms the registry runs (the twins are not among them); where it cannot say, the arms that closed.
+        arms: registryArms(config, "earnings")?.size ?? strategies.size,
       },
       openPositions,
       setApart: {
@@ -678,9 +701,11 @@ export async function readEarnings(
  * lists what it gets. Bounded by the close, as the history is: a result belongs to the day it was
  * realised.
  */
-export function readEarningsCloses(config: ConsoleConfig, range: DateRange, limit: number): EarningsCloses {
-  const closed = readTrades(path.join(config.paths.earningsDir, "paper_trades.db"), "paper", null)
-    .filter((t) => t.closedAt !== null && inRange(t.closedAt, range) && !isAdvisedArm(t.arm ?? ""))
+export function readEarningsCloses(config: ConsoleConfig, range: DateRange, limit: number, mode: TradingMode = "paper"): EarningsCloses {
+  const file = mode === "live" ? "earnings_trades.db" : "paper_trades.db";
+  // The summary's scope: the suite era (`readEarnings` with no era), and the rows it tiles.
+  const closed = readTrades(path.join(config.paths.earningsDir, file), mode, eraSince(config, null))
+    .filter((t) => isSettledClose(t) && inRange(t.closedAt, range) && !isAdvisedArm(t.arm ?? ""))
     .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
   return { rows: closed.slice(0, limit), total: closed.length };
 }

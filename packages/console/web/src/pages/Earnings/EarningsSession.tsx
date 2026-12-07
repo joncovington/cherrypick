@@ -8,7 +8,15 @@ import { fmtCash, fmtMoney, plural } from "../../lib/format";
 
 export interface EarningsAnalytics {
   /** The strategy arms' alone, split by the server: the advised twins are in `setApart`. */
-  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number; sessions: number; held: number };
+  kpis: {
+    totalNet: number;
+    closedTrades: number;
+    expectancy: number | null;
+    strategiesActive: number;
+    sessions: number;
+    held: number;
+    arms: number;
+  };
   openPositions: Array<{
     strategy: string;
     symbol: string;
@@ -41,7 +49,7 @@ export function scopeWords(arms: number): string {
  * net with it, never a partial number. No pooled deepest fall: an arm's fall is on its own page.
  */
 export function EarningsStrip({ a }: { a: EarningsAnalytics }) {
-  const scope = scopeWords(a.kpis.strategiesActive);
+  const scope = scopeWords(a.kpis.arms);
   const held = a.kpis.held;
   const net = a.kpis.totalNet;
   return (
@@ -98,7 +106,7 @@ export function SetApartLine({ s }: { s: EarningsAnalytics["setApart"] }) {
  */
 export function EarningsSession({ analytics, loading }: { analytics: EarningsAnalytics | undefined; loading: boolean }) {
   const a = analytics;
-  const scope = a === undefined ? "the strategy arms" : scopeWords(a.kpis.strategiesActive);
+  const scope = a === undefined ? "the strategy arms" : scopeWords(a.kpis.arms);
   return (
     <div className="pf-layout">
       <Section concept="stand" tag="the era" question="Where do the strategy arms stand?">

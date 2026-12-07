@@ -634,10 +634,15 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     ),
   );
   app.get("/api/earnings/upcoming", async () => readSymbolWatch(config));
-  // The summary window's closes, the strategy arms' alone (#1744); `limit` is the rows the card draws.
+  // The summary window's closes, the strategy arms' alone (#1744); `limit` is the rows the card draws, `mode` the ledger.
   app.get("/api/earnings/closes", async (req) => {
     const limit = Number(((req.query ?? {}) as Record<string, unknown>)["limit"]);
-    return readEarningsCloses(config, parseDateRange(req.query), Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 25);
+    return readEarningsCloses(
+      config,
+      parseDateRange(req.query),
+      Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 25,
+      parseMode(req.query),
+    );
   });
   app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
   // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like

@@ -315,3 +315,15 @@ def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close
         c["date"] for c in cli.cmd_read(_args(db=str(path), schema="pmcc"))["groups"]["control"]["calendar"]
     ]
     assert days[0] == "2026-10-05" and "2026-10-09" in days
+
+
+def test_held_sessions_run_through_the_et_session_date_not_the_host_date(meic_db, monkeypatch):
+    """A late-evening run west of New York is already tomorrow on the host clock: the held marks run
+    through the ET session date (`core.clock`), never `date.today()`."""
+    from cherrypick.core import clock, ledgers
+
+    seen = []
+    monkeypatch.setattr(clock, "today_iso", lambda: "2031-03-04")
+    monkeypatch.setattr(ledgers, "held_by_session", lambda db, schema, last: seen.append(last) or {})
+    cli.cmd_read(_args(db=meic_db, schema="meic_ic"))
+    assert seen == ["2031-03-04"]

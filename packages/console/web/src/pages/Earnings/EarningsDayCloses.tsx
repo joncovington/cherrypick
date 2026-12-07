@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
-import { earningsArmName, type EarningsTradeRow, type ModuleSummarySlice } from "@console/shared";
+import { earningsArmName, type EarningsTradeRow, type ModuleSummarySlice, type TradingMode } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { Section } from "../../components/Section";
 import { useEarningsCloses } from "../../lib/api";
 import { fmtMoney, plural } from "../../lib/format";
+import { etClock } from "../../lib/etTime";
 
 /** The rows drawn, and asked for; a longer window points to the history for the rest. */
 const SHOWN = 25;
@@ -21,8 +22,8 @@ const sign = (v: number | null) => (v === null || v === 0 ? "" : v > 0 ? "pnl-po
  * that repeated the performance tab (#1744): each trade once, its money laid out to add up (gross,
  * fees, settlement, slippage, net). Below 560 px of card each row stacks as a card of label and figure.
  */
-export function EarningsDayCloses({ window, label }: { window: ModuleSummarySlice["window"]; label: string }) {
-  const q = useEarningsCloses({ from: window.from, to: window.to }, SHOWN);
+export function EarningsDayCloses({ mode, window, label }: { mode: TradingMode; window: ModuleSummarySlice["window"]; label: string }) {
+  const q = useEarningsCloses(mode, { from: window.from, to: window.to }, SHOWN);
   const rows = q.data?.rows ?? [];
   const total = q.data?.total ?? 0;
   return (
@@ -58,7 +59,7 @@ export function EarningsDayCloses({ window, label }: { window: ModuleSummarySlic
                     </td>
                     <td data-l="exit">
                       {(r.exitReason ?? "n/r").replaceAll("_", " ")}
-                      {r.closedAt !== null && <span className="muted"> · {r.closedAt.slice(11, 16)}</span>}
+                      {r.closedAt !== null && <span className="muted"> · {etClock(r.closedAt)}</span>}
                     </td>
                     <td data-l="gross" className={`num ${sign(r.gross)}`}>
                       {money(r.gross)}

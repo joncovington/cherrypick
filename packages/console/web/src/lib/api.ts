@@ -954,11 +954,11 @@ export function useCalendarsPolicies() {
 }
 
 /** The strategy arms' closes in a window, the first `limit` (`readEarningsCloses`). */
-export function useEarningsCloses(range: DateRangeQuery, limit: number) {
-  const params = new URLSearchParams({ limit: String(limit) });
+export function useEarningsCloses(mode: TradingMode, range: DateRangeQuery, limit: number) {
+  const params = new URLSearchParams({ mode, limit: String(limit) });
   rangeParams(params, range);
   return useQuery<EarningsCloses>({
-    queryKey: ["earnings-closes", range.from, range.to, limit],
+    queryKey: ["earnings-closes", mode, range.from, range.to, limit],
     queryFn: () => getJson<EarningsCloses>(`/api/earnings/closes?${params.toString()}`),
     refetchInterval: 30_000,
     placeholderData: (prev) => prev,

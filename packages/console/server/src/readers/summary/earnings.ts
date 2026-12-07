@@ -2,9 +2,9 @@ import path from "node:path";
 import { isAdvisedArm } from "@console/shared";
 import type { EarningsTradeRow, ModuleSummarySlice, SummaryGauge, SummaryTile } from "@console/shared";
 import type { ConsoleConfig } from "../../config.js";
-import { readRetiredArms } from "../armStatus.js";
+import { readRetiredArms, registryArms } from "../armStatus.js";
 import { num, readOnlyDb, suiteEra } from "../db.js";
-import { readEarnings, EARNINGS_FIRST_PAGE } from "../earnings.js";
+import { readEarnings, isSettledClose, EARNINGS_FIRST_PAGE } from "../earnings.js";
 import { MAX_PAGE } from "../paging.js";
 import { sessionDate } from "../../services/report.js";
 import {
@@ -105,7 +105,7 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
     return slice;
   }
 
-  const rows = (await historyRows(config)).filter((r) => r.mode === mode && r.closedAt !== null && r.gross !== null && r.net !== null);
+  const rows = (await historyRows(config)).filter((r) => r.mode === mode && isSettledClose(r));
   // The set-apart split, once: the twins on one side, the strategy arms' rows on the other.
   const twins: EarningsTradeRow[] = [];
   const arms: EarningsTradeRow[] = [];
@@ -221,10 +221,11 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
   const retired = (readRetiredArms(config).retired as Record<string, string[] | undefined>)["earnings"] ?? [];
 
   const era = suiteEra(config.paths.orchestratorConfig).from;
+  const armCount = registryArms(config, "earnings")?.size ?? new Set(settled.map((t) => t.arm)).size;
   const notes = [
     "A trade here is one defined-risk structure (iron fly, iron condor, calendar, butterfly or credit spread) opened on one name around its earnings report, booked to the session it closed in.",
     "Gross is the structure's price change; fees, settlement and slippage come off it separately to reach net. Paper fills are at mid, so slippage is charged as a cost.",
-    "The arms are the 7 strategy books a trade belongs to (strat_test for each structure); the structure table groups the same trades by their shape.",
+    `The arms are the ${armCount} strategy books a trade belongs to (strat_test for each structure); the structure table groups the same trades by their shape.`,
     `Counted from the suite's data epoch${era !== null ? ` (${era})` : ""} by entry date, as the earnings history page is.`,
   ];
   const twinsHere = twins.filter((r) => {
