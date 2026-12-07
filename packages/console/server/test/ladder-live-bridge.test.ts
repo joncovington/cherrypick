@@ -94,6 +94,16 @@ describe("shapeStatus", () => {
     expect(s.held).toEqual({ unresolved: ["ldr.b.TQQQ.20261120.1"], unrecorded: 1 });
   });
 
+  it("carries whether the arm stands across days and since when", () => {
+    const s = shapeStatus({
+      ok: true,
+      json: { ...STATUS, armed_today: true, armed_for: "2026-11-20", armed_since: "2026-11-18", arm_persists: true, standing: true },
+      error: null,
+    });
+    expect(s).toMatchObject({ armedToday: true, armedFor: "2026-11-20", armedSince: "2026-11-18", armPersists: true, standing: true });
+    expect(shapeStatus({ ok: true, json: STATUS, error: null })).toMatchObject({ armPersists: null, standing: null, armedSince: null });
+  });
+
   it("masks the account whatever the module sent", () => {
     const s = shapeStatus({ ok: true, json: STATUS, error: null });
     expect(s.account).toBe("****4242");

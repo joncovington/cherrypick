@@ -11,7 +11,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 `live.dry_run` ships true.
 
 - **Gates:** `live.enabled`; `live.gate0_confirmed` (a human attestation, who and when); the suite's
-  `modules.ladder.enabled`; a valid arm record for today; a designated account; `live.arm` naming an
+  `modules.ladder.enabled`; a valid arm record (today's, or a standing one); a designated account; `live.arm` naming an
   enabled paper arm; `live.symbols` non-empty and inside `names`; valid limits. The halt flag and an
   early-close session (`session.half_day`) are reported but block new buys only.
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
@@ -21,12 +21,33 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor, as every module's arm does. `--disarm` removes
-  the record. The record is good for its date; `live.disarm_at` (20:00 ET) ends the day. Every arm and
-  every disarm that removes a record is a row in `data/live/arm_events.jsonl` (`core.live.arm_events`),
-  with the time and the actor: `live-ladder-start` for an arm, `live-loop-disarm` for `--disarm`,
-  `ladder-tick` with a reason (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`) for
-  the tick's own.
-- **`--status`** is one JSON object: every gate, the masked account, whether it is armed today, `mode`
+  the record. Every arm and every disarm that removes a record is a row in
+  `data/live/arm_events.jsonl` (`core.live.arm_events`), with the time and the actor:
+  `live-ladder-start` for an arm, `live-loop-disarm` for `--disarm`, `ladder-tick` with a reason
+  (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,
+  `dry_run_went_live`) for the tick's own, and `watchdog` with `module_disabled`.
+- **Per-day or standing (`live.arm_persists`, guarded, ships false; only a literal `true` counts).**
+  - *Per-day:* the record is good for its date and `live.disarm_at` (20:00 ET) ends the day.
+  - *Standing:* an arm given while the key is true writes `persists: true` and the `dry_run` it was
+    given under into the record and the journal's arm row (`core.live.arm(..., stamp=...)`). The arm
+    holds every trading day until a person disarms it (`--disarm`, `/live-ladder-start --stop`, the
+    console's switch). It stands only while the stamp is there and the key is still true
+    (`live_gates.standing_arm`, `standing_reason`); with either gone the record is per-day again, and a
+    record from another day is removed as `record_not_today`.
+  - *What ends a standing arm on its own:* the tick finds a switch a person turned off
+    (`live_gates.switched_off`: `live.enabled` not true, the attestation emptied, or
+    `modules.ladder.enabled` false in a suite config that read cleanly; `gate_off`; resting buys are day
+    orders and are left to the broker, and the log says to check them). A read that fails (the keyring,
+    a suite config caught mid-write, `core.live.suite_module_switch` None) or any other unmet gate only
+    blocks that tick; it was given in dry-run and `live.dry_run` is now false (`dry_run_went_live`, whatever the
+    record's date, and the `arm.record` gate refuses it too, so the adapter does); the module is
+    switched off in the suite config, which no ladder tick sees, so the watchdog removes it
+    (`module_disabled`). Going from live back to dry-run does not end it.
+  - *Each session still ends:* at `disarm_at` the tick cancels the resting buys and places none, and
+    every later tick until the job's cutoff does the same; the record stays.
+- **`--status`** is one JSON object: every gate, the masked account, whether it is armed today
+  (`armed_today`; `armed_for` reads today while a standing arm holds and the record's date otherwise),
+  `armed_since` (the record's date), `arm_persists`, `standing` and `standing_reason`, `mode`
   (`dry-run` or `live`), `held` (what an uncertain submit is holding) and `checks` (the last tick's
   positions cross-check, declared splits and dry-run intents), plus `open_lots` and `working_orders`:
   how many lots and unended orders the live ledger holds, `null` when it cannot be read, and
@@ -35,7 +56,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   call and `ready` reflects the gates only. **`--once`** runs one tick (below).
 - **The tick is a supervisor job.** The shipped suite config's `modules.ladder.live` has `task_name`,
   `tick_argv` (`live_loop --once`) and a 60-second interval, so the supervisor derives `ladder-live`:
-  off until today's arm record is valid, then one tick a minute. Its `disarm_time` (20:00) must match
+  off until the arm record is valid, then one tick a minute; under a standing arm, every trading day
+  from 08:00 (`jobspec.STANDING_WINDOW_START`) to the cutoff. Its `disarm_time` (20:00) must match
   the ladder's own `live.disarm_at`: the job stays valid until `disarm_time` plus `disarm_grace_minutes`,
   and the 17:00 default would drop it before the 20:00 pass that cancels the resting buys. Without
   `task_name` in a config, arming ticks nothing.
@@ -68,8 +90,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     level is usually under the market at 08:15, so the checked order is often marketable. A refusal is an
     answer, journaled once; a refusal for a position the account does not hold says nothing of the order
     type. Off with `live.validate_dry_run`.
-- **The tick (`live_loop --once`)**, in this order: the dead-man's switch (an arm record dated another
-  day is removed before any broker read); the gates that block everything (any unmet and nothing is
+- **The tick (`live_loop --once`)**, in this order: the dead-man's switch (a standing arm given in
+  dry-run with the loop now live is removed, and so is a per-day arm record dated another day, before
+  any broker read); the gates that block everything (any unmet and nothing is
   read, no adapter built); the orphan sweep; the splits; the reconcile; then, only inside
   `session_start` to `disarm_at` and armed, the positions cross-check, settled cash, the plan inputs, `orders.plan`
   and the executor. Unarmed, or outside those hours, it stops after the reconcile.
@@ -122,8 +145,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     counted or touched. A sweep that cannot read the broker is unknown, not zero, and ends the tick.
   - **Disarm.** At `disarm_at` the tick runs once more while the arm still counts: the planner cancels
     every resting buy, a second reconcile-and-plan pass rests the sell of a buy that filled as it was
-    cancelled, and only then the loop disarms itself. A sell is never cancelled by the disarm, the
-    halt flag or the breaker.
+    cancelled, and only then the loop disarms itself; a standing arm runs the same pass and stays
+    armed. A sell is never cancelled by the disarm, the halt flag or the breaker.
   - **The adapter (`BrokerAdapter`)** is `core.execution.Broker` with the ladder's credentials, the
     designated account and the gates injected, and a hold file (`live_held.json`) that outlives the
     process, so an uncertain submit blocks the next minute's tick too. It re-reads the gates on every

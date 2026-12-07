@@ -107,7 +107,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 [docs/reference.md](docs/reference.md); read the entry before changing the live path.
 
 - **Gates:** `live.enabled`; `live.gate0_confirmed` (a human attestation, who and when); the suite's
-  `modules.ladder.enabled`; a valid arm record for today; a designated account; `live.arm` naming an
+  `modules.ladder.enabled`; a valid arm record (today's, or a standing one); a designated account; `live.arm` naming an
   enabled paper arm; `live.symbols` non-empty and inside `names`; valid limits. The halt flag and an
   early-close session (`session.half_day`) are reported but block new buys only.
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
@@ -116,9 +116,20 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   `hospital_alert_days` (an alert, never an action).
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
-  (`/live-ladder-start`). Both need a running supervisor. The record is good for its date;
-  `live.disarm_at` (20:00 ET) ends the day, and the supervisor job's `disarm_time` must match it. Every
-  arm and disarm is a row in `data/live/arm_events.jsonl`.
+  (`/live-ladder-start`). Both need a running supervisor. `live.disarm_at` (20:00 ET) ends each
+  session's buys, and the supervisor job's `disarm_time` must match it. Every arm and disarm is a row in
+  `data/live/arm_events.jsonl`.
+- **Per-day or standing (`live.arm_persists`, guarded, ships false).** Per-day: the record is good for
+  its date and `disarm_at` disarms. Standing: an arm given while the key is a literal true is stamped
+  `persists` and the `dry_run` it was given under, and holds every trading day until a person disarms
+  it; the supervisor runs the job from 08:00 to the cutoff on trading days (`jobspec.ARM_PERSISTS`). It
+  stands only while the stamp and the key both hold (`live_gates.standing_arm`). The tick ends it when a
+  person switched off `live.enabled`, the attestation or `modules.ladder.enabled` in a suite config that
+  read cleanly (`live_gates.switched_off`, `gate_off`; resting buys are left to expire; a failed read or
+  any other unmet gate only blocks the tick) or when it was
+  given in dry-run and `dry_run` is now false (`dry_run_went_live`); the watchdog ends it when
+  `modules.ladder.enabled` goes false (`module_disabled`). `--status` reports `arm_persists`,
+  `standing`, `standing_reason` and `armed_since`; `armed_for` reads today while the arm stands.
 - **Dry-run (`live.dry_run`)** is true unless it is exactly `false`: the executor journals what it would
   send, and the adapter refuses a live placement while the flag is true, whatever the caller passed.
   With `live.validate_dry_run` on, intents (and the sell each buy would lead to) go only to the broker's

@@ -1557,7 +1557,9 @@ def _announce_start(sup: Supervisor, previous: str | None) -> None:
         cfg = sup._load_cfg()
         today = timeutil.now_et(cfg.get("timezone", "America/New_York")).date().isoformat()
         armed = sorted(
-            m for m, rec in (read_arm_records(cfg) or {}).items() if str((rec or {}).get("date")) == today
+            m
+            for m, rec in (read_arm_records(cfg) or {}).items()
+            if str((rec or {}).get("date")) == today or jobspec.record_stands(m.split(".")[0], rec)
         )
         info = {
             "service": _windows_session_id() == 0,

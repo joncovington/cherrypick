@@ -37,6 +37,9 @@ export interface LiveArmReadout {
   warnings: string[];
   halted: boolean;
   armedToday: boolean;
+  /** The arm, once given, stands every trading day until switched off (the ladder's `live.arm_persists`).
+   *  MEIC's is always false: its arm is per-day. */
+  standing: boolean;
   supervisorFresh: boolean | null;
   facts: LiveArmFact[];
   /** The ladder only: `dry-run` places and cancels nothing, `live` does. */

@@ -397,6 +397,23 @@ describe("readLiveToday", () => {
     expect(p.suite.trades).toBe(4);
   });
 
+  it("reads a standing ladder arm from an earlier day as armed, as live_gates.standing_arm does", () => {
+    writeJson("config/ladder.json", {
+      live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false },
+    });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", at: "2026-10-12T08:10:00-04:00", persists: true, dry_run: false });
+    const arm = () => readLiveToday(config, NOON).loops.find((l) => l.loop === "ladder")!.arm;
+    expect(arm()).toMatchObject({ armed: true, stale: false, date: "2026-10-12" });
+    // arm_persists off, or a stamp given in dry-run with the loop now live: per-day again, so stale.
+    writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", dry_run: false } });
+    expect(arm()).toMatchObject({ armed: false, stale: true });
+    writeJson("config/ladder.json", {
+      live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false },
+    });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", persists: true, dry_run: true });
+    expect(arm()).toMatchObject({ armed: false, stale: true });
+  });
+
   it("composes the ladder's live day: its own arm file, its lots as shares, and no mark it does not have", () => {
     writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
     writeJson("state/ladder-live-arm.json", { date: DAY, at: `${DAY}T08:10:00-04:00` });

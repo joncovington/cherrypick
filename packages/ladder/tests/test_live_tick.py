@@ -1036,3 +1036,154 @@ def test_once_through_the_command_runs_the_tick(world, capsys, monkeypatch, tmp_
     assert live_loop.main(["--config", str(path), "--once"]) == 0
     assert seen["config"]["live"]["dry_run"] is True
     assert json.loads(capsys.readouterr().out)["order_path"] is True
+
+
+# --------------------------------------------------------------------------- the standing arm
+LATER = "2026-11-25"  # the Wednesday after DAY, a trading day
+BUY_LATER = "ldr.b.TQQQ.20261125.1.10x9300"
+
+
+def arm_standing(day: str = DAY, *, dry_run: bool = False) -> None:
+    _live.write_arm_record(
+        "ladder", date=day, at="t", armed_by="test", stamp={"persists": True, "dry_run": dry_run}
+    )
+
+
+@pytest.fixture
+def standing(world):
+    world.cache.summary("TQQQ", LATER, prev_day_close=100.0)
+    arm_standing(DAY)
+    return world
+
+
+def disarm_reasons() -> list:
+    return [r.get("reason") for r in _live.arm_events("ladder") if r.get("event") == "disarm"]
+
+
+def test_a_standing_arm_is_not_removed_on_a_later_trading_day_and_plans(standing):
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+    assert out["armed_today"] is True
+    assert standing.broker.placed("buy") == [BUY_LATER]
+
+
+def test_a_standing_arm_does_nothing_on_a_weekend(standing):
+    out = tick(standing, live_config(arm_persists=True), "09:00", day="2026-11-28")
+    assert out["skipped"] == "not_a_trading_day" and standing.broker.calls == []
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_at_disarm_at_a_standing_arm_cancels_the_buys_and_stays_armed(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    out = tick(standing, cfg, "20:00", day=LATER)
+    assert standing.broker.cancelled() == [BUY_LATER]
+    assert "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+def test_a_standing_arm_never_cancels_a_sell(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    standing.broker.fill(standing.broker.order_id_of("ldr.b"), 93.0)
+    tick(standing, cfg, "09:01", day=LATER)
+    [sell] = standing.broker.placed("sell")
+    tick(standing, cfg, "20:00", day=LATER)
+    tick(standing, cfg, "20:10", day=LATER)
+    assert standing.broker.cancelled() == [] and sell not in standing.broker.cancelled()
+
+
+def test_a_standing_arm_after_disarm_at_places_no_buy(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "20:00", day=LATER)
+    tick(standing, cfg, "20:20", day=LATER)
+    assert standing.broker.placed("buy") == []
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_before_session_start_a_standing_arm_only_reconciles(standing):
+    out = tick(standing, live_config(arm_persists=True), "07:30", day=LATER)
+    assert standing.broker.calls == [] and out["planned"] is False
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_switching_arm_persists_off_removes_a_standing_record_dated_another_day(standing):
+    tick(standing, live_config(arm_persists=False), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["record_not_today"]
+    assert standing.broker.placed("buy") == []
+
+
+def test_a_record_from_before_arm_persists_was_set_is_removed_as_stale(world):
+    world.cache.summary("TQQQ", LATER, prev_day_close=100.0)
+    arm(DAY)  # unstamped: armed under the per-day wording
+    tick(world, live_config(arm_persists=True), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["record_not_today"]
+
+
+@pytest.mark.parametrize("armed_on", [DAY, "2026-11-20"])
+def test_a_standing_arm_armed_in_dry_run_is_removed_when_dry_run_goes_live(world, armed_on):
+    arm_standing(armed_on, dry_run=True)
+    out = tick(world, live_config(arm_persists=True, dry_run=False), "09:00")
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["dry_run_went_live"]
+    assert world.broker.calls == [] and out["disarmed"] is True
+
+
+def test_a_standing_arm_armed_live_stands_when_dry_run_comes_back_on(standing):
+    tick(standing, live_config(arm_persists=True, dry_run=True), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+def test_a_blocking_gate_off_ends_a_standing_arm(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)  # a buy rests
+    standing.broker.calls.clear()
+    out = tick(standing, live_config(arm_persists=True, enabled=False), "09:05", day=LATER)
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["gate_off"]
+    assert out["disarmed"] is True and out["unmet_gates"] == ["live.enabled"]
+    assert out["resting_buys_left"] is True and standing.broker.calls == []
+
+
+def test_an_unreadable_keyring_blocks_the_tick_but_keeps_a_standing_arm(standing, monkeypatch):
+    monkeypatch.setattr(live_loop, "_designated", lambda: None)  # the keyring could not be read
+    out = live_tick.run_once(
+        live_config(arm_persists=True), broker=standing.broker, conn=standing.conn,
+        cache_path=standing.cache.path, when=at("09:00", LATER), designated="",
+    )  # fmt: skip
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+    assert standing.broker.calls == []
+
+
+def test_an_unreadable_suite_config_blocks_the_tick_but_keeps_a_standing_arm(standing, managed_home):
+    (managed_home / "config.json").write_text('{"modules": {"ladder": {"enab', encoding="utf-8")  # mid-write
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+def test_the_module_switched_off_in_a_readable_suite_config_ends_a_standing_arm(standing, managed_home):
+    (managed_home / "config.json").write_text(
+        json.dumps({"modules": {"ladder": {"enabled": False}}}), encoding="utf-8"
+    )
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert out["disarmed"] is True and disarm_reasons() == ["gate_off"]
+
+
+def test_an_attestation_emptied_ends_a_standing_arm(standing):
+    out = tick(standing, live_config(arm_persists=True, gate0_confirmed=""), "09:00", day=LATER)
+    assert out["disarmed"] is True and disarm_reasons() == ["gate_off"]
+
+
+def test_a_bad_limit_blocks_the_tick_but_keeps_a_standing_arm(standing):
+    out = tick(standing, live_config(arm_persists=True, lot_dollars=0), "09:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_a_failed_read_at_disarm_at_keeps_a_standing_arm(standing, managed_home):
+    """The per-day arm disarms past disarm_at with a gate unmet, so the watchdog does not read a record
+    that outlived its day as a failed stop. A standing record outlives every day by design."""
+    (managed_home / "config.json").write_text('{"modules": {"ladder": {"enab', encoding="utf-8")  # mid-write
+    out = tick(standing, live_config(arm_persists=True), "20:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []

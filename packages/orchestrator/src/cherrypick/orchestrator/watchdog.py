@@ -1007,16 +1007,81 @@ def _check_quarter_end_live(cfg: dict[str, Any], now: datetime) -> list[Finding]
 
 
 def live_armed_modules(now: datetime | None = None) -> list[str]:
-    """Modules whose live arm record is valid right now (dated today in ET, before its disarm time
-    plus grace) -- the same test the supervisor uses to enable a `<module>-live` job, read off the
-    `<module>-live-arm.json` files the modules' human-confirmed arm commands write."""
+    """Modules whose live arm record is valid right now (dated today in ET, or a standing arm, before
+    its disarm time plus grace) -- the same test the supervisor uses to enable a `<module>-live` job,
+    read off the `<module>-live-arm.json` files the modules' human-confirmed arm commands write."""
     now = now or timeutil.now_et()
     armed = []
     for path in sorted(cfgmod.STATE_DIR.glob("*-live-arm.json")):
         rec = util.read_json(path, default=None)
-        if isinstance(rec, dict) and jobspec.arm_record_valid(rec, {}, now)[0]:
-            armed.append(path.name[: -len("-live-arm.json")])
+        name = path.name[: -len("-live-arm.json")]
+        if isinstance(rec, dict) and jobspec.arm_record_valid(rec, {}, now, module=name)[0]:
+            armed.append(name)
     return armed
+
+
+# A live tick takes seconds (the ladder's lock gives one three minutes); one still running this long
+# past the cutoff under a standing arm is stuck, and the backstop halts as it does for a per-day arm.
+STANDING_STUCK_TICK_MINUTES = 5
+
+
+def _running_minutes(started: Any, now: datetime) -> float:
+    """Minutes since a job run started (`job_run_info`'s `last_run_time`), or infinity when unknown, so
+    a run whose start cannot be read counts as stuck rather than fine."""
+    try:
+        then = datetime.fromisoformat(str(started))
+    except ValueError:
+        return float("inf")
+    if then.tzinfo is None:
+        then = then.astimezone()
+    return (now.astimezone(then.tzinfo) - then).total_seconds() / 60
+
+
+def _standing_arms_of_disabled_modules(cfg: dict[str, Any]) -> list[Finding]:
+    """A standing arm (`jobspec.record_stands`) of a module switched off in the suite config. No live
+    job is derived for a disabled module, so no tick of its own sees the gate go off; the watchdog
+    ends the arm here, so switching the module back on needs a fresh YES. Journaled as the arm
+    command's own disarm is (`core.live`'s arm journal), with actor `watchdog`."""
+    from cherrypick.core import live as _live
+
+    from . import supervisor
+
+    enabled = cfgmod.enabled_modules(cfg)
+    findings: list[Finding] = []
+    for name in sorted(jobspec.ARM_PERSISTS):
+        if name in enabled:
+            continue
+        path = supervisor.arm_record_path(name)
+        rec = util.read_json(path, default=None)
+        if not jobspec.record_stands(name, rec):
+            continue
+        try:
+            path.unlink()
+        except OSError:
+            findings.append(
+                Finding(
+                    f"{name}.live_disarm",
+                    CRITICAL,
+                    f"{name.capitalize()} standing arm left while the module is off",
+                    "The module is switched off but its standing arm record could not be removed; "
+                    f"delete {path.name} by hand.",
+                )
+            )
+            continue
+        _live.record_event(
+            name, "disarm", record_date=rec.get("date"), actor="watchdog", reason="module_disabled"
+        )
+        findings.append(
+            Finding(
+                f"{name}.live_disarm",
+                OK,
+                f"{name.capitalize()} standing arm ended (module switched off)",
+                f"The module is off in the suite config, so its standing arm from {rec.get('date')} was "
+                "removed. Switching it back on needs a fresh arm. A resting buy at the broker stays "
+                "until its session ends: check it.",
+            )
+        )
+    return findings
 
 
 def _recycle_streamer_if_stale(label: str, root: Path, spec: dict[str, Any], settling: bool) -> Finding:
@@ -2148,6 +2213,9 @@ def _check_live(
         armed_desc = f"task '{task_name}' registered"
     armed_for = (status or {}).get("armed_for")
     today = now_et.date().isoformat()
+    # A standing arm (ladder's `live.arm_persists`) is valid on every trading day: its record's date is
+    # the day it was given, never stale on its own, and it outlives each day's window by design.
+    standing = login is None and jobspec.record_stands(name, arm_rec)
 
     # A dead supervisor while live is armed is a SILENT live loop — no ticks are being fired, no
     # stops are being watched. Strictly stronger than any freshness read: raise it before anything
@@ -2178,6 +2246,15 @@ def _check_live(
     grace = int(live.get("disarm_grace_minutes", 30))
     now_minute = now_et.hour * 60 + now_et.minute
     past_disarm_window = now_minute >= disarm_minute + grace or (armed_for and armed_for != today)
+    if standing:
+        # Only a tick stuck past the cutoff is a failed stop; the record itself stays. A tick that began
+        # just before the cutoff and is still finishing as the watchdog passes is not stuck.
+        info = supersnap.job_run_info(job_id) or {}
+        past_disarm_window = (
+            now_minute >= disarm_minute + grace
+            and bool(info.get("still_running"))
+            and _running_minutes(info.get("last_run_time"), now_et) >= STANDING_STUCK_TICK_MINUTES
+        )
     # A record the supervisor no longer acts on (a past day's, or today's past the window) while no
     # live tick is running and no legacy task exists is INERT: the job that would read it is off. It
     # outlives the window only when the machine was off at disarm time -- the tick that deletes it
@@ -3591,6 +3668,18 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
                     f"{type(exc).__name__}: {exc}",
                 )
             )
+
+    try:
+        findings += _standing_arms_of_disabled_modules(cfg)
+    except Exception as exc:
+        findings.append(
+            Finding(
+                "live_standing.error",
+                CRITICAL,
+                "Standing-arm check failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+        )
 
     try:
         findings += _check_quarter_end_live(cfg, now)

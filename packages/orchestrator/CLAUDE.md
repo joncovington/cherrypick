@@ -73,7 +73,11 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
 - **Paper ↔ live isolation.** The orchestrator never places, cancels or sizes an order and never
   flips `enable_live_trading`. It does run a module's OWN live loop as the `<module>-live` job (and
   the companions its arm record names) only while a human's per-day arm record is valid
-  (`core.live`, `jobspec`). The exception is `MANAGES_WHILE_DISARMED` (meic): that job
+  (`core.live`, `jobspec`), or, for a module in `ARM_PERSISTS` (ladder), while its arm record is
+  stamped `persists`: then the job runs every trading day from 08:00 to the disarm cutoff until a
+  person disarms. The module decides whether its record stands; the watchdog ends a standing arm
+  whose module is switched off, never removes one for its date or the hour, and halts only on its
+  tick stuck 5 minutes past the cutoff. The exception is `MANAGES_WHILE_DISARMED` (meic): that job
   also runs unarmed on trading days from the open to the disarm cutoff, because its tick manages
   what the book holds and refuses only new entries without the arm; with a flat book it ends
   without a broker call. The watchdog watches it for freshness while the book holds positions, and

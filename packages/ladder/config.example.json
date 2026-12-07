@@ -65,6 +65,8 @@
     "_dry_run_note": "On. While true the live tick sends nothing: it reads the broker, reconciles, and journals the orders it would place or cancel (decisions, mode dry_run), so a shadow week can be checked against paper's lots. Real orders need this set to false by hand AND every gate. Guarded: the Config page cannot write it.",
     "validate_dry_run": true,
     "_validate_dry_run_note": "On. While dry_run is true, each new intent to place is sent to the broker's own dry run, which checks the order and states its buying-power effect and fees and places nothing; the answer is journaled with the intent (detail.validation). Each new buy intent is followed by the broker's dry run of the sell it would lead to (a `GTC Ext` limit on a hypothetical lot, journaled as `sell_check`, never a position). An answered intent or sell check is not asked again; one the broker could not be reached for is. Set to false to make no broker call for intents at all. Not guarded: it never places an order.",
+    "arm_persists": false,
+    "_arm_persists_note": "Off: the arm is per-day, good for the session it was given in, and 20:00 ET ends it. Set to true by hand and the next arm stands every trading day until a person disarms it (`live_loop --disarm`, `/live-ladder-start --stop` or the console's switch); each session still ends its buys at disarm_at, and sells rest as ever. Only a literal true counts, and only for an arm given while it is true. An arm given while dry_run is true ends when dry_run goes false, and switching off live.enabled, gate0_confirmed or modules.ladder.enabled ends it (a read that fails only blocks the tick), so real orders always follow a fresh YES. Guarded: the Config page cannot write it.",
     "arm": "session",
     "_arm_note": "The ONE paper arm whose rule would trade live money. It must be an enabled arm below. Switching it is a journaled measurement break.",
     "symbols": [
@@ -96,11 +98,11 @@
     "session_start": "08:15",
     "_session_start_note": "ET. The first minute a live loop may act (extended hours, as paper trades).",
     "disarm_at": "20:00",
-    "_disarm_at_note": "ET. The day's arm ends here: a live tick past this time, or one that finds an arm record dated another day, disarms itself. Arming is per day.",
+    "_disarm_at_note": "ET. The session's buys end here: resting buys are cancelled and none is placed until session_start the next trading day. A per-day arm also ends here (a live tick past this time, or one that finds a per-day record dated another day, disarms itself); a standing arm (arm_persists) stays armed.",
     "hospital_alert_days": 18,
     "_hospital_alert_days_note": "A lot open longer than this many days raises an alert. It is never acted on automatically; there is no stop.",
     "splits": [],
     "_splits_note": "The split source: write one entry by hand when a held fund splits, before or on its ex-date, as {\"fund\": \"TQQQ\", \"ex_date\": \"2026-12-01\", \"to\": 2, \"for\": 1} (`to` new shares for `for` old ones; a 1-for-10 reverse split is to 1, for 10). The next tick restates every lot of that fund bought before the ex-date, once, and re-prices its resting sell. The tick also compares the broker's shares with the ledger's each minute: a mismatch whose ratio is a whole-number split is reported as a suspected split and stops that fund's new buys, but nothing is restated until an entry is written here. An entry the tick cannot read stops every fund's new buys until it is fixed.",
-    "_task_name_note": "The suite config's modules.ladder.live.task_name (shipped in the orchestrator's config.example.json) makes the supervisor derive the ladder-live job: one `live_loop --once` tick a minute, enabled only while today's arm record is valid, so an armed day ticks with nothing run by hand."
+    "_task_name_note": "The suite config's modules.ladder.live.task_name (shipped in the orchestrator's config.example.json) makes the supervisor derive the ladder-live job: one `live_loop --once` tick a minute, enabled only while the arm record is valid (today's, or a standing arm's on every trading day from 08:00 to disarm_at plus the grace), so an armed day ticks with nothing run by hand."
   }
 }

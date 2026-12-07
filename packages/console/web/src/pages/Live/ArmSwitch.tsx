@@ -445,8 +445,12 @@ export function ConfirmDialog({
   return (
     <Sheet
       kick="Step 1 of 2 · read this, then confirm"
-      title={`Arm ${r.title} for today`}
-      sub={`${live ? "Real money, in the real account." : "Dry-run: the loop reads the broker and places nothing."} Arms ${r.session ?? "today"} only; tomorrow needs a fresh confirmation.`}
+      title={r.standing ? `Arm ${r.title} until switched off` : `Arm ${r.title} for today`}
+      sub={`${live ? "Real money, in the real account." : "Dry-run: the loop reads the broker and places nothing."} ${
+        r.standing
+          ? `Arms from ${r.session ?? "today"} on every trading day until switched off; no fresh confirmation each day.`
+          : `Arms ${r.session ?? "today"} only; tomorrow needs a fresh confirmation.`
+      }`}
       held={busy}
       onClose={onClose}
       foot={
@@ -455,7 +459,7 @@ export function ConfirmDialog({
             No, cancel
           </button>
           <button type="button" className="live-arm-btn live-arm-btn-go" disabled={!exact || busy} onClick={() => void go()}>
-            {busy ? "Arming…" : "YES — I accept the disclaimer; arm for today"}
+            {busy ? "Arming…" : `YES — I accept the disclaimer; ${r.standing ? "arm until switched off" : "arm for today"}`}
           </button>
         </>
       }

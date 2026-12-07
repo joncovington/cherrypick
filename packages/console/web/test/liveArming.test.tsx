@@ -231,6 +231,7 @@ const READOUT: LiveArmReadout = {
   warnings: ["no daily-loss breaker set (live.daily_loss_halt_dollars)"],
   halted: false,
   armedToday: false,
+  standing: false,
   supervisorFresh: true,
   facts: [
     { label: "account", value: "****1234" },
@@ -278,6 +279,16 @@ describe("the dialog", () => {
     const live = render({ ...READOUT, loop: "ladder", title: "ladder", mode: "live" });
     expect(live).toContain("LIVE: places real orders");
     expect(live).toContain("Real money, in the real account.");
+  });
+
+  it("a per-day arm says it is for today; a standing ladder arm says it holds until switched off", () => {
+    const perDay = render(READOUT);
+    expect(perDay).toContain("Arms 2026-11-24 only; tomorrow needs a fresh confirmation.");
+    expect(perDay).toContain("arm for today");
+    const standing = render({ ...READOUT, loop: "ladder", title: "ladder", mode: "live", standing: true });
+    expect(standing).toContain("Arms from 2026-11-24 on every trading day until switched off; no fresh confirmation each day.");
+    expect(standing).toContain("arm until switched off");
+    expect(standing).not.toContain("tomorrow needs a fresh confirmation");
   });
 
   it("only the exact word enables confirm", () => {

@@ -309,7 +309,9 @@ module's own checks and refusals apply unchanged.
    when it self-disarms, the daily-loss breaker, today's open and pending counts, whether the supervisor
    is running), then `DISCLAIMER.md` in full, read by the server and never shortened, then a box for the
    word `YES` in capitals. The box starts empty every time, and the server checks the word again. For the
-   ladder the dialog says whether it is in dry-run (it places nothing) or live.
+   ladder the dialog says whether it is in dry-run (it places nothing) or live, and, when the ladder's
+   `live.arm_persists` is true, that the arm stands every trading day until you switch it off rather
+   than for today only.
 2. **It runs on the server.** After the YES the console answers at once and finishes the arm in the
    background: the arm record is written, the supervisor gets up to a minute to enable the job, and the
    loop is checked the way the slash command checks it (armed for today, `meic-live` enabled with a
@@ -318,7 +320,7 @@ module's own checks and refusals apply unchanged.
    was written but the supervisor never started the job, it says the loop **is armed** and nothing is
    ticking yet; switch it off, or fix the supervisor.
 3. **Switch off.** A plain confirmation, then `--disarm`. It stops new entries and places no order; what
-   the loop holds stays managed.
+   the loop holds stays managed. A standing ladder arm ends for good: the next one needs a fresh YES.
 
 Rules that differ from the slash command on purpose: **the console never clears the halt flag.** While
 it is up the switches are locked ("Clear the halt first. Arming never undoes a halt.") and the server
