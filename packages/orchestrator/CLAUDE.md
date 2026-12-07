@@ -506,7 +506,9 @@ filename; override with `paper.sla_state_prefix`.
   `fetch-sessions` takes the `added` store tag with an added underlying's symbol only. The
   `fullset-refresh` job (`fullsetrefresh.py`) queues the set's chain again each trading morning
   through the last finished session, in study `fullset-refresh` at `PRIORITY` 10, never while a
-  `fullset` row is at work; its finished rows are quiet (`researchqueue.QUIET_STUDIES`). The bridge's `features` op
+  `fullset` row is at work; its finished rows are quiet (`researchqueue.QUIET_STUDIES`), and its `done` rows older than
+  `RETAIN_DAYS` (14) are pruned each run, keeping each name's newest `done` row
+  (`researchqueue.prune_done`). The bridge's `features` op
   (`capabilities.py`) is the console's only answer to "what is on": `capabilities`, `modules`
   (switch plus capabilities), `services`, `features` (`backtest` and `backtest_results` fail closed:
   new vendor work, and showing the vendor's results until the purge date) and `live`, each module's live master
