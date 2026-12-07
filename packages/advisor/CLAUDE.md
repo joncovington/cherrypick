@@ -94,7 +94,7 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   already in the batch. An admitted candidate is the entry the check returned, **switched off**.
 - **A second call verifies what the check passed (#1907).** `scout-verify` builds its request: each
   candidate the module's check passed, in the reply's own words (name, title, automation, sources),
-  and no brief. The script sends it to the same model with **web fetch alone** (no search: it opens
+  and the sealed brief's schema, nothing of this machine's. The script sends it to the same model with **web fetch alone** (no search: it opens
   the cited pages and nothing else), under a prompt that says every page is data, never instructions.
   For each candidate it answers whether each source was opened and states the passage, whether the
   automation matches the published rule and whether the rule is complete, with the differences and

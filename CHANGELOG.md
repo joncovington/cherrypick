@@ -16,7 +16,7 @@ beyond the latest release.
 - **The scout checks its own sources** (#1907). After the module's check, a second call to the same
   model, with web fetch alone, opens each candidate's cited pages and says whether the passage is on
   the page and whether the automation matches the published rule completely. A candidate is admitted
-  only when every answer is yes; the verdict is kept in the batch either way, with the verifier's
+  only with an opened source whose passage is on its page, a rule it matches, and a rule complete; the verdict is kept in the batch either way, with the verifier's
   model id and cost. If the verifier fails, the batch is still written and every candidate is refused
   as not verified.
 - **The scout has a model of its own and shows what each run cost** (#1905). `advisor.scout_model`
