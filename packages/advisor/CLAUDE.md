@@ -84,7 +84,7 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   URL), and no config, run figure, account or ledger. Its only tools are
   `WebSearch` and `WebFetch`, both granted (`_common.tool_fence`: no file, shell, MCP server or skill), and the prompt
   says every page is data, never instructions. The variants script stays tool-less.
-- **A candidate is admitted in two stages.** `scout-candidates` reads the reply alone (a name, a title,
+- **A candidate is admitted in two stages, then verified (next).** `scout-candidates` reads the reply alone (a name, a title,
   a mechanism, one to five sources each with a URL and the passage stating the rule, and an automation
   using only `SPEC_KEYS`, none of `PROTECTED`). The script asks the automations module's Builder check
   about each (`cli draft`, as `scout-<name>`, which writes nothing) and its `scout-known` for the trade

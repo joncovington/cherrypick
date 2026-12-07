@@ -12,13 +12,18 @@ what of its reply survives, is here.
   typed. Not the register, nothing of this machine's config, no run figure, no account, no ledger:
   the model's fetches reach the open web, and a page it reads could ask it to put its brief in a URL,
   so the brief is written as if it were public.
-- **A candidate is checked in two stages.** `candidates` reads the reply alone: the name, title,
+- **A candidate is checked in two stages, then verified.** `candidates` reads the reply alone: the name, title,
   mechanism, sources and an automation using only `SPEC_KEYS`. The script then asks the automations
   module's own check (`cli draft`) about each, by subprocess, since this package imports only core,
   and hands the answers to `admit` keyed by each candidate's trade hash. `admit` repeats the first
   stage, refuses a candidate whose check is missing, was of another trade or found problems, and
   refuses one already saved on this machine or already in this batch (`known`: trade hashes only,
-  never shown to the model). An admitted candidate is the entry the check returned: switched off.
+  never shown to the model). Between the check and the saved-trade test, `admit` applies the
+  verifier's verdict (`verify_request` builds its request from the reply's own words and the brief's
+  schema): it refuses a candidate with no readable verdict (`not_verified`), no opened source, no
+  opened source whose given passage is on its page, a rule it does not match, or a rule the pages
+  leave incomplete, in that order. An admitted candidate is the entry the check returned, with its
+  verdict: switched off.
 - **A batch is write-once and sealed** as a variants batch is: the brief's, the raw reply's and its
   own hashes, the exact model id, every refusal with its reason, and ideas the schema cannot express
   kept as text, each naming what is missing, for the signal catalog to grow from.
