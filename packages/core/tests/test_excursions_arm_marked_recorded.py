@@ -219,13 +219,14 @@ def test_closes_are_booked_in_time_order_whatever_the_ledger_order(tmp_path):
     assert m["deepest"] == {"depth": -560.0, "at": _iso(23, 15, 30), "high": 200.0, "high_at": _iso(21, 10)}
 
 
-def test_a_close_at_a_marks_instant_is_booked_before_that_mark_is_valued(tmp_path):
-    """P2 is marked at the very minute P1 closes: the close is booked first (220, a new high), so
-    that pass reads P1's net, 280, beside P2 at -1,060, not P1's last mark of -100."""
+def test_a_close_at_a_marks_instant_is_one_tick_with_that_pass(tmp_path):
+    """P2 is marked at the very minute P1 closes. That pass is one tick of the settled book, P1 at its
+    net, 280, beside P2 at -1,060: -780. The close is not valued on its own first, which would read 280
+    beside P2's stale -60 and put a high of 220 into the series that never was."""
     conn = _automations(tmp_path)
     _mark(conn, "P2", _iso(24, 10), -1260.0)  # P2 -1,060
     m = excursions.arm_marked(conn, "automations_trade", "a", CLOSED)
-    assert m["deepest"] == {"depth": -1000.0, "at": _iso(24, 10), "high": 220.0, "high_at": _iso(24, 10)}
+    assert m["deepest"] == {"depth": -830.0, "at": _iso(24, 10), "high": 50.0, "high_at": _iso(20, 15, 30)}
 
 
 def test_two_marks_of_one_position_at_one_time_keep_the_later_row(tmp_path):
@@ -296,3 +297,28 @@ def test_marks_replay_in_real_time_whatever_their_offsets_sort_to(tmp_path):
     m = excursions.arm_marked(conn, "automations_trade", "z", [])
     assert m["open"] == 100.0
     assert m["deepest"]["depth"] == -100.0  # -100 then +100; text order would fall from +100 to -100
+
+
+def test_a_close_is_booked_after_the_whole_pass_at_its_instant(tmp_path):
+    """X and Y are marked in one pass at 10:00 as A closes (net 100, marked 200 before). The tick for
+    that instant is one reading of the settled book: 100 + 150 + 150. Booking the close between X's
+    mark and Y's would read a mixed book (100 + 50 + 50) and record a fall that never was."""
+    conn = _automations(tmp_path)
+    for pid, value in (("QA", 300.0), ("QX", 100.0), ("QY", 100.0)):
+        _add(
+            conn,
+            pid,
+            "q",
+            _iso(20, 9),
+            value,
+            "closed" if pid == "QA" else "open",
+            _iso(20, 10) if pid == "QA" else None,
+        )
+    for pid in ("QA", "QX", "QY"):
+        _mark(conn, pid, _iso(20, 9, 30), {"QA": -100.0, "QX": -50.0, "QY": -50.0}[pid])
+    _mark(conn, "QX", _iso(20, 10), 50.0)
+    _mark(conn, "QY", _iso(20, 10), 50.0)
+    m = excursions.arm_marked(conn, "automations_trade", "q", [{"position_id": "QA", "net_pnl": 100.0}])
+    assert m["ticks"] == 2
+    assert m["marked"] == 400.0
+    assert m["deepest"] is None

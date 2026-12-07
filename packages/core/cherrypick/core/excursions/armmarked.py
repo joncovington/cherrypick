@@ -179,17 +179,26 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
         # To the cent: the running sum carries float residue far under one, which is no fall.
         fall.add(round(closed_net + open_sum, 2), when)
 
-    def close_through(when) -> None:
-        """Book each close up to `when` (every one left, given None), valued as it lands: a position
-        that closes at a loss after its last mark falls by its recorded net, not by its mark."""
+    def close_through(when, *, inclusive: bool = True, flush: bool = True) -> None:
+        """Book each close before `when` (at it too, if `inclusive`; every one left, given None), valued
+        as it lands: a position that closes at a loss after its last mark falls by its recorded net,
+        not by its mark. Each instant is flushed once, unless `flush` is off for the caller to do it."""
         nonlocal closed_net, open_sum, e
-        while e < len(closes) and (when is None or closes[e][0] <= when):
+        while e < len(closes) and (
+            when is None or closes[e][0] < when or (inclusive and closes[e][0] == when)
+        ):
             closed_at, pid = closes[e]
             closed_net += sold[pid]
             open_sum -= mark.pop(pid, 0.0)
             e += 1
-            if e == len(closes) or closes[e][0] != closed_at:
+            if flush and (e == len(closes) or closes[e][0] != closed_at):
                 _flush(closed_at)
+
+    def end_pass(when) -> None:
+        """One tick for the pass at `when`: every mark of it applied, then the closes at that instant,
+        then one valuation, so no tick reads a book half through its own instant."""
+        close_through(when, flush=False)
+        _flush(when)
 
     pending = None  # the time of the marks read and not yet valued: one pass marks every position
     stamped = sorted(
@@ -201,15 +210,15 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
         if when is None or p is None or when < p.since or (p.until is not None and when >= p.until):
             continue
         if pending is not None and when != pending:
-            _flush(pending)
-        close_through(when)
+            end_pass(pending)
+        close_through(when, inclusive=False)  # closes between passes land as their own ticks
         pending = when
         if gross is not None:
             open_sum += float(gross) - mark.get(pid, 0.0)
             mark[pid] = float(gross)
             marked.add(pid)
     if pending is not None:
-        _flush(pending)
+        end_pass(pending)
     close_through(None)  # closes after the last mark
     now = [pid for pid, p in held.items() if p.until is None]
     open_value = sum(mark[pid] for pid in now) if all(pid in mark for pid in now) else None
