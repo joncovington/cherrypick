@@ -11676,7 +11676,7 @@ differ, judged on paper alone. Declared before any of the ladder's paper record 
   arms hold the same lots and their difference says nothing. A session where either arm has no mark,
   and the one after it, are skipped, never bridged. Positive means `decay` gained on `once`.
 - **Forward check, declared now** (the row's `forward` block, read by `run.py forward-checks`):
-  - from 2026-12-08, the first session after the declaration; lots already open then count, their
+  - from 2026-12-07, the first session after the declaration; lots already open then count, their
     changes from that session on;
   - collecting until 30 counted sessions; then kill at a t of -2 or below, drift at a mean at or
     under zero, confirm otherwise;
@@ -11712,7 +11712,7 @@ differ, judged on paper alone. Declared before any of the ladder's paper record 
   "window": "multi-day",
   "measure": "per session, the change in packages/ladder paper arm decay's marked value (sold-lot net plus open lots at the bid, gross) less arm once's, counted where their open books differ at either close or the change is not zero",
   "expected": "no prior: item 27 accepted a small return cost for shorter holds, so a mean near zero is what it predicts",
-  "sample": "every paper session from 2026-12-08 whose books differ; the check collects until 30 counted sessions",
+  "sample": "every paper session from 2026-12-07 whose books differ; the check collects until 30 counted sessions",
   "rule": "the forward check on paper alone: from 30 counted sessions, kill at a t of -2 or below, drift at a mean at or under zero, confirm otherwise; a kill is a recommendation to review decay as the default exit, never a config change",
   "mechanism": "item 27's payoff shaping: decay waits for less rebound after day 30, at the cost of selling lots once would sell later at its full target",
   "card": {
@@ -11742,7 +11742,7 @@ differ, judged on paper alone. Declared before any of the ladder's paper record 
     "arm": "decay",
     "base": "once",
     "measure": "paired_marked",
-    "since": "2026-12-08",
+    "since": "2026-12-07",
     "min_obs": 30,
     "reference": null,
     "kill_z": -2.0,
