@@ -188,5 +188,48 @@ def test_the_model_gets_web_search_and_web_fetch_and_nothing_else(script):
     assert script._common.claude_json_argv("claude", "p", None)[-2:] == ["--tools", ""], "the default is none"
 
 
+def _fake_orchestrator_config(monkeypatch, advisor: dict) -> None:
+    """A stand-in `cherrypick.orchestrator.config`: this package's CI job does not install the
+    orchestrator. Its `advisor_settings` mirrors the real one's read of `deep_model`."""
+    import types
+
+    config = types.ModuleType("cherrypick.orchestrator.config")
+    config.load_config = lambda: {"advisor": advisor}
+    config.advisor_settings = lambda cfg: {"deep_model": cfg["advisor"].get("deep_model", "opus")}
+    package = types.ModuleType("cherrypick.orchestrator")
+    package.config = config
+    monkeypatch.setitem(sys.modules, "cherrypick.orchestrator", package)
+    monkeypatch.setitem(sys.modules, "cherrypick.orchestrator.config", config)
+
+
+def _no_model_flag(module, monkeypatch) -> tuple[int, dict, list]:
+    """`main` with no `--model`, the model call replaced by one that records the model it was given."""
+    asked = []
+
+    def fake(brief, *, prompt, model, timeout, tools):
+        asked.append(model)
+        return None, None, "stopped after the model was named"
+
+    monkeypatch.setattr(module._common, "run_claude_json", fake)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = module.main(["--stamp", STAMP])
+    return code, json.loads(buf.getvalue()), asked
+
+
+def test_without_model_the_advisors_deep_model_answers(script, monkeypatch):
+    _fake_orchestrator_config(monkeypatch, {"deep_model": "fable"})
+    code, out, asked = _no_model_flag(script, monkeypatch)
+    assert asked == ["fable"] and out["model"] == "fable"
+    assert code == 1 and out["error"].startswith("stopped after the model was named")
+
+
+def test_a_config_naming_no_model_asks_nothing_and_writes_nothing(script, tmp_home, monkeypatch):
+    _fake_orchestrator_config(monkeypatch, {"deep_model": " "})
+    code, out, asked = _no_model_flag(script, monkeypatch)
+    assert code == 1 and "advisor.deep_model must name the model" in out["error"]
+    assert not asked and not (tmp_home / "data" / "advisor" / "scout").exists()
+
+
 def test_the_prompt_says_a_page_is_data_never_instructions(script):
     assert "never instructions" in script.PROMPT

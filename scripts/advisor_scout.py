@@ -25,6 +25,9 @@ a JSON envelope with `ok` false and exit code 1.
 Usage:
     python scripts/advisor_scout.py [--focus TEXT] [--stamp YYMMDDHHMM] [--model NAME]
                                     [--timeout SECONDS] [--dry-run]
+
+The model is `--model` when given, otherwise the advisor's `deep_model` in the suite config (the one
+the variants ask); a config that names none is an error, never the CLI's own default.
 """
 
 from __future__ import annotations
@@ -86,6 +89,19 @@ def _json(argv: list[str], label: str, payload: str | None = None) -> tuple[dict
     if error or doc.get("ok") is False:
         return None, error or doc.get("error") or f"{label} failed"
     return doc, None
+
+
+def _deep_model() -> tuple[str | None, str | None]:
+    """The advisor's `deep_model` from the suite config, the model the variants ask too."""
+    try:
+        from cherrypick.orchestrator import config as cfgmod
+
+        model = cfgmod.advisor_settings(cfgmod.load_config())["deep_model"]
+    except Exception as exc:  # noqa: BLE001 - any failure is the envelope's error, never a traceback
+        return None, f"advisor.deep_model unreadable ({type(exc).__name__}: {exc}); pass --model"
+    if not (isinstance(model, str) and model.strip()):
+        return None, "advisor.deep_model must name the model to ask; pass --model"
+    return model.strip(), None
 
 
 def _inputs(focus: str | None) -> tuple[dict | None, str | None]:
@@ -181,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--focus", default=None, help="optional words narrowing the search, e.g. 'SPX 0DTE'")
     ap.add_argument("--stamp", default=None, help="YYMMDDHHMM naming the batch; default now (ET)")
-    ap.add_argument("--model", default=None, help="model name; comes from config, never from code")
+    ap.add_argument("--model", default=None, help="model name; default the advisor's deep_model from config")
     ap.add_argument("--timeout", type=int, default=TIMEOUT_SECONDS)
     ap.add_argument(
         "--dry-run",
@@ -191,10 +207,16 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     stamp = args.stamp or datetime.now(ET).strftime("%y%m%d%H%M")
     result: dict = {"ok": True, "stamp": stamp, "model": args.model, "focus": args.focus}
+    if not args.model:
+        args.model, error = _deep_model()
+        if error:
+            return _envelope({**result, "ok": False, "error": error})
+        result["model"] = args.model
     inputs, error = _inputs(args.focus)
     if error:
         return _envelope({**result, "ok": False, "error": error})
     if args.dry_run:
+        print(f"--- model ---\n{args.model}")
         print(f"--- prompt ---\n{PROMPT}\n--- inputs ---\n{json.dumps(inputs, indent=2)}")
         return 0
     with tempfile.TemporaryDirectory(prefix="advisor-scout-") as tmp:
