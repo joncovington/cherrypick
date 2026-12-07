@@ -1,4 +1,6 @@
-"""The shadow report lays each armed day's live dry-run buys beside paper's arm. Synthetic ledgers only."""
+"""The shadow report lays each armed day's live buys, dry-run or placed, beside paper's arm.
+
+Synthetic ledgers only."""
 
 import json
 from datetime import datetime
@@ -144,7 +146,7 @@ def test_a_sizing_gap_the_two_lot_sizes_explain_is_a_note_not_a_mismatch(ledgers
     row = day["funds"]["TQQQ"]["rows"][0]
     assert got == [(49.91, "agree")] and day["consistent"]
     assert row["sizing"] == "lot_dollars"
-    assert row["live"] == {"shares": 10, "lot_dollars": 500, "expected_shares": 10}
+    assert row["live"] == {"mode": "dry_run", "shares": 10, "lot_dollars": 500, "expected_shares": 10}
     assert row["paper"]["lot_dollars"] == 1000
     assert out["summary"]["sizing_gaps"] == 1 and out["summary"]["mismatches"] == 0
     assert out["summary"]["live_off_config"] == 0
@@ -444,3 +446,50 @@ def test_the_cli_pairs_against_the_follower_when_one_runs(ledgers, tmp_path, mon
     assert out["arm"] == "live-shadow" and out["summary"]["consistent_days"] == 1
     row = out["days"][0]["funds"]["TQQQ"]["rows"][0]
     assert row["live"]["lot_dollars"] == 500 == row["paper"]["lot_dollars"]
+
+
+def live_order(live, fund, n, shares, cents, *, day=DAY, kind="place", side="buy", mode="order", ok=True):
+    """A real placement as live_tick journals it with dry_run false: mode `order`, the action and client id
+    in the reason, the terms in `detail`. A failed one is mode `refused`, its reason ending `failed`."""
+    eid = f"ldr.{side[0]}.{fund}.{day.replace('-', '')}.{n}.{shares}x{cents}"
+    reason = f"{kind} {side} {fund} {eid}" + (" failed" if mode == "refused" else "")
+    detail = json.dumps(
+        {"reason": f"level {n}", "lot": None, "ok": ok, "shares": shares, "limit": cents / 100, "tif": "Ext"}
+    )
+    live.execute(
+        "INSERT INTO ladder_decisions (trade_date, arm, symbol, mode, reason, accepted, occurrences, "
+        "first_ts, last_ts, detail) VALUES (?, 'session', ?, ?, ?, ?, 1, ?, ?, ?)",
+        (day, fund, mode, reason, int(mode == "order"), _t("08:15", day), _t("08:15", day), detail),
+    )
+    live.commit()
+
+
+def test_a_placed_live_buy_is_compared_as_a_dry_run_intent_is(ledgers):
+    live, paper = ledgers
+    live_order(live, "TQQQ", 1, 7, 3552)
+    live_order(live, "TQQQ", 2, 7, 3303)
+    paper_lot(paper, "TQQQ", 1, 7, 35.52, "10:00")
+    paper_ask(paper, "TQQQ", 34.00)
+    rows, d = verdicts(run(live, paper))
+    assert rows == [(35.52, "agree"), (33.03, "resting")]
+    assert [r["live"]["mode"] for r in d["funds"]["TQQQ"]["rows"]] == ["live", "live"]
+    assert d["consistent"] is True
+
+
+def test_only_a_buy_the_broker_took_is_a_live_buy(ledgers):
+    live, paper = ledgers
+    live_order(live, "TQQQ", 1, 7, 3552, mode="refused", ok=False)  # the place failed
+    live_order(live, "TQQQ", 2, 7, 3303, ok=False)  # an order row that says it did not go
+    live_order(live, "TQQQ", 3, 7, 3072, kind="cancel")  # a cancel is not a buy
+    live_order(live, "TQQQ", 4, 7, 3700, side="sell")  # nor is a sell
+    paper_ask(paper, "TQQQ", 40.00)
+    out = run(live, paper)
+    assert out["days"][0]["funds"] == {}
+
+
+def test_a_dry_run_intent_says_its_mode(ledgers):
+    live, paper = ledgers
+    live_buy(live, "TQQQ", 1, 21, 4557)
+    paper_lot(paper, "TQQQ", 1, 21, 45.57, "10:37")
+    _, d = verdicts(run(live, paper))
+    assert d["funds"]["TQQQ"]["rows"][0]["live"]["mode"] == "dry_run"
