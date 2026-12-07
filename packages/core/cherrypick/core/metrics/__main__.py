@@ -101,8 +101,10 @@ def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
 
 
 def _held(db: str, schema: str, read_arms: set[str]) -> dict[str, dict]:
-    """Each arm holding a position now that closed nothing in the read, marked at its holdings alone
-    (closed zero), where `schema` marks its arms. Kept apart from the groups, which are the closed
+    """Each arm holding a position now that closed nothing in the read, marked at its holdings alone,
+    where `schema` marks its arms. Its `closed` is the read window's, which is zero by construction:
+    an arm that closed positions before `--start` and holds one now is here with closed 0, not its
+    lifetime figure. Kept apart from the groups, which are the closed
     records' readings: an arm here has no reading to give. It reads the live book, whatever `--start`
     bounded the groups to, so `cmd_read` emits it only for a read with no end date and no era scope."""
     if schema not in armmarked.ARM_MARKED:

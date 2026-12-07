@@ -100,7 +100,7 @@ export function ArmStrip({
         label="closed net"
         value={fmtCash(closedNet)}
         tone={tone(closedNet)}
-        note={sample === null ? undefined : sample === 0 ? "nothing closed yet" : `${plural(sample, unit)} · after every cost`}
+        note={sample === null ? undefined : sample === 0 ? "nothing closed in this read" : `${plural(sample, unit)} · after every cost`}
       />
       <Tile label="open, marked" value={open.value} tone={open.tone} note={open.note} />
       <Tile

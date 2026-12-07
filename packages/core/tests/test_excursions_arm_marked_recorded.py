@@ -284,3 +284,15 @@ def test_a_float_residue_is_not_a_fall(tmp_path):
     m = excursions.arm_marked(conn, "automations_trade", "a", [{"position_id": "P1", "net_pnl": 0.1}])
     assert m["deepest"] is None
     assert (m["closed"], m["open"], m["marked"]) == (0.1, 0.35, 0.45)
+
+
+def test_marks_replay_in_real_time_whatever_their_offsets_sort_to(tmp_path):
+    """The marks' `ts` are text and sort as text: 09:31-05:00 (14:31 UTC) sorts before 14:30+00:00
+    (14:30 UTC) though it is a minute later. The later one is the position's latest mark."""
+    conn = _automations(tmp_path)
+    _add(conn, "Z1", "z", "2026-10-01T09:00:00-04:00", 300.0, "open", None)
+    _mark(conn, "Z1", "2026-10-01T09:31:00-05:00", -200.0)  # 14:31 UTC: the later, so it stands
+    _mark(conn, "Z1", "2026-10-01T14:30:00+00:00", -400.0)  # 14:30 UTC: the earlier
+    m = excursions.arm_marked(conn, "automations_trade", "z", [])
+    assert m["open"] == 100.0
+    assert m["deepest"]["depth"] == -100.0  # -100 then +100; text order would fall from +100 to -100

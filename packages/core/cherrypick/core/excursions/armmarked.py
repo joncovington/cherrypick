@@ -155,7 +155,8 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
     those with none while held. A position held now with no usable mark leaves `open` and `marked`
     unknown, never a partial sum; None where no position of the arm can be read. `positions_sql` gives
     (id, entry time, exit time, status) of the open and closed ones and
-    `marks_sql` (time, id, gross at the mark or NULL where unusable), in time order, each for `?` = arm.
+    `marks_sql` (row id, time, position id, gross at the mark or NULL where unusable), each for `?` = arm;
+    the replay puts them in real time itself, since the stamps are text and offsets do not sort as text.
     """
     sold = {r["position_id"]: float(r["net_pnl"]) for r in closed if r.get("net_pnl") is not None}
     held: dict[str, _Held] = {}
@@ -191,8 +192,11 @@ def _recorded_marked(conn, arm: str, closed: list[dict], positions_sql: str, mar
                 _flush(closed_at)
 
     pending = None  # the time of the marks read and not yet valued: one pass marks every position
-    for ts, pid, gross in conn.execute(marks_sql, (arm,)):
-        when = as_et(ts)
+    stamped = sorted(
+        ((as_et(ts), row_id, pid, gross) for row_id, ts, pid, gross in conn.execute(marks_sql, (arm,))),
+        key=lambda r: (r[0] is None, r[0], r[1]),
+    )
+    for when, _, pid, gross in stamped:
         p = held.get(pid)
         if when is None or p is None or when < p.since or (p.until is not None and when >= p.until):
             continue
@@ -248,9 +252,9 @@ def _mark_table_marked(spec: _MarkTable, conn, arm: str, closed: list[dict], cac
         closed,
         f"SELECT position_id, entry_time, {spec.exit_col}, status FROM {spec.positions} "
         "WHERE arm = ? AND status IN ('open', 'closed')",
-        f"SELECT m.ts, m.position_id, {_USABLE_GROSS} "
+        f"SELECT m.id, m.ts, m.position_id, {_USABLE_GROSS} "
         f"FROM {spec.marks} m JOIN {spec.positions} p ON p.position_id = m.position_id "
-        "WHERE p.arm = ? ORDER BY m.ts, m.id",
+        "WHERE p.arm = ?",
         spec.at,
     )
 

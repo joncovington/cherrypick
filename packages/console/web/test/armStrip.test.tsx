@@ -70,7 +70,7 @@ describe("an arm's strip", () => {
     expect(g.strip).toBe("marked");
     expect(g.tag).toBe("demo-arm-a");
     const out = html(<ArmStrip module="automations" g={g} />);
-    expect(out).toContain("nothing closed yet");
+    expect(out).toContain("nothing closed in this read");
     expect(out).toContain("-$500.00");
   });
 });

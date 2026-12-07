@@ -402,6 +402,16 @@ def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close
     assert days[0] == "2026-10-05" and "2026-10-09" in days
 
 
+def test_an_arm_that_closed_before_the_start_and_holds_one_now_is_held_with_closed_zero(tmp_path):
+    """The console always passes `--start`. `closer` closed C1 in October, before a December start, and
+    holds C2: it is in `held` with the window's closed of zero, not out of the read."""
+    path = _automations_ledger(tmp_path)
+    out = cli.cmd_read(_args(db=path, schema="automations_trade", era=None, start="2026-12-01"))
+    assert out["groups"] == {}
+    assert out["held"]["closer"]["closed"] == 0.0
+    assert out["held"]["closer"]["open_n"] == 1
+
+
 def test_held_is_the_live_book_so_a_read_cut_at_an_end_date_carries_none(tmp_path):
     """`held` reads what is open now whatever window was asked for, so it is emitted only for a read
     with no end date and no era scope (`ALL` scopes nothing)."""

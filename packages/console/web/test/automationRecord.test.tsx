@@ -232,7 +232,7 @@ describe("one automation's page", () => {
     expect(record).toContain("-$500.00");
     expect(record).toContain("2 trades held · mid 15:30");
     expect(record).toContain("-$800.00");
-    expect(record).toContain("nothing closed yet");
+    expect(record).toContain("nothing closed in this read");
   });
 
   it("reads its own entry from a held map of several, and a group outranks a held entry (#1737)", () => {
