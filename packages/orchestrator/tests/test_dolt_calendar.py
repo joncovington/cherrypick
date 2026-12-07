@@ -167,42 +167,65 @@ def test_a_pull_records_the_future_announcements_before_and_after_it(monkeypatch
     )
     monkeypatch.setattr(rdd, "calendar_max_date", lambda: ("2026-12-04", None))
     monkeypatch.setattr(rdd, "compact_loose", lambda base, names: {})
+    monkeypatch.setattr(rdd, "_read_state", lambda: {})
     monkeypatch.setattr(rdd.progress, "track", lambda items, **kw: items)
     monkeypatch.setattr(rdd, "_write_state", written.update)
     assert rdd.main([]) == 0
     forward = written["earnings_calendar_forward"]
     assert forward["before_pull"] == 197 and forward["after_pull"] == 0 and forward["after"]
+    drop = written["earnings_calendar_drop"]
+    assert drop["before_pull"] == 197 and drop["after_pull"] == 0
+
+
+def test_a_count_read_while_the_server_settles_is_retried():
+    flaky = _flaky(ConnectionError("settling"), 197)
+    assert rdd.forward_count("2026-12-06", read=lambda after: flaky(), attempts=2, pause=lambda: None) == 197
 
 
 def test_a_count_that_cannot_be_read_is_none_not_an_error():
-    def refused(after):
-        raise ConnectionError("refused")
-
-    assert rdd.forward_count("2026-12-06", read=refused) is None
+    flaky = _flaky(*(ConnectionError("refused"),) * 2)
+    assert rdd.forward_count("2026-12-06", read=lambda after: flaky(), attempts=2, pause=lambda: None) is None
 
 
-def _forward(before, after):
-    return {"after": "2026-12-06", "before_pull": before, "after_pull": after}
+def test_a_sharp_drop_is_recorded_and_a_few_moved_dates_are_not():
+    assert rdd.calendar_drop(197, 0, "2026-12-06", None)["before_pull"] == 197
+    assert rdd.calendar_drop(197, 190, "2026-12-06", None) is None
+
+
+def test_the_drop_is_kept_by_the_next_pull_while_the_dates_are_still_missing():
+    """The day after the drop, the pull compares 0 with 0; the record must survive that."""
+    first = rdd.calendar_drop(197, 0, "2026-12-06", None)
+    assert rdd.calendar_drop(0, 0, "2026-12-07", first) == first
+    assert rdd.calendar_drop(0, None, "2026-12-07", first) == first  # a count that failed decides nothing
+
+
+def test_the_drop_clears_once_the_dates_come_back():
+    first = rdd.calendar_drop(197, 0, "2026-12-06", None)
+    assert rdd.calendar_drop(0, 190, "2026-12-13", first) is None
+
+
+def _drop(before, after):
+    return {"pulled_on": "2026-12-06", "after": "2026-12-06", "before_pull": before, "after_pull": after}
 
 
 def _far_horizon():
     return (watchdog.timeutil.now_et().date() + watchdog.timedelta(days=30)).isoformat()
 
 
-def test_a_pull_that_removes_most_future_announcements_warns_even_with_a_far_horizon():
-    _state(earnings_calendar_max_date=_far_horizon(), earnings_calendar_forward=_forward(197, 40))
+def test_a_recorded_drop_warns_even_with_a_far_horizon():
+    _state(earnings_calendar_max_date=_far_horizon(), earnings_calendar_drop=_drop(197, 40))
     finding = _calendar_finding()
     assert finding.status == watchdog.WARN
     assert "197" in finding.message and "40" in finding.message and "upstream" in finding.message
 
 
 def test_a_short_horizon_after_an_upstream_drop_names_upstream_not_the_pull():
-    _state(earnings_calendar_max_date="2026-01-02", earnings_calendar_forward=_forward(197, 0))
+    _state(earnings_calendar_max_date="2026-01-02", earnings_calendar_drop=_drop(197, 0))
     finding = _calendar_finding()
     assert finding.status == watchdog.WARN and "upstream" in finding.message
     assert "Run scripts/refresh_dolt_data.py" not in finding.message
 
 
-def test_an_ordinary_update_that_moves_a_few_dates_stays_ok():
-    _state(earnings_calendar_max_date=_far_horizon(), earnings_calendar_forward=_forward(197, 190))
+def test_no_drop_record_and_a_far_horizon_stays_ok():
+    _state(earnings_calendar_max_date=_far_horizon(), earnings_calendar_drop=None)
     assert _calendar_finding().status == watchdog.OK

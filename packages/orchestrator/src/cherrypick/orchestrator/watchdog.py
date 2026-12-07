@@ -740,28 +740,19 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
 # post-mortem.
 _EARNINGS_CALENDAR_MIN_DAYS = 7
 
-# A pull that leaves fewer than half the announcements that were ahead of today, and at least this
-# many fewer, is upstream deleting future dates (2026-12-05: 197 -> 0), not dates moving. An
-# ordinary weekly update adds rows; a reschedule moves one, it does not delete it.
-_EARNINGS_CALENDAR_DROP_MIN_ROWS = 20
-
 
 def _earnings_calendar_drop(raw: dict[str, Any]) -> str | None:
-    """Why the last pull's calendar is suspect, when it cut the announcements ahead of today sharply;
-    None otherwise, or when the state file predates the counts."""
-    forward = raw.get("earnings_calendar_forward")
-    if not isinstance(forward, dict):
-        return None
-    before, after = forward.get("before_pull"), forward.get("after_pull")
-    if not isinstance(before, int) or not isinstance(after, int):
-        return None
-    if before - after < _EARNINGS_CALENDAR_DROP_MIN_ROWS or after * 2 >= before:
+    """Why the calendar is suspect when a pull deleted most of the announcements ahead of today and
+    they have not come back. `scripts/refresh_dolt_data.py` decides that and keeps the record until
+    they recover; this only reports it. None when there is no record."""
+    drop = raw.get("earnings_calendar_drop")
+    if not isinstance(drop, dict):
         return None
     return (
-        f"The last pull cut the announcements dated after {forward.get('after')} from {before} to "
-        f"{after}: upstream's calendar update deleted future dates. The pull itself worked, so "
-        "rerunning it will not bring them back; compare the earnings clone's last two "
-        "earnings_calendar commits."
+        f"The pull on {drop.get('pulled_on')} cut the announcements dated after {drop.get('after')} from "
+        f"{drop.get('before_pull')} to {drop.get('after_pull')}, and they have not come back: upstream's "
+        "calendar update deleted future dates. The pull itself worked, so rerunning it will not "
+        "restore them; compare the earnings clone's last two earnings_calendar commits."
     )
 
 
