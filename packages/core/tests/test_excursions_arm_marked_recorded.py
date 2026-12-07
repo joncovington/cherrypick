@@ -332,6 +332,7 @@ def test_a_sold_position_whose_entry_time_does_not_parse_is_still_booked_at_its_
     closed = [*CLOSED, {"position_id": "P6", "net_pnl": 40.0}]
     m = excursions.arm_marked(conn, "automations_trade", "a", closed)
     assert (m["closed"], m["open"], m["marked"]) == (320.0, 80.0, 400.0)
+    assert m["unmarked"] == 0
 
 
 def test_a_sold_position_with_no_time_at_all_is_booked_into_closed(tmp_path):
