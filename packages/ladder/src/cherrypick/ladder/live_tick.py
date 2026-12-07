@@ -985,6 +985,17 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
 
 
 # --------------------------------------------------------------------------- the tick
+def end_standing_arm_on_gate_off(log=_log) -> bool:
+    """A gate that blocks everything went off under a standing arm: end the arm, so real orders resume
+    only after a fresh YES. Resting buys are day orders and are left to the broker, as on a per-day arm
+    whose gate goes off; the log says so. True when the record was removed."""
+    log(
+        "disarm: a gate that blocks everything is unmet, ending the standing arm; any resting "
+        "ladder buy stays at the broker until the session ends, so check it"
+    )
+    return bool(live_loop.uninstall_task(actor="ladder-tick", reason="gate_off").get("ok"))
+
+
 def run_once(
     config: dict,
     *,
@@ -1009,11 +1020,20 @@ def run_once(
         return {**summary, "skipped": "not_a_trading_day"}
 
     # 0. the dead-man's switch, before any broker read
-    armed_for = live_loop.arm_stamp_date()
-    if armed_for is not None and armed_for != day:
+    record = live_loop.arm_record()
+    armed_for = (record or {}).get("date")
+    if live_gates.dry_run_went_live(config, record):
+        # A standing arm given in dry-run never stands for real orders, whatever its date.
+        log("self-disarm: the standing arm was given in dry-run and live.dry_run is now false")
+        live_loop.uninstall_task(actor="ladder-tick", reason="dry_run_went_live")
+        return {**summary, "armed_today": False, "skipped": "disarmed", "disarmed": True}
+    standing = live_gates.standing_arm(config, record)
+    if armed_for is not None and armed_for != day and not standing:
         log(f"self-disarm: arm stamp is {armed_for!r}, today is {day}")
         live_loop.uninstall_task(actor="ladder-tick", reason="record_not_today")
         armed_for = None
+    if standing:
+        armed_for = day  # a standing arm holds every trading day; its hours are read below
 
     # 1. the gates that block everything (the arm is read below)
     gates = live_loop.gates_now(config, designated=designated, when=when)
@@ -1022,6 +1042,8 @@ def run_once(
     if blockers:
         log("tick: gates unmet, nothing read: " + "; ".join(f"{g.name}: {g.reason}" for g in blockers))
         out = {**summary, "skipped": "gates_unmet", "unmet_gates": [g.name for g in blockers]}
+        if standing and end_standing_arm_on_gate_off(log):
+            return {**out, "disarmed": True, "resting_buys_left": True}
         # The self-disarm still happens: an arm record left valid past disarm_at reads to the
         # supervisor's watchdog as a failed self-disarm, and it sets the suite-wide halt flag.
         if armed_for == day and now_min >= live_gates.disarm_minute(config):
@@ -1059,7 +1081,7 @@ def run_once(
                 config, broker, conn, summary,
                 when=when, cache_path=cache_path or provider.stream_cache_path(config),
                 designated=designated, armed=armed_ok, halted=halted, dry=dry,
-                in_window=in_window, disarm_tick=disarm_tick, log=log,
+                in_window=in_window, disarm_tick=disarm_tick, standing=standing, log=log,
             )  # fmt: skip
         finally:
             if own:
@@ -1083,6 +1105,7 @@ def _tick(
     in_window,
     disarm_tick,
     log,
+    standing=False,
 ):
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -1110,7 +1133,9 @@ def _tick(
         passes.append(_cycle(conn, broker, armed=armed, **cycle))
     summary.update(passes[-1])
     summary["passes"] = len(passes)
-    if disarm_tick:
+    if disarm_tick and standing:
+        log(f"session end: past disarm_at ({live.get('disarm_at')}); buys cancelled, the standing arm stays")
+    elif disarm_tick:
         log(f"disarm: past disarm_at ({live.get('disarm_at')}); buys cancelled, disarming")
         live_loop.uninstall_task(actor="ladder-tick", reason="past_disarm_at")
         summary["disarmed"] = True

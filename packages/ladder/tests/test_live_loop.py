@@ -338,3 +338,51 @@ def test_once_names_no_order_call():
         }
         for word in ("place", "submit", "cancel", "replace", "get_session", "broker"):
             assert not [c for c in called if word in c.lower()], (fn, word)
+
+
+# --------------------------------------------------------------------------- the standing arm
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arm_stamps_the_record_persists_only_while_arm_persists_is_true(capsys, suite, write_config, flags):
+    run(capsys, "--config", write_config(live_config()), *flags)
+    assert "persists" not in json.loads(armed_file().read_text(encoding="utf-8"))
+    run(capsys, "--disarm")
+    code, out = run(capsys, "--config", write_config(live_config(arm_persists=True)), *flags)
+    record = json.loads(armed_file().read_text(encoding="utf-8"))
+    assert code == 0 and record["persists"] is True and record["dry_run"] is True
+    result = parse(out)
+    assert result["standing"] is True and "until a person disarms" in result["note"]
+    run(capsys, "--disarm")
+    run(capsys, "--config", write_config(live_config(arm_persists=True, dry_run=False)), *flags)
+    assert json.loads(armed_file().read_text(encoding="utf-8"))["dry_run"] is False
+    [arm_row] = [r for r in _live.arm_events("ladder") if r["event"] == "arm"][-1:]
+    assert arm_row["persists"] is True and arm_row["dry_run"] is False
+
+
+def test_status_reports_the_arm_mode(capsys, suite, write_config):
+    _live.write_arm_record(
+        "ladder", date="2026-11-18", at="t", armed_by="test", stamp={"persists": True, "dry_run": True}
+    )
+    _, out = run(capsys, "--config", write_config(live_config(arm_persists=True)), "--status")
+    status = json.loads(out)
+    assert (status["arm_persists"], status["standing"], status["standing_reason"]) == (True, True, "standing")
+    assert status["armed_since"] == "2026-11-18"
+    assert status["armed_today"] is True and status["armed_for"] == "2026-11-20"
+    assert "arm.record" not in status["unmet_gates"]
+    _, out = run(capsys, "--config", write_config(live_config()), "--status")
+    status = json.loads(out)
+    assert (status["arm_persists"], status["standing"], status["standing_reason"]) == (
+        False,
+        False,
+        "arm_persists_off",
+    )
+    assert status["armed_today"] is False and status["armed_for"] == "2026-11-18"
+
+
+def test_disarm_removes_a_standing_arm(capsys, suite, write_config):
+    _live.write_arm_record(
+        "ladder", date="2026-11-18", at="t", armed_by="test", stamp={"persists": True, "dry_run": True}
+    )
+    code, _ = run(capsys, "--disarm")
+    assert code == 0 and not armed_file().exists()
+    [row] = [r for r in _live.arm_events("ladder") if r["event"] == "disarm"]
+    assert (row["actor"], row["record_date"]) == ("live-loop-disarm", "2026-11-18")

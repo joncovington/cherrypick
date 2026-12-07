@@ -5,18 +5,26 @@ tick, and is the only ladder module that imports anything that trades. This file
 does (a source scan in the tests holds that), so arming, disarming and reading the status never reach a
 broker.
 
-    --arm --confirm YES   print DISCLAIMER.md; write today's arm record on exactly YES, only while
+    --arm --confirm YES   print DISCLAIMER.md; write the arm record on exactly YES, only while
                           live.enabled, live.gate0_confirmed and modules.ladder.enabled hold
     --install-task        the same arm without the prompt (/live-ladder-start calls it after its YES)
     --disarm              remove the arm record
-    --status              one JSON object: every gate, the masked account, armed today, dry-run or
-                          live, anything held after an uncertain submit; no broker call
+    --status              one JSON object: every gate, the masked account, armed today and whether
+                          the arm stands, dry-run or live, anything held after an uncertain submit;
+                          no broker call
     --once                one tick (`live_tick.run_once`): gates, orphan sweep, reconcile, then plan
                           and apply while armed. Sends nothing while `live.dry_run` is true
 
-The arm is per day. The record is good for its date only, and `live.disarm_at` (ET) ends the day: the
-tick removes a record dated another day before it reads anything, and at `disarm_at` it cancels the
-resting buys while the arm is still valid, then disarms itself.
+The arm is per day unless `live.arm_persists` is a literal true when it is given.
+
+- **Per-day:** the record is good for its date only, and `live.disarm_at` (ET) ends the day. The tick
+  removes a record dated another day before it reads anything, and at `disarm_at` it cancels the
+  resting buys while the arm is still valid, then disarms itself.
+- **Standing** (`live_gates.standing_arm`): the record is stamped `persists` and the arm holds every
+  trading day until a person disarms it. Each `disarm_at` still cancels the session's resting buys and
+  places none until the next `session_start`; the record stays. The tick ends a standing arm itself
+  when a gate that blocks everything is unmet, or when it was given in dry-run and `live.dry_run` is
+  now false, so real orders always follow a fresh YES.
 """
 
 from __future__ import annotations
@@ -67,6 +75,14 @@ def arm_stamp_date() -> str | None:
     return _live.arm_record_date(MODULE)
 
 
+def arm_record() -> dict | None:
+    return _live.read_arm_record(MODULE)
+
+
+STANDING_NOTE = "the arm stands every trading day until a person disarms it (`--disarm`)"
+PER_DAY_NOTE = "the arm is for today; tomorrow needs a fresh arm"
+
+
 def _designated() -> str | None:
     from cherrypick.ladder import credentials
 
@@ -76,10 +92,13 @@ def _designated() -> str | None:
 def gates_now(config: dict, *, designated: str | None = None, when=None) -> list[live_gates.Gate]:
     """Every gate against the machine's state right now. Reads files and the keyring, never a broker."""
     when = when or now_et()
+    record = arm_record()
     return live_gates.evaluate(
         config,
         module_enabled=_live.suite_module_enabled(MODULE),
-        armed_for=arm_stamp_date(),
+        armed_for=(record or {}).get("date"),
+        standing=live_gates.standing_arm(config, record),
+        went_live=live_gates.dry_run_went_live(config, record),
         today=when.date().isoformat(),
         now_min=minute_of_day(when),
         designated=designated if designated is not None else _designated(),
@@ -120,6 +139,9 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
 
     dry = live_tick.dry_run(config)
     open_lots, working_orders = book_counts()
+    record = arm_record()
+    armed_since = (record or {}).get("date")
+    standing = live_gates.standing_arm(config, record)
     return {
         "ok": True,
         "open_lots": open_lots,
@@ -133,8 +155,12 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "held": live_tick.read_held(),
         "checks": live_tick.read_checks(),
         "today": today,
-        "armed_today": arm_stamp_date() == today,
-        "armed_for": arm_stamp_date(),
+        "armed_today": standing or armed_since == today,
+        "armed_for": today if standing else armed_since,
+        "armed_since": armed_since,
+        "arm_persists": live_gates.arm_persists(config),
+        "standing": standing,
+        "standing_reason": live_gates.standing_reason(config, record),
         "account": _redact.mask_account(account) if account else None,
         "halt_flag": os.path.exists(halt_flag_path()),
         "ready": live_gates.ready(gates),
@@ -145,8 +171,10 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
 
 
 def install_task(config: dict | None = None) -> dict:
-    """Arm for today: the arm record and nothing else. Refuses, writing nothing, unless the three
-    config gates hold. Under a live supervisor only (`cherrypick.core.live.arm`)."""
+    """Arm: the arm record and nothing else, for today, or standing while `live.arm_persists` is a
+    literal true (the record is stamped `persists` and the `dry_run` it was given under). Refuses,
+    writing nothing, unless the three config gates hold. Under a live supervisor only
+    (`cherrypick.core.live.arm`)."""
     config = config if config is not None else climod.load_config()
     unmet = live_gates.config_unmet(config, module_enabled=_live.suite_module_enabled(MODULE))
     if unmet:
@@ -156,13 +184,19 @@ def install_task(config: dict | None = None) -> dict:
             + "; ".join(f"{g.name}: {g.reason}" for g in unmet),
             "unmet_gates": [g.name for g in unmet],
         }
-    out = _live.arm(MODULE, date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY)
-    if out.get("ok"):
-        from cherrypick.ladder import live_tick
+    from cherrypick.ladder import live_tick
 
+    dry = live_tick.dry_run(config)
+    persists = live_gates.arm_persists(config)
+    stamp = {"persists": True, "dry_run": dry} if persists else None
+    out = _live.arm(MODULE, date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY, stamp=stamp)
+    if out.get("ok"):
         out["order_path"] = True
-        out["dry_run"] = live_tick.dry_run(config)
-        out["note"] = DRY_RUN_NOTE if out["dry_run"] else LIVE_NOTE
+        out["dry_run"] = dry
+        out["standing"] = persists
+        out["note"] = (
+            (DRY_RUN_NOTE if dry else LIVE_NOTE) + "; " + (STANDING_NOTE if persists else PER_DAY_NOTE)
+        )
     return out
 
 
@@ -185,13 +219,16 @@ def main(argv=None) -> int:
     ap.add_argument("--once", action="store_true", help="one tick; sends nothing while live.dry_run is true")
     ap.add_argument("--status", action="store_true", help="one JSON readiness object")
     ap.add_argument(
-        "--arm", action="store_true", help="arm for today: prints DISCLAIMER.md, needs --confirm YES"
+        "--arm",
+        action="store_true",
+        help="arm for today, or standing while live.arm_persists is true: prints DISCLAIMER.md, "
+        "needs --confirm YES",
     )
     ap.add_argument("--confirm", help="with --arm: the word YES, exactly")
     ap.add_argument(
         "--install-task",
         action="store_true",
-        help="arm for today, the agent path (/live-ladder-start calls it after its own YES)",
+        help="the same arm, the agent path (/live-ladder-start calls it after its own YES)",
     )
     ap.add_argument("--disarm", "--uninstall-task", dest="disarm", action="store_true", help="disarm now")
     args = ap.parse_args(argv)

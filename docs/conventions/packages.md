@@ -94,8 +94,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
   orchestrator runs it as `ladder-paper` once `modules.ladder.enabled` is set. **Live: an order path
   that ships in dry-run and off (#1337).** Its `live` block ships off (`live.enabled`,
   `live.gate0_confirmed`, both guarded) and in dry-run (`live.dry_run` true, guarded), with no
-  `live.task_name`. `live_loop --arm --confirm YES`, `--install-task` and `--disarm` write the day's
-  arm record, `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
+  `live.task_name`. `live_loop --arm --confirm YES`, `--install-task` and `--disarm` write and remove
+  the arm record: per-day, or standing every trading day until a person disarms it when the guarded
+  `live.arm_persists` is true (a gate going off, or `dry_run` going false on an arm given in dry-run,
+  ends a standing arm). `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
   adapter (designated account only): it reads the broker (orders, fills, fees and the account's
   positions, which it compares with its own ledger's shares and never adopts), reconciles a separate live ledger
   (`~/.cherrypick/data/ladder/live_trades.db`), and while armed plans orders for the live arm. In

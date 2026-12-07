@@ -163,3 +163,29 @@ def test_quarter_end_warning_is_the_calendar_rule():
     assert live.quarter_end_warning("2026-09-30") is not None
     assert live.quarter_end_warning("2026-09-29") is None
     assert live.quarter_end_warning("not a date") is None
+
+
+def test_a_stamp_is_written_only_when_asked():
+    _fresh_heartbeat()
+    live.arm("bwb", date="2026-09-18", at="t", armed_by="x")
+    assert set(live.read_arm_record("bwb")) == {"date", "at", "armed_by", "confirmation"}
+    [row] = [r for r in live.arm_events("bwb") if r["event"] == "arm"]
+    assert set(row) == {"at", "module", "event", "armed_for", "actor"}
+
+    live.arm("ladder", date="2026-09-18", at="t", armed_by="x", stamp={"persists": True, "dry_run": False})
+    rec = live.read_arm_record("ladder")
+    assert (rec["date"], rec["persists"], rec["dry_run"]) == ("2026-09-18", True, False)
+    row = [r for r in live.arm_events("ladder") if r["event"] == "arm"][-1]
+    assert (row["persists"], row["dry_run"]) == (True, False)
+
+
+def test_a_stamp_cannot_overwrite_the_records_own_fields():
+    with pytest.raises(ValueError):
+        live.write_arm_record("ladder", date="2026-09-18", at="t", armed_by="x", stamp={"date": "2099-01-01"})
+
+
+def test_read_arm_record_is_none_when_absent_or_unreadable():
+    assert live.read_arm_record("ladder") is None
+    live.arm_record_path("ladder").parent.mkdir(parents=True, exist_ok=True)
+    live.arm_record_path("ladder").write_text("not json", encoding="utf-8")
+    assert live.read_arm_record("ladder") is None

@@ -279,3 +279,78 @@ def test_gates_met_or_a_flat_book_is_not_unmanaged(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path, status_obj=flat)
     out = wd._check_live("meic", _mcfg(), _MIDDAY, False)
     assert next(f for f in out if f.key == "meic.live_unmanaged").status == OK
+
+
+# --------------------------------------------------------------------------- ladder's standing arm
+_LADDER_PAST = datetime(2026, 7, 30, 20, 45)  # past 20:00 + 30m grace
+_STANDING = {"date": "2026-07-27", "armed_by": "live-ladder-start", "persists": True, "dry_run": False}
+
+
+def _ladder_mcfg():
+    return _mcfg(task_name="cherrypick-ladder-live-loop", disarm_time="20:00", log="ladder_live.log")
+
+
+def _arm_standing():
+    supervisor.arm_record_path("ladder").write_text(json.dumps(_STANDING), encoding="utf-8")
+
+
+def test_a_standing_ladder_arm_past_the_window_is_neither_removed_nor_halted(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, status_obj={"armed_for": _TODAY, "standing": True})
+    _arm_standing()
+    _jobs({"ladder-live": {"enabled": False, "enabled_reason": "past disarm 20:00 (+30m grace)"}})
+    out = wd._check_live("ladder", _ladder_mcfg(), _LADDER_PAST, False)
+    assert supervisor.arm_record_path("ladder").exists()
+    assert not (tmp_path / "halt-live.flag").exists()
+    assert not any(f.status == CRITICAL for f in out)
+
+
+def test_a_standing_ladder_arm_with_a_tick_still_running_past_the_window_still_halts(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, status_obj={"armed_for": _TODAY, "standing": True})
+    _arm_standing()
+    _jobs(
+        {
+            "ladder-live": {
+                "enabled": True,
+                "last_start": _iso_ago(0.5, _LADDER_PAST),
+                "running_pid": os.getpid(),
+            }
+        }
+    )
+    out = wd._check_live("ladder", _ladder_mcfg(), _LADDER_PAST, False)
+    assert any(f.key == "ladder.live_disarm" and f.status == CRITICAL for f in out)
+    assert (tmp_path / "halt-live.flag").exists()
+
+
+def test_a_standing_arm_stamp_on_another_module_is_not_honoured(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path, status_obj={"armed_for": "2026-07-27"})
+    supervisor.arm_record_path("flies").write_text(
+        json.dumps({**_STANDING, "armed_by": "x"}), encoding="utf-8"
+    )
+    _jobs({})
+    out = wd._check_live("flies", _mcfg(), _MIDDAY, True)
+    assert any(f.key == "flies.live_disarm" for f in out)
+    assert not supervisor.arm_record_path("flies").exists()
+
+
+def test_live_armed_modules_counts_a_standing_ladder_arm(monkeypatch, tmp_path):
+    _arm_standing()
+    assert wd.live_armed_modules(datetime(2026, 7, 30, 11, 0)) == ["ladder"]
+
+
+def test_a_standing_ladder_arm_is_removed_when_ladder_is_disabled(monkeypatch, tmp_path):
+    _arm_standing()
+    cfg = {"modules": {"ladder": {"enabled": False, "live": {"task_name": "cherrypick-ladder-live-loop"}}}}
+    out = wd._standing_arms_of_disabled_modules(cfg)
+    assert not supervisor.arm_record_path("ladder").exists()
+    assert [f.key for f in out] == ["ladder.live_disarm"]
+    from cherrypick.core import live as _live
+
+    [row] = [r for r in _live.arm_events("ladder") if r["event"] == "disarm"]
+    assert (row["actor"], row["reason"], row["record_date"]) == ("watchdog", "module_disabled", "2026-07-27")
+
+
+def test_a_standing_arm_of_an_enabled_module_is_left_alone(monkeypatch, tmp_path):
+    _arm_standing()
+    cfg = {"modules": {"ladder": {"enabled": True, "live": {"task_name": "cherrypick-ladder-live-loop"}}}}
+    assert wd._standing_arms_of_disabled_modules(cfg) == []
+    assert supervisor.arm_record_path("ladder").exists()

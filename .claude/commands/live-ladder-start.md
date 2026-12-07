@@ -1,18 +1,25 @@
 ---
-description: Arm (or disarm) the ladder live gate for TODAY, behind a required literal YES confirmation. The ladder's order path ships in dry-run and off
+description: Arm (or disarm) the ladder live gate, for TODAY or standing until stopped when live.arm_persists is set, behind a required literal YES confirmation. The ladder's order path ships in dry-run and off
 argument-hint: [--stop]
 ---
 
-Arm the ladder's live gate for today. **The ladder has an order path (issue #1337) that ships in
+Arm the ladder's live gate. **The ladder has an order path (issue #1337) that ships in
 dry-run and off.** Arming writes the arm record. While `live.dry_run` is true (the shipped value) a
 tick reads the broker and journals the orders it would send, and places and cancels nothing. Real
-orders need `live.dry_run: false` set by hand, with every gate held. Today's arm record starts the
+orders need `live.dry_run: false` set by hand, with every gate held. The arm record starts the
 supervisor's `ladder-live` job (from the suite config's `modules.ladder.live`): one `live_loop --once`
 tick a minute until `disarm_at` plus its grace, and no job without an arm record. A suite config
 with no `live.task_name` for the ladder derives no job, and arming then ticks nothing.
 
-The arm record is `~/.cherrypick/state/ladder-live-arm.json`. It is good for its date only; the live
-config's `disarm_at` (default 20:00 ET) ends the day, and tomorrow needs a fresh run of this command.
+The arm record is `~/.cherrypick/state/ladder-live-arm.json`. Which kind of arm this run gives depends on
+the live config's `arm_persists`, which `--status` reports:
+
+- **Per-day** (`arm_persists` false, the shipped value): the record is good for its date only; `disarm_at`
+  (default 20:00 ET) ends the day, and tomorrow needs a fresh run of this command.
+- **Standing** (`arm_persists` true): the arm holds every trading day until it is stopped (`--stop`, the
+  console's switch, or `live_loop --disarm`). Each `disarm_at` still ends that session's buys. It also
+  ends by itself when a gate that blocks everything goes off, or when it was given in dry-run and
+  `live.dry_run` is later set to false.
 
 `--stop`: disarm, see "Stop" below. Anything else: the arm flow.
 
@@ -31,7 +38,8 @@ config's `disarm_at` (default 20:00 ET) ends the day, and tomorrow needs a fresh
    python -m cherrypick.ladder.live_loop --status
    ```
    Present in plain language: every gate with its verdict and reason; the designated account (masked,
-   `****1234`); `mode` (`dry-run` or `live`, from `live.dry_run`) and `held` (anything an uncertain
+   `****1234`); `mode` (`dry-run` or `live`, from `live.dry_run`); `arm_persists` (per-day or standing,
+   as above; if a standing arm is already in force, `standing` and `armed_since` say so); `held` (anything an uncertain
    submit is holding); `halt_flag` (it blocks new buys only and never touches resting sells); the
    live block's `arm`, `symbols`, `lot_dollars`, the lot caps, `max_open_dollars`
    and the drawdown breaker. A failing config gate, an unset account or an unknown arm is not
@@ -42,9 +50,10 @@ config's `disarm_at` (default 20:00 ET) ends the day, and tomorrow needs a fresh
 3. **Show the disclaimer, verbatim, every time** (`DISCLAIMER.md` at the repo root; never paraphrase
    or shorten it). Then ask for explicit confirmation with the AskUserQuestion tool, naming the masked
    account, the arm, the symbols and the self-disarm time, with exactly two options: **"YES, I accept
-   the disclaimer; arm the ladder for today"** and **"No, cancel"**. Say plainly in the question that
-   whether the loop is in dry-run (it sends nothing) or live (`live.dry_run` false: it places and
-   cancels real orders). Anything but the
+   the disclaimer; arm the ladder for today"** (or, while `arm_persists` is true, **"YES, I accept the
+   disclaimer; arm the ladder standing until stopped"**) and **"No, cancel"**. Say plainly in the
+   question whether the loop is in dry-run (it sends nothing) or live (`live.dry_run` false: it places
+   and cancels real orders), and whether the arm is for today or standing until stopped. Anything but the
    literal YES option stops here with no action taken.
 
 4. **Arm.** Once YES is confirmed:
@@ -57,7 +66,8 @@ config's `disarm_at` (default 20:00 ET) ends the day, and tomorrow needs a fresh
    off, no supervisor) is final: report it and do not work around it.
 
 5. **Verify and report**: `--status` now shows `armed_today` true. Report the armed-for date, the
-   self-disarm time, and the mode: in dry-run nothing will trade. Stop early with
+   self-disarm time (per-day) or that the arm stands until stopped (`standing` true), and the mode: in
+   dry-run nothing will trade. Stop early with
    `/live-ladder-start --stop`, or `python -m cherrypick.ladder.live_loop --disarm`.
 
 ## Stop / disarm (`--stop`)
