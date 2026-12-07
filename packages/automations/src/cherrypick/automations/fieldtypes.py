@@ -71,6 +71,7 @@ TRIGGER = {"at": TIME, "within": INT1, "open": TIME, "close": TIME, "daily": BOO
 STRIKE = {
     "target": POS,
     "at_most": NUM,
+    "bracketed": BOOL,
     "price": _enum(st.PRICES),
     "points": NUM,
     "pct": NUM,

@@ -24,6 +24,7 @@ from . import arms as arms_mod
 from . import db, pricing, provider
 from . import indicators as ind
 from . import strikes as strikes_mod
+from . import weekly as _weekly
 from .model import Chain, OpenPosition, Snapshot, hhmm
 from .snapshot import build
 
@@ -98,6 +99,9 @@ def target_dates(arm: dict, today: date) -> list[date]:
     expirations yet (the stream request still has to ask for them). An open-ended `at_least` asks for
     the week from its first day."""
     rule = arm["expiry"]
+    if rule["kind"] == "weekly":
+        cycle = _weekly.cycle_entering(today, rule["days"])
+        return [] if cycle is None else [cycle]
     if rule["kind"] in ("at_least", "between"):
         lo = rule["days"] if rule["kind"] == "at_least" else rule["min"]
         if rule.get("monthly"):  # the next monthly from its first day, however far

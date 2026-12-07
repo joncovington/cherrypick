@@ -54,7 +54,7 @@ DATA = frozenset(
         "needs_intraday",
     }
 )
-TRIGGER = frozenset({"symbol", "weekday", "entry_not_due", "no_breakout"})
+TRIGGER = frozenset({"symbol", "weekday", "off_cycle", "entry_not_due", "no_breakout"})
 LIMITS = frozenset(
     {
         "half_day_no_entries",
