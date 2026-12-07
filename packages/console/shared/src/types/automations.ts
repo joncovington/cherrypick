@@ -155,9 +155,18 @@ export interface AutomationsLine {
   netPriced: number | null;
 }
 
+/** What an automation holds open now, at each position's latest usable mark (`entry_value + mark_value`, gross, before closing costs). */
+export interface AutomationsOpenMark {
+  positions: number;
+  /** Null when a held position has no usable mark yet: never a partial sum. */
+  marked: number | null;
+}
+
 export interface AutomationsPerformance {
   dbPresent: boolean;
   arms: Record<string, AutomationsLine>;
+  /** Each automation with a position open: how many, and their mark. Absent for one with none. */
+  open: Record<string, AutomationsOpenMark>;
   /** Every arm stacked as sized. */
   combined: AutomationsLine;
 }

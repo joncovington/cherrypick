@@ -226,6 +226,8 @@ beforeAll(() => {
   open(`alpha:${TODAY}`, "alpha", "SPX", 130, IC);
   for (const l of IC) leg.run(`alpha:${TODAY}`, l.name, l.right, l.side, l.strike, "open");
   open(`${ZZ}:${TODAY}`, ZZ, "GLD", -190, SPREAD);
+  // A second GLD position, marked: the arm's figure stays unknown because the first has no mark.
+  open(`${ZZ}:${TODAY}:b`, ZZ, "GLD", -50, SPREAD);
 
   const mark = db.prepare(
     "INSERT INTO automations_marks (position_id, ts, session_date, usable, refusal, spot, mark_value) VALUES (?,?,?,?,?,?,?)",
@@ -234,6 +236,7 @@ beforeAll(() => {
   mark.run(`alpha:${TODAY}`, "2026-11-13T10:30:00", TODAY, 1, null, 6020, -85);
   // A later refused mark carries a spot too, but the usable mark's own spot goes with its value.
   mark.run(`alpha:${TODAY}`, "2026-11-13T11:00:00", TODAY, 0, "no_fresh_quote", 6030, null);
+  mark.run(`${ZZ}:${TODAY}:b`, "2026-11-13T10:00:00", TODAY, 1, null, 212, -10);
 
   const ent = db.prepare(
     "INSERT INTO automations_entries (arm, symbol, entry_session, outcome, refusal, detail, position_id) VALUES (?,?,?,?,?,?,?)",
@@ -372,6 +375,15 @@ describe("automations' net and drawdown", () => {
     expect(p.arms[ZZ]).toMatchObject({ trades: 2, net: -25.3, wins: 1, drawdown: 131.9 });
   });
 
+  it("marks what each arm holds open on the basis of the positions page, and never sums a position with no mark (#1742)", () => {
+    const { open } = readAutomationsPerformance(config);
+    // alpha: entry value 130 plus its latest usable mark -85 (a later refused mark is not one).
+    expect(open["alpha"]).toEqual({ positions: 1, marked: 45 });
+    // The GLD spread has no mark at all: its figure is unknown, not a partial sum.
+    expect(open[ZZ]).toEqual({ positions: 2, marked: null });
+    expect(open["beta"]).toBeUndefined();
+  });
+
   it("stacks the arms for the combined line, in exit order", () => {
     const c = readAutomationsPerformance(config).combined;
     expect(c).toMatchObject({ trades: 5, net: 50.7, gross: 100, fees: 15.6, settlement: 2.7, slippage: 31, drawdown: 259.5 });
@@ -496,7 +508,7 @@ describe("automations' simplified summary", () => {
     expect(s.hero.trades).toBe(5);
     expect(s.hero.net).toBeCloseTo(t.net, 2);
     expect(s.hero.gross).toBeCloseTo(t.gross, 2);
-    expect(s.hero.open).toBe(2);
+    expect(s.hero.open).toBe(3); // alpha, and two GLD positions
   });
 
   it("lists the arms the ledger names", () => {

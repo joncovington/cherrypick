@@ -249,11 +249,11 @@ export function ByToggle({ by, onChange }: { by: By; onChange: (b: By) => void }
 
 export const NO_GROUP_LABEL = "no group";
 
-/** Each group's line and the automations in none, as the pages' rows (the module's lines, unchanged). */
-export function groupRows(read: AutomationsGroupsRead | undefined): Array<[string, AutomationsLine]> {
+/** Each group's line (the module's, unchanged) and its members, and the automations in none, as the pages' rows. */
+export function groupRows(read: AutomationsGroupsRead | undefined): Array<[string, AutomationsLine, string[]]> {
   if (read === undefined) return [];
-  const rows: Array<[string, AutomationsLine]> = read.groups.map((g) => [g.name, g.line]);
-  if (read.ungrouped.members.length > 0) rows.push([NO_GROUP_LABEL, read.ungrouped.line]);
+  const rows: Array<[string, AutomationsLine, string[]]> = read.groups.map((g) => [g.name, g.line, g.members]);
+  if (read.ungrouped.members.length > 0) rows.push([NO_GROUP_LABEL, read.ungrouped.line, read.ungrouped.members]);
   return rows;
 }
 

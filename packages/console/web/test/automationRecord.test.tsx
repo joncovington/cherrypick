@@ -2,7 +2,14 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { AutomationsLine, AutomationsPerformance, GroupsEditMember, GroupsEditView, ModulePerformanceResult } from "@console/shared";
+import type {
+  AutomationsLine,
+  AutomationsOpenMark,
+  AutomationsPerformance,
+  GroupsEditMember,
+  GroupsEditView,
+  ModulePerformanceResult,
+} from "@console/shared";
 import { AutomationRecordPage, DrawdownCard, findAutomation } from "../src/pages/Automations/AutomationRecord";
 import { AutomationsGroupsPage } from "../src/pages/Automations/AutomationsGroups";
 import { automationHref } from "../src/pages/Automations/automationsModels";
@@ -46,10 +53,14 @@ const line = (over: Partial<AutomationsLine>): AutomationsLine => ({
   ...over,
 });
 
-function client(view: GroupsEditView = VIEW, arms: Record<string, AutomationsLine> = {}): QueryClient {
+function client(
+  view: GroupsEditView = VIEW,
+  arms: Record<string, AutomationsLine> = {},
+  open: Record<string, AutomationsOpenMark> = {},
+): QueryClient {
   const c = new QueryClient();
   c.setQueryData(["automations-groups-edit"], view);
-  const perf: AutomationsPerformance = { dbPresent: true, arms, combined: line({}) };
+  const perf: AutomationsPerformance = { dbPresent: true, arms, open, combined: line({}) };
   c.setQueryData(["automations-performance"], perf);
   return c;
 }
@@ -257,6 +268,55 @@ describe("one automation's page", () => {
     );
     expect(out).toContain('id="automation-rule"');
     expect(out).not.toContain("changes staged");
+  });
+
+  it("reads what a group holds at its mark where nothing has closed, never a green $0 (#1742)", () => {
+    const held = { "iron-condor-1345": { positions: 2, marked: -1107.5 } };
+    const arms = { "iron-condor-1345": line({}) };
+    const page = (url: string) =>
+      html(
+        <Routes>
+          <Route path="automations/groups" element={<AutomationsGroupsPage />} />
+        </Routes>,
+        client(VIEW, arms, held),
+        url,
+      );
+    expect(page("/automations/groups")).toContain("open -$1,107.50 marked");
+    expect(page("/automations/groups?group=default")).toContain("open -$1,107.50 marked");
+    expect(page("/automations/groups")).not.toContain("$0.00");
+    const unmarked = html(
+      <Routes>
+        <Route path="automations/groups" element={<AutomationsGroupsPage />} />
+      </Routes>,
+      client(VIEW, arms, { "iron-condor-1345": { positions: 1, marked: null } }),
+      "/automations/groups",
+    );
+    expect(unmarked).toContain("open · 1 not marked yet");
+  });
+
+  it("keeps a group's closed net where a member has closed a trade, and reads the held mark only where none has (#1742)", () => {
+    const view: GroupsEditView = {
+      ...VIEW,
+      groups: [{ name: "default", enabled: false, members: [m("closed-one"), m("held-one")] }],
+      ungrouped: [],
+    };
+    const arms = { "closed-one": line({ trades: 2, net: 50 }), "held-one": line({}) };
+    const open = { "closed-one": { positions: 1, marked: 7.25 }, "held-one": { positions: 1, marked: -3 } };
+    const page = (url: string) =>
+      html(
+        <Routes>
+          <Route path="automations/groups" element={<AutomationsGroupsPage />} />
+        </Routes>,
+        client(view, arms, open),
+        url,
+      );
+    const index = page("/automations/groups");
+    expect(index).toContain("$50.00"); // the group's net: the one member that closed
+    expect(index).not.toContain("open $7.25 marked");
+    const members = page("/automations/groups?group=default");
+    expect(members).toContain("$50.00");
+    expect(members).toContain("open -$3.00 marked");
+    expect(members).not.toContain("open $7.25 marked");
   });
 
   it("marks the groups tab on the rail", () => {
