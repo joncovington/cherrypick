@@ -413,12 +413,15 @@ def test_held_is_the_live_book_so_a_read_cut_at_an_end_date_carries_none(tmp_pat
     assert set(bounded["groups"]) == {"closer"}
 
 
-def test_a_read_bounded_by_start_carries_no_held(tmp_path):
-    """`held` is the live book with the window's closed at zero: against a read cut at `--start` it
-    would say nothing closed beside tiles that show earlier record, so it is left out."""
+def test_an_arm_that_closed_before_the_start_and_holds_one_now_is_held_with_closed_zero(tmp_path):
+    """The console's current era passes `--start`. `closer` closed C1 in October, before a December
+    start, and holds C2: it is in `held` with the window's closed of zero, not out of the read."""
     path = _automations_ledger(tmp_path)
     out = cli.cmd_read(_args(db=path, schema="automations_trade", era=None, start="2026-12-01"))
-    assert "held" not in out
+    assert out["groups"] == {}
+    assert out["held"]["closer"]["closed"] == 0.0
+    assert out["held"]["closer"]["open_n"] == 1
+    assert set(out["held"]) == {"closer", "holder"}
 
 
 def test_a_held_arm_is_judged_against_the_groups_own_tags(tmp_path):

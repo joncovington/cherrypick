@@ -735,8 +735,8 @@ the automations module's performance read: `StandingLine` under its path back, t
 `UnderwaterCard`), a full-width card under the tiles. An automation that holds positions and closed
 nothing in the read window has no group; its strip comes from the read's `held` block instead
 (`heldGroup`): closed $0.00 ("nothing closed in this read"), its holdings at their marks and their deepest
-fall. `held` is the live book, and core sends it only for a
-read with no start, no end date and no era scope. It
+fall. `held` is the live book, whatever start the read was bounded to, and core sends it only for a
+read with no end date and no era scope, which is every read the console makes of automations. It
 reads the current measurement era by session; the drawdown tile reads the automations line by trade,
 so the two can differ. Neither shows until the performance read has the automation. Its drawdown
 chart stops where its net stops being recorded, as on an arm's page.
