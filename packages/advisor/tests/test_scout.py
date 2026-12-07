@@ -91,12 +91,126 @@ def _checks(raw, problems=None, entry=lambda a: {**a, "enabled": False}):
     }  # fmt: skip
 
 
-def _admit(raw, checks=None, known=()):
+def _passing(request, **over):
+    """A verifier's reply that passes every candidate in `request`, with `over[name]` laid over one."""
+    verdicts = []
+    for c in request["candidates"]:
+        v = {
+            "name": c["name"],
+            "sources": [{"url": s["url"], "opened": True, "passage_on_page": True} for s in c["sources"]],
+            "matches_rule": True, "differences": [], "rule_complete": True, "unstated": [],
+        }  # fmt: skip
+        v.update(over.get(c["name"], {}))
+        verdicts.append(v)
+    return json.dumps({"verdicts": verdicts})
+
+
+def _admit(raw, checks=None, known=(), verify=None, verifier_error=None):
     brief = scout.brief(_inputs())
+    checks = _checks(raw) if checks is None else checks
+    if verify is None and verifier_error is None:
+        verify = _passing(scout.verify_request(raw, brief, checks))
     return scout.admit(
-        raw, brief, checks=_checks(raw) if checks is None else checks, known=set(known),
+        raw, brief, checks=checks, known=set(known),
         model="opus", model_id="claude-test-1", at="2026-12-04T18:00:00-05:00",
+        verify_raw=verify, verifier_model_id="claude-test-2", verifier_error=verifier_error,
     )  # fmt: skip
+
+
+def test_the_verifier_is_asked_about_checked_candidates_in_the_replys_own_words_only():
+    raw = _raw([_cand("pin-seller"), _cand("bad-check", {**TRADE, "symbol": "XSP"})])
+    brief = scout.brief(_inputs())
+    checks = _checks(raw, problems={"bad-check": ["no chain"]})
+    request = scout.verify_request(raw, brief, checks)
+    assert set(request) == {"kind", "schema", "candidates", "reply"}
+    assert request["kind"] == "advisor-scout-verify" and request["schema"] == brief["schema"]
+    assert request["reply"] == scout.VERIFY_CONTRACT
+    [c] = request["candidates"]  # the one the module refused is not asked about
+    assert set(c) == {"name", "title", "automation", "sources"}
+    assert c["automation"] == TRADE, "the automation as submitted, never the module's entry"
+    assert set(c["sources"][0]) == {"url", "title", "passage"}
+    assert "problems" not in json.dumps(request) and "submitted_sha" not in json.dumps(request)
+
+
+def test_a_verdict_keeps_only_its_own_sources_and_bounded_lists():
+    raw = _raw([_cand("pin-seller")])
+    brief = scout.brief(_inputs())
+    checks = _checks(raw)
+    request = scout.verify_request(raw, brief, checks)
+    extra = {"url": "https://elsewhere.example/x", "opened": True, "passage_on_page": True}
+    verify = _passing(request, **{"pin-seller": {
+        "sources": [{"url": "https://example.org/a", "opened": True, "passage_on_page": True}, extra],
+        "matches_rule": False, "differences": ["x" * 400] * 15,
+    }})  # fmt: skip
+    batch = _admit(raw, checks=checks, verify=verify)
+    [row] = batch["refused"]
+    assert row["reason"] == "rule_mismatch"
+    assert [s["url"] for s in row["verdict"]["sources"]] == ["https://example.org/a"]
+    assert len(row["verdict"]["differences"]) == scout.PROBLEMS_MAX
+    assert all(len(d) <= 300 for d in row["verdict"]["differences"])
+
+
+def test_each_verifier_reason_refuses_in_order_and_the_verdict_is_kept():
+    later = lambda m: {**TRADE, "entry": {"kind": "time", "at": f"14:{m:02d}", "window": 5}}  # noqa: E731
+    names = ["passes", "no-verdict", "malformed", "not-opened", "not-on-page", "no-passage",
+             "mismatch", "incomplete", "one-good-source"]  # fmt: skip
+    cands = [_cand(n, later(i)) for i, n in enumerate(names)]
+    cands[5]["sources"] = [{"url": "https://example.org/a", "title": "A post"}]
+    cands[8]["sources"] = [
+        {"url": "https://example.org/a", "title": "A", "passage": "p"},
+        {"url": "https://example.org/b", "title": "B", "passage": "q"},
+    ]
+    raw = _raw(cands)
+    brief = scout.brief(_inputs())
+    checks = _checks(raw)
+    request = scout.verify_request(raw, brief, checks)
+    shut = [{"url": "https://example.org/a", "opened": False, "passage_on_page": False}]
+    verify = json.loads(_passing(request, **{
+        "malformed": {"matches_rule": "yes"},
+        "not-opened": {"sources": shut},
+        "not-on-page": {
+            "sources": [{"url": "https://example.org/a", "opened": True, "passage_on_page": False}]
+        },
+        "mismatch": {"matches_rule": False, "differences": ["enters at 14:00, not 13:45"]},
+        "incomplete": {"rule_complete": False, "unstated": ["the spread's width"]},
+        "one-good-source": {"sources": [
+            {"url": "https://example.org/a", "opened": False, "passage_on_page": False},
+            {"url": "https://example.org/b", "opened": True, "passage_on_page": True},
+        ]},
+    }))  # fmt: skip
+    verify["verdicts"] = [v for v in verify["verdicts"] if v["name"] != "no-verdict"]
+    batch = _admit(raw, checks=checks, verify=json.dumps(verify))
+    assert batch["error"] is None and batch["verifier"]["error"] is None and scout.intact(batch)
+    assert [c["name"] for c in batch["candidates"]] == ["passes", "one-good-source"]
+    assert all(c["verdict"]["matches_rule"] is True for c in batch["candidates"])
+    assert [(r["name"], r["reason"]) for r in batch["refused"]] == [
+        ("no-verdict", "not_verified"),
+        ("malformed", "not_verified"),
+        ("not-opened", "source_not_opened"),
+        ("not-on-page", "passage_not_on_page"),
+        ("no-passage", "passage_not_on_page"),
+        ("mismatch", "rule_mismatch"),
+        ("incomplete", "rule_incomplete"),
+    ]
+    rows = {r["name"]: r for r in batch["refused"]}
+    assert "verdict" not in rows["no-verdict"] and "verdict" not in rows["malformed"]
+    assert rows["incomplete"]["verdict"]["unstated"] == ["the spread's width"]
+    assert batch["verifier"] == {"model": "opus", "model_id": "claude-test-2", "error": None, "usage": None}
+
+
+def test_a_verifier_that_failed_or_answered_nothing_readable_refuses_every_candidate_it_was_sent():
+    raw = _raw([_cand("pin-seller"), _cand("bad-check", {**TRADE, "symbol": "XSP"})])
+    checks = _checks(raw, problems={"bad-check": ["no chain"]})
+    failed = _admit(raw, checks=checks, verifier_error="claude exited 1")
+    assert failed["verifier"]["error"] == "claude exited 1" and failed["error"] is None
+    assert [(r["name"], r["reason"]) for r in failed["refused"]] == [
+        ("pin-seller", "not_verified"), ("bad-check", "module_check"),
+    ]  # fmt: skip
+    garbled = _admit(raw, checks=checks, verify="I could not open the pages.")
+    assert garbled["verifier"]["error"].startswith("no readable verdicts")
+    assert garbled["candidates"] == [] and scout.intact(garbled)
+    listless = _admit(raw, checks=checks, verify=json.dumps({"verdicts": "none"}))
+    assert listless["verifier"]["error"] == "the verifier's reply holds no verdicts list"
 
 
 def test_each_candidate_is_admitted_switched_off_or_refused_with_its_reason():
@@ -197,8 +311,17 @@ def test_the_cli_writes_brief_raw_and_batch_once_each_in_its_own_store(tmp_home,
     assert code == 0 and [c["name"] for c in found["candidates"]] == ["pin-seller"]
     (tmp_path / "checks.json").write_text(json.dumps(_checks(raw)), encoding="utf-8")
     (tmp_path / "known.json").write_text(json.dumps({"shas": []}), encoding="utf-8")
+    store = tmp_home / "data" / "advisor" / "scout"
+    before = sorted(p.name for p in store.iterdir())
+    verify = ["scout-verify", "--stamp", "2612041800", "--raw", str(tmp_path / "raw.txt"),
+              "--checks", str(tmp_path / "checks.json")]  # fmt: skip
+    code, asked = _cli(capsys, *verify)
+    assert code == 0 and [c["name"] for c in asked["request"]["candidates"]] == ["pin-seller"]
+    assert sorted(p.name for p in store.iterdir()) == before, "scout-verify writes nothing"
+    (tmp_path / "verify.txt").write_text(_passing(asked["request"]), encoding="utf-8")
     admit = ["scout-admit", "--stamp", "2612041800", "--raw", str(tmp_path / "raw.txt"),
-             "--checks", str(tmp_path / "checks.json"), "--known", str(tmp_path / "known.json")]  # fmt: skip
+             "--checks", str(tmp_path / "checks.json"), "--known", str(tmp_path / "known.json"),
+             "--verify-raw", str(tmp_path / "verify.txt")]  # fmt: skip
     code, out = _cli(capsys, *admit, "--model", "opus", "--model-id", "claude-test-1")
     assert code == 0 and out["candidates"] == [{"id": "c1", "name": "pin-seller"}]
     assert _cli(capsys, *admit)[0] == 1, "a batch is write-once"
@@ -220,7 +343,7 @@ def test_a_brief_changed_after_it_was_built_is_refused_at_admit(tmp_home, tmp_pa
     doc["focus"] = "something else"
     path.write_text(json.dumps(doc), encoding="utf-8")
     argv = ["scout-admit", "--stamp", "2612041800"]
-    for flag, text in (("raw", "{}"), ("checks", "{}"), ("known", '{"shas": []}')):
+    for flag, text in (("raw", "{}"), ("checks", "{}"), ("known", '{"shas": []}'), ("verify-raw", "{}")):
         (tmp_path / flag).write_text(text, encoding="utf-8")
         argv += [f"--{flag}", str(tmp_path / flag)]
     code, out = _cli(capsys, *argv)
@@ -233,3 +356,8 @@ def test_a_verb_prints_one_json_object_and_nothing_else(tmp_home, tmp_path):
     with redirect_stdout(buf):
         cli.main(["scout-candidates", "--raw", str(tmp_path / "raw.txt")])
     assert json.loads(buf.getvalue())["error"].startswith("no readable reply")
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        cli.main(["scout-verify", "--stamp", "2612041800", "--raw", str(tmp_path / "raw.txt"),
+                  "--checks", str(tmp_path / "raw.txt")])  # fmt: skip
+    assert json.loads(buf.getvalue())["ok"] is False, "no brief: one JSON refusal, nothing else"

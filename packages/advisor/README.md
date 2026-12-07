@@ -13,8 +13,9 @@ replays each admitted variant beside the automation and scores it.
 looks for option strategies people publish that enter on a signal, and writes each as an automation.
 This package builds its sealed brief (`scout-brief`: the Builder's schema, examples and what was
 already tried, nothing of this machine's), reads the reply's candidates (`scout-candidates`) for the
-automations module's own check, and admits the checked ones into a write-once batch (`scout-admit`),
-each switched off.
+automations module's own check, builds the request for a second call that opens each cited page and
+says whether the automation is the published rule (`scout-verify`), and admits the checked and
+verified ones into a write-once batch (`scout-admit`), each switched off.
 
 This package holds **no AI**: the models are called by `scripts/advisor_variants.py` and
 `scripts/advisor_scout.py`, outside every package, so no suite package acquires an API key, a network dependency, or a reason to be imported by
@@ -36,7 +37,7 @@ a loop.
 
 ```
 variants.py     the brief's whitelist, its seal, and the batch's admission
-scout.py        the scout's brief (no suite data) and its candidates' two-stage admission
+scout.py        the scout's brief (no suite data), its verifier's request, and its candidates' admission
 reply.py        the JSON object in a model's reply
 paths.py        where batches live (core.advisorfiles)
 ```

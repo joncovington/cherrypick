@@ -181,7 +181,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   figure reaches the model, and the scout's brief holds no suite data at all) and the admission of the
   model's reply into a write-once batch. **It contains no AI**, opens no socket and holds no key: the
   model is invoked by `scripts/advisor_variants.py` (no tools) and `scripts/advisor_scout.py` (web
-  search and web fetch only), outside every package. It imports only core, writes only under
+  search and web fetch; its verifier call web fetch only), outside every package. It imports only core, writes only under
   `data/advisor/variants/` and `data/advisor/scout/`, reaches no broker, writes no config, has no
   output toward any loop and tests nothing itself: the backtest replays and judges each batch.
 - **packages/backtest** — the suite's own rules replayed over **licensed vendor history** (ThetaData).

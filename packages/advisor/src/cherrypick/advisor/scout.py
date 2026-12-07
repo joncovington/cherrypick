@@ -41,6 +41,7 @@ from cherrypick.advisor import variants as _v
 
 KIND_BRIEF = "advisor-scout-brief"
 KIND_BATCH = "advisor-scout-batch"
+KIND_VERIFY = "advisor-scout-verify"
 VERSION = 1
 #: The most candidates one batch admits; the rest are refused `over_batch_size`.
 BATCH_SIZE = 20
@@ -274,9 +275,34 @@ def candidates(raw: str) -> dict[str, Any]:
     return out
 
 
-def _second_stage(fields: dict, check: Any, known: set, seen_trades: set) -> tuple[dict, str]:
-    """(the entry to keep, its trade hash) from the module's check of the candidate; raises `_Refused`,
-    with the check's problems when it found some."""
+#: The verifier's reply: one verdict per candidate it was sent, by name.
+VERIFY_CONTRACT = {
+    "format": "ONE JSON object and nothing else",
+    "verdicts": [
+        {
+            "name": "the candidate's name, as sent",
+            "sources": [
+                {
+                    "url": "one of the candidate's own source urls",
+                    "opened": "true if you fetched the page itself, false if you could not",
+                    "passage_on_page": "true only if the quoted passage, or its exact words, is on that page",
+                }
+            ],
+            "matches_rule": "true only if the automation trades the rule the pages state, nothing added or"
+            " changed",
+            "differences": ["each way the automation differs from the stated rule"],
+            "rule_complete": "true only if the pages state every value the automation uses",
+            "unstated": ["each value the automation uses that no page states"],
+        }
+    ],
+}
+DIFFERENCE_MAX = 300
+_VERDICT_BOOLS = ("matches_rule", "rule_complete")
+
+
+def _checked(fields: dict, check: Any) -> Mapping:
+    """The module's check of the candidate when it passed; raises `_Refused`, with the check's problems
+    when it found some."""
     if not (isinstance(check, Mapping) and isinstance(check.get("problems"), list)):
         raise _Refused("not_checked")
     if check.get("submitted_sha") != fields["submitted_sha"]:
@@ -285,6 +311,102 @@ def _second_stage(fields: dict, check: Any, known: set, seen_trades: set) -> tup
         raise _Refused("module_check", [str(p)[:300] for p in check["problems"][:PROBLEMS_MAX]])
     if not isinstance(check.get("entry"), Mapping):
         raise _Refused("not_checked")
+    return check
+
+
+def verify_request(raw: str, brief_doc: Mapping[str, Any], checks: Mapping[str, Any]) -> dict[str, Any]:
+    """What the verifier is asked: each candidate the module's check passed, in the reply's own words
+    (name, title, the automation as submitted, its sources), with the brief's schema to read the
+    automation by. Nothing of the check's (problems, entry) and nothing saved on this machine."""
+    out = []
+    for _i, _name, why, fields in _stage_one(_parse(raw)[1]):
+        if why is not None:
+            continue
+        try:
+            _checked(fields, checks.get(fields["name"]))
+        except _Refused:
+            continue
+        out.append({k: copy.deepcopy(fields[k]) for k in ("name", "title", "automation", "sources")})
+    return {
+        "kind": KIND_VERIFY,
+        "schema": copy.deepcopy(brief_doc.get("schema")),
+        "candidates": out,
+        "reply": VERIFY_CONTRACT,
+    }
+
+
+def _bounded(items: Any) -> list[str]:
+    if not isinstance(items, list):
+        return []
+    return [w for w in (_b.words(x, DIFFERENCE_MAX) for x in items[:PROBLEMS_MAX]) if w is not None]
+
+
+def _verdict(v: Any, urls: set) -> dict | None:
+    """One verdict as kept, or None when it is not one: its booleans must be booleans."""
+    if not isinstance(v, Mapping) or not all(isinstance(v.get(k), bool) for k in _VERDICT_BOOLS):
+        return None
+    sources = []
+    for s in v.get("sources") if isinstance(v.get("sources"), list) else []:
+        if not (isinstance(s, Mapping) and s.get("url") in urls):
+            continue
+        if not (isinstance(s.get("opened"), bool) and isinstance(s.get("passage_on_page"), bool)):
+            return None
+        sources.append({"url": s["url"], "opened": s["opened"], "passage_on_page": s["passage_on_page"]})
+    return {
+        "sources": sources,
+        "matches_rule": v["matches_rule"],
+        "differences": _bounded(v.get("differences")),
+        "rule_complete": v["rule_complete"],
+        "unstated": _bounded(v.get("unstated")),
+    }
+
+
+def verdicts(verify_raw: str | None, sources_by_name: Mapping[str, list]) -> tuple[dict, str | None]:
+    """({name: verdict}, None) from the verifier's reply, keeping only a candidate's own sources; or
+    ({}, why) when the reply holds nothing readable. A verdict that is not one is left out, so its
+    candidate is refused `not_verified` alone."""
+    if verify_raw is None:
+        return {}, None
+    try:
+        payload = _reply.locate_json(verify_raw)
+    except _reply.ParseError as exc:
+        return {}, f"no readable verdicts: {exc}"
+    if not isinstance(payload.get("verdicts"), list):
+        return {}, "the verifier's reply holds no verdicts list"
+    out = {}
+    for v in payload["verdicts"]:
+        name = v.get("name") if isinstance(v, Mapping) else None
+        if name in sources_by_name and name not in out:
+            kept = _verdict(v, {s["url"] for s in sources_by_name[name]})
+            if kept is not None:
+                out[name] = kept
+    return out, None
+
+
+def _verified(fields: dict, verdict: dict | None) -> None:
+    """Raises `_Refused` with the first verifier reason that applies, the verdict kept beside it. One
+    opened source whose passage is on its page is enough."""
+    if verdict is None:
+        raise _Refused("not_verified")
+    opened = [s for s in verdict["sources"] if s["opened"]]
+    if not opened:
+        raise _Refused("source_not_opened", None, verdict)
+    given = {s["url"] for s in fields["sources"] if s.get("passage")}
+    if not any(s["passage_on_page"] and s["url"] in given for s in opened):
+        raise _Refused("passage_not_on_page", None, verdict)
+    if not verdict["matches_rule"]:
+        raise _Refused("rule_mismatch", None, verdict)
+    if not verdict["rule_complete"]:
+        raise _Refused("rule_incomplete", None, verdict)
+
+
+def _second_stage(
+    fields: dict, check: Any, known: set, seen_trades: set, verdict: dict | None
+) -> tuple[dict, str]:
+    """(the entry to keep, its trade hash) from the module's check and the verifier's verdict of the
+    candidate; raises `_Refused`, with the check's problems or the verdict when there are some."""
+    check = _checked(fields, check)
+    _verified(fields, verdict)
     entry = {**_key.spec(check["entry"]), "enabled": False}
     sha = _key.spec_sha(entry)
     if sha in known:
@@ -304,12 +426,22 @@ def admit(
     model_id: str | None,
     at: str,
     usage: Mapping[str, Any] | None = None,
+    verify_raw: str | None = None,
+    verifier_model_id: str | None = None,
+    verifier_error: str | None = None,
+    verifier_usage: Mapping[str, Any] | None = None,
 ) -> dict:
     """The batch a reply becomes: every candidate admitted or refused with its reason, nothing run.
     `checks` is the module's check of each first-stage candidate, by name; `known` the trade hash of
     every automation saved on this machine; `usage` what the model's call reported it used (cost,
-    turns, web searches, tokens per model), kept as given inside the seal."""
+    turns, web searches, tokens per model), kept as given inside the seal.
+
+    `verify_raw` is the verifier's reply about the candidates the check passed (`verify_request`);
+    `verifier_error` says its call failed. Either way the batch is written: a candidate with no
+    verdict is refused `not_verified`, and the batch's `verifier` records the error."""
     payload, items, error = _parse(raw)
+    sources_by_name = {f["name"]: f["sources"] for _i, _n, why, f in _stage_one(items) if why is None}
+    found, verify_error = verdicts(None if verifier_error else verify_raw, sources_by_name)
     out: dict[str, Any] = {
         "kind": KIND_BATCH,
         "version": VERSION,
@@ -318,6 +450,12 @@ def admit(
         "model": model,
         "model_id": model_id,
         "usage": dict(usage) if usage else None,
+        "verifier": {
+            "model": model,
+            "model_id": verifier_model_id,
+            "error": verifier_error or verify_error,
+            "usage": dict(verifier_usage) if verifier_usage else None,
+        },
         "created_at": at,
         "candidates": [],
         "refused": [],
@@ -329,13 +467,15 @@ def admit(
         try:
             if why is not None:
                 raise _Refused(why)
-            entry, sha = _second_stage(fields, checks.get(name), known, seen_trades)
+            entry, sha = _second_stage(fields, checks.get(name), known, seen_trades, found.get(name))
             if len(out["candidates"]) >= BATCH_SIZE:
                 raise _Refused("over_batch_size")
         except _Refused as refused:
             row = {"index": i, "name": name, "reason": refused.args[0]}
-            if len(refused.args) > 1:
+            if len(refused.args) > 1 and refused.args[1] is not None:
                 row["problems"] = refused.args[1]
+            if fields is not None and found.get(fields["name"]) is not None:
+                row["verdict"] = found[fields["name"]]
             out["refused"].append(row)
             continue
         seen_trades.add(sha)
@@ -345,6 +485,7 @@ def admit(
                 **{k: fields[k] for k in ("name", "title", "mechanism", "sources")},
                 "automation": entry,
                 "trade_sha256": sha,
+                "verdict": found[fields["name"]],
             }
         )
     out["ideas"] = _b.ideas(payload.get("ideas"), missing=True)
