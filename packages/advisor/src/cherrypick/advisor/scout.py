@@ -12,8 +12,8 @@ what of its reply survives, is here.
   typed. Not the register, nothing of this machine's config, no run figure, no account, no ledger:
   the model's fetches reach the open web, and a page it reads could ask it to put its brief in a URL,
   so the brief is written as if it were public.
-- **A candidate is checked in two stages, then verified.** `candidates` reads the reply alone: the name, title,
-  mechanism, sources and an automation using only `SPEC_KEYS`. The script then asks the automations
+- **A candidate is checked in two stages, then verified.** `candidates` reads the reply alone: the
+  name, title, mechanism, sources and an automation using only `SPEC_KEYS`. The script then asks the automations
   module's own check (`cli draft`) about each, by subprocess, since this package imports only core,
   and hands the answers to `admit` keyed by each candidate's trade hash. `admit` repeats the first
   stage, refuses a candidate whose check is missing, was of another trade or found problems, and
