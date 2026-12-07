@@ -16,6 +16,7 @@ import type { ConsoleConfig } from "../config.js";
 import { rangeClauses, type DateRange } from "./dateRange.js";
 import { hasTable, num, str, type DatabaseHandle, withReadOnlyDb } from "./db.js";
 import { EMPTY_TRADE_TOTALS, tradeTotals } from "./positionCash.js";
+import { sessionDate } from "../services/report.js";
 
 /**
  * automations' read layer (packages/automations): research item 75's arms in paper, one store and no
@@ -330,6 +331,8 @@ export function automationsTradeCash(r: Record<string, unknown>, legs: Automatio
     expiration: str(r["expiration"]) ?? "",
     entrySession: str(r["entry_session"]) ?? "",
     exitSession: str(r["exit_session"]),
+    // `exit_time` is an ET timestamp, so its date part is the ET date.
+    bookedOn: sessionDate(r["exit_time"]),
     exitReason: str(r["exit_reason"]),
     quantity: num(r["quantity"]) ?? 1,
     // The one per-share figure: the structure's net price at the mid.

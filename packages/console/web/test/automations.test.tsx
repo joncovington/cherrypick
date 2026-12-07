@@ -20,9 +20,10 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } =
+const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp, HISTORY_DEFS } =
   await import("../src/pages/Automations/AutomationsPages");
-const { closedModel, dailyCurve, openModel, openWords, shapeWords, sumOpen } = await import("../src/pages/Automations/automationsModels");
+const { closedModel, closedOn, dailyCurve, openModel, openWords, shapeWords, sumOpen } =
+  await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -159,6 +160,7 @@ const closed = (over: Partial<AutomationsHistoryRow> = {}): AutomationsHistoryRo
   expiration: "2026-11-05",
   entrySession: "2026-11-04",
   exitSession: "2026-11-05",
+  bookedOn: "2026-11-06",
   exitReason: "settlement",
   quantity: 1,
   price: 1.2,
@@ -268,6 +270,33 @@ describe("what an automation holds open stands where its net would (#1742)", () 
     expect(openWords({ positions: 2, marked: -1107.5 })).toBe("open -$1,107.50 marked");
     expect(openWords({ positions: 1, marked: null })).toBe("open · 1 not marked yet");
     expect(openWords(undefined)).toBe("—");
+  });
+});
+
+describe("a closed structure's booking date", () => {
+  it("is named with its expiry beside it when a settlement booked the morning after", () => {
+    expect(closedOn(closed())).toEqual({ date: "2026-11-06", expiry: "2026-11-05" });
+    expect(closedModel(closed()).side[1]).toBe("booked 2026-11-06 · exp 2026-11-05");
+  });
+
+  it("is one date when it books the session it closed on, and falls back to the session with no time recorded", () => {
+    expect(closedOn(closed({ bookedOn: "2026-11-05" }))).toEqual({ date: "2026-11-05", expiry: null });
+    expect(closedModel(closed({ bookedOn: "2026-11-05" })).side[1]).toBe("closed 2026-11-05");
+    expect(closedOn(closed({ bookedOn: null }))).toEqual({ date: "2026-11-05", expiry: null });
+  });
+});
+
+describe("the history table's closed column", () => {
+  const column = HISTORY_DEFS.find((d) => d.id === "closed")!;
+  const cell = (r: AutomationsHistoryRow) => renderToString(<>{column.render(r)}</>).replace(/<[^>]+>/g, "");
+
+  it("shows the booked date with the expiry beside it, and sorts by the booked date", () => {
+    expect(cell(closed())).toBe("2026-11-06 · exp 2026-11-05");
+    expect(column.sortValue!(closed())).toBe("2026-11-06");
+  });
+
+  it("shows one date when the close booked on its own session", () => {
+    expect(cell(closed({ bookedOn: "2026-11-05" }))).toBe("2026-11-05");
   });
 });
 

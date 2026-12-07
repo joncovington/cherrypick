@@ -127,6 +127,17 @@ export function netOrOpen(trades: number, net: ReactNode, open: AutomationsOpenM
   return trades > 0 ? net : <span className="muted">{openWords(open)}</span>;
 }
 
+/** The date a close was booked, with its expiry beside it when the two differ (a settlement books the morning after). */
+function closedWords(r: AutomationsHistoryRow): string {
+  const { date, expiry } = closedOn(r);
+  return expiry === null ? `closed ${date}` : `booked ${date} · exp ${expiry}`;
+}
+
+export function closedOn(r: Pick<AutomationsHistoryRow, "bookedOn" | "exitSession">): { date: string; expiry: string | null } {
+  const date = r.bookedOn ?? r.exitSession ?? "—";
+  return { date, expiry: r.exitSession !== null && r.exitSession !== date ? r.exitSession : null };
+}
+
 /** A closed structure as a trade card: the order that opened it, then how it ended and the costs apart. */
 export function closedModel(r: AutomationsHistoryRow): TradeCardModel {
   const price = r.price === null ? "—" : `${Math.abs(r.price).toFixed(2)} ${r.price >= 0 ? "cr" : "db"}`;
@@ -138,7 +149,7 @@ export function closedModel(r: AutomationsHistoryRow): TradeCardModel {
     shape: `${r.arm} · ${shapeWords(r.legs)} · exp ${r.expiration}`,
     chips: <span className={`chip ${(r.netPnl ?? 0) >= 0 ? "chip-ok" : "chip-warn"}`}>{r.exitReason ?? "closed"}</span>,
     cash: r.netPnl,
-    side: [`net at the suite's slippage model`, `closed ${r.exitSession ?? "—"}`],
+    side: [`net at the suite's slippage model`, closedWords(r)],
     bar: null,
     hideBar: true,
     barTitle: "",

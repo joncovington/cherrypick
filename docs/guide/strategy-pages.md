@@ -167,7 +167,7 @@ A forward test is the automation running on paper, which is turned on outside th
 
 ## Experiments (`/experiments`)
 
-One tab, `experiments`: a card for each of the paper experiments (PMCC, calendars, curve, contango, weekly put) whose module is switched on, with net all time, what is open now, and links into the module's own `today`, `positions`, `history` and `performance`. A retired experiment loses its card. A last card holds the retired flies record.
+One tab, `experiments`: a card for each of the paper experiments (PMCC, calendars, curve, contango, weekly put) whose module is switched on, with net all time, what is open now, and links into the module's own `today`, `positions`, `history` and `performance`. A retired experiment loses its card.
 
 ## Retired modules
 

@@ -150,6 +150,19 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   tick, and its answer is written onto the same row. After the first unanswered call in a tick the
   rest wait for the next one, so a broker that is down costs one call deadline a tick, not one per
   intent. Cancels are not validated. With it off, dry-run makes no broker call for intents.
+  - **The sell check.** A dry-run ledger holds no lot, so no sell is ever planned; each new buy intent
+    is therefore followed by the broker's dry run of the sell it would lead to, so the `GTC Ext` order
+    type and fee lines are checked before any live sell. The lot is hypothetical (`orders.hypothetical_sell`:
+    built from the intent, cost the buy level, age 0, priced by the planner's own `sell_target` and
+    `sell_action`) and is never saved: no lot, order or position is written. Its row is mode `sell_check`,
+    reason `sell check <FUND> <sell client id>`, detail `buy`, `lot`, `hypothetical`, the terms and the
+    `validation`. It shares the buy validation's no-repeat rule and its one-unanswered-call throttle, and
+    every dry-run call goes through `live_tick.dry_run_place`. It is not in `--status`'s `intents`. An ok
+    answer proves the broker's preflight accepted that order type and size and stated its fees; it does
+    not prove the sell rests overnight, fills, or what fee is charged, and the target worked from the
+    level is usually under the market at 08:15, so the checked order is often marketable. A refusal is an
+    answer, journaled once; a refusal for a position the account does not hold says nothing of the order
+    type. Off with `live.validate_dry_run`.
 - **The tick (`live_loop --once`)**, in this order: the dead-man's switch (an arm record dated another
   day is removed before any broker read); the gates that block everything (any unmet and nothing is
   read, no adapter built); the orphan sweep; the splits; the reconcile; then, only inside
@@ -227,7 +240,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   the sale as net with fees in their own figure and where they came from; and the journal rows a person
   has to read, each once: `alert` rows, a `split` applied, a `positions` surplus, a `refused` live
   submission or cancel (with the gate, hold or broker error that stopped it), and the two `blocked`
-  rows that stop every buy (`drawdown_breaker`, invalid limits). `dry_run`, `order` and every other
+  rows that stop every buy (`drawdown_breaker`, invalid limits). `dry_run`, `order`, `sell_check` and every other
   `blocked` row are not announced; the orders themselves come from `live-fill-alerts`, which names
   an order `ladder` by its published ids or its `ldr.` client id. `record_decision` collapses a session
   day's identical rows into one with a count, so a breaker held for a hundred ticks is one row and one
@@ -273,7 +286,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   caps and the orphan sweep each have a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run by
   the `guards` CI job when ladder changes and by the pre-bell `guard-mutants` job. The tick's own
   `armed_for == day` check is a second arm guard that the arm gate's mutant does not reach; the unarmed
-  tick tests pin it. A new live guard adds its own mutant.
+  tick tests pin it. `ladder-sell-check-dry` holds the dry-run validation calls (the buy's and the sell check's) to the
+  broker's dry run. A new live guard adds its own mutant.
 
 ## Boundaries
 

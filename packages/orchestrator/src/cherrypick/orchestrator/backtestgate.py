@@ -39,6 +39,8 @@ from typing import Any
 
 from cherrypick.core import home as _home
 
+#: The reason `backtest_feature` gives when the keyring has no vendor key (the refresh job records it).
+NO_KEY = "no vendor key in the keyring"
 DEFAULT_SERVICE = "cherrypick-thetadata"
 DEFAULT_KEY = "api_key"
 KEY_PREFIX = "production"  # cherrypick.core.auth.credentials' default entry prefix
@@ -164,7 +166,7 @@ def backtest_feature(today: date | None = None, key_present=_key_present) -> dic
     if reasons:
         reasons.append("vendor key not checked")
     elif not key_present(cred.get("keyring_service") or DEFAULT_SERVICE, cred.get("key") or DEFAULT_KEY):
-        reasons.append("no vendor key in the keyring")
+        reasons.append(NO_KEY)
     if not _store_has_a_session(_vendor_dir(cfg)):
         reasons.append("no vendor data")
     return {"available": not reasons, "reasons": reasons}

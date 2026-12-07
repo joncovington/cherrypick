@@ -1504,6 +1504,21 @@ def held_why(conn: sqlite3.Connection, row: dict) -> str | None:
     return why.removeprefix(HELD).strip() if why and why.startswith(HELD) else None
 
 
+def held_behind_dead(rows: list[dict]) -> list[dict]:
+    """The queued rows whose prerequisite is dead: the newest row by their `after` name (study/step,
+    among `rows`) failed, stopped or was cancelled, so they can never run."""
+    newest: dict[str, dict] = {}
+    for r in rows:
+        key = f"{r.get('study')}/{r['step']}"
+        if key not in newest or r["id"] > newest[key]["id"]:
+            newest[key] = r
+    return [
+        r
+        for r in rows
+        if r["status"] == "queued" and r.get("after") in newest and newest[r["after"]]["status"] in DEAD
+    ]
+
+
 def attention(path: Path | None = None) -> dict | None:
     """The rows that need someone, read without writing: `failed`, each job's newest failed or stopped
     row that nothing has fixed, retried or set aside (`failure_state` open), newest first; and `held`,
