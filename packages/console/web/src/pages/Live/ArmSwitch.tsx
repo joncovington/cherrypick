@@ -30,12 +30,30 @@ export interface StripModel {
   title: string;
   sub: string;
   lockedReason: string | null;
+  /** The arm stands across days (the ladder's `live.arm_persists`): switching off ends it, not a day. */
+  standing: boolean;
 }
 
 /** What the strip says, from the loop's own reading and the server's attempt. Pure. */
 export function stripModel(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAttempt | null, halted: boolean): StripModel {
+  const standing = l.arm.standing === true && l.arm.armed;
   const armed = l.arm.armed && !l.arm.pastDisarm;
-  const where = `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"} · self-disarms ${l.arm.disarmTime} ET`;
+  const base = `${l.arm.symbol ?? "no symbol"} · arm ${l.arm.arm ?? "not set"}`;
+  const where = standing
+    ? `${base} · stands every trading day · buys end ${l.arm.disarmTime} ET each session`
+    : `${base} · self-disarms ${l.arm.disarmTime} ET`;
+  const model = stripState(l, sw, attempt, halted, armed, where);
+  return { ...model, standing, ...(standing && model.state === "armed" ? { title: "Armed until switched off" } : {}) };
+}
+
+function stripState(
+  l: LiveTodayLoop,
+  sw: LiveLoopSwitch,
+  attempt: ArmAttempt | null,
+  halted: boolean,
+  armed: boolean,
+  where: string,
+): Omit<StripModel, "standing"> {
   if (attempt !== null && attempt.state === "running") {
     return {
       state: "pending",
@@ -117,7 +135,9 @@ export function ArmStrip({
               : m.state === "pending"
                 ? `Arming ${l.loop} for today`
                 : m.on
-                  ? `Switch ${l.loop} off for today`
+                  ? m.standing
+                    ? `Switch ${l.loop} off (ends the standing arm)`
+                    : `Switch ${l.loop} off for today`
                   : `Arm ${l.loop} for today`
           }
           title={m.lockedReason ?? undefined}
@@ -142,7 +162,7 @@ export function ArmStrip({
         </div>
       ) : null}
       {dialog === "arm" ? <ArmDialog loop={l.loop} onClose={() => setDialog(null)} /> : null}
-      {dialog === "disarm" ? <DisarmDialog loop={l.loop} onClose={() => setDialog(null)} /> : null}
+      {dialog === "disarm" ? <DisarmDialog loop={l.loop} standing={m.standing} onClose={() => setDialog(null)} /> : null}
     </>
   );
 }
@@ -541,7 +561,7 @@ export function ConfirmDialog({
 
 // ------------------------------------------------------------------------------ the disarm confirm
 
-export function DisarmDialog({ loop, onClose }: { loop: string; onClose: () => void }) {
+export function DisarmDialog({ loop, standing = false, onClose }: { loop: string; standing?: boolean; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -554,7 +574,12 @@ export function DisarmDialog({ loop, onClose }: { loop: string; onClose: () => v
         setError(out.detail);
         return;
       }
-      pushToast({ tone: "exit", title: `${loop} switched off for today`, message: out.detail, ttlMs: 8000 });
+      pushToast({
+        tone: "exit",
+        title: standing ? `${loop} switched off` : `${loop} switched off for today`,
+        message: out.detail,
+        ttlMs: 8000,
+      });
       void qc.invalidateQueries({ queryKey: LIVE_ARMING_KEY });
       void qc.invalidateQueries({ queryKey: ["live-today"] });
       onClose();
@@ -567,8 +592,12 @@ export function DisarmDialog({ loop, onClose }: { loop: string; onClose: () => v
   return (
     <Sheet
       kick="Switch off"
-      title={`Switch ${loop} off for today?`}
-      sub="Disarming stops new entries. It places no order."
+      title={standing ? `Switch ${loop} off?` : `Switch ${loop} off for today?`}
+      sub={
+        standing
+          ? "This ends the standing arm. Arming again needs a fresh YES. Disarming stops new entries. It places no order."
+          : "Disarming stops new entries. It places no order."
+      }
       held={busy}
       onClose={onClose}
       foot={

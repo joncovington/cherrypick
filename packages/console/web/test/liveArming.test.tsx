@@ -157,6 +157,31 @@ describe("the strip's model", () => {
     const byHand = loop("ladder", { arm: { ...ended.arm, endedToday: { armedAt: "02:11", endedAt: "11:00", reason: null } } });
     expect(stripModel(byHand, sw("ladder"), null, false).sub).toContain("disarmed at 11:00");
   });
+  it("a standing ladder arm reads armed until switched off, never self-disarming", () => {
+    const base = loop("ladder");
+    const standing = loop("ladder", {
+      arm: { ...base.arm, armed: true, standing: true, symbol: "SOXL", arm: "session", disarmTime: "20:00" },
+    });
+    const m = stripModel(standing, sw("ladder"), null, false);
+    expect(m).toMatchObject({ state: "armed", on: true, title: "Armed until switched off", standing: true });
+    expect(m.sub).toBe("SOXL · arm session · stands every trading day · buys end 20:00 ET each session");
+    expect(m.sub).not.toContain("self-disarms");
+    const out = clean(renderToString(<ArmStrip l={standing} sw={sw("ladder")} attempt={null} halted={false} />));
+    expect(out).toContain('aria-label="Switch ladder off (ends the standing arm)"');
+    expect(out).not.toContain("for today");
+    // A per-day arm keeps its words.
+    const perDay = stripModel(loop("ladder", { arm: { ...base.arm, armed: true } }), sw("ladder"), null, false);
+    expect(perDay).toMatchObject({ title: "Armed for today", standing: false });
+    expect(perDay.sub).toContain("self-disarms");
+  });
+  it("switching a standing arm off says it ends the arm, not the day", () => {
+    const wrap = (node: React.ReactNode) => renderToString(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
+    const standing = clean(wrap(<DisarmDialog loop="ladder" standing onClose={() => undefined} />));
+    expect(standing).toContain("Switch ladder off?");
+    expect(standing).toContain("This ends the standing arm. Arming again needs a fresh YES.");
+    expect(standing).not.toContain("for today");
+    expect(clean(wrap(<DisarmDialog loop="meic" onClose={() => undefined} />))).toContain("Switch meic off for today?");
+  });
   it("a halt locks arming, with the words", () => {
     expect(stripModel(meic, sw("meic"), null, true)).toMatchObject({ state: "locked", on: false, lockedReason: HALT_LOCK });
     expect(HALT_LOCK).toBe("Clear the halt first. Arming never undoes a halt.");

@@ -186,7 +186,11 @@ function loopColumns(working: boolean): Column<LiveTodayLoop>[] {
         return (
           <td
             className={arm.cls}
-            title={`arm record ${l.arm.date ?? "none"}${l.arm.at !== null ? ` (written ${l.arm.at})` : ""}; disarm ${l.arm.disarmTime} ET`}
+            title={
+              l.arm.standing === true
+                ? `standing arm given ${l.arm.date ?? "?"}; buys end ${l.arm.disarmTime} ET each session`
+                : `arm record ${l.arm.date ?? "none"}${l.arm.at !== null ? ` (written ${l.arm.at})` : ""}; disarm ${l.arm.disarmTime} ET`
+            }
           >
             {arm.text}
           </td>

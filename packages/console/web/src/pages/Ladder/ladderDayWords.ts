@@ -615,7 +615,11 @@ export function liveStatusWords(
   ];
   if (status.armedToday === true) {
     return unmet.length === 0
-      ? { tone: "ok", head: "Armed for today; every gate holds.", facts }
+      ? {
+          tone: "ok",
+          head: status.standing === true ? "Armed until switched off; every gate holds." : "Armed for today; every gate holds.",
+          facts,
+        }
       : { tone: "bad", head: `Armed, but not ready: ${unmet.join(", ")}.`, facts };
   }
   if (onlyArmRecordUnmet(status)) {
@@ -642,12 +646,21 @@ export function liveStatusWords(
   return { tone: "bad", head: `Not ready: ${(others.length > 0 ? others : unmet).join(", ") || "a gate"}.`, facts };
 }
 
+/** The day a standing arm was given, while one stands; null for a per-day arm or none. */
+export function standingSince(status: LadderLiveStatus | undefined): string | null {
+  return status?.ok === true && status.standing === true ? (status.armedSince ?? null) : null;
+}
+
 /** When the loop was armed against the window it trades: an arm before the window opens is the
  *  arm record being written (`live-ladder-start`), the loop working only inside its hours. */
-export function armedWords(day: LadderLiveDay): string {
+export function armedWords(day: LadderLiveDay, standingSince: string | null = null): string {
   const a = day.armed;
   const start = day.hours?.start ?? "08:15";
   const end = day.hours?.end ?? "20:00";
+  // A standing arm writes no arm row on the sessions after the one it was given in.
+  if (a.armed_at === null && standingSince !== null && day.date >= standingSince) {
+    return `Armed by the standing arm given ${standingSince} · still armed.`;
+  }
   if (a.armed_at === null) return "Not armed this session.";
   const until =
     a.disarmed_at !== null ? ` · ${isSelfDisarm(a.disarm_reason) ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed";
