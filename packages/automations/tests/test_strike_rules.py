@@ -320,3 +320,34 @@ def test_monthly_is_a_flag():
     rule = {"kind": "between", "min": 45, "max": 60, "monthly": "yes"}
     assert arms_mod._expiry_problems("x.expiry", rule) == ["x.expiry.monthly: true or false"]
     assert arms_mod._expiry_problems("x.expiry", {**rule, "monthly": True}) == []
+
+
+def test_a_bracketed_delta_needs_a_quoted_delta_on_each_side_of_its_target():
+    """#1896: weeklyput's refusal, as an opt-in key. A window whose quoted puts all sit on one side of
+    the target places no leg, where `nearest` alone would take the edge of the window."""
+    c = chain_of(
+        {
+            (5980, "P"): (0.9, 1.1, -0.18),
+            (5990, "P"): (1.4, 1.6, -0.24),
+            (6000, "P"): (2.9, 3.1, -0.33),
+            (6010, "C"): (0.9, 1.1, 0.05),
+        }  # fmt: skip
+    )
+    rule = {"rule": "delta", "target": 0.25, "match": "nearest", "bracketed": True}
+    assert pick(rule, chain=c) == 5990.0
+    assert pick({**rule, "target": 0.10}, chain=c) is None  # every put is above 0.10
+    assert pick({**rule, "target": 0.10, "bracketed": False}, chain=c) == 5980.0
+    assert pick({**rule, "target": 0.40}, chain=c) is None  # every put is below 0.40
+    assert pick({**rule, "target": 0.33}, chain=c) == 6000.0  # a delta at the target sits on both sides
+    assert pick({**rule, "target": 0.05}, chain=c, right="C") == 6010.0
+    # Without the key the pick is unchanged: the nearest, however far.
+    assert pick({"rule": "delta", "target": 0.10, "match": "nearest"}, chain=c) == 5980.0
+
+
+def test_bracketed_is_true_or_false_on_a_delta_rule_only():
+    assert with_leg({"rule": "delta", "target": 0.1, "match": "nearest", "bracketed": True}) == []
+    assert any(
+        ".strike.bracketed: true or false" in p
+        for p in with_leg({"rule": "delta", "target": 0.1, "match": "nearest", "bracketed": 1})
+    )
+    assert any("unknown key 'bracketed'" in p for p in with_leg({"rule": "spot", "bracketed": True}))

@@ -241,11 +241,16 @@ def _whole(value) -> bool:
 
 def span(rule: dict) -> tuple[int, int] | None:
     """The fewest and most calendar days out an expiry rule can land, or None where it has no bound
-    (`at_least`, `after_near`, `market_days`, or a rule whose days are not whole numbers)."""
+    (`at_least`, `after_near`, `market_days`, or a rule whose days are not whole numbers). A `weekly`
+    rule lands within four days short of its `days`."""
     kind = rule.get("kind")
     if kind in ("dte", "calendar") and _whole(rule.get("days")):
         tol = rule.get("tolerance", 0)
         return (rule["days"] - tol, rule["days"] + tol) if _whole(tol) else None
+    if kind == "weekly" and _whole(rule.get("days")):
+        # The entry is the first session on or after the expiry less `days`: up to three days late
+        # (a holiday Friday and the weekend), and the expiry up to a day early (a holiday Friday).
+        return (max(rule["days"] - 4, 0), rule["days"])
     if kind == "between" and _whole(rule.get("max")):
         low = rule.get("min", 0)
         return (low, rule["max"]) if _whole(low) else None

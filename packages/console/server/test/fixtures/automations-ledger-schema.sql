@@ -38,7 +38,7 @@ CREATE TABLE automations_legs (
     occ_symbol       TEXT,
     status           TEXT NOT NULL DEFAULT 'open',
     created_at       TEXT,
-    updated_at       TEXT,
+    updated_at       TEXT, expiration TEXT,
     UNIQUE(position_id, leg_role)
 );
 CREATE TABLE automations_loop_iterations (
@@ -105,9 +105,11 @@ CREATE TABLE automations_positions (
     worst_mark_time     TEXT,
     best_mark_value     REAL,
     best_mark_time      TEXT,
+    peak_pnl            REAL,
+    floor_settled       INTEGER,
     created_at          TEXT,
     updated_at          TEXT
-);
+, assignment_exposed_at TEXT);
 CREATE TABLE automations_snapshots (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     ts            TEXT NOT NULL,
@@ -125,6 +127,7 @@ CREATE TABLE automations_trail (
     trade_date  TEXT NOT NULL,
     minute      INTEGER NOT NULL,
     spot        REAL NOT NULL,
+    day_volume  REAL,
     UNIQUE(symbol, trade_date, minute)
 );
 CREATE TABLE measurement_breaks (

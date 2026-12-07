@@ -60,6 +60,17 @@ reading open, the engine fixes one and says so here, because each is a measureme
 - **"Exactly N market days"** is the next N trading days; **~20 days** is the listed expiry within three
   calendar days of the target, the nearest first. **At least N** is the nearest listed expiry N or more
   calendar days out; **between N and M** the nearest in that window (or the farthest, `prefer: last`).
+- **The weekly cycle** (`{"kind": "weekly", "days": N}`, `weekly.py`) is item 57's: the week's expiry (its
+  Friday, or Thursday when the Friday is a holiday), never a standard monthly nor a weekly whose trade
+  shares a session with a monthly's, entered on the first session on or after the expiry less N days. A
+  session that enters no cycle is not due: `engine.decide` refuses it `off_cycle` (the trigger's step, so
+  `entries.by_rule` counts it as the automation's own rule), and the stream request and the day's register
+  leave it out (`engine.on_cycle`). Weeklyput's `clock` holds the same rule; the two agree on every session
+  from 2016-03 to 2026-12.
+- **A bracketed delta** (`"bracketed": true` on a `delta` strike rule) places no leg unless a quoted option
+  of that right sits at or below the target delta and another at or above it, so a stream window that
+  stops short of the target refuses (`strike:<leg>`) rather than take its edge. The delta is the stream
+  cache's greeks, not item 57's Black delta on the parity forward.
 - **Opening-range entry** evaluates once, at the first minute after the range whose spot is above its high
   (`single_shot`), as the bot's tree tags the breakout and does not look again.
 - **Touch exits** read the spot against the entry spot: a negative `pct` or `points` is a fall.
@@ -158,6 +169,19 @@ an arm, only for what an arm reads (`feed.reads`).
 `automations_positions` holds the whole money layout on the row: `entry_value` + `exit_value` = `gross_pnl`;
 `gross_pnl` - `fees` (open plus close) - `settlement` - `slippage` = `net_pnl`. `exit_reason` is `touch`,
 `event`, `stop`, `trailing_stop`, `profit_target`, `delta`, `signal`, `dte`, `time` or `settlement`.
+`assignment_exposed_at` is the first usable mark at which a sold put on a symbol that does not settle in
+cash (never an index in `core.fees`) was in the money with under 0.05 a share of time value at its mid
+(`paper_loop.assignment_exposed`): early assignment measured, never booked; the net is unchanged.
+
+**The weekly-put group** (`config.example.json`, shipped off): weeklyput's experiment as seven automations,
+`weekly-put-spx`, `-spy`, `-qqq`, `-iwm` (one put sold at a bracketed 0.10 delta) and
+`weekly-put-spread-spy`, `-qqq`, `-iwm` (the same put and one bought at a bracketed 0.03 delta, a zero credit
+refused by `mid_price`'s `min`), each on the weekly cycle of 7 days, entered 15:45 to 15:55, held to the
+posted close, one contract, at most two open (the last cycle's put waits for its close as the next enters).
+Their record is new, never pooled with weeklyput's, and switching the group on is a declared boundary: a
+research item names the automations, their start, and where they differ from weeklyput (the delta source,
+an in-the-money ETF put's cash-settlement charge, the naked put's capital at its maximum loss), with a
+forward check per automation. Weeklyput runs beside them until item 69 has its 40 cycles.
 
 Entries are measured against item 75's replay, as weeklyput's are against item 57's. Measurement-affecting
 changes (a window, a gate, an arm's rule, the fill) go to a declared boundary with a `measurement_breaks`

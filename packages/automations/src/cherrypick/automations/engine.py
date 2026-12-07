@@ -14,7 +14,7 @@ from cherrypick.core import entrychecks, signals
 
 from . import gates as gates_mod
 from . import indicators as ind
-from . import pricing, sizing, strikes
+from . import pricing, sizing, strikes, weekly
 from .model import Chain, Decision, Entry, Leg, OpenPosition, Snapshot, as_of, far_legs, hhmm
 
 ET = ZoneInfo("America/New_York")
@@ -27,6 +27,13 @@ def resolve_expiry(arm: dict, snap: Snapshot) -> str | None:
     `between` count calendar days from the session; the others aim at a date and take the listed expiry
     nearest it within `tolerance`. `monthly` keeps only the standard monthlies."""
     return _resolve(arm["expiry"], snap)
+
+
+def on_cycle(arm: dict, day: date) -> bool:
+    """Whether `day` is one the arm's expiry rule can enter: always, but for a `weekly` rule only a
+    cycle's entry session (`weekly.cycle_entering`)."""
+    rule = arm.get("expiry") or {}
+    return rule.get("kind") != "weekly" or weekly.cycle_entering(day, rule["days"]) is not None
 
 
 def has_far_legs(arm: dict) -> bool:
@@ -57,6 +64,9 @@ def _resolve(rule: dict, snap: Snapshot, *, after: str | None = None) -> str | N
     if rule.get("monthly"):
         listed = [e for e in listed if cal.is_monthly_expiry(date.fromisoformat(e))]
     today = snap.session_date
+    if rule["kind"] == "weekly":
+        cycle = weekly.cycle_entering(today, rule["days"])
+        return cycle.isoformat() if cycle is not None and cycle.isoformat() in listed else None
     if rule["kind"] in ("at_least", "between"):
         lo = rule["days"] if rule["kind"] == "at_least" else rule["min"]
         hi = None if rule["kind"] == "at_least" else rule["max"]
@@ -223,6 +233,8 @@ def decide(arm: dict, snap: Snapshot, *, costs: dict | None = None) -> Decision:
     if snap.session_date.weekday() not in arm["weekdays"]:
         return fail("weekday", snap.session_date.weekday())
     ok("weekday", snap.session_date.weekday())
+    if not on_cycle(arm, snap.session_date):
+        return fail("off_cycle", snap.session)
     due, v = entry_due(arm, snap)
     if not due:
         return fail("entry_not_due", v)

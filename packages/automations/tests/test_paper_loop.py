@@ -240,11 +240,17 @@ def test_the_spot_is_recorded_a_minute_at_a_time(tmp_path):
 
 
 def test_the_shipped_config_resolves_to_the_eight_arms_with_the_four_item_75_failed_off():
+    """The example ships item 75's eight, the four it failed off, and the weekly-put group's seven, the
+    group off (#1896): none of them enters and the stream request asks for none of their symbols."""
     config = config_mod.load_config(
         str(__import__("pathlib").Path(__file__).resolve().parents[1] / "config.example.json")
     )
     arms = config_mod.load_arms(config)
-    assert len(arms) == 8
+    assert len(arms) == 15
+    assert {n for n, a in arms.items() if a.get("group") == "weekly-put"} == {
+        "weekly-put-spx", "weekly-put-spy", "weekly-put-qqq", "weekly-put-iwm",
+        "weekly-put-spread-spy", "weekly-put-spread-qqq", "weekly-put-spread-iwm",
+    }  # fmt: skip
     assert set(config_mod.enabled(arms)) == {
         "iron-condor-1345",
         "put-spread-1300",
