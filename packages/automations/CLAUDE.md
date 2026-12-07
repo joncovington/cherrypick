@@ -178,10 +178,10 @@ cash (never an index in `core.fees`) was in the money with under 0.05 a share of
 `weekly-put-spread-spy`, `-qqq`, `-iwm` (the same put and one bought at a bracketed 0.03 delta, a zero credit
 refused by `mid_price`'s `min`), each on the weekly cycle of 7 days, entered 15:45 to 15:55, held to the
 posted close, one contract, at most two open (the last cycle's put waits for its close as the next enters).
-Their record is new, never pooled with weeklyput's, and switching the group on is a declared boundary: a
-research item names the automations, their start, and where they differ from weeklyput (the delta source,
-an in-the-money ETF put's cash-settlement charge, the naked put's capital at its maximum loss), with a
-forward check per automation. Weeklyput runs beside them until item 69 has its 40 cycles.
+Their record is new, never pooled with weeklyput's, and switching the group on is a declared boundary: research
+item 121 names the automations, their start (2027-01-04, the group's `start` when it is switched on), and
+where they differ from weeklyput (the delta source, an in-the-money ETF put's cash-settlement charge, the
+naked put's capital at its maximum loss), with a forward check per automation. Weeklyput runs beside them until item 69 has its 40 cycles.
 
 Entries are measured against item 75's replay, as weeklyput's are against item 57's. Measurement-affecting
 changes (a window, a gate, an arm's rule, the fill) go to a declared boundary with a `measurement_breaks`
