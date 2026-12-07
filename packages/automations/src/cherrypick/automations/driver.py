@@ -192,7 +192,11 @@ def _settle(history, session, book) -> None:
             price = history.settle(pos.entry.expiry)
             if price is not None:
                 book.open.remove(pos)
-                book.trades.append(engine.settle_position(pos, price, pos.entry.expiry))
+                trade = engine.settle_position(pos, price, pos.entry.expiry)
+                # Only a store history can settle on a stand-in; the chain histories give no price instead.
+                if getattr(history, "settled_on_last_spot", lambda _: False)(pos.entry.expiry):
+                    trade["no_official_close"] = True
+                book.trades.append(trade)
 
 
 def run(

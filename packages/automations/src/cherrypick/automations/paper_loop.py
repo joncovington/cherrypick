@@ -96,6 +96,7 @@ def _position(pos: dict) -> engine.Position:
 def _close_fields(pos: dict, trade: dict, *, spot, when: datetime, source: str, settle_price=None) -> dict:
     """The ledger columns of a finished trade. `exit_value` is derived from the trade's gross and the
     entry value, so the identity `entry_value + exit_value = gross_pnl` holds to the cent."""
+    modeled = floortotals.kinds(trade)
     return {
         "status": "closed",
         "exit_reason": trade["exit_kind"],
@@ -116,6 +117,9 @@ def _close_fields(pos: dict, trade: dict, *, spot, when: datetime, source: str, 
         "net_stress": trade["net"]["stress"],
         "net_mid": trade["net"]["mid"],
         "floor_settled": 1 if floortotals.is_floor(trade) else None,
+        # The other modeled kinds paper can carry (`floortotals.KINDS`); `no_official_close` is replay's.
+        "estimated": 1 if "estimated" in modeled else None,
+        "bounded": 1 if "bounded" in modeled else None,
     }
 
 

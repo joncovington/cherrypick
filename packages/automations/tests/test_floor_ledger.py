@@ -74,3 +74,50 @@ def test_the_helper_is_the_only_place_the_ledger_line_decides(monkeypatch, tmp_p
     monkeypatch.setattr(floortotals, "is_floor", lambda row: True)
     line = analytics.summary(conn)["combined"]
     assert line["floor_settled"] == 1 and line["net_priced"] is None
+
+
+def _trade(**marks):
+    return {
+        "exit_kind": "stop", "exit_session": "2026-02-02", "exit_minute": 700, "exit_mid": -1.0,
+        "gross": 10.0, "fees": 1.0, "settlement": 0.0,
+        "slippage": {"verdict": 1.0, "stress": 2.0}, "net": {"verdict": 8.0, "stress": 7.0, "mid": 9.0},
+        **marks,
+    }  # fmt: skip
+
+
+def _fields(trade):
+    from datetime import datetime
+
+    from cherrypick.automations import paper_loop
+
+    return paper_loop._close_fields(
+        {"entry_value": 0.0}, trade, spot=6000.0, when=datetime(2026, 2, 2, 11, 40), source="test"
+    )
+
+
+def test_the_paper_ledger_keeps_every_modeled_kind_the_trade_carries():
+    f = _fields(_trade(floor_settled=True, estimated=True, bounded=True))
+    assert (f["floor_settled"], f["estimated"], f["bounded"]) == (1, 1, 1)
+    only = _fields(_trade(bounded=True))
+    assert (only["floor_settled"], only["estimated"], only["bounded"]) == (None, None, 1)
+    plain = _fields(_trade())
+    assert (plain["floor_settled"], plain["estimated"], plain["bounded"]) == (None, None, None)
+
+
+def test_a_replay_only_kind_has_no_ledger_column():
+    """Paper settles only on a posted close, so `no_official_close` never reaches the ledger."""
+    f = _fields(_trade(no_official_close=True))
+    assert "no_official_close" not in f
+
+
+def test_opening_an_old_ledger_adds_the_estimated_and_bounded_columns_null(tmp_path):
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute(f"CREATE TABLE automations_positions ({OLD_COLUMNS})")
+    old.execute("INSERT INTO automations_positions (position_id, arm, net_pnl) VALUES ('a', 'cal', 5.0)")
+    old.commit()
+    old.close()
+    conn = db.connect(path)
+    row = conn.execute("SELECT * FROM automations_positions").fetchone()
+    assert row["estimated"] is None and row["bounded"] is None and row["net_pnl"] == 5.0
+    assert db.stale_writer_columns(conn) == []

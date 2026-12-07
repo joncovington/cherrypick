@@ -93,6 +93,22 @@ def test_the_far_wing_leaves_the_band_and_the_stop_still_fires():
     assert cap >= 0
 
 
+def test_a_close_with_a_leg_beyond_the_band_is_marked_bounded_and_a_quoted_one_is_not():
+    """The worst-end close reads as measured without the mark; `exit_mid` does not move with it."""
+    _, pos = opened()
+    snap = fallen(pos, strikes(pos)["short_put"] - 25)
+    trade = engine.close_position(pos, "stop", snap)
+    assert trade["bounded"] is True
+    far = engine._beyond_band(pos.entry.legs, snap.chains[snap.session])
+    assert trade["exit_mid"] == pytest.approx(
+        engine._credit_now(pos, engine._Bounded(snap.chains[snap.session], pos.entry.legs, far, low=True)),
+        abs=1e-9,
+    )
+    # every leg quoted: the same close carries no mark
+    quoted = engine.close_position(pos, "stop", spx_snapshot(minute=700))
+    assert quoted is not None and "bounded" not in quoted
+
+
 def test_a_leg_missing_inside_the_band_is_still_no_reading():
     _, pos = opened()
     snap = fallen(pos, strikes(pos)["short_put"] - 25, drop=["long_put"])
