@@ -19,8 +19,11 @@ export interface LiveTodayArm {
   stale: boolean;
   /** `live.disarm_time`, else the loop's own default (17:00 ET). */
   disarmTime: string;
-  /** Past the disarm time today: an armed record is one the next tick deletes. */
+  /** Past the disarm time today: an armed record is one the next tick deletes. Never true while the arm stands. */
   pastDisarm: boolean;
+  /** The ladder's standing arm (`live_gates.standing_arm`): armed every trading day until a person
+   *  switches it off. The disarm time then ends each session's buys, not the arm. Absent on the other loops. */
+  standing?: boolean;
   /** The module's live master switch (`enable_live_trading` or `live.enabled`); null = unreadable, never "off". */
   liveEnabled: boolean | null;
   /** The configured live arm (`live.arm`), where the module has one. */

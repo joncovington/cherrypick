@@ -723,6 +723,20 @@ describe("the today page's edges (#1741)", () => {
     expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: null } }))).toBe("Not armed this session.");
   });
 
+  it("a standing arm reads armed on a later session with no arm row of its own", () => {
+    const d = liveDay({ armed: { ...liveDay().armed, armed_at: null, disarmed_at: null, disarm_reason: null } });
+    expect(words.armedWords(d, d.date)).toBe(`Armed by the standing arm given ${d.date} · still armed.`);
+    // A session before the standing arm was given keeps its own reading.
+    expect(words.armedWords(d, "2999-01-01")).toBe("Not armed this session.");
+    expect(words.armedWords(d, null)).toBe("Not armed this session.");
+    expect(words.liveStatusWords(status({ armedToday: true, standing: true, unmetGates: [] }), { closed: false }).head).toBe(
+      "Armed until switched off; every gate holds.",
+    );
+    expect(words.liveStatusWords(status({ armedToday: true, unmetGates: [] }), { closed: false }).head).toBe(
+      "Armed for today; every gate holds.",
+    );
+  });
+
   it("closes the session at the window's end to the minute", () => {
     const at = (iso: string) => Date.parse(iso);
     expect(sessionClosed(true, "20:00", at("2026-12-04T20:00:00-05:00"))).toBe(true);

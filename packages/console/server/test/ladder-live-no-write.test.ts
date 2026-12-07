@@ -149,7 +149,7 @@ describe("the ladder's live surface has no write path", () => {
   });
 
   it("says where arming is done and never offers it", () => {
-    expect(PAGE).toContain("Arm it for today from the Live page. Nothing here arms.");
+    expect(PAGE).toContain("Arm it from the Live page. Nothing here arms.");
     for (const bad of [/\barm(ing)?\s*=/, /setHalt|clearHalt|RESUME LIVE/, /enable_live_trading/]) {
       expect(bad.test(code(PAGE)), String(bad)).toBe(false);
     }

@@ -294,7 +294,8 @@ When in doubt, halt first. Halting is free and reversible.
 A third way to the same record, **off by default**. Set `"live_arming": true` in
 `~/.cherrypick/config/console.json` and restart the console. Each live loop's card on the Live page's
 `today` tab then has an "Armed for today / Not armed today" strip with a switch, for MEIC's main account
-and the ladder. A second broker login's MEIC account shows a locked switch with the reason it cannot arm
+and the ladder. A standing ladder arm reads "Armed until switched off", with the time its buys end each
+session, and stays armed past that time; switching it off says it ends the standing arm. A second broker login's MEIC account shows a locked switch with the reason it cannot arm
 (arm it from the command line); flies and bwb show none. With the setting off or absent, the cards are
 exactly as they were and the console cannot arm anything.
 

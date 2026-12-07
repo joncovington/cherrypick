@@ -14,7 +14,7 @@ import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
 import { price, targetText, whenEt } from "./ladderModels";
 import { useLadderLiveDay } from "../../lib/api";
 import { LadderLiveDayView, useDayParam } from "./LadderDay";
-import { armedWords, gateState, isSelfDisarm, liveStatusWords, liveStory } from "./ladderDayWords";
+import { armedWords, gateState, isSelfDisarm, liveStatusWords, liveStory, standingSince } from "./ladderDayWords";
 import { etTimeOfDay, etToday } from "../../lib/etTime";
 
 /**
@@ -195,7 +195,7 @@ function LiveBrief({ live, status }: { live: LadderLivePayload | undefined; stat
         <LiveStatusLine live={live} status={status} armName={d?.arm ?? null} funds={d?.funds ?? []} closed={closed} />
         {d !== null && (
           <p className="muted ld-small ld-note">
-            {d.date}: {armedWords(d)} {liveStory(d).rest}
+            {d.date}: {armedWords(d, standingSince(status))} {liveStory(d).rest}
           </p>
         )}
       </Card>
@@ -564,7 +564,7 @@ export function LadderLiveToday({ live, status }: { live: LadderLivePayload | un
         <LadderLiveDayView res={day.data} status={status} detail={detail} />
       )}
       <p className="ts-muted ts-status" role="note">
-        Arm it for today from the Live page. Nothing here arms.
+        Arm it from the Live page. Nothing here arms.
       </p>
     </div>
   );

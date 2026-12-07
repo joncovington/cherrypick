@@ -621,10 +621,13 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     readModuleGate(config, "ladder").liveEnabled,
     symbols.length === 0 ? null : symbols.join("/"),
   );
-  if (ladderArmStands(live, record)) {
-    // A standing arm holds every trading day until a person disarms it: never stale on its date.
+  arm.standing = ladderArmStands(live, record);
+  if (arm.standing) {
+    // A standing arm holds every trading day until a person disarms it: never stale on its date, and
+    // never past disarm (`disarm_at` cancels the session's buys and keeps the record).
     arm.armed = true;
     arm.stale = false;
+    arm.pastDisarm = false;
   }
   arm.endedToday = endedArm(config, "ladder", session);
   const base = {

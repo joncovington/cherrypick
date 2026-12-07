@@ -221,7 +221,7 @@ describe("LIVE and dry-run are told apart", () => {
 
   it("says where arming is done, and carries no control", () => {
     const out = html(<LadderLive live={payload()} status={status()} />);
-    expect(out).toContain("Arm it for today from the Live page. Nothing here arms.");
+    expect(out).toContain("Arm it from the Live page. Nothing here arms.");
     // The only buttons are the page chrome every card has: collapse, the help "?", the columns menu, a sort header.
     const chrome = ["btn btn-quiet collapse-toggle collapse-toggle-open", "btn btn-quiet collapse-toggle", "help-q", "mode-btn", "th-sort"];
     const classes = [...out.matchAll(/<button[^>]*class="([^"]*)"/g)].map((m) => m[1]!.trim());
