@@ -2852,6 +2852,19 @@ def _board(cfg=None):
         first = next(iter(row.get("scripts") or []), None)
         return not isinstance(first, str) or (root / first).is_file()
 
+    from cherrypick.orchestrator import studychain
+
+    def chain_of(row: dict) -> tuple[bool, int | None]:
+        """Whether its first script declares a CHAIN, and its REREAD_DAYS. One that cannot be read
+        says it has a chain, so the board asks for it as before."""
+        first = next(iter(row.get("scripts") or []), None)
+        if not isinstance(first, str) or not (root / first).is_file():
+            return True, None
+        try:
+            return bool(studychain.read_chain(root / first)), studychain.read_reread(root / first)
+        except (studychain.BadChain, OSError, SyntaxError):
+            return True, None
+
     try:
         forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else None
     except Exception:  # a ledger that cannot be read costs the line its count, never the board
@@ -2869,6 +2882,7 @@ def _board(cfg=None):
         forward=forward,
         has_script=has_script,
         unqueued={h["study"]: h["why"] for h in studyautoqueue.held()},
+        chain_of=chain_of,
     )
     out["unregistered"] = hypotheses.unregistered(reg, set(out["unregistered"]) | _study_folders())
     return out, read

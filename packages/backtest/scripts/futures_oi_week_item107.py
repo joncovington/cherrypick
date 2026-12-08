@@ -56,7 +56,9 @@ FORECAST_RULE = {
     "splits": [],
 }
 
-#: The research-queue chain, queued again whenever a fresh read is wanted.
+#: The research-queue chain. The auto-queue job queues it again `REREAD_DAYS` after its last read,
+#: so each week's CFTC report is read until the rule has its rows.
+REREAD_DAYS = 7
 CHAIN = (
     {"step": "fetch", "kind": "script", "args": ["fetch"], "output": "{results}/SPX.csv"},
     {"step": "study", "kind": "script", "args": ["study"], "output": "{results}/results.json"},

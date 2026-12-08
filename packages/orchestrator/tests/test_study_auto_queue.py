@@ -106,6 +106,75 @@ def test_a_chain_someone_cancelled_stays_cancelled(repo, tmp_path):
     assert [r["status"] for r in rq.rows(tmp_path / "q.db")] == ["cancelled"]
 
 
+# --------------------------------------------------------------------------- re-reads
+REREAD = CHAIN + "REREAD_DAYS = 7\n"
+
+
+def _done(tmp_path, repo, row, days_ago, status="done", step="study"):
+    """One finished row of the study, `days_ago` days back (ET, as the queue stamps it)."""
+    rq.add(row["study"], "script", {"path": row["scripts"][0], "args": []}, step=step, path=tmp_path / "q.db",
+           root=repo, tracked=lambda root, p: True)  # fmt: skip
+    at = (
+        (aq.datetime.now(rq.ET) - aq.timedelta(days=days_ago))
+        .replace(tzinfo=None)
+        .isoformat(timespec="seconds")
+    )
+    with rq.connect(tmp_path / "q.db") as conn:
+        conn.execute("UPDATE tasks SET status = ?, finished_at = ? WHERE id = (SELECT MAX(id) FROM tasks)",
+                     (status, at))  # fmt: skip
+
+
+def test_a_study_that_declares_a_reread_is_queued_again_once_its_last_read_is_that_old(repo, tmp_path):
+    # Below the threshold on purpose: the script's REREAD_DAYS is the agreement to read it again.
+    row = _row(N - 10)
+    _write(repo, row, REREAD)
+    _done(tmp_path, repo, row, 3)
+    assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
+    _done(tmp_path, repo, row, 8, step="plan")  # the newest finish decides, not the oldest
+    assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
+    with rq.connect(tmp_path / "q.db") as conn:
+        conn.execute("UPDATE tasks SET finished_at = '2000-01-01T00:00:00'")
+    sent = []
+    out = _run(repo, tmp_path, {"hypotheses": [row]}, sent=sent)
+    assert out == {"queued": [{"study": row["study"], "steps": ["plan", "study"], "again": True}], "held": []}
+    assert sent and sent[0][1] == f"Research study read again: Study {N - 10} ({row['study']})"
+    # Its rows are live now: the next pass leaves it be.
+    assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
+
+
+@pytest.mark.parametrize(
+    "status, body, reg_status",
+    [
+        ("cancelled", REREAD, "declared"),  # someone stopped it: it stays stopped
+        ("failed", REREAD, "declared"),  # an open failure is a person's
+        ("done", CHAIN, "declared"),  # no REREAD_DAYS: read once
+        ("done", REREAD, "passed"),  # a verdict is recorded: nothing more to read
+    ],
+)
+def test_what_is_never_read_again(repo, tmp_path, status, body, reg_status):
+    row = _row(N - 10, status=reg_status)
+    _write(repo, row, body)
+    _done(tmp_path, repo, row, 30, status=status)
+    assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
+    assert len(rq.rows(tmp_path / "q.db")) == 1
+
+
+def test_a_study_never_read_is_not_started_by_its_reread(repo, tmp_path):
+    row = _row(N - 10)
+    _write(repo, row, REREAD)
+    assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
+
+
+def test_a_reread_waits_for_main(repo, tmp_path):
+    row = _row(N - 10)
+    _write(repo, row, REREAD)
+    _done(tmp_path, repo, row, 30)
+    out = _run(repo, tmp_path, {"hypotheses": [row]}, branch=lambda root: "off main")
+    assert out == {"queued": [], "held": [], "paused": "off main"}
+    out = _run(repo, tmp_path, {"hypotheses": [row]}, on_main=lambda root, rel: "changed")
+    assert out["queued"] == [] and out["held"] == [{"study": row["study"], "why": "changed", "again": True}]
+
+
 @pytest.mark.parametrize(
     "change, body, on_main, why",
     [

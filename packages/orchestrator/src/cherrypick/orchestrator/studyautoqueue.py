@@ -17,6 +17,13 @@ checkout that is not on `main` pauses the whole pass and is said once (`paused`)
 record older than `STALE` (the job stopped, or was switched off) asks for no one. A study
 judged only on paper (`forward`, no scripts) has nothing to run and is not considered.
 
+A forward-only study reads rows that arrive after its declaration, so one read is not its last. Its
+script may declare `REREAD_DAYS` (`studychain.read_reread`), and the same pass queues its chain again
+(`again`) when the row is still `declared`, has been read before, has no live row, and its newest row
+finished at least that many days ago. The script's own number is the agreement to read it again, so
+this holds below `AUTO_FROM` too; the first read stays a person's there. A newest row that failed or
+was cancelled is a person's, and stops it.
+
 It places no order, writes no config, and runs nothing itself: it only adds research-queue rows.
 """
 
@@ -95,6 +102,39 @@ def _due(row: dict, studies_queued: set[str]) -> bool:
     )
 
 
+def _parse_at(at) -> datetime | None:
+    try:
+        when = datetime.fromisoformat(at)
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=rq.ET)
+
+
+def _again(row: dict, root: Path, path, studies_queued: set[str], now: datetime) -> str | None:
+    """Whether a declared row that was read before is due to be read again: None when it is not, ""
+    when it is, or why it cannot be (a REREAD_DAYS the script gets wrong)."""
+    first = next(iter(row.get("scripts") or []), None)
+    if (
+        row.get("status") != "declared"
+        or row.get("study") not in studies_queued
+        or not isinstance(first, str)
+    ):
+        return None
+    if not (root / first).is_file():
+        return None
+    try:
+        days = studychain.read_reread(root / first)
+    except (studychain.BadChain, OSError, SyntaxError) as exc:
+        return str(exc)
+    if days is None:
+        return None
+    tasks = rq.rows(path, study=row["study"])
+    if not tasks or any(t.get("status") in rq.LIVE for t in tasks) or tasks[0].get("status") != "done":
+        return None  # newest first: a failure or a cancel is a person's
+    last = max((w for t in tasks if (w := _parse_at(t.get("finished_at")))), default=None)
+    return "" if last is not None and now - last >= timedelta(days=days) else None
+
+
 def _why_not(row: dict, root: Path, check: Callable[[Path, str], str | None]) -> str | None:
     """Why a due row cannot be queued before its chain is tried, or None."""
     if hypotheses.card_problems(row.get("card")):
@@ -131,32 +171,41 @@ def run(
     tracked=None,
     results: Callable[[str], Path] = studychain.results_for,
     notify: Callable[[str, str, str], object] = lambda *a: None,
+    now: datetime | None = None,
 ) -> dict:
-    """Queue every due study's chain: `{queued: [{study, steps}], held: [{study, why}]}`, and `paused`
-    with why when the checkout is not on main and some study is due."""
+    """Queue every due study's chain, and again each read-again study's:
+    `{queued: [{study, steps[, again]}], held: [{study, why[, again]}]}`, and `paused` with why when
+    the checkout is not on main and some study is due."""
     root = root or rq.repo_root()
     check, branch = check or on_main, branch or on_branch
+    now = now or datetime.now(rq.ET)
     seen = rq.studies(path)
-    due = [r for r in reg.get("hypotheses", []) if _due(r, seen)]
+    rows = reg.get("hypotheses", [])
+    due = [(r, False, None) for r in rows if _due(r, seen)]
+    for r in rows:
+        why = _again(r, root, path, seen, now)
+        if why is not None:
+            due.append((r, True, why or None))
     queued, held = [], []
     if not due:
         return {"queued": queued, "held": held}
     paused = branch(root)
     if paused:
         return {"queued": queued, "held": held, "paused": paused}
-    for row in due:
+    for row, again, why in due:
         study = row["study"]
-        why = _why_not(row, root, check)
+        mark = {"again": True} if again else {}
+        why = why or (check(root, row["scripts"][0]) if again else _why_not(row, root, check))
         steps, why = ([], why) if why else _queue(row, root, path, tracked, results(study))
         if why is not None:
-            held.append({"study": study, "why": why})
+            held.append({"study": study, "why": why, **mark})
             continue
-        queued.append({"study": study, "steps": steps})
+        queued.append({"study": study, "steps": steps, **mark})
         about = {"title": row.get("title"), "purpose": (row.get("card") or {}).get("purpose")}
         try:
             notify(
                 "INFO",
-                f"Research study queued: {about['title']} ({study})",
+                f"Research study {'read again' if again else 'queued'}: {about['title']} ({study})",
                 f"{hypotheses.opening(about)}{len(steps)} steps: {', '.join(steps)}.",
             )
         except Exception:  # noqa: BLE001 - its rows are in; a notice that failed changes nothing
@@ -197,7 +246,8 @@ def held() -> list[dict]:
         since = rq.studies()
     except Exception:  # noqa: BLE001 - a queue that cannot be read leaves the record as it was
         since = set()
-    return [r for r in rows if r["study"] not in since]
+    # A read-again study has rows by definition: what it was held for stands until the next pass.
+    return [r for r in rows if r.get("again") or r["study"] not in since]
 
 
 def paused() -> str | None:

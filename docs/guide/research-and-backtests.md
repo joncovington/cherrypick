@@ -55,6 +55,14 @@ of research tasks that need someone and on the study's waiting-on line, with why
 checkout is off main, nothing queues itself, and the list says so once. A study declared before item 117 is queued by hand with
 `run.py queue-chain`.
 
+A forward-only study reads rows that arrive after its declaration, so it is read more than once. Its
+script declares `REREAD_DAYS = N` beside its `CHAIN` (1 to 90), and once it has been read the same job
+queues its chain again N days after its last row finished, whatever its item number, until a verdict
+is recorded. A newest row that failed or was cancelled stops it until someone acts. Between reads its
+waiting-on line says when it is read again, and a result that says only `no verdict` is not a
+verdict to record. A study whose script has no `CHAIN` (a tracker run by hand at its declared sample)
+waits on its sample, not on a queue.
+
 The block carries the study's **card**: its purpose, its hypothesis, what we hope to find, and what
 changes if it passes and if it fails, each a sentence or two in plain words with no decimal or dollar figure. A block
 without its whole card is refused, and a later correction to a declared card reaches the register
