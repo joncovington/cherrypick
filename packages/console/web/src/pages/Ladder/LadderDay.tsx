@@ -514,6 +514,7 @@ function ArmsNet({ day }: { day: LadderDay }) {
               <tr key={a.arm}>
                 <td>
                   <span className="mono ld-strong">{a.arm}</span>
+                  {a.twin === true && <span className="ld-livechip">LIVE TWIN</span>}
                   {a.live && <span className="ld-livechip">LIVE ARM</span>}
                   {!a.enabled && <span className="muted ld-small"> history</span>}
                 </td>
@@ -585,15 +586,27 @@ export function LadderPaperDay({
       <Section
         concept="stand"
         tag="the day"
-        question={focal === null ? "What happened?" : focal.live ? "How did the live arm do?" : `How did ${focal.arm} do?`}
+        question={
+          focal === null
+            ? "What happened?"
+            : focal.twin === true
+              ? "How did live's paper twin do?"
+              : focal.live
+                ? "How did the live arm do?"
+                : `How did ${focal.arm} do?`
+        }
       >
         <Card
-          title={focal === null ? "the session" : `${focal.arm}${focal.live ? " · the live arm" : ""}`}
+          title={
+            focal === null
+              ? "the session"
+              : `${focal.arm}${focal.twin === true ? " · live's paper twin" : focal.live ? " · the live arm" : ""}`
+          }
           collapseKey="ladder-day-story"
           className="wh-wide ld-card"
           help={note(
             "The strip",
-            "The arm the page leads with: the one picked in the header, else the live arm. Its net is the lots it sold this session, after fees. Marked change is what its lots open at the close moved through the session, gross at the closing bid, before the cost of selling: the basis the arm strip and the open lots use. Quotes say whether the loop read prices all session. Next buy is where the arm rests next: the next session's level once this session's close has posted, else this close's. The arms share fills, so no figure adds them.",
+            "The arm the page leads with: the one picked in the header, else live's paper twin (the follower, which trades the live block's funds, lot size and caps by the live arm's rule), else the live arm. Its net is the lots it sold this session, after fees. Marked change is what its lots open at the close moved through the session, gross at the closing bid, before the cost of selling: the basis the arm strip and the open lots use. Quotes say whether the loop read prices all session. Next buy is where the arm rests next: the next session's level once this session's close has posted, else this close's. The arms share fills, so no figure adds them.",
           )}
         >
           <p className="muted ld-small ld-note">
@@ -645,7 +658,9 @@ export function LadderPaperDay({
             "The arms share fills, so their nets are never added together. Realized net is gross less fees on the lots sold this session; settlement and slippage are zero for shares. Marked change is what the lots open at the close moved through the session, gross at the closing bid, before the cost of selling, as the strip and the open lots mark them.",
           )}
         >
-          <p className="muted ld-small ld-note">The arms share fills, so their nets are not added together. The live arm is first.</p>
+          <p className="muted ld-small ld-note">
+            The arms share fills, so their nets are not added together. Live&apos;s paper twin is first, then the live arm.
+          </p>
           <ArmsNet day={day} />
           <div className="pf-mores">
             <TabLink to="/ladder/positions">Open lots</TabLink>
@@ -700,12 +715,14 @@ export function gateChips(
   status: LadderLiveStatus | undefined,
   day: LadderLiveDay | null,
   today: string = etToday(),
-): { name: string; tone: "ok" | "end" | "wait" | "bad" }[] {
+): { name: string; tone: "ok" | "end" | "wait" | "rest" | "bad" }[] {
   // The gates are today's: only today's own self-disarm explains today's arm record.
   const ended = day !== null && day.date === today && isSelfDisarm(day.armed.disarm_reason);
   return (status?.gates ?? []).map((g) => {
     const tone = gateState(g, status, ended);
-    return { name: tone === "end" ? `today's arm: ended ${day?.armed.disarmed_at ?? ""}` : g.name, tone };
+    const name =
+      tone === "end" ? `today's arm: ended ${day?.armed.disarmed_at ?? ""}` : tone === "rest" ? "standing arm: session over" : g.name;
+    return { name, tone };
   });
 }
 
@@ -816,7 +833,7 @@ export function LadderLiveDayView({
             {status === undefined || !status.ok
               ? "The module's status could not be read, so readiness is not known."
               : bad.length === 0
-                ? `${String(holding)} of ${String(chips.length)} gates hold.${ended ? ` Today's arm ended at ${day.armed.disarmed_at ?? "the disarm time"}, as it does every day: arm again from the Live page before the next session.` : waits ? " The arm record waits for the session's own: it arms when one is written, from the Live page." : ""}`
+                ? `${String(holding)} of ${String(chips.length)} gates hold.${chips.some((c) => c.tone === "rest") ? " The standing arm holds; this session's buys are over, and it buys again next session." : ended ? ` Today's arm ended at ${day.armed.disarmed_at ?? "the disarm time"}, as it does every day: arm again from the Live page before the next session.` : waits ? " The arm record waits for the session's own: it arms when one is written, from the Live page." : ""}`
                 : `${String(holding)} of ${String(chips.length)} gates hold. Unmet: ${bad.map((c) => c.name).join(", ")}.`}
           </p>
           <div className="ld-gates">
