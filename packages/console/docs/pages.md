@@ -750,8 +750,8 @@ row, a flag on a card (with a warning first in its ?), and a note in words under
 marked row, since a touch screen has no hover. Totals give the P&L without them beside the whole
 net, which stays the figure: the history footer (over the dates the URL names), the groups' "net,
 all" (each group's in the index note, the members' in the group's), the by-arm net and the group's
-net P&L tile (`floorFoot`). Drawdowns, costs, the premium card, the strip, drawdown by session and
-every analysis card give the flag and the count only. The strip and drawdown by session count from
+net P&L tile (`floorFoot`). Drawdowns (the count in a tile's foot too, `modelledFoot`), costs, the
+premium card, the strip, drawdown by session and every analysis card give the flag and the count only. The strip and drawdown by session count from
 their own current-era read (`modelled` on the metrics group), the analysis cards from the arm's
 (`modeled`), the rest from the all-time automations line.
 
