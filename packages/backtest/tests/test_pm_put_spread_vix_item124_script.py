@@ -371,3 +371,24 @@ def test_the_seen_sessions_never_move_the_verdict(tmp_path):
     beside = m.document(got, [days[0]], seen_days=[days[1]])
     for a in m.ARMS:
         assert alone["arms"][a] == beside["arms"][a]
+
+
+def test_the_rows_file_is_this_results_and_holds_judged_and_seen_apart(tmp_path):
+    days, db = _small_store(tmp_path)
+    got = _trades(db, days)
+    judged, seen = days[:1], days[1:]
+    doc = json.loads(json.dumps(m.document(got, judged, seen_days=seen), default=str))
+    lines = m.rows_file(
+        got,
+        doc,
+        judged={"from": judged[0], "through": judged[-1]},
+        seen={"from": seen[0], "through": seen[-1]},
+    )
+    head, body = lines[0], lines[1:]
+    assert head["study"] == "item124" and head["inputs"] == doc["inputs"]
+    assert [(w["key"], w["judged"]) for w in head["windows"]] == [("judged", True), ("seen", False)]
+    for arm, b in doc["arms"].items():
+        n = sum(1 for r in body if (r["arm"], r["fill"], r["window"]) == (arm, m.VERDICT_FILL, "judged"))
+        assert n == b["parts"][0]["n"]
+    assert {r["date"] for r in body if r["window"] == "seen"} <= set(seen)
+    assert {r["fill"] for r in body} == set(m.FILLS)

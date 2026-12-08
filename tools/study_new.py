@@ -64,6 +64,7 @@ import sys
 from pathlib import Path
 
 from cherrypick.backtest.study import rule as kit_rule
+from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.inputs import Inputs
 from cherrypick.core.jsonio import write_text_atomic
@@ -164,6 +165,17 @@ def result_doc(arms: dict[str, list[dict]]) -> dict:
     return doc
 
 
+def rows_file(arms: dict[str, list[dict]], doc: dict) -> list[dict]:
+    """The rows file beside the result (`study.rows`): each arm's trades over the run, cut to the parts
+    its verdict read, under the one fill `model`, so the study can be compared with others."""
+    days = sorted(r["date"] for rows in arms.values() for r in rows)
+    span = {{"from": days[0], "through": days[-1]}} if days else {{"from": "", "through": ""}}
+    return kit_rows.lines(
+        study="item{n}", block=doc, inputs=doc["inputs"], by_fill={{"model": arms}}, verdict_fill="model",
+        judged=span,
+    )  # fmt: skip
+
+
 def cmd_study(args) -> int:
     results = out_dir()
     inputs = Inputs(results / "path_requests.json")
@@ -176,6 +188,7 @@ def cmd_study(args) -> int:
         conn.close()
     doc = result_doc(arms)
     doc["inputs"] = read
+    kit_rows.write(Path(args.out).parent if args.out else results, rows_file(arms, doc), smoke=args.smoke)
     return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
 
 

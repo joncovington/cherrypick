@@ -50,6 +50,7 @@ from cherrypick.core import fees, robustness
 from cherrypick.core import progress as core_progress
 
 from cherrypick.backtest.study import checks as ck
+from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.reported import only_read, read_parts
@@ -534,6 +535,19 @@ def document(got: dict, days: list[str], prior_vix: dict[str, float | None] | No
     return doc
 
 
+def rows_file(got: dict, doc: dict, judged: dict = WINDOW) -> list[dict]:
+    """The rows file beside the result: every fill's trades in the judged window, cut to the parts each
+    arm's verdict read (`study.rows`): pure."""
+    return kit_rows.lines(
+        study="item123",
+        block=doc,
+        inputs=doc["inputs"],
+        by_fill={f: got["by_fill"][f][0] for f in FILLS},
+        verdict_fill=VERDICT_FILL,
+        judged={"from": judged["from"], "through": judged["through"]},
+    )
+
+
 def cmd_study(args) -> int:
     import sqlite3
 
@@ -557,7 +571,9 @@ def cmd_study(args) -> int:
     finally:
         conn.close()
     doc = document(got, days, prior_closes(vix, days))
-    return study_run.write_result(doc, smoke=args.smoke, results=out_dir(), out=args.out)
+    done = study_run.write_result(doc, smoke=args.smoke, results=out_dir(), out=args.out)
+    kit_rows.write(Path(args.out).parent if args.out else out_dir(), rows_file(got, doc), smoke=args.smoke)
+    return done
 
 
 def main(argv: list[str] | None = None) -> int:
