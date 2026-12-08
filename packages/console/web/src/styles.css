@@ -16874,3 +16874,4 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .scs-defs { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 8px 16px; margin: 0; }
 .scs-defs dt { font-weight: 600; }
 .scs-defs dd { margin: 2px 0 0; color: var(--text-muted); }
+.scs-verdict-line .chip { margin-left: 6px; }
