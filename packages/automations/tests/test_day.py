@@ -189,18 +189,19 @@ def test_a_pending_row_after_the_session_is_its_final_decision_not_still_to_deci
     )
 
 
-def settled_world(tmp_path, *, floor):
+def settled_world(tmp_path, *, floor, marks=()):
     """A world whose one position settled the next morning; `floor` marks the ledger row floor-settled,
-    as the loop writes it when a far leg is held to the near expiry (#1686)."""
+    as the loop writes it when a far leg is held to the near expiry (#1686), and each of `marks` sets
+    that modeled-kind column too (`estimated`, `bounded`)."""
     w = entered_world(tmp_path)
     w.cache.summary("SPX", NEXT, prev_close=6003.0)
     paper_loop.run_settlements(w.config, w.conn, cache_path=w.cache_path, when=at(9, 31, NEXT))
-    if floor:
+    for column in (["floor_settled"] if floor else []) + list(marks):
         w.conn.execute(
-            "UPDATE automations_positions SET floor_settled = 1 WHERE position_id = ?",
+            f"UPDATE automations_positions SET {column} = 1 WHERE position_id = ?",
             (f"iron-fly-1000:{DAY}",),
         )
-        w.conn.commit()
+    w.conn.commit()
     return w, read(w, today=date.fromisoformat(NEXT), now=MIDDAY)
 
 
@@ -212,6 +213,32 @@ def test_a_close_at_a_floor_says_so_and_the_realized_net_counts_it(tmp_path):
     assert c["realized"] is not None and c["realized_floor"] == 1 and c["realized_priced"] is None
     assert doc["book"]["realized_floor"] == 1 and doc["book"]["realized_priced"] is None
     assert doc["book"]["realized"] == c["realized"]
+
+
+def test_a_close_names_its_modeled_kinds_and_the_day_counts_each_and_moves_no_figure(tmp_path):
+    """A close on a stand-in quote and beyond the band names both kinds; the card and the book count
+    each, and every figure, the floor's included, is the measured close's."""
+    _, plain = settled_world(tmp_path, floor=False)
+    (tmp_path / "b").mkdir()
+    _, doc = settled_world(tmp_path / "b", floor=False, marks=("estimated", "bounded"))
+    c, p = card(doc, "iron-fly-1000"), card(plain, "iron-fly-1000")
+    assert c["positions"][0]["exit"]["modeled"] == ["estimated", "bounded"]
+    assert p["positions"][0]["exit"]["modeled"] == []
+    assert c["realized_modeled"] == {"estimated": 1, "bounded": 1} == doc["book"]["realized_modeled"]
+    assert p["realized_modeled"] == {} == plain["book"]["realized_modeled"]
+    keys = ("realized", "realized_floor", "realized_priced", "settling", "settling_floor")
+    assert {k: c[k] for k in keys} == {k: p[k] for k in keys}
+
+
+def test_a_settling_estimate_names_no_kind_but_its_floor(tmp_path):
+    """The settling dict's own `estimated: True` says it is an estimate, not a close on a stand-in quote:
+    the day never counts it as that kind."""
+    w = entered_world(tmp_path)
+    doc = read(w)  # after the close: the position is settling
+    c = card(doc, "iron-fly-1000")
+    assert c["positions"][0]["settling"]["estimated"] is True
+    assert c["realized_modeled"] == {} and doc["book"]["realized_modeled"] == {}
+    assert "modeled" not in c["positions"][0]["settling"]
 
 
 def test_a_measured_close_reads_no_floor_and_its_net_is_the_net_without_them(tmp_path):

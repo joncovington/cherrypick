@@ -1085,9 +1085,13 @@ def _automations_closed(conn, start: str | None = None, end: str | None = None) 
     # A floor settlement (`core.floortotals`): null on a measured close and on every row recorded
     # before the column, so a ledger without it reads every close as measured.
     floor_col, has_floor = _entry_select(conn, "automations_positions", "floor_settled")
+    # The other modeled closes the paper ledger keeps (`floortotals.KINDS`): a near leg on a stand-in
+    # quote, a far leg beyond the band. Null otherwise and on rows recorded before the columns.
+    est_col, has_est = _entry_select(conn, "automations_positions", "estimated")
+    bnd_col, has_bnd = _entry_select(conn, "automations_positions", "bounded")
     rows = conn.execute(
         "SELECT arm, symbol, quantity, entry_value, max_profit, capital, gross_pnl, fees, settlement, "
-        f"slippage, net_pnl, exit_reason, exit_session{ent_col}{floor_col}"
+        f"slippage, net_pnl, exit_reason, exit_session{ent_col}{floor_col}{est_col}{bnd_col}"
         f"{_trade_select(conn, 'automations_positions', 'automations_trade')} "
         f"FROM automations_positions WHERE status = 'closed'{where}",
         params,
@@ -1116,6 +1120,8 @@ def _automations_closed(conn, start: str | None = None, end: str | None = None) 
                 "entry_session": r["entry_session"] if has_ent else None,
                 "outcome": r["exit_reason"],
                 "floor_settled": bool(has_floor and r["floor_settled"]),
+                "estimated": bool(has_est and r["estimated"]),
+                "bounded": bool(has_bnd and r["bounded"]),
                 **_trade_fields(r, "automations_trade"),
             }
         )
