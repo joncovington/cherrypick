@@ -444,12 +444,12 @@ const MODE_CHIP: Record<string, string> = {
   order: "chip chip-ok",
 };
 
-function Journal({ live }: { live: LadderLivePayload | undefined }) {
+function Journal({ live, className = "lv-6" }: { live: LadderLivePayload | undefined; className?: string }) {
   const rows = live?.journal ?? [];
   return (
     <DataCard
       title="journal"
-      className="lv-6"
+      className={className}
       headers={["day", "kind", "fund", "what", "times"]}
       loading={live === undefined}
       isError={live?.ledger === "failed"}
@@ -515,6 +515,29 @@ export function LadderLiveLots({ live, status }: { live: LadderLivePayload | und
       {notes}
       <Section concept="stand" tag="the book" question="Which live lots are held?">
         <OpenLots live={live} />
+      </Section>
+    </div>
+  );
+}
+
+/** The decisions tab under Live: the live loop's own journal, full width; paper's decisions are never shown here. */
+export function LadderLiveDecisions({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus | undefined }) {
+  const notes = <LiveLedgerNotes live={live} status={status} />;
+  if (live !== undefined && live.journal.length === 0) {
+    return (
+      <div className="pf-layout">
+        {notes}
+        <p className="muted" role="note">
+          {ledgerLine(live, "The live loop has journaled nothing.")}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="pf-layout">
+      {notes}
+      <Section concept="add" tag="decisions" question="What did the live loop decide, and why?">
+        <Journal live={live} className="lv-12" />
       </Section>
     </div>
   );

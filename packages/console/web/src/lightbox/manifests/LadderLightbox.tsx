@@ -11,7 +11,7 @@ import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
 import { LadderLiveHistory } from "../../pages/Ladder/LadderLiveHistory";
-import { LadderLiveLots, LadderLiveToday, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
+import { LadderLiveDecisions, LadderLiveLots, LadderLiveToday, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
 import { LadderArms, LadderDecisions, LadderHelp, LadderHistory, LadderPositions, LadderToday } from "../../pages/Ladder/LadderPages";
 import { ModuleFrame } from "../ModuleFrame";
 import { LADDER_SLIDES, type LadderSlideId } from "../navGroups";
@@ -29,8 +29,8 @@ const LIVE_WITHIN_SECONDS = 300;
  * loop pill overnight is the design.
  *
  * Paper by default, with the live path behind the page's paper/live selector (`?mode=live`), as on the
- * other modules that have one. Live swaps the today, open lots and history tabs for the live loop's own
- * cards and ledger, and the tabs with no live read for one line; the selector changes what is shown
+ * other modules that have one. Live swaps the today, open lots, history, decisions, performance and costs
+ * tabs for the live loop's own cards and ledger, and the tabs with no live read for one line; the selector changes what is shown
  * and nothing else. The old `live` tab is today in live mode.
  */
 export function LadderLightbox({ slide }: { slide: string }) {
@@ -39,7 +39,7 @@ export function LadderLightbox({ slide }: { slide: string }) {
 }
 
 /** The tabs that have a live read (help is the same page in either mode); every other tab says it has none. */
-const LIVE_TABS = new Set<string>(["summary", "positions", "history", "guide"]);
+const LIVE_TABS = new Set<string>(["summary", "positions", "history", "decisions", "performance", "costs", "guide"]);
 
 /** Under Live, a tab with no live read is one line, never the paper book's figures under a live label. */
 export function liveModeSlides<T extends SlideDef>(slides: T[]): T[] {
@@ -102,20 +102,28 @@ function LadderFrame({ slide }: { slide: string }) {
           <LadderArms summary={summary.data} status={status.data} decl={data?.arms} />
         ),
     },
-    { id: "decisions", label: LABEL.decisions, render: () => <LadderDecisions /> },
+    {
+      id: "decisions",
+      label: LABEL.decisions,
+      render: () => (onLive ? <LadderLiveDecisions live={live.data} status={liveStatus.data} /> : <LadderDecisions />),
+    },
     {
       id: "performance",
       label: LABEL.performance,
-      render: () => (
-        <>
-          <div className="pf-layout">
-            <LadderEquityCard equity={equity.data} order={armOptions} arm={arm} />
-          </div>
-          <PerformanceSlide module="ladder" armCards={false} arm={arm} armLink={(a) => armHref("ladder", a)} />
-        </>
-      ),
+      render: () =>
+        onLive ? (
+          // The live ledger's own reading; realized and marked by session waits for a live mark (#1950).
+          <PerformanceSlide module="ladder" mode="live" armCards={false} />
+        ) : (
+          <>
+            <div className="pf-layout">
+              <LadderEquityCard equity={equity.data} order={armOptions} arm={arm} />
+            </div>
+            <PerformanceSlide module="ladder" armCards={false} arm={arm} armLink={(a) => armHref("ladder", a)} />
+          </>
+        ),
     },
-    { id: "costs", label: LABEL.costs, render: () => <SharedCosts module="ladder" /> },
+    { id: "costs", label: LABEL.costs, render: () => <SharedCosts module="ladder" mode={mode} /> },
     { id: "changes", label: LABEL.changes, render: () => <ChangesSlide module="ladder" /> },
     { id: "guide", label: LABEL.guide, render: () => <LadderHelp status={status.data} /> },
   ];

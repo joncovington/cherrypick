@@ -10023,7 +10023,7 @@ test left is forward. It is a **`positioning`** item, after 105 and 106.
 - **Declared limits:** forty weekly rows is a small sample, and they may come from one or two
   drawdowns. A pass from a single episode should be read with that in mind.
 - **Data and results:** `packages/backtest/scripts/futures_oi_week_item107.py fetch` then `study`,
-  queued with `run.py queue-chain` whenever a fresh read is wanted. Results stay under
+  queued again by the `research-auto-queue` job a week after each read (`REREAD_DAYS`). Results stay under
   `~/.cherrypick/data/backtest/results/research/item107/`; this plan records the verdict without
   figures.
 - **Decides:**

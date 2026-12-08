@@ -294,6 +294,19 @@ describe("readModulePerformance", () => {
     expect(live.mode).toBe("live");
   });
 
+  it("mode='live' on the ladder reads its live ledger with the ladder_lot schema, never paper's", async () => {
+    const seen: Array<[string, string]> = [];
+    const config = fakeConfig(null);
+    setMetricsCaller((db, schema) => {
+      seen.push([path.relative(config.paths.ladderDir, db), schema]);
+      return READING;
+    });
+    const out = await readModulePerformance(config, "ladder", "ALL", "live");
+    expect(out.ok).toBe(true);
+    expect(out.mode).toBe("live");
+    expect(seen).toEqual([["live_trades.db", "ladder_lot"]]);
+  });
+
   it("mode='live' on a module with no live book refuses, rather than reading paper", async () => {
     const seen: string[] = [];
     setMetricsCaller((db) => {

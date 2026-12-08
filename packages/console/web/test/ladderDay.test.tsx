@@ -976,3 +976,10 @@ describe("a standing arm after disarm_at", () => {
     expect(words.liveStatusWords(other, { closed: true }).tone).toBe("bad");
   });
 });
+
+describe("the live day's session calendar", () => {
+  it("offers the stepper's calendar under Live, as on paper", () => {
+    const out = html(<LadderLiveDayView res={{ ok: true, data: liveDay(), error: null }} status={gates(true)} detail={null} />);
+    expect(out).toContain('aria-label="Pick a session"');
+  });
+});
