@@ -466,3 +466,11 @@ def test_the_scout_quotes_exact_words_and_skips_rules_a_page_does_not_show_or_se
     assert "copied exactly" in script.PROMPT
     assert "behind a paywall" in script.PROMPT
     assert "leaves open" in script.PROMPT
+
+
+def test_a_daily_rule_with_no_time_is_written_and_judged_at_the_close(script):
+    """Daily rules naming no time were refused for the time the scout picked (10:00, 15:50-15:55):
+    the scout writes them at the close, a window ending at 16:00, and the verifier excuses only that."""
+    assert '"at": "15:55", "window": 5' in script.PROMPT
+    assert "names no time of day" in script.ALLOWED_TRANSLATIONS[1]
+    assert "ends at the close" in script.ALLOWED_TRANSLATIONS[1]

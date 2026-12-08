@@ -88,7 +88,10 @@ do. Keep each to the rule as published: do not tune it, add filters it does not 
 values because they look good. Name the instrument the source traded. A rule traded in shares is
 `shares` with its `direction`: write its signal (symbol, entry, exit, filters) and no legs, expiry or
 size; never invent an option structure for it. A rule traded in options keeps the structure the
-source states (`option` for one option, `spread` for more). Give one or more sources, each with the
+source states (`option` for one option, `spread` for more). A rule on daily bars that names no time
+of day, or says "at the close", trades at the close: an entry or exit window that ends at 16:00, such
+as {"kind": "time", "at": "15:55", "window": 5} or a trigger window from 15:55 to 16:00, never an
+hour you pick. "At the open" is a window from 09:30. Give one or more sources, each with the
 passage that states the rule, copied exactly from the page you fetched: its own words, never a
 summary or a search excerpt, since a checker will look for them on that page. Give a mechanism: why
 it should make money after fees and slippage, and who is on the other side.
@@ -109,8 +112,9 @@ Reply with ONE JSON object and nothing else, in the shape of the brief's `reply`
 ALLOWED_TRANSLATIONS = (
     "the limits max_open 1 and per_day 1, which every automation must carry, where the page holds one"
     " position at a time or says nothing of how many",
-    'an entry or exit window of at most 10 minutes that ends at the close, for a page\'s "at the close",'
-    ' or starts at the open, for its "at the open"',
+    'an entry or exit window of at most 10 minutes that ends at the close, for a page\'s "at the close"'
+    " or for a rule on daily bars that names no time of day, or starts at the open, for its"
+    ' "at the open"',
     "an index traded through the fund that tracks it (the S&P 500 as SPY, the Nasdaq-100 as QQQ, the"
     " Russell 2000 as IWM, the Dow as DIA)",
 )
