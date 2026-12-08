@@ -88,7 +88,7 @@ chain is read. A fund removed from the config stays requested until its last lot
 (ledger), `paper_loop.py` (the tick), `stream_request.py`, `analytics.py` (the forward read,
 and `equity`: each arm by session, realized and marked at the session's last bid), `armwords.py` (each
 arm's settings in words for the console's Compare › settings, a fund's own lot size after the arm's),
-`cli.py` (status, lots, summary, equity, shadow, day, arm-settings), `day.py` (one session as what happened, for the console's today tab:
+`cli.py` (status, lots, summary, equity, shadow, day, arm-settings, backfill), `day.py` (one session as what happened, for the console's today tab:
 fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
 across arms; the skips at a cap, the quote gaps, the next levels at the close and, once its close posts, the next session's; with `--live` the live
 ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
@@ -104,6 +104,14 @@ split entries and the positions comparison).
 Commands to run the package, its tests and its lint are in [README.md](README.md#commands).
 
 `paper_loop --force` acts outside the hours, for testing only.
+
+`backfill --arm A --date D [--replace] [--dry-run]` is the one command that writes the paper ledger
+(`paper_loop.replay_session`). It replays the latest session for a follower that joined late through
+paper's own recorded ticks, as `run_once` would have, and touches only that arm's rows of that session.
+It holds the paper loop's lock, makes a backup beside the ledger first (`.bak-backfill-<stamp>`) and
+journals one `backfill` decision. It refuses a rule arm, an arm that has not joined (no `arms` break),
+an earlier session, a day with no ticks, and a session in which the arm sold a lot from before it. Run
+it after hours: while it holds the lock, a minute tick is skipped for every arm.
 
 ## Live (gates, arm, order layer, tick and ledger; ships in dry-run and off; #1337)
 

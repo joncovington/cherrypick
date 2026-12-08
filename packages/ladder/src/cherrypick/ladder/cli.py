@@ -1,4 +1,5 @@
-"""Command-line surface for cherrypick-ladder. Every subcommand is read-only and prints JSON.
+"""Command-line surface for cherrypick-ladder. Every subcommand prints JSON, and all but `backfill` are
+read-only.
 
     status     today's reference closes, each arm's next buy level, open lots
     check      would the paper loop stop on its config? (the watchdog's `config_check_argv`)
@@ -10,6 +11,9 @@
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
                the next buys (--date, default the latest; --live for the live ledger's session)
     arm-settings  each declared arm's settings in words, for the console's Compare › settings
+    backfill   replay the latest session for a follower arm that joined late, from paper's recorded ticks
+               (--arm, --date, --replace, --dry-run); writes the paper ledger, under the loop's lock,
+               after a backup beside it; exits 1 on a refusal
 
 The paper loop's own argv (`python -m cherrypick.ladder.paper_loop --once|--interval|--status`) is
 what the orchestrator drives. Keep these JSON shapes stable: the console will read them.
@@ -128,6 +132,21 @@ def cmd_shadow(args) -> int:
         live.close()
 
 
+def cmd_backfill(args) -> int:
+    from cherrypick.ladder import db, paper_loop
+
+    out = paper_loop.replay_session(
+        load_config(args.config),
+        args.db or db.resolve_path(),
+        arm=args.arm,
+        day=args.date,
+        replace=args.replace,
+        dry_run=args.dry_run,
+    )
+    _print(out)
+    return 0 if out.get("ok") else 1
+
+
 def cmd_day(args) -> int:
     from cherrypick.ladder import day, db, live_db
 
@@ -173,7 +192,7 @@ def cmd_arm_settings(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="ladder", description="cherrypick-ladder read side")
+    ap = argparse.ArgumentParser(prog="ladder", description="cherrypick-ladder: the read side, and backfill")
     ap.add_argument("--config")
     ap.add_argument("--db")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -203,6 +222,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_day)
     sub.add_parser("arm-settings").set_defaults(fn=cmd_arm_settings)
+    p = sub.add_parser("backfill")
+    p.add_argument("--arm", required=True)
+    p.add_argument("--date", required=True, type=iso_date)
+    p.add_argument("--replace", action="store_true", help="delete the arm's rows of that session first")
+    p.add_argument("--dry-run", action="store_true", help="replay on a copy in memory; write nothing")
+    p.set_defaults(fn=cmd_backfill)
     return ap
 
 

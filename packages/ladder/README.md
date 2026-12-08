@@ -51,6 +51,7 @@ python -m cherrypick.ladder.paper_loop --status        # one JSON health object
 python run.py status | lots [--arm A] [--open|--closed] | summary [--arm A] | equity [--arm A]
 python run.py shadow [--arm A] [--since YYYY-MM-DD]     # each armed day's live buys (dry-run or placed) against paper's twin (the follower, else live.arm)
 python run.py day [--date YYYY-MM-DD] [--live]          # one session as what happened: fills, each arm's money, next buys
+python run.py backfill --arm A --date YYYY-MM-DD [--replace] [--dry-run]  # replay a late follower's latest session (writes)
 python -m cherrypick.ladder.live_loop --status         # the live gates, the arm, dry-run or live
 python -m cherrypick.ladder.live_loop --once           # one live tick; sends nothing while live.dry_run is true
 python -m pytest
