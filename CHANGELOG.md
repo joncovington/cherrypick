@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### What's new
 
+- **The scout's verifier excuses only what the schema forces.** The one-a-day limits, a window of at
+  most 10 minutes at the close or the open for a page's "at the close" or "at the open", and an index
+  traded through its fund (the S&P 500 as SPY) are not differences; anything else still is.
 - **The scout no longer invents option structures** (#1919). Each candidate names what its source
   traded. A rule traded in options keeps the source's structure. A rule traded in shares comes back as
   its signal and direction alone, and becomes one candidate per structure set in `advisor.structures`

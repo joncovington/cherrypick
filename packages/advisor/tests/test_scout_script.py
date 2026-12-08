@@ -447,3 +447,14 @@ def test_with_no_structures_set_a_share_signal_is_refused_and_the_module_is_not_
         ("dip-buyer", "no_structure_settings", [script.UNSET])
     ]
     assert len(calls) == 1, "nothing passed: the verifier is not asked"
+
+
+def test_the_verifier_is_told_which_translations_the_schema_forces_and_nothing_more(script):
+    """The schema needs limits, a time window and a tradable symbol where a page says "at the close" or
+    names an index: those three translations are not differences. Nothing else is excused."""
+    assert len(script.ALLOWED_TRANSLATIONS) == 3
+    for allowed in script.ALLOWED_TRANSLATIONS:
+        assert allowed in script.VERIFY_PROMPT
+    assert "max_open 1 and per_day 1" in script.VERIFY_PROMPT
+    assert "S&P 500 as SPY" in script.VERIFY_PROMPT
+    assert "Anything else the automation adds or changes is a difference" in script.VERIFY_PROMPT
