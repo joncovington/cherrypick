@@ -1,15 +1,19 @@
-"""Command-line surface for cherrypick-ladder. Every subcommand is read-only and prints JSON.
+"""Command-line surface for cherrypick-ladder. Every subcommand prints JSON, and all but `backfill` are
+read-only.
 
     status     today's reference closes, each arm's next buy level, open lots
     check      would the paper loop stop on its config? (the watchdog's `config_check_argv`)
     lots       every lot with its money laid out to add up (--arm, --open, --closed)
     summary    each arm's forward read: lots, net, holds, what is still open
     equity     each arm by session: realized net, and realized plus open lots marked at the bid
-    shadow     each armed day's live dry-run buys against paper's arm that day (--arm, --since,
+    shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
                the next buys (--date, default the latest; --live for the live ledger's session)
     arm-settings  each declared arm's settings in words, for the console's Compare › settings
+    backfill   replay the latest session for a follower arm that joined late, from paper's recorded ticks
+               (--arm, --date, --replace, --dry-run); writes the paper ledger, under the loop's lock,
+               after a backup beside it; exits 1 on a refusal
 
 The paper loop's own argv (`python -m cherrypick.ladder.paper_loop --once|--interval|--status`) is
 what the orchestrator drives. Keep these JSON shapes stable: the console will read them.
@@ -66,11 +70,48 @@ def cmd_equity(args) -> int:
     return _print({"ok": True, **analytics.equity(conn, args.arm), "breaks": db.measurement_breaks(conn)})
 
 
+def _positive(value) -> float | None:
+    return (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+        else None
+    )
+
+
+def _shadow_lot_dollars(config: dict, block: dict, arm: str, funds: list) -> dict:
+    """The lot sizes `ladder shadow` shows beside its verdicts, as each side resolves them from the
+    config now: live's `live.lot_dollars`, and paper's for each fund (the arm's, then the fund's own).
+    An arm that is not an enabled one, or a size that is not a positive number, is None."""
+    from cherrypick.ladder import paper_loop, stream_request
+
+    params = paper_loop.arms(config).get(arm)
+    spec = stream_request.names(config)
+    names = {str(f).strip().upper() for f in funds}
+    paper = {
+        n: None
+        if params is None
+        else _positive(paper_loop.name_params(params, spec.get(n, {}))["lot_dollars"])
+        for n in names
+    }
+    return {"live_lot_dollars": _positive(block.get("lot_dollars")), "paper_lot_dollars": paper}
+
+
+def _twin(config: dict) -> str | None:
+    """The follower that runs now (paper's twin of live), or None; never fails the report."""
+    from cherrypick.ladder import paper_loop
+
+    try:
+        return paper_loop.twin_arm(config)
+    except Exception:  # noqa: BLE001 - only picks the default arm; the report reads what it can
+        return None
+
+
 def cmd_shadow(args) -> int:
     from cherrypick.ladder import db, live_db, live_gates, shadow
 
-    block = live_gates.live_block(load_config(args.config))
-    arm = args.arm or str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
+    config = load_config(args.config)
+    block = live_gates.live_block(config)
+    arm = args.arm or _twin(config) or str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
     funds = block.get("symbols") if isinstance(block.get("symbols"), list) else []
     live_path = args.live_db or live_db.live_db_path()
     if not pathlib.Path(live_path).exists():
@@ -80,11 +121,30 @@ def cmd_shadow(args) -> int:
     try:
         paper = db.connect_ro(args.db)
         try:
-            return _print(shadow.report(live, paper, arm=arm, funds=funds, since=args.since))
+            try:
+                sizes = _shadow_lot_dollars(config, block, arm, funds)
+            except (AttributeError, TypeError, ValueError):
+                sizes = {}  # only shown beside the verdicts: unreadable, they show null
+            return _print(shadow.report(live, paper, arm=arm, funds=funds, since=args.since, **sizes))
         finally:
             paper.close()
     finally:
         live.close()
+
+
+def cmd_backfill(args) -> int:
+    from cherrypick.ladder import db, paper_loop
+
+    out = paper_loop.replay_session(
+        load_config(args.config),
+        args.db or db.resolve_path(),
+        arm=args.arm,
+        day=args.date,
+        replace=args.replace,
+        dry_run=args.dry_run,
+    )
+    _print(out)
+    return 0 if out.get("ok") else 1
 
 
 def cmd_day(args) -> int:
@@ -132,7 +192,7 @@ def cmd_arm_settings(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="ladder", description="cherrypick-ladder read side")
+    ap = argparse.ArgumentParser(prog="ladder", description="cherrypick-ladder: the read side, and backfill")
     ap.add_argument("--config")
     ap.add_argument("--db")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -162,6 +222,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_day)
     sub.add_parser("arm-settings").set_defaults(fn=cmd_arm_settings)
+    p = sub.add_parser("backfill")
+    p.add_argument("--arm", required=True)
+    p.add_argument("--date", required=True, type=iso_date)
+    p.add_argument("--replace", action="store_true", help="delete the arm's rows of that session first")
+    p.add_argument("--dry-run", action="store_true", help="replay on a copy in memory; write nothing")
+    p.set_defaults(fn=cmd_backfill)
     return ap
 
 

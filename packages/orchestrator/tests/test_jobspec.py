@@ -1920,3 +1920,55 @@ def test_symbol_events_run_daily_before_the_inventory_and_read_dolt_only_where_i
     cfg["capabilities"]["dolt"] = False
     no_dolt = {j.id: j for j in derive(cfg)[0]}["symbol-events"]
     assert no_dolt.enabled and no_dolt.argv[-1] == "--no-dolt"
+
+
+def test_income_chains_keeps_its_stdout():
+    by_id = {j.id: j for j in derive(suite_cfg())[0]}
+    assert by_id["report-income-chains"].keep_stdout
+
+
+# --------------------------------------------------------------------------- ladder's standing arm
+STANDING = {"date": "2026-11-18", "persists": True, "dry_run": False}
+
+
+def _ladder_live_with(cfg, now, record):
+    jobs, errors = derive(cfg, now=now, arm_records={"ladder": record})
+    assert errors == {}
+    return {j.id: j for j in jobs}.get("ladder-live")
+
+
+def test_record_stands_needs_the_stamp_and_a_persisting_module():
+    assert jobspec.ARM_PERSISTS == frozenset({"ladder"})
+    assert jobspec.record_stands("ladder", STANDING)
+    assert not jobspec.record_stands("ladder", {"date": "2026-11-18"})
+    assert not jobspec.record_stands("ladder", {**STANDING, "persists": "true"})
+    assert not jobspec.record_stands("meic", STANDING)
+    assert not jobspec.record_stands("ladder", None)
+
+
+def test_a_standing_ladder_arm_derives_the_job_on_later_trading_days_until_the_cutoff():
+    cfg = _shipped_ladder()
+    later = _ladder_live_with(cfg, et(2026, 11, 20, 10, 0), STANDING)  # two days after the arm
+    assert later.enabled and "standing" in later.enabled_reason
+    assert (later.window_start, later.window_end, later.trading_days_only) == ("08:00", "20:30", True)
+    assert jobspec.should_start(later, {}, et(2026, 11, 20, 10, 0))[0]
+    assert not jobspec.should_start(later, {}, et(2026, 11, 20, 7, 30))[0]
+    assert not _ladder_live_with(cfg, et(2026, 11, 20, 20, 31), STANDING).enabled
+    saturday = _ladder_live_with(cfg, et(2026, 11, 21, 10, 0), STANDING)
+    assert not jobspec.should_start(saturday, {}, et(2026, 11, 21, 10, 0))[0]
+    per_day = _ladder_live_with(cfg, et(2026, 11, 20, 10, 0), {"date": "2026-11-18"})
+    assert not per_day.enabled
+
+
+def test_a_persists_stamp_on_another_modules_record_is_ignored():
+    jobs, _ = derive(
+        _with_meic_live(suite_cfg()),
+        now=et(2026, 8, 10, 18, 0),
+        arm_records={"meic": {**STANDING, "date": "2026-08-07"}},
+    )
+    live = next(j for j in jobs if j.id == "meic-live")
+    assert "managing" in live.enabled_reason  # unarmed: MEIC's own unarmed schedule, not a standing arm
+    assert not jobspec.arm_record_valid(
+        {**STANDING, "date": "2026-08-07"}, {}, et(2026, 8, 10, 10, 0), module="meic"
+    )[0]
+    assert jobspec.arm_record_valid(STANDING, {}, et(2026, 11, 20, 10, 0), module="ladder")[0]

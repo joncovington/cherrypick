@@ -208,3 +208,24 @@ def test_the_model_id_is_the_answering_model_not_the_cli_housekeeping(script):
         },
     }
     assert script._common.parse_claude_json(json.dumps(out)) == ("{}", "claude-fable-5")
+
+
+def test_the_model_id_is_the_model_asked_even_when_another_cost_more(script):
+    """A tool's own model (the advisor's, on a machine whose settings name one) can cost more than the
+    answer. The id is the entry the asked-for name picks out: an alias inside the id, or the id itself;
+    with no name, or none that matches, the most expensive entry, as before."""
+    out = json.dumps(
+        {
+            "result": "{}",
+            "modelUsage": {
+                "claude-haiku-5-5": {"costUSD": 0.07},
+                "claude-sonnet-5-5": {"costUSD": 0.31},
+                "claude-fable-5-1": {"costUSD": 1.47},
+            },
+        }
+    )
+    parse = script._common.parse_claude_json
+    assert parse(out, model="sonnet") == ("{}", "claude-sonnet-5-5")
+    assert parse(out, model="claude-sonnet-5-5") == ("{}", "claude-sonnet-5-5")
+    assert parse(out, model="opus") == ("{}", "claude-fable-5-1")
+    assert parse(out) == ("{}", "claude-fable-5-1")

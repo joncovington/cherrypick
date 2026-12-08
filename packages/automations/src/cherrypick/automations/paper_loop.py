@@ -35,6 +35,7 @@ from cherrypick.core import floortotals
 from cherrypick.core import paperloop as _paperloop
 from cherrypick.core.clock import minute_of_day, now_et, now_iso
 from cherrypick.core.clock import minutes_since as _minutes_since
+from cherrypick.core.fees import INDEX_EXCHANGE_FEE_PER_CONTRACT
 
 from . import config as config_mod
 from . import db, engine, enrollment, events, feed, paper, provider, record, stream_request
@@ -219,6 +220,27 @@ def record_spots(config: dict, arms: dict, conn, *, cache_path: str, when: datet
 
 
 # --------------------------------------------------------------------------- manage and mark
+#: A sold put in the money with under this much time value a share is open to early assignment.
+ASSIGNMENT_EXTRINSIC = 0.05
+#: The underlyings whose options settle in cash, never by assignment: the index products core prices.
+CASH_SETTLED = frozenset(INDEX_EXCHANGE_FEE_PER_CONTRACT)
+
+
+def assignment_exposed(symbol: str, legs: list[dict], rows: list[dict], spot: float) -> bool:
+    """Whether a sold put among `legs` (quoted by `rows`, in the same order) is in the money at `spot`
+    with under `ASSIGNMENT_EXTRINSIC` a share of time value at its mid, on a symbol that does not settle
+    in cash. Measured, never booked: the net does not change."""
+    if symbol.upper() in CASH_SETTLED:
+        return False
+    for g, q in zip(legs, rows, strict=True):
+        if g["side"] != -1 or g["right"] != "P" or q.get("bid") is None or not q.get("ask"):
+            continue
+        intrinsic = float(g["strike"]) - spot
+        if intrinsic > 0 and (q["bid"] + q["ask"]) / 2.0 - intrinsic < ASSIGNMENT_EXTRINSIC:
+            return True
+    return False
+
+
 def mark_value(pos: dict, rows: list[dict]) -> float:
     """What closing would bring at the mid, whole-position dollars: the legs held long sell, the legs
     held short buy back. `rows` are the legs' quotes in the ledger's leg order."""
@@ -306,6 +328,10 @@ def run_positions(
                 update.update(worst_mark_value=value, worst_mark_time=ts)
             if pos["best_mark_value"] is None or value > pos["best_mark_value"]:
                 update.update(best_mark_value=value, best_mark_time=ts)
+            if pos.get("assignment_exposed_at") is None and assignment_exposed(
+                pos["symbol"], legs, rows, spot
+            ):
+                update.update(assignment_exposed_at=ts)
             if update:
                 db.save_position(conn, {"position_id": pos["position_id"], **update})
         out["marks"] += 1
@@ -510,9 +536,11 @@ def record_misses(
         row = db.entry(conn, arm["name"], arm["symbol"], day.isoformat())
         if not row or row["outcome"] != "pending":
             continue
-        # The loop's last tick is the minute before the close: a window not over by then never ends.
-        never_runs = day_over is not None and feed.entry_window(arm)[1] >= close_minute(day) - 1
-        if not never_runs and minute <= feed.entry_window(arm)[1]:
+        # The loop's last tick is the minute before the close: a window not over by then never ends, and
+        # every window still open on it is closed by it (this runs after the tick's own entry attempt).
+        last = close_minute(day) - 1
+        never_runs = day_over is not None and feed.entry_window(arm)[1] >= last
+        if not never_runs and minute < last and minute <= feed.entry_window(arm)[1]:
             continue
         reason = (
             day_over

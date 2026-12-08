@@ -219,6 +219,7 @@ export async function readModulePerformance(
     excursions,
     ...(maeNet ? { maeNet } : {}),
     ...(res.metrics.regime ? { regime: res.metrics.regime } : {}),
+    ...(res.metrics.held ? { held: res.metrics.held } : {}),
     error: null,
   };
 }

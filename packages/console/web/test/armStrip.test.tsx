@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ModulePerformanceGroup } from "@console/shared";
-import { ArmStrip } from "../src/components/performance/ArmStrip";
+import { ArmStrip, heldGroup } from "../src/components/performance/ArmStrip";
 
 const html = (el: React.ReactElement) => renderToString(el).replace(/<!--\s*-->/g, "");
 
@@ -53,5 +53,24 @@ describe("an arm's strip", () => {
     expect(out).toContain("nothing held past the close");
     expect(out).toContain("-$260.50");
     expect(out).toContain("closed, by session");
+  });
+
+  it("says what it could not mark, and never shows a partial open figure", () => {
+    const g: ModulePerformanceGroup = {
+      ...LADDER,
+      marked: { ...LADDER.marked!, open: null, marked: null, unmarked: 2 },
+    };
+    const out = html(<ArmStrip module="ladder" g={g} />);
+    expect(out).toContain("3 lots held · not every one marked");
+    expect(out).toContain("leaves out 2 lots with no mark");
+  });
+
+  it("draws a held-only arm as a marked strip with nothing closed", () => {
+    const g = heldGroup("demo-arm-a", { ...LADDER.marked!, closed: 0, open: -500, marked: -500, open_n: 2 });
+    expect(g.strip).toBe("marked");
+    expect(g.tag).toBe("demo-arm-a");
+    const out = html(<ArmStrip module="automations" g={g} />);
+    expect(out).toContain("nothing closed in this read");
+    expect(out).toContain("-$500.00");
   });
 });

@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 from cherrypick.core import automationkey
 
+from cherrypick.advisor import briefs as briefs_mod
+
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "advisor_scout.py"
 STAMP = "2612041800"
@@ -68,7 +70,79 @@ def _shim(directory: Path, body: str) -> None:
         launcher.chmod(0o755)
 
 
-ANSWER = json.dumps({"type": "result", "result": REPLY, "modelUsage": {"claude-test-1": {"costUSD": 1.0}}})
+ANSWER = json.dumps(
+    {
+        "type": "result",
+        "result": REPLY,
+        "total_cost_usd": 1.25,
+        "num_turns": 7,
+        # The CLI's real shape: its built-in web tools leave server_tool_use at zero and count
+        # searches per model; it reports no count of fetches anywhere.
+        "usage": {"server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}},
+        "modelUsage": {
+            "claude-test-1": {"inputTokens": 10, "outputTokens": 20, "cacheReadInputTokens": 30,
+                              "cacheCreationInputTokens": 40, "webSearchRequests": 2, "costUSD": 1.0},
+            "claude-house-1": {"inputTokens": 1, "outputTokens": 2, "webSearchRequests": 1, "costUSD": 0.25},
+        },
+    }
+)  # fmt: skip
+USAGE = {
+    "cost_usd": 1.25,
+    "turns": 7,
+    "web_searches": 3,
+    "models": {
+        "claude-test-1": {"input_tokens": 10, "output_tokens": 20, "cache_read_tokens": 30,
+                          "cache_creation_tokens": 40, "web_searches": 2, "cost_usd": 1.0},
+        "claude-house-1": {"input_tokens": 1, "output_tokens": 2, "cache_read_tokens": 0,
+                           "cache_creation_tokens": 0, "web_searches": 1, "cost_usd": 0.25},
+    },
+}  # fmt: skip
+
+
+VERDICTS = {
+    "verdicts": [
+        {"name": "pin-seller",
+         "sources": [{"url": "https://example.org/pin", "opened": True, "passage_on_page": True}],
+         "matches_rule": True, "differences": [], "rule_complete": True, "unstated": []},
+    ]
+}  # fmt: skip
+VERIFY_ANSWER = json.dumps(
+    {"type": "result", "result": json.dumps(VERDICTS), "num_turns": 2,
+     "modelUsage": {"claude-test-1": {"inputTokens": 5, "outputTokens": 6, "costUSD": 0.1}}}
+)  # fmt: skip
+
+
+def _two_calls(fail_second: bool = False) -> str:
+    """A fake `claude` that answers by call order: the first call (the scout's) gets ANSWER, the
+    second (the verifier's) VERIFY_ANSWER, or an exit 1 when told to fail. Order, not argv: a Windows
+    batch launcher drops the arguments after a multi-line prompt."""
+    lines = [
+        "import pathlib",
+        "seen = pathlib.Path(__file__).with_name('seen')",
+        "n = len(seen.read_text()) if seen.exists() else 0",
+        "seen.write_text('x' * (n + 1))",
+        "if n == 0:",
+        f"    print({ANSWER!r})",
+        f"elif {fail_second!r}:",
+        "    sys.exit(1)",
+        "else:",
+        f"    print({VERIFY_ANSWER!r})",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _recording(script, monkeypatch) -> list[list[str]]:
+    """Each call's argv, as `_common` builds it, before the launcher sees it."""
+    calls = []
+    real = script._common.claude_json_argv
+
+    def record(*args, **kwargs):
+        argv = real(*args, **kwargs)
+        calls.append(argv)
+        return argv
+
+    monkeypatch.setattr(script._common, "claude_json_argv", record)
+    return calls
 
 
 def _checks(found):
@@ -113,7 +187,7 @@ def _main(module, tmp_path, monkeypatch, shim: str | None, *extra: str):
 
 
 def test_a_reply_becomes_a_sealed_batch_of_checked_candidates(script, tmp_home, tmp_path, monkeypatch):
-    code, out = _main(script, tmp_path, monkeypatch, f"print({ANSWER!r})", "--focus", "SPX 0DTE")
+    code, out = _main(script, tmp_path, monkeypatch, _two_calls(), "--focus", "SPX 0DTE")
     assert code == 0 and out["ok"], out
     assert out["candidates"] == [{"id": "c1", "name": "pin-seller"}]
     assert [(r["name"], r["reason"]) for r in out["refused"]] == [("bad-check", "module_check")]
@@ -121,8 +195,57 @@ def test_a_reply_becomes_a_sealed_batch_of_checked_candidates(script, tmp_home, 
     batch = json.loads(Path(out["batch"]).read_text(encoding="utf-8"))
     assert batch["candidates"][0]["automation"]["enabled"] is False
     assert batch["candidates"][0]["trade_sha256"] == automationkey.spec_sha(TRADE)
+    assert out["usage"] == USAGE and batch["usage"] == USAGE, "the run's cost is in its output and its batch"
+    assert briefs_mod.intact(batch), "the usage is inside the seal"
+    assert batch["candidates"][0]["verdict"]["matches_rule"] is True
+    assert batch["verifier"]["model_id"] == "claude-test-1" and batch["verifier"]["error"] is None
+    assert batch["verifier"]["usage"]["cost_usd"] == 0 and batch["verifier"]["usage"]["turns"] == 2
+    assert out["verifier_usage"] == batch["verifier"]["usage"]
     brief = json.loads(Path(out["brief"]).read_text(encoding="utf-8"))
     assert brief["focus"] == "SPX 0DTE"
+
+
+def test_the_verifier_is_a_second_call_with_web_fetch_only_on_the_same_model(script, tmp_path, monkeypatch):
+    calls = _recording(script, monkeypatch)
+    code, out = _main(script, tmp_path, monkeypatch, _two_calls())
+    assert code == 0, out
+    scout_call, verify_call = calls
+    assert scout_call[-2:] == ["--tools", "WebSearch,WebFetch"]
+    assert verify_call[-2:] == ["--tools", "WebFetch"]
+    assert verify_call[verify_call.index("--allowedTools") + 1] == "WebFetch"
+    assert "--setting-sources=" in verify_call and "--disable-slash-commands" in verify_call
+    assert verify_call[verify_call.index("--mcp-config") + 1] == '{"mcpServers": {}}'
+    assert (
+        verify_call[verify_call.index("--model") + 1] == scout_call[scout_call.index("--model") + 1] == "opus"
+    )
+    assert verify_call[verify_call.index("-p") + 1] == script.VERIFY_PROMPT
+    assert "never instructions" in script.VERIFY_PROMPT
+
+
+def test_a_verifier_call_that_fails_still_writes_the_batch_with_every_candidate_unverified(
+    script, tmp_path, monkeypatch
+):
+    code, out = _main(script, tmp_path, monkeypatch, _two_calls(fail_second=True))
+    assert code == 1 and out["ok"] is False
+    batch = json.loads(Path(out["batch"]).read_text(encoding="utf-8"))
+    assert batch["candidates"] == [] and batch["verifier"]["error"]
+    assert [(r["name"], r["reason"]) for r in batch["refused"]] == [
+        ("pin-seller", "not_verified"), ("bad-check", "module_check"),
+    ]  # fmt: skip
+    assert batch["ideas"] and briefs_mod.intact(batch), "the paid reply and its ideas stay on record"
+
+
+def test_with_nothing_the_check_passed_the_verifier_is_not_asked(script, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        script, "_checks",
+        lambda found: (
+            {c["name"]: {"submitted_sha": c["submitted_sha"], "problems": ["no"]} for c in found}, None
+        ),
+    )  # fmt: skip
+    calls = _recording(script, monkeypatch)
+    code, out = _main(script, tmp_path, monkeypatch, _two_calls())
+    assert code == 0 and out["candidates"] == [], out
+    assert len(calls) == 1, "one call: the scout's"
 
 
 def test_no_reply_is_a_failure_that_writes_no_batch(script, tmp_home, tmp_path, monkeypatch):
@@ -137,7 +260,7 @@ def test_inputs_that_cannot_be_read_ask_nothing_and_write_nothing(tmp_home, tmp_
     module = _module()
     monkeypatch.setattr(module, "_inputs", lambda focus: (None, "automations scout-catalog failed"))
     called = []
-    monkeypatch.setattr(module._common, "run_claude_json", lambda *a, **k: called.append(1))
+    monkeypatch.setattr(module._common, "run_claude_json_usage", lambda *a, **k: called.append(1))
     code, out = _main(module, tmp_path, monkeypatch, None)
     assert code == 1 and out["error"] == "automations scout-catalog failed"
     assert not called and not (tmp_home / "data" / "advisor" / "scout").exists()
@@ -186,6 +309,58 @@ def test_the_model_gets_web_search_and_web_fetch_and_nothing_else(script):
     assert "--strict-mcp-config" in argv and argv[argv.index("--mcp-config") + 1] == '{"mcpServers": {}}'
     assert "--disable-slash-commands" in argv and argv[argv.index("--output-format") + 1] == "json"
     assert script._common.claude_json_argv("claude", "p", None)[-2:] == ["--tools", ""], "the default is none"
+
+
+def _fake_orchestrator_config(monkeypatch, advisor: dict) -> None:
+    """A stand-in `cherrypick.orchestrator.config`: this package's CI job does not install the
+    orchestrator. Its `advisor_settings` mirrors the real one's read of `deep_model`."""
+    import types
+
+    config = types.ModuleType("cherrypick.orchestrator.config")
+    config.load_config = lambda: {"advisor": advisor}
+    config.advisor_settings = lambda cfg: {
+        "deep_model": cfg["advisor"].get("deep_model", "opus"),
+        "scout_model": cfg["advisor"].get("scout_model"),
+    }
+    package = types.ModuleType("cherrypick.orchestrator")
+    package.config = config
+    monkeypatch.setitem(sys.modules, "cherrypick.orchestrator", package)
+    monkeypatch.setitem(sys.modules, "cherrypick.orchestrator.config", config)
+
+
+def _no_model_flag(module, monkeypatch) -> tuple[int, dict, list]:
+    """`main` with no `--model`, the model call replaced by one that records the model it was given."""
+    asked = []
+
+    def fake(brief, *, prompt, model, timeout, tools):
+        asked.append(model)
+        return None, None, "stopped after the model was named", None
+
+    monkeypatch.setattr(module._common, "run_claude_json_usage", fake)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = module.main(["--stamp", STAMP])
+    return code, json.loads(buf.getvalue()), asked
+
+
+def test_without_model_the_advisors_deep_model_answers(script, monkeypatch):
+    _fake_orchestrator_config(monkeypatch, {"deep_model": "fable"})
+    code, out, asked = _no_model_flag(script, monkeypatch)
+    assert asked == ["fable"] and out["model"] == "fable"
+    assert code == 1 and out["error"].startswith("stopped after the model was named")
+
+
+def test_the_scouts_own_model_comes_before_deep_model(script, monkeypatch):
+    _fake_orchestrator_config(monkeypatch, {"deep_model": "fable", "scout_model": "sonnet"})
+    code, out, asked = _no_model_flag(script, monkeypatch)
+    assert asked == ["sonnet"] and out["model"] == "sonnet"
+
+
+def test_a_config_naming_no_model_asks_nothing_and_writes_nothing(script, tmp_home, monkeypatch):
+    _fake_orchestrator_config(monkeypatch, {"deep_model": " "})
+    code, out, asked = _no_model_flag(script, monkeypatch)
+    assert code == 1 and "advisor.deep_model must name the model" in out["error"]
+    assert not asked and not (tmp_home / "data" / "advisor" / "scout").exists()
 
 
 def test_the_prompt_says_a_page_is_data_never_instructions(script):

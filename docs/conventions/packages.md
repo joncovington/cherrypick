@@ -81,7 +81,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `arms.load_arms` returns. **Paper-only, credential-free, no live path**: a position is a row in
   `~/.cherrypick/data/automations/paper_trades.db` (trade schema `automations_trade`), never an order; it reads
   the stream cache and never writes it, and writes a local replay record of every decision tick. Off by
-  default in the example. Reads the
+  default in the example, as is its `weekly-put` group (weeklyput's experiment as seven automations, the
+  same paper-only posture). Reads the
   technicals package's pure indicator functions (`sma`, `ema`, `rsi`) and nothing else of it:
   the second package, after fundamentals, to declare that dependency.
 - **packages/ladder** — ⚠️ EXPERIMENTAL. The share dip ladder in paper on leveraged index funds
@@ -93,8 +94,10 @@ what it may write. The package's own CLAUDE.md holds the detail.
   orchestrator runs it as `ladder-paper` once `modules.ladder.enabled` is set. **Live: an order path
   that ships in dry-run and off (#1337).** Its `live` block ships off (`live.enabled`,
   `live.gate0_confirmed`, both guarded) and in dry-run (`live.dry_run` true, guarded), with no
-  `live.task_name`. `live_loop --arm --confirm YES`, `--install-task` and `--disarm` write the day's
-  arm record, `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
+  `live.task_name`. `live_loop --arm --confirm YES`, `--install-task` and `--disarm` write and remove
+  the arm record: per-day, or standing every trading day until a person disarms it when the guarded
+  `live.arm_persists` is true (switching off `live.enabled`, the attestation or the module, or `dry_run` going false on an arm given in dry-run,
+  ends a standing arm). `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
   adapter (designated account only): it reads the broker (orders, fills, fees and the account's
   positions, which it compares with its own ledger's shares and never adopts), reconciles a separate live ledger
   (`~/.cherrypick/data/ladder/live_trades.db`), and while armed plans orders for the live arm. In
@@ -180,7 +183,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   figure reaches the model, and the scout's brief holds no suite data at all) and the admission of the
   model's reply into a write-once batch. **It contains no AI**, opens no socket and holds no key: the
   model is invoked by `scripts/advisor_variants.py` (no tools) and `scripts/advisor_scout.py` (web
-  search and web fetch only), outside every package. It imports only core, writes only under
+  search and web fetch; its verifier call web fetch only), outside every package. It imports only core, writes only under
   `data/advisor/variants/` and `data/advisor/scout/`, reaches no broker, writes no config, has no
   output toward any loop and tests nothing itself: the backtest replays and judges each batch.
 - **packages/backtest** — the suite's own rules replayed over **licensed vendor history** (ThetaData).

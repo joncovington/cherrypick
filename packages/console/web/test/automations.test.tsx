@@ -20,9 +20,10 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp } =
+const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp, HISTORY_DEFS } =
   await import("../src/pages/Automations/AutomationsPages");
-const { closedModel, dailyCurve, openModel, shapeWords } = await import("../src/pages/Automations/automationsModels");
+const { closedModel, closedOn, dailyCurve, openModel, openWords, shapeWords, sumOpen } =
+  await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -132,6 +133,7 @@ const line = (over: Partial<AutomationsLine>): AutomationsLine => ({
 
 const perf: AutomationsPerformance = {
   dbPresent: true,
+  open: {},
   arms: {
     alpha: line({ net: 76, gross: 100, fees: 7.8, settlement: 1.2, slippage: 15, drawdown: 127.6 }),
     [ARM]: line({ net: -25.3, gross: 0, fees: 7.8, settlement: 1.5, slippage: 16, drawdown: 131.9 }),
@@ -158,6 +160,7 @@ const closed = (over: Partial<AutomationsHistoryRow> = {}): AutomationsHistoryRo
   expiration: "2026-11-05",
   entrySession: "2026-11-04",
   exitSession: "2026-11-05",
+  bookedOn: "2026-11-06",
   exitReason: "settlement",
   quantity: 1,
   price: 1.2,
@@ -248,6 +251,52 @@ describe("automations' models", () => {
     expect(m.after.join(" ")).toContain("held to the posted close · exit -$10.00");
     expect(m.after.join(" ")).toContain("fees $2.60 · settlement $1.20 · slippage $5.00");
     expect(m.legs).toHaveLength(4);
+  });
+});
+
+describe("what an automation holds open stands where its net would (#1742)", () => {
+  it("adds the marks, and one position with no mark leaves the sum unmarked", () => {
+    expect(sumOpen([undefined, undefined])).toBeUndefined();
+    expect(sumOpen([{ positions: 1, marked: -50 }, undefined, { positions: 2, marked: 20.5 }])).toEqual({ positions: 3, marked: -29.5 });
+    expect(
+      sumOpen([
+        { positions: 1, marked: -50 },
+        { positions: 1, marked: null },
+      ]),
+    ).toEqual({ positions: 2, marked: null });
+  });
+
+  it("words the mark, the missing mark and nothing open", () => {
+    expect(openWords({ positions: 2, marked: -1107.5 })).toBe("open -$1,107.50 marked");
+    expect(openWords({ positions: 1, marked: null })).toBe("open · 1 not marked yet");
+    expect(openWords(undefined)).toBe("—");
+  });
+});
+
+describe("a closed structure's booking date", () => {
+  it("is named with its expiry beside it when a settlement booked the morning after", () => {
+    expect(closedOn(closed())).toEqual({ date: "2026-11-06", expiry: "2026-11-05" });
+    expect(closedModel(closed()).side[1]).toBe("booked 2026-11-06 · exp 2026-11-05");
+  });
+
+  it("is one date when it books the session it closed on, and falls back to the session with no time recorded", () => {
+    expect(closedOn(closed({ bookedOn: "2026-11-05" }))).toEqual({ date: "2026-11-05", expiry: null });
+    expect(closedModel(closed({ bookedOn: "2026-11-05" })).side[1]).toBe("closed 2026-11-05");
+    expect(closedOn(closed({ bookedOn: null }))).toEqual({ date: "2026-11-05", expiry: null });
+  });
+});
+
+describe("the history table's closed column", () => {
+  const column = HISTORY_DEFS.find((d) => d.id === "closed")!;
+  const cell = (r: AutomationsHistoryRow) => renderToString(<>{column.render(r)}</>).replace(/<[^>]+>/g, "");
+
+  it("shows the booked date with the expiry beside it, and sorts by the booked date", () => {
+    expect(cell(closed())).toBe("2026-11-06 · exp 2026-11-05");
+    expect(column.sortValue!(closed())).toBe("2026-11-06");
+  });
+
+  it("shows one date when the close booked on its own session", () => {
+    expect(cell(closed({ bookedOn: "2026-11-05" }))).toBe("2026-11-05");
   });
 });
 

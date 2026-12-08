@@ -1288,3 +1288,68 @@ def test_a_refused_notice_names_the_study(files, tmp_path, monkeypatch, register
         licence=lambda: None,
     )
     assert sent == ["Research task refused: A rule at the open (item17/first)"]
+
+
+def test_the_rows_held_behind_a_dead_prerequisite_are_the_queued_ones_whose_newest_prerequisite_died():
+    def r(i, step, status, after=None):
+        return {"id": i, "study": "s", "step": step, "status": status, "after": after}
+
+    for dead in rq.DEAD:
+        rows = [r(1, "a", "done"), r(5, "a", dead), r(6, "b", "queued", "s/a"), r(7, "c", "running", "s/a")]
+        assert [x["id"] for x in rq.held_behind_dead(rows)] == [6], "only a queued row is held"
+    revived = [r(1, "a", "failed"), r(5, "a", "done"), r(6, "b", "queued", "s/a")]
+    assert rq.held_behind_dead(revived) == [], "the newest row by that name is the one read"
+    assert rq.held_behind_dead([r(6, "b", "queued", "s/missing"), r(7, "c", "queued")]) == []
+
+
+def test_a_stopped_refresh_row_is_as_quiet_as_a_done_one(files, tmp_path, monkeypatch):
+    """A fetch its row's own stop-by stopped ends `stopped`: another study's says so, the refresh's not."""
+    monkeypatch.setattr(rq, "session_held", lambda state_dir=None: False)
+    monkeypatch.setattr(rq, "log_dir", lambda: tmp_path / "logs")
+    db = tmp_path / "q.db"
+    for study in ("fullset-refresh", "fullset"):
+        rq.add(
+            study,
+            "fetch-chains",
+            {"requests": str(files["req"])},
+            step="cut",
+            stop_by="2026-10-26T12:00",
+            path=db,
+        )
+    when = "2026-10-26T11:59"  # within a minute of the row's own stop-by: it ends stopped, not requeued
+    result, _, sent = _run(db, when, out='{"complete": 1, "stopped": true}')
+    assert result["status"] == "stopped" and sent == []
+    result, _, sent = _run(db, when, out='{"complete": 1, "stopped": true}')
+    assert result["status"] == "stopped" and sent == [("INFO", "Research task stopped: fullset/cut")]
+
+
+def _finished(db, study, step, status, day):
+    """A finished row as the runner leaves it, without running anything."""
+    with rq.connect(db) as conn:
+        cur = conn.execute(
+            "INSERT INTO tasks (study, step, kind, args, status, created_at, finished_at)"
+            " VALUES (?, ?, 'fetch-chains', '{}', ?, ?, ?)",
+            (study, step, status, f"{day}T05:00:00", f"{day}T06:00:00"),
+        )
+        return cur.lastrowid
+
+
+def test_pruning_deletes_old_done_rows_but_keeps_what_a_reader_of_the_name_still_needs(tmp_path):
+    db = tmp_path / "q.db"
+    old, new = "2026-11-01", "2026-12-05"
+    s = "fullset-refresh"
+    run = [_finished(db, s, "x", "done", old) for _ in range(3)]
+    fixed = [_finished(db, s, "y", status, old) for status in ("failed", "done", "cancelled")]
+    young = [_finished(db, s, "z", "done", new), _finished(db, s, "z", "done", new)]
+    both = [_finished(db, s, "v", status, old) for status in ("failed", "done", "done")]
+    other = _finished(db, "item17", "x", "done", old), _finished(db, "item17", "x", "done", old)
+    assert rq.prune_done(s, "2026-11-24", db) == 3
+    kept = {r["id"] for r in rq.rows(db, limit=100)}
+    assert kept == {run[2], *fixed, *young, both[0], both[2], *other}, (
+        "an old done row goes unless it is its name's newest done row; a failure, a cancelled row and "
+        "a younger row stay; another study's rows are not touched"
+    )
+    failed = next(r for r in rq.rows(db, limit=100) if r["id"] == fixed[0])
+    assert rq.failure_state(failed, rq.rows(db, limit=100)) == {"state": "resolved", "by": fixed[1]}, (
+        "the run that resolved a failure is never pruned"
+    )

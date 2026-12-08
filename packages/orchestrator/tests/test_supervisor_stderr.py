@@ -9,12 +9,13 @@ is not a failure and not churn.
 from __future__ import annotations
 
 import json
+import subprocess
 import time
 
 from test_supervisor import MONDAY_NOON, base_cfg, flies_cfg, spawned  # noqa: F401 -- the fixture
 
 from cherrypick.orchestrator import config as cfgmod
-from cherrypick.orchestrator import supervisor
+from cherrypick.orchestrator import jobspec, supervisor
 
 
 def _say(job_id: str, text: str) -> None:
@@ -162,3 +163,18 @@ def test_a_stale_request_does_not_excuse_a_later_crash(spawned):  # noqa: F811
 
 # (restart-console's own behaviour -- it now asks the supervisor and kills nothing -- is covered in
 # test_restart_console.py and test_holds_and_restarts.py.)
+
+
+def test_stdout_is_discarded_unless_the_job_keeps_it(spawned):  # noqa: F811
+    """report-income-chains exited 1 on 2026-12-03 with its reason on stdout, which went to the null
+    device. A job that keeps stdout sends it to its stderr file, where `last_error` reads it."""
+    sup = supervisor.Supervisor(base_cfg())
+    sup.pass_once(now=MONDAY_NOON)
+    assert _watchdog(spawned).kw["stdout"] is subprocess.DEVNULL
+
+    spec = jobspec.JobSpec(
+        id="talker", argv=("python", "talker.py"), kind=jobspec.KIND_DAILY, at_et="12:00", keep_stdout=True
+    )
+    assert sup._spawn(spec, {})
+    child = next(p for p in spawned if "talker.py" in p.argv)
+    assert child.kw["stdout"] is child.kw["stderr"]

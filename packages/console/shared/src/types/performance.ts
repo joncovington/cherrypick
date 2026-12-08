@@ -107,6 +107,9 @@ export interface ArmMarked {
   as_of: string | null;
   ticks: number;
   deepest: { depth: number; at: string; high: number; high_at: string | null } | null;
+  /** Positions with no usable mark while held, which add nothing to the fall until they close
+   *  (modules that record each position's own mark); absent for ladder. */
+  unmarked?: number;
 }
 
 /** Where a MEIC day series stops for unrecorded fees: how many settled condors in its window lack
@@ -316,5 +319,9 @@ export interface ModulePerformanceResult {
   maeNet?: MaeNetResult;
   /** Each session's market trend, the labels `byRegime` splits by; absent from an older core. */
   regime?: SessionRegime;
+  /** Arms holding positions that closed nothing in the read, each marked at its holdings alone
+   *  (`core.metrics read`'s `held`), kept apart from `groups`, which are closed records' readings.
+   *  Absent where none is held or the module does not mark its arms. */
+  held?: Record<string, ArmMarked>;
   error: string | null;
 }

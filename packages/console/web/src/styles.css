@@ -15386,8 +15386,92 @@ span.b-start {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.6rem;
 }
-.ld-tiles-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+/* The today strip: five across, three then two as the page narrows. */
+.ld-tiles-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+/* The session's sentence beside the day stepper, whose date opens the arm's calendar. */
+.ld-dayhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+.ld-dayhead-story {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1 1 28rem;
+}
+.ld-stepper-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.ld-step-pick {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 8px;
+  padding: 0.3rem 0.9rem;
+  min-height: 44px;
+}
+.ld-step-pick:hover,
+.ld-step-pick:focus-visible {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  outline: none;
+}
+.ld-cal-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(46rem, calc(100vw - 6rem));
+  padding: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 50%);
+}
+.ld-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+.ld-cal-close {
+  margin-left: auto;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+}
+.sc-current {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Each fund's next-buy levels under its chart, each level once with its arms. */
+.ld-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-top: 0.35rem;
+}
+/* The live loop's one line: waiting (no arm record yet) is neutral, never red. */
+.ld-livestatus {
+  margin: 0;
+  line-height: 1.6;
+}
+.ld-livestatus-bad strong {
+  color: var(--neg);
+}
+.ld-livestatus-ok strong {
+  color: var(--pos);
 }
 .ld-tile {
   display: flex;
@@ -15413,14 +15497,12 @@ span.b-start {
   font-size: 12px;
   color: var(--text-muted);
 }
-.ld-funds,
-.ld-next {
+.ld-funds {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
   gap: 0.75rem;
 }
-.ld-fund,
-.ld-next-fund {
+.ld-fund {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -15664,27 +15746,6 @@ span.b-start {
   border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   color: var(--accent);
 }
-.ld-next-when {
-  padding-top: 0.35rem;
-  letter-spacing: 0.04em;
-}
-.ld-next-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.8rem;
-  padding-top: 0.45rem;
-  border-top: 1px solid var(--border);
-}
-.ld-next-price {
-  min-width: 4.6rem;
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--accent);
-}
-.ld-next-why {
-  flex-basis: 100%;
-}
 .ld-strip-wrap {
   display: flex;
   flex-direction: column;
@@ -15738,14 +15799,32 @@ span.b-start {
   color: var(--pos);
   border-color: color-mix(in srgb, var(--pos) 40%, transparent);
 }
+.ld-gate-wait {
+  color: var(--text-muted);
+}
 .ld-gate-bad {
   color: var(--neg);
   border-color: color-mix(in srgb, var(--neg) 40%, transparent);
 }
+@container pf (max-width: 64rem) {
+  .ld-tiles-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @container pf (max-width: 40rem) {
   .ld-tiles,
-  .ld-tiles-3 {
+  .ld-tiles-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ld-stepper-wrap {
+    align-items: stretch;
+    flex: 1 1 100%;
+  }
+  .ld-cal-pop {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
   }
   .ld-headline {
     font-size: 1.1rem;
@@ -15757,6 +15836,39 @@ span.b-start {
   .ld-stepper {
     justify-self: stretch;
     justify-content: space-between;
+  }
+}
+/* The per-arm table below 480 px: a card per arm, each figure under its own label. */
+@container pf (max-width: 30rem) {
+  .ld-table.ld-stack {
+    min-width: 0;
+  }
+  .ld-stack thead {
+    display: none;
+  }
+  .ld-stack tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.2rem 0.8rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .ld-stack td {
+    border: 0;
+    padding: 0.1rem 0;
+    text-align: left;
+  }
+  .ld-stack td:first-child {
+    grid-column: 1 / -1;
+  }
+  .ld-stack td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
 }
 /* A loop card's session beside its money (the ladder: bought, sold, the buys a dry-run loop would rest). */

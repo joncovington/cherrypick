@@ -377,7 +377,7 @@
       "enabled": false,
       "path": "../ladder",
       "live_db": "~/.cherrypick/data/ladder/live_trades.db",
-      "_live_note": "task_name, status_argv and tick_argv make the supervisor derive the ladder-live job (one `live_loop --once` tick a minute, kept off until `/live-ladder-start` writes today's arm record; the order path sends nothing while the ladder's live.dry_run is true). disarm_time must match the ladder's own live.disarm_at (20:00): the job stays valid until disarm_time plus disarm_grace_minutes, and the default 17:00 would drop it before the 20:00 pass that cancels the resting buys. There is no fee_reconcile: the tick refines fees itself. notify_trades announces the live ledger's lots (LIVE-labelled, with the desktop toast) and its journal alarms (hospital lot, drawdown breaker, a positions mismatch or suspected split, a split applied, a sell that keeps ending, a partial fill), each once, from the notifier path and never the trading loop. The orders themselves are announced by `live-fill-alerts`. Nothing is read until the live ledger exists, and existing rows are seeded, not announced.",
+      "_live_note": "task_name, status_argv and tick_argv make the supervisor derive the ladder-live job (one `live_loop --once` tick a minute, kept off until `/live-ladder-start` writes today's arm record, or, under the ladder's standing arm (live.arm_persists), on every trading day from 08:00 to the cutoff until a person disarms; the order path sends nothing while the ladder's live.dry_run is true). disarm_time must match the ladder's own live.disarm_at (20:00): the job stays valid until disarm_time plus disarm_grace_minutes, and the default 17:00 would drop it before the 20:00 pass that cancels the resting buys. There is no fee_reconcile: the tick refines fees itself. notify_trades announces the live ledger's lots (LIVE-labelled, with the desktop toast) and its journal alarms (hospital lot, drawdown breaker, a positions mismatch or suspected split, a split applied, a sell that keeps ending, a partial fill), each once, from the notifier path and never the trading loop. The orders themselves are announced by `live-fill-alerts`. Nothing is read until the live ledger exists, and existing rows are seeded, not announced.",
       "live": {
         "task_name": "cherrypick-ladder-live-loop",
         "status_argv": [
@@ -953,8 +953,9 @@
     "dest": null
   },
   "advisor": {
-    "_comment": "The advisor's variants (#1548): from an automation's Builder page a model proposes variants of it, and the backtest replays and judges them. 'deep_model' is the model a batch asks, passed on the variants script's argv; it needs the claude capability. The paper-experiment loop's keys (enabled, paused, checkpoints, deep_at, light_model, timeout_seconds, the experiment counts, modules) were retired with the loop and are ignored where an older config still carries them.",
-    "deep_model": "opus"
+    "_comment": "The advisor's variants (#1548): from an automation's Builder page a model proposes variants of it, and the backtest replays and judges them. 'deep_model' is the model a batch asks, passed on the variants script's argv; 'scout_model' is the scout's (scripts/advisor_scout.py), falling back to deep_model when unset. Both need the claude capability. The paper-experiment loop's keys (enabled, paused, checkpoints, deep_at, light_model, timeout_seconds, the experiment counts, modules) were retired with the loop and are ignored where an older config still carries them.",
+    "deep_model": "opus",
+    "scout_model": "sonnet"
   },
   "reconcile": {
     "_comment": "`cherrypick reconcile` (and the serve-only /api/reconcile dashboard card): a paper<->live isolation guard. It enumerates EVERY account on the login (list_accounts - tastytrade returns multiple per user) and checks each (read-only get_positions/get_account_info), flagging any open positions/BP a paper-only suite shouldn't have. On-demand and off the watchdog reliability path; never trades; account numbers masked. Optional 'broker_module' forces which module's tt.py to query; omit to auto-discover the first positions-capable one.",

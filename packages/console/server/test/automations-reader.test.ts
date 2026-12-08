@@ -40,6 +40,8 @@ interface Pos {
   symbol: string;
   entry: string;
   exit?: string;
+  /** The wall-clock time the close was booked (`exit_time`). */
+  booked?: string;
   reason?: string;
   entryValue: number;
   exitValue?: number;
@@ -71,6 +73,7 @@ const CLOSED: Pos[] = [
     symbol: "SPX",
     entry: "2026-11-02",
     exit: "2026-11-03",
+    booked: "2026-11-03T11:00:00-05:00",
     reason: "profit_target",
     entryValue: 150,
     exitValue: -40,
@@ -143,6 +146,7 @@ const CLOSED: Pos[] = [
     symbol: "GLD",
     entry: "2026-11-04",
     exit: "2026-11-05",
+    booked: "2026-11-06T09:30:00-05:00", // a settlement books the morning after its expiry
     reason: "settlement",
     entryValue: -210,
     exitValue: 330,
@@ -166,9 +170,9 @@ beforeAll(() => {
 
   const pos = db.prepare(
     `INSERT INTO automations_positions (position_id, arm, symbol, entry_session, expiration, quantity, entry_spot, entry_mid, capital,
-       entry_value, entry_fees, entry_slippage, entry_json, status, exit_reason, exit_session, exit_value, gross_pnl, fees, settlement,
+       entry_value, entry_fees, entry_slippage, entry_json, status, exit_reason, exit_session, exit_time, exit_value, gross_pnl, fees, settlement,
        slippage, net_pnl, net_stress, net_mid)
-     VALUES (@id, @arm, @symbol, @entry, @exp, 1, 6000, 1.5, 850, @entryValue, 1.3, 2.5, @entryJson, @status, @reason, @exit,
+     VALUES (@id, @arm, @symbol, @entry, @exp, 1, 6000, 1.5, 850, @entryValue, 1.3, 2.5, @entryJson, @status, @reason, @exit, @booked,
        @exitValue, @gross, @fees, @settlement, @slippage, @net, @stress, @mid)`,
   );
   const leg = db.prepare("INSERT INTO automations_legs (position_id, leg_role, right, side, strike, status) VALUES (?,?,?,?,?,?)");
@@ -184,6 +188,7 @@ beforeAll(() => {
       status: "closed",
       reason: p.reason,
       exit: p.exit,
+      booked: p.booked ?? null,
       exitValue: p.exitValue,
       gross: p.gross,
       fees: p.fees,
@@ -208,6 +213,7 @@ beforeAll(() => {
       status: "open",
       reason: null,
       exit: null,
+      booked: null,
       exitValue: null,
       gross: null,
       fees: null,
@@ -220,6 +226,8 @@ beforeAll(() => {
   open(`alpha:${TODAY}`, "alpha", "SPX", 130, IC);
   for (const l of IC) leg.run(`alpha:${TODAY}`, l.name, l.right, l.side, l.strike, "open");
   open(`${ZZ}:${TODAY}`, ZZ, "GLD", -190, SPREAD);
+  // A second GLD position, marked: the arm's figure stays unknown because the first has no mark.
+  open(`${ZZ}:${TODAY}:b`, ZZ, "GLD", -50, SPREAD);
 
   const mark = db.prepare(
     "INSERT INTO automations_marks (position_id, ts, session_date, usable, refusal, spot, mark_value) VALUES (?,?,?,?,?,?,?)",
@@ -228,6 +236,7 @@ beforeAll(() => {
   mark.run(`alpha:${TODAY}`, "2026-11-13T10:30:00", TODAY, 1, null, 6020, -85);
   // A later refused mark carries a spot too, but the usable mark's own spot goes with its value.
   mark.run(`alpha:${TODAY}`, "2026-11-13T11:00:00", TODAY, 0, "no_fresh_quote", 6030, null);
+  mark.run(`${ZZ}:${TODAY}:b`, "2026-11-13T10:00:00", TODAY, 1, null, 212, -10);
 
   const ent = db.prepare(
     "INSERT INTO automations_entries (arm, symbol, entry_session, outcome, refusal, detail, position_id) VALUES (?,?,?,?,?,?,?)",
@@ -321,6 +330,14 @@ describe("automations' closed structures", () => {
     expect(debit.exitReason).toBe("time");
   });
 
+  it("carry the date the close was booked, which is the morning after a settlement's expiry", () => {
+    const rows = history().rows;
+    const settled = rows.find((r) => r.positionId === `${ZZ}:2026-11-04`)!;
+    expect([settled.exitSession, settled.bookedOn]).toEqual(["2026-11-05", "2026-11-06"]);
+    expect(rows.find((r) => r.positionId === "alpha:2026-11-02")!.bookedOn).toBe("2026-11-03");
+    expect(rows.find((r) => r.positionId === "alpha:2026-11-03")!.bookedOn).toBeNull(); // no recorded time
+  });
+
   it("carry the stress and mid nets as context beside the net", () => {
     const r = history().rows.find((x) => x.positionId === "alpha:2026-11-03")!;
     expect([r.netPnl, r.netStress, r.netMid]).toEqual([-127.6, -124.1, -117.4]);
@@ -356,6 +373,15 @@ describe("automations' net and drawdown", () => {
     const p = readAutomationsPerformance(config);
     expect(p.arms["alpha"]).toMatchObject({ trades: 3, net: 76, wins: 2, drawdown: 127.6, worst: -127.6 });
     expect(p.arms[ZZ]).toMatchObject({ trades: 2, net: -25.3, wins: 1, drawdown: 131.9 });
+  });
+
+  it("marks what each arm holds open on the basis of the positions page, and never sums a position with no mark (#1742)", () => {
+    const { open } = readAutomationsPerformance(config);
+    // alpha: entry value 130 plus its latest usable mark -85 (a later refused mark is not one).
+    expect(open["alpha"]).toEqual({ positions: 1, marked: 45 });
+    // The GLD spread has no mark at all: its figure is unknown, not a partial sum.
+    expect(open[ZZ]).toEqual({ positions: 2, marked: null });
+    expect(open["beta"]).toBeUndefined();
   });
 
   it("stacks the arms for the combined line, in exit order", () => {
@@ -482,7 +508,7 @@ describe("automations' simplified summary", () => {
     expect(s.hero.trades).toBe(5);
     expect(s.hero.net).toBeCloseTo(t.net, 2);
     expect(s.hero.gross).toBeCloseTo(t.gross, 2);
-    expect(s.hero.open).toBe(2);
+    expect(s.hero.open).toBe(3); // alpha, and two GLD positions
   });
 
   it("lists the arms the ledger names", () => {

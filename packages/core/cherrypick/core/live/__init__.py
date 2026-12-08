@@ -6,6 +6,11 @@ whole armed signal, read by three parties that cannot import each other -- the m
 (self-disarm), the orchestrator's supervisor (job enablement, within one pass) and its watchdog
 (the dead-man backstop). Nothing here places an order or reads a broker; it is file arithmetic.
 
+One module may let an arm stand across days: the ladder, while its `live.arm_persists` is set. Its
+arm command stamps the record (``stamp``: ``persists`` and the ``dry_run`` the YES was given under),
+the ladder's tick decides whether the stamped record still stands, and the orchestrator honours the
+stamp for that module only. Every other module's arm is for one day, as above.
+
 Hoisted from flies' live loop on 2026-09-18 when bwb became the second module to arm this way.
 Everything the record MEANS lives here so the second module cannot drift from the first: the
 filename convention (which the orchestrator's `supervisor.arm_record_path` mirrors off its own
@@ -81,8 +86,9 @@ def arm_record_name(module: str) -> str:
 
 def arm_record_path(module: str) -> Path:
     """The live ARM RECORD: "armed for today" as a file in the shared state dir. Present and dated
-    today enables the ``<module>-live`` supervisor job; deleting it disarms within one pass. Only
-    the module's human-confirmed arm command ever writes it."""
+    today enables the ``<module>-live`` supervisor job (or, for a module whose arm may stand across
+    days, present and stamped ``persists``: the orchestrator's ``jobspec.ARM_PERSISTS``); deleting
+    it disarms within one pass. Only the module's human-confirmed arm command ever writes it."""
     return _home.state_dir() / arm_record_name(module)
 
 
@@ -94,6 +100,7 @@ def write_arm_record(
     at: str,
     confirmation: str = "literal-YES",
     companions: dict[str, dict] | None = None,
+    stamp: dict | None = None,
 ) -> Path:
     """Write the record. ``date`` is the session (ET) it arms; ``armed_by`` names the command that
     asked for the confirmation, so the record says who authorised it, not just when.
@@ -103,27 +110,44 @@ def write_arm_record(
     The supervisor derives one ``<module>-<name>`` resident job from each, so a reboot or a crash
     restarts it instead of losing it for the day (2026-10-14: a Windows Update restart at 03:30 ET
     took the flies alert daemon down until someone noticed). A companion never decides or places
-    anything -- the alert daemon's shape, a hint whose death costs latency and nothing else."""
-    path = arm_record_path(module)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    anything -- the alert daemon's shape, a hint whose death costs latency and nothing else.
+
+    ``stamp`` is extra fields the module reads back to know the terms the YES was given under
+    (ladder's standing arm: ``persists`` and ``dry_run``). It never replaces the record's own fields."""
     record = {"date": date, "at": at, "armed_by": armed_by, "confirmation": confirmation}
+    if stamp:
+        clash = sorted(set(stamp) & {*record, "companions"})
+        if clash:
+            raise ValueError(f"an arm stamp cannot set the record's own fields: {clash}")
+        record.update(stamp)
     if companions:
         record["companions"] = companions
+    path = arm_record_path(module)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(record, f)
     return path
 
 
-def arm_record_date(module: str, *, legacy_paths: Iterable[str | Path] = ()) -> str | None:
-    """The session the record arms, or None. ``legacy_paths`` are read-only fallbacks for a record
-    written at a pre-cutover location (flies' ``data/flies/live_armed.json``), never written."""
+def read_arm_record(module: str, *, legacy_paths: Iterable[str | Path] = ()) -> dict | None:
+    """The whole record, or None when there is none or it cannot be read. ``legacy_paths`` are
+    read-only fallbacks for a record written at a pre-cutover location (flies'
+    ``data/flies/live_armed.json``), never written."""
     for path in (arm_record_path(module), *legacy_paths):
         try:
             with open(path, encoding="utf-8") as f:
-                return json.load(f).get("date")
+                record = json.load(f)
         except (OSError, ValueError):
             continue
+        if isinstance(record, dict):
+            return record
     return None
+
+
+def arm_record_date(module: str, *, legacy_paths: Iterable[str | Path] = ()) -> str | None:
+    """The session the record arms, or None."""
+    record = read_arm_record(module, legacy_paths=legacy_paths)
+    return record.get("date") if record else None
 
 
 def should_disarm(
@@ -226,6 +250,7 @@ def arm(
     spawn_first_tick: Callable[[], None] | None = None,
     heartbeat_fresh: Callable[[], bool] | None = None,
     companions: dict[str, dict] | None = None,
+    stamp: dict | None = None,
 ) -> dict:
     """Arm ``module`` for ``date`` under a live supervisor: write the record, fire one immediate
     tick so arming does not wait a full interval, and say so. Refuses (``ok: False``) when no
@@ -237,8 +262,8 @@ def arm(
             "ok": False,
             "error": "no supervisor running -- the arm record only arms when the supervisor derives the job",
         }
-    path = write_arm_record(module, date=date, at=at, armed_by=armed_by, companions=companions)
-    _record_event(module, "arm", armed_for=date, actor=armed_by)
+    path = write_arm_record(module, date=date, at=at, armed_by=armed_by, companions=companions, stamp=stamp)
+    _record_event(module, "arm", armed_for=date, actor=armed_by, **(stamp or {}))
     if spawn_first_tick is not None:
         try:
             spawn_first_tick()
@@ -309,6 +334,19 @@ def suite_module_enabled(module: str) -> bool:
         return bool(cfg["modules"][module].get("enabled", False))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
+
+
+def suite_module_switch(module: str) -> bool | None:
+    """``modules.<module>.enabled`` as the suite config states it, or None when the config cannot be
+    read (missing, unparseable, caught mid-write) or does not name the module. Unlike
+    ``suite_module_enabled`` it keeps "switched off" apart from "could not tell", for a caller that
+    must act only on a person's switch (the ladder's standing arm)."""
+    try:
+        with open(_home.config_path(), encoding="utf-8") as f:
+            cfg = json.load(f)
+        return cfg["modules"][module].get("enabled", False) is True
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def disclaimer_text() -> str | None:
