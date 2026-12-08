@@ -12170,6 +12170,9 @@ provisional**.
   - the five worst sessions per arm, each with its financed delta;
   - each stop arm less `hold` on the same sessions (mean and t), which decides which arm a pass
     proposes when more than one passes;
+  - each arm by MEIC's VIX band on the session's D-1 Cboe close (the owner's call, 2026-12-07): low up
+    to 18, elevated up to 25, high up to 35, crisis above, MEIC's defaults. Never judged, and never
+    used to pick sessions: a band filter would be a new study;
   - mid beside the verdict fill;
   - how many sessions settled on the index's close and how many on the last underlying price;
   - neighbors, never used to re-choose a setting: the short at 0.70 and 1.0 times the straddle, and
@@ -12200,7 +12203,8 @@ provisional**.
     against: a pass is one read of the whole window, and stays provisional.
 - **Data and results:** `packages/backtest/scripts/pm_put_spread_stop_item123.py study`, queued with
   `run.py queue-chain` (a smoke over the first ten sessions, then the study). It reads only
-  `SPX-60s-full.db` and the Treasury curve. Licensed: results stay under
+  `SPX-60s-full.db`, the Treasury curve and Cboe's published VIX closes (the local market-files copy,
+  for the bands). Licensed: results stay under
   `~/.cherrypick/data/backtest/results/research/item123/`, and this plan records the verdict without
   figures.
 - **Decides:**

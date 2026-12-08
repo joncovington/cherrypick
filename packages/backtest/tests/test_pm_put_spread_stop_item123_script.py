@@ -294,3 +294,24 @@ def test_every_session_is_holdout_judged_once():
     # The store starts after the suite's 2020-01-01 split: no design part, one read.
     assert m.RULE["splits"] == [] and "holdout_min_n" not in m.RULE
     assert m.WINDOW["from"] >= "2020-01-01"
+
+
+def test_the_vix_band_is_meics_on_the_close_before_the_session():
+    assert [m.vix_band(v) for v in (12.0, 18.0, 18.01, 25.0, 30.0, 35.0, 40.0, None)] == [
+        "low", "low", "elevated", "elevated", "high", "high", "crisis", "unread",
+    ]  # fmt: skip
+    closes = {"2024-06-03": 13.0, "2024-06-04": 26.0, "2024-06-05": 19.0}
+    # Each session reads the close before it, never its own.
+    assert m.prior_closes(closes, ["2024-06-03", "2024-06-04", "2024-06-05", "2024-06-06"]) == {
+        "2024-06-03": None, "2024-06-04": 13.0, "2024-06-05": 26.0, "2024-06-06": 19.0,
+    }  # fmt: skip
+
+
+def test_the_document_reports_each_arm_by_vix_band(tmp_path):
+    days, db = _small_store(tmp_path)
+    prior = {days[0]: 14.0, days[1]: 28.0}
+    doc = json.loads(json.dumps(m.document(_trades(db, days), days, prior), default=str))
+    bands = doc["beside"]["by_vix_band"]
+    assert set(bands) == set(m.ARMS)
+    assert list(bands["hold"]) == ["low", "elevated", "high", "crisis"]
+    assert [bands["hold"][b]["n"] for b in ("low", "elevated", "high", "crisis")] == [1, 0, 1, 0]

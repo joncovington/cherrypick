@@ -28,14 +28,17 @@ spot to the exit. Everything reported beside the verdict covers only the parts e
 - `study`: one run over the store, written to `{results}/results.json`.
 - `study --smoke`: the first `SMOKE_SESSIONS` sessions, to `smoke.json`, never a verdict.
 
-Reads only `SPX-60s-full.db` (the full set's same-day store: quotes, spot, closes) and the Treasury
-curve (the bill).
+Reads only `SPX-60s-full.db` (the full set's same-day store: quotes, spot, closes), the Treasury
+curve (the bill) and Cboe's VIX closes (each arm reported by MEIC's VIX band on D-1's close, never
+judged).
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
 import hashlib
+import math
 import statistics
 import sys
 from datetime import date, datetime, timedelta
@@ -90,6 +93,9 @@ DAYS_HELD = 1
 SMOKE_SESSIONS = 10
 RATE_STALE_DAYS = 10
 WORST_N = 5
+#: MEIC's VIX bands (its config's defaults, unchanged in the owner's): each band's name and the
+#: highest VIX it holds. A session's band is D-1's Cboe close, known before the entry. Reported only.
+VIX_BANDS = (("low", 18.0), ("elevated", 25.0), ("high", 35.0), ("crisis", math.inf))
 SIDE = {0: "P", 1: "C"}
 ET = ZoneInfo("America/New_York")
 
@@ -463,8 +469,34 @@ def result_doc(arms: dict[str, list[dict]], coverage: dict | None = None) -> dic
     return doc
 
 
-def beside(doc: dict, got: dict, skips: dict) -> dict:
-    """Fills, neighbors, the paired read against `hold` and the MDE, over the parts each arm read."""
+def vix_band(v: float | None) -> str:
+    """MEIC's band for a VIX close, `unread` without one."""
+    if v is None:
+        return "unread"
+    return next(name for name, top in VIX_BANDS if v <= top)
+
+
+def prior_closes(series: dict[str, float], days: list[str]) -> dict[str, float | None]:
+    """Each session's last close strictly before it (D-1's), None before the series starts."""
+    dates = sorted(series)
+    out = {}
+    for d in days:
+        i = bisect.bisect_left(dates, d)
+        out[d] = series[dates[i - 1]] if i else None
+    return out
+
+
+def by_vix_band(rows: list[dict], prior_vix: dict[str, float | None]) -> dict[str, dict]:
+    """`summary` of the rows in each of MEIC's bands by D-1's VIX close, the bands in order."""
+    groups: dict[str, list[dict]] = {name: [] for name, _ in VIX_BANDS}
+    for r in rows:
+        groups.setdefault(vix_band(prior_vix.get(r["date"])), []).append(r)
+    return {name: summary(g) for name, g in groups.items()}
+
+
+def beside(doc: dict, got: dict, skips: dict, prior_vix: dict[str, float | None]) -> dict:
+    """Fills, neighbors, the paired read against `hold`, each arm by VIX band and the MDE, over the
+    parts each arm read."""
     rows = got["by_fill"][VERDICT_FILL][0]
     parts, splits = read_parts(doc), RULE["splits"]
 
@@ -480,6 +512,7 @@ def beside(doc: dict, got: dict, skips: dict) -> dict:
             n: {a: summary(v) for a, v in seen(arm_rows).items()} for n, arm_rows in got["neighbors"].items()
         },
         "skips": skips,
+        "by_vix_band": {a: by_vix_band(shown[a], prior_vix) for a in ARMS},
         "planned_mde": {
             a: robustness.planned_mde([r["net"] - r["financed"] for r in shown[a]], len(shown[a]))
             for a in ARMS
@@ -487,21 +520,24 @@ def beside(doc: dict, got: dict, skips: dict) -> dict:
     }
 
 
-def document(got: dict, days: list[str]) -> dict:
-    """The whole result `cmd_study` writes, from `trades`' output over `days`: pure."""
+def document(got: dict, days: list[str], prior_vix: dict[str, float | None] | None = None) -> dict:
+    """The whole result `cmd_study` writes, from `trades`' output over `days` and each session's D-1
+    VIX close: pure."""
     rows, skips = got["by_fill"][VERDICT_FILL]
     doc = result_doc(rows, coverage=unpriced(days, skips))
     doc["window"] = {**WINDOW, "splits": RULE["splits"], "sessions": len(days)}
     doc["provisional"] = (
         "MEIC's 0DTE studies read these sessions (condors, both sides): any pass is provisional"
     )
-    doc["beside"] = {**beside(doc, got, skips), "settled_by": got["settled_by"]}
+    doc["beside"] = {**beside(doc, got, skips, prior_vix or {}), "settled_by": got["settled_by"]}
     doc["inputs"] = got["fingerprint"]
     return doc
 
 
 def cmd_study(args) -> int:
     import sqlite3
+
+    from cherrypick.core import volindex
 
     from cherrypick.backtest import licensing, paths, settings
 
@@ -511,13 +547,17 @@ def cmd_study(args) -> int:
     days = sessions_in(WINDOW["from"], WINDOW["through"])
     if args.smoke:
         days = days[:SMOKE_SESSIONS]
+    vix = volindex.closes("VIX")
+    if not vix:
+        raise SystemExit("no Cboe VIX history in the market files: item 123 reports by D-1's VIX band")
     conn = sqlite3.connect(f"file:{paths.vendor_dir(s) / WINDOW['store']}?mode=ro", uri=True)
     try:
         with study_run.reporter(123, args.smoke) as rep:
             got = trades(days, conn, rep)
     finally:
         conn.close()
-    return study_run.write_result(document(got, days), smoke=args.smoke, results=out_dir(), out=args.out)
+    doc = document(got, days, prior_closes(vix, days))
+    return study_run.write_result(doc, smoke=args.smoke, results=out_dir(), out=args.out)
 
 
 def main(argv: list[str] | None = None) -> int:
