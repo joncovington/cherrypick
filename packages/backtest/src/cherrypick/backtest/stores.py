@@ -279,24 +279,34 @@ COMPLETE = "complete"
 
 #: A same-day store's days with no same-day expiry (no status: each row is a day the vendor answered).
 UNLISTED = "vendor_unlisted_days"
+#: Part of each cached shape's key: a shape counted by an older `_shape` is counted again. 2 added a
+#: ledger symbol's sessions per year.
+SHAPE_VERSION = 2
 
 
 def _symbol_spans(
     conn: sqlite3.Connection, table: str, day: str = "session", complete: bool = True
 ) -> dict[str, dict[str, Any]]:
-    """{symbol: {"first", "last", "sessions"}} over a request ledger's complete rows (every row of one
-    without a status, `complete=False`). Counts only."""
+    """{symbol: {"first", "last", "sessions", "years"}} over a request ledger's complete rows (every
+    row of one without a status, `complete=False`); `years` is the sessions in each calendar year, so a
+    store thin in its early years is not read as thin in a recent window. Counts only."""
     where, args = ("WHERE status = ? ", (COMPLETE,)) if complete else ("", ())
     rows = conn.execute(
-        f'SELECT symbol, MIN("{day}"), MAX("{day}"), COUNT(DISTINCT "{day}") FROM "{table}" '
-        f"{where}GROUP BY symbol",
+        f'SELECT symbol, SUBSTR("{day}", 1, 4), MIN("{day}"), MAX("{day}"), COUNT(DISTINCT "{day}") '
+        f'FROM "{table}" {where}GROUP BY symbol, SUBSTR("{day}", 1, 4)',
         args,
     ).fetchall()
-    return {
-        str(sym): {"first": str(lo)[:10], "last": str(hi)[:10], "sessions": int(n)}
-        for sym, lo, hi, n in rows
-        if sym is not None and lo is not None
-    }
+    out: dict[str, dict[str, Any]] = {}
+    for sym, year, lo, hi, n in rows:
+        if sym is None or lo is None:
+            continue
+        span = out.setdefault(
+            str(sym), {"first": str(lo)[:10], "last": str(hi)[:10], "sessions": 0, "years": {}}
+        )
+        span["first"], span["last"] = min(span["first"], str(lo)[:10]), max(span["last"], str(hi)[:10])
+        span["sessions"] += int(n)
+        span["years"][str(year)] = int(n)
+    return out
 
 
 def _shape(path: Path) -> dict[str, Any]:
@@ -332,7 +342,7 @@ def _cached_shape(p: Path, cache: dict, recount: bool, on_miss=None) -> dict[str
     only with `recount`; without it, the last count comes back marked `pending` (no tables when
     there was none). `on_miss` runs after a recount, so a caller can persist the cache store by store."""
     st = p.stat()
-    key = f"{st.st_size}:{int(st.st_mtime)}"
+    key = f"{SHAPE_VERSION}:{st.st_size}:{int(st.st_mtime)}"
     hit = cache.get(p.name)
     if hit and hit.get("key") == key:
         return hit["shape"]
