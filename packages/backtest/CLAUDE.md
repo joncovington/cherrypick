@@ -79,8 +79,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   `expected`, not `differs`. An entry explains every later move in that package's studies stamped
   before its day, so those studies are re-run once it lands, and their new stamps leave it nothing
   to explain. An `identical` study's stamps are brought to the code it ran on,
-  so the studies board stops reading it as stale. After the merge, a `reproduce/run` queue row
-  confirms the live checkout. Do not run it by hand while the queue runs one of the sample's studies.
+  so the studies board stops reading it as stale. After the merge, `reproduce_studies.py queue`
+  (`--studies` as for `run`) confirms the live checkout with one queue row per study
+  (`reproduce/<study>`), each with its own log, verdict and retry; the rows declare one output, so
+  they run one at a time. Do not run it by hand while the queue runs one of the sample's studies.
   **It can be stopped anywhere.** The recorded folder waits under `results/research/reproduce/aside/`
   while its study re-runs, and the next run puts back any copy a stopped one left before it runs
   anything; each study's entry is saved as it finishes, so a retry over the same studies from the same
