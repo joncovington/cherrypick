@@ -535,10 +535,10 @@ function IndexFloorNote({ view, draft, paper }: { view: GroupsEditView; draft: G
   const n = byGroup.reduce((t, { f }) => t + f.n, 0);
   if (n === 0) return null;
   const detail = byGroup
-    .map(
-      ({ g, f }) =>
-        `${g ?? "In no group"}: ${f.priced === null ? "no measured trade without them" : `${fmtMoney(f.priced)} without them`}.`,
-    )
+    .map(({ g, f }) => {
+      const it = f.n === 1 ? "it" : "them";
+      return `${g ?? "In no group"}: ${f.priced === null ? `no measured trade without ${it}` : `${fmtMoney(f.priced)} without ${it}`}.`;
+    })
     .join(" ");
   return <ModelledNote counts={{ floor_settled: n }} noun="trade" detail={detail} />;
 }
@@ -588,6 +588,12 @@ function GroupsIndex({
       <tr key={key}>
         <td>
           <Link to={`/automations/groups?group=${encodeURIComponent(key)}`}>{name ?? "in no group"}</Link>
+          {floor.n > 0 && (
+            <>
+              {" "}
+              <ModelledChip kinds={["floor_settled"]} />
+            </>
+          )}
         </td>
         <td>
           {spec === undefined ? (
@@ -626,11 +632,6 @@ function GroupsIndex({
         </td>
         <td className="num">{open}</td>
         <td className="num">
-          {floor.n > 0 && closedTrades > 0 && (
-            <>
-              <ModelledChip kinds={["floor_settled"]} />{" "}
-            </>
-          )}
           {netOrOpen(
             closedTrades,
             nets.length ? fmtMoney(nets.reduce((a, b) => a + b, 0)) : "—",
@@ -1296,6 +1297,12 @@ function GroupPage({
                           <Link to={automationHref(r.m.name)} className="num">
                             {r.m.name}
                           </Link>
+                          {(paper.floor[r.m.name] ?? 0) > 0 && (
+                            <>
+                              {" "}
+                              <ModelledChip kinds={["floor_settled"]} />
+                            </>
+                          )}
                           {leaving(r) ? (
                             <span className="chip chip-warn grp-moved">leaving</span>
                           ) : (
@@ -1346,11 +1353,6 @@ function GroupPage({
                         )}
                         <td className="num">{paper.open[r.m.name] ?? 0}</td>
                         <td className="num">
-                          {(paper.floor[r.m.name] ?? 0) > 0 && (
-                            <>
-                              <ModelledChip kinds={["floor_settled"]} />{" "}
-                            </>
-                          )}
                           {netOrOpen(paper.trades[r.m.name] ?? 0, fmtMoney(paper.net[r.m.name] ?? null), paper.marked[r.m.name])}
                         </td>
                         <td className="grp-actions">

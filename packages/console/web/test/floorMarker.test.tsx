@@ -188,13 +188,16 @@ describe("a group (#1742)", () => {
     const out = html(<GroupsFlow view={VIEW} />, seeded(), "/automations/groups");
     expect(out.match(/class="chip chip-warn modelled-chip"/g)?.length).toBe(1);
     expect(out).toContain("⚑ 1 trade settled at a floor");
-    expect(out).toContain("demo-group: $300.00 without them.");
+    expect(out).toContain("demo-group: $300.00 without it.");
+    // On the name, the first column, so it shows however the table scrolls.
+    expect(out).toMatch(/>demo-group<\/a> <span class="chip chip-warn modelled-chip"/);
   });
 
   it("chips the floored member's net, all, and gives the members' P&L without it", () => {
     const out = html(<GroupsFlow view={VIEW} />, seeded(), "/automations/groups?group=demo-group");
     expect(out.match(/class="chip chip-warn modelled-chip"/g)?.length).toBe(1);
     expect(out).toContain("⚑ 1 trade of demo-floor settled at a floor");
+    expect(out).toMatch(/>demo-floor<\/a> <span class="chip chip-warn modelled-chip"/);
     expect(out).toContain("P&amp;L without it is $300.00.");
   });
 });
