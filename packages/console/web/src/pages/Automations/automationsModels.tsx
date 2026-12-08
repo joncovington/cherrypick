@@ -32,7 +32,9 @@ export function floorFoot(line: AutomationsLine | undefined, base: string): stri
   // A line from a server that predates the count carries neither field: it reads as no floor trades.
   const count = (line as { floorSettled?: number } | undefined)?.floorSettled ?? 0;
   if (line === undefined || count === 0) return base;
-  return `${base}; ${String(count)} settled at a floor, P&L without them ${fmtMoney(line.netPriced ?? null)}`;
+  const it = count === 1 ? "it" : "them";
+  const without = line.netPriced === null ? `no measured trade without ${it}` : `P&L without ${it} ${fmtMoney(line.netPriced)}`;
+  return `${base}; ${String(count)} settled at a floor, ${without}`;
 }
 
 /** The engine's exit kinds (`engine.exit_due`, `settle_position`) in words. */

@@ -484,3 +484,18 @@ def test_session_calendar_marks_the_days_holding_a_position_at_the_close():
         {"date": "2026-11-26", "holiday": True},
         {"date": "2026-11-27", "early_close": True},
     ]
+
+
+def test_arm_reading_counts_floor_settled_and_leaves_every_figure_alone():
+    """`modeled` counts the modeled closes by kind; with the marker taken off the same rows, every
+    other figure is the same, and no `modeled` key is there at all."""
+    rows = [
+        _rec(120.0, "2026-10-01", entry_time="2026-10-01T10:00"),
+        _rec(-410.0, "2026-10-02", entry_time="2026-10-02T10:00", floor_settled=True),
+        _rec(60.0, "2026-10-03", entry_time="2026-10-03T10:00", floor_settled=False),
+    ]
+    marked = analysis.arm_reading(rows)
+    plain = analysis.arm_reading([{**r, "floor_settled": False} for r in rows])
+    assert marked["modeled"] == {"floor_settled": 1}
+    assert "modeled" not in plain
+    assert {k: v for k, v in marked.items() if k != "modeled"} == plain

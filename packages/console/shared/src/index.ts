@@ -5,6 +5,7 @@ export * from "./types/bridged.js";
 export * from "./feeDrag.js";
 export * from "./meicArms.js";
 export * from "./setApart.js";
+export * from "./modelled.js";
 export * from "./types/overview.js";
 export * from "./types/status.js";
 export * from "./types/modules.js";

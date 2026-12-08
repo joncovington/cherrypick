@@ -4,6 +4,7 @@ import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { useAutomationReading } from "../../lib/api";
 import { fmtCash, fmtMoney, fmtFrac } from "../../lib/format";
 import { howEnded } from "./automationsModels";
+import { floorCounts, modelledFlag, withModelledHelp } from "../../components/ModelledMark";
 
 /**
  * "What it did" on one automation's page, beside its record: how its trades ended against how the pinned
@@ -69,7 +70,8 @@ export function PremiumCard({ line }: { line: AutomationsLine }) {
       rowCount={5}
       loading={false}
       numFrom={1}
-      help={HELP}
+      help={withModelledHelp(HELP, floorCounts(line), "Where the premium went")}
+      flag={modelledFlag(floorCounts(line))}
       controls={<span className="chip">rows add up</span>}
     >
       <tr>

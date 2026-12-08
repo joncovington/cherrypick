@@ -1,3 +1,4 @@
+import type { ModelledCounts } from "../modelled.js";
 // ------------------------------------------------------------------- strategy analysis (shared)
 // One analysis per arm tag, from `python -m cherrypick.core.analysis read` via
 // `server/src/readers/analysis.ts::readModuleAnalysis` / `GET /api/analysis/:module`
@@ -194,6 +195,8 @@ export interface ArmAnalysis {
    *  apart from `buckets`, which hold only what was known at entry: the exit sets how long a trade
    *  is held. null for a book that never holds overnight; absent in replies from before it. */
   held?: (BucketTable & { min_sessions: number }) | null;
+  /** Closes modelled rather than measured, by kind, as core spells it; absent where none. */
+  modeled?: ModelledCounts;
   /** The window this arm was read over (version 2). */
   window?: ArmWindow;
   coverage: { trades: number; entry_time: number; exit_time: number; entry_spot: number; exit_spot: number };

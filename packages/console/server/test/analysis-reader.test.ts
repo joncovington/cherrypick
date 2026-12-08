@@ -101,6 +101,14 @@ describe("readModuleAnalysis", () => {
     expect(out.groups).toEqual([{ tag: "control", analysis: ARM, standing: { kind: "trading", since: null } }]);
   });
 
+  it("passes core's count of modelled closes through as core spells it, and leaves an arm without one bare (#1742)", async () => {
+    const floored = { ...ARM, modeled: { floor_settled: 1 } } as ArmAnalysis;
+    setAnalysisCaller(() => ({ ...OK, analysis: { ...OK.analysis, groups: { control: floored, other: ARM } } }));
+    const out = await readModuleAnalysis(fakeConfig(null), "flies", "ALL");
+    expect(out.groups.find((g) => g.tag === "control")?.analysis.modeled).toEqual({ floor_settled: 1 });
+    expect(out.groups.find((g) => g.tag === "other")?.analysis).not.toHaveProperty("modeled");
+  });
+
   it("bounds era='current' to the suite epoch and pmcc to its stamped era, as performance does", async () => {
     const seen: Array<[string, string | null, string | null]> = [];
     setAnalysisCaller((_db, schema, start, _end, era) => {

@@ -1082,9 +1082,12 @@ def _automations_closed(conn, start: str | None = None, end: str | None = None) 
     in whole-position dollars when it has one; `capital` its maximum loss at the mid."""
     where, params = _session_where("exit_session", start, end)
     ent_col, has_ent = _entry_select(conn, "automations_positions")
+    # A floor settlement (`core.floortotals`): null on a measured close and on every row recorded
+    # before the column, so a ledger without it reads every close as measured.
+    floor_col, has_floor = _entry_select(conn, "automations_positions", "floor_settled")
     rows = conn.execute(
         "SELECT arm, symbol, quantity, entry_value, max_profit, capital, gross_pnl, fees, settlement, "
-        f"slippage, net_pnl, exit_reason, exit_session{ent_col}"
+        f"slippage, net_pnl, exit_reason, exit_session{ent_col}{floor_col}"
         f"{_trade_select(conn, 'automations_positions', 'automations_trade')} "
         f"FROM automations_positions WHERE status = 'closed'{where}",
         params,
@@ -1112,6 +1115,7 @@ def _automations_closed(conn, start: str | None = None, end: str | None = None) 
                 "session": r["exit_session"] or "",
                 "entry_session": r["entry_session"] if has_ent else None,
                 "outcome": r["exit_reason"],
+                "floor_settled": bool(has_floor and r["floor_settled"]),
                 **_trade_fields(r, "automations_trade"),
             }
         )

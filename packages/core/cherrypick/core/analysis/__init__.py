@@ -34,11 +34,12 @@ from __future__ import annotations
 import math
 import random
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from itertools import pairwise
 
 from cherrypick.core import calendar as _calendar
+from cherrypick.core import floortotals
 from cherrypick.core.analysis import buckets, capital
 from cherrypick.core.clock import ET as _ET
 from cherrypick.core.clock import RTH_OPEN_MINUTE, close_min
@@ -475,6 +476,18 @@ def _capital(ordered: Sequence[Mapping], dated, allocations) -> dict:
     }
 
 
+#: The ways a close is modeled rather than read from quotes, as the truthy key a record carries
+#: (`core.floortotals`). New kinds are added here.
+MODELED = (floortotals.KEY,)
+
+
+def modeled_counts(records: Iterable[Mapping]) -> dict[str, int]:
+    """How many of `records` carry each modeled kind, only the kinds with one: empty for an arm with
+    no modeled close, so a reading without one is unchanged."""
+    counts = {k: sum(1 for r in records if r.get(k)) for k in MODELED}
+    return {k: n for k, n in counts.items() if n}
+
+
 def arm_reading(records: Sequence[Mapping], allocations: Sequence[Mapping] | None = None) -> dict:
     """The analysis of one arm's closed records: `calibration_reading` plus everything above.
 
@@ -515,4 +528,6 @@ def arm_reading(records: Sequence[Mapping], allocations: Sequence[Mapping] | Non
             "trades": len(ordered),
             **{f: sum(1 for r in ordered if r.get(f) is not None) for f in TRADE_FIELDS},
         },
+        # Closes modeled rather than measured, by kind, counted and never taken out of a figure.
+        **({"modeled": m} if (m := modeled_counts(ordered)) else {}),
     }
