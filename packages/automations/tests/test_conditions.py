@@ -109,3 +109,18 @@ def test_labels_today_from_every_bar_given_and_each_past_session_from_the_bars_b
     assert days[0] not in past
     none, nothing = conditions.labels([], "2026-11-23")
     assert none == {} and nothing == {"status": "unmeasured", "reason": "no daily bars"}
+
+
+def test_it_counts_the_modelled_closes_it_reads_and_changes_no_figure():
+    """A floor-settled close is counted under `modeled` (#1686), over the trades after the era cut only;
+    with none counted there is no key, and every other key of the document is the same either way."""
+    days = _days(4)
+    labels = {s: {"trend": "range", "vol": "low"} for s in days}
+    plain = [_trade(s, 1.0) for s in days]
+    marked = [dict(t, floor_settled=True) if i in (0, 3) else t for i, t in enumerate(plain)]
+    today = {"SPX": _measured("range", "low")}
+    a, b = _cut(plain, {"SPX": labels}, today), _cut(marked, {"SPX": labels}, today)
+    assert "modeled" not in a and b["modeled"] == {"floor_settled": 2}
+    assert {k: v for k, v in b.items() if k != "modeled"} == a
+    # The era cut comes first: the floor close before it is not counted.
+    assert _cut(marked, {"SPX": labels}, today, era_start=days[1])["modeled"] == {"floor_settled": 1}
