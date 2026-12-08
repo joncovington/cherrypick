@@ -308,3 +308,43 @@ def test_the_board_reads_a_no_verdict_from_a_study_read_again_as_not_yet():
     passed = lambda path: ({"verdict": {"a": "pass"}}, "2026-12-01T10:00:00")  # noqa: E731
     out = hy.board(reg, done, passed, today=TODAY, chain_of=lambda row: (True, 7))
     assert out["rows"][0]["waiting_on"]["line"] == "Its result is written: record the verdict."
+
+
+def test_a_script_with_no_chain_counts_its_declared_sample():
+    sample = {"n": 2, "needed": 40, "unit": "cycles"}
+    assert _on(_row(), has_chain=False, sample=sample) == (
+        "forward",
+        "Paper cycles: 2 of 40; then its script is run by hand.",
+    )
+    # Its sample is in: a person runs the script and records what it says.
+    on, line = _on(_row(), has_chain=False, sample={**sample, "n": 40})
+    assert (on, line) == ("you", "Paper cycles: 40 of 40: run its script and record the verdict.")
+
+
+def test_the_sample_is_counted_in_sessions_from_since_for_its_arm_only():
+    from cherrypick.orchestrator import forwardcheck as fc
+
+    spec = {"arm": "unhedged", "since": "2026-11-20", "needed": 40, "unit": "cycles"}
+    trades = [
+        {"arm": "unhedged", "session": "2026-11-13"},  # before since
+        {"arm": "unhedged", "session": "2026-11-27"},
+        {"arm": "unhedged", "session": "2026-11-27"},  # the same cycle, another name
+        {"arm": "spread-long3", "session": "2026-12-04"},  # another arm
+        {"arm": "unhedged", "session": "2026-12-04"},
+    ]
+    assert fc.sample_count(trades, spec) == {"n": 2, "needed": 40, "unit": "cycles"}
+
+
+def test_the_board_passes_a_rows_sample_to_its_line():
+    from cherrypick.orchestrator import hypotheses as hy
+
+    reg = {"hypotheses": [_row("declared")]}
+    out = hy.board(
+        reg,
+        [],
+        lambda path: (None, None),
+        today=TODAY,
+        chain_of=lambda row: (False, None),
+        sample_of=lambda row: {"n": 2, "needed": 40, "unit": "cycles"},
+    )
+    assert out["rows"][0]["waiting_on"]["line"] == "Paper cycles: 2 of 40; then its script is run by hand."

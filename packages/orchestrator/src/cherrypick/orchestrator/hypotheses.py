@@ -922,13 +922,15 @@ def board(
     today=None,
     unqueued: dict[str, str] | None = None,
     chain_of=lambda row: (True, None),
+    sample_of=lambda row: None,
 ) -> dict:
     """The studies board: each register row joined with its result
     files' verdicts and its research-queue rows, with its card, what was done about its result, and
     the one line saying what it is waiting on (`studycard.waiting_on`; `forward` are the forward
     checks, None when they were not read; `has_script(row)` whether its first script is in this
     checkout; `unqueued` why the auto-queue job could not queue a study; `chain_of(row)` whether its
-    first script declares a CHAIN and its `REREAD_DAYS`, None when it is read once).
+    first script declares a CHAIN and its `REREAD_DAYS`, None when it is read once; `sample_of(row)` its
+    script's declared paper sample as counted, or None).
     A study read again whose results say only `no verdict` is waiting for its sample, not a person.
     `awaiting_decision` lists the results that name a consequence nobody has acted on.
 
@@ -1010,6 +1012,7 @@ def board(
                 has_script=has_script(r),
                 has_chain=has_chain,
                 reread=reread,
+                sample=sample_of(r) if not has_chain else None,
                 today=today,
                 unqueued=(unqueued or {}).get(str(r.get("study"))),
             ),
