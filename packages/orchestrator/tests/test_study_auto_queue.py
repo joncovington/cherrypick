@@ -406,3 +406,12 @@ def test_a_held_study_queued_since_or_an_old_record_asks_for_no_one(tmp_path, mo
 
 def test_the_cutoff_is_its_own_number():
     assert aq.AUTO_FROM == 117
+
+
+def test_a_study_from_the_threshold_on_is_read_again_after_its_first_read(repo, tmp_path):
+    # The queue left its `no verdict` unrecorded (`researchqueue.record_verdict`), so it is still declared.
+    row = _row(N)
+    _write(repo, row, REREAD)
+    _done(tmp_path, repo, row, 30)
+    out = _run(repo, tmp_path, {"hypotheses": [row]})
+    assert out == {"queued": [{"study": f"item{N}", "steps": ["plan", "study"], "again": True}], "held": []}
