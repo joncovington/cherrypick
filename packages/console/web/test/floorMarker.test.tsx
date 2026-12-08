@@ -145,7 +145,7 @@ describe("a group (#1742)", () => {
 
   it("puts the count and the P&L without them in the net tile's foot, and flags the drawdown", () => {
     const out = html(<GroupUnitBody g={unit(COMBINED)} />);
-    expect(out).toContain("no allocation set; 1 settled at a floor, P&amp;L without them $300.00");
+    expect(out).toContain("no allocation set; 1 settled at a floor, P&amp;L without it $300.00");
     expect(out).toContain(`${FLAG}`);
     expect(out).toContain("⚑ 1 floor</button>");
   });

@@ -316,6 +316,14 @@ a.chip:hover {
   line-height: 1.45;
   color: color-mix(in srgb, var(--warn) 80%, var(--text));
 }
+/* In a card's footer the note takes its own line under the totals, as wide as the card. */
+.card-footer:has(> .modelled-note) {
+  flex-wrap: wrap;
+}
+.card-footer > .modelled-note {
+  flex: 1 0 100%;
+  margin: 0;
+}
 .modelled-flag-sep {
   margin: 0 6px;
   opacity: 0.6;
