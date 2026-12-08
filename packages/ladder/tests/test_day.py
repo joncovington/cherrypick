@@ -552,3 +552,33 @@ def test_a_followers_group_cap_and_dollar_ceiling_are_skips_with_their_cap(ledge
     _refusal(ledger, TUE, "session", "name_cap_full", detail={"level": 46.5, "held": 3})
     name = next(s for s in day.paper_day(cfg, ledger, TUE)["skipped"] if s["reason"] == "name_cap_full")
     assert (name["group"], name["open_cost"]) == (None, None)
+
+
+def _joins(conn, arm, d):
+    from cherrypick.ladder import db
+
+    db.record_measurement_break(
+        conn, break_date=d, key="arms", old_value="chain", new_value=f"chain, {arm}", note=f"{arm} joins"
+    )
+
+
+def test_the_day_leads_with_lives_twin_from_the_session_it_joined(ledger, follow):
+    _joins(ledger, "live-shadow", TUE)
+    _full_day(ledger, MON, [49.0] * 12)
+    _full_day(ledger, TUE, [49.0] * 12)
+    out = day.paper_day(follow, ledger, TUE)
+    assert out["twin_arm"] == "live-shadow"
+    assert [a["arm"] for a in out["arms"]][:2] == ["live-shadow", "session"]
+    rows = {a["arm"]: a for a in out["arms"]}
+    assert rows["live-shadow"]["twin"] is True and rows["session"]["twin"] is False
+    assert rows["session"]["live"] is True
+    # Before it joined it had no session to lead: the live arm leads, as it did.
+    before = day.paper_day(follow, ledger, MON)
+    assert before["twin_arm"] is None and before["arms"][0]["arm"] == "session"
+    assert not any(a["twin"] for a in before["arms"])
+
+
+def test_no_follower_or_no_join_row_leaves_no_twin(ledger, cfg, follow):
+    _full_day(ledger, TUE, [49.0] * 12)
+    assert day.paper_day(cfg, ledger, TUE)["twin_arm"] is None
+    assert day.paper_day(follow, ledger, TUE)["twin_arm"] is None

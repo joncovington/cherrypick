@@ -1202,7 +1202,9 @@ working, so it also counts the entries live missed; each card says which session
 **The ladder's `today` tab** tells one session as what happened (`pages/Ladder/LadderDay.tsx` and
 `ladderDayWords.ts` over `GET /api/ladder/day?date=` → `services/ladderDayBridge.ts` → the module's
 `cli day`, `day.py`). It leads with one arm: the one picked in the header's arm picker (`ScopeSelect`,
-shared with the performance tab), else the live arm (`live.arm`). At the top, one sentence for the session
+shared with the performance tab), else live's paper twin (`twin_arm`: the follower, which trades the live
+block's funds, lot size and caps by the live arm's rule, from the session its `arms` break dates), else the
+live arm (`live.arm`). At the top, one sentence for the session
 and a line under it (how close each fund came to its nearest buy on a quiet day, how far each fell on a
 buying day, which arms passed at a cap), beside the day stepper: two links (`?day=`, the latest session when
 absent) and the date, a button that opens the arm's session calendar (`SessionCalendar` over core's
@@ -1210,7 +1212,7 @@ absent) and the date, a button that opens the arm's session calendar (`SessionCa
 that ran and closed nothing, ½ for a half day, dashed where the loop was down for part of it, closed for a
 holiday, the shown session ringed). A session picked there becomes `?day=`. Then four sections:
 
-- **How did the live arm do?** (or the picked arm) A strip of five: the arm's net (lots sold this session,
+- **How did live's paper twin do?** (the live arm before the twin joined, or the picked arm) A strip of five: the arm's net (lots sold this session,
   after fees), its marked change (what its lots open at the close moved through the session), its open lots
   by fund and cost, whether quotes were read all day (`from 11:52` where a stretch had none) and its next
   buy (the next session's level once this session's close has posted, else this close's). Marks are gross
@@ -1226,13 +1228,15 @@ holiday, the shown session ringed). A session picked there becomes `?day=`. Then
   close, chain's last lot, the session's n-th step); a buy under its level or a sale above its target met a
   market already through it. Sales carry their net per lot. Levels an arm reached and did not buy (a cap,
   a half day) and the stretches with no quote are rows too.
-- **How did each arm do today?** One row per arm, the live arm first: bought, sold, realized net
+- **How did each arm do today?** One row per arm, live's twin (`LIVE TWIN`) first, then the live arm: bought, sold, realized net
   (gross − fees), marked change and lots held at the close, on the strip's basis. The arms share fills, so
   no row adds them. Below 480 px each arm is a card, each figure under its label.
 - **Is the live loop ready?** Where the module has a live block (its status lists gates): the live loop's
   line (below), its latest session in a sentence, with an arm written before the loop's window explained
   (the arm record, written by `live-ladder-start`, against the extended hours the loop trades), and the
-  gates. Read only.
+  gates. A standing arm after `disarm_at` reads as standing with the session over, not as a failure: the
+  module fails its arm record's gate outside the hours a standing arm keeps, and the page shows that gate
+  as `stands` (`standingSessionOver`). Read only.
 
 Every fold, figure and level is the module's; the page words them. A failed read says so and draws no
 day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and
