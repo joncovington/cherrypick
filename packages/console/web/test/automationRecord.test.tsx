@@ -36,6 +36,10 @@ const VIEW: GroupsEditView = {
   ungrouped: [m("par-a1-fly-1000", { enabled: false, state: "off_own", verdict: null })],
 };
 
+/** An automation that exists nowhere: the #1737 cases carry invented figures under an invented name. */
+const DEMO = "demo-arm-a";
+const DEMO_VIEW: GroupsEditView = { ...VIEW, ungrouped: [...VIEW.ungrouped, m(DEMO)] };
+
 const line = (over: Partial<AutomationsLine>): AutomationsLine => ({
   trades: 0,
   net: 0,
@@ -178,6 +182,119 @@ describe("one automation's page", () => {
     expect(record).toContain("drawdown by session");
     expect(record).toContain("days to a new high");
     expect(record).toContain("-$42.50");
+  });
+
+  it("leads its record with the marked strip where core marks the automation whole (#1737)", () => {
+    const c = client(DEMO_VIEW, { [DEMO]: line({ trades: 2, net: 250 }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: DEMO,
+          reading: { sample: 2, net_pnl: 250, sessions: 2 },
+          sessionNets: [],
+          tradeNets: [],
+          strip: "marked",
+          marked: {
+            basis: "gross_at_mid",
+            at: "mid",
+            closed: 250,
+            open: -500,
+            open_n: 2,
+            marked: -250,
+            as_of: "2026-10-14T15:30:00-04:00",
+            ticks: 10,
+            deepest: { depth: -800, at: "2026-10-14T15:00:00-04:00", high: 400, high_at: "2026-10-13T15:00:00-04:00" },
+            unmarked: 0,
+          },
+        },
+      ],
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name={DEMO} />, c);
+    const record = out.slice(out.indexOf('id="automation-record"'), out.indexOf('id="automation-entries"'));
+    expect(record).toContain("open, marked");
+    expect(record).toContain("-$500.00");
+    expect(record).toContain("2 trades held · mid 15:30");
+    expect(record).toContain("-$250.00");
+    expect(record.indexOf("open, marked")).toBeLessThan(record.indexOf("closed trades"));
+  });
+
+  it("draws the strip from core's held arms for an automation that has closed nothing (#1737)", () => {
+    const c = client(DEMO_VIEW, {});
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [],
+      held: {
+        [DEMO]: {
+          basis: "gross_at_mid",
+          at: "mid",
+          closed: 0,
+          open: -500,
+          open_n: 2,
+          marked: -500,
+          as_of: "2026-10-14T15:30:00-04:00",
+          ticks: 10,
+          deepest: { depth: -800, at: "2026-10-14T15:00:00-04:00", high: 0, high_at: null },
+          unmarked: 0,
+        },
+      },
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name={DEMO} />, c);
+    const record = out.slice(out.indexOf('id="automation-record"'), out.indexOf('id="automation-entries"'));
+    expect(record).toContain("closed, open and marked");
+    expect(record).toContain("-$500.00");
+    expect(record).toContain("2 trades held · mid 15:30");
+    expect(record).toContain("-$800.00");
+    expect(record).toContain("nothing closed in this read");
+  });
+
+  it("reads its own entry from a held map of several, and a group outranks a held entry (#1737)", () => {
+    const marked = (open: number) => ({
+      basis: "gross_at_mid",
+      at: "mid",
+      closed: 0,
+      open,
+      open_n: 1,
+      marked: open,
+      as_of: "2026-10-14T15:30:00-04:00",
+      ticks: 3,
+      deepest: null,
+      unmarked: 0,
+    });
+    const c = client(DEMO_VIEW, {});
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [],
+      held: { "demo-arm-b": marked(-11.11), [DEMO]: marked(-22.22) },
+    } as unknown as ModulePerformanceResult);
+    const own = html(<AutomationRecordPage name={DEMO} />, c);
+    const record = own.slice(own.indexOf('id="automation-record"'), own.indexOf('id="automation-entries"'));
+    expect(record).toContain("-$22.22");
+    expect(record).not.toContain("-$11.11");
+    expect(record.indexOf("closed, open and marked")).toBeLessThan(record.indexOf("closed trades"));
+
+    const both = client(DEMO_VIEW, { [DEMO]: line({ trades: 2, net: 250 }) });
+    both.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: DEMO,
+          reading: { sample: 2, net_pnl: 250, sessions: 2 },
+          sessionNets: [],
+          tradeNets: [],
+          strip: "marked",
+          marked: { ...marked(0), closed: 250, open_n: 0, marked: 250 },
+        },
+      ],
+      held: { [DEMO]: marked(-33.33) },
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name={DEMO} />, both);
+    expect(out).toContain("+$250.00");
+    expect(out).not.toContain("-$33.33");
+  });
+
+  it("draws no strip where core does not mark the automation", () => {
+    const c = client(DEMO_VIEW, { [DEMO]: line({ trades: 9, net: 128 }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [{ tag: DEMO, reading: {}, sessionNets: [], tradeNets: [] }],
+    } as unknown as ModulePerformanceResult);
+    expect(html(<AutomationRecordPage name={DEMO} />, c)).not.toContain("open, marked");
   });
 
   it("passes where the automation's net stops to the drawdown on its page (#1858)", () => {
