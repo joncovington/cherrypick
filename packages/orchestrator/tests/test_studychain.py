@@ -258,3 +258,21 @@ def test_the_full_sets_setup_steps_are_the_ones_marked_once():
     root = Path(__file__).resolve().parents[3]
     chain = sc.read_chain(root / "packages/backtest/scripts/fetch_full_set.py")
     assert {s["step"] for s in chain if s.get("once")} == {"probe"}
+
+
+@pytest.mark.parametrize(
+    "body, days",
+    [("x = 1\n", None), ("REREAD_DAYS = 7\n", 7), ("REREAD_DAYS = 1\n", 1), ("REREAD_DAYS = 90\n", 90)],
+)
+def test_reread_days_is_read_without_importing(tmp_path, body, days):
+    script = tmp_path / "s.py"
+    script.write_text('raise SystemExit("never imported")\n' + body, encoding="utf-8")
+    assert sc.read_reread(script) == days
+
+
+@pytest.mark.parametrize("value", ["0", "91", "7.0", "True", '"7"', "int('7')"])
+def test_a_reread_days_out_of_range_or_not_a_whole_number_is_refused(tmp_path, value):
+    script = tmp_path / "s.py"
+    script.write_text(f"REREAD_DAYS = {value}\n", encoding="utf-8")
+    with pytest.raises(sc.BadChain, match="REREAD_DAYS"):
+        sc.read_reread(script)

@@ -1,4 +1,4 @@
-import type { ModelledKind } from "../modelled.js";
+import type { ModelledCounts, ModelledKind } from "../modelled.js";
 import type { MeasurementBreak, TradeMoney, TradeTotals } from "./modules.js";
 import type { RegimeCuts } from "./regimeCuts.js";
 
@@ -1366,4 +1366,6 @@ export interface AutomationConditions {
   error: string | null;
   cuts: RegimeCuts | null;
   labels: Record<string, ConditionsLabel>;
+  /** Closes modelled rather than measured among the trades it reads, by kind (#1686); absent where none. */
+  modelled?: ModelledCounts;
 }

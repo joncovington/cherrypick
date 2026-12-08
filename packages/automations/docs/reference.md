@@ -77,7 +77,11 @@ makes when the close posts, so its fees, settlement charge and slippage are the 
 is labelled with its spot and minute and is dropped once the ledger holds the settlement. Open
 positions carry their session's last mark, the change since the previous session's (or since entry)
 and the unrealized at the mid. Per automation and for the book: realized, settling, change and
-unrealized, which add up because each automation holds its own positions. Also the price path a minute
+unrealized, which add up because each automation holds its own positions. A close's exit carries
+`floor_settled` (`floortotals.is_floor` on the ledger row), as a settling estimate already does; each
+card and the book count the floor closes (`realized_floor`) and give the realized net without them
+(`realized_priced`, None when no measured close is left), and count the floor estimates
+(`settling_floor`) with no figure without them. Also the price path a minute
 at a time with any stretch after the open with no price, the switched-on automations not due that
 weekday, the counts switched off and retired, and the next session: what settles, what an exit closes
 and when, and who is due with their filter gates in words. The entry window is the automation's own
@@ -86,7 +90,7 @@ absent.
 
 **The sessions ahead** (`ahead.py`, pure; `cli ahead --name N [--start]`). The automation's dated rules for `core.ahead`: its weekdays, its `skip_events` labels and its exits' `avoid_events` (on the session before), answered by its own event calendar, so a label with no dates there reads unknown as it does at entry; its filter gates in the Builder's words (`words.GATES`). Only an avoided event's eve keeps a record: a skipped day holds no trade. The record is the automation's per-session nets from `core.compare` over the era. Reads only.
 
-**Today's conditions** (`conditions.py`, pure; `cli conditions --name N [--session]`). The ledger records no regime at entry, so each closed trade's entry session is labelled here, each time, by its underlying's daily-bar trend and volatility (`core.marketregime` over the stream cache's `daily_bars`, each session from the bars before it; today from every bar before today). The trades over the `core.compare` era are cut by those labels and `core.regimecuts` assembles the document (`thin`, `fragile`, `underpowered` at `core.metrics.MIN_EFFECTIVE_N` sessions, `degenerate`) and stamps today's label against each cut (`stamp_today`). A trade whose session has no label is `untagged`; an underlying with too few bars says why under `today.labels`. Context, not a forecast. Reads only.
+**Today's conditions** (`conditions.py`, pure; `cli conditions --name N [--session]`). The ledger records no regime at entry, so each closed trade's entry session is labelled here, each time, by its underlying's daily-bar trend and volatility (`core.marketregime` over the stream cache's `daily_bars`, each session from the bars before it; today from every bar before today). The trades over the `core.compare` era are cut by those labels and `core.regimecuts` assembles the document (`thin`, `fragile`, `underpowered` at `core.metrics.MIN_EFFECTIVE_N` sessions, `degenerate`) and stamps today's label against each cut (`stamp_today`). A trade whose session has no label is `untagged`; an underlying with too few bars says why under `today.labels`. The trades read carry their modelled-close markers (`core.ledgers`), counted by kind under `modeled` (`core.analysis.modeled_counts`) only when one is; no figure changes. Context, not a forecast. Reads only.
 
 **Retired** (`arms`: `retired`, `drafts.retire`, `cli retire-check`). An automation's `retired` is false
 or the date it was retired. A retired automation is off whatever `enabled` says (`arms.load_arms`), its

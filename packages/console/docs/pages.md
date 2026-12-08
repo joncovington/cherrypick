@@ -30,7 +30,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
-| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots and history for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
+| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
 | Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, help | Retired; ships off. |
@@ -753,7 +753,8 @@ all" (each group's in the index note, the members' in the group's), the by-arm n
 net P&L tile (`floorFoot`). Drawdowns (the count in a tile's foot too, `modelledFoot`), costs, the
 premium card, the strip, drawdown by session and every analysis card give the flag and the count only. The strip and drawdown by session count from
 their own current-era read (`modelled` on the metrics group), the analysis cards from the arm's
-(`modeled`), the rest from the all-time automations line.
+(`modeled`), the rest from the all-time automations line. The today tab and today's conditions card
+mark them too (below and under the automation's page).
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
@@ -1048,6 +1049,11 @@ stepper's ‹ › step through the sessions the ledger holds.
   automations not due that weekday and counts those switched off and retired, with a link to Groups.
 - **What did the book make today?** One row per automation with money: realized net, settling
   estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
+- **Floor closes.** A position that settled, or whose estimate settles, with a far leg at its floor
+  carries the "⚑ floor" chip on its card and on its automation's name in the net table. The realized
+  tile's foot and a note under the table give the count and the realized net without them
+  (`realisedFloor`, `realisedPriced`); the settling tile's foot and a second note count the floor
+  estimates only, with no figure without them.
   Each automation holds its own positions, so the rows add up. The book's realized net is $0.00 on a
   session where nothing closed (a true zero); an automation's own row with no close of its own reads —.
 - **What happens next session?** The module's list: what settles in the morning, what its exit closes
@@ -1315,11 +1321,12 @@ frame gained is the selector, which changes what is shown and nothing else, and 
 page ("Arm it for today from the Live page. Nothing here arms."). The frame's badge is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
 cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill follows the selector (the
-live loop's own last tick under Live). Three tabs have a live read, and a card with no data is left out
+live loop's own last tick under Live). Six tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
 - **today**: a sentence naming the mode, then the session as what happened, with the same day stepper as
-  paper (`GET /api/ladder/live/day?date=` → `cli day --live`): one sentence (armed or not, the buys a
+  paper (`GET /api/ladder/live/day?date=` → `cli day --live`), its date opening the live arm's session
+  calendar from the live ledger's performance read (`DayCalendar` with `mode="live"`): one sentence (armed or not, the buys a
   dry-run loop would have rested and whether the price reached them, the lots bought and sold), the armed
   span against the session's hours from the suite's arm journal, and four tiles (net today, the buys it
   would rest or the orders, the broker's positions against the ledger, and paper's twin arm on the same
@@ -1348,7 +1355,13 @@ rather than drawn empty:
   totals cover every sold lot, the rows the newest 200, and it counts the fees by source: `modeled` is
   the schedule's, `broker` the broker's own rows). Nothing sold is one line.
 
-Every other tab (arms, decisions, performance, costs, changes) shows one line, "No live read for this
+- **decisions**: the live loop's own journal, full width (the same card today's detail draws), or one
+  line when it is empty. Paper's decisions are never shown under Live.
+- **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in
+  `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Realized and marked by
+  session is paper only until the live ledger has a mark (#1950).
+
+Every other tab (arms, changes) shows one line, "No live read for this
 tab.", with a link to today, never the paper book's figures under a live label; help is the same in
 either mode. The ledger is absent on a machine that never ran the live loop, and then the tabs say "No
 live ledger on this machine yet."; a ledger that cannot be read says that. Accounts pass a masking step

@@ -164,6 +164,6 @@ describe("readPnlCalendar", () => {
   it("reads only the modules with a live ledger in live mode", async () => {
     setMetricsCaller(() => reading([["2026-10-13", 1]]));
     const out = await readPnlCalendar(fakeConfig(null), "live");
-    expect(new Set(out.days.map((d) => d.module))).toEqual(new Set(["meic", "flies", "earnings", "bwb"]));
+    expect(new Set(out.days.map((d) => d.module))).toEqual(new Set(["meic", "flies", "earnings", "bwb", "ladder"]));
   });
 });

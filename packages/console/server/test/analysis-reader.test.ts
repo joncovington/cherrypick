@@ -239,6 +239,6 @@ describe("the Compare risk tab's rows", () => {
     expect(paper.failures).toEqual([{ module: "meic", error: "cannot read" }]);
     expect(paper.rows.filter((r) => r.module === "flies")).toHaveLength(1);
     const live = await readArmsRisk(fakeConfig(null), "live");
-    expect(new Set(live.rows.map((r) => r.module))).toEqual(new Set(["flies", "earnings", "bwb"]));
+    expect(new Set(live.rows.map((r) => r.module))).toEqual(new Set(["flies", "earnings", "bwb", "ladder"]));
   });
 });

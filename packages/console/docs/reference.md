@@ -80,6 +80,8 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   automation's from `/api/automations/automation/conditions` (`readers/automationConditions.ts`,
   the automations package's `cli conditions`, put in the regime cuts' shape by
   `shapeRegimeCuts`; `pages/Automations/AutomationConditions.tsx` words each underlying's label).
+  The document's `modeled` counts pass through as `modelled`, the card's flag (`TodayConditionsCard`'s
+  `flag`); MEIC's card passes none.
 - **The shared costs tab** (`components/costs/SharedCosts.tsx`; earnings and ladder) renders
   `core.metrics.money` from the performance read, per arm and the module's own line: it sums
   nothing. Its cost drag column shows only where core gives a premium (earnings). Ladder and
@@ -225,10 +227,11 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
 - **The ladder's Live mode (the header's Paper/Live selector, paper by default) reads the live path and nothing else.** It shows `live_loop --status` through
   `services/ladderLiveBridge.ts` (the gates, mode, arm, halt flag, held submissions and the last tick's
   checks are the module's own; no gate is re-derived) and `live_trades.db` through `readers/ladderLive.ts`
-  (open and sold lots, orders, the journal), and its today tab reads the session from the module's own
+  (open and sold lots, orders, the journal: the decisions tab under Live is that journal), its performance
+  and costs tabs read the shared slides over `live_trades.db` (`LIVE_LEDGER`), and its today tab reads the session from the module's own
   `cli day --live` (`services/ladderDayBridge.ts`, read only). It has no write path of any kind: the live
   bridge's one verb is `--status`, the stores open read only, the routes are GETs, and the pages have no
-  control: the day stepper is two links (`ladder-live-no-write.test.ts`). Arming is the `/live-ladder-start` command. A status it cannot read is
+  control: the day stepper is two links and a date that opens the session calendar (`ladder-live-no-write.test.ts`). Arming is the `/live-ladder-start` command. A status it cannot read is
   neither ready nor not ready; the badge says `LIVE` only on an explicit `live.dry_run: false`. The live
   ledger is absent on most machines and that is an empty state, not an error. Every account is masked in
   the reader whatever the ledger holds. The suite-wide Live page also lists the ladder as a loop

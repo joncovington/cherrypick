@@ -12,7 +12,8 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderLiveToday, LadderLiveLots, LadderNoLiveRead, LiveModeBadge, modeWords } = await import("../src/pages/Ladder/LadderLive");
+const { LadderLiveDecisions, LadderLiveToday, LadderLiveLots, LadderNoLiveRead, LiveModeBadge, modeWords } =
+  await import("../src/pages/Ladder/LadderLive");
 const { LadderLiveHistory } = await import("../src/pages/Ladder/LadderLiveHistory");
 const { LadderLightbox, liveModeSlides } = await import("../src/lightbox/manifests/LadderLightbox");
 const { Navigate } = await import("react-router-dom");
@@ -392,7 +393,7 @@ describe("the tabs with no live read", () => {
 
   it("shows one line and a link to today, never the paper figures", () => {
     const shown = liveModeSlides(slides);
-    for (const id of ["arms", "decisions", "performance", "costs", "changes"]) {
+    for (const id of ["arms", "changes"]) {
       const out = html(shown.find((s) => s.id === id)!.render());
       expect(out, id).toContain("No live read for this tab.");
       expect(out, id).toContain('href="/ladder/summary?mode=live"');
@@ -402,7 +403,7 @@ describe("the tabs with no live read", () => {
 
   it("leaves the tabs that have a live read, and help, as they are", () => {
     const shown = liveModeSlides(slides);
-    for (const id of ["summary", "positions", "history", "guide"])
+    for (const id of ["summary", "positions", "history", "decisions", "performance", "costs", "guide"])
       expect(html(shown.find((s) => s.id === id)!.render()), id).toContain("PAPER FIGURES");
   });
 
@@ -410,6 +411,19 @@ describe("the tabs with no live read", () => {
     const out = html(<LadderNoLiveRead />);
     expect(out).toContain("No live read for this tab.");
     expect(out).not.toContain("<table");
+  });
+});
+
+describe("the decisions tab under Live", () => {
+  it("is the live loop's journal, full width, and one line when it is empty", () => {
+    const out = html(<LadderLiveDecisions live={payload()} status={status()} />);
+    expect(out).toContain("What did the live loop decide, and why?");
+    expect(out).toContain("lv-12");
+    expect(out).not.toContain("No live read for this tab.");
+    const empty = html(<LadderLiveDecisions live={payload({ journal: [] })} status={status()} />);
+    expect(empty).toContain("The live loop has journaled nothing.");
+    const absent = html(<LadderLiveDecisions live={payload({ ledger: "absent", journal: [] })} status={status()} />);
+    expect(absent).toContain("No live ledger on this machine yet.");
   });
 });
 
