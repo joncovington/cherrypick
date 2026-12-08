@@ -76,6 +76,8 @@ export const LIVE_LEDGER = {
   // The narrow live pilot (2026-09-18): the same `bwb_positions` schema in its own file, which
   // `core.metrics read --schema bwb_132` reads as it reads paper.
   bwb: "live_trades.db",
+  // The ladder's live path (#1337): the paper schema in its own file, read with `ladder_lot` as paper is.
+  ladder: "live_trades.db",
 } as const satisfies Partial<Record<PerformanceModuleId, string>>;
 
 function hasLiveLedger(module: PerformanceModuleId): module is keyof typeof LIVE_LEDGER {
