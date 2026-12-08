@@ -445,3 +445,15 @@ describe("WindowLine", () => {
     expect(html).toContain("the suite window: this module journals module-wide changes");
   });
 });
+
+describe("the floor marker on an arm's analysis (#1742)", () => {
+  it("flags every card beside any flag it has, and says the count under the arm's name", () => {
+    const out = card(arm({ modeled: { floor_settled: 1 } }));
+    const flags = (out.match(/class="help-flag"/g) ?? []).length;
+    expect(flags).toBeGreaterThanOrEqual(3);
+    expect((out.match(/⚑ 1 floor/g) ?? []).length).toBe(flags);
+    expect(out).toContain("<span>not re-run</span>");
+    expect(out).toContain("⚑ 1 trade in this read settled at a floor");
+    expect(card(arm())).not.toContain("⚑");
+  });
+});

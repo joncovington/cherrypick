@@ -447,3 +447,40 @@ def test_a_held_arm_is_judged_against_the_groups_own_tags(tmp_path):
     out = cli.cmd_read(_args(db=path, schema="automations_trade", era=None))
     assert "unassigned" in out["groups"]
     assert "unassigned" not in out.get("held", {})
+
+
+def _with_floor(path: str) -> str:
+    """The ledger with the `floor_settled` column, and a second close by `closer` that settled at a floor."""
+    conn = sqlite3.connect(path)
+    conn.execute("ALTER TABLE automations_positions ADD COLUMN floor_settled INTEGER")
+    conn.execute(
+        "INSERT INTO automations_positions (position_id, arm, symbol, quantity, entry_session, entry_time, "
+        "exit_session, exit_time, entry_value, gross_pnl, fees, settlement, slippage, net_pnl, exit_reason, "
+        "status, floor_settled) VALUES ('C3','closer','SPX',1,'2026-10-06','2026-10-06T10:00:00-05:00',"
+        "'2026-10-08','2026-10-08T16:00:00-05:00',300.0,-400.0,5.0,0.0,5.0,-410.0,'settlement','closed',1)"
+    )
+    conn.commit()
+    conn.close()
+    return path
+
+
+def test_automations_closed_carries_floor_settled_and_an_old_ledger_reads_measured(tmp_path):
+    from cherrypick.core import ledgers
+
+    old = ledgers.read_window(_automations_ledger(tmp_path), "automations_trade", None, None)[0]
+    assert old and all(r["floor_settled"] is False for r in old)
+    marked = tmp_path / "m"
+    marked.mkdir()
+    rows = ledgers.read_window(_with_floor(_automations_ledger(marked)), "automations_trade", None, None)[0]
+    assert {r["net_pnl"]: r["floor_settled"] for r in rows} == {110.0: False, -410.0: True}
+
+
+def test_read_counts_modeled_kinds_only_where_a_group_has_one(tmp_path):
+    out = cli.cmd_read(_args(db=_automations_ledger(tmp_path), schema="automations_trade", era=None))
+    assert all("modeled" not in g for g in out["groups"].values())
+    marked = tmp_path / "m"
+    marked.mkdir()
+    out = cli.cmd_read(
+        _args(db=_with_floor(_automations_ledger(marked)), schema="automations_trade", era=None)
+    )
+    assert out["groups"]["closer"]["modeled"] == {"floor_settled": 1}

@@ -44,6 +44,7 @@ from cherrypick.core import logs as _logs
 from cherrypick.core import looplock
 from cherrypick.core import settlement as _settlement  # the suite's one official-close source
 from cherrypick.core import viz as _viz  # the suite's one money formatter
+from cherrypick.core import volindex as _volindex  # MEIC's VIX bands
 
 # One ET for the suite — see cherrypick.core.clock.
 from cherrypick.core.clock import ET as _ET  # noqa: E402
@@ -217,13 +218,16 @@ def config_steps(cfg: dict) -> None:
 
 
 def _delta_target(cfg, vix):
+    """The short delta to target at this VIX: a step down per band. The bands' default tops are
+    core's `volindex.MEIC_BANDS`, read at call time; the config's `vix_band_*_max` keys win."""
     if vix is None:
         return cfg.get("delta_target", 0.18)
-    if vix <= cfg.get("vix_band_low_max", 18):
+    (_, low), (_, elevated), (_, high), _crisis = _volindex.MEIC_BANDS
+    if vix <= cfg.get("vix_band_low_max", low):
         return cfg.get("delta_target_vix_low", 0.16)
-    if vix <= cfg.get("vix_band_elevated_max", 25):
+    if vix <= cfg.get("vix_band_elevated_max", elevated):
         return cfg.get("delta_target_vix_elevated", 0.14)
-    if vix <= cfg.get("vix_band_high_max", 35):
+    if vix <= cfg.get("vix_band_high_max", high):
         return cfg.get("delta_target_vix_high", 0.12)
     return cfg.get("delta_target_vix_crisis", 0.10)
 

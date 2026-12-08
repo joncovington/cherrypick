@@ -338,6 +338,28 @@ describe("automations' closed structures", () => {
     expect(rows.find((r) => r.positionId === "alpha:2026-11-03")!.bookedOn).toBeNull(); // no recorded time
   });
 
+  it("name their modelled kinds, and the totals count them over the filtered range", () => {
+    // A copy of the ledger in which alpha:11-03 (-127.60, exit 11-04) settled at a floor.
+    const floorDir = path.join(tmp, "floor");
+    fs.mkdirSync(floorDir, { recursive: true });
+    fs.copyFileSync(path.join(tmp, "automations", "paper_trades.db"), path.join(floorDir, "paper_trades.db"));
+    const w = new Database(path.join(floorDir, "paper_trades.db"));
+    w.prepare("UPDATE automations_positions SET floor_settled = 1 WHERE position_id = 'alpha:2026-11-03'").run();
+    w.close();
+    const floorConfig = { paths: { automationsDir: floorDir } } as unknown as ConsoleConfig;
+    const all = readAutomationsHistory(floorConfig, { arm: null, range: { from: null, to: null } });
+    expect(all.rows.find((r) => r.positionId === "alpha:2026-11-03")!.modelled).toEqual(["floor_settled"]);
+    expect(all.rows.filter((r) => r.modelled.length > 0)).toHaveLength(1);
+    expect([all.floorSettled, all.netPriced]).toEqual([1, 178.3]);
+    // The headline totals are the same rows' as before: the marker moves no figure.
+    expect(all.totals).toEqual(history().totals);
+    expect(all.totals.net).toBeCloseTo(all.netPriced! + -127.6, 2);
+    const later = readAutomationsHistory(floorConfig, { arm: null, range: { from: "2026-11-05", to: null } });
+    expect([later.floorSettled, later.netPriced]).toEqual([0, 207.8]);
+    expect(history().floorSettled).toBe(0);
+    expect(history().rows.every((r) => r.modelled.length === 0)).toBe(true);
+  });
+
   it("carry the stress and mid nets as context beside the net", () => {
     const r = history().rows.find((x) => x.positionId === "alpha:2026-11-03")!;
     expect([r.netPnl, r.netStress, r.netMid]).toEqual([-127.6, -124.1, -117.4]);

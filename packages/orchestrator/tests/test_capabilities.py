@@ -148,9 +148,15 @@ def test_the_advisor_block_is_its_model_name_and_an_old_one_still_loads():
     """The advisor's one setting is the model a batch of variants asks. A config written for the
     retired paper-experiment loop still carries its keys: they are ignored, never refused, and
     derive no job."""
-    assert cfgmod.advisor_settings({}) == {"deep_model": "opus", "scout_model": None}
-    scout = {"advisor": {"deep_model": "opus", "scout_model": "sonnet"}}
-    assert cfgmod.advisor_settings(scout) == {"deep_model": "opus", "scout_model": "sonnet"}
+    assert cfgmod.advisor_settings({}) == {"deep_model": "opus", "scout_model": None, "structures": None}
+    structures = {"vertical": {"target": 0.5, "width": 5, "size": {"max_risk": 300, "minimum": 0}}}
+    scout = {"advisor": {"deep_model": "opus", "scout_model": "sonnet", "structures": structures}}
+    assert cfgmod.advisor_settings(scout) == {
+        "deep_model": "opus",
+        "scout_model": "sonnet",
+        "structures": structures,
+    }
+    assert cfgmod.advisor_settings({"advisor": {"structures": ["vertical"]}})["structures"] is None
     old = {
         "enabled": True,
         "paused": True,
@@ -165,7 +171,11 @@ def test_the_advisor_block_is_its_model_name_and_an_old_one_still_loads():
         "modules": {"meic": {"enabled": True}},
     }
     cfg = {**_cfg(claude=True, dolt=True), "advisor": old}
-    assert cfgmod.advisor_settings(cfg) == {"deep_model": "claude-test-2", "scout_model": None}
+    assert cfgmod.advisor_settings(cfg) == {
+        "deep_model": "claude-test-2",
+        "scout_model": None,
+        "structures": None,
+    }
     jobs, errors = jobspec.derive_jobs(cfg, launcher="run.py", pythonw="pythonw", now=NOW, pipelines=False)
     assert not errors, errors
     assert not [j.id for j in jobs if j.id.startswith("advisor")]

@@ -5,12 +5,14 @@
                                                [--model NAME] [--model-id ID]
     python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM
     python -m cherrypick.advisor scout-candidates --raw <path>
+    python -m cherrypick.advisor scout-members --raw <path> --structures <path>
     python -m cherrypick.advisor scout-verify --stamp YYMMDDHHMM --raw <path> --checks <path>
+                                              [--structures <path>]
     python -m cherrypick.advisor scout-admit --stamp YYMMDDHHMM --raw <path> --checks <path>
                                              --known <path> --verify-raw <path> [--model NAME]
                                              [--model-id ID] [--verifier-model-id ID]
                                              [--verifier-error TEXT] [--usage JSON]
-                                             [--verifier-usage JSON]
+                                             [--verifier-usage JSON] [--structures <path>]
 
 Every verb prints one JSON object on stdout and nothing else: the callers are the variants and scout
 scripts (`scripts/advisor_variants.py`, `scripts/advisor_scout.py`), which parse it. Errors come back
@@ -123,9 +125,11 @@ def cmd_variant_admit(args) -> dict[str, Any]:
 
 
 def _earlier_candidates() -> list[dict[str, Any]]:
-    """Every candidate an earlier scout batch admitted, by name and title: the brief lists them so a
-    model does not bring the same one back. A batch that is unreadable or was changed is skipped."""
+    """Every candidate an earlier scout batch admitted, by name and title, a share signal's members once
+    by their family's name: the brief lists them so a model does not bring the same one back. A batch
+    that is unreadable or was changed is skipped."""
     out: list[dict[str, Any]] = []
+    seen: set = set()
     directory = _paths.scout_dir()
     for path in sorted(directory.glob("scout-*.json")) if directory.exists() else []:
         if path.name.endswith(".brief.json"):
@@ -134,8 +138,14 @@ def _earlier_candidates() -> list[dict[str, Any]]:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if doc.get("kind") == _scout.KIND_BATCH and _scout.intact(doc):
-            out += [{"name": c.get("name"), "title": c.get("title")} for c in doc.get("candidates") or []]
+        if doc.get("kind") != _scout.KIND_BATCH or not _scout.intact(doc):
+            continue
+        for c in doc.get("candidates") or []:
+            name = c.get("family") or c.get("name")
+            if c.get("family") and (path.name, name) in seen:
+                continue
+            seen.add((path.name, name))
+            out.append({"name": name, "title": c.get("title")})
     return out
 
 
@@ -167,6 +177,17 @@ def cmd_scout_candidates(args) -> dict[str, Any]:
     return {"ok": True, **_scout.candidates(raw)}
 
 
+def cmd_scout_members(args) -> dict[str, Any]:
+    """The members of the reply's `shares` candidates the automations module built (`--structures`),
+    each with the name and trade hash the script asks the module's check about. Writes nothing."""
+    raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
+    try:
+        structures = _json_object(args.structures, "structures")
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "members": _scout.members(raw, structures)}
+
+
 def cmd_scout_verify(args) -> dict[str, Any]:
     """What the verifier is asked about the candidates the module's check passed (`--checks`), in the
     reply's own words, with the sealed brief's schema. Writes nothing."""
@@ -181,7 +202,11 @@ def cmd_scout_verify(args) -> dict[str, Any]:
     if not isinstance(checks, dict):
         return {"ok": False, "error": "checks must be an object by name"}
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
-    return {"ok": True, "request": _scout.verify_request(raw, brief_doc, checks)}
+    try:
+        structures = _json_object(args.structures, "structures")
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "request": _scout.verify_request(raw, brief_doc, checks, structures)}
 
 
 def _json_object(path: str | None, what: str) -> dict | None:
@@ -197,7 +222,9 @@ def cmd_scout_admit(args) -> dict[str, Any]:
     """Turn the model's reply to a scout brief into its batch, write-once, with the module's check of
     each candidate (`--checks`), the trade hashes saved on this machine (`--known`) and the verifier's
     reply (`--verify-raw`; `--verifier-error` when its call failed). The raw reply is kept beside it.
-    `ok` is false when either the reply or the verifier's is unreadable; the batch is written anyway."""
+    `--structures` is what the automations module built for each `shares` candidate and the settings
+    it built them from. `ok` is false when either the reply or the verifier's is unreadable; the batch
+    is written anyway."""
     if bad := _bad_stamp(args.stamp):
         return bad
     brief_path = _paths.scout_path(args.stamp, "brief")
@@ -212,6 +239,7 @@ def cmd_scout_admit(args) -> dict[str, Any]:
     try:
         usage = _json_object(args.usage, "usage")
         verifier_usage = _json_object(args.verifier_usage, "verifier usage")
+        structures = _json_object(args.structures, "structures")
     except ValueError as exc:
         return {"ok": False, "error": str(exc)}
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
@@ -230,6 +258,7 @@ def cmd_scout_admit(args) -> dict[str, Any]:
         verifier_model_id=args.verifier_model_id,
         verifier_error=args.verifier_error,
         verifier_usage=verifier_usage,
+        structures=structures,
     )
     if not _write_once(batch_path, batch):
         return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
@@ -274,10 +303,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_scand.add_argument("--raw", required=True, help="the model's raw reply")
     p_scand.set_defaults(func=cmd_scout_candidates)
 
+    p_smembers = sub.add_parser("scout-members", help="the members of the reply's share signals to check")
+    p_smembers.add_argument("--raw", required=True, help="the model's raw reply")
+    p_smembers.add_argument("--structures", required=True, help="what the automations module built (JSON)")
+    p_smembers.set_defaults(func=cmd_scout_members)
+
     p_sverify = sub.add_parser("scout-verify", help="what the verifier is asked; writes nothing")
     p_sverify.add_argument("--stamp", required=True)
     p_sverify.add_argument("--raw", required=True, help="the model's raw reply")
     p_sverify.add_argument("--checks", required=True, help="the module's check of each candidate, by name")
+    p_sverify.add_argument(
+        "--structures",
+        default=None,
+        help="what the automations module built for each shares candidate (JSON)",
+    )
     p_sverify.set_defaults(func=cmd_scout_verify)
 
     p_sadmit = sub.add_parser("scout-admit", help="turn a model's reply into its scout batch, write-once")
@@ -295,6 +334,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_sadmit.add_argument("--verifier-usage", dest="verifier_usage", default=None, help="its usage (JSON)")
     p_sadmit.add_argument(
         "--model-id", dest="model_id", default=None, help="the exact model id that answered"
+    )
+    p_sadmit.add_argument(
+        "--structures",
+        default=None,
+        help="what the automations module built for each shares candidate (JSON)",
     )
     p_sadmit.set_defaults(func=cmd_scout_admit)
 

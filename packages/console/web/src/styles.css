@@ -304,6 +304,43 @@ a.chip:hover {
   border-color: color-mix(in srgb, var(--warn) 40%, transparent);
 }
 
+/* A close modelled rather than measured (`components/ModelledMark.tsx`): the chip on the row,
+   the note under the table in words, since a touch screen has no hover. */
+.modelled-chip {
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.modelled-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--warn) 80%, var(--text));
+}
+/* A row that counts one, tinted so it reads at a glance however the table scrolls. */
+.modelled-row > td {
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+.modelled-total {
+  white-space: nowrap;
+}
+/* In a card's footer the note takes its own line under the totals, as wide as the card. */
+.card-footer:has(> .modelled-note) {
+  flex-wrap: wrap;
+}
+.card-footer > .modelled-note {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.modelled-flag-sep {
+  margin: 0 6px;
+  opacity: 0.6;
+}
+@media (max-width: 480px) {
+  .modelled-chip-word {
+    display: none;
+  }
+}
+
 .chip-live {
   color: var(--live);
   border-color: color-mix(in srgb, var(--pos) 40%, transparent);

@@ -15,7 +15,9 @@ This package builds its sealed brief (`scout-brief`: the Builder's schema, examp
 already tried, nothing of this machine's), reads the reply's candidates (`scout-candidates`) for the
 automations module's own check, builds the request for a second call that opens each cited page and
 says whether the automation is the published rule (`scout-verify`), and admits the checked and
-verified ones into a write-once batch (`scout-admit`), each switched off.
+verified ones into a write-once batch (`scout-admit`), each switched off. A strategy published on
+shares comes back as its signal alone: it becomes one candidate per structure a person set in
+`advisor.structures`, never one the model chose.
 
 This package holds **no AI**: the models are called by `scripts/advisor_variants.py` and
 `scripts/advisor_scout.py`, outside every package, so no suite package acquires an API key, a network dependency, or a reason to be imported by

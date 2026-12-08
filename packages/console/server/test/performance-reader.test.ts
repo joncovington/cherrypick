@@ -168,6 +168,18 @@ describe("readModulePerformance", () => {
     expect(out.groups[0]?.sessionNets).toEqual([["2026-08-20", 12.5]]);
   });
 
+  it("passes core's modelled-close counts through as `modelled`, and none where core sends none (#1742)", async () => {
+    setMetricsCaller(() => ({
+      ...READING,
+      metrics: { ...READING.metrics, groups: { control: { ...READING.metrics.groups.control, modeled: { floor_settled: 1 } } } },
+    }));
+    const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
+    expect(out.groups[0]?.modelled).toEqual({ floor_settled: 1 });
+    resetMetricsCache();
+    setMetricsCaller(() => READING);
+    expect((await readModulePerformance(fakeConfig(null), "curve", "ALL")).groups[0]).not.toHaveProperty("modelled");
+  });
+
   it("passes core's held arms through apart from the groups, and none where core has none (#1737)", async () => {
     const held = {
       "demo-arm-a": {

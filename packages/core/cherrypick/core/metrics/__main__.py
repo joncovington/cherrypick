@@ -164,7 +164,7 @@ def cmd_read(args) -> dict:
     if refusal is not None:
         return refusal
     era = getattr(args, "era", None)
-    from cherrypick.core.analysis import session_calendar, underwater, windows
+    from cherrypick.core.analysis import modeled_counts, session_calendar, underwater, windows
 
     breaks, break_schema = _breaks(args.db)
     ran = ledgers.sessions_run(args.db, args.schema)
@@ -210,6 +210,8 @@ def cmd_read(args) -> dict:
                 dated, windows.first_entry(group), ran, now=read_at, held=held_sessions.get(arm)
             ),
             "loop_log": ran is not None,
+            # Closes modeled rather than measured, by kind (`analysis.modeled_counts`); only where one is.
+            **({"modeled": m} if (m := modeled_counts(group)) else {}),
             # Closed net, open at its mark, the two together and the deepest fall below their high,
             # where the schema marks its arms whole (`core.excursions.armmarked`).
             **({"marked": marked[arm], "strip": "marked"} if arm in marked else {}),

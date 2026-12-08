@@ -454,6 +454,7 @@ def _dispersion_moves_together():
 
 
 REPLACEMENTS = {
+    "meic_bands_moved": lambda: (("low", 17.0), ("elevated", 24.0), ("high", 34.0), ("crisis", float("inf"))),
     "always_true": lambda: _always_true,
     "never_a_leftover": lambda: 10**12,
     "all_window_events": lambda: _all_window_events,
@@ -1026,6 +1027,18 @@ MUTANTS: tuple[Mutant, ...] = (
     ),
     # MEIC's live loop and its manual door: the guards between an armed account and a new order, and
     # the one that keeps a close getting through.
+    Mutant(
+        id="meic-vix-bands-default",
+        breaks="core's MEIC VIX bands move off MEIC's shipped config, so live strikes step elsewhere",
+        package="meic",
+        tests=(
+            "tests/test_paper_engine.py::test_the_delta_target_steps_at_each_band_top",
+            "tests/test_paper_engine.py::test_the_example_configs_band_tops_are_cores",
+        ),
+        module="cherrypick.core.volindex",
+        attr="MEIC_BANDS",
+        replacement="meic_bands_moved",
+    ),
     Mutant(
         id="meic-live-master-switch",
         breaks="tt reads live trading as enabled whatever enable_live_trading says",

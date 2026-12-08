@@ -16,6 +16,16 @@ import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
+import {
+  ModelledChip,
+  ModelledNote,
+  ModelledTotalChip,
+  floorCounts,
+  floorKinds,
+  modelledFlagText,
+  modelledFoot,
+  withModelledHelp,
+} from "../../components/ModelledMark";
 import { FliesTile } from "../Flies/FliesSession";
 import { TimeLineChart } from "../../components/chart/TimeLineChart";
 import { SERIES_COLORS } from "../../components/Charts";
@@ -172,7 +182,24 @@ export function AutomationsPositions({ data }: { data: AutomationsPayload | unde
 const MONEY = tradeMoneyColumns<AutomationsHistoryRow>("the whole structure at the mid per share: a credit or a debit");
 
 export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
-  { id: "arm", header: "arm", kind: "describe", render: (r) => <Link to={automationHref(r.arm)}>{r.arm}</Link>, sortValue: (r) => r.arm },
+  {
+    id: "arm",
+    header: "arm",
+    title: "the automation; ⚑ marks a close modelled rather than measured, on the first column so it shows however the table scrolls",
+    kind: "describe",
+    render: (r) => (
+      <>
+        <Link to={automationHref(r.arm)}>{r.arm}</Link>
+        {r.modelled.length > 0 && (
+          <>
+            {" "}
+            <ModelledChip kinds={r.modelled} />
+          </>
+        )}
+      </>
+    ),
+    sortValue: (r) => r.arm,
+  },
   { id: "symbol", header: "name", kind: "describe", render: (r) => r.symbol, sortValue: (r) => r.symbol },
   { id: "entered", header: "entered", kind: "describe", render: (r) => r.entrySession, sortValue: (r) => r.entrySession },
   {
@@ -233,14 +260,27 @@ export function ClosedStructures({ arm }: { arm: string | null }) {
       updatedAt={history.data === undefined ? undefined : history.dataUpdatedAt}
       dateBasis="exit"
       allTitle="every closed structure on file"
-      footer={history.data !== undefined && <TradeTotalsChip totals={history.data.totals} noun="structures" />}
+      footer={
+        history.data !== undefined && (
+          <>
+            <ModelledTotalChip counts={floorCounts(history.data)} withoutFloor={history.data.netPriced} />
+            <TradeTotalsChip totals={history.data.totals} noun="structures" />
+            <ModelledNote
+              counts={floorCounts(history.data)}
+              noun="structure"
+              scope={from !== null || to !== null ? "in these dates" : ""}
+              withoutFloor={history.data.netPriced}
+            />
+          </>
+        )
+      }
       help={oneNote(
         "Closed structures",
         "Reading a row",
         "Entry is the cash at the mid when it was opened, exit what closing or settling brought, and they add up to gross. Gross less fees, settlement and slippage is net. Open a row to see the structure as the order that opened it, every leg in the chain.",
       )}
       rowProps={(r) => ({
-        className: "cal-row-click",
+        className: r.modelled.length > 0 ? "cal-row-click modelled-row" : "cal-row-click",
         onClick: () => setOpen(open === r.positionId ? null : r.positionId),
       })}
       expanded={(r) =>
@@ -332,7 +372,9 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           title="drawdown"
           value={combined === undefined ? null : combined.trades === 0 ? "—" : fmtMoney(-combined.drawdown)}
           tone={combined !== undefined && combined.drawdown > 0 ? "neg" : "dim"}
-          foot="largest peak-to-trough fall of the running net, trades in exit order"
+          foot={modelledFoot(floorCounts(combined), "largest peak-to-trough fall of the running net, trades in exit order")}
+          help={withModelledHelp(undefined, floorCounts(combined), "Drawdown")}
+          flag={modelledFlagText(floorCounts(combined))}
         />
         <FliesTile
           title="closed trades"
@@ -358,11 +400,16 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           title={`running net by ${word}`}
           collapseKey="automations-perf-curve"
           className="lv-12"
-          help={oneNote(
+          help={withModelledHelp(
+            oneNote(
+              "Running net",
+              "What the lines are",
+              "Each line is the running sum of net over that arm's closed trades, in the order they ended, one point a session. The top line stacks every arm as sized. It is dollars, not a compounding balance, and a trade still open is not on it.",
+            ),
+            floorCounts(combined),
             "Running net",
-            "What the lines are",
-            "Each line is the running sum of net over that arm's closed trades, in the order they ended, one point a session. The top line stacks every arm as sized. It is dollars, not a compounding balance, and a trade still open is not on it.",
           )}
+          flag={modelledFlagText(floorCounts(combined))}
         >
           {series.every((s) => s.points.length === 0) ? (
             <p className="muted">no structure has closed yet</p>
@@ -380,6 +427,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           rowCount={rows.length}
           numFrom={1}
           empty="no arm has closed a trade yet"
+          footer={<ModelledNote counts={floorCounts(combined)} withoutFloor={combined?.netPriced ?? null} />}
           help={oneNote(
             "Net and drawdown by arm",
             "Which net",
@@ -390,6 +438,12 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
             <tr key={arm} style={arm === COMBINED ? { fontWeight: 600 } : undefined}>
               <td>
                 <RowName name={arm} by={by} />
+                {arm === COMBINED ? null : (
+                  <>
+                    {" "}
+                    <ModelledChip kinds={floorKinds(l)} />
+                  </>
+                )}
               </td>
               <td>{l.trades}</td>
               <td>{l.wins}</td>
@@ -445,6 +499,7 @@ export function AutomationsCosts({ perf }: { perf: AutomationsPerformance | unde
           rowCount={rows.length}
           numFrom={1}
           empty="no structure has closed yet"
+          footer={<ModelledNote counts={floorCounts(c)} />}
           help={oneNote(
             "Costs by arm",
             "Three costs, three columns",
@@ -455,6 +510,12 @@ export function AutomationsCosts({ perf }: { perf: AutomationsPerformance | unde
             <tr key={arm} style={arm === COMBINED ? { fontWeight: 600 } : undefined}>
               <td>
                 <RowName name={arm} by={by} />
+                {arm === COMBINED ? null : (
+                  <>
+                    {" "}
+                    <ModelledChip kinds={floorKinds(l)} />
+                  </>
+                )}
               </td>
               <td>{l.trades}</td>
               <td>{fmtCash(l.gross)}</td>
