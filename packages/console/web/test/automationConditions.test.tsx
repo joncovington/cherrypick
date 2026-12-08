@@ -89,6 +89,14 @@ describe("today's conditions on an automation's page", () => {
     expect(out).not.toContain("last reading");
   });
 
+  it("flags the modelled closes its read counts, the warning first in its help, and changes no figure (#1686)", () => {
+    const plain = html(<ConditionsBody name="mine" data={DATA} />);
+    const out = html(<ConditionsBody name="mine" data={{ ...DATA, modelled: { floor_settled: 2 } }} />);
+    expect(out).toContain("⚑ 2 floor</button>");
+    expect(plain).not.toContain("⚑");
+    expect(out).toContain("-$50.00");
+  });
+
   it("names an error instead of drawing an empty card", () => {
     expect(html(<ConditionsBody name="mine" data={{ ...DATA, error: "boom", cuts: null }} />)).toContain("boom");
     expect(html(<ConditionsBody name="mine" data={undefined} />)).toContain("Reading today");

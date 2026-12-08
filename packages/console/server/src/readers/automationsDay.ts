@@ -1,4 +1,4 @@
-import type { AutomationsDay } from "@console/shared";
+import type { AutomationDayMoney, AutomationsDay } from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 
@@ -30,7 +30,12 @@ export function setAutomationsDayCaller(fn?: Caller): void {
 
 /** The module's American money keys in the console's British spelling (TypeScript identifiers are
  * British, Python's American). */
-const BRITISH: Record<string, string> = { realized: "realised", unrealized: "unrealised" };
+const BRITISH: Record<string, string> = {
+  realized: "realised",
+  unrealized: "unrealised",
+  realized_floor: "realisedFloor",
+  realized_priced: "realisedPriced",
+};
 
 const camelKey = (k: string): string => BRITISH[k] ?? k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
@@ -42,6 +47,48 @@ export function camelize(v: unknown): unknown {
     return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [camelKey(k), camelize(x)]));
   }
   return v;
+}
+
+const EMPTY_MONEY: AutomationDayMoney = {
+  realised: null,
+  settling: null,
+  change: null,
+  unrealised: null,
+  realisedFloor: 0,
+  realisedPriced: null,
+  settlingFloor: 0,
+};
+
+/**
+ * The floor fields (#1686) where a module from before them left them out: no floor trade, never
+ * undefined. A money block missing its counts reads none; an exit or estimate missing its marker reads
+ * measured. `realisedPriced` then stands as `realised`, since every close it counted was measured.
+ */
+function withFloorDefaults(doc: Partial<AutomationsDay>): Partial<AutomationsDay> {
+  const money = <M extends Partial<AutomationDayMoney>>(m: M): M => ({
+    ...m,
+    realisedFloor: m.realisedFloor ?? 0,
+    settlingFloor: m.settlingFloor ?? 0,
+    realisedPriced: m.realisedPriced !== undefined ? m.realisedPriced : (m.realised ?? null),
+  });
+  return {
+    ...doc,
+    ...(doc.book ? { book: money(doc.book) } : {}),
+    ...(doc.cards
+      ? {
+          cards: doc.cards.map((c) =>
+            money({
+              ...c,
+              positions: (c.positions ?? []).map((p) => ({
+                ...p,
+                settling: p.settling ? { ...p.settling, floorSettled: p.settling.floorSettled ?? false } : p.settling,
+                exit: p.exit ? { ...p.exit, floorSettled: p.exit.floorSettled ?? false } : p.exit,
+              })),
+            }),
+          ),
+        }
+      : {}),
+  };
 }
 
 const EMPTY_COUNTS = { due: 0, entered: 0, passed: 0, noData: 0, pending: 0, settling: 0, settled: 0, closed: 0, open: 0 };
@@ -66,7 +113,7 @@ export function emptyDay(error: string | null, session: string | null = null): A
     off: 0,
     retired: 0,
     counts: EMPTY_COUNTS,
-    book: { realised: null, settling: null, change: null, unrealised: null },
+    book: { ...EMPTY_MONEY },
     ahead: null,
   };
 }
@@ -77,7 +124,7 @@ export async function readAutomationsDay(date: string | null, now: number = Date
   const res = await memo.get(argv.join(" ") || "latest", TTL_MS, now, () => caller(argv));
   if (!res.ok || res.json === null) return emptyDay(res.ok ? "the day read gave nothing" : res.error, date);
   if (res.json["ok"] !== true) return emptyDay(String(res.json["error"] ?? "the day read failed"), date);
-  const doc = camelize(res.json) as Partial<AutomationsDay>;
+  const doc = withFloorDefaults(camelize(res.json) as Partial<AutomationsDay>);
   if (doc.absent === true) return { ...emptyDay(null, date), absent: true };
   return { ...emptyDay(null, date), ...doc, ok: true, error: null, absent: false };
 }
