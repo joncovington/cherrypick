@@ -6,8 +6,8 @@ derived from licensed data and stay under the backtest results directory, never 
 **The rule.** On each regular session from `WINDOW["from"]` through `WINDOW["through"]` (early closes
 left out), at the 10:00 ET sample of the same-day SPXW expiry:
 
-- the expected move is the at-the-money straddle at mid: the call's and the put's mids at the listed
-  strike nearest spot that quotes both two-sided (the lower strike on a tie);
+- the expected move is 0.85 of the at-the-money straddle at mid (`EM_MULT`): the call's and the
+  put's mids at the listed strike nearest spot that quotes both two-sided (the lower strike on a tie);
 - sell the highest two-sided put at or below spot less the expected move, and buy the put `WIDTH`
   points under it. One spread. The credit must lie between zero and the width.
 
@@ -69,7 +69,8 @@ WINDOW = {"symbol": "SPX", "store": "SPX-60s-full.db", "from": "2022-05-16", "th
 ENTRY_TIME = "10:00"
 LAST_MARK = "15:59"
 WIDTH = 20
-EM_MULT = 1.0
+#: The platforms' expected move: 0.85 of the at-the-money straddle.
+EM_MULT = 0.85
 #: Each arm's profit target as the share of the entry credit kept; None holds to the close.
 TARGETS = {"hold": None, "pt25": 0.25, "pt50": 0.50}
 ARMS = tuple(TARGETS)
@@ -78,7 +79,7 @@ COSTS: dict = {}
 FILLS = ("model", "mid")
 VERDICT_FILL = "model"
 #: Reported beside the verdict, never used to re-choose the declared setting.
-NEIGHBORS = {"em_mult": (0.75, 1.25), "width": (10, 30)}
+NEIGHBORS = {"em_mult": (0.70, 1.0), "width": (10, 30)}
 #: Calendar days the capital is held: the bill on a same-day trade is one day's.
 DAYS_HELD = 1
 SMOKE_SESSIONS = 10

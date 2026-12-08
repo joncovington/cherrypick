@@ -19591,11 +19591,11 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
   declared design window's) through 2026-12-04 in `SPX-60s-full.db`, the full set's same-day store.
   A session the store holds no same-day expiry for is a skip, counted. Early closes are left out (half days are not traded). A session's entry
   is its 10:00 ET sample of the same-day expiry.
-- **The expected move (the user's call, 2026-12-07):** the at-the-money 0DTE straddle at mid, from
-  the 10:00 chain alone: the call's and the put's mids at the listed strike nearest spot that quotes
-  both two-sided, the lower strike on a tie. It is **wider** than the trading platform's
-  expected-move figure, which scales a straddle down: the trade as asked sits nearer the 0.75x
-  neighbour, which is reported and never judged. The video's VIX and VIX1D variants are left out: the store holds no VIX1D,
+- **The expected move (the user's calls, 2026-12-07):** 0.85 of the at-the-money 0DTE straddle at
+  mid, from the 10:00 chain alone: the call's and the put's mids at the listed strike nearest spot
+  that quotes both two-sided, the lower strike on a tie. The 0.85 is the convention behind the
+  trading platforms' expected-move figure; the straddle itself is close to the mean absolute move,
+  so this sits near two thirds of a standard deviation, not a full one. The video's VIX and VIX1D variants are left out: the store holds no VIX1D,
   and its intraday VIX comes from two sources with no marker of which. The video's blended formula
   is not rebuilt, since its hosts were unsure of its constant.
 - **The structure (the video's, nothing tuned):**
@@ -19644,7 +19644,7 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
     proposes when more than one passes;
   - mid beside the verdict fill;
   - how many sessions settled on the index's close and how many on the last underlying price;
-  - neighbours, never used to re-choose a setting: the short at 0.75 and 1.25 times the expected move,
+  - neighbors, never used to re-choose a setting: the short at 0.70 and 1.0 times the straddle (the full straddle among them),
     and 10 and 30 wide.
 - **Rival explanations, each with its check:**
   - *Drift:* the spread is long the index and the index rose over the window. **Check:** the delta bar.
@@ -19655,7 +19655,7 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
   - *Fills:* a far put spread is quoted a few ticks wide, and the targets cross it twice. **Check:**
     the verdict fill concedes slippage on every fill; mid is reported beside it.
   - *A chosen setting:* **Check:** the width, entry time and targets are the video's, the move is the
-    plainest one the chain gives, and the neighbours are reported, not judged.
+    plainest one the chain gives, and the neighbors are reported, not judged.
 - **Declared limits:**
   - The replay ticks once a minute; a target touched and lost between minutes is missed, and a target
     is filled at the minute's mid less slippage, not at the limit.
@@ -19663,7 +19663,7 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
     the vendor's Value tier; null where its IV failed, and a leg without one skips the session.
   - Spot is the vendor's underlying on the same instant as each sample.
   - The settlement close is the store's: the index's end-of-day close where the vendor's index tier
-    allows it, otherwise the session's last underlying price, each labelled. How many sessions
+    allows it, otherwise the session's last underlying price, each labeled. How many sessions
     settled on each is reported beside the verdict.
   - A position is never open past the session. A settlement close missing from the store skips the
     session, counted.
@@ -19690,7 +19690,7 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
   "side": "bullish",
   "structure": "put-credit-spread",
   "window": "0dte",
-  "measure": "SPXW same-day put spread, short the highest two-sided put at or below spot less the 10:00 at-the-money straddle mid, long 20 points under, sold at 10:00 ET on every regular full session 2022-05-16 to 2026-12-04; held to the close, or bought back at the first minute whose mid is at most 75% or 50% of the credit; net after core's fees and slippage on the width less the credit, against the entry delta financed on the same capital",
+  "measure": "SPXW same-day put spread, short the highest two-sided put at or below spot less 0.85 of the 10:00 at-the-money straddle mid, long 20 points under, sold at 10:00 ET on every regular full session 2022-05-16 to 2026-12-04; held to the close, or bought back at the first minute whose mid is at most 75% or 50% of the credit; net after core's fees and slippage on the width less the credit, against the entry delta financed on the same capital",
   "expected": "the spread earns on its capital and beyond its own delta held in the index from 10:00 to its exit",
   "sample": "one run cut at 2025-07-01; < 100 design or < 50 holdout trades = no verdict; > 10% of a part's sessions unpriced = no verdict for that arm; any pass provisional (MEIC's studies read these sessions)",
   "rule": "RULE: the kit's capital, tail and delta bars per arm, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 122; Holm at 0.05 across the three arms on each design part's larger of capital and delta p; holdout read only after a design pass",
@@ -19721,7 +19721,7 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
     },
     {
       "explanation": "a chosen setting",
-      "check": "width, time and targets are the video's; neighbours reported, never judged"
+      "check": "width, time and targets are the video's; neighbors reported, never judged"
     }
   ],
   "scripts": [

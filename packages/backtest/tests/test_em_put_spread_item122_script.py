@@ -209,7 +209,7 @@ def test_the_replay_reads_the_store(tmp_path):
     assert all(r["how"] == "settled 0 itm" for r in rows["hold"])
     # A slow rise decays both puts: the targets are bought back from the narrowed minutes.
     assert all(r["how"].startswith("bought") for a in ("pt25", "pt50") for r in rows[a])
-    assert set(got["neighbors"]) == {"em_mult=0.75", "em_mult=1.25", "width=10", "width=30"}
+    assert set(got["neighbors"]) == {"em_mult=0.7", "em_mult=1.0", "width=10", "width=30"}
     assert all(len(v["hold"]) == 2 for v in got["neighbors"].values())
     assert got["settled_by"] == {"test": 2}
     assert got["fingerprint"]["sessions"] == 2
@@ -257,3 +257,10 @@ def test_the_study_does_not_go_quiet(tmp_path):
         finally:
             conn.close()
     guard.assert_quiet()
+
+
+def test_the_trade_sells_at_0_85_of_the_straddle():
+    sess = _session(5000.0, [5000.0] * 5)
+    t = m.trade(sess, 5000.0, fill="mid")
+    assert m.EM_MULT == 0.85
+    assert t["short"] <= 5000.0 - 0.85 * t["em"] < t["short"] + 5.0
