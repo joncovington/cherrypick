@@ -8,11 +8,16 @@ an underlying with no index, there is none here: a gate that reads one refuses t
 The files are Cboe's daily history CSVs (`<data>/market-files/cboe/<INDEX>.csv`, written by the
 `market-files` job; `DATE` as MM/DD/YYYY, then `OPEN,HIGH,LOW,CLOSE`, or one column named after the
 index). Read-only.
+
+It also holds `MEIC_BANDS`, the VIX bands MEIC's delta target steps by: the one place their default
+tops are written, read by MEIC's paper and live loops and its replay, and by new studies through the
+backtest kit.
 """
 
 from __future__ import annotations
 
 import csv
+import math
 from datetime import datetime
 from pathlib import Path
 
@@ -32,6 +37,16 @@ VOL_INDEX: dict[str, str] = {
     "SLV": "VXSLV",
     "USO": "OVX",
 }
+
+#: MEIC's VIX bands: each band's name and the highest VIX it holds, lowest first. MEIC's delta target
+#: steps down a band at a time (`delta_target_vix_*`); its config's `vix_band_*_max` keys override the
+#: first three tops. Studies finished before this constant keep their own copies.
+MEIC_BANDS: tuple[tuple[str, float], ...] = (
+    ("low", 18.0),
+    ("elevated", 25.0),
+    ("high", 35.0),
+    ("crisis", math.inf),
+)
 
 
 def index_for(symbol: str) -> str | None:
