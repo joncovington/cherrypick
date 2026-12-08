@@ -7,6 +7,7 @@ import { DayChains, bwbChains, meicChains } from "../src/pages/Live/LiveTodayOrd
 import { expiredWords, handHasContent, handModel } from "../src/pages/Live/HandToday";
 import { inView } from "./viewTables";
 import { DryRunChip, DryRunTip } from "../src/pages/Live/DryRunChip";
+import { fmtMoney } from "../src/lib/format";
 
 /**
  * The Live page's `today` tab. Pinned: a quiet day says plainly that nothing needs attention; an
@@ -368,6 +369,31 @@ describe("the loop cards and their detail", () => {
     );
     for (const h of ["gate · symbol", "entries", "resolved", "gross", "fees", "settlement", "working", "net", "arm"])
       expect(detail).toContain(h);
+  });
+
+  it("the ladder's card and detail show what it holds and what it cost, in place of a worst case, and its unrealized", () => {
+    const ladder = loop("ladder", {
+      open: 2,
+      worstCase: -470.47,
+      holding: { lots: 2, shares: 14, cost: 470.47 },
+      mark: { value: -5.84, at: "2026-10-15T15:59:00Z", basis: "at the recorded bid" },
+    });
+    const html = render(payload({ loops: [ladder], hand: undefined }));
+    expect(tileLabels(html)).toEqual(["open", "open cost", "unrealized"]);
+    expect(html).toContain("2 (14 sh)");
+    expect(html).toContain(fmtMoney(470.47));
+    expect(html).toContain(fmtMoney(-5.84));
+    expect(html).not.toContain(fmtMoney(-470.47));
+    const detail = renderToString(
+      <MemoryRouter>
+        <LoopDetail l={ladder} attention={[]} />
+      </MemoryRouter>,
+    );
+    expect(labels(detail)).toEqual(expect.arrayContaining(["open", "open cost", "unrealized"]));
+    expect(labels(detail)).not.toContain("worst case");
+    expect(detail).toContain("2 (14 sh)");
+    // Every other loop keeps its worst case and mark.
+    expect(tileLabels(render(payload({ loops: [loop("meic")], hand: undefined })))).toEqual(["open", "worst case", "mark"]);
   });
 
   it("shows `working` on the cards whenever a loop has an order working", () => {

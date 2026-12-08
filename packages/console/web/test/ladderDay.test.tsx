@@ -127,6 +127,15 @@ const sell = (over: Partial<LadderDayFill> = {}): LadderDayFill => ({
   ...over,
 });
 
+describe("the axis labels", () => {
+  it("centres each label on its tick, and pins one at an edge inside the axis", async () => {
+    const { axisLabelStyle } = await import("../src/pages/Ladder/LadderDay");
+    expect(axisLabelStyle(16.67)).toEqual({ left: "16.67%", transform: "translateX(-50%)" });
+    expect(axisLabelStyle(0)).toEqual({ left: "0%", transform: "translateX(0)" });
+    expect(axisLabelStyle(100)).toEqual({ left: "100%", transform: "translateX(-100%)" });
+  });
+});
+
 describe("the ladder day's words", () => {
   it("says a quiet day is quiet and names how close each fund came", () => {
     const s = words.paperStory(quiet());

@@ -98,6 +98,9 @@ export interface LiveTodayLoop {
   /** Worst case over the open positions, whole-position dollars, negative = a loss; null where the reader does not provide one. */
   worstCase: number | null;
   worstCaseBasis: string;
+  /** What the loop holds, where that says more than a worst case (the ladder: lots, their shares and what
+   *  they cost, a positive dollar figure). The page shows it in the worst case's place. Absent elsewhere. */
+  holding?: { lots: number; shares: number; cost: number };
   /** Entries filled today (positions dated today that held risk). */
   entriesToday: number;
   /** null when the ledger could not be read. */

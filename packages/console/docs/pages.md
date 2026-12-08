@@ -1429,10 +1429,14 @@ submissions, a tripped breaker, overdue settlement, failing broker contact, an u
 (resolved today, gross − fees − settlement, broker fills): any loop's failed read makes it n/r, and
 the worst case and the mark are each loop's own measure, shown per loop, never added. **The ladder is a
 loop here** (arm file `state/ladder-live-arm.json`, ledger `live_trades.db`, its card links to its `live`
-tab) with three honest differences: shares have no stop, so its worst case is the whole cost of what is
-open; its breaker is a drawdown on the open lots' mark that stops new buys, not a daily-loss limit, so
-the card says "no limit" and the module's own gates sit on its tab; and its live ledger keeps no mark on
-a held lot, so its mark is n/r while it holds one and the suite's open-at-mark total is n/r with it.
+tab) with three honest differences: shares have no stop, so in the worst case's place its card and
+detail show **open cost** (what the open lots cost, which is what they can lose), its open count reads
+lots and shares ("2 (14 sh)"), and its mark is labelled **unrealized**; its breaker is a drawdown on the
+open lots' mark that stops new buys, not a daily-loss limit, so the card says "no limit" and the
+module's own gates sit on its tab; and the live loop stores no quote, so its held lots are marked at the
+paper loop's latest recorded bid for each fund (the module's `summary --live`, asked by the route only
+where a live ledger exists and memoised 20 s), less each buy's fees, net to date as every loop's mark. A
+lot with no recorded bid or fee makes the mark n/r, and the suite's open-at-mark total with it.
 After the session its arm has ended, the card says so from the suite's arm journal (`endedArm`:
 "Armed today 02:11–20:00", self-disarmed or disarmed, never "Not armed today"), and it lists the lots
 bought and sold and each buy a dry-run loop would have rested (`ladderDayLines`, the journal's `dry_run`

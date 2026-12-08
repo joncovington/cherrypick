@@ -239,6 +239,13 @@ export interface ChartModel {
 }
 
 /** The fund's session on one scale: the path, the previous close, the nearest levels and every fill. Pure. */
+/** An axis label at `left` percent: centred on its tick, except at an edge, where it is pinned inside the
+ *  axis rather than spilling past it. Every label centred keeps neighbours apart on a narrow page. */
+export function axisLabelStyle(left: number): { left: string; transform: string } {
+  const shift = left <= 0 ? "0" : left >= 100 ? "-100%" : "-50%";
+  return { left: `${String(left)}%`, transform: `translateX(${shift})` };
+}
+
 /** What a fund's chart reads from a day: its hours, its fills and the next levels (none under Live). */
 type ChartDay = Pick<LadderDay, "hours" | "fills" | "next_buys">;
 
@@ -362,7 +369,7 @@ function FundChart({ day, symbol, f, levels = null }: { day: ChartDay; symbol: s
       </svg>
       <div className="ld-axis mono" aria-hidden="true">
         {m.ticks.map((t) => (
-          <span key={t.label} style={{ left: `${String(t.left)}%` }}>
+          <span key={t.label} style={axisLabelStyle(t.left)}>
             {t.label}
           </span>
         ))}
@@ -719,7 +726,7 @@ function ArmedStrip({ day, since }: { day: LadderLiveDay; since: string | null }
       </div>
       <div className="ld-axis mono" aria-hidden="true">
         {["04:00", "08:00", "12:00", "16:00", "20:00"].map((t) => (
-          <span key={t} style={{ left: `${String(pct(t))}%` }}>
+          <span key={t} style={axisLabelStyle(pct(t))}>
             {t}
           </span>
         ))}

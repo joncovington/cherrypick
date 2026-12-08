@@ -15617,11 +15617,7 @@ span.b-start {
 }
 .ld-axis > span {
   position: absolute;
-  transform: translateX(-50%);
   white-space: nowrap;
-}
-.ld-axis > span:first-child {
-  transform: none;
 }
 .ld-legend {
   display: flex;
