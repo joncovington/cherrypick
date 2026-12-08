@@ -89,8 +89,14 @@ values because they look good. Name the instrument the source traded. A rule tra
 `shares` with its `direction`: write its signal (symbol, entry, exit, filters) and no legs, expiry or
 size; never invent an option structure for it. A rule traded in options keeps the structure the
 source states (`option` for one option, `spread` for more). Give one or more sources, each with the
-passage that states the rule, and a mechanism: why it should make money after fees and slippage,
-and who is on the other side. A strategy the schema cannot express goes under `ideas`, naming in
+passage that states the rule, copied exactly from the page you fetched: its own words, never a
+summary or a search excerpt, since a checker will look for them on that page. Give a mechanism: why
+it should make money after fees and slippage, and who is on the other side.
+
+Leave out a rule whose page you could not read whole, or whose rules sit behind a paywall or a
+sign-in, and a rule the page leaves open (an exit at "the open or the close", a "down day" it never
+defines): a candidate is checked against its pages alone, and these fail. Search on for a page that
+states the rule in full instead. A strategy the schema cannot express goes under `ideas`, naming in
 `missing` each piece the schema lacks (a signal, an indicator, an exit, a structure), so it can be
 added later.
 

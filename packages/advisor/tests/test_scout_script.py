@@ -458,3 +458,11 @@ def test_the_verifier_is_told_which_translations_the_schema_forces_and_nothing_m
     assert "max_open 1 and per_day 1" in script.VERIFY_PROMPT
     assert "S&P 500 as SPY" in script.VERIFY_PROMPT
     assert "Anything else the automation adds or changes is a difference" in script.VERIFY_PROMPT
+
+
+def test_the_scout_quotes_exact_words_and_skips_rules_a_page_does_not_show_or_settle(script):
+    """Its candidates were refused for paraphrased passages and paywalled or ambiguous rules: the prompt
+    asks for the page's exact words, and leaves out a rule the page hides or leaves open."""
+    assert "copied exactly" in script.PROMPT
+    assert "behind a paywall" in script.PROMPT
+    assert "leaves open" in script.PROMPT
