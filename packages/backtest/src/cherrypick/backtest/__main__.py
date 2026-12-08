@@ -517,6 +517,17 @@ def cmd_read(args) -> int:
     if args.what == "overview":
         _emit(readout.overview(settings.load(args.config)))
         return 0
+    if args.what == "study-compare":
+        from . import paths
+        from .study import compare
+
+        root = paths.results_dir() / "research"
+        if not args.ids:
+            _emit({"ok": True, "studies": compare.listing(root) if root.is_dir() else []})
+            return 0
+        out = compare.compare(root, [x.strip() for x in args.ids.split(",") if x.strip()], args.fill)
+        _emit(out)
+        return 0 if out.get("ok") else 1
     if args.what == "stores":
         _emit(readout.store_locations(settings.load(args.config)))
         return 0
@@ -881,13 +892,14 @@ def main(argv: list[str] | None = None) -> int:
             "automation-runs", "automation-run", "automation-reference", "automation-reading", "fullset",
             "freshness", "portfolio-sources", "idea-searches", "idea-search", "settings-grids",
             "settings-grid", "declared", "arm-reading", "group-budget", "automation-readings",
-            "variant-batches", "variant-batch",
+            "variant-batches", "variant-batch", "study-compare",
         ),
     )  # fmt: skip
     rd.add_argument(
         "--ids",
         default=None,
-        help="with `summaries`: run ids, comma separated; with `group-budget`: automation=run pairs, "
+        help="with `summaries`: run ids, comma separated; with `study-compare`: study folders (item122,...), "
+        "none to list every study and whether it can be compared; with `group-budget`: automation=run pairs, "
         "comma separated; with `automation-readings`: automation=run or automation=run:declared pairs, "
         "comma separated",
     )
@@ -906,6 +918,12 @@ def main(argv: list[str] | None = None) -> int:
         "`automation-reading`, `idea-search`, `settings-grid` or `variant-batch`: the result's name",
     )
     rd.add_argument("--arm", default=None, help="with `trades` or `path`: the arm")
+    rd.add_argument(
+        "--fill",
+        default="model",
+        choices=("model", "mid"),
+        help="with `study-compare`: the fill read (model, the verdict's; mid is a reading only)",
+    )
     rd.add_argument(
         "--declared",
         type=int,
