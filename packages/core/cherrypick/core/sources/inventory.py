@@ -9,8 +9,10 @@ how many sessions it holds. `coverage` answers from the cache, so asking never s
   in: core does not depend on the MySQL connector.
 - **csv**: one file per symbol, named by it, dates in the first column.
 - **store_cache**: the backtest's own inventory of the vendor's stores (`store_inventory.json`, its
-  counts only), never the store itself. A store with a request ledger (the chain stores) carries each
-  symbol's span from its complete requests, so a symbol in it is confirmed, not assumed.
+  counts only), never the store itself. A store with a request ledger (the chain stores, the 0DTE
+  stores) carries each symbol's span and its sessions per year from its complete requests, so a
+  symbol in it is confirmed, not assumed, and a store thin in its early years still covers a recent
+  window it holds whole.
 
 A source that fails is recorded with its `error` and the rest still run. A store not on this machine
 (no Dolt, no gex recorder, the vendor's stores after their purge) is `absent`, and a Dolt source not
@@ -127,6 +129,14 @@ def probe_csv(root: Path, s: Source) -> dict:
     return {"symbols": _from_years(by_year)}
 
 
+def _ledger_span(v: dict) -> dict:
+    """One symbol's span from the backtest's ledger counts, its per-year sessions kept only when a year
+    is thin (`sparse_years`), as the other probes keep them."""
+    span = {"first": v["first"], "last": v["last"], "sessions": v.get("sessions")}
+    years = sparse_years(span, v.get("years") or {})
+    return {**span, "years": years} if years else span
+
+
 def probe_store_cache(root: Path, s: Source) -> dict:
     cache = root / "backtest" / "results" / "store_inventory.json"
     try:
@@ -155,7 +165,7 @@ def probe_store_cache(root: Path, s: Source) -> dict:
             out: dict = {"store": {"first": lo[:10], "last": hi[:10], "sessions": sessions}}
             if symbols:
                 out["symbols"] = {
-                    str(k): {"first": v["first"], "last": v["last"], "sessions": v.get("sessions")}
+                    str(k): _ledger_span(v)
                     for k, v in sorted(symbols.items())
                     if isinstance(v, dict) and v.get("first") and v.get("last")
                 }
