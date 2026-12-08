@@ -101,8 +101,8 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   unstated parts (bounded lists). Three translations the schema forces where a page says less are not
   differences (`ALLOWED_TRANSLATIONS` in the script): the limits `max_open` 1 and `per_day` 1, a window
   of at most 10 minutes at the close or the open for a page's "at the close" or "at the open", and an
-  index traded through the fund that tracks it (the S&P 500 as SPY). Anything else is. `scout-admit` keeps a verdict's sources only when they are the
-  candidate's own, and refuses, in this order: `not_verified` (no verdict), `source_not_opened`,
+  index traded through the fund that tracks it (the S&P 500 as SPY). Anything else is. `scout-admit` keeps a verdict's
+  sources only when they are the candidate's own, and refuses, in this order: `not_verified` (no verdict), `source_not_opened`,
   `passage_not_on_page`, `rule_mismatch`, `rule_incomplete`. The verdict is kept on an admitted
   candidate and on a refused one. A verifier that failed or answered nothing readable refuses every
   candidate it was sent as `not_verified`; the batch is still written, with the error, the verifier's
