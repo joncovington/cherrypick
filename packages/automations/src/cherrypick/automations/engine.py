@@ -766,6 +766,8 @@ def close_position(pos: Position, kind: str, snap: Snapshot, *, costs: dict | No
     trade = _trade(pos, kind, snap.session, snap.minute, exit_credit, slip, fee, 0.0)
     if any(x.get("synthetic") for x, _ in q):
         trade["estimated"] = True  # a near leg read at its intrinsic value (`_with_deep_itm_near`)
+    if far:
+        trade["bounded"] = True  # a leg beyond the band, closed at the costly end of its range
     return trade
 
 

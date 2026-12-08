@@ -19,4 +19,15 @@ REPLAY_CORRECTIONS = (
         "decided": "user",
         "before_read": False,
     },
+    {
+        "on": "2026-12-08",
+        "what": "A close that prices a leg beyond the stored band at the costly end of its range carries "
+        "`bounded`, and a replay settlement on the last stored spot for want of an official close carries "
+        "`no_official_close` (#1706). Markers only: no price, net or count moves.",
+        "why": "A reproduce run of item 75 on the branch against main moved only the new key: seven trades "
+        "of one arm gained `bounded`, in both result files, and nothing else differed. Items 97 and 98 "
+        "came out identical.",
+        "decided": "user",
+        "before_read": False,
+    },
 )

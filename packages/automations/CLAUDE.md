@@ -91,8 +91,9 @@ reading open, the engine fixes one and says so here, because each is a measureme
   (`engine._beyond_band`: a leg with no quote further out than the farthest strike held on its side).
   Such a leg is worth from 0 to that farthest strike's ask. `manage` reads the position at both ends
   and an exit is due only when it is due on both (the trailing stop's best moves on the lower); the
-  close fills at the costly end, a sold far leg bought back at the cap and a bought one sold for 0.
-  A leg missing inside the band is still no reading.
+  close fills at the costly end, a sold far leg bought back at the cap and a bought one sold for 0,
+  and the trade carries `bounded`: its close is modeled, not read. A leg missing inside the band is
+  still no reading.
 
 ## Money
 

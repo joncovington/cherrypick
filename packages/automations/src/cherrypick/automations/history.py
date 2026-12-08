@@ -147,6 +147,11 @@ class StoreHistory:
         trail = self.day(session)["trail"]
         return trail[max(trail)] if trail else None
 
+    def settled_on_last_spot(self, session: str) -> bool:
+        """True when `settle(session)` is the last stored spot for want of an official close: a
+        settlement on it is a modeled one (`no_official_close`), the price a stand-in for the print."""
+        return session not in self.closes and bool(self.day(session)["trail"])
+
     def prior_trails(self, session: str, n: int) -> dict[str, list[tuple[int, float]]]:
         """The spot trails of the `n` stored sessions before `session`, as paper's recorded trail. Each
         session's trail is read from the store once and kept (a few hundred numbers), since the driver

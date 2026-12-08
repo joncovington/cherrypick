@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS automations_positions (
     best_mark_time      TEXT,
     peak_pnl            REAL,
     floor_settled       INTEGER,
+    estimated           INTEGER,
+    bounded             INTEGER,
     created_at          TEXT,
     updated_at          TEXT
 );
@@ -214,6 +216,11 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # 1 when the position settled with a far leg at its floor (`engine.settle_position`); null on a
         # measured close and on every row recorded before the column existed.
         "floor_settled": "INTEGER",
+        # The other modeled closes (`floortotals.KINDS`): a leg read at a stand-in quote, and a leg beyond
+        # the stored band closed at the costly end of its range. 1 when so; null otherwise and on every
+        # row recorded before the columns existed.
+        "estimated": "INTEGER",
+        "bounded": "INTEGER",
         # The first usable paper mark at which a sold put on a symbol that does not settle in cash was in
         # the money with under `paper_loop.ASSIGNMENT_EXTRINSIC` a share of time value left: early
         # assignment measured, never booked. Null otherwise.

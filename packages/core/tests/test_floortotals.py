@@ -41,3 +41,31 @@ def test_every_row_floor_settled_leaves_no_priced_figure():
 def test_no_rows():
     t = ft.totals([], _net)
     assert t["trades"] == 0 and t["net"] == 0.0 and t["mean_net"] is None and t["net_priced"] is None
+
+
+def test_a_row_names_the_modeled_kinds_it_carries_in_a_fixed_order():
+    assert ft.KINDS == ("floor_settled", "estimated", "bounded", "no_official_close")
+    assert ft.kinds({"n": 1.0}) == []
+    assert ft.kinds({"bounded": 1, "floor_settled": True, "estimated": None}) == ["floor_settled", "bounded"]
+    assert ft.kinds({"no_official_close": True, "estimated": 0}) == ["no_official_close"]
+
+
+def test_totals_count_modeled_closes_by_kind_and_leave_the_net_figures_alone():
+    rows = [
+        {"n": 10.0},
+        {"n": -40.0, "floor_settled": True},
+        {"n": -5.0, "bounded": True},
+        {"n": 2.0, "estimated": 1, "bounded": 1},
+        {"n": 1.0, "no_official_close": True},
+    ]
+    t = ft.totals(rows, _net)
+    assert t["modeled"] == {"floor_settled": 1, "estimated": 1, "bounded": 2, "no_official_close": 1}
+    # a row with two kinds counts once under each, and once in the trade count
+    assert t["trades"] == 5 and t["floor_settled"] == 1
+    # net_priced still leaves out the floor-settled row alone: the other kinds stay in it
+    assert t["net"] == -32.0 and t["net_floor"] == -40.0 and t["net_priced"] == 8.0
+
+
+def test_every_kind_is_present_with_zero_when_no_row_carries_it():
+    assert ft.totals([], _net)["modeled"] == dict.fromkeys(ft.KINDS, 0)
+    assert ft.totals([{"n": 1.0}], _net)["modeled"] == dict.fromkeys(ft.KINDS, 0)
