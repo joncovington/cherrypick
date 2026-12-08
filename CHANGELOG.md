@@ -18,6 +18,9 @@ beyond the latest release.
   starting at the open, and an index traded through its fund (the S&P 500 as SPY) are not
   differences; anything else still is. The scout itself quotes each passage exactly, leaves out a rule
   behind a paywall or one its page leaves open, and writes a daily rule that names no time at the close.
+- **The studies board counts a tracker's paper sample** (#1953). A study script with no chain may declare
+  its paper `SAMPLE`, and the board counts it: item 69 reads "Paper cycles: 2 of 40" until its 40 cycles
+  are in, then asks for its script to be run and the verdict recorded.
 - **A forward-only study is read again** (#1946). A study script may declare `REREAD_DAYS`; once the
   study has been read and its newest result says only `no verdict`, the `research-auto-queue` job
   queues its chain again that many days later. Item 107 is read weekly. The studies board says when
