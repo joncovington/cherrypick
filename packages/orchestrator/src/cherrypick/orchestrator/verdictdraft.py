@@ -1,12 +1,13 @@
 """Draft a study's Result paragraph and register outcome from its verdict block (#1074).
 
 A study on the kit writes one verdict block (`cherrypick.backtest.study.rule.evaluate`): per arm its
-verdict, its parts (the design part, then each holdout, read only after a pass) and each part's
-bars. This turns that block into the study's `- **Result (...)**` paragraph and the register row's
-`status` and `outcome`, in words only: which arms passed, which bars failed, how far the holdouts
-were read. It writes nothing itself. The research queue writes the paragraph as the study's Result
-(`data/research/results/itemNN.md`) when it records the study (`verdictstore`); `draft-verdict`
-prints it for a person to check against the declared rule (`register-read-declared-rule`).
+verdict, its parts (the design part, then each holdout, read only after a pass; or one part, the
+whole run, for a study judged once) and each part's bars. This turns that block into the study's
+`- **Result (...)**` paragraph and the register row's `status` and `outcome`, in words only: which arms
+passed, which bars failed, how far the holdouts were read. It writes nothing itself. The research
+queue writes the paragraph as the study's Result (`data/research/results/itemNN.md`) when it records
+the study (`verdictstore`); `draft-verdict` prints it for a person to check against the declared
+rule (`register-read-declared-rule`).
 
 The licence forbids figures from a study in the repo, so the draft is built from words and the
 block's verdicts alone, and `figures` refuses any number in it other than the item's own, the
@@ -84,7 +85,10 @@ def _arm_words(arm: str, a: dict, yearly: bool = False) -> str:
         return f"`{arm}` is no verdict: too few trades for its declared floor"
     for i, p in enumerate(parts):
         if p.get("verdict") == FAIL:
-            where = "the design part" if i == 0 else f"the {ORDINALS.get(i, 'later')} holdout"
+            if len(parts) == 1:  # one part (`splits: []`): judged once on the whole run
+                where = "the whole run"
+            else:
+                where = "the design part" if i == 0 else f"the {ORDINALS.get(i, 'later')} holdout"
             return f"`{arm}` fails {_bars(p.get('failed', []))} in {where}"
     return f"`{arm}` is {word}"
 
