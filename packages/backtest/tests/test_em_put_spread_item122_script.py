@@ -209,8 +209,8 @@ def test_the_replay_reads_the_store(tmp_path):
     assert all(r["how"] == "settled 0 itm" for r in rows["hold"])
     # A slow rise decays both puts: the targets are bought back from the narrowed minutes.
     assert all(r["how"].startswith("bought") for a in ("pt25", "pt50") for r in rows[a])
-    assert set(got["neighbours"]) == {"em_mult=0.75", "em_mult=1.25", "width=10", "width=30"}
-    assert all(len(v["hold"]) == 2 for v in got["neighbours"].values())
+    assert set(got["neighbors"]) == {"em_mult=0.75", "em_mult=1.25", "width=10", "width=30"}
+    assert all(len(v["hold"]) == 2 for v in got["neighbors"].values())
     assert got["settled_by"] == {"test": 2}
     assert got["fingerprint"]["sessions"] == 2
 

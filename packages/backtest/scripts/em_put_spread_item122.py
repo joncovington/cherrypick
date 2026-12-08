@@ -78,7 +78,7 @@ COSTS: dict = {}
 FILLS = ("model", "mid")
 VERDICT_FILL = "model"
 #: Reported beside the verdict, never used to re-choose the declared setting.
-NEIGHBOURS = {"em_mult": (0.75, 1.25), "width": (10, 30)}
+NEIGHBORS = {"em_mult": (0.75, 1.25), "width": (10, 30)}
 #: Calendar days the capital is held: the bill on a same-day trade is one day's.
 DAYS_HELD = 1
 SMOKE_SESSIONS = 10
@@ -255,9 +255,9 @@ def kit_row(day: str, t: dict, arm: str, rate: float) -> dict:
 
 
 # --------------------------------------------------------------------------- the store
-#: The declared setting and each neighbour, by name: what one session is replayed under.
+#: The declared setting and each neighbor, by name: what one session is replayed under.
 SETTINGS: dict[str, dict] = {"declared": {}} | {
-    f"{k}={v}": {k: v} for k, vals in NEIGHBOURS.items() for v in vals
+    f"{k}={v}": {k: v} for k, vals in NEIGHBORS.items() for v in vals
 }
 
 
@@ -374,14 +374,14 @@ def trades(inputs: list[str], conn, rep: core_progress.Reporter, rate=None) -> d
     goes), replayed under every fill and setting, hashed into the fingerprint and let go."""
     rate = rate or _rate_reader()
     by_fill = {f: ({a: [] for a in ARMS}, {}) for f in FILLS}
-    neighbours = {name: {a: [] for a in ARMS} for name in SETTINGS if name != "declared"}
+    neighbors = {name: {a: [] for a in ARMS} for name in SETTINGS if name != "declared"}
     settled_by: dict[str, int] = {}
     digest = hashlib.sha256()
     rep.split("sessions", [WINDOW["symbol"]] * len(inputs), unit="days")
     for day in inputs:
         sess = load_session(conn, day, rep)
         digest_session(digest, day, sess)
-        runs = [(f, "declared") for f in FILLS] + [(VERDICT_FILL, n) for n in neighbours]
+        runs = [(f, "declared") for f in FILLS] + [(VERDICT_FILL, n) for n in neighbors]
         for fill, name in runs:
             if sess["close"] is None:
                 t = {"skip": "no settlement close"}
@@ -390,7 +390,7 @@ def trades(inputs: list[str], conn, rep: core_progress.Reporter, rate=None) -> d
             if name == "declared":
                 rows, skips = by_fill[fill]
             else:
-                rows, skips = neighbours[name], {}
+                rows, skips = neighbors[name], {}
             if "skip" in t:
                 skips[day] = t["skip"]
                 continue
@@ -402,7 +402,7 @@ def trades(inputs: list[str], conn, rep: core_progress.Reporter, rate=None) -> d
         rep.advance("sessions", key=WINDOW["symbol"], current=day)
     return {
         "by_fill": by_fill,
-        "neighbours": neighbours,
+        "neighbors": neighbors,
         "settled_by": settled_by,
         "fingerprint": {"stores": [WINDOW["store"]], "sessions": len(inputs), "sha256": digest.hexdigest()},
     }
@@ -458,7 +458,7 @@ def result_doc(arms: dict[str, list[dict]], coverage: dict | None = None) -> dic
 
 
 def beside(doc: dict, got: dict, skips: dict) -> dict:
-    """Fills, neighbours, the paired read against `hold` and the MDE, over the parts each arm read."""
+    """Fills, neighbors, the paired read against `hold` and the MDE, over the parts each arm read."""
     rows = got["by_fill"][VERDICT_FILL][0]
     parts, splits = read_parts(doc), RULE["splits"]
 
@@ -470,8 +470,8 @@ def beside(doc: dict, got: dict, skips: dict) -> dict:
         "parts": {a: sorted(parts[a]) for a in ARMS},
         "paired_vs_hold": {a: paired(shown[a], shown["hold"]) for a in ARMS if a != "hold"},
         "fills": {f: {a: summary(v) for a, v in seen(got["by_fill"][f][0]).items()} for f in FILLS},
-        "neighbours": {
-            n: {a: summary(v) for a, v in seen(arm_rows).items()} for n, arm_rows in got["neighbours"].items()
+        "neighbors": {
+            n: {a: summary(v) for a, v in seen(arm_rows).items()} for n, arm_rows in got["neighbors"].items()
         },
         "skips": skips,
         "planned_mde": {
