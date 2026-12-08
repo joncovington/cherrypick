@@ -2858,7 +2858,7 @@ def _board(cfg=None):
         """Whether its first script declares a CHAIN, and its REREAD_DAYS. One that cannot be read
         says it has a chain, so the board asks for it as before."""
         first = next(iter(row.get("scripts") or []), None)
-        if not isinstance(first, str) or not (root / first).is_file():
+        if row.get("status") != "declared" or not isinstance(first, str) or not (root / first).is_file():
             return True, None
         try:
             return bool(studychain.read_chain(root / first)), studychain.read_reread(root / first)

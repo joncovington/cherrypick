@@ -57,8 +57,11 @@ checkout is off main, nothing queues itself, and the list says so once. A study 
 
 A forward-only study reads rows that arrive after its declaration, so it is read more than once. Its
 script declares `REREAD_DAYS = N` beside its `CHAIN` (1 to 90), and once it has been read the same job
-queues its chain again N days after its last row finished, whatever its item number, until a verdict
-is recorded. A newest row that failed or was cancelled stops it until someone acts. Between reads its
+queues its chain again N days after its last row finished, while its register row is `declared` and its
+newest result says only `no verdict`. A pass or a fail stops it for a person to record, since a later
+read could move it, and so does a newest row that failed or was cancelled. Below item 117 the first read
+is queued by hand; from 117 on the queue records each result itself, a `no verdict` included, so such a
+study leaves `declared` at its first read and is not read again. Between reads its
 waiting-on line says when it is read again, and a result that says only `no verdict` is not a
 verdict to record. A study whose script has no `CHAIN` (a tracker run by hand at its declared sample)
 waits on its sample, not on a queue.

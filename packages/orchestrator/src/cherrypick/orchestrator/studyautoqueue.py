@@ -19,10 +19,12 @@ judged only on paper (`forward`, no scripts) has nothing to run and is not consi
 
 A forward-only study reads rows that arrive after its declaration, so one read is not its last. Its
 script may declare `REREAD_DAYS` (`studychain.read_reread`), and the same pass queues its chain again
-(`again`) when the row is still `declared`, has been read before, has no live row, and its newest row
-finished at least that many days ago. The script's own number is the agreement to read it again, so
-this holds below `AUTO_FROM` too; the first read stays a person's there. A newest row that failed or
-was cancelled is a person's, and stops it.
+(`again`) when the row is still `declared`, has been read before, has no live row, its newest row
+finished at least that many days ago, and its newest result says only `no verdict` (a pass or a fail
+is a person's to record: a later read could move it). The script's own number is the agreement to read
+it again, so this holds below `AUTO_FROM` too; the first read stays a person's there. A newest row that
+failed or was cancelled is a person's, and stops it. From `AUTO_FROM` on the queue records every result
+itself, a `no verdict` included, so such a study leaves `declared` at its first read.
 
 It places no order, writes no config, and runs nothing itself: it only adds research-queue rows.
 """
@@ -131,6 +133,14 @@ def _again(row: dict, root: Path, path, studies_queued: set[str], now: datetime)
     tasks = rq.rows(path, study=row["study"])
     if not tasks or any(t.get("status") in rq.LIVE for t in tasks) or tasks[0].get("status") != "done":
         return None  # newest first: a failure or a cancel is a person's
+    # Its rule judges every row it has, so a read after a pass or a fail could move the verdict: only a
+    # study whose newest result says `no verdict` and nothing else is read again.
+    study = next(
+        (t for t in tasks if t.get("status") == "done" and str(t.get("step")).startswith("study")), None
+    )
+    words = hypotheses.verdicts(rq.output_doc(study)) if study else None
+    if not words or any(w["verdict"] != "no verdict" for w in words):
+        return None
     last = max((w for t in tasks if (w := _parse_at(t.get("finished_at")))), default=None)
     return "" if last is not None and now - last >= timedelta(days=days) else None
 

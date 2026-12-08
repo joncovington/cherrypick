@@ -110,10 +110,14 @@ def test_a_chain_someone_cancelled_stays_cancelled(repo, tmp_path):
 REREAD = CHAIN + "REREAD_DAYS = 7\n"
 
 
-def _done(tmp_path, repo, row, days_ago, status="done", step="study"):
-    """One finished row of the study, `days_ago` days back (ET, as the queue stamps it)."""
+def _done(tmp_path, repo, row, days_ago, status="done", step="study", verdict="no verdict"):
+    """One finished row of the study, `days_ago` days back (ET, as the queue stamps it). A study step
+    writes its result, with `verdict` for its one arm."""
+    out = tmp_path / "out" / f"{step}.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps({"verdict": {"a": verdict}}), encoding="utf-8")
     rq.add(row["study"], "script", {"path": row["scripts"][0], "args": []}, step=step, path=tmp_path / "q.db",
-           root=repo, tracked=lambda root, p: True)  # fmt: skip
+           root=repo, tracked=lambda root, p: True, output=str(out))  # fmt: skip
     at = (
         (aq.datetime.now(rq.ET) - aq.timedelta(days=days_ago))
         .replace(tzinfo=None)
@@ -157,6 +161,17 @@ def test_what_is_never_read_again(repo, tmp_path, status, body, reg_status):
     _done(tmp_path, repo, row, 30, status=status)
     assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
     assert len(rq.rows(tmp_path / "q.db")) == 1
+
+
+@pytest.mark.parametrize("verdict", ["pass", "fail"])
+def test_a_reread_stops_once_its_last_read_reached_a_verdict(repo, tmp_path, verdict):
+    # The rule judges every row it has: a read after a pass or a fail could move it. A person records it.
+    row = _row(N - 10)
+    _write(repo, row, REREAD)
+    _done(tmp_path, repo, row, 30, verdict=verdict)
+    assert _run(repo, tmp_path, {"hypotheses": [row]}) == {"queued": [], "held": []}
+    _done(tmp_path, repo, row, 30, step="study-2", verdict="no verdict")  # the newest study step decides
+    assert _run(repo, tmp_path, {"hypotheses": [row]})["queued"][0]["again"] is True
 
 
 def test_a_study_never_read_is_not_started_by_its_reread(repo, tmp_path):

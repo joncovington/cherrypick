@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A forward-only study is read again** (#1946). A study script may declare `REREAD_DAYS`; once the
+  study has been read and its newest result says only `no verdict`, the `research-auto-queue` job
+  queues its chain again that many days later. Item 107 is read weekly. The studies board says when
+  such a study is read again instead of asking for a verdict, and a study whose script has no chain
+  (item 69's tracker) no longer asks to have one queued.
 - **The scout checks its own sources** (#1907). After the module's check, a second call to the same
   model, with web fetch alone, opens each candidate's cited pages and says whether the passage is on
   the page and whether the automation matches the published rule completely. A candidate is admitted

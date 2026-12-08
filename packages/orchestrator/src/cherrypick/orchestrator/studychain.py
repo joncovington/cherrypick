@@ -31,7 +31,7 @@ before the ET date the chain is queued (a fetch that runs through the last finis
   nightly refresh (`fullsetrefresh`) leaves out. No later step should read its `output`.
 - A forward-only study, whose rows arrive after its declaration, may declare `REREAD_DAYS = N` beside its
   CHAIN (1 to `MAX_REREAD_DAYS`): once it has been read, the auto-queue job (`studyautoqueue`) queues
-  the chain again N days after its last row finished, until a verdict is recorded.
+  the chain again N days after its last row finished, while its newest result says only `no verdict`.
 - Every step is checked before any row is added: one live row per name, and each kind's arguments. A
   chain is queued whole or not at all.
 
