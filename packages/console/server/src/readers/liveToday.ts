@@ -39,6 +39,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { sumIfAllRecorded } from "@console/shared";
 import type {
+  LadderLiveSummary,
   LadderLiveStatus,
   LiveAttentionItem,
   LiveDryRun,
@@ -607,7 +608,30 @@ export function ladderArmStands(live: Record<string, unknown>, record: Record<st
   return !(record["dry_run"] !== false && live["dry_run"] === false);
 }
 
-function readLadderToday(config: ConsoleConfig, now: Date, session: string, minute: number): LoopRead {
+/** The ladder's held lots at mark, net of fees to date as every loop's mark: each lot's change at the
+ *  paper loop's recorded bid (the module's `summary --live`; the live loop stores no quote), less its buy's
+ *  fees. Null while any lot has no recorded bid or no recorded fee, or the marks could not be read. */
+export function ladderOpenMark(
+  lots: ReadonlyArray<{ positionId: string; buyFees: number | null }>,
+  marks: LadderLiveSummary | undefined,
+): { value: number | null; at: string | null; basis: string } {
+  const basis =
+    "each held lot at the latest bid the paper loop recorded for its fund (the live loop stores none), gross, less its buy's fees";
+  if (lots.length === 0) return { value: 0, at: null, basis };
+  if (marks === undefined || !marks.ok) return { value: null, at: null, basis: `${basis}; the marks could not be read` };
+  let sum = 0;
+  let at: string | null = null;
+  for (const l of lots) {
+    const m = marks.openLots[l.positionId];
+    if (m === undefined || m.changeAtBid === null || l.buyFees === null)
+      return { value: null, at: null, basis: `${basis}; a held lot has no recorded bid or fee` };
+    sum += m.changeAtBid - l.buyFees;
+    if (m.at !== null && (at === null || m.at > at)) at = m.at;
+  }
+  return { value: round2(sum), at, basis };
+}
+
+function readLadderToday(config: ConsoleConfig, now: Date, session: string, minute: number, marks?: LadderLiveSummary): LoopRead {
   const p = readLadderLive(config, now);
   const ladderCfg = readJson(path.join(config.paths.cherrypick, "config", "ladder.json"));
   const live = liveBlock(ladderCfg);
@@ -670,6 +694,11 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     open: p.openLots.length,
     working: p.orders.filter((o) => !o.final).length,
     worstCase: p.openLots.length === 0 ? 0 : round2(p.openLots.reduce((s, l) => s + l.entryValue, 0)),
+    holding: {
+      lots: p.openLots.length,
+      shares: p.openLots.reduce((s, l) => s + l.quantity, 0),
+      cost: round2(-p.openLots.reduce((s, l) => s + l.entryValue, 0)),
+    },
     entriesToday: p.openLots.filter((l) => l.buySession === session).length + p.closedLots.filter((r) => r.buySession === session).length,
     today: money,
     dayLines: ladderDayLines(
@@ -683,7 +712,7 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
       p.openLots,
       "lots of this arm and fund sold today (by sale session), gross − fees",
     ),
-    mark: { value: null, at: null, basis: "the live ledger keeps no mark on a held lot, so what the ladder holds is unmarked" },
+    mark: ladderOpenMark(p.openLots, marks),
   };
 }
 
@@ -835,6 +864,7 @@ export function readLiveToday(
   config: ConsoleConfig,
   now: Date = new Date(),
   dryRuns: Readonly<Record<string, LiveDryRun>> = {},
+  ladderMarks?: LadderLiveSummary,
 ): LiveTodayPayload {
   const { session, minute } = etParts(now);
   const enabled = new Map(moduleIds(config).map((m) => [m.id, m.enabled]));
@@ -843,7 +873,7 @@ export function readLiveToday(
     readMeicToday(config, now),
     ...meicLiveAccounts(config).map((login) => readMeicToday(config, now, login)),
     readBwbToday(config, session, minute),
-    readLadderToday(config, now, session, minute),
+    readLadderToday(config, now, session, minute, ladderMarks),
   ].map((l): LiveTodayLoop => {
     // A MEIC live account on another login is MEIC's: the module's switch is its switch.
     const withSwitch = { ...l, moduleEnabled: enabled.get(l.loop.split(".")[0]!) ?? null };

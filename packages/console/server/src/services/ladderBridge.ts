@@ -9,6 +9,7 @@ import type {
   LadderSummary,
 } from "@console/shared";
 import { spawnModuleCliAsync } from "./moduleCli.js";
+import { AsyncMemo } from "./asyncMemo.js";
 
 /**
  * The three ladder answers this package must not compute for itself, asked of the module's own
@@ -175,6 +176,20 @@ export function normaliseLiveSummary(j: Json): Omit<LadderLiveSummary, "ok" | "e
       }),
     ),
   };
+}
+
+// Live › today polls every few seconds; the marks move once a minute, with the paper loop's tick.
+const MARKS_TTL_MS = 20_000;
+const marksMemo = new AsyncMemo<LadderLiveSummary>();
+
+/** `readLadderLiveSummary`, memoised for a page that polls (Live › today's ladder mark). */
+export function readLadderLiveMarks(paperDb: string, liveDb: string, now = Date.now()): Promise<LadderLiveSummary> {
+  return marksMemo.get(`${paperDb}|${liveDb}`, MARKS_TTL_MS, now, () => readLadderLiveSummary(paperDb, liveDb));
+}
+
+/** Drop the memoised marks. Tests only. */
+export function resetLadderLiveMarksCache(): void {
+  marksMemo.clear();
 }
 
 /** The live ledger's summary, over the paper ledger for its marks (both read only, by the module). A

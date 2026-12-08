@@ -161,7 +161,17 @@ function netTitleOf(l: LiveTodayLoop): string | undefined {
  * what it can lose, the mark, the day's net and the breaker; the gate, the counts and the net's parts
  * are the detail view's. `working` shows in simple too whenever an order is working.
  */
-function loopColumns(working: boolean): Column<LiveTodayLoop>[] {
+const HOLDING_TITLE = "what the open lots cost, the buys' fills; shares carry no stop, so this, with the fees, is all they can lose";
+
+/** What is open: the count, and where the loop states it, the shares those lots hold. */
+function openWords(l: LiveTodayLoop): string {
+  if (l.ledger !== "ok") return "—";
+  return l.holding === undefined ? fmtNum(l.open, 0) : `${fmtNum(l.holding.lots, 0)} (${fmtNum(l.holding.shares, 0)} sh)`;
+}
+
+function loopColumns(working: boolean, l?: LiveTodayLoop): Column<LiveTodayLoop>[] {
+  // A loop that states what it holds (the ladder: shares, no stop) shows its cost where others show a worst case.
+  const holds = l?.holding !== undefined;
   return [
     {
       key: "loop",
@@ -209,17 +219,19 @@ function loopColumns(working: boolean): Column<LiveTodayLoop>[] {
       ),
     },
     { key: "state", label: "state", td: (l) => <td className="muted">{loopStateWords(l)}</td> },
-    { key: "open", label: "open", td: (l) => <td>{l.ledger === "ok" ? fmtNum(l.open, 0) : "—"}</td> },
+    { key: "open", label: "open", td: (l) => <td>{openWords(l)}</td> },
     {
       key: "working",
       label: "working",
       detailOnly: !working,
       td: (l) => <td title={l.workingBasis}>{l.ledger === "ok" ? fmtNum(l.working, 0) : "—"}</td>,
     },
-    { key: "worst", label: "worst case", td: (l) => <td title={l.worstCaseBasis}>{fmtMoney(l.worstCase)}</td> },
+    holds
+      ? { key: "worst", label: "open cost", td: (l) => <td title={HOLDING_TITLE}>{fmtMoney(l.holding?.cost ?? null)}</td> }
+      : { key: "worst", label: "worst case", td: (l) => <td title={l.worstCaseBasis}>{fmtMoney(l.worstCase)}</td> },
     {
       key: "mark",
-      label: "mark",
+      label: holds ? "unrealized" : "mark",
       td: (l) => (
         <td title={l.mark?.basis}>
           <PnlCell v={l.mark?.value ?? null} />
@@ -385,7 +397,7 @@ export function LoopDetail({ l, attention }: { l: LiveTodayLoop; attention: Live
   return (
     <div className="lt-detail">
       <PairTable pairs={l.pairs} />
-      <LoopFields l={l} cols={loopColumns(true)} />
+      <LoopFields l={l} cols={loopColumns(true, l)} />
       {mine.length > 0 ? (
         <ul className="lt-attention">
           {mine.map((a, i) => (
@@ -469,10 +481,10 @@ const NET_HELP: CardHelpContent = {
       <HelpSection title="Open at mark">
         <p>
           What the loops still hold, at mark, net of fees to date: flies at the loop&apos;s own mid mark, bwb at its usable mark, MEIC at
-          the stream cache&apos;s mid; the ladder keeps no mark on a held lot, so it reads n/r while it holds one. The first figure totals
-          the loops; each loop&apos;s part follows. A loop holding something it cannot mark (or whose fees are unrecorded) reads n/r, and so
-          does the total, rather than a part that reads as the whole. By hand is the day&apos;s net with its held legs at mark, beside the
-          total and never in it.
+          the stream cache&apos;s mid, the ladder at the latest bid the paper loop recorded for each fund (the live loop stores none). The
+          first figure totals the loops; each loop&apos;s part follows. A loop holding something it cannot mark (or whose fees are
+          unrecorded) reads n/r, and so does the total, rather than a part that reads as the whole. By hand is the day&apos;s net with its
+          held legs at mark, beside the total and never in it.
         </p>
       </HelpSection>
       <HelpSection title="Armed and halt">
@@ -494,8 +506,9 @@ const LOOP_HELP: CardHelpContent = {
       <HelpSection title="Worst case and mark">
         <p>
           The worst case is each loop&apos;s own measure, said in its hover: at expiry for flies, the stop distance for MEIC, the box for
-          bwb, the whole cost of the open lots for the ladder (shares carry no stop). It is never added across loops. The mark is unrealised
-          net of fees to date on every loop, and the top card totals it.
+          bwb. It is never added across loops. The ladder shows its open cost instead, with the lots and their shares: shares carry no stop,
+          so what they cost is what they can lose. The mark (the ladder&apos;s unrealized) is unrealised net of fees to date on every loop,
+          and the top card totals it.
         </p>
       </HelpSection>
       <HelpSection title="Loss breaker">
@@ -551,10 +564,12 @@ function LoopParentCard({
   const flagged = l.breaker.tripped === true || l.ledger === "failed";
   const share = breakerShare(l.breaker);
   const tiles = [
-    { label: "open", value: l.ledger === "ok" ? fmtNum(l.open, 0) : "—", title: undefined },
+    { label: "open", value: openWords(l), title: undefined },
     ...(showWorking ? [{ label: "working", value: l.ledger === "ok" ? fmtNum(l.working, 0) : "—", title: l.workingBasis }] : []),
-    { label: "worst case", value: fmtMoney(l.worstCase), title: l.worstCaseBasis },
-    { label: "mark", value: l.mark === null ? "—" : fmtMoney(l.mark.value), title: l.mark?.basis },
+    l.holding !== undefined
+      ? { label: "open cost", value: fmtMoney(l.holding.cost), title: HOLDING_TITLE }
+      : { label: "worst case", value: fmtMoney(l.worstCase), title: l.worstCaseBasis },
+    { label: l.holding !== undefined ? "unrealized" : "mark", value: l.mark === null ? "—" : fmtMoney(l.mark.value), title: l.mark?.basis },
   ];
   return (
     <Card
