@@ -227,11 +227,16 @@ describe("backtest's licensed tabs fail closed; the page does not", () => {
     });
   }
 
+  it("hides Compare › studies, every figure a study's licensed result, whenever the gate is not read as open", () => {
+    for (const [, f] of closed) expect(isSlideVisible("compare", "studies", f)).toBe(false);
+  });
+
   it("shows the licensed tabs only for an explicit backtest_results: true, licence ended or not", () => {
     for (const f of [keeping, withOff({ features: { ...ALL_ON.features, backtest: true, backtest_results: true } })]) {
       expect(isBacktestResultsOn(f)).toBe(true);
       for (const slide of ["runs", "data"]) expect(isSlideVisible("backtest", slide, f)).toBe(true);
       expect(isSlideVisible("compare", "slices", f)).toBe(true);
+      expect(isSlideVisible("compare", "studies", f)).toBe(true);
     }
     expect(offReason("backtest", off)).toBeNull();
   });

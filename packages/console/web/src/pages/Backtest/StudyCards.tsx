@@ -29,6 +29,7 @@ import { useListView } from "../../components/ViewSwitch";
 import { TaskDetail, ago, etMs, etNowMs, queuePollMs, resultLine, stamp } from "./QueueTab";
 import { VERDICT_STATUSES, resultLabel, statusWord, studyHref, verdictChip } from "./studyIndex";
 import { getJson } from "../../lib/api";
+import { CompareStudyLink } from "../Compare/CompareStudyLink";
 
 /**
  * The studies tab as a mosaic (2026-11-03): one tile per hypothesis-register item, the study running
@@ -1035,6 +1036,7 @@ export function StudyDialogBody({
           <Link to={studyHref(row.study)} className="study-dialog-link" title="This study's link">
             ?study={row.study}
           </Link>
+          <CompareStudyLink study={row.study} />
         </>
       }
       tabs={DIALOG_TABS}

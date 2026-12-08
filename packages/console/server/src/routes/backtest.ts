@@ -8,7 +8,9 @@ import {
   isBacktestRunId,
   isBacktestSession,
   isIsoDate,
+  isStudyCompareFill,
   isStudySlug,
+  STUDY_COMPARE_MAX,
   STUDY_SUMMARY_RUNS,
   type BacktestOverview,
   type FullSetProgress,
@@ -18,11 +20,13 @@ import {
   type BridgedResult,
   type ResearchQueue,
   type StudiesBoard,
+  type StudyCompare,
   type StudyDigest,
   type StudyReport,
   type StudyRunSummaries,
 } from "@console/shared";
 import { readStudyDigest, readStudyReport } from "../services/studyReportBridge.js";
+import { readStudyCompare } from "../services/studyCompareBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import {
   readBacktestOverview,
@@ -42,7 +46,8 @@ import { readQueueLog } from "../readers/logs.js";
  * `GET /api/backtest/overview`, `GET /api/backtest/runs/:id`, `GET /api/backtest/runs/:id/trades`,
  * `GET /api/backtest/runs/:id/path`, `GET /api/backtest/summaries`, `GET /api/backtest/queue`,
  * `GET /api/backtest/studies`, `GET /api/backtest/studies/digest` and
- * `GET /api/backtest/studies/:study/report` — the Backtest page.
+ * `GET /api/backtest/studies/:study/report` — the Backtest page; `GET /api/compare/studies` — Compare ›
+ * studies, which fails closed like every route here.
  *
  * **The page is open; what shows the vendor's data refuses on its own, fail closed.** The queue's rows,
  * the studies board, its weekly digest and a study's report answer every reader: while the results
@@ -182,6 +187,23 @@ export function registerBacktestRoutes(app: FastifyInstance, config?: ConsoleCon
     async (req, reply): Promise<BridgedResult<StudyReport> | FastifyReply> => {
       if (!isStudySlug(req.params.study)) return reply.code(400).send({ error: "not a study name" });
       return readStudyReport(req.params.study);
+    },
+  );
+
+  // Compare › studies (orchestrator `study-compare`): picked studies side by side, window by window, or
+  // with none picked every study and whether it can be compared. Every figure is from licensed results:
+  // the 404 comes before any spawn while the gate is closed, then each slug, the count and the fill.
+  app.get<{ Querystring: { s?: string; fill?: string } }>(
+    "/api/compare/studies",
+    async (req, reply): Promise<BridgedResult<StudyCompare> | FastifyReply> => {
+      if (!backtestResultsOn(await getFeatures())) return refuse(reply);
+      const studies = (req.query.s ?? "").split(",").filter((x) => x !== "");
+      const fill = req.query.fill ?? "model";
+      if (!studies.every(isStudySlug)) return reply.code(400).send({ error: "not a study name" });
+      if (studies.length > STUDY_COMPARE_MAX) return reply.code(400).send({ error: `at most ${STUDY_COMPARE_MAX} studies` });
+      if (new Set(studies).size !== studies.length) return reply.code(400).send({ error: "a study picked twice" });
+      if (!isStudyCompareFill(fill)) return reply.code(400).send({ error: "fill is model or mid" });
+      return readStudyCompare({ studies, fill });
     },
   );
 

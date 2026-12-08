@@ -45,13 +45,14 @@ export function isBacktestResultsOn(f: Features): boolean {
 /**
  * Tabs that show only the vendor's licensed data, each failing closed on `isBacktestResultsOn`:
  * Backtest's `runs` (every replay is over the vendor's store) and `data` (its stores and their
- * validation), and Compare's `slices` (a report may come from a licensed replay). Hidden, the tab
+ * validation), and Compare's `slices` (a report may come from a licensed replay) and `studies` (every
+ * figure is a study's licensed result). Hidden, the tab
  * leaves the rail and `j`/`k`, and its URL falls to the page's first tab, so nothing on the screen
  * names it. The server refuses their reads on its own.
  */
 export const FAIL_CLOSED_SLIDES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["backtest", new Set(["runs", "data"])],
-  ["compare", new Set(["slices"])],
+  ["compare", new Set(["slices", "studies"])],
 ]);
 
 /** A fail-closed page that is not shown: its route must behave as if it did not exist. */

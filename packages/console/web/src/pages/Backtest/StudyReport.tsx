@@ -15,6 +15,7 @@ import { fmtCash, fmtNum, plural } from "../../lib/format";
 import { inline } from "../../lib/miniMarkdown";
 import { useMeasure } from "../../lib/useMeasure";
 import { Insights, ScorecardTable } from "./Scorecard";
+import { CompareStudyLink } from "../Compare/CompareStudyLink";
 
 /**
  * A study's Report tab (orchestrator `study-report`): what the figures say, what to do next, the
@@ -504,5 +505,10 @@ export function ReportTab({ row }: { row: StudyRow }) {
   if (isLoading) return <p className="muted">Reading the study's result files…</p>;
   if (error) return <p className="muted">The report could not be read: {String(error)}</p>;
   if (!data?.ok || data.data === null) return <p className="muted">The report could not be read: {data?.error ?? "no answer"}</p>;
-  return <ReportBody report={data.data} />;
+  return (
+    <>
+      <CompareStudyLink study={row.study} />
+      <ReportBody report={data.data} />
+    </>
+  );
 }

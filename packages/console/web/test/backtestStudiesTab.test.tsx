@@ -654,3 +654,46 @@ describe("a history pass under the yearly rule (#1771)", () => {
     expect(out).toContain(">provisional<");
   });
 });
+
+describe("the compare link in a study's lightbox", () => {
+  const features = (on: boolean) => ({
+    ok: true,
+    capabilities: {},
+    modules: {},
+    services: {},
+    features: { backtest_results: on },
+  });
+  const listed = (comparable: boolean) => ({
+    ok: true,
+    data: { fill: "model", columns: [], studies: [{ study: "item25", comparable }], definitions: [], withheld: false },
+    error: null,
+  });
+  const open = (on: boolean, comparable: boolean) => {
+    const c = new QueryClient();
+    c.setQueryData(["features"], features(on));
+    c.setQueryData(["bridged", "study-compare-list"], listed(comparable));
+    const r = BOARD.rows.find((x) => x.study === "item25")!;
+    return renderToString(
+      <QueryClientProvider client={c}>
+        <MemoryRouter>
+          <StudyDialogBody
+            row={r}
+            tab="overview"
+            onTab={() => undefined}
+            position="1 of 1"
+            nowMs={NOW}
+            onPrev={() => undefined}
+            onNext={() => undefined}
+            onClose={() => undefined}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("links to Compare › studies only while the gate is open and the study can be compared", () => {
+    expect(open(true, true)).toContain('href="/compare/studies?s=item25"');
+    expect(open(true, false)).not.toContain("/compare/studies");
+    expect(open(false, true)).not.toContain("/compare/studies");
+  });
+});

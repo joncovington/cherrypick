@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudyLongRunYear, StudyReport, StudyReportArm } from "@console/shared";
 import {
   ADVICE_WORD,
   BASELINE_ROW,
   LongRun,
   ReportBody,
+  ReportTab,
   baselineRisk,
   measureT,
   measureValue,
@@ -302,5 +305,32 @@ describe("the long run, year by year", () => {
       />,
     );
     expect(note).toContain("A hard year is one the control arm lost.");
+  });
+});
+
+describe("the Report tab's compare link", () => {
+  const render = (on: boolean, comparable: boolean) => {
+    const c = new QueryClient();
+    c.setQueryData(["features"], { ok: true, capabilities: {}, modules: {}, services: {}, features: { backtest_results: on } });
+    c.setQueryData(["bridged", "backtest", "study-report", "item7"], { ok: true, data: REPORT, error: null });
+    c.setQueryData(["bridged", "study-compare-list"], {
+      ok: true,
+      data: { fill: "model", columns: [], studies: [{ study: "item7", comparable }], definitions: [], withheld: false },
+      error: null,
+    });
+    const row = { study: "item7" } as unknown as Parameters<typeof ReportTab>[0]["row"];
+    return renderToString(
+      <QueryClientProvider client={c}>
+        <MemoryRouter>
+          <ReportTab row={row} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("links to Compare › studies only while the gate is open and the study can be compared", () => {
+    expect(render(true, true)).toContain('href="/compare/studies?s=item7"');
+    expect(render(true, false)).not.toContain("/compare/studies");
+    expect(render(false, true)).not.toContain("/compare/studies");
   });
 });
