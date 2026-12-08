@@ -165,3 +165,11 @@ def test_a_calendar_failure_degrades_to_weekday_only(monkeypatch):
 )
 def test_extended_hours_follow_the_overnight_week(when, expected):
     assert timeutil.in_extended_hours(_et(*when), HOLIDAYS) is expected
+
+
+def test_extended_hours_after_an_early_close_end_four_hours_later():
+    """Post-market runs four hours past the close: 20:00 after a 16:00 close, 17:00 after a 13:00 early
+    close. Judging a silent quote from 17:00 to 20:00 on 2026-11-27 would restart it every tick."""
+    assert timeutil.in_extended_hours(_et(2026, 11, 27, 16, 59), HOLIDAYS) is True
+    assert timeutil.in_extended_hours(_et(2026, 11, 27, 17, 0), HOLIDAYS) is False
+    assert timeutil.in_extended_hours(_et(2026, 11, 27, 19, 0), HOLIDAYS) is False

@@ -132,13 +132,19 @@ def in_extended_hours(dt: datetime | None = None, holidays: set[str] | None = No
     20:00 ET after a trading day, and from 20:00 ET the evening before a trading day through its
     pre-market. So Sunday 20:00 opens the week, Friday 20:00 ends it, and a holiday's night is dark.
     A time belongs to the trading day it leads into: before 20:00 that is its own date, from 20:00
-    the next. Observed from SOXL's 5-minute extended-hours candles (2026-12-08), which run without a
-    gap from Sunday 20:00 through the week."""
+    the next. Post-market runs four hours past the day's own close, so after a 13:00 early close it
+    ends at 17:00 and 17:00-20:00 is dark. Observed from SOXL's 5-minute extended-hours candles
+    (2026-12-08), which run without a gap from Sunday 20:00 through the week."""
     dt = dt or now_et()
     if is_session_window(dt, holidays):
         return False
-    trade_day = dt if dt.time() < EXTENDED_CLOSE else dt + timedelta(days=1)
-    return is_trading_day(trade_day, holidays)
+    if dt.time() >= EXTENDED_CLOSE:
+        return is_trading_day(dt + timedelta(days=1), holidays)
+    if not is_trading_day(dt, holidays):
+        return False
+    close = session_close(dt)
+    post_end = dtime(min(close.hour + 4, 20), close.minute)
+    return dt.time() < post_end  # pre-market, or post-market before it ends
 
 
 def parse_hhmm(value: Any, default: dtime) -> dtime:

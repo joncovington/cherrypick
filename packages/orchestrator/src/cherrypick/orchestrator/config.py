@@ -356,7 +356,8 @@ def streamer_specs(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
         return {}
     out = {"streamer": spec}
     for name in streamer_instances(cfg):
-        inst = {k: v for k, v in spec.items() if k != "instances"}
+        # `overnight_symbols` is main's: an instance has no default underlyings to keep fresh.
+        inst = {k: v for k, v in spec.items() if k not in ("instances", "overnight_symbols")}
         for key in ("status_argv", "start_argv", "stop_argv"):
             if isinstance(spec.get(key), list):
                 inst[key] = [*spec[key], "--instance", name]

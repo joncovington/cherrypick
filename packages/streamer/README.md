@@ -86,11 +86,13 @@ unrecoverable in a way nothing else's is:
   on a dead PID.
 
 **Overnight, for named symbols.** An ETF's quote keeps moving outside the session (the overnight
-venues trade from Sunday 20:00 ET to Friday 20:00 ET); its Trade print stays the regular close. With
+venues trade from Sunday 20:00 ET to Friday 20:00 ET, and post-market ends at 17:00 after an early
+close); its Trade print stays the regular close. With
 `streamer.overnight_symbols` set (for example `["SOXL", "TQQQ"]`), the 10-minute watchdog tick starts a
 down producer in those hours and restarts it only when every listed symbol's quote has been silent past
 `streamer.overnight_stale_seconds` (default 900). `--status` reports each served underlying's quote age
-as `underlying_quote_ages_s` for that check. A listed symbol must also be requested by some module, or
+as `underlying_quote_ages_s` for that check. The setting is main's alone; an instance never inherits
+it. A listed symbol must also be requested by some module, or
 it has no quote to keep fresh; the watchdog names it and restarts nothing. A machine that is asleep or
 off runs no watchdog, so this needs the host awake.
 
