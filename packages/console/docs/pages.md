@@ -753,7 +753,8 @@ all" (each group's in the index note, the members' in the group's), the by-arm n
 net P&L tile (`floorFoot`). Drawdowns (the count in a tile's foot too, `modelledFoot`), costs, the
 premium card, the strip, drawdown by session and every analysis card give the flag and the count only. The strip and drawdown by session count from
 their own current-era read (`modelled` on the metrics group), the analysis cards from the arm's
-(`modeled`), the rest from the all-time automations line.
+(`modeled`), the rest from the all-time automations line. The today tab and today's conditions card
+mark them too (below and under the automation's page).
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
@@ -1048,6 +1049,11 @@ stepper's ‹ › step through the sessions the ledger holds.
   automations not due that weekday and counts those switched off and retired, with a link to Groups.
 - **What did the book make today?** One row per automation with money: realized net, settling
   estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
+- **Floor closes.** A position that settled, or whose estimate settles, with a far leg at its floor
+  carries the "⚑ floor" chip on its card and on its automation's name in the net table. The realized
+  tile's foot and a note under the table give the count and the realized net without them
+  (`realisedFloor`, `realisedPriced`); the settling tile's foot and a second note count the floor
+  estimates only, with no figure without them.
   Each automation holds its own positions, so the rows add up. The book's realized net is $0.00 on a
   session where nothing closed (a true zero); an automation's own row with no close of its own reads —.
 - **What happens next session?** The module's list: what settles in the morning, what its exit closes

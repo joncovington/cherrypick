@@ -1,4 +1,4 @@
-import type { AutomationConditions, ConditionsLabel } from "@console/shared";
+import { MODELLED_KINDS, type AutomationConditions, type ConditionsLabel, type ModelledCounts } from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 import { shapeRegimeCuts } from "./regimeCuts.js";
@@ -34,6 +34,17 @@ function labels(v: unknown): Record<string, ConditionsLabel> {
   ) as Record<string, ConditionsLabel>;
 }
 
+/** The module's `modeled` counts, kinds the console knows with a count above zero; undefined when none. */
+function modelled(v: unknown): ModelledCounts | undefined {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: ModelledCounts = {};
+  for (const k of MODELLED_KINDS) {
+    const n = (v as Record<string, unknown>)[k];
+    if (typeof n === "number" && n > 0) out[k] = n;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export async function readAutomationConditionsFor(name: string, now: number = Date.now()): Promise<AutomationConditions> {
   const empty: AutomationConditions = { name, error: null, cuts: null, labels: {} };
   const res = await memo.get(name, TTL_MS, now, () => caller(name));
@@ -41,5 +52,6 @@ export async function readAutomationConditionsFor(name: string, now: number = Da
   const j = res.json;
   if (j["ok"] !== true) return { ...empty, error: String(j["error"] ?? "today's conditions failed") };
   const today = j["today"] !== null && typeof j["today"] === "object" ? (j["today"] as Record<string, unknown>) : {};
-  return { name, error: null, cuts: shapeRegimeCuts(j), labels: labels(today["labels"]) };
+  const counts = modelled(j["modeled"]);
+  return { name, error: null, cuts: shapeRegimeCuts(j), labels: labels(today["labels"]), ...(counts ? { modelled: counts } : {}) };
 }

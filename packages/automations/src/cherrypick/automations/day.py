@@ -257,6 +257,8 @@ def position_view(conn, pos: dict, session: str, arm: dict | None, *, session_ov
             "settlement": pos.get("settlement"),
             "slippage": pos.get("slippage"),
             "net": pos.get("net_pnl"),
+            # Settled with a far leg at its floor: its net is that floor, not a measured close (#1686).
+            "floor_settled": floortotals.is_floor(pos),
         }
         view["state"] = "settled" if pos.get("exit_reason") == "settlement" else "closed"
         return view
@@ -343,7 +345,12 @@ def _window_words(arm: dict | None) -> str | None:
 
 
 def _money(views: list[dict]) -> dict:
-    """Realized, settling, change today and unrealized over `views`; None where none has the figure."""
+    """Realized, settling, change today and unrealized over `views`; None where none has the figure.
+
+    Beside them, the closes and settling estimates at a floor (`floortotals`), counted, and the realized
+    net without the floor closes (`realized_priced`: None when no measured close is among them). The
+    whole realized net stays the figure; a settling estimate is counted only.
+    """
 
     def total(pick):
         vals = [x for x in map(pick, views) if x is not None]
@@ -352,11 +359,18 @@ def _money(views: list[dict]) -> dict:
     def held(v):
         return v["state"] in ("entered", "held")
 
+    exits = [v["exit"] for v in views if v["exit"] is not None and v["exit"].get("net") is not None]
+    closed = floortotals.totals(exits, lambda e: e["net"])
     return {
         "realized": total(lambda v: (v["exit"] or {}).get("net")),
         "settling": total(lambda v: (v["settling"] or {}).get("net")),
         "change": total(lambda v: v["change_today"] if held(v) else None),
         "unrealized": total(lambda v: v["unrealized"] if held(v) else None),
+        "realized_floor": closed["floor_settled"],
+        "realized_priced": None if closed["net_priced"] is None else round(closed["net_priced"], 2),
+        "settling_floor": sum(
+            1 for v in views if v["settling"] is not None and floortotals.is_floor(v["settling"])
+        ),
     }
 
 
