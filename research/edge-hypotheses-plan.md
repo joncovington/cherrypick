@@ -12401,6 +12401,17 @@ both start on 2022-05-16.
     the paired read favors is proposed. MEIC's live rule does not change on it.
   - **A fail or no verdict:** with items 122 and 123 this closes the 0DTE put spread at the expected
     move, filtered by VIX or not. No module or automation changes.
+- **Result (2026-12-07): failed, every arm, by the declared rule,** judged once on the whole run.
+  - `hold` failed the capital, tail and delta bars. `stop1` passed the capital and tail bars and
+    failed the delta bar. `stop2` and `stop3` passed the capital bar and failed the tail and delta bars.
+  - Reported, never judged: VIX was above the floor on most of the judged sessions, so the filter set
+    few aside, and the filtered stops read close to item 123's unfiltered stops on the same sessions.
+    The floor added nothing measurable there.
+  - After the run, items 122 and 123 and a 16-delta condor at 10:00 were replayed over the same
+    sessions for a local report. These sessions are now read for the 0DTE put spread at the expected
+    move, at both times and with every exit tried, and for that condor.
+  - The fail branch above applies: with items 122 and 123 the 0DTE put spread at the expected move is
+    closed, filtered by VIX or not. No module or automation changes.
 
 ```register-row
 {
