@@ -361,3 +361,27 @@ def test_the_marks_read_are_only_those_of_the_positions_held(tmp_path):
     excursions.arm_marked(conn, "automations_trade", "a", CLOSED)
     marks = [q for q in seen if "FROM automations_marks" in q]
     assert len(marks) == 1 and "P1" in marks[0] and "OLD" not in marks[0]
+
+
+def test_an_open_position_with_an_unreadable_entry_time_is_held_and_unmarked(tmp_path):
+    """It is held now and no mark can be placed in its hold: open and marked are unknown, never a
+    partial sum, and it counts as held and unmarked like a position with no usable mark."""
+    conn = _automations(tmp_path)
+    _add(conn, "P8", "a", "not a time", 100.0, "open", None)
+    m = excursions.arm_marked(conn, "automations_trade", "a", CLOSED)
+    assert (m["closed"], m["open"], m["open_n"], m["marked"], m["unmarked"]) == (280.0, None, 2, None, 1)
+
+
+def test_an_arm_whose_sold_positions_all_have_unreadable_exits_keeps_its_closed(tmp_path):
+    conn = sqlite3.connect(tmp_path / "x.db")
+    conn.execute(
+        "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, entry_time TEXT, entry_value REAL, "
+        "status TEXT, exit_time TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE automations_marks (id INTEGER PRIMARY KEY, position_id TEXT, ts TEXT, usable INTEGER, "
+        "mark_value REAL)"
+    )
+    _add(conn, "S1", "a", _iso(20, 15), 100.0, "closed", "nope")
+    m = excursions.arm_marked(conn, "automations_trade", "a", [{"position_id": "S1", "net_pnl": 40.0}])
+    assert (m["closed"], m["open"], m["open_n"], m["marked"]) == (40.0, 0.0, 0, 40.0)

@@ -156,7 +156,8 @@ def _recorded_marked(
     closing costs, the basis `core.excursions` prices the position's MAE and MFE from). A position
     with no usable mark yet adds nothing until it closes, then its recorded net; `unmarked` counts
     those with none while held. A position held now with no usable mark leaves `open` and `marked`
-    unknown, never a partial sum; None where no position of the arm can be read. A position the read
+    unknown, never a partial sum, as does one held now whose entry time cannot be read (counted held
+    and unmarked); None where no position of the arm can be read. A position the read
     sold but whose times the replay cannot read still counts its recorded net in `closed` (at its exit
     where that parses, else after the last mark), so closed plus open is the read's closed net plus
     what is held. `positions_sql` gives (id, entry time, exit time, status) of the open and closed ones
@@ -168,20 +169,26 @@ def _recorded_marked(
     held: dict[str, _Held] = {}
     booked_only = 0  # sold with no readable entry: never held in the replay, so never "unmarked"
     unplaced = 0.0  # sold in the read at times the ledger does not say: in closed, never in the fall
+    unplaced_n = 0
+    held_unplaced = 0  # held now with no readable entry: no mark can be placed, so open is unknown
     for pid, entered, exited, status in conn.execute(positions_sql, (arm,)):
         since = as_et(entered)
         until = as_et(exited) if status == "closed" else None
         if status == "closed" and pid in sold and (since is None or until is None):
             if until is None:
                 unplaced += sold[pid]
+                unplaced_n += 1
             else:
                 held[pid] = _Held(until, until)  # no entry to mark from: booked at its exit alone
                 booked_only += 1
             continue
+        if since is None and status == "open":
+            held_unplaced += 1
+            continue
         if since is None or (status == "closed" and pid not in sold):
             continue  # outside the read window
         held[pid] = _Held(since, until)
-    if not held:
+    if not (held or unplaced_n):
         return None  # nothing the replay can read: not "nothing held, $0.00"
     closes = sorted((p.until, pid) for pid, p in held.items() if p.until is not None)
     mark: dict[str, float] = {}  # each position still held at its latest usable mark
@@ -243,18 +250,19 @@ def _recorded_marked(
     close_through(None)  # closes after the last mark
     closed_net += unplaced
     now = [pid for pid, p in held.items() if p.until is None]
-    open_value = sum(mark[pid] for pid in now) if all(pid in mark for pid in now) else None
+    readable = not held_unplaced and all(pid in mark for pid in now)
+    open_value = sum(mark[pid] for pid in now) if readable else None
     return {
         "basis": f"gross_at_{at}",
         "at": at,
         "closed": round(closed_net, 2),
         "open": None if open_value is None else round(open_value, 2),
-        "open_n": len(now),
+        "open_n": len(now) + held_unplaced,
         "marked": None if open_value is None else round(closed_net + open_value, 2),
         "as_of": None if last_pass is None else iso_et(last_pass),
         "ticks": fall.ticks,
         "deepest": fall.deepest,
-        "unmarked": len(held) - booked_only - len(marked),
+        "unmarked": len(held) - booked_only - len(marked) + held_unplaced,
     }
 
 
