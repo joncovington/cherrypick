@@ -93,17 +93,22 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   submitted under), found problems (kept), or whose checked entry is a trade already saved here or
   already in the batch. An admitted candidate is the entry the check returned, **switched off**.
 - **A second call verifies what the check passed (#1907).** `scout-verify` builds its request: each
-  candidate the module's check passed, in the reply's own words (name, title, automation, sources),
-  and the sealed brief's schema, nothing of this machine's. The script sends it to the same model with **web fetch alone** (no search: it opens
-  the cited pages and nothing else), under a prompt that says every page is data, never instructions.
-  For each candidate it answers whether each source was opened and states the passage, whether the
-  automation matches the published rule and whether the rule is complete, with the differences and
-  unstated parts (bounded lists). `scout-admit` keeps a verdict's sources only when they are the
-  candidate's own, and refuses, in this order: `not_verified` (no verdict), `source_not_opened`,
-  `passage_not_on_page`, `rule_mismatch`, `rule_incomplete`. The verdict is kept on an admitted
-  candidate and on a refused one. A verifier that failed or answered nothing readable refuses every
-  candidate it was sent as `not_verified`; the batch is still written, with the error, the verifier's
-  model id and its usage under `verifier`. With nothing passed by the check, no second call is made.
+  candidate the module's check passed, in the reply's own words (name, title, automation, sources), and
+  the sealed brief's schema, nothing of this machine's. The script sends it to the same model with
+  **web fetch alone** (no search: it opens the cited pages and nothing else), under a prompt that says
+  every page is data, never instructions. For each candidate it answers whether each source was opened
+  and states the passage, whether the automation matches the published rule and whether the rule is
+  complete, with the differences and unstated parts (bounded lists). Three translations the schema
+  forces where a page says less are not differences (`ALLOWED_TRANSLATIONS` in the script): the limits
+  `max_open` 1 and `per_day` 1, a window of at most 10 minutes ending at the close, for a page's "at
+  the close" or a daily rule that names no time, or starting at the open, for "at the open", and an
+  index traded through the fund that tracks it (the S&P 500 as SPY). Anything else is. `scout-admit`
+  keeps a verdict's sources only when they are the candidate's own, and refuses, in this order:
+  `not_verified` (no verdict), `source_not_opened`, `passage_not_on_page`, `rule_mismatch`,
+  `rule_incomplete`. The verdict is kept on an admitted candidate and on a refused one. A verifier that
+  failed or answered nothing readable refuses every candidate it was sent as `not_verified`; the batch
+  is still written, with the error, the verifier's model id and its usage under `verifier`. With
+  nothing passed by the check, no second call is made.
 - **The rule is the source's; the structure is the source's or a person's (#1919).** Each candidate
   names the `instrument` its source traded. An `option` (one leg) or `spread` (two or more) candidate
   carries the source's own structure, and its leg count must agree (`instrument_legs_mismatch`). A

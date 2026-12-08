@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **The scout's verifier excuses only what the schema forces.** The one-a-day limits, a window of at
+  most 10 minutes ending at the close (for "at the close", or a daily rule that names no time) or
+  starting at the open, and an index traded through its fund (the S&P 500 as SPY) are not
+  differences; anything else still is. The scout itself quotes each passage exactly, leaves out a rule
+  behind a paywall or one its page leaves open, and writes a daily rule that names no time at the close.
 - **The studies board counts a tracker's paper sample** (#1953). A study script with no chain may declare
   its paper `SAMPLE`, and the board counts it: item 69 reads "Paper cycles: 2 of 40" until its 40 cycles
   are in, then asks for its script to be run and the verdict recorded.
