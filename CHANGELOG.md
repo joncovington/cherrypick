@@ -13,12 +13,14 @@ beyond the latest release.
 
 ### What's new
 
+- **The studies board counts a tracker's paper sample** (#1953). A study script with no chain may declare
+  its paper `SAMPLE`, and the board counts it: item 69 reads "Paper cycles: 2 of 40" until its 40 cycles
+  are in, then asks for its script to be run and the verdict recorded.
 - **A forward-only study is read again** (#1946). A study script may declare `REREAD_DAYS`; once the
   study has been read and its newest result says only `no verdict`, the `research-auto-queue` job
   queues its chain again that many days later. Item 107 is read weekly. The studies board says when
   such a study is read again instead of asking for a verdict, and a study whose script has no chain
-  (item 69's tracker) no longer asks to have one queued. Such a script may declare its paper `SAMPLE`,
-  and the board counts it: item 69 reads "Paper cycles: 2 of 40" until its 40 cycles are in.
+  (item 69's tracker) no longer asks to have one queued.
 - **The scout no longer invents option structures** (#1919). Each candidate names what its source
   traded. A rule traded in options keeps the source's structure. A rule traded in shares comes back as
   its signal and direction alone, and becomes one candidate per structure set in `advisor.structures`
