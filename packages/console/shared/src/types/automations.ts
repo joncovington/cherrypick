@@ -134,6 +134,8 @@ export interface AutomationsHistory {
   /** Of the rows, how many settled at a floor, and the net of the others (null when none is measured). */
   floorSettled: number;
   netPriced: number | null;
+  /** Of the rows, how many carry each modelled kind, the floor among them; only the kinds with one. */
+  modelled: ModelledCounts;
 }
 
 /** One arm's (or all arms') closed trades, net and drawdown. Dollars, whole position. */
@@ -159,6 +161,9 @@ export interface AutomationsLine {
   floorSettled: number;
   /** Net without them: null when every closed trade is one. */
   netPriced: number | null;
+  /** Closed trades by modelled kind, the floor among them, only the kinds with one: counted, inside `net`
+   *  and (but for the floor) inside `netPriced`. */
+  modelled: ModelledCounts;
 }
 
 /** What an automation holds open now, at each position's latest usable mark (`entry_value + mark_value`, gross, before closing costs). */

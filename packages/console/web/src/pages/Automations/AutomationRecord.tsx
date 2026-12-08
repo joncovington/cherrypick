@@ -18,7 +18,7 @@ import {
 import { fmtMoney } from "../../lib/format";
 import { blockWords } from "../Builder/specWords";
 import { floorFoot } from "./automationsModels";
-import { floorCounts, modelledFlag, modelledFlagText, modelledFoot, withModelledHelp } from "../../components/ModelledMark";
+import { lineCounts, modelledFlag, modelledFlagText, modelledFoot, withModelledHelp } from "../../components/ModelledMark";
 import { TradeShape } from "../Builder/TradeShape";
 import { ClosedStructures, OpenTable } from "./AutomationsPages";
 import { WorkingSection } from "./AutomationWorking";
@@ -298,9 +298,9 @@ export function AutomationRecordPage({ name }: { name: string }) {
           title="drawdown"
           value={line === undefined || line.trades === 0 ? "—" : fmtMoney(-line.drawdown)}
           tone={line !== undefined && line.drawdown > 0 ? "neg" : "dim"}
-          foot={modelledFoot(floorCounts(line), "largest peak-to-trough fall of the running net")}
-          help={withModelledHelp(undefined, floorCounts(line), "Drawdown")}
-          flag={modelledFlagText(floorCounts(line))}
+          foot={modelledFoot(lineCounts(line), "largest peak-to-trough fall of the running net")}
+          help={withModelledHelp(undefined, lineCounts(line), "Drawdown")}
+          flag={modelledFlagText(lineCounts(line))}
         />
         <FliesTile
           title="closed trades"

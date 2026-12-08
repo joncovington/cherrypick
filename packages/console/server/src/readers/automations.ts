@@ -11,13 +11,14 @@ import type {
   AutomationsPayload,
   AutomationsPerformance,
   AutomationsPosition,
+  ModelledKind,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { rangeClauses, type DateRange } from "./dateRange.js";
 import { hasTable, num, str, type DatabaseHandle, withReadOnlyDb } from "./db.js";
 import { EMPTY_TRADE_TOTALS, tradeTotals } from "./positionCash.js";
 import { sessionDate } from "../services/report.js";
-import { modelledKinds } from "@console/shared";
+import { modelledCounts, modelledKinds } from "@console/shared";
 
 /**
  * automations' read layer (packages/automations): research item 75's arms in paper, one store and no
@@ -370,7 +371,7 @@ export function readAutomationsHistory(config: ConsoleConfig, filter: Automation
   const range = rangeClauses("COALESCE(exit_session, expiration)", filter.range);
   clauses.push(...range.clauses);
   params.push(...range.params);
-  const none: AutomationsHistory = { rows: [], totals: EMPTY_TRADE_TOTALS, floorSettled: 0, netPriced: null };
+  const none: AutomationsHistory = { rows: [], totals: EMPTY_TRADE_TOTALS, floorSettled: 0, netPriced: null, modelled: {} };
   return withReadOnlyDb<AutomationsHistory>(dbPath(config), none, (db) => {
     if (!hasTable(db, "automations_positions")) return none;
     const legs = legsByPosition(db);
@@ -387,6 +388,7 @@ export function readAutomationsHistory(config: ConsoleConfig, filter: Automation
       totals: tradeTotals(out),
       floorSettled: out.length - measured.length,
       netPriced: priced.length === 0 ? null : round2(priced.reduce((t, r) => t + (r.netPnl ?? 0), 0)),
+      modelled: modelledCounts(out.map((r) => r.modelled)),
     };
   });
 }
@@ -419,6 +421,8 @@ interface ClosedRow {
   netMid: number;
   /** The ledger's `floor_settled` column: null or 0 on a measured close and on a ledger from before it. */
   floorSettled: boolean;
+  /** Every modelled kind the row's columns name, the floor among them (`modelledKinds`). */
+  modelled?: readonly ModelledKind[];
 }
 
 const byExit = (a: ClosedRow, b: ClosedRow): number =>
@@ -446,6 +450,7 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
     drawdown: drawdown(nets),
     floorSettled: ordered.length - measured.length,
     netPriced: measured.length === 0 ? null : round2(measured.reduce((t, r) => t + r.net, 0)),
+    modelled: modelledCounts(ordered.map((r) => r.modelled ?? (r.floorSettled ? ["floor_settled"] : []))),
     curve: ordered.map((r) => {
       run += r.net;
       return { x: r.exitSession, y: round2(run) };
@@ -470,6 +475,7 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
         netStress: num(r["net_stress"]) ?? 0,
         netMid: num(r["net_mid"]) ?? 0,
         floorSettled: (num(r["floor_settled"]) ?? 0) > 0,
+        modelled: modelledKinds(r),
       }),
     );
     const byArm = new Map<string, ClosedRow[]>();

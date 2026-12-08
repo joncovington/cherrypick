@@ -1,3 +1,5 @@
+import type { ModelledCounts, ModelledKind } from "../modelled.js";
+
 /**
  * One automations session as it happened (`python -m cherrypick.automations.cli day`), for the
  * today page. Every state and every figure is the module's: the console words and draws them.
@@ -80,6 +82,8 @@ export interface AutomationDayExit {
   net: number | null;
   /** It settled with a far leg at its floor: its net is that floor, not a measured close (#1686). */
   floorSettled: boolean;
+  /** Every way the close was modelled rather than measured, the floor among them; empty when measured. */
+  modelled: ModelledKind[];
 }
 
 export type AutomationPositionDayState = "settling" | "settled" | "closed" | "entered" | "held";
@@ -118,6 +122,8 @@ export interface AutomationDayMoney {
   realisedFloor: number;
   /** `realised` without them; null when no measured close is left. */
   realisedPriced: number | null;
+  /** Of the closes in `realised`, how many carry each modelled kind, the floor among them; only the kinds with one. */
+  realisedModelled: ModelledCounts;
   /** Of the settling estimates, how many settle at a floor; counted only, no figure without them. */
   settlingFloor: number;
 }

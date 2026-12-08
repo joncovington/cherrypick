@@ -10,6 +10,8 @@ import type {
   GroupsEditGroup,
   GroupsEditMember,
   GroupsEditView,
+  ModelledCounts,
+  ModelledKind,
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
@@ -26,7 +28,7 @@ import {
 } from "../../lib/api";
 import { ReadingChip } from "./AutomationsVsBacktest";
 import { fmtMoney } from "../../lib/format";
-import { ModelledChip, ModelledNote } from "../../components/ModelledMark";
+import { ModelledChip, ModelledNote, lineCounts, lineKinds } from "../../components/ModelledMark";
 import { AutomationRecordPage } from "./AutomationRecord";
 import { automationHref, netOrOpen, sumOpen } from "./automationsModels";
 import { GroupUnitSection } from "./GroupUnit";
@@ -485,18 +487,26 @@ type Paper = {
   /** Its closed trades settled at a floor, and its net without them (null when none is measured). */
   floor: Record<string, number>;
   priced: Record<string, number | null>;
+  /** Its closed trades by modelled kind, the floor among them. */
+  kinds: Record<string, ModelledCounts>;
 };
 
-/** The floor count and the net without those trades over a set of automations; `priced` null when none is measured. */
-function floorOf(paper: Paper, names: readonly string[]): { n: number; priced: number | null } {
+/**
+ * Over a set of automations: the floor count and the net without those trades (`priced` null when none
+ * is measured), and the closed trades by modelled kind (`counts`), with `any` how many carry a kind.
+ */
+function floorOf(paper: Paper, names: readonly string[]): { n: number; priced: number | null; counts: ModelledCounts; any: number } {
   let n = 0;
   let priced: number | null = null;
+  const counts: ModelledCounts = {};
   for (const a of names) {
     n += paper.floor[a] ?? 0;
     const p = paper.priced[a];
     if (typeof p === "number") priced = (priced ?? 0) + p;
+    for (const [k, c] of Object.entries(paper.kinds[a] ?? {}) as Array<[ModelledKind, number]>) counts[k] = (counts[k] ?? 0) + c;
   }
-  return { n, priced: priced === null ? null : Math.round(priced * 100) / 100 };
+  const any = Object.values(counts).reduce((t, c) => t + c, 0);
+  return { n, priced: priced === null ? null : Math.round(priced * 100) / 100, counts, any };
 }
 
 function usePaper(): Paper {
@@ -506,20 +516,22 @@ function usePaper(): Paper {
   const net: Record<string, number | null> = {};
   const floor: Record<string, number> = {};
   const priced: Record<string, number | null> = {};
+  const kinds: Record<string, ModelledCounts> = {};
   for (const [arm, line] of Object.entries(perf.data?.arms ?? {})) {
     trades[arm] = line.trades;
     net[arm] = line.net;
     floor[arm] = line.floorSettled ?? 0;
     priced[arm] = line.netPriced ?? null;
+    kinds[arm] = lineCounts(line);
   }
   const open: Record<string, number> = {};
   for (const p of book.data?.positions ?? []) if (p.status === "open") open[p.arm] = (open[p.arm] ?? 0) + 1;
-  return { trades, net, open, marked: perf.data?.open ?? {}, floor, priced };
+  return { trades, net, open, marked: perf.data?.open ?? {}, floor, priced, kinds };
 }
 
 /**
- * The index's note: how many closed trades across the groups settled at a floor, and each such group's
- * net without them, since the table has no total row and a touch screen has no hover.
+ * The index's note: how many closed trades across the groups were modelled, by kind, and each group's
+ * net without its floor closes, since the table has no total row and a touch screen has no hover.
  */
 function IndexFloorNote({ view, draft, paper }: { view: GroupsEditView; draft: GroupsChange; paper: Paper }) {
   const rows = placement(view, draft);
@@ -531,24 +543,27 @@ function IndexFloorNote({ view, draft, paper }: { view: GroupsEditView; draft: G
         rows.filter((r) => r.now === g).map((r) => r.m.name),
       ),
     }))
-    .filter(({ f }) => f.n > 0);
-  const n = byGroup.reduce((t, { f }) => t + f.n, 0);
-  if (n === 0) return null;
+    .filter(({ f }) => f.any > 0);
+  if (byGroup.length === 0) return null;
+  const counts: ModelledCounts = {};
+  for (const { f } of byGroup)
+    for (const [k, c] of Object.entries(f.counts) as Array<[ModelledKind, number]>) counts[k] = (counts[k] ?? 0) + c;
   const detail = byGroup
+    .filter(({ f }) => f.n > 0)
     .map(({ g, f }) => {
       const it = f.n === 1 ? "it" : "them";
       return `${g ?? "In no group"}: ${f.priced === null ? `no measured trade without ${it}` : `${fmtMoney(f.priced)} without ${it}`}.`;
     })
     .join(" ");
-  return <ModelledNote counts={{ floor_settled: n }} noun="trade" detail={detail} />;
+  return <ModelledNote counts={counts} noun="trade" detail={detail || undefined} />;
 }
 
 /** A group's members table note: the count, and the members' net without them. */
 function MembersFloorNote({ names, paper }: { names: readonly string[]; paper: Paper }) {
   const f = floorOf(paper, names);
-  if (f.n === 0) return null;
-  const who = names.filter((a) => (paper.floor[a] ?? 0) > 0);
-  return <ModelledNote counts={{ floor_settled: f.n }} noun="trade" scope={`of ${who.join(", ")}`} withoutFloor={f.priced} />;
+  if (f.any === 0) return null;
+  const who = names.filter((a) => lineKinds({ modelled: paper.kinds[a] }).length > 0);
+  return <ModelledNote counts={f.counts} noun="trade" scope={`of ${who.join(", ")}`} withoutFloor={f.priced} />;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -588,10 +603,10 @@ function GroupsIndex({
       <tr key={key}>
         <td>
           <Link to={`/automations/groups?group=${encodeURIComponent(key)}`}>{name ?? "in no group"}</Link>
-          {floor.n > 0 && (
+          {floor.any > 0 && (
             <>
               {" "}
-              <ModelledChip kinds={["floor_settled"]} />
+              <ModelledChip kinds={lineKinds({ modelled: floor.counts })} />
             </>
           )}
         </td>
@@ -1297,10 +1312,10 @@ function GroupPage({
                           <Link to={automationHref(r.m.name)} className="num">
                             {r.m.name}
                           </Link>
-                          {(paper.floor[r.m.name] ?? 0) > 0 && (
+                          {lineKinds({ modelled: paper.kinds[r.m.name] }).length > 0 && (
                             <>
                               {" "}
-                              <ModelledChip kinds={["floor_settled"]} />
+                              <ModelledChip kinds={lineKinds({ modelled: paper.kinds[r.m.name] })} />
                             </>
                           )}
                           {leaving(r) ? (

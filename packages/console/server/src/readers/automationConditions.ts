@@ -1,4 +1,4 @@
-import { MODELLED_KINDS, type AutomationConditions, type ConditionsLabel, type ModelledCounts } from "@console/shared";
+import { readModelledCounts, type AutomationConditions, type ConditionsLabel, type ModelledCounts } from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 import { shapeRegimeCuts } from "./regimeCuts.js";
@@ -36,12 +36,7 @@ function labels(v: unknown): Record<string, ConditionsLabel> {
 
 /** The module's `modeled` counts, kinds the console knows with a count above zero; undefined when none. */
 function modelled(v: unknown): ModelledCounts | undefined {
-  if (v === null || typeof v !== "object" || Array.isArray(v)) return undefined;
-  const out: ModelledCounts = {};
-  for (const k of MODELLED_KINDS) {
-    const n = (v as Record<string, unknown>)[k];
-    if (typeof n === "number" && n > 0) out[k] = n;
-  }
+  const out = readModelledCounts(v);
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

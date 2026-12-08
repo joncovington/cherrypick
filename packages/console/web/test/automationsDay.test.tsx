@@ -68,6 +68,7 @@ const card = (over: Partial<AutomationDayCard>): AutomationDayCard => ({
   unrealised: null,
   realisedFloor: 0,
   realisedPriced: null,
+  realisedModelled: {},
   settlingFloor: 0,
   ...over,
 });
@@ -160,7 +161,16 @@ const DOC: AutomationsDay = {
   off: 12,
   retired: 3,
   counts: { due: 2, entered: 1, passed: 1, noData: 0, pending: 0, settling: 1, settled: 0, closed: 0, open: 1 },
-  book: { realised: null, settling: 488.5, change: -150, unrealised: -100, realisedFloor: 0, realisedPriced: null, settlingFloor: 0 },
+  book: {
+    realised: null,
+    settling: 488.5,
+    change: -150,
+    unrealised: -100,
+    realisedFloor: 0,
+    realisedPriced: null,
+    realisedModelled: {},
+    settlingFloor: 0,
+  },
   ahead: {
     session: "2026-11-17",
     weekday: "Tue",
@@ -211,6 +221,7 @@ describe("Automations › today", () => {
         slippage: 5,
         net: 488.5,
         floorSettled: false,
+        modelled: [],
       },
     });
     const doc = {
@@ -242,17 +253,34 @@ describe("Automations › today", () => {
           slippage: 0,
           net,
           floorSettled,
+          modelled: floorSettled ? ["floor_settled"] : [],
         },
       });
     const floored = { ...SETTLING, positionId: "est", settling: { ...SETTLING.settling!, floorSettled: true } };
     const doc: AutomationsDay = {
       ...DOC,
       cards: [
-        card({ name: "far", state: "settled", positions: [exit(-900, true)], realised: -900, realisedFloor: 1, realisedPriced: null }),
+        card({
+          name: "far",
+          state: "settled",
+          positions: [exit(-900, true)],
+          realised: -900,
+          realisedFloor: 1,
+          realisedPriced: null,
+          realisedModelled: { floor_settled: 1 },
+        }),
         card({ name: "near", state: "settled", positions: [exit(300, false)], realised: 300, realisedFloor: 0, realisedPriced: 300 }),
         card({ name: "est", state: "settling", positions: [floored], settling: 488.5, settlingFloor: 1 }),
       ],
-      book: { ...DOC.book, realised: -600, settling: 488.5, realisedFloor: 1, realisedPriced: 300, settlingFloor: 1 },
+      book: {
+        ...DOC.book,
+        realised: -600,
+        settling: 488.5,
+        realisedFloor: 1,
+        realisedPriced: 300,
+        realisedModelled: { floor_settled: 1 },
+        settlingFloor: 1,
+      },
       counts: { ...DOC.counts, settled: 2, settling: 1 },
     };
     const out = html(<DayView doc={doc} />);
@@ -263,6 +291,42 @@ describe("Automations › today", () => {
     expect(out).toContain("⚑ 1 close today settled at a floor");
     expect(out).toContain("P&amp;L without it is $300.00.");
     expect(out).toContain("1 settling estimate settles a far leg at its floor");
+  });
+
+  it("chips a close on a stand-in quote beyond the band with its kinds, counts each, and gives no figure without them (#1936)", () => {
+    const closed = pos({
+      positionId: "band",
+      state: "closed",
+      settling: null,
+      exit: {
+        reason: "stop",
+        session: "2026-11-16",
+        time: "14:10",
+        settlePrice: null,
+        exitValue: -60,
+        gross: 40,
+        fees: 0,
+        settlement: 0,
+        slippage: 0,
+        net: 40,
+        floorSettled: false,
+        modelled: ["estimated", "bounded"],
+      },
+    });
+    const kinds = { estimated: 1, bounded: 1 };
+    const doc: AutomationsDay = {
+      ...DOC,
+      cards: [card({ name: "band", state: "closed", positions: [closed], realised: 40, realisedPriced: 40, realisedModelled: kinds })],
+      book: { ...DOC.book, realised: 40, settling: null, realisedPriced: 40, realisedModelled: kinds },
+      counts: { ...DOC.counts, closed: 1, settling: 0 },
+    };
+    const out = html(<DayView doc={doc} />);
+    // On the position and on its automation's name in the net table.
+    expect(out.match(/<span class="modelled-chip-word"> stand-in · bounded<\/span>/g)?.length).toBe(2);
+    expect(out).toContain("⚑ 1 close today closed on a stand-in quote: its net is priced");
+    expect(out).toContain("1 close today closed beyond the stored band: its net is at the costly end");
+    expect(out).not.toContain("without");
+    expect(out).not.toContain("settling estimate settles");
   });
 
   it("marks nothing on a day with no floor trade", () => {

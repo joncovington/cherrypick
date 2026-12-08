@@ -20,8 +20,8 @@ import {
   ModelledChip,
   ModelledNote,
   ModelledTotalChip,
-  floorCounts,
-  floorKinds,
+  lineCounts,
+  lineKinds,
   modelledFlagText,
   modelledFoot,
   withModelledHelp,
@@ -263,10 +263,10 @@ export function ClosedStructures({ arm }: { arm: string | null }) {
       footer={
         history.data !== undefined && (
           <>
-            <ModelledTotalChip counts={floorCounts(history.data)} withoutFloor={history.data.netPriced} />
+            <ModelledTotalChip counts={lineCounts(history.data)} withoutFloor={history.data.netPriced} />
             <TradeTotalsChip totals={history.data.totals} noun="structures" />
             <ModelledNote
-              counts={floorCounts(history.data)}
+              counts={lineCounts(history.data)}
               noun="structure"
               scope={from !== null || to !== null ? "in these dates" : ""}
               withoutFloor={history.data.netPriced}
@@ -372,9 +372,9 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           title="drawdown"
           value={combined === undefined ? null : combined.trades === 0 ? "—" : fmtMoney(-combined.drawdown)}
           tone={combined !== undefined && combined.drawdown > 0 ? "neg" : "dim"}
-          foot={modelledFoot(floorCounts(combined), "largest peak-to-trough fall of the running net, trades in exit order")}
-          help={withModelledHelp(undefined, floorCounts(combined), "Drawdown")}
-          flag={modelledFlagText(floorCounts(combined))}
+          foot={modelledFoot(lineCounts(combined), "largest peak-to-trough fall of the running net, trades in exit order")}
+          help={withModelledHelp(undefined, lineCounts(combined), "Drawdown")}
+          flag={modelledFlagText(lineCounts(combined))}
         />
         <FliesTile
           title="closed trades"
@@ -406,10 +406,10 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
               "What the lines are",
               "Each line is the running sum of net over that arm's closed trades, in the order they ended, one point a session. The top line stacks every arm as sized. It is dollars, not a compounding balance, and a trade still open is not on it.",
             ),
-            floorCounts(combined),
+            lineCounts(combined),
             "Running net",
           )}
-          flag={modelledFlagText(floorCounts(combined))}
+          flag={modelledFlagText(lineCounts(combined))}
         >
           {series.every((s) => s.points.length === 0) ? (
             <p className="muted">no structure has closed yet</p>
@@ -427,7 +427,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           rowCount={rows.length}
           numFrom={1}
           empty="no arm has closed a trade yet"
-          footer={<ModelledNote counts={floorCounts(combined)} withoutFloor={combined?.netPriced ?? null} />}
+          footer={<ModelledNote counts={lineCounts(combined)} withoutFloor={combined?.netPriced ?? null} />}
           help={oneNote(
             "Net and drawdown by arm",
             "Which net",
@@ -441,7 +441,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
                 {arm === COMBINED ? null : (
                   <>
                     {" "}
-                    <ModelledChip kinds={floorKinds(l)} />
+                    <ModelledChip kinds={lineKinds(l)} />
                   </>
                 )}
               </td>
@@ -499,7 +499,7 @@ export function AutomationsCosts({ perf }: { perf: AutomationsPerformance | unde
           rowCount={rows.length}
           numFrom={1}
           empty="no structure has closed yet"
-          footer={<ModelledNote counts={floorCounts(c)} />}
+          footer={<ModelledNote counts={lineCounts(c)} />}
           help={oneNote(
             "Costs by arm",
             "Three costs, three columns",
@@ -513,7 +513,7 @@ export function AutomationsCosts({ perf }: { perf: AutomationsPerformance | unde
                 {arm === COMBINED ? null : (
                   <>
                     {" "}
-                    <ModelledChip kinds={floorKinds(l)} />
+                    <ModelledChip kinds={lineKinds(l)} />
                   </>
                 )}
               </td>

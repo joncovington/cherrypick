@@ -7,7 +7,7 @@ import { FliesTile } from "../Flies/FliesSession";
 import { useGroupUnits } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { automationHref, floorFoot } from "./automationsModels";
-import { floorCounts, modelledFlagText, modelledFoot, withModelledHelp } from "../../components/ModelledMark";
+import { lineCounts, modelledFlagText, modelledFoot, withModelledHelp } from "../../components/ModelledMark";
 import { refusedFoot, refusedRow, refusedTotal, useGroupWords } from "./groupLimits";
 
 /**
@@ -74,11 +74,11 @@ export function GroupUnitBody({ g, refusedWords }: { g: AutomationsGroupUnit; re
         value={l.trades === 0 ? "—" : fmtMoney(-l.drawdown)}
         tone={l.drawdown > 0 ? "neg" : "dim"}
         foot={modelledFoot(
-          floorCounts(l),
+          lineCounts(l),
           g.allocation ? `${fmtFrac(g.against_allocation?.drawdown, 1)} of its allocation` : "largest fall of the members' running net",
         )}
-        help={withModelledHelp(undefined, floorCounts(l), "Drawdown")}
-        flag={modelledFlagText(floorCounts(l))}
+        help={withModelledHelp(undefined, lineCounts(l), "Drawdown")}
+        flag={modelledFlagText(lineCounts(l))}
       />
       <FliesTile
         title="most risk at once"
