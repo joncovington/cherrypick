@@ -255,10 +255,30 @@ def kit_row(day: str, t: dict, arm: str, rate: float) -> dict:
 
 
 # --------------------------------------------------------------------------- the store
+#: The declared setting and each neighbour, by name: what one session is replayed under.
+SETTINGS: dict[str, dict] = {"declared": {}} | {
+    f"{k}={v}": {k: v} for k, vals in NEIGHBOURS.items() for v in vals
+}
+
+
+def candidate_strikes(chain: dict, spot: float) -> list[float]:
+    """Every put strike a setting could hold, from the 10:00 chain: the later minutes read only these."""
+    em = expected_move(chain, spot)
+    if em is None:
+        return []
+    out = set()
+    for setting in SETTINGS.values():
+        short = pick_short(chain, spot, em * setting.get("em_mult", EM_MULT))
+        if short is not None:
+            out |= {short, short - setting.get("width", WIDTH)}
+    return sorted(out)
+
+
 def load_session(db, day: str, rep=None) -> dict:
-    """{"chain": {(strike, right): quote} at 10:00 or None, "spot", "close", "marks": [(hhmm,
-    ({(strike, "P"): quote}, spot))] for each minute from 10:01 through 15:59}, the same-day expiry
-    only. Each minute read is reported to `rep` under the inner phase `minutes`."""
+    """{"chain": {(strike, right): quote} at 10:00 or None, "spot", "close", "source", "marks": [(hhmm,
+    ({(strike, "P"): quote}, spot))] for each minute from 10:01 through 15:59, holding only the strikes
+    a setting could trade}, the same-day expiry only, every read by key. Reported to `rep` under the
+    inner phase `minutes`."""
     say = (lambda what: rep.at("minutes", f"{day} {what}")) if rep is not None else (lambda what: None)
     if rep is not None:
         rep.phase("minutes", unit="minutes")
@@ -273,13 +293,16 @@ def load_session(db, day: str, rep=None) -> dict:
     )
     say("spots read")
     got = db.execute(
-        "SELECT close FROM daily_closes WHERE symbol = 'SPX' AND trade_date = ?", (day,)
+        "SELECT close, source FROM daily_closes WHERE symbol = 'SPX' AND trade_date = ?", (day,)
     ).fetchone()
-    out: dict = {"chain": None, "spot": None, "close": got[0] if got else None, "marks": []}
+    out: dict = {"chain": None, "spot": None, "close": None, "source": None, "marks": []}
+    if got:
+        out["close"], out["source"] = got
+    strikes: list[float] = []
     for sid, ts in samples:
-        if rep is not None:
-            rep.advance("minutes", current=f"{day} {hhmm(ts)}")
         t = hhmm(ts)
+        if rep is not None:
+            rep.advance("minutes", current=f"{day} {t}")
         if t < ENTRY_TIME or t > LAST_MARK or spots.get(ts) is None:
             continue
         if t == ENTRY_TIME:
@@ -291,17 +314,34 @@ def load_session(db, day: str, rep=None) -> dict:
                     )
                 }
                 out["spot"] = spots[ts]
+                strikes = candidate_strikes(out["chain"], out["spot"])
+            continue
+        if not strikes:
             continue
         bars = {
             (k, "P"): {"bid": bid, "ask": ask}
             for k, bid, ask in db.execute(
-                "SELECT strike, bid, ask FROM gex_quotes WHERE sample_id = ? AND side = 0", (sid,)
+                "SELECT strike, bid, ask FROM gex_quotes WHERE sample_id = ? AND side = 0 "
+                f"AND strike IN ({','.join('?' * len(strikes))})",
+                (sid, *strikes),
             )
         }
         out["marks"].append((t, (bars, spots[ts])))
     if rep is not None:
         rep.close_phase("minutes")
     return out
+
+
+def digest_session(digest, day: str, s: dict) -> None:
+    """Add what the run read of one session to the fingerprint, by value."""
+    digest.update(f"{day}:{s['close']}:{s['source']}:{s['spot']};".encode())
+    for k in sorted(s["chain"] or {}):
+        q = s["chain"][k]
+        digest.update(f"{k}|{q['bid']}|{q['ask']}|{q['delta']};".encode())
+    for t, (bars, spot) in s["marks"]:
+        digest.update(f"{t}@{spot};".encode())
+        for k in sorted(bars):
+            digest.update(f"{k}|{bars[k]['bid']}|{bars[k]['ask']};".encode())
 
 
 def _rate_reader():
@@ -329,61 +369,43 @@ def out_dir() -> Path:
 
 
 # --------------------------------------------------------------------------- the run
-def replay(days: list[str], loaded: dict, rate, *, fill: str, **setting):
-    """Every arm's kit rows over `days` and the skip reason of each session not priced."""
-    rows: dict[str, list[dict]] = {a: [] for a in ARMS}
-    skips: dict[str, str] = {}
-    for day in days:
-        close = loaded[day]["close"]
-        t = (
-            {"skip": "no settlement close"}
-            if close is None
-            else trade(loaded[day], close, fill=fill, **setting)
-        )
-        if "skip" in t:
-            skips[day] = t["skip"]
-            continue
-        r = rate(day)
-        for a in ARMS:
-            rows[a].append(kit_row(day, t, a, r))
-    return rows, skips
-
-
 def trades(inputs: list[str], conn, rep: core_progress.Reporter, rate=None) -> dict:
-    """One run over the sessions `inputs`: each session loaded once (reporting as it goes), then the
-    verdict fill, the other fill and the neighbours replayed from memory."""
+    """One run over the sessions `inputs`, a session at a time: each is read once (reporting as it
+    goes), replayed under every fill and setting, hashed into the fingerprint and let go."""
     rate = rate or _rate_reader()
-    rep.split("sessions", [WINDOW["symbol"]] * len(inputs), unit="days")
-    loaded = {}
-    for day in inputs:
-        loaded[day] = load_session(conn, day, rep)
-        rep.advance("sessions", key=WINDOW["symbol"], current=day)
-    for day in inputs:
-        if loaded[day]["close"] is not None:
-            rate(day)  # every bill rate up front: a gap stops the run before the replays
-    by_fill = {f: replay(inputs, loaded, rate, fill=f) for f in FILLS}
-    neighbours = {
-        f"{k}={v}": replay(inputs, loaded, rate, fill=VERDICT_FILL, **{k: v})[0]
-        for k, vals in NEIGHBOURS.items()
-        for v in vals
-    }
-    return {"by_fill": by_fill, "neighbours": neighbours, "loaded": loaded}
-
-
-def fingerprint(loaded: dict) -> dict:
-    """What the run read: each session's 10:00 chain, its marks and its close, hashed by value."""
+    by_fill = {f: ({a: [] for a in ARMS}, {}) for f in FILLS}
+    neighbours = {name: {a: [] for a in ARMS} for name in SETTINGS if name != "declared"}
+    settled_by: dict[str, int] = {}
     digest = hashlib.sha256()
-    for day in sorted(loaded):
-        s = loaded[day]
-        digest.update(f"{day}:{s['close']}:{s['spot']};".encode())
-        for k in sorted(s["chain"] or {}):
-            q = s["chain"][k]
-            digest.update(f"{k}|{q['bid']}|{q['ask']}|{q['delta']};".encode())
-        for t, (bars, spot) in s["marks"]:
-            digest.update(f"{t}@{spot};".encode())
-            for k in sorted(bars):
-                digest.update(f"{k}|{bars[k]['bid']}|{bars[k]['ask']};".encode())
-    return {"stores": [WINDOW["store"]], "sessions": len(loaded), "sha256": digest.hexdigest()}
+    rep.split("sessions", [WINDOW["symbol"]] * len(inputs), unit="days")
+    for day in inputs:
+        sess = load_session(conn, day, rep)
+        digest_session(digest, day, sess)
+        runs = [(f, "declared") for f in FILLS] + [(VERDICT_FILL, n) for n in neighbours]
+        for fill, name in runs:
+            if sess["close"] is None:
+                t = {"skip": "no settlement close"}
+            else:
+                t = trade(sess, sess["close"], fill=fill, **SETTINGS[name])
+            if name == "declared":
+                rows, skips = by_fill[fill]
+            else:
+                rows, skips = neighbours[name], {}
+            if "skip" in t:
+                skips[day] = t["skip"]
+                continue
+            r = rate(day)
+            for a in ARMS:
+                rows[a].append(kit_row(day, t, a, r))
+            if (fill, name) == (VERDICT_FILL, "declared"):
+                settled_by[sess["source"]] = settled_by.get(sess["source"], 0) + 1
+        rep.advance("sessions", key=WINDOW["symbol"], current=day)
+    return {
+        "by_fill": by_fill,
+        "neighbours": neighbours,
+        "settled_by": settled_by,
+        "fingerprint": {"stores": [WINDOW["store"]], "sessions": len(inputs), "sha256": digest.hexdigest()},
+    }
 
 
 # --------------------------------------------------------------------------- reporting
@@ -459,6 +481,19 @@ def beside(doc: dict, got: dict, skips: dict) -> dict:
     }
 
 
+def document(got: dict, days: list[str]) -> dict:
+    """The whole result `cmd_study` writes, from `trades`' output over `days`: pure."""
+    rows, skips = got["by_fill"][VERDICT_FILL]
+    doc = result_doc(rows, coverage=unpriced(days, skips))
+    doc["window"] = {**WINDOW, "splits": RULE["splits"], "sessions": len(days)}
+    doc["provisional"] = (
+        "MEIC's 0DTE studies read these sessions (condors, both sides): any pass is provisional"
+    )
+    doc["beside"] = {**beside(doc, got, skips), "settled_by": got["settled_by"]}
+    doc["inputs"] = got["fingerprint"]
+    return doc
+
+
 def cmd_study(args) -> int:
     import sqlite3
 
@@ -476,15 +511,7 @@ def cmd_study(args) -> int:
             got = trades(days, conn, rep)
     finally:
         conn.close()
-    rows, skips = got["by_fill"][VERDICT_FILL]
-    doc = result_doc(rows, coverage=unpriced(days, skips))
-    doc["window"] = {**WINDOW, "splits": RULE["splits"], "sessions": len(days)}
-    doc["provisional"] = (
-        "MEIC's 0DTE studies read these sessions (condors, both sides): any pass is provisional"
-    )
-    doc["beside"] = beside(doc, got, skips)
-    doc["inputs"] = fingerprint(got["loaded"])
-    return study_run.write_result(doc, smoke=args.smoke, results=out_dir(), out=args.out)
+    return study_run.write_result(document(got, days), smoke=args.smoke, results=out_dir(), out=args.out)
 
 
 def main(argv: list[str] | None = None) -> int:

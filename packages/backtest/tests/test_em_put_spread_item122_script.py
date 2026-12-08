@@ -191,21 +191,60 @@ def _small_store(tmp_path):
     return [DAY, "2024-06-05"], path
 
 
-def test_the_replay_reads_the_store(tmp_path):
-    days, db = _small_store(tmp_path)
+def _trades(db, days):
     conn = sqlite3.connect(db)
     try:
         with progress.Reporter("item122-replay") as rep:
-            got = m.trades(days, conn, rep, rate=lambda _d: 0.05)
+            return m.trades(days, conn, rep, rate=lambda _d: 0.05)
     finally:
         conn.close()
+
+
+def test_the_replay_reads_the_store(tmp_path):
+    days, db = _small_store(tmp_path)
+    got = _trades(db, days)
     rows, skips = got["by_fill"]["model"]
     assert skips == {}
     assert [r["date"] for r in rows["hold"]] == days
     assert all(r["how"] == "settled 0 itm" for r in rows["hold"])
-    assert len(got["loaded"][DAY]["marks"]) == 359  # 10:01 through 15:59
+    # A slow rise decays both puts: the targets are bought back from the narrowed minutes.
+    assert all(r["how"].startswith("bought") for a in ("pt25", "pt50") for r in rows[a])
     assert set(got["neighbours"]) == {"em_mult=0.75", "em_mult=1.25", "width=10", "width=30"}
-    assert m.fingerprint(got["loaded"])["sessions"] == 2
+    assert all(len(v["hold"]) == 2 for v in got["neighbours"].values())
+    assert got["settled_by"] == {"test": 2}
+    assert got["fingerprint"]["sessions"] == 2
+
+
+def test_the_later_minutes_hold_only_the_strikes_a_setting_could_trade(tmp_path):
+    _, db = _small_store(tmp_path)
+    conn = sqlite3.connect(db)
+    try:
+        s = m.load_session(conn, DAY)
+    finally:
+        conn.close()
+    assert len(s["marks"]) == 359  # 10:01 through 15:59
+    wanted = set(m.candidate_strikes(s["chain"], s["spot"]))
+    assert 2 <= len(wanted) <= 2 * len(m.SETTINGS)
+    assert all({k for k, _ in bars} <= wanted for _, (bars, _) in s["marks"])
+
+
+def test_the_written_document_is_one_the_queue_can_record(tmp_path):
+    days, db = _small_store(tmp_path)
+    doc = json.loads(json.dumps(m.document(_trades(db, days), days), default=str))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
+    assert doc["beside"]["settled_by"] == {"test": 2}
+    assert set(doc["beside"]["paired_vs_hold"]) == {"pt25", "pt50"}
+
+
+def test_a_run_where_every_session_skips_still_writes_its_document(tmp_path):
+    _, db = _small_store(tmp_path)
+    days = ["2024-06-10", "2024-06-11"]  # sessions the store does not hold
+    got = _trades(db, days)
+    assert got["by_fill"]["model"][1] == {d: "no settlement close" for d in days}
+    doc = json.loads(json.dumps(m.document(got, days), default=str))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
 
 
 def test_the_study_does_not_go_quiet(tmp_path):

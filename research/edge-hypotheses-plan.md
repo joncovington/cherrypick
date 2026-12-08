@@ -11924,14 +11924,15 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
 - **Where the edge would live:** the **intraday variance premium** on the put side. The 10:00
   straddle prices the rest of the session; if the index moves less than that on the way down, a put
   sold at the move keeps more than it pays. **Not** the drift: the delta bar takes that out.
-- **The entries:** every regular session from 2022-05-16 (the first week every weekday listed a
-  same-day SPXW expiry, the start items 22 and 110 use) through 2026-12-04 in `SPX-60s-full.db`, the
-  full set's same-day store. Early closes are left out (half days are not traded). A session's entry
+- **The entries:** every regular session from 2022-05-16 (item 110's start, and the backtest's
+  declared design window's) through 2026-12-04 in `SPX-60s-full.db`, the full set's same-day store.
+  A session the store holds no same-day expiry for is a skip, counted. Early closes are left out (half days are not traded). A session's entry
   is its 10:00 ET sample of the same-day expiry.
 - **The expected move (the user's call, 2026-12-07):** the at-the-money 0DTE straddle at mid, from
   the 10:00 chain alone: the call's and the put's mids at the listed strike nearest spot that quotes
-  both two-sided, the lower strike on a tie. It is close to, but not, the trading platform's
-  expected-move figure. The video's VIX and VIX1D variants are left out: the store holds no VIX1D,
+  both two-sided, the lower strike on a tie. It is **wider** than the trading platform's
+  expected-move figure, which scales a straddle down: the trade as asked sits nearer the 0.75x
+  neighbour, which is reported and never judged. The video's VIX and VIX1D variants are left out: the store holds no VIX1D,
   and its intraday VIX comes from two sources with no marker of which. The video's blended formula
   is not rebuilt, since its hosts were unsure of its constant.
 - **The structure (the video's, nothing tuned):**
@@ -11979,6 +11980,7 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
   - `pt25` and `pt50` less `hold` on the same sessions (mean and t), which decides which arm a pass
     proposes when more than one passes;
   - mid beside the verdict fill;
+  - how many sessions settled on the index's close and how many on the last underlying price;
   - neighbours, never used to re-choose a setting: the short at 0.75 and 1.25 times the expected move,
     and 10 and 30 wide.
 - **Rival explanations, each with its check:**
@@ -11994,7 +11996,12 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
 - **Declared limits:**
   - The replay ticks once a minute; a target touched and lost between minutes is missed, and a target
     is filled at the minute's mid less slippage, not at the limit.
-  - Delta is computed from mids on every history session (`core.chaindelta`), not the platform's.
+  - Delta is the store's: the vendor's at the instant, or computed from mids (`core.chaindelta`) on
+    the vendor's Value tier; null where its IV failed, and a leg without one skips the session.
+  - Spot is the vendor's underlying on the same instant as each sample.
+  - The settlement close is the store's: the index's end-of-day close where the vendor's index tier
+    allows it, otherwise the session's last underlying price, each labelled. How many sessions
+    settled on each is reported beside the verdict.
   - A position is never open past the session. A settlement close missing from the store skips the
     session, counted.
   - One day of bill on a six-hour hold overstates the bill slightly, against the trade.
