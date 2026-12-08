@@ -5,8 +5,8 @@ import { navSlideIds, resolveSlide, viewSlides } from "./navGroups";
 import { useViewMode } from "../lib/viewMode";
 import type { SlideDef } from "./types";
 import { ExperimentalChip } from "../components/ExperimentalChip";
-import { useFeatures } from "../lib/useFeatures";
-import { isSlideVisible } from "../lib/visibility";
+import { useFeatures, useFeaturesPending } from "../lib/useFeatures";
+import { holdsForFeatures, isSlideVisible } from "../lib/visibility";
 import { useLiveLoopsInUse } from "../lib/useLiveToday";
 
 /**
@@ -102,6 +102,8 @@ export function ModuleFrame({
   const view = useViewMode();
   const activeId = resolveSlide(module, slide, slides, viewSlides(module, slides, view));
   const active = slides.find((s) => s.id === activeId);
+  // A URL naming a fail-closed tab waits for the features answer: nothing is drawn and the URL is kept.
+  const hold = holdsForFeatures(module, slide, useFeaturesPending());
 
   const withQs = (path: string) => {
     const qs = params.toString();
@@ -121,9 +123,9 @@ export function ModuleFrame({
   // An id the module does not have — a stale bookmark, or one of the renamed tabs — is rewritten
   // to what it resolved to, without leaving a dead entry in history.
   useEffect(() => {
-    if (slide !== activeId) navigate(withQs(`/${module}/${activeId}`), { replace: true });
+    if (!hold && slide !== activeId) navigate(withQs(`/${module}/${activeId}`), { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [module, slide, activeId]);
+  }, [module, slide, activeId, hold]);
 
   // The rail is built from static data (`navGroups.ts`) and the body from the manifest's own
   // list. If they disagree the rail simply omits a tab, which reads as "that tab was removed"
@@ -163,7 +165,7 @@ export function ModuleFrame({
       {persistentTop}
       <div className="mf-body" ref={bodyRef}>
         <div className="mf-slide" key={activeId}>
-          {active?.render()}
+          {hold ? null : active?.render()}
         </div>
       </div>
     </div>

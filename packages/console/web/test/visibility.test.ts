@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { LiveAttentionItem, LiveTodayLoop, LiveTodayPayload, SuiteFeatures, SuiteFeaturesOk } from "@console/shared";
 import {
+  holdsForFeatures,
   isBacktestResultsOn,
   isFeatureOn,
   isHiddenAsUnknown,
@@ -284,5 +285,15 @@ describe("asking a model for variants", () => {
     expect(variantsOffReason(ALL_ON)).toBeNull();
     expect(variantsOffReason(undefined)).toBeNull();
     expect(variantsOffReason({ ok: false, error: "bridge down" } as SuiteFeatures)).toBeNull();
+  });
+});
+
+describe("a deep link into a fail-closed tab", () => {
+  it("waits only while the features answer is pending, and only for a fail-closed tab", () => {
+    expect(holdsForFeatures("compare", "studies", true)).toBe(true);
+    expect(holdsForFeatures("backtest", "runs", true)).toBe(true);
+    expect(holdsForFeatures("compare", "studies", false)).toBe(false);
+    expect(holdsForFeatures("compare", "scorecard", true)).toBe(false);
+    expect(holdsForFeatures("compare", "nonsense", true)).toBe(false);
   });
 });
