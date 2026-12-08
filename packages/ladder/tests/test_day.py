@@ -582,3 +582,31 @@ def test_no_follower_or_no_join_row_leaves_no_twin(ledger, cfg, follow):
     _full_day(ledger, TUE, [49.0] * 12)
     assert day.paper_day(cfg, ledger, TUE)["twin_arm"] is None
     assert day.paper_day(follow, ledger, TUE)["twin_arm"] is None
+
+
+def test_the_live_day_marks_its_lots_at_papers_recorded_bids_on_papers_basis(live, ledger, cfg):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    # Held over from Monday, and bought Tuesday: marked as paper_day marks them.
+    _lot(live, "session:TQQQ:1", "session", qty=20, level=48.0, buy=48.0, bought=MON)
+    _lot(live, "session:TQQQ:2", "session", qty=21, level=46.5, buy=46.5, bought=TUE)
+    _tick(ledger, MON, "19:59", 47.0)
+    _tick(ledger, TUE, "10:00", 46.0)
+    _tick(ledger, TUE, "19:59", 46.8)
+    out = day.live_day(cfg, live, ledger, TUE)
+    held = rules.money(20, 48.0, 46.8)["gross_pnl"] - rules.money(20, 48.0, 47.0)["gross_pnl"]
+    new = rules.money(21, 46.5, 46.8)["gross_pnl"]
+    assert out["net"]["marked_change"] == round(held + new, 2) and out["net"]["unmarked"] == 0
+    assert [lot["position_id"] for lot in out["open_lots"]] == ["session:TQQQ:1", "session:TQQQ:2"]
+    assert out["open_lots"][0]["bid"] == 46.8
+    # Each live fund's day from paper's snapshots: the chart's path and previous close.
+    assert set(out["fund_days"]) == {"TQQQ"} and out["fund_days"]["TQQQ"]["ref_close"] == 50.0
+    assert out["fund_days"]["TQQQ"]["last_bid"] == 46.8
+    assert "marked_change" in out["paper_twin"]
+
+
+def test_a_live_day_with_no_recorded_bid_is_unmarked(live, ledger, cfg):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    _lot(live, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE)
+    out = day.live_day(cfg, live, ledger, TUE)
+    assert out["net"]["marked_change"] is None and out["net"]["unmarked"] == 1
+    assert out["open_lots"][0]["bid"] is None

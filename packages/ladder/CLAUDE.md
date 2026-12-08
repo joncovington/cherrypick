@@ -86,14 +86,15 @@ chain is read. A fund removed from the config stays requested until its last lot
 
 `rules.py` (levels, targets, size, money, pure), `provider.py` (read-only cache views), `db.py`
 (ledger), `paper_loop.py` (the tick), `stream_request.py`, `analytics.py` (the forward read,
-`equity`: each arm by session, realized and marked at the session's last bid, and `live_summary`: the live
+`equity`: each arm by session, realized and marked at the session's last bid (`bids_from` marks the
+live ledger at the paper loop's bids), and `live_summary`: the live
 ledger's arms with held lots marked at paper's latest recorded bid, unmarked where none; the live loop
 stores no bid), `armwords.py` (each
 arm's settings in words for the console's Compare › settings, a fund's own lot size after the arm's),
 `cli.py` (status, lots, summary, equity, shadow, day, arm-settings, backfill), `day.py` (one session as what happened, for the console's today tab:
 fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
 across arms; the skips at a cap, the quote gaps, the next levels at the close and, once its close posts, the next session's; with `--live` the live
-ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
+ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs, with live's lots and each live fund's day marked from the paper loop's snapshots; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
 paired by level with paper's twin, the follower while one runs and else `live.arm`'s arm, in `live.symbols`, read-only over both ledgers and outside
 the order layer; its docstring has the verdicts), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,
 the arm and the commands; none imports anything that trades), `orders.py` (the pure order planner and

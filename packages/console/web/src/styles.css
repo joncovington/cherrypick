@@ -15427,6 +15427,10 @@ span.b-start {
 .ld-tiles-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+/* The live session's strip: three across in two rows, two across on a phone. */
+.ld-tiles-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 /* The session's sentence beside the day stepper, whose date opens the arm's calendar. */
 .ld-dayhead {
   display: flex;
@@ -15850,7 +15854,8 @@ span.b-start {
 }
 @container pf (max-width: 40rem) {
   .ld-tiles,
-  .ld-tiles-5 {
+  .ld-tiles-5,
+  .ld-tiles-6 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ld-stepper-wrap {

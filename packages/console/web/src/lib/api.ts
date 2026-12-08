@@ -1440,6 +1440,16 @@ export function useLadderLiveSummary() {
   });
 }
 
+/** The live book by session (`equity --live`): realised, and open lots at paper's session bids. */
+export function useLadderLiveEquity() {
+  return useQuery<LadderEquity>({
+    queryKey: ["ladder-live-equity"],
+    queryFn: () => getJson<LadderEquity>("/api/ladder/live/equity"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
 export function useLadderSummary() {
   return useQuery<LadderSummary>({
     queryKey: ["ladder-summary"],

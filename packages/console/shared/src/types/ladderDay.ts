@@ -193,9 +193,24 @@ export interface LadderLiveDay {
   alerts: { mode: string; symbol: string; reason: string; from: string | null; occurrences: number }[];
   orders: Record<string, unknown>[];
   fills: LadderDayFill[];
-  net: { bought: number; sold: number; gross_pnl: number; fees: number; net_pnl: number; open_at_close: number };
+  net: {
+    bought: number;
+    sold: number;
+    gross_pnl: number;
+    fees: number;
+    net_pnl: number;
+    open_at_close: number;
+    /** The held lots' move through the session, gross, at the paper loop's recorded bids (the live loop
+     *  stores none); null with `unmarked` where a held lot has none. Absent from an older module. */
+    marked_change?: number | null;
+    unmarked?: number;
+  };
+  /** The lots held at the close, each with its recorded bid. Absent from an older module. */
+  open_lots?: LadderDayOpenLot[];
+  /** Each live fund through the session, from the paper loop's snapshots: the chart's path. */
+  fund_days?: Record<string, LadderDayFund>;
   paper_lows: Record<string, { low_ask: number | null; low_at: string | null }>;
-  paper_twin: { arm: string; bought: number; sold: number; net_pnl: number };
+  paper_twin: { arm: string; bought: number; sold: number; net_pnl: number; marked_change?: number | null };
   checks: {
     positions?: { readable?: boolean; funds?: Record<string, { ledger: number; broker: number; status: string }> };
   } | null;

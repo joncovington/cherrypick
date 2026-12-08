@@ -259,23 +259,25 @@ export function equityOrder(decl: Array<{ arm: string }> | undefined, equity: La
 }
 
 /** The card. `arm` is the header's picker: null draws every arm on one shared scale, an arm draws
- *  that arm alone, wide, on its own scale. */
+ *  that arm alone, wide, on its own scale. `live` draws the live ledger's book (`equity --live`). */
 export function LadderEquityCard({
   equity,
   order,
   arm = null,
+  live = false,
 }: {
   equity: LadderEquity | undefined;
   order: string[];
   arm?: string | null;
+  live?: boolean;
 }) {
   const arms = equity?.ok ? order.filter((a) => (arm === null || a === arm) && (equity.arms[a]?.length ?? 0) > 0) : [];
   const domain = sharedDomain(Object.fromEntries(arms.map((a) => [a, equity!.arms[a]!])));
   const gaps = arms.reduce((n, a) => n + equity!.arms[a]!.filter((p) => p.marked === null).length, 0);
   return (
     <Card
-      title="realized and marked, by session"
-      collapseKey="ladder-equity"
+      title={live ? "the live book, realized and marked, by session" : "realized and marked, by session"}
+      collapseKey={live ? "ladder-live-equity" : "ladder-equity"}
       className="lv-12"
       isError={equity !== undefined && !equity.ok}
       help={{
@@ -301,9 +303,14 @@ export function LadderEquityCard({
                 the solid line: no price is carried forward.
               </p>
             </HelpSection>
-            <HelpSection title="Paper only">
-              <p>The live ledger keeps no marks, so the live book has no marked line.</p>
-            </HelpSection>
+            {live && (
+              <HelpSection title="The live book">
+                <p>
+                  The live loop stores no quotes, so its open lots are marked at the bids the suite recorded through each session, on the
+                  same basis as the other books.
+                </p>
+              </HelpSection>
+            )}
           </>
         ),
       }}
@@ -313,7 +320,9 @@ export function LadderEquityCard({
       ) : !equity.ok ? (
         <p className="muted">{equity.error ?? "the ladder's read is unavailable"}</p>
       ) : arms.length === 0 ? (
-        <p className="muted">{arm === null ? "no lot has been bought yet" : `${arm} has not bought a lot yet`}</p>
+        <p className="muted">
+          {live ? "the live arm has not bought a lot yet" : arm === null ? "no lot has been bought yet" : `${arm} has not bought a lot yet`}
+        </p>
       ) : (
         <>
           <div className="ldr-eq-legend" aria-hidden="true">

@@ -239,7 +239,10 @@ export interface ChartModel {
 }
 
 /** The fund's session on one scale: the path, the previous close, the nearest levels and every fill. Pure. */
-export function chartModel(day: LadderDay, symbol: string, f: LadderDayFund): ChartModel {
+/** What a fund's chart reads from a day: its hours, its fills and the next levels (none under Live). */
+type ChartDay = Pick<LadderDay, "hours" | "fills" | "next_buys">;
+
+export function chartModel(day: ChartDay, symbol: string, f: LadderDayFund): ChartModel {
   const t0 = minuteOf(day.hours.start);
   const t1 = minuteOf(day.hours.end);
   const x = (hm: string) => Math.round((PAD + ((W - 2 * PAD) * (minuteOf(hm) - t0)) / (t1 - t0)) * 10) / 10;
@@ -324,7 +327,7 @@ function FundLevels({ day, symbol }: { day: LadderDay; symbol: string }) {
   );
 }
 
-function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: LadderDayFund }) {
+function FundChart({ day, symbol, f, levels = null }: { day: ChartDay; symbol: string; f: LadderDayFund; levels?: ReactNode }) {
   const m = chartModel(day, symbol, f);
   const hasBuy = m.marks.some((k) => k.kind === "buy");
   const hasSell = m.marks.some((k) => k.kind === "sell");
@@ -403,7 +406,7 @@ function FundChart({ day, symbol, f }: { day: LadderDay; symbol: string; f: Ladd
           </span>
         )}
       </div>
-      <FundLevels day={day} symbol={symbol} />
+      {levels}
     </div>
   );
 }
@@ -638,7 +641,7 @@ export function LadderPaperDay({
         >
           <div className="ld-funds">
             {Object.entries(day.funds).map(([symbol, f]) => (
-              <FundChart key={symbol} day={day} symbol={symbol} f={f} />
+              <FundChart key={symbol} day={day} symbol={symbol} f={f} levels={<FundLevels day={day} symbol={symbol} />} />
             ))}
           </div>
           {resting !== "" && <p className="muted ld-small ld-note">{resting}</p>}
@@ -688,6 +691,11 @@ export function LadderPaperDay({
 }
 
 // --------------------------------------------------------------------------- live
+/** A marked change, or "n/r" where a held lot has no recorded bid. */
+function markCell(v: number | null | undefined): string {
+  return v === null || v === undefined ? "n/r" : signed(v);
+}
+
 function ArmedStrip({ day, since }: { day: LadderLiveDay; since: string | null }) {
   const a = day.armed;
   const pct = (hm: string) => (minuteOf(hm) / (24 * 60)) * 100;
@@ -774,6 +782,10 @@ export function LadderLiveDayView({
   const bad = chips.filter((c) => c.tone === "bad");
   const ended = chips.some((c) => c.tone === "end");
   const waits = chips.some((c) => c.tone === "wait");
+  const start = day.hours?.start ?? "08:15";
+  const end = day.hours?.end ?? "20:00";
+  // An older module sends no marks: no column rather than a zero.
+  const marked = day.net.marked_change !== undefined;
   return (
     <>
       <DayStepper
@@ -795,6 +807,23 @@ export function LadderLiveDayView({
           <ArmedStrip day={day} since={standingSince(status)} />
           <Tiles tiles={story.tiles} />
         </Card>
+        {day.fund_days !== undefined && Object.keys(day.fund_days).length > 0 && (
+          <Card
+            title="each fund through the day"
+            collapseKey="ladder-live-day-funds"
+            className="wh-wide ld-card"
+            help={note(
+              "Each fund",
+              "Each chart is the fund's mid through the session as the paper loop recorded it (the live loop stores no quotes), its previous close, the nearest buy levels and every live fill.",
+            )}
+          >
+            <div className="ld-funds">
+              {Object.entries(day.fund_days).map(([symbol, f]) => (
+                <FundChart key={symbol} day={{ hours: { start, end }, fills: day.fills, next_buys: {} }} symbol={symbol} f={f} />
+              ))}
+            </div>
+          </Card>
+        )}
       </Section>
       <Section concept="add" tag="orders" question={day.dry_run ? "What would it have sent?" : "What did it send?"}>
         <Card title="orders" collapseKey="ladder-live-day-orders" className="wh-wide ld-card">
@@ -815,6 +844,7 @@ export function LadderLiveDayView({
                   <th scope="col">Bought</th>
                   <th scope="col">Sold</th>
                   <th scope="col">Realized net</th>
+                  {marked && <th scope="col">Marked change</th>}
                   <th scope="col">Open at close</th>
                 </tr>
               </thead>
@@ -827,6 +857,7 @@ export function LadderLiveDayView({
                   <td className="mono">{day.net.bought}</td>
                   <td className="mono">{day.net.sold}</td>
                   <td className="mono">{signed(day.net.net_pnl)}</td>
+                  {marked && <td className="mono">{markCell(day.net.marked_change)}</td>}
                   <td className="mono">{day.net.open_at_close}</td>
                 </tr>
                 <tr>
@@ -837,6 +868,7 @@ export function LadderLiveDayView({
                   <td className="mono">{day.paper_twin.bought}</td>
                   <td className="mono">{day.paper_twin.sold}</td>
                   <td className="mono">{signed(day.paper_twin.net_pnl)}</td>
+                  {marked && <td className="mono">{markCell(day.paper_twin.marked_change)}</td>}
                   <td className="mono muted">—</td>
                 </tr>
               </tbody>

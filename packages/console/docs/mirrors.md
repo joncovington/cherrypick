@@ -87,7 +87,11 @@ a mirror with a test against the module itself. These are the current ones.
   module opens both ledgers read only; the console's live reader still never opens the paper ledger
   itself. A module refusal (`ok: false`, no live ledger) passes on with its reason.
   `server/test/ladder-bridge.test.ts` pins the argv and the nulls and, last, runs the module's own verb
-  (this checkout's source, an empty home), skipping visibly when Python cannot.
+  (this checkout's source, an empty home), skipping visibly when Python cannot. `readLadderLiveEquity`
+  does the same for `cli equity --live --live-db <live_trades.db>` (`analytics.equity` over the live
+  ledger with `bids_from` the paper one): the live book by session, its open lots at paper's session
+  bids, in paper's equity shape. `cli day --live` adds `net.marked_change`/`unmarked`, `open_lots`,
+  `fund_days` (paper's snapshots for the live funds) and `paper_twin.marked_change`, on paper's basis.
 - **Flies evidence** (`services/fliesEvidenceBridge.ts`, memoised 2 min): `run.py live-gap`
   (live vs paper paired per session, split at the `completion_rule` break; each unmatched entry
   carries the other book's reason and category, each pair its largest gap, and a "why the books

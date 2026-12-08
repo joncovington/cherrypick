@@ -1305,8 +1305,9 @@ cost estimated"): it is the one place the held lots are valued net, while the to
 open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
 figures are the module's (`analytics.equity`); the page scales them and computes no money. A session
-with no bid for an open lot breaks the solid line, never carries a price forward. Paper only: the live
-ledger keeps no marks. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
+with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
+draws the live book (`GET /api/ladder/live/equity` → `ladder equity --live`), its open lots marked at the
+paper loop's session bids on the same basis. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
 on this tab and today, the only ladder tabs that take an arm): a picked arm is drawn alone, wide, on its
 own scale, and the shared slide is narrowed to it through its `arm` prop. With all arms, the shared
 slide lists the arms (`ArmList`, by standing, history folded), each row opening the arm's page
@@ -1329,10 +1330,13 @@ rather than drawn empty:
   paper (`GET /api/ladder/live/day?date=` → `cli day --live`), its date opening the live arm's session
   calendar from the live ledger's performance read (`DayCalendar` with `mode="live"`): one sentence (armed or not, the buys a
   dry-run loop would have rested and whether the price reached them, the lots bought and sold), the armed
-  span against the session's hours from the suite's arm journal, and four tiles (net today, the buys it
-  would rest or the orders, the broker's positions against the ledger, and paper's twin arm on the same
-  funds); the session's rows in plain words (the arm, each intent with its terms and the broker's own dry
-  run, each fill, each block, any alert, the disarm); live beside paper's twin; and readiness for the next
+  span against the session's hours from the suite's arm journal, and six tiles (net today, the buys it
+  would rest or the orders, the broker's positions against the ledger, paper's twin arm on the same
+  funds, the marked change and the open lots, the last two at the paper loop's recorded bids, gross, as
+  paper's strip; "n/r" where a held lot has no recorded bid, never a zero); each live fund through the
+  session (paper's chart, drawn from the paper loop's snapshots with the live fills on it); the session's rows in plain words (the arm, each intent with its terms and the broker's own dry
+  run, each fill, each block, any alert, the disarm); live beside paper's twin, each with its marked
+  change; and readiness for the next
   session, the gates in one line, where an arm record that ended with the loop's normal self-disarm reads
   as the day ending, and one not yet written, with every other gate holding, as waiting: neither is a
   failure. The armed span says when an arm written before the loop's window was written, against the
@@ -1365,8 +1369,8 @@ rather than drawn empty:
 - **decisions**: the live loop's own journal, full width (the same card today's detail draws), or one
   line when it is empty. Paper's decisions are never shown under Live.
 - **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in
-  `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Realized and marked by
-  session is paper only until the live ledger has a mark (#1950).
+  `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Performance opens with
+  the live book realized and marked by session, as paper's card.
 
 The changes tab shows one line, "No live read for this
 tab.", with a link to today, never the paper book's figures under a live label; help is the same in

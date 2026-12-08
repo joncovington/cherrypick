@@ -165,7 +165,7 @@ def _sessions(first: str, last: str) -> list[str]:
     return out
 
 
-def equity(conn, arm: str | None = None) -> dict:
+def equity(conn, arm: str | None = None, *, bids_from=None) -> dict:
     """Each arm's book by session, from its first buy to the last session the ledger saw.
 
     Per session: `realized` is the cumulative net of lots sold by its close; `unrealized` is what
@@ -175,13 +175,16 @@ def equity(conn, arm: str | None = None) -> dict:
     (the loop did not run, or read no quote) has `unrealized` and `marked` None and counts the lot
     in `unmarked`: a gap, never a carried-forward price. The latest session is marked at its latest
     tick, so while it is in progress the point moves.
+
+    `bids_from` reads the session bids from another ledger: the live ledger stores none, so its book is
+    marked at the paper loop's recorded bids (`cli equity --live`, #1950).
     """
     sql, args = "SELECT * FROM ladder_positions", []
     if arm is not None:
         sql += " WHERE arm = ?"
         args.append(arm)
     lots = [dict(r) for r in conn.execute(sql + " ORDER BY buy_session, id", args)]
-    bids = _session_bids(conn)
+    bids = _session_bids(conn if bids_from is None else bids_from)
     if not lots:
         return {"arms": {}}
     sold = [r["sell_session"] for r in lots if r["sell_session"]]

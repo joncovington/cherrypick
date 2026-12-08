@@ -68,3 +68,17 @@ def test_summary_live_reads_the_live_ledger_with_papers_marks(tmp_path, capsys):
     assert code == 0 and out["ok"] is True and out["mode"] == "live"
     assert out["arms"] == {} and out["marks"] == {} and out["open_lots"] == []
     assert out["live_arm"] == "session"
+
+
+def test_equity_live_reads_the_live_ledger_marked_from_paper_and_refuses_without_one(tmp_path, capsys):
+    from cherrypick.ladder import cli, db, live_db
+
+    paper = str(tmp_path / "paper_trades.db")
+    db.connect(paper).close()
+    code = cli.main(["--db", paper, "equity", "--live", "--live-db", str(tmp_path / "none.db")])
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["ok"] is False and "no live ledger" in out["error"]
+    live_db.connect(str(tmp_path / "live_trades.db")).close()
+    code = cli.main(["--db", paper, "equity", "--live", "--live-db", str(tmp_path / "live_trades.db")])
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["ok"] is True and out["mode"] == "live" and out["arms"] == {}

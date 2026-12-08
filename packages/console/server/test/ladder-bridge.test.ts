@@ -9,6 +9,7 @@ import {
   normaliseStatus,
   normaliseSummary,
   readLadderEquity,
+  readLadderLiveEquity,
   readLadderLiveSummary,
   readLadderStatus,
   readLadderSummary,
@@ -203,6 +204,23 @@ describe("the live summary", () => {
   });
 });
 
+describe("the live equity", () => {
+  it("asks equity --live over the live ledger beside the paper one, and passes a refusal on", async () => {
+    const seen: string[][] = [];
+    const point = { session: "2026-12-07", realised: 0, unrealised: -5.85, total: -5.85, open: 2, unmarked: 0 };
+    setLadderCaller(async (db, verb, extra = []) => {
+      seen.push([db, verb, ...extra]);
+      return { ok: true, json: { ok: true, mode: "live", arms: { session: [point] } }, error: null };
+    });
+    const out = await readLadderLiveEquity("/d/paper_trades.db", "/d/live_trades.db");
+    expect(out).toMatchObject({ ok: true, error: null });
+    expect(out.arms).toEqual(normaliseEquity({ arms: { session: [point] } }).arms);
+    expect(seen).toEqual([["/d/paper_trades.db", "equity", "--live", "--live-db", "/d/live_trades.db"]]);
+    setLadderCaller(async () => ({ ok: true, json: { ok: false, error: "no live ledger at x" }, error: null }));
+    expect(await readLadderLiveEquity("p", "l")).toEqual({ ok: false, error: "no live ledger at x", arms: {} });
+  });
+});
+
 // --------------------------------------------------------------------------- against the module itself
 const REPO = path.resolve(__dirname, "..", "..", "..", "..");
 
@@ -232,6 +250,42 @@ function moduleLiveSummary(): Record<string, unknown> | null {
     return null;
   }
 }
+
+/** `cli equity --live` from THIS checkout's source over empty ledgers, in a throwaway home. */
+function moduleLiveEquity(): Record<string, unknown> | null {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-live-equity-"));
+  const script = [
+    "import os, sys",
+    "root, home = sys.argv[1], sys.argv[2]",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'core'))",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'ladder', 'src'))",
+    "from cherrypick.ladder import cli, db, live_db",
+    "paper, live = os.path.join(home, 'paper_trades.db'), os.path.join(home, 'live_trades.db')",
+    "db.connect(paper).close()",
+    "live_db.connect(live).close()",
+    "raise SystemExit(cli.main(['--db', paper, 'equity', '--live', '--live-db', live]))",
+  ].join("\n");
+  const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, CHERRYPICK_HOME: home },
+  });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return JSON.parse(out.stdout) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+const theirEquity = moduleLiveEquity();
+
+describe.skipIf(theirEquity === null)("the live equity bridge passes on what the module itself prints", () => {
+  it("has every key the bridge reads", () => {
+    expect(theirEquity).toMatchObject({ ok: true, mode: "live", arms: {} });
+    expect(normaliseEquity(theirEquity!)).toEqual({ arms: {} });
+  });
+});
 
 const theirs = moduleLiveSummary();
 

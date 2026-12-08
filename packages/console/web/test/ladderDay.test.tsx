@@ -983,3 +983,36 @@ describe("the live day's session calendar", () => {
     expect(out).toContain('aria-label="Pick a session"');
   });
 });
+
+describe("the live day, marked at the recorded bids", () => {
+  const marked = () =>
+    liveDay({
+      net: { bought: 2, sold: 0, gross_pnl: 0, fees: 0, net_pnl: 0, open_at_close: 2, marked_change: -5.81, unmarked: 0 },
+      open_lots: [
+        { position_id: "s:1", symbol: "TQQQ", shares: 7, cost: 34.18, bought_session: "2026-12-01", bid: 33.19 },
+        { position_id: "s:2", symbol: "TQQQ", shares: 7, cost: 33.03, bought_session: "2026-12-01", bid: 33.19 },
+      ],
+      fund_days: { TQQQ: fund() },
+      paper_twin: { arm: "live-shadow", bought: 2, sold: 0, net_pnl: 0, marked_change: -5.74 },
+    });
+
+  it("adds the marked change and the open lots to the tiles", () => {
+    const tiles = words.liveStory(marked()).tiles;
+    const mc = tiles.find((t) => t.k === "Marked change")!;
+    expect(mc.v).toBe("-$5.81");
+    expect(mc.s).toBe("2 lots held, at the recorded bid, gross");
+    expect(tiles.find((t) => t.k === "Open lots")).toMatchObject({ v: "2", s: "TQQQ ×7 at 33.03 · TQQQ ×7 at 34.18" });
+    const none = words.liveStory(liveDay({ net: { ...marked().net, marked_change: null, unmarked: 1 } })).tiles;
+    expect(none.find((t) => t.k === "Marked change")).toMatchObject({ v: "n/r", s: "1 lot with no recorded bid" });
+    // An older module with no marks: no tile, rather than a zero.
+    expect(words.liveStory(liveDay()).tiles.some((t) => t.k === "Marked change")).toBe(false);
+  });
+
+  it("draws each live fund through the session and a marked change on both rows", () => {
+    const out = html(<LadderLiveDayView res={{ ok: true, data: marked(), error: null }} status={gates(true)} detail={null} />);
+    expect(out).toContain("TQQQ through the session");
+    expect(out).toContain("Marked change");
+    expect(out).toContain("-$5.81");
+    expect(out).toContain("-$5.74");
+  });
+});
