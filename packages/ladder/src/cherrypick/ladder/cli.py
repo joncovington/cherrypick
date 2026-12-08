@@ -4,7 +4,8 @@ read-only.
     status     today's reference closes, each arm's next buy level, open lots
     check      would the paper loop stop on its config? (the watchdog's `config_check_argv`)
     lots       every lot with its money laid out to add up (--arm, --open, --closed)
-    summary    each arm's forward read: lots, net, holds, what is still open
+    summary    each arm's forward read: lots, net, holds, what is still open (--live: the live ledger,
+               its held lots marked at paper's latest recorded bid, gross; unmarked where none)
     equity     each arm by session: realized net, and realized plus open lots marked at the bid
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
@@ -57,10 +58,44 @@ def cmd_lots(args) -> int:
 
 
 def cmd_summary(args) -> int:
-    from cherrypick.ladder import analytics, db
+    from cherrypick.ladder import analytics, db, live_db, live_gates
 
-    conn = db.connect_ro(args.db)
-    return _print({"ok": True, **analytics.summary(conn, args.arm), "breaks": db.measurement_breaks(conn)})
+    if not args.live:
+        conn = db.connect_ro(args.db)
+        return _print(
+            {"ok": True, **analytics.summary(conn, args.arm), "breaks": db.measurement_breaks(conn)}
+        )
+    live_path = args.live_db or live_db.live_db_path()
+    if not pathlib.Path(live_path).exists():
+        return _print({"ok": False, "error": f"no live ledger at {live_path}: the live loop has not ticked"})
+    # The arm the live block runs, so a reader can name it before its first lot.
+    live_arm = str(live_gates.live_block(load_config(args.config)).get("arm") or "").strip() or None
+    paper_path = db.resolve_path(args.db)
+    live = live_db.connect_ro(live_path)
+    paper = db.connect_ro(paper_path) if pathlib.Path(paper_path).exists() else None
+    try:
+        return _print(
+            {
+                "ok": True,
+                "mode": "live",
+                "live_arm": live_arm,
+                **analytics.live_summary(live, paper, args.arm),
+                "breaks": db.measurement_breaks(live) if _has_breaks(live) else [],
+            }
+        )
+    finally:
+        live.close()
+        if paper is not None:
+            paper.close()
+
+
+def _has_breaks(conn) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'measurement_breaks'"
+        ).fetchone()
+        is not None
+    )
 
 
 def cmd_equity(args) -> int:
@@ -207,6 +242,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_lots)
     p = sub.add_parser("summary")
     p.add_argument("--arm")
+    p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's recorded bids")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_summary)
     p = sub.add_parser("equity")
     p.add_argument("--arm")

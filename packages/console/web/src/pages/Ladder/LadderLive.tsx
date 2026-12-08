@@ -3,11 +3,13 @@ import {
   type LadderLiveDay,
   type LadderLiveGate,
   type LadderLiveOrder,
+  type LadderArmDecl,
   type LadderLivePayload,
   type LadderLiveStatus,
+  type LadderLiveSummary,
 } from "@console/shared";
 import { Link } from "react-router-dom";
-import { Card, DataCard } from "../../components/DataTable";
+import { Card, DataCard, PnlCell } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
@@ -322,13 +324,25 @@ function feeSource(s: string | null): string {
   return s === "broker" ? "broker's own rows" : s === "modeled" ? "modeled (the schedule)" : "not recorded";
 }
 
-function OpenLots({ live }: { live: LadderLivePayload | undefined }) {
+function OpenLots({ live, marks }: { live: LadderLivePayload | undefined; marks: LadderLiveSummary | undefined }) {
   const lots = live?.openLots ?? [];
   return (
     <DataCard
-      title="open live lots"
+      title="open live lots · at the recorded bid, gross"
       className="lv-12"
-      headers={["arm", "fund", "bought (ET)", "lot", "cost", "target", "held", "sell at the broker", "fees so far"]}
+      headers={[
+        "arm",
+        "fund",
+        "bought (ET)",
+        "lot",
+        "cost",
+        "target",
+        "held",
+        "sell at the broker",
+        "fees so far",
+        "bid",
+        "value at the bid, gross",
+      ]}
       loading={live === undefined}
       isError={live?.ledger === "failed"}
       rowCount={lots.length}
@@ -343,7 +357,14 @@ function OpenLots({ live }: { live: LadderLivePayload | undefined }) {
                 A lot is shares the loop bought at a resting limit and is waiting to sell at its target. Cost is shares times the price
                 paid, whole position and negative (a debit). The sell is the order resting at the broker for this lot, with its state, limit
                 and time in force; a lot with none shows a dash. Fees so far are the buy&apos;s, from the schedule until the broker&apos;s
-                own rows are read. There is no mark on a live lot here and no stop.
+                own rows are read. There is no stop.
+              </p>
+            </HelpSection>
+            <HelpSection title="The mark">
+              <p>
+                The live loop stores no bid, so a held lot is marked at the recorded bid: the latest bid the paper loop read for the fund,
+                with its time on the cell. Value at the bid is shares times that bid, whole position and gross, before the fees on a sale;
+                the figure in brackets is that value less the cost. A fund paper has no bid for shows a dash, never a zero.
               </p>
             </HelpSection>
             <HelpWarn title={`Past ${String(LADDER_HOSPITAL_DAYS)} days`}>
@@ -383,9 +404,33 @@ function OpenLots({ live }: { live: LadderLivePayload | undefined }) {
               : `${l.sell.state}${l.sell.final ? " (ended)" : ""} · ${price(l.sell.limit)}${l.sell.tif ? ` · ${l.sell.tif}` : ""}`}
           </td>
           <td title={feeSource(l.feesSource)}>{l.buyFees === null ? "n/r" : fmtMoney(l.buyFees)}</td>
+          <LotMark mark={marks?.openLots[l.positionId]} />
         </tr>
       ))}
     </DataCard>
+  );
+}
+
+/** A held live lot's bid and value at it, from `summary --live`; a dash for each with no mark. */
+function LotMark({ mark }: { mark: LadderLiveSummary["openLots"][string] | undefined }) {
+  if (mark === undefined || mark.bid === null || mark.valueAtBid === null) {
+    return (
+      <>
+        <td>—</td>
+        <td>—</td>
+      </>
+    );
+  }
+  return (
+    <>
+      <td title={mark.at === null ? undefined : `the recorded bid, ${whenEt(mark.at.slice(0, 10), mark.at)} ET`}>{price(mark.bid)}</td>
+      <td>
+        {fmtMoney(mark.valueAtBid)}{" "}
+        <span className={mark.changeAtBid !== null && mark.changeAtBid < 0 ? "pnl-neg" : "pnl-pos"} title="value at the bid less the cost">
+          ({fmtCash(mark.changeAtBid)})
+        </span>
+      </td>
+    </>
   );
 }
 
@@ -497,8 +542,16 @@ export function ledgerLine(live: LadderLivePayload | undefined, whenEmpty: strin
   return live?.ledger === "absent" ? "No live ledger on this machine yet." : whenEmpty;
 }
 
-/** The open lots tab under Live: the live book's held lots, with no bid or value (the live ledger keeps no mark on a held lot). */
-export function LadderLiveLots({ live, status }: { live: LadderLivePayload | undefined; status: LadderLiveStatus | undefined }) {
+/** The open lots tab under Live: the live book's held lots, marked at paper's recorded bid (`marks`, `summary --live`). */
+export function LadderLiveLots({
+  live,
+  status,
+  marks,
+}: {
+  live: LadderLivePayload | undefined;
+  status: LadderLiveStatus | undefined;
+  marks?: LadderLiveSummary | undefined;
+}) {
   const notes = <LiveLedgerNotes live={live} status={status} />;
   if (live !== undefined && live.openLots.length === 0) {
     return (
@@ -514,7 +567,7 @@ export function LadderLiveLots({ live, status }: { live: LadderLivePayload | und
     <div className="pf-layout">
       {notes}
       <Section concept="stand" tag="the book" question="Which live lots are held?">
-        <OpenLots live={live} />
+        <OpenLots live={live} marks={marks} />
       </Section>
     </div>
   );
@@ -538,6 +591,91 @@ export function LadderLiveDecisions({ live, status }: { live: LadderLivePayload 
       {notes}
       <Section concept="add" tag="decisions" question="What did the live loop decide, and why?">
         <Journal live={live} className="lv-12" />
+      </Section>
+    </div>
+  );
+}
+
+/** The arms tab under Live: the live arm's declared row and its reading in paper's columns, from
+ *  `summary --live`. An unmarked arm says so and draws no total. */
+export function LadderLiveArms({ summary, decl = [] }: { summary: LadderLiveSummary | undefined; decl?: LadderArmDecl[] }) {
+  const names = Object.keys(summary?.arms ?? {});
+  const declared = decl.filter((a) => summary?.liveArm === a.arm || names.includes(a.arm));
+  return (
+    <div className="pf-layout">
+      {summary !== undefined && !summary.ok && <p className="integrity-warn">{summary.error}</p>}
+      <Section concept="dir" tag="the arm" question="What does the live arm do?">
+        <DataCard
+          title="the live arm"
+          className="lv-12"
+          headers={["arm", "entry", "target", "what it does"]}
+          loading={summary === undefined}
+          rowCount={declared.length}
+          empty={summary?.liveArm ? `${summary.liveArm} is not declared in the ladder's config` : "live.arm is not set"}
+        >
+          {declared.map((a) => (
+            <tr key={a.arm}>
+              <td>{a.arm}</td>
+              <td>{a.entry ?? "—"}</td>
+              <td>{a.target ?? "—"}</td>
+              <td className="muted" style={{ textAlign: "left" }}>
+                {a.summary ?? "—"}
+              </td>
+            </tr>
+          ))}
+        </DataCard>
+      </Section>
+      <Section concept="edge" tag="the reading" question="How is the live arm doing so far?">
+        <DataCard
+          title="by arm · live ledger"
+          className="lv-12"
+          headers={[
+            "arm",
+            "lots",
+            "sold",
+            "open",
+            "realised net",
+            "unrealised at the bid",
+            "total",
+            `sold within ${String(LADDER_HOSPITAL_DAYS)} d`,
+            `open past ${String(LADDER_HOSPITAL_DAYS)} d`,
+          ]}
+          loading={summary === undefined}
+          isError={summary !== undefined && !summary.ok}
+          rowCount={names.length}
+          numFrom={1}
+          empty="no live lot has been bought yet"
+          help={note(
+            "By arm, live",
+            "The figures",
+            "The live ledger's own lots. Realised net is the sold lots after fees. Unrealised at the bid is the held lots at paper's recorded bid, gross, before the fees on a sale: the live loop stores no bid. Where a held lot's fund has no recorded bid the arm reads unmarked and no total is drawn. Total is the two together.",
+          )}
+        >
+          {names.map((arm) => {
+            const a = summary!.arms[arm]!;
+            const total = a.unrealisedAtBid === null ? null : Math.round((a.netPnl + a.unrealisedAtBid) * 100) / 100;
+            return (
+              <tr key={arm}>
+                <td>{arm}</td>
+                <td>{a.lots}</td>
+                <td>{a.closed}</td>
+                <td>{a.open}</td>
+                <td
+                  className={a.netPnl > 0 ? "pnl-pos" : a.netPnl < 0 ? "pnl-neg" : undefined}
+                  title={`gross ${fmtMoney(a.grossPnl)} less fees ${fmtMoney(a.fees)}`}
+                >
+                  {fmtMoney(a.netPnl)}
+                </td>
+                <td title={a.unmarked > 0 ? `${String(a.unmarked)} held lot(s) with no recorded bid` : undefined}>
+                  {a.unrealisedAtBid === null ? <span className="muted">unmarked</span> : <PnlCell v={a.unrealisedAtBid} />}
+                </td>
+                <td>{total === null ? <span className="muted">—</span> : <PnlCell v={total} />}</td>
+                <td>{a.soldWithin18d}</td>
+                <td className={a.inHospital > 0 ? "pnl-neg" : undefined}>{a.inHospital}</td>
+              </tr>
+            );
+          })}
+        </DataCard>
       </Section>
     </div>
   );

@@ -25,3 +25,46 @@ def test_arm_settings_prints_each_arm_of_the_config_it_is_given(capsys, tmp_path
     doc = json.loads(capsys.readouterr().out)
     assert doc["ok"] is True and doc["module"] == "ladder"
     assert [a["name"] for a in doc["arms"]] == ["only-here"]
+
+
+def test_summary_live_says_when_there_is_no_live_ledger(tmp_path, capsys):
+    from cherrypick.ladder import cli, db
+
+    db.connect(str(tmp_path / "paper_trades.db")).close()
+    code = cli.main(
+        [
+            "--db",
+            str(tmp_path / "paper_trades.db"),
+            "summary",
+            "--live",
+            "--live-db",
+            str(tmp_path / "none.db"),
+        ]
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["ok"] is False and "no live ledger" in out["error"]
+
+
+def test_summary_live_reads_the_live_ledger_with_papers_marks(tmp_path, capsys):
+    from cherrypick.ladder import cli, db, live_db
+
+    db.connect(str(tmp_path / "paper_trades.db")).close()
+    live_db.connect(str(tmp_path / "live_trades.db")).close()
+    cfg = tmp_path / "ladder.json"
+    cfg.write_text(json.dumps({"live": {"arm": "session"}}))
+    code = cli.main(
+        [
+            "--config",
+            str(cfg),
+            "--db",
+            str(tmp_path / "paper_trades.db"),
+            "summary",
+            "--live",
+            "--live-db",
+            str(tmp_path / "live_trades.db"),
+        ]
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["ok"] is True and out["mode"] == "live"
+    assert out["arms"] == {} and out["marks"] == {} and out["open_lots"] == []
+    assert out["live_arm"] == "session"

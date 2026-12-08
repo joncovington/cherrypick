@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { LadderLiveClosedLot, LadderLiveOpenLot, LadderLivePayload, LadderLiveStatus } from "@console/shared";
+import type { LadderLiveClosedLot, LadderLiveOpenLot, LadderLivePayload, LadderLiveStatus, LadderLiveSummary } from "@console/shared";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -12,7 +12,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderLiveDecisions, LadderLiveToday, LadderLiveLots, LadderNoLiveRead, LiveModeBadge, modeWords } =
+const { LadderLiveArms, LadderLiveDecisions, LadderLiveToday, LadderLiveLots, LadderNoLiveRead, LiveModeBadge, modeWords } =
   await import("../src/pages/Ladder/LadderLive");
 const { LadderLiveHistory } = await import("../src/pages/Ladder/LadderLiveHistory");
 const { LadderLightbox, liveModeSlides } = await import("../src/lightbox/manifests/LadderLightbox");
@@ -140,6 +140,35 @@ const sold: LadderLiveClosedLot = {
   sellFees: 0.05,
   feesSource: "broker",
 };
+
+const liveSummary = (over: Partial<LadderLiveSummary> = {}): LadderLiveSummary => ({
+  ok: true,
+  error: null,
+  liveArm: "session",
+  arms: {
+    session: {
+      lots: 3,
+      closed: 1,
+      open: 2,
+      netPnl: 9.42,
+      grossPnl: 9.5,
+      fees: 0.08,
+      unrealisedAtBid: null,
+      unmarked: 1,
+      soldWithin18d: 1,
+      inHospital: 1,
+      medianHoldDays: 1,
+      longestClosedHoldDays: 1,
+      oldestOpenDays: 31,
+      symbols: ["SOXL", "TQQQ"],
+    },
+  },
+  openLots: {
+    "session:TQQQ:2026-11-20:1": { bid: 51.1, at: "2026-11-20T19:59:20-05:00", valueAtBid: 1022, changeAtBid: 22 },
+    "session:SOXL:2026-10-20:1": { bid: null, at: null, valueAtBid: null, changeAtBid: null },
+  },
+  ...over,
+});
 
 const payload = (over: Partial<LadderLivePayload> = {}): LadderLivePayload => ({
   ledger: "ok",
@@ -332,9 +361,21 @@ describe("the live ledger", () => {
     expect(out).toContain("past 18 d");
     expect(out).toContain("working · 52.00 · GTC_EXT");
     expect(out).toContain("modeled (the schedule)");
-    // The live ledger keeps no mark on a held lot: no bid, no value.
-    expect(out).not.toContain("value at the bid");
-    expect(out).not.toMatch(/<th[^>]*>bid/);
+    // With no mark read yet, the columns are there and each cell is a dash, never a zero.
+    expect(out).toContain("value at the bid, gross");
+    expect(out).not.toContain("$0.00 (");
+  });
+
+  it("marks each held lot at paper's recorded bid, and leaves an unmarked one a dash", () => {
+    const out = html(<LadderLiveLots live={payload()} status={status()} marks={liveSummary()} />);
+    expect(out).toMatch(/<th[^>]*>bid/);
+    expect(out).toContain("51.10");
+    expect(out).toContain("$1,022.00");
+    expect(out).toContain("(+$22.00)");
+    expect(out).toContain("the recorded bid, 11-20 19:59 ET");
+    expect(out.toLowerCase()).not.toContain("paper");
+    // the SOXL lot has no recorded bid
+    expect(out.match(/<td>—<\/td>/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 
   it("shows a sold lot adding up, with its fees' source in their own column", () => {
@@ -393,7 +434,7 @@ describe("the tabs with no live read", () => {
 
   it("shows one line and a link to today, never the paper figures", () => {
     const shown = liveModeSlides(slides);
-    for (const id of ["arms", "changes"]) {
+    for (const id of ["changes"]) {
       const out = html(shown.find((s) => s.id === id)!.render());
       expect(out, id).toContain("No live read for this tab.");
       expect(out, id).toContain('href="/ladder/summary?mode=live"');
@@ -403,7 +444,7 @@ describe("the tabs with no live read", () => {
 
   it("leaves the tabs that have a live read, and help, as they are", () => {
     const shown = liveModeSlides(slides);
-    for (const id of ["summary", "positions", "history", "decisions", "performance", "costs", "guide"])
+    for (const id of ["summary", "positions", "history", "arms", "decisions", "performance", "costs", "guide"])
       expect(html(shown.find((s) => s.id === id)!.render()), id).toContain("PAPER FIGURES");
   });
 
@@ -411,6 +452,25 @@ describe("the tabs with no live read", () => {
     const out = html(<LadderNoLiveRead />);
     expect(out).toContain("No live read for this tab.");
     expect(out).not.toContain("<table");
+  });
+});
+
+describe("the arms tab under Live", () => {
+  it("shows the live arm's declared row and its reading in paper's columns, unmarked as such", () => {
+    const decl = [{ arm: "session", summary: "a fixed step under the previous close", entry: "session", target: "fixed", enabled: true }];
+    const out = html(<LadderLiveArms summary={liveSummary()} decl={decl} />);
+    expect(out).toContain("a fixed step under the previous close");
+    expect(out).toContain("unrealised at the bid");
+    expect(out).toContain("unmarked");
+    expect(out).toContain("$9.42");
+    expect(out).not.toContain("No live read for this tab.");
+    const marked = liveSummary({ arms: { session: { ...liveSummary().arms["session"]!, unrealisedAtBid: -5.81, unmarked: 0 } } });
+    const m = html(<LadderLiveArms summary={marked} decl={decl} />);
+    expect(m).toContain("-$5.81");
+    expect(m).toContain("$3.61"); // total: 9.42 realised + -5.81 unrealised
+    expect(html(<LadderLiveArms summary={liveSummary({ ok: false, error: "no live ledger at x", arms: {} })} decl={decl} />)).toContain(
+      "no live ledger at x",
+    );
   });
 });
 

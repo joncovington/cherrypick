@@ -54,8 +54,8 @@ import { readContangoMetrics, readCurveEquity, readPmccEquity } from "../service
 import { readContango, readContangoHistory } from "../readers/contango.js";
 import { readWeeklyput, readWeeklyputHistory, weeklyputDbPath } from "../readers/weeklyput.js";
 import { ladderDbPath, readLadder, readLadderHistory } from "../readers/ladder.js";
-import { readLadderEquity, readLadderStatus, readLadderSummary } from "../services/ladderBridge.js";
-import { readLadderLive } from "../readers/ladderLive.js";
+import { readLadderEquity, readLadderLiveSummary, readLadderStatus, readLadderSummary } from "../services/ladderBridge.js";
+import { ladderLiveDbPath, readLadderLive } from "../readers/ladderLive.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
 import { ladderDayDate, readLadderDay, readLadderLiveDay } from "../services/ladderDayBridge.js";
 import { readAutomations, readAutomationsHistory, readAutomationsPerformance } from "../readers/automations.js";
@@ -503,6 +503,8 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // --status`. Two GETs and no verb: arming is `/live-ladder-start`, never a route here.
   app.get("/api/ladder/live", async () => readLadderLive(config));
   app.get("/api/ladder/live/status", async () => readLadderLiveStatus());
+  // The live arm's summary, its held lots marked at paper's recorded bids (`cli summary --live`, read only).
+  app.get("/api/ladder/live/summary", async () => readLadderLiveSummary(ladderDbPath(config), ladderLiveDbPath(config)));
   // One session as what happened (`cli day`, `day.py`): the fills folded across arms, each arm's money,
   // the gaps and the next buys; live adds the arm, the dry-run intents and paper's twin. Read only.
   app.get<{ Querystring: { date?: string } }>("/api/ladder/day", async (req, reply) => {

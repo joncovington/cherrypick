@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   normaliseEquity,
+  normaliseLiveSummary,
   normaliseStatus,
   normaliseSummary,
   readLadderEquity,
+  readLadderLiveSummary,
   readLadderStatus,
   readLadderSummary,
   setLadderCaller,
@@ -132,5 +138,107 @@ describe("ladder equity", () => {
   it("refuses a point without a session rather than drawing it", async () => {
     setLadderCaller(async () => ({ ok: true, json: { arms: { chain: [{ realized: 1 }] } }, error: null }));
     expect((await readLadderEquity("a.db")).ok).toBe(false);
+  });
+});
+
+/** What `cherrypick.ladder.cli summary --live` prints (analytics.live_summary): one held lot unmarked. */
+const LIVE_SUMMARY = {
+  ok: true,
+  mode: "live",
+  live_arm: "session",
+  arms: {
+    session: {
+      lots: 3,
+      closed: 1,
+      open: 2,
+      net_pnl: 9.42,
+      gross_pnl: 9.5,
+      fees: 0.08,
+      open_cost: 470.47,
+      open_marked: null,
+      unrealised_at_bid: null,
+      unmarked: 1,
+      sold_within_18d: 1,
+      in_hospital: 0,
+      median_hold_days: 1,
+      longest_closed_hold_days: 1,
+      oldest_open_days: 1,
+      symbols: ["SOXL", "TQQQ"],
+    },
+  },
+  marks: { SOXL: { bid: 33.19, at: "2026-12-07T19:59:20-05:00" } },
+  open_lots: [
+    { position_id: "s:1", symbol: "SOXL", bid: 33.19, at: "2026-12-07T19:59:20-05:00", value_at_bid: 232.33, change_at_bid: -6.93 },
+    { position_id: "t:1", symbol: "TQQQ", bid: null, at: null, value_at_bid: null, change_at_bid: null },
+  ],
+  breaks: [],
+};
+
+describe("the live summary", () => {
+  it("keeps an unmarked arm and lot null, never zero", () => {
+    const out = normaliseLiveSummary(LIVE_SUMMARY);
+    expect(out.liveArm).toBe("session");
+    expect(out.arms["session"]).toMatchObject({ open: 2, unrealisedAtBid: null, unmarked: 1, netPnl: 9.42 });
+    expect(out.openLots["s:1"]).toEqual({ bid: 33.19, at: "2026-12-07T19:59:20-05:00", valueAtBid: 232.33, changeAtBid: -6.93 });
+    expect(out.openLots["t:1"]).toEqual({ bid: null, at: null, valueAtBid: null, changeAtBid: null });
+  });
+
+  it("asks summary --live over the live ledger beside the paper one, and passes a refusal on", async () => {
+    const seen: string[][] = [];
+    setLadderCaller(async (db, verb, extra = []) => {
+      seen.push([db, verb, ...extra]);
+      return { ok: true, json: LIVE_SUMMARY, error: null };
+    });
+    const out = await readLadderLiveSummary("/d/paper_trades.db", "/d/live_trades.db");
+    expect(out.ok).toBe(true);
+    expect(seen).toEqual([["/d/paper_trades.db", "summary", "--live", "--live-db", "/d/live_trades.db"]]);
+    setLadderCaller(async () => ({ ok: true, json: { ok: false, error: "no live ledger at x" }, error: null }));
+    expect(await readLadderLiveSummary("p", "l")).toMatchObject({
+      ok: false,
+      error: "no live ledger at x",
+      liveArm: null,
+      arms: {},
+      openLots: {},
+    });
+  });
+});
+
+// --------------------------------------------------------------------------- against the module itself
+const REPO = path.resolve(__dirname, "..", "..", "..", "..");
+
+/** `cli summary --live` from THIS checkout's source over empty ledgers, in a throwaway home. */
+function moduleLiveSummary(): Record<string, unknown> | null {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-live-summary-"));
+  const script = [
+    "import os, sys",
+    "root, home = sys.argv[1], sys.argv[2]",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'core'))",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'ladder', 'src'))",
+    "from cherrypick.ladder import cli, db, live_db",
+    "paper, live = os.path.join(home, 'paper_trades.db'), os.path.join(home, 'live_trades.db')",
+    "db.connect(paper).close()",
+    "live_db.connect(live).close()",
+    "raise SystemExit(cli.main(['--db', paper, 'summary', '--live', '--live-db', live]))",
+  ].join("\n");
+  const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, CHERRYPICK_HOME: home },
+  });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return JSON.parse(out.stdout) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+const theirs = moduleLiveSummary();
+
+describe.skipIf(theirs === null)("the live summary bridge passes on what the module itself prints", () => {
+  it("has every key the bridge reads", () => {
+    expect(theirs).toMatchObject({ ok: true, mode: "live", arms: {}, marks: {}, open_lots: [] });
+    expect(normaliseLiveSummary(theirs!)).toMatchObject({ arms: {}, openLots: {} });
+    expect(theirs).toHaveProperty("live_arm");
   });
 });

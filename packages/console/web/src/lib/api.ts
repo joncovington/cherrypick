@@ -18,6 +18,7 @@ import type {
   LadderPayload,
   LadderStatus,
   LadderSummary,
+  LadderLiveSummary,
   WeeklyputCycles,
   WeeklyputHistory,
   WeeklyputPayload,
@@ -1429,6 +1430,16 @@ export function useLadderStatus() {
 }
 
 /** The forward read per arm (`ladder summary`). */
+/** The live ledger's arms, held lots marked at paper's recorded bids (`summary --live`). */
+export function useLadderLiveSummary() {
+  return useQuery<LadderLiveSummary>({
+    queryKey: ["ladder-live-summary"],
+    queryFn: () => getJson<LadderLiveSummary>("/api/ladder/live/summary"),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
 export function useLadderSummary() {
   return useQuery<LadderSummary>({
     queryKey: ["ladder-summary"],
