@@ -16,7 +16,16 @@ import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
-import { ModelledChip, ModelledNote, floorCounts, floorKinds, modelledFlagText, withModelledHelp } from "../../components/ModelledMark";
+import {
+  ModelledChip,
+  ModelledNote,
+  ModelledTotalChip,
+  floorCounts,
+  floorKinds,
+  modelledFlagText,
+  modelledFoot,
+  withModelledHelp,
+} from "../../components/ModelledMark";
 import { FliesTile } from "../Flies/FliesSession";
 import { TimeLineChart } from "../../components/chart/TimeLineChart";
 import { SERIES_COLORS } from "../../components/Charts";
@@ -173,7 +182,24 @@ export function AutomationsPositions({ data }: { data: AutomationsPayload | unde
 const MONEY = tradeMoneyColumns<AutomationsHistoryRow>("the whole structure at the mid per share: a credit or a debit");
 
 export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
-  { id: "arm", header: "arm", kind: "describe", render: (r) => <Link to={automationHref(r.arm)}>{r.arm}</Link>, sortValue: (r) => r.arm },
+  {
+    id: "arm",
+    header: "arm",
+    title: "the automation; ⚑ marks a close modelled rather than measured, on the first column so it shows however the table scrolls",
+    kind: "describe",
+    render: (r) => (
+      <>
+        <Link to={automationHref(r.arm)}>{r.arm}</Link>
+        {r.modelled.length > 0 && (
+          <>
+            {" "}
+            <ModelledChip kinds={r.modelled} />
+          </>
+        )}
+      </>
+    ),
+    sortValue: (r) => r.arm,
+  },
   { id: "symbol", header: "name", kind: "describe", render: (r) => r.symbol, sortValue: (r) => r.symbol },
   { id: "entered", header: "entered", kind: "describe", render: (r) => r.entrySession, sortValue: (r) => r.entrySession },
   {
@@ -208,17 +234,7 @@ export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
     if (c.id === "exit")
       return { ...c, title: "what closing brought at the mid (+) or cost (−), or the settlement intrinsic at the posted close" };
     if (c.id === "slip") return { ...c, title: "the spread given up at the fills; charged as a cost and subtracted once" };
-    if (c.id === "net")
-      return {
-        ...c,
-        title: "gross − fees − settlement − slippage, at the suite's slippage model; ⚑ marks a close modelled rather than measured",
-        render: (r) => (
-          <>
-            <ModelledChip kinds={r.modelled} />
-            {c.render(r)}
-          </>
-        ),
-      };
+    if (c.id === "net") return { ...c, title: "gross − fees − settlement − slippage, at the suite's slippage model" };
     return c;
   }),
 ];
@@ -247,6 +263,7 @@ export function ClosedStructures({ arm }: { arm: string | null }) {
       footer={
         history.data !== undefined && (
           <>
+            <ModelledTotalChip counts={floorCounts(history.data)} withoutFloor={history.data.netPriced} />
             <TradeTotalsChip totals={history.data.totals} noun="structures" />
             <ModelledNote
               counts={floorCounts(history.data)}
@@ -263,7 +280,7 @@ export function ClosedStructures({ arm }: { arm: string | null }) {
         "Entry is the cash at the mid when it was opened, exit what closing or settling brought, and they add up to gross. Gross less fees, settlement and slippage is net. Open a row to see the structure as the order that opened it, every leg in the chain.",
       )}
       rowProps={(r) => ({
-        className: "cal-row-click",
+        className: r.modelled.length > 0 ? "cal-row-click modelled-row" : "cal-row-click",
         onClick: () => setOpen(open === r.positionId ? null : r.positionId),
       })}
       expanded={(r) =>
@@ -355,7 +372,7 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           title="drawdown"
           value={combined === undefined ? null : combined.trades === 0 ? "—" : fmtMoney(-combined.drawdown)}
           tone={combined !== undefined && combined.drawdown > 0 ? "neg" : "dim"}
-          foot="largest peak-to-trough fall of the running net, trades in exit order"
+          foot={modelledFoot(floorCounts(combined), "largest peak-to-trough fall of the running net, trades in exit order")}
           help={withModelledHelp(undefined, floorCounts(combined), "Drawdown")}
           flag={modelledFlagText(floorCounts(combined))}
         />

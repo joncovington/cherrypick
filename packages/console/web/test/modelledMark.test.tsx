@@ -8,6 +8,8 @@ import {
   floorKinds,
   modelledFlag,
   modelledFlagText,
+  modelledFoot,
+  ModelledTotalChip,
   withModelledHelp,
 } from "../src/components/ModelledMark";
 
@@ -37,6 +39,16 @@ describe("the modelled-close marker", () => {
     const both = text(<>{modelledFlag({ floor_settled: 2 }, "not predictions")}</>);
     expect(both).toContain("<span>not predictions</span>");
     expect(both).toContain("<span>⚑ 2 floor</span>");
+  });
+
+  it("adds the count to a tile's foot, and gives the totals' chip, only where one is counted", () => {
+    expect(modelledFoot({}, "base")).toBe("base");
+    expect(modelledFoot({ floor_settled: 2 }, "base")).toBe("base; counts 2 trades settled at a floor");
+    expect(text(<ModelledTotalChip counts={{}} withoutFloor={1} />)).toBe("");
+    expect(text(<ModelledTotalChip counts={{ floor_settled: 1 }} withoutFloor={818.07} />)).toContain(
+      "⚑ 1 at a floor · P&amp;L without it $818.07",
+    );
+    expect(text(<ModelledTotalChip counts={{ floor_settled: 2 }} withoutFloor={null} />)).toContain("no measured close without them");
   });
 
   it("puts the warning first in the card's help, and leaves help alone with nothing to warn of", () => {

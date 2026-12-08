@@ -93,6 +93,25 @@ export function withModelledHelp(
   };
 }
 
+/** A tile's foot with the count it includes: "…; counts 1 trade settled at a floor". `base` alone when there is none. */
+export function modelledFoot(counts: ModelledCounts | undefined, base: string): string {
+  const kinds = present(counts);
+  if (kinds.length === 0) return base;
+  return `${base}; counts ${kinds.map(([k, n]) => `${String(n)} ${n === 1 ? "trade" : "trades"} ${MODELLED_WORDS[k].one}`).join(" and ")}`;
+}
+
+/** The chip beside a table's totals: "⚑ 1 at a floor · P&L without it $818.07". Nothing when none is counted. */
+export function ModelledTotalChip({ counts, withoutFloor }: { counts: ModelledCounts | undefined; withoutFloor: number | null }) {
+  const n = counts?.floor_settled ?? 0;
+  if (n === 0) return null;
+  const it = n === 1 ? "it" : "them";
+  return (
+    <span className="chip chip-warn modelled-total">
+      ⚑ {String(n)} at a floor · {withoutFloor === null ? `no measured close without ${it}` : `P&L without ${it} ${fmtMoney(withoutFloor)}`}
+    </span>
+  );
+}
+
 /** A card's flag text: "⚑ 1 floor", beside any flag the card already has. Undefined when there is nothing to flag. */
 export function modelledFlag(counts: ModelledCounts | undefined, existing?: ReactNode): ReactNode {
   const mark = modelledFlagText(counts);

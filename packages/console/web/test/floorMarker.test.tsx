@@ -67,6 +67,7 @@ describe("performance and costs (#1742)", () => {
   it("flags the drawdown tile and the running net, chips the floored arm's row, and says the P&L without it", () => {
     const out = html(<AutomationsPerformancePage perf={PERF} />);
     expect(out.match(/⚑ 1 floor<\/button>/g)?.length).toBe(2); // the drawdown tile and the running-net card
+    expect(out).toContain("trades in exit order; counts 1 trade settled at a floor");
     expect(out).toContain('demo-floor</a> <span class="chip chip-warn modelled-chip"');
     expect(out).not.toMatch(/demo-ok<\/a> <span class="chip chip-warn modelled-chip"/);
     expect(out).toContain("⚑ 1 close settled at a floor: its net is the floor value");
@@ -115,7 +116,7 @@ describe("history (#1742)", () => {
     modelled,
   });
 
-  it("chips the floored row's net and notes the count and the P&L without it under the table", () => {
+  it("chips the floored row on its arm, tints it, and gives the count and the P&L without it by the totals and under the table", () => {
     const data: AutomationsHistory = {
       rows: [row("p1", -900, ["floor_settled"]), row("p2", 300, [])],
       totals: { positions: 2, gross: -600, fees: 0, settlementFees: 0, slippage: 0, net: -600 },
@@ -126,6 +127,10 @@ describe("history (#1742)", () => {
     c.setQueryData(["automations-history", { arm: null, from: null, to: null }], data);
     const out = html(<ClosedStructures arm={null} />, c);
     expect(out.match(/class="chip chip-warn modelled-chip"/g)?.length).toBe(1);
+    // On the first column, so it shows however far the table is scrolled.
+    expect(out).toMatch(/demo-arm<\/a> <span class="chip chip-warn modelled-chip"/);
+    expect(out.match(/class="cal-row-click modelled-row"/g)?.length).toBe(1);
+    expect(out).toContain("⚑ 1 at a floor · P&amp;L without it $300.00");
     expect(out).toContain("⚑ 1 structure settled at a floor");
     expect(out).toContain("P&amp;L without it is $300.00.");
   });
@@ -147,6 +152,7 @@ describe("a group (#1742)", () => {
     const out = html(<GroupUnitBody g={unit(COMBINED)} />);
     expect(out).toContain("no allocation set; 1 settled at a floor, P&amp;L without it $300.00");
     expect(out).toContain(`${FLAG}`);
+    expect(out).toContain("largest fall of the members&#x27; running net; counts 1 trade settled at a floor");
     expect(out).toContain("⚑ 1 floor</button>");
   });
 
