@@ -17,7 +17,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
 | Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
-| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals, settings | Every arm and automation scored, every arm side by side, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
+| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, studies, signals, settings | Every arm and automation scored, every arm side by side, research studies side by side window by window, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
 | Config | `/config` | live, arms, modules & symbols, timing & cadence, alerts, position rules, then prefs | The one place configuration is edited, through the orchestrator's config editor. Always lists every toggle. |
@@ -172,7 +172,7 @@ an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`
 - **The one exception fails closed: what shows the vendor's licensed data** (`FAIL_CLOSED_SLIDES`,
   `isBacktestResultsOn` in `visibility.ts`). The Backtest page itself is always shown: its register
   rows, its queue and studies over our own data are not the vendor's. Its `runs` and `data` tabs and
-  Compare's `slices` show only results derived from licensed vendor history, whose licence forbids
+  Compare's `slices` and `studies` show only results derived from licensed vendor history, whose licence forbids
   redistribution. They are shown only when the reply was read and says
   `features.backtest_results === true`. That is true from setup until the licence's purge date, so
   through the keeping and final-review weeks after its end. They are hidden while loading, on
@@ -881,7 +881,8 @@ that prompted it), the gates the study uses in plain words, every arm charted by
 measure picked (gain over baseline first, then gain where both entered, net per session, net per
 trade, return on buying power, entries a session) with its t-statistic, and the arm table. Every
 sentence and suggestion is the orchestrator's (`studyreport.py`, fixed rules, never a model); the
-tab draws and prints. The slug and date are checked before anything spawns. The others: overview (the decision, a
+tab draws and prints. While the results gate is open and the study can be compared, the tab and the
+lightbox's header link to Compare → `studies` with the study picked ("compare"). The slug and date are checked before anything spawns. The others: overview (the decision, a
 stale note, and the run's figures, fetched on open from the newest result file that names a run:
 each arm's net a session, sessions, trades a session and verdict, and each arm's running net, legend
 entries hiding a line so one wide arm cannot flatten the rest; control starts hidden, with a note, when
@@ -1870,6 +1871,26 @@ come from a licensed replay: the tab fails closed (`FAIL_CLOSED_SLIDES`, `visibi
 or unread, it leaves the rail and its URL falls to Compare's first tab) and the server refuses
 `/api/backtest/slices` on its own. Greyed cells stay greyed and the page
 says a cell is never a gate. Both rename and render; every rule is the Python side's. An "In plain English" card heads each report: what the report is and what R means, the overall result against zero, one sentence a dimension (one group, too few groups with 30 trades, separated -- two groups' 95% intervals do not overlap -- or overlapping), the upshot, and how to use it. The reading is the reader's (`analysis`, `readDimension`); the card only words it. The weekday and event-day cuts show a Days column and "Random days as good" (`placebo.beaten_by`, the share of random sets of as many days that did at least as well), and the card adds that reading to a whole-day dimension's sentence, because a trade interval overstates days whose trades move together. Both columns appear only where the report carries them.
+
+**Compare → `studies`** (`pages/Compare/StudiesTab.tsx` over `GET /api/compare/studies?s=&fill=` →
+`services/studyCompareBridge.ts` → `cherrypick.cli study-compare`, the orchestrator's `studycompare.py`
+over the backtest's `read study-compare`) sets up to six research studies side by side, window by
+window. The picks ride in `?s=`, the fill in `?fill=` (model, the verdict's, or mid). The picker lists
+every study; one without rows beside its result (`trades.jsonl`, written by a run since this tab
+arrived) is listed with its reason and cannot be picked. Below it: a strip of the windows compared,
+each judged or only read and by whom; each study's recorded verdict per arm with its reason, its
+register status, and a provisional, stale or holdout-seen mark ("Everything else here is a reading,
+never a verdict"); a table of every arm in each window plus the whole span, each cell the mean net a
+trade on the fill read (labelled "at mid" on mid), capital t, delta t and the three bars; and the
+definitions. A cell on a study's own judged window at its verdict fill is the recorded part, marked
+VERDICT; any other figure is a reading by the study's own rule with no split and no coverage floor,
+marked so; a cell with no figure says why in words (not replayed here, replayed for part of this
+window, not read by its verdict, the fill not recorded, past a seen holdout's design part). Bars take
+the Backtest page's verdict colours, never a P&L's. The tab fails closed like `slices`
+(`FAIL_CLOSED_SLIDES`), and the route answers the unknown-route 404 before any spawn while the results
+gate is not read as open, then checks each slug, the count and the fill. A three-study read runs each
+study's tail bootstrap per window, in parallel, and takes seconds; the bridge memoises 30 s and allows
+two minutes. Every figure and word is the Python side's; the tab draws.
 
 **Compare → `signals`** (`pages/Compare/SignalsTab.tsx` over `GET /api/signals` and
 `GET /api/signals/:name` → `services/signalStudyBridge.ts` → `python -m cherrypick.backtest read

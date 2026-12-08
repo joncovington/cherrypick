@@ -30,6 +30,18 @@ holdout once (a marker is written before the read).
   counted `settled`, so the research queue passes a repeat pass with nothing left to serve. Paths are recorded in `eod_chain_paths`, resumable the same way, and `--stop-by` bounds a
   run as it does `fetch-chains`, so the research queue can run one.
 The console's Backtest page reads `python -m cherrypick.backtest read overview|run` (`readout.py`).
+Compare → `studies` reads `read study-compare [--ids item122,item123] [--fill model|mid]`
+(`study/compare.py`): from each study folder under `results/research/` only `results.json` and its
+rows file, `trades.jsonl`, written beside it by the kit (`study/rows.py`): a header with the result's
+`inputs`, the fills, the verdict's fill and the study's windows (each judged part with its index in
+the block, and each reported-only window), then one line per arm, fill and trade, judged rows cut to
+the parts the verdict read. Rows whose `inputs` or judged-part counts differ from the result are
+refused. With no `--ids` it lists every study folder and why one cannot be compared (`no rows file`,
+`rows do not match the result`, `a yearly rule`, ...). Columns are the picks' read judged parts and
+reported windows, identical spans merged, then the whole span. A cell is the recorded part (`verdict`)
+on a study's own judged window at its verdict fill, else a `reading` by its rule with no split and no
+coverage floor (Holm kept) where its rows cover every session of the column, else words; readings run
+in parallel. `trades.jsonl` is derived like the result: `purge --derived` removes it.
 The page is always shown; **what shows this package's licensed results fails closed**: the runs and
 data tabs, run figures, study reports and notes, queue logs and licensed signal studies are shown
 only while the orchestrator's `features.backtest_results` is true (`orchestrator/backtestgate.py`:
