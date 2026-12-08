@@ -481,3 +481,115 @@ def test_stale_chains_absent_degrades_cleanly(monkeypatch, calls, tmp_path):
     findings = wd._check_streamer_health("streamer", tmp_path, _spec())
     assert findings[0].status == wd.OK
     assert calls["start"] == [] and calls["stop"] == []
+
+
+# --------------------------------------------------------------------------- overnight symbols
+# `streamer.overnight_symbols` keeps the producer up outside the session while those symbols' venues
+# trade (`timeutil.in_extended_hours`), so their quotes stay current around the clock. On 2026-12-08
+# the machine rebooted at 01:44 ET and nothing restarted the streamer until 09:15.
+def _overnight_cfg(root, symbols=("SOXL", "TQQQ"), **overrides):
+    spec = {"enabled": True, "path": str(root), **_spec(**overrides), "overnight_symbols": list(symbols)}
+    return {"streamer": spec}
+
+
+def _old_connection():
+    return "2026-01-01T00:00:00+00:00"
+
+
+def test_overnight_down_is_started(monkeypatch, calls, tmp_path):
+    _status(monkeypatch, {"running": False})
+    findings = wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=True)
+    assert len(calls["start"]) == 1 and calls["stop"] == []
+    assert findings[0].status == wd.WARN and "overnight" in findings[0].title.lower()
+
+
+def test_overnight_needs_its_symbols(monkeypatch, calls, tmp_path):
+    """Without `overnight_symbols` the off-session check is exactly what it was."""
+    _status(monkeypatch, {"running": False})
+    cfg = {"streamer": _spec(enabled=True, path=str(tmp_path))}
+    findings = wd._check_producer(cfg, in_session=False, extended_hours=True)
+    assert calls["start"] == [] and findings[0].status == wd.OK
+    assert "not running (off-hours" in findings[0].message
+
+
+def test_overnight_outside_extended_hours_is_unchanged(monkeypatch, calls, tmp_path):
+    _status(monkeypatch, {"running": False})
+    findings = wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=False)
+    assert calls["start"] == [] and findings[0].status == wd.OK
+
+
+def test_overnight_fresh_quote_is_ok(monkeypatch, calls, tmp_path):
+    _status(
+        monkeypatch,
+        {
+            "running": True,
+            "connected_since": _old_connection(),
+            "oldest_event_age_s": 9000,  # SPX options are silent overnight: never judged here
+            "underlyings_stale_age_s": 9000,
+            "underlying_quote_ages_s": {"SOXL": 4.0, "TQQQ": 2000.0, "SPX": 9000.0},
+        },
+    )
+    findings = wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=True)
+    assert calls["start"] == [] and calls["stop"] == []
+    assert findings[0].status == wd.OK and "SOXL" in findings[0].message
+
+
+def test_overnight_silent_quotes_restart(monkeypatch, calls, tmp_path):
+    _status(
+        monkeypatch,
+        {
+            "running": True,
+            "connected_since": _old_connection(),
+            "underlying_quote_ages_s": {"SOXL": 1500.0, "TQQQ": 1300.0},
+        },
+    )
+    findings = wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=True)
+    assert len(calls["stop"]) == 1 and len(calls["start"]) == 1
+    assert findings[0].status == wd.WARN
+
+
+def test_overnight_silence_limit_is_config(monkeypatch, calls, tmp_path):
+    _status(
+        monkeypatch,
+        {"running": True, "connected_since": _old_connection(), "underlying_quote_ages_s": {"SOXL": 1500.0}},
+    )
+    cfg = _overnight_cfg(tmp_path, symbols=("SOXL",), overnight_stale_seconds=1800)
+    wd._check_producer(cfg, in_session=False, extended_hours=True)
+    assert calls["start"] == [] and calls["stop"] == []
+
+
+def test_overnight_settling_does_not_restart(monkeypatch, calls, tmp_path):
+    just_now = datetime.now(timezone.utc).isoformat()
+    _status(
+        monkeypatch,
+        {"running": True, "connected_since": just_now, "underlying_quote_ages_s": {"SOXL": 5000.0}},
+    )
+    wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=True)
+    assert calls["start"] == [] and calls["stop"] == []
+
+
+def test_overnight_symbol_nobody_streams_warns_without_restart(monkeypatch, calls, tmp_path):
+    """A restart cannot subscribe a symbol no module requests: say so instead of looping."""
+    _status(
+        monkeypatch,
+        {"running": True, "connected_since": _old_connection(), "underlying_quote_ages_s": {"SPX": 9000.0}},
+    )
+    findings = wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=True)
+    assert calls["start"] == [] and calls["stop"] == []
+    assert findings[0].status == wd.WARN and "SOXL" in findings[0].message
+
+
+def test_overnight_no_auto_restart_only_warns(monkeypatch, calls, tmp_path):
+    _status(monkeypatch, {"running": False})
+    findings = wd._check_producer(
+        _overnight_cfg(tmp_path, auto_restart=False), in_session=False, extended_hours=True
+    )
+    assert calls["start"] == [] and findings[0].status == wd.WARN
+
+
+def test_overnight_held_producer_is_left_alone(monkeypatch, calls, tmp_path):
+    _status(monkeypatch, {"running": False})
+    monkeypatch.setattr(wd._holds, "is_held", lambda name: {"by": "test"})
+    monkeypatch.setattr(wd._holds, "describe", lambda name, held: "held for a test")
+    findings = wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=True)
+    assert calls["start"] == [] and findings[0].status == wd.OK

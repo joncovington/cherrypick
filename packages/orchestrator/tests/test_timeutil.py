@@ -140,3 +140,28 @@ def test_a_calendar_failure_degrades_to_weekday_only(monkeypatch):
 
     monkeypatch.setattr(cal, "nyse_holidays", lambda year: (_ for _ in ()).throw(RuntimeError("boom")))
     assert timeutil.load_holidays([2026]) == set()
+
+
+# --------------------------------------------------------------------------- extended hours
+# The venues behind an ETF's overnight quote trade from 20:00 ET the evening before a trading day
+# through that day's pre-market, then post-market to 20:00 after its close. Sunday 20:00 opens the
+# week; Friday 20:00 closes it; a holiday's night is dark. Probed 2026-12-08 (SOXL 5m candles).
+@pytest.mark.parametrize(
+    "when, expected",
+    [
+        ((2026, 12, 7, 17, 0), True),  # Monday post-market
+        ((2026, 12, 7, 21, 0), True),  # Monday night, before Tuesday
+        ((2026, 12, 8, 2, 0), True),  # Tuesday overnight
+        ((2026, 12, 8, 8, 0), True),  # Tuesday pre-market
+        ((2026, 12, 8, 10, 0), False),  # in session: the session checks own it
+        ((2026, 12, 11, 19, 59), True),  # Friday post-market
+        ((2026, 12, 11, 20, 0), False),  # Friday night: the week is over
+        ((2026, 12, 12, 12, 0), False),  # Saturday
+        ((2026, 12, 13, 19, 59), False),  # Sunday before the open
+        ((2026, 12, 13, 20, 0), True),  # Sunday 20:00 opens Monday's overnight
+        ((2026, 12, 24, 21, 0), False),  # the night before a holiday
+        ((2026, 12, 25, 2, 0), False),  # the holiday itself
+    ],
+)
+def test_extended_hours_follow_the_overnight_week(when, expected):
+    assert timeutil.in_extended_hours(_et(*when), HOLIDAYS) is expected

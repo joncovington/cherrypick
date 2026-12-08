@@ -9,7 +9,7 @@ if that lookup fails we degrade to a weekday-only check rather than failing the 
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, timedelta
 from datetime import time as dtime
 from typing import Any
 
@@ -39,6 +39,7 @@ _DEFAULT_TZ = "America/New_York"
 MARKET_OPEN = dtime(9, 30)
 MARKET_CLOSE = dtime(16, 0)
 NEAR_OPEN = dtime(9, 15)  # start data services a bit before the bell
+EXTENDED_CLOSE = dtime(20, 0)  # an ETF's post-market ends, and the next day's overnight begins
 
 
 def now_et(tz_name: str = _DEFAULT_TZ) -> datetime:
@@ -124,6 +125,20 @@ def is_session_window(
     if not is_trading_day(dt, holidays):
         return False
     return (start or NEAR_OPEN) <= dt.time() <= session_close(dt)
+
+
+def in_extended_hours(dt: datetime | None = None, holidays: set[str] | None = None) -> bool:
+    """True outside the session window while an ETF's extended-hours venues trade: from the close to
+    20:00 ET after a trading day, and from 20:00 ET the evening before a trading day through its
+    pre-market. So Sunday 20:00 opens the week, Friday 20:00 ends it, and a holiday's night is dark.
+    A time belongs to the trading day it leads into: before 20:00 that is its own date, from 20:00
+    the next. Observed from SOXL's 5-minute extended-hours candles (2026-12-08), which run without a
+    gap from Sunday 20:00 through the week."""
+    dt = dt or now_et()
+    if is_session_window(dt, holidays):
+        return False
+    trade_day = dt if dt.time() < EXTENDED_CLOSE else dt + timedelta(days=1)
+    return is_trading_day(trade_day, holidays)
 
 
 def parse_hhmm(value: Any, default: dtime) -> dtime:

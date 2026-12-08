@@ -85,6 +85,15 @@ unrecoverable in a way nothing else's is:
   and the connection was open, and no data was moving. So supervision restarts on **silence**, not just
   on a dead PID.
 
+**Overnight, for named symbols.** An ETF's quote keeps moving outside the session (the overnight
+venues trade from Sunday 20:00 ET to Friday 20:00 ET); its Trade print stays the regular close. With
+`streamer.overnight_symbols` set (for example `["SOXL", "TQQQ"]`), the 10-minute watchdog tick starts a
+down producer in those hours and restarts it only when every listed symbol's quote has been silent past
+`streamer.overnight_stale_seconds` (default 900). `--status` reports each served underlying's quote age
+as `underlying_quote_ages_s` for that check. A listed symbol must also be requested by some module, or
+it has no quote to keep fresh; the watchdog names it and restarts nothing. A machine that is asleep or
+off runs no watchdog, so this needs the host awake.
+
 If the streamer needs tighter watching, the answer is a shorter cadence on this job — a config value —
 never a faster full watchdog tick.
 

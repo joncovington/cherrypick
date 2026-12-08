@@ -60,7 +60,7 @@ def test_the_watchdog_checks_each_instance_in_its_own_request_folder(monkeypatch
     monkeypatch.setattr(cfgmod, "module_root", lambda spec, name: tmp_path)
     seen = []
 
-    def one(label, spec, in_session):
+    def one(label, spec, in_session, extended_hours=False):
         seen.append((label, _sr.active_instance()))
         return []
 
