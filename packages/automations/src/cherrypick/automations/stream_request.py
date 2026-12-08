@@ -36,7 +36,7 @@ from datetime import date, datetime
 from cherrypick.core import streamrequests as _sr
 
 from . import config as config_mod
-from . import db, enrollment, feed, provider
+from . import db, engine, enrollment, feed, provider
 
 _MODULE = "automations"
 _log = logging.getLogger("automations_paper_loop")
@@ -44,11 +44,13 @@ _OPEN_LEGS = "SELECT streamer_symbol FROM automations_legs WHERE status = 'open'
 
 
 def active_arms(arms: dict[str, dict], today: date) -> dict[str, dict]:
-    """The enabled arms whose weekday is today's, from their start date (`enrollment.joins`)."""
+    """The enabled arms whose weekday is today's, from their start date (`enrollment.joins`), and
+    whose expiry rule can enter today (`engine.on_cycle`: a `weekly` rule only on a cycle's entry
+    session)."""
     return {
         n: a
         for n, a in config_mod.enabled(arms).items()
-        if today.weekday() in a["weekdays"] and enrollment.joins(a, today)
+        if today.weekday() in a["weekdays"] and enrollment.joins(a, today) and engine.on_cycle(a, today)
     }
 
 

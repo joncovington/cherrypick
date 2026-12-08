@@ -1,8 +1,8 @@
 # MEIC module reference
 
-The meic CLAUDE.md keeps how the module runs, the live rules and the database rules, including the live
-block (`live.arm` and live-only sizing). This file holds the read-side CLI, the arms,
-the declared boundaries and the config keys.
+The meic CLAUDE.md keeps how the module runs, the live rules (condensed) and the database rules, including
+the live block (`live.arm` and live-only sizing). This file holds the read-side CLI, the arms, the declared
+boundaries, the config keys and the full text of the broker and live-loop rules.
 
 ## Declared boundaries
 
@@ -320,3 +320,165 @@ preserve: [risk-profiles.md](risk-profiles.md#design-rationale).
 | `slippage_frac_of_spread` | `0.125` | Paper fills are priced at mid less this fraction of the leg spreads, on entry and every priced exit (a live row's entry slippage is measured instead; see above) |
 | `slippage_frac_of_spread_by_symbol` | unset | Per-symbol fractions, e.g. `{"NDX": 0.08}`; outranks the flat key for that symbol. Unset, a symbol takes the flat key; without that, core's per-symbol entry, then core's 0.125 (`fees.slippage_frac`) |
 | `live` | see the example | Live-only: `dry_run` (true, the shipped value and what a missing key means, preflights every new entry and sends none; only a literal false sends; a held book is managed either way; guarded, hand-edited), the pinned `symbol`, the `gate0_confirmed` attestation, `arm`, the narrowing overrides, `max_structures_per_day`, `daily_loss_halt_dollars`, `disarm_time`, `use_order_alert_daemon` — see the live block above |
+
+## Broker auth and the live loop
+
+The full text behind the condensed rules in CLAUDE.md. The rules there are the same; this adds the mechanics.
+
+- **OAuth2** via the official [`tastytrade`](https://github.com/tastyware/tastytrade) SDK (session tokens
+  auto-refresh; refresh tokens are long-lived). **Credentials live in the OS keyring only** — never
+  files, env vars or logs.
+- All broker operations are `python -m cherrypick.meic.tt <command>`, JSON to stdout. Secrets: `tt
+  secrets_set` / `tt secrets_status`.
+- **`enable_live_trading: true` in `config.json` is the master switch.** There is no environment
+  fallback: an env var is outside the orchestrator's guarded config table and carries no attestation.
+- **`live.dry_run` ships true and gates new entries only.** `live_dry_run(config)` is true unless the key
+  is the literal `false`, so a missing, null or mistyped value is a dry run. An armed tick then builds and
+  preflights each entry (`broker.place(spec, live=False)`) and sends none, with the live ledger untouched;
+  fill confirmation, resting stops, stops, force-closes and settlement of a held book run live regardless,
+  since a close must always get through. A further login reads its own entry's key. `--status` reports
+  `dry_run` and `arm_ready` warns while it is true. The key is in `configedit.GUARDED`.
+- **The live loop is armed one day at a time (the flies/bwb posture).** `/live-meic-start`
+  writes the arm record (`--install-task`, the agent path that prompts for nothing because the
+  slash command already asked; a person arms with `--arm --confirm YES`, which prints `DISCLAIMER.md`
+  and refuses on any other word; `--disarm` is the old `--uninstall-task`; all in
+  `cherrypick.core.live`), and each `--live` tick deletes
+  it once stale or past `live.disarm_time`, before any broker read. **The arm gates new ICs only.** Unarmed, a tick whose book holds nothing today ends there without a broker call;
+  one that holds an IC or a pending entry runs management only (fill confirmation, resting stops,
+  stops, force-close, settlement), with entries blocked as `not_armed`. The supervisor therefore
+  runs `meic-live` every trading day from the open to the disarm cutoff, armed or not. Unarmed
+  with a live gate unmet (the master switch off), the tick touches nothing and says `unmanaged`;
+  the watchdog's `live_unmanaged` is the CRITICAL. `--status` is the arming
+  command's and the watchdog's read (no broker). Its `arm_ready` (`arm_verdict`) is the
+  one answer to "may live arm": `blockers` are the arming command's stop-here states (an unmet
+  gate, orphans, a held submission, an overdue session, an unreadable ledger, no supervisor, kill
+  criteria blocked, read with `killcriteria.peek` so a readout never latches) and `warnings` what
+  a YES may pass (the halt flag, a tripped or unset breaker, positions held). `--install-task` and
+  `--arm` refuse while a blocker stands. `live.max_structures_per_day` (default 1) caps new
+  ICs a session (`null` lifts the count cap, so buying power alone sizes); a one-tick lock keeps a
+  slow tick from overlapping the next. `live.daily_loss_halt_dollars` and the halt flag block NEW ICs
+  only: fills are still confirmed and open ICs still stopped and force-closed. The breaker sums
+  today's `ic_trades.pnl`, which is gross (before fees), so it trips on gross, not net.
+  `live.kill` is the arm's frozen kill criteria, read over the live ledger's net
+  through `core.killcriteria.gate`: reduced halves the order's quantity (at least one), blocked
+  refuses new ICs and latches (`state/kill/meic.json`, a watchdog CRITICAL) until a person clears it;
+  missing or malformed criteria refuse. A closed live IC since the criteria's `written` date with
+  **no net** (`pnl` or `fees` NULL) also refuses new ICs: the verdict skips a row with no net, so its loss would pass the drawdown and streak
+  check. The refusal names the ICs, does not latch (recording their `pnl` and `fees` is the fix) and,
+  like every kill verdict, never holds back a fill confirmation, stop or force-close; earnings
+  refuses on the same rows. Derived from the arm's replay with
+  `python -m cherrypick.core.killcriteria derive --db <run dir> --schema meic_ic --arm <arm>`.
+  `live.use_order_alert_daemon` makes the supervisor keep `cherrypick.meic.alert_daemon` up until
+  `disarm_time`; it records order alerts in `live_alerts.db` and starts a tick when an order the
+  ledger knows stops working, so a fill is confirmed in seconds rather than at the next minute.
+- **Live settles on the official print only.** A held side settles at
+  `core.settlement.official_index_close` (the posted close, else Yahoo/Barchart); until one is posted
+  the IC stays open and the next tick asks again. A past session left open is settled at that day's
+  close by `live_loop --settle-overdue` (the hourly `settle-overdue-live` job), or by hand with
+  `--settle --date --price`. **Either asks the broker first** (a close that filled unseen would
+  otherwise be read as cancelled and its side settled at expiry) when the session has an
+  order in doubt (a pending entry or close, a resting stop last seen working): the tick's own
+  `_poll_resting_stops` and `_confirm_fills`, through `_SettleBroker`, which reads statuses and
+  refuses to place, replace or cancel. A fill is booked at the broker's legs and a dead order
+  cleared; anything unresolved, or no broker to ask, leaves the session open (`left`).
+- **The orphan sweep is suite-wide.** flies, bwb and MEIC trade SPX in one account, so each loop
+  publishes its ledger's order ids (`core.execution.publish_known_orders`) and counts the others' as
+  known; an order none of them records blocks new entries, and a sweep that cannot look does too.
+  An entry with a leg opposite one another live loop holds is refused (`core.livepositions`).
+- **Twenty-three guard mutants cover the live path.** The master switch, readiness, the arm record, the
+  halt, the daily-loss breaker, the kill criteria, the orphan sweep, the per-day cap, the dry-run
+  default, the manual door's refusal of an open and its pass for a close, `execute_trade`'s refusal of
+  the smoke's `--deploy_limit_pct` with `--live`, the designated account, the
+  quarter-end refusal, the manual door's size cap, the one-contract limit, the account restriction and
+  PDT blockers, the resting stops (placed, polled, cancelled before the loop's own close, the cancel
+  confirmed) and the manage-only tick on a failed snapshot (it manages, and a leg it cannot price fails
+  the tick) each have a `meic-*` mutant in `scripts/guard_mutants_plugin.py`, run by the `guards` CI
+  job when meic changes and by the pre-bell `guard-mutants` job when the checkout changed. A new live
+  guard adds its own in the same PR; an orchestrator test fails a live-capable package with none. A
+  mutant on an attribute a test or an autouse fixture also stubs is masked, so the quarter-end and
+  manual-door tests opt out of conftest's pins (`real_quarter_end`, `real_manual_gate`).
+  `test_a_halt_blocks_new_ics_and_still_force_closes_an_open_one` is the structural check of
+  `run_once`'s call order, which no attribute swap can break.
+- **Every live submit goes through `cherrypick.core.execution.Broker` (`make_broker`)**, which re-checks
+  `readiness` on every submit and applies the deploy governor. `adjust_order` goes through
+  `cherrypick.core.broker.replace_order` (same preflight and governor as `execute_trade`); a core test
+  scans every package for a `dry_run=False` outside the seam.
+- **`tt`'s order commands act on the designated account or refuse.** `execute_trade` (dry run
+  included), `adjust_order` and `close_position` resolve through `_trading_account`: no designation
+  (unset or unreadable) is `AccountNotDesignated`, never the login's first account, and an explicit
+  `--account_number` must be the designated one. Read-only commands keep `resolve_account`'s fallback.
+- **`tt --login NAME` reads an extra broker login, and only reads.** The account reads in
+  `LOGIN_READ_VERBS` run on that login's own keyring store (`cherrypick.core.auth.logins`, no
+  fallback to this module's service or the shared one); every other verb, orders and market data
+  included, refuses before any broker call (`reason: login_read_only`). An extra login has no
+  designated account. No flag, or `--login main`, is the main login as before.
+- **An entry is written ahead of its order.** The row it will need goes into
+  `entry_intents.json` beside the live ledger under a minted `meic-<uuid>`, sent as the order's
+  `external_identifier`; an intent that cannot be written sends no order. The saved row clears it.
+  A leftover intent (the process died between submit and save, or the submit was uncertain) is
+  resolved first thing in the next live tick against one read of today's orders: found, its row
+  is saved pending; absent, it is dropped; unreadable, or from a past session, it blocks entries.
+  It also keeps an unarmed tick running (`holds_today`) and blocks arming (`entry_intents`).
+- **The live loop records fills only on broker confirmation.** An entry is saved `status='pending'`;
+  `_confirm_fills` at the top of each tick flips it to `open` at the ACTUAL net credit
+  (`fill_confirmed_at`), or to `cancelled` with zero P&L if it dies unfilled (freeing its slot).
+  `put_credit`/`call_credit` follow the fill (`entry_fill_credits`): each side from the
+  broker's per-leg fills when all four legs are reported and sum to no less than the limit, else the
+  booked fill split in the quote-time modelled ratio; `side_credit_source` says which. Stop and
+  expiry P&L are charged per side, so the sides add up to the row's net. A
+  pending row holds its slot but is not managed for exits. A close stashes its decision on the row
+  (`pending_exit_json`, `{side}_stop_fill_status='pending'`), and the shared exit accounting
+  (`paper._apply_exit_decision`) runs only on confirmation, at the actual price: the side's two leg
+  fills when both are reported on the expected action and the debit is within the limit, else the
+  booked price (`exit_fill_price`; `{side}_exit_fill_source` says which). A close still working
+  next tick is cancelled and re-priced under the same stop rule off fresh quotes; one that dies clears
+  its marker and the side is re-evaluated (nothing is reopened). An unfilled end-of-day close on a
+  cash-settled side is cancelled at settlement and falls through to expiry. Resubmit-not-escalate,
+  re-price-every-tick and settle-not-chase keep live's rule byte-identical to paper's, so the paper↔live
+  gap is the measurement.
+- **A failed entry snapshot never skips management.** A feed outage must not leave a stop unmanaged:
+  a side left alone through an outage can be stopped late and far past its trigger. The full snapshot is
+  the entry menu. When it fails (no spot, no chain) and the live ledger holds an IC, `_tick` builds a
+  manage-only snapshot from the held legs alone (`_manage_snapshot`): the stream cache within 10 s,
+  else one broker REST read (`core.broker.rest_quotes`, no DXLink). Entries are blocked
+  (`manage_only (...)`) and fill confirmation, stops and force-close run as usual. A held leg neither
+  source prices fails the tick (exit 1, `held legs unpriced`) and is never priced off an older quote.
+  Every failed tick writes its reason to `meic_live.log` and stderr (`_fail`), and a placed entry
+  whose row will not save raises the suite halt flag.
+- **What the loop tells a person.** `--status` names each of today's held ICs in words
+  (`open_ics`, `describe_ic`: id, strikes, sides still held, credit, stop), and the watchdog's live
+  findings quote them. Every `CRITICAL` line a tick logs (and `_quiet`'s, and an unpriced-legs exit)
+  is appended to `live_criticals.jsonl` beside the ledger; `--status` carries today's
+  (`criticals_today`) and the watchdog's `meic.live_critical` announces each once. The module
+  still never talks to a notification channel.
+- **Resting stops (`live.resting_stop`, off by default).** Once an entry's fill is
+  confirmed, each held side gets a Day stop-limit at the broker (`live_orders.resting_stop_spec`):
+  trigger = the row's stop ratio x the whole net credit, limit `limit_offset_frac` of it above,
+  capped at the wing. Each tick polls them first (`_poll_resting_stops`): a fill becomes the side's
+  close and `_confirm_fills` books it at the broker's legs; a dead one is re-placed after management
+  (`_place_resting_stops`). The loop's own stop stays the backup and chaser. Before it closes,
+  force-closes or settles a side it cancels that side's resting stop and needs the cancel confirmed
+  (`_clear_resting_stop`); a refused cancel means nothing is sent and settlement waits a tick, so a
+  side never has two closes. Their ids are in `_ORDER_ID_COLUMNS`, so the orphan sweep knows them.
+  The broker triggers off the spread's NBBO ask, above the loop's mid-plus-haircut, so switching it
+  on is a measurement boundary against live-shadow. The replay models it per arm with `stop_resting`
+  (`paper._resting_stop_fill`: the ask trigger, filled at the tick's ask or, with
+  `stop_resting_fill: "trigger"`, at the trigger); an arm without it is priced as before.
+- **Order legs are OCC; ledger legs are streamer symbols.** `live_orders.order_symbol` converts at the
+  order boundary (`core.streamcache.streamer_to_occ_symbol`) and refuses a symbol with no OCC form;
+  the test `FakeBroker` rejects any non-OCC leg. The agent path's `tt execute_trade` and
+  `adjust_order` run every leg through the same function before anything reaches the broker
+  (`reason: leg_symbol_not_orderable` on a refusal). A live row records the quantity its order carried
+  (`synthetic_entry_fill(quantity=)`), and the exit accounting scales P&L, close fees and slippage
+  by the row's quantity -- a no-op on paper, where every row is quantity 1. **Live entries are one
+  contract (`MAX_LIVE_QUANTITY`)** until partial fills are modelled: no order path reads
+  a filled quantity, so a close cancelled after a partial fill would be re-sent at full size. A
+  larger configured quantity refuses entries (`quantity_over_1`) and blocks arming; what is held
+  is still managed.
+- **Each loop declares its own open legs to the streamer.** `stream_request.py` writes `meic.json` from
+  the paper loop and `meic-live.json` from the live loop's preamble (`register_live`, best-effort,
+  dry-run included), each with the open-IC leg query against that loop's OWN ledger. Leg columns hold
+  DXLink streamer symbols, subscribed verbatim.
+- `get_quote`, `get_option_chain` and `get_strategies` read the shared stream cache
+  (`~/.cherrypick/data/marketdata/stream_cache.db`) first when data is < 10s old, before opening a
+  DXLink connection; run the streamer during active trading.

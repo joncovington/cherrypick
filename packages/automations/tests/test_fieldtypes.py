@@ -68,6 +68,7 @@ STRIKE_BASE = {
     "level": {"rule": "opening_range", "minutes": 30, "match": "nearest"},
     "strikes": {"rule": "max_abs_gex"},
     "measure": {"rule": "gex_max", "strikes": 5},
+    "bracketed": {"rule": "delta", "target": 0.1},
 }
 #: Read by the strike rules, not checked by type: a leg name (checked as placed before), a pair of them,
 #: and delta's cap.

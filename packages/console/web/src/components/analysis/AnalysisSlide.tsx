@@ -8,6 +8,7 @@ import type {
   CapitalReading,
   DrawdownEpisode,
   ExecutionReading,
+  PeakRiskReading,
   TradingMode,
 } from "@console/shared";
 import type { ReactNode } from "react";
@@ -18,6 +19,7 @@ import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { ArmRegime } from "./ArmRegime";
+import { NO_SPAN, SPAN_WORDS } from "../../lib/peakSpan";
 import { fmtRun, fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
 import { useModuleAnalysis, type PerformanceModuleId } from "../../lib/api";
 import { ArmList, openingArm, type ArmListRow } from "../performance/ArmList";
@@ -58,48 +60,69 @@ function span(sessions: number | null, days: number | null): string {
   return `${String(sessions)} ses${days === null ? "" : ` · ${String(days)}d`}`;
 }
 
-/** Which window this arm was read over, and why (core.analysis.windows). */
+/**
+ * Which window this arm was read over, and why (core.analysis.windows). Where core says the arm's first
+ * entry set the read (`read_from_set_by`), the line leads with that entry and names the window as its
+ * bound, so the date shown is where the figures start. A reply from before `read_from` reads the start.
+ */
 export function WindowLine({ w }: { w: ArmWindow }) {
   const b = w.break;
   const what = b === null ? null : [b.kind, b.scope !== null && b.scope !== "*" ? b.scope : null].filter(Boolean).join(" · ");
+  const why = `${w.reason}${w.scope === "arm_era" && what ? ` (${what})` : ""}`;
+  const bound = w.scope === "arm_era" ? "its era" : "the suite window";
+  const byEntry = w.read_from_set_by === "first_entry";
   return (
     <p className="muted" style={{ fontSize: 11, marginTop: 0 }} title={b?.reason ?? undefined}>
-      read from <strong>{w.start ?? "the first trade"}</strong>
-      {w.scope === "arm_era" ? ` — its era: ${w.reason}${what ? ` (${what})` : ""}` : ` — the suite window: ${w.reason}`}
+      read from <strong>{w.read_from ?? w.start ?? "the first trade"}</strong>
+      {byEntry
+        ? `, its first entry — ${w.start === null ? "no window start bounds it" : `within ${bound} from ${w.start}`}: ${why}`
+        : ` — ${bound}: ${why}`}
     </p>
   );
 }
 
-/** A fraction from core (0.31) as a percent (31.0%). */
+/** How each basis made the peak, for its tile's title. */
+const BASIS_HOW: Record<NonNullable<PeakRiskReading["basis"]>, string> = {
+  intraday: "summed where positions' entry and exit times overlap",
+  mixed: "positions open across sessions, plus same-session positions where their times overlap",
+  book: "each book's recorded session peak, summed over that session's books",
+  session: "positions summed over every session they were open",
+};
+
 /**
- * Capital, two ways (core.analysis.capital): the risk the arm was observed to carry at once, and the
- * allocation a person declared for it. Six tiles, so the row never comes out ragged.
+ * Capital, two ways (core.analysis.capital): the most risk the arm was observed to carry, at once or
+ * in one session as core's `span` says, and the allocation a person declared for it. Six tiles, so the
+ * row never comes out ragged.
  */
 export function CapitalTiles({ c }: { c: CapitalReading }) {
   const p = c.peak_risk;
   const a = c.allocation;
+  const peakSpan = p.withheld === null && p.span ? SPAN_WORDS[p.span] : null;
+  const atRisk = peakSpan ?? NO_SPAN;
   const peakTitle =
     p.withheld !== null
       ? p.withheld
       : `on ${p.session ?? "—"}${p.at !== null ? ` at ${p.at.slice(11, 16)}` : ""}; ` +
-        (p.basis === "intraday"
-          ? "summed where positions' entry and exit times overlap"
-          : p.basis === "mixed"
-            ? "positions open across sessions, plus same-session positions where their times overlap"
-            : "positions summed over every session they were open") +
+        BASIS_HOW[p.basis ?? "session"] +
         (p.untimed > 0 ? `; ${String(p.untimed)} without times counted as open all session` : "");
   const declared = a.current !== null;
   return (
     <>
       <TileGrid count={6}>
-        <Tile label="peak risk" value={fmtMoney(p.peak)} tone="dim" n={p.capital_known} title={peakTitle} />
+        <Tile
+          label={peakSpan === null ? "peak risk" : `peak risk ${peakSpan}`}
+          value={fmtMoney(p.peak)}
+          tone="dim"
+          n={p.capital_known}
+          title={peakTitle}
+        />
         <Tile
           label="net / largest peak"
           value={fmtFrac(c.return_on_peak_risk, 1)}
           tone={tone(c.return_on_peak_risk)}
           afterFees
           title={
-            "the arm's whole net over the most it ever had at risk at once. Not the performance slide's " +
+            `the arm's whole net over the most it ever had at risk ${atRisk}. Not the performance slide's ` +
             '"return on peak risk", which divides by every session\'s peak summed and so reads per day of risk'
           }
         />
@@ -107,7 +130,7 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
           label="max drawdown / peak risk"
           value={fmtFrac(c.max_drawdown_over_peak_risk, 1)}
           tone={lossTone(c.max_drawdown_over_peak_risk)}
-          title="the session max drawdown as a share of the most the arm had at risk at once"
+          title={`the session max drawdown as a share of the most the arm had at risk ${atRisk}`}
         />
         <Tile
           label="allocation"
@@ -504,8 +527,8 @@ const CAPITAL_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Two ways">
       <p>
-        The risk the arm was observed to carry at once, and the allocation a person declared for it in arm_capital.json. Hover a tile for
-        how it was made.
+        The most risk the arm was observed to carry, and the allocation a person declared for it in arm_capital.json. The peak&apos;s tile
+        says whether it is the most held at once or the most used in one session. Hover a tile for how it was made.
       </p>
     </HelpSection>
   ),

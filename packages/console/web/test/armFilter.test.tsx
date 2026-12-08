@@ -145,6 +145,40 @@ describe("the arm list as the analysis picker", () => {
     expect(armRow({ tag: "x", reading: { worst_session: null }, sessionNets: [], tradeNets: [] }).worst).toBeNull();
   });
 
+  it("reads the fall the strip reads: marked whole where the module marks its arms (#1740)", () => {
+    const marked = (deepest: { depth: number; at: string; high: number; high_at: string | null } | null) => ({
+      basis: "bid, gross",
+      at: "bid",
+      closed: 940.23,
+      open: -263.16,
+      open_n: 3,
+      marked: 677.07,
+      as_of: "2026-12-04T19:59:00-05:00",
+      ticks: 9000,
+      deepest,
+    });
+    const base = {
+      tag: "session",
+      reading: { sessions: 10 },
+      sessionNets: [],
+      tradeNets: [],
+      underwater: { series: [], current: 0, max: 0, typical: 0, recovery_days: null, episodes: 0, closed: 0 },
+    };
+    const deep = { depth: -1484.98, at: "2026-11-25T11:44:00-05:00", high: 774.13, high_at: null };
+    expect(armRow({ ...base, marked: marked(deep), strip: "marked" }).fall).toBe(-1484.98);
+    expect(armRow({ ...base, marked: marked(null), strip: "marked" }).fall).toBe(0);
+    expect(armRow(base).fall).toBe(0); // no mark: the closed fall, by session
+  });
+
+  it("says the sessions column counts sessions with a close (#1740)", () => {
+    const html = renderToString(<ArmList rows={[]} worstHead="worst session" onPick={() => {}} />);
+    expect(html).toContain("sessions with a close");
+    // A phone's row says it too, under the arm's name.
+    const row = { tag: "session", sessions: 10, trades: 20, net: 940.23, fall: -1484.98, worst: 38.31 };
+    const one = renderToString(<ArmList rows={[row]} worstHead="worst session" onPick={() => {}} />).replace(/<!--\s*-->/g, "");
+    expect(one).toMatch(/<span class="num">10<\/span> sessions with a close ·/);
+  });
+
   it("links each row to its page where the module has them", () => {
     const html = renderToString(
       <MemoryRouter>

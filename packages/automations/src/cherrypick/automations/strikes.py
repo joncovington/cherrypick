@@ -34,6 +34,7 @@ only quotes, no model greeks.
 Value targets:
 
     delta         {"target": 0.30}                         |delta|                         (default nearest)
+                  "bracketed": true places none unless a quoted delta sits on each side of the target
     premium       {"target": 1.20, "price": "bid"|"ask"|"mid"}   the option's price a share
 
 Picked from the GEX profile among the `strikes` listed nearest spot (the strike itself, so exact):
@@ -117,6 +118,14 @@ def _by_value(chain: Chain, right: str, target: float, match: str, value) -> flo
 
 def _delta(r: dict) -> float | None:
     return abs(r["delta"]) if r.get("delta") is not None and r.get("ask") else None
+
+
+def _brackets(chain: Chain, right: str, target: float) -> bool:
+    """Whether a quoted option of `right` sits at or below `target`'s delta and another at or above
+    it: a delta rule's `bracketed` refuses a window that stops short of its target, where `nearest`
+    alone would take the window's edge."""
+    deltas = [v for r in chain.rows if r["right"] == right and (v := _delta(r)) is not None]
+    return any(v <= target + 1e-12 for v in deltas) and any(v >= target - 1e-12 for v in deltas)
 
 
 def _price(kind: str):
@@ -231,6 +240,8 @@ def pick(
         return _gex_pick(rule, snap, chain)
     match = match_of(rule)
     if kind == "delta":
+        if rule.get("bracketed") and not _brackets(chain, right, rule["target"]):
+            return None
         return _by_value(chain, right, rule["target"], match, _delta)
     if kind == "premium":
         return _by_value(chain, right, rule["target"], match, _price(rule["price"]))

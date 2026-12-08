@@ -13,6 +13,37 @@ beyond the latest release.
 
 ### What's new
 
+- **The scout checks its own sources** (#1907). After the module's check, a second call to the same
+  model, with web fetch alone, opens each candidate's cited pages and says whether the passage is on
+  the page and whether the automation matches the published rule completely. A candidate is admitted
+  only with an opened source whose passage is on its page, a rule it matches, and a rule complete; the verdict is kept in the batch either way, with the verifier's
+  model id and cost. If the verifier fails, the batch is still written and every candidate is refused
+  as not verified.
+- **The scout has a model of its own and shows what each run cost** (#1905). `advisor.scout_model`
+  names the scout's model (the example config sets `sonnet`); unset, it falls back to
+  `advisor.deep_model`, and `--model` still overrides both. A config that names neither is an error that
+  asks no model. Each run's output and its batch keep what the call reported it used: its cost at list
+  prices, turns, web searches, and tokens, searches and cost per model. The batch's model id is the
+  model asked, not whichever model cost the most.
+
+- **A model call loads none of your own Claude Code settings.** Every fenced call (the scout, the
+  variants, the narratives) now passes `--setting-sources=`, so it inherits no advisor model, hook or
+  plugin from your settings. An advisor model named there was being asked on every scout run and cost
+  more than the answer.
+
+- **A gate on the opening range's width** (#1906). `opening_range_width_pct` takes the session's first
+  `minutes` and passes when its high less its low, in percent of the low, is within `min` and `max`. It
+  fails until the range is done. A published breakout that states a minimum range width can now be
+  written as it was published.
+
+- **The ladder's dry run checks the sell too (#1496).** With the live loop armed in dry-run, each buy it
+  would place is now followed by the broker's own dry run of the `GTC Ext` sell that buy would lead to, on
+  a hypothetical lot priced by the planner's own rule. The broker's answer (order type, fee lines,
+  buying-power effect) is journaled as a `sell_check` row beside the intent; nothing is placed and no lot,
+  order or position is written. It rides on `live.validate_dry_run`.
+
+- **The idea search tries ADX and reward over risk** (#1641). Two more entry-time features join its menu: ADX(14) at the prior close, and the session's first entry's reward over risk. A backtest trade now records its structure's maximum profit beside its risk, so runs made from now on carry the ratio; an older run reads none for it, and a filter never fires on a session it cannot read. The wider menu raises the bar every later search must beat, and no recorded result moves.
+
 - **Declare writes the register row itself** (#1772). Declaring an idea, a setting or a variant the
   Builder found asks for its mechanism, one sentence on why it might hold, and writes its register
   row: the next free item number, a card, and a pointer back to its result. A library setting takes
@@ -164,6 +195,13 @@ beyond the latest release.
   already held on that symbol). Nothing to do unless you set one.
 
 ### Fixes
+
+- **`ladder shadow` judges the decision, not the share count (#1496).** A live dry-run buy and a paper
+  lot at the same level now read `agree` whatever size each was bought at; a sizing gap was reading as a
+  mismatch (live sizes from its own `lot_dollars`, paper from the arm's). Each side's lot size and the
+  shares it implies are shown beside the verdict, with a `sizing` note on a paired row and the
+  `sizing_gaps` and `live_off_config` counts in the summary. `differs` is gone. The sizes are read from
+  the config as it stands, since neither ledger stores them.
 
 - **A session cut short is not a quiet one (#1736).** An arm's calendar read the 2 Dec outage (the
   host down 09:45–20:37 ET) as a session its loop ran and closed nothing in. A session the loop made

@@ -91,3 +91,17 @@ def test_a_sold_lot_with_no_sale_time_is_never_held_open(tmp_path):
         conn, "ladder_lot", "a", [*CLOSED, {"position_id": "L3", "arm": "a", "net_pnl": 5.0}]
     )
     assert (m["open"], m["open_n"]) == (-200.0, 1)
+
+
+def test_each_session_is_marked_at_its_last_usable_tick(tmp_path):
+    """The arm's marked value at each session's last usable tick, keyed by the session; a stale
+    tick is not one, and a session before the arm's first buy has no value."""
+    conn = _ladder(tmp_path)
+    conn.execute(
+        "INSERT INTO ladder_snapshots (ts, trade_date, symbol, status, bid) VALUES (?,?,?,?,?)",
+        (_iso(23, 15), "2026-11-23", "SOXL", "ok", 45.0),
+    )
+    assert "by_session" not in excursions.arm_marked(conn, "ladder_lot", "a", CLOSED)
+    m = excursions.arm_marked(conn, "ladder_lot", "a", CLOSED, by_session=True)
+    assert m["by_session"] == {"2026-11-24": -10.0, "2026-11-25": -180.5}
+    assert m["by_session"]["2026-11-25"] == m["marked"]

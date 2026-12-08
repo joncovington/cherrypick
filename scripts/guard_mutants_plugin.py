@@ -62,6 +62,10 @@ def _no_groups(*_args, **_kwargs):
     return {}
 
 
+def _places_live(broker, spec):
+    return broker.place(spec, True)
+
+
 def _unguarded(_log, fn, *args, **kwargs):
     return fn(*args, **kwargs)
 
@@ -456,6 +460,7 @@ REPLACEMENTS = {
     "devnull_stderr": lambda: _devnull_stderr,
     "nothing": lambda: _nothing,
     "always_false": lambda: _always_false,
+    "places_live": lambda: _places_live,
     "gone_at_once": lambda: _gone_at_once,
     "no_groups": lambda: _no_groups,
     "unguarded": lambda: _unguarded,
@@ -492,6 +497,7 @@ REPLACEMENTS = {
     "em_reads_entry_close": _em_reads_entry_close,
     "no_blockers": lambda: _no_blockers,
     "no_orphans": lambda: lambda *_a, **_k: 0,
+    "every_blocker_a_switch": lambda: lambda *_a, **_k: ["live.enabled"],
     "kill_never_blocks": lambda: _kill_never_blocks,
     "never_tripped": lambda: _never_tripped,
     "adapter_places_any_buy": lambda: _adapter_places_any_buy,
@@ -829,6 +835,42 @@ MUTANTS: tuple[Mutant, ...] = (
         tests=("tests/test_portfolio.py::test_a_cash_account_is_held_to_its_parts_not_the_vix_table",),
         module="cherrypick.manage.portfolio",
         attr="_cash_on",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="jobspec-standing-arm-ladder-only",
+        breaks="a persists stamp makes any module's arm record stand across days, or an unstamped one stand",
+        package="orchestrator",
+        tests=(
+            "tests/test_jobspec.py::test_a_persists_stamp_on_another_modules_record_is_ignored",
+            "tests/test_watchdog_live_supervisor.py::test_a_previous_days_arm_record_is_removed_even_mid_morning",
+            "tests/test_watchdog_live_supervisor.py::test_a_standing_arm_stamp_on_another_module_is_not_honoured",
+        ),
+        module="cherrypick.orchestrator.jobspec",
+        attr="record_stands",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-module-off",
+        breaks="a standing ladder arm outlives modules.ladder.enabled going false (no ladder tick sees it)",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::test_a_standing_ladder_arm_is_removed_when_ladder_is_disabled",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_standing_arms_of_disabled_modules",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="watchdog-standing-stuck-tick-halts",
+        breaks="a standing ladder arm's tick stuck past the cutoff never trips the halt",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_standing_ladder_arm_with_a_tick_still_running_past_the_window_still_halts",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_running_minutes",
         replacement="always_false",
     ),
     Mutant(
@@ -1276,6 +1318,18 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_false",
     ),
     Mutant(
+        id="ladder-sell-check-dry",
+        breaks="the ladder's sell check or intent validation submits live instead of the broker's dry run",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_the_sell_check_places_nothing_and_writes_no_lot_or_order",
+            "tests/test_live_tick.py::test_a_dry_run_intent_carries_the_brokers_validation",
+        ),
+        module="cherrypick.ladder.live_tick",
+        attr="dry_run_place",
+        replacement="places_live",
+    ),
+    Mutant(
         id="ladder-adapter-gates",
         breaks="the ladder's adapter places a live order with dry_run on or an all-blocking gate unmet",
         package="ladder",
@@ -1321,6 +1375,67 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.core.live",
         attr="should_disarm",
         replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-arm-persists-literal",
+        breaks="an arm stands across days with live.arm_persists anything but a literal true",
+        package="ladder",
+        tests=(
+            "tests/test_live_gates.py::test_arm_persists_is_true_only_for_a_literal_true",
+            "tests/test_live_loop.py::test_arm_stamps_the_record_persists_only_while_arm_persists_is_true",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="arm_persists",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-standing-needs-stamp",
+        breaks="an arm record stands across days without its persists stamp or with arm_persists off",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_a_stale_arm_record_is_removed_before_any_broker_read",
+            "tests/test_live_tick.py::test_a_record_from_before_arm_persists_was_set_is_removed_as_stale",
+            "tests/test_live_tick.py::test_switching_arm_persists_off_removes_a_standing_record_dated_another_day",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="standing_arm",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-dry-run-stamp",
+        breaks="a standing arm given in dry-run stands once live.dry_run goes false, with no fresh YES",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_a_standing_arm_armed_in_dry_run_is_removed_when_dry_run_goes_live",
+            "tests/test_live_gates.py::test_an_arm_stands_only_when_stamped_and_the_key_is_on",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="dry_run_went_live",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-gate-off-ends-standing",
+        breaks="a standing arm survives live.enabled, the attestation or the module being switched off",
+        package="ladder",
+        tests=("tests/test_live_tick.py::test_a_blocking_gate_off_ends_a_standing_arm",),
+        module="cherrypick.ladder.live_tick",
+        attr="end_standing_arm_on_gate_off",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-standing-read-failure-keeps-arm",
+        breaks="a failed read (the keyring, a suite config caught mid-write) or a bad limit ends a "
+        "standing arm",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_an_unreadable_keyring_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_an_unreadable_suite_config_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_a_bad_limit_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_a_failed_read_at_disarm_at_keeps_a_standing_arm",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="switched_off",
+        replacement="every_blocker_a_switch",
     ),
     Mutant(
         id="ladder-half-day-no-buys",

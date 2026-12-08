@@ -3,6 +3,7 @@ import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
 import { Section } from "../Section";
 import { ArmList, type ArmListRow } from "./ArmList";
+import { armFall } from "./ArmStrip";
 
 export const LIST_HELP: CardHelpContent = {
   title: "The arms",
@@ -16,8 +17,9 @@ export const LIST_HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="The columns">
         <p>
-          Sessions traded, closed trades, net after fees, the deepest fall below a previous high (by session) and the worst session. A row
-          opens the arm&apos;s page, which holds everything else about it.
+          Sessions with a close, closed trades, net after fees, the deepest fall below a previous high and the worst session. The fall is
+          the one the arm&apos;s strip shows: marked whole, open positions at their mark, where the module marks its arms (ladder), else
+          closed by session. A row opens the arm&apos;s page, which holds everything else about it.
         </p>
       </HelpSection>
     </>
@@ -35,7 +37,7 @@ export function armRow(g: ModulePerformanceGroup): ArmListRow {
     sessions: n("sessions"),
     trades: n("sample"),
     net: n("net_pnl"),
-    fall: g.underwater?.max ?? null,
+    fall: armFall(g).value,
     worst: typeof worst?.net === "number" ? worst.net : null,
   };
 }

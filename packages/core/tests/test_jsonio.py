@@ -49,6 +49,34 @@ def test_a_replace_held_for_a_moment_is_retried_and_one_held_for_good_raises(mon
     monkeypatch.setattr(jsonio.os, "replace", held)
     with pytest.raises(PermissionError):
         jsonio.write_json_atomic(tmp_path / "y.json", {"a": 1})
+    assert [p.name for p in tmp_path.iterdir()] == ["x.json"], "the temp file of the write that gave up goes"
+
+
+def test_a_second_writer_to_the_same_target_does_not_take_the_firsts_temp_file(monkeypatch, tmp_path):
+    """Two runs of one spec write the same pending-run file at once (#1871): the second write lands
+    whole inside the first writer's replace, the worst moment for it."""
+    target = tmp_path / "pending.json"
+    real = jsonio.os.replace
+
+    def second_writer_first(src, dst):
+        monkeypatch.setattr(jsonio.os, "replace", real)  # the nested write replaces for real
+        jsonio.write_text_atomic(target, "second")
+        assert target.read_text(encoding="utf-8") == "second"
+        real(src, dst)
+
+    monkeypatch.setattr(jsonio.os, "replace", second_writer_first)
+    jsonio.write_text_atomic(target, "first")
+    assert target.read_text(encoding="utf-8") == "first", "each replace moved its own writer's text"
+    assert [p.name for p in tmp_path.iterdir()] == ["pending.json"]
+
+
+def test_a_write_that_raises_leaves_no_temp_file_and_keeps_the_old_text(tmp_path):
+    target = jsonio.write_text_atomic(tmp_path / "x.txt", "kept")
+    with pytest.raises(UnicodeEncodeError):
+        # A lone surrogate is refused by the encoder, after the temp file is open.
+        jsonio.write_text_atomic(target, "half " + chr(0xD800))
+    assert target.read_text(encoding="utf-8") == "kept"
+    assert [p.name for p in tmp_path.iterdir()] == ["x.txt"]
 
 
 def test_the_canonical_form_ignores_key_order_and_the_hash_tells_one_change():

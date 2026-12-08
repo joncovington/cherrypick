@@ -21,6 +21,8 @@ that defaulted silently would change what is measured):
                   {"kind": "between", "min": N, "max": M, "prefer": "first"|"last"}: a listed expiry N
                   to M calendar days out, the nearest (`first`, the default) or the farthest
                   either with "monthly": true takes only standard monthlies (`calendar.monthly_expiry`)
+                  {"kind": "weekly", "days": N}: item 57's cycle (`weekly`), the non-monthly weekly
+                  entered N calendar days before it; a session that enters no cycle is not due
     far_expiry    a calendar's or a diagonal's second expiry, for the legs with "expiry": "far": any
                   `expiry` rule (a listed expiry after the near one), or {"kind": "after_near", "days":
                   N, "monthly": bool}: the first listed expiry N or more calendar days after the near
@@ -173,7 +175,7 @@ EXIT_KEYS = {
 #: Each strike rule's keys beyond `rule`, `match` and `round` ({key: required}).
 _SHIFT = {"points": False, "pct": False}
 STRIKE_KEYS = {
-    "delta": {"target": True, "at_most": False},
+    "delta": {"target": True, "at_most": False, "bracketed": False},
     "premium": {"target": True, "price": True},
     "spot": _SHIFT,
     "prev_close": _SHIFT,
@@ -195,6 +197,7 @@ EXPIRY_KEYS = {
     "calendar": {"days": True, "tolerance": False},
     "at_least": {"days": True, "monthly": False},
     "between": {"min": True, "max": True, "prefer": False, "monthly": False},
+    "weekly": {"days": True},
 }
 #: The expiry keys that are true or false.
 EXPIRY_FLAGS = ("monthly",)
@@ -309,6 +312,8 @@ def _strike_problems(where: str, rule, daily_entry: bool) -> list[str]:
         # An absolute delta is never above 1, so `nearest` would take the deepest listed strike: 30 is
         # almost always someone meaning 0.30.
         p.append(f"{where}.target: an absolute delta, at most 1 (0.30, not 30)")
+    if "bracketed" in rule and not isinstance(rule["bracketed"], bool):
+        p.append(f"{where}.bracketed: true or false")
     if kind == "premium" and "price" in rule and rule["price"] not in st.PRICES:
         p.append(f"{where}.price: {', '.join(st.PRICES)}")
     if kind == "opening_range":

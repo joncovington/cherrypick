@@ -110,10 +110,10 @@ const PERF_HELP: CardHelpContent = {
       <HelpSection title="1-lot samples">
         <p>The curve is cumulative net P&amp;L and drawdown of 1-lot samples, not a sized book.</p>
       </HelpSection>
-      <HelpSection title="Flies has no return on capital">
+      <HelpSection title="Flies has no return on capital traded">
         <p>
           The ledger carries no per-trade capital or ceiling, because a legged book&apos;s risk depends on completion. Return on session
-          peak risk takes return on capital&apos;s place; capture rate reads —.
+          peak risk takes return on capital traded&apos;s place; capture rate reads —.
         </p>
       </HelpSection>
     </>

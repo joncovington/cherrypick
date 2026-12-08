@@ -599,6 +599,14 @@ const LADDER_LIVE_WITHIN_SECONDS = 180;
  * no limit is stated here and the live tab shows the module's own gates; and the live ledger keeps no mark
  * on a held lot, so what it holds is unmarked and the suite's unrealised total says so rather than part-summing.
  */
+/** Mirrors the ladder's `live_gates.standing_arm`: the record was stamped `persists` at the YES, the
+ *  config's `live.arm_persists` is still a literal true, and the arm was not given in dry-run with the
+ *  loop now live (`dry_run_went_live`). */
+export function ladderArmStands(live: Record<string, unknown>, record: Record<string, unknown> | null): boolean {
+  if (record === null || record["persists"] !== true || live["arm_persists"] !== true) return false;
+  return !(record["dry_run"] !== false && live["dry_run"] === false);
+}
+
 function readLadderToday(config: ConsoleConfig, now: Date, session: string, minute: number): LoopRead {
   const p = readLadderLive(config, now);
   const ladderCfg = readJson(path.join(config.paths.cherrypick, "config", "ladder.json"));
@@ -613,6 +621,14 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     readModuleGate(config, "ladder").liveEnabled,
     symbols.length === 0 ? null : symbols.join("/"),
   );
+  arm.standing = ladderArmStands(live, record);
+  if (arm.standing) {
+    // A standing arm holds every trading day until a person disarms it: never stale on its date, and
+    // never past disarm (`disarm_at` cancels the session's buys and keeps the record).
+    arm.armed = true;
+    arm.stale = false;
+    arm.pastDisarm = false;
+  }
   arm.endedToday = endedArm(config, "ladder", session);
   const base = {
     loop: "ladder" as const,

@@ -221,7 +221,7 @@ describe("LIVE and dry-run are told apart", () => {
 
   it("says where arming is done, and carries no control", () => {
     const out = html(<LadderLive live={payload()} status={status()} />);
-    expect(out).toContain("Arm it for today from the Live page. Nothing here arms.");
+    expect(out).toContain("Arm it from the Live page. Nothing here arms.");
     // The only buttons are the page chrome every card has: collapse, the help "?", the columns menu, a sort header.
     const chrome = ["btn btn-quiet collapse-toggle collapse-toggle-open", "btn btn-quiet collapse-toggle", "help-q", "mode-btn", "th-sort"];
     const classes = [...out.matchAll(/<button[^>]*class="([^"]*)"/g)].map((m) => m[1]!.trim());
@@ -242,8 +242,12 @@ describe("the state, the gates and the checks", () => {
     for (const g of GATE_NAMES) expect(out).toContain(g);
     expect(out).toContain("arm stamp is None, today is 2026-11-20 -- arming is per-day");
     expect(out).toContain("stops new buys only");
-    expect(out).toContain("not ready");
-    expect(out).toContain("unmet: arm.record");
+    // the day's missing arm record is the ordinary state, told in one neutral line (#1741)
+    expect(out).toContain("Not armed."); // the day has not loaded: the clock is unknown, so no "Session closed."
+    expect(out).not.toContain("Session closed.");
+    expect(out).toContain("arms when a record is written");
+    expect(out).toContain(">waits<");
+    expect(out).not.toContain("not ready");
   });
 
   it("shows the cross-check, the standing intents and the masked account", () => {
@@ -283,8 +287,8 @@ describe("the state, the gates and the checks", () => {
         status={status({ held: { unresolved: ["ldr.b.TQQQ.20261120.1"], unrecorded: 1 } })}
       />,
     );
-    expect(out).toContain("an uncertain submit is held");
-    expect(out).toContain("last sweep 2026-11-20T11:00:00-05:00");
+    expect(out).toContain("2 submissions held");
+    expect(out).toContain("2 orphans");
   });
 });
 
@@ -414,7 +418,7 @@ describe("before the live loop's first tick", () => {
     const out = html(<LadderLiveToday live={payload({ ledger: "absent", journal: [], orders: [] })} status={status()} />);
     expect(out).toContain("No live ledger on this machine yet.");
     expect(out).toContain("the live gates");
-    expect(out).toContain("held submissions");
+    expect(out).toContain("nothing held");
   });
 });
 
@@ -427,9 +431,9 @@ describe("a card with no data is left out", () => {
     expect(out).not.toContain("standing dry-run intents");
     expect(out).not.toContain("<h2>journal</h2>");
     expect(out).not.toContain("<h2>orders</h2>");
-    // the loop's own state tiles still stand in the detail section
+    // the loop's own state line still stands in the detail section
     expect(out).toContain("Every gate, check and journal row");
-    expect(out).toContain("held submissions");
+    expect(out).toContain("nothing held");
   });
 
   it("puts the journal and the orders side by side when both have rows", () => {

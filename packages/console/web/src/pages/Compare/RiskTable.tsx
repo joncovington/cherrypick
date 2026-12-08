@@ -12,16 +12,15 @@ import { riskColumns, SignedCash } from "./compareColumns";
  * Tone comes only from a number's sign. A drawdown is shown as the loss it is. A null is an em dash.
  */
 
-const COLUMNS = riskColumns();
-
 export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (module: string) => boolean }) {
   const sort = useSort();
+  const columns = riskColumns(data.rows.filter((r) => visible(r.module)));
   const accessors: Record<string, (r: ArmRiskRow) => number | string | null> = {
     module: (r) => r.module,
     arm: (r) => r.tag,
     net: (r) => r.net,
   };
-  for (const c of COLUMNS) if (c.sort !== undefined) accessors[c.id] = c.sort;
+  for (const c of columns) if (c.sort !== undefined) accessors[c.id] = c.sort;
   const rows = sortRows(
     data.rows.filter((r) => visible(r.module)),
     sort,
@@ -45,7 +44,7 @@ export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (m
               <SortTh label="module" k="module" sort={sort} />
               <SortTh label="arm" k="arm" sort={sort} />
               <SortTh label="net" k="net" sort={sort} className="num" />
-              {COLUMNS.map((c) => {
+              {columns.map((c) => {
                 const num = c.num === true ? "num" : undefined;
                 return c.sort === undefined ? (
                   <th key={c.id} title={c.title} className={num}>
@@ -67,7 +66,7 @@ export function RiskTable({ data, visible }: { data: ArmsRiskResult; visible: (m
                 <td className="num">
                   <SignedCash v={r.net} />
                 </td>
-                {COLUMNS.map((c) => (
+                {columns.map((c) => (
                   <td key={c.id} className={c.num === true ? "num" : undefined}>
                     {c.render(r)}
                   </td>

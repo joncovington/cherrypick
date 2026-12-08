@@ -45,56 +45,18 @@ to late 2024. Small/mid-caps with only monthlies may legitimately fail the front
 
 ## How this runs now
 
-- **Unattended paper (automated).** The orchestrator runs `cherrypick/earnings/paper_loop.py` as a
-  **60-second supervisor tick** (`self_healing` job); this module has no scheduler of its own. Each
-  tick derives its phase from the clock: forward scan ~06:30, mark-only through the opening spread
-  window, mark/decide/act 09:40–15:40, the forced-sampling entry scan once at 15:35
-  (`entry_scan_at`), EOD 16:00–16:30, nothing off-session. These are a normal 16:00 close; on a
-  13:00 early-close day every exit clock is the same offset from that day's close and **no entry
-  scan runs** (`session_clock.py`). It opens the strat_test books (every
-  strategy clearing the screen on every viable name; per-strategy by default via
-  `strat_test_portfolio`), always paper-only into `paper_trades.db`. No per-iteration agent.
-- **Two trails, different questions.** `state/earnings_entry.last.json` / `earnings_exit.last.json` are LATESTs — "is it alive" only.
-  `logs/earnings_paper.log` is the run trail: one JSON line per completed forward-scan/entry/exit
-  phase (`append_run_log`) with the full per-symbol result. **Every phase must log, the forward scan
-  included** — its `symbols` count is what separates "found nothing" from "screened, none cleared".
-  Best-effort: a session that cannot write its log still trades.
-- **Positions are MANAGED, not force-closed next morning** (a boundary, see the list above).
-  A winner short of target is carried up to three *trading* sessions; a loser closes on the first
-  morning (post-earnings drift continues). **Nothing but the expiry close and the pin guard acts on
-  the entry session** (`sessions_held == 0`): the report has not happened, and a fresh mark is just
-  the spread. The expiry close is at 15:20, and a short at assignment risk (a call under a coming
-  dividend, or 3%+ in the money with no time value) closes as `assignment_risk` (docs/10-exits.md).
-  Quotes come from the stream cache first, the broker only for unsubscribed legs and to confirm a close.
-- **Expired positions are SETTLED, not traded out.** An expired leg is refused as a mark (`provider`)
-  and resolved at intrinsic against the expiration day's close from local `stocks.ohlcv`
-  (`settlement.py`), **ahead of every gate** -- settlement is bookkeeping, not an order. Otherwise a
-  zero-bid expired contract loops on `spread_too_wide` forever. Details: `docs/10-exits.md`.
-- **Screening is split across the day.** `forward_scan` (~06:30) computes the slow half (calendar and
-  Dolt metrics, next 10 trading days), **bounded per symbol and per pass** (`bounded.py`, as the entry
-  scan) and naming what it skipped — it holds the single-writer lock, so a hung query would block the
-  entry scan. Its snapshot feeds the console's Upcoming surface and PRE-FILTERS the entry scan on
-  stable criteria only (winrate, average volume, market cap) against the loosest floor, so **no
-  morning reading ever decides an entry**. It also ORDERS the entry universe but never bounds it
-  (`symbol_watch.covered_symbols` → `assume_amc_for`): Dolt's `when` is ~47% NULL, so a blank report
-  time on the scan date is read as after-the-close and flagged `timing_assumed`; the set only decides
-  which rows finish FIRST if `entry_scan_budget_seconds` binds. It must never gate admission: a gate
-  on a snapshot that comes back empty silently drops most of a night's calendar. Why AMC,
-  never BMO: `docs/screening-criteria.md` Layer 0.
-- **The entry scan runs tradable names first.** `run_entries` splits the calendar
-  with `universe.refusal` before screening: names the liquidity verdict calls tradable go first, in
-  the calendar's own order, then refused names, which are screened only with the budget left and
-  then recorded as before (screen rows, then the `not_tradable` execution drop; never opened). A
-  refused name the budget never reached is the ordinary `entry_scan_budget_exceeded` outcome. A
-  missing or stale verdict refuses everything, so the order is unchanged. Retired strategies run no
-  screen at all and leave no row.
-- **This module drives that scan itself.** There is no orchestrator `symbol-watch` job (a second run
-  of the same scan); don't add one. `symbol_watch.py refresh`, `run_entries` and `run_closes` are
-  manual/backfill verbs.
-- **No agent session.** There is no per-iteration agent and no `/earnings-start`; the supervisor's
-  `earnings-paper` job above is the whole loop. `rank_strategies.py` (best strategy per symbol, run
-  by hand through `/paper-trading-start`) is a standalone analysis tool that records to the paper
-  ledger and places nothing.
+- **Unattended paper only:** the orchestrator runs `paper_loop.py` as a 60-second supervisor tick;
+  the phase comes from the clock (`session_clock.py`), and an early-close day runs no entry scan. No
+  agent session, no `/earnings-start`, no orchestrator `symbol-watch` job (don't add one).
+- **Every phase logs** to `logs/earnings_paper.log`, the forward scan included; the `state/*.last.json`
+  files are liveness only.
+- **Positions are managed, not force-closed next morning.** Nothing but the expiry close and the pin
+  guard acts on the entry session.
+- **Expired positions are settled at intrinsic, ahead of every gate** (`settlement.py`), never traded out.
+- **No morning reading ever decides an entry:** the forward scan pre-filters on stable criteria only,
+  orders the entry universe but never gates admission, and is bounded per symbol and per pass. The
+  entry scan runs tradable names first; a missing or stale verdict refuses everything.
+Full text: [docs/reference.md](docs/reference.md), same heading.
 
 ## Past advised twins
 
@@ -106,29 +68,16 @@ against it (the verdict reads strat_test books alone), and the loop no longer ma
 
 ## Orchestrator & shared core
 
-- **`cherrypick.core` is an installed dependency** (`packages/core`): `fees` (via `costs.py`),
-  `auth`, `broker`, `db`, `dxfeed`, `profiles`. **No `sys.path` bootstrap for core exists anywhere in
-  this package — do not reintroduce one**; if the import fails, `pip install -e packages/core` (or
-  `scripts/dev-install.*`). Add a symbol's fee by extending `cherrypick.core.fees`, never hardcode.
-- **Runtime data lives in the cherrypick data home, resolved only by `cherrypick/earnings/paths.py`**
-  — never rebuild a `data/…` path relative to the package. Ledgers `paper_trades.db` (paper) and the
-  historic `earnings_trades.db` (orders placed before v0.12.0; nothing writes it) under
-  `~/.cherrypick/data/earnings` or `$EARNINGS_DATA_DIR` (tests);
-  `db.py`, `db_paper.py`, `strategy_metrics.py` derive from it. `symbol_watch.json` (plain JSON) via
-  `paths.data_path`; the console resolves the same path independently and must never import this
-  package. Logs: `paths.logs_dir()` (`~/.cherrypick/logs/earnings`, `$EARNINGS_LOGS_DIR`, or
-  `$CHERRYPICK_HOME/logs/earnings`). Config: `paths.config_path()` (`~/.cherrypick/config/earnings.json`,
-  else in-repo `config/config.json`, else the shipped `config/config.example.json`). The Dolt databases share the
-  directory without collision. The module writes no EOD report; `packages/review` builds them.
-- **The orchestrator boundary is strict.** It drives this module by subprocess for unattended
-  **paper** collection and reads the paper ledger for cross-module reporting. It **never edits this
-  module's code or config and never places, cancels, adjusts or closes an order**. Its one config
-  action is onboarding (`cherrypick connect`), delegating to this module's credential tool for
-  keyring service `earningsagent` — configuration only. The broker session is read-only: quotes and
-  chains, no orders.
-- **Two couplings — don't change silently:** (1) the paper DB path (the orchestrator's `paper_db`
-  points at it) and its `trades` schema, read through the `"earnings"` adapter by `report`/`calibrate`;
-  (2) the `earningsagent` keyring service (`connect`).
+- **`cherrypick.core` is an installed dependency. No `sys.path` bootstrap for core — do not
+  reintroduce one.** Add a symbol's fee in `cherrypick.core.fees`, never hardcode.
+- **Runtime paths resolve only through `cherrypick/earnings/paths.py`**; never rebuild a `data/…` path
+  relative to the package. The console resolves the same paths itself and never imports this package.
+- **The orchestrator boundary is strict:** subprocess-driven paper collection and ledger reads only;
+  it never edits this module's code or config and never touches an order. The broker session is
+  read-only.
+- **Two couplings — don't change silently:** the paper DB path and its `trades` schema (read through
+  the `"earnings"` adapter), and the `earningsagent` keyring service.
+Full text: [docs/reference.md](docs/reference.md), same heading.
 
 ## Commands and config
 
@@ -141,45 +90,14 @@ risk; avoid correlated entries by hand via `correlation_block_list`. The suite-w
 
 ## Database
 
-`earnings_trades.db` and `paper_trades.db` (same schema, wholly separate), in the data home. All
-access through `db.py` / `db_paper.py`, which apply idempotent `ALTER TABLE ADD COLUMN` migrations
-(`_MIGRATIONS`) on every connection.
+`earnings_trades.db` (historic) and `paper_trades.db` share one schema; all access goes through `db.py`
+/ `db_paper.py`, which migrate additively on every connection.
 
-- `trades` — one row per position, keyed on broker order ID. `legs_json` holds the actual legs
-  verbatim (read by the generic close). `closed_at` stays NULL until every leg closes. `arm` (default
-  `'default'`; `strat_test` / `strat_test:<strategy>`). `quantity`/`capital_at_risk` from
-  `sizing.compute_position_size`. `entry_cost`/`exit_cost` from `costs.py`, kept **out of** `pnl`
-  (`pnl` stays gross; net is computed in `strategy_metrics.py`). `entry_context`: entry-time market
-  conditions for regime slicing. `entry_iv`/`exit_iv`: average live IV across the Sell-to-Open legs,
-  for `strategy_metrics.iv_crush()`. Lifecycle fields: `status` (`open`/`closed`/`stranded`, written
-  in the same statement as `closed_at`), `exit_reason`, `hold_days` (TRADING sessions), excursions,
-  `advice_params` (history only). Quotes for the slippage study (NULL before 2026-11-05, never backfilled):
-  each `legs_json` leg carries `entry_bid`/`entry_ask` (+ source and age), and `exit_legs_json` holds
-  the quote each traded-out leg was closed from.
-- `trade_legs` — per-leg rows, only for strategies passing `legs` (`double_calendar` today).
-- `scan_log` — append-only, one row per candidate per scan **per stage**: `prefilter`, `screen`, or
-  `execution` (`outcome` `opened`/`dropped` with the build/sizing/risk/quote failure) — so the
-  calendar → prefilter → screen → execution funnel reads from this table alone. `reject_details`
-  carries each reason's measured value and threshold (`explain_reject_reasons()`), pinned to the
-  level `symbol_screen` enforced that night. **Readers must tolerate unknown reason names** (the
-  vocabulary has drifted); `tests/test_reject_explanations.py` fails if a live gate emits an unmapped
-  reason. `strategy = "_ranked"` is reserved for cross-strategy summary rows, `"_prefilter"` for
-  morning skips.
-- `entry_reviews` — one row per (scan_date, symbol, arm), upserted: the richest criteria dict
-  (`scanner.richest_criteria`) plus the decision, recorded whether traded or not
-  (`docs/screening-criteria.md`, "Recorded-only metrics"). `timing_assumed` is NULL on rows predating
-  it — **deliberately not backfilled** (a 0 would assert every old row's timing was calendar-sourced).
-  The term-structure inputs (`front_iv`, `back_iv`, `front_dte`, `back_dte`, both expiration dates)
-  are NULL before 2026-11-05 likewise; the gate measures the ratio, not the per-day slope.
-  Columns cover the always-screened signals (price, volume, winrate/sample, IV/RV and source, term
-  structure, market cap, expected move, combined OI and volume, ATM spread) and the research metrics
-  (`net_combo_spread_pct`, historical-move stats and `implied_vs_avg_actual`, `move_tail_veto`,
-  `iv_rank`/`iv_percentile`, `composite_score`); `criteria_json` holds the full dict. Written by
-  both `rank_strategies.py` and `strat_test_harness.py` via `scanner.build_entry_review_spec()`; read
-  by the orchestrator's per-symbol trade-notify and the console's read-only earnings page.
-- **Lifecycle tables** (paper): `position_marks` (every tick INCLUDING refused ones,
-  `usable = 0` with a `refusal` — a stalled feed and a quiet market must not look alike);
-  `management_events` (every verdict, including gate-held ones with `executed = 0` and the `gate`;
-  `arm` NULL before 2026-09-01, never backfilled); `loop_iterations` (one per tick,
-  so quiet and dead differ); `open_leg_symbols` (the flat set the streamer subscribes via
-  `leg_sources`); `measurement_breaks`.
+- **`pnl` stays gross;** costs sit in their own columns and net is computed in `strategy_metrics.py`.
+- **Never backfill a NULL that predates a column** (`timing_assumed`, the term-structure inputs, entry
+  quotes, `management_events.arm`): a filled value would assert something nobody measured.
+- **Readers of `scan_log` must tolerate unknown reason names**; `tests/test_reject_explanations.py`
+  fails when a live gate emits an unmapped one.
+- **Refused marks are recorded** (`usable = 0` with a `refusal`) and every tick is a row, so a stalled
+  feed, a quiet market and a dead loop never look alike.
+Full text: [docs/reference.md](docs/reference.md), same heading.

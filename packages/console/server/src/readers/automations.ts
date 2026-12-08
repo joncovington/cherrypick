@@ -7,6 +7,7 @@ import type {
   AutomationsLeg,
   AutomationsLine,
   AutomationsMark,
+  AutomationsOpenMark,
   AutomationsPayload,
   AutomationsPerformance,
   AutomationsPosition,
@@ -15,6 +16,7 @@ import type { ConsoleConfig } from "../config.js";
 import { rangeClauses, type DateRange } from "./dateRange.js";
 import { hasTable, num, str, type DatabaseHandle, withReadOnlyDb } from "./db.js";
 import { EMPTY_TRADE_TOTALS, tradeTotals } from "./positionCash.js";
+import { sessionDate } from "../services/report.js";
 
 /**
  * automations' read layer (packages/automations): research item 75's arms in paper, one store and no
@@ -80,14 +82,16 @@ function legsByPosition(db: DatabaseHandle): Map<string, AutomationsLeg[]> {
 
 // --------------------------------------------------------------------------------------- marks
 
-/** The latest usable mark of each open position. */
-function latestMarks(db: DatabaseHandle): Map<string, AutomationsMark> {
+/** The latest usable mark of each position, or of each open one (`openOnly`: the performance read needs no more). */
+function latestMarks(db: DatabaseHandle, openOnly = false): Map<string, AutomationsMark> {
   const out = new Map<string, AutomationsMark>();
   if (!hasTable(db, "automations_marks")) return out;
   for (const r of rows(
     db,
     `SELECT m.* FROM automations_marks m
-       JOIN (SELECT position_id, MAX(ts) AS ts FROM automations_marks WHERE usable = 1 GROUP BY position_id) last
+       JOIN (SELECT position_id, MAX(ts) AS ts FROM automations_marks
+              WHERE usable = 1${openOnly ? " AND position_id IN (SELECT position_id FROM automations_positions WHERE status = 'open')" : ""}
+              GROUP BY position_id) last
          ON last.position_id = m.position_id AND last.ts = m.ts
       WHERE m.usable = 1`,
   )) {
@@ -327,6 +331,8 @@ export function automationsTradeCash(r: Record<string, unknown>, legs: Automatio
     expiration: str(r["expiration"]) ?? "",
     entrySession: str(r["entry_session"]) ?? "",
     exitSession: str(r["exit_session"]),
+    // `exit_time` is an ET timestamp, so its date part is the ET date.
+    bookedOn: sessionDate(r["exit_time"]),
     exitReason: str(r["exit_reason"]),
     quantity: num(r["quantity"]) ?? 1,
     // The one per-share figure: the structure's net price at the mid.
@@ -437,7 +443,7 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
 }
 
 export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPerformance {
-  const empty: AutomationsPerformance = { dbPresent: false, arms: {}, combined: lineOf([]) };
+  const empty: AutomationsPerformance = { dbPresent: false, arms: {}, open: {}, combined: lineOf([]) };
   return withReadOnlyDb<AutomationsPerformance>(dbPath(config), empty, (db) => {
     if (!hasTable(db, "automations_positions")) return { ...empty, dbPresent: true };
     const closed: ClosedRow[] = rows(db, "SELECT * FROM automations_positions WHERE status = 'closed' AND net_pnl IS NOT NULL").map(
@@ -462,7 +468,25 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
     return {
       dbPresent: true,
       arms: Object.fromEntries([...byArm.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([a, rs]) => [a, lineOf(rs)])),
+      open: openMarks(db),
       combined: lineOf(closed),
     };
   });
+}
+
+/** Each automation's open positions and their mark, on the basis the positions page's `unrealised` reads. */
+function openMarks(db: DatabaseHandle): Record<string, AutomationsOpenMark> {
+  const marks = latestMarks(db, true);
+  const out: Record<string, AutomationsOpenMark> = {};
+  for (const r of rows(db, "SELECT position_id, arm, entry_value FROM automations_positions WHERE status = 'open'")) {
+    const arm = str(r["arm"]) ?? "";
+    const entry = num(r["entry_value"]) ?? 0; // as `position()` reads it
+    const mark = marks.get(str(r["position_id"]) ?? "")?.value ?? null;
+    const held = out[arm] ?? { positions: 0, marked: 0 };
+    held.positions += 1;
+    // Once a position has no mark the arm's figure stays unknown: never a partial sum.
+    held.marked = held.marked === null || mark === null ? null : round2(held.marked + entry + mark);
+    out[arm] = held;
+  }
+  return out;
 }

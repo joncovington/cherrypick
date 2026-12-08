@@ -42,6 +42,7 @@ import os
 import time
 from collections.abc import Callable
 from datetime import date, datetime
+from functools import partial
 
 from cherrypick.core import auth as _auth
 from cherrypick.core import broker as _broker
@@ -276,12 +277,12 @@ def _lot_from_buy(conn, row: dict, rule: dict, arm: str, qty: int, avg: float, a
     parsed = orders.parse_id(row["client_id"])
     if parsed is None or parsed["side"] != "buy":
         return None
-    session = f"{parsed['session'][:4]}-{parsed['session'][4:6]}-{parsed['session'][6:]}"
-    position_id = f"{arm}:{parsed['symbol']}:{session}:{parsed['n']}"
+    session = orders.buy_session(parsed)
+    position_id = orders.buy_lot_id(arm, parsed)
     if live_db.lot(conn, position_id) is not None:
         return None
     fee = _fees.stock_trade_fee(qty, avg, side="buy", ndigits=4)
-    tgt = rules.target(rule["target"], cost=avg, shares=qty, age=0, gain=float(rule["gain"]))
+    tgt = orders.sell_target({"cost": avg, "shares": qty}, rule, 0)
     lot = {
         "position_id": position_id,
         "arm": arm,
@@ -727,6 +728,64 @@ def _validation_settled(prior: dict | None) -> bool:
     return _answered(_prior_validation(prior))
 
 
+def dry_run_place(broker, spec: dict) -> dict:
+    """The broker's own dry run of one order: it checks the order and states its buying-power effect and
+    fees, and places nothing. The one call every dry-run validation, buy or sell check, goes through."""
+    return broker.place(spec, False)
+
+
+def _spec_terms(spec: dict) -> dict:
+    """The terms of an order spec a dry-run row states: shares, limit and time in force."""
+    leg = (spec.get("legs") or [{}])[0]
+    return {"shares": leg.get("quantity"), "limit": spec.get("price"), "tif": spec.get("time_in_force")}
+
+
+def _dry_row(conn, validate, unreachable, *, day, arm, symbol, mode, reason, detail, spec) -> bool:
+    """Journal one dry-run row, with the broker's validation of `spec` when `validate` is given (not
+    None): new, or its terms changed, or still without an answer. `detail` gets the validation in place.
+    Returns whether the broker is now known unreachable this tick. A standing row with an answer keeps
+    it; the journal collapses a repeat into a count and keeps the first detail, so a late answer is
+    written onto that first row."""
+    check = validate is not None
+    prior = live_db.last_dry_run(conn, arm, symbol, reason, mode)
+    same = _same_terms(prior, detail)
+    retry = check and same and not _validation_settled(prior) and not unreachable
+    if check and not unreachable and (not same or retry):
+        try:
+            detail["validation"] = _validation(validate(spec))
+        except Exception as exc:  # noqa: BLE001 -- a validation that raised is no answer, not a stop
+            detail["validation"] = _masked({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        unreachable = not _answered(detail["validation"])
+    elif check and _prior_validation(prior) is not None:
+        detail["validation"] = _prior_validation(prior)
+    elif check:
+        detail["validation"] = {"ok": False, "error": "not asked this tick: the broker gave no answer"}
+    if not same:
+        _journal(
+            conn, day=day, arm=arm, symbol=symbol, mode=mode, reason=reason, accepted=True, detail=detail
+        )
+    elif retry:
+        live_db.set_decision_detail(
+            conn, prior["id"], _redact.redact_accounts(json.dumps(detail, default=str))
+        )
+    return unreachable
+
+
+def _sell_check(conn, validate, unreachable, buy_id, shares, level, *, arm, day, rule) -> bool:
+    """The broker's dry run of the sell a dry-run buy intent would lead to, so the `GTC Ext` order type
+    and its fee lines are checked while the dry-run book holds no lot. The lot is hypothetical: built
+    from the intent, priced by the planner's own sell, never saved, and its row is `sell_check`, not an
+    intent, so nothing that reads intents (`--status`, the shadow report, the notifier) sees it."""
+    sell = orders.hypothetical_sell(buy_id, shares, level, arm, rule)
+    if sell is None:
+        return unreachable
+    detail = {"buy": buy_id, "lot": sell.lot, "hypothetical": True, **_spec_terms(sell.spec)}
+    return _dry_row(
+        conn, validate, unreachable, day=day, arm=arm, symbol=sell.symbol, mode="sell_check",
+        reason=f"sell check {sell.symbol} {sell.external_identifier}", detail=detail, spec=sell.spec,
+    )  # fmt: skip
+
+
 def _record_results(
     conn,
     results: list[dict],
@@ -736,6 +795,7 @@ def _record_results(
     dry: bool,
     account: str | None,
     validate: Callable[[dict], dict] | None = None,
+    rule: dict | None = None,
 ) -> list[dict]:
     """Journal what the executor did. Returns the dry-run intents (the orders it would send), which
     `--status` lists; the journal takes one only when it is new or its terms changed since the last
@@ -745,7 +805,11 @@ def _record_results(
     journaled with it (`validation`); a standing intent is validated again only while it has no
     answer, so a broker that was unreachable is asked again and one that answered is not. After the
     first call in a tick that gets no answer, the rest wait for the next tick: a broker that is down
-    would otherwise cost every intent its full call deadline, one after another, inside one tick."""
+    would otherwise cost every intent its full call deadline, one after another, inside one tick.
+
+    With `validate` and the arm's `rule`, each new buy intent is also followed by a sell check (a
+    `sell_check` row), the broker's dry run of the sell it would lead to; it shares that rule and that
+    throttle."""
     intents: list[dict] = []
     unreachable = False
     for r in results:
@@ -755,36 +819,20 @@ def _record_results(
         what = f"{a['kind']} {a['side']} {a['symbol']} {a.get('external_identifier')}"
         detail = {"reason": a.get("reason"), "lot": a.get("lot"), "ok": r.get("ok")}
         if spec:
-            detail.update(shares=leg.get("quantity"), limit=spec.get("price"), tif=spec.get("time_in_force"))
+            detail.update(_spec_terms(spec))
         if dry:
             reason = f"would {what}"
-            prior = live_db.last_dry_run(conn, arm, a["symbol"], reason)
-            same = _same_terms(prior, detail)
-            check = validate is not None and a["kind"] == "place" and bool(spec)
-            retry = check and same and not _validation_settled(prior) and not unreachable
-            if check and not unreachable and (not same or retry):
-                try:
-                    detail["validation"] = _validation(validate(spec))
-                except Exception as exc:  # noqa: BLE001 -- a validation that raised is no answer, not a stop
-                    detail["validation"] = _masked({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
-                unreachable = not _answered(detail["validation"])
-            elif check and _prior_validation(prior) is not None:
-                detail["validation"] = _prior_validation(prior)
-            elif check:
-                detail["validation"] = {
-                    "ok": False,
-                    "error": "not asked this tick: the broker gave no answer",
-                }
+            check = validate if a["kind"] == "place" and spec else None
+            unreachable = _dry_row(
+                conn, check, unreachable, day=day, arm=arm, symbol=a["symbol"],
+                mode="dry_run", reason=reason, detail=detail, spec=spec,
+            )  # fmt: skip
             intents.append({"what": what, **detail})
-            if not same:
-                _journal(conn, day=day, arm=arm, symbol=a["symbol"], mode="dry_run", reason=reason,
-                         accepted=True, detail=detail)  # fmt: skip
-            elif retry:
-                # The same intent, now with the broker's answer: the journal collapses a repeated row
-                # into a count and keeps its first detail, so the answer is written onto that row.
-                live_db.set_decision_detail(
-                    conn, prior["id"], _redact.redact_accounts(json.dumps(detail, default=str))
-                )
+            if check and rule is not None:  # a sell, or a spec that is not ours, builds no sell check
+                unreachable = _sell_check(
+                    conn, check, unreachable, a["external_identifier"], detail["shares"], detail["limit"],
+                    arm=arm, day=day, rule=rule,
+                )  # fmt: skip
             continue
         if not r.get("ok"):
             detail.update(error=r.get("error"), skipped=r.get("skipped"), uncertain=r.get("uncertain"),
@@ -909,8 +957,10 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
         note("blocked", symbol if why else "-", why or text)
     results = orders.Executor(broker, dry_run=dry, log=log).apply(the_plan)
     # In dry-run the broker still checks each new intent, through its own dry run, and places nothing.
-    validate = (lambda spec: broker.place(spec, False)) if dry and validate_dry_run(config) else None
-    intents = _record_results(conn, results, arm=arm, day=day, dry=dry, account=account, validate=validate)
+    validate = partial(dry_run_place, broker) if dry and validate_dry_run(config) else None
+    intents = _record_results(
+        conn, results, arm=arm, day=day, dry=dry, account=account, validate=validate, rule=rule
+    )
     _write_checks(
         {
             "at": now_iso(),
@@ -935,6 +985,17 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
 
 
 # --------------------------------------------------------------------------- the tick
+def end_standing_arm_on_gate_off(off: list[str], log=_log) -> bool:
+    """A person switched a gate off under a standing arm (`live_gates.switched_off`): end the arm, so
+    real orders resume only after a fresh YES. Resting buys are day orders and are left to the broker,
+    as on a per-day arm whose gate goes off; the log says so. True when the record was removed."""
+    log(
+        f"disarm: switched off ({', '.join(off)}), ending the standing arm; any resting "
+        "ladder buy stays at the broker until the session ends, so check it"
+    )
+    return bool(live_loop.uninstall_task(actor="ladder-tick", reason="gate_off").get("ok"))
+
+
 def run_once(
     config: dict,
     *,
@@ -959,11 +1020,20 @@ def run_once(
         return {**summary, "skipped": "not_a_trading_day"}
 
     # 0. the dead-man's switch, before any broker read
-    armed_for = live_loop.arm_stamp_date()
-    if armed_for is not None and armed_for != day:
+    record = live_loop.arm_record()
+    armed_for = (record or {}).get("date")
+    if live_gates.dry_run_went_live(config, record):
+        # A standing arm given in dry-run never stands for real orders, whatever its date.
+        log("self-disarm: the standing arm was given in dry-run and live.dry_run is now false")
+        live_loop.uninstall_task(actor="ladder-tick", reason="dry_run_went_live")
+        return {**summary, "armed_today": False, "skipped": "disarmed", "disarmed": True}
+    standing = live_gates.standing_arm(config, record)
+    if armed_for is not None and armed_for != day and not standing:
         log(f"self-disarm: arm stamp is {armed_for!r}, today is {day}")
         live_loop.uninstall_task(actor="ladder-tick", reason="record_not_today")
         armed_for = None
+    if standing:
+        armed_for = day  # a standing arm holds every trading day; its hours are read below
 
     # 1. the gates that block everything (the arm is read below)
     gates = live_loop.gates_now(config, designated=designated, when=when)
@@ -972,9 +1042,12 @@ def run_once(
     if blockers:
         log("tick: gates unmet, nothing read: " + "; ".join(f"{g.name}: {g.reason}" for g in blockers))
         out = {**summary, "skipped": "gates_unmet", "unmet_gates": [g.name for g in blockers]}
+        off = live_gates.switched_off(config, suite_switch=live_loop.suite_switch()) if standing else []
+        if off and end_standing_arm_on_gate_off(off, log):
+            return {**out, "disarmed": True, "resting_buys_left": True}
         # The self-disarm still happens: an arm record left valid past disarm_at reads to the
         # supervisor's watchdog as a failed self-disarm, and it sets the suite-wide halt flag.
-        if armed_for == day and now_min >= live_gates.disarm_minute(config):
+        if armed_for == day and not standing and now_min >= live_gates.disarm_minute(config):
             log(f"disarm: past disarm_at ({live.get('disarm_at')}) with gates unmet; nothing was read")
             live_loop.uninstall_task(actor="ladder-tick", reason="past_disarm_at_gates_unmet")
             out["disarmed"] = True
@@ -1009,7 +1082,7 @@ def run_once(
                 config, broker, conn, summary,
                 when=when, cache_path=cache_path or provider.stream_cache_path(config),
                 designated=designated, armed=armed_ok, halted=halted, dry=dry,
-                in_window=in_window, disarm_tick=disarm_tick, log=log,
+                in_window=in_window, disarm_tick=disarm_tick, standing=standing, log=log,
             )  # fmt: skip
         finally:
             if own:
@@ -1033,6 +1106,7 @@ def _tick(
     in_window,
     disarm_tick,
     log,
+    standing=False,
 ):
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -1060,7 +1134,9 @@ def _tick(
         passes.append(_cycle(conn, broker, armed=armed, **cycle))
     summary.update(passes[-1])
     summary["passes"] = len(passes)
-    if disarm_tick:
+    if disarm_tick and standing:
+        log(f"session end: past disarm_at ({live.get('disarm_at')}); buys cancelled, the standing arm stays")
+    elif disarm_tick:
         log(f"disarm: past disarm_at ({live.get('disarm_at')}); buys cancelled, disarming")
         live_loop.uninstall_task(actor="ladder-tick", reason="past_disarm_at")
         summary["disarmed"] = True

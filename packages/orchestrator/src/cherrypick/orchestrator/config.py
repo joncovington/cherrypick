@@ -1030,16 +1030,17 @@ def backtest_settings(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def advisor_settings(cfg: dict[str, Any]) -> dict[str, Any]:
-    """The advisor's one setting: `deep_model`, the model a batch of variants asks (#1548), which
-    travels on the variants script's argv. No model id appears in this suite's code, so changing the
-    model is a config edit.
+    """The advisor's models: `deep_model`, the model a batch of variants asks (#1548), which travels on
+    the variants script's argv, and `scout_model`, the scout's own (`scripts/advisor_scout.py`), which
+    falls back to `deep_model` when unset. No model id appears in this suite's code, so changing a model
+    is a config edit.
 
     The paper-experiment loop's keys (`enabled`, `paused`, `checkpoints`, `deep_at`, `light_model`,
     `timeout_seconds`, `modules`, the experiment counts) were retired with the loop and are ignored
     where an older config still carries them: a config is a file a person keeps across upgrades.
     """
     av = cfg.get("advisor", {}) or {}
-    return {"deep_model": av.get("deep_model", "opus")}
+    return {"deep_model": av.get("deep_model", "opus"), "scout_model": av.get("scout_model")}
 
 
 def archive_settings(cfg: dict[str, Any]) -> dict[str, Any]:

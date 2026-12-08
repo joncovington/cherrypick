@@ -54,8 +54,9 @@ function LadderFrame({ slide }: { slide: string }) {
   const status = useLadderStatus();
   const summary = useLadderSummary();
   const equity = useLadderEquity();
-  // The performance tab's arm picker: null (the default) is every arm. It narrows the realized-and-marked
-  // card and the shared slide beneath it; no other ladder tab takes an arm, so it shows on this tab only.
+  // The arm picker on today and performance: null (the default) is every arm. On performance it narrows
+  // the realized-and-marked card and the shared slide beneath it; on today it picks the arm the strip and
+  // the session calendar lead with (the live arm when none is picked). No other ladder tab takes an arm.
   const [arm, setArm] = useState<string | null>(null);
   const armOptions = equityOrder(data?.arms, equity.data);
   useEffect(() => {
@@ -73,12 +74,18 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "summary",
       label: LABEL.summary,
-      render: () => (onLive ? <LadderLiveToday live={live.data} status={liveStatus.data} /> : <LadderToday data={data} />),
+      render: () =>
+        onLive ? (
+          <LadderLiveToday live={live.data} status={liveStatus.data} />
+        ) : (
+          <LadderToday data={data} arm={arm} live={live.data} liveStatus={liveStatus.data} />
+        ),
     },
     {
       id: "positions",
       label: LABEL.positions,
-      render: () => (onLive ? <LadderLiveLots live={live.data} status={liveStatus.data} /> : <LadderPositions data={data} />),
+      render: () =>
+        onLive ? <LadderLiveLots live={live.data} status={liveStatus.data} /> : <LadderPositions data={data} summary={summary.data} />,
     },
     {
       id: "history",
@@ -122,7 +129,7 @@ function LadderFrame({ slide }: { slide: string }) {
       slides={shown}
       headerControls={
         <>
-          {!onLive && slide === "performance" && armPage === null && (
+          {!onLive && (slide === "performance" || slide === "summary") && armPage === null && (
             <ScopeSelect label="arm" value={arm} options={armOptions} onChange={setArm} allLabel="all arms" />
           )}
           <ModeToggle mode={mode} onChange={setMode} />

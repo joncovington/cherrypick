@@ -9,7 +9,9 @@ import { fmtMoney } from "../../lib/format";
  *
  * Bins are a "nice" width (1, 2 or 5 × 10^k dollars) chosen for about √n bins (6 to 24), with edges
  * on multiples of the width so zero is always an edge: no bin mixes winners and losers, and a bar's
- * colour is the sign of every trade in it. A bar's tooltip gives its range and count.
+ * colour is the sign of every trade in it. The range always reaches $0, so an arm whose trades all
+ * won (or all lost) reads from zero rather than from a bin edge near its smallest trade. A bar's
+ * tooltip gives its range and count.
  */
 
 export interface NetBin {
@@ -29,12 +31,15 @@ function niceStep(raw: number): number {
 export function binTradeNets(nets: number[]): NetBin[] {
   const vals = nets.filter((v) => Number.isFinite(v));
   if (vals.length === 0) return [];
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
+  const top = Math.max(...vals);
+  const min = Math.min(0, ...vals);
+  const max = Math.max(0, top);
   const target = Math.min(24, Math.max(6, Math.round(Math.sqrt(vals.length))));
   const width = niceStep((max - min) / target || Math.max(Math.abs(max), 1) / target);
   const first = Math.floor(min / width);
-  const last = Math.floor(max / width);
+  // An arm whose every trade lost ends at $0, its top edge, not in an empty bin above it. A trade of
+  // exactly $0 sits in the bin from $0, so that bin stays whenever one is there.
+  const last = top < 0 ? -1 : Math.floor(max / width);
   const bins: NetBin[] = [];
   for (let k = first; k <= last; k++) bins.push({ lo: k * width, hi: (k + 1) * width, n: 0 });
   for (const v of vals) {

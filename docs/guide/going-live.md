@@ -294,7 +294,8 @@ When in doubt, halt first. Halting is free and reversible.
 A third way to the same record, **off by default**. Set `"live_arming": true` in
 `~/.cherrypick/config/console.json` and restart the console. Each live loop's card on the Live page's
 `today` tab then has an "Armed for today / Not armed today" strip with a switch, for MEIC's main account
-and the ladder. A second broker login's MEIC account shows a locked switch with the reason it cannot arm
+and the ladder. A standing ladder arm reads "Armed until switched off", with the time its buys end each
+session, and stays armed past that time; switching it off says it ends the standing arm. A second broker login's MEIC account shows a locked switch with the reason it cannot arm
 (arm it from the command line); flies and bwb show none. With the setting off or absent, the cards are
 exactly as they were and the console cannot arm anything.
 
@@ -309,7 +310,9 @@ module's own checks and refusals apply unchanged.
    when it self-disarms, the daily-loss breaker, today's open and pending counts, whether the supervisor
    is running), then `DISCLAIMER.md` in full, read by the server and never shortened, then a box for the
    word `YES` in capitals. The box starts empty every time, and the server checks the word again. For the
-   ladder the dialog says whether it is in dry-run (it places nothing) or live.
+   ladder the dialog says whether it is in dry-run (it places nothing) or live, and, when the ladder's
+   `live.arm_persists` is true, that the arm stands every trading day until you switch it off rather
+   than for today only.
 2. **It runs on the server.** After the YES the console answers at once and finishes the arm in the
    background: the arm record is written, the supervisor gets up to a minute to enable the job, and the
    loop is checked the way the slash command checks it (armed for today, `meic-live` enabled with a
@@ -318,7 +321,7 @@ module's own checks and refusals apply unchanged.
    was written but the supervisor never started the job, it says the loop **is armed** and nothing is
    ticking yet; switch it off, or fix the supervisor.
 3. **Switch off.** A plain confirmation, then `--disarm`. It stops new entries and places no order; what
-   the loop holds stays managed.
+   the loop holds stays managed. A standing ladder arm ends for good: the next one needs a fresh YES.
 
 Rules that differ from the slash command on purpose: **the console never clears the halt flag.** While
 it is up the switches are locked ("Clear the halt first. Arming never undoes a halt.") and the server

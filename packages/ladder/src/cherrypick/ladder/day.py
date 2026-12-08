@@ -13,17 +13,17 @@
 - **skipped**: the levels an arm reached and did not buy, from the loop's refusals (a cap, a half
   day, a lot too small), folded across the arms that skipped together, with the held count and cap.
 - **arms**: per arm, live arm first, the lots bought and sold, the realized money of the lots sold
-  (gross, fees, net), the lots open at the close, their marked change over the session and their
-  unrealized net at the close. Arms trade the same fills, so nothing here adds arms together.
+  (gross, fees, net), the lots open at the close and their marked change over the session, gross at
+  the session's last bid. Arms trade the same fills, so nothing here adds arms together.
 - **next_buys**: where each arm would buy next at the session's close, by the module's own
   `rules.buy_level` and `paper_loop.chain_anchor`, folded by level; an arm at a cap has none.
 - **next_session**: the next session's levels the same way, from the book at this close, once its
   reference close (this session's posted close) is known: recorded by the next session's ticks, or
   posted in the stream cache. Null until then.
 
-Marks are what a sale at the session's last bid would net, by `rules.money` (both fills' fees), as
-`analytics.equity` marks. A lot bought this session is marked from its cost; a lot held over from
-the previous session's last bid.
+Marks are gross at the session's last bid, before the cost of selling: shares times the bid less
+the buy price, the basis the arm strip (`core.excursions.armmarked`) and the open lots use. A lot
+bought this session is marked from its cost; a lot held over from the previous session's last bid.
 
 `live_day` is the live ledger's session: the arm and disarm from the suite's arm journal, the
 dry-run intents and blocks from the journal, the orders and lots of the session, the last tick's
@@ -253,10 +253,21 @@ def _fills(lots: list[dict], day: str) -> list[dict]:
 SKIP_REASONS = (
     "name_cap_full",
     "arm_cap_full",
+    "group_cap_full",
+    "dollar_ceiling",
     "lot_too_small",
     paper_loop.HALF_DAY_REASON,
     "no_reference_close",
 )
+
+
+#: The arm's setting each cap skip names: lot counts, and the follower's dollar ceiling in dollars.
+CAP_KEYS = {
+    "name_cap_full": "max_open_lots",
+    "arm_cap_full": "max_open_lots_total",
+    "group_cap_full": "max_open_lots_per_group",
+    "dollar_ceiling": "max_open_dollars",
+}
 
 
 def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) -> list[dict]:
@@ -274,9 +285,9 @@ def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) ->
             d = json.loads(detail) if detail else {}
         except ValueError:
             d = {}
-        cap_key = "max_open_lots" if reason == "name_cap_full" else "max_open_lots_total"
         p = paper_loop.name_params(params[arm], names.get(symbol, {})) if arm in params else {}
-        cap = p.get(cap_key) if reason in ("name_cap_full", "arm_cap_full") else None
+        cap_key = CAP_KEYS.get(reason)
+        cap = p.get(cap_key) if cap_key else None
         key = (symbol, reason, _hm(first), _hm(last), d.get("level"), d.get("held"))
         g = groups.setdefault(
             key,
@@ -287,7 +298,10 @@ def _skipped(conn, day: str, params: dict[str, dict], names: dict[str, dict]) ->
                 "to": _hm(last),
                 "level": d.get("level"),
                 "held": d.get("held"),
-                "cap": int(cap) if cap is not None else None,
+                "cap": (cap if reason == "dollar_ceiling" else int(cap)) if cap is not None else None,
+                # The follower's live caps: which correlated group was full, and the open lots' cost.
+                "group": d.get("group"),
+                "open_cost": d.get("open_cost"),
                 "arms": [],
                 "occurrences": 0,
             },
@@ -317,22 +331,21 @@ def _arm_rows(
     for arm, lots in lots_by_arm.items():
         held = [lot for lot in _as_of_close(lots, day) if lot["status"] == "open"]
         sold = [lot for lot in lots if lot["status"] == "closed" and lot["sell_session"] == day]
-        change = unreal = 0.0
+        change = 0.0
         unmarked = 0
         for lot in held:
             bid = bids.get((day, lot["symbol"]))
             if bid is None:
                 unmarked += 1
                 continue
-            now = rules.money(lot["quantity"], lot["buy_price"], bid)["net_pnl"]
-            unreal += now
+            now = rules.money(lot["quantity"], lot["buy_price"], bid)["gross_pnl"]
             before = 0.0
             if lot["buy_session"] < day:
                 pb = bids.get((prev_day, lot["symbol"])) if prev_day else None
                 if pb is None:
                     unmarked += 1
                     continue
-                before = rules.money(lot["quantity"], lot["buy_price"], pb)["net_pnl"]
+                before = rules.money(lot["quantity"], lot["buy_price"], pb)["gross_pnl"]
             change += now - before
         out[arm] = {
             "arm": arm,
@@ -343,7 +356,6 @@ def _arm_rows(
             "net_pnl": _round(sum(lot["net_pnl"] or 0.0 for lot in sold)),
             "open_at_close": len(held),
             "marked_change": None if unmarked else _round(change),
-            "unrealized": None if unmarked else _round(unreal),
             "unmarked": unmarked,
             "open_lots": [
                 {
@@ -421,6 +433,15 @@ def _next_buys(
 
 
 # --------------------------------------------------------------------------- paper
+def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> dict[str, dict]:
+    """Each arm that buys `symbol`, with the fund's own sizes laid over it: a follower only its live funds."""
+    return {
+        arm: paper_loop.name_params(p, names[symbol])
+        for arm, p in params.items()
+        if "follows" not in p or symbol in p["funds"]
+    }
+
+
 def paper_day(config: dict, conn, day: str | None = None) -> dict:
     all_days = sessions(conn)
     day = _pick_day(all_days, day)
@@ -463,7 +484,7 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
     next_buys, following, nxt = {}, {}, None
     traded = [s for s in funds if s in names]
     for symbol in traded:
-        per = {arm: paper_loop.name_params(p, names[symbol]) for arm, p in params.items()}
+        per = _on_fund(params, names, symbol)
         next_buys.update(_next_buys(lots_by_arm, per, [symbol], day, refs))
     next_refs: dict[str, float | None] = {}
     try:  # the next session is an extra: a read that fails here leaves it out, never the day
@@ -471,7 +492,7 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         next_refs = _next_refs(conn, config, traded, day, nxt)
         for symbol in traded:
             if next_refs.get(symbol) is not None:
-                per = {arm: paper_loop.name_params(p, names[symbol]) for arm, p in params.items()}
+                per = _on_fund(params, names, symbol)
                 following.update(_next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day))
     except Exception:  # noqa: BLE001
         following = {}
@@ -593,8 +614,11 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         | {r[0] for r in live.execute("SELECT DISTINCT session_date FROM ladder_loop_iterations") if r[0]}
     )
     day = _pick_day(live_days, day)
+    today = _et.today_iso()
     block = live_gates.live_block(config)
     arm = str(block.get("arm") or "").strip() or live_gates.DEFAULT_ARM
+    # Paper's twin: the follower while one runs (live's funds and limits), else live.arm's own arm.
+    twin_arm = paper_loop.twin_arm(config) or arm
     pilot = sorted({str(f).strip().upper() for f in (block.get("symbols") or []) if str(f).strip()})
     rows = live.execute(
         "SELECT mode, symbol, reason, accepted, occurrences, first_ts, last_ts, detail FROM ladder_decisions "
@@ -670,7 +694,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         for r in paper.execute(
             "SELECT symbol, buy_session, sell_session, status, net_pnl FROM ladder_positions WHERE arm = ? "
             "AND (buy_session = ? OR sell_session = ?)",
-            (arm, day, day),
+            (twin_arm, day, day),
         )
         if r["symbol"] in pilot
     ]
@@ -679,6 +703,9 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         "mode": "live",
         "date": day,
         "sessions": _stepper(live_days, day),
+        # Whether today is a session by the market's calendar, whatever the ledger holds for it yet: a page
+        # reads the loop's closed state from this and the clock, never from "no row today".
+        "today": {"date": today, "session": _cal.is_trading_day(date.fromisoformat(today))},
         "arm": arm,
         "funds": pilot,
         "dry_run": block.get("dry_run") is not False,
@@ -708,7 +735,7 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         },
         "paper_lows": lows,
         "paper_twin": {
-            "arm": arm,
+            "arm": twin_arm,
             "bought": sum(1 for t in twin if t["buy_session"] == day),
             "sold": sum(1 for t in twin if t["sell_session"] == day),
             "net_pnl": _round(sum(t["net_pnl"] or 0.0 for t in twin if t["sell_session"] == day)),
