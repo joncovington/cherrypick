@@ -106,12 +106,20 @@ function GateCard({ status, endedAt = null }: { status: LadderLiveStatus | undef
             <td className="mono">{g.name}</td>
             <td>
               <span className={tone === "ok" ? "chip chip-ok" : tone === "bad" ? "chip chip-bad" : "chip"}>
-                {tone === "ok" ? "holds" : tone === "end" ? `ended ${endedAt ?? ""}` : tone === "wait" ? "waits" : "fails"}
+                {tone === "ok"
+                  ? "holds"
+                  : tone === "end"
+                    ? `ended ${endedAt ?? ""}`
+                    : tone === "rest"
+                      ? "stands"
+                      : tone === "wait"
+                        ? "waits"
+                        : "fails"}
               </span>
             </td>
             <td className="muted">{BLOCKS[g.blocks]}</td>
-            <td className={tone === "ok" || tone === "wait" ? "muted" : undefined} style={{ textAlign: "left" }}>
-              {g.reason || "—"}
+            <td className={tone === "ok" || tone === "wait" || tone === "rest" ? "muted" : undefined} style={{ textAlign: "left" }}>
+              {tone === "rest" ? `${g.reason}: this session's buys are over; the standing arm buys again next session` : g.reason || "—"}
             </td>
           </tr>
         );

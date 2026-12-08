@@ -1,9 +1,22 @@
+import { Link } from "react-router-dom";
 import { BarChart } from "../../components/Charts";
-import { GridCard, StatTile } from "../../components/grid/GridCard";
-import { fmtMoney } from "../../lib/format";
+import { Card } from "../../components/DataTable";
+import { Section } from "../../components/Section";
+import { Tile } from "../../components/performance/Tile";
+import { TileGrid } from "../../components/performance/TileGrid";
+import { fmtCash, fmtMoney, plural } from "../../lib/format";
 
 export interface EarningsAnalytics {
-  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number };
+  /** The strategy arms' alone, split by the server: the advised twins are in `setApart`. */
+  kpis: {
+    totalNet: number;
+    closedTrades: number;
+    expectancy: number | null;
+    strategiesActive: number;
+    sessions: number;
+    held: number;
+    arms: number;
+  };
   openPositions: Array<{
     strategy: string;
     symbol: string;
@@ -16,84 +29,104 @@ export interface EarningsAnalytics {
     expiration: string | null;
   }>;
   weekly: Array<{ week: string; net: number }>;
-  strategies: Array<{
-    strategy: string;
-    trades: number;
-    winRatePct: number | null;
-    profitFactor: number | null;
-    expectancy: number | null;
-    net: number;
-  }>;
+  setApart: { arms: number; trades: number; net: number };
+}
+
+/** The weeks the weekly-net chart draws. */
+const WEEKS = 16;
+
+const tone = (v: number | null): "pos" | "neg" | "dim" => (v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg");
+
+/** The pooled scope, named on every tile that adds arms together. */
+export function scopeWords(arms: number): string {
+  return plural(arms, "arm");
 }
 
 /**
- * earnings' session tab: where the book stands, as tiles and shapes whose every card links to the
- * page in the rail that explains it -- nothing opens an overlay. earnings holds positions across
- * sessions (a winner up to three, a loser closes on the first morning), so "session" here is the
- * book as of now rather than one day's entries; the era select in the header scopes the closed
- * figures. Tones are signs, never verdicts.
+ * The five figures that lead earnings' today, over the strategy arms alone: closed net, what they hold
+ * at its mark, the two together, the sessions with a close and the expectancy. Earnings has no reader
+ * that marks a held position whole yet (#1737), so a position held now reads open as "—" and the marked
+ * net with it, never a partial number. No pooled deepest fall: an arm's fall is on its own page.
  */
-export function EarningsSession({
-  analytics,
-  loading,
-  recommended,
-}: {
-  analytics: EarningsAnalytics | undefined;
-  loading: boolean;
-  recommended: number | null;
-}) {
-  const a = analytics;
-  const open = a?.openPositions ?? [];
-  const atRisk = open.reduce((s, p) => s + Math.abs(p.maxLoss ?? 0), 0);
-
+export function EarningsStrip({ a }: { a: EarningsAnalytics }) {
+  const scope = scopeWords(a.kpis.arms);
+  const held = a.kpis.held;
+  const net = a.kpis.totalNet;
   return (
-    <div className="grid-12">
-      <StatTile
-        label="open positions"
-        value={a === undefined ? null : String(open.length)}
-        to="/earnings/positions"
-        toLabel="every open position, marked"
-        foot={a === undefined ? "—" : open.length === 0 ? "nothing carrying risk" : `${fmtMoney(atRisk)} at risk`}
+    <TileGrid count={5}>
+      <Tile
+        label={`closed net · ${scope}`}
+        value={fmtCash(net)}
+        tone={tone(net)}
+        note={`${plural(a.kpis.closedTrades, "trade")} · after every cost`}
       />
-      <StatTile
-        label="net this era"
-        value={a === undefined ? null : fmtMoney(a.kpis.totalNet)}
-        tone={(a?.kpis.totalNet ?? 0) >= 0 ? "pos" : "neg"}
-        to="/earnings/history"
-        toLabel="every closed trade"
-        foot={a === undefined ? "—" : `${String(a.kpis.closedTrades)} closed trades · after every cost`}
-      />
-      <StatTile
-        label="expectancy / trade"
-        value={a?.kpis.expectancy != null ? fmtMoney(a.kpis.expectancy) : null}
-        tone={(a?.kpis.expectancy ?? 0) >= 0 ? "pos" : "neg"}
-        to="/earnings/performance"
-        toLabel="the strategy verdict"
-        foot={a === undefined ? "—" : `net of costs · ${String(a.kpis.strategiesActive)} strategies active`}
-      />
-      <StatTile
-        label="recommended ahead"
-        value={recommended === null ? null : String(recommended)}
+      <Tile
+        label="open, marked"
+        value={held === 0 ? "none held" : "—"}
         tone="dim"
-        to="/earnings/screening"
-        toLabel="the forward earnings scan"
-        foot="symbols the forward scan tiers as recommended"
+        note={held === 0 ? "nothing carrying risk" : `${plural(held, "position")} held · not marked yet`}
       />
+      <Tile
+        label={`marked net · ${scope}`}
+        value={held === 0 ? fmtCash(net) : "—"}
+        tone={held === 0 ? tone(net) : "dim"}
+        note={held === 0 ? "closed: nothing open" : "waits on the open mark"}
+      />
+      <Tile label={`sessions · ${scope}`} value={String(a.kpis.sessions)} tone="dim" note="with a close" />
+      <Tile
+        label="expectancy / trade"
+        value={a.kpis.expectancy === null ? "—" : fmtCash(a.kpis.expectancy)}
+        tone={tone(a.kpis.expectancy)}
+        note={`${scope}, net of costs`}
+      />
+    </TileGrid>
+  );
+}
 
-      <GridCard
-        label="weekly net"
-        span={8}
-        h={304}
-        to="/earnings/history"
-        toLabel="the closed trades behind weekly net"
-        foot={a === undefined ? (loading ? "reading…" : "—") : `last ${String(Math.min(16, a.weekly.length))} weeks · net of costs`}
-      >
-        {a !== undefined && a.weekly.length > 0 ? (
-          <BarChart bars={a.weekly.slice(-16).map((w) => ({ x: w.week, y: w.net }))} height={220} />
-        ) : (
-          <p className="muted">{loading ? "reading…" : "nothing closed in this era yet"}</p>
-        )}
-      </GridCard>
+/** The advised twins on a line of their own: in no figure above, each with its card in performance. */
+export function SetApartLine({ s }: { s: EarningsAnalytics["setApart"] }) {
+  if (s.trades === 0) return null;
+  return (
+    <section className="card lv-12 ar-waiting" aria-label="set apart">
+      <span>Set apart · advised twins, {plural(s.arms, "arm")}</span>
+      <span className={s.net >= 0 ? "pnl-pos" : "pnl-neg"}>{fmtMoney(s.net)}</span>
+      <span className="muted">
+        {plural(s.trades, "trade")} · in no figure above · each on its own card in <Link to="/earnings/performance">performance</Link>
+      </span>
+    </section>
+  );
+}
+
+/**
+ * earnings' today, above the day's numbers: where the strategy arms stand over the era, the weekly
+ * net beside the strip, and the advised twins set apart on a line of their own (owner's call,
+ * 2026-12-06, as #1738 for MEIC). earnings holds positions across sessions (a winner up to three, a
+ * loser closes on the first morning), so the era's figures lead and the day follows. Tones are
+ * signs, never verdicts.
+ */
+export function EarningsSession({ analytics, loading }: { analytics: EarningsAnalytics | undefined; loading: boolean }) {
+  const a = analytics;
+  const scope = a === undefined ? "the strategy arms" : scopeWords(a.kpis.arms);
+  return (
+    <div className="pf-layout">
+      <Section concept="stand" tag="the era" question="Where do the strategy arms stand?">
+        <Card title={`weekly net · ${scope}`} collapseKey="earnings-today-weekly">
+          {a !== undefined && a.weekly.length > 0 ? (
+            <>
+              <BarChart bars={a.weekly.slice(-WEEKS).map((w) => ({ x: w.week, y: w.net }))} height={220} />
+              <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+                last {Math.min(WEEKS, a.weekly.length)} weeks · net of costs
+              </p>
+            </>
+          ) : (
+            <p className="muted">{loading ? "reading…" : "nothing closed in this era yet"}</p>
+          )}
+        </Card>
+        <Card title={`where it stands · ${scope}`} collapseKey="earnings-today-strip">
+          {a === undefined ? <p className="muted">{loading ? "reading…" : "—"}</p> : <EarningsStrip a={a} />}
+        </Card>
+        {a !== undefined && <SetApartLine s={a.setApart} />}
+      </Section>
     </div>
   );
 }

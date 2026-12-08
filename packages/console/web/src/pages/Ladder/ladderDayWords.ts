@@ -178,9 +178,12 @@ export function paperStory(day: LadderDay): PaperStory {
   return { headline, sub, quotes };
 }
 
-/** The arm the page leads with: the one picked in the header, else the live arm, else the first. */
+/** The arm the page leads with: the one picked in the header, else live's paper twin (it trades what
+ *  live trades), else the live arm, else the first. */
 export function focalArm(day: LadderDay, picked: string | null): LadderDay["arms"][number] | null {
-  return day.arms.find((a) => a.arm === picked) ?? day.arms.find((a) => a.live) ?? day.arms[0] ?? null;
+  return (
+    day.arms.find((a) => a.arm === picked) ?? day.arms.find((a) => a.twin === true) ?? day.arms.find((a) => a.live) ?? day.arms[0] ?? null
+  );
 }
 
 /** An arm's open lots, by fund and cost: `SOXL ×22, ×24 at 40.86 · TQQQ ×20 at 49.91`. */
@@ -235,7 +238,7 @@ export function restingWords(day: LadderDay): string {
 export function paperStrip(day: LadderDay, arm: LadderDay["arms"][number] | null, story: PaperStory = paperStory(day)): DayTile[] {
   const { quotes } = story;
   if (arm === null) return [quotes];
-  const name = arm.live ? "live arm" : arm.arm;
+  const name = arm.live && arm.twin !== true ? "live arm" : arm.arm;
   const held = arm.open_at_close;
   const tone = (v: number | null): DayTile["tone"] => (v === null || v === 0 ? "dim" : v > 0 ? "pos" : "neg");
   const following = day.next_session ?? null;
@@ -584,11 +587,23 @@ export function onlyArmRecordUnmet(status: LadderLiveStatus | undefined): boolea
   return status?.armedToday === false && status.unmetGates.length > 0 && status.unmetGates.every((g) => g === "arm.record");
 }
 
+/** A standing arm whose session is over: the module fails the arm record's gate after `disarm_at`
+ *  (the hours a standing arm keeps), while the arm itself stands for the next session. */
+export function standingSessionOver(status: LadderLiveStatus | undefined): boolean {
+  return status?.ok === true && status.standing === true && status.armedToday === true && status.unmetGates.includes("arm.record");
+}
+
 /** One gate's state: it holds (`ok`); the arm record after today's own self-disarm (`end`, the day
- *  ending); the arm record not yet written with every other gate holding (`wait`); otherwise `bad`. */
-export function gateState(gate: LadderLiveGate, status: LadderLiveStatus | undefined, ended: boolean): "ok" | "wait" | "end" | "bad" {
+ *  ending); a standing arm's record after its session's `disarm_at` (`rest`, standing until the next
+ *  session); the arm record not yet written with every other gate holding (`wait`); otherwise `bad`. */
+export function gateState(
+  gate: LadderLiveGate,
+  status: LadderLiveStatus | undefined,
+  ended: boolean,
+): "ok" | "wait" | "end" | "rest" | "bad" {
   if (gate.ok) return "ok";
   if (gate.name !== "arm.record") return "bad";
+  if (standingSessionOver(status)) return "rest";
   return ended ? "end" : onlyArmRecordUnmet(status) ? "wait" : "bad";
 }
 
@@ -622,6 +637,13 @@ export function liveStatusWords(
     ...(context.loop ? [`loop ${context.loop}`] : []),
   ];
   if (status.armedToday === true) {
+    if (standingSessionOver(status) && unmet.every((g) => g === "arm.record")) {
+      return {
+        tone: "wait",
+        head: "Armed until switched off; this session's buys are over.",
+        facts: ["buys again next session", ...facts],
+      };
+    }
     return unmet.length === 0
       ? {
           tone: "ok",

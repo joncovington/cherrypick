@@ -89,6 +89,9 @@ export interface ModulePerformanceGroup {
   strip?: "marked" | "by_session";
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
+  /** Set on an advisor arm (`isAdvisedArm`), a twin of a strategy's own book that no pooled figure
+   *  adds in: the reader splits it once, so a page shows the twins apart without its own rule. */
+  setApart?: "advised";
 }
 
 /** An arm marked whole: closed net, each held position at its mark (`basis`), the two together, and
@@ -127,6 +130,9 @@ export interface SessionDay {
   partial?: { from: string; to: string };
   holiday?: boolean;
   early_close?: boolean;
+  /** Positions held at the session's close (`ledgers.held_by_session`), where any were: a day that
+   *  closed nothing but carried risk. Absent from an older core and in a module that holds nothing overnight. */
+  held?: number;
   /** The console's own: a session that closed a condor whose fees are not recorded, so it has no net (n/r). */
   unrecorded?: boolean;
 }

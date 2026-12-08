@@ -665,10 +665,9 @@ the `standing` the performance and analysis reads both carry (`readers/armStatus
 `retired`, automations' from each automation's `retired`, every other module's `enabled: false` with
 no date) and `history` (the registry no longer names it, folded until shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
 Each row gives sessions, trades, net, the deepest fall by session (`underwater.max`) and the worst
-session, all from the reading. On earnings' and pmcc's performance tabs (`armLink` given, no arm
-picked) it stands in for the per-arm cards and each row opens the arm's page (`/<module>/arm/<name>`,
-framed as performance); neither has an analysis tab, and `/earnings/analysis` and `/pmcc/analysis`
-reach performance. Earnings' list sits under the strategy verdict, every strategy's net ÷ capital at risk with its event-clustered interval in one chart (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out unless included), stated beside it because the list reads every row; each strategy there opens its page too, and `/earnings/strategies` (the old verdict board) reaches performance, its `?arm=` the arm's page. pmcc's list is its current era's arms, the era its performance read is scoped to. On every other module's analysis tab it is the picker: a row
+session, all from the reading. On pmcc's performance tab (`armLink` given, no arm picked) it stands
+in for the per-arm cards and each row opens the arm's page (`/<module>/arm/<name>`, framed as
+performance); pmcc has no analysis tab, and `/pmcc/analysis` reaches performance. pmcc's list is its current era's arms, the era its performance read is scoped to. On every other module's analysis tab it is the picker: a row
 picks the arm shown below (`?an-arm=`), and the tab opens on the first arm still trading
 (`openingArm`), never a history arm. At 768 the heads shorten and the name wraps after its last
 colon; on a phone the figures sit under the name, with net beside it.
@@ -710,7 +709,11 @@ carries ½, and a day with no record of a run reads a dash. A session the loop m
 half an hour of the regular session (`core.analysis.loop_gap`, from the loop log's `ran_at`: the host
 down, the loop stopped) has a dashed edge, reads partial where it closed nothing and never $0, and
 says the gap in its title. A module that keeps no loop log (MEIC; `loopLog` false) cannot tell a quiet
-session from an unknown one, and the note under the calendar says so. It is display only: the metrics still count the sessions with a close.
+session from an unknown one, and the note under the calendar says so. In earnings, which holds positions
+overnight, a cell also carries `● N held` where positions were open at that session's close
+(`ledgers.held_by_session`: one read of each position's entry and exit, by the as-of rule of
+`OPEN_AS_OF_READERS`), so a $0 day that was carrying
+risk reads so; the note explains the mark once. It is display only: the metrics still count the sessions with a close.
 
 MEIC's sessions tab draws the same calendar for the page's scope (`scopedSessionDays` in
 `lib/sessionDays.ts`): each cell the scope's own closed net from the deep read, so the symbol and arm
@@ -747,7 +750,7 @@ a card is never wider than the page at 768 or 390; a wide table scrolls inside i
 **The performance slide's shape cards** (`components/performance/PerformanceViews.tsx`, from
 `GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
 They show on an arm's page, or on a module's performance tab once one arm is picked. With none
-picked, the tab says to pick one, except where it lists the arms (earnings): each row opens a page.
+picked, the tab says to pick one, except where it lists the arms (pmcc): each row opens a page.
 - **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.
   The window restarts at each era start, so the chart has one line per era. An era under 20 sessions
   draws no line and says how far it has got ("18 of 20 sessions"). Caveat breaks
@@ -1049,6 +1052,39 @@ them to their common denominator or growing a registry of per-module exceptions.
 What is module-local is the content, not the mechanism: the simple/detail view is shared, and
 each module decides what its simple view lists.
 
+**Earnings' today and performance tabs** (#1744) read one scope: every pooled figure is the 7
+strategy arms' (`strat_test:<strategy>`), named on each tile ("7 arms"). The advised twins
+(`advised:<experiment>:<strategy>`, `isAdvisedArm` in `shared/src/setApart.ts`, the rule MEIC's
+advisor arms share, and its SQL twin `notAdvisedClause`) are set apart, as MEIC's are (#1738): never
+added in, shown on a line of their own on today and on cards of their own on performance. The readers
+split them once and hand the pages each side apart: the analytics' figures and held count
+(`kpis.held`) are the strategy arms', the closes come without the twins, and the performance reader
+marks a twin's group `setApart`.
+
+- **Today** (`pages/Earnings/EarningsSession.tsx`): under "Where do the strategy arms stand?" the
+  weekly net beside the strip (closed net, open at its mark, marked net, sessions with a close,
+  expectancy per trade), then the twins' line (arms, trades, net). Earnings has no reader that marks a
+  held position yet (#1737), so a position a strategy arm holds now reads open as "—" and the marked
+  net with it, never a partial figure. There is no pooled deepest fall: each arm's is on its card and
+  page. Below the window's numbers the summary draws the window's closes (`EarningsDayCloses`, through
+  `ModuleSummary`'s `windowDetail`, from `GET /api/earnings/closes`: the first 25 and the window's
+  count, the rest in the history) in place of its by-structure, by-exit and by-arm tables, which
+  repeated performance: each trade once, gross, fees, settlement, slippage and net, the twins left out.
+  Below 560 px of card each row stacks as a card of label and figure (`.tbl-stack`). The summary
+  reader's figures are the strategy arms' too, and its notes name the twins' trades and net in the window.
+- **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict
+  first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
+  (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out
+  unless included). Then one card per strategy arm (name and standing, net and trades, its running net
+  as a sparkline (`Spark`, one scale across the grid) stopped before a session with no recorded net, per trade, won, and its deepest fall
+  closed by session), the twins' cards under "set apart", and one waiting line for what is on each
+  arm's own page or waits on the earnings mark. Each card and each strategy in the chart opens the arm's
+  page; `/earnings/analysis` and `/earnings/strategies` (the old verdict board) reach performance, its
+  `?arm=` the arm's page.
+- **An arm's page** draws the shared arm page with its calendar marking the sessions that held a
+  position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
+  row each.
+
 **MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window: the range segments and
 day arrows, then one read-window line (mode, the arm or the arms, symbol, era, that the window is the
 latest session rather than today, what is still open, and MEIC's tested status). Under "the session"
@@ -1202,7 +1238,9 @@ working, so it also counts the entries live missed; each card says which session
 **The ladder's `today` tab** tells one session as what happened (`pages/Ladder/LadderDay.tsx` and
 `ladderDayWords.ts` over `GET /api/ladder/day?date=` → `services/ladderDayBridge.ts` → the module's
 `cli day`, `day.py`). It leads with one arm: the one picked in the header's arm picker (`ScopeSelect`,
-shared with the performance tab), else the live arm (`live.arm`). At the top, one sentence for the session
+shared with the performance tab), else live's paper twin (`twin_arm`: the follower, which trades the live
+block's funds, lot size and caps by the live arm's rule, from the session its `arms` break dates), else the
+live arm (`live.arm`). At the top, one sentence for the session
 and a line under it (how close each fund came to its nearest buy on a quiet day, how far each fell on a
 buying day, which arms passed at a cap), beside the day stepper: two links (`?day=`, the latest session when
 absent) and the date, a button that opens the arm's session calendar (`SessionCalendar` over core's
@@ -1210,7 +1248,7 @@ absent) and the date, a button that opens the arm's session calendar (`SessionCa
 that ran and closed nothing, ½ for a half day, dashed where the loop was down for part of it, closed for a
 holiday, the shown session ringed). A session picked there becomes `?day=`. Then four sections:
 
-- **How did the live arm do?** (or the picked arm) A strip of five: the arm's net (lots sold this session,
+- **How did live's paper twin do?** (the live arm before the twin joined, or the picked arm) A strip of five: the arm's net (lots sold this session,
   after fees), its marked change (what its lots open at the close moved through the session), its open lots
   by fund and cost, whether quotes were read all day (`from 11:52` where a stretch had none) and its next
   buy (the next session's level once this session's close has posted, else this close's). Marks are gross
@@ -1226,13 +1264,15 @@ holiday, the shown session ringed). A session picked there becomes `?day=`. Then
   close, chain's last lot, the session's n-th step); a buy under its level or a sale above its target met a
   market already through it. Sales carry their net per lot. Levels an arm reached and did not buy (a cap,
   a half day) and the stretches with no quote are rows too.
-- **How did each arm do today?** One row per arm, the live arm first: bought, sold, realized net
+- **How did each arm do today?** One row per arm, live's twin (`LIVE TWIN`) first, then the live arm: bought, sold, realized net
   (gross − fees), marked change and lots held at the close, on the strip's basis. The arms share fills, so
   no row adds them. Below 480 px each arm is a card, each figure under its label.
 - **Is the live loop ready?** Where the module has a live block (its status lists gates): the live loop's
   line (below), its latest session in a sentence, with an arm written before the loop's window explained
   (the arm record, written by `live-ladder-start`, against the extended hours the loop trades), and the
-  gates. Read only.
+  gates. A standing arm after `disarm_at` reads as standing with the session over, not as a failure: the
+  module fails its arm record's gate outside the hours a standing arm keeps, and the page shows that gate
+  as `stands` (`standingSessionOver`). Read only.
 
 Every fold, figure and level is the module's; the page words them. A failed read says so and draws no
 day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and

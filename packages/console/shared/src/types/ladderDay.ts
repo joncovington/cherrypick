@@ -93,6 +93,8 @@ export interface LadderDayOpenLot {
 export interface LadderDayArm {
   arm: string;
   live: boolean;
+  /** Live's paper twin (the follower), from the session it joined; absent from an older module. */
+  twin?: boolean;
   enabled: boolean;
   bought: number;
   sold: number;
@@ -126,6 +128,8 @@ export interface LadderDay {
   sessions: LadderDaySessions;
   hours: { start: string; end: string };
   live_arm: string | null;
+  /** The follower the page leads with, from the session it joined; null before it or with none. */
+  twin_arm?: string | null;
   loop: { ticks: number; first_at: string | null; last_at: string | null };
   funds: Record<string, LadderDayFund>;
   fills: LadderDayFill[];

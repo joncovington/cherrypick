@@ -12,9 +12,10 @@
   price crossed the resting limit (`"crossed"`).
 - **skipped**: the levels an arm reached and did not buy, from the loop's refusals (a cap, a half
   day, a lot too small), folded across the arms that skipped together, with the held count and cap.
-- **arms**: per arm, live arm first, the lots bought and sold, the realized money of the lots sold
-  (gross, fees, net), the lots open at the close and their marked change over the session, gross at
-  the session's last bid. Arms trade the same fills, so nothing here adds arms together.
+- **arms**: per arm, live's paper twin first (`twin_arm`: the follower, from the session its `arms`
+  break dates; none before it), then the live arm: the lots bought and sold, the realized money of
+  the lots sold (gross, fees, net), the lots open at the close and their marked change over the
+  session, gross at the session's last bid. Arms trade the same fills, so nothing here adds arms together.
 - **next_buys**: where each arm would buy next at the session's close, by the module's own
   `rules.buy_level` and `paper_loop.chain_anchor`, folded by level; an arm at a cap has none.
 - **next_session**: the next session's levels the same way, from the book at this close, once its
@@ -41,7 +42,7 @@ from cherrypick.core import clock as _et
 from cherrypick.core import live as _live
 from cherrypick.core.clock import hhmm_to_min
 
-from cherrypick.ladder import analytics, live_gates, paper_loop, provider, rules, stream_request
+from cherrypick.ladder import analytics, db, live_gates, paper_loop, provider, rules, stream_request
 
 GAP_MINUTES = 5  # a stretch with no recorded tick longer than this, inside the hours, is a gap
 PATH_MINUTES = 5  # the price path's bucket
@@ -442,6 +443,17 @@ def _on_fund(params: dict[str, dict], names: dict[str, dict], symbol: str) -> di
     }
 
 
+def _twin_from(conn, twin: str | None) -> str | None:
+    """The session `twin` joined: the first `arms` break that lists it (`paper_loop._note_followers`),
+    or None when it never ticked."""
+    if twin is None or not _has_table(conn, "measurement_breaks"):
+        return None
+    for row in db.measurement_breaks(conn):
+        if row["key"] == "arms" and twin in (row["new_value"] or "").split(", "):
+            return row["break_date"]
+    return None
+
+
 def paper_day(config: dict, conn, day: str | None = None) -> dict:
     all_days = sessions(conn)
     day = _pick_day(all_days, day)
@@ -480,7 +492,11 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         if a in params or any(lot["buy_session"] == day or lot["sell_session"] == day for lot in v)
     }
     arm_rows = _arm_rows(touched, day, bids, prev_day)
-    order = sorted(arm_rows, key=lambda a: (a != live_arm, a not in params, arm_names.index(a)))
+    # Live's paper twin (the follower) leads from the session it joined: it trades what live trades.
+    twin = paper_loop.twin_arm(config)
+    joined = _twin_from(conn, twin)
+    twin = twin if joined is not None and day >= joined and twin in arm_rows else None
+    order = sorted(arm_rows, key=lambda a: (a != twin, a != live_arm, a not in params, arm_names.index(a)))
     next_buys, following, nxt = {}, {}, None
     traded = [s for s in funds if s in names]
     for symbol in traded:
@@ -506,6 +522,8 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "sessions": _stepper(all_days, day),
         "hours": {"start": base["session_start"], "end": base["session_end"]},
         "live_arm": live_arm,
+        # The follower the page leads with, from the session it joined; null before it, or with none.
+        "twin_arm": twin,
         "loop": {
             "ticks": int(ticks[0] or 0),
             "first_at": _epoch_hm(ticks[1]),
@@ -516,7 +534,9 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         "skipped": _skipped(conn, day, params, names),
         # Each arm's own drop, so the page words the level it worked ("7% under") from the config.
         "drops": {arm: float(p["drop"]) for arm, p in params.items()},
-        "arms": [arm_rows[a] | {"live": a == live_arm, "enabled": a in params} for a in order],
+        "arms": [
+            arm_rows[a] | {"live": a == live_arm, "twin": a == twin, "enabled": a in params} for a in order
+        ],
         "next_buys": next_buys,
         # The next session's levels once its reference close (this session's posted close) is known;
         # null until then. Each fund appears only once its own close has posted.

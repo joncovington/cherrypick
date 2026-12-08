@@ -216,6 +216,7 @@ def session_calendar(
     ran: Mapping[str, Sequence[float]] | None,
     last: str | None = None,
     now: float | None = None,
+    held: Mapping[str, int] | None = None,
 ) -> list[dict]:
     """Every weekday from `first` (the arm's first entry) to `last` (default: the latest session the
     loop ran or closed), for a calendar of the arm's sessions. A day is `{"date", "net"}` where it
@@ -225,7 +226,9 @@ def session_calendar(
     keeps no record of its runs, `ran` None). `ran` maps each session the loop ran to its passes
     (`ledgers.sessions_run`); a session with a `loop_gap` has `partial` (the gap's from and to), with
     or without a close, and is never quiet; `now` keeps a session still running from reading as one
-    cut short. Display only: the metrics read sessions with a close."""
+    cut short. `held` maps a session to the positions held at its close (`ledgers.held_by_session`);
+    a trading day holding any carries `held`, so a $0 day that was carrying risk reads so. Display
+    only: the metrics read sessions with a close."""
     if first is None:
         return []
     nets = dict(dated)
@@ -252,6 +255,8 @@ def session_calendar(
                 cell["partial"] = gaps[iso]
             if day in early:
                 cell["early_close"] = True
+            if held and held.get(iso) and day not in holidays:
+                cell["held"] = held[iso]
             out.append(cell)
         day += timedelta(days=1)
     return out
