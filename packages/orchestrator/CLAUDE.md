@@ -319,7 +319,9 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   - restart the **streamer** (top-level `streamer` block, gated on `streamer.session_start`, default 09:15 ET,
     which moves this check alone) on death, on *silence*, and
     on a base window **serving a chain dated before the session** (`stale_chains`) — fresh ages can
-    hide an expired chain;
+    hide an expired chain; and, for main's `streamer.overnight_symbols` only, in extended hours
+    (`timeutil.in_extended_hours`) on the full tick: start it when down, restart it when every listed
+    symbol's quote is silent past `overnight_stale_seconds`, judging no session signal;
   - restart a dead managed **service** (top-level `services`: daemons `install` starts and `uninstall`
     stops, via `status_argv`/`start_argv`, single-instance guarded, located by `path`/`repo`);
   - recycle (stop, then start — a plain start loses to the wedged pid's lock) a service that says
