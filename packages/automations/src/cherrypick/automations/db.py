@@ -221,6 +221,10 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # row recorded before the columns existed.
         "estimated": "INTEGER",
         "bounded": "INTEGER",
+        # The first usable paper mark at which a sold put on a symbol that does not settle in cash was in
+        # the money with under `paper_loop.ASSIGNMENT_EXTRINSIC` a share of time value left: early
+        # assignment measured, never booked. Null otherwise.
+        "assignment_exposed_at": "TEXT",
     },
     # A leg's own expiry when it is not the position's (a calendar's far leg); null on every other leg.
     "automations_legs": {"expiration": "TEXT"},

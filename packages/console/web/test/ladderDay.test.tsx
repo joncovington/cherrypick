@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { LadderDay, LadderDayFill, LadderLiveDay, LadderLiveStatus, ModulePerformanceResult } from "@console/shared";
+import type { LadderDay, LadderDayFill, LadderDaySkip, LadderLiveDay, LadderLiveStatus, ModulePerformanceResult } from "@console/shared";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -723,6 +723,20 @@ describe("the today page's edges (#1741)", () => {
     expect(words.armedWords(liveDay({ armed: { ...d.armed, armed_at: null } }))).toBe("Not armed this session.");
   });
 
+  it("a standing arm reads armed on a later session with no arm row of its own", () => {
+    const d = liveDay({ armed: { ...liveDay().armed, armed_at: null, disarmed_at: null, disarm_reason: null } });
+    expect(words.armedWords(d, d.date)).toBe(`Armed by the standing arm given ${d.date} · still armed.`);
+    // A session before the standing arm was given keeps its own reading.
+    expect(words.armedWords(d, "2999-01-01")).toBe("Not armed this session.");
+    expect(words.armedWords(d, null)).toBe("Not armed this session.");
+    expect(words.liveStatusWords(status({ armedToday: true, standing: true, unmetGates: [] }), { closed: false }).head).toBe(
+      "Armed until switched off; every gate holds.",
+    );
+    expect(words.liveStatusWords(status({ armedToday: true, unmetGates: [] }), { closed: false }).head).toBe(
+      "Armed for today; every gate holds.",
+    );
+  });
+
   it("closes the session at the window's end to the minute", () => {
     const at = (iso: string) => Date.parse(iso);
     expect(sessionClosed(true, "20:00", at("2026-12-04T20:00:00-05:00"))).toBe(true);
@@ -869,5 +883,37 @@ describe("the live line's clock, its unknown state and the popover (#1741 review
     expect(typeof close).toBe("function");
     expect(opts).toEqual({ returnTo: expect.objectContaining({ current: null }) });
     expect(opts.returnTo).not.toBe(box); // the button, not the wrapper
+  });
+});
+
+describe("the follower's live caps as skips", () => {
+  const skip = (over: Partial<LadderDaySkip>): LadderDaySkip => ({
+    symbol: "SOXL",
+    reason: "group_cap_full",
+    from: "10:00",
+    to: "10:04",
+    level: 33.03,
+    held: 2,
+    cap: 2,
+    group: null,
+    open_cost: null,
+    arms: ["live-shadow"],
+    occurrences: 5,
+    ...over,
+  });
+  it("words the group cap with its group and cap", () => {
+    expect(words.skipWhy(skip({ group: "nasdaq-semis" }))).toBe("2 lots already held across nasdaq-semis, the cap for one group (2).");
+    expect(words.skipWhy(skip({ held: null, cap: null }))).toBe(
+      "The arm already held its lots across a correlated group, the cap for one group.",
+    );
+    expect(words.skipWhat(skip({}))).toBe("SOXL 33.03 reached");
+  });
+  it("words the dollar ceiling with what was open", () => {
+    expect(words.skipWhy(skip({ reason: "dollar_ceiling", cap: 600, open_cost: 470.47, held: null }))).toBe(
+      "Another lot would take the open lots past the dollar ceiling ($600.00): $470.47 already open.",
+    );
+    expect(words.skipWhy(skip({ reason: "dollar_ceiling", cap: null, open_cost: null, held: null }))).toBe(
+      "Another lot would take the open lots past the dollar ceiling.",
+    );
   });
 });

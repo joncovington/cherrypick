@@ -11,6 +11,7 @@ import { useModulePerformance } from "../../lib/api";
 import { SessionCalendar } from "../../components/performance/SessionCalendar";
 import {
   armedWords,
+  standingSince,
   fillArms,
   isSelfDisarm,
   fillNet,
@@ -659,7 +660,7 @@ export function LadderPaperDay({
 }
 
 // --------------------------------------------------------------------------- live
-function ArmedStrip({ day }: { day: LadderLiveDay }) {
+function ArmedStrip({ day, since }: { day: LadderLiveDay; since: string | null }) {
   const a = day.armed;
   const pct = (hm: string) => (minuteOf(hm) / (24 * 60)) * 100;
   // An older module sends no hours: the shipped window, as before it did.
@@ -687,7 +688,7 @@ function ArmedStrip({ day }: { day: LadderLiveDay }) {
           </span>
         ))}
       </div>
-      <span className="muted ld-small">{armedWords(day)}</span>
+      <span className="muted ld-small">{armedWords(day, since)}</span>
     </div>
   );
 }
@@ -757,7 +758,7 @@ export function LadderLiveDayView({
           )}
         >
           <p className="ld-headline">{story.headline}</p>
-          <ArmedStrip day={day} />
+          <ArmedStrip day={day} since={standingSince(status)} />
           <Tiles tiles={story.tiles} />
         </Card>
       </Section>

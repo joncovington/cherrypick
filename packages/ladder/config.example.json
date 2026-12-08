@@ -27,7 +27,7 @@
     "TQQQ": {}
   },
   "arms_header": "===== the arms =====",
-  "_arms_note": "entry: once (at most one lot a session, at 93% of the previous close), chain (the first lot at 93% of the previous close, each further lot at 93% of the last lot bought, across sessions while lots are open) or session (each session's n-th lot at 93%^n of the previous close, whatever older lots are held; each level once a session). target: fixed (104% of cost) or decay (104% to day 30, breakeven after costs to day 120, then 95% of cost).",
+  "_arms_note": "entry: once (at most one lot a session, at 93% of the previous close), chain (the first lot at 93% of the previous close, each further lot at 93% of the last lot bought, across sessions while lots are open) or session (each session's n-th lot at 93%^n of the previous close, whatever older lots are held; each level once a session). target: fixed (104% of cost) or decay (104% to day 30, breakeven after costs to day 120, then 95% of cost). An arm holding only follows_live: true is a follower: each tick it takes the rule of the arm live.arm names and the live block's funds, lot size, caps, dollar ceiling and buy window, so its lots are paper's twin of what live trades; it holds no setting of its own and trades every session, armed or not.",
   "arms": {
     "chain": {
       "_summary": "Item 26's chain: lots 7% apart, each 7% under the last lot bought while any is open, each sold at +4%.",
@@ -52,6 +52,11 @@
       "entry": "session",
       "target": "fixed",
       "enabled": true
+    },
+    "live-shadow": {
+      "_summary": "Paper's twin of the live loop: the rule of live.arm with the live block's funds, lot size, caps, dollar ceiling and buy window, read each tick. It cannot mirror settled cash, the drawdown breaker, broker fills, the halt flag or whether live is armed. Off: switching it on is a measurement boundary (one arms break row).",
+      "follows_live": true,
+      "enabled": false
     }
   },
   "live_header": "===== the live path: gates, the daily arm and an order path that ships in dry-run, shipped OFF =====",
@@ -65,6 +70,8 @@
     "_dry_run_note": "On. While true the live tick sends nothing: it reads the broker, reconciles, and journals the orders it would place or cancel (decisions, mode dry_run), so a shadow week can be checked against paper's lots. Real orders need this set to false by hand AND every gate. Guarded: the Config page cannot write it.",
     "validate_dry_run": true,
     "_validate_dry_run_note": "On. While dry_run is true, each new intent to place is sent to the broker's own dry run, which checks the order and states its buying-power effect and fees and places nothing; the answer is journaled with the intent (detail.validation). Each new buy intent is followed by the broker's dry run of the sell it would lead to (a `GTC Ext` limit on a hypothetical lot, journaled as `sell_check`, never a position). An answered intent or sell check is not asked again; one the broker could not be reached for is. Set to false to make no broker call for intents at all. Not guarded: it never places an order.",
+    "arm_persists": false,
+    "_arm_persists_note": "Off: the arm is per-day, good for the session it was given in, and 20:00 ET ends it. Set to true by hand and the next arm stands every trading day until a person disarms it (`live_loop --disarm`, `/live-ladder-start --stop` or the console's switch); each session still ends its buys at disarm_at, and sells rest as ever. Only a literal true counts, and only for an arm given while it is true. An arm given while dry_run is true ends when dry_run goes false, and switching off live.enabled, gate0_confirmed or modules.ladder.enabled ends it (a read that fails only blocks the tick), so real orders always follow a fresh YES. Guarded: the Config page cannot write it.",
     "arm": "session",
     "_arm_note": "The ONE paper arm whose rule would trade live money. It must be an enabled arm below. Switching it is a journaled measurement break.",
     "symbols": [
@@ -96,11 +103,11 @@
     "session_start": "08:15",
     "_session_start_note": "ET. The first minute a live loop may act (extended hours, as paper trades).",
     "disarm_at": "20:00",
-    "_disarm_at_note": "ET. The day's arm ends here: a live tick past this time, or one that finds an arm record dated another day, disarms itself. Arming is per day.",
+    "_disarm_at_note": "ET. The session's buys end here: resting buys are cancelled and none is placed until session_start the next trading day. A per-day arm also ends here (a live tick past this time, or one that finds a per-day record dated another day, disarms itself); a standing arm (arm_persists) stays armed.",
     "hospital_alert_days": 18,
     "_hospital_alert_days_note": "A lot open longer than this many days raises an alert. It is never acted on automatically; there is no stop.",
     "splits": [],
     "_splits_note": "The split source: write one entry by hand when a held fund splits, before or on its ex-date, as {\"fund\": \"TQQQ\", \"ex_date\": \"2026-12-01\", \"to\": 2, \"for\": 1} (`to` new shares for `for` old ones; a 1-for-10 reverse split is to 1, for 10). The next tick restates every lot of that fund bought before the ex-date, once, and re-prices its resting sell. The tick also compares the broker's shares with the ledger's each minute: a mismatch whose ratio is a whole-number split is reported as a suspected split and stops that fund's new buys, but nothing is restated until an entry is written here. An entry the tick cannot read stops every fund's new buys until it is fixed.",
-    "_task_name_note": "The suite config's modules.ladder.live.task_name (shipped in the orchestrator's config.example.json) makes the supervisor derive the ladder-live job: one `live_loop --once` tick a minute, enabled only while today's arm record is valid, so an armed day ticks with nothing run by hand."
+    "_task_name_note": "The suite config's modules.ladder.live.task_name (shipped in the orchestrator's config.example.json) makes the supervisor derive the ladder-live job: one `live_loop --once` tick a minute, enabled only while the arm record is valid (today's, or a standing arm's on every trading day from 08:00 to disarm_at plus the grace), so an armed day ticks with nothing run by hand."
   }
 }

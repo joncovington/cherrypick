@@ -561,3 +561,32 @@ def test_nothing_in_the_live_path_imports_the_order_layer():
             for n in imports_of(SRC / name)
             if n.endswith("ladder.orders") or n.endswith("ladder import orders")
         ]
+
+
+def test_arm_rule_ignores_a_follower():
+    from cherrypick.ladder import orders as _orders
+
+    base = {
+        "defaults": {"lot_dollars": 1000, "min_shares": 3},
+        "names": {"SOXL": {}},
+        "arms": {"session": {"entry": "session", "target": "fixed"}},
+        "live": {
+            "arm": "session",
+            "symbols": ["SOXL"],
+            "lot_dollars": 250,
+            "max_open_lots": 2,
+            "max_open_lots_total": 2,
+            "max_open_lots_per_group": 2,
+            "correlated_groups": {},
+            "max_open_dollars": 600,
+            "drawdown_breaker_frac": 0.5,
+            "hospital_alert_days": 18,
+            "session_start": "08:15",
+            "disarm_at": "20:00",
+        },
+    }
+    with_follower = {**base, "arms": {**base["arms"], "live-shadow": {"follows_live": True}}}
+    from cherrypick.ladder import paper_loop
+
+    assert paper_loop.twin_arm(with_follower) == "live-shadow"  # the follower runs beside live's arm
+    assert _orders.arm_rule(with_follower) == _orders.arm_rule(base)

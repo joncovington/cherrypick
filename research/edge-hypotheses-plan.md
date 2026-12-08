@@ -77,7 +77,7 @@ written are not re-judged. The arithmetic is `cherrypick.core.robustness`
   queue steps, queued with `run.py queue-chain`. Both land with the declaration, before any run;
   `cherrypick hypotheses` lists a row from item 78 whose script has no `RULE`.
 - **A coverage floor** when the study reads a chain store: the two-sided share and strikes a chain it needs per symbol and year, checked against the store's quality report (`storequality.meets`) before any verdict; a year below the floor is no verdict, said so.
-- **A pass declares its forward check** before its paper arm trades: a `forward` block in the register row (module, arm, measure, start, minimum observations, the reference in the local result, kill and drift bars; one block per judged arm), read by `run.py forward-checks`. A study with no reference in paper's units, or whose licensed reference is purged before paper reaches its minimum, declares `reference: null` and is judged on paper alone.
+- **A pass declares its forward check** before its paper arm trades: a `forward` block in the register row (module, arm, measure, start, minimum observations, the reference in the local result, kill and drift bars; one block per judged arm), read by `run.py forward-checks`. A study with no reference in paper's units, or whose licensed reference is purged before paper reaches its minimum, declares `reference: null` and is judged on paper alone. A paper arm that runs beside its base arm, where closed trades alone would read only the survivors, may declare `paired_marked` with that `base`: the change in the two arms' marked values over their open books, counted where the books differ.
 - **A result file the board can read:** a top-level `verdict` (one word, or one per arm, or per arm
   as `{"verdict": ...}`), its `window`, and the `run_id` when the study ran through the runner.
 - **Declared limits** (B11): how a position open at a name's last bar is settled (the last close; no
@@ -11639,6 +11639,444 @@ bears on the drift measure, and a drift effect here would not rescue it, since t
   ],
   "tests": [
     "packages/backtest/tests/test_eps_revision_item119_script.py"
+  ],
+  "results": []
+}
+```
+
+### 120. Item 27's decay exit read forward in paper, against the fixed target beside it
+
+*Source: #1135 (tracked in #1873), the forward check item 27 passed without. The owner chose the
+measure on 2026-12-06: the paired change in the two arms' marked values, counted where their books
+differ, judged on paper alone. Declared before any of the ladder's paper record is read for it.*
+
+- **Question:** in paper, does the ladder's `decay` arm (item 27's decaying target) keep pace with
+  `once` (the fixed 104% target it replaced as the default) once the two hold different lots? Item
+  27 judged a shorter longest hold at no more than two points a year of return. Paper cannot read a
+  longest hold for years, but it can read the return side within weeks of the books parting.
+- **Where the edge would live:** item 27's **payoff shaping**. A lot bought early in a long fall
+  waits for a rebound a leveraged fund may not make; `decay` lowers what it waits for after day 30.
+  The cost is selling lots that `once` would have sold later at its full target.
+- **Look-alikes:**
+  - item 26, the ladder and its once-3 base (a rejected look-alike: its fixed target failed on index
+    funds against holding);
+  - item 27, the rule this reads forward, not re-judged here;
+  - item 95, the ladder's paper rules at one-minute resolution (a rejected look-alike);
+  - item 96, the paper arms with overnight hours;
+  - item 112, a paper arm judged forward on paper alone.
+- **The arms:** `packages/ladder`, paper arms `decay` (judged) and `once` (its base). Both enter
+  `once`, on the same funds and caps, each with its own book. For a lot's first 30 days the two
+  targets are the same, so the books are identical until `decay` sells a lot `once` still holds;
+  after that `decay` may buy a dip `once`'s full cap skips.
+- **Measured (`paired_marked`):** each arm's marked value at a session's last usable tick: the net
+  of the lots it has sold plus each lot it holds at the fund's bid, before closing costs
+  (`core.excursions.armmarked`, `by_session`). Per session S, the change from the session before in
+  (`decay` minus `once`). Counted only where the two open books (fund, buy session, capital) differ at
+  the close of S or of the session before, or the change is not zero: while the books match, the
+  arms hold the same lots and their difference says nothing. A session where either arm has no mark,
+  and the one after it, are skipped, never bridged. Positive means `decay` gained on `once`.
+- **Forward check, declared now** (the row's `forward` block, read by `run.py forward-checks`):
+  - from 2026-12-07, the first session after the declaration; lots already open then count, their
+    changes from that session on;
+  - collecting until 30 counted sessions; then kill at a t of -2 or below, drift at a mean at or
+    under zero, confirm otherwise;
+  - judged on paper alone (`reference: null`): `once` beside it is the reference. Item 27's result
+    holds per-name hold and return figures over years, nothing per paper session.
+- **Rival explanations, each with its check:**
+  - *Shorter holds bought by selling losers.* **Check:** the measure is the return side itself; a
+    `decay` that sells at breakeven or 95% what `once` later sells at 104% reads below zero.
+  - *The books never part.* **Check:** with every dip recovering inside 30 days the check stays
+    collecting, and that is the reading: `decay` never engaged.
+  - *One fund carries it.* **Check:** none in the judged number, which sums funds; said, not tested.
+  - *Marks at the bid flatter a held lot.* **Check:** both arms are marked alike, and a sale's fees
+    are a small share of the paired change.
+- **Declared limits:** gross at the bid, before the closing fees; a session's value is its last
+  usable tick, extended hours included, as the snapshots keep them; nothing is fetched.
+- **Measurement boundary:** none. No arm, rule or cap changes; this reads what paper records.
+- **Data:** the ladder's paper ledger, read-only through `core.ledgers` and
+  `core.excursions.armmarked`.
+- **Decides:**
+  - **A kill:** `decay` is clearly behind `once`. A recommendation to review it as the ladder's
+    default exit, never a config change made by the check.
+  - **A drift:** the record keeps going and the reading says so. Item 27 allowed a small return cost
+    for its shorter holds, so a drift is not a fail of item 27.
+  - **A confirm:** `decay` stays the default exit; item 27's hold result stands unread forward.
+
+```register-row
+{
+  "title": "Item 27's decay exit read forward in paper, against the fixed target beside it",
+  "legacy": false,
+  "setup": "dip-buy",
+  "side": "bullish",
+  "structure": "shares",
+  "window": "multi-day",
+  "measure": "per session, the change in packages/ladder paper arm decay's marked value (sold-lot net plus open lots at the bid, gross) less arm once's, counted where their open books differ at either close or the change is not zero",
+  "expected": "no prior: item 27 accepted a small return cost for shorter holds, so a mean near zero is what it predicts",
+  "sample": "every paper session from 2026-12-07 whose books differ; the check collects until 30 counted sessions",
+  "rule": "the forward check on paper alone: from 30 counted sessions, kill at a t of -2 or below, drift at a mean at or under zero, confirm otherwise; a kill is a recommendation to review decay as the default exit, never a config change",
+  "mechanism": "item 27's payoff shaping: decay waits for less rebound after day 30, at the cost of selling lots once would sell later at its full target",
+  "card": {
+    "purpose": "Read item 27's decaying target forward in paper against the fixed target running beside it.",
+    "hypothesis": "Once the two arms hold different lots, decay keeps pace with once on marked value.",
+    "hope": "The shorter holds item 27 found cost little or nothing in paper.",
+    "if_pass": "Decay stays the ladder's default exit and the reading is recorded.",
+    "if_fail": "Decay as the default exit is put to the owner for review; nothing changes on its own."
+  },
+  "rivals": [
+    {
+      "explanation": "shorter holds bought by selling losers",
+      "check": "the measure is the return side itself, so selling early below once's later target reads below zero"
+    },
+    {
+      "explanation": "the books never part",
+      "check": "the check stays collecting, which says decay never engaged"
+    },
+    {
+      "explanation": "marks at the bid flatter a held lot",
+      "check": "both arms are marked alike; closing fees are small against the paired change"
+    }
+  ],
+  "forward": {
+    "module": "ladder",
+    "schema": "ladder_lot",
+    "arm": "decay",
+    "base": "once",
+    "measure": "paired_marked",
+    "since": "2026-12-07",
+    "min_obs": 30,
+    "reference": null,
+    "kill_z": -2.0,
+    "drift_z": -1.0
+  },
+  "scripts": [],
+  "tests": [
+    "packages/orchestrator/tests/test_forward_paired.py"
+  ],
+  "results": []
+}
+```
+
+### 121. Weeklyput's experiment as the weekly-put automations, each judged forward on its own
+
+*Source: #1896, the owner's calls of 2026-12-06: run weeklyput's experiment as automations beside
+weeklyput, a new item rather than item 69's or item 112's record carried over, one forward check per
+name. The seven automations shipped off in #1917. Declared before the group's first entry; none has
+traded.*
+
+- **Question:** do the seven weekly-put automations, read forward one at a time, run at or below zero,
+  or clearly below it, once enough cycles have settled to say? This is weeklyput's trade in the rules
+  engine, recorded fresh. Nothing here says the trade has an edge: item 78 failed the spread, and
+  item 69 is still collecting for the naked put.
+- **Where the edge would live:** item 57's **risk premium** (buyers pay above expected variance for
+  protection against the index falling), and for the spreads less what the long put costs. This item
+  does not re-judge items 57, 69, 78 or 112.
+- **Look-alikes:**
+  - item 57, the naked put and its verdict;
+  - item 69, the naked put in paper in `packages/weeklyput`, on the same names and cycles;
+  - item 75, the automations engine and its arms;
+  - item 78, the spread and its fail;
+  - item 112, the spread in paper in `packages/weeklyput`, on the same names and cycles.
+- **The automations** (`packages/automations`, group `weekly-put`):
+  - `weekly-put-spx`, `weekly-put-spy`, `weekly-put-qqq`, `weekly-put-iwm`: one put sold at the
+    quoted put nearest 0.10 delta, bracketed;
+  - `weekly-put-spread-spy`, `weekly-put-spread-qqq`, `weekly-put-spread-iwm`: the same put and one
+    bought at the quoted put nearest 0.03 delta, bracketed, with a spread that takes no credit at the
+    mids refused (`mid_price`, `min` 0.01).
+  - Each is on the weekly cycle of 7 days (item 57's calendar: no standard monthly, no weekly sharing
+    a session with a monthly), entered 15:45 to 15:55 with nothing filled after it, a half day
+    refused, one contract, at most two open, held to the expiry's posted close and settled at
+    intrinsic.
+- **Where they differ from weeklyput, each said out loud:**
+  - *The delta* is the stream cache's greeks, not item 57's Black delta on the parity forward. The two
+    can place a different strike on the same tick.
+  - *An in-the-money ETF put* at the close is settled at intrinsic with the engine's cash-settlement
+    charge, where weeklyput books an assignment round trip. The engine models no delivered shares.
+  - *The naked put's capital* is its maximum loss at the mid (the strike times 100 less the credit),
+    where weeklyput's is the strike times 100. A spread's is the width times 100 less the credit in
+    both.
+  - *Early assignment* is flagged (`assignment_exposed_at`), never booked, as in weeklyput.
+- **Measured:** each position's `net_pnl` (the verdict fill) over its `capital`; per cycle, the mean
+  over that automation's positions, which is its one position. Each automation is judged alone; the
+  names are not pooled, and nothing is pooled with weeklyput's record.
+- **Forward check, declared now** (the row's `forward` blocks, one per automation, read by `run.py
+  forward-checks`):
+  - the cycle mean of `net_pnl` per `capital` from 2027-01-04, the group's start and the first
+    full-day entry session after the declaration (2026-12-24's cycle enters on a half day and is
+    refused);
+  - collecting until 30 cycles; then kill at a t of -2 or below, drift at a mean at or under zero,
+    confirm otherwise;
+  - judged on paper alone (`reference: null`): item 57's and item 78's per-cycle figures are not in a
+    field the check can read, and the vendor data behind them is under the licence's purge;
+  - each spread is read with its naked twin on the same name beside it.
+- **Reported, never judged:**
+  - refusals by reason (`strike:<leg>`, `off_cycle`, `mid_price`), and cycles missed;
+  - the share of ETF short puts flagged assignment-exposed.
+- **Not built, said out loud:** no reader puts an automation beside weeklyput's arm on the same name
+  and cycles, or lists the cycles where the two picked a different strike. The two ledgers are
+  separate modules; the comparison is open work on #1896, not part of this item's evidence.
+- **Rival explanations, each with its check:**
+  - *The cache's delta places a different put from weeklyput's.* **Check:** none yet; said, not
+    tested. Each automation is judged on its own record, never against weeklyput's.
+  - *The stream band misses the target delta.* **Check:** `strike:<leg>` refusals and missed cycles
+    are reported; the bracket refuses rather than take the band's edge.
+  - *Early assignment on an ETF put.* **Check:** assignment-exposed flags counted; the ETF names stay
+    an upper bound.
+  - *A calm forward year.* **Check:** the check judges the sign and a clear shortfall only.
+- **Declared limits:** one contract a name; no share carried past the expiry session; a real
+  assignment over a weekend is not in the number.
+- **Measurement boundary:** switching the group on, with `groups.weekly-put.start` 2027-01-04.
+  `since` is a floor: nothing enters before the group is switched on, so a later switch-on starts the
+  record at its first entry with the blocks unchanged. Weeklyput's rules are unchanged, and it runs
+  beside the group until item 69 has its 40 cycles.
+- **Data:** the automations' ledger, read-only through `core.ledgers`. Nothing is fetched.
+- **Decides:**
+  - **A kill:** a recommendation to switch that automation off. The switch is the user's call, never
+    a config change made by the check.
+  - **A drift:** the automation keeps recording, and the reading says so.
+  - **A confirm:** no live proposal comes from this item. The automations have no live path, and a
+    live proposal would need a backtest on data the suite can still read, declared before it runs.
+
+```register-row
+{
+  "title": "Weeklyput's experiment as the weekly-put automations, each judged forward on its own",
+  "legacy": false,
+  "setup": "variance-premium",
+  "side": "bullish",
+  "structure": "short-put",
+  "window": "weekly",
+  "measure": "per automation of packages/automations group weekly-put (the put nearest 10 delta by the stream cache's greeks, bracketed, sold 15:45 to 15:55 7 days before a non-monthly weekly expiry, alone on SPX, SPY, QQQ and IWM or with the put nearest 3 delta bought on SPY, QQQ and IWM, held to the posted close): net over its capital (a naked put's maximum loss at the mid, a spread's width x 100 less the credit), the mean per cycle",
+  "expected": "no prior: item 78 failed the spread and item 69 is still collecting for the naked put, so the forward record is expected to be small and noisy",
+  "sample": "every settled cycle from the group's start (2027-01-04); each automation's check collects until 30 cycles",
+  "rule": "one forward check per automation on paper alone: from 30 cycles, kill at a t of -2 or below, drift at a mean at or under zero, confirm otherwise; a kill is a recommendation to switch that automation off, never a config change",
+  "mechanism": "item 57's index put premium, less the long put's cost for the spreads; recorded in the rules engine, never pooled with weeklyput's record",
+  "card": {
+    "purpose": "Record weeklyput's weekly put experiment in the automations engine, each name judged on its own.",
+    "hypothesis": "Each weekly-put automation earns above zero on its capital per cycle in paper.",
+    "hope": "The engine records the same trade weeklyput does, so the module can retire into it.",
+    "if_pass": "The automation keeps recording; no live proposal comes from paper alone.",
+    "if_fail": "Switching that automation off is put to the owner; nothing changes on its own."
+  },
+  "rivals": [
+    {
+      "explanation": "the cache's delta places a different put from weeklyput's",
+      "check": "none yet: said, not tested; each automation is judged on its own record, never against weeklyput's"
+    },
+    {
+      "explanation": "the stream band misses the target delta",
+      "check": "strike refusals and missed cycles reported; the bracket refuses rather than take the band's edge"
+    },
+    {
+      "explanation": "early assignment on an ETF put",
+      "check": "assignment-exposed flags counted; the ETF names stay an upper bound"
+    },
+    {
+      "explanation": "a calm forward year",
+      "check": "the check judges the sign and a clear shortfall only"
+    }
+  ],
+  "forward": [
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spx", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spy", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-qqq", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-iwm", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spread-spy", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0, "beside": ["weekly-put-spy"]},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spread-qqq", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0, "beside": ["weekly-put-qqq"]},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spread-iwm", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0, "beside": ["weekly-put-iwm"]}
+  ],
+  "scripts": [],
+  "tests": [
+    "packages/automations/tests/test_weekly_put.py",
+    "packages/orchestrator/tests/test_forward_weekly_put_group.py"
+  ],
+  "results": []
+}
+```
+
+### 122. An SPX 0DTE put spread sold at the expected move at 10:00 and held to the close, or taken at a profit target
+
+*Source: a request the user received on 2026-12-07, pointing to a public tastylive video (credited
+in strategy-sources.md). The trade as asked: 30 minutes after the open, sell an SPX 0DTE put spread
+at the expected move and hold it through the close. The video sells one $20-wide spread a day at
+10:00 ET, with the short at several definitions of the expected move (VIX- and VIX1D-based, and a
+blend of 0DTE straddle and strangle prices). It closes at a 10%, 25% or 50% profit target or lets the
+spread expire, at mid, with no costs. The transcript was read in scratch and deleted after this was
+written. Declared here before any of it is computed. No new fetch.*
+
+**Look-alikes, said out loud.** `cherrypick hypotheses --similar` names no rejected row with this
+structure and window. The nearest closed evidence:
+- **Item 110** (failed) sold a put spread across the weekend's closure. Its fail branch closed the
+  one-session SPX premium in both its forms, and asks a return to it for a new mechanism.
+- **Item 22** (failed) sold a 10-delta SPX condor across every 1DTE night.
+- **Items 23 and 24** (failed) moved MEIC's 0DTE condor to other deltas and other entry slots, the
+  10:00 morning slot among the references; mornings trailed the afternoon.
+- **Items 77 and 78** (failed) sold a weekly index put and put spread on the three bars.
+
+**Why this is not item 110's or item 22's question.** Those held a position across a closure, where
+the premium would be paid for the hours the index cannot trade. This holds no closure: it sells the
+session's own remaining variance from 10:00 to 16:00, on one side, at a strike set by the session's
+own straddle. Items 23 and 24 sold both sides at a fixed delta with MEIC's per-side stop; this sells
+the put side only, unstopped, with the strike set by the move rather than by delta. MEIC's studies
+replayed these same 0DTE sessions, so **any pass is provisional**.
+
+- **Question:** does a $20-wide SPX 0DTE put spread, sold at 10:00 ET with its short at the expected
+  move, earn on its capital after costs, and beyond what its own delta held in the index earns from
+  10:00 to its exit? Held to the close, or taken at 25% or 50% of its credit?
+- **Where the edge would live:** the **intraday variance premium** on the put side. The 10:00
+  straddle prices the rest of the session; if the index moves less than that on the way down, a put
+  sold at the move keeps more than it pays. **Not** the drift: the delta bar takes that out.
+- **The entries:** every regular session from 2022-05-16 (item 110's start, and the backtest's
+  declared design window's) through 2026-12-04 in `SPX-60s-full.db`, the full set's same-day store.
+  A session the store holds no same-day expiry for is a skip, counted. Early closes are left out (half days are not traded). A session's entry
+  is its 10:00 ET sample of the same-day expiry.
+- **The expected move (the user's calls, 2026-12-07):** 0.85 of the at-the-money 0DTE straddle at
+  mid, from the 10:00 chain alone: the call's and the put's mids at the listed strike nearest spot
+  that quotes both two-sided, the lower strike on a tie. The 0.85 is the convention behind the
+  trading platforms' expected-move figure; the straddle itself is close to the mean absolute move,
+  so this sits near two thirds of a standard deviation, not a full one. The video's VIX and VIX1D variants are left out: the store holds no VIX1D,
+  and its intraday VIX comes from two sources with no marker of which. The video's blended formula
+  is not rebuilt, since its hosts were unsure of its constant.
+- **The structure (the video's, nothing tuned):**
+  - Sell the highest two-sided put at or below spot less the expected move, and buy the put **20**
+    points under it. One spread.
+  - The long must be two-sided, both legs must carry a delta, and the credit must lie between zero and
+    the width. An entry failing any of these is skipped and counted.
+  - No stop and no adjustment.
+- **Three arms on the same entries (the user's call, 2026-12-07), Holm-adjusted together:**
+  - **`hold`:** held to the session's close and cash-settled. The trade as asked.
+  - **`pt25`** and **`pt50`:** bought back at the first minute from 10:01 through 15:59 whose
+    buy-back mid is at most 75% (50%) of the entry credit, both legs two-sided; held to the close
+    otherwise. The video's middle and top targets. Its 10% target is left out: on a spread this far
+    out, a tenth of the credit is mostly costs.
+  - Holm's step-down at 0.05 runs on each arm's design p, the larger of its capital and delta p. An
+    arm the kit passes but Holm refuses fails, and its holdout is not read.
+- **Costs and fills:** the verdict fill. Mid, less core's slippage (`fees.slippage_dollars`) on each
+  fill. Core's fee schedule: the open fee, the index exchange and regulatory fees on every leg, none to
+  close, $5 per in-the-money leg at settlement. The script states its costs config, so the home config
+  cannot move a verdict.
+- **What each trade carries to the kit:**
+  - its net in whole-position dollars;
+  - its buying power, the width less the credit;
+  - one day held (the bill on one day's capital);
+  - the Treasury 3-month yield before the session as the bill;
+  - its **financed delta**, the control: the spread's entry delta in index shares, from each leg's
+    stored delta, times the index's move from the 10:00 spot to the arm's exit (the settlement close,
+    or the spot at the buy-back minute), plus the bill on the same capital.
+- **The rule (`RULE`):** the kit's three bars on each arm over one run, cut at **2025-07-01** (the
+  backtest's declared design and holdout split): capital, tail and delta, t bar 2. Fewer than 100
+  design trades or 50 holdout trades is no verdict. The tail bar is a year of trades at the sample's
+  own rate, 10,000 resamples, seed 122. The holdout is read only after a design pass, Holm included.
+  A pass needs every bar in every part read.
+- **Coverage floor:** per arm, a part where more than 10% of its sessions could not be priced is no
+  verdict for it. A session skipped whole counts against every arm. A session whose expected-move put
+  lies past the store's 40 strikes either side of spot is a skip, counted here.
+- **Minimum detectable effect:** computed by the run from the spread of its own trades' excess over
+  the financed delta (`planned_mde`), stated beside the verdict, so a no verdict reads "no edge larger
+  than X".
+- **Name split:** not applicable, one index.
+- **Reported, never judged:**
+  - each arm's sessions, mean net, win share, mean credit and mean expected move, by year (the kit's
+    long run);
+  - the five worst sessions per arm, each with its financed delta;
+  - `pt25` and `pt50` less `hold` on the same sessions (mean and t), which decides which arm a pass
+    proposes when more than one passes;
+  - mid beside the verdict fill;
+  - how many sessions settled on the index's close and how many on the last underlying price;
+  - neighbors, never used to re-choose a setting: the short at 0.70 and 1.0 times the straddle (the full straddle among them),
+    and 10 and 30 wide.
+- **Rival explanations, each with its check:**
+  - *Drift:* the spread is long the index and the index rose over the window. **Check:** the delta bar.
+  - *The tail:* a few sessions that fell through the move decide it. **Check:** the tail bar, and the
+    five worst sessions.
+  - *A calm span:* **Check:** the design holds 2022's bear market; the holdout holds April 2025's
+    selloff; results by year are reported.
+  - *Fills:* a far put spread is quoted a few ticks wide, and the targets cross it twice. **Check:**
+    the verdict fill concedes slippage on every fill; mid is reported beside it.
+  - *A chosen setting:* **Check:** the width, entry time and targets are the video's, the move is the
+    plainest one the chain gives, and the neighbors are reported, not judged.
+- **Declared limits:**
+  - The replay ticks once a minute; a target touched and lost between minutes is missed, and a target
+    is filled at the minute's mid less slippage, not at the limit.
+  - Delta is the store's: the vendor's at the instant, or computed from mids (`core.chaindelta`) on
+    the vendor's Value tier; null where its IV failed, and a leg without one skips the session.
+  - Spot is the vendor's underlying on the same instant as each sample.
+  - The settlement close is the store's: the index's end-of-day close where the vendor's index tier
+    allows it, otherwise the session's last underlying price, each labeled. How many sessions
+    settled on each is reported beside the verdict.
+  - A position is never open past the session. A settlement close missing from the store skips the
+    session, counted.
+  - One day of bill on a six-hour hold overstates the bill slightly, against the trade.
+- **Data and results:** `packages/backtest/scripts/em_put_spread_item122.py study`, queued with
+  `run.py queue-chain` (a smoke over the first ten sessions, then the study). It reads only
+  `SPX-60s-full.db` and the Treasury curve. Licensed: results stay under
+  `~/.cherrypick/data/backtest/results/research/item122/`, and this plan records the verdict without
+  figures.
+- **Decides:**
+  - **A pass (provisional):** the put side of the intraday premium pays at the move. It becomes a
+    proposal, not an arm: an XSP paper automation sized to the 2:1 rule, since a $20 SPX spread risks
+    several times the per-trade cap, with a declared forward check. If more than one arm passes, the
+    one the paired read favors is proposed.
+  - **A fail or no verdict:** what the spread earns at the move is its drift, or nothing after costs.
+    With items 23 and 24 this closes the fixed-time 0DTE short premium at 10:00, both sides and the
+    put side alone. A return to it needs a new mechanism.
+- **Result (2026-12-07): failed, every arm, by the declared rule.** The holdout was not read for the
+  verdict.
+  - `hold`, `pt25` and `pt50` each failed the capital, tail and delta bars in design.
+  - Holding to the close earns about nothing after costs. The profit targets bank a share of the
+    credit on most days, still take the near-full loss on the days the put settles in the money, and
+    do worse than holding on the same sessions.
+  - The fail branch above applies: with items 23 and 24 the fixed-time 0DTE short premium at 10:00 is
+    closed, both sides and the put side alone.
+  - **No clean holdout is left.** After the design failed, the owner asked for the holdout and the
+    combined window to be read beside it. Every arm failed every bar there too, and the study is
+    marked `holdout_seen` on its register row.
+
+```register-row
+{
+  "title": "An SPX 0DTE put spread sold at the expected move at 10:00 and held to the close, or taken at a profit target",
+  "legacy": false,
+  "setup": "variance-premium",
+  "side": "bullish",
+  "structure": "put-credit-spread",
+  "window": "0dte",
+  "measure": "SPXW same-day put spread, short the highest two-sided put at or below spot less 0.85 of the 10:00 at-the-money straddle mid, long 20 points under, sold at 10:00 ET on every regular full session 2022-05-16 to 2026-12-04; held to the close, or bought back at the first minute whose mid is at most 75% or 50% of the credit; net after core's fees and slippage on the width less the credit, against the entry delta financed on the same capital",
+  "expected": "the spread earns on its capital and beyond its own delta held in the index from 10:00 to its exit",
+  "sample": "one run cut at 2025-07-01; < 100 design or < 50 holdout trades = no verdict; > 10% of a part's sessions unpriced = no verdict for that arm; any pass provisional (MEIC's studies read these sessions)",
+  "rule": "RULE: the kit's capital, tail and delta bars per arm, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 122; Holm at 0.05 across the three arms on each design part's larger of capital and delta p; holdout read only after a design pass",
+  "mechanism": "the 10:00 straddle prices the rest of the session's variance; if the index falls less than that, a put sold at the move keeps more than it pays",
+  "card": {
+    "purpose": "Test the 0DTE put spread sold at the expected move at 10:00, held or taken at a profit target, after costs.",
+    "hypothesis": "A put spread sold at the session's own expected move earns on its capital and beyond the index drift it carries.",
+    "hope": "One of the three exits pays after costs and beyond its delta, in both windows.",
+    "if_pass": "A paper automation on XSP, sized to the credit-spread rule, is proposed with a forward check; nothing changes on its own.",
+    "if_fail": "The fixed-time morning 0DTE short premium is closed on the put side too; no module or automation changes."
+  },
+  "rivals": [
+    {
+      "explanation": "the drift: the spread is long the index and the index rose",
+      "check": "the delta bar against the financed entry delta, 10:00 spot to exit"
+    },
+    {
+      "explanation": "a few sessions through the move decide it",
+      "check": "the tail bar and the five worst sessions"
+    },
+    {
+      "explanation": "a calm span",
+      "check": "design holds 2022, holdout holds April 2025; results by year reported"
+    },
+    {
+      "explanation": "fills on a far spread, crossed twice by the targets",
+      "check": "the verdict fill concedes slippage on every fill; mid reported beside it"
+    },
+    {
+      "explanation": "a chosen setting",
+      "check": "width, time and targets are the video's; neighbors reported, never judged"
+    }
+  ],
+  "scripts": [
+    "packages/backtest/scripts/em_put_spread_item122.py"
+  ],
+  "tests": [
+    "packages/backtest/tests/test_em_put_spread_item122_script.py"
   ],
   "results": []
 }

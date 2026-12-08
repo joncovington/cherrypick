@@ -1,4 +1,4 @@
-import type { ModulePerformanceGroup, PerformanceModuleId } from "@console/shared";
+import type { ArmMarked, ModulePerformanceGroup, PerformanceModuleId } from "@console/shared";
 import { fmtCash, plural } from "../../lib/format";
 import { dayMonth } from "./SessionCalendar";
 import { Tile } from "./Tile";
@@ -24,6 +24,12 @@ export function armNetAndSessions(g: ModulePerformanceGroup): { net: number | nu
     net: typeof g.reading["net_pnl"] === "number" ? g.reading["net_pnl"] : null,
     sessions: typeof g.reading["sessions"] === "number" ? g.reading["sessions"] : g.sessionNets.length,
   };
+}
+
+/** A group for an arm that holds positions and closed nothing in the read (`core.metrics read`'s
+ *  `held`): no reading of its own, only its holdings at their marks. */
+export function heldGroup(tag: string, marked: ArmMarked): ModulePerformanceGroup {
+  return { tag, reading: { sample: 0, net_pnl: 0, sessions: 0 }, sessionNets: [], tradeNets: [], strip: "marked", marked };
 }
 
 /**
@@ -79,17 +85,22 @@ export function ArmStrip({
         : {
             value: fmtCash(m.open),
             tone: tone(m.open),
-            note: `${plural(m.open_n, unit)} held · ${m.at} ${m.as_of?.slice(11, 16) ?? ""}`.trim(),
+            // A position held now with no usable mark leaves the open figure unknown, never partial.
+            note: `${plural(m.open_n, unit)} held · ${
+              m.open === null ? "not every one marked" : `${m.at} ${m.as_of?.slice(11, 16) ?? ""}`.trim()
+            }`,
           };
   const markedNet = m === undefined ? closedNet : m.marked;
   const fall = armFall(g);
+  // A position never marked while held adds nothing to the fall until it closes: say how many.
+  const blind = m?.unmarked ? ` · leaves out ${plural(m.unmarked, unit)} with no mark` : "";
   return (
     <TileGrid count={5} style={ruled ? { marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid var(--border)" } : undefined}>
       <Tile
         label="closed net"
         value={fmtCash(closedNet)}
         tone={tone(closedNet)}
-        note={sample === null ? undefined : `${plural(sample, unit)} · after every cost`}
+        note={sample === null ? undefined : sample === 0 ? "nothing closed in this read" : `${plural(sample, unit)} · after every cost`}
       />
       <Tile label="open, marked" value={open.value} tone={open.tone} note={open.note} />
       <Tile
@@ -102,7 +113,7 @@ export function ArmStrip({
         label="deepest below its high"
         value={fall.value === null ? "—" : fall.value === 0 ? "$0.00" : fmtCash(fall.value)}
         tone={fall.value === null || fall.value === 0 ? "dim" : "neg"}
-        note={fall.note}
+        note={`${fall.note}${blind}`}
       />
       <Tile label="sessions" value={String(sessions.count)} tone="dim" note={sessions.note} />
     </TileGrid>

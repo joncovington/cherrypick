@@ -8,7 +8,7 @@ import type {
   LadderLiveGate,
   LadderLiveStatus,
 } from "@console/shared";
-import { fmtCash } from "../../lib/format";
+import { fmtCash, fmtMoney } from "../../lib/format";
 import { price } from "./ladderModels";
 
 /**
@@ -340,6 +340,14 @@ const SKIP_WHY: Record<string, (s: LadderDaySkip) => string> = {
   name_cap_full: (s) =>
     `${s.held ?? "?"} ${s.symbol} lots already held${s.cap !== null ? `, the cap for one fund (${String(s.cap)})` : ", the cap for one fund"}.`,
   arm_cap_full: (s) => `The arm already held ${s.held ?? "its"} lots across funds, its cap${s.cap !== null ? ` (${String(s.cap)})` : ""}.`,
+  group_cap_full: (s) =>
+    s.held !== null
+      ? `${String(s.held)} lots already held across ${s.group ?? "a correlated group"}, the cap for one group${s.cap !== null ? ` (${String(s.cap)})` : ""}.`
+      : `The arm already held its lots across ${s.group ?? "a correlated group"}, the cap for one group${s.cap !== null ? ` (${String(s.cap)})` : ""}.`,
+  dollar_ceiling: (s) =>
+    `Another lot would take the open lots past the dollar ceiling${s.cap !== null ? ` (${fmtMoney(s.cap)})` : ""}${
+      s.open_cost != null ? `: ${fmtMoney(s.open_cost)} already open` : ""
+    }.`,
   lot_too_small: () => "A lot at this price came to fewer shares than the minimum.",
   half_day_no_entries: () => "An early close: no new lot all day, by rule. Held lots are still sold.",
   no_reference_close: () => "No previous close was posted, so there was no level to buy at.",
@@ -615,7 +623,11 @@ export function liveStatusWords(
   ];
   if (status.armedToday === true) {
     return unmet.length === 0
-      ? { tone: "ok", head: "Armed for today; every gate holds.", facts }
+      ? {
+          tone: "ok",
+          head: status.standing === true ? "Armed until switched off; every gate holds." : "Armed for today; every gate holds.",
+          facts,
+        }
       : { tone: "bad", head: `Armed, but not ready: ${unmet.join(", ")}.`, facts };
   }
   if (onlyArmRecordUnmet(status)) {
@@ -642,12 +654,21 @@ export function liveStatusWords(
   return { tone: "bad", head: `Not ready: ${(others.length > 0 ? others : unmet).join(", ") || "a gate"}.`, facts };
 }
 
+/** The day a standing arm was given, while one stands; null for a per-day arm or none. */
+export function standingSince(status: LadderLiveStatus | undefined): string | null {
+  return status?.ok === true && status.standing === true ? (status.armedSince ?? null) : null;
+}
+
 /** When the loop was armed against the window it trades: an arm before the window opens is the
  *  arm record being written (`live-ladder-start`), the loop working only inside its hours. */
-export function armedWords(day: LadderLiveDay): string {
+export function armedWords(day: LadderLiveDay, standingSince: string | null = null): string {
   const a = day.armed;
   const start = day.hours?.start ?? "08:15";
   const end = day.hours?.end ?? "20:00";
+  // A standing arm writes no arm row on the sessions after the one it was given in.
+  if (a.armed_at === null && standingSince !== null && day.date >= standingSince) {
+    return `Armed by the standing arm given ${standingSince} · still armed.`;
+  }
   if (a.armed_at === null) return "Not armed this session.";
   const until =
     a.disarmed_at !== null ? ` · ${isSelfDisarm(a.disarm_reason) ? "self-disarmed" : "disarmed"} at ${a.disarmed_at}` : " · still armed";

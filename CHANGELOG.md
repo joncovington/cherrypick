@@ -13,6 +13,29 @@ beyond the latest release.
 
 ### What's new
 
+- **The scout checks its own sources** (#1907). After the module's check, a second call to the same
+  model, with web fetch alone, opens each candidate's cited pages and says whether the passage is on
+  the page and whether the automation matches the published rule completely. A candidate is admitted
+  only with an opened source whose passage is on its page, a rule it matches, and a rule complete; the verdict is kept in the batch either way, with the verifier's
+  model id and cost. If the verifier fails, the batch is still written and every candidate is refused
+  as not verified.
+- **The scout has a model of its own and shows what each run cost** (#1905). `advisor.scout_model`
+  names the scout's model (the example config sets `sonnet`); unset, it falls back to
+  `advisor.deep_model`, and `--model` still overrides both. A config that names neither is an error that
+  asks no model. Each run's output and its batch keep what the call reported it used: its cost at list
+  prices, turns, web searches, and tokens, searches and cost per model. The batch's model id is the
+  model asked, not whichever model cost the most.
+
+- **A model call loads none of your own Claude Code settings.** Every fenced call (the scout, the
+  variants, the narratives) now passes `--setting-sources=`, so it inherits no advisor model, hook or
+  plugin from your settings. An advisor model named there was being asked on every scout run and cost
+  more than the answer.
+
+- **A gate on the opening range's width** (#1906). `opening_range_width_pct` takes the session's first
+  `minutes` and passes when its high less its low, in percent of the low, is within `min` and `max`. It
+  fails until the range is done. A published breakout that states a minimum range width can now be
+  written as it was published.
+
 - **The ladder's dry run checks the sell too (#1496).** With the live loop armed in dry-run, each buy it
   would place is now followed by the broker's own dry run of the `GTC Ext` sell that buy would lead to, on
   a hypothetical lot priced by the planner's own rule. The broker's answer (order type, fee lines,

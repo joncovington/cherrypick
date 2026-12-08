@@ -376,6 +376,12 @@ GATES: dict[str, Words] = {
         "about": "The price against today's open, in percent.",
         "sentence": "the move since the open is {range}%",
     },
+    "opening_range_width_pct": {
+        "label": "Opening range width",
+        "group": "Price move",
+        "about": "The high less the low of the session's first minutes, in percent of the low.",
+        "sentence": "the first {minutes} minutes' range is {range}% wide",
+    },
     "above_ma": {
         "label": "Above a moving average",
         "group": "Trend",
@@ -635,7 +641,13 @@ STRIKES: dict[str, Words] = {
             "money."
         ),
         "sentence": "at {target} delta",
-        "more": {"at_most": "never above {at_most} delta"},
+        "more": {"at_most": "never above {at_most} delta", "bracketed": "{bracketed}"},
+        "values": {
+            "bracketed": {
+                "true": "only when quoted deltas sit on both sides of it",
+                "false": "the nearest quoted, however far",
+            }
+        },
     },
     "premium": {
         "label": "Premium",
@@ -783,6 +795,13 @@ EXPIRY: dict[str, Words] = {
         "about": "The listed expiry a set number of trading days out (0 is today's).",
         "sentence": "Expiring {days} trading days out",
         "more": {"tolerance": "or up to {tolerance} days off"},
+    },
+    "weekly": {
+        "label": "Weekly cycle",
+        "about": "Item 57's cycle: the weekly expiry (never a monthly, nor a weekly whose trade overlaps "
+        "a monthly's), entered on the first session at least so many days before it. Other days are "
+        "not entry days.",
+        "sentence": "The weekly cycle, entered {days} days before its expiry",
     },
     "after_near": {
         "label": "After the near expiry",

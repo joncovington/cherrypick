@@ -74,6 +74,16 @@ def open_change_pct(ctx, min=None, max=None):
     return _between(v, min, max), v
 
 
+def opening_range_width_pct(ctx, minutes, min=None, max=None):
+    """The session's first `minutes` as a range, its width in percent of its low: (high - low) / low * 100,
+    the width `core.signals`' consolidation break measures. Fails until the range is done, reading the
+    trail only up to the snapshot's minute."""
+    seen = [p for p in ctx.snap.trail if p[0] <= ctx.snap.minute]
+    r = ind.opening_range(seen, minutes) if seen else None
+    v = None if r is None or not r["low"] > 0 else (r["high"] - r["low"]) / r["low"] * 100.0
+    return _between(v, min, max), v
+
+
 def vix_level(ctx, min=None, max=None):
     v = ctx.snap.vix
     return _between(v, min, max), v
@@ -237,6 +247,7 @@ REGISTRY = {
     "change_pct": ("market", change_pct),
     "gap_pct": ("market", gap_pct),
     "open_change_pct": ("market", open_change_pct),
+    "opening_range_width_pct": ("market", opening_range_width_pct),
     "vix_level": ("market", vix_level),
     "vix_change_pct": ("market", vix_change_pct),
     "above_ma": ("market", above_ma),
@@ -264,6 +275,7 @@ CORE_STAGE = {
     "change_pct": "signal",
     "gap_pct": "signal",
     "open_change_pct": "signal",
+    "opening_range_width_pct": "signal",
     "vix_level": "signal",
     "vix_change_pct": "signal",
     "above_ma": "signal",

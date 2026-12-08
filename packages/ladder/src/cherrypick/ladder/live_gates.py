@@ -122,6 +122,59 @@ def limit_problems(live: dict) -> list[str]:
     return bad
 
 
+def arm_persists(config: dict) -> bool:
+    """Whether a new arm stands across days. True only for a literal `true`, as `dry_run` reads its
+    flag: a missing key, a string or a number keep the per-day arm."""
+    return live_block(config).get("arm_persists") is True
+
+
+def dry_run_went_live(config: dict, record: dict | None) -> bool:
+    """A standing arm given while dry-run, with the loop now live. The YES was for orders that send
+    nothing, so it never stands for real ones: only a record stamped `dry_run: false` may."""
+    return bool(
+        record
+        and record.get("persists") is True
+        and record.get("dry_run") is not False
+        and live_block(config).get("dry_run") is False
+    )
+
+
+def standing_reason(config: dict, record: dict | None) -> str:
+    """Why the arm record does or does not stand across days: `standing`, or `not_armed`,
+    `not_stamped` (armed while the arm was per-day), `arm_persists_off` or `dry_run_went_live`."""
+    if not record:
+        return "not_armed"
+    if record.get("persists") is not True:
+        return "not_stamped"
+    if not arm_persists(config):
+        return "arm_persists_off"
+    if dry_run_went_live(config, record):
+        return "dry_run_went_live"
+    return "standing"
+
+
+def switched_off(config: dict, *, suite_switch: bool | None) -> list[str]:
+    """The switches a person turned off, by gate name: what ends a standing arm. Only `live.enabled`,
+    the `gate0_confirmed` attestation and `modules.ladder.enabled` count, and the last only when the
+    suite config was read and says false (`suite_switch` None means it could not be read). A read that
+    failed (the keyring, a config caught mid-write) or a bad limit blocks a tick and ends nothing."""
+    live = live_block(config)
+    off = []
+    if live.get("enabled") is not True:
+        off.append("live.enabled")
+    if not attested(live.get("gate0_confirmed")):
+        off.append("live.gate0_confirmed")
+    if suite_switch is False:
+        off.append("modules.ladder.enabled")
+    return off
+
+
+def standing_arm(config: dict, record: dict | None) -> bool:
+    """The arm stands every trading day until a person disarms it: the record was stamped `persists`
+    at the YES and `live.arm_persists` is still a literal true. Otherwise the arm is per-day."""
+    return standing_reason(config, record) == "standing"
+
+
 def disarm_minute(config: dict) -> int:
     return hhmm_to_min(live_block(config).get("disarm_at") or DEFAULT_DISARM_AT, 20 * 60)
 
@@ -172,12 +225,17 @@ def evaluate(
     halted: bool,
     arm_names: list[str] | tuple[str, ...],
     fund_names: list[str] | tuple[str, ...],
+    standing: bool = False,
+    went_live: bool = False,
 ) -> list[Gate]:
     """Every gate, in a fixed order, each with its verdict and a plain reason.
 
     `arm_names` are the enabled paper arms and `fund_names` the funds the ladder trades, as
     `paper_loop.arms` and `stream_request.names` give them. A designated account is checked for
-    presence and shown masked."""
+    presence and shown masked.
+
+    `standing` (a standing arm, `standing_arm`) drops the arm's date check and keeps its hours;
+    `went_live` (`dry_run_went_live`) fails the arm whatever its date."""
     live = live_block(config)
     gates = config_gates(config, module_enabled=module_enabled)
 
@@ -185,13 +243,15 @@ def evaluate(
         _add(gates, name, ok, ok_reason, bad_reason, blocks)
 
     why = _live.should_disarm(
-        armed_for,
+        today if standing else armed_for,
         today=today,
         now_min=now_min,
         disarm_min=disarm_minute(config),
         disarm_label=str(live.get("disarm_at") or DEFAULT_DISARM_AT),
     )
-    add("arm.record", why is None, f"armed for {today}", why or "")
+    if went_live:
+        why = "armed while dry-run and live.dry_run is now false: real orders need a fresh arm"
+    add("arm.record", why is None, f"armed for {today}" + (" (standing)" if standing else ""), why or "")
     add(
         "account.designated",
         bool(designated and str(designated).strip()),
