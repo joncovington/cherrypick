@@ -276,3 +276,34 @@ def test_a_reread_days_out_of_range_or_not_a_whole_number_is_refused(tmp_path, v
     script.write_text(f"REREAD_DAYS = {value}\n", encoding="utf-8")
     with pytest.raises(sc.BadChain, match="REREAD_DAYS"):
         sc.read_reread(script)
+
+
+SAMPLE_OK = {"module": "weeklyput", "schema": "weeklyput_put", "arm": "unhedged", "since": "2026-11-20",
+             "needed": 40, "unit": "cycles"}  # fmt: skip
+
+
+def test_a_sample_is_read_without_importing(tmp_path):
+    script = tmp_path / "s.py"
+    script.write_text(f'raise SystemExit("never imported")\nSAMPLE = {SAMPLE_OK!r}\n', encoding="utf-8")
+    assert sc.read_sample(script) == SAMPLE_OK
+    script.write_text("x = 1\n", encoding="utf-8")
+    assert sc.read_sample(script) is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"needed": 0},
+        {"needed": True},
+        {"needed": "40"},
+        {"unit": "trades"},
+        {"since": "20 Nov"},
+        {"arm": ""},
+        {"extra": 1},
+    ],
+)
+def test_a_sample_that_is_not_well_formed_is_refused(tmp_path, change):
+    script = tmp_path / "s.py"
+    script.write_text(f"SAMPLE = { ({**SAMPLE_OK, **change})!r}\n", encoding="utf-8")
+    with pytest.raises(sc.BadChain, match="SAMPLE"):
+        sc.read_sample(script)

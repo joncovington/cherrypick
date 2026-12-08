@@ -108,6 +108,44 @@ def read_reread(script: Path) -> int | None:
     return None
 
 
+#: A `SAMPLE`'s keys, and the units it may count.
+SAMPLE_KEYS = frozenset({"module", "schema", "arm", "since", "needed", "unit"})
+SAMPLE_UNITS = ("cycles", "sessions")
+#: The largest sample a script may declare.
+MAX_SAMPLE = 1000
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}$")
+
+
+def read_sample(script: Path) -> dict | None:
+    """The script's `SAMPLE`, or None when it declares none: the paper sample a study with no CHAIN
+    waits for before its script is run by hand, counted on the board (`forwardcheck.sample_count`)
+    and never judged. `module`, `schema` (a `core.ledgers` reader) and `arm` name the closed paper
+    trades, `since` the first session counted, `needed` the count declared, and `unit` what one
+    session of them is called. Read by parsing; anything else is a `BadChain`."""
+    tree = ast.parse(Path(script).read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "SAMPLE" for t in node.targets
+        ):
+            name = Path(script).name
+            try:
+                s = ast.literal_eval(node.value)
+            except ValueError as exc:
+                raise BadChain(f"{name}: SAMPLE must be a literal") from exc
+            if not isinstance(s, dict) or set(s) != SAMPLE_KEYS:
+                raise BadChain(f"{name}: SAMPLE has exactly {', '.join(sorted(SAMPLE_KEYS))}")
+            if not all(isinstance(s[k], str) and s[k] for k in ("module", "schema", "arm", "since")):
+                raise BadChain(f"{name}: SAMPLE's module, schema, arm and since are non-empty text")
+            if not _ISO_DAY.match(s["since"]):
+                raise BadChain(f"{name}: SAMPLE's since is a day, YYYY-MM-DD")
+            if type(s["needed"]) is not int or not 1 <= s["needed"] <= MAX_SAMPLE:
+                raise BadChain(f"{name}: SAMPLE's needed is a whole number, 1 to {MAX_SAMPLE}")
+            if s["unit"] not in SAMPLE_UNITS:
+                raise BadChain(f"{name}: SAMPLE's unit is one of {', '.join(SAMPLE_UNITS)}")
+            return s
+    return None
+
+
 def check(chain, name: str = "CHAIN") -> list[dict]:
     if not isinstance(chain, (tuple, list)) or not chain:
         raise BadChain(f"{name}: CHAIN must be a non-empty tuple of steps")

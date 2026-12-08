@@ -64,7 +64,11 @@ is queued by hand; from 117 on the queue records each result itself, a `no verdi
 study leaves `declared` at its first read and is not read again. Between reads its
 waiting-on line says when it is read again, and a result that says only `no verdict` is not a
 verdict to record. A study whose script has no `CHAIN` (a tracker run by hand at its declared sample)
-waits on its sample, not on a queue.
+waits on its sample, not on a queue. Its script may declare that sample as `SAMPLE`: the module, its
+`core.ledgers` reader (`schema`), the arm, the first session counted (`since`), the count declared
+(`needed`) and its `unit` (`cycles` or `sessions`). The board then counts the sessions in which that arm
+closed a trade, for example "Paper cycles: 2 of 40", and once the count is in, asks you to run the script
+and record the verdict. It only counts; it judges nothing.
 
 The block carries the study's **card**: its purpose, its hypothesis, what we hope to find, and what
 changes if it passes and if it fails, each a sentence or two in plain words with no decimal or dollar figure. A block

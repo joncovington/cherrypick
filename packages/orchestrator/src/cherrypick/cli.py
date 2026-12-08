@@ -2607,16 +2607,12 @@ def cmd_draft_verdict(args) -> None:
         sys.exit(1)
 
 
-def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
-    """Every forward check (`forwardcheck.run`): the module ledgers through core.ledgers and the local
-    result files. Writes nothing. `enrolled=False` reads the register's rows only and asks no module
-    for its status: what the studies board needs, at the cost of a few ledger reads."""
+def _paper_trades(cfg):
+    """`trades_for(module, schema)`: a module's closed paper trades through core.ledgers, read-only, or
+    [] when the module, its reader or its ledger is missing or cannot be read."""
     import sqlite3
 
-    from cherrypick.core import home as core_home
     from cherrypick.core import ledgers
-
-    from cherrypick.orchestrator import forwardcheck
 
     modules = cfg.get("modules") or {}
 
@@ -2635,6 +2631,23 @@ def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
             return []
         finally:
             conn.close()
+
+    return trades_for
+
+
+def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
+    """Every forward check (`forwardcheck.run`): the module ledgers through core.ledgers and the local
+    result files. Writes nothing. `enrolled=False` reads the register's rows only and asks no module
+    for its status: what the studies board needs, at the cost of a few ledger reads."""
+    import sqlite3
+
+    from cherrypick.core import home as core_home
+    from cherrypick.core import ledgers
+
+    from cherrypick.orchestrator import forwardcheck
+
+    modules = cfg.get("modules") or {}
+    trades_for = _paper_trades(cfg)
 
     def marked_for(module: str, schema: str, arm: str, sessions: list[str]) -> dict:
         mcfg = modules.get(module)
@@ -2865,6 +2878,24 @@ def _board(cfg=None):
         except (studychain.BadChain, OSError, SyntaxError):
             return True, None
 
+    def sample_of(row: dict) -> dict | None:
+        """Its script's declared SAMPLE, counted from the module's ledger; None when it declares none
+        or it cannot be read (the line then says only that the script is run by hand)."""
+        from cherrypick.orchestrator import forwardcheck
+
+        first = next(iter(row.get("scripts") or []), None)
+        if cfg is None or row.get("status") != "declared" or not isinstance(first, str):
+            return None
+        try:
+            sample = studychain.read_sample(root / first)
+            return (
+                forwardcheck.sample_count(_paper_trades(cfg)(sample["module"], sample["schema"]), sample)
+                if sample
+                else None
+            )
+        except Exception:  # noqa: BLE001 - a sample that cannot be counted costs the line its count
+            return None
+
     try:
         forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else None
     except Exception:  # a ledger that cannot be read costs the line its count, never the board
@@ -2883,6 +2914,7 @@ def _board(cfg=None):
         has_script=has_script,
         unqueued={h["study"]: h["why"] for h in studyautoqueue.held()},
         chain_of=chain_of,
+        sample_of=sample_of,
     )
     out["unregistered"] = hypotheses.unregistered(reg, set(out["unregistered"]) | _study_folders())
     return out, read

@@ -274,6 +274,19 @@ def paper_alone(spec: dict, obs: dict[str, float]) -> dict:
     }
 
 
+def sample_count(trades: list[dict], sample: dict) -> dict:
+    """A declared sample's count (`studychain.read_sample`): the sessions in which `sample`'s arm
+    closed a trade, from `since` on. A count, never a judgement."""
+    n = len(
+        {
+            t["session"]
+            for t in trades
+            if t.get("arm") == sample["arm"] and (t.get("session") or "") >= sample["since"]
+        }
+    )
+    return {"n": n, "needed": sample["needed"], "unit": sample["unit"]}
+
+
 def check(
     row: dict,
     trades: list[dict],
