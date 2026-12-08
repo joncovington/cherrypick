@@ -65,6 +65,15 @@ export const MUTANTS = [
     replace: "Promise<BridgedResult<StudyCompare> | FastifyReply> => {",
   },
   {
+    id: "console-fail-closed-deep-link-dropped",
+    breaks: "a deep link into a fail-closed tab falls to the first tab while the features answer is loading",
+    workspace: "web",
+    tests: ["test/visibility.test.ts"],
+    file: "src/lib/visibility.ts",
+    find: "return pending && FAIL_CLOSED_SLIDES.get(module)?.has(slide) === true;",
+    replace: "return false;",
+  },
+  {
     id: "console-attribution-asks-to-write",
     breaks: "the attribution bridge asks core for the verb that writes its store",
     workspace: "server",

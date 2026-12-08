@@ -13,11 +13,15 @@ beyond the latest release.
 
 ### What's new
 
+- **A forward-only study from item 117 on is read again too** (#1956). The queue no longer records a
+  `no verdict` from a study whose script declares `REREAD_DAYS`: the study stays declared and the
+  auto-queue reads it again. A pass or a fail is recorded as before.
 - **The scout's verifier excuses only what the schema forces.** The one-a-day limits, a window of at
   most 10 minutes ending at the close (for "at the close", or a daily rule that names no time) or
   starting at the open, and an index traded through its fund (the S&P 500 as SPY) are not
   differences; anything else still is. The scout itself quotes each passage exactly, leaves out a rule
-  behind a paywall or one its page leaves open, and writes a daily rule that names no time at the close.
+  behind a paywall or one its page leaves open, writes a daily rule that names no time at the close,
+  and gives a share signal the weekdays and limits every automation needs.
 - **The studies board counts a tracker's paper sample** (#1953). A study script with no chain may declare
   its paper `SAMPLE`, and the board counts it: item 69 reads "Paper cycles: 2 of 40" until its 40 cycles
   are in, then asks for its script to be run and the verdict recorded.

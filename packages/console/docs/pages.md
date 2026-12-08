@@ -177,7 +177,8 @@ an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`
   `features.backtest_results === true`. That is true from setup until the licence's purge date, so
   through the keeping and final-review weeks after its end. They are hidden while loading, on
   `{ok: false}` and when false. Hidden, such a tab leaves the rail and `j`/`k`, and its URL falls to
-  the page's first tab. A panel that would show such figures elsewhere (a study tile's run, its run
+  the page's first tab once the answer is in; while it is still loading the frame draws nothing and
+  keeps the URL (`holdsForFeatures`), so a deep link to an open tab is not lost. A panel that would show such figures elsewhere (a study tile's run, its run
   figures, a queue task's log) asks nothing and says "Withheld" (`lib/backtestResults.tsx`).
   - The server refuses those routes on its own (`featuresBridge.backtestResultsOn`), so the browser
     hiding them is never what keeps the data in.

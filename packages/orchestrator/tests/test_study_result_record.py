@@ -259,3 +259,31 @@ def test_a_refusal_names_the_kits_problem_too(repo, home):
 @pytest.mark.parametrize("study", ["item²", "item١٢٣", "item 117", "item117x"])
 def test_an_odd_study_name_is_not_one_the_queue_records_by_itself(study):
     assert aq.records_itself(study) is False
+
+
+def _no_verdict(**over):
+    doc = _doc(**over)
+    for arm in doc["arms"].values():
+        arm["verdict"] = "no verdict"
+    doc["verdict"] = {a: "no verdict" for a in doc["verdict"]}
+    return doc
+
+
+def test_a_no_verdict_from_a_study_read_again_is_not_recorded(repo, home):
+    # Its sample is still coming in: recording `no verdict` would close the study and stop its re-reads.
+    (repo / REL).write_text(SCRIPT + "REREAD_DAYS = 7\n", encoding="utf-8")
+    said = rq.record_verdict(_queue_row(home, _no_verdict()), _no_verdict())
+    assert said == "short of its sample: its no verdict is not recorded; it is read again in 7 days"
+    assert _row(f"item{N}")["status"] == "declared"
+
+
+def test_a_study_read_again_still_records_a_pass_or_a_fail(repo, home):
+    (repo / REL).write_text(SCRIPT + "REREAD_DAYS = 7\n", encoding="utf-8")
+    row = _queue_row(home, _doc())  # arm a failed: a verdict, even beside a no verdict
+    assert rq.record_verdict(row, rq.output_doc(row)) == "recorded on this machine as failed"
+
+
+def test_a_study_read_once_records_its_no_verdict_as_before(repo, home):
+    row = _queue_row(home, _no_verdict())
+    assert rq.record_verdict(row, rq.output_doc(row)) == "recorded on this machine as no verdict"
+    assert _row(f"item{N}")["status"] == "no_verdict"

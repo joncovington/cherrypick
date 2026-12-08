@@ -56,6 +56,15 @@ export const FAIL_CLOSED_SLIDES: ReadonlyMap<string, ReadonlySet<string>> = new 
 ]);
 
 /** A fail-closed page that is not shown: its route must behave as if it did not exist. */
+/** Whether a URL naming a fail-closed tab waits for the features answer rather than falling to the
+ *  page's first tab. Hidden while the answer is pending, the tab is not among the page's tabs, and the
+ *  frame used to rewrite the URL to the first one, so a deep link (the Report's link to Compare ›
+ *  studies, a bookmark) was lost even when the gate was open. Only while pending: an answer that
+ *  failed or says closed still falls to the first tab. */
+export function holdsForFeatures(module: string, slide: string, pending: boolean): boolean {
+  return pending && FAIL_CLOSED_SLIDES.get(module)?.has(slide) === true;
+}
+
 export function isHiddenAsUnknown(id: string, f: Features): boolean {
   return isFailClosed(id) && !isModuleVisible(id, f);
 }
