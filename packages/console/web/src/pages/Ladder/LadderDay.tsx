@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import type { BridgedResult, LadderDay, LadderDayFund, LadderLiveDay, LadderLiveStatus } from "@console/shared";
+import type { BridgedResult, LadderDay, LadderDayFund, LadderLiveDay, LadderLiveStatus, TradingMode } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
@@ -152,8 +152,21 @@ export function DayStepper({
 
 /** The arm's sessions as a calendar to pick a day from: its closed net per session (core's own
  *  `calendar`, the arm page's), this day ringed. A session picked becomes `?day=`. */
-export function DayCalendar({ arm, date, latest, close }: { arm: string | null; date: string; latest: string | null; close: () => void }) {
-  const perf = useModulePerformance("ladder");
+export function DayCalendar({
+  arm,
+  date,
+  latest,
+  close,
+  mode = "paper",
+}: {
+  arm: string | null;
+  date: string;
+  latest: string | null;
+  close: () => void;
+  /** Which ledger's sessions: the live arm's under Live, never paper's. */
+  mode?: TradingMode;
+}) {
+  const perf = useModulePerformance("ladder", "current", mode);
   const navigate = useNavigate();
   const { search } = useLocation();
   const group = arm === null ? undefined : perf.data?.groups.find((g) => g.tag === arm);
@@ -763,7 +776,11 @@ export function LadderLiveDayView({
   const waits = chips.some((c) => c.tone === "wait");
   return (
     <>
-      <DayStepper sessions={day.sessions} date={day.date} />
+      <DayStepper
+        sessions={day.sessions}
+        date={day.date}
+        calendar={(close) => <DayCalendar arm={day.arm} date={day.date} latest={day.sessions.latest} close={close} mode="live" />}
+      />
       <Section concept="stand" tag="the day" question="What happened?">
         <Card
           title="the session"
