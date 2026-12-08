@@ -17,6 +17,7 @@ import { EarningsHistory } from "../../pages/Earnings/EarningsHistory";
 import { useUrlDateRange } from "../../components/table/DateRange";
 import { EarningsLiveCard, EarningsManagementLog } from "../../pages/Earnings/EarningsLive";
 import { EarningsSession, type EarningsAnalytics } from "../../pages/Earnings/EarningsSession";
+import { EarningsDayCloses } from "../../pages/Earnings/EarningsDayCloses";
 import { EDGE_LABEL, EarningsPerformance } from "../../pages/Earnings/EarningsVerdict";
 import { ScreenRejections } from "../../pages/Earnings/ScreenRejections";
 import { ModuleFrame } from "../ModuleFrame";
@@ -119,13 +120,8 @@ export function EarningsLightbox({ slide }: { slide: string }) {
         <ModuleSummary
           module="earnings"
           mode={mode}
-          today={
-            <EarningsSession
-              analytics={a}
-              loading={analytics.isLoading}
-              recommended={upcoming.data === undefined ? null : upcoming.data.rows.filter((r) => r.tier === "recommended").length}
-            />
-          }
+          today={<EarningsSession analytics={a} loading={analytics.isLoading} />}
+          windowDetail={(window, label) => <EarningsDayCloses mode={mode} window={window} label={label} />}
         />
       ),
     },

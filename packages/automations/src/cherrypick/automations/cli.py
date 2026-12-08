@@ -51,6 +51,9 @@
                shipped automations, each entry preset's entry). Reads no config
     scout-known     the trade hash of every automation saved on this machine, so the scout refuses a
                candidate already saved. Hashes only
+    scout-structures  the members a signal published on shares becomes (JSON on stdin: automation,
+               direction, structures): one per structure of its strategy type, with the settings given.
+               Reads no config, writes nothing
     builder-strategy  a strategy's legs and expiry from its settings (JSON on stdin: strategy, settings),
                and a whole automation from it for the Builder. Writes nothing
     builder-entry   an entry preset's entry and the gates of the filters stacked on it (JSON on stdin:
@@ -403,6 +406,18 @@ def cmd_scout_known(args) -> int:
     return _print(scoutcatalog.known(config_mod.load_config(args.config)))
 
 
+def cmd_scout_structures(args) -> int:
+    import sys
+
+    from . import strategytypes
+
+    try:
+        req = json.loads(sys.stdin.read() or "{}")
+    except json.JSONDecodeError as exc:
+        return _print({"ok": False, "error": f"request is not valid JSON: {exc}"})
+    return _print(strategytypes.answer(req))
+
+
 def cmd_legs_convert(args) -> int:
     from . import drafts
 
@@ -573,6 +588,7 @@ def main(argv=None) -> int:
     sub.add_parser("builder-schema").set_defaults(fn=cmd_builder_schema)
     sub.add_parser("scout-catalog").set_defaults(fn=cmd_scout_catalog)
     sub.add_parser("scout-known").set_defaults(fn=cmd_scout_known)
+    sub.add_parser("scout-structures").set_defaults(fn=cmd_scout_structures)
     sub.add_parser("builder-strategy").set_defaults(fn=cmd_builder_strategy)
     sub.add_parser("builder-entry").set_defaults(fn=cmd_builder_entry)
     sub.add_parser("legs-convert").set_defaults(fn=cmd_legs_convert)

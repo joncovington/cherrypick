@@ -1,3 +1,4 @@
+import type { ModelledKind } from "../modelled.js";
 import type { MeasurementBreak, TradeMoney, TradeTotals } from "./modules.js";
 import type { RegimeCuts } from "./regimeCuts.js";
 
@@ -123,11 +124,16 @@ export interface AutomationsHistoryRow extends TradeMoney {
   netStress: number | null;
   netMid: number | null;
   legs: AutomationsLeg[];
+  /** The ways this close was modelled rather than measured (`MODELLED_KINDS`); empty on a measured close. */
+  modelled: ModelledKind[];
 }
 
 export interface AutomationsHistory {
   rows: AutomationsHistoryRow[];
   totals: TradeTotals;
+  /** Of the rows, how many settled at a floor, and the net of the others (null when none is measured). */
+  floorSettled: number;
+  netPriced: number | null;
 }
 
 /** One arm's (or all arms') closed trades, net and drawdown. Dollars, whole position. */

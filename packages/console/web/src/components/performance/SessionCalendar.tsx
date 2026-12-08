@@ -128,6 +128,7 @@ export function Cell({
         )}
       </span>
       <span className="sc-v">{text}</span>
+      {d.held !== undefined && d.held > 0 && <span className="sc-held">● {d.held} held</span>}
     </Tag>
   );
 }
@@ -173,6 +174,7 @@ export function SessionCalendar({
   const closed = shown.filter((d) => (d.net !== undefined && d.quiet !== true) || d.unrecorded === true).length;
   const unrecorded = shown.filter((d) => d.unrecorded === true).length;
   const partial = shown.filter((d) => d.partial !== undefined).length;
+  const held = shown.some((d) => (d.held ?? 0) > 0);
   return (
     <>
       <div className="sc-wrap" ref={wrap}>
@@ -208,6 +210,7 @@ export function SessionCalendar({
         {loopLog ? "$0 ran and closed nothing" : "this module keeps no log of its loop's runs, so a session with no close reads —, not $0"};
         closed: no market; ½: closed early.
         {partial > 0 && ` Dashed: the loop was down for part of the session (${String(partial)}).`}
+        {held && " ● held: positions open at the close, so a $0 day there was carrying risk, not idle."}
         {unrecorded > 0 && ` n/r: a condor's fees are not recorded, so the session and its week have no net (${String(unrecorded)}).`}
       </p>
     </>

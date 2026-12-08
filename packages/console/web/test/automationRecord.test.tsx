@@ -218,6 +218,42 @@ describe("one automation's page", () => {
     expect(record.indexOf("open, marked")).toBeLessThan(record.indexOf("closed trades"));
   });
 
+  it("flags the strip from its own read's count and the drawdown tile from the line's (#1742)", () => {
+    const c = client(DEMO_VIEW, { [DEMO]: line({ trades: 1, net: -900, drawdown: 900, floorSettled: 1, netPriced: null }) });
+    c.setQueryData(["performance", "automations", "current", "paper"], {
+      groups: [
+        {
+          tag: DEMO,
+          reading: { sample: 1, net_pnl: -900, sessions: 1 },
+          sessionNets: [],
+          tradeNets: [],
+          strip: "marked",
+          modelled: { floor_settled: 1 },
+          marked: {
+            basis: "gross_at_mid",
+            at: "mid",
+            closed: -900,
+            open: 0,
+            open_n: 0,
+            marked: -900,
+            as_of: "2026-10-14T15:30:00-04:00",
+            ticks: 10,
+            deepest: null,
+            unmarked: 0,
+          },
+        },
+      ],
+    } as unknown as ModulePerformanceResult);
+    const out = html(<AutomationRecordPage name={DEMO} />, c);
+    const record = out.slice(out.indexOf('id="automation-record"'), out.indexOf('id="automation-entries"'));
+    const strip = record.slice(record.indexOf("closed, open and marked"), record.indexOf("net P&amp;L"));
+    expect(strip).toContain("⚑ 1 floor</button>");
+    const drawdown = record.slice(record.indexOf(">drawdown<"), record.indexOf("closed trades"));
+    expect(drawdown).toContain("⚑ 1 floor</button>");
+    expect(drawdown).toContain("largest peak-to-trough fall of the running net; counts 1 trade settled at a floor");
+    expect(record).toContain("1 settled at a floor, no measured trade without it");
+  });
+
   it("draws the strip from core's held arms for an automation that has closed nothing (#1737)", () => {
     const c = client(DEMO_VIEW, {});
     c.setQueryData(["performance", "automations", "current", "paper"], {

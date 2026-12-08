@@ -82,3 +82,15 @@ def test_a_yearly_blocks_cut_dates_are_allowed_and_its_rules_word_is_not_spelt_o
 def test_a_listed_blocks_own_splits_key_is_not_taken_for_its_cuts():
     block = {"rule": {"splits": ["2021-06-01"]}, "splits": ["1999-01-01"], "arms": {}}
     assert vd.allowed_words(9, block, "2026-12-05") == {"9", "2021-06-01", "2026", "12", "05", "2026-12-05"}
+
+
+def test_a_study_judged_once_on_its_whole_run_says_so_not_design():
+    # A holdout-only study (`splits: []`) has one part: it is the whole run, not a design part.
+    one = {
+        "rule": {"splits": []},
+        "arms": {"hold": {"n": 120, "verdict": "fail", "parts": [_part("fail", ["capital", "tail"])]}},
+        "verdict": {"hold": "fail"},
+    }
+    p = _draft(one)["paragraph"]
+    assert "`hold` fails the capital bar" in p and "in the whole run" in p
+    assert "design" not in p

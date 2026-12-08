@@ -26,6 +26,7 @@ import {
 } from "../../lib/api";
 import { ReadingChip } from "./AutomationsVsBacktest";
 import { fmtMoney } from "../../lib/format";
+import { ModelledChip, ModelledNote } from "../../components/ModelledMark";
 import { AutomationRecordPage } from "./AutomationRecord";
 import { automationHref, netOrOpen, sumOpen } from "./automationsModels";
 import { GroupUnitSection } from "./GroupUnit";
@@ -481,20 +482,73 @@ type Paper = {
   open: Record<string, number>;
   /** What each automation holds open, at its mark: stands where a net would while nothing has closed. */
   marked: Record<string, AutomationsOpenMark>;
+  /** Its closed trades settled at a floor, and its net without them (null when none is measured). */
+  floor: Record<string, number>;
+  priced: Record<string, number | null>;
 };
+
+/** The floor count and the net without those trades over a set of automations; `priced` null when none is measured. */
+function floorOf(paper: Paper, names: readonly string[]): { n: number; priced: number | null } {
+  let n = 0;
+  let priced: number | null = null;
+  for (const a of names) {
+    n += paper.floor[a] ?? 0;
+    const p = paper.priced[a];
+    if (typeof p === "number") priced = (priced ?? 0) + p;
+  }
+  return { n, priced: priced === null ? null : Math.round(priced * 100) / 100 };
+}
 
 function usePaper(): Paper {
   const perf = useAutomationsPerformance();
   const book = useAutomations();
   const trades: Record<string, number> = {};
   const net: Record<string, number | null> = {};
+  const floor: Record<string, number> = {};
+  const priced: Record<string, number | null> = {};
   for (const [arm, line] of Object.entries(perf.data?.arms ?? {})) {
     trades[arm] = line.trades;
     net[arm] = line.net;
+    floor[arm] = line.floorSettled ?? 0;
+    priced[arm] = line.netPriced ?? null;
   }
   const open: Record<string, number> = {};
   for (const p of book.data?.positions ?? []) if (p.status === "open") open[p.arm] = (open[p.arm] ?? 0) + 1;
-  return { trades, net, open, marked: perf.data?.open ?? {} };
+  return { trades, net, open, marked: perf.data?.open ?? {}, floor, priced };
+}
+
+/**
+ * The index's note: how many closed trades across the groups settled at a floor, and each such group's
+ * net without them, since the table has no total row and a touch screen has no hover.
+ */
+function IndexFloorNote({ view, draft, paper }: { view: GroupsEditView; draft: GroupsChange; paper: Paper }) {
+  const rows = placement(view, draft);
+  const byGroup = [...Object.keys(draft.groups).sort(), null]
+    .map((g) => ({
+      g,
+      f: floorOf(
+        paper,
+        rows.filter((r) => r.now === g).map((r) => r.m.name),
+      ),
+    }))
+    .filter(({ f }) => f.n > 0);
+  const n = byGroup.reduce((t, { f }) => t + f.n, 0);
+  if (n === 0) return null;
+  const detail = byGroup
+    .map(({ g, f }) => {
+      const it = f.n === 1 ? "it" : "them";
+      return `${g ?? "In no group"}: ${f.priced === null ? `no measured trade without ${it}` : `${fmtMoney(f.priced)} without ${it}`}.`;
+    })
+    .join(" ");
+  return <ModelledNote counts={{ floor_settled: n }} noun="trade" detail={detail} />;
+}
+
+/** A group's members table note: the count, and the members' net without them. */
+function MembersFloorNote({ names, paper }: { names: readonly string[]; paper: Paper }) {
+  const f = floorOf(paper, names);
+  if (f.n === 0) return null;
+  const who = names.filter((a) => (paper.floor[a] ?? 0) > 0);
+  return <ModelledNote counts={{ floor_settled: f.n }} noun="trade" scope={`of ${who.join(", ")}`} withoutFloor={f.priced} />;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -525,11 +579,21 @@ function GroupsIndex({
     const open = members.reduce((s, r) => s + (paper.open[r.m.name] ?? 0), 0);
     const nets = members.map((r) => paper.net[r.m.name]).filter((v): v is number => typeof v === "number");
     const closedTrades = members.reduce((s, r) => s + (paper.trades[r.m.name] ?? 0), 0);
+    const floor = floorOf(
+      paper,
+      members.map((r) => r.m.name),
+    );
     const key = name ?? NONE;
     return (
       <tr key={key}>
         <td>
           <Link to={`/automations/groups?group=${encodeURIComponent(key)}`}>{name ?? "in no group"}</Link>
+          {floor.n > 0 && (
+            <>
+              {" "}
+              <ModelledChip kinds={["floor_settled"]} />
+            </>
+          )}
         </td>
         <td>
           {spec === undefined ? (
@@ -630,6 +694,7 @@ function GroupsIndex({
               </tbody>
             </table>
           </div>
+          <IndexFloorNote view={view} draft={draft} paper={paper} />
           <div className="grp-new">
             <label className="builder-lbl" htmlFor="grp-new-name">
               new group
@@ -1232,6 +1297,12 @@ function GroupPage({
                           <Link to={automationHref(r.m.name)} className="num">
                             {r.m.name}
                           </Link>
+                          {(paper.floor[r.m.name] ?? 0) > 0 && (
+                            <>
+                              {" "}
+                              <ModelledChip kinds={["floor_settled"]} />
+                            </>
+                          )}
                           {leaving(r) ? (
                             <span className="chip chip-warn grp-moved">leaving</span>
                           ) : (
@@ -1325,6 +1396,7 @@ function GroupPage({
               </table>
             </div>
           )}
+          <MembersFloorNote names={inGroup.map((r) => r.m.name)} paper={paper} />
           {!none && (
             <div className="grp-add-bar">
               <button type="button" className="btn" aria-expanded={adding} onClick={() => setAdding(!adding)}>

@@ -29,7 +29,7 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   scripts stay at the root. The research queue and the study chain accept both folders, and a change
   here runs every CI job, because other packages' tests load these scripts by path.
 - **A new study takes shared pieces from the study kit** (`cherrypick.backtest.study`: calendars,
-  chains), never by loading another study's script. The kit is copied from recorded scripts and
+  chains, `bands` for MEIC's VIX bands from core), never by loading another study's script. The kit is copied from recorded scripts and
   pinned to them by test; a finished study keeps its own copy until a logged correction moves it.
   Its constraints (no defaults for declared parameters, no trading rules, costs from core) are in
   the package docstring and #1068. **A new study reads the chain store only through `Inputs`**
@@ -79,8 +79,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   `expected`, not `differs`. An entry explains every later move in that package's studies stamped
   before its day, so those studies are re-run once it lands, and their new stamps leave it nothing
   to explain. An `identical` study's stamps are brought to the code it ran on,
-  so the studies board stops reading it as stale. After the merge, a `reproduce/run` queue row
-  confirms the live checkout. Do not run it by hand while the queue runs one of the sample's studies.
+  so the studies board stops reading it as stale. After the merge, `reproduce_studies.py queue`
+  (`--studies` as for `run`) confirms the live checkout with one queue row per study
+  (`reproduce/<study>`), each with its own log, verdict and retry; the rows declare one output, so
+  they run one at a time. Do not run it by hand while the queue runs one of the sample's studies.
   **It can be stopped anywhere.** The recorded folder waits under `results/research/reproduce/aside/`
   while its study re-runs, and the next run puts back any copy a stopped one left before it runs
   anything; each study's entry is saved as it finishes, so a retry over the same studies from the same
@@ -90,6 +92,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   folder in the temp folder (`reproduce-<study>-` and eight characters) that differs from it, or
   whose folder is gone, holds that study (`held`, exit 1) until a person compares the two and
   deletes it.
+- **A new study's windows are the suite's split:** design 2000 through 2019, holdout 2020 to the
+  latest session, cut at `2020-01-01`. A study whose data starts in 2020 or later has no design part
+  and is judged once on the holdout alone (`splits: []`). The plan's declaration template holds the
+  rule; declared studies keep their own windows, and the runner's `windows` setting is not a study's.
 - **A study reports only what its verdict read.** Every figure a result file carries beside the
   kit's block (a breakdown by year or band, other fills, neighbours, a placebo, worst trades, a
   planned MDE, a trade dump) is computed from the rows `study.reported.only_read` keeps for that arm,

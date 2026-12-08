@@ -9,7 +9,10 @@ describe("floorFoot", () => {
   it("adds the count and the P&L without them only when some trades settled at a floor", () => {
     expect(floorFoot(line({}), "base")).toBe("base");
     expect(floorFoot(line({ floorSettled: 2, netPriced: 130 }), "base")).toBe("base; 2 settled at a floor, P&L without them $130.00");
-    expect(floorFoot(line({ floorSettled: 3, netPriced: null }), "base")).toContain("P&L without them —");
+    expect(floorFoot(line({ floorSettled: 3, netPriced: null }), "base")).toBe(
+      "base; 3 settled at a floor, no measured trade without them",
+    );
+    expect(floorFoot(line({ floorSettled: 1, netPriced: 818.07 }), "base")).toBe("base; 1 settled at a floor, P&L without it $818.07");
     expect(floorFoot(undefined, "base")).toBe("base");
   });
 

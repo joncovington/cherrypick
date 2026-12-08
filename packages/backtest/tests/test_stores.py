@@ -102,7 +102,7 @@ def test_a_request_ledger_gives_each_symbols_span_from_its_complete_rows_only(tm
     con.close()
     shape = stores._shape(tmp_path / "eod_chains.db")
     assert shape["tables"]["eod_chain_requests"]["symbols"] == {
-        "SPY": {"first": "2024-01-02", "last": "2024-01-03", "sessions": 2}
+        "SPY": {"first": "2024-01-02", "last": "2024-01-03", "sessions": 2, "years": {"2024": 2}}
     }
     _db(tmp_path / "SPX-60s.db")  # no request ledger: no per-symbol spans
     assert "symbols" not in stores._shape(tmp_path / "SPX-60s.db")["tables"]["t"]

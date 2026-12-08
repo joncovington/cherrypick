@@ -953,9 +953,13 @@
     "dest": null
   },
   "advisor": {
-    "_comment": "The advisor's variants (#1548): from an automation's Builder page a model proposes variants of it, and the backtest replays and judges them. 'deep_model' is the model a batch asks, passed on the variants script's argv; 'scout_model' is the scout's (scripts/advisor_scout.py), falling back to deep_model when unset. Both need the claude capability. The paper-experiment loop's keys (enabled, paused, checkpoints, deep_at, light_model, timeout_seconds, the experiment counts, modules) were retired with the loop and are ignored where an older config still carries them.",
+    "_comment": "The advisor's variants (#1548): from an automation's Builder page a model proposes variants of it, and the backtest replays and judges them. 'deep_model' is the model a batch asks, passed on the variants script's argv; 'scout_model' is the scout's (scripts/advisor_scout.py), falling back to deep_model when unset. Both need the claude capability. 'structures' is the scout's (#1919): a strategy the scout finds published on shares gets no option structure from the model; it becomes one candidate per structure here (a long vertical and a long butterfly, on calls for a long signal and puts for a short one), each built with these Builder settings and size. Unset, such candidates are refused. Changing a value changes what every later share-sourced candidate measures. The paper-experiment loop's keys (enabled, paused, checkpoints, deep_at, light_model, timeout_seconds, the experiment counts, modules) were retired with the loop and are ignored where an older config still carries them.",
     "deep_model": "opus",
-    "scout_model": "sonnet"
+    "scout_model": "sonnet",
+    "structures": {
+      "vertical": {"place_by": "delta", "target": 0.5, "width": 5, "dte": 30, "expiries": "all", "size": {"max_risk": 300, "minimum": 0}},
+      "butterfly": {"place_by": "delta", "target": 0.3, "width": 5, "dte": 30, "expiries": "all", "size": {"max_risk": 300, "minimum": 0}}
+    }
   },
   "reconcile": {
     "_comment": "`cherrypick reconcile` (and the serve-only /api/reconcile dashboard card): a paper<->live isolation guard. It enumerates EVERY account on the login (list_accounts - tastytrade returns multiple per user) and checks each (read-only get_positions/get_account_info), flagging any open positions/BP a paper-only suite shouldn't have. On-demand and off the watchdog reliability path; never trades; account numbers masked. Optional 'broker_module' forces which module's tt.py to query; omit to auto-discover the first positions-capable one.",

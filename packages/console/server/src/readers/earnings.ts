@@ -1,7 +1,8 @@
 import { inRange, NO_RANGE, type DateRange } from "./dateRange.js";
 import fs from "node:fs";
 import path from "node:path";
-import type { EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
+import { EARNINGS_STRATEGY_PREFIX, isAdvisedArm, notAdvisedClause } from "@console/shared";
+import type { EarningsCloses, EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { registryArms } from "./armStatus.js";
 import { suiteEra, withReadOnlyDb, num, str, armColumnOf, hasColumn, type DatabaseHandle } from "./db.js";
@@ -32,8 +33,7 @@ function onOrAfter(stamp: unknown, since: string | null): boolean {
   return session === null || session >= since;
 }
 
-/** How earnings names a strategy's book (`strat_test:<strategy>`). */
-const STRAT_TEST = "strat_test:";
+const STRAT_TEST = EARNINGS_STRATEGY_PREFIX;
 
 /**
  * SQL that keeps the books the registry holds and drops history (`core.registry`, #1579): a past
@@ -115,6 +115,12 @@ function earningsTradeCash(
     slippage,
     net: gross === null || costs === null ? null : round2(gross - costs),
   };
+}
+
+/** A closed trade whose money is whole: closed, with a gross and a net. The one rule the summary's
+ *  tiles and the closes list both count by. */
+export function isSettledClose(t: EarningsTradeRow): t is EarningsTradeRow & { closedAt: string; gross: number; net: number } {
+  return t.closedAt !== null && t.gross !== null && t.net !== null;
 }
 
 function readTrades(dbPath: string, mode: TradingMode, since: string | null): EarningsTradeRow[] {
@@ -449,7 +455,18 @@ export function readEarningsDetail(config: ConsoleConfig, mode: TradingMode, era
 export interface EarningsAnalytics {
   mode: TradingMode;
   /** Strategy-dashboard KPIs: net = pnl − entry_cost − exit_cost on closed trades. */
-  kpis: { totalNet: number; closedTrades: number; expectancy: number | null; strategiesActive: number };
+  /** `sessions`: the sessions with a close, as core.metrics counts them. `held`: the strategy arms'
+   *  positions open now (a twin's is not in it). `arms`: the registry's arm count, which names the scope. */
+  kpis: {
+    totalNet: number;
+    closedTrades: number;
+    expectancy: number | null;
+    strategiesActive: number;
+    sessions: number;
+    held: number;
+    arms: number;
+  };
+  /** Every open position, the twins' included: the positions tab lists the book whole. */
   openPositions: Array<{
     strategy: string;
     symbol: string;
@@ -464,15 +481,9 @@ export interface EarningsAnalytics {
     expiration: string | null;
   }>;
   weekly: Array<{ week: string; net: number }>;
-  /** Cross-strategy comparison: win rate, profit factor, expectancy on net. */
-  strategies: Array<{
-    strategy: string;
-    trades: number;
-    winRatePct: number | null;
-    profitFactor: number | null;
-    expectancy: number | null;
-    net: number;
-  }>;
+  /** The advised twins, set apart from every figure above (`earningsSetApartGroup`): how many arms
+   *  closed a trade in the era, their trades and their net together, on a line of its own. */
+  setApart: { arms: number; trades: number; net: number };
 }
 
 export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, era: string | null = null): EarningsAnalytics {
@@ -481,22 +492,30 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
   const dbPath = path.join(config.paths.earningsDir, file);
   const empty: EarningsAnalytics = {
     mode,
-    kpis: { totalNet: 0, closedTrades: 0, expectancy: null, strategiesActive: 0 },
+    kpis: { totalNet: 0, closedTrades: 0, expectancy: null, strategiesActive: 0, sessions: 0, held: 0, arms: 0 },
     openPositions: [],
     weekly: [],
-    strategies: [],
+    setApart: { arms: 0, trades: 0, net: 0 },
   };
   return withReadOnlyDb<EarningsAnalytics>(dbPath, empty, (db) => {
-    const closed = db
-      .prepare<[], Record<string, unknown>>(
-        `SELECT opened_at, closed_at, strategy,
-                pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
-           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)}`,
-      )
-      .all()
-      // Era-bounded on the ENTRY stamp; open positions below stay unbounded because "open" is
-      // current by definition.
-      .filter((r) => onOrAfter(r["opened_at"], since));
+    const arm = `COALESCE(${armColumnOf(db, "trades")}, '')`;
+    // The set-apart split, applied once here: the console gets the strategy arms and the twins apart.
+    const [pooledClause, pooledParam] = notAdvisedClause(arm);
+    // Era-bounded on the ENTRY stamp; open positions below stay unbounded because "open" is
+    // current by definition.
+    const closedRows = (where: string, param: string) =>
+      db
+        .prepare<[string], Record<string, unknown>>(
+          `SELECT opened_at, closed_at, strategy, ${arm} AS arm,
+                  pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
+             FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${where}`,
+        )
+        .all(param)
+        .filter((r) => onOrAfter(r["opened_at"], since));
+    // The pooled figures are the strategy arms' alone (owner's call, 2026-12-06): an advised twin is
+    // left out even where the registry still holds it.
+    const closed = closedRows(`${registryBooksOnly(db, config)} AND ${pooledClause}`, pooledParam);
+    const twins = closedRows(`${arm} GLOB ?`, pooledParam);
     const totalNet = closed.reduce((s, r) => s + Number(r["net"]), 0);
     const strategies = new Set(closed.map((r) => String(r["strategy"])));
 
@@ -516,59 +535,39 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
       weeklyMap.set(key, (weeklyMap.get(key) ?? 0) + Number(r["net"]));
     }
 
-    const openPositions = db
+    const openRows = db
       .prepare<[], Record<string, unknown>>(
-        `SELECT strategy, symbol, quantity, entry_credit, capital_at_risk, entry_cost, expiration
+        `SELECT strategy, symbol, quantity, entry_credit, capital_at_risk, entry_cost, expiration, ${arm} AS arm
            FROM trades WHERE closed_at IS NULL ORDER BY expiration`,
       )
-      .all()
-      .map((r) => {
-        const credit = num(r["entry_credit"]);
-        const entryCost = num(r["entry_cost"]);
-        return {
-          strategy: str(r["strategy"]) ?? "?",
-          symbol: str(r["symbol"]) ?? "?",
-          quantity: num(r["quantity"]),
-          // Per share, signed (credit +, debit −): the standard's one per-share column. The ledger's
-          // entry_credit is already x contracts, so the quantity comes back out here.
-          price: perShare(credit, num(r["quantity"])),
-          // Whole-position entry cash: x100 alone, because entry_credit already carries every
-          // contract. A 2026-09-25 change multiplied by quantity again, doubling a 2-lot.
-          credit: credit !== null ? round2(credit * 100) : null,
-          netOfCost: credit !== null ? round2(credit * 100 - (entryCost ?? 0)) : null,
-          maxLoss: num(r["capital_at_risk"]),
-          entryCost,
-          expiration: str(r["expiration"]),
-        };
-      });
-
-    const byStrategy = new Map<string, number[]>();
-    for (const r of closed) {
-      const key = String(r["strategy"] ?? "?");
-      let list = byStrategy.get(key);
-      if (list === undefined) {
-        list = [];
-        byStrategy.set(key, list);
-      }
-      list.push(Number(r["net"]));
-    }
-    const strategyRows = [...byStrategy.entries()]
-      .map(([strategy, nets]) => {
-        const wins = nets.filter((n) => n > 0);
-        const losses = nets.filter((n) => n < 0);
-        const won = wins.reduce((s, n) => s + n, 0);
-        const lost = Math.abs(losses.reduce((s, n) => s + n, 0));
-        const net = nets.reduce((s, n) => s + n, 0);
-        return {
-          strategy,
-          trades: nets.length,
-          winRatePct: wins.length + losses.length > 0 ? (wins.length / (wins.length + losses.length)) * 100 : null,
-          profitFactor: lost > 0 ? won / lost : null,
-          expectancy: nets.length > 0 ? net / nets.length : null,
-          net,
-        };
-      })
-      .sort((a, b) => b.net - a.net);
+      .all();
+    // The strategy arms' held: the books the registry holds, as `closed` is, and no twin.
+    const held = Number(
+      db
+        .prepare<[string], Record<string, unknown>>(
+          `SELECT COUNT(*) AS n FROM trades WHERE closed_at IS NULL AND ${registryBooksOnly(db, config)} AND ${pooledClause}`,
+        )
+        .get(pooledParam)?.["n"] ?? 0,
+    );
+    const openPositions = openRows.map((r) => {
+      const credit = num(r["entry_credit"]);
+      const entryCost = num(r["entry_cost"]);
+      return {
+        strategy: str(r["strategy"]) ?? "?",
+        symbol: str(r["symbol"]) ?? "?",
+        quantity: num(r["quantity"]),
+        // Per share, signed (credit +, debit −): the standard's one per-share column. The ledger's
+        // entry_credit is already x contracts, so the quantity comes back out here.
+        price: perShare(credit, num(r["quantity"])),
+        // Whole-position entry cash: x100 alone, because entry_credit already carries every
+        // contract. A 2026-09-25 change multiplied by quantity again, doubling a 2-lot.
+        credit: credit !== null ? round2(credit * 100) : null,
+        netOfCost: credit !== null ? round2(credit * 100 - (entryCost ?? 0)) : null,
+        maxLoss: num(r["capital_at_risk"]),
+        entryCost,
+        expiration: str(r["expiration"]),
+      };
+    });
 
     return {
       mode,
@@ -577,10 +576,18 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         closedTrades: closed.length,
         expectancy: closed.length > 0 ? totalNet / closed.length : null,
         strategiesActive: strategies.size,
+        sessions: new Set(closed.map((r) => sessionDate(r["closed_at"])).filter((d) => d !== null)).size,
+        held,
+        // The arms the registry runs (the twins are not among them); where it cannot say, the arms that closed.
+        arms: registryArms(config, "earnings")?.size ?? strategies.size,
       },
       openPositions,
+      setApart: {
+        arms: new Set(twins.map((r) => String(r["arm"]))).size,
+        trades: twins.length,
+        net: round2(twins.reduce((s, r) => s + Number(r["net"]), 0)),
+      },
       weekly: [...weeklyMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, net]) => ({ week, net })),
-      strategies: strategyRows,
     };
   });
 }
@@ -686,6 +693,21 @@ export async function readEarnings(
     reviews: pageArray(reviews, page.reviews),
     integrity,
   };
+}
+
+/**
+ * The strategy arms' paper closes in a date range, newest first, for the summary's window (#1744):
+ * the first `limit`, and how many there are. A twin's close is set apart here, once, so the page
+ * lists what it gets. Bounded by the close, as the history is: a result belongs to the day it was
+ * realised.
+ */
+export function readEarningsCloses(config: ConsoleConfig, range: DateRange, limit: number, mode: TradingMode = "paper"): EarningsCloses {
+  const file = mode === "live" ? "earnings_trades.db" : "paper_trades.db";
+  // The summary's scope: the suite era (`readEarnings` with no era), and the rows it tiles.
+  const closed = readTrades(path.join(config.paths.earningsDir, file), mode, eraSince(config, null))
+    .filter((t) => isSettledClose(t) && inRange(t.closedAt, range) && !isAdvisedArm(t.arm ?? ""))
+    .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
+  return { rows: closed.slice(0, limit), total: closed.length };
 }
 
 const EARNINGS_KNOWN_COLUMNS: Record<string, string[]> = {

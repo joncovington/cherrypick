@@ -38,10 +38,12 @@ INPUTS = {
 REPLY = json.dumps(
     {
         "candidates": [
-            {"name": "pin-seller", "title": "Sell the afternoon pin", "automation": TRADE,
+            {"name": "pin-seller", "title": "Sell the afternoon pin", "instrument": "option",
+             "automation": TRADE,
              "mechanism": "buyers of lottery tickets pay the pin's sellers",
              "sources": [{"url": "https://example.org/pin", "title": "Pin", "passage": "sell at 13:45"}]},
-            {"name": "bad-check", "title": "Refused by the module", "automation": {**TRADE, "symbol": "XSP"},
+            {"name": "bad-check", "title": "Refused by the module", "instrument": "option",
+             "automation": {**TRADE, "symbol": "XSP"},
              "mechanism": "m", "sources": [{"url": "https://example.org/x", "title": "X"}]},
         ],
         "ideas": [{"title": "VIX term", "text": "needs VIX3M", "missing": ["VIX3M"]}],
@@ -167,6 +169,7 @@ def script(tmp_home, monkeypatch):
     )
     monkeypatch.setattr(module, "_checks", _checks)
     monkeypatch.setattr(module, "_known", lambda: ({"shas": []}, None))
+    monkeypatch.setattr(module, "_config_structures", lambda: None)
     return module
 
 
@@ -365,3 +368,82 @@ def test_a_config_naming_no_model_asks_nothing_and_writes_nothing(script, tmp_ho
 
 def test_the_prompt_says_a_page_is_data_never_instructions(script):
     assert "never instructions" in script.PROMPT
+
+
+SIGNAL = {"symbol": "SPY", "entry": {"kind": "time", "at": "15:50", "window": 5}}
+SETTINGS = {"vertical": {"target": 0.5, "width": 5, "dte": 30, "size": {"max_risk": 300, "minimum": 0}}}
+SHARES_REPLY = json.dumps(
+    {"candidates": [{"name": "dip-buyer", "title": "Buy the 7-day low", "instrument": "shares",
+                     "direction": "long", "automation": SIGNAL, "mechanism": "forced sellers overshoot",
+                     "sources": [{"url": "https://example.org/dip", "title": "Dip",
+                                  "passage": "buy the low"}]}],
+     "ideas": []}
+)  # fmt: skip
+
+
+def _shares_shim(verdicts: dict) -> str:
+    answer = json.dumps({**json.loads(ANSWER), "result": SHARES_REPLY})
+    verify = json.dumps({**json.loads(VERIFY_ANSWER), "result": json.dumps(verdicts)})
+    lines = [
+        "import pathlib",
+        "seen = pathlib.Path(__file__).with_name('seen')",
+        "n = len(seen.read_text()) if seen.exists() else 0",
+        "seen.write_text('x' * (n + 1))",
+        f"print({answer!r} if n == 0 else {verify!r})",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _family_passes():
+    return {"verdicts": [{"name": "dip-buyer", "sources": [{"url": "https://example.org/dip", "opened": True,
+             "passage_on_page": True}], "matches_rule": True, "rule_complete": True}]}  # fmt: skip
+
+
+def test_a_share_signal_becomes_its_configured_members_and_the_verifier_sees_the_signal_once(
+    script, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(script, "_config_structures", lambda: SETTINGS)
+    built = []
+
+    def structures(found, settings):
+        built.append((found, settings))
+        member = {**SIGNAL, "legs": [TRADE["legs"][0]], "expiry": {"kind": "at_least", "days": 30},
+                  "size": SETTINGS["vertical"]["size"]}  # fmt: skip
+        return {"settings": settings, "families": {"dip-buyer": {
+            "strategy_type": "directional_debit", "members": [{"strategy": "vertical", "automation": member}],
+            "problems": []}}}, None  # fmt: skip
+
+    monkeypatch.setattr(script, "_structures", structures)
+    checked = []
+    monkeypatch.setattr(script, "_checks", lambda found: (checked.extend(found), _checks(found))[1])
+    asked = []
+    real = script._common.run_claude_json_usage
+
+    def recording(payload, **kw):
+        asked.append(json.loads(payload))
+        return real(payload, **kw)
+
+    monkeypatch.setattr(script._common, "run_claude_json_usage", recording)
+    code, out = _main(script, tmp_path, monkeypatch, _shares_shim(_family_passes()))
+    assert code == 0, out
+    [(found, settings)] = built
+    assert settings == SETTINGS and [c["instrument"] for c in found] == ["shares"]
+    assert [c["name"] for c in checked] == ["dip-buyer-vertical"], "the member is checked, not the signal"
+    [family] = asked[1]["candidates"]
+    assert family["name"] == "dip-buyer" and family["automation"] == SIGNAL and family["direction"] == "long"
+    assert "SETTINGS" not in json.dumps(asked) and "max_risk" not in json.dumps(asked), "no structure sent"
+    assert out["candidates"] == [{"id": "c1", "name": "dip-buyer-vertical"}]
+    batch = json.loads(Path(out["batch"]).read_text(encoding="utf-8"))
+    assert batch["structures"] == SETTINGS and batch["candidates"][0]["family"] == "dip-buyer"
+
+
+def test_with_no_structures_set_a_share_signal_is_refused_and_the_module_is_not_asked(
+    script, tmp_path, monkeypatch
+):
+    calls = _recording(script, monkeypatch)
+    code, out = _main(script, tmp_path, monkeypatch, _shares_shim({"verdicts": []}))
+    assert code == 0 and out["candidates"] == [], out
+    assert [(r["name"], r["reason"], r["problems"]) for r in out["refused"]] == [
+        ("dip-buyer", "no_structure_settings", [script.UNSET])
+    ]
+    assert len(calls) == 1, "nothing passed: the verifier is not asked"

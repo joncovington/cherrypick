@@ -163,8 +163,9 @@ out. Its records are OPEN_READERS' records; the 0DTE schemas answer empty.
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from cherrypick.core import db as core_db
 from cherrypick.core.clock import ET as _ET
@@ -1081,9 +1082,12 @@ def _automations_closed(conn, start: str | None = None, end: str | None = None) 
     in whole-position dollars when it has one; `capital` its maximum loss at the mid."""
     where, params = _session_where("exit_session", start, end)
     ent_col, has_ent = _entry_select(conn, "automations_positions")
+    # A floor settlement (`core.floortotals`): null on a measured close and on every row recorded
+    # before the column, so a ledger without it reads every close as measured.
+    floor_col, has_floor = _entry_select(conn, "automations_positions", "floor_settled")
     rows = conn.execute(
         "SELECT arm, symbol, quantity, entry_value, max_profit, capital, gross_pnl, fees, settlement, "
-        f"slippage, net_pnl, exit_reason, exit_session{ent_col}"
+        f"slippage, net_pnl, exit_reason, exit_session{ent_col}{floor_col}"
         f"{_trade_select(conn, 'automations_positions', 'automations_trade')} "
         f"FROM automations_positions WHERE status = 'closed'{where}",
         params,
@@ -1111,6 +1115,7 @@ def _automations_closed(conn, start: str | None = None, end: str | None = None) 
                 "session": r["exit_session"] or "",
                 "entry_session": r["entry_session"] if has_ent else None,
                 "outcome": r["exit_reason"],
+                "floor_settled": bool(has_floor and r["floor_settled"]),
                 **_trade_fields(r, "automations_trade"),
             }
         )
@@ -1618,6 +1623,59 @@ def _flies_held(conn) -> list[dict]:
 #: Until 2026-10-12 reconcile kept eight hand-written readers of its own, which had drifted from
 #: these on what "open" excludes.
 HELD_READERS = {**OPEN_READERS, "meic_ic": _meic_held, "fly_book": _flies_held}
+
+
+def _earnings_held_spans(conn) -> list[tuple[str, str, str | None]]:
+    """earnings' positions as `(arm, entry session, exit session or None)`, by `_earnings_open`'s
+    as-of rule: a row with no open time, or closed with an exit that reads as no session, cannot be
+    placed in time and is left out."""
+    arm = core_db.arm_column(conn, "trades")
+    out = []
+    for r in conn.execute(f"SELECT {arm} AS arm, opened_at, closed_at FROM trades"):
+        opened = session_from_epoch(r["opened_at"])
+        closed = session_from_epoch(r["closed_at"]) if r["closed_at"] is not None else None
+        if opened and closed != "":
+            out.append((r["arm"] or EARNINGS_UNTAGGED, opened, closed))
+    return out
+
+
+#: Each position's span, per schema, for `held_by_session`: one read of the ledger, where asking
+#: `OPEN_AS_OF_READERS` session by session reads it once a weekday. earnings' arm calendar is the one
+#: that marks held sessions (#1744).
+HELD_SPAN_READERS = {"earnings": _earnings_held_spans}
+
+
+def held_by_session(db_path: str, schema: str, last: str) -> dict[str, dict[str, int]]:
+    """How many positions each arm held at the close of each weekday up to `last`, `{arm: {session: n}}`,
+    sessions with none left out: the marker a calendar puts on a day that closed nothing but was
+    carrying risk. The as-of rule of `OPEN_AS_OF_READERS`: held at the close of S if entered on or
+    before S and not closed on or before it; a position still open is held through `last`. Empty for a
+    schema with no span reader or an unreadable ledger. Display only."""
+    reader = HELD_SPAN_READERS.get(canonical_schema(schema))
+    if reader is None:
+        return {}
+    try:
+        conn = connect_ro(db_path)
+        try:
+            spans = Counter(reader(conn))
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {}
+    out: dict[str, dict[str, int]] = {}
+    stop = date.fromisoformat(last)
+    for (arm, opened, closed), n in spans.items():
+        day = date.fromisoformat(opened)
+        end = min(stop, date.fromisoformat(closed) - timedelta(days=1)) if closed else stop
+        per = out.setdefault(arm, {})
+        while day <= end:
+            if day.weekday() < 5:
+                iso = day.isoformat()
+                per[iso] = per.get(iso, 0) + n
+            day += timedelta(days=1)
+        if not per:
+            del out[arm]
+    return out
 
 
 # Retired spellings of a schema id, resolved for good. A config is a file a person keeps across upgrades with

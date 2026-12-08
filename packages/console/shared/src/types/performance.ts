@@ -1,3 +1,4 @@
+import type { ModelledCounts } from "../modelled.js";
 // ------------------------------------------------------------------- module performance (shared)
 // The suite-wide performance read every module shares: one calibration reading per arm tag,
 // via `server/src/readers/performance.ts::readModulePerformance` / `GET /api/performance/:module`.
@@ -83,12 +84,17 @@ export interface ModulePerformanceGroup {
   loopLog?: boolean;
   /** The arm marked whole (`core.excursions.armmarked`), where its module marks its arms. */
   marked?: ArmMarked;
+  /** Closes modelled rather than measured, by kind (`core.analysis.modeled_counts`); absent where none. */
+  modelled?: ModelledCounts;
   /** Which strip leads the arm's page (`core.metrics read`): marked where the arm is marked whole, by
    *  session where its module holds nothing past the close; absent where it holds positions it does
    *  not yet mark whole, which draws none. */
   strip?: "marked" | "by_session";
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
+  /** Set on an advisor arm (`isAdvisedArm`), a twin of a strategy's own book that no pooled figure
+   *  adds in: the reader splits it once, so a page shows the twins apart without its own rule. */
+  setApart?: "advised";
 }
 
 /** An arm marked whole: closed net, each held position at its mark (`basis`), the two together, and
@@ -127,6 +133,9 @@ export interface SessionDay {
   partial?: { from: string; to: string };
   holiday?: boolean;
   early_close?: boolean;
+  /** Positions held at the session's close (`ledgers.held_by_session`), where any were: a day that
+   *  closed nothing but carried risk. Absent from an older core and in a module that holds nothing overnight. */
+  held?: number;
   /** The console's own: a session that closed a condor whose fees are not recorded, so it has no net (n/r). */
   unrecorded?: boolean;
 }

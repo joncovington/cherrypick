@@ -64,6 +64,13 @@ written are not re-judged. The arithmetic is `cherrypick.core.robustness`
   each trade counted in the part holding its entry session. The holdout part counts only after a
   design pass. Cuts not named here are reported, never judged. Declarations already written keep
   their own windows.
+  - **The suite's split (the user's rule, 2026-12-07):** design is 2000-01-01 through 2019-12-31,
+    and the holdout is 2020-01-01 to the latest session, so the split date is `2020-01-01`. History
+    that starts later than 2000 starts design where it starts.
+  - **A study whose data starts in 2020 or later has no design part** (every intraday 0DTE store,
+    from 2022-05-16, among them). It is judged on the holdout alone, in one read: `RULE` has
+    `splits: []` and no `holdout_min_n`. With nothing seen before it, that read is the verdict, and
+    a fail cannot be re-tuned against the same sessions.
 - **The three bars** (`cherrypick.backtest.study.checks`), each with its declared t bar, sample
   floor, trades per year, resamples and seed: capital (net less the bill on the buying power held),
   tail (the 99th-percentile one-year drawdown under a year of mean net), and delta for a structure
@@ -12077,6 +12084,382 @@ replayed these same 0DTE sessions, so **any pass is provisional**.
   ],
   "tests": [
     "packages/backtest/tests/test_em_put_spread_item122_script.py"
+  ],
+  "results": []
+}
+```
+
+### 123. Item 122's put spread sold at 14:00, MEIC's live entry time, held or stopped at one, two or three credits
+
+*Source: the user, 2026-12-07, after item 122 failed: move the trade to MEIC's 14:00 live entry and
+replace the profit targets with a MEIC-style stop. The user's calls the same day: the short at 0.85
+of the 14:00 straddle (item 122's rule), 20 wide, and stops at a loss of one, two and three credits.
+Declared here before any of it is computed. No new fetch.*
+
+**Look-alikes, said out loud.** `cherrypick hypotheses --similar` names two rejected rows with this
+setup and structure:
+- **Item 122** (failed; its holdout is spent, `holdout_seen`) is this trade at 10:00 with profit
+  targets. Its losses came from sessions that settled near the full width, which a target does not cut.
+  This item changes two things at once, the time and the exit, and says so: it asks whether the trade
+  MEIC's live rule already makes on both sides pays on the put side alone at the move, not which of
+  the two changes did it.
+- **Item 78** (failed) sold a weekly index put spread on the three bars.
+- Also near: **items 23 and 24** (failed) moved MEIC's 0DTE condor to other deltas and other entry
+  slots against 14:00; no slot from 12:00 to 13:30 led 14:00.
+
+**Why this is not item 122 again.** Item 122's fail branch closed the fixed-time 10:00 premium and
+asked a return for a new mechanism. Two are named here. A 14:00 spread holds two hours of variance, not
+six, and the premium left decays fastest in the last two hours. A stop caps a loss that item 122 rode
+to settlement. MEIC's studies replayed these same 0DTE sessions, and the owner read item 122's
+whole window (the same calendar span) at 10:00 before this was declared, so **any pass is
+provisional**.
+
+- **Question:** does a $20-wide SPX 0DTE put spread, sold at 14:00 ET with its short at 0.85 of the
+  14:00 straddle, earn on its capital after costs and beyond what its own delta held in the index
+  earns from 14:00 to its exit? Held to the close, or stopped at a loss of one, two or three credits?
+- **Where the edge would live:** the **late-session variance premium** on the put side, with the
+  stop paying for itself by cutting the sessions that fall through the strike. **Not** the drift:
+  the delta bar takes that out.
+- **The entries:** every regular session from 2022-05-16 through 2026-12-04 in `SPX-60s-full.db`,
+  item 122's sessions. A session the store holds no same-day expiry for is a skip, counted. Early
+  closes are left out (half days are not traded). A session's entry is its 14:00 ET sample of the
+  same-day expiry.
+- **The expected move:** item 122's, read at 14:00. 0.85 of the at-the-money 0DTE straddle at mid
+  from the 14:00 chain alone: the call's and the put's mids at the listed strike nearest spot that
+  quotes both two-sided, the lower strike on a tie.
+- **The structure:** item 122's.
+  - Sell the highest two-sided put at or below spot less the expected move, and buy the put **20**
+    points under it. One spread.
+  - The long must be two-sided, both legs must carry a delta, and the credit must lie between zero
+    and the width. An entry failing any of these is skipped and counted.
+  - No adjustment, and no profit target.
+- **Four arms on the same entries (the user's calls, 2026-12-07), Holm-adjusted together:**
+  - **`hold`:** held to the session's close and cash-settled. The time change alone.
+  - **`stop1`**, **`stop2`** and **`stop3`:** bought back at the first minute from 14:01 through
+    15:59 whose buy-back mid is at least 2, 3 or 4 times the entry credit, both legs two-sided: a loss
+    of one, two or three credits before costs. Held to the close otherwise. MEIC's live rule stops a
+    side when its cost reaches 0.95 of the whole condor's credit, near a loss of one side credit on a
+    balanced condor, so `stop1` is its nearest single-side form.
+  - Holm's step-down at 0.05 runs on each arm's p, the larger of its capital and delta p. An arm the
+    kit passes but Holm refuses fails.
+- **Costs and fills:** the verdict fill. Mid, less core's slippage (`fees.slippage_dollars`) on each
+  fill, the stop's buy-back included. Core's fee schedule: the open fee, the index exchange and
+  regulatory fees on every leg, none to close, $5 per in-the-money leg at settlement. The script
+  states its costs config, so the home config cannot move a verdict.
+- **What each trade carries to the kit:** item 122's. Its net in whole-position dollars; its buying
+  power, the width less the credit; one day held; the Treasury 3-month yield before the session as the
+  bill; and its **financed delta**, the control: the spread's entry delta in index shares, from each
+  leg's stored delta, times the index's move from the 14:00 spot to the arm's exit (the settlement
+  close, or the spot at the stop's minute), plus the bill on the same capital.
+- **Windows (the suite's split, the user's rule of 2026-12-07):** the store starts on 2022-05-16,
+  after the 2020-01-01 split, so this study has **no design part**. Every session is holdout, judged
+  once, on one run: `splits: []`.
+- **The rule (`RULE`):** the kit's three bars on each arm over the one part: capital, tail and
+  delta, t bar 2. Fewer than 100 trades is no verdict. The tail bar is a year of trades at the
+  sample's own rate, 10,000 resamples, seed 123. A pass needs every bar, Holm included.
+- **Coverage floor:** per arm, a part where more than 10% of its sessions could not be priced is no
+  verdict for it. A session skipped whole counts against every arm. A session whose expected-move put
+  lies past the store's 40 strikes either side of spot is a skip, counted here.
+- **Minimum detectable effect:** computed by the run from the spread of its own trades' excess over
+  the financed delta (`planned_mde`), stated beside the verdict, so a no verdict reads "no edge larger
+  than X".
+- **Name split:** not applicable, one index.
+- **Reported, never judged:**
+  - each arm's sessions, mean net, win share, mean credit and mean expected move, and how many were
+    stopped, by year (the kit's long run);
+  - the five worst sessions per arm, each with its financed delta;
+  - each stop arm less `hold` on the same sessions (mean and t), which decides which arm a pass
+    proposes when more than one passes;
+  - each arm by MEIC's VIX band on the session's D-1 Cboe close (the owner's call, 2026-12-07): low up
+    to 18, elevated up to 25, high up to 35, crisis above, MEIC's defaults. Never judged, and never
+    used to pick sessions: a band filter would be a new study;
+  - mid beside the verdict fill;
+  - how many sessions settled on the index's close and how many on the last underlying price;
+  - neighbors, never used to re-choose a setting: the short at 0.70 and 1.0 times the straddle, and
+    10 and 30 wide.
+- **Rival explanations, each with its check:**
+  - *Drift:* the spread is long the index and the index rose over the window. **Check:** the delta bar.
+  - *The tail:* a few sessions that fell through the strike decide it. **Check:** the tail bar, the
+    five worst sessions, and the stop arms against `hold` on the same sessions.
+  - *A calm span:* **Check:** the window holds 2022's bear market and April 2025's selloff; results
+    by year are reported.
+  - *Fills:* a stop buys back into a widening market. **Check:** the verdict fill concedes slippage on
+    the stop's own minute's quotes; mid is reported beside it.
+  - *A chosen setting:* **Check:** the time is MEIC's live entry, the strike, width and costs are
+    item 122's, the stops are three declared levels under Holm, and the neighbors are reported, not
+    judged.
+- **Declared limits:**
+  - The replay ticks once a minute; a stop is checked at each minute's mid and filled at that
+    minute's mid less slippage, not at a resting stop's price. A move through the stop between
+    minutes fills late, against the trade.
+  - Delta, spot and the settlement close are the store's, as item 122 states them; how many sessions
+    settled on each close is reported.
+  - A position is never open past the session. A settlement close missing from the store skips the
+    session, counted.
+  - One day of bill on a two-hour hold overstates the bill, against the trade.
+  - The owner has seen this window's sessions at 10:00 (item 122, every part); nothing from that
+    reading sets a value here beyond the user's choice of time and exit.
+  - With no design part there is no earlier read to tune against, and none to confirm a pass
+    against: a pass is one read of the whole window, and stays provisional.
+- **Data and results:** `packages/backtest/scripts/pm_put_spread_stop_item123.py study`, queued with
+  `run.py queue-chain` (a smoke over the first ten sessions, then the study). It reads only
+  `SPX-60s-full.db`, the Treasury curve and Cboe's published VIX closes (the local market-files copy,
+  for the bands). Licensed: results stay under
+  `~/.cherrypick/data/backtest/results/research/item123/`, and this plan records the verdict without
+  figures.
+- **Decides:**
+  - **A pass (provisional):** the put side of the late-session premium pays at the move. It becomes a
+    proposal, not an arm: an XSP paper automation sized to the 2:1 rule, with a declared forward
+    check. If more than one arm passes, the one the paired read favors is proposed. MEIC's live rule
+    does not change on it.
+  - **A fail or no verdict:** with item 122 this closes the 0DTE put spread at the expected move at
+    10:00 and 14:00, held, at a target or stopped. MEIC's condor is not judged here and does not
+    change. A return to it needs a new mechanism, such as a filter on which sessions to sell.
+- **Result (2026-12-07): failed, every arm, by the declared rule,** judged once on the whole window.
+  - `hold` failed the capital, tail and delta bars. `stop1`, `stop2` and `stop3` passed the delta bar
+    and failed the capital and tail bars.
+  - Against item 122 on the same sessions, the 14:00 entry leaned better than 10:00 without a
+    significant difference. The stops left the mean about where holding put it, and cut the yearly
+    drawdown, which is why they clear the delta bar; none earns enough on its buying power to carry
+    that drawdown.
+  - Reported, never judged: by MEIC's VIX band on the D-1 close, the low band earned least and the
+    elevated and high bands carried the result.
+  - The fail branch above applies: with item 122 the 0DTE put spread at the expected move is closed
+    at 10:00 and 14:00, held, at a target or stopped. A return needs a new mechanism; a VIX-band
+    filter would be a new declared study, and this reading of the bands cannot choose its band.
+
+```register-row
+{
+  "title": "Item 122's put spread sold at 14:00, MEIC's live entry time, held or stopped at one, two or three credits",
+  "legacy": false,
+  "setup": "variance-premium",
+  "side": "bullish",
+  "structure": "put-credit-spread",
+  "window": "0dte",
+  "measure": "SPXW same-day put spread, short the highest two-sided put at or below spot less 0.85 of the 14:00 at-the-money straddle mid, long 20 points under, sold at 14:00 ET on every regular full session 2022-05-16 to 2026-12-04; held to the close, or bought back at the first minute whose mid is at least 2, 3 or 4 times the credit; net after core's fees and slippage on the width less the credit, against the entry delta financed on the same capital",
+  "expected": "the spread earns on its capital and beyond its own delta held in the index from 14:00 to its exit",
+  "sample": "one run, all holdout under the suite's 2020-01-01 split (no design part, the store starts 2022-05-16); < 100 trades = no verdict; > 10% of sessions unpriced = no verdict for that arm; any pass provisional (MEIC's studies and item 122 read these sessions)",
+  "rule": "RULE: splits [], the kit's capital, tail and delta bars per arm, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 123; Holm at 0.05 across the four arms on each arm's larger of capital and delta p",
+  "mechanism": "two hours of variance priced by the 14:00 straddle decay fastest late in the session, and a stop cuts the sessions that fall through the strike before they settle near the width",
+  "card": {
+    "purpose": "Test item 122's put spread moved to MEIC's 14:00 entry, held or stopped at one, two or three credits, after costs.",
+    "hypothesis": "A put spread sold at the session's own expected move late in the day, with a stop, earns on its capital and beyond the index drift it carries.",
+    "hope": "A stopped arm pays after costs and beyond its delta, in both windows, where item 122's morning spread did not.",
+    "if_pass": "A paper automation on XSP, sized to the credit-spread rule, is proposed with a forward check; MEIC's live rule does not change.",
+    "if_fail": "The 0DTE put spread at the expected move is closed at both times and with every exit tried; no module or automation changes."
+  },
+  "rivals": [
+    {
+      "explanation": "the drift: the spread is long the index and the index rose",
+      "check": "the delta bar against the financed entry delta, 14:00 spot to exit"
+    },
+    {
+      "explanation": "a few sessions through the strike decide it",
+      "check": "the tail bar, the five worst sessions, and each stop arm against hold on the same sessions"
+    },
+    {
+      "explanation": "a calm span",
+      "check": "the window holds 2022 and April 2025; results by year reported"
+    },
+    {
+      "explanation": "a stop buys back into a widening market",
+      "check": "the verdict fill concedes slippage on the stop minute's own quotes; mid reported beside it"
+    },
+    {
+      "explanation": "a chosen setting",
+      "check": "the time is MEIC's live entry, strike, width and costs are item 122's, three stops under Holm; neighbors reported, never judged"
+    }
+  ],
+  "scripts": [
+    "packages/backtest/scripts/pm_put_spread_stop_item123.py"
+  ],
+  "tests": [
+    "packages/backtest/tests/test_pm_put_spread_stop_item123_script.py"
+  ],
+  "results": []
+}
+```
+
+### 124. Item 123's put spread sold only when the prior session's VIX closed above 18, on sessions no study has read
+
+*Source: the user, 2026-12-07, after item 123 failed and its VIX-band reading (reported, never judged)
+showed the low band earning least. The user's calls the same day: judge the filter on the store's
+unread 2020 to 2022 same-day sessions, trade only above MEIC's low band (D-1's Cboe close above 18),
+and keep all four of item 123's exits. Declared here before any of it is computed. No new fetch.*
+
+**Look-alikes, said out loud.** `cherrypick hypotheses --similar` names no rejected row with this
+setup and structure. Near it, by hand:
+- **Item 123** (failed) is this trade on every session. Its fail branch named a filter on which
+  sessions to sell as the next mechanism, and said its own band reading could not choose the band.
+  The floor here was chosen after that reading, so it is judged only on sessions that reading never
+  touched.
+- **Item 122** (failed) is the trade at 10:00 with profit targets.
+- **Item 78** (failed) sold a weekly index put spread on the three bars.
+
+**Why this is not item 123 again.** The trade, strike, width, exits and costs are item 123's
+unchanged; only the sessions differ. Item 123 read 2022-05-16 to 2026-12-04, and the band it points to
+was seen there. This item judges the filter on the same-day sessions before that window, which the
+store holds and no study has read: items 122 and 123 are the only studies on `SPX-60s-full.db`, and
+both start on 2022-05-16.
+
+- **Question:** when Cboe's VIX closed above 18 the session before, does item 123's $20-wide SPX 0DTE
+  put spread, sold at 14:00 ET at 0.85 of the 14:00 straddle, earn on its capital after costs and
+  beyond what its own delta held in the index earns from 14:00 to its exit? Held to the close, or
+  stopped at a loss of one, two or three credits?
+- **Where the edge would live:** the **late-session variance premium** on the put side when implied
+  volatility is high enough that the straddle overprices the last two hours, with the low-VIX
+  sessions, where the credit is thin against the costs, left out. **Not** the drift: the delta bar
+  takes that out.
+- **The sessions:** every regular full session from 2020-01-02 through 2022-05-13 (early closes left
+  out; half days are not traded) on which the store lists a same-day SPXW expiry. Most Tuesdays and
+  Thursdays in the span listed none; the store's `vendor_unlisted_days` decides, and a day it records
+  is not a session and is not counted as a skip.
+- **The filter:** a session is traded only when Cboe's VIX close on the trading day before it is
+  above 18, the top of MEIC's low band. The close is known before the entry. A session at or below
+  18, or without a prior close, is set aside, counted, and never a skip.
+- **The entry, expected move and structure:** item 123's. The 14:00 ET sample of the same-day
+  expiry; 0.85 of the at-the-money straddle at mid; sell the highest two-sided put at or below spot
+  less the expected move and buy the put **20** points under it. The long must be two-sided, both legs
+  must carry a delta, and the credit must lie between zero and the width; an entry failing any of
+  these is skipped and counted.
+- **Four arms on the same entries, item 123's, Holm-adjusted together:**
+  - **`hold`:** held to the session's close and cash-settled.
+  - **`stop1`**, **`stop2`** and **`stop3`:** bought back at the first minute from 14:01 through
+    15:59 whose buy-back mid is at least 2, 3 or 4 times the entry credit, both legs two-sided: a loss
+    of one, two or three credits before costs. Held to the close otherwise.
+  - Holm's step-down at 0.05 runs on each arm's p, the larger of its capital and delta p. An arm the
+    kit passes but Holm refuses fails.
+- **Costs and fills:** item 123's. The verdict fill is mid less core's slippage
+  (`fees.slippage_dollars`) on each fill, the stop's buy-back included, with core's fee schedule. The
+  script states its costs config, so the home config cannot move a verdict.
+- **What each trade carries to the kit:** item 123's: net in whole-position dollars, the width less
+  the credit as buying power, one day held, the Treasury 3-month yield as the bill, and the financed
+  entry delta from the 14:00 spot to the arm's exit as the control.
+- **Windows (the suite's split):** every judged session is after the 2020-01-01 split, so this
+  study has **no design part**. Holdout, judged once, on one run: `splits: []`. Item 123's sessions
+  (2022-05-16 to 2026-12-04) are replayed in the same run under the same filter and reported beside the
+  verdict, never judged.
+- **The rule (`RULE`):** the kit's three bars on each arm over the one part: capital, tail and
+  delta, t bar 2. Fewer than 100 trades is no verdict. The tail bar is a year of trades at the
+  sample's own rate, 10,000 resamples, seed 124. A pass needs every bar, Holm included.
+- **Coverage floor:** per arm, a part where more than 10% of its traded sessions could not be priced
+  is no verdict for it. A session skipped whole counts against every arm. Sessions the filter sets
+  aside and days with no same-day expiry are not in the count.
+- **Minimum detectable effect:** computed by the run from the spread of its own trades' excess over
+  the financed delta (`planned_mde`), stated beside the verdict, so a no verdict reads "no edge larger
+  than X".
+- **Name split:** not applicable, one index.
+- **Reported, never judged:**
+  - how many sessions the filter set aside, and why;
+  - each arm's sessions, mean net, win share, mean credit, mean expected move and stops, by year
+    (the kit's long run);
+  - each stop arm less `hold` on the same sessions (mean and t), which decides which arm a pass
+    proposes when more than one passes;
+  - each arm by MEIC's VIX band on the D-1 close among the traded sessions (elevated, high, crisis);
+  - mid beside the verdict fill;
+  - how many sessions settled on the index's close and how many on the last underlying price;
+  - neighbors, never used to re-choose a setting: the short at 0.70 and 1.0 times the straddle, and
+    10 and 30 wide;
+  - item 123's window under the same filter: each arm's summary, by year, by band and paired against
+    `hold`.
+- **Rival explanations, each with its check:**
+  - *The floor fitted to item 123's sessions:* the band was picked after seeing them. **Check:** the
+    verdict reads only sessions before them, which no study has read.
+  - *Drift:* the spread is long the index. **Check:** the delta bar.
+  - *The tail:* the window holds the 2020 crash and the 2022 selloff, both high-VIX spans the filter
+    keeps. **Check:** the tail bar, the stop arms against `hold` on the same sessions, and results by
+    year and by band.
+  - *Fills:* a high-VIX stop buys back into wide markets. **Check:** the verdict fill concedes
+    slippage on the stop minute's own quotes; mid is reported beside it.
+  - *A chosen setting:* **Check:** every setting but the floor is item 123's, the floor is MEIC's own
+    band edge, the four exits sit under Holm, and the neighbors are reported, not judged.
+- **Declared limits:**
+  - The judged sessions are mostly Mondays, Wednesdays and Fridays, the days that listed a same-day
+    expiry; item 123's window has every weekday. A weekday effect is not separated.
+  - The two windows mix the bands differently. The floor sets aside far fewer of the judged sessions
+    than of item 123's, and the judged window holds many more crisis-band sessions (2020's crash) than
+    item 123's handful. The verdict leans on bands item 123's reading barely sampled, so it tests the
+    filter less sharply than that reading suggests; results by band are reported.
+  - The replay ticks once a minute; a stop is checked at each minute's mid and filled at that
+    minute's mid less slippage. A move through the stop between minutes fills late, against the trade.
+  - Delta, spot and the settlement close are the store's, as item 123 states them.
+  - One day of bill on a two-hour hold overstates the bill, against the trade.
+  - The floor was chosen after item 123's band reading; nothing else from items 122 and 123 sets a
+    value here.
+  - With no design part a pass is one read of the judged window, with nothing earlier to confirm it
+    against.
+- **Data and results:** `packages/backtest/scripts/pm_put_spread_vix_item124.py study`, queued with
+  `run.py queue-chain` (a smoke over the first ten traded sessions, then the study). It reads only
+  `SPX-60s-full.db` (quotes, spot, closes and its unlisted days), the Treasury curve and Cboe's
+  published VIX closes (the local market-files copy, for the filter). Licensed: results stay under
+  `~/.cherrypick/data/backtest/results/research/item124/`, and this plan records the verdict without
+  figures.
+- **Decides:**
+  - **A pass:** the put side of the late-session premium pays at the move when VIX is above MEIC's
+    low band. It becomes a proposal, not an arm: an XSP paper automation sized to the 2:1 rule,
+    trading only above the floor, with a declared forward check. If more than one arm passes, the one
+    the paired read favors is proposed. MEIC's live rule does not change on it.
+  - **A fail or no verdict:** with items 122 and 123 this closes the 0DTE put spread at the expected
+    move, filtered by VIX or not. No module or automation changes.
+- **Result (2026-12-07): failed, every arm, by the declared rule,** judged once on the whole run.
+  - `hold` failed the capital, tail and delta bars. `stop1` passed the capital and tail bars and
+    failed the delta bar. `stop2` and `stop3` passed the capital bar and failed the tail and delta bars.
+  - Reported, never judged: VIX was above the floor on most of the judged sessions, so the filter set
+    few aside, and the filtered stops read close to item 123's unfiltered stops on the same sessions.
+    The floor added nothing measurable there.
+  - After the run, items 122 and 123 and a 16-delta condor at 10:00 were replayed over the same
+    sessions for a local report. These sessions are now read for the 0DTE put spread at the expected
+    move, at both times and with every exit tried, and for that condor.
+  - The fail branch above applies: with items 122 and 123 the 0DTE put spread at the expected move is
+    closed, filtered by VIX or not. No module or automation changes.
+
+```register-row
+{
+  "title": "Item 123's put spread sold only when the prior session's VIX closed above 18, on sessions no study has read",
+  "legacy": false,
+  "setup": "variance-premium",
+  "side": "bullish",
+  "structure": "put-credit-spread",
+  "window": "0dte",
+  "measure": "SPXW same-day put spread, short the highest two-sided put at or below spot less 0.85 of the 14:00 at-the-money straddle mid, long 20 points under, sold at 14:00 ET on every regular full session 2020-01-02 to 2022-05-13 that lists a same-day expiry and whose prior session's Cboe VIX close is above 18; held to the close, or bought back at the first minute whose mid is at least 2, 3 or 4 times the credit; net after core's fees and slippage on the width less the credit, against the entry delta financed on the same capital",
+  "expected": "on sessions after a VIX close above 18, the spread earns on its capital and beyond its own delta held in the index from 14:00 to its exit",
+  "sample": "one run, all holdout under the suite's 2020-01-01 split (no design part), judged on 2020-01-02..2022-05-13, sessions no study has read; item 123's 2022-05-16..2026-12-04 under the same filter reported, never judged; < 100 trades = no verdict; > 10% of traded sessions unpriced = no verdict for that arm",
+  "rule": "RULE: splits [], the kit's capital, tail and delta bars per arm, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 124; Holm at 0.05 across the four arms on each arm's larger of capital and delta p",
+  "mechanism": "when implied volatility is high the 14:00 straddle overprices the last two hours, and leaving out the low-VIX sessions drops the ones where the credit is too thin to carry the costs",
+  "card": {
+    "purpose": "Test item 123's put spread only after a prior VIX close above MEIC's low band, on sessions no study has read.",
+    "hypothesis": "Late-day put premium sold at the expected move pays when volatility is elevated, where across every session it did not.",
+    "hope": "A filtered arm pays after costs and beyond its delta on the unread sessions, and leans the same way on item 123's.",
+    "if_pass": "A paper automation on XSP, sized to the credit-spread rule and trading only above the floor, is proposed with a forward check; MEIC's live rule does not change.",
+    "if_fail": "The 0DTE put spread at the expected move is closed, filtered by VIX or not; no module or automation changes."
+  },
+  "rivals": [
+    {
+      "explanation": "the floor was fitted to item 123's sessions",
+      "check": "the verdict reads only the 2020-2022 sessions before them, which no study has read"
+    },
+    {
+      "explanation": "the drift: the spread is long the index",
+      "check": "the delta bar against the financed entry delta, 14:00 spot to exit"
+    },
+    {
+      "explanation": "a few high-VIX sessions through the strike decide it",
+      "check": "the tail bar, each stop arm against hold on the same sessions, results by year and by band"
+    },
+    {
+      "explanation": "a stop buys back into a wide high-VIX market",
+      "check": "the verdict fill concedes slippage on the stop minute's own quotes; mid reported beside it"
+    },
+    {
+      "explanation": "a chosen setting",
+      "check": "every setting but the floor is item 123's, the floor is MEIC's own band edge, four exits under Holm; neighbors reported, never judged"
+    }
+  ],
+  "scripts": [
+    "packages/backtest/scripts/pm_put_spread_vix_item124.py"
+  ],
+  "tests": [
+    "packages/backtest/tests/test_pm_put_spread_vix_item124_script.py"
   ],
   "results": []
 }

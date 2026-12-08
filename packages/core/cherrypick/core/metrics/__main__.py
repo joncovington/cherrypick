@@ -46,7 +46,7 @@ import time
 from collections import defaultdict
 from datetime import date, timedelta
 
-from cherrypick.core import ledgers
+from cherrypick.core import clock, ledgers
 from cherrypick.core.db import connect_ro
 from cherrypick.core.excursions import armmarked
 from cherrypick.core.profiles import group_by_tag
@@ -164,10 +164,11 @@ def cmd_read(args) -> dict:
     if refusal is not None:
         return refusal
     era = getattr(args, "era", None)
-    from cherrypick.core.analysis import session_calendar, underwater, windows
+    from cherrypick.core.analysis import modeled_counts, session_calendar, underwater, windows
 
     breaks, break_schema = _breaks(args.db)
     ran = ledgers.sessions_run(args.db, args.schema)
+    held_sessions = ledgers.held_by_session(args.db, args.schema, clock.today_iso())
     read_at = time.time()  # a session still running is not one cut short
     by_arm: dict[str, list] = {}
     for r in records:
@@ -205,8 +206,12 @@ def cmd_read(args) -> dict:
             # Each weekday from the arm's first entry: its net, 0 where the loop ran and closed nothing,
             # partial where it was down for part of the session; `loop_log` false where the module
             # keeps no log of its runs, so a day with no close is unknown rather than quiet.
-            "calendar": session_calendar(dated, windows.first_entry(group), ran, now=read_at),
+            "calendar": session_calendar(
+                dated, windows.first_entry(group), ran, now=read_at, held=held_sessions.get(arm)
+            ),
             "loop_log": ran is not None,
+            # Closes modeled rather than measured, by kind (`analysis.modeled_counts`); only where one is.
+            **({"modeled": m} if (m := modeled_counts(group)) else {}),
             # Closed net, open at its mark, the two together and the deepest fall below their high,
             # where the schema marks its arms whole (`core.excursions.armmarked`).
             **({"marked": marked[arm], "strip": "marked"} if arm in marked else {}),

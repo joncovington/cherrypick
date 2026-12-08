@@ -5,17 +5,17 @@ import { armHref, armParamTarget } from "../../components/armpage/ModuleArmPage"
 import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
-import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { Section } from "../../components/Section";
 import { fmtMoney } from "../../lib/format";
 import { useMeasure } from "../../lib/useMeasure";
 import { getJson } from "../../lib/api";
+import { EarningsArmCards } from "./EarningsArmCards";
 
 /**
  * earnings' strategy verdict: one question per arm -- is there an edge after costs, and how sure are
  * we -- drawn from the module's own derivation (`strategy_report --json`, `cherrypick.earnings.verdict`);
  * nothing here computes a figure. It is read in two places. The performance tab opens on every arm's
- * edge in one chart (`EarningsEdgeSection`) above the shared slide's list of arms, and each arm's page
+ * edge in one chart (`EarningsEdgeSection`) above one card per arm (`EarningsArmCards`), and each arm's page
  * opens on its own (`EarningsArmEdge`). The shared slides beside it (record, costs, analysis) describe
  * the ledger and judge nothing: the verdict is these sections'. Each arm is read on its own, never
  * pooled into its control, and no trade count is called "significant". The interval resamples
@@ -254,8 +254,8 @@ export function EarningsEdgeSection({ era }: { era: string | null }) {
 }
 
 /**
- * earnings' performance tab: the edge chart, then the shared slide listing the arms, each opening its
- * page. An old link to the strategies board's drill-down (`/earnings/strategies?arm=`, which the
+ * earnings' performance tab: the edge chart, then one card per strategy arm and the advised twins'
+ * cards set apart (`EarningsArmCards`), each opening the arm's page. An old link to the strategies board's drill-down (`/earnings/strategies?arm=`, which the
  * legacy `strategies` id resolves here) goes to the arm's page with the rest of its query.
  */
 export function EarningsPerformance({ era }: { era: string | null }) {
@@ -266,8 +266,8 @@ export function EarningsPerformance({ era }: { era: string | null }) {
     <>
       <div className="pf-layout">
         <EarningsEdgeSection era={era} />
+        <EarningsArmCards />
       </div>
-      <PerformanceSlide module="earnings" armLink={(arm) => armHref("earnings", arm)} />
     </>
   );
 }

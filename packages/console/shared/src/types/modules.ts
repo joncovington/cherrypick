@@ -197,6 +197,13 @@ export interface FliesPayload {
 
 // ---- Earnings ----
 
+/** The strategy arms' paper closes in the summary's window (`GET /api/earnings/closes`): the first
+ *  `limit`, newest first, and how many the window holds. The advised twins are not in it. */
+export interface EarningsCloses {
+  rows: EarningsTradeRow[];
+  total: number;
+}
+
 export interface EarningsTradeRow {
   mode: TradingMode;
   orderId: string;

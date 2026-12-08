@@ -467,3 +467,35 @@ def test_a_live_meic_close_is_analysed_under_the_arm_that_took_it(tmp_path):
     out = cli.cmd_read(argparse.Namespace(db=str(path), schema="meic_ic", start=None, end=None))
     assert out["ok"] is True
     assert set(out["groups"]) == {"pm-200", "live"}
+
+
+def test_session_calendar_marks_the_days_holding_a_position_at_the_close():
+    """#1744: a day that closed nothing but carried a position says so (`held`); a holiday never does."""
+    from cherrypick.core.analysis import session_calendar
+
+    dated = [("2026-11-23", 10.0)]
+    ran = {d: _every_minute(d, "09:30", "16:00") for d in ("2026-11-23", "2026-11-24")}
+    held = {"2026-11-24": 2, "2026-11-26": 1, "2026-11-27": 0}
+    cells = session_calendar(dated, "2026-11-23", ran, last="2026-11-27", held=held)
+    assert cells == [
+        {"date": "2026-11-23", "net": 10.0},
+        {"date": "2026-11-24", "net": 0.0, "quiet": True, "held": 2},
+        {"date": "2026-11-25"},
+        {"date": "2026-11-26", "holiday": True},
+        {"date": "2026-11-27", "early_close": True},
+    ]
+
+
+def test_arm_reading_counts_floor_settled_and_leaves_every_figure_alone():
+    """`modeled` counts the modeled closes by kind; with the marker taken off the same rows, every
+    other figure is the same, and no `modeled` key is there at all."""
+    rows = [
+        _rec(120.0, "2026-10-01", entry_time="2026-10-01T10:00"),
+        _rec(-410.0, "2026-10-02", entry_time="2026-10-02T10:00", floor_settled=True),
+        _rec(60.0, "2026-10-03", entry_time="2026-10-03T10:00", floor_settled=False),
+    ]
+    marked = analysis.arm_reading(rows)
+    plain = analysis.arm_reading([{**r, "floor_settled": False} for r in rows])
+    assert marked["modeled"] == {"floor_settled": 1}
+    assert "modeled" not in plain
+    assert {k: v for k, v in marked.items() if k != "modeled"} == plain

@@ -104,7 +104,27 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   candidate and on a refused one. A verifier that failed or answered nothing readable refuses every
   candidate it was sent as `not_verified`; the batch is still written, with the error, the verifier's
   model id and its usage under `verifier`. With nothing passed by the check, no second call is made.
-- **A batch is write-once and sealed**, at most `BATCH_SIZE` (20) candidates, with the brief's and raw
+- **The rule is the source's; the structure is the source's or a person's (#1919).** Each candidate
+  names the `instrument` its source traded. An `option` (one leg) or `spread` (two or more) candidate
+  carries the source's own structure, and its leg count must agree (`instrument_legs_mismatch`). A
+  `shares` candidate carries the signal alone, with its `direction`, and no `legs`, `expiry`,
+  `far_expiry` or `size` (`structure_on_shares:<key>`): the model never chooses a structure. Its exits
+  are only those read on the underlying (`SHARE_EXITS`: `touch`, `signal`, `avoid_events`), which mean
+  the same on any structure; one read on the position's value or the option's expiry is refused
+  `share_exit_not_on_the_underlying:<key>`. The script
+  has the automations module's `scout-structures` build one member per structure of the share signal's
+  strategy type from `advisor.structures` (a person's settings), `scout-members` names each
+  `<name>-<strategy>`, and each is checked by the module as any candidate is. The verifier sees the
+  family once, as the signal and its direction, and judges the instrument with the rule, never our
+  structure; its verdict is the family's. Each member is then admitted or refused on its own check, as
+  its own candidate (`family`, `direction`, `strategy_type`, `strategy`) in the library screen and its
+  trial count. A share signal with no member (no `advisor.structures`, or none of its strategies
+  set) is refused `no_structure_settings`; a member whose signal is not the reply's,
+  `member_of_another_signal`; a member whose name the reply or an earlier member holds,
+  `duplicate_name`, and it is never checked. A structure the module could not build beside members it
+  did is kept as the family's `structure_problems` row. The batch keeps the settings it was built from (`structures`), and a
+  later brief lists a family once, by its own name.
+- **A batch is write-once and sealed**, at most `BATCH_SIZE` (20) candidates (members count), with the brief's and raw
   reply's hashes and the exact model id, in `data/advisor/scout/` (`core.advisorfiles`). Ideas the
   schema cannot express are kept as text, each naming in `missing` what the schema lacks, so the signal
   catalog grows from what the research asks for (#1731).
@@ -119,8 +139,9 @@ model is called by `scripts/advisor_scout.py`, outside every package.
 | `python -m cherrypick.advisor variant-admit --automation A --stamp S --raw <path> [--model A] [--model-id M]` | Turn the model's reply to that brief into the batch (`variants-<automation>-<stamp>.json`), keeping the raw reply beside it. Write-once; an unreadable reply is written with its error. |
 | `python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM` | Build one scout batch's brief from an inputs document (the module's catalog, an optional focus), by whitelist, with the earlier batches' candidates, and keep it as `data/advisor/scout/scout-<stamp>.brief.json`. Write-once. |
 | `python -m cherrypick.advisor scout-candidates --raw <path>` | The reply's candidates that pass its own checks, each with the trade hash it was submitted under, for the script to ask the module's check about. Writes nothing. |
-| `python -m cherrypick.advisor scout-verify --stamp S --raw <path> --checks <path>` | The verifier's request: the candidates the module's check passed, in the reply's own words, with the verdict schema. Writes nothing. |
-| `python -m cherrypick.advisor scout-admit --stamp S --raw <path> --checks <path> --known <path> --verify-raw <path> [--model A] [--model-id M] [--verifier-model-id M] [--verifier-error E] [--usage J] [--verifier-usage J]` | Turn the model's reply into the batch (`scout-<stamp>.json`) with the module's check of each candidate, the verifier's verdicts and the trade hashes saved here, keeping the raw reply beside it. Write-once; an unreadable reply or verifier answer is written with its error. |
+| `python -m cherrypick.advisor scout-members --raw <path> --structures <path>` | The members the automations module built for the reply's `shares` candidates, each with the name (`<name>-<strategy>`) and trade hash the script asks the module's check about. Writes nothing. |
+| `python -m cherrypick.advisor scout-verify --stamp S --raw <path> --checks <path> [--structures <path>]` | The verifier's request: the candidates the module's check passed (a share signal once, when one of its members passed), in the reply's own words, with the verdict schema. Writes nothing. |
+| `python -m cherrypick.advisor scout-admit --stamp S --raw <path> --checks <path> --known <path> --verify-raw <path> [--model A] [--model-id M] [--verifier-model-id M] [--verifier-error E] [--usage J] [--verifier-usage J] [--structures <path>]` | Turn the model's reply into the batch (`scout-<stamp>.json`) with the module's check of each candidate and member, the verifier's verdicts, the share signals' members and the trade hashes saved here, keeping the raw reply beside it. Write-once; an unreadable reply or verifier answer is written with its error. |
 
 Every verb prints one JSON object on stdout and nothing else.
 

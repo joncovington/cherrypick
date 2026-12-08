@@ -34,11 +34,12 @@ from __future__ import annotations
 import math
 import random
 import statistics
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from itertools import pairwise
 
 from cherrypick.core import calendar as _calendar
+from cherrypick.core import floortotals
 from cherrypick.core.analysis import buckets, capital
 from cherrypick.core.clock import ET as _ET
 from cherrypick.core.clock import RTH_OPEN_MINUTE, close_min
@@ -216,6 +217,7 @@ def session_calendar(
     ran: Mapping[str, Sequence[float]] | None,
     last: str | None = None,
     now: float | None = None,
+    held: Mapping[str, int] | None = None,
 ) -> list[dict]:
     """Every weekday from `first` (the arm's first entry) to `last` (default: the latest session the
     loop ran or closed), for a calendar of the arm's sessions. A day is `{"date", "net"}` where it
@@ -225,7 +227,9 @@ def session_calendar(
     keeps no record of its runs, `ran` None). `ran` maps each session the loop ran to its passes
     (`ledgers.sessions_run`); a session with a `loop_gap` has `partial` (the gap's from and to), with
     or without a close, and is never quiet; `now` keeps a session still running from reading as one
-    cut short. Display only: the metrics read sessions with a close."""
+    cut short. `held` maps a session to the positions held at its close (`ledgers.held_by_session`);
+    a trading day holding any carries `held`, so a $0 day that was carrying risk reads so. Display
+    only: the metrics read sessions with a close."""
     if first is None:
         return []
     nets = dict(dated)
@@ -252,6 +256,8 @@ def session_calendar(
                 cell["partial"] = gaps[iso]
             if day in early:
                 cell["early_close"] = True
+            if held and held.get(iso) and day not in holidays:
+                cell["held"] = held[iso]
             out.append(cell)
         day += timedelta(days=1)
     return out
@@ -470,6 +476,18 @@ def _capital(ordered: Sequence[Mapping], dated, allocations) -> dict:
     }
 
 
+#: The ways a close is modeled rather than read from quotes, as the truthy key a record carries
+#: (`core.floortotals`). New kinds are added here.
+MODELED = (floortotals.KEY,)
+
+
+def modeled_counts(records: Iterable[Mapping]) -> dict[str, int]:
+    """How many of `records` carry each modeled kind, only the kinds with one: empty for an arm with
+    no modeled close, so a reading without one is unchanged."""
+    counts = {k: sum(1 for r in records if r.get(k)) for k in MODELED}
+    return {k: n for k, n in counts.items() if n}
+
+
 def arm_reading(records: Sequence[Mapping], allocations: Sequence[Mapping] | None = None) -> dict:
     """The analysis of one arm's closed records: `calibration_reading` plus everything above.
 
@@ -510,4 +528,6 @@ def arm_reading(records: Sequence[Mapping], allocations: Sequence[Mapping] | Non
             "trades": len(ordered),
             **{f: sum(1 for r in ordered if r.get(f) is not None) for f in TRADE_FIELDS},
         },
+        # Closes modeled rather than measured, by kind, counted and never taken out of a figure.
+        **({"modeled": m} if (m := modeled_counts(ordered)) else {}),
     }

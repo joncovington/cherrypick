@@ -71,8 +71,11 @@ The report goes under the backtest results directory, like every result here, an
 1 when any study differs, failed or is held, so a research-queue row notifies.
 
 **Before merging a change to shared code**, run it from the PR's worktree (its packages first on
-`PYTHONPATH`), so the studies run on the new code against results the old code wrote. As a queue row
-after the merge (`reproduce/run`) it confirms the live checkout.
+`PYTHONPATH`), so the studies run on the new code against results the old code wrote. After the merge,
+`queue` confirms the live checkout: one research-queue row per study (`reproduce/<study>`, running
+`run --studies <study>`), so each study has its own log, verdict and retry. The rows declare one
+output, the report, so the queue runs them one at a time. The last line a run prints names each
+study's status, which the queue's notice of a finished row carries.
 """
 
 from __future__ import annotations
@@ -646,7 +649,13 @@ def main(argv: list[str] | None = None) -> int:
         "--studies", nargs="*", default=None, help=f"default: the standing sample {', '.join(SAMPLE)}"
     )
     p.add_argument("--out", default=None)
+    q = sub.add_parser("queue", help="one research-queue row per study, run from the live checkout")
+    q.add_argument(
+        "--studies", nargs="*", default=None, help=f"default: the standing sample {', '.join(SAMPLE)}"
+    )
     args = ap.parse_args(argv)
+    if args.step == "queue":
+        return _queue(list(args.studies or SAMPLE))
     if not looplock.acquire(lock_path(), alive=looplock.pid_alive):
         print(f"refused: another reproduce run holds {lock_path()}", file=sys.stderr)
         return 2
@@ -654,6 +663,33 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     finally:
         looplock.release(lock_path())
+
+
+def _queue(studies: list[str]) -> int:
+    """Add one research-queue row per study, `reproduce/<study>`, each re-running that study alone, so
+    each has its own log, verdict, failure and retry, and one slow or held study holds up no other.
+    Every row declares the one report file as its output, which the queue reads as two rows writing
+    the same file: they run one after another, never into each other's lock. The rows run from the
+    live checkout, whatever checkout this is."""
+    queued, refused = [], {}
+    for s in studies:
+        task = {"path": "packages/backtest/scripts/reproduce_studies.py", "args": ["run", "--studies", s]}
+        done = subprocess.run(
+            [sys.executable, str(REPO / "packages" / "orchestrator" / "run.py"), "queue-add",
+             "--study", "reproduce", "--step", s, "--task", "script", "--task-args", json.dumps(task),
+             "--output", str(results_dir() / "reproduce" / "latest.json")],
+            cwd=str(REPO), capture_output=True, text=True,
+        )  # fmt: skip
+        try:
+            said = json.loads(done.stdout)
+        except ValueError:
+            said = {}
+        if done.returncode == 0 and said.get("ok"):
+            queued.append(s)
+        else:
+            refused[s] = said.get("error") or _last_line(done.stderr) or _last_line(done.stdout)
+    print(json.dumps({"queued": queued, "refused": refused}))
+    return 1 if refused else 0
 
 
 def _resume(studies: list[str]) -> dict | None:
@@ -727,7 +763,8 @@ def _run(args) -> int:
     write_json_atomic(path, report, indent=1)
     if not failures:  # kept otherwise, so a retry runs only the studies that failed
         progress.unlink(missing_ok=True)
-    print(json.dumps({"written": str(path), "counts": counts}))
+    statuses = {s: r["status"] for s, r in report["studies"].items()}
+    print(json.dumps({"written": str(path), "counts": counts, "studies": statuses}))
     return 1 if counts.get("differs") or counts.get("failed") or counts.get("held") else 0
 
 

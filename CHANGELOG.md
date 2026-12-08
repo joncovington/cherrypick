@@ -13,6 +13,16 @@ beyond the latest release.
 
 ### What's new
 
+- **The scout no longer invents option structures** (#1919). Each candidate names what its source
+  traded. A rule traded in options keeps the source's structure. A rule traded in shares comes back as
+  its signal and direction alone, and becomes one candidate per structure set in `advisor.structures`
+  (the example config: a long vertical bought at 0.50 delta, 5 wide, and a long butterfly with its
+  body at 0.30 delta, wings 5, the nearest expiry 30 days out, each risking at most $300), on calls
+  for a long signal and puts for a short one, each screened and counted on its own. The verifier
+  judges the instrument with the rule. A share rule's exits are only those read on the underlying
+  (a touch, a signal, an event), and every structure setting must be given: none is filled from a
+  default. Unset, share-sourced candidates are refused. The automations module gains a strategy-type
+  table and `cli scout-structures`.
 - **The scout checks its own sources** (#1907). After the module's check, a second call to the same
   model, with web fetch alone, opens each candidate's cited pages and says whether the passage is on
   the page and whether the automation matches the published rule completely. A candidate is admitted

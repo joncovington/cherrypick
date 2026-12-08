@@ -917,3 +917,62 @@ describe("the follower's live caps as skips", () => {
     );
   });
 });
+
+describe("the today tab leads with live's paper twin", () => {
+  const withTwin = (): LadderDay => {
+    const d = dec4();
+    const lead = { ...d.arms[0]!, arm: "live-shadow", live: false, twin: true, bought: 2, sold: 0, net_pnl: 0, open_at_close: 2 };
+    return { ...d, twin_arm: "live-shadow", arms: [lead, ...d.arms] };
+  };
+
+  it("leads with the twin unless an arm is picked, and names it as live's twin", () => {
+    const day = withTwin();
+    expect(words.focalArm(day, null)?.arm).toBe("live-shadow");
+    expect(words.focalArm(day, "chain")?.arm).toBe("chain");
+    expect(words.paperStrip(day, words.focalArm(day, null))[0]!.k).toBe("net, live-shadow");
+    const out = html(<LadderPaperDay res={{ ok: true, data: day, error: null }} />);
+    expect(out).toContain("How did live&#x27;s paper twin do?");
+    expect(out).toContain("live-shadow · live&#x27;s paper twin");
+    expect(out).toContain("LIVE TWIN");
+    // A day with no twin leads with the live arm, as before.
+    expect(words.focalArm(dec4(), null)?.arm).toBe("session");
+  });
+});
+
+describe("a standing arm after disarm_at", () => {
+  const past = (over: Partial<LadderLiveStatus> = {}) =>
+    status({
+      armedToday: true,
+      standing: true,
+      unmetGates: ["arm.record"],
+      gates: [
+        { name: "live.enabled", ok: true, blocks: "all", reason: "on" },
+        { name: "arm.record", ok: false, blocks: "all", reason: "past disarm time (20:00)" },
+      ],
+      ...over,
+    });
+
+  it("reads the arm record as standing with the session over, never as a failure", () => {
+    const st = past();
+    expect(words.gateState(st.gates[1]!, st, false)).toBe("rest");
+    expect(words.liveStatusWords(st, { closed: true })).toMatchObject({
+      tone: "wait",
+      head: "Armed until switched off; this session's buys are over.",
+    });
+    expect(words.liveStatusWords(st, { closed: true }).facts[0]).toBe("buys again next session");
+    expect(gateChips(st, liveDay(), "2026-12-06").find((c) => c.name.startsWith("standing arm"))).toEqual({
+      name: "standing arm: session over",
+      tone: "rest",
+    });
+    const out = html(<LadderLiveDayView res={{ ok: true, data: liveDay({ date: etToday() }), error: null }} status={st} detail={null} />);
+    expect(out).toContain("The standing arm holds; this session&#x27;s buys are over");
+    expect(out).not.toContain("Unmet:");
+  });
+
+  it("still fails a per-day arm past disarm, and a standing arm with any other gate unmet", () => {
+    const perDay = past({ standing: false });
+    expect(words.gateState(perDay.gates[1]!, perDay, false)).toBe("bad");
+    const other = past({ unmetGates: ["arm.record", "live.limits"] });
+    expect(words.liveStatusWords(other, { closed: true }).tone).toBe("bad");
+  });
+});
