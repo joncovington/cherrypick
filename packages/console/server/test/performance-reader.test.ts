@@ -155,6 +155,30 @@ describe("readModulePerformance", () => {
     expect(out.groups[0]?.sessionNets).toEqual([["2026-08-20", 12.5]]);
   });
 
+  it("passes core's held arms through apart from the groups, and none where core has none (#1737)", async () => {
+    const held = {
+      "demo-arm-a": {
+        basis: "gross_at_mid",
+        at: "mid",
+        closed: 0,
+        open: -500,
+        open_n: 2,
+        marked: -500,
+        as_of: "2026-10-14T15:30:00-04:00",
+        ticks: 10,
+        deepest: { depth: -800, at: "2026-10-14T15:00:00-04:00", high: 0, high_at: null },
+        unmarked: 0,
+      },
+    };
+    setMetricsCaller(() => ({ ...READING, metrics: { ...READING.metrics, held } }));
+    const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
+    expect(out.held).toEqual(held);
+    expect(out.groups.map((g) => g.tag)).toEqual(["control"]);
+    resetMetricsCache();
+    setMetricsCaller(() => READING);
+    expect((await readModulePerformance(fakeConfig(null), "curve", "ALL")).held).toBeUndefined();
+  });
+
   it("era='current' bounds start to the suite's own data_epoch date", async () => {
     const seen: Array<[string | null, string | null]> = [];
     setMetricsCaller((_db, _schema, start, end) => {

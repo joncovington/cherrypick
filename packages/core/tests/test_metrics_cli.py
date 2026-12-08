@@ -295,6 +295,91 @@ def test_the_reader_keeps_a_live_close_under_the_account_for_the_kill_check(live
     assert nets == [40.0 - 2.0, 195.0, -85.0]
 
 
+def test_an_arm_holding_positions_with_no_close_reads_in_held_only(tmp_path, meic_db):
+    """`held` names each arm that holds a position and closed nothing in the read, with its marked
+    strip; an arm with closes stays in `groups` alone. A schema that does not mark its arms has none."""
+    path = tmp_path / "automations.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, entry_time TEXT, entry_value REAL, "
+        "status TEXT, exit_time TEXT)"
+    )
+    conn.execute(
+        "CREATE TABLE automations_marks (id INTEGER PRIMARY KEY, position_id TEXT, ts TEXT, usable INTEGER, "
+        "mark_value REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO automations_positions VALUES (?,?,?,?,?,?)",
+        [
+            ("A1", "with-close", "2026-10-05T10:00:00-05:00", 100.0, "open", None),
+            ("H1", "held-only", "2026-10-05T10:00:00-05:00", 500.0, "open", None),
+            ("H2", "held-only", "2026-10-06T10:00:00-05:00", 300.0, "open", None),
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES (?,?,?,?)",
+        [("H1", "2026-10-05T11:00:00-05:00", 1, -900.0), ("H2", "2026-10-06T11:00:00-05:00", 1, -400.0)],
+    )
+    conn.commit()
+    conn.close()
+    held = cli._held(str(path), "automations_trade", {"with-close"})
+    assert set(held) == {"held-only"}
+    h = held["held-only"]
+    assert (h["closed"], h["open"], h["open_n"], h["marked"]) == (0.0, -500.0, 2, -500.0)
+    assert h["deepest"]["depth"] == -500.0
+    assert cli._held(meic_db, "meic_ic", set()) == {}
+    assert "held" not in cli.cmd_read(_args(db=meic_db, schema="meic_ic"))
+
+
+def _automations_ledger(tmp_path) -> str:
+    """An automations ledger: arm `closer` closed one structure and holds another, arm `holder` holds
+    one and closed nothing."""
+    path = tmp_path / "automations.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, symbol TEXT, quantity INTEGER, "
+        "entry_session TEXT, entry_time TEXT, exit_session TEXT, exit_time TEXT, entry_value REAL, "
+        "max_profit REAL, capital REAL, gross_pnl REAL, fees REAL, settlement REAL, slippage REAL, "
+        "net_pnl REAL, exit_reason TEXT, status TEXT, entry_spot REAL, exit_spot REAL)"
+    )
+    conn.execute(
+        "CREATE TABLE automations_marks (id INTEGER PRIMARY KEY, position_id TEXT, ts TEXT, usable INTEGER, "
+        "mark_value REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO automations_positions (position_id, arm, symbol, quantity, entry_session, entry_time, "
+        "exit_session, exit_time, entry_value, gross_pnl, fees, settlement, slippage, net_pnl, exit_reason, "
+        "status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [
+            ("C1", "closer", "SPX", 1, "2026-10-05", "2026-10-05T10:00:00-05:00", "2026-10-06",
+             "2026-10-06T10:00:00-05:00", 300.0, 120.0, 5.0, 0.0, 5.0, 110.0, "target", "closed"),
+            ("H1", "holder", "SPX", 1, "2026-10-05", "2026-10-05T10:00:00-05:00", None, None, 500.0,
+             None, None, None, None, None, None, "open"),
+            ("C2", "closer", "SPX", 1, "2026-10-06", "2026-10-06T10:00:00-05:00", None, None, 200.0,
+             None, None, None, None, None, None, "open"),
+        ],
+    )  # fmt: skip
+    conn.executemany(
+        "INSERT INTO automations_marks (position_id, ts, usable, mark_value) VALUES (?,?,?,?)",
+        [("C1", "2026-10-05T11:00:00-05:00", 1, -250.0), ("H1", "2026-10-05T11:00:00-05:00", 1, -900.0)],
+    )
+    conn.commit()
+    conn.close()
+    return str(path)
+
+
+def test_read_puts_an_arm_with_a_close_in_groups_and_a_held_only_arm_in_held(tmp_path):
+    """Through `cmd_read` itself: the arm that closed something is a group with its marked strip,
+    even while it holds another position, and only the arm that closed nothing is in `held`."""
+    path = _automations_ledger(tmp_path)
+    out = cli.cmd_read(_args(db=path, schema="automations_trade", era=None))
+    assert set(out["groups"]) == {"closer"}
+    assert out["groups"]["closer"]["strip"] == "marked"
+    assert out["groups"]["closer"]["marked"]["closed"] == 110.0
+    assert set(out["held"]) == {"holder"}
+    assert out["held"]["holder"]["open"] == -400.0
+
+
 def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close(tmp_path):
     """`calendar` runs from `analysis.windows.first_entry`: a position entered on a Monday and closed on
     Friday lays out the week from Monday, so the days it was held are on the calendar."""
@@ -315,3 +400,38 @@ def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close
         c["date"] for c in cli.cmd_read(_args(db=str(path), schema="pmcc"))["groups"]["control"]["calendar"]
     ]
     assert days[0] == "2026-10-05" and "2026-10-09" in days
+
+
+def test_held_is_the_live_book_so_a_read_cut_at_an_end_date_carries_none(tmp_path):
+    """`held` reads what is open now whatever window was asked for, so it is emitted only for a read
+    with no end date and no era scope (`ALL` scopes nothing)."""
+    path = _automations_ledger(tmp_path)
+    assert set(cli.cmd_read(_args(db=path, schema="automations_trade", era=None))["held"]) == {"holder"}
+    assert set(cli.cmd_read(_args(db=path, schema="automations_trade", era="ALL"))["held"]) == {"holder"}
+    bounded = cli.cmd_read(_args(db=path, schema="automations_trade", era=None, end="2026-10-07"))
+    assert "held" not in bounded
+    assert set(bounded["groups"]) == {"closer"}
+
+
+def test_an_arm_that_closed_before_the_start_and_holds_one_now_is_held_with_closed_zero(tmp_path):
+    """The console's current era passes `--start`. `closer` closed C1 in October, before a December
+    start, and holds C2: it is in `held` with the window's closed of zero, not out of the read."""
+    path = _automations_ledger(tmp_path)
+    out = cli.cmd_read(_args(db=path, schema="automations_trade", era=None, start="2026-12-01"))
+    assert out["groups"] == {}
+    assert out["held"]["closer"]["closed"] == 0.0
+    assert out["held"]["closer"]["open_n"] == 1
+    assert set(out["held"]) == {"closer", "holder"}
+
+
+def test_a_held_arm_is_judged_against_the_groups_own_tags(tmp_path):
+    """An arm stored with no tag reads as `unassigned` in `groups`; a held `unassigned` is not held-only."""
+    path = _automations_ledger(tmp_path)
+    conn = sqlite3.connect(path)
+    conn.execute("UPDATE automations_positions SET arm = '' WHERE position_id = 'C1'")
+    conn.execute("UPDATE automations_positions SET arm = 'unassigned' WHERE position_id = 'C2'")
+    conn.commit()
+    conn.close()
+    out = cli.cmd_read(_args(db=path, schema="automations_trade", era=None))
+    assert "unassigned" in out["groups"]
+    assert "unassigned" not in out.get("held", {})

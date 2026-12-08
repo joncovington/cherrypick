@@ -100,6 +100,32 @@ def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
         conn.close()
 
 
+def _held(db: str, schema: str, read_arms: set[str]) -> dict[str, dict]:
+    """Each arm holding a position now that closed nothing in the read, marked at its holdings alone,
+    where `schema` marks its arms. Its `closed` is the read window's, which is zero by construction:
+    an arm that closed positions before `--start` and holds one now is here with closed 0, not its
+    lifetime figure. Kept apart from the groups, which are the closed
+    records' readings: an arm here has no reading to give. It reads the live book, whatever `--start`
+    bounded the groups to, so `cmd_read` emits it only for a read with no end date and no era scope."""
+    if schema not in armmarked.ARM_MARKED:
+        return {}
+    try:
+        conn = connect_ro(db, row_factory=None)
+    except sqlite3.Error:
+        return {}
+    cache: dict = {}
+    try:
+        return {
+            arm: m
+            for arm in armmarked.held_arms(conn, schema)
+            if arm not in read_arms and (m := armmarked.arm_marked(conn, schema, arm, [], cache))
+        }
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+
+
 def _breaks(db: str) -> tuple[list[dict], str]:
     """The ledger's measurement breaks and their schema (`analysis.windows.read_breaks`)."""
     from cherrypick.core.analysis import windows
@@ -207,6 +233,15 @@ def cmd_read(args) -> dict:
         "groups": groups,
         # Every group together, so a costs tab totals nothing itself.
         "money": money(records),
+        # Arms holding positions that closed nothing in the read: their marked strip alone (#1737). The
+        # live book, so only for a read with no end date and no era scope (`_held`).
+        **(
+            {"held": held}
+            if args.end is None
+            and getattr(args, "era", None) in (None, "", "ALL")
+            and (held := _held(args.db, args.schema, set(groups)))
+            else {}
+        ),
         # Each session's market trend, for the ribbon (#996); its labels are what `by_regime` split by.
         **({"regime": regime} if regime is not None else {}),
     }

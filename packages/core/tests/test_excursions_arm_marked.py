@@ -13,6 +13,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
+import pytest
+
 from cherrypick.core.clock import ET
 from cherrypick.core.excursions import armmarked as excursions
 
@@ -77,8 +79,10 @@ def test_the_high_starts_at_zero(tmp_path):
     assert m["deepest"]["high"] == 0.0 and m["deepest"]["depth"] == -180.5
 
 
-def test_a_schema_that_does_not_mark_its_arms_has_none(tmp_path):
-    assert excursions.arm_marked(_ladder(tmp_path), "weeklyput_put", "a", CLOSED) is None
+@pytest.mark.parametrize("schema", ["weeklyput_put", "no_such_schema"])
+def test_a_schema_that_does_not_mark_its_arms_has_none(tmp_path, schema):
+    """A real ledger that marks no arm of its own (weeklyput) and a schema that is not one."""
+    assert excursions.arm_marked(_ladder(tmp_path), schema, "a", CLOSED) is None
 
 
 def test_a_sold_lot_with_no_sale_time_is_never_held_open(tmp_path):
@@ -91,6 +95,12 @@ def test_a_sold_lot_with_no_sale_time_is_never_held_open(tmp_path):
         conn, "ladder_lot", "a", [*CLOSED, {"position_id": "L3", "arm": "a", "net_pnl": 5.0}]
     )
     assert (m["open"], m["open_n"]) == (-200.0, 1)
+
+
+def test_a_ladder_with_no_snapshots_table_has_none(tmp_path):
+    conn = _ladder(tmp_path)
+    conn.execute("DROP TABLE ladder_snapshots")
+    assert excursions.arm_marked(conn, "ladder_lot", "a", CLOSED) is None
 
 
 def test_each_session_is_marked_at_its_last_usable_tick(tmp_path):
