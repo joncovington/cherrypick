@@ -12311,9 +12311,9 @@ both start on 2022-05-16.
   sessions, where the credit is thin against the costs, left out. **Not** the drift: the delta bar
   takes that out.
 - **The sessions:** every regular full session from 2020-01-02 through 2022-05-13 (early closes left
-  out; half days are not traded) on which the store lists a same-day SPXW expiry. Before April 2022
-  the index listed same-day expiries on Mondays, Wednesdays and Fridays only; a day the store records
-  in `vendor_unlisted_days` is not a session, and is not counted as a skip.
+  out; half days are not traded) on which the store lists a same-day SPXW expiry. Most Tuesdays and
+  Thursdays in the span listed none; the store's `vendor_unlisted_days` decides, and a day it records
+  is not a session and is not counted as a skip.
 - **The filter:** a session is traded only when Cboe's VIX close on the trading day before it is
   above 18, the top of MEIC's low band. The close is known before the entry. A session at or below
   18, or without a prior close, is set aside, counted, and never a skip.
@@ -12376,6 +12376,10 @@ both start on 2022-05-16.
 - **Declared limits:**
   - The judged sessions are mostly Mondays, Wednesdays and Fridays, the days that listed a same-day
     expiry; item 123's window has every weekday. A weekday effect is not separated.
+  - The two windows mix the bands differently. The floor sets aside far fewer of the judged sessions
+    than of item 123's, and the judged window holds many more crisis-band sessions (2020's crash) than
+    item 123's handful. The verdict leans on bands item 123's reading barely sampled, so it tests the
+    filter less sharply than that reading suggests; results by band are reported.
   - The replay ticks once a minute; a stop is checked at each minute's mid and filled at that
     minute's mid less slippage. A move through the stop between minutes fills late, against the trade.
   - Delta, spot and the settlement close are the store's, as item 123 states them.
