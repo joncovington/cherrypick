@@ -1033,14 +1033,21 @@ def advisor_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     """The advisor's models: `deep_model`, the model a batch of variants asks (#1548), which travels on
     the variants script's argv, and `scout_model`, the scout's own (`scripts/advisor_scout.py`), which
     falls back to `deep_model` when unset. No model id appears in this suite's code, so changing a model
-    is a config edit.
+    is a config edit. `structures` is the scout's: per strategy, the settings each structure a signal
+    published on shares becomes is built with (#1919), or None when unset or not an object, and then
+    every such signal is refused; no structure has a default in code.
 
     The paper-experiment loop's keys (`enabled`, `paused`, `checkpoints`, `deep_at`, `light_model`,
     `timeout_seconds`, `modules`, the experiment counts) were retired with the loop and are ignored
     where an older config still carries them: a config is a file a person keeps across upgrades.
     """
     av = cfg.get("advisor", {}) or {}
-    return {"deep_model": av.get("deep_model", "opus"), "scout_model": av.get("scout_model")}
+    structures = av.get("structures")
+    return {
+        "deep_model": av.get("deep_model", "opus"),
+        "scout_model": av.get("scout_model"),
+        "structures": structures if isinstance(structures, dict) else None,
+    }
 
 
 def archive_settings(cfg: dict[str, Any]) -> dict[str, Any]:
