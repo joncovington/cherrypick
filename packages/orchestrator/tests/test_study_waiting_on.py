@@ -271,3 +271,40 @@ def test_a_board_given_no_forward_checks_says_they_were_not_read():
     assert out["rows"][0]["waiting_on"]["line"] == "Paper sessions: not read here."
     out = hy.board(reg, [], lambda path: (None, None), forward=[], today=TODAY)
     assert out["rows"][0]["waiting_on"]["line"] == "Paper sessions: none read yet."
+
+
+def test_a_script_with_no_chain_is_not_asked_to_be_queued():
+    # Item 69's tracker: a script run by hand at its declared sample, with no CHAIN to queue.
+    assert _on(_row(), has_chain=False) == (
+        "forward",
+        "Its script queues no chain: run it by hand once its declared sample is in.",
+    )
+    # Once it has run, what follows is read as for any study.
+    assert _on(_row(), [_task(1, "track", "running")], has_chain=False)[0] == "queue"
+
+
+def test_a_study_read_again_waits_for_its_next_read_not_for_a_person():
+    on, line = _on(_row(), [_task(1, "study", "done")], reread=7)
+    assert (on, line) == ("forward", "Read again every 7 days until its sample is in.")
+    # Never read: its first read is still someone's (or the auto-queue's).
+    assert _on(_row(), reread=7) == ("you", "Declared and not queued: queue its chain.")
+    # A failure still comes first.
+    assert _on(_row(), [_task(1, "study", "failed")], reread=7)[0] == "you"
+
+
+def test_the_board_reads_a_no_verdict_from_a_study_read_again_as_not_yet():
+    from cherrypick.orchestrator import hypotheses as hy
+
+    reg = {"hypotheses": [{**_row("declared", results=["{home}/r.json"])}]}
+    read = lambda path: ({"verdict": {"a": "no verdict"}}, "2026-12-01T10:00:00")  # noqa: E731
+    done = [_task(1, "study", "done")]
+    out = hy.board(reg, done, read, today=TODAY, chain_of=lambda row: (True, 7))
+    assert out["rows"][0]["waiting_on"] == {
+        "on": "forward",
+        "line": "Read again every 7 days until its sample is in.",
+    }
+    # Read once only, the same file is a verdict to record; and a real word is one either way.
+    assert hy.board(reg, done, read, today=TODAY)["rows"][0]["waiting_on"]["on"] == "you"
+    passed = lambda path: ({"verdict": {"a": "pass"}}, "2026-12-01T10:00:00")  # noqa: E731
+    out = hy.board(reg, done, passed, today=TODAY, chain_of=lambda row: (True, 7))
+    assert out["rows"][0]["waiting_on"]["line"] == "Its result is written: record the verdict."
