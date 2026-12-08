@@ -193,7 +193,7 @@ def _recorded_marked(
         if since is None or (status == "closed" and pid not in sold):
             continue  # outside the read window
         held[pid] = _Held(since, until)
-    if not (held or unplaced_n):
+    if not (held or unplaced_n or held_unplaced):
         return None  # nothing the replay can read: not "nothing held, $0.00"
     closes = sorted((p.until, pid) for pid, p in held.items() if p.until is not None)
     mark: dict[str, float] = {}  # each position still held at its latest usable mark

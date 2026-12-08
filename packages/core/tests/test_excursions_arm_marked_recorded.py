@@ -258,12 +258,17 @@ def test_a_cancelled_row_is_neither_held_nor_unmarked(tmp_path):
     assert (m["open"], m["open_n"], m["unmarked"], m["marked"]) == (80.0, 1, 0, 360.0)
 
 
-def test_an_arm_with_no_position_the_replay_can_read_has_none(tmp_path):
-    """Its only open row has an entry time nobody can read: nothing is held and nothing closed, which
-    is not "nothing held, $0.00"."""
+def test_an_arm_holding_only_a_position_with_an_unreadable_entry_is_held_and_unknown(tmp_path):
+    """Its only open row has an entry time nobody can read: one held and unmarked, open and marked
+    unknown, never "nothing held, $0.00" and never left without a strip."""
     conn = _automations(tmp_path)
     _add(conn, "BAD", "c", "not a time", 100.0, "open", None)
-    assert excursions.arm_marked(conn, "automations_trade", "c", []) is None
+    m = excursions.arm_marked(conn, "automations_trade", "c", [])
+    assert (m["closed"], m["open"], m["open_n"], m["marked"], m["unmarked"]) == (0.0, None, 1, None, 1)
+
+
+def test_an_arm_with_no_position_at_all_has_none(tmp_path):
+    assert excursions.arm_marked(_automations(tmp_path), "automations_trade", "c", []) is None
 
 
 def test_a_float_residue_is_not_a_fall(tmp_path):

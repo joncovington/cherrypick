@@ -686,12 +686,12 @@ a close). The marked figures come from one replay (`core.excursions.armmarked`),
 ladder prices each held lot at the fund's minute bid; automations prices each held structure at its
 own recorded mark, at mid, the one its excursions read, and values each close as it lands. A
 position never marked while held adds nothing until it closes, and the fall's note counts it; one
-held now with no mark leaves open and marked net as "—", never a partial sum. `core.metrics read` names the strip each group
-gets (`strip`): `marked` where it marks the arm, `by_session` for a module that holds nothing past the
-close (`core.ledgers.holds_overnight`; MEIC and flies), where open reads none and the fall is closed,
-by session. A module that holds positions and does not yet mark its arms whole gets neither and draws
-no strip: a fall by session alone reads $0 for an arm that sank between
-closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
+held now with no mark, or whose entry time cannot be read, leaves open and marked net as "—", never
+a partial sum. `core.metrics read` names the strip each group gets (`strip`): `marked` where it marks
+the arm, `by_session` for a module that holds nothing past the close (`core.ledgers.holds_overnight`;
+MEIC and flies), where open reads none and the fall is closed, by session. A module that holds
+positions and does not yet mark its arms whole gets neither and draws no strip: a fall by session
+alone reads $0 for an arm that sank between closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
 Its cumulative chart stops an arm's line before the first session holding a trade with no recorded
 net (`first_unscored` from `core.metrics read`, `firstUnscored` on the group), and a line under the
 chart names the arm, that session and how many trades lack a net. The drawdown chart and the regime
