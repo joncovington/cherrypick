@@ -16,13 +16,13 @@ SIGNAL = {
     "symbol": "SPY",
     "entry": {"kind": "time", "at": "15:50", "window": 5},
     "weekdays": [0, 1, 2, 3, 4],
-    "exit": {"close_at_dte": 21},
+    "exit": {"touch": {"pct": 2}},
     "limits": {"max_open": 1, "per_day": 1},
 }
 STRUCTURES = {
-    "vertical": {"target": 0.5, "width": 5, "dte": 30, "expiries": "all",
+    "vertical": {"place_by": "delta", "target": 0.5, "width": 5, "dte": 30, "expiries": "all",
                  "size": {"max_risk": 300, "minimum": 0}},
-    "butterfly": {"target": 0.3, "width": 5, "dte": 30, "expiries": "all",
+    "butterfly": {"place_by": "delta", "target": 0.3, "width": 5, "dte": 30, "expiries": "all",
                   "size": {"max_risk": 300, "minimum": 0}},
 }  # fmt: skip
 
@@ -84,6 +84,9 @@ def test_a_missing_structure_is_a_problem_not_a_default():
         (no_size, "vertical: no size"),
         (sets_side, "vertical: right is the signal's, not a setting"),
         (bad_width, "vertical: width: more than 0"),
+        ({k: v for k, v in STRUCTURES["vertical"].items() if k != "target"}, "vertical: no target"),
+        ({k: v for k, v in STRUCTURES["vertical"].items() if k != "place_by"}, "vertical: no place_by"),
+        ({**STRUCTURES["vertical"], "widht": 10}, "vertical: widht: not a setting of vertical"),
     ]:
         members, problems = strategytypes.members(SIGNAL, "long", {"vertical": given, "butterfly": None})
         assert members == [] and problems[0] == problem, problems

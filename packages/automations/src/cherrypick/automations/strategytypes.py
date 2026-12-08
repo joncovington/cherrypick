@@ -7,8 +7,9 @@ listed without takes no direction or either.
 A rule a source published on shares has no option structure of its own. The scout never chooses one:
 the signal becomes one member per structure of `SHARE_SIGNAL_TYPE`, on calls for a `long` signal and
 puts for a `short` one (`RIGHT`), each with the settings a person fixed in advance
-(`advisor.structures`: per strategy, the Builder's settings plus a `size`). A strategy with no settings
-there, or settings that name the signal's own `direction` or `right`, is a problem, never a default.
+(`advisor.structures`: per strategy, every Builder setting it takes plus a `size`). A strategy with no
+settings there, one missing a setting or naming one it does not take, or settings that name the
+signal's own `direction` or `right`, is a problem: no setting is ever filled from a default.
 Each member keeps the signal's keys as given and adds only legs, expiry and size: no exit.
 """
 
@@ -75,6 +76,12 @@ def _member(signal: dict, structure: Mapping, right: str, given: Any) -> dict:
         if key in given:
             raise strategies.Refused(f"{key} is the signal's, not a setting")
     takes = strategies.STRATEGIES[name]["settings"]
+    for key in given:
+        if key != "size" and key not in takes:
+            raise strategies.Refused(f"{key}: not a setting of {name}")
+    for key in takes:
+        if key not in SIGNALS_OWN and key not in given:
+            raise strategies.Refused(f"no {key}")
     settings = {k: v for k, v in given.items() if k != "size"}
     if "direction" in takes and structure.get("direction"):
         settings["direction"] = structure["direction"]

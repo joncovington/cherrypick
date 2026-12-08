@@ -369,7 +369,7 @@ def test_a_verb_prints_one_json_object_and_nothing_else(tmp_home, tmp_path):
 SIGNAL = {
     "symbol": "SPY",
     "entry": {"kind": "time", "at": "15:50", "window": 5},
-    "exit": {"close_at_dte": 21},
+    "exit": {"touch": {"pct": 2}},
 }
 SETTINGS = {"vertical": {"target": 0.5, "width": 5, "dte": 30, "size": {"max_risk": 300, "minimum": 0}}}
 STRUCTURE = {"expiry": {"kind": "at_least", "days": 30}, "size": {"max_risk": 300, "minimum": 0}}
@@ -426,6 +426,14 @@ def _shares(name, signal=SIGNAL, **over):
         (_shares("dip", TRADE), "structure_on_shares:legs"),
         (_shares("dip", {**SIGNAL, "size": {"contracts": 1}}), "structure_on_shares:size"),
         (_shares("dip", {"entry": SIGNAL["entry"]}), "missing_key:symbol"),
+        (
+            _shares("dip", {**SIGNAL, "exit": {"stop_debit_pct": 50}}),
+            "share_exit_not_on_the_underlying:stop_debit_pct",
+        ),
+        (
+            _shares("dip", {**SIGNAL, "exit": {"close_at_dte": 21}}),
+            "share_exit_not_on_the_underlying:close_at_dte",
+        ),
         (_cand("dip", instrument="option"), "instrument_legs_mismatch"),
         (_cand("dip", {**TRADE, "legs": [LEG]}, instrument="spread"), "instrument_legs_mismatch"),
         (
@@ -543,3 +551,21 @@ def test_the_cli_admits_a_family_from_its_structures_and_lists_it_once_later(tmp
         (tmp_home / "data" / "advisor" / "scout" / "scout-2612071900.brief.json").read_text("utf-8")
     )
     assert later["tried"]["earlier"] == [{"name": "dip-buyer", "title": "dip-buyer title"}]
+
+
+def test_a_member_never_takes_a_name_the_reply_holds_and_a_problem_is_kept():
+    """A spread literally named `dip-buyer-vertical` keeps its name and its check; the member that would
+    take it is refused `duplicate_name` and never checked. A structure the module could not build is
+    kept beside the members it did."""
+    raw = _raw([_cand("dip-buyer-vertical"), _shares("dip-buyer")])
+    structures = _structures(**{"dip-buyer": [_member("vertical"), _member("butterfly")]})
+    structures["families"]["dip-buyer"]["problems"] = ["iron_fly: no settings in advisor.structures"]
+    assert [m["name"] for m in scout.members(raw, structures)] == ["dip-buyer-butterfly"]
+    checks = {**_member_checks(structures), **_checks(raw)}
+    batch = _admit_shares(raw, structures, checks=checks)
+    assert [c["name"] for c in batch["candidates"]] == ["dip-buyer-vertical", "dip-buyer-butterfly"]
+    assert batch["candidates"][0]["instrument"] == "spread"
+    assert [(r["name"], r["reason"], r.get("problems")) for r in batch["refused"]] == [
+        ("dip-buyer", "structure_problems", ["iron_fly: no settings in advisor.structures"]),
+        ("dip-buyer-vertical", "duplicate_name", None),
+    ]  # fmt: skip

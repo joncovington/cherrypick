@@ -108,7 +108,10 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   names the `instrument` its source traded. An `option` (one leg) or `spread` (two or more) candidate
   carries the source's own structure, and its leg count must agree (`instrument_legs_mismatch`). A
   `shares` candidate carries the signal alone, with its `direction`, and no `legs`, `expiry`,
-  `far_expiry` or `size` (`structure_on_shares:<key>`): the model never chooses a structure. The script
+  `far_expiry` or `size` (`structure_on_shares:<key>`): the model never chooses a structure. Its exits
+  are only those read on the underlying (`SHARE_EXITS`: `touch`, `signal`, `avoid_events`), which mean
+  the same on any structure; one read on the position's value or the option's expiry is refused
+  `share_exit_not_on_the_underlying:<key>`. The script
   has the automations module's `scout-structures` build one member per structure of the share signal's
   strategy type from `advisor.structures` (a person's settings), `scout-members` names each
   `<name>-<strategy>`, and each is checked by the module as any candidate is. The verifier sees the
@@ -117,7 +120,9 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   its own candidate (`family`, `direction`, `strategy_type`, `strategy`) in the library screen and its
   trial count. A share signal with no member (no `advisor.structures`, or none of its strategies
   set) is refused `no_structure_settings`; a member whose signal is not the reply's,
-  `member_of_another_signal`. The batch keeps the settings it was built from (`structures`), and a
+  `member_of_another_signal`; a member whose name the reply or an earlier member holds,
+  `duplicate_name`, and it is never checked. A structure the module could not build beside members it
+  did is kept as the family's `structure_problems` row. The batch keeps the settings it was built from (`structures`), and a
   later brief lists a family once, by its own name.
 - **A batch is write-once and sealed**, at most `BATCH_SIZE` (20) candidates (members count), with the brief's and raw
   reply's hashes and the exact model id, in `data/advisor/scout/` (`core.advisorfiles`). Ideas the

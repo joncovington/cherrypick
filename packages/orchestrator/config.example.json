@@ -957,8 +957,8 @@
     "deep_model": "opus",
     "scout_model": "sonnet",
     "structures": {
-      "vertical": {"target": 0.5, "width": 5, "dte": 30, "expiries": "all", "size": {"max_risk": 300, "minimum": 0}},
-      "butterfly": {"target": 0.3, "width": 5, "dte": 30, "expiries": "all", "size": {"max_risk": 300, "minimum": 0}}
+      "vertical": {"place_by": "delta", "target": 0.5, "width": 5, "dte": 30, "expiries": "all", "size": {"max_risk": 300, "minimum": 0}},
+      "butterfly": {"place_by": "delta", "target": 0.3, "width": 5, "dte": 30, "expiries": "all", "size": {"max_risk": 300, "minimum": 0}}
     }
   },
   "reconcile": {
