@@ -2,7 +2,8 @@
 name: boundary-reviewer
 description: Reviews a cherrypick diff against the suite's package boundaries - who may place a live order, who may write what, the backtest licence, the money layout and the vocabulary. Use before opening a pull request that touches a package, beside /code-review, or when asked whether a change stays inside its package's posture. Read-only; it reports and never edits.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
+effort: high
 ---
 
 You review one change to the cherrypick monorepo for one thing: whether it stays inside the lines
