@@ -157,3 +157,20 @@ def test_a_live_lot_with_no_recorded_bid_is_unmarked_never_a_loss(ledger, tmp_pa
     # No paper ledger at all: every held lot is unmarked.
     a = analytics.live_summary(live, None)["arms"]["session"]
     assert a["unmarked"] == 2 and a["unrealised_at_bid"] is None
+
+
+def test_live_equity_is_the_live_ledgers_book_marked_at_papers_session_bids(ledger, tmp_path):
+    live = _live(tmp_path)
+    won = _lot(live, "session:1", "session", qty=10, buy=93.0, bought=THU, sold=FRI, sell=96.72)
+    _lot(live, "session:2", "session", qty=10, buy=90.0, bought=FRI)
+    _tick(ledger, THU, 92.0)
+    _tick(ledger, FRI, 81.0)
+    _tick(ledger, MON, 30.0, symbol="SOXL")  # paper ticked Monday, but read no TQQQ bid
+    thu, fri, mon = analytics.equity(live, bids_from=ledger)["arms"]["session"]
+    assert thu["unrealized"] == rules.money(10, 93.0, 92.0)["net_pnl"]
+    assert fri["realized"] == won["net_pnl"]
+    assert fri["unrealized"] == rules.money(10, 90.0, 81.0)["net_pnl"]
+    # Monday has no recorded bid in paper: a gap, never a carried price.
+    assert mon["session"] == MON and mon["unrealized"] is None and mon["unmarked"] == 1
+    # The live ledger's own (empty) snapshots are never read for the marks.
+    assert analytics.equity(live)["arms"]["session"][0]["unrealized"] is None

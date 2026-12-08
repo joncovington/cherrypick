@@ -576,8 +576,32 @@ export function liveStory(day: LadderLiveDay): LiveStory {
               tone: "pos",
             },
     againstPaper(day, reached.length),
+    ...liveMarkTiles(day),
   ];
   return { headline: parts.join(" "), rest: parts.slice(1).join(" "), tiles };
+}
+
+/** The marked change and the open lots, at the paper loop's recorded bids, gross, on the paper strip's
+ *  basis. None from an older module that sends no marks: no tile rather than a zero. */
+function liveMarkTiles(day: LadderLiveDay): DayTile[] {
+  if (day.net.marked_change === undefined) return [];
+  const held = day.net.open_at_close;
+  const mc = day.net.marked_change;
+  const lots = day.open_lots ?? [];
+  return [
+    {
+      k: "Marked change",
+      v: held === 0 ? "—" : mc === null ? "n/r" : signed(mc),
+      s:
+        held === 0
+          ? "nothing held at the close"
+          : mc === null
+            ? `${plural(day.net.unmarked ?? 0, "lot")} with no recorded bid`
+            : `${plural(held, "lot")} held, at the recorded bid, gross`,
+      tone: held === 0 || mc === null || mc === 0 ? "dim" : mc > 0 ? "pos" : "neg",
+    },
+    { k: "Open lots", v: String(held), s: held === 0 ? "none held" : openLotsText(lots), tone: held === 0 ? "dim" : undefined },
+  ];
 }
 
 // --------------------------------------------------------------------------- live status

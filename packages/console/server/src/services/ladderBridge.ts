@@ -142,6 +142,19 @@ export function readLadderEquity(dbPath: string): Promise<LadderEquity> {
   return ask<LadderEquity>(dbPath, "equity", normaliseEquity, { arms: {} });
 }
 
+/** `equity --live`: the live ledger's book by session, its open lots marked at paper's session bids (the
+ *  live loop stores none). A refusal the module prints (`ok: false`, no live ledger) is passed on. */
+export async function readLadderLiveEquity(paperDb: string, liveDb: string): Promise<LadderEquity> {
+  const res = await caller(paperDb, "equity", ["--live", "--live-db", liveDb]);
+  if (!res.ok || res.json === null) return { ok: false, error: res.error, arms: {} };
+  if (res.json["ok"] === false) return { ok: false, error: str(res.json["error"]) ?? UNAVAILABLE, arms: {} };
+  try {
+    return { ok: true, error: null, ...normaliseEquity(res.json) };
+  } catch (err) {
+    return { ok: false, error: `${UNAVAILABLE} — ${(err as Error).message}`, arms: {} };
+  }
+}
+
 /** `summary --live`: the live ledger's arms, marked at paper's latest recorded bid. A null mark stays null. */
 export function normaliseLiveSummary(j: Json): Omit<LadderLiveSummary, "ok" | "error"> {
   return {

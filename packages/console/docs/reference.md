@@ -230,7 +230,8 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   (open and sold lots, orders, the journal: the decisions tab under Live is that journal), its open lots
   and arms tabs read the module's `cli summary --live` (held lots at the paper loop's latest recorded bid,
   gross, unmarked where none), its performance
-  and costs tabs read the shared slides over `live_trades.db` (`LIVE_LEDGER`), and its today tab reads the session from the module's own
+  tab opens with the live book by session from `cli equity --live` (marked at paper's session bids), above
+  the shared slides over `live_trades.db` (`LIVE_LEDGER`), as does costs, and its today tab reads the session from the module's own
   `cli day --live` (`services/ladderDayBridge.ts`, read only). It has no write path of any kind: the live
   bridge's one verb is `--status`, the stores open read only, the routes are GETs, and the pages have no
   control: the day stepper is two links and a date that opens the session calendar (`ladder-live-no-write.test.ts`). Arming is the `/live-ladder-start` command. A status it cannot read is

@@ -718,6 +718,24 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
         )
         if r["symbol"] in pilot
     ]
+    # Marks: the live loop stores no bid, so live's lots are marked at the paper loop's recorded bids, on
+    # paper_day's basis (gross at the session's last bid; a held-over lot from the previous session's).
+    bids = analytics._session_bids(paper)
+    before = sorted({d for d, _ in bids if d < day})
+    prev_day = before[-1] if before else None
+    mine = _arm_rows({arm: lots}, day, bids, prev_day)[arm]
+    twin_lots = [
+        dict(r)
+        for r in paper.execute(
+            "SELECT * FROM ladder_positions WHERE arm = ? ORDER BY buy_time, id", (twin_arm,)
+        )
+        if r["symbol"] in pilot
+    ]
+    twin_marked = _arm_rows({twin_arm: twin_lots}, day, bids, prev_day)[twin_arm]["marked_change"]
+    base = paper_loop.defaults(config)
+    fund_days = (
+        {f: _fund_day(paper, f, day, base) for f in pilot} if _has_table(paper, "ladder_snapshots") else {}
+    )
     return {
         "ok": True,
         "mode": "live",
@@ -752,13 +770,20 @@ def live_day(config: dict, live, paper, day: str | None = None) -> dict:
                 if lot["buy_session"] <= day
                 and (lot["status"] == "open" or (lot["sell_session"] or "") > day)
             ),
+            # Gross at the paper loop's recorded bids; None (with `unmarked`) where a held lot has none.
+            "marked_change": mine["marked_change"],
+            "unmarked": mine["unmarked"],
         },
+        "open_lots": mine["open_lots"],
+        # Each live fund through the session, from the paper loop's snapshots: the chart's path.
+        "fund_days": fund_days,
         "paper_lows": lows,
         "paper_twin": {
             "arm": twin_arm,
             "bought": sum(1 for t in twin if t["buy_session"] == day),
             "sold": sum(1 for t in twin if t["sell_session"] == day),
             "net_pnl": _round(sum(t["net_pnl"] or 0.0 for t in twin if t["sell_session"] == day)),
+            "marked_change": twin_marked,
         },
         # The positions cross-check only: what the page says about the broker. Cash stays in --status.
         "checks": {"positions": checks.get("positions")} if checks.get("date") == day else None,

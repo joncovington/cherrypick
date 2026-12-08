@@ -108,4 +108,14 @@ describe("ladder equity panels", () => {
     expect(one).not.toContain("−$200"); // chain's loss no longer sets the scale
     expect(html(<LadderEquityCard equity={eq} order={["chain", "once", "new"]} arm="new" />)).toContain("new has not bought a lot yet");
   });
+
+  it("draws the live book under Live, and says so when the live arm holds nothing yet", () => {
+    const eq: LadderEquity = { ok: true, error: null, arms: { session: [pt("2026-12-07", 0, -5.85)] } };
+    const out = html(<LadderEquityCard equity={eq} order={["session"]} live />);
+    expect(out).toContain('aria-label="session: realized and marked net by session"');
+    expect(out).toContain("the live book, realized and marked");
+    expect(out).not.toMatch(/paper/i);
+    const none: LadderEquity = { ok: true, error: null, arms: {} };
+    expect(html(<LadderEquityCard equity={none} order={["session"]} live />)).toContain("the live arm has not bought a lot yet");
+  });
 });

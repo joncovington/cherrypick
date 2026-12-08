@@ -10,6 +10,7 @@ import {
   useLadderEquity,
   useLadderLive,
   useLadderLiveStatus,
+  useLadderLiveEquity,
   useLadderLiveSummary,
   useLadderStatus,
   useLadderSummary,
@@ -80,6 +81,7 @@ function LadderFrame({ slide }: { slide: string }) {
   const live = useLadderLive();
   const liveStatus = useLadderLiveStatus();
   const liveSummary = useLadderLiveSummary();
+  const liveEquity = useLadderLiveEquity();
   // The pill follows the selector: live shows the LIVE loop's last tick (its own ledger), never the paper loop's.
   const onLive = mode === "live";
   const pillSource = onLive ? live.data : data;
@@ -134,8 +136,17 @@ function LadderFrame({ slide }: { slide: string }) {
       label: LABEL.performance,
       render: () =>
         onLive ? (
-          // The live ledger's own reading; realized and marked by session waits for a live mark (#1950).
-          <PerformanceSlide module="ladder" mode="live" armCards={false} />
+          // The live ledger's book by session, marked at the recorded bids, over its own reading.
+          <>
+            <div className="pf-layout">
+              <LadderEquityCard
+                equity={liveEquity.data}
+                order={equityOrder(liveSummary.data?.liveArm ? [{ arm: liveSummary.data.liveArm }] : [], liveEquity.data)}
+                live
+              />
+            </div>
+            <PerformanceSlide module="ladder" mode="live" armCards={false} />
+          </>
         ) : (
           <>
             <div className="pf-layout">

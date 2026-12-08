@@ -6,7 +6,8 @@ read-only.
     lots       every lot with its money laid out to add up (--arm, --open, --closed)
     summary    each arm's forward read: lots, net, holds, what is still open (--live: the live ledger,
                its held lots marked at paper's latest recorded bid, gross; unmarked where none)
-    equity     each arm by session: realized net, and realized plus open lots marked at the bid
+    equity     each arm by session: realized net, and realized plus open lots marked at the bid (--live:
+               the live ledger, marked at paper's session bids; a session with none is a gap)
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
                --live-db); both ledgers read only
     day        one session as what happened: fills folded across arms, each arm's money, quote gaps,
@@ -99,10 +100,26 @@ def _has_breaks(conn) -> bool:
 
 
 def cmd_equity(args) -> int:
-    from cherrypick.ladder import analytics, db
+    from cherrypick.ladder import analytics, db, live_db
 
-    conn = db.connect_ro(args.db)
-    return _print({"ok": True, **analytics.equity(conn, args.arm), "breaks": db.measurement_breaks(conn)})
+    if not args.live:
+        conn = db.connect_ro(args.db)
+        return _print({"ok": True, **analytics.equity(conn, args.arm), "breaks": db.measurement_breaks(conn)})
+    live_path = args.live_db or live_db.live_db_path()
+    if not pathlib.Path(live_path).exists():
+        return _print({"ok": False, "error": f"no live ledger at {live_path}: the live loop has not ticked"})
+    paper_path = db.resolve_path(args.db)
+    live = live_db.connect_ro(live_path)
+    paper = db.connect_ro(paper_path) if pathlib.Path(paper_path).exists() else None
+    try:
+        # The live loop stores no bid: its book is marked at the paper loop's session bids.
+        marked = analytics.equity(live, args.arm, bids_from=paper if paper is not None else live)
+        breaks = db.measurement_breaks(live) if _has_breaks(live) else []
+        return _print({"ok": True, "mode": "live", **marked, "breaks": breaks})
+    finally:
+        live.close()
+        if paper is not None:
+            paper.close()
 
 
 def _positive(value) -> float | None:
@@ -247,6 +264,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_summary)
     p = sub.add_parser("equity")
     p.add_argument("--arm")
+    p.add_argument("--live", action="store_true", help="the live ledger, marked at paper's session bids")
+    p.add_argument("--live-db", dest="live_db", help="the live ledger (default: live_trades.db)")
     p.set_defaults(fn=cmd_equity)
     p = sub.add_parser("shadow")
     p.add_argument("--arm", help="the paper arm to compare (default: live.arm)")
