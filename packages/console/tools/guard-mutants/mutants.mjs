@@ -56,6 +56,15 @@ export const MUTANTS = [
     replace: "return true;",
   },
   {
+    id: "console-study-compare-open",
+    breaks: "Compare › studies' read answers without an explicit backtest_results: true",
+    workspace: "server",
+    tests: ["test/study-compare-routes.test.ts"],
+    file: "src/routes/backtest.ts",
+    find: "Promise<BridgedResult<StudyCompare> | FastifyReply> => {\n      if (!backtestResultsOn(await getFeatures())) return refuse(reply);",
+    replace: "Promise<BridgedResult<StudyCompare> | FastifyReply> => {",
+  },
+  {
     id: "console-attribution-asks-to-write",
     breaks: "the attribution bridge asks core for the verb that writes its store",
     workspace: "server",

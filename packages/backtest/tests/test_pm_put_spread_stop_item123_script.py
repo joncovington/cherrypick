@@ -315,3 +315,23 @@ def test_the_document_reports_each_arm_by_vix_band(tmp_path):
     assert set(bands) == set(m.ARMS)
     assert list(bands["hold"]) == ["low", "elevated", "high", "crisis"]
     assert [bands["hold"][b]["n"] for b in ("low", "elevated", "high", "crisis")] == [1, 0, 1, 0]
+
+
+def test_the_rows_file_is_this_results_and_holds_what_its_verdict_read(tmp_path):
+    days, db = _small_store(tmp_path)
+    got = _trades(db, days)
+    doc = json.loads(json.dumps(m.document(got, days), default=str))
+    lines = m.rows_file(got, doc)
+    head, body = lines[0], lines[1:]
+    assert head["study"] == "item123" and head["inputs"] == doc["inputs"]
+    assert head["fills"] == list(m.FILLS) and head["verdict_fill"] == m.VERDICT_FILL
+    assert all(w["judged"] for w in head["windows"])
+    assert {w["key"] for w in head["windows"]} == (
+        {"judged"} if not m.RULE["splits"] else {"design", "holdout1"}
+    )
+    for arm, b in doc["arms"].items():
+        for i, part in enumerate(b["parts"]):
+            key = head["windows"][i]["key"]
+            got_n = sum(1 for r in body if (r["arm"], r["fill"], r["window"]) == (arm, m.VERDICT_FILL, key))
+            assert got_n == (0 if part["verdict"] == kit_rule.NOT_READ else part["n"])
+    assert {r["fill"] for r in body} == set(m.FILLS)

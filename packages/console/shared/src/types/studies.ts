@@ -352,3 +352,103 @@ export function isStudySlug(v: string): boolean {
 export function isIsoDate(v: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 }
+
+/** Compare › studies: the fill a comparison reads. `model` is the verdict's; `mid` is a reading only. */
+export type StudyCompareFill = "model" | "mid";
+
+/** The most studies set side by side. */
+export const STUDY_COMPARE_MAX = 6;
+
+export function isStudyCompareFill(v: string): v is StudyCompareFill {
+  return v === "model" || v === "mid";
+}
+
+/** One column of the comparison: a picked study's judged part or reported window, or the whole span. */
+export interface StudyCompareColumn {
+  key: string;
+  from: string;
+  through: string;
+  /** The studies judged on exactly this span. */
+  judged: string[];
+  /** The studies that replayed and reported this span without judging it. */
+  reported: string[];
+  whole: boolean;
+}
+
+/** One bar's word in a cell, and its reason when it could not judge. */
+export interface StudyCompareBar {
+  verdict: string | null;
+  why: string | null;
+}
+
+/**
+ * One arm's cell in one column. `verdict`: the recorded part, copied from the result. `reading`: the
+ * study's rule over a window it was not judged on, bars only. `empty`: words saying why there is none.
+ */
+export interface StudyCompareCell {
+  column: string;
+  kind: "verdict" | "reading" | "empty";
+  /** An empty cell's reason. */
+  words: string | null;
+  /** A verdict cell's recorded word for the part; null on any other. */
+  verdict: string | null;
+  n: number | null;
+  capitalT: number | null;
+  deltaT: number | null;
+  bars: Record<string, StudyCompareBar>;
+  /** Mean net per trade in whole-position dollars on the fill read; null on an empty cell. */
+  meanNet: number | null;
+  rows: number | null;
+  first: string | null;
+  last: string | null;
+}
+
+export interface StudyCompareArm {
+  arm: string;
+  /** The arm's recorded verdict and its one-line reason, from the study's result. */
+  verdict: string | null;
+  why: string | null;
+  cells: StudyCompareCell[];
+}
+
+export interface StudyCompareWindow {
+  key: string;
+  from: string;
+  through: string;
+  judged: boolean;
+}
+
+/** One picked study: the register's words, and its cells when it can be compared. */
+export interface StudyCompareStudy {
+  study: string;
+  id: number | null;
+  title: string | null;
+  hypothesis: string | null;
+  status: string | null;
+  outcome: string | null;
+  provisional: boolean;
+  holdoutSeen: boolean;
+  stale: boolean;
+  comparable: boolean;
+  /** Why it cannot be compared, in words. */
+  why: string | null;
+  verdictFill: string | null;
+  fills: string[];
+  windows: StudyCompareWindow[];
+  arms: StudyCompareArm[];
+}
+
+export interface StudyCompareDefinition {
+  term: string;
+  text: string;
+}
+
+/** The comparison of the picks, or with none picked every study and whether it can be compared. */
+export interface StudyCompare {
+  fill: StudyCompareFill;
+  columns: StudyCompareColumn[];
+  studies: StudyCompareStudy[];
+  definitions: StudyCompareDefinition[];
+  /** The list form while the results gate is closed: names and register words only. */
+  withheld: boolean;
+}

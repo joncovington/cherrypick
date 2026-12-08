@@ -2796,6 +2796,37 @@ def cmd_study_report(args) -> None:
     _emit({"ok": True, "study": args.study, **studyreport.report(row, files)})
 
 
+def cmd_study_compare(args) -> None:
+    """Studies side by side, window by window (`--studies item122,item123 [--fill mid]`), or every
+    study and whether it can be compared. The backtest's `read study-compare` gives the figures; this
+    adds the register's words (`studycompare`). While the results gate is closed, a pick with a
+    licensed result or result folder is withheld and the backtest is not asked."""
+    from cherrypick.core import home as core_home
+
+    from cherrypick.orchestrator import ideaqueue, studycompare
+
+    board, _read = _board()
+    is_licensed = _licensed_while_closed()
+    if not args.studies:
+        _emit(studycompare.listing(board["rows"], None if is_licensed is not None else ideaqueue._backtest))
+        return
+    folder = core_home.home() / "data" / "backtest" / "results" / "research"
+    licensed = None
+    if is_licensed is not None:
+
+        def licensed(row: dict) -> bool:
+            return (
+                any(is_licensed(r["path"]) for r in row.get("results") or [])
+                or (folder / row["study"]).is_dir()
+            )
+
+    picks = [x.strip() for x in args.studies.split(",") if x.strip()]
+    out = studycompare.compare(picks, args.fill, board["rows"], ideaqueue._backtest, licensed=licensed)
+    _emit(out)
+    if not out.get("ok"):
+        sys.exit(1)
+
+
 def _board(cfg=None):
     """The studies board and the reader it used (`read(path) -> (data, modified)`). With `cfg`, each
     row's waiting-on line knows the forward checks its register row declares; without, or when a
@@ -3208,6 +3239,7 @@ def build_parser() -> argparse.ArgumentParser:
             "forward-checks",
             "scorecard",
             "study-report",
+            "study-compare",
             "retests",
             "run-earnings-entry",
             "run-earnings-exit",
@@ -3565,6 +3597,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--step", default=None, help="For queue-add: what the task does there, a slug (default: the kind)"
     )
     parser.add_argument(
+        "--studies",
+        default=None,
+        help="For study-compare: the studies to set side by side, comma separated (item122,item123); "
+        "none lists every study and whether it can be compared",
+    )
+    parser.add_argument(
+        "--fill",
+        default="model",
+        help="For study-compare: model (the verdict's fill) or mid (a reading only)",
+    )
+    parser.add_argument(
         "--output", default=None, help="For queue-add: the file a script's conclusion is written to"
     )
     parser.add_argument(
@@ -3710,6 +3753,7 @@ def main() -> None:
         "forward-checks": lambda: cmd_forward_checks(cfg),
         "scorecard": lambda: cmd_scorecard(cfg),
         "study-report": lambda: cmd_study_report(args),
+        "study-compare": lambda: cmd_study_compare(args),
         "retests": lambda: cmd_retests(args),
         "notify-trades": lambda: cmd_notify_trades(cfg, dry_run=args.dry_run),
         "notify-status": lambda: cmd_notify_status(cfg, force=args.force, close=args.close),

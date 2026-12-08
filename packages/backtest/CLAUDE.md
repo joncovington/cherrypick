@@ -102,6 +102,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   so a holdout a failed design left unread never appears in a file the console or a person reads. A
   recorded study whose files break this is marked `holdout_seen` on its register row
   (`tools/mark_holdout_seen.py`): its holdout is spent, and the Report tab shows its design rows only.
+  A study's per-trade rows go beside its result the same way: `study.rows` writes `trades.jsonl`,
+  judged rows cut to the parts each arm's verdict read in every fill, its reported-only windows named
+  apart, and a new study from the scaffold writes it. Compare → `studies` reads only that file and
+  `results.json` (`study.compare`), and refuses rows whose `inputs` are not the result's.
 - **Every new result carries the long run** (`study.longrun.long_run`, written by the scaffold as
   `long_run`): each arm year by year over the same read parts, with the sessions it traded, its net,
   its worst drawdown, the market that year in words (SPY's return beyond ±5% rising or falling, else

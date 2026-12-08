@@ -42,6 +42,10 @@ a mirror with a test against the module itself. These are the current ones.
   orchestrator's `config.LIVE_PATH_MODULES`, read from this checkout. The orchestrator's
   `tests/test_live_path_modules.py` keeps that set equal to the packages that ship a `live_loop.py`.
   Mirrored rather than bridged because the lock is polled.
+- **Compare › studies is bridged** (`services/studyCompareBridge.ts`, memoised 30 s per argument):
+  `cherrypick.cli study-compare`, renamed to camelCase; a cell's `verdict` is kept only on a cell of
+  kind `verdict`. Pinned by `server/test/study-compare-routes.test.ts`, with the route's gate and
+  argument checks.
 - **Model a trade is bridged** (`services/manageModelBridge.ts`): `/api/manage/model`
   runs `python -m cherrypick.manage model` with the name and the leg text, refused here before any
   process starts unless both read as manage reads them (`LEG`, `server/test/manage-model-bridge.test.ts`).

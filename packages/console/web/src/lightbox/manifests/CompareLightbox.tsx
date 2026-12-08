@@ -3,6 +3,7 @@ import { ScorecardTab } from "../../pages/Compare/ScorecardTab";
 import { CalendarTab } from "../../pages/Compare/CalendarTab";
 import { PortfolioTab } from "../../pages/Compare/PortfolioTab";
 import { SlicesTab } from "../../pages/Compare/SlicesTab";
+import { StudiesTab } from "../../pages/Compare/StudiesTab";
 import { SignalsTab } from "../../pages/Compare/SignalsTab";
 import { SettingsTab } from "../../pages/Compare/SettingsTab";
 import { ModuleFrame } from "../ModuleFrame";
@@ -23,6 +24,8 @@ export const slides: SlideDef[] = [
   { id: "portfolio", label: "portfolio", render: () => <PortfolioTab /> },
   // B5: an arm's in-sample slice report (`technicals slices`); never a gate. Fails closed on backtest.
   { id: "slices", label: "slices", render: () => <SlicesTab /> },
+  // Research studies side by side, window by window (orchestrator study-compare). Fails closed on backtest.
+  { id: "studies", label: "studies", render: () => <StudiesTab /> },
   // #1179: a signal studied on the underlying alone (packages/backtest signalstudy.py). Open to every
   // reader; a licensed result is withheld on the server unless the backtest feature is on.
   { id: "signals", label: "signals", render: () => <SignalsTab /> },
@@ -36,6 +39,7 @@ const SOURCE: Record<string, string> = {
   arms: "core.compare · core.analysis",
   calendar: "core.metrics",
   portfolio: "core.portfolio",
+  studies: "orchestrator study-compare",
   signals: "backtest signalstudy",
   settings: "automations words, module arms",
 };

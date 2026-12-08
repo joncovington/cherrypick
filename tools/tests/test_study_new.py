@@ -186,3 +186,15 @@ def test_the_generated_test_carries_a_stall_test_that_fails_until_the_store_is_w
     )
     assert "sqlite3.connect(" in ast.unparse(guard) and "m.trades(inputs, conn, rep)" in ast.unparse(guard)
     assert "guard.assert_quiet()" in ast.unparse(fn)
+
+
+def test_the_study_writes_its_rows_file_beside_the_result(repo):
+    # A study without a rows file cannot be compared with others (Compare › studies).
+    script, _ = sn.write("item78", "dividend_spread", repo=repo)
+    tree = ast.parse((repo / script).read_text(encoding="utf-8"))
+    study = _function(tree, "cmd_study")
+    calls = [ast.unparse(n) for n in ast.walk(study) if isinstance(n, ast.Call)]
+    assert any(c.startswith("kit_rows.write(") and "rows_file(arms, doc)" in c and "smoke=args.smoke" in c
+               for c in calls)  # fmt: skip
+    rows_file = ast.unparse(_function(tree, "rows_file"))
+    assert "kit_rows.lines(" in rows_file and "by_fill={'model': arms}" in rows_file

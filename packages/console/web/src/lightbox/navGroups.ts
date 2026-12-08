@@ -412,6 +412,9 @@ export const COMPARE_SLIDES = [
   // 2026-10-30, from Backtest: an arm's in-sample slice report (B5). Fails closed on the backtest
   // feature (`FAIL_CLOSED_SLIDES`): a report may come from a licensed replay.
   { id: "slices", label: "slices" },
+  // Picked research studies side by side, window by window: each study's recorded verdict, readings
+  // elsewhere. Fails closed on the backtest feature: every figure is a licensed result.
+  { id: "studies", label: "studies" },
   // A signal studied on the underlying alone (packages/backtest signalstudy.py, #1179). Open to every
   // reader, so a study over public bars outlives a subscription; the server withholds a licensed one.
   { id: "signals", label: "signals" },
