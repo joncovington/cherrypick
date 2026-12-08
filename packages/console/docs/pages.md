@@ -744,6 +744,17 @@ reads the current measurement era by session; the drawdown tile reads the automa
 so the two can differ. Neither shows until the performance read has the automation. Its drawdown
 chart stops where its net stops being recorded, as on an arm's page.
 
+**A modelled close is marked wherever it is counted** (`components/ModelledMark.tsx`, over
+`MODELLED_KINDS` in `@console/shared`; a floor settlement is the one kind): a "⚑ floor" chip on a
+row, a flag on a card (with a warning first in its ?), and a note in words under a table holding a
+marked row, since a touch screen has no hover. Totals give the P&L without them beside the whole
+net, which stays the figure: the history footer (over the dates the URL names), the groups' "net,
+all" (each group's in the index note, the members' in the group's), the by-arm net and the group's
+net P&L tile (`floorFoot`). Drawdowns, costs, the premium card, the strip, drawdown by session and
+every analysis card give the flag and the count only. The strip and drawdown by session count from
+their own current-era read (`modelled` on the metrics group), the analysis cards from the arm's
+(`modeled`), the rest from the all-time automations line.
+
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
 
