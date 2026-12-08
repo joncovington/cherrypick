@@ -609,6 +609,7 @@ export function TodayConditionsCard({
   help = TODAY_HELP,
   dimWords = {},
   none = "That session has no reading.",
+  flag,
 }: {
   cuts: RegimeCuts;
   arm: string;
@@ -616,6 +617,8 @@ export function TodayConditionsCard({
   help?: CardHelpContent;
   dimWords?: Record<string, string>;
   none?: ReactNode;
+  /** A caveat beside the ?, as on `Card` (automations: the modelled closes its read counts). */
+  flag?: ReactNode;
 }) {
   const today = cuts.today ?? null;
   const row = cuts.arms.find((a) => a.arm === arm);
@@ -624,7 +627,7 @@ export function TodayConditionsCard({
   const cells = row.today ?? {};
   const dims = Object.keys(cells);
   return (
-    <Card title="today's conditions" className="lv-12" collapseKey={`regime-${cuts.module}-today`} help={help}>
+    <Card title="today's conditions" className="lv-12" collapseKey={`regime-${cuts.module}-today`} help={help} flag={flag}>
       <p className="muted" style={{ marginTop: 0 }}>
         {lead ?? (
           <>

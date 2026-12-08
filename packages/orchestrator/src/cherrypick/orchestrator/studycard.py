@@ -108,17 +108,24 @@ def waiting_on(
     has_script: bool = True,
     today: date | None = None,
     unqueued: str | None = None,
+    has_chain: bool = True,
+    reread: int | None = None,
 ) -> dict:
     """`{on, line}` for one register row. `tasks` are the study's queue rows; `forward` its forward
     checks (`forwardcheck.run`'s rows for the study), or None when they were not read, which is said
     and never passed off as no sessions; `written` says a result file is there with no verdict
     recorded; `has_script` that its first script exists in this checkout; `unqueued` why the
-    auto-queue job could not queue it (`studyautoqueue.held`)."""
-    on, line = _waiting(row, tasks, forward, written, has_script, today or date.today(), unqueued)
+    auto-queue job could not queue it (`studyautoqueue.held`); `has_chain` that its first script
+    declares a CHAIN (a tracker run by hand does not); `reread` its `REREAD_DAYS`, when it is read again."""
+    on, line = _waiting(
+        row, tasks, forward, written, has_script, today or date.today(), unqueued, has_chain, reread
+    )
     return {"on": on, "line": line}
 
 
-def _waiting(row, tasks, forward, written, has_script, today, unqueued=None) -> tuple[str, str]:
+def _waiting(
+    row, tasks, forward, written, has_script, today, unqueued=None, has_chain=True, reread=None
+) -> tuple[str, str]:
     status = row.get("status")
     if status == "retired":
         return "nothing", "Retired without a run."
@@ -161,9 +168,13 @@ def _waiting(row, tasks, forward, written, has_script, today, unqueued=None) -> 
     if not has_script:
         return "code", "Its script is not in this checkout yet."
     if not [t for t in tasks if t.get("status") != "cancelled"]:
+        if not has_chain:
+            return "forward", "Its script queues no chain: run it by hand once its declared sample is in."
         if unqueued:
             return "you", f"Not queued by itself: {unqueued.rstrip('.')}."
         return "you", "Declared and not queued: queue its chain."
+    if reread:
+        return "forward", f"Read again every {reread} days until its sample is in."
     return "you", "Its steps finished and no result is written: look at the last step."
 
 

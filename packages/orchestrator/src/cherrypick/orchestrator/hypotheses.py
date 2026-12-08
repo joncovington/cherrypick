@@ -921,13 +921,16 @@ def board(
     has_script=lambda row: True,
     today=None,
     unqueued: dict[str, str] | None = None,
+    chain_of=lambda row: (True, None),
 ) -> dict:
     """The studies board: each register row joined with its result
     files' verdicts and its research-queue rows, with its card, what was done about its result, and
     the one line saying what it is waiting on (`studycard.waiting_on`; `forward` are the forward
     checks, None when they were not read; `has_script(row)` whether its first script is in this
-    checkout; `unqueued` why the auto-queue job could not queue a study). `awaiting_decision` lists
-    the results that name a consequence nobody has acted on.
+    checkout; `unqueued` why the auto-queue job could not queue a study; `chain_of(row)` whether its
+    first script declares a CHAIN and its `REREAD_DAYS`, None when it is read once).
+    A study read again whose results say only `no verdict` is waiting for its sample, not a person.
+    `awaiting_decision` lists the results that name a consequence nobody has acted on.
 
     `read(path)` returns `(data, modified)` for a
     `{home}/...` or absolute path, `(None, None)` when the file is absent or unreadable.
@@ -976,6 +979,7 @@ def board(
             group = "observation"
         else:
             group = "in_progress" if active or status == "running" else "declared"
+        has_chain, reread = chain_of(r)
         stamps = [q.get(k) for q in tasks for k in ("finished_at", "started_at", "created_at") if q.get(k)]
         stamps += [x["modified"] for x in results if x["modified"]]
         rows.append({
@@ -997,8 +1001,15 @@ def board(
                 forward=None if forward is None else checks.get(str(r.get("study")), []),
                 # A result with a verdict word in it and no verdict recorded: one to record. The
                 # board has read the files already; `awaiting_verdict` answers from the file names.
-                written=any(x["present"] and x["verdicts"] is not None for x in results),
+                written=any(
+                    x["present"]
+                    and x["verdicts"] is not None
+                    and not (reread and all(w["verdict"] == "no verdict" for w in x["verdicts"]))
+                    for x in results
+                ),
                 has_script=has_script(r),
+                has_chain=has_chain,
+                reread=reread,
                 today=today,
                 unqueued=(unqueued or {}).get(str(r.get("study"))),
             ),

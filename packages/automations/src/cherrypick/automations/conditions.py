@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from cherrypick.core import marketregime
 from cherrypick.core import regimecuts as rc
+from cherrypick.core.analysis import modeled_counts
 from cherrypick.core.metrics import MIN_EFFECTIVE_N
 
 #: The market dimensions an automation is cut by, each a key of a `marketregime.classify` label.
@@ -157,4 +158,8 @@ def cut(
         )
         for s, v in today.items()
     }
+    # Closes modelled rather than measured among the trades read, by kind (#1686): the card flags them.
+    # Present only when one is counted; no figure above changes.
+    if modeled := modeled_counts(rows):
+        doc["modeled"] = modeled
     return doc

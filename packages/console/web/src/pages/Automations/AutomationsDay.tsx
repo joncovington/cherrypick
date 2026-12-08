@@ -12,7 +12,8 @@ import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { useAutomationsDay } from "../../lib/api";
 import { dollars } from "../../lib/format";
-import { automationHref } from "./automationsModels";
+import { automationHref, floorFoot } from "./automationsModels";
+import { ModelledChip, ModelledNote, modelledFoot } from "../../components/ModelledMark";
 
 /**
  * Automations › today, one session as it happened: what each automation did, what it holds, what the
@@ -207,6 +208,17 @@ function when(card: AutomationDayCard, session: string): string {
   return `${entered} · open`;
 }
 
+/** It settled, or its estimate settles, with a far leg at its floor: a modelled close (#1686). */
+function atFloor(v: AutomationDayPosition): boolean {
+  return v.exit?.floorSettled === true || v.settling?.floorSettled === true;
+}
+
+/** The realized tile's foot with the floor closes it counts and the net without them, as the
+ * performance tiles give it (`floorFoot`); `base` alone with none. */
+function realisedFoot(m: AutomationDayCard | AutomationsDay["book"], base: string): string {
+  return floorFoot({ floorSettled: m.realisedFloor, netPriced: m.realisedPriced } as Parameters<typeof floorFoot>[0], base);
+}
+
 function AutomationCard({ card, session }: { card: AutomationDayCard; session: string }) {
   const s = STATE[card.state];
   const d = card.decision;
@@ -237,6 +249,12 @@ function AutomationCard({ card, session }: { card: AutomationDayCard; session: s
           <div key={v.positionId} className="ad-pos">
             <p className="ad-what">
               {legWords(v)}, {perShare(v.entryMid)}
+              {atFloor(v) ? (
+                <>
+                  {" "}
+                  <ModelledChip kinds={["floor_settled"]} />
+                </>
+              ) : null}
             </p>
             {v.state === "held" ? <p className="ad-why">Held from {v.entrySession}.</p> : null}
             {v.state === "settling" && v.mark !== null ? (
@@ -536,23 +554,25 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
               k="Realized net"
               v={money(doc.book.realised)}
               cls={tone(doc.book.realised)}
-              foot={
+              foot={realisedFoot(
+                doc.book,
                 doc.book.realised === null
                   ? "the session is not over"
                   : c.closed + c.settled === 0
                     ? "nothing closed or settled"
-                    : "closed and settled today"
-              }
+                    : "closed and settled today",
+              )}
             />
             <Tile
               k="Settling, estimated"
               v={doc.book.settling === null ? "—" : money(doc.book.settling)}
               cls={tone(doc.book.settling)}
-              foot={
+              foot={modelledFoot(
+                doc.book.settlingFloor > 0 ? { floor_settled: doc.book.settlingFloor } : {},
                 firstSettling === null
                   ? "nothing expired unsettled"
-                  : `at ${settlingSym} ${price(firstSettling.spot)}, ${firstSettling.time ?? ""}`
-              }
+                  : `at ${settlingSym} ${price(firstSettling.spot)}, ${firstSettling.time ?? ""}`,
+              )}
             />
             <Tile
               k="Open: change today"
@@ -602,6 +622,12 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
                   <tr key={r.name}>
                     <td>
                       <Link to={automationHref(r.name)}>{r.name}</Link>
+                      {r.realisedFloor + r.settlingFloor > 0 ? (
+                        <>
+                          {" "}
+                          <ModelledChip kinds={["floor_settled"]} />
+                        </>
+                      ) : null}
                     </td>
                     <td className={`mono ${tone(r.realised)}`}>{money(r.realised)}</td>
                     <td className={`mono ${tone(r.settling)}`}>{money(r.settling)}</td>
@@ -619,6 +645,18 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
               </tbody>
             </table>
           </div>
+          <ModelledNote
+            counts={doc.book.realisedFloor > 0 ? { floor_settled: doc.book.realisedFloor } : {}}
+            scope="today"
+            withoutFloor={doc.book.realisedPriced}
+          />
+          {doc.book.settlingFloor > 0 ? (
+            <p className="modelled-note">
+              ⚑ {String(doc.book.settlingFloor)} {plural(doc.book.settlingFloor, "settling estimate")}{" "}
+              {plural(doc.book.settlingFloor, "settles", "settle")} a far leg at its floor: an estimate of a floor value, not a measured
+              close.
+            </p>
+          ) : null}
           <p className="muted ad-foot">
             Each automation holds its own positions, so the rows add up to the book. Net is gross less fees, settlement and slippage. A
             settling figure is worked out at the last price and becomes the settled one when the close posts. Marks are at the mid, before

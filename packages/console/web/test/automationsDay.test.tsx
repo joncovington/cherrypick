@@ -66,6 +66,9 @@ const card = (over: Partial<AutomationDayCard>): AutomationDayCard => ({
   settling: null,
   change: null,
   unrealised: null,
+  realisedFloor: 0,
+  realisedPriced: null,
+  settlingFloor: 0,
   ...over,
 });
 
@@ -82,6 +85,7 @@ const SETTLING = pos({
     settlement: 0,
     slippage: 5,
     net: 488.5,
+    floorSettled: false,
   },
 });
 const HELD = pos({
@@ -156,7 +160,7 @@ const DOC: AutomationsDay = {
   off: 12,
   retired: 3,
   counts: { due: 2, entered: 1, passed: 1, noData: 0, pending: 0, settling: 1, settled: 0, closed: 0, open: 1 },
-  book: { realised: null, settling: 488.5, change: -150, unrealised: -100 },
+  book: { realised: null, settling: 488.5, change: -150, unrealised: -100, realisedFloor: 0, realisedPriced: null, settlingFloor: 0 },
   ahead: {
     session: "2026-11-17",
     weekday: "Tue",
@@ -206,6 +210,7 @@ describe("Automations › today", () => {
         settlement: 0,
         slippage: 5,
         net: 488.5,
+        floorSettled: false,
       },
     });
     const doc = {
@@ -217,6 +222,53 @@ describe("Automations › today", () => {
     expect(out).toContain("Settled at 5996.00");
     expect(out).toContain('<span>Net</span><span class="mono pnl-pos">+$488.50</span>');
     expect(out).not.toContain("Estimated net");
+  });
+
+  it("marks a close and an estimate at a floor, counts them, and gives the realized net without them (#1686)", () => {
+    const exit = (net: number, floorSettled: boolean) =>
+      pos({
+        positionId: `p${String(net)}`,
+        state: "settled",
+        settling: null,
+        exit: {
+          reason: "settlement",
+          session: "2026-11-16",
+          time: null,
+          settlePrice: 5996,
+          exitValue: 0,
+          gross: net,
+          fees: 0,
+          settlement: 0,
+          slippage: 0,
+          net,
+          floorSettled,
+        },
+      });
+    const floored = { ...SETTLING, positionId: "est", settling: { ...SETTLING.settling!, floorSettled: true } };
+    const doc: AutomationsDay = {
+      ...DOC,
+      cards: [
+        card({ name: "far", state: "settled", positions: [exit(-900, true)], realised: -900, realisedFloor: 1, realisedPriced: null }),
+        card({ name: "near", state: "settled", positions: [exit(300, false)], realised: 300, realisedFloor: 0, realisedPriced: 300 }),
+        card({ name: "est", state: "settling", positions: [floored], settling: 488.5, settlingFloor: 1 }),
+      ],
+      book: { ...DOC.book, realised: -600, settling: 488.5, realisedFloor: 1, realisedPriced: 300, settlingFloor: 1 },
+      counts: { ...DOC.counts, settled: 2, settling: 1 },
+    };
+    const out = html(<DayView doc={doc} />);
+    // A chip on each position at a floor, and on its automation's name in the net table: four in all.
+    expect(out.match(/class="chip chip-warn modelled-chip"/g)?.length).toBe(4);
+    expect(out).toContain("closed and settled today; 1 settled at a floor, P&amp;L without it $300.00");
+    expect(out).toContain("15:59; counts 1 trade settled at a floor");
+    expect(out).toContain("⚑ 1 close today settled at a floor");
+    expect(out).toContain("P&amp;L without it is $300.00.");
+    expect(out).toContain("1 settling estimate settles a far leg at its floor");
+  });
+
+  it("marks nothing on a day with no floor trade", () => {
+    const out = html(<DayView doc={DOC} />);
+    expect(out).not.toContain("modelled");
+    expect(out).not.toContain("⚑");
   });
 
   it("says when the last mark is older than the last price the estimate uses", () => {

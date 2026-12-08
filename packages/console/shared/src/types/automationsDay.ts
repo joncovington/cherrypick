@@ -63,6 +63,8 @@ export interface AutomationDaySettling {
   settlement: number;
   slippage: number;
   net: number;
+  /** The estimate settles a far leg at its floor: a modelled close, not a measured one (#1686). */
+  floorSettled: boolean;
 }
 
 export interface AutomationDayExit {
@@ -76,6 +78,8 @@ export interface AutomationDayExit {
   settlement: number | null;
   slippage: number | null;
   net: number | null;
+  /** It settled with a far leg at its floor: its net is that floor, not a measured close (#1686). */
+  floorSettled: boolean;
 }
 
 export type AutomationPositionDayState = "settling" | "settled" | "closed" | "entered" | "held";
@@ -110,6 +114,12 @@ export interface AutomationDayMoney {
   settling: number | null;
   change: number | null;
   unrealised: number | null;
+  /** Of the closes in `realised`, how many settled at a floor (#1686). */
+  realisedFloor: number;
+  /** `realised` without them; null when no measured close is left. */
+  realisedPriced: number | null;
+  /** Of the settling estimates, how many settle at a floor; counted only, no figure without them. */
+  settlingFloor: number;
 }
 
 export interface AutomationDayCard extends AutomationDayMoney {
