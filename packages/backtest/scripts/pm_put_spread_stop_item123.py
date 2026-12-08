@@ -12,6 +12,7 @@ regular session from `WINDOW["from"]` through `WINDOW["through"]` (early closes 
 - sell the highest two-sided put at or below spot less the expected move, and buy the put `WIDTH`
   points under it. One spread. The credit must lie between zero and the width.
 
+Every session is holdout under the suite's 2020-01-01 split, judged once: there is no design part.
 Four arms on the same entries, Holm across them:
 
 - `hold`: held to the session's close and cash-settled ($5 per in-the-money leg).
@@ -53,15 +54,16 @@ from cherrypick.backtest.study.reported import only_read, read_parts
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
 
-#: The kit's three bars on each arm, over one run cut at the backtest's declared split.
+#: The kit's three bars on each arm, over one run. The suite's split is 2020-01-01 (design 2000-2019,
+#: holdout 2020 on); the store starts on 2022-05-16, so there is no design part: every session is
+#: holdout, judged once.
 RULE = {
     "t_bar": 2.0,
     "min_n": 100,
-    "holdout_min_n": 50,
     "tail": {"per_year": "sample", "resamples": 10000, "seed": 123},
     "delta": True,
-    "splits": ["2025-07-01"],
-    # Holm across the four arms, on the design part's capital and delta p.
+    "splits": [],
+    # Holm across the four arms, on each arm's capital and delta p.
     "holm": {"alpha": 0.05, "bars": ["capital", "delta"]},
     # A part where more than this share of an arm's sessions could not be priced is no verdict.
     "coverage": {"max_skipped_share": 0.10},

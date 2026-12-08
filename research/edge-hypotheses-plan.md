@@ -64,6 +64,13 @@ written are not re-judged. The arithmetic is `cherrypick.core.robustness`
   each trade counted in the part holding its entry session. The holdout part counts only after a
   design pass. Cuts not named here are reported, never judged. Declarations already written keep
   their own windows.
+  - **The suite's split (the user's rule, 2026-12-07):** design is 2000-01-01 through 2019-12-31,
+    and the holdout is 2020-01-01 to the latest session, so the split date is `2020-01-01`. History
+    that starts later than 2000 starts design where it starts.
+  - **A study whose data starts in 2020 or later has no design part** (every intraday 0DTE store,
+    from 2022-05-16, among them). It is judged on the holdout alone, in one read: `RULE` has
+    `splits: []` and no `holdout_min_n`. With nothing seen before it, that read is the verdict, and
+    a fail cannot be re-tuned against the same sessions.
 - **The three bars** (`cherrypick.backtest.study.checks`), each with its declared t bar, sample
   floor, trades per year, resamples and seed: capital (net less the bill on the buying power held),
   tail (the 99th-percentile one-year drawdown under a year of mean net), and delta for a structure
@@ -12104,7 +12111,7 @@ setup and structure:
 asked a return for a new mechanism. Two are named here. A 14:00 spread holds two hours of variance, not
 six, and the premium left decays fastest in the last two hours. A stop caps a loss that item 122 rode
 to settlement. MEIC's studies replayed these same 0DTE sessions, and the owner read item 122's
-holdout window (the same calendar span) at 10:00 before this was declared, so **any pass is
+whole window (the same calendar span) at 10:00 before this was declared, so **any pass is
 provisional**.
 
 - **Question:** does a $20-wide SPX 0DTE put spread, sold at 14:00 ET with its short at 0.85 of the
@@ -12133,8 +12140,8 @@ provisional**.
     of one, two or three credits before costs. Held to the close otherwise. MEIC's live rule stops a
     side when its cost reaches 0.95 of the whole condor's credit, near a loss of one side credit on a
     balanced condor, so `stop1` is its nearest single-side form.
-  - Holm's step-down at 0.05 runs on each arm's design p, the larger of its capital and delta p. An
-    arm the kit passes but Holm refuses fails, and its holdout is not read.
+  - Holm's step-down at 0.05 runs on each arm's p, the larger of its capital and delta p. An arm the
+    kit passes but Holm refuses fails.
 - **Costs and fills:** the verdict fill. Mid, less core's slippage (`fees.slippage_dollars`) on each
   fill, the stop's buy-back included. Core's fee schedule: the open fee, the index exchange and
   regulatory fees on every leg, none to close, $5 per in-the-money leg at settlement. The script
@@ -12144,10 +12151,12 @@ provisional**.
   bill; and its **financed delta**, the control: the spread's entry delta in index shares, from each
   leg's stored delta, times the index's move from the 14:00 spot to the arm's exit (the settlement
   close, or the spot at the stop's minute), plus the bill on the same capital.
-- **The rule (`RULE`):** the kit's three bars on each arm over one run, cut at **2025-07-01**:
-  capital, tail and delta, t bar 2. Fewer than 100 design trades or 50 holdout trades is no verdict.
-  The tail bar is a year of trades at the sample's own rate, 10,000 resamples, seed 123. The holdout
-  is read only after a design pass, Holm included. A pass needs every bar in every part read.
+- **Windows (the suite's split, the user's rule of 2026-12-07):** the store starts on 2022-05-16,
+  after the 2020-01-01 split, so this study has **no design part**. Every session is holdout, judged
+  once, on one run: `splits: []`.
+- **The rule (`RULE`):** the kit's three bars on each arm over the one part: capital, tail and
+  delta, t bar 2. Fewer than 100 trades is no verdict. The tail bar is a year of trades at the
+  sample's own rate, 10,000 resamples, seed 123. A pass needs every bar, Holm included.
 - **Coverage floor:** per arm, a part where more than 10% of its sessions could not be priced is no
   verdict for it. A session skipped whole counts against every arm. A session whose expected-move put
   lies past the store's 40 strikes either side of spot is a skip, counted here.
@@ -12169,8 +12178,8 @@ provisional**.
   - *Drift:* the spread is long the index and the index rose over the window. **Check:** the delta bar.
   - *The tail:* a few sessions that fell through the strike decide it. **Check:** the tail bar, the
     five worst sessions, and the stop arms against `hold` on the same sessions.
-  - *A calm span:* **Check:** the design holds 2022's bear market; the holdout holds April 2025's
-    selloff; results by year are reported.
+  - *A calm span:* **Check:** the window holds 2022's bear market and April 2025's selloff; results
+    by year are reported.
   - *Fills:* a stop buys back into a widening market. **Check:** the verdict fill concedes slippage on
     the stop's own minute's quotes; mid is reported beside it.
   - *A chosen setting:* **Check:** the time is MEIC's live entry, the strike, width and costs are
@@ -12185,8 +12194,10 @@ provisional**.
   - A position is never open past the session. A settlement close missing from the store skips the
     session, counted.
   - One day of bill on a two-hour hold overstates the bill, against the trade.
-  - The owner has seen this window's sessions at 10:00 (item 122, holdout included); nothing from
-    that reading sets a value here beyond the user's choice of time and exit.
+  - The owner has seen this window's sessions at 10:00 (item 122, every part); nothing from that
+    reading sets a value here beyond the user's choice of time and exit.
+  - With no design part there is no earlier read to tune against, and none to confirm a pass
+    against: a pass is one read of the whole window, and stays provisional.
 - **Data and results:** `packages/backtest/scripts/pm_put_spread_stop_item123.py study`, queued with
   `run.py queue-chain` (a smoke over the first ten sessions, then the study). It reads only
   `SPX-60s-full.db` and the Treasury curve. Licensed: results stay under
@@ -12211,8 +12222,8 @@ provisional**.
   "window": "0dte",
   "measure": "SPXW same-day put spread, short the highest two-sided put at or below spot less 0.85 of the 14:00 at-the-money straddle mid, long 20 points under, sold at 14:00 ET on every regular full session 2022-05-16 to 2026-12-04; held to the close, or bought back at the first minute whose mid is at least 2, 3 or 4 times the credit; net after core's fees and slippage on the width less the credit, against the entry delta financed on the same capital",
   "expected": "the spread earns on its capital and beyond its own delta held in the index from 14:00 to its exit",
-  "sample": "one run cut at 2025-07-01; < 100 design or < 50 holdout trades = no verdict; > 10% of a part's sessions unpriced = no verdict for that arm; any pass provisional (MEIC's studies and item 122 read these sessions)",
-  "rule": "RULE: the kit's capital, tail and delta bars per arm, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 123; Holm at 0.05 across the four arms on each design part's larger of capital and delta p; holdout read only after a design pass",
+  "sample": "one run, all holdout under the suite's 2020-01-01 split (no design part, the store starts 2022-05-16); < 100 trades = no verdict; > 10% of sessions unpriced = no verdict for that arm; any pass provisional (MEIC's studies and item 122 read these sessions)",
+  "rule": "RULE: splits [], the kit's capital, tail and delta bars per arm, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 123; Holm at 0.05 across the four arms on each arm's larger of capital and delta p",
   "mechanism": "two hours of variance priced by the 14:00 straddle decay fastest late in the session, and a stop cuts the sessions that fall through the strike before they settle near the width",
   "card": {
     "purpose": "Test item 122's put spread moved to MEIC's 14:00 entry, held or stopped at one, two or three credits, after costs.",
@@ -12232,7 +12243,7 @@ provisional**.
     },
     {
       "explanation": "a calm span",
-      "check": "design holds 2022, holdout holds April 2025; results by year reported"
+      "check": "the window holds 2022 and April 2025; results by year reported"
     },
     {
       "explanation": "a stop buys back into a widening market",

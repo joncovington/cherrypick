@@ -90,6 +90,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   folder in the temp folder (`reproduce-<study>-` and eight characters) that differs from it, or
   whose folder is gone, holds that study (`held`, exit 1) until a person compares the two and
   deletes it.
+- **A new study's windows are the suite's split:** design 2000 through 2019, holdout 2020 to the
+  latest session, cut at `2020-01-01`. A study whose data starts in 2020 or later has no design part
+  and is judged once on the holdout alone (`splits: []`). The plan's declaration template holds the
+  rule; declared studies keep their own windows, and the runner's `windows` setting is not a study's.
 - **A study reports only what its verdict read.** Every figure a result file carries beside the
   kit's block (a breakdown by year or band, other fills, neighbours, a placebo, worst trades, a
   planned MDE, a trade dump) is computed from the rows `study.reported.only_read` keeps for that arm,

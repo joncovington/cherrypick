@@ -288,3 +288,9 @@ def test_the_trade_sells_at_0_85_of_the_straddle_at_14_00():
     t = m.trade(sess, 5000.0, fill="mid")
     assert m.EM_MULT == 0.85 and m.ENTRY_TIME == "14:00"
     assert t["short"] <= 5000.0 - 0.85 * t["em"] < t["short"] + 5.0
+
+
+def test_every_session_is_holdout_judged_once():
+    # The store starts after the suite's 2020-01-01 split: no design part, one read.
+    assert m.RULE["splits"] == [] and "holdout_min_n" not in m.RULE
+    assert m.WINDOW["from"] >= "2020-01-01"
