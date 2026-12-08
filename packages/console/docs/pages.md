@@ -30,7 +30,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
-| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
+| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
 | Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, help | Retired; ships off. |
@@ -1315,7 +1315,7 @@ frame gained is the selector, which changes what is shown and nothing else, and 
 page ("Arm it for today from the Live page. Nothing here arms."). The frame's badge is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
 cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill follows the selector (the
-live loop's own last tick under Live). Six tabs have a live read, and a card with no data is left out
+live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
 - **today**: a sentence naming the mode, then the session as what happened, with the same day stepper as
@@ -1342,20 +1342,26 @@ rather than drawn empty:
   cross-check against the ledger, what is stopping a fund's buys, the standing dry-run intents); then the
   decision journal and the orders (working first, then the 50 most recent ended) side by side.
 - **open lots**: the live book's held lots (arm, fund, bought, shares and price, cost, target, age and
-  the 18-day flag, the sell resting at the broker, the buy's fee). No bid or value column: the live
-  ledger keeps no mark on a held lot. With nothing held the tab is one line, "No live lot is held.".
+  the 18-day flag, the sell resting at the broker, the buy's fee), then the bid and the value at it,
+  gross, with that value less the cost in brackets. The live loop stores no bid, so the mark is the paper
+  loop's latest recorded bid for the fund (`GET /api/ladder/live/summary` → `cli summary --live`), its
+  time on the cell; a fund with no recorded bid shows a dash in both, never a zero. The visible words
+  say "recorded bid" and never "paper": the help says where it comes from. With nothing held the tab is
+  one line, "No live lot is held.".
+- **arms**: the live arm's declared row (`live.arm`, named by the module before its first lot) and its
+  reading in paper's by-arm columns over the live ledger, unrealised at the recorded bid, gross. Where a
+  held lot has no recorded bid the arm reads "unmarked" and no total is drawn.
 - **history**: the sold live lots in the paper history's own columns and the same expandable trade card
   (entry + exit = gross, fees, settlement and slippage each their own column, net last; the footer's
   totals cover every sold lot, the rows the newest 200, and it counts the fees by source: `modeled` is
   the schedule's, `broker` the broker's own rows). Nothing sold is one line.
-
 - **decisions**: the live loop's own journal, full width (the same card today's detail draws), or one
   line when it is empty. Paper's decisions are never shown under Live.
 - **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in
   `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Realized and marked by
   session is paper only until the live ledger has a mark (#1950).
 
-Every other tab (arms, changes) shows one line, "No live read for this
+The changes tab shows one line, "No live read for this
 tab.", with a link to today, never the paper book's figures under a live label; help is the same in
 either mode. The ledger is absent on a machine that never ran the live loop, and then the tabs say "No
 live ledger on this machine yet."; a ledger that cannot be read says that. Accounts pass a masking step

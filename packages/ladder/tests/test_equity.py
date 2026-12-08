@@ -1,5 +1,7 @@
 """analytics.equity: each arm's book by session, realized and marked at the session's last bid."""
 
+from datetime import date
+
 from cherrypick.ladder import analytics, rules
 
 THU, FRI, MON, TUE = "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24"
@@ -104,3 +106,54 @@ def test_each_arm_starts_at_its_first_buy_and_can_be_read_alone(ledger):
 
 def test_an_empty_ledger_has_no_arms(ledger):
     assert analytics.equity(ledger) == {"arms": {}}
+
+
+# --------------------------------------------------------------------------- the live book, marked from paper
+def _live(tmp_path):
+    from cherrypick.ladder import live_db
+
+    return live_db.connect(str(tmp_path / "live_trades.db"))
+
+
+def test_the_live_summary_marks_held_lots_at_papers_latest_recorded_bid(ledger, tmp_path):
+    live = _live(tmp_path)
+    won = _lot(
+        live, "session:SOXL:1", "session", qty=7, buy=34.18, bought=MON, sold=TUE, sell=35.55, symbol="SOXL"
+    )
+    _lot(live, "session:SOXL:2", "session", qty=7, buy=33.03, bought=TUE, symbol="SOXL")
+    _tick(ledger, MON, 34.0, symbol="SOXL")
+    _tick(ledger, TUE, 33.10, symbol="SOXL", hhmm="12:00")
+    _tick(ledger, TUE, 33.19, symbol="SOXL")
+    _tick(ledger, TUE, None, symbol="SOXL", hhmm="19:59", status="no_fresh_quote")  # not a mark
+    out = analytics.live_summary(live, ledger, today=date.fromisoformat(TUE))
+    a = out["arms"]["session"]
+    assert a["closed"] == 1 and a["net_pnl"] == won["net_pnl"]
+    assert a["open"] == 1 and a["unmarked"] == 0
+    assert a["open_marked"] == round(7 * 33.19, 2)
+    assert a["unrealised_at_bid"] == round(7 * 33.19 - 7 * 33.03, 2)
+    assert out["marks"]["SOXL"] == {"bid": 33.19, "at": f"{TUE}T19:59:00-05:00"}
+    (lot,) = out["open_lots"]
+    assert lot == {
+        "position_id": "session:SOXL:2",
+        "symbol": "SOXL",
+        "bid": 33.19,
+        "at": f"{TUE}T19:59:00-05:00",
+        "value_at_bid": round(7 * 33.19, 2),
+        "change_at_bid": round(7 * 33.19 - 7 * 33.03, 2),
+    }
+
+
+def test_a_live_lot_with_no_recorded_bid_is_unmarked_never_a_loss(ledger, tmp_path):
+    live = _live(tmp_path)
+    _lot(live, "session:SOXL:1", "session", qty=7, buy=33.03, bought=TUE, symbol="SOXL")
+    _lot(live, "session:TQQQ:1", "session", qty=5, buy=46.0, bought=TUE)
+    _tick(ledger, TUE, 33.19, symbol="SOXL")
+    a = analytics.live_summary(live, ledger, today=date.fromisoformat(TUE))["arms"]["session"]
+    assert a["open"] == 2 and a["unmarked"] == 1
+    assert a["unrealised_at_bid"] is None and a["open_marked"] is None
+    lots = {x["symbol"]: x for x in analytics.live_summary(live, ledger)["open_lots"]}
+    assert lots["TQQQ"]["bid"] is None and lots["TQQQ"]["value_at_bid"] is None
+    assert lots["TQQQ"]["change_at_bid"] is None
+    # No paper ledger at all: every held lot is unmarked.
+    a = analytics.live_summary(live, None)["arms"]["session"]
+    assert a["unmarked"] == 2 and a["unrealised_at_bid"] is None

@@ -76,6 +76,14 @@ a mirror with a test against the module itself. These are the current ones.
   is refused before a process starts. `server/test/ladder-day-bridge.test.ts` pins the argv and the folds
   and, last, runs the module's own `cli day` (this checkout's source, an empty home), skipping visibly when
   Python cannot.
+- **The ladder's live summary is bridged** (`services/ladderBridge.ts`, `readLadderLiveSummary`): `cli
+  summary --live --live-db <live_trades.db>` (`analytics.live_summary`) gives the live ledger's arms with
+  their held lots marked at the paper ledger's latest recorded bid (`latest_marks`), gross, and
+  `live_arm`; a lot with no recorded bid stays null and its arm counts it `unmarked`, never zero. The
+  module opens both ledgers read only; the console's live reader still never opens the paper ledger
+  itself. A module refusal (`ok: false`, no live ledger) passes on with its reason.
+  `server/test/ladder-bridge.test.ts` pins the argv and the nulls and, last, runs the module's own verb
+  (this checkout's source, an empty home), skipping visibly when Python cannot.
 - **Flies evidence** (`services/fliesEvidenceBridge.ts`, memoised 2 min): `run.py live-gap`
   (live vs paper paired per session, split at the `completion_rule` break; each unmatched entry
   carries the other book's reason and category, each pair its largest gap, and a "why the books

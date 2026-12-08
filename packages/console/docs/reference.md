@@ -222,10 +222,12 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   store. `/advisor`
   and its old deep links redirect home. The advisor's one surface is the Builder's Variants panel.
 
-- **The ladder's Live mode (the header's Paper/Live selector, paper by default) reads the live path and nothing else.** It shows `live_loop --status` through
+- **The ladder's Live mode (the header's Paper/Live selector, paper by default) reads the live path, marked at paper's recorded bids.** It shows `live_loop --status` through
   `services/ladderLiveBridge.ts` (the gates, mode, arm, halt flag, held submissions and the last tick's
   checks are the module's own; no gate is re-derived) and `live_trades.db` through `readers/ladderLive.ts`
-  (open and sold lots, orders, the journal: the decisions tab under Live is that journal), its performance
+  (open and sold lots, orders, the journal: the decisions tab under Live is that journal), its open lots
+  and arms tabs read the module's `cli summary --live` (held lots at the paper loop's latest recorded bid,
+  gross, unmarked where none), its performance
   and costs tabs read the shared slides over `live_trades.db` (`LIVE_LEDGER`), and its today tab reads the session from the module's own
   `cli day --live` (`services/ladderDayBridge.ts`, read only). It has no write path of any kind: the live
   bridge's one verb is `--status`, the stores open read only, the routes are GETs, and the pages have no

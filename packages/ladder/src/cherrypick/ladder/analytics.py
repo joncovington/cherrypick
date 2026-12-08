@@ -80,6 +80,67 @@ def summary(conn, arm: str | None = None, *, today: date | None = None) -> dict:
     return {"arms": out}
 
 
+def latest_marks(conn) -> dict[str, dict]:
+    """fund -> {bid, at}: the latest tick that read a bid, from the paper loop's own record. The live
+    loop stores no bid, so this is where a live lot's mark comes from (#1950)."""
+    if conn is None:
+        return {}
+    has = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ladder_snapshots'")
+    if has.fetchone() is None:
+        return {}
+    rows = conn.execute(
+        "SELECT s.symbol, s.bid, s.ts FROM ladder_snapshots s JOIN ("
+        "  SELECT symbol, MAX(id) AS id FROM ladder_snapshots"
+        "  WHERE status = 'ok' AND bid IS NOT NULL GROUP BY symbol"
+        ") last ON last.id = s.id"
+    )
+    return {r[0]: {"bid": float(r[1]), "at": r[2]} for r in rows}
+
+
+def live_summary(live_conn, paper_conn, arm: str | None = None, *, today: date | None = None) -> dict:
+    """`summary` over the live ledger, its held lots marked at paper's latest recorded bid for their
+    fund (`latest_marks`), gross: shares times the bid, before the cost of selling. A held lot whose
+    fund has no recorded bid is unmarked: its arm's `open_marked` and `unrealised_at_bid` are None
+    and `unmarked` counts it. Never zero and never minus the cost. `open_lots` is each held lot's mark."""
+    out = summary(live_conn, arm, today=today)
+    marks = latest_marks(paper_conn)
+    sql, args = "SELECT * FROM ladder_positions WHERE status = 'open'", []
+    if arm is not None:
+        sql += " AND arm = ?"
+        args.append(arm)
+    held = [dict(r) for r in live_conn.execute(sql + " ORDER BY buy_time", args)]
+    lots, per_arm = [], {}
+    for r in held:
+        m = marks.get(r["symbol"])
+        cost = -(r["entry_value"] or 0.0)
+        value = None if m is None else round(r["quantity"] * m["bid"], 2)
+        lots.append(
+            {
+                "position_id": r["position_id"],
+                "symbol": r["symbol"],
+                "bid": None if m is None else m["bid"],
+                "at": None if m is None else m["at"],
+                "value_at_bid": value,
+                "change_at_bid": None if value is None else round(value - cost, 2),
+            }
+        )
+        a = per_arm.setdefault(r["arm"], {"marked": 0.0, "unmarked": 0})
+        if value is None:
+            a["unmarked"] += 1
+        else:
+            a["marked"] += value
+    for name, a in out["arms"].items():
+        p = per_arm.get(name, {"marked": 0.0, "unmarked": 0})
+        a["unmarked"] = p["unmarked"]
+        if p["unmarked"]:
+            a["open_marked"] = None
+            a["unrealised_at_bid"] = None
+        else:
+            a["open_marked"] = round(p["marked"], 2)
+            a["unrealised_at_bid"] = round(p["marked"] - a["open_cost"], 2) if a["open"] else 0.0
+    return {**out, "marks": marks, "open_lots": lots}
+
+
 def _session_bids(conn) -> dict[tuple[str, str], float]:
     """(session, fund) -> the bid of that session's last tick that read one. The feed ledger is the
     loop's own record of the quote it acted on, so the mark is the price paper would have sold at."""

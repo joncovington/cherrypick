@@ -141,6 +141,34 @@ export interface LadderSummary {
   arms: Record<string, LadderArmSummary>;
 }
 
+/** The live arm in `ladder summary --live`: held lots marked at paper's latest recorded bid (the live
+ *  loop stores none). Null where a held lot's fund has no recorded bid: unmarked, never zero. */
+export interface LadderLiveArmSummary extends Omit<LadderArmSummary, "unrealisedAtBid"> {
+  unrealisedAtBid: number | null;
+  /** Held lots with no recorded bid for their fund. */
+  unmarked: number;
+}
+
+/** One held live lot's mark, gross: shares times paper's latest recorded bid; null with none. */
+export interface LadderLiveLotMark {
+  bid: number | null;
+  /** When paper recorded that bid. */
+  at: string | null;
+  valueAtBid: number | null;
+  /** Value at the bid less the cost. */
+  changeAtBid: number | null;
+}
+
+export interface LadderLiveSummary {
+  ok: boolean;
+  error: string | null;
+  /** `live.arm`: the arm the live block runs, named before its first lot. */
+  liveArm: string | null;
+  arms: Record<string, LadderLiveArmSummary>;
+  /** By position id. */
+  openLots: Record<string, LadderLiveLotMark>;
+}
+
 /** One session of one arm in `ladder equity`. */
 export interface LadderEquityPoint {
   session: string;
