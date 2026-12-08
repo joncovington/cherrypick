@@ -1,3 +1,4 @@
+import type { ModelledCounts } from "../modelled.js";
 // ------------------------------------------------------------------- module performance (shared)
 // The suite-wide performance read every module shares: one calibration reading per arm tag,
 // via `server/src/readers/performance.ts::readModulePerformance` / `GET /api/performance/:module`.
@@ -83,6 +84,8 @@ export interface ModulePerformanceGroup {
   loopLog?: boolean;
   /** The arm marked whole (`core.excursions.armmarked`), where its module marks its arms. */
   marked?: ArmMarked;
+  /** Closes modelled rather than measured, by kind (`core.analysis.modeled_counts`); absent where none. */
+  modelled?: ModelledCounts;
   /** Which strip leads the arm's page (`core.metrics read`): marked where the arm is marked whole, by
    *  session where its module holds nothing past the close; absent where it holds positions it does
    *  not yet mark whole, which draws none. */

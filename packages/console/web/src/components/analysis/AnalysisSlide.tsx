@@ -16,6 +16,7 @@ import { useSearchParams } from "react-router-dom";
 import { Card } from "../DataTable";
 import { Section } from "../Section";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
+import { ModelledNote, modelledFlag, withModelledHelp } from "../ModelledMark";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { ArmRegime } from "./ArmRegime";
@@ -598,6 +599,8 @@ export function ArmCard({
   const deepest = dd.deepest[0]?.depth ?? null;
   const cov = a.coverage;
   const key = (part: string) => `analysis-${module}-${tag}-${part}`;
+  // Closes counted here that were modelled, not measured (#1742): every card's flag, and a line under the head.
+  const md = a.modeled;
   const stressTitle =
     s.withheld !== null
       ? `withheld: ${s.withheld}`
@@ -646,10 +649,17 @@ export function ArmCard({
       <div className="an-arm-head">
         <h2 className="an-arm-name">{tag}</h2>
         {a.window !== undefined && <WindowLine w={a.window} />}
+        <ModelledNote counts={md} noun="trade" scope="in this read" />
       </div>
 
       <Section concept="hist" tag="the run" question="How has it run?">
-        <Card title="runs and extremes" collapseKey={key("runs")} updatedAt={updatedAt} help={RUNS_HELP}>
+        <Card
+          title="runs and extremes"
+          collapseKey={key("runs")}
+          updatedAt={updatedAt}
+          flag={modelledFlag(md)}
+          help={withModelledHelp(RUNS_HELP, md, "")}
+        >
           <TileGrid count={6}>
             <Tile label="longest up run" value={String(a.session_streaks.longest_win)} tone="dim" nUnit="sessions" n={s.sessions} />
             <Tile label="longest down run" value={String(a.session_streaks.longest_loss)} tone="dim" nUnit="sessions" n={s.sessions} />
@@ -684,7 +694,13 @@ export function ArmCard({
           )}
         </Card>
         {a.held !== undefined && a.held !== null && (
-          <Card title="by days held" collapseKey={key("held")} updatedAt={updatedAt} help={HELD_HELP} flag="set by the exits">
+          <Card
+            title="by days held"
+            collapseKey={key("held")}
+            updatedAt={updatedAt}
+            help={withModelledHelp(HELD_HELP, md, "")}
+            flag={modelledFlag(md, "set by the exits")}
+          >
             <HeldRows t={a.held} />
             {a.held.skipped > 0 && (
               <p className="muted" style={{ fontSize: 11 }}>
@@ -696,7 +712,13 @@ export function ArmCard({
       </Section>
 
       <Section concept="risk" tag="how bad" question="How deep did it fall, and how much did it risk?">
-        <Card title="drawdowns and the stress test" collapseKey={key("drawdowns")} updatedAt={updatedAt} help={DRAWDOWN_HELP}>
+        <Card
+          title="drawdowns and the stress test"
+          collapseKey={key("drawdowns")}
+          updatedAt={updatedAt}
+          flag={modelledFlag(md)}
+          help={withModelledHelp(DRAWDOWN_HELP, md, "")}
+        >
           <TileGrid count={6}>
             <Tile label="drawdowns" value={String(dd.count)} tone="dim" title="falls below a previous high, by session" />
             <Tile label="deepest (session)" value={fmtMoney(loss(deepest))} tone={lossTone(deepest)} afterFees />
@@ -738,7 +760,13 @@ export function ArmCard({
         </Card>
 
         {a.capital !== undefined && (
-          <Card title="capital" collapseKey={key("capital")} updatedAt={updatedAt} help={CAPITAL_HELP}>
+          <Card
+            title="capital"
+            collapseKey={key("capital")}
+            updatedAt={updatedAt}
+            flag={modelledFlag(md)}
+            help={withModelledHelp(CAPITAL_HELP, md, "")}
+          >
             <CapitalTiles c={a.capital} />
           </Card>
         )}
@@ -749,14 +777,20 @@ export function ArmCard({
           title="without the biggest winners"
           collapseKey={key("durability")}
           updatedAt={updatedAt}
-          help={DURABILITY_HELP}
-          flag="not re-run"
+          help={withModelledHelp(DURABILITY_HELP, md, "")}
+          flag={modelledFlag(md, "not re-run")}
         >
           <DurabilityTable d={a.durability} />
         </Card>
 
         {a.execution !== undefined && (
-          <Card title="worse fills" collapseKey={key("execution")} updatedAt={updatedAt} help={EXECUTION_HELP}>
+          <Card
+            title="worse fills"
+            collapseKey={key("execution")}
+            updatedAt={updatedAt}
+            flag={modelledFlag(md)}
+            help={withModelledHelp(EXECUTION_HELP, md, "")}
+          >
             <ExecutionTable e={a.execution} />
           </Card>
         )}
@@ -765,7 +799,13 @@ export function ArmCard({
       {(cuts !== undefined || regime !== undefined) && (
         <Section concept="dir" tag="what shaped it" question="What was known at entry when it made or lost money?">
           {cuts !== undefined && (
-            <Card title="breakdowns" collapseKey={key("breakdowns")} updatedAt={updatedAt} help={BREAKDOWN_HELP} flag="not predictions">
+            <Card
+              title="breakdowns"
+              collapseKey={key("breakdowns")}
+              updatedAt={updatedAt}
+              help={withModelledHelp(BREAKDOWN_HELP, md, "")}
+              flag={modelledFlag(md, "not predictions")}
+            >
               <BreakdownSummary b={cuts} />
               <div className="pf-mores pf-push">
                 {cutTabs.map((t, i) => (

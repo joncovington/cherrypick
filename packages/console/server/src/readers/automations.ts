@@ -17,6 +17,7 @@ import { rangeClauses, type DateRange } from "./dateRange.js";
 import { hasTable, num, str, type DatabaseHandle, withReadOnlyDb } from "./db.js";
 import { EMPTY_TRADE_TOTALS, tradeTotals } from "./positionCash.js";
 import { sessionDate } from "../services/report.js";
+import { modelledKinds } from "@console/shared";
 
 /**
  * automations' read layer (packages/automations): research item 75's arms in paper, one store and no
@@ -348,6 +349,7 @@ export function automationsTradeCash(r: Record<string, unknown>, legs: Automatio
     netStress: num(r["net_stress"]),
     netMid: num(r["net_mid"]),
     legs,
+    modelled: modelledKinds(r),
   };
 }
 
@@ -368,15 +370,24 @@ export function readAutomationsHistory(config: ConsoleConfig, filter: Automation
   const range = rangeClauses("COALESCE(exit_session, expiration)", filter.range);
   clauses.push(...range.clauses);
   params.push(...range.params);
-  return withReadOnlyDb<AutomationsHistory>(dbPath(config), { rows: [], totals: EMPTY_TRADE_TOTALS }, (db) => {
-    if (!hasTable(db, "automations_positions")) return { rows: [], totals: EMPTY_TRADE_TOTALS };
+  const none: AutomationsHistory = { rows: [], totals: EMPTY_TRADE_TOTALS, floorSettled: 0, netPriced: null };
+  return withReadOnlyDb<AutomationsHistory>(dbPath(config), none, (db) => {
+    if (!hasTable(db, "automations_positions")) return none;
     const legs = legsByPosition(db);
     const out = rows(
       db,
       `SELECT * FROM automations_positions WHERE ${clauses.join(" AND ")} ORDER BY COALESCE(exit_session, expiration) DESC, entry_session DESC, arm`,
       ...params,
     ).map((r) => automationsTradeCash(r, legs.get(str(r["position_id"]) ?? "") ?? entryLegs(str(r["entry_json"]))));
-    return { rows: out, totals: tradeTotals(out) };
+    // The floor-settled rows of the same filter, and the net of the rest: the footer's "P&L without them".
+    const measured = out.filter((r) => !r.modelled.includes("floor_settled"));
+    const priced = measured.filter((r) => r.netPnl !== null);
+    return {
+      rows: out,
+      totals: tradeTotals(out),
+      floorSettled: out.length - measured.length,
+      netPriced: priced.length === 0 ? null : round2(priced.reduce((t, r) => t + (r.netPnl ?? 0), 0)),
+    };
   });
 }
 

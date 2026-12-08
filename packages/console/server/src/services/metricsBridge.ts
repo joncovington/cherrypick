@@ -10,6 +10,7 @@ import type {
   SessionDay,
   Underwater,
   ArmMarked,
+  ModelledCounts,
 } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { AsyncMemo } from "./asyncMemo.js";
@@ -54,6 +55,8 @@ export interface ModuleMetricsGroup {
   loop_log?: boolean;
   /** The arm marked whole (`core.excursions.armmarked`). */
   marked?: ArmMarked;
+  /** Closes modelled rather than measured, by kind (`core.analysis.modeled_counts`); absent where none. */
+  modeled?: ModelledCounts;
   strip?: "marked" | "by_session";
 }
 
