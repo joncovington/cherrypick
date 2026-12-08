@@ -24,6 +24,15 @@ what of its reply survives, is here.
   opened source whose given passage is on its page, a rule it does not match, or a rule the pages
   leave incomplete, in that order. An admitted candidate is the entry the check returned, with its
   verdict: switched off.
+- **The rule is the source's; a structure is the source's or ours (#1919).** Each candidate names the
+  `instrument` its source traded. An `option` or `spread` candidate carries the source's own structure,
+  and its leg count must agree. A `shares` candidate carries the signal alone (no legs, expiry, far
+  expiry or size) and its `direction`: the model never chooses a structure. The script has the
+  automations module turn it into one member per structure of the share signal's strategy type, with
+  the settings a person fixed in `advisor.structures`, and checks each member. The verifier judges the
+  family's rule once, as the source states it, instrument included; each member is admitted or refused
+  on its own check, as `<name>-<strategy>`, its own candidate in the library screen. A `shares`
+  candidate with no member is refused `no_structure_settings`.
 - **A batch is write-once and sealed** as a variants batch is: the brief's, the raw reply's and its
   own hashes, the exact model id, every refusal with its reason, and ideas the schema cannot express
   kept as text, each naming what is missing, for the signal catalog to grow from.
@@ -47,7 +56,7 @@ from cherrypick.advisor import variants as _v
 KIND_BRIEF = "advisor-scout-brief"
 KIND_BATCH = "advisor-scout-batch"
 KIND_VERIFY = "advisor-scout-verify"
-VERSION = 1
+VERSION = 2
 #: The most candidates one batch admits; the rest are refused `over_batch_size`.
 BATCH_SIZE = 20
 NAME = _v.VARIANT_NAME
@@ -98,13 +107,26 @@ PROTECTED = {
     "note": "free text, not a setting",
 }
 REQUIRED = ("symbol", "expiry", "entry", "legs")
+#: What the source traded. A `shares` candidate is a signal alone, with the side it trades.
+INSTRUMENTS = ("shares", "option", "spread")
+DIRECTIONS = ("long", "short")
+#: The keys of a structure: a `shares` candidate carries none, its members' come from the module.
+STRUCTURE_KEYS = ("legs", "expiry", "far_expiry", "size")
+SIGNAL_REQUIRED = ("symbol", "entry")
 
 REPLY_CONTRACT = {
     "candidates": [
         {
             "name": "lowercase-with-dashes, at most 40 characters, unique in the reply",
             "title": f"one line, at most {TITLE_MAX} characters",
-            "automation": "the trade as the schema writes it, only these keys: " + ", ".join(_key.SPEC_KEYS),
+            "instrument": "what the source traded: shares, option (one option) or spread (two or more)",
+            "direction": "shares only: long (it buys the shares) or short (it sells them)",
+            "automation": "the trade as the schema writes it, only these keys: "
+            + ", ".join(_key.SPEC_KEYS)
+            + ". For shares: the signal alone, no "
+            + ", ".join(STRUCTURE_KEYS)
+            + " (the structure is chosen later, not by you). For an option or a spread: the source's own"
+            " structure, nothing added",
             "mechanism": f"at most {MECHANISM_MAX} characters: why it should make money after costs, "
             "and who is on the other side",
             "sources": [
@@ -227,9 +249,7 @@ def _first_stage(c: Any, seen_names: set) -> dict[str, Any]:
             raise _Refused(f"protected_key:{k}")
         if k not in _key.SPEC_KEYS:
             raise _Refused(f"unknown_key:{k}")
-    for k in REQUIRED:
-        if k not in automation:
-            raise _Refused(f"missing_key:{k}")
+    instrument, direction = _instrument(c, automation)
     return {
         "name": name,
         "title": title.strip(),
@@ -237,7 +257,35 @@ def _first_stage(c: Any, seen_names: set) -> dict[str, Any]:
         "sources": sources,
         "automation": copy.deepcopy(dict(automation)),
         "submitted_sha": _key.spec_sha(automation),
+        "instrument": instrument,
+        "direction": direction,
     }
+
+
+def _instrument(c: Mapping, automation: Mapping) -> tuple[str, str | None]:
+    """(instrument, direction) once the automation agrees with it; raises `_Refused`."""
+    instrument = c.get("instrument")
+    if instrument not in INSTRUMENTS:
+        raise _Refused("bad_instrument")
+    if instrument == "shares":
+        direction = c.get("direction")
+        if direction not in DIRECTIONS:
+            raise _Refused("bad_direction")
+        for k in STRUCTURE_KEYS:
+            if k in automation:
+                raise _Refused(f"structure_on_shares:{k}")
+        for k in SIGNAL_REQUIRED:
+            if k not in automation:
+                raise _Refused(f"missing_key:{k}")
+        return instrument, direction
+    for k in REQUIRED:
+        if k not in automation:
+            raise _Refused(f"missing_key:{k}")
+    legs = automation["legs"]
+    count = len(legs) if isinstance(legs, list) else 0
+    if (instrument == "option") != (count == 1) or count == 0:
+        raise _Refused("instrument_legs_mismatch")
+    return instrument, None
 
 
 def _parse(raw: str) -> tuple[dict, list, str | None]:
@@ -274,9 +322,57 @@ def candidates(raw: str) -> dict[str, Any]:
         if why is not None:
             out["refused"].append({"index": i, "name": name, "reason": why})
         else:
-            out["candidates"].append(
-                {"index": i, **{k: fields[k] for k in ("name", "submitted_sha", "automation")}}
-            )
+            keys = ("name", "submitted_sha", "automation", "instrument", "direction")
+            out["candidates"].append({"index": i, **{k: fields[k] for k in keys}})
+    return out
+
+
+def _member_name(family: str, strategy: str) -> str:
+    suffix = strategy.replace("_", "-")
+    return f"{family[: 40 - len(suffix) - 1].rstrip('-')}-{suffix}"
+
+
+def _members(fields: dict, family: Any) -> tuple[list[dict], list[str]]:
+    """A `shares` candidate's members as the module built them (`structures.families[name]`), each as
+    candidate fields of its own: ([fields], the module's problems). A member that is not one, or whose
+    signal is not the reply's, keeps its reason in `refused`."""
+    if not isinstance(family, Mapping):
+        return [], []
+    problems = [str(p)[:300] for p in (family.get("problems") or [])[:PROBLEMS_MAX]]
+    out = []
+    for m in family.get("members") or []:
+        strategy = m.get("strategy") if isinstance(m, Mapping) else None
+        automation = m.get("automation") if isinstance(m, Mapping) else None
+        if not (isinstance(strategy, str) and isinstance(automation, Mapping)):
+            continue
+        signal = {k: v for k, v in automation.items() if k not in STRUCTURE_KEYS}
+        out.append(
+            {
+                **{k: fields[k] for k in ("title", "mechanism", "sources", "instrument", "direction")},
+                "name": _member_name(fields["name"], strategy),
+                "family": fields["name"],
+                "strategy_type": family.get("strategy_type"),
+                "strategy": strategy,
+                "automation": copy.deepcopy(dict(automation)),
+                "submitted_sha": _key.spec_sha(automation),
+                "refused": None if signal == fields["automation"] else "member_of_another_signal",
+            }
+        )
+    return out, problems
+
+
+def members(raw: str, structures: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """Each member of the reply's `shares` candidates that the module built (`structures.families`) and
+    whose signal is the reply's, as the script asks the module's check about it: `name` (the name it is
+    checked and admitted under), `family`, `submitted_sha` and `automation`."""
+    families = (structures or {}).get("families") or {}
+    out = []
+    for _i, _name, why, fields in _stage_one(_parse(raw)[1]):
+        if why is not None or fields["instrument"] != "shares":
+            continue
+        for m in _members(fields, families.get(fields["name"]))[0]:
+            if m["refused"] is None:
+                out.append({k: m[k] for k in ("name", "family", "submitted_sha", "automation")})
     return out
 
 
@@ -294,7 +390,8 @@ VERIFY_CONTRACT = {
                 }
             ],
             "matches_rule": "true only if the automation trades the rule the pages state, nothing added or"
-            " changed",
+            " changed, and the instrument is the one the pages trade (for shares: the signal and its"
+            " direction; its structure is not judged)",
             "differences": ["each way the automation differs from the stated rule"],
             "rule_complete": "true only if the pages state every value the automation uses",
             "unstated": ["each value the automation uses that no page states"],
@@ -319,19 +416,40 @@ def _checked(fields: dict, check: Any) -> Mapping:
     return check
 
 
-def verify_request(raw: str, brief_doc: Mapping[str, Any], checks: Mapping[str, Any]) -> dict[str, Any]:
+def _passes_check(fields: dict, checks: Mapping[str, Any]) -> bool:
+    try:
+        _checked(fields, checks.get(fields["name"]))
+    except _Refused:
+        return False
+    return True
+
+
+def verify_request(
+    raw: str,
+    brief_doc: Mapping[str, Any],
+    checks: Mapping[str, Any],
+    structures: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """What the verifier is asked: each candidate the module's check passed, in the reply's own words
-    (name, title, the automation as submitted, its sources), with the brief's schema to read the
-    automation by. Nothing of the check's (problems, entry) and nothing saved on this machine."""
+    (name, title, instrument, the automation as submitted, its sources), with the brief's schema to read
+    the automation by. A `shares` candidate is sent once, as its signal and direction, when one of its
+    members passed. Nothing of the check's (problems, entry), no member and nothing saved here."""
+    families = (structures or {}).get("families") or {}
     out = []
     for _i, _name, why, fields in _stage_one(_parse(raw)[1]):
         if why is not None:
             continue
-        try:
-            _checked(fields, checks.get(fields["name"]))
-        except _Refused:
+        if fields["instrument"] == "shares":
+            found, _problems = _members(fields, families.get(fields["name"]))
+            if not any(m["refused"] is None and _passes_check(m, checks) for m in found):
+                continue
+        elif not _passes_check(fields, checks):
             continue
-        out.append({k: copy.deepcopy(fields[k]) for k in ("name", "title", "automation", "sources")})
+        keys = ("name", "title", "instrument", "automation", "sources")
+        sent = {k: copy.deepcopy(fields[k]) for k in keys}
+        if fields["direction"]:
+            sent["direction"] = fields["direction"]
+        out.append(sent)
     return {
         "kind": KIND_VERIFY,
         "schema": copy.deepcopy(brief_doc.get("schema")),
@@ -435,6 +553,7 @@ def admit(
     verifier_model_id: str | None = None,
     verifier_error: str | None = None,
     verifier_usage: Mapping[str, Any] | None = None,
+    structures: Mapping[str, Any] | None = None,
 ) -> dict:
     """The batch a reply becomes: every candidate admitted or refused with its reason, nothing run.
     `checks` is the module's check of each first-stage candidate, by name; `known` the trade hash of
@@ -443,7 +562,11 @@ def admit(
 
     `verify_raw` is the verifier's reply about the candidates the check passed (`verify_request`);
     `verifier_error` says its call failed. Either way the batch is written: a candidate with no
-    verdict is refused `not_verified`, and the batch's `verifier` records the error."""
+    verdict is refused `not_verified`, and the batch's `verifier` records the error.
+
+    `structures` is what the script had the automations module build for each `shares` candidate
+    (`families`, by name: its `strategy_type`, `members` and `problems`) from the `settings` it was
+    given (`advisor.structures`), which the batch keeps."""
     payload, items, error = _parse(raw)
     sources_by_name = {f["name"]: f["sources"] for _i, _n, why, f in _stage_one(items) if why is None}
     found, verify_error = verdicts(None if verifier_error else verify_raw, sources_by_name)
@@ -461,38 +584,65 @@ def admit(
             "error": verifier_error or verify_error,
             "usage": dict(verifier_usage) if verifier_usage else None,
         },
+        "structures": copy.deepcopy((structures or {}).get("settings")),
         "created_at": at,
         "candidates": [],
         "refused": [],
         "ideas": [],
         "error": error,
     }
+    families = (structures or {}).get("families") or {}
     seen_trades: set = set()
-    for i, name, why, fields in _stage_one(items):
+    names = {f["name"] for _i, _n, why, f in _stage_one(items) if why is None}
+
+    def refuse(i: int, name: Any, refused: _Refused, verdict: dict | None, **more) -> None:
+        row = {"index": i, "name": name, **more, "reason": refused.args[0]}
+        if len(refused.args) > 1 and refused.args[1] is not None:
+            row["problems"] = refused.args[1]
+        if verdict is not None:
+            row["verdict"] = verdict
+        out["refused"].append(row)
+
+    def take(i: int, fields: dict, verdict: dict | None, more: dict) -> None:
         try:
-            if why is not None:
-                raise _Refused(why)
-            entry, sha = _second_stage(fields, checks.get(name), known, seen_trades, found.get(name))
+            if fields.get("refused"):
+                raise _Refused(fields["refused"])
+            entry, sha = _second_stage(fields, checks.get(fields["name"]), known, seen_trades, verdict)
             if len(out["candidates"]) >= BATCH_SIZE:
                 raise _Refused("over_batch_size")
         except _Refused as refused:
-            row = {"index": i, "name": name, "reason": refused.args[0]}
-            if len(refused.args) > 1 and refused.args[1] is not None:
-                row["problems"] = refused.args[1]
-            if fields is not None and found.get(fields["name"]) is not None:
-                row["verdict"] = found[fields["name"]]
-            out["refused"].append(row)
-            continue
+            refuse(i, fields["name"], refused, verdict, **more)
+            return
         seen_trades.add(sha)
         out["candidates"].append(
             {
                 "id": f"c{len(out['candidates']) + 1}",
-                **{k: fields[k] for k in ("name", "title", "mechanism", "sources")},
+                **{k: fields[k] for k in ("name", "title", "mechanism", "sources", "instrument")},
+                **more,
                 "automation": entry,
                 "trade_sha256": sha,
-                "verdict": found[fields["name"]],
+                "verdict": verdict,
             }
         )
+
+    for i, name, why, fields in _stage_one(items):
+        if why is not None:
+            refuse(i, name, _Refused(why), None)
+            continue
+        verdict = found.get(name)
+        if fields["instrument"] != "shares":
+            take(i, fields, verdict, {})
+            continue
+        members, problems = _members(fields, families.get(name))
+        if not members:
+            refuse(i, name, _Refused("no_structure_settings", problems or None), verdict)
+            continue
+        for m in members:
+            if m["name"] in names:
+                m["refused"] = m["refused"] or "duplicate_name"
+            names.add(m["name"])
+            more = {k: m[k] for k in ("family", "direction", "strategy_type", "strategy")}
+            take(i, m, verdict, more)
     out["ideas"] = _b.ideas(payload.get("ideas"), missing=True)
     out["sha256"] = _b.sealed(out)
     return out
