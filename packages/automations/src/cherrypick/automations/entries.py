@@ -18,6 +18,9 @@ any try got.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
+
+from cherrypick.core.clock import close_min
 
 from . import gates
 
@@ -51,7 +54,7 @@ DATA = frozenset(
         "needs_intraday",
     }
 )
-TRIGGER = frozenset({"symbol", "weekday", "entry_not_due", "no_breakout"})
+TRIGGER = frozenset({"symbol", "weekday", "off_cycle", "entry_not_due", "no_breakout"})
 LIMITS = frozenset(
     {
         "half_day_no_entries",
@@ -210,6 +213,20 @@ def funnel(reasons: Mapping[str, int], pending: int = 0) -> dict:
             "share": share(worst["stopped"]),
         },
     }
+
+
+def final(rows: list[dict], *, today: date, now_minute: int) -> list[dict]:
+    """The register as it stands once a session is over: a `pending` row of a finished session is
+    `missed`, with the reason its last tick gave. The loop's last tick is the minute before the close,
+    so a window that ends on it left its row pending for good (the rows are not rewritten). Copies."""
+    out = []
+    for r in rows:
+        if r["outcome"] == "pending":
+            day = date.fromisoformat(str(r["entry_session"]))
+            if day < today or (day == today and now_minute >= close_min(day)):
+                r = {**r, "outcome": "missed"}
+        out.append(r)
+    return out
 
 
 def from_register(rows: list[dict]) -> dict[str, dict]:

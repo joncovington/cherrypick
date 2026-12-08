@@ -90,7 +90,8 @@ GUARDED: dict[str, dict[str, str]] = {
     # loop cannot widen it either.
     "ladder": {
         "/live/dry_run": "whether the ladder sends real orders — hand-edit deliberately, never from here",
-        "/live/enabled": "ladder live is armed per-day via /live-ladder-start; this flag is a plan-rung step",
+        "/live/enabled": "ladder live is armed via /live-ladder-start; this flag is a plan-rung step",
+        "/live/arm_persists": "whether an arm stands across days — hand-edit deliberately, never from here",
         "/live/gate0_confirmed": "a human attestation string — write it by hand, with the plan doc open",
         "/live/arm": "which arm trades live — switching it is a journaled live measurement break, by hand",
         "/live/symbols": "which funds trade live money — hand-edit deliberately, never from here",

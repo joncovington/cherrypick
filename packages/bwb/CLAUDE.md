@@ -34,123 +34,34 @@ The ledger column is `arm`.
 
 ## The base structure (every book, identical)
 
-Entered every session at one fixed tick, `entry_time` (default 10:00 ET — after the open settles,
-doubly so here because a zero credit floor cannot screen out an illusory opening-quote credit).
-
-- **Expected move**: `cherrypick.core.structures.expected_move()` on the target expiration's ATM
-  straddle mids from the stream cache. A missing straddle quote refuses `no_expected_move`.
-- **Body (short x2)**: nearest listed strike to `spot - expected_move`. **Near wing (long x1)**:
-  one increment above ($5). **Far wing (long x1)**: two increments below ($10). Fixed shape.
-- **Entry gate**: must price as a net credit at mid; any positive credit qualifies. `credit_floor`
-  is a declared zero, a deliberate departure from `min_credit_pct_of_width`. Else `no_credit`.
-- **Expiration**: the NEXT PM-settled weekly Friday strictly after today (root `occ_root`, SPXW),
-  so Mon–Thu enter that week's Friday, Friday enters the next: a 1-7 DTE ladder. The third Friday
-  trades on its PM weekly; the AM-settled monthly is kept out by the root filter, never by the
-  calendar. Computed from the calendar, asserted against the cache, never nearest-matched from the
-  chain. Plans flag `am_monthly_date`. **Deferred (backlog, not a break yet):** nearest-to-
-  `dte_target` with a minimum-DTE floor; `dte_target` stays in `defaults`, reserved and unused.
-- **Cadence**: a new BWB every session per enabled book, ~5-7 concurrent per book. Position
-  identity is `(symbol, book, entry_session)`.
+One BWB per enabled book every session at `entry_time` (10:00 ET): body (short x2) at the strike
+nearest `spot - expected_move`, near wing one increment above, far wing two below, entered only at a
+net credit (`credit_floor` a declared zero), on the next PM-settled weekly Friday strictly after
+today (SPXW root, never nearest-matched from the chain). A missing straddle refuses
+`no_expected_move`. Position identity is `(symbol, book, entry_session)`. Full text: [docs/reference.md](docs/reference.md), same heading.
 
 ## The experiment design — four books, one variable each
 
-| book | add-on trigger |
-|---|---|
-| `control` | never — the BWB rides alone to expiry |
-| `delta` | the near wing's \|delta\| reaches `delta_trigger` (50Δ) — raw proximity. **Retired from 2026-10-15** (its modelled backtest lost more than `control`'s) |
-| `bounce` | peak \|delta\| since entry >= `delta_trigger` AND current <= `delta_trigger - bounce_pullback` (45Δ). No `bounce_peak` key: delta and bounce differ by exactly one condition |
-| `flip` | spot traded below `gamma_flip` since entry AND reclaimed to >= `flip * flip_buffer` (1.001) |
-
-Past `advised:` rows (the advisor's paper twins, to 2026-10-14) are history: each keeps its own arm,
-never pools into the book it shadowed, and reads its own arm's config (`management.effective_params`
-never overlays a row's `advice_params`). A config's leftover `advice` block is ignored.
-
-**The add-on** (identical for all three arms): a put credit spread bracketing the far wing — SELL
-one increment above, BUY one below — which must itself price as a credit (`addon_credit_floor`, a
-declared zero). Once triggered the position is `armed`; every tick re-prices, a non-credit tick is
-`addon_not_credit` and the arm stays live until the first credit tick fires it. An armed add-on that
-cannot price at all is recorded as a collapsed `addon_blocked:<reason>` decision (one counted row per
-session), so "waiting for a credit" and "cannot read the chain" never share a silence. **One add-on
-per position**, then the trigger disarms for good. Armed until expiry, no cutoff. After firing,
-**hold everything to expiry** on every book — early exit is reserved for a future experiment.
-
-**A missed add-on is skipped for good** (`bwb addon-missed --position-id ... --reason ... --apply`,
-dry run without `--apply`). When the loop was down while a trigger may have been met (a
-power outage, say), the trigger is not reconstructed (rules 4 and 7): the
-position is stamped `addon_missed_at`/`addon_missed_reason`, management holds it as
-`addon_missed` and never arms or fires it, its latches keep updating, and `fire_counts` reports it
-as `missed`, outside the fire rate. A later measured fire would be a different, later trade than the
-rule would have made.
-
-**Trigger cadence**: the in-session 60s resident loop, not the entry tick. Triggers are defined on
-the 60s SAMPLED series, so the loop cadence is part of the instrument — changing it is a journaled
-measurement break (flies' 60s→15s precedent).
-
-**Latch state persists on the position row** (`peak_abs_delta`, `below_flip_seen`, `armed_at`),
-updated every measured tick, so a supervisor restart cannot amnesia a morning touch.
-`triggers.derive_latches_from_ticks` re-derives them from `bwb_trigger_ticks` as the integrity
-cross-check.
-
-**gamma_flip basis**: recomputed each tick from the stream cache via `cherrypick.core.gex` — MEIC's
-basis, NOT the GEX recorder's ~5-min history, so a stalled recorder cannot freeze the trigger. The
-basis is stamped on every trigger row. A chain with no OI cached yet refuses `insufficient_gex_data`,
-so `flip` cannot arm until OI accumulates.
-
-### The `wall` book (opt-in, retired) — outside the paired design
-
-Retired because a $300-a-week edge would take ~126 weeks to read at its $1,353 weekly sd. The code keeps
-it, so its rows stay readable.
-
-`books.wall` trades a CALL-side BWB with the body at the GEX call wall (read off the same
-`gamma_flip_reading` as the flip trigger): +1 near (one increment below) / −2 body / +1 far (two
-above), net credit required. It tests whether the wall BOUNDS price over a week (the gex pin study:
-close at or below the morning wall 19–21 of 23 sessions; a pin bet captured 2/23), so its result
-**never pools** with the four base books.
-
-It is NOT in `engine.ARMS`, so "every book enters the identical BWB" stays true. It never arms
-(`triggers.evaluate` returns fired=False for an unknown book) and has no add-on yet; its trigger-tick
-cohort records the call-side candidates so a future add-on is a replay away (and its own break).
-Its spread gate is percent AND absolute money (`max_leg_spread_abs`, since OTM calls zero-bid); the
-put books' percent-only gate is deliberately untouched, since changing what they admit is a break.
-Settlement is option-type aware (`engine.settle_intrinsic`); a test pins the call mirror, because a
-transposed intrinsic would book the wall book's max loss as a win.
+- Four books, one variable each: `control` (never adds), `delta` (retired 2026-10-15), `bounce`,
+  `flip`. The add-on is a put credit spread bracketing the far wing that must price as a credit;
+  **one add-on per position**, then hold everything to expiry on every book.
+- **A missed add-on is skipped for good** (`bwb addon-missed`), never reconstructed.
+- **The 60 s trigger cadence is part of the instrument**: changing it is a journaled measurement break.
+- Latches persist on the position row; `gamma_flip` is recomputed from the stream cache each tick (no
+  OI refuses `insufficient_gex_data`).
+- Past `advised:` rows are history and never pool. The retired `wall` book is outside the paired
+  design, not in `engine.ARMS`, and never pools with the base books.
+Full text: [docs/reference.md](docs/reference.md), same heading.
 
 ## Pairing, samples and the trigger tick path
 
-Until an arm fires, its positions are byte-identical to control's — an expected
-`find_identical_readings` collision. Each arm-vs-control comparison's effective sample is its
-**fire count** (`analytics.fire_counts`), not its trade count. `delta` fires most, `flip` least; a
-quiet `flip` book is the honest state (pmcc keltner precedent). **Ladder rows are correlated**: one
-selloff can fire a trigger across several overlapping positions, so read fires by distinct
-*episode*, not by position, and surface that beside the counts.
-
-`bwb_trigger_ticks` is the module's second product: every tick, per open COHORT
-(`entry_session, structure_signature`), it records near-wing delta, peak delta, spot, gamma_flip and
-the below-flip latch — identical across the four base books. That keeps "when would each trigger
-have fired on control" answerable, and makes a forward-recorded read-side replay possible (the
-calendars `exit_policies` pattern — never vendor-imagined). `trigger_coverage()` splits `measured`
-into `spot_measured` / `flip_measured` and carries a `total_failure` flag: ticks recorded with none
-measured is a defect, not thin data: a coverage ratio that reads as a number is easy to miss, so check
-the flag.
-
-**The add-on bracket's own quotes are recorded only from 2026-09-26** (`engine.addon_bracket`, the
-one rule `plan_addon` also uses). Anything priced off tick quotes starts at 2026-09-28.
-
-### The add-on as its own trade (`addon_replay.py`, `bwb addon-replay`)
-
-Read-side, no new loop: over 08-24..09-25 delta's add-on made 73% of its gross on 19% of its
-buying power over time. Three views, paired to delta's cohorts:
-
-- **`addon-only`** — delta's add-on alone, from the legs actually filled (entry mids, settled
-  values, its own fee and slippage, the $5 settlement fee on ITM legs). Trigger timing is replayed
-  from recorded deltas and must land on the session the real arm armed (`validation`; 23/23 at build).
-- **`same_spread_other_timing`** — bounce's and flip's add-ons: what timing alone is worth.
-- **`spread-daily`** — the same bracket sold at the cohort's entry tick, no trigger; priced from
-  tick quotes, so history only from 2026-09-28 (`unpriced_cohorts` lists the rest).
-
-Count results by settlement Friday, never by fire. A paper `addon-only` arm (and `spread-daily`
-twin) follows only if the replay holds up, at a declared boundary — adding arms is measurement-
-affecting.
+- An arm-vs-control comparison's effective sample is its **fire count**, not its trade count, and
+  ladder rows are correlated: read fires by distinct episode.
+- `bwb_trigger_ticks` records every open cohort each tick; check `trigger_coverage()`'s
+  `total_failure` flag, not just its ratio.
+- Add-on bracket quotes exist only from 2026-09-26 (tick-priced views from 2026-09-28). The add-on
+  replay counts by settlement Friday, never by fire; a paper arm from it waits for a declared boundary.
+Full text: [docs/reference.md](docs/reference.md), same heading.
 
 ## Honesty rules
 
@@ -188,89 +99,38 @@ shares, no assignment, no dividend calendar. The event fee lands the next busine
 
 ## Live — one arm, per-day armed, every fill the broker's word
 
-The live path tests whether the paper result survives a fill, without disturbing the paper books. It
-refuses to arm while `modules.bwb.enabled` is false.
+The live path refuses to arm while `modules.bwb.enabled` is false. Mechanics are in
+[docs/reference.md](docs/reference.md); read the entry before changing the live path.
 
-- **Gating** (guardrail): `live.enabled`, `live.gate0_confirmed`, a per-day arm record
-  (`/live-bwb-start`, a literal YES each day), a designated account, and `live.arm` naming a base
-  book — every one re-checked on every tick and every submission, all guarded from the settings
-  surface. One list: `broker_cli.live_gates` is `live_loop.readiness` plus the arm record read as
-  the dead-man's switch reads it (a missing `live.arm` refuses in both). **The suite halt flag stops new risk only**: the entry is refused
-  (`halt_flag_present`) and an armed add-on deferred, while fills are confirmed, resting orders
-  managed and the ladder settled. Never run `--install-task` outside `/live-bwb-start`; a person arms with `--arm --confirm YES`.
-- **The structure is the paper structure.** `engine.plan_entry` plans it; `live_orders.entry_spec`
-  only collapses the body into one sell leg at double quantity with a limit (mid minus
-  `entry_concession`, floored to the nickel). Live-only rules REFUSE, never reshape: the
-  cost-derived floor (fees plus `min_net_credit_dollars` per contract, the broker's dry-run fee
-  estimate replacing the schedule when given; modelled slippage deliberately excluded — a limit fill
-  IS the credit); `max_structures_per_day` (1; a cancelled entry spends nothing); total and
-  per-expiration worst-case margin caps from expiry payoffs, RESERVING an unfired position's future
-  add-on whenever the arm can fire; the settled-net breaker; and the mark-drawdown breaker, which
-  blocks the NEXT entry only, never an exit.
-- **Kill criteria** (`live.kill`, B1 of `docs/trading-book-review-plan.md (tag archive/docs-2026-11)`, 2026-10-24): the arm's
-  frozen, dated condition for being wrong, read through `core.killcriteria.gate` after the breakers.
-  Past the 95th-percentile drawdown or losing streak of its bootstrapped evidence an entry is halved
-  (at least one); past the 99th it is refused (`kill_criteria`) and the block LATCHES
-  (`state/kill/bwb.json`, a watchdog CRITICAL) until a person clears it. Entries only. Under 100 tested
-  trades the block is a hand-written `hand_limit_dollars` and the arm trades at one. A missing block
-  refuses every entry and latches nothing. Guarded from the settings surface.
-- **The term-structure gate** (`live.vix9d_vix_max`, 2026-10-09; null = off): a live entry is refused
-  `regime_inverted` when VIX9D/VIX at the entry tick is at or above the bar, and `regime_unmeasured`
-  when either print is missing or stale. Missing data blocks an entry and never allows one. The
-  reading that decided is the one stored on the row. Live only: every paper arm still enters
-  every session, so `bwb regime-split` keeps measuring the gate against them. Setting or changing
-  it is a live measurement break: journal it.
-- **No new live risk on a quarter-end session** (`core.calendar.is_quarterly_expiry`, refusal
-  `core.live.QUARTER_END_REASON`): the entry refuses, and an armed add-on is deferred (not lost: it
-  fires on the next session's first credit tick). Paper is untouched; arming warns. First binding
-  session 2026-12-31, journaled on the live ledger.
-- **No leg opposite another live loop's** (2026-10-15, `core.livepositions.cross_module_conflict`):
-  flies and MEIC trade SPX in this account, so an entry with a leg opposite one they hold or have
-  working is refused `cross_module_sign_conflict`; it would net at the broker into a position no
-  ledger describes.
-- **Every fill is the broker's word.** An entry row is born `pending` (not marked or managed); the
-  actual credit overwrites the modelled one on confirmation, realised slippage is measured against
-  the mid at submission, and a terminal order leaves a `cancelled` row. The add-on records only a
-  pending marker; its legs are written (through the paper writer, actual credit) only on broker
-  confirmation. A dead add-on clears the marker and may re-fire with a new attempt suffix. One
-  add-on order per tick across the ladder.
-- **A resting order walks down, bounded**: one tick every `reprice_after_minutes` from the fresh
-  mid's limit, never under the row's live floor, lifting with a rising mid (only the step count is
-  monotonic); cancelled at `entry_cutoff`, `entry_cancel_after_minutes`, or when strikes move. A
-  refused cancel waits for the next poll — never a second order over one that could not be cancelled.
-- **No closing orders.** Settlement on an official print or not at all. Costs are estimates until
-  `fee_reconcile.py` replaces them with real transactions (exact matching, modelled values
-  snapshotted once, unmatched rows left alone).
-- **Identity travels with the order**: the ledger key is the order's external identifier, so an
-  uncertain submission is recovered by it (`cherrypick.core.execution`); an unreadable outcome HOLDS
-  the adapter (`broker_held` in `--status`).
-- **The paper books are untouched.** `paper_loop._manage_positions` has a `fire` seam defaulting to
-  the old behaviour (a test pins it). The live ledger is a separate file paper surfaces never read,
-  its own evidence with the same correlated-ladder caveat. Switching `live.arm` is a live
-  measurement break — journal it.
+- **Gating:** `live.enabled`, `live.gate0_confirmed`, a per-day arm record (`/live-bwb-start`, a
+  literal YES each day), a designated account and `live.arm` naming a base book, re-checked on every
+  tick and submission and guarded from the settings surface. Never run `--install-task` outside
+  `/live-bwb-start`; a person arms with `--arm --confirm YES`. The halt flag stops new risk only.
+- **The structure is the paper structure.** Live-only rules refuse, never reshape: the cost floor,
+  `max_structures_per_day` (1), worst-case margin caps reserving an unfired add-on, the settled-net
+  breaker and the mark-drawdown breaker (blocks the next entry only, never an exit).
+- **Kill criteria (`live.kill`)** through `core.killcriteria.gate`: past the 95th percentile an entry
+  is halved, past the 99th refused and latched until a person clears it. A missing block refuses
+  every entry. Entries only.
+- **Missing data blocks an entry and never allows one** (the `live.vix9d_vix_max` gate; changing it
+  is a live measurement break). No new live risk on a quarter-end session (an armed add-on is
+  deferred). No leg opposite another live loop's (`cross_module_sign_conflict`).
+- **Every fill is the broker's word**: rows are born `pending`, add-on legs written only on
+  confirmation, one add-on order per tick across the ladder.
+- **A resting order walks down, bounded**, never under the row's live floor; a refused cancel waits —
+  never a second order over one that could not be cancelled.
+- **No closing orders.** Settlement on an official print or not at all; `fee_reconcile.py` replaces
+  estimated costs with the broker's.
+- **Identity travels with the order** (external identifier); an unreadable outcome holds the adapter.
+- **The paper books are untouched** (the `fire` seam, pinned by a test). Switching `live.arm` is a
+  live measurement break: journal it.
 
 ## Layout
 
-| file | role |
-|---|---|
-| `clock.py` | ET clock; PM-settled expiration selection with the AM-monthly shift. Pure. |
-| `engine.py` | expected move, BWB and add-on construction and credit checks, worksheet, intrinsics, fee stack. Pure. |
-| `triggers.py` | the three trigger conditions — pure, the module's core IP. |
-| `provider.py` | entry/mark/trigger snapshots from the cache; the gamma_flip read; refuses rather than guesses. |
-| `management.py` | per-book verdicts (arm/fire/hold) + the params choke point. Pure. |
-| `book.py` | decisions -> ledger rows; add-on legs; cash settlement. |
-| `paper_loop.py` | entry tick, 60s trigger/mark loop, expiry settle. |
-| `entry_iv.py` | the expiration's model-free implied variance (`cherrypick.core.impliedvar`), read from the cache at entry and stored on the position row (`entry_iv_*`). Recording only; a cut-off strip is `entry_iv_complete = 0`, a lower bound; a reading not taken stores its reason and no number. |
-| `entry_regime.py` | VIX9D / VIX / VIX3M read from the cache (read-only) at entry and stored on the position row (`entry_vix*`, `entry_regime_reason`). Recording only; ratios are derived on read. `split` cuts each arm's closed results by the VIX9D/VIX gate (`bwb regime-split`). |
-| `iv_premium.py` | read-side: implied at entry against realised to expiry from the position's own spot marks (5-min samples, ending on the settlement print), one row per (entry session, expiration) window, arms counted once. A path that starts late, ends early or has an in-session hole over 15 min is refused, never estimated (`bwb iv-premium`). |
-| `analytics.py` | the one query layer: nets, fire counts, trigger-tick coverage. |
-| `replay.py` | read-side threshold replay over `bwb_trigger_ticks` — a stubbed fast-follow. |
-| `addon_replay.py` | the add-on scored as its own trade (`bwb addon-replay`). |
-| `db.py`, `stream_request.py`, `cli.py` | the standard trio (`status`/`worksheet`/`fires`/`addon-missed`/`triggers`/`headline`/`replay`/`addon-replay`/`iv-premium`/`regime-split`/`live-gap`/`entry-context`). `db.live_db_path()` is the live ledger; `stream_request.register(live=True)` writes `bwb-live`'s request file. |
-| `live_loop.py` | the LIVE tick: dead-man's switch, orphan sweep, fill confirmation, the walk-down, official-print settlement, ONE gated entry attempt, then the paper pass over the live ledger with the fire seam swapped for order placement. |
-| `live_orders.py` | pure: order specs, the live floor, the walk-down's next limit, worst-case payoffs, margin caps with the add-on reserve. |
-| `broker_cli.py`, `credentials.py` | keyring service `bwbagent` (falling back to the shared login) and `live_gates`. Serializer, tick rounding, settlement price and arm record come from `cherrypick.core`, not copies. |
-| `fee_reconcile.py` | replaces a settled live row's estimated costs with the broker's cash flow; run daily by the supervisor's `bwb-fee-reconcile` job, whether or not live was armed, and by hand. |
+Pure modules: `clock.py`, `engine.py`, `triggers.py` (the three trigger conditions), `management.py`,
+`live_orders.py`. The live tick is `live_loop.py`; the one query layer is `analytics.py`; serializer,
+tick rounding, settlement price and arm record come from `cherrypick.core`, not copies. The file-by-file
+table is in [docs/reference.md](docs/reference.md).
 
 ## Commands
 

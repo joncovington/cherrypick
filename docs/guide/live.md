@@ -62,7 +62,8 @@ shows your own 0DTE trades, stated beside the total and never in it, and only on
 
 **The arm switch** is on a loop's card only while `live_arming` is `true` in `console.json`; it ships
 off and the cards are then as described above. With it on, MEIC's main account and the ladder show an
-"Armed for today / Not armed today" strip with a switch. Switching on opens a dialog that shows the
+"Armed for today / Not armed today" strip with a switch; a standing ladder arm reads "Armed until switched
+off" and switching it off ends the standing arm. Switching on opens a dialog that shows the
 loop's own readiness, then the disclaimer in full, then asks you to type `YES`; arming then runs on the
 server and you can leave the page (an amber dot on Live in the rail and a notice tell you when it is
 done). Switching off asks a plain question and stops new entries without placing an order. While the

@@ -63,7 +63,14 @@ export interface LadderLiveStatus {
   ready: boolean | null;
   newBuysAllowed: boolean | null;
   armedToday: boolean | null;
+  /** Today while a standing arm holds; otherwise the arm record's own date. */
   armedFor: string | null;
+  /** The day the arm was given (the record's date), or null with no record. */
+  armedSince?: string | null;
+  /** `live.arm_persists` as the module reads it: a literal true makes the next arm stand across days. */
+  armPersists?: boolean | null;
+  /** The arm stands every trading day until a person disarms it (`live_gates.standing_arm`). */
+  standing?: boolean | null;
   /** The designated account, masked (`****1234`). */
   account: string | null;
   haltFlag: boolean | null;

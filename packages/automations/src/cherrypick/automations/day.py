@@ -453,8 +453,8 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
     session_over = day < today or (is_today and now_minute >= _close_minute(day))
 
     register = {
-        r["arm"]: dict(r)
-        for r in conn.execute("SELECT * FROM automations_entries WHERE entry_session = ?", (session,))
+        r["arm"]: r
+        for r in entries.final(db.entries(conn, session=session), today=today, now_minute=now_minute)
     }
     checks = _checks(conn, session)
     due = dict(register)

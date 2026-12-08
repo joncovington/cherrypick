@@ -318,7 +318,7 @@ export function LadderEquityCard({
         <>
           <div className="ldr-eq-legend" aria-hidden="true">
             <span>
-              <i className="ldr-eq-key ldr-eq-key-marked" /> marked: realized plus open lots at the bid
+              <i className="ldr-eq-key ldr-eq-key-marked" /> marked: realized plus open lots at the bid (net, sale cost estimated)
             </span>
             <span>
               <i className="ldr-eq-key ldr-eq-key-realised" /> realized

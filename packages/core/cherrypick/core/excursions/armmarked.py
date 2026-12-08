@@ -64,7 +64,8 @@ def _ladder_marked(conn, arm: str, closed: list[dict], cache: dict) -> dict | No
     lot it holds at the fund's bid (gross, before closing costs). `closed` are the arm's sold lots in
     the read window (`core.metrics read`'s records); a lot sold in the window was held before it, so
     it is priced at the bid until its sale and counts its recorded net after. Every lot still held is
-    priced now. None where the ledger keeps no snapshots."""
+    priced now. `by_session` is the marked value at each session's last usable tick (ET date), for a
+    read that compares two arms session by session. None where the ledger keeps no snapshots."""
     if not _has(conn, "ladder_snapshots", cache):
         return None
     sold = {r["position_id"]: r for r in closed if r.get("net_pnl") is not None}
@@ -115,6 +116,7 @@ def _ladder_marked(conn, arm: str, closed: list[dict], cache: dict) -> dict | No
         return total
 
     fall = _Fall()
+    by_session: dict[str, float] = {}
     e = 0
     for at, sym, price in _ladder_ticks(conn, cache):
         bid[sym] = price
@@ -126,7 +128,9 @@ def _ladder_marked(conn, arm: str, closed: list[dict], cache: dict) -> dict | No
         held = open_value()
         if held is None:
             continue
-        fall.add(closed_net + held, at)
+        value = closed_net + held
+        by_session[at.date().isoformat()] = round(value, 2)
+        fall.add(value, at)
     for _, kind, i in events[e:]:  # sales after the last tick
         apply(kind, i)
     held = open_value()
@@ -140,6 +144,7 @@ def _ladder_marked(conn, arm: str, closed: list[dict], cache: dict) -> dict | No
         "as_of": None if fall.last_at is None else iso_et(fall.last_at),
         "ticks": fall.ticks,
         "deepest": fall.deepest,
+        "by_session": by_session,
     }
 
 
@@ -318,10 +323,19 @@ def held_arms(conn, schema: str) -> list[str]:
     ]
 
 
-def arm_marked(conn, schema: str, arm: str, closed: list[dict], cache: dict | None = None) -> dict | None:
+def arm_marked(
+    conn, schema: str, arm: str, closed: list[dict], cache: dict | None = None, *, by_session: bool = False
+) -> dict | None:
     """An arm's closed net, its open positions at their marks, the two together, and the deepest the
     two fell below their high so far, from one replay so the figures reconcile. None for a schema
     that does not mark its arms whole. `cache` shares what every arm of one ledger reads alike (the
-    fund ticks) across the arms of one read."""
+    fund ticks) across the arms of one read. With `by_session`, also the marked value at each
+    session's last usable tick (`by_session`, keyed by the session), left out otherwise so the
+    metrics read does not carry a series per arm."""
     fn = ARM_MARKED.get(schema)
-    return None if fn is None else fn(conn, arm, closed, {} if cache is None else cache)
+    if fn is None:
+        return None
+    out = fn(conn, arm, closed, {} if cache is None else cache)
+    if out is not None and not by_session:
+        out.pop("by_session", None)
+    return out

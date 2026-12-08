@@ -30,6 +30,15 @@ The measure turns the arm's closed paper trades (`core.ledgers`) into one value 
 mean per observation, with its spread taken from the study's t and count (sd = mean x sqrt(n) / t),
 read from the local result file, which is derived from licensed data and never leaves the machine.
 
+`paired_marked` (item 120) reads open positions as well, for an arm whose closed trades are only its
+survivors (a ladder lot sells only at its target): it names a `base` arm run beside it, takes no
+`field`, `per` or reference, and is judged on paper alone. Per session from `since` (the session in
+progress excluded), the change from the session before in (arm - base) marked value, closed net plus
+open lots at their marks (`core.excursions.armmarked`, `by_session`), counted only where the two open
+books differ at either close or the change is not zero (`paired_observations`); a session without a
+mark on either side, and the one after it, are skipped. `run` reads each side through the injected
+`marked_for(module, schema, arm, sessions)` (`marked_sides` over a read-only ledger connection).
+
 The state, from z = (paper mean - reference mean) / (reference sd / sqrt(paper n)):
 
 - `collecting` until `min_obs` observations;
@@ -56,7 +65,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-MEASURES = ("cycle_mean", "session_sum")
+MEASURES = ("cycle_mean", "session_sum", "paired_marked")
+PAIRED = "paired_marked"
 NEEDED = ("module", "schema", "arm", "measure", "field", "since", "min_obs", "reference", "kill_z", "drift_z")
 COLLECTING, KILL, DRIFT, CONFIRM = "collecting", "kill", "drift", "confirm"
 INVALID = "invalid"
@@ -86,7 +96,16 @@ def problems(forward: Any) -> list[str]:
 def _block_problems(spec: Any) -> list[str]:
     if not isinstance(spec, dict):
         return ["forward must be an object"]
-    out = [f"forward needs {k}" for k in NEEDED if k not in spec]
+    paired = spec.get("measure") == PAIRED
+    out = [f"forward needs {k}" for k in NEEDED if k not in spec and not (paired and k == "field")]
+    if paired:
+        base = spec.get("base")
+        if not isinstance(base, str) or not base or base == spec.get("arm"):
+            out.append("forward.base names the arm paired against, not the judged arm")
+        if spec.get("reference", ...) is not None:
+            out.append("forward.reference is null for paired_marked (the base arm is the reference)")
+        if "per" in spec:
+            out.append("forward.per does not apply to paired_marked")
     if spec.get("measure") not in MEASURES:
         out.append(f"forward.measure is one of {', '.join(MEASURES)}")
     if not isinstance(spec.get("min_obs"), int) or spec.get("min_obs", 0) < 1:
@@ -145,6 +164,70 @@ def observations(trades: list[dict], spec: dict, arm: str | None = None) -> dict
     return {s: agg(vs) for s, vs in sorted(by.items())}
 
 
+def sessions_for(spec: dict, today: str) -> list[str]:
+    """The trading sessions a paired read walks: the one before `since`, then each from `since` up to
+    but not including `today` (the session in progress is never an observation)."""
+    from datetime import date, timedelta
+
+    from cherrypick.core.calendar import is_trading_day
+
+    first, end = date.fromisoformat(spec["since"]), date.fromisoformat(today)
+    prev = first - timedelta(days=1)
+    while not is_trading_day(prev):
+        prev -= timedelta(days=1)
+    out, d = [prev.isoformat()], first
+    while d < end:
+        if is_trading_day(d):
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def paired_observations(spec: dict, arm: dict, base: dict, today: str) -> dict[str, float]:
+    """`paired_marked`: for each session S from `since`, before `today`, the change in (arm - base)
+    marked value from the session before. Each side is `{"series": {session: marked value},
+    "books": {session: the open lots at its close}}`. Taken only where both arms have a value at S
+    and at the session before (a gap is skipped, never bridged), and counted only where the two
+    books differ at either close or the change is not zero: while the books match, the arms are the
+    same position and their difference says nothing. Positive means the arm gained on its base."""
+    sa, sb = arm.get("series") or {}, base.get("series") or {}
+    ba, bb = arm.get("books") or {}, base.get("books") or {}
+    days = sessions_for(spec, today)
+    out: dict[str, float] = {}
+    for prev, day in zip(days, days[1:], strict=False):
+        if not all(d in s for d in (prev, day) for s in (sa, sb)):
+            continue
+        change = round((sa[day] - sb[day]) - (sa[prev] - sb[prev]), 2)
+        apart = any(_book(ba, d) != _book(bb, d) for d in (prev, day))
+        if apart or change != 0:
+            out[day] = change
+    return out
+
+
+def marked_sides(conn, schema: str, arm: str, sessions: list[str]) -> dict:
+    """One arm's side for `paired_observations`, from an open read-only ledger connection: its marked
+    value per session (`core.excursions.armmarked`, gross at the bid, over all its sold lots) and its
+    open book at each session's close (`core.ledgers.OPEN_AS_OF_READERS`: fund, buy session,
+    capital). Empty for a schema that does not mark its arms whole."""
+    from cherrypick.core import ledgers
+    from cherrypick.core.excursions import armmarked
+
+    if schema not in armmarked.ARM_MARKED or schema not in ledgers.OPEN_AS_OF_READERS:
+        return {"series": {}, "books": {}}
+    closed = [r for r in ledgers.READERS[schema](conn) if r.get("arm") == arm]
+    m = armmarked.arm_marked(conn, schema, arm, closed, by_session=True)
+    held = ledgers.OPEN_AS_OF_READERS[schema]
+    books = {
+        day: [(r["symbol"], r["session"], r["capital"]) for r in held(conn, day) if r.get("arm") == arm]
+        for day in sessions
+    }
+    return {"series": (m or {}).get("by_session") or {}, "books": books}
+
+
+def _book(books: dict, day: str) -> list:
+    return sorted(books.get(day) or ())
+
+
 def judge(spec: dict, obs: dict[str, float], ref: dict | None, *, licence_ended: bool = False) -> dict:
     n = len(obs)
     out: dict[str, Any] = {"n": n, "min_obs": spec["min_obs"]}
@@ -192,11 +275,34 @@ def paper_alone(spec: dict, obs: dict[str, float]) -> dict:
 
 
 def check(
-    row: dict, trades: list[dict], read, *, licence_ended: bool = False, spec: dict | None = None
+    row: dict,
+    trades: list[dict],
+    read,
+    *,
+    licence_ended: bool = False,
+    spec: dict | None = None,
+    paired: tuple[dict, dict] | None = None,
+    today: str | None = None,
 ) -> dict:
     """One forward block's check (the row's only block by default): its state, and any arms
-    reported beside it."""
+    reported beside it. A `paired_marked` block reads `paired`, the (arm, base) sides
+    `paired_observations` takes, and is judged on paper alone."""
     spec = spec if spec is not None else specs(row["forward"])[0]
+    if spec["measure"] == PAIRED:
+        head = {"id": row["id"], "study": row["study"], "module": spec["module"], "arm": spec["arm"],
+                "base": spec["base"], "since": spec["since"]}  # fmt: skip
+        if paired is None:
+            why = "no paired reader for this module's marked values"
+            return {
+                **head,
+                "n": 0,
+                "min_obs": spec["min_obs"],
+                "state": COLLECTING,
+                "why": why,
+                "beside_obs": {},
+            }
+        obs = paired_observations(spec, paired[0], paired[1], today or _today())
+        return {**head, **judge(spec, obs, None), "beside_obs": {}}
     out = judge(spec, observations(trades, spec), reference(spec, read), licence_ended=licence_ended)
     beside = {a: len(observations(trades, spec, a)) for a in spec.get("beside", [])}
     return {"id": row["id"], "study": row["study"], "module": spec["module"], "arm": spec["arm"],
@@ -220,11 +326,22 @@ def enrolled(statuses: dict[str, dict | None]) -> list[dict]:
 
 
 def run(
-    reg: dict, trades_for, read, *, licence_ended: bool = False, enrolled_rows: list[dict] = ()
+    reg: dict,
+    trades_for,
+    read,
+    *,
+    licence_ended: bool = False,
+    enrolled_rows: list[dict] = (),
+    marked_for=None,
+    today: str | None = None,
 ) -> list[dict]:
     """Every row that declares a forward check. `trades_for(module, schema)` returns that module's
     closed paper trades (`core.ledgers`), or [] when it cannot be read. With `licence_ended`, a check
-    whose reference is gone judges the paper arm alone (`paper_alone`)."""
+    whose reference is gone judges the paper arm alone (`paper_alone`). A `paired_marked` block reads
+    `marked_for(module, schema, arm, sessions)` for its arm and its base: `{"series", "books"}` over
+    those sessions (`paired_observations`); without one it is collecting and says why. `today` (ET,
+    ISO) defaults to now."""
+    today = today or _today()
     out = []
     for row in enrolled_rows:
         bad = problems(row["forward"])
@@ -236,9 +353,27 @@ def run(
         if not row.get("forward") or problems(row["forward"]):
             continue
         for spec in specs(row["forward"]):
+            if spec["measure"] == PAIRED:
+                paired = None
+                if marked_for is not None:
+                    days = sessions_for(spec, today)
+                    paired = tuple(
+                        marked_for(spec["module"], spec["schema"], a, days)
+                        for a in (spec["arm"], spec["base"])
+                    )
+                out.append(check(row, [], read, spec=spec, paired=paired, today=today))
+                continue
             trades = trades_for(spec["module"], spec["schema"])
             out.append(check(row, trades, read, licence_ended=licence_ended, spec=spec))
     return out
+
+
+def _today() -> str:
+    from datetime import datetime
+
+    from cherrypick.core.clock import ET
+
+    return datetime.now(ET).date().isoformat()
 
 
 def read_result(home: Path):

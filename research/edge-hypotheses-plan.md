@@ -77,7 +77,7 @@ written are not re-judged. The arithmetic is `cherrypick.core.robustness`
   queue steps, queued with `run.py queue-chain`. Both land with the declaration, before any run;
   `cherrypick hypotheses` lists a row from item 78 whose script has no `RULE`.
 - **A coverage floor** when the study reads a chain store: the two-sided share and strikes a chain it needs per symbol and year, checked against the store's quality report (`storequality.meets`) before any verdict; a year below the floor is no verdict, said so.
-- **A pass declares its forward check** before its paper arm trades: a `forward` block in the register row (module, arm, measure, start, minimum observations, the reference in the local result, kill and drift bars; one block per judged arm), read by `run.py forward-checks`. A study with no reference in paper's units, or whose licensed reference is purged before paper reaches its minimum, declares `reference: null` and is judged on paper alone.
+- **A pass declares its forward check** before its paper arm trades: a `forward` block in the register row (module, arm, measure, start, minimum observations, the reference in the local result, kill and drift bars; one block per judged arm), read by `run.py forward-checks`. A study with no reference in paper's units, or whose licensed reference is purged before paper reaches its minimum, declares `reference: null` and is judged on paper alone. A paper arm that runs beside its base arm, where closed trades alone would read only the survivors, may declare `paired_marked` with that `base`: the change in the two arms' marked values over their open books, counted where the books differ.
 - **A result file the board can read:** a top-level `verdict` (one word, or one per arm, or per arm
   as `{"verdict": ...}`), its `window`, and the `run_id` when the study ran through the runner.
 - **Declared limits** (B11): how a position open at a name's last bar is settled (the last close; no
@@ -11482,6 +11482,412 @@ placement; the user chose the placed trade as the one to judge, by delta, on 202
   ],
   "retest": null,
   "retest_note": "A pass declares no forward check: it leads to a new item declaring a paper arm, which carries its own.",
+  "results": []
+}
+```
+
+### 119. Does the change in the consensus EPS estimate before a report predict the surprise and the move?
+
+Declared 2026-12-06 from #1823, before any of it is computed. Only the Dolt clone's table layouts and the
+date span of its weekly estimate snapshots were read, never an estimate, a result or a price. The
+question came from a crowd estimate sitting above the consensus being read as a coming beat. We hold no
+crowd history (a weekly capture is collecting it, #1824), but part of what a crowd gap captures is the
+consensus moving late, and that piece can be tested now.
+
+**Look-alikes, said out loud.** `cherrypick hypotheses --similar` names none. Item 1 (post-earnings drift
+through a put credit spread, failed) and item 87 (an earnings calendar with a lean, failed) are the
+nearest: neither used the estimate's revision as the signal, and neither is a forecast study. Item 1
+bears on the drift measure, and a drift effect here would not rescue it, since that was a structure test.
+
+- **Question, four declared tests of one signal:** does the change in the consensus EPS estimate over the
+  last weeks before a report predict
+  - `beat`: whether the company beats;
+  - `move1`: the announcement move, the close before the report to the close of its reaction session;
+  - `drift5` and `drift21`: the 5- and 21-session returns after the reaction session?
+- **This is a forecast, not a trade** (as items 80 and 81): the three bars do not apply, and the rule is
+  `FORECAST_RULE` in the script. Any use is a later item on the three bars. A beat effect with no return
+  effect is read as priced in, and ends the line for trading.
+- **Data:** the Dolt earnings clone, read once and pinned by a fingerprint of the rows read: weekly
+  `eps_estimate` snapshots (consensus, analyst count) from 2017-10-26, `eps_history` (reported EPS),
+  `earnings_calendar` (report date and stated timing), and `ohlcv` and `split` for prices. Nothing is
+  fetched from a vendor, so the licence does not bind it. The universe is the names the liquidity verdict
+  calls options-tradable (item 86's rule), by today's verdict: hindsight, declared below.
+- **Reports:** calendar rows with a stated timing, report dates from 2017-12-01 through 2026-10-30 (so
+  every 21-session window has closed), one per name and date. The target period is the quarter just
+  ended: the latest `period_end_date` in `eps_history` that falls before the report date, within 120
+  days of it, with a reported EPS. A report with no such period, or whose snapshots do not carry it, is
+  dropped and counted. A name with two calendar rows for one target period keeps the latest date (a
+  revised date replaces a tentative one), and the other is dropped and counted.
+- **The signal:** the percent change in the consensus for the target period from the last snapshot dated
+  on or before 28 days before the report to the last snapshot dated before the report, over the earlier
+  consensus. Each snapshot must lie within 7 days of its mark (the snapshots are weekly), the earlier
+  consensus must be at least 0.10 in absolute value, and the later one backed by at least 3 analysts; a
+  report failing any is dropped and counted. The sales-estimate revision is built the same way and
+  **reported, never judged**.
+- **Grouping:** reports whose revision moved by more than 0.5% either way are the movers; the rest are
+  the baseline (reported). Movers are cut into quintiles of the revision inside each calendar quarter
+  of the report date, ranked with ties broken by symbol. A quarter with fewer than 25 movers is dropped
+  and counted. The spread is the top quintile less the bottom quintile.
+- **Outcomes, each known only after the report:**
+  - `beat`: 1 when the reported EPS is above the later snapshot's consensus, else 0. The surprise is
+    reported EPS less that consensus over the larger of its absolute value and 0.10.
+  - `move1`: close of the reaction session over the close before the report, less one. A report before
+    the open reacts that day, from the prior close; a report after the close reacts the next session,
+    from that day's close.
+  - `drift5`, `drift21`: the close 5 or 21 sessions after the reaction session over the reaction
+    session's close, less one.
+  - A report whose window holds a split ex-date, or lacks any of its closes, is dropped and counted.
+- **Windows:** one run over the whole history, cut by the calendar year of the report. A year counts
+  when at least 4 quarters qualify and it holds at least 200 movers. Cuts not named here are reported,
+  never judged. Under #1771's intent a history pass is provisional until confirmed forward, which here
+  is a **forward read**: the same script's `forward` step over reports dated 2026-11-01 through
+  2027-05-31 (the Q4 2026 and Q1 2027 seasons), read once, after 2027-07-02 (when the last report's
+  21-session window has closed). The script refuses to run earlier, a second time, on inputs fetched
+  before that date, or against a smoke, and judges only the tests that passed history.
+- **The rule (`FORECAST_RULE`), each test on its own:**
+  - **History:** the top-minus-bottom spread has the declared sign (positive) and is at least the test's
+    floor, 0.05 for `beat` (the beat rate's difference) and 0.0075, 0.010 and 0.015 for `move1`,
+    `drift5` and `drift21` (mean returns); its one-sided t is at least 2.5, the standard error from a
+    bootstrap that resamples the calendar quarters with replacement (10,000 draws, seed 119; 2.5 keeps
+    Holm across the four tests from binding); the spread has the declared sign in more than half of the
+    counted years; and in each name-half (`name_half`, a fixed hash of the symbol). Fewer than 5 counted
+    years, or fewer than 2,000 movers, is no verdict.
+  - **Forward:** the same spread over the forward reports has the declared sign with a one-sided t of at
+    least 1.645, its standard error from a bootstrap that resamples reports within each quarter's top and
+    bottom quintile (the forward window spans too few quarters to resample them), for each test that
+    passed history. Fewer than 400 forward movers is no verdict yet.
+    A history pass is recorded as provisional until then.
+  - **The line's ending:** `beat` passing while every return test fails or has no verdict is recorded
+    as priced in, in its one-line reason.
+- **Minimum detectable effect:** with several hundred movers in each quintile over the history, the
+  beat-rate spread is detected at about 0.05 at the t bar, the floor itself; the return floors sit near
+  the measured spread's own detection limit for a daily move of a few percent and are checked against
+  it. The run reports the measured limits, and a no-verdict reads "no spread larger than X".
+- **Reported, never judged:** the sales-estimate revision's spreads; the baseline group's beat rate and
+  returns; each quintile's beat rate, median surprise, and mean and median returns; the spread by year;
+  the spread within terciles of the stock's own return over the same four weeks; with the earlier
+  consensus at least 0.50; the beat measured against `eps_history`'s own estimate; the share of reports
+  dropped, by reason.
+- **Rival explanations, each with its check:**
+  - *Analysts are catching up to the stock's own run before the report:* the spread within terciles of
+    the stock's four-week return is reported.
+  - *A market-wide revision wave:* quintiles are formed inside each calendar quarter, and the bootstrap
+    resamples whole quarters.
+  - *Small consensus numbers make percent changes noisy:* the 0.10 floor is judged and the 0.50 floor
+    reported.
+  - *One regime:* the sign must hold in most years and in both name-halves.
+  - *Mis-stated report timing:* only stated timings are used; the reaction session follows from them.
+  - *Reported EPS on a different basis than the consensus:* the beat against `eps_history`'s own
+    estimate is reported beside it.
+- **Declared limits:** weekly snapshots, so a revision made in the final days shows only if a snapshot
+  falls after it; the clone's coverage of small names thins in the early years; the universe is today's
+  liquidity verdict applied to history (hindsight, B11); stock returns only, no options. An options
+  version (does the revision predict the realised move against the implied move?) needs end-of-day
+  chains around each report and is a second item only if this passes. No costs, since no trade.
+- **Data and results:** `packages/backtest/scripts/eps_revision_item119.py`, run as `item119/fetch` then
+  `item119/study`. Results stay under `~/.cherrypick/data/backtest/results/research/item119/`, and this
+  plan records the verdict without figures.
+- **Decides:**
+  - **A return test passes (and is confirmed forward):** the revision is a signal worth a paper arm on the
+    earnings module, declared on the three bars as its own item, and pricing the licensed crowd-estimate
+    history for #1824 becomes worth asking the owner.
+  - **`beat` passes, returns do not:** priced in. The revision stays a note on the earnings scanner and
+    #1824 stays parked until its own collection reads.
+  - **All fail or no verdict:** consensus revisions add nothing the price does not already hold, and
+    #1824's go or no-go leans no-go.
+
+```register-row
+{
+  "title": "Does the change in the consensus EPS estimate before a report predict the surprise and the move?",
+  "legacy": false,
+  "setup": "earnings-signal",
+  "side": "neutral",
+  "structure": "forecast",
+  "window": "quarterly",
+  "measure": "per report on an options-tradable name, the top-minus-bottom quintile spread, inside each calendar quarter, of the beat rate, the announcement move and the 5- and 21-session drifts, quintiles by the percent change in the consensus EPS from four weeks before the report to its last snapshot",
+  "expected": "a rising consensus is followed by more beats and higher returns than a falling one, the beat spread at least five points of beat rate, because the late revision carries news the estimate had not yet absorbed",
+  "sample": "reports from 2017-12-01 through 2026-10-30 on the names the liquidity verdict calls tradable, read once, cut by report year; a forward read over reports dated 2026-11-01 through 2027-05-31, once; fewer than 5 counted years or 2,000 movers is no verdict",
+  "rule": "4 tests, one-sided t of 2.5 from a quarter-resampled bootstrap (10,000 draws, seed 119): the spread has the declared sign and its floor, holds in more than half the counted years and in both name-halves. Forward: the declared sign at a one-sided t of 1.645, a history pass provisional until then. Reported, never judged: the sales-estimate revision, the baseline group, quintile detail, the spread within terciles of the stock's own four-week return, a 0.50 floor on the earlier consensus",
+  "mechanism": "analysts that raise a number late are reacting to news the earlier estimate lacked, and the company then beats more often and the price has not fully moved",
+  "card": {
+    "purpose": "Test whether the consensus estimate moving up or down in the weeks before a report tells us who beats and how the stock moves.",
+    "hypothesis": "Reports whose consensus rose in the last weeks beat more often and the stock moves and drifts further in their favour than reports whose consensus fell.",
+    "hope": "A late revision that predicts the beat and the move, so a crowd estimate gap is worth buying history for.",
+    "if_pass": "A revision signal gets its own paper-arm item on the earnings module, and pricing the crowd-estimate history for the crowd-gap study is put to the owner.",
+    "if_fail": "Revisions add nothing the price does not hold, the crowd-gap study stays parked or is dropped, and no module changes."
+  },
+  "rivals": [
+    {
+      "explanation": "analysts are only catching up to the stock's own run before the report",
+      "check": "the spread within terciles of the stock's four-week return is reported"
+    },
+    {
+      "explanation": "a market-wide revision wave stands in for the signal",
+      "check": "quintiles are formed inside each calendar quarter and the bootstrap resamples whole quarters"
+    },
+    {
+      "explanation": "small consensus numbers make percent changes noise",
+      "check": "a floor on the earlier consensus is judged and a higher one reported"
+    },
+    {
+      "explanation": "one regime carries it",
+      "check": "the sign must hold in most years and in both name-halves"
+    }
+  ],
+  "scripts": [
+    "packages/backtest/scripts/eps_revision_item119.py"
+  ],
+  "tests": [
+    "packages/backtest/tests/test_eps_revision_item119_script.py"
+  ],
+  "results": []
+}
+```
+
+### 120. Item 27's decay exit read forward in paper, against the fixed target beside it
+
+*Source: #1135 (tracked in #1873), the forward check item 27 passed without. The owner chose the
+measure on 2026-12-06: the paired change in the two arms' marked values, counted where their books
+differ, judged on paper alone. Declared before any of the ladder's paper record is read for it.*
+
+- **Question:** in paper, does the ladder's `decay` arm (item 27's decaying target) keep pace with
+  `once` (the fixed 104% target it replaced as the default) once the two hold different lots? Item
+  27 judged a shorter longest hold at no more than two points a year of return. Paper cannot read a
+  longest hold for years, but it can read the return side within weeks of the books parting.
+- **Where the edge would live:** item 27's **payoff shaping**. A lot bought early in a long fall
+  waits for a rebound a leveraged fund may not make; `decay` lowers what it waits for after day 30.
+  The cost is selling lots that `once` would have sold later at its full target.
+- **Look-alikes:**
+  - item 26, the ladder and its once-3 base (a rejected look-alike: its fixed target failed on index
+    funds against holding);
+  - item 27, the rule this reads forward, not re-judged here;
+  - item 95, the ladder's paper rules at one-minute resolution (a rejected look-alike);
+  - item 96, the paper arms with overnight hours;
+  - item 112, a paper arm judged forward on paper alone.
+- **The arms:** `packages/ladder`, paper arms `decay` (judged) and `once` (its base). Both enter
+  `once`, on the same funds and caps, each with its own book. For a lot's first 30 days the two
+  targets are the same, so the books are identical until `decay` sells a lot `once` still holds;
+  after that `decay` may buy a dip `once`'s full cap skips.
+- **Measured (`paired_marked`):** each arm's marked value at a session's last usable tick: the net
+  of the lots it has sold plus each lot it holds at the fund's bid, before closing costs
+  (`core.excursions.armmarked`, `by_session`). Per session S, the change from the session before in
+  (`decay` minus `once`). Counted only where the two open books (fund, buy session, capital) differ at
+  the close of S or of the session before, or the change is not zero: while the books match, the
+  arms hold the same lots and their difference says nothing. A session where either arm has no mark,
+  and the one after it, are skipped, never bridged. Positive means `decay` gained on `once`.
+- **Forward check, declared now** (the row's `forward` block, read by `run.py forward-checks`):
+  - from 2026-12-07, the first session after the declaration; lots already open then count, their
+    changes from that session on;
+  - collecting until 30 counted sessions; then kill at a t of -2 or below, drift at a mean at or
+    under zero, confirm otherwise;
+  - judged on paper alone (`reference: null`): `once` beside it is the reference. Item 27's result
+    holds per-name hold and return figures over years, nothing per paper session.
+- **Rival explanations, each with its check:**
+  - *Shorter holds bought by selling losers.* **Check:** the measure is the return side itself; a
+    `decay` that sells at breakeven or 95% what `once` later sells at 104% reads below zero.
+  - *The books never part.* **Check:** with every dip recovering inside 30 days the check stays
+    collecting, and that is the reading: `decay` never engaged.
+  - *One fund carries it.* **Check:** none in the judged number, which sums funds; said, not tested.
+  - *Marks at the bid flatter a held lot.* **Check:** both arms are marked alike, and a sale's fees
+    are a small share of the paired change.
+- **Declared limits:** gross at the bid, before the closing fees; a session's value is its last
+  usable tick, extended hours included, as the snapshots keep them; nothing is fetched.
+- **Measurement boundary:** none. No arm, rule or cap changes; this reads what paper records.
+- **Data:** the ladder's paper ledger, read-only through `core.ledgers` and
+  `core.excursions.armmarked`.
+- **Decides:**
+  - **A kill:** `decay` is clearly behind `once`. A recommendation to review it as the ladder's
+    default exit, never a config change made by the check.
+  - **A drift:** the record keeps going and the reading says so. Item 27 allowed a small return cost
+    for its shorter holds, so a drift is not a fail of item 27.
+  - **A confirm:** `decay` stays the default exit; item 27's hold result stands unread forward.
+
+```register-row
+{
+  "title": "Item 27's decay exit read forward in paper, against the fixed target beside it",
+  "legacy": false,
+  "setup": "dip-buy",
+  "side": "bullish",
+  "structure": "shares",
+  "window": "multi-day",
+  "measure": "per session, the change in packages/ladder paper arm decay's marked value (sold-lot net plus open lots at the bid, gross) less arm once's, counted where their open books differ at either close or the change is not zero",
+  "expected": "no prior: item 27 accepted a small return cost for shorter holds, so a mean near zero is what it predicts",
+  "sample": "every paper session from 2026-12-07 whose books differ; the check collects until 30 counted sessions",
+  "rule": "the forward check on paper alone: from 30 counted sessions, kill at a t of -2 or below, drift at a mean at or under zero, confirm otherwise; a kill is a recommendation to review decay as the default exit, never a config change",
+  "mechanism": "item 27's payoff shaping: decay waits for less rebound after day 30, at the cost of selling lots once would sell later at its full target",
+  "card": {
+    "purpose": "Read item 27's decaying target forward in paper against the fixed target running beside it.",
+    "hypothesis": "Once the two arms hold different lots, decay keeps pace with once on marked value.",
+    "hope": "The shorter holds item 27 found cost little or nothing in paper.",
+    "if_pass": "Decay stays the ladder's default exit and the reading is recorded.",
+    "if_fail": "Decay as the default exit is put to the owner for review; nothing changes on its own."
+  },
+  "rivals": [
+    {
+      "explanation": "shorter holds bought by selling losers",
+      "check": "the measure is the return side itself, so selling early below once's later target reads below zero"
+    },
+    {
+      "explanation": "the books never part",
+      "check": "the check stays collecting, which says decay never engaged"
+    },
+    {
+      "explanation": "marks at the bid flatter a held lot",
+      "check": "both arms are marked alike; closing fees are small against the paired change"
+    }
+  ],
+  "forward": {
+    "module": "ladder",
+    "schema": "ladder_lot",
+    "arm": "decay",
+    "base": "once",
+    "measure": "paired_marked",
+    "since": "2026-12-07",
+    "min_obs": 30,
+    "reference": null,
+    "kill_z": -2.0,
+    "drift_z": -1.0
+  },
+  "scripts": [],
+  "tests": [
+    "packages/orchestrator/tests/test_forward_paired.py"
+  ],
+  "results": []
+}
+```
+
+### 121. Weeklyput's experiment as the weekly-put automations, each judged forward on its own
+
+*Source: #1896, the owner's calls of 2026-12-06: run weeklyput's experiment as automations beside
+weeklyput, a new item rather than item 69's or item 112's record carried over, one forward check per
+name. The seven automations shipped off in #1917. Declared before the group's first entry; none has
+traded.*
+
+- **Question:** do the seven weekly-put automations, read forward one at a time, run at or below zero,
+  or clearly below it, once enough cycles have settled to say? This is weeklyput's trade in the rules
+  engine, recorded fresh. Nothing here says the trade has an edge: item 78 failed the spread, and
+  item 69 is still collecting for the naked put.
+- **Where the edge would live:** item 57's **risk premium** (buyers pay above expected variance for
+  protection against the index falling), and for the spreads less what the long put costs. This item
+  does not re-judge items 57, 69, 78 or 112.
+- **Look-alikes:**
+  - item 57, the naked put and its verdict;
+  - item 69, the naked put in paper in `packages/weeklyput`, on the same names and cycles;
+  - item 75, the automations engine and its arms;
+  - item 78, the spread and its fail;
+  - item 112, the spread in paper in `packages/weeklyput`, on the same names and cycles.
+- **The automations** (`packages/automations`, group `weekly-put`):
+  - `weekly-put-spx`, `weekly-put-spy`, `weekly-put-qqq`, `weekly-put-iwm`: one put sold at the
+    quoted put nearest 0.10 delta, bracketed;
+  - `weekly-put-spread-spy`, `weekly-put-spread-qqq`, `weekly-put-spread-iwm`: the same put and one
+    bought at the quoted put nearest 0.03 delta, bracketed, with a spread that takes no credit at the
+    mids refused (`mid_price`, `min` 0.01).
+  - Each is on the weekly cycle of 7 days (item 57's calendar: no standard monthly, no weekly sharing
+    a session with a monthly), entered 15:45 to 15:55 with nothing filled after it, a half day
+    refused, one contract, at most two open, held to the expiry's posted close and settled at
+    intrinsic.
+- **Where they differ from weeklyput, each said out loud:**
+  - *The delta* is the stream cache's greeks, not item 57's Black delta on the parity forward. The two
+    can place a different strike on the same tick.
+  - *An in-the-money ETF put* at the close is settled at intrinsic with the engine's cash-settlement
+    charge, where weeklyput books an assignment round trip. The engine models no delivered shares.
+  - *The naked put's capital* is its maximum loss at the mid (the strike times 100 less the credit),
+    where weeklyput's is the strike times 100. A spread's is the width times 100 less the credit in
+    both.
+  - *Early assignment* is flagged (`assignment_exposed_at`), never booked, as in weeklyput.
+- **Measured:** each position's `net_pnl` (the verdict fill) over its `capital`; per cycle, the mean
+  over that automation's positions, which is its one position. Each automation is judged alone; the
+  names are not pooled, and nothing is pooled with weeklyput's record.
+- **Forward check, declared now** (the row's `forward` blocks, one per automation, read by `run.py
+  forward-checks`):
+  - the cycle mean of `net_pnl` per `capital` from 2027-01-04, the group's start and the first
+    full-day entry session after the declaration (2026-12-24's cycle enters on a half day and is
+    refused);
+  - collecting until 30 cycles; then kill at a t of -2 or below, drift at a mean at or under zero,
+    confirm otherwise;
+  - judged on paper alone (`reference: null`): item 57's and item 78's per-cycle figures are not in a
+    field the check can read, and the vendor data behind them is under the licence's purge;
+  - each spread is read with its naked twin on the same name beside it.
+- **Reported, never judged:**
+  - refusals by reason (`strike:<leg>`, `off_cycle`, `mid_price`), and cycles missed;
+  - the share of ETF short puts flagged assignment-exposed.
+- **Not built, said out loud:** no reader puts an automation beside weeklyput's arm on the same name
+  and cycles, or lists the cycles where the two picked a different strike. The two ledgers are
+  separate modules; the comparison is open work on #1896, not part of this item's evidence.
+- **Rival explanations, each with its check:**
+  - *The cache's delta places a different put from weeklyput's.* **Check:** none yet; said, not
+    tested. Each automation is judged on its own record, never against weeklyput's.
+  - *The stream band misses the target delta.* **Check:** `strike:<leg>` refusals and missed cycles
+    are reported; the bracket refuses rather than take the band's edge.
+  - *Early assignment on an ETF put.* **Check:** assignment-exposed flags counted; the ETF names stay
+    an upper bound.
+  - *A calm forward year.* **Check:** the check judges the sign and a clear shortfall only.
+- **Declared limits:** one contract a name; no share carried past the expiry session; a real
+  assignment over a weekend is not in the number.
+- **Measurement boundary:** switching the group on, with `groups.weekly-put.start` 2027-01-04.
+  `since` is a floor: nothing enters before the group is switched on, so a later switch-on starts the
+  record at its first entry with the blocks unchanged. Weeklyput's rules are unchanged, and it runs
+  beside the group until item 69 has its 40 cycles.
+- **Data:** the automations' ledger, read-only through `core.ledgers`. Nothing is fetched.
+- **Decides:**
+  - **A kill:** a recommendation to switch that automation off. The switch is the user's call, never
+    a config change made by the check.
+  - **A drift:** the automation keeps recording, and the reading says so.
+  - **A confirm:** no live proposal comes from this item. The automations have no live path, and a
+    live proposal would need a backtest on data the suite can still read, declared before it runs.
+
+```register-row
+{
+  "title": "Weeklyput's experiment as the weekly-put automations, each judged forward on its own",
+  "legacy": false,
+  "setup": "variance-premium",
+  "side": "bullish",
+  "structure": "short-put",
+  "window": "weekly",
+  "measure": "per automation of packages/automations group weekly-put (the put nearest 10 delta by the stream cache's greeks, bracketed, sold 15:45 to 15:55 7 days before a non-monthly weekly expiry, alone on SPX, SPY, QQQ and IWM or with the put nearest 3 delta bought on SPY, QQQ and IWM, held to the posted close): net over its capital (a naked put's maximum loss at the mid, a spread's width x 100 less the credit), the mean per cycle",
+  "expected": "no prior: item 78 failed the spread and item 69 is still collecting for the naked put, so the forward record is expected to be small and noisy",
+  "sample": "every settled cycle from the group's start (2027-01-04); each automation's check collects until 30 cycles",
+  "rule": "one forward check per automation on paper alone: from 30 cycles, kill at a t of -2 or below, drift at a mean at or under zero, confirm otherwise; a kill is a recommendation to switch that automation off, never a config change",
+  "mechanism": "item 57's index put premium, less the long put's cost for the spreads; recorded in the rules engine, never pooled with weeklyput's record",
+  "card": {
+    "purpose": "Record weeklyput's weekly put experiment in the automations engine, each name judged on its own.",
+    "hypothesis": "Each weekly-put automation earns above zero on its capital per cycle in paper.",
+    "hope": "The engine records the same trade weeklyput does, so the module can retire into it.",
+    "if_pass": "The automation keeps recording; no live proposal comes from paper alone.",
+    "if_fail": "Switching that automation off is put to the owner; nothing changes on its own."
+  },
+  "rivals": [
+    {
+      "explanation": "the cache's delta places a different put from weeklyput's",
+      "check": "none yet: said, not tested; each automation is judged on its own record, never against weeklyput's"
+    },
+    {
+      "explanation": "the stream band misses the target delta",
+      "check": "strike refusals and missed cycles reported; the bracket refuses rather than take the band's edge"
+    },
+    {
+      "explanation": "early assignment on an ETF put",
+      "check": "assignment-exposed flags counted; the ETF names stay an upper bound"
+    },
+    {
+      "explanation": "a calm forward year",
+      "check": "the check judges the sign and a clear shortfall only"
+    }
+  ],
+  "forward": [
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spx", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spy", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-qqq", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-iwm", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spread-spy", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0, "beside": ["weekly-put-spy"]},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spread-qqq", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0, "beside": ["weekly-put-qqq"]},
+    {"module": "automations", "schema": "automations_trade", "arm": "weekly-put-spread-iwm", "measure": "cycle_mean", "field": "net_pnl", "per": "capital", "since": "2027-01-04", "min_obs": 30, "reference": null, "kill_z": -2.0, "drift_z": -1.0, "beside": ["weekly-put-iwm"]}
+  ],
+  "scripts": [],
+  "tests": [
+    "packages/automations/tests/test_weekly_put.py",
+    "packages/orchestrator/tests/test_forward_weekly_put_group.py"
+  ],
   "results": []
 }
 ```

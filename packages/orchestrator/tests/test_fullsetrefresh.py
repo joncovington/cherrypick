@@ -23,7 +23,7 @@ def setup(tmp_path):
     results = tmp_path / "fullset"
     results.mkdir()
     (results / "paths.json").write_text("{}", encoding="utf-8")
-    calls = {"plan": [], "queued": [], "cancelled": []}
+    calls = {"plan": [], "queued": [], "cancelled": [], "pruned": []}
     queue = {"fullset": [], fr.STUDY: []}
 
     def plan(args):
@@ -46,6 +46,7 @@ def setup(tmp_path):
             rows=lambda study=None, limit=200: queue[study][:limit],
             queue_rows=queue_rows,
             cancel=cancel,
+            prune=lambda study, before: 0,
             state=tmp_path / "state.json",
             results=results,
             root=ROOT,
@@ -261,3 +262,137 @@ def test_the_verb_says_what_it_did_and_fails_when_it_could_not(monkeypatch, caps
     with pytest.raises(SystemExit) as exit_:
         cli.cmd_fullset_refresh({}, SimpleNamespace())
     assert exit_.value.code == 1
+
+
+NO_KEY = {"available": False, "reasons": ["no vendor key in the keyring"]}
+
+
+def _state(tmp):
+    return json.loads((tmp / "state.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ('{"through": "2026-12-04"}', {"through": "2026-12-04", "no_key": "2026-12-08"}),
+        (None, {"no_key": "2026-12-08"}),
+    ],
+)
+def test_a_night_skipped_for_want_of_the_vendor_key_is_recorded_beside_the_last_session(setup, before, after):
+    go, calls, _, tmp = setup
+    if before:
+        (tmp / "state.json").write_text(before, encoding="utf-8")
+    out = go(feature=lambda: NO_KEY)
+    assert out["ok"] and out["queued"] == [] and "no vendor key in the keyring" in out["skipped"]
+    assert _state(tmp) == after, "the last session is kept when there is one"
+    assert calls["plan"] == [] and calls["queued"] == []
+
+
+def test_a_licence_or_data_skip_is_not_a_key_skip(setup):
+    go, _, _, tmp = setup
+    go(feature=lambda: {"available": False, "reasons": ["vendor licence ended", "no vendor data"]})
+    assert not (tmp / "state.json").exists()
+
+
+def test_a_night_that_finds_the_key_again_clears_the_record_even_when_it_queues_nothing(setup):
+    go, calls, queue, tmp = setup
+    go(feature=lambda: NO_KEY)
+    (tmp / "state.json").write_text('{"through": "2026-12-04", "no_key": "2026-12-08"}', encoding="utf-8")
+    queue[fr.STUDY].append(
+        _row(2, "zero-spx", "running")
+    )  # the gate passes, then a row at work skips the night
+    out = go(today=date(2026, 12, 9))
+    assert "still running" in out["skipped"] and calls["queued"] == []
+    assert _state(tmp) == {"through": "2026-12-04"}
+    queue[fr.STUDY].clear()
+    go(today=date(2026, 12, 9))
+    assert _state(tmp) == {"through": "2026-12-08"}, "a night that queues replaces the whole record"
+
+
+def test_a_night_skipped_for_another_reason_after_a_key_skip_clears_the_record(setup):
+    go, _, _, tmp = setup
+    (tmp / "state.json").write_text('{"through": "2026-12-04", "no_key": "2026-12-08"}', encoding="utf-8")
+    go(today=date(2026, 12, 9), feature=lambda: {"available": False, "reasons": ["vendor key not checked"]})
+    assert _state(tmp) == {"through": "2026-12-04"}, (
+        "the finding must not blame a key the gate no longer names"
+    )
+
+
+def test_a_record_that_cannot_be_written_does_not_fail_the_night(setup, monkeypatch):
+    """The record is advisory: a locked or full state folder must not turn a clean skip into a crash."""
+    go, _, _, _ = setup
+
+    def refuse(path, payload, **kw):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(fr.jsonio, "write_json_atomic", refuse)
+    out = go(feature=lambda: NO_KEY)
+    assert out["ok"] and out["queued"] == [] and "no vendor key" in out["skipped"]
+
+
+def test_the_refresh_leaves_out_a_step_the_chain_marks_once_and_drops_every_repeat():
+    chain = [
+        {"step": "setup", "kind": "fetch-chains", "task_args": {}, "once": True},
+        {"step": "fetch", "kind": "fetch-chains", "task_args": {}, "repeat": 2},
+    ]
+    assert fr._once(chain) == [
+        {"step": "fetch", "kind": "fetch-chains", "task_args": {}, "priority": fr.PRIORITY}
+    ]
+
+
+def test_the_night_prunes_the_refreshs_own_finished_rows_older_than_two_weeks(setup):
+    go, calls, _, _ = setup
+    out = go(prune=lambda study, before: calls["pruned"].append((study, before)) or 4)
+    assert calls["pruned"] == [(fr.STUDY, "2026-11-24")], "two weeks before the 8th"
+    assert out["ok"] and out["pruned"] == 4
+
+
+def test_a_night_that_queues_nothing_still_prunes_and_a_failed_prune_does_not_fail_the_night(setup):
+    import sqlite3
+
+    go, calls, _, _ = setup
+    out = go(feature=lambda: {"available": False, "reasons": ["vendor licence ended"]},
+             prune=lambda study, before: calls["pruned"].append(study) or 0)  # fmt: skip
+    assert calls["pruned"] == [fr.STUDY] and out["ok"] and out["queued"] == []
+
+    def locked(study, before):
+        raise sqlite3.OperationalError("database is locked")
+
+    out = go(prune=locked)
+    assert out["ok"] and out["queued"], "the night is queued all the same"
+
+
+def test_the_nightly_job_prunes_the_real_queue_by_default(tmp_path, monkeypatch):
+    """No stub: `run` reaches `researchqueue.prune_done` on the queue file the runner uses."""
+    db = tmp_path / "q.db"
+    monkeypatch.setattr(rq, "db_path", lambda: db)
+    with rq.connect(db) as conn:
+        for step, status, day in (
+            ("a", "done", "2026-11-01"),
+            ("a", "done", "2026-11-02"),
+            ("b", "failed", "2026-11-01"),
+        ):
+            conn.execute(
+                "INSERT INTO tasks (study, step, kind, args, status, created_at, finished_at)"
+                " VALUES (?, ?, 'fetch-chains', '{}', ?, ?, ?)",
+                (fr.STUDY, step, status, f"{day}T05:00:00", f"{day}T06:00:00"),
+            )
+    out = fr.run(today=TUESDAY, feature=lambda: {"available": False, "reasons": ["vendor licence ended"]},
+                 state=tmp_path / "state.json")  # fmt: skip
+    assert out["ok"] and out["queued"] == []
+    assert [(r["step"], r["status"]) for r in rq.rows(db)] == [("b", "failed"), ("a", "done")], (
+        "the older done row of `a` went; its newest done row and the failed row stay"
+    )
+
+
+@pytest.mark.parametrize(
+    "error", [PermissionError(5, "Access is denied"), FileNotFoundError("no queue folder")]
+)
+def test_a_prune_that_cannot_reach_the_queue_folder_does_not_fail_the_night(setup, error):
+    go, _, _, _ = setup
+
+    def unreachable(study, before):
+        raise error
+
+    out = go(prune=unreachable)
+    assert out["ok"] and out["queued"]

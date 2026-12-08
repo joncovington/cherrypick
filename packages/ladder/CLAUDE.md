@@ -36,6 +36,16 @@ Nothing here says the rule has an edge.
 - **Size:** whole shares, never more than `lot_dollars`; a lot under `min_shares` is refused.
 - **Caps:** `max_open_lots` per arm per fund, `max_open_lots_total` per arm across funds. Each arm
   keeps its own book.
+- **The follower (`live-shadow`, `follows_live: true`).** An arm block holding only the marker is
+  paper's twin of live (`paper_loop.follower_params`): each tick it takes the rule of the arm `live.arm`
+  names and the live block's funds, lot size, caps and buy window (`session_start`..`disarm_at`), with
+  no fund's own size, and also refuses at live's group cap (`group_cap_full`) and dollar ceiling
+  (`dollar_ceiling`, open cost plus the new lot at its level). It follows the live block as it reads now,
+  unpinned, and trades every session, armed or not; it cannot mirror settled cash, the drawdown breaker,
+  broker fills or the halt flag. It is skipped, with why, when it cannot resolve (no valid live block, a
+  `live.arm` that is not a rule arm, live funds outside `names`, or a value of its own in its block); a
+  lot on a fund live left still sells. `live.arm` can never name it. Its first session journals one
+  `arms` measurement break. Ships off in the example.
 
 ## What paper adds, and says
 
@@ -78,11 +88,11 @@ chain is read. A fund removed from the config stays requested until its last lot
 (ledger), `paper_loop.py` (the tick), `stream_request.py`, `analytics.py` (the forward read,
 and `equity`: each arm by session, realized and marked at the session's last bid), `armwords.py` (each
 arm's settings in words for the console's Compare › settings, a fund's own lot size after the arm's),
-`cli.py` (status, lots, summary, equity, shadow, day, arm-settings), `day.py` (one session as what happened, for the console's today tab:
+`cli.py` (status, lots, summary, equity, shadow, day, arm-settings, backfill), `day.py` (one session as what happened, for the console's today tab:
 fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
 across arms; the skips at a cap, the quote gaps, the next levels at the close and, once its close posts, the next session's; with `--live` the live
-ledger's session, its arm and disarm from the arm journal and paper's twin arm; read only), `shadow.py` (the shadow report: each armed day's live dry-run buys
-paired by level with `live.arm`'s paper lots in `live.symbols`, read-only over both ledgers and outside
+ledger's session, its arm and disarm from the arm journal and paper's twin arm, the follower while one runs; read only), `shadow.py` (the shadow report: each armed day's live buys, dry-run intents or placed orders,
+paired by level with paper's twin, the follower while one runs and else `live.arm`'s arm, in `live.symbols`, read-only over both ledgers and outside
 the order layer; its docstring has the verdicts), `live_gates.py`, `live_loop.py` and `credentials.py` (the live gates,
 the arm and the commands; none imports anything that trades), `orders.py` (the pure order planner and
 the executor over an injected broker), `live_db.py` (the live ledger), `live_tick.py` (the broker
@@ -95,6 +105,14 @@ Commands to run the package, its tests and its lint are in [README.md](README.md
 
 `paper_loop --force` acts outside the hours, for testing only.
 
+`backfill --arm A --date D [--replace] [--dry-run]` is the one command that writes the paper ledger
+(`paper_loop.replay_session`). It replays the latest session for a follower that joined late through
+paper's own recorded ticks, as `run_once` would have, and touches only that arm's rows of that session.
+It holds the paper loop's lock, makes a backup beside the ledger first (`.bak-backfill-<stamp>`) and
+journals one `backfill` decision. It refuses a rule arm, an arm that has not joined (no `arms` break),
+an earlier session, a day with no ticks, and a session in which the arm sold a lot from before it. Run
+it after hours: while it holds the lock, a minute tick is skipped for every arm.
+
 ## Live (gates, arm, order layer, tick and ledger; ships in dry-run and off; #1337)
 
 `live_gates.py` (pure: a list of named gates, each with a verdict and a reason), `live_loop.py` (the
@@ -103,177 +121,57 @@ executor), `live_db.py` (the live ledger) and `live_tick.py` (the broker adapter
 tick). `live_tick.py` is the only module that imports the broker seam, and it builds the adapter inside
 the tick, never at import; a source scan in the tests holds every other ladder file to no trading
 import (`orders.py` may import the one pure id reader). The `live` block in the config ships off and
-`live.dry_run` ships true.
+`live.dry_run` ships true. The mechanics of every rule below are in
+[docs/reference.md](docs/reference.md); read the entry before changing the live path.
 
 - **Gates:** `live.enabled`; `live.gate0_confirmed` (a human attestation, who and when); the suite's
-  `modules.ladder.enabled`; a valid arm record for today; a designated account; `live.arm` naming an
+  `modules.ladder.enabled`; a valid arm record (today's, or a standing one); a designated account; `live.arm` naming an
   enabled paper arm; `live.symbols` non-empty and inside `names`; valid limits. The halt flag and an
   early-close session (`session.half_day`) are reported but block new buys only.
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
-  `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups` (the
-  shipped group is `nasdaq-semis`), `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac`
-  (blocks new buys only) and `hospital_alert_days` (an alert, never an action).
+  `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups`,
+  `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac` (blocks new buys only) and
+  `hospital_alert_days` (an alert, never an action).
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
-  (`/live-ladder-start`). Both need a running supervisor, as every module's arm does. `--disarm` removes
-  the record. The record is good for its date; `live.disarm_at` (20:00 ET) ends the day. Every arm and
-  every disarm that removes a record is a row in `data/live/arm_events.jsonl` (`core.live.arm_events`),
-  with the time and the actor: `live-ladder-start` for an arm, `live-loop-disarm` for `--disarm`,
-  `ladder-tick` with a reason (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`) for
-  the tick's own.
-- **`--status`** is one JSON object: every gate, the masked account, whether it is armed today, `mode`
-  (`dry-run` or `live`), `held` (what an uncertain submit is holding) and `checks` (the last tick's
-  positions cross-check, declared splits and dry-run intents), plus `open_lots` and `working_orders`:
-  how many lots and unended orders the live ledger holds, `null` when it cannot be read, and
-  `orphaned_orders` (the last sweep's broker orders the ledger lacks); the orchestrator
-  refuses to change the designated account while either is not zero or unknown). It makes no broker
-  call and `ready` reflects the gates only. **`--once`** runs one tick (below).
-- **The tick is a supervisor job.** The shipped suite config's `modules.ladder.live` has `task_name`,
-  `tick_argv` (`live_loop --once`) and a 60-second interval, so the supervisor derives `ladder-live`:
-  off until today's arm record is valid, then one tick a minute. Its `disarm_time` (20:00) must match
-  the ladder's own `live.disarm_at`: the job stays valid until `disarm_time` plus `disarm_grace_minutes`,
-  and the 17:00 default would drop it before the 20:00 pass that cancels the resting buys. Without
-  `task_name` in a config, arming ticks nothing.
-- **Dry-run (`live.dry_run`, guarded)** is true unless it is exactly `false`. The tick still reads the
-  broker, but the executor logs the orders it would place or cancel into the decisions journal
-  (`mode = dry_run`, the order's client id in the reason, the shares, limit and time in force in the
-  detail), so a shadow week can be checked against paper's lots (`ladder shadow`). An intent is
-  journaled when it is new or its terms changed since the last row for that client id; `--status`
-  lists every standing intent. The adapter refuses a live placement while the flag is true, whatever
-  the caller passed.
-- **Validate-only (`live.validate_dry_run`, on unless exactly `false`).** In dry-run each new intent to
-  place goes to the broker's own dry run (`Broker.place(spec, live=False)`, core's preflight): the
-  broker checks the order type and terms and states the buying-power effect and fees, and places
-  nothing. The answer is journaled with the intent (`detail.validation`: ok, problems, buying power,
-  fees, warnings; account numbers in the broker's text masked, in the journal and the checks file).
-  An answered intent is not asked again; one the broker could not be reached for is asked on the next
-  tick, and its answer is written onto the same row. After the first unanswered call in a tick the
-  rest wait for the next one, so a broker that is down costs one call deadline a tick, not one per
-  intent. Cancels are not validated. With it off, dry-run makes no broker call for intents.
-- **The tick (`live_loop --once`)**, in this order: the dead-man's switch (an arm record dated another
-  day is removed before any broker read); the gates that block everything (any unmet and nothing is
-  read, no adapter built); the orphan sweep; the splits; the reconcile; then, only inside
-  `session_start` to `disarm_at` and armed, the positions cross-check, settled cash, the plan inputs, `orders.plan`
-  and the executor. Unarmed, or outside those hours, it stops after the reconcile.
-  - **Splits** have no feed. The suite's split data is not fit for a live tick (Dolt's split table is
-    refreshed by hand and holds splits the prices never made and misses real ones; the public history
-    is fetched per symbol by a script; the broker has no split endpoint; a package may not import a
-    script), so the source is the person's: `live.splits`, a list of
-    `{"fund", "ex_date", "to", "for"}` (`to` new shares for `for` old ones). Before the reconcile, each
-    open lot bought before an entry's ex-date is restated once: shares by the factor (rounded down),
-    cost and levels by its inverse, money columns untouched. Each application is recorded with the lot
-    in one transaction (`ladder_lot_splits`), so it never repeats, and journaled (`mode = split`). The
-    planner then sees new terms: a resting sell at the old ones is cancelled and the new one placed on
-    the next run. A reverse split that leaves less than one share is alerted. The reference close
-    (the previous session's, which the cache may hold on either side of the split) is restated by the
-    factor only when that lands nearer the fund's bid than the raw close does; with no bid it is
-    unknown and the fund's buys wait. An entry the tick cannot read blocks every fund's new buys.
-  - **Positions cross-check**, after the reconcile and before the plan, in dry-run too. The broker's
-    equity shares in each fund are compared with the ledger's open live shares in it, so only the
-    ladder's own shares count and options and other instruments are ignored. Broker below ledger is a
-    shortfall and stops that fund's new buys. Broker above ledger is the person's own shares: reported
-    (`mode = positions`), never adopted, no reason to stop. A mismatch whose ratio is a whole-number
-    split (2:1 through 20:1, or the reverse) is reported as a suspected split and stops the fund's new
-    buys too, but nothing is restated: only a `live.splits` entry restates. An unreadable positions
-    read (core's `Broker.positions` returns None, never an empty list) stops every fund's new buys.
-    Stopped means the fund's resting buys are cancelled and none placed; resting sells are never
-    touched. Each stop is an `alert` journal row, and `--status` shows the last tick's reason under
-    `checks`, with the dry-run orders it would send. A fill or sell landing between the reconcile and
-    the positions read shows as a one-tick mismatch.
-  - **Settled cash**, after the positions cross-check, in dry-run too. In a cash account (an IRA is
-    one), a buy paid with an unsettled sale's proceeds and sold before they settle is a good-faith
-    violation, and the ladder often sells within a day. So in a cash account new buys may spend only
-    what `cherrypick.core.live.cash.settled_cash` allows: the smaller of the broker's withdrawable cash
-    and its equity buying power (the broker names no settled-cash figure, and its buying power is not
-    settled cash), less the ledger's own sales in this session, which settle next business day
-    (`live_db.unsettled_proceeds`, every arm). That may count a sale twice, on purpose. Buys kept
-    resting count against the limit first; a new buy it cannot pay for is a `blocked` row
-    (`settled_cash_short`) and waits. A margin account has no limit. An unreadable read, or an account
-    neither margin nor cash, is an `alert` row and every fund stops as for an unreadable positions read
-    (its resting buys cancelled). A short limit cancels nothing, and no sell is touched by either.
-    `--status` shows the figures under `checks.cash`.
-  - **Reconcile first.** It reads the broker's word on every order the ledger holds open and adopts any
-    `ldr.` order the ledger lacks (a crash between a place and its ledger row), so a fill the ledger
-    has not seen reaches the planner as a lot, not as a resting buy it would cancel or re-place. A
-    filled buy becomes a lot at the broker's fill price; a filled sell closes it with realized money. A
-    read that fails ends the tick before the plan (`reconcile_incomplete`). A lot whose sell order
-    ended with only part of its shares sold stays open, is alerted, and is planned nothing until a
-    person looks.
-  - **Orphans** are working orders carrying one of our client ids (`ldr.`) that the ledger never
-    recorded. Another module's order in the same account, or a hand order, is not ours and is never
-    counted or touched. A sweep that cannot read the broker is unknown, not zero, and ends the tick.
-  - **Disarm.** At `disarm_at` the tick runs once more while the arm still counts: the planner cancels
-    every resting buy, a second reconcile-and-plan pass rests the sell of a buy that filled as it was
-    cancelled, and only then the loop disarms itself. A sell is never cancelled by the disarm, the
-    halt flag or the breaker.
-  - **The adapter (`BrokerAdapter`)** is `core.execution.Broker` with the ladder's credentials, the
-    designated account and the gates injected, and a hold file (`live_held.json`) that outlives the
-    process, so an uncertain submit blocks the next minute's tick too. It re-reads the gates on every
-    placement: a gate that blocks everything stops any order, the halt flag or an early-close session
-    stops one that opens a position, and a gate flipped mid-tick bites on the next order.
-- **The live ledger (`live_trades.db`)** is a separate file from paper's and is never resolved from
-  `LADDER_DB_PATH`. It has paper's tables, so every ladder reader reads it, plus `ladder_orders` (one
-  row per order: client id, broker order id, side, fund, lot, shares, limit, state, fill, fees, whether
-  adopted) and these columns on `ladder_positions`: the masked account, both order ids and client ids,
-  each side's fees and where they came from. A lot is keyed `<arm>:<fund>:<session>:<n>`, the id paper
-  uses, taken from the buy's client id so it is stable. Money is the layout above with the broker's
-  fills: `entry_value` + `exit_value` = `gross_pnl`; `gross_pnl` − `fees` = `net_pnl`; settlement and
-  slippage zero. Fees start as the model's (`core.fees.stock_trade_fee`, `fees_source = modeled`) and are
-  replaced by the broker's own transaction rows for that order when they are readable
-  (`fees_source = broker`). An account number is never stored.
-- **Notices.** The ladder never talks to a channel. The orchestrator's trade notifier reads the live
-  ledger (`modules.ladder.live.notify_trades`, on in the example, with `live_db` declared and no
-  `task_name`, so it derives no job): each live lot's buy and sale, labelled LIVE with the desktop toast,
-  the sale as net with fees in their own figure and where they came from; and the journal rows a person
-  has to read, each once: `alert` rows, a `split` applied, a `positions` surplus, a `refused` live
-  submission or cancel (with the gate, hold or broker error that stopped it), and the two `blocked`
-  rows that stop every buy (`drawdown_breaker`, invalid limits). `dry_run`, `order` and every other
-  `blocked` row are not announced; the orders themselves come from `live-fill-alerts`, which names
-  an order `ladder` by its published ids or its `ldr.` client id. `record_decision` collapses a session
-  day's identical rows into one with a count, so a breaker held for a hundred ticks is one row and one
-  notice; a standing condition (a hospital lot) is announced again the next session day. The notifier
-  matches on these rows' `mode`, `symbol` and `reason` and cannot import this package; the tests pin
-  them (`test_live_splits.py`, "what the notifier reads"), so changing one means changing the notifier.
-- **The console's Live mode** (the ladder page's Paper/Live selector, `?mode=live`) reads `--status` (the gate list, `mode`, `ready`, `held`,
-  `checks`, the masked `account`) and `live_trades.db` (the lot, order and journal columns above), read
-  only, and has no control. It reads the gates through this command and never re-derives them, so
-  changing the `--status` document's keys means changing `ladderLiveBridge.ts`, whose test runs the real
-  command. The suite-wide Live page lists the ladder from the same ledger and the arm record.
-- **The planner (`orders.plan`)** is pure: it takes the live block, the arm's rule, each fund's
-  reference close, the open lots, the broker's working orders, the day's fills per fund, the funds'
-  marks and the time, and returns place, cancel and keep actions per fund. Unarmed it returns nothing.
-  - Buys rest at `rules.buy_level`'s levels (the call paper makes) from `session_start`, whole shares
-    sized at the level from `lot_dollars`, as extended-hours day limits (`Ext`). Every resting buy is
-    cancelled at `disarm_at`. A buy the broker ended the same day is not re-placed that session.
-  - Each open lot has one `GTC Ext` limit sell at its target, placed as soon as the lot is known. A
-    changed target (`decay`'s days 31 and 121) or a split changes the order's terms: the old order is
-    cancelled and the new one placed on the next run, once the broker no longer lists the old one.
-  - Caps hold before every buy, a resting buy counting as if filled: lots per fund, in all and per
-    correlated group, and `max_open_dollars` over open cost plus resting buys. A fund with no
-    reference close places nothing and its resting buys are left alone.
-  - The drawdown breaker compares the open lots' unrealized result with `drawdown_breaker_frac` of the
-    budget, which is `max_open_dollars`. A lot with no mark trips it. The breaker, the halt flag and
-    `disarm_at` cancel resting buys and place none; none of them touches a sell.
-  - A lot open past `hospital_alert_days` is an alert, as is a sell for no known lot or a split that
-    leaves no whole share. Orders whose client id is not ours are never touched.
-  - Splits come in as a factor per fund (new shares per old); the planner restates the lots it is
-    given and the reference close and prices every order at the restated terms. The live tick restates
-    the ledger itself and passes no factor for lots. A fund in `block_buys` (the positions
-    cross-check) takes no new buy and loses its resting buys; its sells are planned as ever.
-    `cash_limit` (settled cash, None in a margin account) caps what new buys spend, after the buys
-    kept resting.
-  - Client ids carry the order's terms, so the same state plans the same ids and the broker's working
-    list alone says what is resting. A sell the broker ended unfilled is re-placed with a retry suffix,
-    three times at most.
-- **The executor (`orders.Executor`)** applies a plan through a broker object handed to it, cancels
-  first. Dry-run logs what it would send and calls the broker for nothing. A place whose outcome is
-  uncertain stops the remaining places that run. It refuses an unarmed plan.
-- **Guard mutants.** The dry-run default, the adapter's refusals (gates that block everything, and a
-  buy under the halt flag), the tick's gate check, the arm gate, half days, the drawdown breaker, the
-  caps and the orphan sweep each have a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run by
-  the `guards` CI job when ladder changes and by the pre-bell `guard-mutants` job. The tick's own
-  `armed_for == day` check is a second arm guard that the arm gate's mutant does not reach; the unarmed
-  tick tests pin it. A new live guard adds its own mutant.
+  (`/live-ladder-start`). Both need a running supervisor. `live.disarm_at` (20:00 ET) ends each
+  session's buys, and the supervisor job's `disarm_time` must match it. Every arm and disarm is a row in
+  `data/live/arm_events.jsonl`.
+- **Per-day or standing (`live.arm_persists`, guarded, ships false).** Per-day: the record is good for
+  its date and `disarm_at` disarms. Standing: an arm given while the key is a literal true is stamped
+  `persists` and the `dry_run` it was given under, and holds every trading day until a person disarms
+  it; the supervisor runs the job from 08:00 to the cutoff on trading days (`jobspec.ARM_PERSISTS`). It
+  stands only while the stamp and the key both hold (`live_gates.standing_arm`). The tick ends it when a
+  person switched off `live.enabled`, the attestation or `modules.ladder.enabled` in a suite config that
+  read cleanly (`live_gates.switched_off`, `gate_off`; resting buys are left to expire; a failed read or
+  any other unmet gate only blocks the tick) or when it was
+  given in dry-run and `dry_run` is now false (`dry_run_went_live`); the watchdog ends it when
+  `modules.ladder.enabled` goes false (`module_disabled`). `--status` reports `arm_persists`,
+  `standing`, `standing_reason` and `armed_since`; `armed_for` reads today while the arm stands.
+- **Dry-run (`live.dry_run`)** is true unless it is exactly `false`: the executor journals what it would
+  send, and the adapter refuses a live placement while the flag is true, whatever the caller passed.
+  With `live.validate_dry_run` on, intents (and the sell each buy would lead to) go only to the broker's
+  own dry run through `live_tick.dry_run_place`; the sell check never saves a lot, order or position.
+- **The tick, in order:** the dead-man's switch (a stale arm record is removed before any broker read);
+  the gates that block everything; the orphan sweep; declared splits; the reconcile; then, only armed
+  and inside `session_start`..`disarm_at`, the positions cross-check, settled cash, the plan and the
+  executor. A broker read that fails is unknown, never zero: it ends the tick or stops new buys.
+- **Sells are never cancelled** by the disarm, the halt flag or the breaker; those cancel resting buys
+  and place none. A partly sold lot is alerted and planned nothing until a person looks.
+- **Nothing is adopted silently.** Splits come only from `live.splits`; broker shares above the ledger
+  are the person's and never adopted; a shortfall or suspected split stops that fund's buys. In a cash
+  account new buys spend only settled cash (`core.live.cash.settled_cash`). Orders without an `ldr.`
+  client id are never counted or touched.
+- **The live ledger (`live_trades.db`)** is its own file, never resolved from `LADDER_DB_PATH`, uses the
+  money layout with broker fills and fees (`fees_source`), and never stores an account number.
+- **Readers are pinned.** The orchestrator's notifier matches journal rows' `mode`, `symbol` and `reason`
+  (pinned in `test_live_splits.py`), and the console reads `--status` through `ladderLiveBridge.ts`:
+  changing either shape means changing the reader in the same PR.
+- **The planner (`orders.plan`) is pure; the executor cancels first**, stops after an uncertain place and
+  refuses an unarmed plan. Client ids carry the order's terms; an unfilled sell is re-placed three
+  times at most.
+- **Guard mutants.** Every live guard has a `ladder-*` mutant in `scripts/guard_mutants_plugin.py`, run
+  by the `guards` CI job and the pre-bell `guard-mutants` job. A new live guard adds its own.
 
 ## Boundaries
 

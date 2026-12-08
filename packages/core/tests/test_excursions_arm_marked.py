@@ -101,3 +101,17 @@ def test_a_ladder_with_no_snapshots_table_has_none(tmp_path):
     conn = _ladder(tmp_path)
     conn.execute("DROP TABLE ladder_snapshots")
     assert excursions.arm_marked(conn, "ladder_lot", "a", CLOSED) is None
+
+
+def test_each_session_is_marked_at_its_last_usable_tick(tmp_path):
+    """The arm's marked value at each session's last usable tick, keyed by the session; a stale
+    tick is not one, and a session before the arm's first buy has no value."""
+    conn = _ladder(tmp_path)
+    conn.execute(
+        "INSERT INTO ladder_snapshots (ts, trade_date, symbol, status, bid) VALUES (?,?,?,?,?)",
+        (_iso(23, 15), "2026-11-23", "SOXL", "ok", 45.0),
+    )
+    assert "by_session" not in excursions.arm_marked(conn, "ladder_lot", "a", CLOSED)
+    m = excursions.arm_marked(conn, "ladder_lot", "a", CLOSED, by_session=True)
+    assert m["by_session"] == {"2026-11-24": -10.0, "2026-11-25": -180.5}
+    assert m["by_session"]["2026-11-25"] == m["marked"]

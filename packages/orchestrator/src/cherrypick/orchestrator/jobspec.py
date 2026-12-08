@@ -1049,6 +1049,19 @@ MANAGES_WHILE_DISARMED = frozenset({"meic"})
 MANAGE_WINDOW_START = "09:30"
 
 
+# Live loops whose arm may stand across days (ladder, `live.arm_persists`): a record the module's arm
+# command stamped `persists` enables the job every trading day from STANDING_WINDOW_START to the disarm
+# cutoff until a person disarms. The module decides whether its record stands (its own config, which
+# the orchestrator never reads); a stamp on any other module's record is ignored.
+ARM_PERSISTS = frozenset({"ladder"})
+STANDING_WINDOW_START = "08:00"
+
+
+def record_stands(module: str, record: dict[str, Any] | None) -> bool:
+    """A standing arm record: the module is in `ARM_PERSISTS` and its record is stamped `persists`."""
+    return module in ARM_PERSISTS and isinstance(record, dict) and record.get("persists") is True
+
+
 def _disarm_cutoff(live_cfg: dict[str, Any]) -> str:
     """`disarm_time` plus `disarm_grace_minutes`, as "HH:MM" ET: the end of the managing window."""
     h, m = _hhmm(str(live_cfg.get("disarm_time") or "17:00"))
@@ -1095,14 +1108,18 @@ def account_alerts_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def arm_record_valid(arm: dict[str, Any] | None, live_cfg: dict[str, Any], now: datetime) -> tuple[bool, str]:
-    """Is the flies live arm record live RIGHT NOW? Valid = dated today (ET) and before
-    disarm_time + grace. The supervisor only ever READS the record — arming authority stays with
-    the module's human-confirmed command; a stale/absent record simply disables the job."""
+def arm_record_valid(
+    arm: dict[str, Any] | None, live_cfg: dict[str, Any], now: datetime, *, module: str | None = None
+) -> tuple[bool, str]:
+    """Is a live arm record live RIGHT NOW? Valid = dated today (ET), or standing (`record_stands`
+    for `module`), and before disarm_time + grace. The supervisor only ever READS the record —
+    arming authority stays with the module's human-confirmed command; a stale/absent record simply
+    disables the job."""
     if not arm:
         return False, "not armed (no arm record)"
     today = now.strftime("%Y-%m-%d")
-    if str(arm.get("date")) != today:
+    standing = module is not None and record_stands(module, arm)
+    if not standing and str(arm.get("date")) != today:
         return False, f"arm record is for {arm.get('date')}, not today"
     disarm = str(arm.get("disarm_time") or live_cfg.get("disarm_time") or "17:00")
     grace = int(live_cfg.get("disarm_grace_minutes", 30))
@@ -1110,6 +1127,8 @@ def arm_record_valid(arm: dict[str, Any] | None, live_cfg: dict[str, Any], now: 
     cutoff = now.replace(hour=h, minute=m, second=0, microsecond=0) + timedelta(minutes=grace)
     if now >= cutoff:
         return False, f"past disarm {disarm} (+{grace}m grace)"
+    if standing:
+        return True, f"standing arm since {arm.get('date')}"
     return True, f"armed for {today}"
 
 
@@ -1602,7 +1621,8 @@ def derive_jobs(
             key = name if login is None else f"{name}.{login}"
             suffix = "" if login is None else f".{login}"
             login_args = () if login is None else ("--login", login)
-            armed, why = arm_record_valid(arm_records.get(key), live, now)
+            armed, why = arm_record_valid(arm_records.get(key), live, now, module=name)
+            standing = armed and record_stands(name, arm_records.get(key))
             tick_argv = [
                 *(live.get("tick_argv") or ["-m", f"cherrypick.{name}.live_loop", "--once", "--live"]),
                 *login_args,
@@ -1614,18 +1634,21 @@ def derive_jobs(
                 "id": f"{name}-live{suffix}",
                 "enabled": armed or manages,
                 "enabled_reason": f"{why}; managing what the live book holds" if manages else why,
-                "trading_days_only": manages,
+                "trading_days_only": manages or standing,
             }
+            # Managing unarmed, or a standing arm: a session window, so no tick reads the broker overnight.
+            window_start = MANAGE_WINDOW_START if manages else STANDING_WINDOW_START if standing else None
+            window = (window_start, _disarm_cutoff(live) if window_start else None)
             add(
                 f"{name}-live{suffix}",
-                lambda live=live, tick_argv=tick_argv, root=root, gate=gate, manages=manages: JobSpec(
+                lambda live=live, tick_argv=tick_argv, root=root, gate=gate, window=window: JobSpec(
                     **gate,
                     argv=(pythonw, *tick_argv),
                     kind=KIND_INTERVAL,
                     cwd=root,
                     interval_seconds=int(live.get("tick_interval_seconds", 60)),
-                    window_start=MANAGE_WINDOW_START if manages else None,
-                    window_end=_disarm_cutoff(live) if manages else None,
+                    window_start=window[0],
+                    window_end=window[1],
                     tags=("live",),
                     # A failing live tick retries at its own cadence, never on the crash ladder: the
                     # tick is what manages open positions. On 2026-11-02 a quote outage failed every

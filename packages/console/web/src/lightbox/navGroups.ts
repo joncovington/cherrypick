@@ -446,7 +446,7 @@ export const SCREENERS_SLIDES = [
   { id: "valuation", label: "fair value" },
 ] as const satisfies readonly NavSlide[];
 
-// 2026-10-30: the paper-only experiments and the flies record, one page.
+// 2026-10-30: the paper-only experiments, one page.
 export const EXPERIMENTS_SLIDES = [{ id: "experiments", label: "experiments" }] as const satisfies readonly NavSlide[];
 
 /**

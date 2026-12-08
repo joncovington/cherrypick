@@ -5,8 +5,12 @@
                                                [--model NAME] [--model-id ID]
     python -m cherrypick.advisor scout-brief --inputs <path> --stamp YYMMDDHHMM
     python -m cherrypick.advisor scout-candidates --raw <path>
+    python -m cherrypick.advisor scout-verify --stamp YYMMDDHHMM --raw <path> --checks <path>
     python -m cherrypick.advisor scout-admit --stamp YYMMDDHHMM --raw <path> --checks <path>
-                                             --known <path> [--model NAME] [--model-id ID]
+                                             --known <path> --verify-raw <path> [--model NAME]
+                                             [--model-id ID] [--verifier-model-id ID]
+                                             [--verifier-error TEXT] [--usage JSON]
+                                             [--verifier-usage JSON]
 
 Every verb prints one JSON object on stdout and nothing else: the callers are the variants and scout
 scripts (`scripts/advisor_variants.py`, `scripts/advisor_scout.py`), which parse it. Errors come back
@@ -163,10 +167,37 @@ def cmd_scout_candidates(args) -> dict[str, Any]:
     return {"ok": True, **_scout.candidates(raw)}
 
 
+def cmd_scout_verify(args) -> dict[str, Any]:
+    """What the verifier is asked about the candidates the module's check passed (`--checks`), in the
+    reply's own words, with the sealed brief's schema. Writes nothing."""
+    if bad := _bad_stamp(args.stamp):
+        return bad
+    brief_doc, refused = _brief_for_batch(
+        _paths.scout_path(args.stamp, "brief"), _paths.scout_path(args.stamp, "batch")
+    )
+    if refused:
+        return refused
+    checks = json.loads(Path(args.checks).read_text(encoding="utf-8"))
+    if not isinstance(checks, dict):
+        return {"ok": False, "error": "checks must be an object by name"}
+    raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
+    return {"ok": True, "request": _scout.verify_request(raw, brief_doc, checks)}
+
+
+def _json_object(path: str | None, what: str) -> dict | None:
+    if not path:
+        return None
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    if doc is not None and not isinstance(doc, dict):
+        raise ValueError(f"{what} must be an object")
+    return doc
+
+
 def cmd_scout_admit(args) -> dict[str, Any]:
     """Turn the model's reply to a scout brief into its batch, write-once, with the module's check of
-    each candidate (`--checks`) and the trade hashes saved on this machine (`--known`). The raw reply
-    is kept beside it."""
+    each candidate (`--checks`), the trade hashes saved on this machine (`--known`) and the verifier's
+    reply (`--verify-raw`; `--verifier-error` when its call failed). The raw reply is kept beside it.
+    `ok` is false when either the reply or the verifier's is unreadable; the batch is written anyway."""
     if bad := _bad_stamp(args.stamp):
         return bad
     brief_path = _paths.scout_path(args.stamp, "brief")
@@ -178,7 +209,13 @@ def cmd_scout_admit(args) -> dict[str, Any]:
     known = json.loads(Path(args.known).read_text(encoding="utf-8"))
     if not isinstance(checks, dict) or not isinstance(known, dict) or not isinstance(known.get("shas"), list):
         return {"ok": False, "error": "checks must be an object by name, known an object with shas"}
+    try:
+        usage = _json_object(args.usage, "usage")
+        verifier_usage = _json_object(args.verifier_usage, "verifier usage")
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
     raw = Path(args.raw).read_text(encoding="utf-8", errors="replace")
+    verify_raw = Path(args.verify_raw).read_text(encoding="utf-8", errors="replace")
     at = now_et().isoformat(timespec="seconds")
     batch = _scout.admit(
         raw,
@@ -188,18 +225,24 @@ def cmd_scout_admit(args) -> dict[str, Any]:
         model=args.model,
         model_id=args.model_id,
         at=at,
+        usage=usage,
+        verify_raw=verify_raw,
+        verifier_model_id=args.verifier_model_id,
+        verifier_error=args.verifier_error,
+        verifier_usage=verifier_usage,
     )
     if not _write_once(batch_path, batch):
         return {"ok": False, "error": f"{batch_path.name} is written already: a batch is write-once"}
     write_text_atomic(_paths.scout_path(args.stamp, "raw"), raw)
     return {
-        "ok": batch["error"] is None,
+        "ok": batch["error"] is None and batch["verifier"]["error"] is None,
         "stamp": args.stamp,
         "batch": str(batch_path),
         "candidates": [{"id": c["id"], "name": c["name"]} for c in batch["candidates"]],
         "refused": batch["refused"],
         "ideas": len(batch["ideas"]),
         "error": batch["error"],
+        "verifier_error": batch["verifier"]["error"],
     }
 
 
@@ -231,12 +274,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_scand.add_argument("--raw", required=True, help="the model's raw reply")
     p_scand.set_defaults(func=cmd_scout_candidates)
 
+    p_sverify = sub.add_parser("scout-verify", help="what the verifier is asked; writes nothing")
+    p_sverify.add_argument("--stamp", required=True)
+    p_sverify.add_argument("--raw", required=True, help="the model's raw reply")
+    p_sverify.add_argument("--checks", required=True, help="the module's check of each candidate, by name")
+    p_sverify.set_defaults(func=cmd_scout_verify)
+
     p_sadmit = sub.add_parser("scout-admit", help="turn a model's reply into its scout batch, write-once")
     p_sadmit.add_argument("--stamp", required=True)
     p_sadmit.add_argument("--raw", required=True, help="the model's raw reply")
     p_sadmit.add_argument("--checks", required=True, help="the module's check of each candidate, by name")
     p_sadmit.add_argument("--known", required=True, help="the trade hashes saved on this machine")
     p_sadmit.add_argument("--model", default=None, help="the model name the script asked for")
+    p_sadmit.add_argument("--usage", default=None, help="what the model's call reported it used (JSON)")
+    p_sadmit.add_argument("--verify-raw", dest="verify_raw", required=True, help="the verifier's raw reply")
+    p_sadmit.add_argument("--verifier-model-id", dest="verifier_model_id", default=None)
+    p_sadmit.add_argument(
+        "--verifier-error", dest="verifier_error", default=None, help="its call failed: why"
+    )
+    p_sadmit.add_argument("--verifier-usage", dest="verifier_usage", default=None, help="its usage (JSON)")
     p_sadmit.add_argument(
         "--model-id", dest="model_id", default=None, help="the exact model id that answered"
     )

@@ -94,3 +94,12 @@ def test_a_fenced_tool_is_granted_as_well_as_offered():
     i = fence.index("--allowedTools")
     assert fence[i + 1] == "WebSearch,WebFetch"
     assert fence[-2:] == ["--tools", "WebSearch,WebFetch"]
+
+
+def test_a_fence_loads_no_settings_of_the_users():
+    """User settings can name an advisor model, hooks or plugins: a fenced call must not inherit them.
+    One token, so a shim that drops an empty argument cannot swallow the flag after it."""
+    common = _module("_common")
+    for allowed in ([], ["WebSearch"], ["WebSearch", "WebFetch"]):
+        assert "--setting-sources=" in common.tool_fence(allowed)
+        assert "--setting-sources" not in common.tool_fence(allowed)

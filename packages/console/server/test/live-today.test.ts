@@ -397,6 +397,37 @@ describe("readLiveToday", () => {
     expect(p.suite.trades).toBe(4);
   });
 
+  it("reads a standing ladder arm from an earlier day as armed, as live_gates.standing_arm does", () => {
+    writeJson("config/ladder.json", {
+      live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false },
+    });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", at: "2026-10-12T08:10:00-04:00", persists: true, dry_run: false });
+    const arm = () => readLiveToday(config, NOON).loops.find((l) => l.loop === "ladder")!.arm;
+    expect(arm()).toMatchObject({ armed: true, stale: false, date: "2026-10-12" });
+    // arm_persists off, or a stamp given in dry-run with the loop now live: per-day again, so stale.
+    writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", dry_run: false } });
+    expect(arm()).toMatchObject({ armed: false, stale: true });
+    writeJson("config/ladder.json", {
+      live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false },
+    });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", persists: true, dry_run: true });
+    expect(arm()).toMatchObject({ armed: false, stale: true });
+  });
+
+  it("a standing ladder arm is never past disarm: disarm_at ends the session's buys, not the arm", () => {
+    const LATE = new Date("2026-10-16T00:30:00Z"); // 20:30 ET on DAY
+    const cfg = { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false };
+    writeJson("config/ladder.json", { live: cfg });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", persists: true, dry_run: false });
+    const read = () => readLiveToday(config, LATE);
+    expect(read().loops.find((l) => l.loop === "ladder")!.arm).toMatchObject({ armed: true, pastDisarm: false, standing: true });
+    expect(read().suite.armed).toContain("ladder");
+    // A per-day record for today is past its disarm time, and does not stand.
+    writeJson("state/ladder-live-arm.json", { date: DAY });
+    expect(read().loops.find((l) => l.loop === "ladder")!.arm).toMatchObject({ armed: true, pastDisarm: true, standing: false });
+    expect(read().suite.armed).not.toContain("ladder");
+  });
+
   it("composes the ladder's live day: its own arm file, its lots as shares, and no mark it does not have", () => {
     writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
     writeJson("state/ladder-live-arm.json", { date: DAY, at: `${DAY}T08:10:00-04:00` });
