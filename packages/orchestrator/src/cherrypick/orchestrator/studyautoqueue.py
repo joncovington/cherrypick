@@ -23,8 +23,9 @@ script may declare `REREAD_DAYS` (`studychain.read_reread`), and the same pass q
 finished at least that many days ago, and its newest result says only `no verdict` (a pass or a fail
 is a person's to record: a later read could move it). The script's own number is the agreement to read
 it again, so this holds below `AUTO_FROM` too; the first read stays a person's there. A newest row that
-failed or was cancelled is a person's, and stops it. From `AUTO_FROM` on the queue records every result
-itself, a `no verdict` included, so such a study leaves `declared` at its first read.
+failed or was cancelled is a person's, and stops it. From `AUTO_FROM` on, where the queue records results
+itself, it leaves such a study's `no verdict` unrecorded (`researchqueue.record_verdict`), so the study
+stays `declared` and is read again.
 
 It places no order, writes no config, and runs nothing itself: it only adds research-queue rows.
 """

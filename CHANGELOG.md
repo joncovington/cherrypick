@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### What's new
 
+- **A forward-only study from item 117 on is read again too** (#1956). The queue no longer records a
+  `no verdict` from a study whose script declares `REREAD_DAYS`: the study stays declared and the
+  auto-queue reads it again. A pass or a fail is recorded as before.
 - **The scout's verifier excuses only what the schema forces.** The one-a-day limits, a window of at
   most 10 minutes ending at the close (for "at the close", or a daily rule that names no time) or
   starting at the open, and an index traded through its fund (the S&P 500 as SPY) are not

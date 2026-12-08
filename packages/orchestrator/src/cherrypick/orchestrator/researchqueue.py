@@ -799,12 +799,33 @@ def _read_forward(row: dict, doc: dict | None) -> str:
     return said if rec.get("result_line") is not False else f"{said}; its Result line could not be written"
 
 
+def _reread_short(row: dict, doc: dict | None) -> int | None:
+    """The row's script's `REREAD_DAYS` when its result says only `no verdict`, else None. A script
+    that cannot be read, or declares a bad value, is None: the result is recorded as it would be."""
+    from . import hypotheses, studychain
+
+    words = hypotheses.verdicts(doc)
+    if not words or any(w["verdict"] != "no verdict" for w in words):
+        return None
+    rel = _row_args(row).get("path")
+    if not isinstance(rel, str):
+        return None
+    try:
+        return studychain.read_reread(repo_root() / rel)
+    except (studychain.BadChain, OSError, SyntaxError):
+        return None
+
+
 def record_verdict(row: dict, doc: dict | None) -> str:
     """Record a finished study row's verdict in the register on this machine (`verdictstore`), with its
     Result paragraph, and say what happened in words for the finish notice. Only a `study*` step of an
     `itemNN` study records (a smoke, plan or context row writes a verdict block too, and is not the
     result); where the register lists a result file, only that file. Never raises: a study left
-    unrecorded is named, and the queue goes on."""
+    unrecorded is named, and the queue goes on.
+
+    A study whose script declares `REREAD_DAYS` and whose result says only `no verdict` is short of its
+    sample, not finished: it is left `declared`, so the auto-queue reads it again (`studyautoqueue`).
+    Recording that `no verdict` would close it after one read. A pass or a fail is recorded as ever."""
     from . import hypotheses, verdictdraft, verdictstore
 
     study, step = str(row.get("study") or ""), str(row.get("step") or "")
@@ -828,6 +849,8 @@ def record_verdict(row: dict, doc: dict | None) -> str:
         ]
         if listed and out.resolve() not in {p.resolve() for p in listed}:
             return f"{out.name} is not the result {study}'s row names: not recorded"
+        if (days := _reread_short(row, doc)) is not None:
+            return f"short of its sample: its no verdict is not recorded; it is read again in {days} days"
         rec = verdictstore.record_finished(
             study,
             out,
