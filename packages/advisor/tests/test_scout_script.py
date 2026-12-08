@@ -474,3 +474,10 @@ def test_a_daily_rule_with_no_time_is_written_and_judged_at_the_close(script):
     assert '"at": "15:55", "window": 5' in script.PROMPT
     assert "names no time of day" in script.ALLOWED_TRANSLATIONS[1]
     assert "ends at the close" in script.ALLOWED_TRANSLATIONS[1]
+
+
+def test_a_share_signal_is_written_with_the_keys_every_automation_needs(script):
+    """Both share signals of run 2612080242 failed the module's check for want of `limits`: the prompt
+    names the keys a signal must carry."""
+    assert "(symbol, entry, weekdays, exit, filters, and limits" in script.PROMPT
+    assert '"max_open": 1, "per_day": 1' in script.PROMPT
