@@ -12215,6 +12215,18 @@ provisional**.
   - **A fail or no verdict:** with item 122 this closes the 0DTE put spread at the expected move at
     10:00 and 14:00, held, at a target or stopped. MEIC's condor is not judged here and does not
     change. A return to it needs a new mechanism, such as a filter on which sessions to sell.
+- **Result (2026-12-07): failed, every arm, by the declared rule,** judged once on the whole window.
+  - `hold` failed the capital, tail and delta bars. `stop1`, `stop2` and `stop3` passed the delta bar
+    and failed the capital and tail bars.
+  - Against item 122 on the same sessions, the 14:00 entry leaned better than 10:00 without a
+    significant difference. The stops left the mean about where holding put it, and cut the yearly
+    drawdown, which is why they clear the delta bar; none earns enough on its buying power to carry
+    that drawdown.
+  - Reported, never judged: by MEIC's VIX band on the D-1 close, the low band earned least and the
+    elevated and high bands carried the result.
+  - The fail branch above applies: with item 122 the 0DTE put spread at the expected move is closed
+    at 10:00 and 14:00, held, at a target or stopped. A return needs a new mechanism; a VIX-band
+    filter would be a new declared study, and this reading of the bands cannot choose its band.
 
 ```register-row
 {
