@@ -402,6 +402,18 @@ def test_the_session_calendar_starts_at_the_arms_first_entry_not_its_first_close
     assert days[0] == "2026-10-05" and "2026-10-09" in days
 
 
+def test_held_sessions_run_through_the_et_session_date_not_the_host_date(meic_db, monkeypatch):
+    """A late-evening run west of New York is already tomorrow on the host clock: the held marks run
+    through the ET session date (`core.clock`), never `date.today()`."""
+    from cherrypick.core import clock, ledgers
+
+    seen = []
+    monkeypatch.setattr(clock, "today_iso", lambda: "2031-03-04")
+    monkeypatch.setattr(ledgers, "held_by_session", lambda db, schema, last: seen.append(last) or {})
+    cli.cmd_read(_args(db=meic_db, schema="meic_ic"))
+    assert seen == ["2031-03-04"]
+
+
 def test_held_is_the_live_book_so_a_read_cut_at_an_end_date_carries_none(tmp_path):
     """`held` reads what is open now whatever window was asked for, so it is emitted only for a read
     with no end date and no era scope (`ALL` scopes nothing)."""

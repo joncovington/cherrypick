@@ -72,6 +72,7 @@ import type {
   MeicPayload,
   MeicSummarySlice,
   FliesPayload,
+  EarningsCloses,
   EarningsPayload,
   GexPayload,
   Paged,
@@ -949,6 +950,18 @@ export function useCalendarsPolicies() {
     // A replay over the whole mark path, memoised server-side; the answer only moves when a week
     // completes. Nothing here justifies a poll.
     staleTime: 300_000,
+  });
+}
+
+/** The strategy arms' closes in a window, the first `limit` (`readEarningsCloses`). */
+export function useEarningsCloses(mode: TradingMode, range: DateRangeQuery, limit: number) {
+  const params = new URLSearchParams({ mode, limit: String(limit) });
+  rangeParams(params, range);
+  return useQuery<EarningsCloses>({
+    queryKey: ["earnings-closes", mode, range.from, range.to, limit],
+    queryFn: () => getJson<EarningsCloses>(`/api/earnings/closes?${params.toString()}`),
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
   });
 }
 
