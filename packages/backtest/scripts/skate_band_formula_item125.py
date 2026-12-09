@@ -463,7 +463,9 @@ def _side_reads(block: dict) -> dict[str, set[int]]:
     return {s: reads.get(f"{s}:block-current", set()) for s in SIDES}
 
 
-def beside(pairs: dict[str, list[dict]], block: dict, rate) -> dict:
+def beside(
+    pairs: dict[str, list[dict]], block: dict, rate, rep: core_progress.Reporter | None = None
+) -> dict:
     """Everything reported beside the verdict, each side cut to the parts its verdict read: each
     band's own legs under the same bars, the HV band against the current one, the costs at 1.5 and 2
     times, the quarter-spread fill, the haircut neighbours, each band's mean distance from the close,
@@ -487,7 +489,11 @@ def beside(pairs: dict[str, list[dict]], block: dict, rate) -> dict:
         arms["block-current@quarter fill"] = cycle_rows(
             ps, rate, band="block", base="current", fill="quarter"
         )
+        if rep is not None:
+            rep.at("bars", s)
         own = study_run.with_reasons(kit_rule.evaluate(_reported_rule(), arms))
+        if rep is not None:
+            rep.advance("bars", key=s)
         per_name: dict[str, float] = defaultdict(float)
         halves: dict[int, list[float]] = defaultdict(list)
         for p in ps:
@@ -541,6 +547,7 @@ def neighbours(entries: list[dict], chain_for, block: dict, rate, rep: core_prog
             if ps:
                 arms[f"{s}:block-current"] = cycle_rows(ps, rate, band="block", base="current")
         if arms:
+            rep.at(phase, "the kit's bars")
             got = study_run.with_reasons(kit_rule.evaluate(_reported_rule(), arms))
             out[str(h)] = {
                 a: {k: v for k, v in b.items() if k in ("verdict", "why")} for a, b in got["arms"].items()
@@ -627,7 +634,7 @@ def quality_years(doc: dict, sym: str) -> tuple[set[str], set[str]]:
     return ok, unread
 
 
-def fetch_reports(names: list[str]) -> dict:
+def fetch_reports(names: list[str], rep: core_progress.Reporter | None = None) -> dict:
     """Each stock's report dates: Yahoo's (yfinance) from late 2014, joined with Dolt's earnings
     calendar from 2020, so a date one source misses the other may hold. Read once into the results folder;
     the study reads only that file."""
@@ -636,13 +643,19 @@ def fetch_reports(names: list[str]) -> dict:
 
     got: dict[str, set[str]] = defaultdict(set)
     failed = []
+    if rep is not None:
+        rep.split("report dates", names, unit="names")
     for s in names:
+        if rep is not None:
+            rep.at("report dates", s)
         try:
             df = yf.Ticker(s.replace(".", "-")).get_earnings_dates(limit=60)
             for ts in df.index:
                 got[s].add(ts.tz_convert("America/New_York").date().isoformat())
         except Exception as exc:  # noqa: BLE001 -- a name Yahoo cannot answer keeps Dolt's dates only
             failed.append(f"{s}: {type(exc).__name__}")
+        if rep is not None:
+            rep.advance("report dates", key=s, current=s)
     db = land._connect(land.DEFAULTS, "earnings")
     try:
         cur = db.cursor()
@@ -667,7 +680,7 @@ def plan(rep=None) -> dict:
     quality = json.loads((bpaths.results_dir() / "quality" / "eod_chains.json").read_text(encoding="utf-8"))
     uni = pick_names()
     names = uni["names"]
-    reports = fetch_reports(names)
+    reports = fetch_reports(names, rep)
     hist = store.connect(tpaths.history_db())
     entries: list[dict] = []
     dropped: dict[str, dict] = {}
@@ -739,7 +752,9 @@ def chain_reader(inputs: Inputs, conn):
     return chain_for
 
 
-def fetched_floor(conn, entries: list[dict]) -> dict[str, list[str]]:
+def fetched_floor(
+    conn, entries: list[dict], rep: core_progress.Reporter | None = None
+) -> dict[str, list[str]]:
     """The quality floor on each name-year the plan could not read (from 2021, not yet fetched when
     it ran), measured as `storequality` measures a year but on the chains the study fetched for it:
     why each such name-year falls short. A name-year with nothing fetched is not judged here; its
@@ -747,9 +762,12 @@ def fetched_floor(conn, entries: list[dict]) -> dict[str, list[str]]:
     from cherrypick.backtest import storequality
 
     agg: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0, 0])  # rows, two-sided, chains
-    for e in entries:
-        if not e.get("unread"):
-            continue
+    unread = [e for e in entries if e.get("unread")]
+    if rep is not None:
+        rep.split("quality floor", [e["symbol"] for e in unread], unit="entries")
+    for e in unread:
+        if rep is not None:
+            rep.advance("quality floor", key=e["symbol"], current=e["entry"])
         n, two = conn.execute(
             "SELECT COUNT(*), SUM(CASE WHEN bid > 0 AND ask >= bid THEN 1 ELSE 0 END) "
             "FROM eod_chain_quotes WHERE symbol = ? AND session = ? AND expiration = ?",
@@ -780,7 +798,7 @@ def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict:
     doc = json.loads((inputs.file.parent / "plan.json").read_text(encoding="utf-8"))
     declared = {(s, x, d) for s, x, d, _ in inputs.keys}
     entries = [e for e in doc["entries"] if (e["symbol"], e["expiry"], e["entry"]) in declared]
-    floor = fetched_floor(conn, entries)
+    floor = fetched_floor(conn, entries, rep)
     entries = [e for e in entries if f"{e['symbol']} {e['entry'][:4]}" not in floor]
     rep.split("entries", [e["symbol"] for e in entries], unit="entries")
     read = chain_reader(inputs, conn)
@@ -803,8 +821,12 @@ def study_doc(inputs: Inputs, conn, rep: core_progress.Reporter, rate) -> tuple[
     coverage = {
         f"{s}:block-current": {k: got["coverage"][s][k] for k in ("eligible", "skipped")} for s in SIDES
     }
+    # The kit's bars on the verdict and on each side's tables beside it: seconds each, counted.
+    rep.split("bars", ["verdict", *SIDES], unit="tables")
+    rep.at("bars", "verdict")
     doc = result_doc(arms, coverage)
-    doc["beside"] = beside(pairs, doc, rate)
+    rep.advance("bars", key="verdict")
+    doc["beside"] = beside(pairs, doc, rate, rep)
     doc["haircut_neighbours"] = neighbours(got["entries"], chain_reader(inputs, conn), doc, rate, rep)
     doc["skips"] = {s: dict(got["coverage"][s]["why"]) for s in SIDES}
     doc["below_floor_when_fetched"] = got["floor"]
