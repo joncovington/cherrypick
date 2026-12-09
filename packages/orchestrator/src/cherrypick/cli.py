@@ -103,6 +103,10 @@ Subcommands:
                        why any other could not be (the research-auto-queue job runs it).
   fullset-refresh      Plan the full set through the last finished session and queue its chain again,
                        quietly (the fullset-refresh job runs it; says why when it queues nothing).
+  library-uncovered    Each library candidate refused because our data did not cover it, as it stands
+                       now, with possible fixes per uncovered need. Reads only; queues no fetch.
+  library-requeue      Screen again each refused library candidate our data covers now (the
+                       library-requeue job runs it). Adds queue rows only.
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
@@ -1992,6 +1996,22 @@ def cmd_fullset_refresh(cfg, args) -> None:
         sys.exit(1)
 
 
+def cmd_library_uncovered(cfg, args) -> None:
+    """Each library candidate refused because our data did not cover it, as it stands now, with each
+    uncovered need's possible fixes (orchestrator/libraryqueue.py `uncovered`). Reads only."""
+    from cherrypick.orchestrator import libraryqueue
+
+    _emit(libraryqueue.uncovered(cfg, {}))
+
+
+def cmd_library_requeue(cfg, args) -> None:
+    """The library-requeue job: screen again each refused candidate our data covers now
+    (orchestrator/libraryqueue.py `requeue`). Adds queue rows only."""
+    from cherrypick.orchestrator import libraryqueue
+
+    _emit(libraryqueue.requeue(cfg, {}))
+
+
 def cmd_queue_list(cfg, args) -> None:
     """The queue's rows, newest first, each queued one with why it waits now and its `position` in the
     order the runner would take them (`researchqueue.queue_order`)."""
@@ -3320,6 +3340,8 @@ def build_parser() -> argparse.ArgumentParser:
             "queue-chain",
             "queue-auto",
             "fullset-refresh",
+            "library-uncovered",
+            "library-requeue",
             "queue-list",
             "queue-cancel",
             "queue-stop",
@@ -3834,6 +3856,8 @@ def main() -> None:
         "queue-chain": lambda: cmd_queue_chain(args),
         "queue-auto": lambda: cmd_queue_auto(cfg, args),
         "fullset-refresh": lambda: cmd_fullset_refresh(cfg, args),
+        "library-uncovered": lambda: cmd_library_uncovered(cfg, args),
+        "library-requeue": lambda: cmd_library_requeue(cfg, args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
         "queue-stop": lambda: cmd_queue_stop(args),

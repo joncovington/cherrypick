@@ -110,6 +110,15 @@ SIGNAL_RULES: dict[str, Words] = {
     "only_when": {"label": "Only when", "sentence": "only while {only_when} holds"},
 }
 
+#: What any indicator takes beyond its own keys (`core.signals.SOURCE_RULES`).
+SOURCE_RULES: dict[str, Words] = {
+    "ago": {
+        "label": "Bars ago",
+        "sentence": "as it stood {ago}",
+        "values": {"ago": {"1": "a bar earlier", "n": "{ago} bars earlier"}},
+    },
+}
+
 #: What an `only_when` filter takes beyond its signal (`core.signals.FILTER_RULES`).
 FILTER_RULES: dict[str, Words] = {
     "bar_minutes": {"label": "Its own bars", "sentence": "on {bar_minutes}-minute bars"},
@@ -151,12 +160,17 @@ SIGNALS: dict[str, Words] = {
         "start": {"seed": True},
     },
     "consecutive": {
-        "label": "Closes in a row",
+        "label": "Bars in a row",
         "group": "Price",
-        "about": "A run of bars that each close up, or each close down.",
-        "sentence": "the price closes {direction} {n} bars in a row",
+        "about": "A run of bars that each close up, or each close down; or each make a lower low, a higher "
+        "high, and so on.",
+        "sentence": "the {price} moves {direction} {n} bars in a row",
         "more": {"seed": "{seed}"},
-        "values": {"seed": _SEED, "direction": _DIR_UD},
+        "values": {
+            "seed": _SEED,
+            "direction": _DIR_UD,
+            "price": {"close": "close", "open": "open", "high": "high", "low": "low"},
+        },
         "start": {"seed": True},
     },
     "gap": {
@@ -304,6 +318,11 @@ SOURCES: dict[str, Words] = {
         "start": {"price": "close", "weight": "volume"},
     },
     "rsi": {"label": "RSI", "group": "Oscillators", "sentence": "RSI({n})"},
+    "ibs": {
+        "label": "Internal bar strength (IBS)",
+        "group": "Oscillators",
+        "sentence": "the bar's IBS (where it closed in its range, 0 to 1)",
+    },
     "stochastic": {
         "label": "Stochastic",
         "group": "Oscillators",
@@ -1042,6 +1061,7 @@ def schema() -> dict:
         "filter_rules": FILTER_RULES,
         "signals": SIGNALS,
         "sources": SOURCES,
+        "source_rules": SOURCE_RULES,
         "gates": GATES,
         "range": RANGE_WORDS,
         "stages": STAGES,

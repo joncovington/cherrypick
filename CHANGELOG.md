@@ -13,6 +13,15 @@ beyond the latest release.
 
 ### What's new
 
+- **A library candidate our data did not cover is screened once it is.** The library tab's Not covered
+  lists each candidate the screen refused for coverage, with each missing input and what could cover
+  it (adding the underlying to the full set, with its request estimate; the nearest store; monthlies).
+  It starts no fetch. The hourly `library-requeue` job runs such a screen again once our data covers
+  it; a screen that failed for any other reason is left alone.
+- **A signal can read an indicator some bars back, a run of lows or highs, and IBS.** Any indicator
+  takes `ago: n` ("yesterday's RSI"), `consecutive` takes `price` (three lower lows), and the internal
+  bar strength is a new indicator. The Builder offers each, and the scout is told which keys write them.
+  A backtest over end-of-day chains now gives today's forming daily bar the session's own high and low.
 - **An automation can close after a set number of sessions.** The exit `hold_sessions: n` closes in
   the last five minutes of the nth trading session after the entry session, in paper and the backtest
   alike, and the scout may give it to a share signal it found.

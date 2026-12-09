@@ -510,6 +510,7 @@ REPLACEMENTS = {
     "cancel_never_confirmed": lambda: _cancel_never_confirmed,
     "no_manage_snapshot": lambda: _no_manage_snapshot,
     "manage_unpriced_is_fine": _manage_unpriced_is_fine,
+    "no_words": lambda: "",
 }
 
 
@@ -1499,6 +1500,15 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.live_tick",
         attr="sweep_orphans",
         replacement="no_orphans",
+    ),
+    Mutant(
+        id="library-requeue-any-failure",
+        breaks="the library requeue retries a screen that failed for any reason, not only coverage",
+        package="orchestrator",
+        tests=("tests/test_libraryqueue.py::test_only_a_coverage_refusal_is_ever_requeued",),
+        module="cherrypick.orchestrator.libraryqueue",
+        attr="NOT_COVERED_WORDS",
+        replacement="no_words",
     ),
 )
 

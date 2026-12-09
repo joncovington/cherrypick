@@ -965,6 +965,7 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     fr = q.get("forward_retests", {}) or {}
     aq = q.get("auto_queue", {}) or {}
     fs = q.get("fullset_refresh", {}) or {}
+    lr = q.get("library_requeue", {}) or {}
     return {
         "enabled": bool(q.get("enabled", True)),
         "interval_seconds": int(q.get("interval_seconds", 60)),
@@ -978,6 +979,13 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "auto_queue": {
             "enabled": bool(q.get("enabled", True)) and bool(aq.get("enabled", True)),
             "interval_minutes": max(1, int(aq.get("interval_minutes", 5))),
+        },
+        # A library candidate refused because our data did not cover it is screened again once it
+        # does (`libraryqueue.requeue`): on with the queue, every `interval_minutes`; it only retries
+        # those failed rows, and a refusal counted nothing.
+        "library_requeue": {
+            "enabled": bool(q.get("enabled", True)) and bool(lr.get("enabled", True)),
+            "interval_minutes": max(1, int(lr.get("interval_minutes", 60))),
         },
         # The full set kept current (#1769, `fullsetrefresh`): on with the queue, each trading day at
         # `at` ET. The vendor gate and whether a set exists are read when it runs.

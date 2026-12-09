@@ -14460,6 +14460,10 @@ select.ctl {
     grid-column: 2 / -1;
     white-space: normal;
   }
+  /* Wrapped, the hidden line would hold its height: an open section drops it. */
+  .b-sec[open] > summary .b-sec-line {
+    display: none;
+  }
 }
 .b-sec-body {
   padding: 0 1rem 1rem;
@@ -14616,6 +14620,13 @@ select.ctl {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-radius: 6px;
   padding: 0.15rem 0.35rem;
+}
+.b-src-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
 .b-day {
   font: 0.85rem var(--num-face);
@@ -16683,6 +16694,10 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .lib-foot { margin: 0.7rem 0 0; }
 .lib-narrow { display: none; flex-direction: column; gap: 0.6rem; }
 .lib-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+/* Library › Not covered: one card per refused candidate at every width, each need with its fixes. */
+.lib-uncovered { display: flex; flex-direction: column; gap: 0.6rem; }
+.lib-uncovered .chip { align-self: flex-start; max-width: 100%; white-space: normal; height: auto; }
+.lib-fixes { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 4px; }
 .lib-card-head { padding: 0.6rem 0.75rem; background: var(--surface-sunken); display: flex; flex-direction: column; gap: 6px; }
 .lib-card-pt { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .lib-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }

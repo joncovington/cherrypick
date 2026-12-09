@@ -172,9 +172,12 @@ def trigger_due(entry: dict, snap: Snapshot) -> tuple[bool, object]:
             [r for r in snap.daily if r["session"] < snap.session and all(r.get(k) is not None for k in OHLC)]
         )
         if entry["trigger"].get("developing"):
-            # Today's bar as it stands: the session's open, the trail's high and low so far, the spot now.
+            # Today's bar as it stands: the session's open, the trail's high and low so far (or the
+            # session's own range, on a source with no trail), the spot now.
             so_far = [(m, s) for m, s in snap.trail if m <= minute]
-            bars.append(entrychecks.developing_bar(snap.session, snap.day_open, so_far, snap.spot))
+            bars.append(
+                entrychecks.developing_bar(snap.session, snap.day_open, so_far, snap.spot, snap.day_range)
+            )
     else:
         # Earlier sessions first (the snapshot carries them for an arm that reads an intraday signal),
         # then today's bars completed by now: what a signal study over the whole history sees.
