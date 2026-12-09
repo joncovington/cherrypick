@@ -48,6 +48,7 @@ const HOW: Record<string, string> = {
   signal: "closed on its exit signal",
   dte: "closed on its days-left exit",
   time: "closed on the time exit",
+  hold: "closed after its sessions held",
   settlement: "held to the posted close",
   unknown: "not recorded",
 };

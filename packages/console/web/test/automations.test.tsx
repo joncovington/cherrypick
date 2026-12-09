@@ -22,7 +22,7 @@ vi.mock("../src/lib/prefs", () => ({
 
 const { AutomationsToday, AutomationsPositions, AutomationsPerformancePage, AutomationsCosts, AutomationsHelp, HISTORY_DEFS } =
   await import("../src/pages/Automations/AutomationsPages");
-const { closedModel, closedOn, dailyCurve, openModel, openWords, shapeWords, sumOpen } =
+const { closedModel, closedOn, dailyCurve, howEnded, openModel, openWords, shapeWords, sumOpen } =
   await import("../src/pages/Automations/automationsModels");
 const { AUTOMATIONS_SLIDES, NAV_DECL, resolveSlide } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
@@ -243,6 +243,10 @@ describe("automations' models", () => {
     expect(m.legs).toHaveLength(4);
     expect(m.legs.filter((l) => l.buy)).toHaveLength(2);
     expect(m.legs[0]!.text).toBe("2 2026-11-13 5900P");
+  });
+
+  it("words a holding period's close", () => {
+    expect(howEnded("hold")).toBe("closed after its sessions held");
   });
 
   it("states a closed structure's exit and its three costs apart, net on the card", () => {
