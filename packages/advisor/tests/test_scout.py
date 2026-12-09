@@ -257,6 +257,17 @@ def test_each_candidate_is_admitted_switched_off_or_refused_with_its_reason():
     assert batch["ideas"] == [{"title": "VIX term", "text": "needs VIX3M", "missing": ["VIX3M series"]}]
 
 
+def test_an_over_long_title_is_cut_at_a_word_and_a_blank_one_is_refused():
+    long = "QQQ opening-range break, call side, " + "entered on the first close above the range " * 3
+    assert len(long) > scout.TITLE_MAX
+    later = {**TRADE, "entry": {"kind": "time", "at": "14:00", "window": 5}}
+    batch = _admit(_raw([_cand("orb-call", title=long), _cand("blank", later, title="  ")]))
+    [c] = batch["candidates"]
+    assert len(c["title"]) <= scout.TITLE_MAX and c["title"].endswith("…")
+    assert long.startswith(c["title"][:-1]) and long[len(c["title"]) - 1] == " "
+    assert [(r["name"], r["reason"]) for r in batch["refused"]] == [("blank", "bad_title")]
+
+
 def test_only_the_modules_check_of_that_very_trade_admits_a_candidate():
     raw = _raw(
         [_cand("aa"), _cand("bb", {**TRADE, "symbol": "XSP"}), _cand("cc", {**TRADE, "symbol": "SPY"})]
