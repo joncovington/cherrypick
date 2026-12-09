@@ -218,6 +218,14 @@ class DailyChainHistory:
         bar = self.bars.get(session) or {}
         return None if bar.get("close") is None else float(bar["close"])
 
+    def day_range(self, session: str) -> tuple[float, float] | None:
+        """The session's (high, low) from its daily bar, which the one tick stands at the close of: with no
+        trail, what today's developing daily bar reads for its range. None when the bar lacks either."""
+        bar = self.bars.get(session) or {}
+        if bar.get("high") is None or bar.get("low") is None:
+            return None
+        return float(bar["high"]), float(bar["low"])
+
     def listed(self, session: str, minute: int) -> list[str]:
         return sorted(self.chains(session))
 

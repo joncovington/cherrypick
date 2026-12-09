@@ -408,7 +408,13 @@ SPECS = [
     },
     {"kind": "cross", "a": {"name": "adxr", "n": 3}, "b": 30, "direction": "above", "seed": False},
     {"kind": "cross", "a": {"name": "rsi", "n": 3, "ago": 2}, "b": 50, "direction": "above", "seed": True},
-    {"kind": "cross", "a": CLOSE, "b": {"name": "ema", "n": 3, "ago": 1}, "direction": "below", "seed": False},
+    {
+        "kind": "cross",
+        "a": CLOSE,
+        "b": {"name": "ema", "n": 3, "ago": 1},
+        "direction": "below",
+        "seed": False,
+    },
     {"kind": "cross", "a": {"name": "ibs"}, "b": 0.3, "direction": "below", "seed": True},
     {"kind": "consecutive", "n": 2, "direction": "up", "price": "high", "seed": True},
     {

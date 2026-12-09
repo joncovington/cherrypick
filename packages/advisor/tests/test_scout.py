@@ -55,6 +55,23 @@ def test_no_suite_data_reaches_the_brief_wherever_the_inputs_carry_it():
     assert brief["focus"] == "SPX 0DTE" and scout.intact(brief)
 
 
+def test_a_lagged_indicator_reaches_the_brief_through_the_types_and_the_words():
+    """`source_rules` is not a schema key of its own in the brief: the model reads `ago` where the types
+    and the words carry it, beside every other key, so `SCHEMA_KEYS` stays as it is."""
+    schema = {
+        "sources": {"ibs": [], "rsi": ["n"]},
+        "source_rules": ["ago"],
+        "types": {"signals": {"source_rules": {"ago": {"type": "int", "min": 1, "required": False}}}},
+        "words": {"source_rules": {"ago": {"label": "Bars ago", "sentence": "as it stood {ago}"}}},
+    }
+    doc = _inputs()
+    doc["catalog"]["schema"] = schema
+    got = scout.brief(doc)["schema"]
+    assert "source_rules" not in got and got["sources"]["ibs"] == []
+    assert got["types"]["signals"]["source_rules"]["ago"]["min"] == 1
+    assert got["words"]["source_rules"]["ago"]["label"] == "Bars ago"
+
+
 def test_earlier_candidates_are_listed_by_name_and_title_only():
     brief = scout.brief(_inputs(earlier=[{"name": "rsi-fade", "title": "RSI fade", "automation": SECRET}]))
     assert brief["tried"]["earlier"] == [{"name": "rsi-fade", "title": "RSI fade"}]

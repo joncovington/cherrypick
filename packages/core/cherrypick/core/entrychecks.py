@@ -525,10 +525,18 @@ def _daily_fired(
     return None, None
 
 
-def developing_bar(session: str, day_open: float, trail: Sequence[tuple[int, float]], now: float) -> sg.Bar:
-    """Today's daily bar so far: the session's open, its high and low over `trail` (the prices so far)
-    and `now`, and `now` as its close."""
+def developing_bar(
+    session: str,
+    day_open: float,
+    trail: Sequence[tuple[int, float]],
+    now: float,
+    day_range: tuple[float, float] | None = None,
+) -> sg.Bar:
+    """Today's daily bar so far: the session's open, its high and low over `trail` (the prices so far),
+    `now` and `day_range` (a source's own (high, low) for the session, where it keeps no trail), and
+    `now` as its close."""
     prices = [float(p) for _m, p, *_ in trail] + [float(now), float(day_open)]
+    prices += [float(p) for p in day_range or ()]
     return sg.Bar(session, 570, 960, float(day_open), max(prices), min(prices), float(now))
 
 

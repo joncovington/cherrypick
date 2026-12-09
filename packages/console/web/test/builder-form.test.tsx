@@ -516,6 +516,69 @@ describe("the exits", () => {
     expect(written).toEqual({ ...wide, bar_minutes: 30 });
   });
 
+  it("reads an indicator some bars back, a run of lows and IBS, and says them", () => {
+    // The module's own words and types for the three (`words.py`, `fieldtypes.signal_types`).
+    const ago = {
+      label: "Bars ago",
+      sentence: "as it stood {ago}",
+      values: { ago: { "1": "a bar earlier", n: "{ago} bars earlier" } },
+    };
+    const run = {
+      label: "Bars in a row",
+      group: "Price",
+      sentence: "the {price} moves {direction} {n} bars in a row",
+      more: { seed: "{seed}" },
+      values: { ...W.signals["consecutive"]!.values, price: { close: "close", open: "open", high: "high", low: "low" } },
+      start: { seed: true },
+    };
+    const price = { type: "enum", options: ["close", "open", "high", "low"], required: false, default: "close" };
+    const schema = {
+      ...SCHEMA,
+      sources: { ...SCHEMA.sources, ibs: [] },
+      source_rules: ["ago"],
+      types: {
+        ...SCHEMA.types!,
+        signals: {
+          ...SCHEMA.types!.signals,
+          kinds: { ...SCHEMA.types!.signals.kinds, consecutive: { ...SCHEMA.types!.signals.kinds["consecutive"], price } },
+          source_rules: { ago: { type: "int", min: 1, required: false } },
+        },
+      },
+      words: {
+        ...W,
+        signals: { ...W.signals, consecutive: run },
+        sources: {
+          ...W.sources,
+          ibs: {
+            label: "Internal bar strength (IBS)",
+            group: "Oscillators",
+            sentence: "the bar's IBS (where it closed in its range, 0 to 1)",
+          },
+        },
+        source_rules: { ago },
+      },
+    } as BuilderSchema;
+    const sig = IC.entry.trigger.signal;
+    const lows = { kind: "consecutive", direction: "down", n: 3, price: "low", seed: true };
+    const signal = {
+      ...sig,
+      a: { name: "rsi", n: 2, ago: 1 },
+      only_when: [lows, { kind: "cross", a: { name: "ibs", ago: 3 }, b: 0.2, direction: "below", seed: true }],
+    };
+    const spec = { ...IC, entry: { ...IC.entry, trigger: { ...IC.entry.trigger, signal } } };
+    const said = plain(automationWords(schema.words!, schema, spec, STRATEGY).entry);
+    expect(said).toContain("RSI(2) as it stood a bar earlier crosses below 10");
+    expect(said).toContain("the low moves down 3 bars in a row");
+    expect(said).toContain("the bar's IBS (where it closed in its range, 0 to 1) as it stood 3 bars earlier crosses below 0.2");
+    const out = form({ schema, open: { entry: true }, spec });
+    expect(out).toMatch(/<label class="b-src-rule">Bars ago <input id="[^"]*-ago"[^>]*value="1"/);
+    expect(out).toMatch(/<option value="ibs"[^>]*>Internal bar strength \(IBS\)<\/option>/);
+    // Unset, a run reads the close and offers the close chosen; an older module offers no bars-ago box.
+    const closes = { ...spec, entry: { ...spec.entry, trigger: { ...spec.entry.trigger, signal: { ...lows, price: undefined } } } };
+    expect(plain(automationWords(schema.words!, schema, closes, STRATEGY).entry)).toContain("the close moves down 3 bars in a row");
+    expect(form({ open: { entry: true } })).not.toContain("b-src-rule");
+  });
+
   it("draws a signal exit with the entry's own trigger lines", () => {
     const sig = {
       trigger: {

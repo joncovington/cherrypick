@@ -482,6 +482,13 @@ def test_a_position_held_to_expiration_still_counts_at_that_sessions_entry(scrip
     assert "settles after that session's entries" in first and "closed by an exit" in first
 
 
+def test_a_lagged_indicator_and_a_run_of_lows_are_named_where_the_schema_holds_them(script):
+    """Pages state "yesterday's RSI" and "three lower lows": the scout is told which keys write them,
+    so neither goes under `ideas` as missing."""
+    assert "with `ago` (the schema's `source_rules`)" in script.PROMPT
+    assert "higher highs is `consecutive` with its `price`" in script.PROMPT
+
+
 def test_a_bare_days_to_expiration_is_written_as_the_first_listed_expiry_that_far_out(script):
     """An IWM strangle was refused for `dte` 45 with a 3-day tolerance where its page said "45 DTE",
     while the same page's SPY strangle, written `at_least` 45, passed: the scout writes one form,

@@ -135,6 +135,18 @@ does not split them. A source that reads volume (`needs_volume`) refuses bars wi
 ticks (a bar's volume is the sum of its ticks', missing if any tick's is) and `daily` a `volume`
 column.
 
+**A source some bars back.** Any source takes `ago: n` (`SOURCE_RULES`): each bar reads the
+source's value n bars earlier, over the run of bars it is computed on (all of them with `seed` or for a
+source that spans sessions, else the session's own), and is undefined on that run's first n bars.
+The count starts at the bar a signal is read on: on completed daily bars that is the last completed
+session, so `ago: 1` is the session before it; on a developing daily bar (today's, as it stands) it is
+today, so `ago: 1` is the last completed session and never the price now.
+
+**Other price sources.** `{"name": "ibs"}` is the internal bar strength, (close - low) / (high - low),
+0 at the low and 1 at the high; a bar with no range is undefined. `consecutive` compares each bar's
+close by default; with `price` (`open`, `high`, `low`) it compares that price instead, so three lower
+lows is `{"kind": "consecutive", "direction": "down", "n": 3, "price": "low"}`.
+
 The defaults above are the identity of each rule (confirm once, no reset, no limit), not choices a
 study inherits: a kind's own parameters have no defaults at all.
 """
@@ -573,7 +585,9 @@ def source(src: Mapping, bars: Sequence[Bar], *, seed: bool, events: Events = No
     return out
 
 
-def _source_now(src: Mapping, bars: Sequence[Bar], *, seed: bool, events: Events = None) -> list[float | None]:
+def _source_now(
+    src: Mapping, bars: Sequence[Bar], *, seed: bool, events: Events = None
+) -> list[float | None]:
     name = src["name"]
     if name in ("vwap", "vwap_band"):
         return _vwap(src, bars, events)
