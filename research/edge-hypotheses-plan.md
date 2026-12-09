@@ -4348,6 +4348,31 @@ stocks the store already holds before 2020. Declared before any option price is 
   - **A fail or no verdict:** the current band stays, and the block band is recorded as no better
     for the 14-day weekly.
 
+- **Clarified 2026-12-08, while building the replay, before any fetch or run**
+  (`packages/backtest/scripts/skate_band_formula_item125.py`). Where the declaration was silent or
+  the build found it could not be done as written:
+  - **Report dates.** Dolt's `earnings_calendar` starts in 2020, so the design part had none. The
+    dates are Yahoo's (through yfinance, from late 2014) joined with Dolt's, read once by `plan`
+    into the results folder; the study reads only that file. Item 25's reading of "unknown" stands.
+  - **Splits** are read from the history store's adjustment factors (the bars `technicals skate`
+    bands on): an entry whose factor changes before its expiry is not taken. The bands are figured
+    on the split-adjusted bars and turned back into the session's own prices.
+  - **The expiry** is the one Friday-cycle expiry 12 to 16 calendar days out (a holiday Friday's
+    Thursday), the standard monthly included. Before 2021 it is entered only where the store already
+    holds that session's chain on it; from 2021 it is fetched. An expiry the vendor answers empty is
+    not listed: not entered, and the name waits until after it, so the schedule never reads a price.
+  - **What is fetched** is each entry session's chain on its expiry alone; the settlement is the
+    history store's close on the expiry session.
+  - **A name-year below the store's quality floor** (`storequality.meets`, at least 60% two-sided and
+    15 strikes, item 101's floor) is not entered.
+  - **Coverage:** an entry whose chain was never answered, or where any band's leg cannot be priced,
+    is skipped for that side and counts against the 10% floor; an unlisted one is not eligible.
+  - **The minimum detectable effect** is computed from the read cycles' own spread and reported beside
+    the verdict (`core.robustness.planned_mde`), as the kit's other studies do, not in `plan` from
+    item 25's results, whose unit is not this study's.
+  - **The 1.5 times cost condition** is applied after the kit's bars: a side that passes them but
+    not at 1.5 times the costs is a fail, and its `why` says so.
+
 ```register-row
 {
   "title": "The skate band's range: back-to-back blocks of true range against the rolling high-low, on the 14-day put and call",
