@@ -120,6 +120,7 @@ EXIT = {
     "max_spread": POS,
     "delta_limit": {"type": "number", "above": 0, "max": 4},
     "close_at_dte": INT0,
+    "hold_sessions": INT1,
 }
 SIZE = {
     "contracts": INT1,

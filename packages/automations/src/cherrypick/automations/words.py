@@ -599,6 +599,15 @@ EXITS: dict[str, Words] = {
         "about": "Close once this many calendar days are left to expiry.",
         "sentence": "Close with {close_at_dte} days left",
     },
+    "hold_sessions": {
+        "label": "Sessions held",
+        "group": "Time",
+        "about": (
+            "Close at the close of the Nth trading session after the entry session (its last five "
+            "minutes; a half day counts as a session), whatever the position is worth."
+        ),
+        "sentence": "Close at the close {hold_sessions} sessions after entry",
+    },
     "close_before_expiry_min": {
         "label": "Before the expiry's close",
         "group": "Time",

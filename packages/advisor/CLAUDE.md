@@ -121,8 +121,8 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   carries the source's own structure, and its leg count must agree (`instrument_legs_mismatch`). A
   `shares` candidate carries the signal alone, with its `direction`, and no `legs`, `expiry`,
   `far_expiry` or `size` (`structure_on_shares:<key>`): the model never chooses a structure. Its exits
-  are only those read on the underlying (`SHARE_EXITS`: `touch`, `signal`, `avoid_events`), which mean
-  the same on any structure; one read on the position's value or the option's expiry is refused
+  are only those read on the underlying or on time alone (`SHARE_EXITS`: `touch`, `signal`,
+  `avoid_events`, `hold_sessions`), which mean the same on any structure; one read on the position's value or the option's expiry is refused
   `share_exit_not_on_the_underlying:<key>`. The script
   has the automations module's `scout-structures` build one member per structure of the share signal's
   strategy type from `advisor.structures` (a person's settings), `scout-members` names each

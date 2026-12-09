@@ -458,6 +458,12 @@ def test_the_reply_names_its_instrument_and_a_share_signal_carries_no_structure(
     assert found["refused"] == [{"index": 0, "name": "dip", "reason": reason}]
 
 
+def test_a_share_signal_may_hold_a_fixed_number_of_sessions():
+    """A holding period is read on time alone, so it means the same on any structure the signal becomes."""
+    found = scout.candidates(_raw([_shares("dip", {**SIGNAL, "exit": {"hold_sessions": 5}})]))
+    assert found["refused"] == [] and found["candidates"][0]["automation"]["exit"] == {"hold_sessions": 5}
+
+
 def test_a_share_signal_becomes_one_candidate_per_member_under_one_verdict():
     raw = _raw([_shares("dip-buyer"), _cand("pin-seller")])
     structures = _structures(**{"dip-buyer": [_member("vertical"), _member("butterfly")]})

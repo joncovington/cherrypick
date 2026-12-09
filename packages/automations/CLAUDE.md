@@ -77,6 +77,9 @@ reading open, the engine fixes one and says so here, because each is a measureme
 - **Opening-range entry** evaluates once, at the first minute after the range whose spot is above its high
   (`single_shot`), as the bot's tree tags the breakout and does not look again.
 - **Touch exits** read the spot against the entry spot: a negative `pct` or `points` is a fall.
+- **A holding period** (`hold_sessions: n`) counts trading sessions after the entry session on
+  `core.calendar` (a half day is a session, and the close falls in its own last five minutes), not the
+  sessions a store or the ledger happens to hold, and closes in the last five minutes of the nth.
 - **Event labels** with a calendar rule are computed (`events.py`); the rest are data. A date a label has
   no data for passes its gate and is recorded `unknown`, never read as quiet.
 - **Sold legs need a bid.** A structure whose sold leg has none is `unpriced` and skipped, as everywhere
@@ -172,7 +175,8 @@ an arm, only for what an arm reads (`feed.reads`).
 
 `automations_positions` holds the whole money layout on the row: `entry_value` + `exit_value` = `gross_pnl`;
 `gross_pnl` - `fees` (open plus close) - `settlement` - `slippage` = `net_pnl`. `exit_reason` is `touch`,
-`event`, `stop`, `trailing_stop`, `profit_target`, `delta`, `signal`, `dte`, `time` or `settlement`.
+`event`, `stop`, `trailing_stop`, `profit_target`, `delta`, `signal`, `dte`, `time`, `hold` or
+`settlement`.
 `assignment_exposed_at` is the first usable mark at which a sold put on a symbol that does not settle in
 cash (never an index in `core.fees`) was in the money with under 0.05 a share of time value at its mid
 (`paper_loop.assignment_exposed`): early assignment measured, never booked; the net is unchanged.

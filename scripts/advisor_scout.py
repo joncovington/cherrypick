@@ -95,7 +95,10 @@ option structure for it. A rule traded in options keeps the structure the source
 (`option` for one option, `spread` for more). A rule on daily bars that names no time
 of day, or says "at the close", trades at the close: an entry or exit window that ends at 16:00, such
 as {"kind": "time", "at": "15:55", "window": 5} or a trigger window from 15:55 to 16:00, never an
-hour you pick. "At the open" is a window from 09:30. A page's "N days to expiration" (or "N DTE") is
+hour you pick. "At the open" is a window from 09:30. A rule that exits a set number of trading days
+or daily bars after its entry, at the close or at no stated time, is `hold_sessions` with that count;
+one counted in intraday bars or calendar days, or that exits at the open, goes under `ideas`.
+A page's "N days to expiration" (or "N DTE") is
 the first listed expiry N or more days out, {"kind": "at_least", "days": 45} for 45, never a tolerance
 you pick; same-day and next-day expiries stay {"kind": "dte", "days": 0} and {"kind": "market_days",
 "days": 1}. Give one or more sources, each with the

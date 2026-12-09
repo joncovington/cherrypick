@@ -184,6 +184,18 @@ def test_a_time_exit_closes_before_the_bell(tmp_path):
     assert db.position(w.conn, f"iron-fly-1000:{DAY}")["exit_reason"] == "time"
 
 
+def test_a_holding_period_closes_a_paper_position_at_its_sessions_close(tmp_path):
+    held_a_day = {"expiry": {"kind": "market_days", "days": 1}, "exit": {"hold_sessions": 1}}
+    w = world(tmp_path, overrides={"iron-fly-1000": held_a_day})
+    w.cache.listed("SPX", [DAY, NEXT]).chain("SPX", NEXT, "SPXW", 6000.0, 1.0 / 365)
+    assert tick(w, at(10, 0))["entries"] == {"iron-fly-1000": "entered"}
+    pid = f"iron-fly-1000:{DAY}"
+    assert tick(w, at(15, 59))["managed"]["closed"] == 0  # the entry session never counts
+    assert tick(w, at(15, 54, NEXT))["managed"]["closed"] == 0
+    assert tick(w, at(15, 55, NEXT))["managed"]["closed"] == 1
+    assert db.position(w.conn, pid)["exit_reason"] == "hold"
+
+
 def test_an_open_position_is_marked_and_the_marks_are_kept(tmp_path):
     w = world(tmp_path)
     tick(w, at(10, 0))

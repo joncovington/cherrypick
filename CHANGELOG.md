@@ -13,6 +13,9 @@ beyond the latest release.
 
 ### What's new
 
+- **An automation can close after a set number of sessions.** The exit `hold_sessions: n` closes in
+  the last five minutes of the nth trading session after the entry session, in paper and the backtest
+  alike, and the scout may give it to a share signal it found.
 - **A forward-only study from item 117 on is read again too** (#1956). The queue no longer records a
   `no verdict` from a study whose script declares `REREAD_DAYS`: the study stays declared and the
   auto-queue reads it again. A pass or a fail is recorded as before.

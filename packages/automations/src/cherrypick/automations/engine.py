@@ -635,11 +635,17 @@ def _trail_dollars(trail: dict | None, e) -> tuple[float, float] | None:
     return trail["pct"] / 100.0 * full, trail.get("activate_pct", 0) / 100.0 * full
 
 
+#: `hold_sessions` closes in the last this-many minutes of its session: the at-the-close window the
+#: scout writes and the Builder's default entry use, which holds the end-of-day histories' one tick.
+HOLD_CLOSE_MIN = 5
+
+
 def manage(pos: Position, snap: Snapshot) -> tuple[str, object] | None:
     """The exit due now, as (kind, detail), or None, checked in this order: a touch, avoid events, the
     stops (credit multiple, % of debit, dollars), a trailing stop, the profit targets (% of max profit,
-    % of debit, dollars), a delta limit, a signal, a DTE, then minutes before expiry; held to settlement
-    when the arm has none. Dollar rules read the open P&L at the mid, whole-position dollars.
+    % of debit, dollars), a delta limit, a signal, a DTE, minutes before expiry, then sessions held;
+    held to settlement when the arm has none. Dollar rules read the open P&L at the mid, whole-position
+    dollars.
 
     - `max_spread: x`: while the structure's bid/ask is wider than $x a share, no exit is due and the
       trailing stop's peak is not moved: the close waits for a quote it can fill at, and settles at
@@ -659,6 +665,10 @@ def manage(pos: Position, snap: Snapshot) -> tuple[str, object] | None:
       with no max profit has nothing to measure, and the rule never fires on one.
     - `delta_limit: x`: closes when the structure's delta per unit reaches x either way.
     - `close_at_dte: n`: closes at the first tick of a session n or fewer calendar days before expiry.
+    - `hold_sessions: n`: closes in the last `HOLD_CLOSE_MIN` minutes of the nth trading session
+      after the entry session (`core.calendar`'s trading days, a half day one of them, closing in its
+      own last minutes), and at any tick of a later session, when that close was missed. An expiry
+      before the nth session settles first; `max_spread` holds it as it holds every exit.
 
     A `signal` exit is a trigger of the entry's shape (`{"trigger": ..., "bar_minutes": N}`) read on the
     position's underlying: due when it fires inside its window. On the entry day only a firing after the
@@ -739,6 +749,12 @@ def _manage(pos: Position, snap: Snapshot, chain, *, peak: bool) -> tuple[str, o
     if r.get("close_before_expiry_min") is not None and snap.session == e.expiry:
         if snap.minute >= snap.close_minute - r["close_before_expiry_min"]:
             return "time", snap.minute
+    if r.get("hold_sessions") and snap.session > e.session:
+        held = cal.trading_days_between(date.fromisoformat(e.session), snap.session_date)
+        if held > r["hold_sessions"] or (
+            held == r["hold_sessions"] and snap.minute >= snap.close_minute - HOLD_CLOSE_MIN
+        ):
+            return "hold", held
     return None
 
 
