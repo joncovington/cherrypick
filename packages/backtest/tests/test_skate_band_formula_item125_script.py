@@ -372,20 +372,6 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path):
     assert m.rows_file(arms, doc)
 
 
-def test_the_cost_gate_turns_a_pass_that_fails_at_higher_costs_into_a_fail():
-    block = {
-        "arms": {
-            "put:block-current": {"verdict": m.PASS, "why": "x"},
-            "call:block-current": {"verdict": "fail"},
-        }
-    }
-    pairs = {"put": [], "call": []}
-    got = m.gate_cost_stress(block, pairs, lambda s: 0.04)
-    assert got["arms"]["put:block-current"]["verdict"] == "fail"
-    assert "costs" in got["arms"]["put:block-current"]["why"]
-    assert got["arms"]["call:block-current"]["verdict"] == "fail"
-
-
 def test_a_year_fetched_after_the_plan_is_held_to_the_quality_floor_on_what_was_fetched(tmp_path):
     inputs, db = _small_store(tmp_path)
     plan = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))

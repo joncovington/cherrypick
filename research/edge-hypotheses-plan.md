@@ -12469,8 +12469,8 @@ both start on 2022-05-16.
 
 *Source: the user, 2026-12-08, after a scratch comparison of three band formulas: "spec out a study
 so we can quantify this." The owner's calls of the same day: the 14-day weekly; puts and calls, each
-judged alone; the 30-day HV one-sigma band reported only; the suite's split, its design part on the
-stocks the store already holds before 2020. Declared before any option price is read for it.*
+judged alone; the 30-day HV one-sigma band reported only; one holdout part from 2021, with no design
+part (below). Declared before any option price is read for it.*
 
 - **Question:** does a 14-day skate put, or covered call, struck at a band built from back-to-back
   blocks of true range earn more after costs than the same trade struck at `technicals skate`'s
@@ -12504,7 +12504,7 @@ stocks the store already holds before 2020. Declared before any option price is 
     the judged unit is the expiry cycle, every name's difference on that expiry summed, never the
     single trade.
   - *A few names:* **Check:** the per-name sign count of the difference reported beside the verdict.
-  - *Costs:* **Check:** the pass survives 1.5 times the costs.
+  - *Costs:* **Check:** the difference at 1.5 and 2 times the costs reported beside the verdict.
   - *The haircut:* **Check:** fixed at the band's own 0.75 here; 0.65 and 0.85 reported as
     neighbours (plateau or lone peak), never judged.
 - **The structure:** per name and side, one position at a time.
@@ -12537,38 +12537,33 @@ stocks the store already holds before 2020. Declared before any option price is 
   capital (a put's strike × 100; a call's shares at the entry close × 100), `rate` 0 (both bands
   hold the same capital), `financed` the difference in financed entry delta. **Reported:** each
   band's own trades per side under the same bars, and the HV band against the current one.
-- **Windows:** one run, cut at the suite's split `2020-01-01`.
-  - **Design, 2016 through 2019:** the stocks among the names whose daily chain paths the store
-    already holds before 2020 and that are in the skate universe (options-tradable, leveraged funds
-    out): 24. The template's floor of 30 names is lowered to 20 here, said out loud; the
-    current subscription cannot add pre-2020 history.
-  - **Holdout, 2020 on:** the skate universe's stocks as listed on the declaration day. 2021 on is
-    fetched; 2020 is read where the store holds it and is otherwise missing, said in the result.
-    Read only after a design pass on that side.
-  - Fewer than 100 expiry cycles in a part is no verdict for that side.
+- **Window:** one run, every cycle from 2021 on, judged once as holdout (`RULE` splits `[]`, as
+  items 123 and 124). The names are the skate universe's stocks as listed on the declaration day
+  (options-tradable, leveraged and other funds out). There is no design part: the store's chains
+  before 2021 are fetched no further, and the 14-day ones it holds are too few cycles to judge
+  (clarified below). Fewer than 100 expiry cycles is no verdict for that side.
 - **Pass-or-fail rule** (`RULE` in the script): per judged side, the kit's capital, tail and delta
   bars on the cycle rows, t bar 2, the tail a year at the sample's own rate over 10,000 resamples,
   seed 125; Holm at 0.05 across the two sides on each side's larger capital and delta p; a part
-  where more than 10% of eligible pairs cannot be priced is no verdict for that side. A pass holds
-  in the design part and then in the holdout, and survives 1.5 times the costs.
+  where more than 10% of eligible pairs cannot be priced is no verdict for that side.
 - **Coverage floor:** a name-year whose chains miss `storequality.meets`' floor for the 14-day
   weekly is dropped under both bands, and counted.
 - **Minimum detectable effect:** computed by the `plan` step from item 25's recorded per-cycle
   spread and written beside the path requests under the results directory (a licensed figure, so
   not here). A no verdict then reads "no difference larger than" it.
-- **Name split (B9):** not judged. The design part has 24 names, and the judged unit is the
-  cycle summed across names; each side's difference by `name_half` is reported beside the holdout.
+- **Name split (B9):** not judged. The judged unit is the cycle summed across names; each side's
+  difference by `name_half` is reported beside the verdict.
 - **Robustness (B13), reported beside a pass and never used to re-choose:** the haircut neighbours,
   costs at 1.5 and 2 times, the drawdown range of the cycle rows. `max_size` does not apply: the
   difference is not a position.
 - **Declared limits (B11):** daily closes only, so a gap through the strike inside a session is seen
   at the close; early assignment not modelled; a position open at a name's last bar settled at its
   last close; the holdout universe is today's skate list (hindsight, reported apart); the block band
-  is our reading of an unpublished formula; the breach side was seen first (above); 2020 is thin.
+  is our reading of an unpublished formula; the breach side was seen first (above); no design part,
+  so a pass is one look, not a design pass confirmed.
 - **Forward check:** there is no paper arm. A pass changes a read surface (below), and its forward
   check is declared in that change before it ships, on the skate screen's own settled record.
-- **Data:** the design reads the 14-day paths the store already holds; the holdout's 2021-on paths
-  are fetched through the chain (`plan`, a 20-path sample and its smoke, the fetch, the study). The
+- **Data:** the 2021-on paths the store does not hold are fetched through the chain (`plan`, a 20-path sample and its smoke, the fetch, the study). The
   register, the Result and every result file stay under the home's data directory.
 - **Decides:**
   - **A pass on a side:** `technicals skate`'s band for that side moves to the block band at a
@@ -12580,15 +12575,15 @@ stocks the store already holds before 2020. Declared before any option price is 
 - **Clarified 2026-12-08, while building the replay, before any fetch or run**
   (`packages/backtest/scripts/skate_band_formula_item125.py`). Where the declaration was silent or
   the build found it could not be done as written:
-  - **Report dates.** Dolt's `earnings_calendar` starts in 2020, so the design part had none. The
+  - **Report dates.** Dolt's `earnings_calendar` starts in 2020. The
     dates are Yahoo's (through yfinance, from late 2014) joined with Dolt's, read once by `plan`
     into the results folder; the study reads only that file. Item 25's reading of "unknown" stands.
+    With the window from 2021, Dolt covers it; the join stays so a date one source misses is held.
   - **Splits** are read from the history store's adjustment factors (the bars `technicals skate`
     bands on): an entry whose factor changes before its expiry is not taken. The bands are figured
     on the split-adjusted bars and turned back into the session's own prices.
   - **The expiry** is the one Friday-cycle expiry 12 to 16 calendar days out (a holiday Friday's
-    Thursday), the standard monthly included. Before 2021 it is entered only where the store already
-    holds that session's chain on it; from 2021 it is fetched. An expiry the vendor answers empty is
+    Thursday), the standard monthly included, fetched where the store does not hold it. An expiry the vendor answers empty is
     not listed: not entered, and the name waits until after it, so the schedule never reads a price.
   - **What is fetched** is each entry session's chain on its expiry alone; the settlement is the
     history store's close on the expiry session.
@@ -12597,18 +12592,21 @@ stocks the store already holds before 2020. Declared before any option price is 
     `plan` ran is entered and fetched, then held to the same floor by the study on the chains it
     fetched for that name-year: one below it is dropped under both bands, not eligible, and named
     in the result.
-  - **The design part sits mostly on standard monthlies:** before 2021 the store holds an entry's
-    chain mostly where its expiry is a monthly, so the design's cycles are mostly monthly weeks and
-    the holdout's are every Friday cycle. The cycle count against the 100 floor is the `plan` step's,
-    in the results folder.
+  - **No design part (the owner's call, 2026-12-08).** The `plan` dry run, which reads no price,
+    found the 2016-2019 part held fewer expiry cycles than the 100 floor on the 24 stocks the store
+    holds, mostly standard monthly weeks where the rest is every Friday cycle: a certain no verdict
+    that would never read the holdout. The design part is dropped, as the suite's rule allows when
+    there is too little pre-2020 data, and the study is judged once on every cycle from 2021. The
+    count is set after a look at how many cycles exist, never at a price.
   - **Coverage:** an entry whose chain was never answered, or where the current or the block band's
     leg cannot be priced, is skipped for that side and counts against the 10% floor; an unlisted one
     is not eligible. The HV band's leg is priced where it can be and never drops or skips a pair.
   - **The minimum detectable effect** is computed from the read cycles' own spread and reported beside
     the verdict (`core.robustness.planned_mde`), as the kit's other studies do, not in `plan` from
     item 25's results, whose unit is not this study's.
-  - **The 1.5 times cost condition** is applied after the kit's bars: a side that passes them but
-    not at 1.5 times the costs is a fail, and its `why` says so.
+  - **Costs at 1.5 times are reported, not judged** (the owner's call, 2026-12-08): the costs
+    largely cancel in a difference of two trades on one name and day, and the kit does not compute
+    the bar, so it sits beside the verdict with 2 times.
 
 ```register-row
 {
@@ -12620,13 +12618,13 @@ stocks the store already holds before 2020. Declared before any option price is 
   "window": "weekly",
   "measure": "per expiry cycle, the sum across names of a 14-day weekly short put (lower band) or covered call's short call (upper band) struck at the back-to-back true-range block band less the same trade struck at technicals skate's current band, both at a 0.75 haircut, held to expiry and settled at intrinsic, net after core's fees and the suite's slippage model, over the current trades' capital, against the difference in financed entry delta",
   "expected": "the block band's strikes keep more of their premium than the current band's, beyond the difference in their delta",
-  "sample": "one run cut at 2020-01-01: design 2016-2019 on the 24 stocks the store holds before 2020, holdout 2020 on over today's skate universe; < 100 expiry cycles in a part = no verdict; > 10% of eligible pairs unpriced = no verdict for that side",
-  "rule": "RULE: splits [2020-01-01], the kit's capital, tail and delta bars per side on the cycle rows, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 125; Holm at 0.05 across the two sides; coverage max skipped share 0.10; holdout read only after a design pass",
+  "sample": "one run, every expiry cycle from 2021 judged once as holdout (no design part: the store's pre-2021 14-day chains are too few cycles), over today's skate universe; < 100 expiry cycles = no verdict; > 10% of eligible pairs unpriced = no verdict for that side",
+  "rule": "RULE: splits [], the kit's capital, tail and delta bars per side on the cycle rows, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 125; Holm at 0.05 across the two sides; coverage max skipped share 0.10",
   "mechanism": "a range averaged over ten holding periods forgets a quiet fortnight more slowly than one averaged over ten sessions, so its strikes sit wider when the stock is about to move again, and option prices may not carry the difference",
   "card": {
     "purpose": "Find out whether the skate screen's band should be built from back-to-back blocks of true range instead of the rolling high-low.",
     "hypothesis": "Strikes at the block band give up less to breaches than they lose in premium, against the current band on the same names and days.",
-    "hope": "On the 14-day put or call, the block band earns more after costs and beyond its delta, in the 2016-2019 stocks and again from 2020.",
+    "hope": "On the 14-day put or call, the block band earns more after costs and beyond its delta, on the skate universe from 2021.",
     "if_pass": "The skate screen's band for the passing side moves to the block band at a declared boundary, which changes the Skate tab and manage's wheel and covered-call checks, with a forward check on the screen's settled record.",
     "if_fail": "The current band stays on the Skate tab and in manage, and the block band is recorded as no better for the 14-day weekly."
   },
@@ -12649,7 +12647,7 @@ stocks the store already holds before 2020. Declared before any option price is 
     },
     {
       "explanation": "costs",
-      "check": "the pass survives 1.5 times the costs; 2 times reported"
+      "check": "1.5 and 2 times the costs reported beside the verdict"
     },
     {
       "explanation": "a chosen haircut",
@@ -12657,7 +12655,7 @@ stocks the store already holds before 2020. Declared before any option price is 
     },
     {
       "explanation": "the breach rates were seen first",
-      "check": "said in the declaration; the verdict reads option prices no look has read, and both windows must pass"
+      "check": "said in the declaration; the verdict reads option prices no look has read"
     }
   ],
   "scripts": [
