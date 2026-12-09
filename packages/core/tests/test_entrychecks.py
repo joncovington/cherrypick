@@ -311,6 +311,12 @@ def test_a_developing_bar_is_its_open_its_range_so_far_and_the_price_now():
     assert (b.session, b.open, b.high, b.low, b.close) == (DAY, 100.0, 101.7, 99.2, 101.0)
 
 
+def test_a_developing_bar_takes_a_sources_own_range_where_it_keeps_no_trail():
+    b = ec.developing_bar(DAY, 100.0, [], 101.0, (103.5, 98.5))
+    assert (b.open, b.high, b.low, b.close) == (100.0, 103.5, 98.5, 101.0)
+    assert ec.developing_bar(DAY, 100.0, [], 101.0, None).high == 101.0
+
+
 def test_developing_needs_a_daily_trigger_and_no_within():
     with pytest.raises(ValueError, match="developing: true or false"):
         ec.validate_trigger({**daily_trigger(None), "developing": "yes"})

@@ -45,7 +45,11 @@ export function sourceSegs(W: BuilderWords, v: unknown): Seg[] {
   if (typeof v === "number") return [{ t: String(v), v: true }];
   const src = obj(v);
   const w = W.sources[String(src["name"] ?? "")];
-  return w ? say(w.sentence, src, w) : [{ t: "…", v: true }];
+  if (!w) return [{ t: "…", v: true }];
+  const out = say(w.sentence, src, w);
+  // Any indicator's own reading some bars back ("RSI(14) as it stood a bar earlier").
+  for (const [r, rw] of Object.entries(W.source_rules ?? {})) if (src[r] !== undefined) out.push(t(" "), ...say(rw.sentence, src, rw));
+  return out;
 }
 
 /** A signal: its kind's sentence, its indicators in theirs. */

@@ -14460,6 +14460,10 @@ select.ctl {
     grid-column: 2 / -1;
     white-space: normal;
   }
+  /* Wrapped, the hidden line would hold its height: an open section drops it. */
+  .b-sec[open] > summary .b-sec-line {
+    display: none;
+  }
 }
 .b-sec-body {
   padding: 0 1rem 1rem;
@@ -14616,6 +14620,13 @@ select.ctl {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-radius: 6px;
   padding: 0.15rem 0.35rem;
+}
+.b-src-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
 .b-day {
   font: 0.85rem var(--num-face);

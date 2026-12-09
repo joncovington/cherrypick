@@ -75,3 +75,28 @@ def test_the_cli_answers_on_stdout(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
     assert cli.main(["--config", str(cfg), "draft"]) == 0
     assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_a_lagged_indicator_a_run_of_lows_and_ibs_are_kept_and_a_zero_lag_is_named():
+    spec = drafts.editable(CONFIG, "iron-fly-1000")
+    ibs = {"kind": "cross", "a": {"name": "ibs", "ago": 1}, "b": 0.2, "direction": "below", "seed": True}
+    signal = {
+        "kind": "consecutive",
+        "direction": "down",
+        "n": 3,
+        "price": "low",
+        "seed": True,
+        "only_when": [ibs],
+    }
+    window = {"open": "15:50", "close": "16:00"}
+    spec["entry"] = {
+        "kind": "trigger",
+        "trigger": {"signal": signal, "window": window, "within": None, "daily": True},
+    }
+    out = drafts.draft(CONFIG, "my-fly", spec, TODAY)
+    assert out["problems"] == [], out["problems"]
+    kept = out["entry"]["entry"]["trigger"]["signal"]
+    assert kept["price"] == "low" and kept["only_when"][0]["a"] == {"name": "ibs", "ago": 1}
+    ibs["a"]["ago"] = 0
+    out = drafts.draft(CONFIG, "my-fly", spec, TODAY)
+    assert any("ago" in p and "positive whole number of bars" in p for p in out["problems"]), out["problems"]

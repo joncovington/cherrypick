@@ -188,7 +188,8 @@ def signal_types(event_labels=()) -> dict:
     marked `required` as core requires them. A candle's pattern is one of core's patterns, and an event
     signal's event one of the event labels. A candle also lists every pattern's own parameters, none
     marked required, since each pattern needs only its own (the schema's `candle_params`). The keys an
-    `only_when` filter takes beyond its signal are typed under `filter_rules`."""
+    `only_when` filter takes beyond its signal are typed under `filter_rules`, and the keys any indicator
+    takes beyond its own under `source_rules`."""
     kinds = {
         k: {
             **{p: {**probe(fn), "required": True} for p, fn in kind.params.items()},
@@ -204,7 +205,10 @@ def signal_types(event_labels=()) -> dict:
         kinds["event"]["event"] = {**_enum(event_labels), "required": True}
     rules = {r: {**probe(fn), "required": False} for r, fn in signals._RULES.items()}
     filter_rules = {r: {**probe(fn), "required": False} for r, fn in signals.FILTER_RULES.items()}
-    return {"kinds": kinds, "rules": rules, "filter_rules": filter_rules}
+    source_rules = {r: {**probe(fn), "required": False} for r, fn in signals.SOURCE_RULES.items()}
+    # A run reads the close unless it names another price (`core.signals`' consecutive).
+    kinds["consecutive"]["price"]["default"] = "close"
+    return {"kinds": kinds, "rules": rules, "filter_rules": filter_rules, "source_rules": source_rules}
 
 
 def gate_types() -> dict:

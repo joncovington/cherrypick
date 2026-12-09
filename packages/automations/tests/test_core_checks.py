@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import json
 
 import pytest
 from cherrypick.core import entrychecks as ec
@@ -334,7 +335,7 @@ def test_a_bad_signal_exit_is_refused(exit_rules, message):
 
 from cherrypick.core import calendar as _cal  # noqa: E402
 
-from cherrypick.automations import feed, model  # noqa: E402
+from cherrypick.automations import feed, model, paper  # noqa: E402
 from cherrypick.automations import snapshot as snapshot_mod  # noqa: E402
 
 
@@ -390,6 +391,23 @@ def test_a_developing_daily_trigger_reads_todays_bar_from_the_trail():
     assert engine.decide(trigger_arm(DAILY_UP), snap).checks[-1][2] == "not_yet"
 
 
+def test_a_source_bars_ago_counts_from_the_last_bar_each_mode_reads():
+    # Completed bars end yesterday, so `ago: 1` reads the day before; a developing trigger's last bar is
+    # today's, so there it reads yesterday's completed close and never the spot now.
+    lagged = {**DAILY_UP["signal"], "a": {"name": "close", "ago": 1}}
+    done = trigger_arm({**DAILY_UP, "signal": lagged})
+    forming = trigger_arm({**DAILY_UP, "signal": lagged, "within": None, "developing": True})
+    assert not arms.validate(done) and not arms.validate(forming)
+    rows = daily_rows([5990.0, 5992.0, 6010.0])  # yesterday closed above 6001, the day before did not
+    snap = dataclasses.replace(spx_snapshot(minute=610, spot=5980.0), daily=rows)
+    assert engine.decide(done, snap).checks[-1][2] == "not_yet"
+    assert ("entry_due", True, 610) in engine.decide(forming, snap).checks
+    two_days = dataclasses.replace(snap, daily=daily_rows([5990.0, 6010.0, 6012.0]))
+    # A completed bar's firing is due from the window's open.
+    assert ("entry_due", True, 600) in engine.decide(done, two_days).checks
+    assert engine.decide(forming, two_days).checks[-1][2] == "not_yet"
+
+
 def test_a_daily_signal_exit_closes_the_session_after_it_fires():
     down = {**DAILY_UP, "signal": {**DAILY_UP["signal"], "b": 5995.0, "direction": "below"}}
     _, pos = held({"signal": {"trigger": down}})
@@ -419,6 +437,17 @@ def test_the_snapshot_keeps_only_completed_days_and_round_trips():
     )  # fmt: skip
     assert [r["session"] for r in snap.daily] == [r["session"] for r in rows[:2]]
     assert model.Snapshot.from_dict(snap.to_dict()).daily == snap.daily
+
+
+def test_the_sessions_own_range_round_trips_through_the_replay_record():
+    snap = snapshot_mod.build(
+        session="2026-11-16", minute=959, symbol="SPX", spot=6000.0, prev_close=6010.0, day_open=6000.0,
+        quotes={}, trail=[], closes=[], day_range=(6020.0, 5980.0),
+    )  # fmt: skip
+    recorded = json.loads(json.dumps(paper.compact(snap)))
+    recorded.pop("gex_from_rows")
+    assert model.Snapshot.from_dict(recorded).day_range == (6020.0, 5980.0)
+    assert model.Snapshot.from_dict({**recorded, "day_range": None}).day_range is None
 
 
 # --- the stop, the delta limit and the DTE exit -----------------------------------------------------------
