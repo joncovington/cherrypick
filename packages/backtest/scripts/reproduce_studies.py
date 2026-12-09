@@ -51,6 +51,11 @@ other data now, so its code is not what changed; the study kit's `Inputs`), `fai
 non-zero, with its last line), `held` (an older run's copy of its folder needs a person, below) or
 `skipped` (why).
 
+**A failed study's reason outlives the report.** The report is replaced by the next run's, so each
+start that fails a study also writes `reproduce/<stamp>/<study>/failed-<start>.json` (the step, its
+exit, its last line and the commit). A reproduce process that is itself killed writes none: its study
+only runs again.
+
 **A package's correction log.** A change to shared replay code that moves results (the automations
 engine's half-day rule, say) is logged once, in a `REPLAY_CORRECTIONS` in that package's
 `corrections.py` (`cherrypick/<package>/corrections.py`), in the same form as a script's log. A
@@ -709,6 +714,15 @@ def _resume(studies: list[str]) -> dict | None:
     return None
 
 
+def _keep_failure(dest: Path, start: int, entry: dict) -> None:
+    """Keep a failed study's reason beside the run, one file per start (`failed-<start>.json`), so the
+    next run's report, which replaces this one's, does not take it away. Only the step, its exit, its
+    last line and the commit: the whole stderr stays in the queue row's own log."""
+    dest.mkdir(parents=True, exist_ok=True)
+    keep = {k: entry.get(k) for k in ("step", "exit", "said", "commit")}
+    write_json_atomic(dest / f"failed-{start}.json", keep, indent=1)
+
+
 def _run(args) -> int:
     for s in recover():
         print(f"{s}: put back the folder a stopped run left aside", file=sys.stderr)
@@ -743,6 +757,8 @@ def _run(args) -> int:
                 # before this one, which then reads the kill as the study's failure, and a held
                 # study is checked again once a person has read its copy.
                 failures[s] = entry
+                if entry["status"] == "failed":
+                    _keep_failure(out_root / s, state["starts"], entry)
             else:
                 state["done"][s] = entry
                 write_json_atomic(progress, state)

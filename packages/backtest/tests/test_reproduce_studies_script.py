@@ -705,6 +705,22 @@ def test_a_report_with_a_failed_study_keeps_the_progress_for_the_retry(world, mo
     assert not m.progress_path(studies).exists(), "and with none failed the progress goes"
 
 
+def test_a_failed_study_keeps_its_reason_beside_the_run_whatever_runs_next(world):
+    # The report is overwritten by the next run, so each start's failure is kept in the run's folder.
+    _queue(world, "crash")
+    assert m.main(["run", "--studies", "item90"]) == 1
+    assert m.main(["run", "--studies", "item90"]) == 1, "the retry fails the same way"
+    _queue(world, "same", rid=2)
+    assert m.main(["run", "--studies", "item90"]) == 0
+    assert _report(world)["studies"]["item90"]["status"] == "identical", "the report moved on"
+    kept = sorted((world["folder"].parent / "reproduce").glob("*/item90/failed-*.json"))
+    assert [p.name for p in kept] == ["failed-1.json", "failed-2.json"], "one per start, in the run's folder"
+    for p in kept:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        assert doc["step"] == "study" and doc["exit"] == 1 and "no forward" in doc["said"]
+        assert doc["commit"] == "c0ffee"
+
+
 def test_diff_paths_reads_lists_missing_keys_and_exact_floats():
     assert m.diff_paths({"a": [1, 2], "b": 0.1}, {"a": [1, 3], "b": 0.1}) == ["a[1]"]
     assert m.diff_paths({"a": 1}, {"a": 1, "c": 2}) == ["c"]
