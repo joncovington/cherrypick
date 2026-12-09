@@ -15,7 +15,11 @@ the vendor's SPX one-minute store, so every entry, gate, fill, fee and settlemen
 Two literals decide it, and a pass needs both: `RULE` (the kit's three bars on `ic60`'s trades, cut at
 the split) and `FILTER_RULE` (the kept days' mean net against the skipped days').
 
-- `study`: writes `{results}/results.json` with `verdict` (`{"ic60": word}`).
+- `study`: writes `{results}/results.json` with `verdict` (`{"ic60": word}`, the bars and the filter
+  together) and `ic60`'s one-line `why` beside the bars' own word in `arms`. Everything reported beside
+  the verdict (every arm's `reported`, the skipped days, and `long_run`, year by year) reads only the
+  parts `ic60`'s bars read, so a design that did not pass shows no holdout. Then `trades.jsonl` beside
+  it: `ic60`'s rows at the verdict fill in those same parts, never the every-day or held arm's.
 - `study --smoke`: the first `SMOKE_SESSIONS` sessions, to `smoke.json`, never a verdict.
 """
 
@@ -34,10 +38,24 @@ from pathlib import Path
 from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
+from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-09",
+        "what": "The result gains ic60's one-line why and a long_run block, a study writes trades.jsonl "
+        "beside it, and every figure reported beside the verdict (each arm's years, parts, exits and "
+        "costs, and the skipped days) reads only the parts ic60's bars read, so a design that did not "
+        "pass no longer reports its holdout rows. One progress file covers the replay and the trade rows.",
+        "why": "The suite's current study shape: a study reports only what its verdict read, and gives "
+        "each judged arm's why, the long run and its per-trade rows for Compare, before the study is "
+        "rebuilt.",
+        "decided": "owner, 2026-12-09: one entry, as item 90's; the reported-only arms cut to ic60's parts",
+        "before_read": False,
+    },
+)
 
 #: The kit's three bars, on `ic60`'s trades, over one run cut at the split.
 RULE = {
@@ -241,6 +259,22 @@ def combine(bars: str, filt: str) -> str:
     return NO_VERDICT
 
 
+def explain(kit_why: str, bars: str, filt: dict) -> str:
+    """One line on how `ic60` got its combined word (`combine`): the kit's own line when the bars decided
+    it, else the filter's."""
+    if bars == FAIL or (bars == NO_VERDICT and filt["verdict"] != FAIL):
+        return kit_why
+    lead = "the bars passed" if bars == PASS else "the bars gave no verdict"
+    if filt["verdict"] == FAIL:
+        if filt.get("holdout", {}).get("verdict") == FAIL:
+            return f"{lead}; in the holdout the kept days did not beat the skipped days"
+        return f"{lead}; the kept days did not beat the skipped days by the declared t in both halves"
+    if filt["verdict"] == NO_VERDICT:
+        why = filt.get("why") or filt.get("holdout", {}).get("why") or "too little to judge"
+        return f"{lead}; the filter: {why}"
+    return "the bars and the filter both passed"
+
+
 def describe(rows: list[dict], key: str = "net") -> dict:
     if not rows:
         return {"n": 0}
@@ -370,31 +404,81 @@ def cmd_study(args) -> int:
     rate = _rate_reader()
 
     calendar = ev.load_calendar((cfg.get("events") or {}).get("path"))
-    book = driver.Book()
-    for session in core_progress.track(
-        sessions,
-        job="filtered_condor_item98-study",
-        phase="sessions",
-        unit="days",
-        key=lambda _: WINDOW["symbol"],
-        current=str,
-    ):
-        driver.run(ARMS, h, [session], events=calendar, costs=cfg, vix_daily=vix, book=book)
-    rows, missing_delta = {}, {}
-    for n in ARMS:
-        rows[n], missing_delta[n] = [], 0
-        for t in (t for t in book.trades if t["arm"] == n):
-            r = kit_row(t, h, rate, with_delta=(n == JUDGED))
+    job = "filtered_condor_item98-smoke" if args.smoke else "filtered_condor_item98-study"
+    with core_progress.Reporter(job) as rep:
+        book = driver.Book()
+        for session in core_progress.track(
+            sessions,
+            job=job,
+            phase="sessions",
+            unit="days",
+            key=lambda _: WINDOW["symbol"],
+            current=str,
+            reporter=rep,
+        ):
+            driver.run(ARMS, h, [session], events=calendar, costs=cfg, vix_daily=vix, book=book)
+        rows: dict[str, list[dict]] = {n: [] for n in ARMS}
+        missing_delta = {n: 0 for n in ARMS}
+        for t in core_progress.track(
+            book.trades,
+            job=job,
+            phase="trade-rows",
+            unit="trades",
+            key=lambda t: t["arm"],
+            current=lambda t: t["session"],
+            reporter=rep,
+        ):
+            r = kit_row(t, h, rate, with_delta=(t["arm"] == JUDGED))
             if r is None:
-                missing_delta[n] += 1
+                missing_delta[t["arm"]] += 1
             else:
-                rows[n].append(r)
+                rows[t["arm"]].append(r)
+
+        rep.at("write", "the verdict")
+        doc = document(
+            rows=rows,
+            missing_delta=missing_delta,
+            reasons={n: dict(book.why.get(n, {})) for n in ARMS},
+            sessions=sessions,
+            inputs=fingerprint(h, sessions),
+        )
+        if args.smoke:
+            doc = {**doc, "smoke": True, "verdict": "smoke"}
+        name = "smoke.json" if args.smoke else "results.json"
+        path = Path(args.out) if args.out else out_dir() / name
+        write_text_atomic(path, json.dumps(doc, indent=1, default=str))
+        kit_rows.write(path.parent, trade_lines(doc, rows), smoke=args.smoke)
+    print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
+    return 0
+
+
+def document(
+    *,
+    rows: dict[str, list[dict]],
+    missing_delta: dict[str, int],
+    reasons: dict[str, dict],
+    sessions: list[str],
+    inputs: dict,
+    market=None,
+) -> dict:
+    """The result from each arm's kit rows: pure but for `market` (the long run's SPY and VIX closes),
+    read from this machine's stores when None. Everything reported beside the verdict (each arm's
+    years, parts, exits and costs, the skipped days, the long run) reads only the parts `ic60`'s bars
+    read (`reported.only_read`); `reasons` and `missing_delta` are whole-run counts."""
+    from cherrypick.backtest.study import reported as kit_reported
+    from cherrypick.backtest.study import run as study_run
 
     bars = kit_rule.evaluate(RULE, {JUDGED: rows[JUDGED]})
     skip = skipped(rows[JUDGED], rows[f"{JUDGED}-every-day"])
     filt = judge_filter(rows[JUDGED], skip, FILTER_RULE)
     verdict = {JUDGED: combine(bars["verdict"][JUDGED], filt["verdict"])}
-    doc = {
+    kit_why = study_run.with_reasons(bars)["arms"][JUDGED]["why"]
+    parts = kit_reported.read_parts(bars)[JUDGED]
+
+    def cut(rs: list[dict]) -> list[dict]:
+        return kit_reported.only_read(rs, parts, RULE["splits"])
+
+    return {
         "licence": "derived from licensed vendor data: never commit or publish",
         "item": 98,
         "rule": RULE,
@@ -405,30 +489,34 @@ def cmd_study(args) -> int:
             "sessions": [sessions[0], sessions[-1]] if sessions else None,
             "splits": RULE["splits"],
         },
-        "arms": bars["arms"],
+        "arms": {JUDGED: {**bars["arms"][JUDGED], "why": explain(kit_why, bars["verdict"][JUDGED], filt)}},
         "bars": bars,
         "filter": filt,
         "verdict": verdict,
         "reported": {
             **{
-                n: {
-                    **reported(rows[n]),
-                    "missing_delta": missing_delta[n],
-                    "reasons": dict(book.why.get(n, {})),
-                }
+                n: {**reported(cut(rows[n])), "missing_delta": missing_delta[n], "reasons": reasons[n]}
                 for n in ARMS
             },
-            "skipped_days": describe(skip),
+            "skipped_days": describe(cut(skip)),
         },
-        "inputs": fingerprint(h, sessions),
+        "inputs": inputs,
+        "long_run": study_run.long_run(bars, {JUDGED: rows[JUDGED]}, RULE["splits"], market=market),
     }
-    if args.smoke:
-        doc = {**doc, "smoke": True, "verdict": "smoke"}
-    name = "smoke.json" if args.smoke else "results.json"
-    path = Path(args.out) if args.out else out_dir() / name
-    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
-    print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
-    return 0
+
+
+def trade_lines(doc: dict, rows: dict[str, list[dict]]) -> list[dict]:
+    """`trades.jsonl`'s lines: `ic60`'s rows at the verdict fill, in the judged parts its bars read, over
+    the run's sessions, under the result's `inputs`. The every-day and held arms are never written."""
+    first, last = doc["window"]["sessions"] or (WINDOW["from"], WINDOW["through"])
+    return kit_rows.lines(
+        study="item98",
+        block=doc["bars"],
+        inputs=doc["inputs"],
+        by_fill={"verdict": {JUDGED: rows[JUDGED]}},
+        verdict_fill="verdict",
+        judged={"from": first, "through": last},
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
