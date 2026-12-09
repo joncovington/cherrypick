@@ -195,9 +195,9 @@ def _history(store):
 
 
 def _study(store, rep=None, draws=2, code="pin"):
-    doc, resumes = m.study(
+    doc, resumes, _rows = m.study(
         _history(store), item90_store.DAYS, draws, cfg=COSTS, vix=item90_store.VIX, rate=_rate,
-        rep=rep or Calls(), store=store, code=code,
+        rep=rep or Calls(), store=store, code=code, market=MARKET,
     )  # fmt: skip
     return doc, resumes
 
@@ -299,7 +299,11 @@ def test_the_document_is_what_it_was(store):
     doc, resumes = _study(store)
     for rs in resumes:
         rs.finish()
-    assert _text(doc) == _text(was), "the document is the one today's script writes, byte for byte"
+    # The store's sessions are all design, so every part the old document showed was read: the new
+    # shape keeps every key and value, and adds only each arm's `why` and the `long_run` block.
+    assert all(doc["arms"][n].pop("why") for n in m.ARMS)
+    assert doc.pop("long_run")["arms"].keys() == set(m.ARMS)
+    assert _text(doc) == _text(was), "every key the document had is what it was, byte for byte"
 
 
 def test_every_stretch_reports_by_symbol_or_by_arm(store):
@@ -324,19 +328,29 @@ def test_every_stretch_reports_by_symbol_or_by_arm(store):
     assert not any(c[0] == "finish" for c in rep.calls), "the file ends with the write, in cmd_study"
 
 
-def test_the_progress_file_ends_only_after_the_result_is_written(store, tmp_path, monkeypatch):
+def _cmd_world(store, tmp_path, monkeypatch):
+    """`cmd_study`'s reads, pointed at the invented store and invented inputs."""
     from cherrypick.automations import config as ens_config
-    from cherrypick.core import progress, volindex
+    from cherrypick.core import volindex
 
     from cherrypick.backtest import licensing, paths, settings
-    from cherrypick.backtest.study import run as study_run
+    from cherrypick.backtest.study import longrun
 
     monkeypatch.setattr(settings, "load", lambda _p: {})
     monkeypatch.setattr(licensing, "status", lambda _s: {"active": True})
     monkeypatch.setattr(paths, "vendor_dir", lambda _s: store.parent)
     monkeypatch.setattr(ens_config, "load_config", lambda: COSTS)
     monkeypatch.setattr(volindex, "closes", lambda _name: item90_store.VIX)
+    monkeypatch.setattr(longrun, "market_closes", lambda *a: {})
     monkeypatch.setattr(m, "_rate_reader", lambda: _rate)
+
+
+def test_the_progress_file_ends_only_after_the_result_is_written(store, tmp_path, monkeypatch):
+    from cherrypick.core import progress
+
+    from cherrypick.backtest.study import run as study_run
+
+    _cmd_world(store, tmp_path, monkeypatch)
     reporters = []
 
     def reporter(item, smoke):
@@ -443,3 +457,119 @@ def test_uncommitted_code_runs_whole_and_saves_nothing(store, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         _study(store, Calls(stop_at=("placebo", 3)), code="tree+dirty")
     assert not pending.exists() or list(pending.iterdir()) == []
+
+
+# --------------------------------------------------------------------------- the result's shape
+
+MARKET = ({}, {})  # no SPY or VIX closes: the long run's market words stay empty, nothing local is read
+
+
+def _kit_rows(dates, net):
+    return [
+        {
+            "date": d, "net": net(i), "net_mid": net(i) + 1.0, "bp": 500.0, "days": 1, "rate": RATE,
+            "minute": 600 + i % 30, "exit": "settlement", "fees": 2.0, "slippage": 1.0, "financed": 0.0,
+        }
+        for i, d in enumerate(dates)
+    ]  # fmt: skip
+
+
+DESIGN = _days("2023-01-02", 220)
+HOLDOUT = _days("2025-07-07", 90)
+
+
+def _doc(rows, placebo=None):
+    placebo = placebo or {n: [] for n in m.ARMS}
+    sessions = sorted({r["date"] for rs in rows.values() for r in rs})
+    return m.document(
+        rows=rows, placebo=placebo, missing_delta={n: 0 for n in m.ARMS}, reasons={n: {} for n in m.ARMS},
+        sessions=sessions, minutes={s: 390 for s in sessions}, market=MARKET,
+    )  # fmt: skip
+
+
+def _failing_design():
+    """Both arms lose in design, so the bars leave the holdout unread; the holdout rows win."""
+    lose = _kit_rows(DESIGN, lambda i: -40.0 + i % 7) + _kit_rows(HOLDOUT, lambda i: 90.0 + i % 5)
+    return {n: list(lose) for n in m.ARMS}
+
+
+def _passing_design():
+    win = _kit_rows(DESIGN + HOLDOUT, lambda i: 60.0 + (i % 9) - 4)
+    return {n: list(win) for n in m.ARMS}
+
+
+def test_each_arm_says_why_it_got_its_combined_word():
+    kit = "the design part failed on t"
+    assert m.explain(kit, m.FAIL, {"verdict": m.PASS}, True) == kit, "the bars decided: the kit's line"
+    said = m.explain("passed", m.PASS, {"verdict": m.FAIL, "design": {"diff": -3.0}}, True)
+    assert "placebo" in said and said != "passed", "the control decided"
+    said = m.explain("passed", m.PASS, {"verdict": m.PASS}, False)
+    assert "Holm" in said, "both passed and Holm failed it"
+    said = m.explain("passed", m.PASS, {"verdict": m.NO_VERDICT, "why": "40 design trades, under 150"}, True)
+    assert "40 design trades" in said
+    assert "Holm" in m.explain("passed", m.PASS, {"verdict": m.PASS}, True)
+
+
+def test_every_arm_in_the_document_carries_its_why():
+    doc = _doc(_failing_design())
+    for n in m.ARMS:
+        assert doc["arms"][n]["why"], "a one-line why beside the bars' word"
+        assert doc["arms"][n]["verdict"] == doc["bars"]["arms"][n]["verdict"], (
+            "the bars' word stays the bars'"
+        )
+
+
+def test_nothing_reported_shows_a_holdout_the_verdict_did_not_read():
+    rows = _failing_design()
+    placebo = {n: _kit_rows(DESIGN + HOLDOUT, lambda i: 0.0) for n in m.ARMS}
+    doc = _doc(rows, placebo)
+    for n in m.ARMS:
+        rep = doc["reported"][n]
+        assert set(rep["years"]) == {d[:4] for d in DESIGN}, "no holdout year"
+        assert rep["entry_minutes"]["holdout"] == {"n": 0}
+        assert rep["placebo"]["n"] == len(DESIGN), "the placebo is cut the same way"
+        whole = len(DESIGN)
+        assert sum(y["n"] for y in rep["years"].values()) == whole
+        assert doc["long_run"]["arms"][n]["left_out"], "the long run names the part it left out"
+
+
+def test_a_holdout_the_verdict_read_is_reported_with_the_rest():
+    doc = _doc(_passing_design())
+    for n in m.ARMS:
+        assert [p["verdict"] for p in doc["bars"]["arms"][n]["parts"]][0] == m.PASS
+        assert "2025" in doc["reported"][n]["years"]
+        assert doc["reported"][n]["entry_minutes"]["holdout"]["n"] == len(HOLDOUT)
+        assert doc["long_run"]["arms"][n]["left_out"] == []
+
+
+def test_the_rows_file_holds_the_judged_rows_only_and_no_placebo():
+    doc = _doc(_failing_design())
+    lines = m.trade_lines(doc, _failing_design())
+    head, rest = lines[0], lines[1:]
+    assert head["inputs"] == doc["inputs"] and head["verdict_fill"] == "verdict"
+    assert [w["judged"] for w in head["windows"]] == [True, True], "no reported-only window"
+    assert rest and all(r["date"] < m.CONTROL_RULE["split"] for r in rest), "no unread holdout row"
+    assert {r["arm"] for r in rest} == set(m.ARMS), "the arms only, never a placebo draw"
+
+
+def test_a_smoke_writes_no_rows_file_and_a_study_does(store, tmp_path, monkeypatch):
+    _cmd_world(store, tmp_path, monkeypatch)
+    out = tmp_path / "smoke" / "smoke.json"
+    assert m.main(["study", "--smoke", "--out", str(out)]) == 0
+    assert not (out.parent / "trades.jsonl").exists()
+    out = tmp_path / "study" / "results.json"
+    assert m.main(["study", "--out", str(out)]) == 0
+    lines = (out.parent / "trades.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(lines[0])["inputs"] == json.loads(out.read_text(encoding="utf-8"))["inputs"]
+
+
+def test_the_correction_log_names_the_new_shape():
+    (entry,) = m.REPLAY_CORRECTIONS
+    assert entry["before_read"] is False
+    for word in ("why", "long_run", "trades.jsonl", "holdout"):
+        assert word in entry["what"]
+
+
+def test_the_studies_board_reads_the_correction_log():
+    studyversion = pytest.importorskip("cherrypick.orchestrator.studyversion")  # not in backtest's own CI
+    assert studyversion.corrections(Path(m.__file__)) == list(m.REPLAY_CORRECTIONS)
