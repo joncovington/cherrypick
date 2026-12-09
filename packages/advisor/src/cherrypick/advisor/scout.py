@@ -28,10 +28,9 @@ what of its reply survives, is here.
   `instrument` its source traded. An `option` or `spread` candidate carries the source's own structure,
   and its leg count must agree. A `shares` candidate carries the signal alone (no legs, expiry, far
   expiry or size), with only exits read on the underlying or on time alone (`SHARE_EXITS`), and its
-  `direction`: the
-  model never chooses a structure. The script has the
-  automations module turn it into one member per structure of the share signal's strategy type, with
-  the settings a person fixed in `advisor.structures`, and checks each member. The verifier judges the
+  `direction`: the model never chooses a structure. The script has the automations module turn it
+  into one member per structure of the share signal's strategy type, with the settings a person fixed
+  in `advisor.structures`, and checks each member. The verifier judges the
   family's rule once, as the source states it, instrument included; each member is admitted or refused
   on its own check, as `<name>-<strategy>`, its own candidate in the library screen. A `shares`
   candidate with no member is refused `no_structure_settings`.

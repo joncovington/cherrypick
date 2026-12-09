@@ -285,8 +285,8 @@ zero), the signal, `close_at_dte` (calendar days to expiry, from the first tick 
 on the entry day), minutes before expiry, then `hold_sessions` (a close in the last five minutes of
 the nth trading session after the entry session, counted on `core.calendar`'s trading days, a half day
 one of them and closing in its own last five minutes; a position whose nth session's close was missed
-closes at the first tick after it, and one whose expiry comes first settles as before). Dollar rules read the open P&L at the mid, whole-position
-dollars. `max_spread: x` holds every exit while the structure's bid/ask is wider than $x a share, and a
+closes at the first tick after it, and one whose expiry comes first settles as before). Dollar rules
+read the open P&L at the mid, whole-position dollars. `max_spread: x` holds every exit while the structure's bid/ask is wider than $x a share, and a
 mark read through it does not move the trailing stop's best; a close held to expiry settles. The best
 open P&L is the position's (`Position.peak_pnl`): the driver keeps the object, paper keeps
 `automations_positions.peak_pnl`. On end-of-day chains every exit is read once a session, at 15:59.
