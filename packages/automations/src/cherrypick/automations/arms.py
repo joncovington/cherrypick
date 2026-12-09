@@ -27,7 +27,10 @@ that defaulted silently would change what is measured):
                   `expiry` rule (a listed expiry after the near one), or {"kind": "after_near", "days":
                   N, "monthly": bool}: the first listed expiry N or more calendar days after the near
                   one. With a far leg: at least one leg stays near, every far leg is bought, and
-                  `exit.close_before_expiry_min` is required (`_far_problems`)
+                  `exit.close_before_expiry_min` is required (`_far_problems`);
+                  `exit.roll` ({"on": ["dte", "time"], "far_min_dte": N}) keeps the far legs and
+                  rolls the near ones when a named exit is due, with `max_open` 1 and each near leg
+                  placed by a rule in `ROLL_STRIKES` (`_roll_problems`)
     entry         {"kind": "time", "at": "HH:MM", "window": minutes}
                   {"kind": "orb", "minutes": 60, "direction": "above", "latest": "HH:MM", "single_shot": bool}
                   {"kind": "trigger", "trigger": <core.entrychecks trigger>, "bar_minutes": N}
@@ -181,6 +184,10 @@ ROLL_KEYS = {"on", "far_min_dte"}
 #: The exits a roll can take the place of, each with the exit key it needs: the two that read the near
 #: expiry.
 ROLL_ON = {"dte": "close_at_dte", "time": "close_before_expiry_min"}
+#: The strike rules a rolled near leg may be placed by: the ones that read only the chain, the spot and
+#: the legs placed before it. A held position's snapshot carries no trail, open, previous close, VIX or
+#: GEX, and the roll has no entry minute, so a rule reading those could not be placed alike in paper.
+ROLL_STRIKES = frozenset({"delta", "premium", "spot", "same_as", "from_leg", "match_width"})
 #: Each strike rule's keys beyond `rule`, `match` and `round` ({key: required}).
 _SHIFT = {"points": False, "pct": False}
 STRIKE_KEYS = {
@@ -307,6 +314,13 @@ def _roll_problems(name: str, arm: dict) -> list[str]:
     legs = [g for g in (internal_leg(raw)[0] for raw in arm.get("legs") or []) if g is not None]
     if not any(g.get("expiry") == "far" for g in legs):
         p.append(f"{where}: needs a leg on the far expiry, the leg a roll keeps")
+    for g in legs:
+        rule = (g.get("strike") or {}).get("rule") if isinstance(g.get("strike"), dict) else None
+        if g.get("expiry") != "far" and rule is not None and rule not in ROLL_STRIKES:
+            p.append(
+                f"{where}: {g.get('name')!r} is placed by {rule!r}; a rolled leg is placed by one of "
+                f"{', '.join(sorted(ROLL_STRIKES))}"
+            )
     if (arm.get("limits") or {}).get("max_open") != 1:
         p.append(f"{where}: needs limits.max_open 1")
     return p

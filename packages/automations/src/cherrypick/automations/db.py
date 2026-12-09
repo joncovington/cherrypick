@@ -34,7 +34,9 @@ _SCHEMA = """
 -- the mid, exit_value what closing brought (+) or cost (-) at the mid or the settlement intrinsic,
 -- entry_value + exit_value = gross_pnl; gross_pnl - fees - settlement - slippage = net_pnl.
 -- `entry_json` is the engine's Entry, so a close is priced by the code that opened it; `exit_json` is the
--- arm's exit rules as they stood at entry, so a position is managed by the rules it was entered under.
+-- arm's exit rules as they stood at entry, so a position is managed by the rules it was entered under
+-- (with a roll, the expiry and leg rules it rolls by). A roll closes a row with exit_reason `roll` and
+-- opens its successor `<arm>:<roll session>`, `rolled_from` naming it: one row per short cycle.
 CREATE TABLE IF NOT EXISTS automations_positions (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     position_id         TEXT NOT NULL UNIQUE,

@@ -376,14 +376,8 @@ def _add_roll_chain(snap, held: engine.Position, pos: dict, *, cache_path: str, 
 
 
 def _note_roll_wait(conn, pos: dict, reason: str, *, today: date) -> None:
-    """A due roll that cannot be made yet: one decision row per position, session and reason."""
-    seen = conn.execute(
-        "SELECT 1 FROM automations_decisions WHERE trade_date = ? AND arm = ? AND mode = 'roll'"
-        " AND reason = ? AND detail = ?",
-        (today.isoformat(), pos["arm"], reason, pos["position_id"]),
-    ).fetchone()
-    if seen:
-        return
+    """A due roll that cannot be made yet: a `roll` decision, one row a session and reason (a repeat adds
+    to its `occurrences`)."""
     db.record_decision(
         conn,
         trade_date=today.isoformat(),
@@ -394,7 +388,13 @@ def _note_roll_wait(conn, pos: dict, reason: str, *, today: date) -> None:
         accepted=False,
         detail=pos["position_id"],
     )
-    _log(f"{pos['position_id']}: a roll is due but cannot be made yet ({reason}); retrying")
+    seen = conn.execute(
+        "SELECT occurrences FROM automations_decisions WHERE trade_date = ? AND arm = ? AND mode = 'roll'"
+        " AND reason = ? ORDER BY id DESC LIMIT 1",
+        (today.isoformat(), pos["arm"], reason),
+    ).fetchone()
+    if seen is None or seen["occurrences"] == 1:  # said once a session, not every tick it waits
+        _log(f"{pos['position_id']}: a roll is due but cannot be made yet ({reason}); retrying")
 
 
 def _record_roll(conn, pos: dict, trade: dict, e: Entry, snap, *, spot, when: datetime) -> None:

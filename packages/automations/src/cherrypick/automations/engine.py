@@ -864,7 +864,9 @@ def roll_position(pos: Position, snap: Snapshot, *, costs: dict | None = None):
     expiry = roll_expiry({**roll, "exits": exits}, snap, e.expiry, far)
     if expiry is None:
         return "no_expiry"
-    old = held_chain(e, snap)
+    # On the near expiry's own session the old near legs are read as the close before expiry reads them
+    # (`held_chain`'s `closing`): one outside the band at its intrinsic value.
+    old = held_chain(e, snap, closing=snap.session == e.expiry)
     if old is None or far not in snap.chains:
         return "unpriced"
     chain = snap.chains[expiry].with_others({far: snap.chains[far]})
@@ -887,12 +889,15 @@ def roll_position(pos: Position, snap: Snapshot, *, costs: dict | None = None):
     out_q = pricing.quotes_for(near_old, old)
     far_q = pricing.quotes_for(far_held, chain)
     new_q = pricing.quotes_for(legs, chain)
-    if out_q is None or far_q is None or new_q is None or not all(x.get("ask") for x, _ in out_q + far_q):
+    if out_q is None or far_q is None or new_q is None or not all(_quoted(x) for x, _ in out_q + far_q):
         return "unpriced"
-    buyback = [(x, -n) for x, n in out_q]
+    # The buyback order's legs, a leg read at its intrinsic value out: one price, no spread (as a close).
+    buyback = [(x, -n) for x, n in out_q if not x.get("bounded")]
     sale = pricing.quotes_for(near_new, chain)
     prices = pricing.structure_prices(new_q)
-    if pricing.structure_prices(buyback) is None or pricing.structure_prices(sale) is None or prices is None:
+    if (buyback and pricing.structure_prices(buyback) is None) or pricing.structure_prices(sale) is None:
+        return "unpriced"
+    if prices is None:
         return "unpriced"
     exit_credit = sum(n * (x["bid"] + x["ask"]) / 2 for x, n in out_q + far_q)
     if not pricing.within_bounds(e.legs, exit_credit) or not pricing.within_bounds(legs, -prices["mid"]):
@@ -904,6 +909,8 @@ def roll_position(pos: Position, snap: Snapshot, *, costs: dict | None = None):
     slip_out = {k: pricing.slippage(k, buyback, qty, sym, costs) for k in pricing.KINDS}
     fee_out = pricing.close_fee(sym, qty, near_old)
     trade = _trade(pos, "roll", snap.session, snap.minute, exit_credit, slip_out, fee_out, 0.0)
+    if any(x.get("synthetic") for x, _ in out_q):
+        trade["estimated"] = True  # a near leg read at its intrinsic value (`_with_deep_itm_near`)
     successor = Entry(
         arm=e.arm,
         session=snap.session,

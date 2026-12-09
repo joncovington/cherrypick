@@ -167,7 +167,7 @@ an arm, only for what an arm reads (`feed.reads`).
   held to settlement is settled at intrinsic with the engine's cash-settlement charge, as the backtest does;
   a physically delivered ETF leg is not modelled.
 - **Roll** (`exit.roll`, `{"on": ["dte", "time"], "far_min_dte": N}`, an arm with a far leg and
-  `max_open` 1): when an exit named in `on` is due, `engine.exit_step` keeps every far leg and buys back
+  `max_open` 1, near legs placed by `arms.ROLL_STRIKES`): when an exit named in `on` is due, `engine.exit_step` keeps every far leg and buys back
   every near leg at the mid, re-placing each by its own strike rule on the expiry rule resolved that
   session (`roll_expiry`: after the old near expiry, before the far one, not already due). The cycle's row
   closes with `exit_reason` `roll`, the far leg valued at its mid with no fee or slippage, and a successor

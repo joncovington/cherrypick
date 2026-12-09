@@ -121,6 +121,20 @@ def test_a_roll_trigger_needs_its_own_exit():
     assert any("exit.roll.on: 'dte'" in p for p in arms.validate(a)), arms.validate(a)
 
 
+@pytest.mark.parametrize("rule", [
+    {"rule": "opening_range", "minutes": 30, "level": "high"},
+    {"rule": "prev_close", "points": 5},
+    {"rule": "entry_level"},
+    {"rule": "max_abs_gex", "strikes": 10},
+])  # fmt: skip
+def test_a_rolled_leg_is_placed_only_by_a_rule_both_paths_can_read(rule):
+    a = rolling()
+    a["legs"][1]["strike"] = rule
+    assert any("a rolled leg is placed by one of" in p for p in arms.validate(a)), arms.validate(a)
+    a["legs"][1]["strike"] = {"rule": "spot", "points": 10, "match": "nearest"}
+    assert arms.validate(a) == []
+
+
 def test_a_roll_needs_a_far_leg_and_one_position_at_a_time():
     one = rolling(far_expiry=None)
     one.pop("far_expiry")
@@ -346,18 +360,19 @@ def _paper_world(tmp_path, arm: dict):
     loaded_arms = config_mod.load_arms(config)
     conn = db.connect(str(tmp_path / "paper.db"))
 
-    def tick(session: str):
+    def tick(session: str, *, minute: int = 959, listed: list[str] | None = None):
         spot = SESSIONS[session]
+        listed = _listed(session) if listed is None else listed
         cache.last("SPY", spot)
         cache.history("SPY", session, PRIOR)
         cache.summary("SPY", session, day_open=spot)
-        cache.listed("SPY", _listed(session))
-        for e in _listed(session):
+        cache.listed("SPY", listed)
+        for e in listed:
             cache.chain("SPY", e, "SPY", spot, _years(session, e), vol=0.18, step=1.0, width=120.0,
                         half_spread=0.05)  # fmt: skip
         y, m, d = (int(x) for x in session.split("-"))
         return paper_loop.run_once(config, loaded_arms, conn, cache_path=cache.path,
-                                   when=datetime(y, m, d, 15, 59, tzinfo=ET), evts=None,
+                                   when=datetime(y, m, d, minute // 60, minute % 60, tzinfo=ET), evts=None,
                                    replay_to=tmp_path / "replay")  # fmt: skip
 
     tick.config, tick.arms, tick.cache = config, loaded_arms, cache
@@ -463,3 +478,45 @@ def test_a_rolling_position_counts_as_open_on_its_near_expiry_session(tmp_path):
     assert [p.arm for p in feed.open_positions(conn, date.fromisoformat(DEC))] == ["roll"]
     conn.execute("UPDATE automations_positions SET exit_json = '{}'")
     assert feed.open_positions(conn, date.fromisoformat(DEC)) == []
+
+
+def test_a_short_deep_in_the_money_beyond_the_band_rolls_on_its_expiry_day_at_intrinsic():
+    a, pos = entered()
+    k = pos.entry.legs[1].strike
+    s = market(DEC, minute=900, spot=k + 40.0)
+    s.chains[DEC] = engine.Chain(DEC, [r for r in s.chains[DEC].rows if r["strike"] > k + 5])
+    for right in "CP":  # hours from expiry the band's edge carries no time value
+        edge = min((r for r in s.chains[DEC].rows if r["right"] == right), key=lambda r: r["strike"])
+        v = max(s.spot - edge["strike"], 0.0) if right == "C" else max(edge["strike"] - s.spot, 0.0)
+        edge["bid"], edge["ask"] = v, v + 0.02
+    step = engine.exit_step(pos, ("time", 900), s)
+    assert step[0] == "roll", step
+    assert step[1]["estimated"] is True
+    far = s.chains[FAR].get(pos.entry.legs[0].strike, "C")
+    assert step[1]["exit_mid"] == pytest.approx(round(-40.0 + mid(far), 4))
+
+
+def test_a_refused_roll_is_recorded_once_a_session_and_reason(tmp_path):
+    from cherrypick.automations import db
+
+    conn, tick = _paper_world(tmp_path, copy.deepcopy(EOD))
+    tick(MON)
+    tick("2026-11-30", minute=958, listed=[DEC, FAR])
+    tick("2026-11-30", minute=959, listed=[DEC, FAR])
+    rows_ = conn.execute("SELECT * FROM automations_decisions WHERE mode = 'roll'").fetchall()
+    assert [(r["reason"], r["accepted"], r["detail"]) for r in rows_] == [("no_expiry", 0, f"roll:{MON}")]
+    assert rows_[0]["occurrences"] == 2
+    (pos,) = db.open_positions(conn)
+    assert pos["position_id"] == f"roll:{MON}"
+
+
+def test_the_boundary_is_journaled_once_across_entries(tmp_path):
+    from cherrypick.automations import db
+
+    conn, tick = _paper_world(tmp_path, copy.deepcopy(EOD))
+    tick(MON)
+    db.close_position(conn, f"roll:{MON}", {"status": "closed", "exit_reason": "stop"})
+    tick("2026-11-30")
+    assert db.position(conn, "roll:2026-11-30")["rolled_from"] is None  # a fresh entry, not a roll
+    breaks = [b for b in db.measurement_breaks(conn) if b["key"] == "short_leg_roll:roll"]
+    assert [b["break_date"] for b in breaks] == [MON]
