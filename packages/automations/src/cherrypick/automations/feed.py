@@ -15,6 +15,7 @@ caller records it against every arm that was due.
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 
 from cherrypick.core import calendar as _cal
@@ -128,10 +129,20 @@ def expiries_for(arm: dict, today: date, listed: list[str]) -> list[str]:
         if not has_far_legs(arm) or not arm.get("far_expiry"):
             return [d.isoformat() for d in near]
         return sorted({d.isoformat() for d in near + far_target_dates(arm, today, near)})
-    skeleton = Snapshot(
+    bare = skeleton(arm["symbol"], today, listed)
+    e = resolve_expiry(arm, bare)
+    if not e:
+        return []
+    far = resolve_far_expiry(arm, bare, e) if has_far_legs(arm) else None
+    return [e, far] if far else [e]
+
+
+def skeleton(symbol: str, today: date, listed: list[str]) -> Snapshot:
+    """A snapshot holding only the `listed` expiries, empty, for resolving an expiry rule against them."""
+    return Snapshot(
         session=today.isoformat(),
         minute=0,
-        symbol=arm["symbol"],
+        symbol=symbol,
         spot=0.0,
         prev_close=0.0,
         day_open=0.0,
@@ -139,11 +150,20 @@ def expiries_for(arm: dict, today: date, listed: list[str]) -> list[str]:
         trail=[],
         closes=[],
     )
-    e = resolve_expiry(arm, skeleton)
-    if not e:
+
+
+def roll_expiries(entry, exit_rules: dict, today: date, listed: list[str]) -> list[str]:
+    """The expiry a held position's roll would move its near legs to today (`engine.roll_expiry`), among
+    the `listed` ones: [] when the position does not roll or none qualifies."""
+    from .engine import roll_expiry
+
+    roll = (exit_rules or {}).get("roll")
+    far = [g.expiry for g in entry.legs if getattr(g, "expiry", None)]
+    if not roll or not far or "expiry" not in roll:
         return []
-    far = resolve_far_expiry(arm, skeleton, e) if has_far_legs(arm) else None
-    return [e, far] if far else [e]
+    exits = {k: v for k, v in exit_rules.items() if k != "roll"}
+    e = roll_expiry({**roll, "exits": exits}, skeleton("", today, listed), entry.expiry, min(far))
+    return [e] if e else []
 
 
 def far_target_dates(arm: dict, today: date, near: list[date]) -> list[date]:
@@ -306,7 +326,8 @@ def prior_trails(conn, symbol: str, today: date) -> dict[str, list[tuple[int, fl
 
 def open_positions(conn, today: date) -> list[OpenPosition]:
     """What the engine counts as open: a position expiring today stops counting toward an arm's limit at
-    that day's open, as the backtest counts it (item 75's declared reading). Its symbol and lean are read
+    that day's open (item 75's declared reading), unless it rolls: its long stays held through the near
+    expiry's session, as the backtest's book holds it. Its symbol and lean are read
     from its own row and legs, as `engine.held` reads them from the entry."""
     legs = db.open_legs(conn)
     return [
@@ -320,8 +341,16 @@ def open_positions(conn, today: date) -> list[OpenPosition]:
             pricing.direction(legs[p["position_id"]]) if legs.get(p["position_id"]) else "",
         )
         for p in db.open_positions(conn)
-        if p["expiration"] > today.isoformat()
+        if p["expiration"] > today.isoformat() or (p["expiration"] == today.isoformat() and _rolls(p))
     ]
+
+
+def _rolls(pos: dict) -> bool:
+    """Whether a held position rolls (`exit.roll` in the rules it was entered under)."""
+    try:
+        return bool(json.loads(pos.get("exit_json") or "{}").get("roll"))
+    except ValueError:
+        return False
 
 
 def _cal_close_minute(today: date) -> int:

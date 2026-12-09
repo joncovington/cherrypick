@@ -14,6 +14,10 @@ arm needs no code here:
 - `window_hints`: the symbol's `window_strikes` (config), only while an arm is in that lead-to-close
   span: the default window is 30 strikes a side, which a 35-delta put or a 50-strike GEX window can
   outrun.
+- A held position that rolls (`exit.roll`) asks for the expiry its roll would move to
+  (`feed.roll_expiries`), with the window and its strike rules' Greeks, on a session its roll can fire
+  (`rolls_due`): a `dte` roll while it is due, a `time` roll from `stream_lead_minutes` before its exit.
+  Over budget it is kept, as a held expiry is (`shed`).
 - `legs`: VIX, when an arm reads the standard-deviation move or the VIX level.
 - `leg_sources`: every open position's legs, from this module's own ledger, so marks and closes continue
   to the expiry.
@@ -30,13 +34,16 @@ Best-effort: a failed write never breaks the loop. A missing chain is the provid
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date, datetime
 
+from cherrypick.core import calendar as _cal
 from cherrypick.core import streamrequests as _sr
 
 from . import config as config_mod
 from . import db, engine, enrollment, feed, provider
+from .model import Entry
 
 _MODULE = "automations"
 _log = logging.getLogger("automations_paper_loop")
@@ -76,6 +83,8 @@ def wanted(
         "window_events": {},
         "history_days": {},
         "legs": [],
+        # The expiries a held position's roll moves to, by symbol: kept, as a held one is, over budget.
+        "roll_expiries": {},
     }
     for sym, spec in specs.items():
         mine = [a for a in config_mod.enabled(arms).values() if a["symbol"].upper() == sym]
@@ -86,9 +95,18 @@ def wanted(
             for a in near:
                 dates.update(feed.expiries_for(a, today, listed))
             out["window_hints"][sym] = spec["window_strikes"]
+        rolling = rolls_due(conn, sym, when, lead)
+        if rolling:
+            listed = provider.listed_expirations(cache_path, sym)
+            for entry, rules in rolling:
+                targets = feed.roll_expiries(entry, rules, today, listed)
+                dates.update(targets)
+                out["roll_expiries"].setdefault(sym, []).extend(targets)
+            out["window_hints"][sym] = spec["window_strikes"]
         if dates:
             out["expirations"][sym] = sorted(dates)
         needs = [feed.reads(a) for a in mine]
+        needs += [feed.reads({"entry": {"kind": "time"}, "legs": r["roll"]["legs"]}) for _, r in rolling]
         out["window_events"][sym] = (
             ["Quote", "Greeks", "Summary"] if any(n["greeks"] for n in needs) else ["Quote"]
         )
@@ -99,18 +117,57 @@ def wanted(
     return out
 
 
+def _close_minute(day: date) -> int:
+    h, m = _cal.session_close_hhmm(day).split(":")
+    return int(h) * 60 + int(m)
+
+
+def rolls_due(conn, symbol: str, when: datetime, lead: int) -> list[tuple]:
+    """(entry, rules) of each open position on `symbol` whose roll can fire this session: a `dte` roll
+    while it is due, a `time` roll from `lead` minutes before its own exit on the near expiry's session.
+    Its new chain is asked for then, as an entry's is around its window."""
+    today, minute = when.date(), when.hour * 60 + when.minute
+    out = []
+    for pos in db.open_positions(conn):
+        if pos["symbol"].upper() != symbol:
+            continue
+        try:
+            rules = json.loads(pos.get("exit_json") or "{}")
+        except ValueError:
+            continue
+        roll = rules.get("roll")
+        if not roll or "legs" not in roll or pos["expiration"] < today.isoformat():
+            continue
+        days = (date.fromisoformat(pos["expiration"]) - today).days
+        after_entry = pos["entry_session"] < today.isoformat()
+        at_dte, before_min = rules.get("close_at_dte"), rules.get("close_before_expiry_min")
+        dte = "dte" in roll["on"] and at_dte is not None and days <= at_dte and after_entry
+        time = (
+            "time" in roll["on"]
+            and before_min is not None
+            and days == 0
+            and minute >= _close_minute(today) - before_min - lead
+        )
+        if dte or time:
+            out.append((Entry.from_dict(json.loads(pos["entry_json"])), rules))
+    return out
+
+
 def shed(need: dict, held: dict[str, list[str]]) -> tuple[dict, dict[str, list[str]]]:
-    """`need` without what only an entry asked for: each symbol keeps the expiries a position holds,
-    and no widened window. Returns the narrowed request and, per symbol, the expiries it dropped."""
+    """`need` without what only an entry asked for: each symbol keeps the expiries a position holds
+    and the one a held position's roll moves to (`roll_expiries`), and no widened window but a rolling
+    symbol's. Returns the narrowed request and, per symbol, the expiries it dropped."""
     kept: dict[str, list[str]] = {}
     dropped: dict[str, list[str]] = {}
+    rolls = need.get("roll_expiries") or {}
     for sym, dates in need["expirations"].items():
-        hold = set(held.get(sym, []))
+        hold = set(held.get(sym, [])) | set(rolls.get(sym, []))
         if keep := sorted(d for d in dates if d in hold):
             kept[sym] = keep
         if gone := sorted(d for d in dates if d not in hold):
             dropped[sym] = gone
-    return {**need, "expirations": kept, "window_hints": {}}, dropped
+    hints = {k: v for k, v in need["window_hints"].items() if rolls.get(k)}
+    return {**need, "expirations": kept, "window_hints": hints}, dropped
 
 
 def _payload(need: dict, db_path: str | None) -> dict:

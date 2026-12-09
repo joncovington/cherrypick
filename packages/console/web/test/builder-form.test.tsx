@@ -6,7 +6,7 @@ import { numberProblem } from "../src/pages/Builder/BuilderField";
 import { LegFields, parseValue, showValue, strikeTypes, withKey } from "../src/pages/Builder/BuilderFields";
 import { BuilderForm, type OpenSections, type Strategy } from "../src/pages/Builder/BuilderForm";
 import { at, cut, plain, rangeTemplate, say, setAt, valueWords, without } from "../src/pages/Builder/sentence";
-import { automationWords, blockWords } from "../src/pages/Builder/specWords";
+import { automationWords, blockWords, exitEntries } from "../src/pages/Builder/specWords";
 import { filterItems, keptOnKindChange } from "../src/pages/Builder/lines";
 import { legText, TodayView } from "../src/pages/Builder/BuilderToday";
 import { SECTION_HELP } from "../src/pages/Builder/BuilderHelp";
@@ -439,6 +439,37 @@ describe("the exits", () => {
     expect(set).toMatch(
       /<span class="word">Close at the close<\/span><input id="x-hold_sessions"[^>]*value="5"\/><span class="word">sessions after entry<\/span>/,
     );
+  });
+
+  it("draws a roll's exits as tags by the words of the exits they replace, and its days as a whole number", () => {
+    // The fixture predates the roll (#1980): lay the module's own entry for it over a copy.
+    const schema = {
+      ...SCHEMA,
+      exits: [...SCHEMA.exits, "roll"],
+      roll_on: { dte: "close_at_dte", time: "close_before_expiry_min" },
+      types: { ...SCHEMA.types, exit: { ...SCHEMA.types.exit, roll: { type: "json" } } },
+      words: {
+        ...W,
+        exits: {
+          ...W.exits,
+          roll: {
+            label: "Roll the short",
+            group: "Time",
+            about: "Keep the far leg and sell the near legs again.",
+            sentence: "Roll the short on {roll.on}, keeping the long until {roll.far_min_dte} days are left",
+          },
+        },
+        exit_parts: { ...W.exit_parts, roll: { on: true, far_min_dte: true } },
+      },
+    } as unknown as BuilderSchema;
+    const spec = { ...IC, exit: { close_at_dte: 21, roll: { on: ["dte"], far_min_dte: 60 } } };
+    const out = form({ open: { exits: true }, spec, schema });
+    expect(out).toContain('<span class="b-tag">Days left<button type="button" aria-label="Stop rolling on Days left">');
+    expect(out).toMatch(/aria-label="Add an exit to roll on">.*<option value="time">Before the expiry&#x27;s close<\/option>/);
+    expect(out).not.toMatch(/aria-label="Add an exit to roll on">.*<option value="dte">/);
+    expect(out).toMatch(/<input id="x-roll-far_min_dte"[^>]*value="60"/);
+    const line = exitEntries(schema.words!, schema, spec.exit).find(([k]) => k === "roll")![1];
+    expect(line.map((x) => x.t).join("")).toBe("Roll the short on Days left, keeping the long until 60 days are left");
   });
 
   it("draws an event exit's minutes and its events as tags", () => {
