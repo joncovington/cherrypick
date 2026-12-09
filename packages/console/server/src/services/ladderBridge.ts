@@ -5,6 +5,8 @@ import type {
   LadderEquityPoint,
   LadderFund,
   LadderLiveSummary,
+  LadderLotMark,
+  LadderMarkSource,
   LadderStatus,
   LadderSummary,
 } from "@console/shared";
@@ -77,8 +79,38 @@ function armSummary(a: Json): LadderArmSummary {
   };
 }
 
+/** `open_lots` by position id. A mark without `source` (an older module) reads as `session`; no bid, no source. */
+function lotMarks(j: Json): Record<string, LadderLotMark> {
+  return Object.fromEntries(
+    (Array.isArray(j["open_lots"]) ? j["open_lots"] : []).flatMap((raw) => {
+      const l = obj(raw);
+      const id = str(l["position_id"]);
+      const bid = num(l["bid"]);
+      const source: LadderMarkSource | null = bid === null ? null : l["source"] === "overnight" ? "overnight" : "session";
+      return id === null
+        ? []
+        : [
+            [
+              id,
+              {
+                symbol: str(l["symbol"]),
+                bid,
+                at: str(l["at"]),
+                source,
+                valueAtBid: num(l["value_at_bid"]),
+                changeAtBid: num(l["change_at_bid"]),
+              },
+            ],
+          ];
+    }),
+  );
+}
+
 export function normaliseSummary(j: Json): Omit<LadderSummary, "ok" | "error"> {
-  return { arms: Object.fromEntries(Object.entries(obj(j["arms"])).map(([arm, a]) => [arm, armSummary(obj(a))])) };
+  return {
+    arms: Object.fromEntries(Object.entries(obj(j["arms"])).map(([arm, a]) => [arm, armSummary(obj(a))])),
+    openLots: lotMarks(j),
+  };
 }
 
 function equityPoint(p: Json): LadderEquityPoint {
@@ -136,7 +168,7 @@ export function readLadderStatus(dbPath: string): Promise<LadderStatus> {
 }
 
 export function readLadderSummary(dbPath: string): Promise<LadderSummary> {
-  return ask<LadderSummary>(dbPath, "summary", normaliseSummary, { arms: {} });
+  return ask<LadderSummary>(dbPath, "summary", normaliseSummary, { arms: {}, openLots: {} });
 }
 
 export function readLadderEquity(dbPath: string): Promise<LadderEquity> {
@@ -156,7 +188,8 @@ export async function readLadderLiveEquity(paperDb: string, liveDb: string): Pro
   }
 }
 
-/** `summary --live`: the live ledger's arms, marked at paper's latest recorded bid. A null mark stays null. */
+/** `summary --live`: the live ledger's arms, marked at paper's latest recorded bid, or off-session at the
+ *  fund's overnight bid when fresher (`source`). A null mark stays null. */
 export function normaliseLiveSummary(j: Json): Omit<LadderLiveSummary, "ok" | "error"> {
   return {
     liveArm: str(j["live_arm"]),
@@ -166,15 +199,7 @@ export function normaliseLiveSummary(j: Json): Omit<LadderLiveSummary, "ok" | "e
         return [arm, { ...armSummary(a), unrealisedAtBid: num(a["unrealised_at_bid"]), unmarked: num(a["unmarked"]) ?? 0 }];
       }),
     ),
-    openLots: Object.fromEntries(
-      (Array.isArray(j["open_lots"]) ? j["open_lots"] : []).flatMap((raw) => {
-        const l = obj(raw);
-        const id = str(l["position_id"]);
-        return id === null
-          ? []
-          : [[id, { bid: num(l["bid"]), at: str(l["at"]), valueAtBid: num(l["value_at_bid"]), changeAtBid: num(l["change_at_bid"]) }]];
-      }),
-    ),
+    openLots: lotMarks(j),
   };
 }
 

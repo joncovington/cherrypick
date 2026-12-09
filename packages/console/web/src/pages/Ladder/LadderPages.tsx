@@ -27,7 +27,7 @@ import { LadderPaperDay, useDayParam } from "./LadderDay";
 import { LadderLiveBrief } from "./LadderLive";
 import { fmtMoney } from "../../lib/format";
 import { TradeCard } from "../Live/TradeCard";
-import { heldLots, lotModel, pctOfCost, price, targetText, targetsText, whenEt } from "./ladderModels";
+import { BidCell, heldLots, lotModel, markedLots, pctOfCost, price, targetText, targetsText, whenEt } from "./ladderModels";
 
 /**
  * The ladder's pages (packages/ladder): a share dip ladder (a paper book here; the Live mode's tabs are in `LadderLive.tsx`) on leveraged index funds, four
@@ -104,7 +104,7 @@ export function LadderToday({
 /** The open-lots tab: each lot held, once however many arms hold it, and each arm's open lots at the bid. */
 export function LadderPositions({ data, summary }: { data: LadderPayload | undefined; summary?: LadderSummary }) {
   if (data !== undefined && !data.dbPresent) return absentCard();
-  const lots = heldLots(data?.openLots ?? []);
+  const lots = heldLots(markedLots(data?.openLots ?? [], summary));
   const holding = summary?.ok
     ? armNames(undefined, summary).flatMap((a) => {
         const s = summary.arms[a];
@@ -131,8 +131,10 @@ export function LadderPositions({ data, summary }: { data: LadderPayload | undef
                     A lot is shares bought at a limit under the previous close and waiting for its target. The arms replay their rules on
                     the same quotes, so one fill is often held by several arms: it is one row, with a chip for each arm holding it. Where
                     the arms&apos; targets differ, each is named with its arm. Lot is shares times the price paid. Bid is the last bid the
-                    loop marked, and value at the bid is shares times that bid, whole position and gross: before the fees on a sale. The
-                    figure in brackets is what each arm holding the lot is up or down on it. There is no stop.
+                    loop marked; outside the loop&apos;s hours, a fresher bid from the overnight session where the streamer has one,
+                    labelled &ldquo;overnight bid&rdquo; with its time. Value at the bid is shares times that bid, whole position and gross:
+                    before the fees on a sale. The figure in brackets is what each arm holding the lot is up or down on it. There is no
+                    stop.
                   </p>
                 </HelpSection>
                 <HelpWarn title={`The hospital: past ${String(LADDER_HOSPITAL_DAYS)} days`}>
@@ -175,9 +177,7 @@ export function LadderPositions({ data, summary }: { data: LadderPayload | undef
                   </>
                 ) : null}
               </td>
-              <td title={l.lastMarkTime === null ? "not marked yet" : `marked ${whenEt(l.lastMarkTime.slice(0, 10), l.lastMarkTime)} ET`}>
-                {price(l.lastBid)}
-              </td>
+              <BidCell mark={{ bid: l.lastBid, at: l.lastMarkTime, source: l.markSource }} />
               <td>
                 {l.valueAtBid === null ? (
                   "—"

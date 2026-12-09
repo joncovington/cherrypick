@@ -1308,7 +1308,11 @@ day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the m
 net dashed, marked (realized plus the open lots at what a sale at the session's last bid would net,
 fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
 cost estimated"): it is the one place the held lots are valued net, while the today tab, its strip, the
-open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The shared slide's cumulative line is
+open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The open
+lots and the arms list take each lot's mark from the module's `summary`, so the rows add up to the arms'
+figures; outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
+the cell saying "overnight bid" with its time (owner's call), and while the summary is loading or failed
+the rows keep the bid the loop recorded. The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
 figures are the module's (`analytics.equity`); the page scales them and computes no money. A session
 with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
@@ -1362,12 +1366,15 @@ rather than drawn empty:
   the 18-day flag, the sell resting at the broker, the buy's fee), then the bid and the value at it,
   gross, with that value less the cost in brackets. The live loop stores no bid, so the mark is the paper
   loop's latest recorded bid for the fund (`GET /api/ladder/live/summary` → `cli summary --live`), its
-  time on the cell; a fund with no recorded bid shows a dash in both, never a zero. The visible words
+  time on the cell; outside the loop's hours a fund with a fresh overnight quote is marked at that bid
+  instead, the cell saying "overnight bid" with its time. A fund with no bid shows a dash in both,
+  never a zero. The visible words
   say "recorded bid" and never "paper": the help says where it comes from. With nothing held the tab is
   one line, "No live lot is held.".
 - **arms**: the live arm's declared row (`live.arm`, named by the module before its first lot) and its
-  reading in paper's by-arm columns over the live ledger, unrealised at the recorded bid, gross. Where a
-  held lot has no recorded bid the arm reads "unmarked" and no total is drawn.
+  reading in paper's by-arm columns over the live ledger, unrealised at the open lots' marks (the
+  recorded bid, or off-session the overnight bid), gross. Where a held lot has no bid the arm reads
+  "unmarked" and no total is drawn.
 - **history**: the sold live lots in the paper history's own columns and the same expandable trade card
   (entry + exit = gross, fees, settlement and slippage each their own column, net last; the footer's
   totals cover every sold lot, the rows the newest 200, and it counts the fees by source: `modeled` is
@@ -1440,8 +1447,12 @@ lots and shares ("2 (14 sh)"), and its mark is labelled **unrealized**; its brea
 open lots' mark that stops new buys, not a daily-loss limit, so the card says "no limit" and the
 module's own gates sit on its tab; and the live loop stores no quote, so its held lots are marked at the
 paper loop's latest recorded bid for each fund (the module's `summary --live`, asked by the route only
-where a live ledger exists and memoised 20 s), less each buy's fees, net to date as every loop's mark. A
-lot with no recorded bid or fee makes the mark n/r, and the suite's open-at-mark total with it.
+where a live ledger exists and memoised 20 s), or outside the loop's hours at the fund's overnight bid
+where the streamer has a fresh one, less each buy's fees, net to date as every loop's mark. Its basis
+says "overnight bid" and names any fund still at the recorded one, and its time is the newest mark's. A
+lot with no bid or fee makes the mark n/r, and the suite's open-at-mark total with it. While the ladder
+is at an overnight bid the total still sums every loop and says so beside it ("ladder at the overnight
+bid; meic at the close", owner's call).
 After the session its arm has ended, the card says so from the suite's arm journal (`endedArm`:
 "Armed today 02:11–20:00", self-disarmed or disarmed, never "Not armed today"), and it lists the lots
 bought and sold and each buy a dry-run loop would have rested (`ladderDayLines`, the journal's `dry_run`

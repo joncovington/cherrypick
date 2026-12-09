@@ -73,6 +73,7 @@ export function openLot(r: Record<string, unknown>, today: string): LadderOpenLo
     targetStage: str(r["target_stage"]),
     lastBid,
     lastMarkTime: str(r["last_mark_time"]),
+    markSource: lastBid === null ? null : "session",
     valueAtBid,
     unrealisedAtBid: valueAtBid === null ? null : round2(valueAtBid + entryValue),
     daysHeld,

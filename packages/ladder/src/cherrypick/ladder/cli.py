@@ -4,8 +4,10 @@ read-only.
     status     today's reference closes, each arm's next buy level, open lots
     check      would the paper loop stop on its config? (the watchdog's `config_check_argv`)
     lots       every lot with its money laid out to add up (--arm, --open, --closed)
-    summary    each arm's forward read: lots, net, holds, what is still open (--live: the live ledger,
-               its held lots marked at paper's latest recorded bid, gross; unmarked where none)
+    summary    each arm's forward read: lots, net, holds, what is still open, each held lot's mark
+               (`open_lots`, `source` session or overnight): the bid the paper loop last recorded, or
+               off the loop's session the stream cache's overnight bid when fresher (display only)
+               (--live: the live ledger, marked from paper's record the same way; unmarked where none)
     equity     each arm by session: realized net, and realized plus open lots marked at the bid (--live:
                the live ledger, marked at paper's session bids; a session with none is a gap)
     shadow     each armed day's live buys (dry-run or placed) against paper's arm that day (--arm, --since,
@@ -30,7 +32,7 @@ import pathlib
 _PKG_ROOT = str(pathlib.Path(__file__).resolve().parents[3])
 
 from cherrypick.core import home as _core_home  # noqa: E402
-from cherrypick.core.clock import iso_date  # noqa: E402
+from cherrypick.core.clock import ET, iso_date, now_et  # noqa: E402
 
 
 def load_config(path: str | None = None) -> dict:
@@ -58,29 +60,62 @@ def cmd_lots(args) -> int:
     return _print({"ok": True, "lots": db.positions(conn, args.arm, status=status, limit=args.limit)})
 
 
+def _overnight(config: dict, conn) -> tuple[bool, dict[str, dict]]:
+    """(in_session, {fund: {bid, at}}) for `summary`'s marks. In the paper loop's session the loop's
+    own record is the mark, so no quote is read. Off-session, each held fund's usable quote from the
+    stream cache at `analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS`, its `at` the quote's time in ET.
+    Read only: the cache opens `?mode=ro`, and nothing here trades or gates on it."""
+    import time
+    from datetime import datetime
+
+    from cherrypick.core import calendar as _cal
+
+    from cherrypick.ladder import analytics, paper_loop, provider
+
+    when = now_et()
+    if _cal.is_trading_day(when.date()) and paper_loop.in_hours(when, paper_loop.defaults(config)):
+        return True, {}
+    path = provider.stream_cache_path(config)
+    funds = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM ladder_positions WHERE status = 'open'")]
+    out = {}
+    for fund in funds:
+        q = provider.quote(path, fund, max_quote_age_seconds=analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS)
+        if q is not None:
+            at = datetime.fromtimestamp(time.time() - q["age_seconds"], ET).isoformat(timespec="seconds")
+            out[fund] = {"bid": q["bid"], "at": at}
+    return False, out
+
+
 def cmd_summary(args) -> int:
     from cherrypick.ladder import analytics, db, live_db, live_gates
 
+    config = load_config(args.config)
     if not args.live:
         conn = db.connect_ro(args.db)
+        in_session, quotes = _overnight(config, conn)
         return _print(
-            {"ok": True, **analytics.summary(conn, args.arm), "breaks": db.measurement_breaks(conn)}
+            {
+                "ok": True,
+                **analytics.summary(conn, args.arm, quotes=quotes, in_session=in_session),
+                "breaks": db.measurement_breaks(conn),
+            }
         )
     live_path = args.live_db or live_db.live_db_path()
     if not pathlib.Path(live_path).exists():
         return _print({"ok": False, "error": f"no live ledger at {live_path}: the live loop has not ticked"})
     # The arm the live block runs, so a reader can name it before its first lot.
-    live_arm = str(live_gates.live_block(load_config(args.config)).get("arm") or "").strip() or None
+    live_arm = str(live_gates.live_block(config).get("arm") or "").strip() or None
     paper_path = db.resolve_path(args.db)
     live = live_db.connect_ro(live_path)
     paper = db.connect_ro(paper_path) if pathlib.Path(paper_path).exists() else None
     try:
+        in_session, quotes = _overnight(config, live)
         return _print(
             {
                 "ok": True,
                 "mode": "live",
                 "live_arm": live_arm,
-                **analytics.live_summary(live, paper, args.arm),
+                **analytics.live_summary(live, paper, args.arm, quotes=quotes, in_session=in_session),
                 "breaks": db.measurement_breaks(live) if _has_breaks(live) else [],
             }
         )

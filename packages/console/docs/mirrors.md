@@ -82,8 +82,10 @@ a mirror with a test against the module itself. These are the current ones.
   Python cannot.
 - **The ladder's live summary is bridged** (`services/ladderBridge.ts`, `readLadderLiveSummary`): `cli
   summary --live --live-db <live_trades.db>` (`analytics.live_summary`) gives the live ledger's arms with
-  their held lots marked at the paper ledger's latest recorded bid (`latest_marks`), gross, and
-  `live_arm`; a lot with no recorded bid stays null and its arm counts it `unmarked`, never zero. The
+  their held lots marked at the paper ledger's latest recorded bid (`latest_marks`), or outside the
+  loop's hours at the fund's overnight bid when fresher (`source`), gross, and `live_arm`; a lot with no
+  bid stays null and its arm counts it `unmarked`, never zero. Paper `cli summary` gives the same
+  per-lot marks (`openLots`), which the paper open lots take so their rows add up to the arms. The
   module opens both ledgers read only; the console's live reader still never opens the paper ledger
   itself. A module refusal (`ok: false`, no live ledger) passes on with its reason.
   `server/test/ladder-bridge.test.ts` pins the argv and the nulls and, last, runs the module's own verb

@@ -58,8 +58,11 @@ Nothing here says the rule has an edge.
 2. **A lot can be bought and sold in the same session, and a sold lot frees its slot at once**, as a
    live account's would. Item 26's daily replay allowed neither; the group's own fills do both.
 3. **Hours are tastytrade's equity day, 08:15 to 20:00 ET**, but the stream cache only holds quotes
-   while the streamer runs (08:45 to about 20:00). Nothing fills overnight, even on a fund the broker
-   trades overnight. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
+   while the streamer runs: 08:45 to about 20:00, and overnight too for the funds in the streamer's
+   `overnight_symbols`. Nothing fills overnight, even on a fund the broker trades overnight. Outside the
+   loop's hours `summary` marks a held lot at its fund's overnight bid when the cache has a fresh one
+   (`analytics.overlay_mark`, 900 s), for display only: the loop, its breaker and the recorded marks
+   never read it. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
    extended hours included**: paper records `half_day_no_entries` for each arm and fund, and the live
    planner places no buy and cancels the resting ones (a `new_buys` gate, `session.half_day`). Held lots
    are still marked and sold, and their resting sells stay. `force` trades a half day for testing.
@@ -87,9 +90,10 @@ chain is read. A fund removed from the config stays requested until its last lot
 `rules.py` (levels, targets, size, money, pure), `provider.py` (read-only cache views), `db.py`
 (ledger), `paper_loop.py` (the tick), `stream_request.py`, `analytics.py` (the forward read,
 `equity`: each arm by session, realized and marked at the session's last bid (`bids_from` marks the
-live ledger at the paper loop's bids), and `live_summary`: the live
-ledger's arms with held lots marked at paper's latest recorded bid, unmarked where none; the live loop
-stores no bid), `armwords.py` (each
+live ledger at the paper loop's bids), `summary` and `live_summary`: each held
+lot's mark (`open_lots`, `source`) and its arm's figures as their sums; the live ledger's held lots are
+marked at paper's latest recorded bid, unmarked where none, as the live loop stores no bid; off the
+loop's hours either may be the fund's overnight bid, `overlay_mark`), `armwords.py` (each
 arm's settings in words for the console's Compare › settings, a fund's own lot size after the arm's),
 `cli.py` (status, lots, summary, equity, shadow, day, arm-settings, backfill), `day.py` (one session as what happened, for the console's today tab:
 fills folded across the arms that shared them, each arm's money and its marks at the close, never summed
