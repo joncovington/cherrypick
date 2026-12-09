@@ -871,8 +871,9 @@ def unrecordable(row: dict, doc: dict | None) -> str | None:
     study the queue records by itself (`studyautoqueue.records_itself`) is held to `core.studyresult`'s
     shape, against the rule its script declares in this checkout (the record itself also needs that
     script unchanged on main), so a study that would end unrecorded fails in minutes, not after its
-    whole run."""
-    from cherrypick.core import studyresult
+    whole run. An observation's smoke (its script declares `OBSERVATION`) is held to
+    `core.observationresult`'s shape instead."""
+    from cherrypick.core import observationresult, studyresult
 
     from . import studyautoqueue
 
@@ -885,6 +886,12 @@ def unrecordable(row: dict, doc: dict | None) -> str | None:
     rel = _row_args(row).get("path")
     try:
         source = (repo_root() / str(rel)).read_text(encoding="utf-8")
+        if observationresult.declares_observation(source):
+            # An observation's smoke is held to its own shape: no verdict, its literals echoed.
+            found = observationresult.problems(doc, *observationresult.declared(source))
+            if found:
+                raise studyresult.Unrecordable("; ".join(found))
+            return None
         studyresult.verdicts(doc, studyresult.declared_rule(source))
     except studyresult.Unrecordable as exc:
         return f"its result could not be recorded when the study finishes: {exc}"

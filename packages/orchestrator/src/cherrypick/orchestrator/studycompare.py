@@ -17,6 +17,20 @@ Two rules are kept here, whatever the backtest returned:
   echo that cut (`cut_before`) has every figure of that study under the table replaced by words, and
   every pair and filter naming it dropped.
 
+An observation (a study declared and run, never judged; the backtest echoes its `observation`) is placed
+here, after the holdout drop:
+
+- **A holdout stays shut to it, seen or not.** An observation with an arm that replays a study with a
+  row on or after that study's first split (or no first split to judge by) is withheld whole: not
+  comparable, its figures under the table replaced by words, and its name taken out of every column.
+  An unread holdout is never spent by a replay.
+- **A replay fills only "not replayed here".** An arm the backtest marks `eligible` moves under the arm
+  it replays when, in every column where it has a reading, that arm's cell says exactly "not replayed
+  here": those cells take the reading with `via` naming the observation, and the arm leaves the
+  observation's rows. Otherwise the arm stays whole in its own group; a cell is never shown twice.
+- Each column names the observations with a reading in it (`observed`), and the two verdict facts leave
+  observations out.
+
 It also sends each pick's declared parent and filter (`PARENT`, a literal in the study's first script,
 read by parsing and never imported) so the backtest can split the parent by it, and counts three facts
 from the record and the table (`facts`), each with its rule as constant text.
@@ -34,6 +48,9 @@ MAX_STUDIES = 6
 FILLS = ("model", "mid")
 WITHHELD = "withheld: these studies' figures come from the vendor's licensed data"
 SEEN_HOLDOUT = "past its design part: its holdout was seen"
+NOT_HERE = "not replayed here"
+OBS_WITHHELD = "withheld: it replays a study past that study's design part"
+NO_VERDICT_HERE = "no recorded verdict"
 
 #: What the page's definitions say: constant text, never generated.
 DEFINITIONS = (
@@ -74,12 +91,14 @@ DEFINITIONS = (
 #: The facts above the chart: what is counted, and the rule, as constant text.
 FACT_RULES = {
     "passed": ("arms passed on their recorded verdict",
-               "recorded verdicts that read pass, over every arm of the comparable picks"),
+               "recorded verdicts that read pass, over every arm of the comparable picks; observations have "
+               "none and are left out"),
     "cleared": ("readings clear all three bars",
                 "reading cells in the table where every bar that applies passes and Holm did not refuse, "
-                "over every reading cell"),
+                "over every reading cell, observations' cells included"),
     "delta_only": ("verdicts missed on the delta bar alone",
-                   "recorded fails whose only failing bar is Δ, over every arm of the comparable picks"),
+                   "recorded fails whose only failing bar is Δ, over every arm of the comparable picks; "
+                   "observations have none and are left out"),
 }  # fmt: skip
 
 Backtest = Callable[[list[str]], "dict[str, Any] | None"]
@@ -156,15 +175,16 @@ def read_parent(script: Path) -> dict | None:
     return None
 
 
-def guard_detail(detail: dict, study: str) -> dict:
-    """The detail block with every figure of `study` replaced by words, and every pair and filter
-    naming it dropped: what a seen holdout's study shows when the backtest did not echo its cut."""
+def guard_detail(detail: dict, study: str, words: str = SEEN_HOLDOUT) -> dict:
+    """The detail block with every figure of `study` replaced by `words`, and every pair and filter
+    naming it dropped: what a seen holdout's study shows when the backtest did not echo its cut, and
+    what a withheld observation shows."""
 
     def mine(x: dict) -> bool:
         return x.get("study") == study
 
     def blank(x: dict) -> dict:
-        return {"study": x["study"], "arm": x["arm"], "words": SEEN_HOLDOUT}
+        return {"study": x["study"], "arm": x["arm"], "words": words}
 
     bands = detail.get("bands") or {}
     years = detail.get("years") or {}
@@ -179,10 +199,17 @@ def guard_detail(detail: dict, study: str) -> dict:
     }
 
 
+def is_observation(study: dict) -> bool:
+    return isinstance(study.get("observation"), dict)
+
+
 def facts(studies: list[dict]) -> list[dict]:
-    """The three counted facts: each a count, what it is out of, its words and its rule."""
-    arms = [a for s in studies if s.get("comparable") for a in s.get("arms") or []]
-    readings = [c for a in arms for c in a.get("cells") or [] if c.get("kind") == "reading"]
+    """The three counted facts: each a count, what it is out of, its words and its rule. The two
+    verdict facts run over the arms of picks that are not observations; with none, they say so."""
+    shown = [a for s in studies if s.get("comparable") for a in s.get("arms") or []]
+    readings = [c for a in shown for c in a.get("cells") or [] if c.get("kind") == "reading"]
+    judged = [s for s in studies if s.get("comparable") and not is_observation(s)]
+    arms = [a for s in judged for a in s.get("arms") or []]
 
     def cleared(c: dict) -> bool:
         bars = [b for b in (c.get("bars") or {}).values() if b.get("verdict") != "not applicable"]
@@ -196,10 +223,90 @@ def facts(studies: list[dict]) -> list[dict]:
             len(arms),
         ),
     }
-    return [
-        {"key": k, "count": n, "of": of, "words": FACT_RULES[k][0], "rule": FACT_RULES[k][1]}
-        for k, (n, of) in counts.items()
+    out = []
+    for k, (n, of) in counts.items():
+        none = k != "cleared" and not judged
+        out.append(
+            {
+                "key": k,
+                "count": None if none else n,
+                "of": None if none else of,
+                "words": NO_VERDICT_HERE if none else FACT_RULES[k][0],
+                "rule": FACT_RULES[k][1],
+            }
+        )
+    return out
+
+
+def withholds(study: dict) -> bool:
+    """Whether an observation replays a study with a row on or after that study's first split, or with
+    no first split to judge by; whether that study's holdout was seen does not matter."""
+    for a in study.get("arms") or []:
+        r = a.get("replays")
+        if not r:
+            continue
+        first, last = r.get("first_split"), r.get("last")
+        if first is None or (last is not None and last >= first):
+            return True
+    return False
+
+
+def place_replays(studies: list[dict]) -> list[dict]:
+    """Each eligible replaying arm under the arm it replays, where every column it reads is that arm's
+    "not replayed here"; its cells carry `via`. Otherwise the arm stays whole in its observation's rows."""
+    out = [
+        dict(s, arms=[dict(a, cells=list(a.get("cells") or [])) for a in s.get("arms") or []])
+        if s.get("comparable")
+        else s
+        for s in studies
     ]
+    targets = {
+        (s["study"], a["arm"]): a
+        for s in out
+        if s.get("comparable") and not is_observation(s)
+        for a in s["arms"]
+    }
+    for s in out:
+        if not (s.get("comparable") and is_observation(s)):
+            continue
+        keep = []
+        for a in s["arms"]:
+            r = a.get("replays") or {}
+            target = targets.get((r.get("study"), r.get("arm"))) if r.get("eligible") else None
+            reads = [c for c in a["cells"] if c.get("kind") == "reading"]
+            if target is None or not reads:
+                keep.append(a)
+                continue
+            theirs = {c["column"]: c for c in target["cells"]}
+            if not all(
+                (t := theirs.get(c["column"])) and t.get("kind") == "empty" and t.get("words") == NOT_HERE
+                for c in reads
+            ):
+                keep.append(a)
+                continue
+            mine = {c["column"]: c for c in reads}
+            target["cells"] = [
+                {**mine[c["column"]], "via": s["study"]} if c["column"] in mine else c
+                for c in target["cells"]
+            ]
+        s["arms"] = keep
+    return out
+
+
+def observed(columns: list[dict], studies: list[dict]) -> list[dict]:
+    """Each column with `observed`: the picked observations with a reading in it, in pick order."""
+    names = [s["study"] for s in studies if s.get("comparable") and is_observation(s)]
+    seen: dict[str, set[str]] = {c["key"]: set() for c in columns}
+    for s in studies:
+        for a in s.get("arms") or []:
+            for c in a.get("cells") or []:
+                if c.get("kind") != "reading" or c["column"] not in seen:
+                    continue
+                if c.get("via"):
+                    seen[c["column"]].add(c["via"])
+                elif s["study"] in names:
+                    seen[c["column"]].add(s["study"])
+    return [{**c, "observed": [n for n in names if n in seen[c["key"]]]} for c in columns]
 
 
 def _used_columns(columns: list[dict], studies: list[dict]) -> list[dict]:
@@ -266,8 +373,14 @@ def compare(
             if s.get("cut_before") != first:
                 detail = guard_detail(detail, s["study"])
             s = drop_seen_holdout(s, columns)
+        if s.get("comparable") and is_observation(s) and withholds(s):
+            detail = guard_detail(detail, s["study"], OBS_WITHHELD)
+            gone = s["study"]
+            columns = [{**c, "reported": [x for x in c.get("reported") or [] if x != gone]} for c in columns]
+            s = {"study": gone, "comparable": False, "why": OBS_WITHHELD}
         studies.append({**words, **s})
     studies.sort(key=lambda s: picks.index(s["study"]) if s.get("study") in picks else len(picks))
+    studies = place_replays(studies)
     kept = _used_columns(columns, [s for s in studies if s.get("comparable")])
     keys = {c["key"] for c in kept}
     studies = [
@@ -278,7 +391,7 @@ def compare(
     return {
         "ok": True,
         "fill": got.get("fill", fill),
-        "columns": kept,
+        "columns": observed(kept, studies),
         "studies": studies,
         "facts": facts(studies),
         "detail": detail,

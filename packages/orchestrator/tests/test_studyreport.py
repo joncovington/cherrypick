@@ -509,3 +509,84 @@ def test_a_year_that_is_true_or_false_is_not_a_year_and_an_empty_left_out_part_i
     table = sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]
     assert [y["year"] for y in table["years"]] == [2022]
     assert table["left_out"] == [{"from": None, "before": "2020-01-01"}]
+
+
+# --------------------------------------------------------------------------- observations
+OBS = {"replays": {"r_hold": {"study": "item9220", "arm": "hold"}}, "already_read": "item9220's design part"}
+
+
+@pytest.mark.parametrize(
+    "first,lasts,withheld",
+    [
+        ("2021-06-01", {"r_hold": "2020-11-20"}, False),
+        ("2020-06-01", {"r_hold": "2020-11-20"}, True),
+        ("2020-11-20", {"r_hold": "2020-11-20"}, True),
+        (None, {"r_hold": "2020-11-20"}, True),
+        ("2021-06-01", None, True),
+        ("2021-06-01", {}, False),
+    ],
+)
+def test_guard_an_observation_past_its_replayed_studys_split_is_withheld(first, lasts, withheld):
+    # Guard 11c. Mutant: never withhold; the replay's rows past item9220's first split then report.
+    assert sr.replay_withheld(OBS, {"item9220": first}, lasts) is withheld
+
+
+def test_an_observation_without_replays_is_never_withheld():
+    assert sr.observation_of([{"name": "results.json", "data": {"observation": {"replays": {}}}}]) == {
+        "replays": {}
+    }
+    assert sr.replay_withheld({"replays": {}}, {}, None) is False
+    assert sr.observation_of([{"name": "results.json", "data": {"arms": {}}}]) is None
+
+
+def _obs_home(tmp_path, first_split, last):
+    import json
+
+    research = tmp_path / "data" / "backtest" / "results" / "research"
+    (research / "item9220").mkdir(parents=True)
+    (research / "item9220" / "results.json").write_text(
+        json.dumps({"rule": {"splits": [first_split] if first_split else []}}), encoding="utf-8"
+    )
+    obs = research / "item9221"
+    obs.mkdir()
+    (obs / "results.json").write_text(
+        json.dumps({"rule": {"splits": []}, "observation": OBS, "arms": {"r_hold": {"n": 1}}}),
+        encoding="utf-8",
+    )
+    rows = [{"windows": []}, {"date": last, "arm": "r_hold", "fill": "model", "window": "read"}]
+    (obs / "trades.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    return obs / "results.json"
+
+
+@pytest.mark.parametrize("first_split,withheld", [("2020-06-01", True), ("2021-06-01", False), (None, True)])
+def test_the_report_command_withholds_an_observation_past_a_split(
+    monkeypatch, capsys, tmp_path, first_split, withheld
+):
+    import json
+    from types import SimpleNamespace
+
+    from cherrypick.core import home as core_home
+
+    from cherrypick import cli
+
+    result = _obs_home(tmp_path, first_split, "2020-11-20")
+    row = {
+        "study": "item9221",
+        "status": "observation",
+        "results": [{"name": "results.json", "path": str(result)}],
+    }
+
+    def read(path):
+        return json.loads(open(path, encoding="utf-8").read()), None
+
+    monkeypatch.setattr(core_home, "home", lambda: tmp_path)
+    monkeypatch.setattr(cli, "_board", lambda cfg=None: ({"rows": [row]}, read))
+    monkeypatch.setattr(cli, "_licensed_while_closed", lambda: None)
+    args = SimpleNamespace(study="item9221", since=None)
+    if withheld:
+        with pytest.raises(SystemExit):
+            cli.cmd_study_report(args)
+        assert json.loads(capsys.readouterr().out) == {"ok": False, "error": sr.OBS_WITHHELD}
+    else:
+        cli.cmd_study_report(args)
+        assert json.loads(capsys.readouterr().out)["ok"] is True

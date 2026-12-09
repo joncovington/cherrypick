@@ -287,3 +287,137 @@ def test_a_study_read_once_records_its_no_verdict_as_before(repo, home):
     row = _queue_row(home, _no_verdict())
     assert rq.record_verdict(row, rq.output_doc(row)) == "recorded on this machine as no verdict"
     assert _row(f"item{N}")["status"] == "no_verdict"
+
+
+# --- an observation: declared and run, never judged (Compare › studies slice 4) -----------------------
+OBS_RULE = {
+    "t_bar": 2.0,
+    "min_n": 5,
+    "tail": {"per_year": "sample", "resamples": 50, "seed": 3},
+    "delta": True,
+    "splits": [],
+}
+OBS = {
+    "replays": {"r_hold": {"study": "item9001", "arm": "hold"}},
+    "already_read": "item 9001 read these sessions",
+}
+OBS_SCRIPT = f'"""An observation."""\nRULE = {OBS_RULE!r}\nOBSERVATION = {OBS!r}\n'
+
+
+def _obs_doc(**over):
+    doc = {
+        "rule": OBS_RULE,
+        "observation": OBS,
+        "inputs": "fp",
+        "arms": {"r_hold": {"n": 40}, "own": {"n": 9}},
+    }
+    doc.update(over)
+    return json.loads(json.dumps(doc))
+
+
+@pytest.fixture
+def obs_repo(repo):
+    (repo / REL).write_text(OBS_SCRIPT, encoding="utf-8")
+    return repo
+
+
+def test_an_observation_is_recorded_as_one(obs_repo, home):
+    rec = vs.record_finished(
+        f"item{N}", _out(home), _obs_doc(), item=N, by="queue task 3", script=REL, root=obs_repo
+    )
+    row = _row(f"item{N}")
+    assert rec["status"] == row["status"] == "observation"
+    assert row["outcome"] == vs.OBSERVATION_OUTCOME == "observation: declared and run, never judged"
+    assert row["recorded_by"] == "queue task 3" and row["recorded_at"] and row["results"]
+    md = hypotheses.results_path(f"item{N}").read_text(encoding="utf-8")
+    assert md.splitlines()[0].endswith("observation.**") and "never judged" in md
+    assert hypotheses.result_state(md) == "recorded"
+
+
+def test_guard_an_observation_is_never_recorded_as_a_verdict(obs_repo, home):
+    # Guard 8. The script declares OBSERVATION and the result carries a verdict in the shape the queue
+    # records one from, echoing the script's RULE. Mutant: skip the dispatch; it is recorded `failed`.
+    kit = {
+        "rule": OBS_RULE,
+        "arms": {"a": {"n": 40, "verdict": "fail", "why": "under the bar"}},
+        "verdict": {"a": "fail"},
+    }
+    with pytest.raises(vs.Refused, match="must both be an observation's"):
+        vs.record_finished(f"item{N}", _out(home), kit, item=N, by="queue task 3", script=REL, root=obs_repo)
+    assert _row(f"item{N}")["status"] == "declared"
+
+
+def test_a_result_that_says_observation_needs_a_script_that_declares_one(repo, home):
+    with pytest.raises(vs.Refused, match="must both be an observation's"):
+        vs.record_finished(
+            f"item{N}", _out(home), _obs_doc(), item=N, by="queue task 3", script=REL, root=repo
+        )
+    with pytest.raises(vs.Refused, match="must both be an observation's"):
+        vs.record_finished(
+            f"item{N}", _out(home), _obs_doc(), item=N, by="queue task 3", script=None, root=repo
+        )
+    assert _row(f"item{N}")["status"] == "declared"
+
+
+@pytest.mark.parametrize(
+    "doc,words",
+    [
+        (_obs_doc(observation={**OBS, "already_read": ""}), "not the declared observation"),
+        (
+            _obs_doc(arms={"r_hold": {"n": 40, "verdict": "pass"}, "own": {"n": 9}}),
+            "no verdict, parts or why",
+        ),
+        (_obs_doc(smoke=True), "a smoke"),
+    ],
+)
+def test_an_observation_out_of_its_shape_is_refused_with_why(obs_repo, home, doc, words):
+    with pytest.raises(vs.Refused, match=words):
+        vs.record_finished(f"item{N}", _out(home), doc, item=N, by="queue task 3", script=REL, root=obs_repo)
+    assert _row(f"item{N}")["status"] == "declared"
+
+
+def test_an_observations_literals_are_read_only_from_main(obs_repo, home, monkeypatch):
+    monkeypatch.setattr(aq, "on_branch", lambda r: "the checkout is on branch work")
+    with pytest.raises(vs.Refused, match="on branch work"):
+        vs.record_finished(
+            f"item{N}", _out(home), _obs_doc(), item=N, by="queue task 3", script=REL, root=obs_repo
+        )
+
+
+def test_the_queue_records_a_finished_observation(obs_repo, home):
+    row = _queue_row(home, _obs_doc())
+    assert rq.record_verdict(row, rq.output_doc(row)) == "recorded on this machine as observation"
+
+
+def test_an_observations_smoke_is_held_to_its_shape(queue, obs_repo, home):
+    assert _smoke(queue, obs_repo, home, _obs_doc(smoke=True))["status"] == "done"
+
+
+def test_an_observations_smoke_out_of_its_shape_fails_in_minutes(queue, obs_repo, home):
+    got = _smoke(queue, obs_repo, home, _obs_doc(smoke=True, verdict="smoke"))
+    assert got["status"] == "failed" and "no verdict, parts or why" in (
+        got.get("error") or got.get("note") or ""
+    )
+
+
+def test_a_recorded_observation_passes_the_register_check(obs_repo, home):
+    vs.record_finished(
+        f"item{N}", _out(home), _obs_doc(), item=N, by="queue task 3", script=REL, root=obs_repo
+    )
+    row = _row(f"item{N}")
+    md = hypotheses.results_path(f"item{N}").read_text(encoding="utf-8")
+    assert hypotheses._result_problems(row, f"item{N}", hypotheses.result_state(md)) == []
+    assert hypotheses.false_passes(hypotheses.load(), alpha=0.05)["overall"]["judged"] == 0
+
+
+def test_the_board_and_the_report_read_a_recorded_observation(obs_repo, home):
+    from cherrypick.orchestrator import studyreport
+
+    vs.record_finished(
+        f"item{N}", _out(home), _obs_doc(), item=N, by="queue task 3", script=REL, root=obs_repo
+    )
+    board = hypotheses.board(hypotheses.load(), [], lambda p: (_obs_doc(), "2026-12-09T10:00:00"))
+    row = next(r for r in board["rows"] if r["study"] == f"item{N}")
+    assert row["group"] == "observation" and row["status"] == "observation"
+    report = studyreport.report(row, [{"name": "results.json", "data": _obs_doc()}])
+    assert isinstance(report, dict)
