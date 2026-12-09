@@ -953,7 +953,12 @@ results`. Each idea with its settings: structure, days to expiry and entry (read
 automation, the entry in the Builder's own words), trades, net after fees and slippage on the design
 sessions only, the random-entry answer and the rank across every try. Tabs: worth a look (a setting
 passed and is not declared), declared, screened out; an idea with a declared setting and another to
-look at is on both. Filters and the sort are pure (`libraryView.ts`): an idea shows when any of its
+look at is on both. Not covered (`LibraryUncovered.tsx`, `GET /api/backtest/library/uncovered` →
+configcli `library_uncovered`) lists each candidate the screen refused because our data did not cover
+it, as it stands now: each uncovered need in the Builder's words with its possible fixes (a full-set
+addition with its request estimate, the nearest store, monthlies, no store), and "covered now: queued
+again at the next requeue" for one the `library-requeue` job will retry. Store names and spans only,
+never a figure; no button and no write. Filters and the sort are pure (`libraryView.ts`): an idea shows when any of its
 settings matches, with the settings that do. A licensed result is withheld by the server while
 `backtest_results` is not true: its rows and its place in the ranking never leave it, and only the
 count does. The library's count of tries and each shown setting's deflated Sharpe still count every

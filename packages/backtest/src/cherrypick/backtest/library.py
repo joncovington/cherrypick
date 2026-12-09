@@ -41,6 +41,11 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
   on a signal is declared only once its placebo answers yes, and one whose signal keeps filters only once
   its filtered control does too (`why_not_declared`); a result whose plan cannot be read is never
   declared.
+- **Fixes for a candidate our data does not cover** (`fixes`): for each need the module's suggestion
+  left uncovered, what could cover it, from the suggestion alone and keyed on the need's shape:
+  adding the underlying to the full set, the store that comes nearest, monthlies (a different
+  candidate: a sealed one is never rewritten), no store holding it, or none known. A list only:
+  nothing here fetches or writes.
 """
 
 from __future__ import annotations
@@ -207,6 +212,41 @@ def read(trades: list[Mapping[str, Any]], split: str) -> dict[str, Any]:
 def passes(row: Mapping[str, Any]) -> bool:
     """The design pass: enough trades and sessions, a positive net, still positive under cost stress."""
     return enough(row["trades"], row["sessions"]) and row["net"] > 0 and row["net_stressed"] > 0
+
+
+#: The kinds of fix `fixes` lists, in the order it lists them.
+FIX_KINDS = ("add_to_full_set", "nearest_store", "monthly_candidate", "no_store", "none_known")
+#: The need keys a review carries, as the suggestion gave them.
+NEED_KEYS = ("field", "expiry", "cadence", "why", "nearest", "monthly")
+
+
+def fixes(suggestion: Mapping[str, Any], symbol: str) -> list[dict[str, Any]]:
+    """Each need the suggestion left uncovered (`NEED_KEYS`), with what could cover it: a list of fixes
+    from `FIX_KINDS`, at least one each. Keyed on the need's shape, never its field's name, so a field
+    added later is listed too. Pure: it reads the suggestion only, and starts nothing."""
+    out = []
+    for need in suggestion.get("needs") or []:
+        if not isinstance(need, Mapping) or need.get("covered"):
+            continue
+        found: list[dict[str, Any]] = []
+        if not suggestion.get("full_set"):
+            found.append({"kind": "add_to_full_set", "symbol": str(symbol).upper(), "spends_vendor": True})
+        if isinstance(near := need.get("nearest"), Mapping):
+            found.append(
+                {"kind": "nearest_store", **{k: near.get(k) for k in ("source", "first", "last", "why")}}
+            )
+        if isinstance(monthly := need.get("monthly"), Mapping):
+            found.append({
+                "kind": "monthly_candidate",
+                **{k: monthly.get(k) for k in ("source", "first", "through")},
+                "why": "monthlies are covered: a candidate on monthly expiries is a different candidate",
+            })  # fmt: skip
+        if need.get("why") and not isinstance(near, Mapping):
+            found.append({"kind": "no_store", "why": need["why"]})
+        if not found:
+            found.append({"kind": "none_known"})
+        out.append({**{k: need.get(k) for k in NEED_KEYS}, "fixes": found})
+    return out
 
 
 def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_path: str) -> dict[str, Any]:

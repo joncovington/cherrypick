@@ -6,6 +6,8 @@ its window only, every try counted in the library's ledger.
     python packages/backtest/scripts/library_screen.py run --plan <plan path>
     python packages/backtest/scripts/library_screen.py screen --batch <scout batch> --candidate c1
     python packages/backtest/scripts/library_screen.py placebo --result library-<stamp>-c1
+    python packages/backtest/scripts/library_screen.py coverage --batch <scout batch> --candidate c1 \\
+        [--candidate c2 ..]
 
 The rules are `cherrypick.backtest.library`; this script checks, replays and writes:
 
@@ -31,6 +33,10 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   times the run, so it is a queue row of its own. `placebo --filtered` is the filtered control
   (#1792), for a candidate whose signal keeps `only_when` filters: the same draws entered only where
   they hold, into `library-<stamp>-<id>.filtered-placebo.json`. `screen` queues each that is due.
+- **coverage** answers each named candidate's state and writes nothing: `screened`, `planned`,
+  `covered` (its window and store), `not_covered` (each uncovered need as the suggestion gave it, with
+  its fixes, `library.fixes`) or `refused`. `screen` refuses on the same answer (`assess`). The
+  orchestrator's `library-uncovered` review and `library-requeue` job (`libraryqueue`) ask it.
 
 Progress is reported overall and per symbol by the replay itself (`automation_backtest.replay_resumed`).
 """
@@ -60,6 +66,11 @@ STUDY = "library"
 REPLAY_CODE = (*ab.REPLAY_CODE, "packages/backtest/scripts/library_screen.py")
 BATCH_FILE = re.compile(r"^scout-(\d{10})\.json$")
 CANDIDATE_KEYS = ("id", "name", "title", "mechanism", "sources", "trade_sha256")
+#: The coverage refusal's opening words. The orchestrator's review and requeue (`libraryqueue`) find
+#: these refusals by them in a failed row's note, so they are held equal to its copy by its test.
+NOT_COVERED_WORDS = "our data does not cover a backtest of it"
+#: A candidate's states as `coverage` answers them.
+SCREENED, PLANNED, COVERED, NOT_COVERED, REFUSED = "screened", "planned", "covered", "not_covered", "refused"
 
 
 def _now() -> str:
@@ -132,27 +143,73 @@ def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str
             "library_trials": library.count()}  # fmt: skip
 
 
-def suggested(cand: dict) -> tuple[str, str, str | None]:
-    """The candidate's window and its chain's store, as the automations module suggests a backtest of
-    it (`drafts.draft`, which writes nothing), refused where our data does not cover one."""
+def assess(cand: dict) -> dict:
+    """Whether our data covers a backtest of the candidate, as the automations module suggests one
+    (`drafts.draft`, which writes nothing): `covered` with its window and chain store, `not_covered`
+    with each uncovered need and its fixes (`library.fixes`), or `refused` with why. `screen` and
+    `coverage` both answer from here, so the two cannot disagree."""
     from cherrypick.automations import drafts
     from cherrypick.core.clock import now_et
 
     # Shipped defaults only, as `resolved` loads the arm the plan replays: no config of this machine's.
     check = drafts.draft({}, f"scout-{cand['name']}", cand["automation"], now_et().date())
     if check.get("problems"):
-        raise exit_grid.Stop(f"the module's check refuses candidate {cand['id']}: {check['problems'][0]}")
+        return {
+            "state": REFUSED,
+            "why": f"the module's check refuses candidate {cand['id']}: {check['problems'][0]}",
+        }
     sug = (check.get("view") or {}).get("suggestion")
     if not sug:
-        raise exit_grid.Stop("the module suggests no backtest of it")
+        return {"state": REFUSED, "why": "the module suggests no backtest of it"}
+    window = list(sug.get("window") or [])
     if not sug.get("possible"):
+        symbol = str((cand.get("automation") or {}).get("symbol") or "").upper()
         short = [str(n.get("field")) for n in sug.get("needs") or [] if not n.get("covered")]
-        raise exit_grid.Stop(f"our data does not cover a backtest of it ({', '.join(short) or 'a need'})")
+        return {
+            "state": NOT_COVERED,
+            "why": f"{NOT_COVERED_WORDS} ({', '.join(short) or 'a need'})",
+            "symbol": symbol,
+            "window": window,
+            "full_set": bool(sug.get("full_set")),
+            "needs": library.fixes(sug, symbol),
+        }
     stores = {n["source"] for n in sug.get("needs") or [] if n.get("field") == "chain" and n.get("source")}
     if len(stores) > 1:
-        raise exit_grid.Stop(f"its chains are covered by different stores ({', '.join(sorted(stores))})")
-    source = next(iter(stores), None)
-    return sug["window"][0], sug["window"][1], source
+        return {
+            "state": REFUSED,
+            "why": f"its chains are covered by different stores ({', '.join(sorted(stores))})",
+        }
+    return {"state": COVERED, "window": window, "source": next(iter(stores), None)}
+
+
+def suggested(cand: dict) -> tuple[str, str, str | None]:
+    """The candidate's window and its chain's store (`assess`), refused where our data does not cover
+    a backtest of it or the module will not suggest one."""
+    got = assess(cand)
+    if got["state"] != COVERED:
+        raise exit_grid.Stop(got["why"])
+    return got["window"][0], got["window"][1], got["source"]
+
+
+def coverage(batch_path: Path, cids: list[str]) -> dict:
+    """Each named candidate's state, writing nothing: `screened` (a result exists), `planned` (a plan
+    exists), or `assess`'s answer. The answer `coverage` prints."""
+    out = {}
+    for cid in cids:
+        try:
+            stamp, _batch, cand = the_batch(batch_path, cid)
+        except exit_grid.Stop as exc:
+            out[cid] = {"state": REFUSED, "why": str(exc)}
+            continue
+        name = library.result_name(stamp, cid)
+        if any((paths.library_dir(lic) / f"{name}.json").exists() for lic in (True, False)):
+            out[cid] = {"state": SCREENED}
+        elif plan_path(stamp, cid).exists():
+            out[cid] = {"state": PLANNED}
+        else:
+            out[cid] = assess(cand)
+        out[cid]["title"] = cand.get("title")
+    return {"ok": True, "candidates": out}
 
 
 def the_plan(path: Path) -> tuple[dict, dict, dict]:
@@ -352,6 +409,10 @@ def cmd_screen(args) -> int:
     return _answer(lambda: screen(Path(args.batch), args.candidate))
 
 
+def cmd_coverage(args) -> int:
+    return _answer(lambda: coverage(Path(args.batch), args.candidate))
+
+
 def cmd_placebo(args) -> int:
     return _answer(lambda: run_placebo(args.result, args.filtered))
 
@@ -373,6 +434,12 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
     sc.add_argument("--candidate", required=True, help="the candidate's id in the batch: c1, c2, ..")
     sc.set_defaults(fn=cmd_screen)
+    cv = sub.add_parser(
+        "coverage", help="each candidate's state and, where not covered, its fixes; writes nothing"
+    )
+    cv.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
+    cv.add_argument("--candidate", required=True, action="append", help="a candidate's id; once or more")
+    cv.set_defaults(fn=cmd_coverage)
     pb = sub.add_parser(
         "placebo", help="replay a result's passing points at random entry minutes (the queue's)"
     )
