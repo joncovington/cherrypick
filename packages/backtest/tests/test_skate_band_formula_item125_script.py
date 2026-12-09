@@ -400,3 +400,46 @@ def test_a_year_is_read_and_met_read_and_short_or_unread():
     ok, unread = m.quality_years(doc, "AAA")
     assert ok == {"2021"}
     assert "2022" not in unread and {"2023", "2024"} <= unread
+
+
+def test_the_report_dates_floor_and_bars_each_report_progress(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    from cherrypick.technicals import land
+
+    class _Ticker:
+        def __init__(self, s):
+            pass
+
+        def get_earnings_dates(self, limit):
+            raise ValueError("no dates")  # a name Yahoo cannot answer: still counted
+
+    class _Db:
+        def cursor(self):
+            return types.SimpleNamespace(execute=lambda *a: None, fetchall=lambda: [])
+
+        def close(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=_Ticker))
+    monkeypatch.setattr(land, "_connect", lambda *a: _Db())
+    with progress.Reporter("item125-dates") as rep:
+        m.fetch_reports(["AAA", "BBB"], rep)
+        dates = {p["name"]: p for p in rep.doc["phases"]}
+    assert dates["report dates"]["done"] == 2 and set(dates["report dates"]["by"]) == {"AAA", "BBB"}
+
+    inputs, db = _small_store(tmp_path)
+    plan = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
+    for e in plan["entries"]:
+        e["unread"] = True
+    (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    conn = sqlite3.connect(db)
+    try:
+        with progress.Reporter("item125-phases") as rep:
+            m.study_doc(inputs, conn, rep, lambda s: 0.04)
+            phases = {p["name"]: p for p in rep.doc["phases"]}
+    finally:
+        conn.close()
+    assert phases["quality floor"]["done"] == phases["quality floor"]["total"] == 6
+    assert phases["bars"]["done"] == phases["bars"]["total"] == 1 + len(m.SIDES)
