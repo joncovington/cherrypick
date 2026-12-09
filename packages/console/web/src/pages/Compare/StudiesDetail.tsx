@@ -449,7 +449,8 @@ export function DetailCards({ data }: { data: StudyCompare }) {
         <span className="scs-reading-chip">readings</span> Everything below is a reading on the {data.fill} fill, never a verdict.
       </p>
       <Facts data={data} />
-      <Cumulative detail={detail} studies={studies} fill={data.fill} />
+      {/* Keyed on the picks, so a new pick's baseline is drawn rather than the old picks' choice kept. */}
+      <Cumulative key={studies.map((s) => s.study).join(",")} detail={detail} studies={studies} fill={data.fill} />
       <Pairs data={data} detail={detail} />
       <Filters detail={detail} fill={data.fill} />
       <Bands detail={detail} fill={data.fill} />
