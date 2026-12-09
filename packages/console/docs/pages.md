@@ -1918,15 +1918,17 @@ trade on the fill read (labelled "at mid" on mid), capital t, delta t and the th
 under it (`pages/Compare/StudiesDetail.tsx`); and the definitions. Under the table, each card marked a
 reading and none showing VERDICT: three facts counted from the record and the table, each with its rule
 (arms passed on their verdict, readings that clear every applicable bar, verdicts missed on Δ alone);
-cumulative net per arm with each study's judged windows above the plot, each pick's baseline arm (hold,
-else its first) drawn to begin with and chips adding any other arm (44 px on a tablet, a phone or a
-coarse pointer); the derived paired differences per window (each arm against its study's baseline, and
+cumulative net per arm, each pick's baseline arm (hold, else its first) drawn to begin with and chips
+adding any other arm (44 px on a tablet, a phone or a coarse pointer), and under the chips each study's
+judged windows on a calendar-date strip with its own end dates (the chart spaces trading days evenly,
+so the strip is not aligned to it); the derived paired differences per window (each arm against its study's baseline, and
 the same arm across two picks, on the sessions both traded, with a t); when a picked study declares a
 picked parent (`PARENT` in its script), the parent's trades split by that filter over its whole span,
 kept against set aside with Welch's t; each arm in MEIC's VIX bands on the prior session's Cboe close;
 by year; and each arm's whole span (trades, trades a year, net a year, p99 yearly drawdown, worst
 trade, the tail figures the record's where the span is one judged part on the verdict's fill). Money is
-labelled by fill. A seen holdout's study stops at its design part in every card. A cell on a study's own judged window at its verdict fill is the recorded part, marked
+labelled by fill. A seen holdout's study stops at its design part in every card, and a pair in a column reaching its
+first split says so, as the table does. A study that recorded only the other fill says so in every card. A cell on a study's own judged window at its verdict fill is the recorded part, marked
 VERDICT; any other figure is a reading by the study's own rule with no split and no coverage floor,
 marked so; a cell with no figure says why in words (not replayed here, replayed for part of this
 window, not read by its verdict, the fill not recorded, past a seen holdout's design part). Bars take
