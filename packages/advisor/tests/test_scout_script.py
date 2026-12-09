@@ -503,3 +503,10 @@ def test_a_share_signal_is_written_with_the_keys_every_automation_needs(script):
     names the keys a signal must carry."""
     assert "(symbol, entry, weekdays, exit, filters, and limits" in script.PROMPT
     assert '"max_open": 1, "per_day": 1' in script.PROMPT
+
+
+def test_a_holding_period_in_sessions_is_written_as_hold_sessions(script):
+    """Published rules exit "after N days" more than any other way the schema lacked: a count of daily
+    bars or trading days closed at the close is `hold_sessions`; anything else stays an idea."""
+    assert "`hold_sessions` with that count" in script.PROMPT
+    assert "in intraday bars or calendar days, or that exits at the open" in script.PROMPT

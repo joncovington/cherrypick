@@ -66,7 +66,9 @@ that defaulted silently would change what is measured):
                   session before a listed event),
                   "max_spread": x (no exit while the structure's bid/ask is wider than $x a share),
                   "delta_limit": x (the structure's delta per unit, either way),
-                  "close_at_dte": n (calendar days to expiry)
+                  "close_at_dte": n (calendar days to expiry),
+                  "hold_sessions": n (closes in the last five minutes of the nth trading session
+                  after the entry session; `engine.manage`)
 """
 
 from __future__ import annotations
@@ -171,6 +173,7 @@ EXIT_KEYS = {
     "max_spread",
     "delta_limit",
     "close_at_dte",
+    "hold_sessions",
 }
 #: Each strike rule's keys beyond `rule`, `match` and `round` ({key: required}).
 _SHIFT = {"points": False, "pct": False}
@@ -813,6 +816,7 @@ def validate(arm: dict) -> list[str]:
         ("avoid_events", _avoid_ok),
         ("delta_limit", lambda v: _num(v) and 0 < v <= 4),
         ("close_at_dte", lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0),
+        ("hold_sessions", lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1),
     ):
         if key in ex and not ok(ex[key]):
             p.append(f"{name}.exit.{key}: {ex[key]!r}")

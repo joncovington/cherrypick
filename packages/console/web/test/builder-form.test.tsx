@@ -414,6 +414,33 @@ describe("the exits", () => {
     expect(debit).not.toContain(">Credit-trade rules</button>");
   });
 
+  it("offers a holding period in the time row and draws it as a whole number of sessions", () => {
+    // The fixture predates the exit: lay the module's own entry for it over a copy.
+    const schema = {
+      ...SCHEMA,
+      exits: [...SCHEMA.exits, "hold_sessions"],
+      types: { ...SCHEMA.types, exit: { ...SCHEMA.types.exit, hold_sessions: { type: "int", min: 1 } } },
+      words: {
+        ...W,
+        exits: {
+          ...W.exits,
+          hold_sessions: {
+            label: "Sessions held",
+            group: "Time",
+            about: "Close at the close of the Nth trading session after the entry session.",
+            sentence: "Close at the close {hold_sessions} sessions after entry",
+          },
+        },
+      },
+    } as unknown as BuilderSchema;
+    const offered = form({ open: { exits: true }, spec: { ...IC, exit: {} }, schema });
+    expect(offered).toMatch(/aria-label="Add a time exit">.*<option value="hold_sessions" title="[^"]*">Sessions held<\/option>/);
+    const set = form({ open: { exits: true }, spec: { ...IC, exit: { hold_sessions: 5 } }, schema });
+    expect(set).toMatch(
+      /<span class="word">Close at the close<\/span><input id="x-hold_sessions"[^>]*value="5"\/><span class="word">sessions after entry<\/span>/,
+    );
+  });
+
   it("draws an event exit's minutes and its events as tags", () => {
     const out = form({ open: { exits: true }, spec: { ...IC, exit: { avoid_events: { labels: ["FOMC"] } } } });
     expect(out).toMatch(/<span class="word">Close<\/span><input id="x-avoid_events-before_close_min"[^>]*placeholder="60"/);

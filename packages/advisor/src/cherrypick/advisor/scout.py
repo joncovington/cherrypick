@@ -27,10 +27,10 @@ what of its reply survives, is here.
 - **The rule is the source's; a structure is the source's or a person's (#1919).** Each candidate names the
   `instrument` its source traded. An `option` or `spread` candidate carries the source's own structure,
   and its leg count must agree. A `shares` candidate carries the signal alone (no legs, expiry, far
-  expiry or size), with only exits read on the underlying (`SHARE_EXITS`), and its `direction`: the
-  model never chooses a structure. The script has the
-  automations module turn it into one member per structure of the share signal's strategy type, with
-  the settings a person fixed in `advisor.structures`, and checks each member. The verifier judges the
+  expiry or size), with only exits read on the underlying or on time alone (`SHARE_EXITS`), and its
+  `direction`: the model never chooses a structure. The script has the automations module turn it
+  into one member per structure of the share signal's strategy type, with the settings a person fixed
+  in `advisor.structures`, and checks each member. The verifier judges the
   family's rule once, as the source states it, instrument included; each member is admitted or refused
   on its own check, as `<name>-<strategy>`, its own candidate in the library screen. A `shares`
   candidate with no member is refused `no_structure_settings`.
@@ -114,9 +114,10 @@ DIRECTIONS = ("long", "short")
 #: The keys of a structure: a `shares` candidate carries none, its members' come from the module.
 STRUCTURE_KEYS = ("legs", "expiry", "far_expiry", "size")
 SIGNAL_REQUIRED = ("symbol", "entry")
-#: The exits a `shares` candidate may carry: those read on the underlying, which mean the same on any
-#: structure it becomes. One read on the position's value or the option's expiry cannot be the source's.
-SHARE_EXITS = ("touch", "signal", "avoid_events")
+#: The exits a `shares` candidate may carry: those read on the underlying or on time alone (sessions
+#: held), which mean the same on any structure it becomes. One read on the position's value or the
+#: option's expiry cannot be the source's.
+SHARE_EXITS = ("touch", "signal", "avoid_events", "hold_sessions")
 
 REPLY_CONTRACT = {
     "candidates": [

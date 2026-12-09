@@ -80,6 +80,23 @@ def test_a_close_entry_is_held_across_sessions_and_exits_on_its_expiry_day():
     assert (trade["exit_kind"], trade["exit_session"], trade["exit_minute"]) == ("time", EXPIRY, 959)
 
 
+def test_a_holding_period_closes_at_its_nth_sessions_tick_unless_the_expiry_comes_first():
+    days = sessions()
+    h = eod_history(days, moves={d: 320.0 for d in days[1:]})
+    book = driver.run(
+        {"gld": gld("15:59", 1, exit_rules={"hold_sessions": 3})}, h, days, events=CALENDAR, vix_daily={}
+    )
+    first = book.trades[0]
+    assert first["session"] == days[0]
+    assert (first["exit_kind"], first["exit_session"], first["exit_minute"]) == ("hold", days[3], 959)
+    # Thirty sessions never come before an expiry 14 sessions out: it settles as it always has.
+    far = driver.run(
+        {"gld": gld("15:59", 1, exit_rules={"hold_sessions": 30})}, eod_history(days), days, events=CALENDAR,
+        vix_daily={},
+    )  # fmt: skip
+    assert (far.trades[0]["exit_kind"], far.trades[0]["exit_session"]) == ("settlement", EXPIRY)
+
+
 def test_an_expiry_the_source_skipped_settles_at_that_days_close():
     days = sessions()
     # The run's sessions skip the expiry day itself (its bar is held, its chain is not): the position

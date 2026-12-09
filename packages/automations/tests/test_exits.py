@@ -138,9 +138,45 @@ def test_avoid_events_closes_the_session_before_the_event_at_its_time():
     assert engine.manage(pos, blind) is None
 
 
+def holding(n, **more):
+    pos = held({"hold_sessions": n, **more})
+    pos.entry = dataclasses.replace(pos.entry, session="2026-11-13", expiry="2026-12-18")  # a Friday
+    return pos
+
+
+def test_a_holding_period_closes_in_the_last_five_minutes_of_its_nth_session():
+    pos = holding(2)  # Friday's entry: Monday is the first session held, Tuesday the second
+    assert engine.manage(pos, on(pos, "2026-11-13", 955)) is None  # the entry session never counts
+    assert engine.manage(pos, on(pos, "2026-11-16", 955)) is None
+    assert engine.manage(pos, on(pos, "2026-11-17", 954)) is None
+    assert engine.manage(pos, on(pos, "2026-11-17", 955)) == ("hold", 2)
+    # The second session's close was missed (no fill, no data, the loop down): out at the next tick.
+    assert engine.manage(pos, on(pos, "2026-11-18", 571)) == ("hold", 3)
+
+
+def test_a_half_day_counts_as_a_session_and_closes_in_its_own_last_five_minutes():
+    pos = holding(1)
+    pos.entry = dataclasses.replace(pos.entry, session="2026-11-25")  # Thanksgiving, then a half day
+    half = lambda minute: dataclasses.replace(on(pos, "2026-11-27", minute), close_minute=780)  # noqa: E731
+    assert engine.manage(pos, half(774)) is None
+    assert engine.manage(pos, half(775)) == ("hold", 1)
+
+
+def test_a_holding_period_is_checked_last_so_another_exit_due_on_its_tick_wins():
+    pos = holding(1, touch={"points": -10})
+    pos.entry = dataclasses.replace(pos.entry, spot=6000.0)
+    fallen = dataclasses.replace(on(pos, "2026-11-16", 955), spot=5980.0)
+    assert engine.manage(pos, fallen)[0] == "touch"
+    assert engine.manage(pos, on(pos, "2026-11-16", 955)) == ("hold", 1)
+
+
 @pytest.mark.parametrize(
     ("exit_rules", "message"),
     [
+        ({"hold_sessions": 0}, "exit.hold_sessions: 0"),
+        ({"hold_sessions": -1}, "exit.hold_sessions: -1"),
+        ({"hold_sessions": 2.5}, "exit.hold_sessions: 2.5"),
+        ({"hold_sessions": True}, "exit.hold_sessions: True"),
         ({"stop_debit_pct": 0}, "exit.stop_debit_pct"),
         ({"stop_debit_pct": 150}, "exit.stop_debit_pct"),
         ({"profit_debit_pct": 0}, "exit.profit_debit_pct"),
