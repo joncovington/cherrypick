@@ -50,8 +50,9 @@
    prototype's border (#e5e7eb) — sunken/raised/hover/grid each a step from it. Canvas charts
    read these at construction (chart/cssvars.ts), so a switch lands on them at the next full
    page load; everything CSS-derived flips immediately. */
-/* Compare › studies on paper (slice 3): the paper's colours, the light theme's with white for the
-   page and cards. A token block like the themes', so no colour is named outside these blocks;
+/* Compare › studies on paper (slice 3): the paper's colours, a light set with white for the page
+   and cards and neutral greys a shade darker than the light theme's, so rules and borders survive a
+   printer. A token block like the themes', so no colour is named outside these blocks;
    `html:root` outranks the light theme's selector, so the paper is the same from either theme. */
 @media print {
   html:root:has(.study-compare) {
@@ -16950,6 +16951,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 
 /* Compare › studies on paper (slice 3). Hidden on screen: the paper's head, the chart's paper twin,
    the page-1 copy of the counted facts, and a collapsed card's body kept for print. */
+.scs-print { display: inline-flex; align-items: center; gap: 6px; }
 .scs-print-only,
 .card-print-body { display: none; }
 
@@ -16998,10 +17000,14 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
   }
   :root:has(.study-compare) .study-compare { font-size: 10.5px; }
   :root:has(.study-compare) .study-compare .card { box-shadow: none; border-color: var(--border); background: var(--surface); }
-  /* Pages: the table and the chart each start one; a card is never split, nor a row, and a heading
-     never ends a page. The short cards after the chart share pages; Definitions come last. */
+  /* Pages: the table starts one, and the reading line above the chart starts the next, held to the
+     chart; a card is never split, nor a row, and a heading never ends a page. The short cards after
+     the chart share pages; Definitions come last. */
   :root:has(.study-compare) .scs-table-card,
-  :root:has(.study-compare) .scs-chart-card { break-before: page; }
+  :root:has(.study-compare) .scs-detail-head { break-before: page; }
+  :root:has(.study-compare) .scs-detail-head { break-after: avoid; }
+  /* Cards printed open would otherwise sit at the fade's first frame, invisible. */
+  :root:has(.study-compare) .study-compare .view-fade { animation: none; opacity: 1; }
   :root:has(.study-compare) .study-compare .card { break-inside: avoid; }
   :root:has(.study-compare) .study-compare tr { break-inside: avoid; }
   :root:has(.study-compare) .study-compare .card-head { break-after: avoid; }

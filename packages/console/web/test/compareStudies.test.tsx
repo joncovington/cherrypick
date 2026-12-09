@@ -397,6 +397,7 @@ describe("printing the comparison", () => {
     expect(printTitle(["item124", "item123", "item99"])).toBe("Items 124, 123 and 99, compared");
     expect(printTitle(["item122"])).toBe("Item 122, compared");
     expect(printTitle(["item1", "item2"])).toBe("Items 1 and 2, compared");
+    expect(printTitle([])).toBe("No studies picked");
     const head = strip(renderToString(<PrintHead picks={["item124", "item123", "item99"]} fill="model" />));
     expect(head).toContain("scs-print-only scs-print-head");
     expect(head).toContain("Items 124, 123 and 99, compared");
@@ -485,13 +486,18 @@ describe("printing the comparison", () => {
     expect(p).toMatch(/\.scs-print-only[^{]*\{[^}]*display: block/);
     for (const sel of [".shell", ".shell-content", ".view-fill", ".mf-layout", ".mf-body"]) expect(p, sel).toMatch(scoped(sel));
     expect(p).toMatch(/height: auto/);
+    // A card body fades in on screen; one shown only by print would be caught at the fade's first frame, blank.
+    expect(p).toMatch(/\.view-fade[^{]*\{[^}]*animation: none;[^}]*opacity: 1;/);
     expect(p).toMatch(/overflow: visible/);
     expect(paper).toMatch(/--canvas: #fff;/);
     expect(paper).toMatch(/--surface: #fff;/);
     expect(paper).toMatch(/print-color-adjust: exact/);
     expect(p, "the print rules name no colour of their own").not.toMatch(/#[0-9a-f]{3,8}/i);
     expect(p).toMatch(/\.scs-table-card[^{]*\{[^}]*break-before: page/);
-    expect(p).toMatch(/\.scs-chart-card[^{]*\{[^}]*break-before: page/);
+    // The chart's page opens with the line that says everything below is a reading, never strands it.
+    expect(p).toMatch(/\.scs-detail-head[^{]*\{[^}]*break-before: page/);
+    expect(p).toMatch(/\.scs-detail-head[^{]*\{[^}]*break-after: avoid/);
+    expect(p).not.toMatch(/\.scs-chart-card[^{]*\{[^}]*break-before/);
     expect(p).toMatch(/\.card[^{]*\{[^}]*break-inside: avoid/);
     expect(p).toMatch(/tr[^{]*\{[^}]*break-inside: avoid/);
     expect(p).toMatch(/\.card-head[^{]*\{[^}]*break-after: avoid/);
