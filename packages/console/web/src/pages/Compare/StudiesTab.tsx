@@ -16,7 +16,8 @@ import { useBridged } from "../../lib/bridged";
 import { useBacktestResultsOn, Withheld } from "../../lib/backtestResults";
 import { fmtMoney } from "../../lib/format";
 import { STUDY_COMPARE_LIST_KEY } from "./CompareStudyLink";
-import { DetailCards } from "./StudiesDetail";
+import { DetailCards, Facts } from "./StudiesDetail";
+import { LICENCE_LINE, PrintHead, PrintRule } from "./StudiesPrint";
 
 /**
  * Compare › studies: picked research studies side by side, window by window (orchestrator
@@ -290,15 +291,19 @@ export function ComparisonView({ data }: { data: StudyCompare }) {
   return (
     <>
       <VerdictBox studies={studies} />
+      {/* The counted facts on page 1 of the paper; on screen they stay under the table. */}
+      <div className="scs-print-only">
+        <Facts data={data} />
+      </div>
       {studies.some((s) => s.comparable) ? (
-        <Card title="Every structure, each window">
+        <Card title="Every structure, each window" className="scs-table-card" printOpen>
           <Table data={data} />
         </Card>
       ) : (
         <p className="muted">None of these studies has rows beside its result yet, so only their verdicts are shown.</p>
       )}
       <DetailCards data={data} />
-      <Card title="Definitions">
+      <Card title="Definitions" printOpen>
         <dl className="scs-defs">
           {data.definitions.map((d) => (
             <div key={d.term}>
@@ -345,8 +350,10 @@ export function StudiesTab() {
   const studies = data?.studies ?? [];
   return (
     <div className="study-compare">
+      <PrintRule picks={picks} fill={fill} />
+      <PrintHead picks={picks} fill={fill} />
       <p className="cs-q">How do these studies compare, window by window?</p>
-      <Card title="Set side by side">
+      <Card title="Set side by side" printOpen>
         <Picker picks={picks} list={listed} shown={studies} setPicks={(s) => set({ s })} />
         <div className="scs-fill" role="group" aria-label="Fill">
           <span className="muted">fill</span>
@@ -379,7 +386,7 @@ export function StudiesTab() {
       ) : null}
       {read.data && !read.data.ok ? <p className="pnl-neg">{read.data.error}</p> : null}
       {data ? <ComparisonView data={data} /> : null}
-      <p className="muted scs-sm">Derived from licensed vendor data: shown on this machine only, never exported or shared.</p>
+      <p className="muted scs-sm scs-licence">{LICENCE_LINE}</p>
     </div>
   );
 }

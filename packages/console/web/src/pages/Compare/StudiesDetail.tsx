@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type {
   StudyCompare,
   StudyCompareArmRef,
@@ -8,7 +8,7 @@ import type {
   StudyCompareStudy,
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
-import { SERIES_COLORS } from "../../components/Charts";
+import { LineChart, SERIES_COLORS } from "../../components/Charts";
 import { TimeLineChart } from "../../components/chart/TimeLineChart";
 import { fmtMoney } from "../../lib/format";
 
@@ -50,10 +50,15 @@ function Words({ children }: { children: string }) {
   return <span className="scs-words-inline">{children}</span>;
 }
 
-function Facts({ data }: { data: StudyCompare }) {
+export function Facts({ data, className }: { data: StudyCompare; className?: string }) {
   if (data.facts.length === 0) return null;
   return (
-    <Card title="What the record says" controls={<span className="scs-reading-chip">counted, not judged</span>}>
+    <Card
+      title="What the record says"
+      className={className}
+      printOpen
+      controls={<span className="scs-reading-chip">counted, not judged</span>}
+    >
       <div className="scs-facts">
         {data.facts.map((f) => (
           <div key={f.key} className="scs-fact">
@@ -130,16 +135,53 @@ function JudgedBands({ curves, studies }: { curves: StudyCompareCurve[]; studies
   );
 }
 
-function Cumulative({ detail, studies, fill }: { detail: StudyCompareDetail; studies: StudyCompareStudy[]; fill: StudyCompareFill }) {
+export function Cumulative({
+  detail,
+  studies,
+  fill,
+}: {
+  detail: StudyCompareDetail;
+  studies: StudyCompareStudy[];
+  fill: StudyCompareFill;
+}) {
   const [on, setOn] = useState<string[]>(() => defaultLines(studies));
   const colour = (c: StudyCompareCurve) => SERIES_COLORS[detail.cumulative.indexOf(c) % SERIES_COLORS.length]!;
-  const drawn = detail.cumulative.filter((c) => on.includes(key(c)) && c.points.length > 0);
-  const series = drawn.map((c) => ({ label: ref(c), color: colour(c), points: byDay(c.points) }));
+  // Memoized: the paper twin spaces the union of dates with an indexOf per point.
+  const series = useMemo(
+    () =>
+      detail.cumulative
+        .filter((c) => on.includes(key(c)) && c.points.length > 0)
+        .map((c) => ({
+          label: ref(c),
+          color: SERIES_COLORS[detail.cumulative.indexOf(c) % SERIES_COLORS.length]!,
+          points: byDay(c.points),
+        })),
+    [detail, on],
+  );
+  const cents = (v: number) => fmtMoney(v / 100);
+  // The zero line reads "$0": a figure shown as $0.00 on this page means a figure, never an axis.
+  const axis = (v: number) => (v === 0 ? "$0" : cents(v));
   return (
-    <Card title="Cumulative net, every pick" controls={<Reading />}>
+    <Card title="Cumulative net, every pick" className="scs-chart-card" printOpen controls={<Reading />}>
       <p className="muted scs-sm">Each pick's baseline arm is drawn to begin with; add any other arm below.</p>
       {series.length > 0 ? (
-        <TimeLineChart series={series} height={260} yFormat={(v) => fmtMoney(v / 100)} />
+        <>
+          <div className="scs-screen-chart">
+            <TimeLineChart series={series} height={260} yFormat={cents} />
+          </div>
+          {/* On paper: the same lines, drawn in the page's colours, with a legend where the chips were. */}
+          <div className="scs-print-only scs-print-chart">
+            <LineChart series={series} height={300} yFormat={axis} />
+            <div className="scs-print-legend">
+              {series.map((s) => (
+                <span key={s.label}>
+                  <span className="scs-swatch" style={{ background: s.color }} />
+                  {s.label}
+                </span>
+              ))}
+            </div>
+          </div>
+        </>
       ) : (
         <p className="muted">No arm picked.</p>
       )}
@@ -182,7 +224,7 @@ function Cumulative({ detail, studies, fill }: { detail: StudyCompareDetail; stu
 function Pairs({ data, detail }: { data: StudyCompare; detail: StudyCompareDetail }) {
   if (detail.pairs.length === 0) return null;
   return (
-    <Card title="What each change did" controls={<Reading />}>
+    <Card title="What each change did" printOpen controls={<Reading />}>
       <p className="muted scs-sm">
         Pairs are derived, never picked: each arm against its own study's baseline, and the same arm in two picks. Sessions both traded
         only; t on the paired differences.
@@ -237,7 +279,7 @@ function Filters({ detail, fill }: { detail: StudyCompareDetail; fill: StudyComp
   return (
     <>
       {detail.filters.map((f) => (
-        <Card key={`${f.child}-${f.parent}`} title="What the filter did" controls={<Reading />}>
+        <Card key={`${f.child}-${f.parent}`} title="What the filter did" printOpen controls={<Reading />}>
           <p className="muted scs-sm">
             {f.child.replace(/^item/, "Item ")} declares {f.parent.replace(/^item/, "item ")} as its parent and one filter: {f.words}.{" "}
             {f.parent.replace(/^item/, "Item ")}'s trades over its whole span, split by that filter; Welch t on kept against set aside.
@@ -292,7 +334,7 @@ function Bands({ detail, fill }: { detail: StudyCompareDetail; fill: StudyCompar
   const b = detail.bands;
   const heads = [...b.bands.map((x, i) => bandHead(x, i > 0 ? (b.bands[i - 1]!.top ?? null) : null)), "no prior close"];
   return (
-    <Card title="By VIX band" controls={<Reading />}>
+    <Card title="By VIX band" printOpen controls={<Reading />}>
       <p className="muted scs-sm">
         MEIC's bands on the prior session's Cboe VIX close, each band holding up to and including its top. Mean net a trade · trades.
       </p>
@@ -347,7 +389,7 @@ function Years({ detail, fill }: { detail: StudyCompareDetail; fill: StudyCompar
   const y = detail.years;
   if (y.years.length === 0) return null;
   return (
-    <Card title="By year" controls={<Reading />}>
+    <Card title="By year" printOpen controls={<Reading />}>
       <p className="muted scs-sm">Mean net a trade · trades.</p>
       <div className="scs-table-wrap">
         <table className="scs-table">
@@ -394,7 +436,7 @@ function Years({ detail, fill }: { detail: StudyCompareDetail; fill: StudyCompar
 
 function Whole({ detail, fill }: { detail: StudyCompareDetail; fill: StudyCompareFill }) {
   return (
-    <Card title="Whole span in detail" controls={<Reading />}>
+    <Card title="Whole span in detail" printOpen controls={<Reading />}>
       <p className="muted scs-sm">
         Each arm over its own span. Trades a year are the tail bar's own count. The tail figures are the recorded part's where the span is
         one judged part on the verdict's fill, and a reading's otherwise.
@@ -462,7 +504,7 @@ export function DetailCards({ data }: { data: StudyCompare }) {
       <p className="scs-detail-head">
         <span className="scs-reading-chip">readings</span> Everything below is a reading on the {data.fill} fill, never a verdict.
       </p>
-      <Facts data={data} />
+      <Facts data={data} className="scs-screen-only" />
       {/* Keyed on the picks, so a new pick's baseline is drawn rather than the old picks' choice kept. */}
       <Cumulative key={studies.map((s) => s.study).join(",")} detail={detail} studies={studies} fill={data.fill} />
       <Pairs data={data} detail={detail} />
