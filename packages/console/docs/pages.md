@@ -1309,8 +1309,8 @@ net dashed, marked (realized plus the open lots at what a sale at the session's 
 fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
 cost estimated"): it is the one place the held lots are valued net, while the today tab, its strip, the
 open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The open
-lots and the arms list take each lot's mark from the module's `summary`, so the rows add up to the arms'
-figures; outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
+lots and the arms list take each lot's mark from the module's `summary`, so the marked rows add up to
+the arms' figures (a paper lot with no bid shows a dash and its arm counts it at minus its cost); outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
 the cell saying "overnight bid" with its time (owner's call), and while the summary is loading or failed
 the rows keep the bid the loop recorded. The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
