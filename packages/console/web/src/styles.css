@@ -16879,3 +16879,34 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .scs-defs dt { font-weight: 600; }
 .scs-defs dd { margin: 2px 0 0; color: var(--text-muted); }
 .scs-verdict-line .chip { margin-left: 6px; }
+.scs-detail-head { margin: 0.4rem 0 0; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.scs-reading-chip {
+  font-size: 0.75em; color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: 9px; padding: 0 7px;
+  font-weight: 400;
+}
+.scs-words-inline { font-style: italic; color: var(--text-muted); }
+.scs-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 8px; }
+.scs-fact { display: flex; flex-direction: column; gap: 2px; background: var(--surface-sunken); border-radius: 8px; padding: 8px 10px; }
+.scs-fact-count { font-family: var(--font-mono, "Cascadia Code", Consolas, monospace); font-size: 1.3em; }
+.scs-fact-rule { font-size: 0.8em; }
+.scs-bands { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 6px; }
+.scs-band-row { display: flex; align-items: center; gap: 8px; font-size: 0.8em; }
+.scs-band-label { flex: 0 0 6.5rem; color: var(--text-muted); white-space: nowrap; }
+.scs-band-track { position: relative; flex: 1; height: 10px; }
+.scs-band {
+  position: absolute; top: 0; bottom: 0; border-radius: 3px;
+  background: color-mix(in srgb, var(--chart-special) 40%, transparent);
+}
+.scs-lines { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.scs-line-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scs-line-study { flex: 0 0 4.5rem; color: var(--text-muted); font-size: 0.85em; }
+.scs-line {
+  display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--text-muted);
+  border: 1px solid var(--border-strong); border-radius: 16px; padding: 4px 11px; cursor: pointer; font: inherit;
+}
+.scs-line.scs-on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.scs-swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+/* On a tablet or a phone (and under any coarse pointer) the chart's line chips are 44px. */
+@media (max-width: 820px), (pointer: coarse) {
+  .scs-line { min-height: 44px; }
+}

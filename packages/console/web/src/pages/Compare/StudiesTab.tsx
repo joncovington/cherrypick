@@ -16,6 +16,7 @@ import { useBridged } from "../../lib/bridged";
 import { useBacktestResultsOn, Withheld } from "../../lib/backtestResults";
 import { fmtMoney } from "../../lib/format";
 import { STUDY_COMPARE_LIST_KEY } from "./CompareStudyLink";
+import { DetailCards } from "./StudiesDetail";
 
 /**
  * Compare › studies: picked research studies side by side, window by window (orchestrator
@@ -23,7 +24,8 @@ import { STUDY_COMPARE_LIST_KEY } from "./CompareStudyLink";
  * fill its verdict was judged on shows the recorded verdict, marked VERDICT; every other figure is a
  * reading by the study's own rule, marked so, and never a verdict. A cell with no figure says why in
  * words. The page draws what it is given and works nothing out: every figure, bar and word is the
- * bridge's. Picks ride in `?s=`, the fill in `?fill=`. Fails closed on the backtest feature
+ * bridge's. Under the table, `StudiesDetail` draws the readings from each pick's rows and the counted
+ * facts, none of them a verdict. Picks ride in `?s=`, the fill in `?fill=`. Fails closed on the backtest feature
  * (`FAIL_CLOSED_SLIDES`); the server refuses on its own too.
  */
 
@@ -295,6 +297,7 @@ export function ComparisonView({ data }: { data: StudyCompare }) {
       ) : (
         <p className="muted">None of these studies has rows beside its result yet, so only their verdicts are shown.</p>
       )}
+      <DetailCards data={data} />
       <Card title="Definitions">
         <dl className="scs-defs">
           {data.definitions.map((d) => (

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import type { StudyCompare, StudyCompareCell, StudyCompareStudy } from "@console/shared";
+import type { StudyCompare, StudyCompareCell, StudyCompareDetail, StudyCompareStudy } from "@console/shared";
 import { ComparisonView, WindowStrip, columnRole, parsePicks, spanLabel } from "../src/pages/Compare/StudiesTab";
+import { defaultLines } from "../src/pages/Compare/StudiesDetail";
+import { css } from "./cssBlock";
 
 /**
  * Compare › studies draws what the bridge gives it: a VERDICT mark only on a verdict cell, a reading
@@ -40,7 +42,8 @@ const study = (s: string, cells: StudyCompareCell[], extra: Partial<StudyCompare
   verdictFill: "model",
   fills: ["model", "mid"],
   windows: [],
-  arms: [{ arm: "stop1", verdict: "fail", why: "the design part failed on delta", cells }],
+  arms: [{ arm: "stop1", verdict: "fail", why: "the design part failed on delta", baseline: true, failed: ["delta"], cells }],
+  cutBefore: null,
   ...extra,
 });
 
@@ -61,6 +64,8 @@ const DATA: StudyCompare = {
     study("item99", [], { comparable: false, why: "no rows file", arms: [] }),
   ],
   definitions: [{ term: "Capital bar", text: "beats bills" }],
+  facts: [],
+  detail: null,
   withheld: false,
 };
 
@@ -141,5 +146,209 @@ describe("the cells", () => {
     const h = html({ ...DATA, studies: [study("item122", [], { holdoutSeen: true, stale: true })] });
     expect(h).toContain("its holdout was seen: its design part only");
     expect(h).toContain("stale");
+  });
+});
+
+// --------------------------------------------------------------------------- slice 2: under the table
+const DETAIL: StudyCompareDetail = {
+  cumulative: [
+    {
+      study: "item124",
+      arm: "stop1",
+      points: [
+        ["2020-01-02", 1200],
+        ["2020-01-02", 1500],
+        ["2020-01-03", 900],
+      ],
+      judged: [{ from: "2020-01-02", through: "2022-05-13" }],
+      words: null,
+    },
+    { study: "item123", arm: "stop1", points: [["2022-05-16", 300]], judged: [{ from: "2022-05-16", through: "2026-12-04" }], words: null },
+  ],
+  pairs: [
+    {
+      kind: "across",
+      a: { study: "item123", arm: "stop1" },
+      b: { study: "item124", arm: "stop1" },
+      cells: [
+        { column: "c0", sessions: null, meanDiff: null, t: null, words: "not replayed here" },
+        { column: "c1", sessions: 280, meanDiff: 7.6, t: 1.12, words: null },
+        { column: "c2", sessions: 280, meanDiff: 1.5, t: null, words: "the same difference every shared session: no t" },
+      ],
+    },
+  ],
+  bands: {
+    bands: [
+      { name: "low", top: 18 },
+      { name: "elevated", top: 25 },
+      { name: "high", top: 35 },
+      { name: "crisis", top: null },
+    ],
+    words: null,
+    arms: [
+      {
+        study: "item124",
+        arm: "stop1",
+        words: null,
+        groups: [
+          { band: "low", n: 0, meanNet: null, words: "filtered out" },
+          { band: "elevated", n: 390, meanNet: 21, words: null },
+          { band: "high", n: 140, meanNet: 26, words: null },
+          { band: "crisis", n: 0, meanNet: null, words: "no sessions" },
+          { band: "no prior close", n: 0, meanNet: null, words: "no sessions" },
+        ],
+      },
+    ],
+  },
+  filters: [
+    {
+      child: "item124",
+      parent: "item123",
+      words: "prior session's VIX close above 18",
+      note: null,
+      arms: [{ arm: "stop1", kept: { n: 288, meanNet: 19 }, setAside: { n: 324, meanNet: 3 }, noPrior: 2, diff: 16, t: 1.48 }],
+    },
+  ],
+  years: {
+    years: [2020, 2021],
+    arms: [
+      {
+        study: "item123",
+        arm: "stop1",
+        words: null,
+        cells: [
+          { year: 2020, n: null, meanNet: null, words: "not replayed here" },
+          { year: 2021, n: 4, meanNet: 2.5, words: null },
+        ],
+      },
+    ],
+  },
+  whole: [
+    {
+      study: "item124",
+      arm: "stop1",
+      trades: 541,
+      from: "2020-01-02",
+      through: "2026-12-04",
+      perYear: 78,
+      yearNet: 1300,
+      drawdownP99Year: 1600,
+      worst: -410,
+      source: "reading",
+      words: null,
+    },
+    {
+      study: "item123",
+      arm: "stop1",
+      trades: 30,
+      from: "2022-05-16",
+      through: "2022-09-01",
+      perYear: null,
+      yearNet: null,
+      drawdownP99Year: null,
+      worst: -50,
+      source: "reading",
+      words: "under 100 trades for the bootstrap",
+    },
+  ],
+};
+
+const FACTS = [
+  { key: "passed", count: 0, of: 2, words: "arms passed on their recorded verdict", rule: "recorded verdicts that read pass" },
+  { key: "cleared", count: 1, of: 3, words: "readings clear all three bars", rule: "every applicable bar passes" },
+];
+
+const WITH = { ...DATA, facts: FACTS, detail: DETAIL };
+const TITLES = [
+  "What the record says",
+  "Cumulative net, every pick",
+  "What each change did",
+  "What the filter did",
+  "By VIX band",
+  "By year",
+  "Whole span in detail",
+];
+
+describe("the readings under the table", () => {
+  it("draws the seven cards between the table and the definitions, in order", () => {
+    const h = html(WITH);
+    const at = TITLES.map((t) => h.indexOf(t));
+    expect(at.every((i) => i > h.indexOf("Every structure, each window"))).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at[at.length - 1]!).toBeLessThan(h.indexOf("Definitions"));
+  });
+
+  it("marks every card a reading and adds no VERDICT", () => {
+    const h = html(WITH);
+    expect(h.match(/VERDICT/g)).toHaveLength(2);
+    expect(h.match(/scs-reading-chip">reading</g)).toHaveLength(6);
+    expect(h).toContain("counted, not judged");
+  });
+
+  it("shows each fact with its rule", () => {
+    const h = html(WITH);
+    expect(h).toContain("0 of 2");
+    expect(h).toContain("rule: recorded verdicts that read pass");
+  });
+
+  it("says why a figure is missing, never a zero", () => {
+    const h = html(WITH);
+    for (const w of [
+      "filtered out",
+      "not replayed here",
+      "under 100 trades for the bootstrap",
+      "the same difference every shared session: no t",
+    ]) {
+      expect(h).toContain(w);
+    }
+    expect(h).not.toContain("$0.00");
+  });
+
+  it("shows the filter card only when the reply carries one", () => {
+    expect(html(WITH)).toContain("declares item 123 as its parent");
+    expect(html({ ...WITH, detail: { ...DETAIL, filters: [] } })).not.toContain("What the filter did");
+  });
+
+  it("labels money by the fill read", () => {
+    expect(html(WITH)).toContain("(model fill)");
+    expect(html({ ...WITH, fill: "mid" })).toContain("at mid after fees with no slippage");
+  });
+
+  it("draws each study's baseline arm by default", () => {
+    const two = [
+      study("item1", [], {
+        arms: [
+          { arm: "hold", verdict: "fail", why: null, baseline: true, failed: [], cells: [] },
+          { arm: "stop1", verdict: "fail", why: null, baseline: false, failed: [], cells: [] },
+        ],
+      }),
+      study("item2", [], { arms: [{ arm: "a", verdict: "fail", why: null, baseline: true, failed: [], cells: [] }] }),
+    ];
+    expect(defaultLines(two)).toEqual(["item1:hold", "item2:a"]);
+  });
+
+  it("keeps every table of six picks and four arms inside a scrolling wrapper", () => {
+    const arms = ["hold", "stop1", "stop2", "stop3"];
+    const picks = [1, 2, 3, 4, 5, 6].map((i) =>
+      study(`item${i}`, [cell("c0", "reading")], {
+        arms: arms.map((a, k) => ({ arm: a, verdict: "fail", why: null, baseline: k === 0, failed: [], cells: [cell("c0", "reading")] })),
+      }),
+    );
+    const refs = picks.flatMap((p) => arms.map((arm) => ({ study: p.study, arm })));
+    const detail: StudyCompareDetail = {
+      ...DETAIL,
+      cumulative: refs.map((r) => ({ ...r, points: [["2020-01-02", 100]], judged: [], words: null })),
+      bands: { ...DETAIL.bands, arms: refs.map((r) => ({ ...r, words: null, groups: DETAIL.bands.arms[0]!.groups })) },
+      years: { years: [2020, 2021], arms: refs.map((r) => ({ ...r, words: null, cells: DETAIL.years.arms[0]!.cells })) },
+      whole: refs.map((r) => ({ ...DETAIL.whole[0]!, ...r })),
+    };
+    const h = html({ ...WITH, columns: DATA.columns.slice(0, 1), studies: picks, detail });
+    const tables = h.match(/<table/g)!.length;
+    expect(tables).toBeGreaterThanOrEqual(6);
+    expect(h.match(/<div class="scs-table-wrap"><table/g)).toHaveLength(tables);
+  });
+
+  it("makes the chart's line chips 44px on a tablet, a phone or a coarse pointer", () => {
+    expect(css).toMatch(/@media \(max-width: 820px\), \(pointer: coarse\) \{\s*\.scs-line \{ min-height: 44px; \}/);
   });
 });
