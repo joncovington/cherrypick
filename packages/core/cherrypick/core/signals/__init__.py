@@ -307,6 +307,7 @@ _SOURCES: dict[str, tuple[str, ...]] = {
     "volume_ratio": ("n",),
     "prior_period": ("period", "side"),
     "opening_range": ("minutes", "level"),
+    "ibs": (),
 }
 _OUTPUTS = {"stochastic": ("k", "d"), "macd": ("line", "signal", "histogram"), "dmi": ("plus", "minus")}
 #: Sources computed over all the bars whatever the signal's `seed`: they span sessions by definition.
@@ -528,6 +529,8 @@ def _source_series(src: Mapping, bars: Sequence[Bar]) -> list[float | None]:
     name = src["name"]
     if name == "close":
         return list(closes)
+    if name == "ibs":
+        return ind.ibs(highs, lows, closes)
     if name == "sma":
         return ind.sma(closes, src["n"])
     if name == "ema":
@@ -555,7 +558,22 @@ def _source_series(src: Mapping, bars: Sequence[Bar]) -> list[float | None]:
 def source(src: Mapping, bars: Sequence[Bar], *, seed: bool, events: Events = None) -> list[float | None]:
     """An indicator over the bars. With `seed`, computed over all of them, so earlier sessions warm it;
     without, computed within each session, so every session starts cold. A VWAP or volume source spans
-    sessions by its own definition and ignores `seed`; an event anchor reads `events`."""
+    sessions by its own definition and ignores `seed`; an event anchor reads `events`. With `ago: n`,
+    each bar reads the source's own value n bars earlier, over the same run of bars it is computed on
+    (all of them, or the session's), and nothing before that run's nth bar."""
+    now = _source_now(src, bars, seed=seed, events=events)
+    lag = src.get("ago")
+    if not lag:
+        return now
+    runs = [(0, len(bars))] if seed or src["name"] in _SPANNING else _sessions(bars)
+    out: list[float | None] = [None] * len(bars)
+    for a, b in runs:
+        for i in range(a + lag, b):
+            out[i] = now[i - lag]
+    return out
+
+
+def _source_now(src: Mapping, bars: Sequence[Bar], *, seed: bool, events: Events = None) -> list[float | None]:
     name = src["name"]
     if name in ("vwap", "vwap_band"):
         return _vwap(src, bars, events)
@@ -719,11 +737,13 @@ def _new_extreme(spec: Mapping, bars: Sequence[Bar]) -> Series:
 
 def _consecutive(spec: Mapping, bars: Sequence[Bar]) -> Series:
     n, sense = int(spec["n"]), _sign(spec["direction"])
+    price = spec.get("price", "close")
+    at = [getattr(b, price) for b in bars]
     state: list[bool | None] = [None] * len(bars)
     runs = [(0, len(bars))] if spec["seed"] else _sessions(bars)
     for a, b in runs:
         for i in range(a + n, b):
-            state[i] = all(sense * (bars[j].close - bars[j - 1].close) > 0 for j in range(i - n + 1, i + 1))
+            state[i] = all(sense * (at[j] - at[j - 1]) > 0 for j in range(i - n + 1, i + 1))
     return state, None
 
 
@@ -1102,6 +1122,10 @@ _RULES: dict[str, Callable[[object], bool]] = {
 #: The keys an `only_when` filter takes beyond its signal's own: the width of the bars it reads.
 FILTER_RULES: dict[str, Callable[[object], bool]] = {"bar_minutes": _pos_int}
 
+#: The keys any source takes beyond its own: how many bars back it is read. Absent, a source reads its
+#: own bar, so a spec without it keeps its meaning and its library version.
+SOURCE_RULES: dict[str, Callable[[object], bool]] = {"ago": _pos_int}
+
 
 def _hhmm_ok(text: str) -> bool:
     parts = text.split(":")
@@ -1119,8 +1143,11 @@ def _validate_source(src: object, path: str) -> None:
     name = src.get("name")
     if name not in _SOURCES:
         raise ValueError(f"{path}.name: unknown indicator {name!r}")
+    for key, ok in SOURCE_RULES.items():
+        if key in src and not ok(src[key]):
+            raise ValueError(f"{path}.{key}: must be a positive whole number of bars")
     need = set(_SOURCES[name])
-    have = set(src) - {"name"}
+    have = set(src) - {"name"} - set(SOURCE_RULES)
     if have - need:
         raise ValueError(f"{path}: unknown key {sorted(have - need)[0]!r} for {name}")
     if need - have:
@@ -1167,6 +1194,7 @@ def _validate_source(src: object, path: str) -> None:
 #: always has, so a spec written before one existed keeps its meaning and its library version.
 OPTIONAL: dict[str, dict[str, Callable[[object], bool]]] = {
     "gap": {"at": _is_dir("open", "first_bar_close")},
+    "consecutive": {"price": _is_dir("close", "open", "high", "low")},
 }
 
 

@@ -82,3 +82,7 @@ def test_adx_reads_a_fall_as_strongly_as_the_mirrored_rise_and_a_flat_series_as_
     assert minus[4] > plus[4]
     assert ind.adx(*fall, 2) == pytest.approx(ind.adx(*DMI_BARS, 2))
     assert ind.adx([5.0] * 5, [5.0] * 5, [5.0] * 5, 2) == [None, None, None, 0.0, 0.0]
+
+
+def test_ibs_is_the_close_within_the_range_and_none_on_a_flat_bar():
+    assert ind.ibs([104.0, 101.0, 100.0], [100.0, 101.0, 98.0], [103.0, 101.0, 98.0]) == [0.75, None, 0.0]
