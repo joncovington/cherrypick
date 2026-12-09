@@ -12548,9 +12548,9 @@ part (below). Declared before any option price is read for it.*
   where more than 10% of eligible pairs cannot be priced is no verdict for that side.
 - **Coverage floor:** a name-year whose chains miss `storequality.meets`' floor for the 14-day
   weekly is dropped under both bands, and counted.
-- **Minimum detectable effect:** computed by the `plan` step from item 25's recorded per-cycle
-  spread and written beside the path requests under the results directory (a licensed figure, so
-  not here). A no verdict then reads "no difference larger than" it.
+- **Minimum detectable effect:** computed by the study from the read cycles' own spread
+  (`core.robustness.planned_mde`) and reported beside the verdict under the results directory (a
+  licensed figure, so not here). A no verdict then reads "no difference larger than" it.
 - **Name split (B9):** not judged. The judged unit is the cycle summed across names; each side's
   difference by `name_half` is reported beside the verdict.
 - **Robustness (B13), reported beside a pass and never used to re-choose:** the haircut neighbours,
@@ -12593,20 +12593,17 @@ part (below). Declared before any option price is read for it.*
     fetched for that name-year: one below it is dropped under both bands, not eligible, and named
     in the result.
   - **No design part (the owner's call, 2026-12-08).** The `plan` dry run, which reads no price,
-    found the 2016-2019 part held fewer expiry cycles than the 100 floor on the 24 stocks the store
-    holds, mostly standard monthly weeks where the rest is every Friday cycle: a certain no verdict
+    found the 2016-2019 part held too few expiry cycles for the 100 floor: a certain no verdict
     that would never read the holdout. The design part is dropped, as the suite's rule allows when
-    there is too little pre-2020 data, and the study is judged once on every cycle from 2021. The
-    count is set after a look at how many cycles exist, never at a price.
+    there is too little pre-2020 data, and the study is judged once on every cycle from 2021. 2020
+    goes with it: the current subscription cannot fetch it, and the store holds it as thinly as the
+    design years. The window is set after a look at how many cycles exist, never at a price.
   - **Coverage:** an entry whose chain was never answered, or where the current or the block band's
     leg cannot be priced, is skipped for that side and counts against the 10% floor; an unlisted one
     is not eligible. The HV band's leg is priced where it can be and never drops or skips a pair.
-  - **The minimum detectable effect** is computed from the read cycles' own spread and reported beside
-    the verdict (`core.robustness.planned_mde`), as the kit's other studies do, not in `plan` from
-    item 25's results, whose unit is not this study's.
-  - **Costs at 1.5 times are reported, not judged** (the owner's call, 2026-12-08): the costs
-    largely cancel in a difference of two trades on one name and day, and the kit does not compute
-    the bar, so it sits beside the verdict with 2 times.
+  - **Costs at 1.5 times are reported, not gated** (the owner's call, 2026-12-08): the costs
+    largely cancel in a difference of two trades on one name and day. The kit's bars on the
+    difference at 1.5 and 2 times are shown beside the verdict and never change it.
 
 ```register-row
 {

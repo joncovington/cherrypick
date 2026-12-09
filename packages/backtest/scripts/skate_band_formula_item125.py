@@ -56,7 +56,6 @@ RULE = {
 #: The trade, declared (the plan's section 125 states each in words).
 SPEC = {
     "first_entry": "2021-01-04",
-    "fetch_from": "2021-01-01",
     "dte": (12, 16),
     "haircut": 0.75,
     "neighbours": (0.65, 0.85),
@@ -721,8 +720,8 @@ def cmd_plan(args) -> int:
 
 def chain_reader(inputs: Inputs, conn):
     """`chain_for(entry)`: the entry session's chain, None for a path the store answered empty (not
-    listed), LookupError for one it never answered. A path read from what an earlier fetch holds (the
-    years the current subscription cannot fetch) counts as answered when the session has quotes."""
+    listed), LookupError for one it never answered. A path an earlier study already fetched counts as
+    answered when the session has quotes."""
 
     def chain_for(e: dict):
         ch = inputs.chain(conn, e["symbol"], e["entry"], e["expiry"])

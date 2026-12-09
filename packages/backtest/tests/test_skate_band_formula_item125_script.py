@@ -392,3 +392,11 @@ def test_a_year_fetched_after_the_plan_is_held_to_the_quality_floor_on_what_was_
     for s in m.SIDES:
         assert "2025-03-07" in got["coverage"][s]["eligible"]
         assert all(p["symbol"] != "AAA" for p in got["pairs"][s])
+
+
+def test_a_year_is_read_and_met_read_and_short_or_unread():
+    years = {"two_sided": 0.9, "strikes_per_chain": 40.0}
+    doc = {"quotes": {"AAA": {"2021": years, "2022": {**years, "two_sided": 0.3}}}}
+    ok, unread = m.quality_years(doc, "AAA")
+    assert ok == {"2021"}
+    assert "2022" not in unread and {"2023", "2024"} <= unread
