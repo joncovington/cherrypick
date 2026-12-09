@@ -50,6 +50,41 @@
    prototype's border (#e5e7eb) — sunken/raised/hover/grid each a step from it. Canvas charts
    read these at construction (chart/cssvars.ts), so a switch lands on them at the next full
    page load; everything CSS-derived flips immediately. */
+/* Compare › studies on paper (slice 3): the paper's colours, the light theme's with white for the
+   page and cards. A token block like the themes', so no colour is named outside these blocks;
+   `html:root` outranks the light theme's selector, so the paper is the same from either theme. */
+@media print {
+  html:root:has(.study-compare) {
+    --canvas: #fff;
+    --surface: #fff;
+    --surface-sunken: #f2f2f2;
+    --surface-raised: #f7f7f7;
+    --surface-hover: #f2f2f2;
+    --border: #cfcfcf;
+    --border-strong: #b5b5b5;
+    --track: #e5e7eb;
+    --chart-grid: #e6e6e6;
+    --chart-grid-strong: #8a8a8a;
+    --chart-grid-mid: #d4d4d4;
+    --accent: #3761e1;
+    --pos: #208a56;
+    --neg: #c2372c;
+    --warn: #92610a;
+    --amber-line: #b45309;
+    --chart-neutral: #94a3b8;
+    --chart-special: #7c5cd6;
+    --chart-special-2: #3b6fc4;
+    --chart-orange: #c2560f;
+    --verdict-pass: #1f63ad;
+    --verdict-fail: #a8500f;
+    --text: #111827;
+    --text-muted: #4b5563;
+    --text-dim: #6b7280;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 :root[data-theme="light"] {
   --canvas: #f6f8f9;
   --surface: #ffffff;
@@ -16909,5 +16944,75 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .scs-swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
 /* On a tablet or a phone (and under any coarse pointer) the chart's line chips are 44px. */
 @media (max-width: 820px), (pointer: coarse) {
-  .scs-line { min-height: 44px; }
+  .scs-line,
+  .scs-print { min-height: 44px; }
+}
+
+/* Compare › studies on paper (slice 3). Hidden on screen: the paper's head, the chart's paper twin,
+   the page-1 copy of the counted facts, and a collapsed card's body kept for print. */
+.scs-print-only,
+.card-print-body { display: none; }
+
+/* The print itself, only while the studies tab is on the page (`:root:has(...)`); every other page
+   prints as it did. The paper rule (`@page`: landscape Letter, the footer on every page) is the tab's
+   own <style> (StudiesPrint.tsx). The paper's colours are a token block at the top of this file, so
+   nothing below names a colour. */
+@media print {
+  /* The app around the page: the rail, the top bar, the status strip, toasts, the frame's header. */
+  :root:has(.study-compare) .mf-nav,
+  :root:has(.study-compare) .brand-block,
+  :root:has(.study-compare) .status-header,
+  :root:has(.study-compare) .statusbar-wrap,
+  :root:has(.study-compare) .toast-stack,
+  :root:has(.study-compare) .mf-sub,
+  :root:has(.study-compare) .mf-warn,
+  :root:has(.study-compare) .mf-integrity-drawer,
+  /* The page's controls, and what the paper carries another way. */
+  :root:has(.study-compare) .cs-q,
+  :root:has(.study-compare) .scs-x,
+  :root:has(.study-compare) .scs-add,
+  :root:has(.study-compare) .scs-fill,
+  :root:has(.study-compare) .collapse-toggle,
+  :root:has(.study-compare) .scs-line,
+  :root:has(.study-compare) .scs-line-group:not(:has(.scs-words-inline)),
+  :root:has(.study-compare) .scs-screen-chart,
+  :root:has(.study-compare) .scs-licence,
+  :root:has(.study-compare) .scs-screen-only { display: none; }
+  :root:has(.study-compare) .scs-print-only,
+  :root:has(.study-compare) .card-print-body { display: block; }
+  /* The frame scrolls inside the window on screen; on paper it runs its whole length. */
+  :root:has(.study-compare) body,
+  :root:has(.study-compare) .shell,
+  :root:has(.study-compare) .shell-content,
+  :root:has(.study-compare) .shell-content-flush,
+  :root:has(.study-compare) .view-fill,
+  :root:has(.study-compare) .mf-layout,
+  :root:has(.study-compare) .mf-body,
+  :root:has(.study-compare) .mf-slide {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0;
+    background: var(--canvas);
+  }
+  :root:has(.study-compare) .study-compare { font-size: 10.5px; }
+  :root:has(.study-compare) .study-compare .card { box-shadow: none; border-color: var(--border); background: var(--surface); }
+  /* Pages: the table and the chart each start one; a card is never split, nor a row, and a heading
+     never ends a page. The short cards after the chart share pages; Definitions come last. */
+  :root:has(.study-compare) .scs-table-card,
+  :root:has(.study-compare) .scs-chart-card { break-before: page; }
+  :root:has(.study-compare) .study-compare .card { break-inside: avoid; }
+  :root:has(.study-compare) .study-compare tr { break-inside: avoid; }
+  :root:has(.study-compare) .study-compare .card-head { break-after: avoid; }
+  /* The 17-column table across the page's width, at a smaller size: never cut, never scrolled. */
+  :root:has(.study-compare) .scs-table-wrap { overflow: visible; }
+  :root:has(.study-compare) .scs-table { font-size: 7.5px; min-width: 0; width: 100%; }
+  :root:has(.study-compare) .scs-table th,
+  :root:has(.study-compare) .scs-table td { padding: 2px 3px; }
+  :root:has(.study-compare) .scs-table .scs-tag { font-size: 7px; padding: 0 3px; }
+  :root:has(.study-compare) .scs-print-head h1 { font-size: 20px; margin: 0 0 4px; }
+  :root:has(.study-compare) .scs-print-head p { margin: 0 0 8px; color: var(--text-muted); }
+  :root:has(.study-compare) .scs-print-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+  :root:has(.study-compare) .scs-print-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 }

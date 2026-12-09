@@ -170,6 +170,9 @@ interface CardProps {
   help?: CardHelpContent;
   /** A caveat that must not be missed, as a small amber flag beside the ?; needs help. */
   flag?: ReactNode;
+  /** Print the card open even when it is collapsed on screen: its children stay mounted, hidden on
+   *  screen (`card-print-body`) and shown by the page's print rule. */
+  printOpen?: boolean;
   children: ReactNode;
 }
 
@@ -186,6 +189,7 @@ export function Card({
   onHoverChange,
   help,
   flag,
+  printOpen = false,
   children,
 }: CardProps) {
   const key = collapseKey ?? (typeof title === "string" ? title : "card");
@@ -217,7 +221,7 @@ export function Card({
           </span>
         )}
       </div>
-      {!collapsed && <div className="view-fade">{children}</div>}
+      {!collapsed ? <div className="view-fade">{children}</div> : printOpen ? <div className="card-print-body">{children}</div> : null}
     </section>
   );
 }

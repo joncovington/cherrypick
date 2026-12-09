@@ -2,8 +2,13 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { StudyCompare, StudyCompareCell, StudyCompareDetail, StudyCompareStudy } from "@console/shared";
 import { ComparisonView, WindowStrip, columnRole, parsePicks, spanLabel } from "../src/pages/Compare/StudiesTab";
-import { defaultLines } from "../src/pages/Compare/StudiesDetail";
-import { css } from "./cssBlock";
+import { Cumulative, defaultLines } from "../src/pages/Compare/StudiesDetail";
+import { LICENCE_LINE, printPageRule, printTitle } from "../src/pages/Compare/StudiesPrint";
+import { CompareHeaderControls } from "../src/lightbox/manifests/CompareLightbox";
+import { Card } from "../src/components/DataTable";
+import fs from "node:fs";
+import path from "node:path";
+import { css, block, SRC } from "./cssBlock";
 
 /**
  * Compare › studies draws what the bridge gives it: a VERDICT mark only on a verdict cell, a reading
@@ -272,8 +277,9 @@ const TITLES = [
 describe("the readings under the table", () => {
   it("draws the seven cards between the table and the definitions, in order", () => {
     const h = html(WITH);
-    const at = TITLES.map((t) => h.indexOf(t));
-    expect(at.every((i) => i > h.indexOf("Every structure, each window"))).toBe(true);
+    const table = h.indexOf("Every structure, each window");
+    const at = TITLES.map((t) => h.indexOf(t, table));
+    expect(at.every((i) => i > table)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(at[at.length - 1]!).toBeLessThan(h.indexOf("Definitions"));
   });
@@ -366,6 +372,176 @@ describe("the readings under the table", () => {
   });
 
   it("makes the chart's line chips 44px on a tablet, a phone or a coarse pointer", () => {
-    expect(css).toMatch(/@media \(max-width: 820px\), \(pointer: coarse\) \{\s*\.scs-line \{ min-height: 44px; \}/);
+    expect(css).toMatch(/@media \(max-width: 820px\), \(pointer: coarse\) \{\s*\.scs-line,\s*\.scs-print \{ min-height: 44px; \}/);
+  });
+});
+
+// --------------------------------------------------------------------------- slice 3: print
+const strip = (s: string) => s.replace(/<!--\s*-->/g, "");
+
+describe("printing the comparison", () => {
+  it("puts a Print button beside the source chip on the studies tab only, and it only opens the browser's print", () => {
+    const on = strip(renderToString(<CompareHeaderControls slide="studies" mode="paper" setMode={() => undefined} />));
+    expect(on).toContain("source: orchestrator study-compare");
+    expect(on).toMatch(/<button[^>]*class="[^"]*scs-print[^"]*"[^>]*>.*Print<\/button>/);
+    for (const other of ["scorecard", "arms", "slices", "signals"]) {
+      expect(strip(renderToString(<CompareHeaderControls slide={other} mode="paper" setMode={() => undefined} />))).not.toContain(
+        "scs-print",
+      );
+    }
+    const src = fs.readFileSync(path.join(SRC, "pages", "Compare", "StudiesPrint.tsx"), "utf8");
+    expect(src).toMatch(/onClick=\{\(\) => window\.print\(\)\}/);
+  });
+
+  it("opens the paper with a head naming every pick in order and the fill", () => {
+    expect(printTitle(["item124", "item123", "item99"])).toBe("Items 124, 123 and 99, compared");
+    expect(printTitle(["item122"])).toBe("Item 122, compared");
+    expect(printTitle(["item1", "item2"])).toBe("Items 1 and 2, compared");
+    const h = html(WITH);
+    const head = h.slice(h.indexOf("scs-print-head"), h.indexOf("Every structure, each window"));
+    expect(head).toContain("Items 124, 123 and 99, compared");
+    expect(head).toContain("Model fill");
+    const mid = html({ ...WITH, fill: "mid" });
+    expect(mid.slice(mid.indexOf("scs-print-head"))).toContain("every figure at mid is a reading; the verdicts stand on the model fill");
+  });
+
+  it("prints the counted facts on page 1 and leaves the screen's order alone", () => {
+    const h = html(WITH);
+    const table = h.indexOf("Every structure, each window");
+    const first = h.indexOf("What the record says");
+    expect(first).toBeGreaterThan(-1);
+    expect(first).toBeLessThan(table);
+    expect(h.lastIndexOf("scs-print-only", first)).toBeGreaterThan(h.lastIndexOf("</section>", first));
+    const screen = h.indexOf("What the record says", table);
+    expect(h.lastIndexOf("scs-screen-only", screen)).toBeGreaterThan(table);
+  });
+
+  it("draws the chart's paper twin from the lines on now, with a legend", () => {
+    const d = strip(renderToString(<Cumulative detail={DETAIL} studies={WITH.studies.filter((s) => s.comparable)} fill="model" />));
+    const twin = d.slice(d.indexOf("scs-print-chart"));
+    expect(d).toContain("scs-print-chart");
+    expect(twin.match(/<polyline/g)).toHaveLength(2);
+    expect(twin).toContain("scs-print-legend");
+    expect(twin).toContain("124 stop1");
+    expect(twin).toContain("123 stop1");
+    const none = WITH.studies.filter((s) => s.comparable).map((s) => ({ ...s, arms: s.arms.map((a) => ({ ...a, baseline: false })) }));
+    expect(strip(renderToString(<Cumulative detail={DETAIL} studies={none} fill="model" />))).not.toContain("scs-print-chart");
+  });
+
+  it("prints a collapsed card open when asked, and leaves every other card as it was", () => {
+    const open = strip(
+      renderToString(
+        <Card title="Print me" collapseKey="test-print-open" defaultCollapsed printOpen>
+          <p>inside</p>
+        </Card>,
+      ),
+    );
+    expect(open).toMatch(/class="[^"]*card-print-body[^"]*"[^>]*><p>inside<\/p>/);
+    const shut = strip(
+      renderToString(
+        <Card title="Leave me" collapseKey="test-print-shut" defaultCollapsed>
+          <p>inside</p>
+        </Card>,
+      ),
+    );
+    expect(shut).not.toContain("inside");
+    for (const f of ["StudiesTab.tsx", "StudiesDetail.tsx"]) {
+      const src = fs.readFileSync(path.join(SRC, "pages", "Compare", f), "utf8");
+      const cards = src.match(/<Card\b[^>]*>/gs) ?? [];
+      expect(cards.length).toBeGreaterThan(0);
+      for (const c of cards) expect(c, `${f}: ${c}`).toContain("printOpen");
+    }
+  });
+
+  it("keeps one print block: the app's chrome hidden, the frame released, paper colours, page breaks", () => {
+    const p = block(/@media print \{(?=\s*\/\* The app around the page)/);
+    const paper = block(/@media print \{(?=\s*html:root:has\(\.study-compare\) \{)/);
+    const scoped = (sel: string) => new RegExp(`:root:has\\(\\.study-compare\\)[^{]*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+    for (const sel of [
+      ".mf-nav",
+      ".brand-block",
+      ".status-header",
+      ".statusbar-wrap",
+      ".toast-stack",
+      ".mf-sub",
+      ".scs-x",
+      ".scs-add",
+      ".scs-fill",
+      ".collapse-toggle",
+      ".scs-line",
+      ".scs-line-group:not(:has(.scs-words-inline))",
+      ".scs-screen-chart",
+      ".scs-licence",
+      ".scs-screen-only",
+      ".cs-q",
+    ]) {
+      expect(p, sel).toMatch(scoped(sel));
+    }
+    expect(p).toMatch(/\.scs-print-only[^{]*\{[^}]*display: block/);
+    for (const sel of [".shell", ".shell-content", ".view-fill", ".mf-layout", ".mf-body"]) expect(p, sel).toMatch(scoped(sel));
+    expect(p).toMatch(/height: auto/);
+    expect(p).toMatch(/overflow: visible/);
+    expect(paper).toMatch(/--canvas: #fff;/);
+    expect(paper).toMatch(/--surface: #fff;/);
+    expect(paper).toMatch(/print-color-adjust: exact/);
+    expect(p, "the print rules name no colour of their own").not.toMatch(/#[0-9a-f]{3,8}/i);
+    expect(p).toMatch(/\.scs-table-card[^{]*\{[^}]*break-before: page/);
+    expect(p).toMatch(/\.scs-chart-card[^{]*\{[^}]*break-before: page/);
+    expect(p).toMatch(/\.card[^{]*\{[^}]*break-inside: avoid/);
+    expect(p).toMatch(/tr[^{]*\{[^}]*break-inside: avoid/);
+    expect(p).toMatch(/\.card-head[^{]*\{[^}]*break-after: avoid/);
+    expect(p).not.toMatch(/(Filters|Bands|Years|Whole|scs-defs)[^{]*\{[^}]*break-before/);
+  });
+
+  it("builds the page rule: landscape Letter, the licence line, the picks, the fill, the time and the page count", () => {
+    const one = printPageRule(["item122"], "model", "12/8/2026 8:02 PM ET");
+    expect(one).toContain("size: letter landscape");
+    expect(one).toMatch(
+      /@bottom-left \{[^}]*content: "Derived from licensed vendor data: for the account holder's own use on this machine, not to be shared\."/,
+    );
+    expect(one).toMatch(/@bottom-center \{[^}]*content: "item 122 \\00B7  model fill \\00B7  printed 12\/8\/2026 8:02 PM ET"/);
+    expect(one).toMatch(/@bottom-right \{[^}]*content: "page " counter\(page\) " of " counter\(pages\)/);
+    const three = printPageRule(["item122", "item123", "item124"], "mid", "12/8/2026 8:02 PM ET");
+    expect(three).toContain("items 122, 123, 124 \\00B7  mid fill");
+    expect(printPageRule(['item1"} body{x'] as string[], "model", "t")).not.toContain("body{x");
+  });
+
+  it("never lets a page print without the licence line, on paper or on screen", () => {
+    for (const picks of [[], ["item1"], ["item1", "item2", "item3", "item4", "item5", "item6"]]) {
+      for (const fill of ["model", "mid"] as const) {
+        const rule = printPageRule(picks, fill, "t");
+        expect(rule.slice(rule.indexOf("@bottom-left"))).toContain(LICENCE_LINE);
+      }
+    }
+    const tab = fs.readFileSync(path.join(SRC, "pages", "Compare", "StudiesTab.tsx"), "utf8");
+    expect(tab).toMatch(/\{LICENCE_LINE\}/);
+    expect(tab).not.toContain("never exported or shared");
+  });
+
+  it("gives the page no way out but the browser's print", () => {
+    for (const f of [
+      ["pages", "Compare", "StudiesTab.tsx"],
+      ["pages", "Compare", "StudiesDetail.tsx"],
+      ["pages", "Compare", "StudiesPrint.tsx"],
+      ["lightbox", "manifests", "CompareLightbox.tsx"],
+    ]) {
+      const src = fs.readFileSync(path.join(SRC, ...f), "utf8");
+      for (const word of [
+        "download",
+        "createObjectURL",
+        "toDataURL",
+        "toBlob",
+        "takeScreenshot",
+        "fetch(",
+        "navigator.share",
+        "clipboard",
+      ]) {
+        expect(src, `${f.join("/")}: ${word}`).not.toContain(word);
+      }
+      expect(
+        (src.match(/\/api\/[a-z/-]+/g) ?? []).filter((r) => r !== "/api/compare/studies"),
+        f.join("/"),
+      ).toEqual([]);
+    }
   });
 });
