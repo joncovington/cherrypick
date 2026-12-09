@@ -132,7 +132,9 @@ class Spy:
 def test_the_comparison_carries_the_registers_words():
     spy = Spy()
     out = studycompare.compare(["item7", "item8"], "model", ROWS, spy)
-    assert spy.calls == [["read", "study-compare", "--ids", "item7,item8", "--fill", "model"]]
+    assert spy.calls == [
+        ["read", "study-compare", "--ids", "item7,item8", "--fill", "model", "--design-only", "item8"]
+    ]
     seven = out["studies"][0]
     assert (seven["title"], seven["hypothesis"], seven["status"]) == (
         "item7 title",
@@ -206,3 +208,106 @@ def test_the_command_withholds_while_the_gate_is_closed(monkeypatch, capsys, tmp
     monkeypatch.setattr(cli, "_licensed_while_closed", lambda: None)
     cli.cmd_study_compare(SimpleNamespace(studies="item7", fill="mid"))
     assert json.loads(capsys.readouterr().out)["ok"] and spy.calls[-1][-1] == "mid"
+
+
+# --------------------------------------------------------------------------- slice 2
+PAIR = {"kind": "across", "a": {"study": "item8", "arm": "hold"}, "b": {"study": "item7", "arm": "hold"}}
+DETAIL = {
+    "cumulative": [
+        {"study": "item7", "arm": "hold", "points": [["2022-01-03", 100]], "judged": []},
+        {"study": "item8", "arm": "hold", "points": [["2021-06-01", 900]], "judged": []},
+    ],
+    "pairs": [{**PAIR, "cells": []}],
+    "bands": {"bands": [], "arms": [{"study": "item8", "arm": "hold", "groups": [{"band": "low", "n": 3}]}]},
+    "filters": [{"child": "item8", "parent": "item7", "arms": []}],
+    "years": {
+        "years": [2021],
+        "arms": [{"study": "item8", "arm": "hold", "cells": [{"year": 2021, "n": 1}]}],
+    },
+    "whole": [{"study": "item8", "arm": "hold", "trades": 9}],
+}
+
+
+class Echo(Spy):
+    """The backtest, with or without echoing the design-only cut."""
+
+    def __init__(self, echo):
+        super().__init__()
+        self.echo = echo
+
+    def __call__(self, argv):
+        out = super().__call__(argv)
+        if "--ids" in argv:
+            out = {**out, "detail": DETAIL}
+            if self.echo:
+                out["studies"] = [{**x, "cut_before": "2021-01-01"} if x["study"] == "item8" else x
+                                  for x in out["studies"]]  # fmt: skip
+        return out
+
+
+def test_a_seen_holdouts_figures_go_when_the_backtest_does_not_echo_its_cut():
+    kept = studycompare.compare(["item7", "item8"], "model", ROWS, Echo(True))["detail"]
+    assert kept == DETAIL
+    gone = studycompare.compare(["item7", "item8"], "model", ROWS, Echo(False))["detail"]
+    words = {"study": "item8", "arm": "hold", "words": studycompare.SEEN_HOLDOUT}
+    assert gone["cumulative"] == [DETAIL["cumulative"][0], words]
+    assert gone["pairs"] == [] and gone["filters"] == []
+    assert gone["bands"]["arms"] == [words] and gone["years"]["arms"] == [words] and gone["whole"] == [words]
+
+
+def test_a_declared_parent_is_read_from_the_script_and_sent(tmp_path):
+    script = tmp_path / "x_item8.py"
+    script.write_text(
+        'PARENT = {"study": "item7", "filter": {"measure": "prior_vix_close", "above": 18.0},'
+        ' "words": "w"}\n',
+        encoding="utf-8",
+    )
+    got = studycompare.read_parent(script)
+    assert got == {"study": "item7", "filter": {"measure": "prior_vix_close", "above": 18.0}, "words": "w"}
+    spy = Spy()
+    studycompare.compare(
+        ["item7", "item8"], "model", ROWS, spy, parent_of=lambda r: got if r["study"] == "item8" else None
+    )
+    argv = spy.calls[-1]
+    assert json.loads(argv[argv.index("--parents") + 1]) == {"item8": got}
+    for bad in (
+        'PARENT = {"study": 8}',
+        "PARENT = make()",
+        'PARENT = {"study": "a", "filter": {"above": "x"}}',
+        "X = 1",
+    ):
+        script.write_text(bad + "\n", encoding="utf-8")
+        assert studycompare.read_parent(script) is None
+    assert studycompare.read_parent(tmp_path / "missing.py") is None
+
+
+def test_the_facts_are_counted_with_their_rules():
+    bars = {"capital": {"verdict": "pass"}, "tail": {"verdict": "pass"}, "delta": {"verdict": "pass"}}
+    no_delta = {
+        "capital": {"verdict": "pass"},
+        "tail": {"verdict": "pass"},
+        "delta": {"verdict": "not applicable"},
+    }
+    studies = [
+        {"study": "a", "comparable": True, "arms": [
+            {"arm": "hold", "verdict": "pass", "failed": [], "cells": [
+                {"kind": "reading", "bars": bars},
+                {"kind": "reading", "bars": bars, "holm_ok": False},
+                {"kind": "reading", "bars": no_delta},
+                {"kind": "verdict", "bars": bars},
+            ]},
+            {"arm": "stop1", "verdict": "fail", "failed": ["delta"], "cells": [
+                {"kind": "reading", "bars": {**bars, "tail": {"verdict": "fail"}}},
+            ]},
+            {"arm": "stop2", "verdict": "fail", "failed": ["capital", "delta"], "cells": []},
+        ]},
+        {"study": "b", "comparable": False},
+    ]  # fmt: skip
+    got = {f["key"]: (f["count"], f["of"]) for f in studycompare.facts(studies)}
+    assert got == {"passed": (1, 3), "cleared": (2, 4), "delta_only": (1, 3)}
+    assert all(f["rule"] and f["words"] for f in studycompare.facts(studies))
+
+
+def test_the_definitions_name_the_new_figures():
+    terms = [d["term"] for d in studycompare.DEFINITIONS]
+    assert {"Paired difference", "Welch t", "VIX band", "p99 yearly drawdown"} <= set(terms)

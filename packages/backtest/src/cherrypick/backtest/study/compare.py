@@ -22,6 +22,11 @@ here yet and is listed as not comparable.
 
 Readings run the tail bar's bootstrap, so they are computed in parallel processes, one per study,
 column and fill.
+
+Beside the table the reply carries `detail` (`study.detail`): the cumulative net, derived paired
+differences, VIX bands, a declared filter's split, years and each arm's whole span, all readings. Each
+arm also carries `baseline` (the arm the others are paired against) and `failed` (the bars its last
+read part failed, from the record); a study named in `design_only` echoes `cut_before`.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as core_cal
 
+from . import detail as kit_detail
 from . import rule as kit_rule
 from .rows import FILE as ROWS_FILE
 
@@ -280,12 +286,29 @@ def plan(study: dict, cols: list[dict], fill: str) -> tuple[dict, list[tuple]]:
     return cells, jobs
 
 
-def _run_job(rule: dict, reads: dict[str, list[dict]]) -> dict[str, dict]:
-    return judge_reading(rule, reads)
+def _run_job(kind: str, rule: dict, reads: dict[str, list[dict]]) -> dict[str, dict]:
+    return judge_reading(rule, reads) if kind == "cell" else kit_detail.reading_tails(rule, reads)
 
 
-def compare(root: Path, picks: list[str], fill: str = "model", *, workers: int | None = None) -> dict:
-    """The comparison of `picks` (study folder names under `root`) on `fill`."""
+def _failed(doc: dict, arm: str) -> list[str]:
+    """The bars the last part an arm's verdict read failed, from the record."""
+    read = [p for p in doc["arms"][arm].get("parts") or [] if p.get("verdict") != kit_rule.NOT_READ]
+    return list(read[-1].get("failed") or []) if read else []
+
+
+def compare(
+    root: Path,
+    picks: list[str],
+    fill: str = "model",
+    *,
+    workers: int | None = None,
+    design_only: list[str] | None = None,
+    parents: dict[str, dict] | None = None,
+    vix: dict[str, float] | None = None,
+) -> dict:
+    """The comparison of `picks` (study folder names under `root`) on `fill`. `design_only` names picks
+    read only before their first split; `parents` each picked child's declared parent and filter;
+    `vix` Cboe's VIX closes by session (none: the bands and the filter say so)."""
     if fill not in FILLS:
         return {"ok": False, "error": f"fill is one of {', '.join(FILLS)}"}
     if not picks or len(picks) > MAX_STUDIES:
@@ -307,15 +330,19 @@ def compare(root: Path, picks: list[str], fill: str = "model", *, workers: int |
         for i, (s, (_, js)) in enumerate(zip(studies, planned, strict=True))
         for key, reads in js
     ]
-    n = workers if workers is not None else min(len(jobs), os.cpu_count() or 1)
-    if n > 1 and len(jobs) > 1:
+    only = set(design_only or ())
+    block, tail_jobs = kit_detail.plan(studies, cols, fill, design_only=only, parents=parents or {}, vix=vix)
+    every = [("cell", j[2], j[3]) for j in jobs] + [("tail", j[1], j[2]) for j in tail_jobs]
+    n = workers if workers is not None else min(len(every), os.cpu_count() or 1)
+    if n > 1 and len(every) > 1:
         with ProcessPoolExecutor(max_workers=n) as pool:
-            done = list(pool.map(_run_job, [j[2] for j in jobs], [j[3] for j in jobs]))
+            done = list(pool.map(_run_job, *zip(*every, strict=True)))
     else:
-        done = [_run_job(j[2], j[3]) for j in jobs]
-    for (i, key, _rule, _reads), got in zip(jobs, done, strict=True):
+        done = [_run_job(*j) for j in every]
+    for (i, key, _rule, _reads), got in zip(jobs, done[: len(jobs)], strict=True):
         for arm, cell in got.items():
             planned[i][0][arm][key] = cell
+    kit_detail.fill_whole(block, studies, tail_jobs, done[len(jobs) :])
     out_studies = []
     for s, (cells, _) in zip(studies, planned, strict=True):
         doc, head = s["doc"], s["head"]
@@ -326,14 +353,17 @@ def compare(root: Path, picks: list[str], fill: str = "model", *, workers: int |
             "fills": head.get("fills"),
             "windows": head["windows"],
             "splits": doc["rule"].get("splits") or [],
+            **({"cut_before": cut} if (cut := kit_detail.cut_of(s, only)) else {}),
             "arms": [
                 {
                     "arm": arm,
                     "verdict": doc["arms"][arm].get("verdict"),
                     "why": doc["arms"][arm].get("why"),
+                    "baseline": arm == kit_detail.baseline_of(list(doc["arms"])),
+                    "failed": _failed(doc, arm),
                     "cells": [{"column": c["key"], **cells[arm][c["key"]]} for c in cols],
                 }
                 for arm in doc["arms"]
             ],
         })  # fmt: skip
-    return {"ok": True, "fill": fill, "columns": cols, "studies": out_studies + refused}
+    return {"ok": True, "fill": fill, "columns": cols, "studies": out_studies + refused, "detail": block}
