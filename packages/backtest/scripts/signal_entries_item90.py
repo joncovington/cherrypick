@@ -16,7 +16,11 @@ arithmetic. Two passes over one window:
 Two literals decide it, and a pass needs both: `RULE` (the kit's three bars on each arm's trades, cut at
 the split) and `CONTROL_RULE` (each arm's mean net against its placebo's per-session mean).
 
-- `study`: writes `{results}/results.json` with `verdict` (`{arm: word}`).
+- `study`: writes `{results}/results.json` with `verdict` (`{arm: word}`, the bars, the control and Holm
+  together) and each arm's one-line `why` beside the bars' own word in `arms`. Everything reported
+  beside the verdict (`reported`, and `long_run`, year by year) reads only the parts the bars read, so
+  an arm whose design did not pass shows no holdout. Then `trades.jsonl` beside it: the arms' rows at
+  the verdict fill in those same parts, never a placebo draw.
 - `study --smoke`: the first `SMOKE_SESSIONS` sessions with two draws, to `smoke.json`, never a verdict.
 
 The run reports every stretch to its progress file (`item90-study` or `item90-smoke`): each pass's
@@ -46,7 +50,19 @@ from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.backtest.study import rule as kit_rule
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-09",
+        "what": "The result gains each arm's one-line why and a long_run block, a study writes "
+        "trades.jsonl beside it, and every figure reported beside the verdict (years, the source's "
+        "window, exits, costs, the placebo, entry minutes) reads only the parts the bars read, so an "
+        "arm whose design did not pass no longer reports its holdout rows.",
+        "why": "The suite's current study shape: a study reports only what its verdict read, and gives "
+        "each arm's why, the long run and its per-trade rows for Compare.",
+        "decided": "owner, 2026-12-09: one entry for the four changes; the cut is the bars' read parts",
+        "before_read": False,
+    },
+)
 
 #: The kit's three bars, on each arm's trades, over one run cut at the split.
 RULE = {
@@ -536,11 +552,125 @@ def placebo_rows(pbook, h, rate, rep: core_progress.Reporter) -> dict[str, list[
     return placebo
 
 
+def explain(kit_why: str, bars: str, control: dict, survives_holm: bool) -> str:
+    """One line on how an arm got its combined word (`combine`): the kit's own line when the bars
+    decided it, else the placebo control's or Holm's."""
+    if bars == FAIL or (bars == NO_VERDICT and control["verdict"] != FAIL):
+        return kit_why
+    if control["verdict"] == FAIL:
+        if control.get("holdout", {}).get("verdict") == FAIL:
+            return "the bars passed; the holdout did not beat its placebo"
+        return "the bars passed; the design did not beat its placebo by the declared t in both halves"
+    if control["verdict"] == NO_VERDICT:
+        why = control.get("why") or control.get("holdout", {}).get("why") or "too little to judge"
+        return f"the bars passed; the placebo control: {why}"
+    if not survives_holm:
+        return "the bars and the placebo control passed; the control's design p did not survive Holm"
+    return "the bars, the placebo control and Holm all passed"
+
+
+def document(
+    *,
+    rows: dict[str, list[dict]],
+    placebo: dict[str, list[dict]],
+    missing_delta: dict[str, int],
+    reasons: dict[str, dict],
+    sessions: list[str],
+    minutes: dict[str, int],
+    market=None,
+    say=lambda _what: None,
+) -> dict:
+    """The result from the kit rows: pure but for `market`, read from this machine's stores when None.
+    Everything reported beside the verdict (the years, the source's window, the exits, the costs, the
+    placebo, the entry minutes, the long run) reads only the parts the bars read
+    (`reported.only_read`); `reasons` and `missing_delta` are whole-run counts."""
+    from cherrypick.backtest.study import reported as kit_reported
+    from cherrypick.backtest.study import run as study_run
+
+    split = CONTROL_RULE["split"]
+    say("the bars")
+    bars = kit_rule.evaluate(RULE, rows)
+    say("the control and Holm")
+    control = {n: judge_control(rows[n], per_session_means(placebo[n]), CONTROL_RULE) for n in ARMS}
+    survives = holm({n: control[n]["design"]["p"] for n in ARMS}, CONTROL_RULE["holm_alpha"])
+    verdict = {n: combine(bars["verdict"][n], control[n]["verdict"], survives[n]) for n in ARMS}
+    say("what is reported")
+    kit_why = study_run.with_reasons(bars)["arms"]
+    arms = {
+        n: {**bars["arms"][n], "why": explain(kit_why[n]["why"], bars["verdict"][n], control[n], survives[n])}
+        for n in ARMS
+    }
+    parts = kit_reported.read_parts(bars)
+    cut = {n: kit_reported.only_read(rows[n], parts[n], RULE["splits"]) for n in ARMS}
+    cut_placebo = {n: kit_reported.only_read(placebo[n], parts[n], RULE["splits"]) for n in ARMS}
+    return {
+        "licence": "derived from licensed vendor data: never commit or publish",
+        "item": 90,
+        "rule": RULE,
+        "control_rule": CONTROL_RULE,
+        "arms_spec": ARMS,
+        "window": {
+            **WINDOW,
+            "sessions": [sessions[0], sessions[-1]] if sessions else None,
+            "splits": RULE["splits"],
+        },
+        "arms": arms,
+        "bars": bars,
+        "control": control,
+        "holm": survives,
+        "verdict": verdict,
+        "reported": {
+            n: {
+                **reported(cut[n]),
+                "placebo": describe(cut_placebo[n]),
+                "missing_delta": missing_delta[n],
+                "reasons": reasons[n],
+                "entry_minutes": {
+                    "design": describe([{"net": r["minute"]} for r in cut[n] if r["date"] < split]),
+                    "holdout": describe([{"net": r["minute"]} for r in cut[n] if r["date"] >= split]),
+                },
+            }
+            for n in ARMS
+        },
+        "inputs": fingerprint_of(minutes, sessions),
+        "long_run": study_run.long_run(bars, rows, RULE["splits"], market=market),
+    }
+
+
+def trade_lines(doc: dict, rows: dict[str, list[dict]]) -> list[dict]:
+    """`trades.jsonl`'s lines: the arms' rows at the verdict fill, in the judged parts each arm's bars
+    read, under the result's `inputs`. The source's window is not passed as a reported window: it
+    overlaps the holdout, and the kit writes a reported window uncut. Placebo draws are never written."""
+    from cherrypick.backtest.study import rows as kit_rows
+
+    first, last = doc["window"]["sessions"]
+    return kit_rows.lines(
+        study="item90",
+        block=doc["bars"],
+        inputs=doc["inputs"],
+        by_fill={"verdict": rows},
+        verdict_fill="verdict",
+        judged={"from": first, "through": last},
+    )
+
+
 def study(
-    h, sessions: list[str], draws: int, *, cfg, vix, rate, rep: core_progress.Reporter, store, code=None
+    h,
+    sessions: list[str],
+    draws: int,
+    *,
+    cfg,
+    vix,
+    rate,
+    rep: core_progress.Reporter,
+    store,
+    code=None,
+    market=None,
 ):
     """Both passes and the document, reporting each stretch: the document, and the two resumes to
-    `finish` once it is written. `code` the replay's code pin (`replayresume.code_pin` when None)."""
+    `finish` once it is written, and the arms' kit rows. `code` the replay's code pin
+    (`replayresume.code_pin` when None); `market` the long run's (SPY closes, VIX closes), read from
+    this machine's stores when None."""
     # The run's stages, each a phase nested in this one, so the file shows the whole as well as the part.
     rep.phase(STEPS, total=len(STAGES), unit="steps")
     rep.at(STEPS, STAGES[0])
@@ -581,49 +711,22 @@ def study(
     placebo = placebo_rows(pbook, h, rate, rep)
     rep.advance(STEPS, current=STAGES[4])
 
-    rep.at(STEPS, f"{STAGES[4]}: the bars")
-    rep.flush()
-    bars = kit_rule.evaluate(RULE, rows)
-    rep.at(STEPS, f"{STAGES[4]}: the control and Holm")
-    rep.flush()
-    control = {n: judge_control(rows[n], per_session_means(placebo[n]), CONTROL_RULE) for n in ARMS}
-    survives = holm({n: control[n]["design"]["p"] for n in ARMS}, CONTROL_RULE["holm_alpha"])
-    verdict = {n: combine(bars["verdict"][n], control[n]["verdict"], survives[n]) for n in ARMS}
-    rep.at(STEPS, f"{STAGES[4]}: what is reported")
-    rep.flush()
-    doc = {
-        "licence": "derived from licensed vendor data: never commit or publish",
-        "item": 90,
-        "rule": RULE,
-        "control_rule": CONTROL_RULE,
-        "arms_spec": ARMS,
-        "window": {
-            **WINDOW,
-            "sessions": [sessions[0], sessions[-1]] if sessions else None,
-            "splits": RULE["splits"],
-        },
-        "arms": bars["arms"],
-        "bars": bars,
-        "control": control,
-        "holm": survives,
-        "verdict": verdict,
-        "reported": {
-            n: {
-                **reported(rows[n]),
-                "placebo": describe(placebo[n]),
-                "missing_delta": missing_delta[n],
-                "reasons": dict(book.why.get(n, {})),
-                "entry_minutes": {
-                    "design": describe([{"net": r["minute"]} for r in rows[n] if r["date"] < split]),
-                    "holdout": describe([{"net": r["minute"]} for r in rows[n] if r["date"] >= split]),
-                },
-            }
-            for n in ARMS
-        },
-        "inputs": fingerprint_of(minutes, sessions),
-    }
+    def say(what: str) -> None:
+        rep.at(STEPS, f"{STAGES[4]}: {what}")
+        rep.flush()
+
+    doc = document(
+        rows=rows,
+        placebo=placebo,
+        missing_delta=missing_delta,
+        reasons={n: dict(book.why.get(n, {})) for n in ARMS},
+        sessions=sessions,
+        minutes=minutes,
+        market=market,
+        say=say,
+    )
     rep.advance(STEPS, current="written next")
-    return doc, (rs_arms, rs_placebo)
+    return doc, (rs_arms, rs_placebo), rows
 
 
 def cmd_study(args) -> int:
@@ -634,6 +737,7 @@ def cmd_study(args) -> int:
     from cherrypick.core import volindex
 
     from cherrypick.backtest import licensing, paths, settings
+    from cherrypick.backtest.study import rows as kit_rows
     from cherrypick.backtest.study import run as study_run
 
     s = settings.load(None)
@@ -661,7 +765,7 @@ def cmd_study(args) -> int:
         rate = _rate_reader()
         rep.close_phase("setup")
 
-        doc, resumes = study(h, sessions, draws, cfg=cfg, vix=vix, rate=rate, rep=rep, store=store)
+        doc, resumes, rows = study(h, sessions, draws, cfg=cfg, vix=vix, rate=rate, rep=rep, store=store)
         if args.smoke:
             doc = {**doc, "smoke": True, "verdict": "smoke"}
         name = "smoke.json" if args.smoke else "results.json"
@@ -669,6 +773,10 @@ def cmd_study(args) -> int:
         rep.at(STEPS, f"writing {path.name}")
         rep.flush()
         write_text_atomic(path, json.dumps(doc, indent=1, default=str))
+        if not args.smoke:  # after the result, so the rows never stand without the result they belong to
+            rep.at(STEPS, "writing trades.jsonl")
+            rep.flush()
+            kit_rows.write(path.parent, trade_lines(doc, rows), smoke=False)
         for rs in resumes:  # only once the result is on disk
             rs.finish()
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
