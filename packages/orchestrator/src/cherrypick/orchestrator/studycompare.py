@@ -12,12 +12,22 @@ Two rules are kept here, whatever the backtest returned:
   register words only.
 - **A seen holdout stays unseen.** For a register row marked `holdout_seen`, every window from the
   study's first split on and every cell in a column reaching it is dropped, so only its design part
-  shows.
+  shows. The backtest is asked to cut such a study before its first split (`--design-only`) for the
+  figures under the table, which are sums over rows and cannot be cut afterwards; a reply that does not
+  echo that cut (`cut_before`) has every figure of that study under the table replaced by words, and
+  every pair and filter naming it dropped.
+
+It also sends each pick's declared parent and filter (`PARENT`, a literal in the study's first script,
+read by parsing and never imported) so the backtest can split the parent by it, and counts three facts
+from the record and the table (`facts`), each with its rule as constant text.
 """
 
 from __future__ import annotations
 
+import ast
+import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 MAX_STUDIES = 6
@@ -45,7 +55,32 @@ DEFINITIONS = (
     {"term": "Reading",
      "text": "The study's own rule run over a window it was not judged on, with no split and no coverage "
              "floor. Bars only: never a verdict."},
+    {"term": "Paired difference",
+     "text": "One arm's net less another's on the sessions both traded, each session's trades summed; "
+             "the mean of those differences and its t. Pairs are derived: each arm against its own "
+             "study's hold, and the same arm in two studies."},
+    {"term": "Welch t",
+     "text": "The difference between two groups' mean session net over its standard error, each group's "
+             "spread taken on its own: what a declared filter's kept sessions show against the ones it "
+             "set aside."},
+    {"term": "VIX band",
+     "text": "MEIC's bands on the prior session's Cboe VIX close, each band holding up to and including "
+             "its top: low to 18, elevated to 25, high to 35, crisis above."},
+    {"term": "p99 yearly drawdown",
+     "text": "The 99th-percentile drawdown over a year of trades, from resampling the arm's own trades in "
+             "time order: the tail bar's figure, beside a year's net at the same pace."},
 )  # fmt: skip
+
+#: The facts above the chart: what is counted, and the rule, as constant text.
+FACT_RULES = {
+    "passed": ("arms passed on their recorded verdict",
+               "recorded verdicts that read pass, over every arm of the comparable picks"),
+    "cleared": ("readings clear all three bars",
+                "reading cells in the table where every bar that applies passes and Holm did not refuse, "
+                "over every reading cell"),
+    "delta_only": ("verdicts missed on the delta bar alone",
+                   "recorded fails whose only failing bar is Δ, over every arm of the comparable picks"),
+}  # fmt: skip
 
 Backtest = Callable[[list[str]], "dict[str, Any] | None"]
 
@@ -92,6 +127,81 @@ def drop_seen_holdout(study: dict, columns: list[dict]) -> dict:
     }  # fmt: skip
 
 
+def read_parent(script: Path) -> dict | None:
+    """The script's `PARENT` literal (the study it filters, and the filter), checked; None when it
+    declares none or it is not a literal of that shape."""
+    try:
+        tree = ast.parse(Path(script).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "PARENT" for t in node.targets
+        ):
+            try:
+                got = ast.literal_eval(node.value)
+            except ValueError:
+                return None
+            f = got.get("filter") if isinstance(got, dict) else None
+            if (
+                not isinstance(got.get("study"), str)
+                or not isinstance(f, dict)
+                or not isinstance(f.get("measure"), str)
+                or type(f.get("above")) not in (int, float)
+                or not isinstance(got.get("words", ""), str)
+            ):
+                return None
+            return {"study": got["study"], "filter": {"measure": f["measure"], "above": f["above"]},
+                    "words": got.get("words", "")}  # fmt: skip
+    return None
+
+
+def guard_detail(detail: dict, study: str) -> dict:
+    """The detail block with every figure of `study` replaced by words, and every pair and filter
+    naming it dropped: what a seen holdout's study shows when the backtest did not echo its cut."""
+
+    def mine(x: dict) -> bool:
+        return x.get("study") == study
+
+    def blank(x: dict) -> dict:
+        return {"study": x["study"], "arm": x["arm"], "words": SEEN_HOLDOUT}
+
+    bands = detail.get("bands") or {}
+    years = detail.get("years") or {}
+    return {
+        **detail,
+        "cumulative": [blank(x) if mine(x) else x for x in detail.get("cumulative") or []],
+        "pairs": [p for p in detail.get("pairs") or [] if study not in (p["a"]["study"], p["b"]["study"])],
+        "bands": {**bands, "arms": [blank(x) if mine(x) else x for x in bands.get("arms") or []]},
+        "filters": [f for f in detail.get("filters") or [] if study not in (f.get("child"), f.get("parent"))],
+        "years": {**years, "arms": [blank(x) if mine(x) else x for x in years.get("arms") or []]},
+        "whole": [blank(x) if mine(x) else x for x in detail.get("whole") or []],
+    }
+
+
+def facts(studies: list[dict]) -> list[dict]:
+    """The three counted facts: each a count, what it is out of, its words and its rule."""
+    arms = [a for s in studies if s.get("comparable") for a in s.get("arms") or []]
+    readings = [c for a in arms for c in a.get("cells") or [] if c.get("kind") == "reading"]
+
+    def cleared(c: dict) -> bool:
+        bars = [b for b in (c.get("bars") or {}).values() if b.get("verdict") != "not applicable"]
+        return bool(bars) and all(b.get("verdict") == "pass" for b in bars) and c.get("holm_ok") is not False
+
+    counts = {
+        "passed": (sum(a.get("verdict") == "pass" for a in arms), len(arms)),
+        "cleared": (sum(cleared(c) for c in readings), len(readings)),
+        "delta_only": (
+            sum(a.get("verdict") == "fail" and a.get("failed") == ["delta"] for a in arms),
+            len(arms),
+        ),
+    }
+    return [
+        {"key": k, "count": n, "of": of, "words": FACT_RULES[k][0], "rule": FACT_RULES[k][1]}
+        for k, (n, of) in counts.items()
+    ]
+
+
 def _used_columns(columns: list[dict], studies: list[dict]) -> list[dict]:
     """The columns some kept window still stands behind, and the whole span."""
     spans = {(w["from"], w["through"]) for s in studies for w in s.get("windows") or []}
@@ -121,9 +231,11 @@ def compare(
     backtest: Backtest,
     *,
     licensed: Callable[[dict], bool] | None = None,
+    parent_of: Callable[[dict], dict | None] | None = None,
 ) -> dict:
     """The comparison of `picks` on `fill`. `rows` are the studies board's rows; `licensed(row)` is
-    given while the results gate is closed and says whether a study's figures are licensed."""
+    given while the results gate is closed and says whether a study's figures are licensed;
+    `parent_of(row)` gives a study's declared parent and filter, or None."""
     if fill not in FILLS:
         return {"ok": False, "error": f"fill is one of {', '.join(FILLS)}"}
     if not picks or len(picks) > MAX_STUDIES or len(set(picks)) != len(picks):
@@ -134,14 +246,25 @@ def compare(
         return {"ok": False, "error": f"no register row for study {', '.join(missing)}"}
     if licensed is not None and any(licensed(by_study[p]) for p in picks):
         return {"ok": False, "error": WITHHELD}
-    got = backtest(["read", "study-compare", "--ids", ",".join(picks), "--fill", fill])
+    argv = ["read", "study-compare", "--ids", ",".join(picks), "--fill", fill]
+    seen = [p for p in picks if by_study[p].get("holdout_seen")]
+    if seen:
+        argv += ["--design-only", ",".join(seen)]
+    parents = {p: d for p in picks if parent_of is not None and (d := parent_of(by_study[p])) is not None}
+    if parents:
+        argv += ["--parents", json.dumps(parents, sort_keys=True)]
+    got = backtest(argv)
     if not got or not got.get("ok"):
         return {"ok": False, "error": (got or {}).get("error") or "the backtest gave no comparison"}
     columns = got.get("columns") or []
+    detail = got.get("detail") or {}
     studies = []
     for s in got.get("studies") or []:
         words = register_words(by_study[s["study"]]) if s.get("study") in by_study else {}
         if s.get("comparable") and words.get("holdout_seen"):
+            first = (s.get("splits") or [None])[0]
+            if s.get("cut_before") != first:
+                detail = guard_detail(detail, s["study"])
             s = drop_seen_holdout(s, columns)
         studies.append({**words, **s})
     studies.sort(key=lambda s: picks.index(s["study"]) if s.get("study") in picks else len(picks))
@@ -157,5 +280,7 @@ def compare(
         "fill": got.get("fill", fill),
         "columns": kept,
         "studies": studies,
+        "facts": facts(studies),
+        "detail": detail,
         "definitions": list(DEFINITIONS),
     }

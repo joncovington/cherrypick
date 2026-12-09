@@ -30,6 +30,12 @@ def test_the_declared_rule_is_complete():
     kit_rule.check_rule(m.RULE)
 
 
+def test_the_declared_parent_is_item_123_and_its_own_floor():
+    """Compare › studies reads PARENT as a literal: it must name item 123 and this script's floor."""
+    assert m.PARENT["study"] == "item123"
+    assert m.PARENT["filter"] == {"measure": "prior_vix_close", "above": m.VIX_FLOOR}
+
+
 def test_the_result_is_one_the_queue_can_record():
     rows = [
         {

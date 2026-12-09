@@ -5,10 +5,24 @@ import type {
   StudyCompareBar,
   StudyCompareCell,
   StudyCompareColumn,
+  StudyCompareArmRef,
+  StudyCompareBandArm,
+  StudyCompareBands,
+  StudyCompareCurve,
   StudyCompareDefinition,
+  StudyCompareDetail,
+  StudyCompareFact,
   StudyCompareFill,
+  StudyCompareFilter,
+  StudyCompareFilterArm,
+  StudyCompareGroup,
+  StudyComparePair,
+  StudyComparePairCell,
   StudyCompareStudy,
+  StudyCompareWhole,
   StudyCompareWindow,
+  StudyCompareYearCell,
+  StudyCompareYears,
 } from "@console/shared";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
@@ -16,7 +30,8 @@ import { obj as rec } from "../readers/db.js";
 /**
  * Compare › studies (`python -m cherrypick.cli study-compare [--studies a,b] [--fill model|mid]`; the
  * orchestrator's `studycompare` over the backtest's `read study-compare`). Every figure, bar and word
- * is theirs: this renames the reply and decides nothing.
+ * is theirs: this renames the reply and decides nothing. The `detail` block under the table is readings
+ * only: each entry is rebuilt field by field, so no verdict word the reply might carry reaches the page.
  *
  * Memoised ~30 s per argument, as the Report tab is. The caller is NOT the gate: the route refuses
  * before reaching here unless the suite says `backtest_results: true`, and it checks each slug and the
@@ -127,7 +142,14 @@ function toArm(v: unknown): StudyCompareArm | null {
   const r = rec(v);
   const arm = s(r["arm"]);
   if (arm === null) return null;
-  return { arm, verdict: s(r["verdict"]), why: s(r["why"]), cells: list(r["cells"]).map(toCell).filter(nonNull) };
+  return {
+    arm,
+    verdict: s(r["verdict"]),
+    why: s(r["why"]),
+    baseline: r["baseline"] === true,
+    failed: strings(r["failed"]),
+    cells: list(r["cells"]).map(toCell).filter(nonNull),
+  };
 }
 
 function toWindow(v: unknown): StudyCompareWindow | null {
@@ -158,6 +180,149 @@ function toStudy(v: unknown): StudyCompareStudy | null {
     fills: strings(r["fills"]),
     windows: list(r["windows"]).map(toWindow).filter(nonNull),
     arms: list(r["arms"]).map(toArm).filter(nonNull),
+    cutBefore: s(r["cut_before"]),
+  };
+}
+
+function toFact(v: unknown): StudyCompareFact | null {
+  const r = rec(v);
+  const key = s(r["key"]);
+  const count = n(r["count"]);
+  const of = n(r["of"]);
+  const words = s(r["words"]);
+  const rule = s(r["rule"]);
+  if (key === null || count === null || of === null || words === null || rule === null) return null;
+  return { key, count, of, words, rule };
+}
+
+function toRef(r: Record<string, unknown>): StudyCompareArmRef | null {
+  const study = s(r["study"]);
+  const arm = s(r["arm"]);
+  return study === null || arm === null ? null : { study, arm };
+}
+
+function toCurve(v: unknown): StudyCompareCurve | null {
+  const r = rec(v);
+  const ref = toRef(r);
+  if (ref === null) return null;
+  const points = list(r["points"]).flatMap((p): [string, number][] => {
+    const d = Array.isArray(p) ? s(p[0]) : null;
+    const c = Array.isArray(p) ? n(p[1]) : null;
+    return d === null || c === null ? [] : [[d, c]];
+  });
+  const judged = list(r["judged"]).flatMap((w) => {
+    const from = s(rec(w)["from"]);
+    const through = s(rec(w)["through"]);
+    return from === null || through === null ? [] : [{ from, through }];
+  });
+  return { ...ref, points, judged, words: s(r["words"]) };
+}
+
+function toPairCell(v: unknown): StudyComparePairCell | null {
+  const r = rec(v);
+  const column = s(r["column"]);
+  if (column === null) return null;
+  return { column, sessions: n(r["sessions"]), meanDiff: n(r["mean_diff"]), t: n(r["t"]), words: s(r["words"]) };
+}
+
+function toPair(v: unknown): StudyComparePair | null {
+  const r = rec(v);
+  const a = toRef(rec(r["a"]));
+  const b = toRef(rec(r["b"]));
+  const kind = r["kind"] === "within" || r["kind"] === "across" ? r["kind"] : null;
+  if (a === null || b === null || kind === null) return null;
+  return { kind, a, b, cells: list(r["cells"]).map(toPairCell).filter(nonNull) };
+}
+
+function toGroup(v: unknown): StudyCompareGroup | null {
+  const r = rec(v);
+  const band = s(r["band"]);
+  return band === null ? null : { band, n: n(r["n"]) ?? 0, meanNet: n(r["mean_net"]), words: s(r["words"]) };
+}
+
+function toBandArm(v: unknown): StudyCompareBandArm | null {
+  const r = rec(v);
+  const ref = toRef(r);
+  return ref === null ? null : { ...ref, groups: list(r["groups"]).map(toGroup).filter(nonNull), words: s(r["words"]) };
+}
+
+function toBands(v: unknown): StudyCompareBands {
+  const r = rec(v);
+  const bands = list(r["bands"]).flatMap((b) => {
+    const name = s(rec(b)["name"]);
+    return name === null ? [] : [{ name, top: n(rec(b)["top"]) }];
+  });
+  return { bands, words: s(r["words"]), arms: list(r["arms"]).map(toBandArm).filter(nonNull) };
+}
+
+function toFilterArm(v: unknown): StudyCompareFilterArm | null {
+  const r = rec(v);
+  const arm = s(r["arm"]);
+  if (arm === null) return null;
+  const side = (x: unknown) => ({ n: n(rec(x)["n"]) ?? 0, meanNet: n(rec(x)["mean_net"]) });
+  return {
+    arm,
+    kept: side(r["kept"]),
+    setAside: side(r["set_aside"]),
+    noPrior: n(rec(r["no_prior"])["n"]) ?? 0,
+    diff: n(r["diff"]),
+    t: n(r["t"]),
+  };
+}
+
+function toFilter(v: unknown): StudyCompareFilter | null {
+  const r = rec(v);
+  const child = s(r["child"]);
+  const parent = s(r["parent"]);
+  if (child === null || parent === null) return null;
+  return { child, parent, words: s(r["words"]) ?? "", note: s(r["note"]), arms: list(r["arms"]).map(toFilterArm).filter(nonNull) };
+}
+
+function toYearCell(v: unknown): StudyCompareYearCell | null {
+  const r = rec(v);
+  const year = n(r["year"]);
+  return year === null ? null : { year, n: n(r["n"]), meanNet: n(r["mean_net"]), words: s(r["words"]) };
+}
+
+function toYears(v: unknown): StudyCompareYears {
+  const r = rec(v);
+  const arms = list(r["arms"]).flatMap((x) => {
+    const a = rec(x);
+    const ref = toRef(a);
+    return ref === null ? [] : [{ ...ref, cells: list(a["cells"]).map(toYearCell).filter(nonNull), words: s(a["words"]) }];
+  });
+  return { years: list(r["years"]).map(n).filter(nonNull), arms };
+}
+
+function toWhole(v: unknown): StudyCompareWhole | null {
+  const r = rec(v);
+  const ref = toRef(r);
+  if (ref === null) return null;
+  const source = r["source"] === "record" || r["source"] === "reading" ? r["source"] : null;
+  return {
+    ...ref,
+    trades: n(r["trades"]),
+    from: s(r["from"]),
+    through: s(r["through"]),
+    perYear: n(r["per_year"]),
+    yearNet: n(r["year_net"]),
+    drawdownP99Year: n(r["drawdown_p99_year"]),
+    worst: n(r["worst"]),
+    source,
+    words: s(r["words"]),
+  };
+}
+
+function toDetail(v: unknown): StudyCompareDetail | null {
+  if (v === null || typeof v !== "object") return null;
+  const r = rec(v);
+  return {
+    cumulative: list(r["cumulative"]).map(toCurve).filter(nonNull),
+    pairs: list(r["pairs"]).map(toPair).filter(nonNull),
+    bands: toBands(r["bands"]),
+    filters: list(r["filters"]).map(toFilter).filter(nonNull),
+    years: toYears(r["years"]),
+    whole: list(r["whole"]).map(toWhole).filter(nonNull),
   };
 }
 
@@ -179,6 +344,8 @@ export function shapeCompare(res: SpawnedJson, fill: StudyCompareFill): BridgedR
       columns: list(j["columns"]).map(toColumn).filter(nonNull),
       studies: list(j["studies"]).map(toStudy).filter(nonNull),
       definitions: list(j["definitions"]).map(toDefinition).filter(nonNull),
+      facts: list(j["facts"]).map(toFact).filter(nonNull),
+      detail: toDetail(j["detail"]),
       withheld: j["withheld"] === true,
     },
     error: null,

@@ -28,6 +28,8 @@ of what they hold), `run` (what every study's `study` step does the same way: it
 cut of what it reports beside the verdict, and the result file with a smoke marked for the queue),
 `rows` (the per-trade rows beside the result, `trades.jsonl`, cut to what the verdict read),
 `compare` (studies side by side from their results and rows: recorded parts, readings elsewhere),
+`detail` (the readings under that table: cumulative net, derived pairs, VIX bands, a declared
+parent's split, years, each arm's whole span),
 `bands` (MEIC's VIX bands, core's `volindex.MEIC_BANDS`) and
 `splits` (a share path restated across a split from the committed split calendar, `splits.csv`: the
 ex-date bar is post-split, earlier prices times `for / to`, volumes the other way).

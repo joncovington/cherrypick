@@ -408,6 +408,10 @@ export interface StudyCompareArm {
   /** The arm's recorded verdict and its one-line reason, from the study's result. */
   verdict: string | null;
   why: string | null;
+  /** The arm the study's other arms are paired against and the chart shows by default (`hold`, else its first). */
+  baseline: boolean;
+  /** The bars the last part its verdict read failed, from the record. */
+  failed: string[];
   cells: StudyCompareCell[];
 }
 
@@ -436,11 +440,128 @@ export interface StudyCompareStudy {
   fills: string[];
   windows: StudyCompareWindow[];
   arms: StudyCompareArm[];
+  /** Set when the figures under the table stop before this date (a seen holdout's first split). */
+  cutBefore: string | null;
 }
 
 export interface StudyCompareDefinition {
   term: string;
   text: string;
+}
+
+/** A fact counted from the record and the table, with the rule it was counted by. */
+export interface StudyCompareFact {
+  key: string;
+  count: number;
+  of: number;
+  words: string;
+  rule: string;
+}
+
+export interface StudyCompareArmRef {
+  study: string;
+  arm: string;
+}
+
+/** One arm's running net, one point per trade: `[date, cents]`. Words in place of points when withheld. */
+export interface StudyCompareCurve extends StudyCompareArmRef {
+  points: [string, number][];
+  judged: { from: string; through: string }[];
+  words: string | null;
+}
+
+/** One column of a pair: sessions both traded, the mean difference and its t, or words. */
+export interface StudyComparePairCell {
+  column: string;
+  sessions: number | null;
+  meanDiff: number | null;
+  t: number | null;
+  words: string | null;
+}
+
+/** A derived pair: `a` less `b`, within one study (against its baseline) or the same arm across two. */
+export interface StudyComparePair {
+  kind: "within" | "across";
+  a: StudyCompareArmRef;
+  b: StudyCompareArmRef;
+  cells: StudyComparePairCell[];
+}
+
+export interface StudyCompareGroup {
+  band: string;
+  n: number;
+  meanNet: number | null;
+  words: string | null;
+}
+
+export interface StudyCompareBandArm extends StudyCompareArmRef {
+  groups: StudyCompareGroup[];
+  words: string | null;
+}
+
+/** MEIC's VIX bands on the prior session's close; `top` null is unbounded. */
+export interface StudyCompareBands {
+  bands: { name: string; top: number | null }[];
+  words: string | null;
+  arms: StudyCompareBandArm[];
+}
+
+export interface StudyCompareSide {
+  n: number;
+  meanNet: number | null;
+}
+
+export interface StudyCompareFilterArm {
+  arm: string;
+  kept: StudyCompareSide;
+  setAside: StudyCompareSide;
+  noPrior: number;
+  diff: number | null;
+  t: number | null;
+}
+
+/** A picked child's declared filter splitting its picked parent's trades. */
+export interface StudyCompareFilter {
+  child: string;
+  parent: string;
+  words: string;
+  note: string | null;
+  arms: StudyCompareFilterArm[];
+}
+
+export interface StudyCompareYearCell {
+  year: number;
+  n: number | null;
+  meanNet: number | null;
+  words: string | null;
+}
+
+export interface StudyCompareYears {
+  years: number[];
+  arms: (StudyCompareArmRef & { cells: StudyCompareYearCell[]; words: string | null })[];
+}
+
+/** One arm over its own span: the tail figures are the record's or a reading's, as `source` says. */
+export interface StudyCompareWhole extends StudyCompareArmRef {
+  trades: number | null;
+  from: string | null;
+  through: string | null;
+  perYear: number | null;
+  yearNet: number | null;
+  drawdownP99Year: number | null;
+  worst: number | null;
+  source: "record" | "reading" | null;
+  words: string | null;
+}
+
+/** The readings under the table. Never a verdict. */
+export interface StudyCompareDetail {
+  cumulative: StudyCompareCurve[];
+  pairs: StudyComparePair[];
+  bands: StudyCompareBands;
+  filters: StudyCompareFilter[];
+  years: StudyCompareYears;
+  whole: StudyCompareWhole[];
 }
 
 /** The comparison of the picks, or with none picked every study and whether it can be compared. */
@@ -449,6 +570,9 @@ export interface StudyCompare {
   columns: StudyCompareColumn[];
   studies: StudyCompareStudy[];
   definitions: StudyCompareDefinition[];
+  facts: StudyCompareFact[];
+  /** Null on the list form. */
+  detail: StudyCompareDetail | null;
   /** The list form while the results gate is closed: names and register words only. */
   withheld: boolean;
 }

@@ -143,6 +143,90 @@ describe("study compare route", () => {
     expect(d.studies[1]).toMatchObject({ study: "item8", comparable: false, why: "no rows file" });
   });
 
+  it("renames the detail block and the facts, and no detail entry carries a verdict", async () => {
+    setBridgeCaller(() => features({ backtest_results: true }));
+    const detail = {
+      cumulative: [
+        {
+          study: "item7",
+          arm: "hold",
+          points: [["2020-01-02", 1250], ["bad"]],
+          judged: [{ from: "2020-01-02", through: "2022-05-13" }],
+          verdict: "pass",
+        },
+      ],
+      pairs: [
+        {
+          kind: "within",
+          a: { study: "item7", arm: "stop1" },
+          b: { study: "item7", arm: "hold" },
+          cells: [{ column: "c0", sessions: 40, mean_diff: 2.5, t: 1.1, verdict: "pass" }],
+        },
+      ],
+      bands: {
+        bands: [
+          { name: "low", top: 18 },
+          { name: "crisis", top: null },
+        ],
+        arms: [{ study: "item7", arm: "hold", groups: [{ band: "low", n: 3, mean_net: 4.5 }] }],
+      },
+      filters: [
+        {
+          child: "item8",
+          parent: "item7",
+          words: "prior close above 18",
+          arms: [
+            {
+              arm: "hold",
+              kept: { n: 5, mean_net: 3 },
+              set_aside: { n: 6, mean_net: 1 },
+              no_prior: { n: 1 },
+              diff: 2,
+              t: 0.7,
+              verdict: "pass",
+            },
+          ],
+        },
+      ],
+      years: { years: [2020], arms: [{ study: "item7", arm: "hold", cells: [{ year: 2020, n: 4, mean_net: 2.25 }] }] },
+      whole: [
+        {
+          study: "item7",
+          arm: "hold",
+          trades: 300,
+          per_year: 150,
+          year_net: 450,
+          drawdown_p99_year: -900,
+          worst: -120,
+          source: "record",
+          verdict: "fail",
+        },
+      ],
+    };
+    const facts = [{ key: "passed", count: 0, of: 4, words: "arms passed", rule: "recorded passes" }, { key: "bad" }];
+    stub(() => ({
+      ok: true,
+      json: { ...COMPARE, detail, facts, studies: [{ ...COMPARE.studies[0], cut_before: "2021-01-01" }] },
+      error: null,
+    }));
+    const d = (await app.inject({ method: "GET", url: "/api/compare/studies?s=item7&fill=model" })).json().data;
+    expect(d.facts).toEqual([{ key: "passed", count: 0, of: 4, words: "arms passed", rule: "recorded passes" }]);
+    expect(d.studies[0].cutBefore).toBe("2021-01-01");
+    expect(d.detail.cumulative[0].points).toEqual([["2020-01-02", 1250]]);
+    expect(d.detail.pairs[0].cells[0]).toEqual({ column: "c0", sessions: 40, meanDiff: 2.5, t: 1.1, words: null });
+    expect(d.detail.bands.bands[1]).toEqual({ name: "crisis", top: null });
+    expect(d.detail.filters[0].arms[0]).toEqual({
+      arm: "hold",
+      kept: { n: 5, meanNet: 3 },
+      setAside: { n: 6, meanNet: 1 },
+      noPrior: 1,
+      diff: 2,
+      t: 0.7,
+    });
+    expect(d.detail.whole[0]).toMatchObject({ perYear: 150, yearNet: 450, drawdownP99Year: -900, source: "record" });
+    expect(JSON.stringify(d.detail)).not.toMatch(/verdict/);
+  });
+
   it("lists every study with no picks, and memoises per argument", async () => {
     setBridgeCaller(() => features({ backtest_results: true }));
     stub(() => ({ ok: true, json: { ok: true, studies: [{ study: "item7", comparable: false, why: "no rows file" }] }, error: null }));
