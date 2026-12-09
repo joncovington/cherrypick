@@ -174,7 +174,13 @@ EXIT_KEYS = {
     "delta_limit",
     "close_at_dte",
     "hold_sessions",
+    "roll",
 }
+#: `exit.roll`'s keys: the exits that roll (`ROLL_ON`) and the far leg's floor in calendar days.
+ROLL_KEYS = {"on", "far_min_dte"}
+#: The exits a roll can take the place of, each with the exit key it needs: the two that read the near
+#: expiry.
+ROLL_ON = {"dte": "close_at_dte", "time": "close_before_expiry_min"}
 #: Each strike rule's keys beyond `rule`, `match` and `round` ({key: required}).
 _SHIFT = {"points": False, "pct": False}
 STRIKE_KEYS = {
@@ -276,6 +282,33 @@ def _far_problems(name: str, arm: dict) -> list[str]:
         p.append(
             f"{name}.exit.close_before_expiry_min: required with a far leg, to close before the near expiry"
         )
+    return p
+
+
+def _roll_problems(name: str, arm: dict) -> list[str]:
+    """`exit.roll`: `on` lists the exits that roll (`ROLL_ON`), each set in the arm's own exits;
+    `far_min_dte` is the far leg's floor, a whole number of calendar days, never defaulted. A roll keeps
+    a far leg, so the arm needs one, and holds one position at a time: two chains rolling on one
+    session would share a position id."""
+    ex = arm.get("exit") or {}
+    if "roll" not in ex:
+        return []
+    roll, where = ex["roll"], f"{name}.exit.roll"
+    if not isinstance(roll, dict):
+        return [f"{where}: {{'on': [...], 'far_min_dte': days}}"]
+    p = [f"{where}: unknown key {k!r}" for k in sorted(set(roll) - ROLL_KEYS)]
+    on = roll.get("on")
+    if not isinstance(on, list) or not on or any(k not in ROLL_ON for k in on):
+        p.append(f"{where}.on: a list of {', '.join(sorted(ROLL_ON))}")
+    else:
+        p += [f"{where}.on: {k!r} needs exit.{ROLL_ON[k]}" for k in on if ex.get(ROLL_ON[k]) is None]
+    if not _whole(roll.get("far_min_dte")):
+        p.append(f"{where}.far_min_dte: required, a whole number of days, 0 or more")
+    legs = [g for g in (internal_leg(raw)[0] for raw in arm.get("legs") or []) if g is not None]
+    if not any(g.get("expiry") == "far" for g in legs):
+        p.append(f"{where}: needs a leg on the far expiry, the leg a roll keeps")
+    if (arm.get("limits") or {}).get("max_open") != 1:
+        p.append(f"{where}: needs limits.max_open 1")
     return p
 
 
@@ -731,6 +764,7 @@ def validate(arm: dict) -> list[str]:
         return p + [f"{name}: missing {k!r}" for k in missing]
     p.extend(_expiry_problems(f"{name}.expiry", arm["expiry"]))
     p.extend(_far_problems(name, arm))
+    p.extend(_roll_problems(name, arm))
     # A name, or null for no group: a change laid over a shipped automation takes it out of its group.
     g = arm.get("group")
     if g is not None and not (isinstance(g, str) and g.strip() == g != ""):

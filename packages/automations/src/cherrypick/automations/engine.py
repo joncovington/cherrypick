@@ -1,11 +1,14 @@
 """The rules engine: `decide` turns an arm and a snapshot into an entry or the reason there is none;
-`manage` says whether an open position should be closed now; `close_position` prices the close and
-returns the trade. Pure and deterministic: the same arm and snapshot give the same answer from the
+`manage` says whether an open position should be closed now; `exit_step` says whether that exit closes
+it, rolls its near legs (`roll_position`, an arm with `exit.roll`) or waits; `close_position` prices the
+close and returns the trade. Pure and deterministic: the same arm and snapshot give the same answer from the
 backtest driver and the paper loop, which differ only in how they BUILD the snapshot.
 """
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -438,6 +441,18 @@ def held(entry: Entry, symbol: str) -> OpenPosition:
 
 
 # --------------------------------------------------------------------------- holding
+def held_rules(arm: dict) -> dict:
+    """The exit rules a position is held under: the arm's `exit`, and with a roll (`exit.roll`) the
+    expiry rule and the legs the roll places its new near legs by, taken at entry so a position rolls by
+    the rules it was entered under. Rules already carrying them (a held position's) are returned whole."""
+    rules = arm.get("exit") or {}
+    roll = rules.get("roll")
+    if not roll or "legs" in roll:
+        return rules
+    taken = copy.deepcopy({"expiry": arm["expiry"], "legs": arm["legs"]})
+    return {**rules, "roll": {**roll, **taken}}
+
+
 class Position:
     """An open position: the entry, plus what the exit rules read."""
 
@@ -445,7 +460,7 @@ class Position:
         self.entry = entry
         self.arm = arm["name"]
         self.symbol = arm["symbol"]
-        self.exit_rules = arm.get("exit", {})
+        self.exit_rules = held_rules(arm)
         #: The best open P&L at the mid `manage` has read (whole-position dollars), for a trailing stop.
         #: The paper ledger keeps it between ticks; the driver keeps the object.
         self.peak_pnl = peak_pnl
@@ -785,6 +800,125 @@ def close_position(pos: Position, kind: str, snap: Snapshot, *, costs: dict | No
     if far:
         trade["bounded"] = True  # a leg beyond the band, closed at the costly end of its range
     return trade
+
+
+# --------------------------------------------------------------------------- the roll
+def exit_step(pos: Position, sig: tuple[str, object], snap: Snapshot, *, costs: dict | None = None) -> tuple:
+    """What a due exit `sig` (`manage`'s) does to `pos` now: `("close", kind)` closes the whole position
+    (`close_position`), `("roll", trade, entry)` closes the cycle as `trade` and holds `entry`, the
+    successor, and `("wait", reason)` does nothing this tick.
+
+    An exit rolls when the position's rules carry `roll` and name the exit in `roll.on`; any other exit
+    closes the whole position. A roll whose far leg is `far_min_dte` or fewer calendar days from expiry
+    closes the whole position, with the exit's own kind. A roll that cannot be made (`roll_position`'s
+    reason) waits for the next tick; on the near expiry's own session, in its last `HOLD_CLOSE_MIN`
+    minutes, it closes the whole position as `time` instead."""
+    roll = pos.exit_rules.get("roll")
+    kind = sig[0]
+    if not roll or kind not in roll["on"]:
+        return ("close", kind)
+    e = pos.entry
+    far = min(g.expiry for g in e.legs if g.expiry)
+    if (date.fromisoformat(far) - snap.session_date).days <= roll["far_min_dte"]:
+        return ("close", kind)
+    made = roll_position(pos, snap, costs=costs)
+    if not isinstance(made, str):
+        return ("roll", *made)
+    if snap.session == e.expiry and snap.minute >= snap.close_minute - HOLD_CLOSE_MIN:
+        return ("close", "time")
+    return ("wait", made)
+
+
+def roll_expiry(roll: dict, snap: Snapshot, near: str, far: str) -> str | None:
+    """The near expiry a roll moves to: the held rule's (`roll.expiry`) resolved on `snap`, strictly
+    after the old `near` and before `far`, and not already due under the roll's own triggers (`dte`:
+    more than `close_at_dte` days out; `time`: after the session). None when there is none."""
+    rule = roll["expiry"]
+    exits = roll.get("exits") or {}
+    listed = sorted(e for e in snap.chains if near < e < far)
+    dte = exits.get("close_at_dte") if "dte" in roll["on"] else None
+    if dte is not None:
+        listed = [e for e in listed if (date.fromisoformat(e) - snap.session_date).days > dte]
+    if not listed:
+        return None
+    return _resolve(rule, dataclasses.replace(snap, chains={e: snap.chains[e] for e in listed}), after=near)
+
+
+def roll_position(pos: Position, snap: Snapshot, *, costs: dict | None = None):
+    """Roll `pos` on `snap`: every near leg bought back at the mid and re-placed by its own strike rule on
+    the roll's expiry (`roll_expiry`), every far leg kept at its strike and expiry. Returns (trade, entry):
+    the cycle closed as `roll`, the far legs valued at their mid with no fee or slippage, and the
+    successor's entry, its far legs taken at that same mid and its fees and slippage the new near legs'
+    alone. The long's spread is charged at its real open and close only, and the cycles' gross adds up to
+    the chain's cash flows. Or the reason it cannot be made: `half_day`, `entry_session`, `no_expiry`,
+    `strike:<leg>`, `unpriced`, `unrealistic_price` or `undefined_risk`."""
+    e = pos.entry
+    roll = pos.exit_rules["roll"]
+    if cal.is_early_close(snap.session_date):
+        return "half_day"
+    if snap.session == e.session:
+        return "entry_session"
+    far_held = [g for g in e.legs if g.expiry]
+    far = min(g.expiry for g in far_held)
+    exits = {k: v for k, v in pos.exit_rules.items() if k != "roll"}
+    expiry = roll_expiry({**roll, "exits": exits}, snap, e.expiry, far)
+    if expiry is None:
+        return "no_expiry"
+    old = held_chain(e, snap)
+    if old is None or far not in snap.chains:
+        return "unpriced"
+    chain = snap.chains[expiry].with_others({far: snap.chains[far]})
+    chosen: dict[str, float] = {}
+    legs: list[Leg] = []
+    by_name = {g.name: g for g in e.legs}
+    for spec in roll["legs"]:
+        if spec.get("expiry") == "far":
+            kept = by_name[spec["name"]]
+            chosen[kept.name] = kept.strike
+            legs.append(kept)
+            continue
+        k = strikes.pick(spec["strike"], spec["right"], snap, chain, chosen)
+        if k is None or chain.get(k, spec["right"]) is None:
+            return f"strike:{spec['name']}"
+        chosen[spec["name"]] = k
+        legs.append(Leg(spec["name"], spec["right"], spec["side"], k, None))
+    near_old = [g for g in e.legs if not g.expiry]
+    near_new = [g for g in legs if not g.expiry]
+    out_q = pricing.quotes_for(near_old, old)
+    far_q = pricing.quotes_for(far_held, chain)
+    new_q = pricing.quotes_for(legs, chain)
+    if out_q is None or far_q is None or new_q is None or not all(x.get("ask") for x, _ in out_q + far_q):
+        return "unpriced"
+    buyback = [(x, -n) for x, n in out_q]
+    sale = pricing.quotes_for(near_new, chain)
+    prices = pricing.structure_prices(new_q)
+    if pricing.structure_prices(buyback) is None or pricing.structure_prices(sale) is None or prices is None:
+        return "unpriced"
+    exit_credit = sum(n * (x["bid"] + x["ask"]) / 2 for x, n in out_q + far_q)
+    if not pricing.within_bounds(e.legs, exit_credit) or not pricing.within_bounds(legs, -prices["mid"]):
+        return "unrealistic_price"
+    profit, loss = pricing.payoff_extremes(legs, prices["mid"])
+    if loss is None:
+        return "undefined_risk"
+    qty, sym = e.quantity, pos.symbol
+    slip_out = {k: pricing.slippage(k, buyback, qty, sym, costs) for k in pricing.KINDS}
+    fee_out = pricing.close_fee(sym, qty, near_old)
+    trade = _trade(pos, "roll", snap.session, snap.minute, exit_credit, slip_out, fee_out, 0.0)
+    successor = Entry(
+        arm=e.arm,
+        session=snap.session,
+        minute=snap.minute,
+        expiry=expiry,
+        legs=legs,
+        quantity=qty,
+        prices=prices,
+        max_loss=loss,
+        max_profit=profit,
+        spot=snap.spot,
+        slippage={k: pricing.slippage(k, sale, qty, sym, costs) for k in pricing.KINDS},
+        fees_open=pricing.open_fee(sym, qty, near_new),
+    )
+    return trade, successor
 
 
 def settle_position(pos: Position, settle: float, session: str | None = None) -> dict:
