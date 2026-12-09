@@ -49,6 +49,7 @@ NO_SESSIONS = "no sessions"
 FILTERED = "filtered out"
 FEW = "under two shared sessions"
 SAME = "the same difference every shared session: no t"
+NONE = "no difference on any shared session"
 MEASURES = {"prior_vix_close"}
 
 
@@ -152,6 +153,8 @@ def pair_cell(rows_a: list[dict], rows_b: list[dict]) -> dict:
     if len(shared) < 2:
         return {"sessions": len(shared), "words": FEW}
     mean, sd = mean_sd(diffs)
+    if all(d == 0 for d in diffs):
+        return {"sessions": len(shared), "words": NONE}
     if not sd:
         return {"sessions": len(shared), "mean_diff": round(mean, 2), "words": SAME}
     return {

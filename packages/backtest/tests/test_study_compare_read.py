@@ -251,7 +251,9 @@ def test_a_pair_is_the_mean_difference_on_shared_sessions_with_its_t():
     b = [{"date": f"2020-01-0{i}", "net": 10.0} for i in (2, 3, 6)]
     # By hand: differences 1, 2, 3 on the three shared days; mean 2, sd 1, t = 2 / (1 / sqrt 3).
     assert detail.pair_cell(a, b) == {"sessions": 3, "mean_diff": 2.0, "t": round(2 * 3**0.5, 2)}
-    assert detail.pair_cell(b, b) == {"sessions": 3, "mean_diff": 0.0, "words": detail.SAME}
+    assert detail.pair_cell(b, b) == {"sessions": 3, "words": detail.NONE}
+    plus = [{**r, "net": r["net"] + 1.5} for r in b]
+    assert detail.pair_cell(plus, b) == {"sessions": 3, "mean_diff": 1.5, "words": detail.SAME}
     assert detail.pair_cell(a[:1], b) == {"sessions": 1, "words": detail.FEW}
 
 
