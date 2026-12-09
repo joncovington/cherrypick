@@ -27,6 +27,7 @@ chain paths a study declared in its own requests file, the only ones it may read
 of what they hold), `run` (what every study's `study` step does the same way: its progress file, the
 cut of what it reports beside the verdict, and the result file with a smoke marked for the queue),
 `rows` (the per-trade rows beside the result, `trades.jsonl`, cut to what the verdict read),
+`observation` (an observation's result and rows: a study declared and run, never judged),
 `compare` (studies side by side from their results and rows: recorded parts, readings elsewhere),
 `detail` (the readings under that table: cumulative net, derived pairs, VIX bands, a declared
 parent's split, years, each arm's whole span),

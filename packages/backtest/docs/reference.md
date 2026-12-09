@@ -49,6 +49,15 @@ trades split by its child's filter with Welch's t (`core.stats.welch`), years, a
 span (its tail figures the recorded part's where the span is one judged part on the verdict's fill,
 else a reading). `--design-only a,b` cuts those studies before their first split before anything is
 summed, and each echoes `cut_before`; `--parents` is a JSON object of each child's `PARENT`.
+An observation (`core.observationresult`: declared and run, never judged; written by
+`study/observation.py` with no verdict fill, every window unjudged and each arm's `n` its model-fill
+rows) is read the same way and never has a `verdict` cell: a result out of its shape, a header with a
+verdict fill or a judged window, or counts that differ is refused. It echoes `observation`, and each
+arm that replays another study's arm echoes `replays`: that study and arm, `eligible` when the study is
+a comparable pick with that arm, both recorded the fill read and their reading rules are equal but for
+the tail's seed (`why` when not), the replayed study's `first_split` from its own result, picked or
+not, and the arm's `last` row date over every fill. Its pairs and baselines are taken per study it
+replays.
 `trades.jsonl` is derived like the result: `purge --derived` removes it.
 The page is always shown; **what shows this package's licensed results fails closed**: the runs and
 data tabs, run figures, study reports and notes, queue logs and licensed signal studies are shown

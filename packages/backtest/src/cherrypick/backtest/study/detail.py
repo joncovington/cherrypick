@@ -6,7 +6,8 @@ studies and the same fill. Every figure here is a reading, and none carries a ve
 - `cumulative`: each arm's running net, one point per trade in date order, in cents, with the study's
   judged windows for the band above the chart.
 - `pairs`: derived, never picked. Each arm against its own study's baseline arm (`hold`, else its
-  first), and each arm name two picks share (the later pick less the earlier). Per column, on the
+  first; an observation has one per study it replays, `baselines`), and each arm name two picks share
+  (the later pick less the earlier). Per column, on the
   sessions both sides traded only: their count, the mean difference and the t on the differences.
 - `bands`: each arm's trades in MEIC's VIX bands (`study.bands`) by the prior session's Cboe close, a
   band holding up to and including its top as MEIC's loop bands, plus the trades with no prior close,
@@ -57,6 +58,29 @@ MEASURES = {"prior_vix_close"}
 def baseline_of(arms: list[str]) -> str:
     """The arm every other arm of a study is paired against, and the chart shows by default."""
     return "hold" if "hold" in arms else arms[0]
+
+
+def baselines(study: dict) -> dict[str, str]:
+    """Each arm's baseline: the arm it is paired against. A study has one (`baseline_of`). An
+    observation has one per study it replays, the arm replaying that study's `hold` (else the group's
+    first), and one for its arms that replay nothing, so a replay is never paired across studies."""
+    arms = list(study["doc"]["arms"])
+    obs = study["doc"].get("observation")
+    if not isinstance(obs, dict):
+        base = baseline_of(arms)
+        return dict.fromkeys(arms, base)
+    replays = obs.get("replays") or {}
+    groups: dict[str | None, list[str]] = {}
+    for a in arms:
+        groups.setdefault((replays.get(a) or {}).get("study"), []).append(a)
+    out = {}
+    for key, group in groups.items():
+        if key is None:
+            base = baseline_of(group)
+        else:
+            base = next((a for a in group if replays[a].get("arm") == "hold"), group[0])
+        out.update(dict.fromkeys(group, base))
+    return out
 
 
 def cut_of(study: dict, design_only: set[str]) -> str | None:
@@ -278,9 +302,8 @@ def plan(
 
     pairs = []
     for s in studies:
-        arms = list(s["doc"]["arms"])
-        base = baseline_of(arms)
-        pairs += [pair((s["study"], a), (s["study"], base), "within") for a in arms if a != base]
+        bases = baselines(s)
+        pairs += [pair((s["study"], a), (s["study"], b), "within") for a, b in bases.items() if a != b]
     for i, early in enumerate(studies):
         for late in studies[i + 1 :]:
             for a in late["doc"]["arms"]:

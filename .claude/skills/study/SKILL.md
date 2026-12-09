@@ -41,7 +41,12 @@ in, not a copy of those.
    paste it into the section and fill the rest by hand. Its `card` is required whole: `purpose`,
    `hypothesis`, `hope` (what we hope to find), `if_pass` and `if_fail` (which module, automation or
    experiment changes, and how), each a sentence or two in plain words with no decimal or dollar figure. The block
-   never carries `status`, `outcome`, `acted` or anything the machine records.
+   never carries `status`, `outcome`, `acted` or anything the machine records. An observation (a
+   study that sets a structure beside judged ones and is never judged itself) takes `--observation`:
+   its `RULE` holds the reading bars it is read on, the same as the studies beside it with no split,
+   and its `OBSERVATION` names each arm it replays, with the study and arm, and in `already_read` one
+   line of words naming any of its sessions another study already judged or replayed (the SPX
+   same-day sessions item 124 judged, for one). It is recorded as an observation, never a verdict.
 8. **Fill the script's `RULE` and `CHAIN`** with the declared values. `RULE`'s test fails until it is
    filled, and the stall test fails until `_small_store` is written: both are meant to. Keep the
    result in the shape the queue records (`result_doc`, held by its test): a study judged by a rule

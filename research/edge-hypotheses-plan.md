@@ -42,6 +42,14 @@ Every declaration from here on carries these lines, written before any look. Dec
 written are not re-judged. The arithmetic is `cherrypick.core.robustness`
 (`docs/trading-book-review-plan.md (tag archive/docs-2026-11)` B12, B13, B9).
 
+- **An observation** is declared like any study, from `tools/study_new.py itemN <name> --observation`:
+  a study that sets a structure beside judged ones (a replay of their arms over sessions they did not
+  run, or a structure no study judged) and is never judged itself. The section says what it replays
+  and why; its script's `RULE` holds the reading bars it is read on (the studies' own, no split) and its
+  `OBSERVATION` names each arm it replays and, in one line of words, the sessions another study already
+  judged or replayed. The queue records it with the status `observation`, never a verdict, and Compare
+  → `studies` reads every figure of it as a reading. One that replays a study whose holdout was seen,
+  past that study's design part, is withheld from the comparison.
 - **A register row**, declared in the section itself as one fenced `register-row` block (a JSON object;
   `tools/study_new.py` prints one with the study's script and test filled in): the four parts, the
   mechanism, the rival explanations each with the check that rules it out, the tags, `scripts` and

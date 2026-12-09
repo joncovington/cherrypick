@@ -21,6 +21,13 @@ judged, else `failed`; the
 outcome is words (each arm and its word, never a figure); the result file is a `{home}/` path. A study
 is recorded once: a row that is not `declared` is refused, so a re-run never rewrites a verdict.
 
+An observation (`cherrypick.core.observationresult`) is declared and run, never judged. It is recorded
+as one, with the status `observation` and a constant outcome, only when both its script on main
+declares an `OBSERVATION` and its result echoes one, and the result is in the observation shape against
+the script's literals. A script that declares one with a result that does not, or a result that says
+observation from a script that does not, is refused: an observation is never recorded as a verdict,
+nor a verdict as an observation. Every other record reads no script beyond what it did before.
+
 A recorded study whose result files show a holdout its verdict did not read is marked
 `holdout_seen` (`mark_holdout_seen`, `tools/mark_holdout_seen.py`): a re-test has no clean holdout.
 """
@@ -33,7 +40,7 @@ from datetime import datetime
 from pathlib import Path
 
 from cherrypick.core import home as core_home
-from cherrypick.core import studyresult
+from cherrypick.core import observationresult, studyresult
 from cherrypick.core.clock import ET
 from cherrypick.core.jsonio import write_json_atomic
 
@@ -48,7 +55,15 @@ RESULT_PREFIX = "{home}/"
 
 #: `provisional` reads "history pass", never the word itself: `hypotheses.is_provisional` reads that
 #: word in an outcome for an older meaning (an earlier study read the same data).
-HEAD = {"passed": "pass", "failed": "fail", "no_verdict": "no verdict", "provisional": "history pass"}
+HEAD = {
+    "passed": "pass",
+    "failed": "fail",
+    "no_verdict": "no verdict",
+    "provisional": "history pass",
+    "observation": "observation",
+}
+OBSERVATION = "observation"
+OBSERVATION_OUTCOME = "observation: declared and run, never judged"
 
 
 class Refused(ValueError):
@@ -124,15 +139,20 @@ def record(
     by: str,
     paragraph: str | None = None,
     now: datetime | None = None,
+    observation: bool = False,
 ) -> dict:
     """Write one study's verdict into its register row, and its Result paragraph where it has none.
     Refuses a study that is not a `declared` row, a status that is not a verdict, an outcome with a
-    figure, and a result that is not a `{home}/` path."""
+    figure, and a result that is not a `{home}/` path. `observation` records the status `observation`
+    instead, which only `record_finished` sends, from a result it has held to the shape."""
     from . import hypotheses
 
     if not ITEM_STUDY.match(study or ""):
         raise Refused(f"{study!r} is not a study slug like item90")
-    if status not in STATUSES:
+    if observation:
+        if status != OBSERVATION:
+            raise Refused("an observation's status is observation")
+    elif status not in STATUSES:
         raise Refused(f"status is one of {', '.join(STATUSES)}")
     if not (isinstance(result, str) and result.startswith(RESULT_PREFIX) and result.endswith(".json")):
         raise Refused(f"the result must be a {RESULT_PREFIX}....json path")
@@ -189,6 +209,57 @@ def declared_verdicts(doc: dict, script: str, root: Path | None = None) -> dict[
         raise Refused(f"{script} could not be read ({type(exc).__name__})") from None
 
 
+def _script_source(script: str | None, root: Path | None) -> str | None:
+    """The script's text in the checkout, or None when no script is named or it cannot be read."""
+    from . import researchqueue
+
+    if script is None:
+        return None
+    try:
+        return ((root or researchqueue.repo_root()) / script).read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def observation_paragraph(day: str) -> str:
+    """An observation's Result paragraph: the word, then what it is."""
+    return f"{_head(OBSERVATION, day)}\n  Declared and run, never judged: every figure of it is a reading."
+
+
+def record_observation(
+    study: str, result: str, doc: dict, script: str, *, by: str, root: Path | None
+) -> dict:
+    """Record an observation whose result is in the shape against the RULE and OBSERVATION its script
+    declares on main. `Refused` with why otherwise."""
+    from . import researchqueue, studyautoqueue
+
+    if doc.get("smoke") is True:
+        raise Refused("the result is a smoke's: a smoke is never recorded")
+    root = root or researchqueue.repo_root()
+    why = studyautoqueue.on_branch(root) or studyautoqueue.on_main(root, script)
+    if why:
+        raise Refused(f"{why}, so its declared observation cannot be read from main")
+    try:
+        rule, obs = observationresult.declared((root / script).read_text(encoding="utf-8"))
+    except observationresult.Unrecordable as exc:
+        raise Refused(f"{script}: {exc}") from None
+    except OSError as exc:
+        raise Refused(f"{script} could not be read ({type(exc).__name__})") from None
+    found = observationresult.problems(doc, rule, obs)
+    if found:
+        raise Refused(f"{script}: {'; '.join(found)}")
+    day = datetime.now(ET).date().isoformat()
+    return record(
+        study,
+        OBSERVATION,
+        OBSERVATION_OUTCOME,
+        result,
+        by=by,
+        paragraph=observation_paragraph(day),
+        observation=True,
+    )
+
+
 def declared_paragraph(status: str, doc: dict, day: str) -> str:
     """A Result paragraph for a study that judged itself: the verdict word, then each arm's why."""
     arms = "\n".join(f"  `{a}` {b['verdict']}: {b['why']}." for a, b in doc["arms"].items())
@@ -217,6 +288,15 @@ def record_finished(
     if not isinstance(doc, dict):
         raise Refused("the row wrote no result")
     result = home_path(output)
+    source = _script_source(script, root)
+    declares = source is not None and observationresult.declares_observation(source)
+    if declares or "observation" in doc:
+        if not (declares and "observation" in doc):
+            raise Refused(
+                "an observation is recorded only when its script declares OBSERVATION and its result echoes "
+                "it: the script and the result must both be an observation's"
+            )
+        return record_observation(study, result, doc, str(script), by=by, root=root)
     day = datetime.now(ET).date().isoformat()
     try:
         verdicts = kit_verdicts(doc)

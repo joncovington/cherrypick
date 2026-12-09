@@ -419,3 +419,159 @@ def test_the_read_verb_passes_design_only_and_parents(root, monkeypatch, capsys)
     got = json.loads(capsys.readouterr().out)
     assert got["detail"]["filters"][0]["parent"] == "item1"
     assert cli.main(["read", "study-compare", "--ids", "item1", "--parents", "[1]"]) == 1
+
+
+# --------------------------------------------------------------------------- observations (slice 4)
+from cherrypick.backtest.study import observation as kit_obs  # noqa: E402
+
+#: An observation's reading bars: the studies' own with no split and no coverage, its own tail seed.
+OBS_RULE = {k: v for k, v in RULE.items() if k != "coverage"} | {"tail": {**RULE["tail"], "seed": 11}}
+
+
+def _write_obs(
+    root,
+    name,
+    *,
+    year,
+    replays,
+    own=(),
+    rule=OBS_RULE,
+    fills=("model", "mid"),
+    head=None,
+    doc_over=None,
+    rows_n=None,
+):
+    """One observation's folder as `study.observation` writes it: every window unjudged."""
+    days = _days(year)
+    names = [*replays, *own]
+    arms = {a: [_row(d, i, 10.0 + k) for i, d in enumerate(days)] for k, a in enumerate(names)}
+    by_fill = {f: arms for f in fills}
+    obs = {"replays": replays, "already_read": "invented sessions another study read"}
+    doc = kit_obs.result_doc(rule=rule, observation=obs, arms=arms, inputs={"sha256": name})
+    if rows_n is not None:
+        doc["arms"][names[0]]["n"] = rows_n
+    doc.update(doc_over or {})
+    lines = kit_obs.lines(
+        study=name,
+        inputs=doc["inputs"],
+        by_fill=by_fill,
+        windows=[{"key": "read", "from": f"{year}-01-01", "through": f"{year}-12-31"}],
+    )
+    lines[0].update(head or {})
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "results.json").write_text(json.dumps(doc, default=str), encoding="utf-8")
+    kit_rows.write(folder, lines, smoke=False)
+    return folder
+
+
+REPLAYS = {"r_hold": {"study": "item1", "arm": "hold"}, "r_stop1": {"study": "item1", "arm": "stop1"}}
+
+
+def _study(out, name):
+    return next(x for x in out["studies"] if x["study"] == name)
+
+
+def test_an_observation_reads_as_readings_and_echoes_what_it_replays(root):
+    _write_obs(root, "item9100", year=2021, replays=REPLAYS, own=("own",))
+    out = compare.compare(root, ["item1", "item9100"], workers=1)
+    s = _study(out, "item9100")
+    assert s["comparable"] and s["observation"]["replays"] == REPLAYS
+    assert s["observation"]["already_read"] == "invented sessions another study read"
+    kinds = {c["kind"] for a in s["arms"] for c in a["cells"]}
+    assert "verdict" not in kinds and "reading" in kinds
+    arms = {a["arm"]: a for a in s["arms"]}
+    assert arms["r_hold"]["verdict"] is None and arms["r_hold"]["why"] is None
+    assert arms["r_hold"]["replays"] == {
+        "study": "item1",
+        "arm": "hold",
+        "eligible": True,
+        "why": None,
+        "first_split": None,
+        "last": "2021-11-19",
+    }
+    assert "replays" not in arms["own"]
+    col = next(c for c in out["columns"] if c["from"] == "2021-01-01")
+    assert col["reported"] == ["item9100"] and col["judged"] == []
+
+
+def test_the_listing_reads_an_observation(root):
+    _write_obs(root, "item9100", year=2021, replays=REPLAYS)
+    seen = {x["study"]: x for x in compare.listing(root)}
+    assert seen["item9100"] == {"study": "item9100", "comparable": True}
+
+
+def test_an_observation_out_of_its_shape_is_listed_with_words(root):
+    _write_obs(root, "item9101", year=2021, replays=REPLAYS, doc_over={"verdict": {"r_hold": "fail"}})
+    seen = {x["study"]: x for x in compare.listing(root)}
+    assert not seen["item9101"]["comparable"]
+    assert seen["item9101"]["why"].startswith("not an observation's shape: an observation carries no verdict")
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        {"verdict_fill": "model"},
+        {
+            "windows": [
+                {"key": "read", "from": "2021-01-01", "through": "2021-12-31", "judged": True, "part": 0}
+            ]
+        },
+    ],
+)
+def test_guard_an_observation_never_judges_a_window(root, head):
+    # Guard 5. Mutant: drop the refusal in `_check_tie`; the first fixture then reads as an observation.
+    _write_obs(root, "item9102", year=2021, replays=REPLAYS, head=head)
+    seen = {x["study"]: x for x in compare.listing(root)}
+    assert seen["item9102"] == {"study": "item9102", "comparable": False, "why": compare.OBS_JUDGED}
+
+
+def test_an_observations_rows_must_number_its_counts(root):
+    _write_obs(root, "item9103", year=2021, replays=REPLAYS, rows_n=3)
+    seen = {x["study"]: x for x in compare.listing(root)}
+    assert seen["item9103"]["why"] == "rows do not match the result"
+
+
+def test_guard_a_replay_must_read_on_the_bars_of_the_arm_it_replays(root):
+    # Guard 6. Mutant: skip the rule comparison; the arm then echoes eligible.
+    _write_obs(root, "item9104", year=2021, replays=REPLAYS, rule={**OBS_RULE, "t_bar": 3.0})
+    arms = {
+        a["arm"]: a
+        for a in _study(compare.compare(root, ["item1", "item9104"], workers=1), "item9104")["arms"]
+    }
+    assert arms["r_hold"]["replays"]["eligible"] is False
+    assert arms["r_hold"]["replays"]["why"] == "its reading bars are not item1's"
+
+
+def test_a_replay_of_a_study_not_picked_is_not_eligible_and_still_knows_its_first_split(root):
+    other = root / "item7"
+    other.mkdir()
+    (other / "results.json").write_text(
+        json.dumps({"rule": {**RULE, "splits": ["2021-06-01"]}}), encoding="utf-8"
+    )
+    _write_obs(root, "item9105", year=2021, replays={"r_hold": {"study": "item7", "arm": "hold"}})
+    arm = _study(compare.compare(root, ["item9105"], workers=1), "item9105")["arms"][0]
+    assert arm["replays"]["eligible"] is False and arm["replays"]["why"] == "item7 is not a comparable pick"
+    assert arm["replays"]["first_split"] == "2021-06-01"
+
+
+def test_a_replay_needs_both_to_have_recorded_the_fill_read(root, tmp_path):
+    _write_obs(root, "item9106", year=2021, replays=REPLAYS, fills=("model",))
+    arm = _study(compare.compare(root, ["item1", "item9106"], "mid", workers=1), "item9106")["arms"][0]
+    assert arm["replays"]["eligible"] is False
+    assert arm["replays"]["why"] == "this observation did not record the mid fill"
+
+
+def test_an_observations_pairs_and_baselines_are_per_study_it_replays(root):
+    # Criterion 7: arms replaying one study are paired against that group's baseline, never another's.
+    replays = {**REPLAYS, "q_hold": {"study": "item2", "arm": "hold"}}
+    _write_obs(root, "item9107", year=2021, replays=replays, own=("own",))
+    out = compare.compare(root, ["item1", "item2", "item9107"], workers=1)
+    base = {a["arm"]: a["baseline"] for a in _study(out, "item9107")["arms"]}
+    assert base == {"r_hold": True, "r_stop1": False, "q_hold": True, "own": True}
+    within = {
+        (p["a"]["arm"], p["b"]["arm"])
+        for p in out["detail"]["pairs"]
+        if p["kind"] == "within" and p["a"]["study"] == "item9107"
+    }
+    assert within == {("r_stop1", "r_hold")}

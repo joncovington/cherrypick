@@ -20,6 +20,16 @@ gets one cell per column, of one kind:
 On the mid fill every cell is a reading at most. A study judged by the yearly rule has no reading
 here yet and is listed as not comparable.
 
+An observation (`cherrypick.core.observationresult`: declared and run, never judged) is read the same
+way, with no `verdict` cell ever: its result is held to the observation shape, its rows file may name
+no verdict fill and no judged window, and each arm's model-fill rows number its `n`. Every cell of it
+is a reading by its echoed reading bars. It echoes its `observation`, and each arm that replays another
+study's arm echoes `replays`: that study and arm, whether it is `eligible` to stand in that arm's
+"not replayed here" cells (the study is a comparable pick with that arm, both recorded the fill read,
+and the two reading rules are equal but for the tail's seed) and why not, the replayed study's
+`first_split` read from its own result whether picked or not, and the arm's `last` row date over every
+fill. The orchestrator places it (`studycompare`); nothing here moves a cell.
+
 Readings run the tail bar's bootstrap, so they are computed in parallel processes, one per study,
 column and fill.
 
@@ -38,6 +48,7 @@ from datetime import date
 from pathlib import Path
 
 from cherrypick.core import calendar as core_cal
+from cherrypick.core import observationresult
 
 from . import detail as kit_detail
 from . import rule as kit_rule
@@ -50,6 +61,7 @@ VERDICT, READING, EMPTY = "verdict", "reading", "empty"
 NOT_HERE = "not replayed here"
 PARTLY = "replayed for part of this window"
 UNREAD = "not read by its verdict"
+OBS_JUDGED = "an observation judges no window"
 
 
 class NotComparable(Exception):
@@ -67,6 +79,11 @@ def _read_result(folder: Path) -> dict:
         raise NotComparable("the result does not read") from None
     if doc.get("smoke"):
         raise NotComparable("a smoke only")
+    if "observation" in doc:
+        found = observationresult.problems(doc, doc.get("rule"), doc.get("observation"))
+        if found:
+            raise NotComparable(f"not an observation's shape: {found[0]}")
+        return doc
     rule = doc.get("rule")
     if not isinstance(rule, dict) or not isinstance(doc.get("arms"), dict):
         raise NotComparable("no verdict block in the result")
@@ -92,6 +109,13 @@ def _check_tie(doc: dict, head: dict, rows: list[dict]) -> None:
     """The rows are this result's: the same inputs, and every judged part's verdict-fill count."""
     if head.get("inputs") != doc.get("inputs"):
         raise NotComparable("rows do not match the result")
+    if is_observation(doc):
+        if "verdict_fill" in head or any(w.get("judged") for w in head["windows"]):
+            raise NotComparable(OBS_JUDGED)
+        for arm, b in doc["arms"].items():
+            if sum(1 for r in rows if (r["fill"], r["arm"]) == ("model", arm)) != b["n"]:
+                raise NotComparable("rows do not match the result")
+        return
     fill = head.get("verdict_fill")
     for w in head["windows"]:
         if not w.get("judged"):
@@ -105,6 +129,11 @@ def _check_tie(doc: dict, head: dict, rows: list[dict]) -> None:
             have = sum(1 for r in rows if (r["window"], r["fill"], r["arm"]) == (w["key"], fill, arm))
             if have != want:
                 raise NotComparable("rows do not match the result")
+
+
+def is_observation(doc: dict) -> bool:
+    """Whether a result is an observation's: it echoes an `observation` block."""
+    return "observation" in doc
 
 
 def load(folder: Path) -> dict:
@@ -289,6 +318,53 @@ def _run_job(kind: str, rule: dict, reads: dict[str, list[dict]]) -> dict[str, d
     return judge_reading(rule, reads) if kind == "cell" else kit_detail.reading_tails(rule, reads)
 
 
+def _bars_key(rule: dict) -> dict:
+    """A rule as a reading reads it, the tail's seed left out: what a replay's bars must equal."""
+    out = reading_rule(rule)
+    if isinstance(out.get("tail"), dict):
+        out["tail"] = {k: v for k, v in out["tail"].items() if k != "seed"}
+    return out
+
+
+def _first_split(root: Path, study: str) -> str | None:
+    """The first split of `study`'s own result, picked or not; None when it has none or cannot be read."""
+    try:
+        doc = json.loads((Path(root) / study / RESULT_FILE).read_text(encoding="utf-8"))
+        splits = (doc.get("rule") or {}).get("splits")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return splits[0] if isinstance(splits, list) and splits and isinstance(splits[0], str) else None
+
+
+def replays_of(root: Path, study: dict, loaded: dict[str, dict], fill: str) -> dict[str, dict]:
+    """Each replaying arm's echo: the arm it replays, whether it may stand in that arm's cells and why
+    not, the replayed study's first split and the arm's last row date over every fill."""
+    doc, head = study["doc"], study["head"]
+    out = {}
+    for arm, r in (doc["observation"].get("replays") or {}).items():
+        target = loaded.get(r["study"])
+        why = None
+        if target is None:
+            why = f"{r['study']} is not a comparable pick"
+        elif r["arm"] not in target["doc"]["arms"]:
+            why = f"{r['study']} has no arm {r['arm']}"
+        elif fill not in (head.get("fills") or []):
+            why = f"this observation did not record the {fill} fill"
+        elif fill not in (target["head"].get("fills") or []):
+            why = f"{r['study']} did not record the {fill} fill"
+        elif _bars_key(doc["rule"]) != _bars_key(target["doc"]["rule"]):
+            why = f"its reading bars are not {r['study']}'s"
+        out[arm] = {
+            "study": r["study"],
+            "arm": r["arm"],
+            "eligible": why is None,
+            "why": why,
+            "first_split": _first_split(root, r["study"]),
+            "last": max((x["date"] for x in study["rows"] if x["arm"] == arm), default=None),
+        }
+    return out
+
+
 def _failed(doc: dict, arm: str) -> list[str]:
     """The bars the last part an arm's verdict read failed, from the record."""
     read = [p for p in doc["arms"][arm].get("parts") or [] if p.get("verdict") != kit_rule.NOT_READ]
@@ -343,8 +419,11 @@ def compare(
             planned[i][0][arm][key] = cell
     kit_detail.fill_whole(block, studies, tail_jobs, done[len(jobs) :])
     out_studies = []
+    loaded = {s["study"]: s for s in studies}
     for s, (cells, _) in zip(studies, planned, strict=True):
         doc, head = s["doc"], s["head"]
+        replays = replays_of(root, s, loaded, fill) if is_observation(doc) else {}
+        bases = kit_detail.baselines(s)
         out_studies.append({
             "study": s["study"],
             "comparable": True,
@@ -353,13 +432,15 @@ def compare(
             "windows": head["windows"],
             "splits": doc["rule"].get("splits") or [],
             **({"cut_before": cut} if (cut := kit_detail.cut_of(s, only)) else {}),
+            **({"observation": doc["observation"]} if is_observation(doc) else {}),
             "arms": [
                 {
                     "arm": arm,
                     "verdict": doc["arms"][arm].get("verdict"),
                     "why": doc["arms"][arm].get("why"),
-                    "baseline": arm == kit_detail.baseline_of(list(doc["arms"])),
+                    "baseline": bases[arm] == arm,
                     "failed": _failed(doc, arm),
+                    **({"replays": replays[arm]} if arm in replays else {}),
                     "cells": [{"column": c["key"], **cells[arm][c["key"]]} for c in cols],
                 }
                 for arm in doc["arms"]

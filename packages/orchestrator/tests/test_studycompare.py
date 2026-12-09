@@ -313,3 +313,271 @@ def test_the_facts_are_counted_with_their_rules():
 def test_the_definitions_name_the_new_figures():
     terms = [d["term"] for d in studycompare.DEFINITIONS]
     assert {"Paired difference", "Welch t", "VIX band", "p99 yearly drawdown"} <= set(terms)
+
+
+# --------------------------------------------------------------------------- observations (slice 4)
+NOT_HERE = "not replayed here"
+OBS_COLS = [
+    {
+        "key": "c0",
+        "from": "2019-01-01",
+        "through": "2019-12-31",
+        "judged": ["item20"],
+        "reported": [],
+        "whole": False,
+    },
+    {
+        "key": "c1",
+        "from": "2020-01-01",
+        "through": "2020-12-31",
+        "judged": [],
+        "reported": ["item9200", "item9201"],
+        "whole": False,
+    },
+    {
+        "key": "c2",
+        "from": "2021-01-01",
+        "through": "2021-12-31",
+        "judged": ["item21"],
+        "reported": [],
+        "whole": False,
+    },
+    {"key": "c3", "from": "2019-01-01", "through": "2021-12-31", "judged": [], "reported": [], "whole": True},
+]
+PASSING = {"capital": {"verdict": "pass"}, "tail": {"verdict": "pass"}, "delta": {"verdict": "pass"}}
+
+
+def _c(key, kind, words=None):
+    if kind == "empty":
+        return {"column": key, "kind": "empty", "words": words}
+    return {"column": key, "kind": kind, "n": 40, "bars": PASSING, "holm_ok": True}
+
+
+def _win(key, start, through, judged):
+    return {
+        "key": key,
+        "from": start,
+        "through": through,
+        "judged": judged,
+        **({"part": 0} if judged else {}),
+    }
+
+
+def _verdict_study(name, judged_col, arms, *, c1=NOT_HERE):
+    cols = {"c0": ("2019-01-01", "2019-12-31"), "c2": ("2021-01-01", "2021-12-31")}
+    cells = {k: _c(k, "empty", "replayed for part of this window") for k in ("c0", "c1", "c2", "c3")}
+    cells[judged_col] = _c(judged_col, "verdict")
+    cells["c1"] = _c("c1", "empty", c1)
+    return {
+        "study": name,
+        "comparable": True,
+        "splits": [],
+        "windows": [_win("judged", *cols[judged_col], True)],
+        "arms": [
+            {
+                "arm": a,
+                "verdict": "fail",
+                "why": "failed",
+                "failed": ["delta"],
+                "baseline": a == "hold",
+                "cells": [dict(cells[k]) for k in ("c0", "c1", "c2", "c3")],
+            }
+            for a in arms
+        ],
+    }
+
+
+def _obs_study(name, replays, *, eligible=True, last="2020-11-20", first_split=None, extra_reading=None):
+    arms = []
+    for a in [*replays, "own"]:
+        cells = [
+            _c("c0", "empty", NOT_HERE),
+            _c("c1", "reading"),
+            _c("c2", "empty", NOT_HERE),
+            _c("c3", "empty", "replayed for part of this window"),
+        ]
+        if extra_reading:
+            cells[int(extra_reading[1])] = _c(extra_reading, "reading")
+        arm = {
+            "arm": a,
+            "verdict": None,
+            "why": None,
+            "failed": [],
+            "baseline": a in ("r_hold", "own"),
+            "cells": cells,
+        }
+        if a in replays:
+            ok = eligible if isinstance(eligible, bool) else eligible.get(a, True)
+            arm["replays"] = {
+                **replays[a],
+                "eligible": ok,
+                "why": None if ok else "not a comparable pick",
+                "first_split": first_split,
+                "last": last,
+            }
+        arms.append(arm)
+    return {
+        "study": name,
+        "comparable": True,
+        "splits": [],
+        "windows": [_win("read", "2020-01-01", "2020-12-31", False)],
+        "observation": {"replays": replays, "already_read": ""},
+        "arms": arms,
+    }
+
+
+REPLAYS_20_21 = {
+    "r_hold": {"study": "item20", "arm": "hold"},
+    "r_stop1": {"study": "item20", "arm": "stop1"},
+    "q_hold": {"study": "item21", "arm": "hold"},
+}
+OBS_ROWS = [
+    _row("item20"),
+    _row("item21"),
+    _row("item22", holdout_seen=True),
+    _row("item9200", status="observation"),
+    _row("item9201", status="observation"),
+]
+
+
+def _detail(*studies):
+    return {
+        "cumulative": [{"study": s, "arm": "own", "points": [["2020-02-03", 100]]} for s in studies],
+        "pairs": [],
+        "bands": {"arms": []},
+        "filters": [],
+        "years": {"arms": []},
+        "whole": [],
+    }
+
+
+def _run(studies, picks, fill="model"):
+    reply = {
+        "ok": True,
+        "fill": fill,
+        "columns": [dict(c) for c in OBS_COLS],
+        "studies": studies,
+        "detail": _detail(*[s["study"] for s in studies]),
+    }
+    return studycompare.compare(picks, fill, OBS_ROWS, lambda argv: json.loads(json.dumps(reply)))
+
+
+def _arm_cells(out, study, arm):
+    s = next(x for x in out["studies"] if x["study"] == study)
+    a = next(x for x in s["arms"] if x["arm"] == arm)
+    return {c["column"]: c for c in a["cells"]}
+
+
+def _arms_of(out, study):
+    return [a["arm"] for a in next(x for x in out["studies"] if x["study"] == study)["arms"]]
+
+
+@pytest.mark.parametrize("fill", ["model", "mid"])
+def test_a_replay_fills_the_arms_it_replays_when_both_studies_are_picked(fill):
+    out = _run(
+        [
+            _verdict_study("item20", "c0", ["hold", "stop1"]),
+            _verdict_study("item21", "c2", ["hold"]),
+            _obs_study("item9200", REPLAYS_20_21),
+        ],
+        ["item20", "item21", "item9200"],
+        fill,
+    )
+    for study, arm in (("item20", "hold"), ("item20", "stop1"), ("item21", "hold")):
+        cell = _arm_cells(out, study, arm)["c1"]
+        assert cell["kind"] == "reading" and cell["via"] == "item9200"
+    assert _arms_of(out, "item9200") == ["own"]
+    assert {c["key"]: c["observed"] for c in out["columns"]}["c1"] == ["item9200"]
+
+
+def test_an_arm_whose_study_is_not_picked_stays_in_the_observations_rows():
+    obs = _obs_study("item9200", REPLAYS_20_21, eligible={"q_hold": False})
+    out = _run([_verdict_study("item20", "c0", ["hold", "stop1"]), obs], ["item20", "item9200"])
+    assert _arms_of(out, "item9200") == ["q_hold", "own"]
+    assert _arm_cells(out, "item20", "hold")["c1"]["via"] == "item9200"
+
+
+def test_with_neither_study_picked_the_replay_is_its_own_group():
+    out = _run([_obs_study("item9200", REPLAYS_20_21, eligible=False)], ["item9200"])
+    assert _arms_of(out, "item9200") == ["r_hold", "r_stop1", "q_hold", "own"]
+    assert {c["key"]: c["observed"] for c in out["columns"]}["c1"] == ["item9200"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "replayed for part of this window",
+        "not read by its verdict",
+        "this study recorded the model fill only",
+        studycompare.SEEN_HOLDOUT,
+    ],
+)
+def test_guard_only_not_replayed_here_is_filled(words):
+    # Guard 10. Mutant: fill any `empty` cell; these then carry `via`.
+    out = _run(
+        [_verdict_study("item20", "c0", ["hold", "stop1"], c1=words), _obs_study("item9200", REPLAYS_20_21)],
+        ["item20", "item9200"],
+    )
+    assert _arm_cells(out, "item20", "hold")["c1"] == {"column": "c1", "kind": "empty", "words": words}
+    assert "r_hold" in _arms_of(out, "item9200")
+
+
+def test_an_arm_merges_whole_or_not_at_all():
+    # A reading in a column where the replayed arm has its own figure keeps the whole arm in its group.
+    obs = _obs_study("item9200", REPLAYS_20_21, extra_reading="c0")
+    out = _run([_verdict_study("item20", "c0", ["hold", "stop1"]), obs], ["item20", "item9200"])
+    assert _arm_cells(out, "item20", "hold")["c1"]["words"] == NOT_HERE
+    assert "r_hold" in _arms_of(out, "item9200")
+
+
+REPLAYS_22 = {"s_hold": {"study": "item22", "arm": "hold"}}
+
+
+@pytest.mark.parametrize(
+    "first_split,last,withheld",
+    [("2020-06-01", "2020-11-20", True), (None, "2020-11-20", True), ("2021-06-01", "2020-11-20", False)],
+)
+def test_guard_a_seen_holdout_stays_shut_to_an_observation(first_split, last, withheld):
+    # Guard 11. Mutant: skip the withhold; the rows past item22's split then show in item9201's group.
+    obs = _obs_study("item9201", REPLAYS_22, eligible=False, first_split=first_split, last=last)
+    out = _run([_verdict_study("item20", "c0", ["hold", "stop1"]), obs], ["item20", "item9201"])
+    s = next(x for x in out["studies"] if x["study"] == "item9201")
+    if withheld:
+        assert s["comparable"] is False and s["why"] == studycompare.OBS_WITHHELD and "arms" not in s
+        assert next(x for x in out["detail"]["cumulative"] if x["study"] == "item9201") == {
+            "study": "item9201",
+            "arm": "own",
+            "words": studycompare.SEEN_HOLDOUT,
+        }
+        assert all(
+            "item9201" not in c["reported"] and "item9201" not in c.get("observed", [])
+            for c in out["columns"]
+        )
+    else:
+        assert s["comparable"] is True and _arms_of(out, "item9201") == ["s_hold", "own"]
+
+
+def test_the_facts_leave_observations_out_of_the_verdicts_and_count_their_readings():
+    out = _run(
+        [_verdict_study("item20", "c0", ["hold", "stop1"]), _obs_study("item9200", REPLAYS_20_21)],
+        ["item20", "item9200"],
+    )
+    facts = {f["key"]: f for f in out["facts"]}
+    assert (facts["passed"]["count"], facts["passed"]["of"]) == (0, 2)
+    assert (facts["delta_only"]["count"], facts["delta_only"]["of"]) == (2, 2)
+    # item20's two via cells, then item9200's own arms' readings (q_hold and own): each counted once.
+    assert (facts["cleared"]["count"], facts["cleared"]["of"]) == (4, 4)
+    assert "observations have none and are left out" in facts["passed"]["rule"]
+    assert "observations' cells included" in facts["cleared"]["rule"]
+
+
+def test_with_only_observations_picked_the_verdict_facts_say_there_is_none():
+    out = _run([_obs_study("item9200", REPLAYS_20_21, eligible=False)], ["item9200"])
+    facts = {f["key"]: f for f in out["facts"]}
+    for k in ("passed", "delta_only"):
+        assert (
+            facts[k]["count"] is None
+            and facts[k]["of"] is None
+            and facts[k]["words"] == "no recorded verdict"
+        )
+    assert facts["cleared"]["of"] == 4
