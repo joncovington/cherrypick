@@ -88,7 +88,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   anything; each study's entry is saved as it finishes, so a retry over the same studies from the same
   checkout carries on from the study it was in, and runs the finished ones again only after a merge
   that touched code (`code_fingerprint`). One run at a time (`state/reproduce.lock`): a second is
-  refused. A study killed partway, or one that failed, re-runs from its start. A copy of a study's
+  refused. A study killed partway, or one that failed, re-runs from its start. Each start that fails
+  a study keeps the reason in `reproduce/<stamp>/<study>/failed-<start>.json`, since the next run's
+  report replaces this one's; a reproduce process that is itself killed writes none. A copy of a study's
   folder in the temp folder (`reproduce-<study>-` and eight characters) that differs from it, or
   whose folder is gone, holds that study (`held`, exit 1) until a person compares the two and
   deletes it.
