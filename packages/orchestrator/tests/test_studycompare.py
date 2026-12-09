@@ -274,6 +274,8 @@ def test_a_declared_parent_is_read_from_the_script_and_sent(tmp_path):
         'PARENT = {"study": 8}',
         "PARENT = make()",
         'PARENT = {"study": "a", "filter": {"above": "x"}}',
+        'PARENT = {"study": "a", "filter": {"measure": "prior_vix_close", "above": "18"}}',
+        'PARENT = {"study": "a", "filter": {"measure": "prior_vix_close", "above": True}}',
         "X = 1",
     ):
         script.write_text(bad + "\n", encoding="utf-8")

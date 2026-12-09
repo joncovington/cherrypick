@@ -309,6 +309,23 @@ describe("the readings under the table", () => {
     expect(html({ ...WITH, detail: { ...DETAIL, filters: [] } })).not.toContain("What the filter did");
   });
 
+  it("draws the judged windows as their own calendar strip under the chart, with its end dates", () => {
+    const h = html(WITH);
+    const card = h.slice(h.indexOf("Cumulative net, every pick"), h.indexOf("What each change did"));
+    expect(card).toContain("Judged windows by calendar date");
+    expect(card).toContain("2020-01-02");
+    expect(card).toContain("2022-05-16");
+    expect(card.indexOf("scs-bands")).toBeGreaterThan(card.indexOf("scs-lines"));
+  });
+
+  it("says in the chart's card why a study has no line on this fill", () => {
+    const only = "this study recorded the model fill only";
+    const cumulative = DETAIL.cumulative.map((c) => (c.study === "item123" ? { ...c, points: [], words: only } : c));
+    const h = html({ ...WITH, fill: "mid", detail: { ...DETAIL, cumulative } });
+    const card = h.slice(h.indexOf("Cumulative net, every pick"), h.indexOf("What each change did"));
+    expect(card).toContain(`scs-words-inline">${only}`);
+  });
+
   it("labels money by the fill read", () => {
     expect(html(WITH)).toContain("(model fill)");
     expect(html({ ...WITH, fill: "mid" })).toContain("at mid after fees with no slippage");

@@ -106,9 +106,19 @@ def _day_before(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 
 
-def _empty_words(study: dict, cut: str | None, start: str, end: str) -> str:
-    """Why a study has no rows from `start` through `end`."""
-    if cut is not None and start >= cut:
+def fill_only(head: dict, fill: str) -> str | None:
+    """The words for a study that recorded no rows on `fill`, or None when it recorded them."""
+    if fill in head.get("fills", []):
+        return None
+    return f"this study recorded the {' and '.join(head.get('fills') or ['no'])} fill only"
+
+
+def _empty_words(study: dict, cut: str | None, start: str, end: str, fill: str) -> str:
+    """Why a study has no rows from `start` through `end` on `fill`. A span reaching `cut` is past
+    the design part, as the table blanks every column reaching a seen holdout's first split."""
+    if (words := fill_only(study["head"], fill)) is not None:
+        return words
+    if cut is not None and end >= cut:
         return PAST
     if not any(w["from"] <= end and w["through"] >= start for w in study["head"]["windows"]):
         return NOT_HERE
@@ -245,16 +255,21 @@ def plan(
             for r in rows[(s["study"], a)]:
                 run += round(r["net"] * 100)
                 points.append([r["date"], run])
-            cumulative.append({"study": s["study"], "arm": a, "points": points, "judged": spans})
+            entry = {"study": s["study"], "arm": a, "points": points, "judged": spans}
+            if (words := fill_only(s["head"], fill)) is not None:
+                entry["words"] = words
+            cumulative.append(entry)
 
     def pair(a_key: tuple[str, str], b_key: tuple[str, str], kind: str) -> dict:
         cells = []
         for c in cols:
             ra = [r for r in rows[a_key] if c["from"] <= r["date"] <= c["through"]]
             rb = [r for r in rows[b_key] if c["from"] <= r["date"] <= c["through"]]
-            if not ra or not rb:
-                gone = loaded[(a_key if not ra else b_key)[0]]
-                words = _empty_words(gone, cuts[gone["study"]], c["from"], c["through"])
+            reach = [k for k in (a_key, b_key) if (cut := cuts[k[0]]) is not None and c["through"] >= cut]
+            gone = [k for k, rs in ((a_key, ra), (b_key, rb)) if not rs]
+            if reach or gone:
+                s = loaded[(reach or gone)[0][0]]
+                words = _empty_words(s, cuts[s["study"]], c["from"], c["through"], fill)
                 cells.append({"column": c["key"], "words": words})
                 continue
             cells.append({"column": c["key"], **pair_cell(ra, rb)})
@@ -278,6 +293,7 @@ def plan(
     else:
         for s in studies:
             out_of = _excluded_bands(parents.get(s["study"]))
+            only = fill_only(s["head"], fill)
             for a in s["doc"]["arms"]:
                 rs = rows[(s["study"], a)]
                 groups = []
@@ -293,9 +309,8 @@ def plan(
                     if got:
                         groups.append({"band": name, "n": len(got), "mean_net": _mean(got)})
                     else:
-                        groups.append(
-                            {"band": name, "n": 0, "words": FILTERED if name in out_of else NO_SESSIONS}
-                        )
+                        why = only or (FILTERED if name in out_of else NO_SESSIONS)
+                        groups.append({"band": name, "n": 0, "words": why})
                 bands["arms"].append({"study": s["study"], "arm": a, "groups": groups})
 
     filters = []
@@ -307,6 +322,8 @@ def plan(
         entry = {"child": child, "parent": parent, "words": decl.get("words") or "", "arms": []}
         if f.get("measure") not in MEASURES or not isinstance(f.get("above"), (int, float)):
             entry["note"] = "a filter this page cannot split by"
+        elif (words := fill_only(loaded[parent]["head"], fill)) is not None:
+            entry["note"] = words
         elif not vix:
             entry["note"] = NO_VIX
         else:
@@ -326,9 +343,8 @@ def plan(
                 if got:
                     cells.append({"year": y, "n": len(got), "mean_net": _mean(got)})
                 else:
-                    cells.append(
-                        {"year": y, "words": _empty_words(s, cuts[s["study"]], f"{y}-01-01", f"{y}-12-31")}
-                    )
+                    why = _empty_words(s, cuts[s["study"]], f"{y}-01-01", f"{y}-12-31", fill)
+                    cells.append({"year": y, "words": why})
             years["arms"].append({"study": s["study"], "arm": a, "cells": cells})
 
     whole, jobs = [], []
@@ -338,7 +354,7 @@ def plan(
             rs = rows[(s["study"], a)]
             row = {"study": s["study"], "arm": a, "trades": len(rs)}
             if not rs:
-                whole.append({**row, "words": NOT_HERE})
+                whole.append({**row, "words": fill_only(s["head"], fill) or NOT_HERE})
                 continue
             row.update(
                 {

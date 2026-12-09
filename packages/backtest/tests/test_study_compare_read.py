@@ -235,6 +235,37 @@ def test_a_design_only_pick_sums_nothing_past_its_first_split(tmp_path):
     assert any(p[0] >= "2022-01-01" for c in whole["detail"]["cumulative"] for p in c["points"])
 
 
+def test_a_pair_in_a_column_reaching_a_design_only_split_says_so(tmp_path):
+    # The table blanks every cell of such a column (`drop_seen_holdout`); its pairs say why too, even
+    # where the design part alone would give a figure.
+    root = tmp_path / "research"
+    _write_split_study(root, "item7")
+    out = compare.compare(root, ["item7"], workers=1, design_only=["item7"])
+    reach = {c["key"] for c in out["columns"] if c["through"] >= "2021-01-01"}
+    early = {c["key"] for c in out["columns"]} - reach
+    cells = out["detail"]["pairs"][0]["cells"]
+    assert reach and early
+    assert all(c == {"column": c["column"], "words": detail.PAST} for c in cells if c["column"] in reach)
+    assert all("sessions" in c for c in cells if c["column"] in early)
+
+
+def test_a_model_only_study_on_mid_says_so_in_every_card(tmp_path):
+    root = tmp_path / "only"
+    _write_study(root, "item4", judged_year=2020, fills=("model",))
+    _write_study(root, "item5", judged_year=2020)
+    parents = {"item4": {"study": "item4", "filter": {"measure": "prior_vix_close", "above": 18.0}}}
+    vix = _vix(_days(2020), lambda d: 20.0)
+    d = compare.compare(root, ["item4", "item5"], "mid", workers=1, vix=vix, parents=parents)["detail"]
+    words = "this study recorded the model fill only"
+    assert {c["words"] for p in d["pairs"] if "item4" in (p["a"]["study"], p["b"]["study"])
+            for c in p["cells"]} == {words}  # fmt: skip
+    assert {c["words"] for a in d["years"]["arms"] if a["study"] == "item4" for c in a["cells"]} == {words}
+    assert {w["words"] for w in d["whole"] if w["study"] == "item4"} == {words}
+    assert {g["words"] for a in d["bands"]["arms"] if a["study"] == "item4" for g in a["groups"]} == {words}
+    assert d["filters"][0]["note"] == words and d["filters"][0]["arms"] == []
+    assert {c["words"] for c in d["cumulative"] if c["study"] == "item4"} == {words}
+
+
 def test_cumulative_net_runs_in_cents_one_point_a_trade(root):
     d = compare.compare(root, ["item2"], workers=1)["detail"]
     hold = next(c for c in d["cumulative"] if c["arm"] == "hold")
@@ -299,7 +330,8 @@ def test_bands_add_up_and_say_why_a_band_is_empty(root):
 
 def test_the_filter_card_splits_the_parent_by_the_childs_declared_filter(root):
     days = _days(2020) + _days(2022)
-    vix = _vix(days[1:], lambda d: 25.0 if int(d[8:]) > 10 else 14.0)
+    # The 5th of each month sits exactly on the filter's value: set aside, never kept.
+    vix = _vix(days[1:], lambda d: 25.0 if int(d[8:]) > 10 else 18.0 if d[8:] == "05" else 14.0)
     parents = {"item2": {"study": "item1", "filter": {"measure": "prior_vix_close", "above": 18.0},
                          "words": "prior close above 18"}}  # fmt: skip
     d = compare.compare(root, ["item1", "item2"], workers=1, vix=vix, parents=parents)["detail"]
@@ -322,7 +354,8 @@ def test_years_give_mean_and_trades_or_words(root):
     assert d["years"]["years"] == [2020, 2021, 2022]
     two = next(a for a in d["years"]["arms"] if (a["study"], a["arm"]) == ("item2", "hold"))
     assert two["cells"][0] == {"year": 2020, "words": detail.NOT_HERE}
-    assert two["cells"][2]["n"] == 30
+    nets = [10 + (i % 5) - 2 for i in range(30)]
+    assert two["cells"][2] == {"year": 2022, "n": 30, "mean_net": round(sum(nets) / 30, 2)}
 
 
 def test_whole_span_tails_are_the_record_when_the_span_is_one_judged_part(tmp_path):

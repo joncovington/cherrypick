@@ -16889,7 +16889,8 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .scs-fact { display: flex; flex-direction: column; gap: 2px; background: var(--surface-sunken); border-radius: 8px; padding: 8px 10px; }
 .scs-fact-count { font-family: var(--font-mono, "Cascadia Code", Consolas, monospace); font-size: 1.3em; }
 .scs-fact-rule { font-size: 0.8em; }
-.scs-bands { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 6px; }
+.scs-bands { display: flex; flex-direction: column; gap: 3px; margin: 10px 0 2px; }
+.scs-band-ends { flex: 1; display: flex; justify-content: space-between; }
 .scs-band-row { display: flex; align-items: center; gap: 8px; font-size: 0.8em; }
 .scs-band-label { flex: 0 0 6.5rem; color: var(--text-muted); white-space: nowrap; }
 .scs-band-track { position: relative; flex: 1; height: 10px; }

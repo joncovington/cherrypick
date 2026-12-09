@@ -261,8 +261,7 @@ def plan(study: dict, cols: list[dict], fill: str) -> tuple[dict, list[tuple]]:
     arms = list(doc["arms"])
     cells: dict[str, dict[str, dict]] = {a: {} for a in arms}
     jobs = []
-    if fill not in head.get("fills", []):
-        words = f"this study recorded the {' and '.join(head.get('fills') or ['no'])} fill only"
+    if (words := kit_detail.fill_only(head, fill)) is not None:
         return {a: {c["key"]: _empty(words) for c in cols} for a in arms}, []
     by_arm = {a: [r for r in rows if r["fill"] == fill and r["arm"] == a] for a in arms}
     for col in cols:

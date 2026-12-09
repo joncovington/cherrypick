@@ -88,15 +88,26 @@ export function defaultLines(studies: StudyCompareStudy[]): string[] {
   return studies.flatMap((s) => s.arms.filter((a) => a.baseline).map((a) => key({ study: s.study, arm: a.arm })));
 }
 
+/** Each study's judged windows on a calendar-date track of its own. The chart above spaces trading
+ *  days evenly, so the strip is not drawn as if aligned to the plot; it carries its own end dates. */
 function JudgedBands({ curves, studies }: { curves: StudyCompareCurve[]; studies: StudyCompareStudy[] }) {
   const all = curves.flatMap((c) => c.points.map((p) => p[0]));
   if (all.length === 0) return null;
-  const lo = Date.parse(all.reduce((a, b) => (a < b ? a : b)));
-  const hi = Date.parse(all.reduce((a, b) => (a > b ? a : b)));
-  const span = Math.max(1, hi - lo);
+  const first = all.reduce((a, b) => (a < b ? a : b));
+  const last = all.reduce((a, b) => (a > b ? a : b));
+  const lo = Date.parse(first);
+  const span = Math.max(1, Date.parse(last) - lo);
   const pct = (d: string) => Math.min(100, Math.max(0, ((Date.parse(d) - lo) / span) * 100));
   return (
     <div className="scs-bands" aria-label="Each study's judged windows">
+      <p className="muted scs-sm">Judged windows by calendar date</p>
+      <div className="scs-band-row muted">
+        <span className="scs-band-label" />
+        <span className="scs-band-ends">
+          <span>{first}</span>
+          <span>{last}</span>
+        </span>
+      </div>
       {studies.map((s) => {
         const c = curves.find((x) => x.study === s.study);
         return (
@@ -127,7 +138,6 @@ function Cumulative({ detail, studies, fill }: { detail: StudyCompareDetail; stu
   return (
     <Card title="Cumulative net, every pick" controls={<Reading />}>
       <p className="muted scs-sm">Each pick's baseline arm is drawn to begin with; add any other arm below.</p>
-      <JudgedBands curves={detail.cumulative} studies={studies} />
       {series.length > 0 ? (
         <TimeLineChart series={series} height={260} yFormat={(v) => fmtMoney(v / 100)} />
       ) : (
@@ -138,6 +148,9 @@ function Cumulative({ detail, studies, fill }: { detail: StudyCompareDetail; stu
         {studies.map((s) => (
           <div key={s.study} className="scs-line-group" role="group" aria-label={`${s.study} arms`}>
             <span className="scs-line-study">{s.study.replace(/^item/, "item ")}</span>
+            {detail.cumulative.find((c) => c.study === s.study && c.words !== null) !== undefined && (
+              <Words>{detail.cumulative.find((c) => c.study === s.study && c.words !== null)!.words!}</Words>
+            )}
             {detail.cumulative
               .filter((c) => c.study === s.study)
               .map((c) => {
@@ -161,6 +174,7 @@ function Cumulative({ detail, studies, fill }: { detail: StudyCompareDetail; stu
           </div>
         ))}
       </div>
+      <JudgedBands curves={detail.cumulative} studies={studies} />
     </Card>
   );
 }
