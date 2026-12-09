@@ -19,7 +19,11 @@ window:
 Two literals decide it, and a pass needs both: `RULE` (the kit's three bars on the arm's trades, cut at
 the split) and `CONTROL_RULE` (the arm's mean net against its placebo's per-session mean).
 
-- `study`: writes `{results}/results.json` with `verdict` (`{arm: word}`).
+- `study`: writes `{results}/results.json` with `verdict` (`{arm: word}`, the bars and the control
+  together) and the arm's one-line `why` beside the bars' own word in `arms`. Everything reported beside
+  the verdict (`reported`, and `long_run`, year by year) reads only the parts the bars read, so a design
+  that did not pass shows no holdout. Then `trades.jsonl` beside it: the arm's rows at the verdict fill
+  in those same parts, never a placebo draw.
 - `study --smoke`: the first `SMOKE_SESSIONS` sessions with two draws, to `smoke.json`, never a verdict.
 """
 
@@ -40,10 +44,23 @@ from pathlib import Path
 from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
+from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-09",
+        "what": "The result gains the arm's one-line why and a long_run block, a study writes trades.jsonl "
+        "beside it, and every figure reported beside the verdict (years, the source's window, exits, "
+        "costs, the placebo, entry minutes) reads only the parts the bars read, so a design that did not "
+        "pass no longer reports its holdout rows. One progress file covers the whole run.",
+        "why": "The suite's current study shape: a study reports only what its verdict read, and gives "
+        "each arm's why, the long run and its per-trade rows for Compare, before the study is rebuilt.",
+        "decided": "owner, 2026-12-09: one entry, as item 90's; the cut is the bars' read parts",
+        "before_read": False,
+    },
+)
 
 #: The kit's three bars, on the arm's trades, over one run cut at the split.
 RULE = {
@@ -292,6 +309,22 @@ def combine(bars: str, control: str) -> str:
     return NO_VERDICT
 
 
+def explain(kit_why: str, bars: str, control: dict) -> str:
+    """One line on how the arm got its combined word (`combine`): the kit's own line when the bars
+    decided it, else the placebo control's."""
+    if bars == FAIL or (bars == NO_VERDICT and control["verdict"] != FAIL):
+        return kit_why
+    lead = "the bars passed" if bars == PASS else "the bars gave no verdict"
+    if control["verdict"] == FAIL:
+        if control.get("holdout", {}).get("verdict") == FAIL:
+            return f"{lead}; the holdout did not beat its placebo"
+        return f"{lead}; the design did not beat its placebo by the declared t in both halves"
+    if control["verdict"] == NO_VERDICT:
+        why = control.get("why") or control.get("holdout", {}).get("why") or "too little to judge"
+        return f"{lead}; the placebo control: {why}"
+    return "the bars and the placebo control both passed"
+
+
 def per_session_means(rows: list[dict]) -> list[dict]:
     """Placebo rows pooled per session: one row a session, its draws' mean net."""
     by: dict[str, list[float]] = {}
@@ -404,7 +437,12 @@ def _prior_ok(prev: str, session: str) -> bool:
     return cal.previous_trading_day(date.fromisoformat(session)).isoformat() == prev
 
 
-def signal_minutes(h, sessions: list[str]) -> dict[str, int | None]:
+def signal_minutes(
+    h,
+    sessions: list[str],
+    job: str = "breakdown_call_spread_item97-study",
+    rep: core_progress.Reporter | None = None,
+) -> dict[str, int | None]:
     """Pass 1: each session's firing minute, every trail read once, in order."""
     from cherrypick.core import signals
 
@@ -413,11 +451,12 @@ def signal_minutes(h, sessions: list[str]) -> dict[str, int | None]:
     out: dict[str, int | None] = {}
     for s in core_progress.track(
         sessions,
-        job="breakdown_call_spread_item97-study",
+        job=job,
         phase="signal-sessions",
         unit="days",
         key=lambda _: WINDOW["symbol"],
         current=str,
+        reporter=rep,
     ):
         bars = bars[-keep:] + signals.from_trail(s, bar_ticks(h.trail(s, 960)), SIGNAL["bar_minutes"])
         out[s] = firing_minute(bars, s, _prior_ok)
@@ -427,7 +466,7 @@ def signal_minutes(h, sessions: list[str]) -> dict[str, int | None]:
 def cmd_study(args) -> int:
     from cherrypick.automations import arms as arms_mod
     from cherrypick.automations import config as ens_config
-    from cherrypick.automations import driver, history
+    from cherrypick.automations import history
     from cherrypick.core import calendar as cal
     from cherrypick.core import volindex
 
@@ -453,12 +492,39 @@ def cmd_study(args) -> int:
     vix = volindex.closes("VIX")
     rate = _rate_reader()
 
+    job = "breakdown_call_spread_item97-smoke" if args.smoke else "breakdown_call_spread_item97-study"
+    with core_progress.Reporter(job) as rep:
+        doc, rows = study(h, sessions, draws, cfg=cfg, vix=vix, rate=rate, job=job, rep=rep)
+        if args.smoke:
+            doc = {**doc, "smoke": True, "verdict": "smoke"}
+        name = "smoke.json" if args.smoke else "results.json"
+        path = Path(args.out) if args.out else out_dir() / name
+        rep.at("write", path.name)
+        write_text_atomic(path, json.dumps(doc, indent=1, default=str))
+        kit_rows.write(path.parent, trade_lines(doc, rows), smoke=args.smoke)
+    print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
+    return 0
+
+
+def study(h, sessions: list[str], draws: int, *, cfg, vix, rate, job: str, rep: core_progress.Reporter):
+    """The three passes and the document, each pass counted in `rep`: the document and the arm's kit
+    rows."""
+    from cherrypick.automations import driver
+
     # Pass 1: the signal.
-    fired = signal_minutes(h, sessions)
+    fired = signal_minutes(h, sessions, job, rep)
 
     # Pass 2: the arm, at each session's firing minute.
     book = driver.Book()
-    for session in sessions:
+    for session in core_progress.track(
+        sessions,
+        job=job,
+        phase="arm-sessions",
+        unit="days",
+        key=lambda _: WINDOW["symbol"],
+        current=str,
+        reporter=rep,
+    ):
         minute = fired.get(session)
         if minute is not None:
             driver.run({ARM: arm_at(minute)}, h, [session], costs=cfg, vix_daily=vix, book=book)
@@ -474,16 +540,18 @@ def cmd_study(args) -> int:
     pbook = driver.Book()
     for session in core_progress.track(
         sessions,
-        job="breakdown_call_spread_item97-study",
+        job=job,
         phase="placebo-sessions",
         unit="days",
         key=lambda _: WINDOW["symbol"],
         current=str,
+        reporter=rep,
     ):
         todays = {placebo_name(i + 1): arm_at(m, placebo_name(i + 1)) for i, m in enumerate(plan[session])}
         if todays:
             driver.run(todays, h, [session], costs=cfg, vix_daily=vix, book=pbook)
 
+    rep.at("write", "the verdict")
     rows, missing_delta = [], 0
     for t in trades:
         r = kit_row(t, h, rate, with_delta=True)
@@ -492,12 +560,46 @@ def cmd_study(args) -> int:
         else:
             rows.append(r)
     placebo = [kit_row(t, h, rate, with_delta=False) for t in pbook.trades]
+    fired_days = [d for d, m in fired.items() if m is not None]
+    doc = document(
+        rows=rows,
+        placebo=placebo,
+        missing_delta=missing_delta,
+        reasons=dict(book.why.get(ARM, {})),
+        sessions=sessions,
+        signal={"sessions": len(sessions), "fired": len(fired_days), "entered": len(trades)},
+        inputs=fingerprint(h, sessions),
+    )
+    return doc, rows
 
+
+def document(
+    *,
+    rows: list[dict],
+    placebo: list[dict],
+    missing_delta: int,
+    reasons: dict,
+    sessions: list[str],
+    signal: dict,
+    inputs: dict,
+    market=None,
+) -> dict:
+    """The result from the kit rows: pure but for `market` (the long run's SPY and VIX closes), read from
+    this machine's stores when None. Everything reported beside the verdict (the years, the source's
+    window, the exits, the costs, the placebo, the entry minutes, the long run) reads only the parts the
+    bars read (`reported.only_read`); `reasons`, `missing_delta` and `signal` are whole-run counts."""
+    from cherrypick.backtest.study import reported as kit_reported
+    from cherrypick.backtest.study import run as study_run
+
+    split = CONTROL_RULE["split"]
     bars = kit_rule.evaluate(RULE, {ARM: rows})
     control = judge_control(rows, per_session_means(placebo), CONTROL_RULE)
     verdict = {ARM: combine(bars["verdict"][ARM], control["verdict"])}
-    fired_days = [d for d, m in fired.items() if m is not None]
-    doc = {
+    kit_why = study_run.with_reasons(bars)["arms"][ARM]["why"]
+    parts = kit_reported.read_parts(bars)[ARM]
+    cut = kit_reported.only_read(rows, parts, RULE["splits"])
+    cut_placebo = kit_reported.only_read(placebo, parts, RULE["splits"])
+    return {
         "licence": "derived from licensed vendor data: never commit or publish",
         "item": 97,
         "rule": RULE,
@@ -509,32 +611,41 @@ def cmd_study(args) -> int:
             "sessions": [sessions[0], sessions[-1]] if sessions else None,
             "splits": RULE["splits"],
         },
-        "arms": bars["arms"],
+        "arms": {ARM: {**bars["arms"][ARM], "why": explain(kit_why, bars["verdict"][ARM], control)}},
         "bars": bars,
         "control": {ARM: control},
         "verdict": verdict,
         "reported": {
             ARM: {
-                **reported(rows),
-                "placebo": describe(placebo),
+                **reported(cut),
+                "placebo": describe(cut_placebo),
                 "missing_delta": missing_delta,
-                "signal": {"sessions": len(sessions), "fired": len(fired_days), "entered": len(trades)},
-                "reasons": dict(book.why.get(ARM, {})),
+                "signal": signal,
+                "reasons": reasons,
                 "entry_minutes": {
-                    "design": describe([{"net": r["minute"]} for r in rows if r["date"] < split]),
-                    "holdout": describe([{"net": r["minute"]} for r in rows if r["date"] >= split]),
+                    "design": describe([{"net": r["minute"]} for r in cut if r["date"] < split]),
+                    "holdout": describe([{"net": r["minute"]} for r in cut if r["date"] >= split]),
                 },
             }
         },
-        "inputs": fingerprint(h, sessions),
+        "inputs": inputs,
+        "long_run": study_run.long_run(bars, {ARM: rows}, RULE["splits"], market=market),
     }
-    if args.smoke:
-        doc = {**doc, "smoke": True, "verdict": "smoke"}
-    name = "smoke.json" if args.smoke else "results.json"
-    path = Path(args.out) if args.out else out_dir() / name
-    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
-    print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
-    return 0
+
+
+def trade_lines(doc: dict, rows: list[dict]) -> list[dict]:
+    """`trades.jsonl`'s lines: the arm's rows at the verdict fill, in the judged parts its bars read,
+    under the result's `inputs`. The source's window is not passed as a reported window: it overlaps the
+    holdout, and the kit writes a reported window uncut. Placebo draws are never written."""
+    first, last = doc["window"]["sessions"] or (WINDOW["from"], WINDOW["through"])
+    return kit_rows.lines(
+        study="item97",
+        block=doc["bars"],
+        inputs=doc["inputs"],
+        by_fill={"verdict": {ARM: rows}},
+        verdict_fill="verdict",
+        judged={"from": first, "through": last},
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
