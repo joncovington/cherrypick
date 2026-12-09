@@ -275,3 +275,34 @@ def test_paired_comparison_of_nothing_says_nothing():
     out = stats.paired_comparison({}, {"d1": 1.0})
     assert out["sessions"] == 0 and out["mean_diff"] is None and out["ci"] is None
     assert out["sign_test_p"] is None and out["sessions_to_exclude_zero"] is None
+
+
+# --------------------------------------------------------------------------- Welch's t (stats.welch)
+def test_welch_known_answer():
+    # By hand: means 3 and 6, variances 2.5 and 10, n 5 each. se = sqrt(2.5/5 + 10/5) = sqrt(2.5);
+    # t = -3 / sqrt(2.5); df = (0.5 + 2)^2 / (0.5^2/4 + 2^2/4) = 6.25 / 1.0625.
+    from cherrypick.core.stats import welch
+
+    got = welch.welch_t([1, 2, 3, 4, 5], [2, 4, 6, 8, 10])
+    assert got["t"] == pytest.approx(-3 / math.sqrt(2.5))
+    assert got["df"] == pytest.approx(6.25 / 1.0625)
+    assert (got["n_a"], got["n_b"]) == (5, 5)
+    assert got["diff"] == pytest.approx(-3.0)
+
+
+def test_welch_unequal_sizes():
+    # a: mean 2, var 1 (n 3); b: mean 10, var 4 (n 3)... b = [8, 10, 12]; se = sqrt(1/3 + 4/3).
+    from cherrypick.core.stats import welch
+
+    got = welch.welch_t([1, 2, 3], [8, 10, 12])
+    assert got["t"] == pytest.approx(-8 / math.sqrt(5 / 3))
+    assert got["df"] == pytest.approx((5 / 3) ** 2 / ((1 / 3) ** 2 / 2 + (4 / 3) ** 2 / 2))
+
+
+@pytest.mark.parametrize(("a", "b"), [([1.0], [2.0, 3.0]), ([1.0, 2.0], []), ([4.0, 4.0], [1.0, 1.0, 1.0])])
+def test_welch_no_t(a, b):
+    """Under two values a side, or no spread on either side: no t, never a zero or an infinity."""
+    from cherrypick.core.stats import welch
+
+    got = welch.welch_t(a, b)
+    assert got["t"] is None and got["df"] is None

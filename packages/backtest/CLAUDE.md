@@ -89,7 +89,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   checkout carries on from the study it was in, and runs the finished ones again only after a merge
   that touched code (`code_fingerprint`). One run at a time (`state/reproduce.lock`): a second is
   refused. A study killed partway, or one that failed, re-runs from its start, except that a study that
-  replays through `replayresume` (item 90) carries on from its saved book when its code is committed. A copy of a study's
+  replays through `replayresume` (item 90) carries on from its saved book when its code is committed.
+  Each start that fails a study keeps the reason in `reproduce/<stamp>/<study>/failed-<start>.json`,
+  since the next run's report replaces this one's; a reproduce process that is itself killed writes
+  none. A copy of a study's
   folder in the temp folder (`reproduce-<study>-` and eight characters) that differs from it, or
   whose folder is gone, holds that study (`held`, exit 1) until a person compares the two and
   deletes it.
@@ -106,7 +109,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   A study's per-trade rows go beside its result the same way: `study.rows` writes `trades.jsonl`,
   judged rows cut to the parts each arm's verdict read in every fill, its reported-only windows named
   apart, and a new study from the scaffold writes it. Compare → `studies` reads only that file and
-  `results.json` (`study.compare`), and refuses rows whose `inputs` are not the result's.
+  `results.json` (`study.compare`, `study.detail`), and refuses rows whose `inputs` are not the
+  result's; its readings under the table also read Cboe's VIX closes. A study that filters another
+  names it in a `PARENT` literal (`{"study", "filter": {"measure": "prior_vix_close", "above"},
+  "words"}`), which the orchestrator parses and the page splits the parent by; it is added by hand.
 - **Every new result carries the long run** (`study.longrun.long_run`, written by the scaffold as
   `long_run`): each arm year by year over the same read parts, with the sessions it traded, its net,
   its worst drawdown, the market that year in words (SPY's return beyond ±5% rising or falling, else

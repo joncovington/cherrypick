@@ -82,6 +82,12 @@ WINDOW = {"symbol": "SPX", "store": "SPX-60s-full.db", "from": "2020-01-02", "th
 SEEN = {"from": "2022-05-16", "through": "2026-12-04"}
 #: A session is traded only when D-1's Cboe VIX close is above this (MEIC's low band's top).
 VIX_FLOOR = 18.0
+#: The study this one filters, and its filter, as Compare › studies reads them (a literal, never imported).
+PARENT = {
+    "study": "item123",
+    "filter": {"measure": "prior_vix_close", "above": 18.0},
+    "words": "prior session's VIX close above 18",
+}
 ENTRY_TIME = "14:00"
 LAST_MARK = "15:59"
 WIDTH = 20

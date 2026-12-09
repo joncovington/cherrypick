@@ -525,7 +525,23 @@ def cmd_read(args) -> int:
         if not args.ids:
             _emit({"ok": True, "studies": compare.listing(root) if root.is_dir() else []})
             return 0
-        out = compare.compare(root, [x.strip() for x in args.ids.split(",") if x.strip()], args.fill)
+        from cherrypick.core import volindex
+
+        try:
+            parents = json.loads(args.parents) if args.parents else {}
+        except ValueError:
+            parents = None
+        if not isinstance(parents, dict):
+            _emit({"ok": False, "error": "--parents is a JSON object of each child study's parent"})
+            return 1
+        out = compare.compare(
+            root,
+            [x.strip() for x in args.ids.split(",") if x.strip()],
+            args.fill,
+            design_only=[x.strip() for x in (args.design_only or "").split(",") if x.strip()],
+            parents=parents,
+            vix=volindex.closes("VIX"),
+        )
         _emit(out)
         return 0 if out.get("ok") else 1
     if args.what == "stores":
@@ -923,6 +939,18 @@ def main(argv: list[str] | None = None) -> int:
         default="model",
         choices=("model", "mid"),
         help="with `study-compare`: the fill read (model, the verdict's; mid is a reading only)",
+    )
+    rd.add_argument(
+        "--design-only",
+        dest="design_only",
+        default=None,
+        help="with `study-compare`: studies read only before their first split (a seen holdout), "
+        "comma separated",
+    )
+    rd.add_argument(
+        "--parents",
+        default=None,
+        help="with `study-compare`: a JSON object, each child study's declared parent and filter",
     )
     rd.add_argument(
         "--declared",

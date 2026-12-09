@@ -41,7 +41,15 @@ refused. With no `--ids` it lists every study folder and why one cannot be compa
 reported windows, identical spans merged, then the whole span. A cell is the recorded part (`verdict`)
 on a study's own judged window at its verdict fill, else a `reading` by its rule with no split and no
 coverage floor (Holm kept) where its rows cover every session of the column, else words; readings run
-in parallel. `trades.jsonl` is derived like the result: `purge --derived` removes it.
+in parallel. Beside the table the reply carries `detail` (`study/detail.py`), every figure a reading:
+each arm's cumulative net in cents, derived paired differences per column on shared sessions with a
+t, each arm in MEIC's VIX bands on the prior session's Cboe close (`core.volindex.closes("VIX")`, a
+band holding up to and including its top, plus the trades with no prior close), a declared parent's
+trades split by its child's filter with Welch's t (`core.stats.welch`), years, and each arm's whole
+span (its tail figures the recorded part's where the span is one judged part on the verdict's fill,
+else a reading). `--design-only a,b` cuts those studies before their first split before anything is
+summed, and each echoes `cut_before`; `--parents` is a JSON object of each child's `PARENT`.
+`trades.jsonl` is derived like the result: `purge --derived` removes it.
 The page is always shown; **what shows this package's licensed results fails closed**: the runs and
 data tabs, run figures, study reports and notes, queue logs and licensed signal studies are shown
 only while the orchestrator's `features.backtest_results` is true (`orchestrator/backtestgate.py`:

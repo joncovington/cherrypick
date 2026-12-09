@@ -2821,7 +2821,17 @@ def cmd_study_compare(args) -> None:
             )
 
     picks = [x.strip() for x in args.studies.split(",") if x.strip()]
-    out = studycompare.compare(picks, args.fill, board["rows"], ideaqueue._backtest, licensed=licensed)
+    from cherrypick.orchestrator import researchqueue as rq
+
+    root = rq.repo_root()
+
+    def parent_of(row: dict) -> dict | None:
+        first = next(iter(row.get("scripts") or []), None)
+        return studycompare.read_parent(root / first) if isinstance(first, str) else None
+
+    out = studycompare.compare(
+        picks, args.fill, board["rows"], ideaqueue._backtest, licensed=licensed, parent_of=parent_of
+    )
     _emit(out)
     if not out.get("ok"):
         sys.exit(1)

@@ -159,12 +159,263 @@ def test_readings_in_parallel_match_readings_in_line(root):
 
 
 def test_the_read_verb_lists_and_compares(root, monkeypatch, capsys):
+    from cherrypick.core import volindex
+
     from cherrypick.backtest import paths
 
     monkeypatch.setattr(paths, "results_dir", lambda: root.parent)
+    monkeypatch.setattr(volindex, "closes", lambda index, folder=None: {})
     assert cli.main(["read", "study-compare"]) == 0
     assert [x["study"] for x in json.loads(capsys.readouterr().out)["studies"]] == ["item1", "item2"]
     assert cli.main(["read", "study-compare", "--ids", "item1,item2", "--fill", "mid"]) == 0
     got = json.loads(capsys.readouterr().out)
     assert got["fill"] == "mid" and len(got["columns"]) == 3
     assert cli.main(["read", "study-compare", "--ids", ",".join(f"item{i}" for i in range(7))]) == 1
+
+
+# --------------------------------------------------------------------------- slice 2: the detail block
+from cherrypick.core.stats.welch import welch_t  # noqa: E402
+
+from cherrypick.backtest.study import detail  # noqa: E402
+
+SPLIT_RULE = {
+    **{k: v for k, v in RULE.items() if k != "coverage"},
+    "splits": ["2021-01-01"],
+    "holdout_min_n": 5,
+}
+
+
+def _vix(days, value):
+    """An invented VIX series: `value` on the trading day before each session (none on the session)."""
+    from datetime import date, timedelta
+
+    return {(date.fromisoformat(d) - timedelta(days=1)).isoformat(): value(d) for d in days}
+
+
+def _write_split_study(root, name):
+    """A study judged over 2020 and 2021 with a split at 2021-01-01, and a reported window in 2022."""
+    days = _days(2020) + _days(2021)
+    arms = _arms(days)
+    doc = {"item": name, **kit_rule.evaluate(SPLIT_RULE, arms), "inputs": {"sha256": name}}
+    every = {"model": _arms(days + _days(2022))}
+    lines = kit_rows.lines(
+        study=name, block=doc, inputs=doc["inputs"], by_fill=every, verdict_fill="model",
+        judged={"from": "2020-01-01", "through": "2021-12-31"},
+        reported=[{"key": "seen", "from": "2022-01-01", "through": "2022-12-31"}],
+    )  # fmt: skip
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "results.json").write_text(json.dumps(doc, default=str), encoding="utf-8")
+    kit_rows.write(folder, lines, smoke=False)
+
+
+def test_detail_rides_beside_the_table_and_each_arm_names_its_baseline(root):
+    out = compare.compare(root, ["item1", "item2"], workers=1)
+    assert set(out["detail"]) == {"cumulative", "pairs", "bands", "filters", "years", "whole"}
+    arms = {a["arm"]: a for a in out["studies"][0]["arms"]}
+    assert arms["hold"]["baseline"] is True and arms["stop1"]["baseline"] is False
+    assert isinstance(arms["hold"]["failed"], list)
+    assert detail.baseline_of(["stop1", "stop2"]) == "stop1"
+
+
+def test_a_design_only_pick_sums_nothing_past_its_first_split(tmp_path):
+    root = tmp_path / "research"
+    _write_split_study(root, "item7")
+    cut = compare.compare(
+        root, ["item7"], workers=1, design_only=["item7"], vix=_vix(_days(2022), lambda d: 20.0)
+    )
+    assert cut["studies"][0]["cut_before"] == "2021-01-01"
+    d = cut["detail"]
+    assert all(p[0] < "2021-01-01" for c in d["cumulative"] for p in c["points"])
+    assert all(c["words"] == detail.PAST for a in d["years"]["arms"] for c in a["cells"] if c["year"] >= 2021)
+    assert all(w["through"] < "2021-01-01" for w in d["whole"])
+    assert all(sum(g["n"] for g in a["groups"]) == 30 for a in d["bands"]["arms"])
+    whole = compare.compare(root, ["item7"], workers=1, vix=_vix(_days(2022), lambda d: 20.0))
+    assert "cut_before" not in whole["studies"][0]
+    assert any(p[0] >= "2022-01-01" for c in whole["detail"]["cumulative"] for p in c["points"])
+
+
+def test_a_pair_in_a_column_reaching_a_design_only_split_says_so(tmp_path):
+    # The table blanks every cell of such a column (`drop_seen_holdout`); its pairs say why too, even
+    # where the design part alone would give a figure.
+    root = tmp_path / "research"
+    _write_split_study(root, "item7")
+    out = compare.compare(root, ["item7"], workers=1, design_only=["item7"])
+    reach = {c["key"] for c in out["columns"] if c["through"] >= "2021-01-01"}
+    early = {c["key"] for c in out["columns"]} - reach
+    cells = out["detail"]["pairs"][0]["cells"]
+    assert reach and early
+    assert all(c == {"column": c["column"], "words": detail.PAST} for c in cells if c["column"] in reach)
+    assert all("sessions" in c for c in cells if c["column"] in early)
+
+
+def test_a_model_only_study_on_mid_says_so_in_every_card(tmp_path):
+    root = tmp_path / "only"
+    _write_study(root, "item4", judged_year=2020, fills=("model",))
+    _write_study(root, "item5", judged_year=2020)
+    parents = {"item4": {"study": "item4", "filter": {"measure": "prior_vix_close", "above": 18.0}}}
+    vix = _vix(_days(2020), lambda d: 20.0)
+    d = compare.compare(root, ["item4", "item5"], "mid", workers=1, vix=vix, parents=parents)["detail"]
+    words = "this study recorded the model fill only"
+    assert {c["words"] for p in d["pairs"] if "item4" in (p["a"]["study"], p["b"]["study"])
+            for c in p["cells"]} == {words}  # fmt: skip
+    assert {c["words"] for a in d["years"]["arms"] if a["study"] == "item4" for c in a["cells"]} == {words}
+    assert {w["words"] for w in d["whole"] if w["study"] == "item4"} == {words}
+    assert {g["words"] for a in d["bands"]["arms"] if a["study"] == "item4" for g in a["groups"]} == {words}
+    assert d["filters"][0]["note"] == words and d["filters"][0]["arms"] == []
+    assert {c["words"] for c in d["cumulative"] if c["study"] == "item4"} == {words}
+
+
+def test_cumulative_net_runs_in_cents_one_point_a_trade(root):
+    d = compare.compare(root, ["item2"], workers=1)["detail"]
+    hold = next(c for c in d["cumulative"] if c["arm"] == "hold")
+    nets = [10 + (i % 5) - 2 for i in range(30)]
+    assert [p[1] for p in hold["points"]] == [round(sum(nets[: i + 1]) * 100) for i in range(30)]
+    assert hold["judged"] == [{"from": "2022-01-01", "through": "2022-12-31", "judged": True}]
+
+
+def test_a_pair_is_the_mean_difference_on_shared_sessions_with_its_t():
+    a = [
+        {"date": f"2020-01-0{i}", "net": v}
+        for i, v in zip((2, 3, 6, 7), (11.0, 12.0, 13.0, 99.0), strict=True)
+    ]
+    b = [{"date": f"2020-01-0{i}", "net": 10.0} for i in (2, 3, 6)]
+    # By hand: differences 1, 2, 3 on the three shared days; mean 2, sd 1, t = 2 / (1 / sqrt 3).
+    assert detail.pair_cell(a, b) == {"sessions": 3, "mean_diff": 2.0, "t": round(2 * 3**0.5, 2)}
+    assert detail.pair_cell(b, b) == {"sessions": 3, "words": detail.NONE}
+    plus = [{**r, "net": r["net"] + 1.5} for r in b]
+    assert detail.pair_cell(plus, b) == {"sessions": 3, "mean_diff": 1.5, "words": detail.SAME}
+    assert detail.pair_cell(a[:1], b) == {"sessions": 1, "words": detail.FEW}
+
+
+def test_pairs_are_derived_within_each_study_and_across_picks(root):
+    d = compare.compare(root, ["item1", "item2"], workers=1)["detail"]
+    got = [(p["kind"], p["a"]["study"], p["a"]["arm"], p["b"]["study"], p["b"]["arm"]) for p in d["pairs"]]
+    assert got == [
+        ("within", "item1", "stop1", "item1", "hold"),
+        ("within", "item2", "stop1", "item2", "hold"),
+        ("across", "item2", "hold", "item1", "hold"),
+        ("across", "item2", "stop1", "item1", "stop1"),
+    ]
+    across = d["pairs"][2]["cells"]
+    assert across[0] == {"column": "c0", "words": detail.NOT_HERE}
+    assert across[1]["sessions"] == 30
+
+
+def test_a_session_never_reads_its_own_days_vix_close():
+    # The session's own close would put it in `high`; the close before it is `low`.
+    series = {"2020-02-04": 12.0, "2020-02-05": 30.0}
+    assert detail.prior_closes(series, {"2020-02-05"}) == {"2020-02-05": 12.0}
+    assert detail.prior_closes(series, {"2020-02-04"}) == {"2020-02-04": None}
+    assert (
+        detail.band_of(18.0) == "low"
+        and detail.band_of(18.01) == "elevated"
+        and detail.band_of(90) == "crisis"
+    )
+
+
+def test_bands_add_up_and_say_why_a_band_is_empty(root):
+    days = _days(2022)
+    vix = _vix(days[1:], lambda d: 30.0 if d < "2022-06-01" else 15.0)
+    d = compare.compare(root, ["item2"], workers=1, vix=vix)["detail"]
+    groups = {g["band"]: g for g in d["bands"]["arms"][0]["groups"]}
+    assert sum(g["n"] for g in groups.values()) == 30
+    assert groups["no prior close"]["n"] == 1 and groups["elevated"]["words"] == detail.NO_SESSIONS
+    parents = {"item2": {"study": "item1", "filter": {"measure": "prior_vix_close", "above": 18.0}}}
+    d = compare.compare(root, ["item2"], workers=1, vix=_vix(days, lambda d: 30.0), parents=parents)["detail"]
+    groups = {g["band"]: g for g in d["bands"]["arms"][0]["groups"]}
+    assert groups["low"]["words"] == detail.FILTERED and groups["elevated"]["words"] == detail.NO_SESSIONS
+    assert compare.compare(root, ["item2"], workers=1)["detail"]["bands"]["words"] == detail.NO_VIX
+
+
+def test_the_filter_card_splits_the_parent_by_the_childs_declared_filter(root):
+    days = _days(2020) + _days(2022)
+    # The 5th of each month sits exactly on the filter's value: set aside, never kept.
+    vix = _vix(days[1:], lambda d: 25.0 if int(d[8:]) > 10 else 18.0 if d[8:] == "05" else 14.0)
+    parents = {"item2": {"study": "item1", "filter": {"measure": "prior_vix_close", "above": 18.0},
+                         "words": "prior close above 18"}}  # fmt: skip
+    d = compare.compare(root, ["item1", "item2"], workers=1, vix=vix, parents=parents)["detail"]
+    (f,) = d["filters"]
+    assert (f["child"], f["parent"], f["words"]) == ("item2", "item1", "prior close above 18")
+    hold = next(a for a in f["arms"] if a["arm"] == "hold")
+    rows = [r for r in _arms(_days(2020) + _days(2022))["hold"]]
+    kept = [r["net"] for r in rows if r["date"] != days[0] and int(r["date"][8:]) > 10]
+    aside = [r["net"] for r in rows if r["date"] != days[0] and int(r["date"][8:]) <= 10]
+    assert (hold["kept"]["n"], hold["set_aside"]["n"], hold["no_prior"]["n"]) == (len(kept), len(aside), 1)
+    assert hold["t"] == round(welch_t(kept, aside)["t"], 2)
+    assert compare.compare(root, ["item2"], workers=1, vix=vix, parents=parents)["detail"]["filters"] == []
+    odd = {"item2": {"study": "item1", "filter": {"measure": "prior_rvol", "above": 1.0}}}
+    (f,) = compare.compare(root, ["item1", "item2"], workers=1, vix=vix, parents=odd)["detail"]["filters"]
+    assert f["arms"] == [] and f["note"]
+
+
+def test_years_give_mean_and_trades_or_words(root):
+    d = compare.compare(root, ["item1", "item2"], workers=1)["detail"]
+    assert d["years"]["years"] == [2020, 2021, 2022]
+    two = next(a for a in d["years"]["arms"] if (a["study"], a["arm"]) == ("item2", "hold"))
+    assert two["cells"][0] == {"year": 2020, "words": detail.NOT_HERE}
+    nets = [10 + (i % 5) - 2 for i in range(30)]
+    assert two["cells"][2] == {"year": 2022, "n": 30, "mean_net": round(sum(nets) / 30, 2)}
+
+
+def test_whole_span_tails_are_the_record_when_the_span_is_one_judged_part(tmp_path):
+    def tamper(doc):
+        doc["arms"]["hold"]["parts"][0]["bars"]["tail"].update(
+            {"per_year": 77, "year_net": 12345.0, "drawdown_p99_year": 678.0}
+        )
+
+    root = tmp_path / "research"
+    _write_study(root, "item3", judged_year=2020, tamper=tamper)
+    (hold,) = [
+        w for w in compare.compare(root, ["item3"], workers=1)["detail"]["whole"] if w["arm"] == "hold"
+    ]
+    assert (hold["source"], hold["per_year"], hold["year_net"], hold["drawdown_p99_year"]) == (
+        "record",
+        77,
+        12345.0,
+        678.0,
+    )
+    (mid,) = [
+        w for w in compare.compare(root, ["item3"], "mid", workers=1)["detail"]["whole"] if w["arm"] == "hold"
+    ]
+    assert mid["source"] == "reading" and mid.get("year_net") != 12345.0 and mid["words"]
+
+
+def test_no_detail_figure_carries_a_verdict(root):
+    d = compare.compare(root, ["item1", "item2"], workers=1)["detail"]
+
+    def walk(x):
+        if isinstance(x, dict):
+            assert "verdict" not in x and "kind" not in x or x.get("kind") in ("within", "across")
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        else:
+            assert x not in (kit_rule.ck.PASS if hasattr(kit_rule, "ck") else "pass", "fail", "no verdict")
+
+    walk(d)
+
+
+def test_the_read_verb_passes_design_only_and_parents(root, monkeypatch, capsys):
+    from cherrypick.core import volindex
+
+    from cherrypick.backtest import paths
+
+    monkeypatch.setattr(paths, "results_dir", lambda: root.parent)
+    monkeypatch.setattr(
+        volindex, "closes", lambda index, folder=None: _vix(_days(2020) + _days(2022), lambda d: 25.0)
+    )
+    parents = json.dumps(
+        {"item2": {"study": "item1", "filter": {"measure": "prior_vix_close", "above": 18.0}}}
+    )
+    assert (
+        cli.main(
+            ["read", "study-compare", "--ids", "item1,item2", "--design-only", "item1", "--parents", parents]
+        )
+        == 0
+    )
+    got = json.loads(capsys.readouterr().out)
+    assert got["detail"]["filters"][0]["parent"] == "item1"
+    assert cli.main(["read", "study-compare", "--ids", "item1", "--parents", "[1]"]) == 1
