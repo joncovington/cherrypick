@@ -61,7 +61,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   `study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
   until the declaration fills `RULE`. Its result is the kit's block with each arm's one-line `why`
   (`study_run.with_reasons`), the shape the queue records a verdict from
-  (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there. Its
+  (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there.
+  `--observation` writes an observation's script instead: `RULE` holds its reading bars (the kit's keys,
+  no split), an `OBSERVATION` literal names the arms it replays and the sessions already read, and its
+  result is in `cherrypick.core.observationresult`'s shape, which its test and the queue hold it to. Its
   chain fetches a sample of 20 paths and runs `study --smoke` on it (`smoke.json`, never a verdict)
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with
@@ -113,6 +116,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   result's; its readings under the table also read Cboe's VIX closes. A study that filters another
   names it in a `PARENT` literal (`{"study", "filter": {"measure": "prior_vix_close", "above"},
   "words"}`), which the orchestrator parses and the page splits the parent by; it is added by hand.
+  An observation (a study declared and run, never judged: `core.observationresult`) writes its result
+  and rows through `study.observation` instead: no verdict anywhere, no verdict fill and every window
+  unjudged, so every cell of it on that page is a reading.
 - **Every new result carries the long run** (`study.longrun.long_run`, written by the scaffold as
   `long_run`): each arm year by year over the same read parts, with the sessions it traded, its net,
   its worst drawdown, the market that year in words (SPY's return beyond ±5% rising or falling, else

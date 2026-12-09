@@ -24,6 +24,8 @@ export interface BuilderTypes {
     rules: Record<string, BuilderFieldType>;
     /** The keys an `only_when` filter takes beyond its signal; absent from an older module. */
     filter_rules?: Record<string, BuilderFieldType>;
+    /** The keys any indicator takes beyond its own (`ago`); absent from an older module. */
+    source_rules?: Record<string, BuilderFieldType>;
   };
   strike: Record<string, BuilderFieldType>;
   /** A strike rule's own type for a key it shares with other rules (delta's `target`, at most 1), laid
@@ -84,6 +86,9 @@ export interface BuilderSchema {
   entry_presets?: BuilderEntrySchema;
   /** The indicators a signal's `a` or `b` can be, each with its keys; absent from an older module. */
   sources?: Record<string, string[]>;
+  /** What any indicator takes beyond its own keys (the bars back it is read); absent from an older
+   *  module. */
+  source_rules?: string[];
   /** How each choice reads as a sentence (`words.schema`); absent from an older module. */
   words?: BuilderWords;
 }
@@ -113,6 +118,7 @@ export interface BuilderWords {
   filter_rules?: Record<string, BuilderChoiceWords>;
   signals: Record<string, BuilderChoiceWords>;
   sources: Record<string, BuilderChoiceWords>;
+  source_rules?: Record<string, BuilderChoiceWords>;
   gates: Record<string, BuilderChoiceWords>;
   /** How `{range}` reads with both bounds, only `min` or only `max`. */
   range: { both: string; min: string; max: string };

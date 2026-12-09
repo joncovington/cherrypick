@@ -108,3 +108,54 @@ def test_an_expiry_the_source_skipped_settles_at_that_days_close():
     )  # fmt: skip
     (trade,) = book.trades
     assert (trade["exit_kind"], trade["exit_session"]) == ("settlement", EXPIRY)
+
+
+def test_a_developing_daily_trigger_reads_the_sessions_own_high_and_low():
+    """On end-of-day chains today's forming bar is the session's daily bar: its high and low, not only its
+    open and close. IBS 0.33 here; a bar built from the open and close alone would read 1.0."""
+    days = sessions(6)
+    rows = [
+        {"session": s, "open": 300.0, "high": 301.0, "low": 297.0, "close": 300.0}  # IBS 0.75
+        for s in days[:-1]
+    ]
+    rows.append({"session": days[-1], "open": 299.0, "high": 304.0, "low": 298.0, "close": 300.0})
+    earlier = [START - timedelta(days=k) for k in range(10, 0, -1)]
+    prior = [
+        {"session": d.isoformat(), "open": 300.0, "high": 301.0, "low": 297.0, "close": 300.0}
+        for d in earlier
+        if cal.is_trading_day(d)
+    ]
+    expiry = "2026-03-27"  # a Friday 18 days after the last session, where the arm's ~20-day rule lands
+    years = lambda s: max((date.fromisoformat(expiry) - date.fromisoformat(s)).days, 0.25) / 365  # noqa: E731
+    chains = {
+        r["session"]: {expiry: market_rows(r["close"], years(r["session"]), 0.18, step=1.0, width=40.0)}
+        for r in rows
+    }
+    h = history.DailyChainHistory("GLD", prior + rows, lambda s: chains.get(s, {}))
+    arm = gld("15:59", 1)
+    arm["entry"] = {
+        "kind": "trigger",
+        "trigger": {
+            "signal": {"kind": "cross", "a": {"name": "ibs"}, "b": 0.5, "direction": "below", "seed": True},
+            "window": {"open": "15:50", "close": "16:00"},
+            "within": None,
+            "daily": True,
+            "developing": True,
+        },
+    }
+    assert not arms.validate(arm), arms.validate(arm)
+    book = driver.run({"gld": arm}, h, days, events=CALENDAR, vix_daily={})
+    assert [t["session"] for t in book.trades] + [p.entry.session for p in book.open] == [days[-1]]
+
+
+def test_only_a_source_standing_at_the_close_hands_on_the_sessions_range():
+    """A source read through the day must never give a mid-session tick the day's whole high and low:
+    that would read bars not yet made."""
+    days = sessions(3)
+    h = eod_history(days)
+    book = driver.Book()
+    arm = gld("15:59", 1)
+    snap = driver.snapshot_at([arm], h, days[-1], 959, book)
+    assert snap.day_range == (300.0, 300.0)
+    h.close_only = False  # the same bars, read as a source that stands mid-session
+    assert driver.snapshot_at([arm], h, days[-1], 959, book).day_range is None

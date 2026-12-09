@@ -103,7 +103,9 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   else is:
   - the limits `max_open` 1 and `per_day` 1, or a larger `max_open` that is exactly the overlap the
     page's own stated entry schedule and holding period give (a monthly entry held to a 45-day
-    expiry keeps 2);
+    expiry keeps 2). A position held to its expiration counts at that session's entry, since the
+    engine settles it after the session's entries (a weekly entry held to the next week's expiration
+    keeps 2); one an exit closes before the next entry does not;
   - a window of at most 10 minutes ending at the close, for a page's "at the close" or a daily rule
     that names no time, or starting at the open, for "at the open";
   - an index traded through the fund that tracks it (the S&P 500 as SPY);

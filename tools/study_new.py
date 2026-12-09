@@ -277,13 +277,242 @@ def test_the_study_does_not_go_quiet(tmp_path):
     guard.assert_quiet()
 '''
 
+OBSERVATION_SCRIPT = '''"""Item {n}: TITLE (one line, as the plan's heading).
+
+An observation: declared and run, never judged.
+
+The declaration is research/edge-hypotheses-plan.md section {n}; this script runs it. Results are
+derived from licensed data and stay under the backtest results directory, never the repo.
+
+- `plan`: write the chain-path requests this study needs (`{{results}}/path_requests.json`).
+- `study`: one run over its sessions, written to `{{results}}/results.json` in the observation shape
+  (`cherrypick.core.observationresult`): each arm's trades and no verdict. Compare › studies reads it
+  on RULE's bars beside the studies it is set against; nothing judges it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from cherrypick.backtest.study import observation as kit_obs
+from cherrypick.backtest.study import rows as kit_rows
+from cherrypick.backtest.study import run as study_run
+from cherrypick.backtest.study.inputs import Inputs
+from cherrypick.core.jsonio import write_text_atomic
+
+#: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
+REPLAY_CORRECTIONS = ()
+
+#: The reading bars a comparison reads this observation on, filled by the declaration: the study kit's
+#: keys with no split, as the studies it sits beside declare them. A reading rule, never a pass rule.
+RULE = {{
+    "t_bar": None,
+    "min_n": None,
+    "tail": {{"per_year": None, "resamples": None, "seed": {n}}},
+    "delta": None,
+    "splits": [],
+}}
+
+#: What it replays and what was read before, filled by the declaration: each arm that replays another
+#: study's arm as {{"study": "itemNN", "arm": "<arm>"}}, and one line of words naming the sessions another
+#: study already judged or replayed ("" when none). No figures.
+OBSERVATION = {{"replays": {{}}, "already_read": ""}}
+
+#: The research-queue chain, queued with `run.py queue-chain --script <this file>`.
+#: A sample of the paths is fetched first and the study runs on it (`smoke`), so a crash or an arm that
+#: trades nothing shows in minutes, not after the whole fetch (#1072).
+CHAIN = (
+    {{"step": "plan", "kind": "script", "args": ["plan"], "output": "{{results}}/path_requests.json"}},
+    {{
+        "step": "fetch-sample",
+        "kind": "fetch-chain-paths",
+        "task_args": {{"requests": "{{results}}/path_requests.json", "limit": 20}},
+    }},
+    {{"step": "smoke", "kind": "script", "args": ["study", "--smoke"], "output": "{{results}}/smoke.json"}},
+    {{
+        "step": "fetch-chains",
+        "kind": "fetch-chain-paths",
+        "task_args": {{"requests": "{{results}}/path_requests.json"}},
+    }},
+    {{"step": "study", "kind": "script", "args": ["study"], "output": "{{results}}/results.json"}},
+)
+
+
+def out_dir() -> Path:
+    from cherrypick.backtest import paths
+
+    d = paths.results_dir() / "research" / "item{n}"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def requests() -> list[dict]:
+    """The chain paths the study reads: one request per expiry path (see `fetch-chain-paths`)."""
+    raise NotImplementedError("item {n}: list the paths the declaration needs")
+
+
+def chain_store():
+    import sqlite3
+
+    from cherrypick.backtest import paths, settings
+
+    db = paths.vendor_dir(settings.load()) / "eod_chains.db"
+    return sqlite3.connect(f"file:{{db}}?mode=ro", uri=True)
+
+
+def trades(inputs: Inputs, conn, rep) -> dict[str, list[dict]]:
+    """Each arm's trades from one run over its sessions, each with its entry `date`, `net`, `bp`,
+    `days`, `rate` and, when the delta bar applies, `financed` (the kit's row fields). An arm that
+    replays another study's arm (OBSERVATION's `replays`) trades as that arm does. Read the store only
+    through `inputs` (`inputs.sessions`, `inputs.chain`): the paths this study asked for.
+
+    Report as it goes, overall and per symbol: `rep.split("sessions", [symbol for each (symbol,
+    session) to replay], unit="days")` before the loop and `rep.advance("sessions", key=symbol,
+    current=day)` after each one, so the queue can tell a slow run from a stuck one."""
+    raise NotImplementedError("item {n}: replay the declared structure")
+
+
+def report(rows: list[dict]) -> dict:
+    """What the study reports beside its trades for one arm: counts only, until the declaration names
+    what else is reported. Never a verdict, parts or a why."""
+    return {{"n": len(rows)}}
+
+
+def cmd_plan(args) -> int:
+    path = Path(args.out) if args.out else out_dir() / "path_requests.json"
+    write_text_atomic(path, json.dumps({{"requests": requests()}}, indent=1))
+    print(json.dumps({{"written": str(path)}}))
+    return 0
+
+
+def result_doc(arms: dict[str, list[dict]], inputs=None) -> dict:
+    """The result in the observation shape (`cherrypick.core.observationresult`): RULE and OBSERVATION
+    echoed, each arm's count and what is reported beside it. No verdict: an observation is never judged."""
+    beside = {{
+        "licence": "derived from licensed vendor data: never commit or publish",
+        "item": {n},
+        "reported": {{a: report(rows) for a, rows in arms.items()}},
+    }}
+    return kit_obs.result_doc(rule=RULE, observation=OBSERVATION, arms=arms, inputs=inputs, beside=beside)
+
+
+def rows_file(arms: dict[str, list[dict]], doc: dict) -> list[dict]:
+    """The rows file beside the result: each arm's trades under the one fill `model`, in one unjudged
+    window over the run, so Compare › studies can read it beside other studies."""
+    days = sorted(r["date"] for rows in arms.values() for r in rows)
+    windows = [{{"key": "read", "from": days[0], "through": days[-1]}}] if days else []
+    return kit_obs.lines(study="item{n}", inputs=doc["inputs"], by_fill={{"model": arms}}, windows=windows)
+
+
+def cmd_study(args) -> int:
+    results = out_dir()
+    inputs = Inputs(results / "path_requests.json")
+    conn = chain_store()
+    try:
+        with study_run.reporter({n}, args.smoke) as rep:
+            arms = trades(inputs, conn, rep)
+            read = inputs.fingerprint(conn)
+    finally:
+        conn.close()
+    doc = result_doc(arms, read)
+    kit_rows.write(Path(args.out).parent if args.out else results, rows_file(arms, doc), smoke=args.smoke)
+    return kit_obs.write_result(doc, smoke=args.smoke, results=results, out=args.out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\\n\\n")[0])
+    sub = ap.add_subparsers(dest="step", required=True)
+    for name, fn in (("plan", cmd_plan), ("study", cmd_study)):
+        p = sub.add_parser(name)
+        p.add_argument("--out", default=None)
+        if name == "study":
+            p.add_argument("--smoke", action="store_true", help="run on the sample fetched so far")
+        p.set_defaults(fn=fn)
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+'''
+
+OBSERVATION_TEST = '''"""Item {n}'s observation ({stem}.py): invented trades only, the store never read."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+from cherrypick.core import observationresult, progress
+from stall_guard import STEP, StallGuard
+
+from cherrypick.backtest.study import rule as kit_rule
+
+_spec = importlib.util.spec_from_file_location(
+    "{stem}", Path(__file__).resolve().parents[1] / "scripts" / "{stem}.py"
+)
+m = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(m)
+
+
+def test_the_reading_bars_are_complete():
+    # Fails until the declaration fills every value of RULE.
+    kit_rule.check_rule(m.RULE)
+
+
+def test_the_result_is_an_observation():
+    # The queue records an observation only from this shape, and holds the smoke to it.
+    rows = [
+        {{"date": f"2024-01-{{d:02d}}", "net": 1.0, "bp": 100.0, "days": 1, "rate": 0.0, "financed": 0.0}}
+        for d in range(2, 9)
+    ]
+    doc = json.loads(json.dumps(m.result_doc({{"arm": rows}}, "inputs"), default=str))
+    rule, observation = observationresult.declared(Path(m.__file__).read_text(encoding="utf-8"))
+    assert observationresult.problems(doc, rule, observation) == []
+
+
+def test_the_chain_samples_smokes_then_fetches_and_studies():
+    assert [s["step"] for s in m.CHAIN] == ["plan", "fetch-sample", "smoke", "fetch-chains", "study"]
+
+
+@pytest.mark.skip(reason="item {n}: write the replay's tests on invented trades")
+def test_the_replay():
+    raise AssertionError
+
+
+def _small_store(tmp_path):
+    """Many rows under few sessions, so a scan of the store costs far more than a seek: write them to a
+    SQLite file under `tmp_path` and return `(inputs, path_to_the_file)`. Do not open the file here: the
+    test opens it under the guard, and a connection opened before the guard counts nothing."""
+    raise NotImplementedError("item {n}: build the small invented store the stall test runs `trades` on")
+
+
+def test_the_study_does_not_go_quiet(tmp_path):
+    # Fails until `_small_store` is written: a study that cannot show it reports as it goes is not done.
+    inputs, db = _small_store(tmp_path)
+    with StallGuard(limit=5 * STEP) as guard:
+        conn = sqlite3.connect(db)
+        try:
+            with progress.Reporter("item{n}-stall") as rep:
+                m.trades(inputs, conn, rep)
+        finally:
+            conn.close()
+    guard.assert_quiet()
+'''
+
 
 def paths_for(item: str, name: str) -> tuple[Path, Path]:
     stem = f"{name}_{item}"
     return SCRIPTS / f"{stem}.py", TESTS / f"test_{stem}_script.py"
 
 
-def write(item: str, name: str, *, repo: Path = REPO) -> list[Path]:
+def write(item: str, name: str, *, repo: Path = REPO, observation: bool = False) -> list[Path]:
     m = ITEM.match(item)
     if not m:
         raise SystemExit(f"{item!r}: the study is itemNN")
@@ -294,8 +523,9 @@ def write(item: str, name: str, *, repo: Path = REPO) -> list[Path]:
     if existing:
         raise SystemExit(f"already there: {', '.join(str(p) for p in existing)}")
     n, stem = m.group(1), script.stem
-    (repo / script).write_text(SCRIPT.format(n=n), encoding="utf-8")
-    (repo / test).write_text(TEST.format(n=n, stem=stem), encoding="utf-8")
+    script_text, test_text = (OBSERVATION_SCRIPT, OBSERVATION_TEST) if observation else (SCRIPT, TEST)
+    (repo / script).write_text(script_text.format(n=n), encoding="utf-8")
+    (repo / test).write_text(test_text.format(n=n, stem=stem), encoding="utf-8")
     return [script, test]
 
 
@@ -328,8 +558,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("item", help="the study, itemNN (take NN from `cherrypick hypotheses`' next_id)")
     ap.add_argument("name", help="what it studies, snake_case (dividend_spread)")
+    ap.add_argument(
+        "--observation",
+        action="store_true",
+        help="an observation: declared and run, never judged (cherrypick.core.observationresult)",
+    )
     args = ap.parse_args(argv)
-    paths = write(args.item, args.name)
+    paths = write(args.item, args.name, observation=args.observation)
     for p in paths:
         print(p.as_posix())
     print("\nThe plan section's register row, to fill and put in the section:\n")

@@ -198,3 +198,76 @@ def test_the_study_writes_its_rows_file_beside_the_result(repo):
                for c in calls)  # fmt: skip
     rows_file = ast.unparse(_function(tree, "rows_file"))
     assert "kit_rows.lines(" in rows_file and "by_fill={'model': arms}" in rows_file
+
+
+# --------------------------------------------------------------------------- an observation (--observation)
+def test_an_observation_declares_reading_bars_and_its_observation_unfilled(repo):
+    script, test = sn.write("item78", "condor_beside", repo=repo, observation=True)
+    ast.parse((repo / test).read_text(encoding="utf-8"))
+    lit = _literals(repo / script)
+    assert lit["REPLAY_CORRECTIONS"] == ()
+    assert lit["RULE"] == {
+        "t_bar": None,
+        "min_n": None,
+        "tail": {"per_year": None, "resamples": None, "seed": 78},
+        "delta": None,
+        "splits": [],
+    }
+    assert lit["OBSERVATION"] == {"replays": {}, "already_read": ""}
+    assert [s["step"] for s in lit["CHAIN"]] == ["plan", "fetch-sample", "smoke", "fetch-chains", "study"]
+
+
+def test_an_observation_writes_its_shape_its_rows_and_never_a_verdict(repo):
+    script, _ = sn.write("item78", "condor_beside", repo=repo, observation=True)
+    text = (repo / script).read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    doc = ast.unparse(_function(tree, "result_doc"))
+    assert "kit_obs.result_doc(rule=RULE, observation=OBSERVATION" in doc
+    assert "kit_rule" not in text and "with_reasons" not in text and "verdict_fill" not in text
+    study = _function(tree, "cmd_study")
+    ret = next(n for n in study.body if isinstance(n, ast.Return))
+    assert ast.unparse(ret.value).startswith("kit_obs.write_result(doc, smoke=args.smoke")
+    calls = [ast.unparse(n) for n in ast.walk(study) if isinstance(n, ast.Call)]
+    assert any(
+        c.startswith("kit_rows.write(") and "rows_file(arms, doc)" in c and "smoke=args.smoke" in c
+        for c in calls
+    )
+    assert "kit_obs.lines(" in ast.unparse(_function(tree, "rows_file"))
+    assert "study_run.reporter(78, args.smoke)" in ast.unparse(study)
+
+
+def test_an_observations_generated_test_holds_it_to_the_observation_shape(repo):
+    _, test = sn.write("item78", "condor_beside", repo=repo, observation=True)
+    tree = ast.parse((repo / test).read_text(encoding="utf-8"))
+    check = _function(tree, "test_the_result_is_an_observation")
+    said = ast.unparse(check)
+    assert "observationresult.declared(" in said and "m.result_doc(" in said
+    asserts = [ast.unparse(n) for n in ast.walk(check) if isinstance(n, ast.Assert)]
+    assert asserts == ["assert observationresult.problems(doc, rule, observation) == []"]
+    assert not _function(tree, "test_the_study_does_not_go_quiet").decorator_list
+
+
+def test_without_the_flag_the_files_are_the_studys_own(repo, tmp_path_factory):
+    plain = sn.write("item78", "dividend_spread", repo=repo)
+    other = tmp_path_factory.mktemp("other")
+    (other / sn.SCRIPTS).mkdir(parents=True)
+    (other / sn.TESTS).mkdir(parents=True)
+    flagged = sn.write("item78", "dividend_spread", repo=other, observation=False)
+    for a, b in zip(plain, flagged, strict=True):
+        assert (repo / a).read_bytes() == (other / b).read_bytes()
+    assert (repo / plain[0]).read_text(encoding="utf-8") == sn.SCRIPT.format(n="78")
+
+
+def test_the_cli_takes_the_flag(repo, monkeypatch, capsys):
+    monkeypatch.setattr(sn, "REPO", repo)
+    monkeypatch.setattr(
+        sn,
+        "write",
+        lambda item, name, observation=False: (
+            seen.append(observation) or [sn.SCRIPTS / "a.py", sn.TESTS / "b.py"]
+        ),
+    )
+    seen: list[bool] = []
+    sn.main(["item78", "condor_beside", "--observation"])
+    sn.main(["item78", "dividend_spread"])
+    assert seen == [True, False]

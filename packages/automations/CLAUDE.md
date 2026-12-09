@@ -36,6 +36,12 @@ reading open, the engine fixes one and says so here, because each is a measureme
   stochastic's smoothed %K is the line compared with a level.
 - **Gap** is the open against the previous close; **change** is spot against the previous close; **open
   change** is spot against today's open (the first spot at or after 09:30 on a replay, as paper takes it).
+- **A source read bars back** (`ago: n`) counts from the last bar the trigger reads: on completed daily
+  bars yesterday's, so `ago: 1` is the day before; on a developing bar today's, so `ago: 1` is
+  yesterday's completed bar and never the spot now.
+- **Today's developing daily bar on end-of-day chains** takes the session's own high and low from its
+  daily bar (`Snapshot.day_range`), since that source keeps no trail; the bar is then the day's whole
+  bar at the 15:59 tick.
 - **Opening range width** is the high less the low of the session's first `minutes`, in percent of the
   low (the width `core.signals`' consolidation break measures), read from the spot trail up to the
   snapshot's minute. It fails until the range is done.

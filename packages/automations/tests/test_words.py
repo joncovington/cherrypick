@@ -52,6 +52,12 @@ def _families(s: dict) -> dict[str, tuple[dict, dict, dict, set[str]]]:
             set(),
         ),
         "sources": (words.SOURCES, {k: dict.fromkeys(v, True) for k, v in s["sources"].items()}, {}, set()),
+        "source_rules": (
+            words.SOURCE_RULES,
+            {r: {r: True} for r in s["source_rules"]},
+            {r: {r: v} for r, v in t["signals"]["source_rules"].items()},
+            set(),
+        ),
         "gates": (words.GATES, gate_keys, t["gates"], {words.RANGE}),
         "exits": (words.EXITS, exit_keys, {e: {e: t["exit"][e]} for e in s["exits"]}, set()),
         "strikes": (
@@ -244,12 +250,17 @@ def test_the_schema_carries_the_words_and_the_indicator_list():
         (lambda: words.SIGNALS["candle"]["values"]["pattern"].pop("inside_bar"), "['inside_bar'] are worded"),
         (lambda: words.LIMITS["one_per_expiry"].pop("values"), "flag one_per_expiry reads both ways"),
         (lambda: words.STRATEGIES["option"].update(group="Singles"), "not a listed group"),
+        (lambda: words.SOURCE_RULES.pop("ago"), "source_rules: worded ['ago'] differ"),
+        (
+            lambda: words.SIGNALS["consecutive"].update(sentence="the close moves {direction} {n} bars"),
+            "consecutive: price has no place in its line",
+        ),
     ],
 )
 def test_the_check_refuses_each_kind_of_gap(monkeypatch, break_it, expect):
     import copy
 
-    for name in ("GATES", "EXITS", "STRIKES", "SIGNALS", "LIMITS", "STRATEGIES"):
+    for name in ("GATES", "EXITS", "STRIKES", "SIGNALS", "LIMITS", "STRATEGIES", "SOURCE_RULES"):
         monkeypatch.setattr(words, name, copy.deepcopy(getattr(words, name)))
     break_it()
     assert any(expect in p for p in _problems(builderform.schema()))

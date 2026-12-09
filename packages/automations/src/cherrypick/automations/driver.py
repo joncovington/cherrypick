@@ -146,6 +146,8 @@ def snapshot_at(
         else None,
         vol_closes=feed.vol_history(history.symbol, day, max(n["vol_closes"] for n in needs) if needs else 0),
         volumes={s: (volumes or {}).get(s, {}) for a in arms for s in arms_mod.volume_symbols(a)},
+        # Only an end-of-day source stands at the close, where the session's whole range is already known.
+        day_range=history.day_range(session) if getattr(history, "close_only", False) else None,
     )
 
 
