@@ -729,6 +729,9 @@ def plan(conn, rep=None) -> dict:
                 )
 
             got, why = plan_name(sym, bars, reports["dates"].get(sym, []), listed, last_entry)
+            for e in got:
+                # A year the store had not read is held to the floor by the study, on what it fetched.
+                e["unread"] = e["entry"][:4] in unread
             entries += got
             dropped[sym] = dict(why)
             if rep is not None:
@@ -783,12 +786,49 @@ def chain_reader(inputs: Inputs, conn):
     return chain_for
 
 
+def fetched_floor(conn, entries: list[dict]) -> dict[str, list[str]]:
+    """The quality floor on each name-year the plan could not read (from 2021, not yet fetched when
+    it ran), measured as `storequality` measures a year but on the chains the study fetched for it:
+    why each such name-year falls short. A name-year with nothing fetched is not judged here; its
+    entries are unlisted or skipped as they come."""
+    from cherrypick.backtest import storequality
+
+    agg: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0, 0])  # rows, two-sided, chains
+    for e in entries:
+        if not e.get("unread"):
+            continue
+        n, two = conn.execute(
+            "SELECT COUNT(*), SUM(CASE WHEN bid > 0 AND ask >= bid THEN 1 ELSE 0 END) "
+            "FROM eod_chain_quotes WHERE symbol = ? AND session = ? AND expiration = ?",
+            (e["symbol"], e["entry"], e["expiry"]),
+        ).fetchone()
+        if n:
+            a = agg[(e["symbol"], e["entry"][:4])]
+            a[0], a[1], a[2] = a[0] + n, a[1] + (two or 0), a[2] + 1
+    u = SPEC["universe"]
+    out = {}
+    for (sym, y), (n, two, chains) in sorted(agg.items()):
+        year = {"two_sided": round(two / n, 4), "strikes_per_chain": round(n / chains / 2, 1)}
+        short = storequality.meets(
+            {"quotes": {sym: {y: year}}},
+            sym,
+            [y],
+            min_two_sided=u["min_two_sided"],
+            min_strikes=u["min_strikes"],
+        )
+        if short:
+            out[f"{sym} {y}"] = short
+    return out
+
+
 def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict:
     """Every entry the requests file names, priced under each band at the declared haircut: each
     side's pairs and coverage. Reports overall and per symbol as it goes."""
     doc = json.loads((inputs.file.parent / "plan.json").read_text(encoding="utf-8"))
     declared = {(s, x, d) for s, x, d, _ in inputs.keys}
     entries = [e for e in doc["entries"] if (e["symbol"], e["expiry"], e["entry"]) in declared]
+    floor = fetched_floor(conn, entries)
+    entries = [e for e in entries if f"{e['symbol']} {e['entry'][:4]}" not in floor]
     rep.split("entries", [e["symbol"] for e in entries], unit="entries")
     read = chain_reader(inputs, conn)
 
@@ -799,7 +839,7 @@ def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict:
             rep.advance("entries", key=e["symbol"], current=e["entry"])
 
     pairs, cover = price_pairs(entries, chain_for, SPEC["haircut"])
-    return {"entries": entries, "pairs": pairs, "coverage": cover}
+    return {"entries": entries, "pairs": pairs, "coverage": cover, "floor": floor}
 
 
 def study_doc(inputs: Inputs, conn, rep: core_progress.Reporter, rate) -> tuple[dict, dict]:
@@ -815,6 +855,7 @@ def study_doc(inputs: Inputs, conn, rep: core_progress.Reporter, rate) -> tuple[
     doc["beside"] = beside(pairs, doc, rate)
     doc["haircut_neighbours"] = neighbours(got["entries"], chain_reader(inputs, conn), doc, rate, rep)
     doc["skips"] = {s: dict(got["coverage"][s]["why"]) for s in SIDES}
+    doc["below_floor_when_fetched"] = got["floor"]
     doc["inputs"] = inputs.fingerprint(conn)
     return arms, doc
 

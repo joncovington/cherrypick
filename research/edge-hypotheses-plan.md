@@ -12593,8 +12593,10 @@ stocks the store already holds before 2020. Declared before any option price is 
   - **What is fetched** is each entry session's chain on its expiry alone; the settlement is the
     history store's close on the expiry session.
   - **A name-year below the store's quality floor** (`storequality.meets`, at least 60% two-sided and
-    15 strikes, item 101's floor) is not entered. A year from 2021 on that the store has not read yet
-    is entered, and its fetched chains are what the study prices; a design year must meet the floor.
+    15 strikes, item 101's floor) is not entered. A year from 2021 on that the store had not read when
+    `plan` ran is entered and fetched, then held to the same floor by the study on the chains it
+    fetched for that name-year: one below it is dropped under both bands, not eligible, and named
+    in the result.
   - **The design part sits mostly on standard monthlies:** before 2021 the store holds an entry's
     chain mostly where its expiry is a monthly, so the design's cycles are mostly monthly weeks and
     the holdout's are every Friday cycle. The cycle count against the 100 floor is the `plan` step's,

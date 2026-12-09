@@ -384,3 +384,25 @@ def test_the_cost_gate_turns_a_pass_that_fails_at_higher_costs_into_a_fail():
     assert got["arms"]["put:block-current"]["verdict"] == "fail"
     assert "costs" in got["arms"]["put:block-current"]["why"]
     assert got["arms"]["call:block-current"]["verdict"] == "fail"
+
+
+def test_a_year_fetched_after_the_plan_is_held_to_the_quality_floor_on_what_was_fetched(tmp_path):
+    inputs, db = _small_store(tmp_path)
+    plan = json.loads((tmp_path / "plan.json").read_text(encoding="utf-8"))
+    for e in plan["entries"]:
+        e["unread"] = e["symbol"] in ("AAA", "BBB")  # unread when planned: held to the floor now
+    (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    conn = sqlite3.connect(db)
+    # AAA's fetched chains are one-sided; CCC's too, but CCC's year was read and passed at plan time.
+    conn.execute("UPDATE eod_chain_quotes SET bid = 0 WHERE symbol IN ('AAA', 'CCC')")
+    conn.commit()
+    try:
+        with progress.Reporter("item125-floor") as rep:
+            got = m.trades(inputs, conn, rep)
+    finally:
+        conn.close()
+    assert {e["symbol"] for e in got["entries"]} == {"BBB", "CCC"}
+    assert got["floor"] == {"AAA 2025": ["AAA 2025: two-sided share under 0.6"]}
+    for s in m.SIDES:
+        assert "2025-03-07" in got["coverage"][s]["eligible"]
+        assert all(p["symbol"] != "AAA" for p in got["pairs"][s])
