@@ -1,4 +1,4 @@
-import type { LadderHistoryRow, LadderOpenLot } from "@console/shared";
+import type { LadderHistoryRow, LadderLotMark, LadderMarkSource, LadderOpenLot, LadderSummary } from "@console/shared";
 import type { TradeCardModel } from "../Live/TradeCard";
 import { etClock } from "../../lib/etTime";
 import { fmtCash, fmtMoney } from "../../lib/format";
@@ -51,6 +51,40 @@ export interface HeldLot {
 export function targetsText(holders: HeldLot["holders"]): string {
   const each = holders.map((h) => ({ arm: h.arm, text: targetText(h) }));
   return new Set(each.map((e) => e.text)).size <= 1 ? (each[0]?.text ?? "—") : each.map((e) => `${e.arm} ${e.text}`).join("; ");
+}
+
+/** Each held lot at the mark the module's `summary` gives it (`openLots`), so the rows add up to the arms'
+ *  figures beside them: off the loop's session that may be the fund's overnight bid. While the summary is
+ *  loading or failed, or names no mark for a lot, the lot keeps the bid the ledger recorded. */
+export function markedLots(open: LadderOpenLot[], summary: LadderSummary | undefined): LadderOpenLot[] {
+  if (summary === undefined || !summary.ok) return open;
+  return open.map((l) => {
+    const m = summary.openLots[l.positionId];
+    if (m === undefined || m.bid === null || m.valueAtBid === null) return l;
+    return {
+      ...l,
+      lastBid: m.bid,
+      lastMarkTime: m.at,
+      markSource: m.source,
+      valueAtBid: m.valueAtBid,
+      unrealisedAtBid: m.changeAtBid,
+    };
+  });
+}
+
+/** A held lot's bid cell. An overnight bid says so on the cell, with its time, since a phone has no hover;
+ *  the paper loop's recorded bid keeps its time in the title. */
+export function BidCell({ mark }: { mark: Pick<LadderLotMark, "bid" | "at"> & { source: LadderMarkSource | null } }) {
+  if (mark.bid === null) return <td title="not marked yet">—</td>;
+  const when = mark.at === null ? null : `${whenEt(mark.at.slice(0, 10), mark.at)} ET`;
+  if (mark.source === "overnight")
+    return (
+      <td title={`the overnight bid from the stream cache${when === null ? "" : `, ${when}`}: shown only, nothing trades on it`}>
+        {price(mark.bid)}
+        <div className="muted">overnight bid{when === null ? "" : ` · ${when}`}</div>
+      </td>
+    );
+  return <td title={when === null ? "the recorded bid" : `the recorded bid, ${when}`}>{price(mark.bid)}</td>;
 }
 
 /** The open lots, one row per fill (fund, time, price and shares) and mark, in the order first seen. A

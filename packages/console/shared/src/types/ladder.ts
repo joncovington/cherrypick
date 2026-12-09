@@ -30,6 +30,9 @@ export interface LadderOpenLot {
   targetStage: string | null;
   lastBid: number | null;
   lastMarkTime: string | null;
+  /** `session` for the bid the loop recorded; the page swaps in the module's `summary` mark, which off the
+   *  loop's session may be the fund's `overnight` bid. Null before the first mark. */
+  markSource: LadderMarkSource | null;
   /** quantity x last bid, whole position; null before the first mark. */
   valueAtBid: number | null;
   /** Value at the bid less the cost, before fees on the sale; null before the first mark. */
@@ -139,6 +142,8 @@ export interface LadderSummary {
   ok: boolean;
   error: string | null;
   arms: Record<string, LadderArmSummary>;
+  /** Each held lot's mark, by position id; the arm's `unrealisedAtBid` is their sum. */
+  openLots: Record<string, LadderLotMark>;
 }
 
 /** The live arm in `ladder summary --live`: held lots marked at paper's latest recorded bid (the live
@@ -149,11 +154,18 @@ export interface LadderLiveArmSummary extends Omit<LadderArmSummary, "unrealised
   unmarked: number;
 }
 
-/** One held live lot's mark, gross: shares times paper's latest recorded bid; null with none. */
-export interface LadderLiveLotMark {
+/** Where a held lot's bid comes from: the paper loop's record (`session`), or off the loop's session the
+ *  stream cache's overnight bid when it is fresher (`overnight`). Display only: nothing trades on it. */
+export type LadderMarkSource = "session" | "overnight";
+
+/** One held lot's mark, gross: shares times its bid; null with none. */
+export interface LadderLotMark {
+  symbol: string | null;
   bid: number | null;
-  /** When paper recorded that bid. */
+  /** When the paper loop recorded that bid, or the overnight quote's time. */
   at: string | null;
+  /** Null with no mark. */
+  source: LadderMarkSource | null;
   valueAtBid: number | null;
   /** Value at the bid less the cost. */
   changeAtBid: number | null;
@@ -166,7 +178,7 @@ export interface LadderLiveSummary {
   liveArm: string | null;
   arms: Record<string, LadderLiveArmSummary>;
   /** By position id. */
-  openLots: Record<string, LadderLiveLotMark>;
+  openLots: Record<string, LadderLotMark>;
 }
 
 /** One session of one arm in `ladder equity`. */

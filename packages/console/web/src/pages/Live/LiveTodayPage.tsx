@@ -508,7 +508,8 @@ const LOOP_HELP: CardHelpContent = {
           The worst case is each loop&apos;s own measure, said in its hover: at expiry for flies, the stop distance for MEIC, the box for
           bwb. It is never added across loops. The ladder shows its open cost instead, with the lots and their shares: shares carry no stop,
           so what they cost is what they can lose. The mark (the ladder&apos;s unrealized) is unrealised net of fees to date on every loop,
-          and the top card totals it.
+          and the top card totals it. Outside its hours the ladder&apos;s held lots are marked at their fund&apos;s overnight bid where the
+          streamer has a fresh one; the total then says so beside it, since the other loops stand at their last mark from the close.
         </p>
       </HelpSection>
       <HelpSection title="Loss breaker">
@@ -640,6 +641,14 @@ export function unrealisedTitle(u: LiveTodayPayload["suite"]["unrealised"]): str
   return `Unrealised net of fees to date over ${u.summed.join(", ")}, at each loop's mark${u.at ? ` (oldest ${etClock(u.at, "?")} ET)` : ""}. The hand trades are not in it.`;
 }
 
+/** Said beside the total while a loop in it is marked at an overnight bid: the sum mixes times, so the
+ *  page names which loop is at the overnight bid and which stand at their session's last mark. */
+export function overnightNote(u: LiveTodayPayload["suite"]["unrealised"]): string | null {
+  if (u.value === null || u.overnight.length === 0) return null;
+  const rest = u.summed.filter((l) => !u.overnight.includes(l));
+  return `${u.overnight.join(", ")} at the overnight bid${rest.length === 0 ? "" : `; ${rest.join(", ")} at the close`}`;
+}
+
 /** The open-at-mark line under the realised net: the loops' unrealised total, then each loop's part
  *  in its own tone with its basis on hover, then the hand trades beside it. */
 function OpenLine({ items, total }: { items: OpenAtMark[]; total: LiveTodayPayload["suite"]["unrealised"] }) {
@@ -660,6 +669,7 @@ function OpenLine({ items, total }: { items: OpenAtMark[]; total: LiveTodayPaylo
               {i.label} <span className={i.value === null ? "muted" : tone(i.value)}>{i.value === null ? "n/r" : fmtMoney(i.value)}</span>
             </span>
           ))}
+          {overnightNote(total) !== null && <span className="muted lt-open-note">{overnightNote(total)}</span>}
         </>
       )}
     </p>

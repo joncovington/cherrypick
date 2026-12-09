@@ -180,8 +180,32 @@ describe("the live summary", () => {
     const out = normaliseLiveSummary(LIVE_SUMMARY);
     expect(out.liveArm).toBe("session");
     expect(out.arms["session"]).toMatchObject({ open: 2, unrealisedAtBid: null, unmarked: 1, netPnl: 9.42 });
-    expect(out.openLots["s:1"]).toEqual({ bid: 33.19, at: "2026-12-07T19:59:20-05:00", valueAtBid: 232.33, changeAtBid: -6.93 });
-    expect(out.openLots["t:1"]).toEqual({ bid: null, at: null, valueAtBid: null, changeAtBid: null });
+    expect(out.openLots["s:1"]).toEqual({
+      symbol: "SOXL",
+      bid: 33.19,
+      at: "2026-12-07T19:59:20-05:00",
+      source: "session",
+      valueAtBid: 232.33,
+      changeAtBid: -6.93,
+    });
+    expect(out.openLots["t:1"]).toEqual({ symbol: "TQQQ", bid: null, at: null, source: null, valueAtBid: null, changeAtBid: null });
+  });
+
+  it("carries an overnight mark's source and time; one without a source reads as the session's", () => {
+    const night = {
+      position_id: "s:1",
+      symbol: "SOXL",
+      bid: 34.02,
+      at: "2026-12-07T23:40:05-05:00",
+      source: "overnight",
+      value_at_bid: 238.14,
+      change_at_bid: -0.92,
+    };
+    const out = normaliseLiveSummary({ ...LIVE_SUMMARY, open_lots: [night] });
+    expect(out.openLots["s:1"]).toMatchObject({ source: "overnight", bid: 34.02, at: "2026-12-07T23:40:05-05:00" });
+    const paper = normaliseSummary({ arms: {}, open_lots: [night, { ...night, position_id: "s:2", source: undefined }] });
+    expect(paper.openLots["s:1"]!.source).toBe("overnight");
+    expect(paper.openLots["s:2"]!.source).toBe("session");
   });
 
   it("asks summary --live over the live ledger beside the paper one, and passes a refusal on", async () => {

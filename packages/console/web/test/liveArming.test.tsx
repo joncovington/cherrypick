@@ -91,7 +91,7 @@ const payload = (loops: LiveTodayLoop[], halted = false): LiveTodayPayload =>
       summed: [],
       excluded: [],
       feesUnrecorded: [],
-      unrealised: { value: 0, at: null, summed: [], unmarked: [] },
+      unrealised: { value: 0, at: null, summed: [], overnight: [], unmarked: [] },
     },
   }) as unknown as LiveTodayPayload;
 

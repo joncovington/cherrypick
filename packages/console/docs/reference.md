@@ -231,7 +231,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   checks are the module's own; no gate is re-derived) and `live_trades.db` through `readers/ladderLive.ts`
   (open and sold lots, orders, the journal: the decisions tab under Live is that journal), its open lots
   and arms tabs read the module's `cli summary --live` (held lots at the paper loop's latest recorded bid,
-  gross, unmarked where none), its performance
+  or off the loop's hours the fund's overnight bid when fresher, gross, unmarked where none), its performance
   tab opens with the live book by session from `cli equity --live` (marked at paper's session bids), above
   the shared slides over `live_trades.db` (`LIVE_LEDGER`), as does costs, and its today tab reads the session from the module's own
   `cli day --live` (`services/ladderDayBridge.ts`, read only). It has no write path of any kind: the live
@@ -241,7 +241,8 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   ledger is absent on most machines and that is an empty state, not an error. Every account is masked in
   the reader whatever the ledger holds. The suite-wide Live page also lists the ladder as a loop
   (`readLadderToday`, files and SQLite only): its worst case is the cost of the open lots, it states no
-  daily-loss limit, and its mark is n/r because the live ledger keeps none.
+  daily-loss limit, and its held lots are marked from the module's `cli summary --live` (the live ledger
+  keeps no mark of its own).
 
 - **Where a module classifies its own data, ask it — don't re-derive.** `services/screenBridge.ts`
   reads earnings screening metrics via `python -m cherrypick.earnings.screen_report --json`, memoised

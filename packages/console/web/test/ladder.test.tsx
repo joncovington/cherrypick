@@ -13,7 +13,7 @@ vi.mock("../src/lib/prefs", () => ({
 }));
 
 const { LadderToday, LadderPositions, LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
-const { heldLots, lotModel, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
+const { heldLots, lotModel, markedLots, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
 
@@ -37,6 +37,7 @@ const lot = (over: Partial<LadderOpenLot> = {}): LadderOpenLot => ({
   targetStage: "gain",
   lastBid: 46.1,
   lastMarkTime: "2026-11-19T19:59:46-05:00",
+  markSource: "session",
   valueAtBid: 922,
   unrealisedAtBid: -8,
   daysHeld: 1,
@@ -187,6 +188,7 @@ describe("ladder's open lots", () => {
       ok: true,
       error: null,
       arms: { chain: arm({ open: 1, unrealisedAtBid: -104.72 }), session: arm({ open: 2, unrealisedAtBid: -218.96 }) },
+      openLots: {},
     };
     const out = html(
       <LadderPositions data={payload({ openLots: [shared("chain"), shared("session"), shared("session", second)] })} summary={summary} />,
@@ -234,9 +236,36 @@ describe("ladder's open lots", () => {
   });
 
   it("says so in the by-arm card when the module's summary could not be read (#1740)", () => {
-    const out = html(<LadderPositions data={payload()} summary={{ ok: false, error: "ladder summary timed out", arms: {} }} />);
+    const out = html(
+      <LadderPositions data={payload()} summary={{ ok: false, error: "ladder summary timed out", arms: {}, openLots: {} }} />,
+    );
     expect(out).toContain("open, by arm · at the bid, gross");
     expect(out).toContain("ladder summary timed out");
+  });
+
+  it("marks each row at the summary's mark, so off-session a lot reads its overnight bid and the arms add up to the rows", () => {
+    const night = "2026-11-20T23:40:05-05:00";
+    const summary: LadderSummary = {
+      ok: true,
+      error: null,
+      arms: { once: arm({ open: 1, unrealisedAtBid: -2 }) },
+      openLots: {
+        "once:TQQQ:2026-11-19:1": { symbol: "TQQQ", bid: 46.4, at: night, source: "overnight", valueAtBid: 928, changeAtBid: -2 },
+      },
+    };
+    const [one] = markedLots([lot()], summary);
+    expect(one).toMatchObject({ lastBid: 46.4, lastMarkTime: night, markSource: "overnight", valueAtBid: 928, unrealisedAtBid: -2 });
+    const out = html(<LadderPositions data={payload({ openLots: [lot()] })} summary={summary} />);
+    expect(out).toContain("46.40");
+    expect(out).toContain("overnight bid · 11-20 23:40 ET");
+    expect(out).toContain("$928.00");
+    // Loading or failed: the ledger's recorded bid, labelled as such, never a blank.
+    for (const s of [undefined, { ok: false, error: "x", arms: {}, openLots: {} }] as const) {
+      const rec = html(<LadderPositions data={payload({ openLots: [lot()] })} summary={s} />);
+      expect(rec).toContain("46.10");
+      expect(rec).toContain("the recorded bid, 11-19 19:59 ET");
+      expect(rec).not.toContain("overnight bid");
+    }
   });
 
   it("says no lot is held on an empty book", () => {
@@ -249,6 +278,7 @@ describe("ladder's arms tab", () => {
     ok: true,
     error: null,
     arms: { chain: arm(), session: arm({ netPnl: -10, unrealisedAtBid: 4, inHospital: 2 }) },
+    openLots: {},
   });
 
   it("shows realised and unrealised and the two together, in the module's order", () => {
@@ -268,9 +298,9 @@ describe("ladder's arms tab", () => {
   });
 
   it("says the module's summary could not be read", () => {
-    expect(html(<LadderArms summary={{ ok: false, error: "ladder read unavailable — boom", arms: {} }} status={undefined} />)).toContain(
-      "ladder read unavailable — boom",
-    );
+    expect(
+      html(<LadderArms summary={{ ok: false, error: "ladder read unavailable — boom", arms: {}, openLots: {} }} status={undefined} />),
+    ).toContain("ladder read unavailable — boom");
   });
 });
 

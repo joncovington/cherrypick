@@ -164,8 +164,15 @@ const liveSummary = (over: Partial<LadderLiveSummary> = {}): LadderLiveSummary =
     },
   },
   openLots: {
-    "session:TQQQ:2026-11-20:1": { bid: 51.1, at: "2026-11-20T19:59:20-05:00", valueAtBid: 1022, changeAtBid: 22 },
-    "session:SOXL:2026-10-20:1": { bid: null, at: null, valueAtBid: null, changeAtBid: null },
+    "session:TQQQ:2026-11-20:1": {
+      symbol: "TQQQ",
+      bid: 51.1,
+      at: "2026-11-20T19:59:20-05:00",
+      source: "session",
+      valueAtBid: 1022,
+      changeAtBid: 22,
+    },
+    "session:SOXL:2026-10-20:1": { symbol: "SOXL", bid: null, at: null, source: null, valueAtBid: null, changeAtBid: null },
   },
   ...over,
 });
@@ -376,6 +383,24 @@ describe("the live ledger", () => {
     expect(out.toLowerCase()).not.toContain("paper");
     // the SOXL lot has no recorded bid
     expect(out.match(/<td>—<\/td>/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+  it("says on the cell when a held lot is at its fund's overnight bid, with the quote's time", () => {
+    const night = {
+      symbol: "TQQQ",
+      bid: 51.4,
+      at: "2026-11-20T23:40:05-05:00",
+      source: "overnight" as const,
+      valueAtBid: 1028,
+      changeAtBid: 28,
+    };
+    const marks = liveSummary({ openLots: { ...liveSummary().openLots, "session:TQQQ:2026-11-20:1": night } });
+    const out = html(<LadderLiveLots live={payload()} status={status()} marks={marks} />);
+    expect(out).toContain("51.40");
+    expect(out).toContain("overnight bid · 11-20 23:40 ET");
+    expect(out).toContain("$1,028.00");
+    expect(out).toContain("(+$28.00)");
+    expect(out).not.toContain("the recorded bid, 11-20");
   });
 
   it("shows a sold lot adding up, with its fees' source in their own column", () => {

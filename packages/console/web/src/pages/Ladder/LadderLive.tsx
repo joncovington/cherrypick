@@ -13,7 +13,7 @@ import { Card, DataCard, PnlCell } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
-import { price, targetText, whenEt } from "./ladderModels";
+import { BidCell, price, targetText, whenEt } from "./ladderModels";
 import { useLadderLiveDay } from "../../lib/api";
 import { LadderLiveDayView, useDayParam } from "./LadderDay";
 import { armedWords, gateState, isSelfDisarm, liveStatusWords, liveStory, standingSince } from "./ladderDayWords";
@@ -328,7 +328,7 @@ function OpenLots({ live, marks }: { live: LadderLivePayload | undefined; marks:
   const lots = live?.openLots ?? [];
   return (
     <DataCard
-      title="open live lots · at the recorded bid, gross"
+      title="open live lots · at the bid, gross"
       className="lv-12"
       headers={[
         "arm",
@@ -363,8 +363,10 @@ function OpenLots({ live, marks }: { live: LadderLivePayload | undefined; marks:
             <HelpSection title="The mark">
               <p>
                 The live loop stores no bid, so a held lot is marked at the recorded bid: the latest bid the paper loop read for the fund,
-                with its time on the cell. Value at the bid is shares times that bid, whole position and gross, before the fees on a sale;
-                the figure in brackets is that value less the cost. A fund paper has no bid for shows a dash, never a zero.
+                with its time on the cell. Outside the loop&apos;s hours, a fund the streamer quotes overnight is marked at that fresher bid
+                instead, labelled &ldquo;overnight bid&rdquo; with its time. It is shown only: nothing trades or gates on it. Value at the
+                bid is shares times that bid, whole position and gross, before the fees on a sale; the figure in brackets is that value less
+                the cost. A fund paper has no bid for shows a dash, never a zero.
               </p>
             </HelpSection>
             <HelpWarn title={`Past ${String(LADDER_HOSPITAL_DAYS)} days`}>
@@ -423,7 +425,7 @@ function LotMark({ mark }: { mark: LadderLiveSummary["openLots"][string] | undef
   }
   return (
     <>
-      <td title={mark.at === null ? undefined : `the recorded bid, ${whenEt(mark.at.slice(0, 10), mark.at)} ET`}>{price(mark.bid)}</td>
+      <BidCell mark={mark} />
       <td>
         {fmtMoney(mark.valueAtBid)}{" "}
         <span className={mark.changeAtBid !== null && mark.changeAtBid < 0 ? "pnl-neg" : "pnl-pos"} title="value at the bid less the cost">

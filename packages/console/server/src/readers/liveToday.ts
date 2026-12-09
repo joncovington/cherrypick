@@ -609,26 +609,39 @@ export function ladderArmStands(live: Record<string, unknown>, record: Record<st
 }
 
 /** The ladder's held lots at mark, net of fees to date as every loop's mark: each lot's change at the
- *  paper loop's recorded bid (the module's `summary --live`; the live loop stores no quote), less its buy's
- *  fees. Null while any lot has no recorded bid or no recorded fee, or the marks could not be read. */
+ *  paper loop's recorded bid (the module's `summary --live`; the live loop stores no quote), or off the
+ *  loop's session at its fund's overnight bid when fresher, less its buy's fees. `overnight` and the
+ *  basis say when any lot is at an overnight bid, and name the funds still at the recorded one; `at` is
+ *  the newest mark's time. Null while any lot has no bid or no recorded fee, or the marks could not be read. */
 export function ladderOpenMark(
   lots: ReadonlyArray<{ positionId: string; buyFees: number | null }>,
   marks: LadderLiveSummary | undefined,
-): { value: number | null; at: string | null; basis: string } {
+): { value: number | null; at: string | null; basis: string; overnight: boolean } {
   const basis =
     "each held lot at the latest bid the paper loop recorded for its fund (the live loop stores none), gross, less its buy's fees";
-  if (lots.length === 0) return { value: 0, at: null, basis };
-  if (marks === undefined || !marks.ok) return { value: null, at: null, basis: `${basis}; the marks could not be read` };
+  if (lots.length === 0) return { value: 0, at: null, basis, overnight: false };
+  if (marks === undefined || !marks.ok) return { value: null, at: null, basis: `${basis}; the marks could not be read`, overnight: false };
   let sum = 0;
   let at: string | null = null;
+  const overnightFunds = new Set<string>();
+  const sessionFunds = new Set<string>();
   for (const l of lots) {
     const m = marks.openLots[l.positionId];
     if (m === undefined || m.changeAtBid === null || l.buyFees === null)
-      return { value: null, at: null, basis: `${basis}; a held lot has no recorded bid or fee` };
+      return { value: null, at: null, basis: `${basis}; a held lot has no recorded bid or fee`, overnight: false };
     sum += m.changeAtBid - l.buyFees;
-    if (m.at !== null && (at === null || m.at > at)) at = m.at;
+    if (m.at !== null && (at === null || Date.parse(m.at) > Date.parse(at))) at = m.at;
+    (m.source === "overnight" ? overnightFunds : sessionFunds).add(m.symbol ?? "?");
   }
-  return { value: round2(sum), at, basis };
+  if (overnightFunds.size === 0) return { value: round2(sum), at, basis, overnight: false };
+  const names = (s: Set<string>) => [...s].sort().join(", ");
+  const rest = sessionFunds.size === 0 ? "" : `; ${names(sessionFunds)} at the latest bid the paper loop recorded`;
+  return {
+    value: round2(sum),
+    at,
+    basis: `each held lot at its fund's overnight bid from the stream cache (${names(overnightFunds)})${rest}, gross, less its buy's fees`,
+    overnight: true,
+  };
 }
 
 function readLadderToday(config: ConsoleConfig, now: Date, session: string, minute: number, marks?: LadderLiveSummary): LoopRead {
@@ -753,6 +766,7 @@ function attentionFor(l: LiveTodayLoop): LiveAttentionItem[] {
  */
 export function unrealisedOf(loops: LiveTodayLoop[]): LiveTodaySuite["unrealised"] {
   const summed: LiveLoopId[] = [];
+  const overnight: LiveLoopId[] = [];
   const unmarked: LiveTodaySuite["unrealised"]["unmarked"] = [];
   let total = 0;
   const ats: string[] = [];
@@ -768,6 +782,7 @@ export function unrealisedOf(loops: LiveTodayLoop[]): LiveTodaySuite["unrealised
       continue;
     }
     summed.push(l.loop);
+    if (l.mark?.overnight === true) overnight.push(l.loop);
     total += v;
     if (l.mark?.at) ats.push(l.mark.at);
   }
@@ -775,6 +790,7 @@ export function unrealisedOf(loops: LiveTodayLoop[]): LiveTodaySuite["unrealised
     value: unmarked.length > 0 ? null : round2(total),
     at: ats.length === 0 ? null : ats.sort()[0]!,
     summed,
+    overnight,
     unmarked,
   };
 }

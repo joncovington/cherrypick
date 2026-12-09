@@ -131,13 +131,14 @@ def test_the_live_summary_marks_held_lots_at_papers_latest_recorded_bid(ledger, 
     assert a["open"] == 1 and a["unmarked"] == 0
     assert a["open_marked"] == round(7 * 33.19, 2)
     assert a["unrealised_at_bid"] == round(7 * 33.19 - 7 * 33.03, 2)
-    assert out["marks"]["SOXL"] == {"bid": 33.19, "at": f"{TUE}T19:59:00-05:00"}
+    assert out["marks"]["SOXL"] == {"bid": 33.19, "at": f"{TUE}T19:59:00-05:00", "source": "session"}
     (lot,) = out["open_lots"]
     assert lot == {
         "position_id": "session:SOXL:2",
         "symbol": "SOXL",
         "bid": 33.19,
         "at": f"{TUE}T19:59:00-05:00",
+        "source": "session",
         "value_at_bid": round(7 * 33.19, 2),
         "change_at_bid": round(7 * 33.19 - 7 * 33.03, 2),
     }
@@ -174,3 +175,88 @@ def test_live_equity_is_the_live_ledgers_book_marked_at_papers_session_bids(ledg
     assert mon["session"] == MON and mon["unrealized"] is None and mon["unmarked"] == 1
     # The live ledger's own (empty) snapshots are never read for the marks.
     assert analytics.equity(live)["arms"]["session"][0]["unrealized"] is None
+
+
+# --------------------------------------------------------------------------- off-session: the overnight bid
+NIGHT = f"{TUE}T23:40:00-05:00"  # a quote's time, after Tuesday's last recorded tick
+REC = {"bid": 33.19, "at": f"{TUE}T19:59:00-05:00"}
+
+
+def test_off_session_a_fresh_quote_newer_than_the_record_is_the_mark():
+    m = analytics.overlay_mark(REC, {"bid": 34.02, "at": NIGHT}, in_session=False)
+    assert m == {"bid": 34.02, "at": NIGHT, "source": "overnight"}
+
+
+def test_in_session_the_recorded_bid_stands_even_with_a_fresh_quote():
+    m = analytics.overlay_mark(REC, {"bid": 34.02, "at": NIGHT}, in_session=True)
+    assert m == {**REC, "source": "session"}
+
+
+def test_no_quote_or_an_older_one_leaves_the_recorded_bid_and_its_own_time():
+    assert analytics.overlay_mark(REC, None, in_session=False) == {**REC, "source": "session"}
+    older = {"bid": 34.02, "at": f"{TUE}T19:58:00-05:00"}
+    assert analytics.overlay_mark(REC, older, in_session=False) == {**REC, "source": "session"}
+    zero = {"bid": 0.0, "at": NIGHT}
+    assert analytics.overlay_mark(REC, zero, in_session=False) == {**REC, "source": "session"}
+
+
+def test_no_quote_and_no_record_is_unmarked_never_zero():
+    assert analytics.overlay_mark(None, None, in_session=False) is None
+    assert analytics.overlay_mark(None, {"bid": 0.0, "at": NIGHT}, in_session=False) is None
+    # A quote with nothing recorded is still a mark off-session.
+    assert analytics.overlay_mark(None, {"bid": 34.0, "at": NIGHT}, in_session=False)["source"] == "overnight"
+
+
+def test_the_live_summary_marks_at_the_overnight_bid_per_fund(ledger, tmp_path):
+    live = _live(tmp_path)
+    _lot(live, "session:SOXL:1", "session", qty=7, buy=33.03, bought=TUE, symbol="SOXL")
+    _lot(live, "session:TQQQ:1", "session", qty=5, buy=46.01, bought=TUE)
+    _tick(ledger, TUE, 33.19, symbol="SOXL")
+    _tick(ledger, TUE, 46.50)
+    quotes = {"SOXL": {"bid": 34.02, "at": NIGHT}}  # TQQQ has no fresh quote: it stays at the session bid
+    out = analytics.live_summary(live, ledger, today=date.fromisoformat(TUE), quotes=quotes, in_session=False)
+    lots = {x["symbol"]: x for x in out["open_lots"]}
+    assert (
+        lots["SOXL"]["source"] == "overnight" and lots["SOXL"]["bid"] == 34.02 and lots["SOXL"]["at"] == NIGHT
+    )
+    assert lots["SOXL"]["value_at_bid"] == round(7 * 34.02, 2)
+    assert lots["TQQQ"]["source"] == "session" and lots["TQQQ"]["bid"] == 46.50
+    assert out["marks"]["SOXL"]["source"] == "overnight" and out["marks"]["TQQQ"]["source"] == "session"
+    a = out["arms"]["session"]
+    assert a["unrealised_at_bid"] == round(sum(x["change_at_bid"] for x in out["open_lots"]), 2)
+    assert a["open_marked"] == round(sum(x["value_at_bid"] for x in out["open_lots"]), 2)
+    # In session the same quote changes nothing.
+    same = analytics.live_summary(live, ledger, today=date.fromisoformat(TUE), quotes=quotes, in_session=True)
+    assert {x["source"] for x in same["open_lots"]} == {"session"}
+
+
+def test_the_paper_summary_marks_each_open_lot_and_its_rows_add_up(ledger):
+    _lot(ledger, "once:SOXL:1", "once", qty=7, buy=33.033, bought=TUE, symbol="SOXL")
+    _lot(ledger, "once:SOXL:2", "once", qty=3, buy=32.517, bought=TUE, symbol="SOXL")
+    _lot(ledger, "once:TQQQ:1", "once", qty=5, buy=46.011, bought=TUE)
+    ledger.execute(
+        "UPDATE ladder_positions SET last_bid = 33.19, last_mark_time = ? WHERE symbol = 'SOXL'", (REC["at"],)
+    )
+    ledger.execute(
+        "UPDATE ladder_positions SET last_bid = 46.5, last_mark_time = ? WHERE symbol = 'TQQQ'", (REC["at"],)
+    )
+    ledger.commit()
+    for in_session, quotes in ((True, {}), (False, {"SOXL": {"bid": 34.027, "at": NIGHT}})):
+        out = analytics.summary(ledger, today=date.fromisoformat(TUE), quotes=quotes, in_session=in_session)
+        lots = {x["position_id"]: x for x in out["open_lots"]}
+        assert len(lots) == 3
+        want = "overnight" if quotes else "session"
+        assert lots["once:SOXL:1"]["source"] == want and lots["once:TQQQ:1"]["source"] == "session"
+        a = out["arms"]["once"]
+        assert a["unrealised_at_bid"] == round(sum(x["change_at_bid"] for x in lots.values()), 2)
+        assert a["open_marked"] == round(sum(x["value_at_bid"] for x in lots.values()), 2)
+        assert out["marks"]["SOXL"]["source"] == want
+
+
+def test_a_paper_lot_with_no_recorded_bid_keeps_todays_arm_figure(ledger):
+    """The neighbor rule (an unmarked paper lot counts at minus its cost) is not this change's to fix."""
+    _lot(ledger, "once:SOXL:1", "once", qty=7, buy=33.03, bought=TUE, symbol="SOXL")
+    out = analytics.summary(ledger, today=date.fromisoformat(TUE))
+    (lot,) = out["open_lots"]
+    assert lot["bid"] is None and lot["value_at_bid"] is None and lot["source"] is None
+    assert out["arms"]["once"]["unrealised_at_bid"] == round(-7 * 33.03, 2)

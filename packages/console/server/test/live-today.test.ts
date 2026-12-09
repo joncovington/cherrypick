@@ -436,7 +436,14 @@ describe("readLiveToday", () => {
   it("marks the ladder's held lots at the recorded bids, net of the buy fees, and n/r while any lot has none", () => {
     writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
     populatedLiveLedger(path.join(root, "ladder")).close();
-    const lot = (changeAtBid: number | null, at: string | null) => ({ bid: null, at, valueAtBid: null, changeAtBid });
+    const lot = (changeAtBid: number | null, at: string | null) => ({
+      symbol: null,
+      bid: null,
+      at,
+      source: null,
+      valueAtBid: null,
+      changeAtBid,
+    });
     const marks = (soxl: number | null): LadderLiveSummary => ({
       ok: true,
       error: null,
@@ -456,6 +463,44 @@ describe("readLiveToday", () => {
     expect(ladder(marks(null)).mark).toMatchObject({ value: null });
     // No read of the marks (the module could not be asked): unmarked, never zero.
     expect(ladder().mark).toMatchObject({ value: null });
+  });
+
+  it("says when a held ladder lot is at its fund's overnight bid, names the funds still at the recorded one, and flags the suite", () => {
+    writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
+    populatedLiveLedger(path.join(root, "ladder")).close();
+    const night = `${DAY}T23:40:05-04:00`;
+    const lot = (symbol: string, changeAtBid: number, source: "session" | "overnight", at: string) => ({
+      symbol,
+      bid: 1,
+      at,
+      source,
+      valueAtBid: 1,
+      changeAtBid,
+    });
+    const marks = (soxl: "session" | "overnight", tqqq: "session" | "overnight"): LadderLiveSummary => ({
+      ok: true,
+      error: null,
+      liveArm: "session",
+      arms: {},
+      openLots: {
+        "session:TQQQ:2026-10-15:1": lot("TQQQ", -10, tqqq, tqqq === "overnight" ? night : `${DAY}T19:59:00-04:00`),
+        "session:SOXL:2026-09-20:1": lot("SOXL", 5, soxl, soxl === "overnight" ? night : `${DAY}T19:59:00-04:00`),
+      },
+    });
+    const ladder = (m: LadderLiveSummary) => readLiveToday(config, NOON, {}, m).loops.find((l) => l.loop === "ladder")!;
+    const mixed = ladder(marks("overnight", "session")).mark!;
+    expect(mixed).toMatchObject({ value: -5.03, at: night, overnight: true });
+    expect(mixed.basis).toContain("overnight bid");
+    expect(mixed.basis).toContain("(SOXL)");
+    expect(mixed.basis).toContain("TQQQ at the latest bid the paper loop recorded");
+    const all = ladder(marks("overnight", "overnight")).mark!;
+    expect(all.basis).toContain("(SOXL, TQQQ)");
+    expect(all.basis).not.toContain("paper loop recorded");
+    const none = ladder(marks("session", "session")).mark!;
+    expect(none).toMatchObject({ value: -5.03, overnight: false });
+    expect(none.basis).not.toContain("overnight");
+    expect(readLiveToday(config, NOON, {}, marks("overnight", "session")).suite.unrealised.overnight).toEqual(["ladder"]);
+    expect(readLiveToday(config, NOON, {}, marks("session", "session")).suite.unrealised.overnight).toEqual([]);
   });
 
   it("composes the ladder's live day: its own arm file, its lots as shares, and no mark it does not have", () => {
