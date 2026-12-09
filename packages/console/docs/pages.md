@@ -1914,15 +1914,27 @@ arrived) is listed with its reason and cannot be picked. Below it: a strip of th
 each judged or only read and by whom; each study's recorded verdict per arm with its reason, its
 register status, and a provisional, stale or holdout-seen mark ("Everything else here is a reading,
 never a verdict"); a table of every arm in each window plus the whole span, each cell the mean net a
-trade on the fill read (labelled "at mid" on mid), capital t, delta t and the three bars; and the
-definitions. A cell on a study's own judged window at its verdict fill is the recorded part, marked
+trade on the fill read (labelled "at mid" on mid), capital t, delta t and the three bars; the readings
+under it (`pages/Compare/StudiesDetail.tsx`); and the definitions. Under the table, each card marked a
+reading and none showing VERDICT: three facts counted from the record and the table, each with its rule
+(arms passed on their verdict, readings that clear every applicable bar, verdicts missed on Δ alone);
+cumulative net per arm with each study's judged windows above the plot, each pick's baseline arm (hold,
+else its first) drawn to begin with and chips adding any other arm (44 px on a tablet, a phone or a
+coarse pointer); the derived paired differences per window (each arm against its study's baseline, and
+the same arm across two picks, on the sessions both traded, with a t); when a picked study declares a
+picked parent (`PARENT` in its script), the parent's trades split by that filter over its whole span,
+kept against set aside with Welch's t; each arm in MEIC's VIX bands on the prior session's Cboe close;
+by year; and each arm's whole span (trades, trades a year, net a year, p99 yearly drawdown, worst
+trade, the tail figures the record's where the span is one judged part on the verdict's fill). Money is
+labelled by fill. A seen holdout's study stops at its design part in every card. A cell on a study's own judged window at its verdict fill is the recorded part, marked
 VERDICT; any other figure is a reading by the study's own rule with no split and no coverage floor,
 marked so; a cell with no figure says why in words (not replayed here, replayed for part of this
 window, not read by its verdict, the fill not recorded, past a seen holdout's design part). Bars take
 the Backtest page's verdict colours, never a P&L's. The tab fails closed like `slices`
 (`FAIL_CLOSED_SLIDES`), and the route answers the unknown-route 404 before any spawn while the results
 gate is not read as open, then checks each slug, the count and the fill. A three-study read runs each
-study's tail bootstrap per window, in parallel, and takes seconds; the bridge memoises 30 s and allows
+study's tail bootstrap per window and each arm's whole span where it is a reading, in parallel, and
+takes about ten seconds; the bridge memoises 30 s and allows
 two minutes. Every figure and word is the Python side's; the tab draws.
 
 **Compare → `signals`** (`pages/Compare/SignalsTab.tsx` over `GET /api/signals` and
