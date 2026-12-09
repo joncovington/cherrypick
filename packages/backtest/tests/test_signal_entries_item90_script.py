@@ -564,9 +564,12 @@ def test_a_smoke_writes_no_rows_file_and_a_study_does(store, tmp_path, monkeypat
 
 
 def test_the_correction_log_names_the_new_shape():
-    from cherrypick.orchestrator import studyversion
-
-    (entry,) = studyversion.corrections(Path(m.__file__))
+    (entry,) = m.REPLAY_CORRECTIONS
     assert entry["before_read"] is False
     for word in ("why", "long_run", "trades.jsonl", "holdout"):
         assert word in entry["what"]
+
+
+def test_the_studies_board_reads_the_correction_log():
+    studyversion = pytest.importorskip("cherrypick.orchestrator.studyversion")  # not in backtest's own CI
+    assert studyversion.corrections(Path(m.__file__)) == list(m.REPLAY_CORRECTIONS)
