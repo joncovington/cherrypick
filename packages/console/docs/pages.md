@@ -1950,6 +1950,18 @@ study's tail bootstrap per window and each arm's whole span where it is a readin
 takes about ten seconds; the bridge memoises 30 s and allows
 two minutes. Every figure and word is the Python side's; the tab draws.
 
+A Print button beside the source chip (`pages/Compare/StudiesPrint.tsx`) opens the browser's own
+print of the page as it stands; the console writes no file, and a PDF is the browser's "Save as PDF".
+The paper is landscape Letter, white. It opens with a title naming the picks and the fill, then the
+picks, the verdicts, the windows and the counted facts; the table starts the second page and the chart
+the next, drawn as an SVG twin of the lines on at the time with a legend; the short cards share pages,
+no card or row is split, every card prints open, and Definitions come last. The rail, the top bar, the
+status strip, the picker's controls and the chart's chips are left off. While the tab is mounted it
+renders its own `@page` rule, so every printed page carries the licence line ("for the account
+holder's own use on this machine, not to be shared", one constant shared with the line on screen), the
+picks, the fill, the time printed in New York and "page n of N". The print rules are one `@media print`
+block scoped to the tab (`:root:has(.study-compare)`), so every other page prints as it did.
+
 **Compare → `signals`** (`pages/Compare/SignalsTab.tsx` over `GET /api/signals` and
 `GET /api/signals/:name` → `services/signalStudyBridge.ts` → `python -m cherrypick.backtest read
 signals | signal --name`) shows a signal studied on the underlying alone (`packages/backtest`'s

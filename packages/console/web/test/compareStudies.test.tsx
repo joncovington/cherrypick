@@ -3,7 +3,7 @@ import { renderToString } from "react-dom/server";
 import type { StudyCompare, StudyCompareCell, StudyCompareDetail, StudyCompareStudy } from "@console/shared";
 import { ComparisonView, WindowStrip, columnRole, parsePicks, spanLabel } from "../src/pages/Compare/StudiesTab";
 import { Cumulative, defaultLines } from "../src/pages/Compare/StudiesDetail";
-import { LICENCE_LINE, printPageRule, printTitle } from "../src/pages/Compare/StudiesPrint";
+import { LICENCE_LINE, PrintHead, printPageRule, printTitle } from "../src/pages/Compare/StudiesPrint";
 import { CompareHeaderControls } from "../src/lightbox/manifests/CompareLightbox";
 import { Card } from "../src/components/DataTable";
 import fs from "node:fs";
@@ -397,12 +397,17 @@ describe("printing the comparison", () => {
     expect(printTitle(["item124", "item123", "item99"])).toBe("Items 124, 123 and 99, compared");
     expect(printTitle(["item122"])).toBe("Item 122, compared");
     expect(printTitle(["item1", "item2"])).toBe("Items 1 and 2, compared");
-    const h = html(WITH);
-    const head = h.slice(h.indexOf("scs-print-head"), h.indexOf("Every structure, each window"));
+    const head = strip(renderToString(<PrintHead picks={["item124", "item123", "item99"]} fill="model" />));
+    expect(head).toContain("scs-print-only scs-print-head");
     expect(head).toContain("Items 124, 123 and 99, compared");
     expect(head).toContain("Model fill");
-    const mid = html({ ...WITH, fill: "mid" });
-    expect(mid.slice(mid.indexOf("scs-print-head"))).toContain("every figure at mid is a reading; the verdicts stand on the model fill");
+    expect(strip(renderToString(<PrintHead picks={["item1"]} fill="mid" />))).toContain(
+      "every figure at mid is a reading; the verdicts stand on the model fill",
+    );
+    // The head opens page 1: the tab draws it before the picker's card.
+    const tab = fs.readFileSync(path.join(SRC, "pages", "Compare", "StudiesTab.tsx"), "utf8");
+    expect(tab.indexOf("<PrintHead picks={picks} fill={fill} />")).toBeGreaterThan(-1);
+    expect(tab.indexOf("<PrintHead picks={picks} fill={fill} />")).toBeLessThan(tab.indexOf('<Card title="Set side by side"'));
   });
 
   it("prints the counted facts on page 1 and leaves the screen's order alone", () => {

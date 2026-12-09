@@ -290,7 +290,6 @@ export function ComparisonView({ data }: { data: StudyCompare }) {
   const studies = data.studies;
   return (
     <>
-      <PrintHead picks={studies.map((s) => s.study)} fill={data.fill} />
       <VerdictBox studies={studies} />
       {/* The counted facts on page 1 of the paper; on screen they stay under the table. */}
       <div className="scs-print-only">
@@ -352,6 +351,7 @@ export function StudiesTab() {
   return (
     <div className="study-compare">
       <PrintRule picks={picks} fill={fill} />
+      <PrintHead picks={picks} fill={fill} />
       <p className="cs-q">How do these studies compare, window by window?</p>
       <Card title="Set side by side" printOpen>
         <Picker picks={picks} list={listed} shown={studies} setPicks={(s) => set({ s })} />
