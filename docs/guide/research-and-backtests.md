@@ -54,6 +54,8 @@ never been queued; a chain you cancel stays cancelled. A study it cannot queue i
 of research tasks that need someone and on the study's waiting-on line, with why. While the live
 checkout is off main, nothing queues itself, and the list says so once. A study declared before item 117 is queued by hand with
 `run.py queue-chain`.
+A running task that has reported no progress for ten minutes is on the same list, with how long it has
+been quiet: its script has a stretch it does not count, which is a fix to the script.
 
 A forward-only study reads rows that arrive after its declaration, so it is read more than once. Its
 script declares `REREAD_DAYS = N` beside its `CHAIN` (1 to 90), and once it has been read the same job

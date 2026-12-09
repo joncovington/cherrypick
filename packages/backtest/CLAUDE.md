@@ -321,8 +321,10 @@ Builder run's `load` and shows it failing on a scan of the store. `tests/test_fe
 runs every fetch verb (fresh, then resumed, over a fake vendor) on a store whose big tables hold decoy
 rows, and fails a verb that reads one by scan between reports; each case also has a scan injected to show
 its guard live. A new fetch verb or long read of a vendor store gets a case there (a fixture with many rows
-and few items), and the same guard. The guard runs in tests only; a job's stretch of quiet in production
-is not detected, so a step that reads a store of unbounded size still needs its own count.
+and few items), and the same guard. The guard runs in tests and sees SQLite only. In a real run, the
+watchdog names a research task that is running but has written no progress for `core.progress`'s stall
+time (ten minutes), or no progress file at all, on the list of research tasks that need someone
+(`researchqueue.quiet`): a network call, a Python loop or a scan the script does not count shows there.
 A keyed fetch opens its progress through `fetchprogress.track`: the whole list split by symbol, the
 requests it holds skipped, one count per handled request, a stop note, and `failed` on an abort or an
 exception. Every pooled fetch is on it (`intradayfetch`, `chainfetch`, `addonfetch`, `flowfetch`, `oifetch`);

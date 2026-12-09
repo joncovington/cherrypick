@@ -3128,14 +3128,15 @@ def _check_fixed_time_jobs(now: datetime) -> list[Finding]:
     return _fixed_time_job_findings(supersnap.all_job_states(), now)
 
 
-def _research_queue_findings(found: dict | None) -> list[Finding]:
+def _research_queue_findings(found: dict | None, quiet: list[tuple[dict, str]] = ()) -> list[Finding]:
     """The research queue's rows that need someone (`researchqueue.attention`): failures nothing has
     fixed, retried or dismissed, and rows held behind a prerequisite. One member per row, so it is
     posted again only when a new row joins and says all-clear once when the list empties. Nothing
     when there is no reading: `_check_research_queue` says so itself. A failed row carries the first
     line of its note, since the runner sends no notice of its own. Each row is named by its study's
     title (`hypotheses.shown`); a prerequisite named in why a row is held keeps its `study/step`,
-    the name `--after` takes."""
+    the name `--after` takes. A running row in `quiet` (`researchqueue.quiet`) has reported nothing
+    for the stall time: a long stretch its script does not count."""
     if found is None:
         return []
 
@@ -3145,7 +3146,7 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
 
     from . import hypotheses
 
-    known = hypotheses.names() if found["failed"] or found["held"] else {}
+    known = hypotheses.names() if found["failed"] or found["held"] or quiet else {}
     rows = [
         (f"failed:{r['id']}", f"{hypotheses.shown(r, known)} {r['status']} (task {r['id']}){why_failed(r)}")
         for r in found["failed"]
@@ -3153,6 +3154,14 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
     rows += [
         (f"held:{r['id']}", f"{hypotheses.shown(r, known)} held (task {r['id']}): {why}")
         for r, why in found["held"]
+    ]
+    rows += [
+        (
+            f"quiet:{r['id']}",
+            f"{hypotheses.shown(r, known)} running (task {r['id']}) but {why}: a stretch its script does "
+            "not report (core.progress)",
+        )
+        for r, why in quiet
     ]
     from . import studyautoqueue
 
@@ -3196,10 +3205,11 @@ def _check_research_queue(again: bool = True) -> list[Finding]:
     and does not wait: for a caller that reports what it sees now and is asked again soon (doctor)."""
     from . import researchqueue
 
-    found, fault = None, ""
+    found, fault, quiet = None, "", []
     try:
         if not researchqueue.db_path().exists():
             return []
+        quiet = researchqueue.quiet()
         found = researchqueue.attention()
         if found is None and again:
             # A table that did not open is read once more, a moment on, before saying so: a writer
@@ -3219,7 +3229,7 @@ def _check_research_queue(again: bool = True) -> list[Finding]:
             )
         ]
     return [
-        *_research_queue_findings(found),
+        *_research_queue_findings(found, quiet),
         Finding("research.queue.read", OK, "Research queue read", "the queue's table opens"),
     ]
 
