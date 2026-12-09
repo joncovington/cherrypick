@@ -429,6 +429,11 @@ def fingerprint(h, sessions: list[str]) -> dict:
     return fingerprint_of({s: len(h.minutes(s)) for s in sessions}, sessions)
 
 
+#: The run's stages, counted in the progress file's outer phase.
+STEPS = "steps"
+STAGES = ("the arms", "the placebo", "the rows", "the placebo's rows", "the judging")
+
+
 def resume_parts(sessions: list[str], store, cfg: dict, vix: dict[str, float], **more) -> dict:
     """What a pass reads, for matching a stopped run to its retry: the arms, the sessions, the store,
     the costs and the VIX closes up to the last session (the file grows every day), and `more` (the
@@ -536,12 +541,17 @@ def study(
 ):
     """Both passes and the document, reporting each stretch: the document, and the two resumes to
     `finish` once it is written. `code` the replay's code pin (`replayresume.code_pin` when None)."""
+    # The run's stages, each a phase nested in this one, so the file shows the whole as well as the part.
+    rep.phase(STEPS, total=len(STAGES), unit="steps")
+    rep.at(STEPS, STAGES[0])
+
     # Pass 1: the arms.
     parts = resume_parts(sessions, store, cfg, vix)
     book, rs_arms = replay_resumed(
         "item90-arms", "arms", lambda _s: ARMS, h, sessions, parts, cfg=cfg, vix=vix, rep=rep, code=code
     )
     trades = {n: [t for t in book.trades if t["arm"] == n] for n in ARMS}
+    rep.advance(STEPS, current=STAGES[1])
 
     # Pass 2: the placebo, each session's draws from its part's entry minutes.
     rng = random.Random(CONTROL_RULE["seed"])
@@ -565,18 +575,21 @@ def study(
     pbook, rs_placebo = replay_resumed(
         "item90-placebo", "placebo", todays, h, sessions, parts, cfg=cfg, vix=vix, rep=rep, code=code
     )
+    rep.advance(STEPS, current=STAGES[2])
     rows, missing_delta, minutes = arm_rows(trades, h, sessions, rate, rep)
+    rep.advance(STEPS, current=STAGES[3])
     placebo = placebo_rows(pbook, h, rate, rep)
+    rep.advance(STEPS, current=STAGES[4])
 
-    rep.at("judge", "the bars")
+    rep.at(STEPS, f"{STAGES[4]}: the bars")
     rep.flush()
     bars = kit_rule.evaluate(RULE, rows)
-    rep.at("judge", "the control and Holm")
+    rep.at(STEPS, f"{STAGES[4]}: the control and Holm")
     rep.flush()
     control = {n: judge_control(rows[n], per_session_means(placebo[n]), CONTROL_RULE) for n in ARMS}
     survives = holm({n: control[n]["design"]["p"] for n in ARMS}, CONTROL_RULE["holm_alpha"])
     verdict = {n: combine(bars["verdict"][n], control[n]["verdict"], survives[n]) for n in ARMS}
-    rep.at("judge", "what is reported")
+    rep.at(STEPS, f"{STAGES[4]}: what is reported")
     rep.flush()
     doc = {
         "licence": "derived from licensed vendor data: never commit or publish",
@@ -609,6 +622,7 @@ def study(
         },
         "inputs": fingerprint_of(minutes, sessions),
     }
+    rep.advance(STEPS, current="written next")
     return doc, (rs_arms, rs_placebo)
 
 
@@ -652,7 +666,7 @@ def cmd_study(args) -> int:
             doc = {**doc, "smoke": True, "verdict": "smoke"}
         name = "smoke.json" if args.smoke else "results.json"
         path = Path(args.out) if args.out else out_dir() / name
-        rep.at("write", path.name)
+        rep.at(STEPS, f"writing {path.name}")
         rep.flush()
         write_text_atomic(path, json.dumps(doc, indent=1, default=str))
         for rs in resumes:  # only once the result is on disk

@@ -314,8 +314,13 @@ def test_every_stretch_reports_by_symbol_or_by_arm(store):
         assert split[phase] == ["SPX"] * days, f"{phase} counts each session under its symbol"
         assert [c for c in rep.calls if c[:2] == ("advance", phase)] == [("advance", phase, "SPX")] * days
     assert set(split["placebo-rows"]) == set(m.ARMS), "the placebo's rows count under their arm"
-    judged = [c[2] for c in rep.calls if c[:2] == ("at", "judge")]
-    assert judged == ["the bars", "the control and Holm", "what is reported"]
+    stages = [c[2] for c in rep.calls if c[:2] == ("at", "steps")]
+    judging = [f"the judging: {step}" for step in ("the bars", "the control and Holm", "what is reported")]
+    assert stages == ["the arms", *judging]
+    assert ("phase", "steps") in [c[:2] for c in rep.calls], "one outer phase counts the stages"
+    assert [c for c in rep.calls if c[:2] == ("advance", "steps")] == [("advance", "steps", None)] * len(
+        m.STAGES
+    )
     assert not any(c[0] == "finish" for c in rep.calls), "the file ends with the write, in cmd_study"
 
 
