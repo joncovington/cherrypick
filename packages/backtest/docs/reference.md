@@ -179,7 +179,8 @@ minute under `results/replays/pending/`, keyed on what it reads (arms, sessions,
 config, the VIX closes and volumes up to its last session) and the committed trees of its code, and a
 retry with the same key carries on from it; uncommitted code never saves. The settings grid and the
 advisor variants resume the same way (`exit_grid.replay`), each under its own job with its own script in
-the code key; their placebo draws run again.
+the code key; their placebo draws run again. Item 90's study (`signal_entries_item90.py`) resumes both its
+passes the same way, the arms and then the placebo, whose key also names its draws and their plan.
 
 The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is
