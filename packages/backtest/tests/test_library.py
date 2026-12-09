@@ -404,6 +404,112 @@ def test_chains_covered_by_different_stores_are_refused(monkeypatch):
         ls.suggested(_batch()["candidates"][0])
 
 
+# --------------------------------------------------------------------------- coverage and its fixes
+NEAREST = {"source": "own-intraday", "first": "2026-10-01", "last": "2026-12-07", "why": "recording began"}
+MONTHLY = {"source": "vendor-mid", "first": "2020-01-02", "through": "2026-12-07"}
+
+
+def _uncovered(need, full_set=True):
+    chain = {"field": "chain", "expiry": "all", "cadence": "1m", "covered": False, **need}
+    needs = [{"field": "spot", "covered": True, "source": "dolt"}, chain]
+    return {"window": [FIRST, LAST], "possible": False, "full_set": full_set, "needs": needs}
+
+
+@pytest.mark.parametrize(
+    "kind, need, full_set",
+    [
+        ("add_to_full_set", {}, False),
+        ("nearest_store", {"nearest": NEAREST}, True),
+        ("monthly_candidate", {"monthly": MONTHLY}, True),
+        ("no_store", {"why": "none of our stores holds its expiries at 1m"}, True),
+        ("none_known", {}, True),
+    ],
+)
+def test_each_uncovered_need_lists_its_fixes_from_the_suggestions_shape(kind, need, full_set):
+    got = library.fixes(_uncovered(need, full_set), "aapl")
+    assert [n["field"] for n in got] == ["chain"], "a covered need lists nothing"
+    assert [f["kind"] for f in got[0]["fixes"]] == [kind]
+    fix = got[0]["fixes"][0]
+    if kind == "add_to_full_set":
+        assert fix["symbol"] == "AAPL" and fix["spends_vendor"] is True
+    if kind == "nearest_store":
+        assert {k: fix[k] for k in NEAREST} == NEAREST
+    if kind == "monthly_candidate":
+        assert fix["source"] == MONTHLY["source"] and "different candidate" in fix["why"]
+    if kind == "no_store":
+        assert fix["why"] == need["why"]
+
+
+def test_fixes_are_keyed_on_shape_never_on_the_fields_name():
+    sug = _uncovered({"nearest": NEAREST}, full_set=False)
+    sug["needs"][1]["field"] = "a-field-added-later"
+    got = library.fixes(sug, "META")
+    assert [f["kind"] for f in got[0]["fixes"]] == ["add_to_full_set", "nearest_store"]
+    assert got[0]["nearest"] == NEAREST, "the need is carried as the suggestion gave it"
+
+
+def _drafting(monkeypatch, sug=None, problems=()):
+    from cherrypick.automations import drafts
+
+    monkeypatch.setattr(drafts, "draft", lambda config, name, automation, today: {
+        "ok": True, "problems": list(problems), "view": {"suggestion": sug}})  # fmt: skip
+
+
+def test_coverage_answers_not_covered_with_its_needs_and_fixes_and_writes_nothing(world, monkeypatch):
+    batch, seen = world
+    _drafting(monkeypatch, _uncovered({"nearest": NEAREST}, full_set=False))
+    code, out = _main("coverage", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0, out
+    c1 = out["candidates"]["c1"]
+    assert c1["state"] == ls.NOT_COVERED and c1["title"] == "Afternoon put spread"
+    assert c1["symbol"] == "SPX" and c1["full_set"] is False and c1["window"] == [FIRST, LAST]
+    assert [f["kind"] for f in c1["needs"][0]["fixes"]] == ["add_to_full_set", "nearest_store"]
+    assert c1["why"].startswith(ls.NOT_COVERED_WORDS)
+    assert library.count() == 0 and not ls.plan_path(STAMP, "c1").exists() and not seen["days"]
+
+
+def test_coverage_answers_each_state(world, monkeypatch):
+    batch, _ = world
+    covered = {"window": [FIRST, LAST], "possible": True,
+               "needs": [{"field": "chain", "covered": True, "source": "vendor-0dte"}]}  # fmt: skip
+    _drafting(monkeypatch, covered)
+    code, out = _main("coverage", "--batch", str(batch), "--candidate", "c1", "--candidate", "c9")
+    assert out["candidates"]["c1"] == {"state": ls.COVERED, "window": [FIRST, LAST], "source": "vendor-0dte",
+                                       "title": "Afternoon put spread"}  # fmt: skip
+    assert out["candidates"]["c9"]["state"] == ls.REFUSED and "no candidate" in out["candidates"]["c9"]["why"]
+    _drafting(monkeypatch, covered, problems=["no such entry"])
+    _, out = _main("coverage", "--batch", str(batch), "--candidate", "c1")
+    assert (
+        out["candidates"]["c1"]["state"] == ls.REFUSED and "no such entry" in out["candidates"]["c1"]["why"]
+    )
+    _drafting(monkeypatch, covered)
+    assert _plan(batch)[0] == 0
+    counted = library.count()
+    _, out = _main("coverage", "--batch", str(batch), "--candidate", "c1")
+    assert out["candidates"]["c1"]["state"] == ls.PLANNED and library.count() == counted
+    assert _main("screen", "--batch", str(batch), "--candidate", "c1")[0] == 0
+    _, out = _main("coverage", "--batch", str(batch), "--candidate", "c1")
+    assert out["candidates"]["c1"]["state"] == ls.SCREENED
+
+
+@pytest.mark.parametrize("possible", [True, False])
+def test_screen_and_coverage_cannot_disagree(world, monkeypatch, possible):
+    """Shown to fail by giving `coverage` its own copy of the check that reads `full_set` as possible."""
+    batch, _ = world
+    chain = {"field": "chain", "covered": possible, "source": "vendor-0dte" if possible else None}
+    sug = {"window": [FIRST, LAST], "possible": possible, "full_set": True, "needs": [chain]}
+    _drafting(monkeypatch, sug)
+    _, said = _main("coverage", "--batch", str(batch), "--candidate", "c1")
+    said = said["candidates"]["c1"]
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert (said["state"] == ls.NOT_COVERED) == (code != 0)
+    if said["state"] == ls.COVERED:
+        plan = json.loads(ls.plan_path(STAMP, "c1").read_text(encoding="utf-8"))
+        assert plan["source"] == said["source"] and plan["window"] == library.window(*said["window"])
+    else:
+        assert out["error"] == said["why"]
+
+
 def test_a_candidate_already_screened_answers_with_its_result_and_replays_nothing(world, monkeypatch):
     batch, seen = world
     monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))

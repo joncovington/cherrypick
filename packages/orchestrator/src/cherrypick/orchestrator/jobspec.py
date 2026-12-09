@@ -1908,6 +1908,22 @@ def derive_jobs(
             else "disabled in config (research_queue.enabled or research_queue.auto_queue.enabled)",
         ),
     )
+    lrq = rqs["library_requeue"]
+    add(
+        "library-requeue",
+        lambda: JobSpec(
+            id="library-requeue",
+            # A library candidate refused because our data did not cover it, screened again once it
+            # does (orchestrator/libraryqueue.py `requeue`). Adds queue rows only; runs nothing itself.
+            argv=_run_py(pythonw, launcher, "library-requeue"),
+            kind=KIND_INTERVAL,
+            interval_seconds=lrq["interval_minutes"] * 60,
+            enabled=lrq["enabled"],
+            enabled_reason=""
+            if lrq["enabled"]
+            else "disabled in config (research_queue.enabled or research_queue.library_requeue.enabled)",
+        ),
+    )
     fsr = rqs["fullset_refresh"]
     add(
         "fullset-refresh",

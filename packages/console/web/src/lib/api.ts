@@ -1137,7 +1137,7 @@ export type {
   ModulePerformanceResult,
 } from "@console/shared";
 import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
-import type { LibraryBoard } from "@console/shared";
+import type { LibraryBoard, LibraryUncoveredBoard } from "@console/shared";
 import type {
   ArmsRiskResult,
   AttributionArmResult,
@@ -1618,6 +1618,15 @@ export function useLibraryBoard() {
     queryKey: ["backtest-library"],
     queryFn: () => getJson<LibraryBoard>("/api/backtest/library"),
     refetchInterval: 120_000,
+  });
+}
+
+/** The library's candidates our data did not cover, each need with its possible fixes. Read only. */
+export function useLibraryUncovered() {
+  return useQuery<LibraryUncoveredBoard>({
+    queryKey: ["backtest-library-uncovered"],
+    queryFn: () => getJson<LibraryUncoveredBoard>("/api/backtest/library/uncovered"),
+    refetchInterval: 300_000,
   });
 }
 

@@ -72,6 +72,54 @@ export interface LibraryBoard {
   withheld: number;
 }
 
+/** One possible fix for a need our data does not cover (`backtest.library.fixes`): listed only, never started. */
+export type LibraryFix =
+  | {
+      kind: "add_to_full_set";
+      symbol: string;
+      spends_vendor: true;
+      /** The full set's own plan of the addition, when it could be asked: requests per part and sessions. */
+      estimate?: { from: string; requests: Record<string, number>; cap_sessions: number; within_cap: boolean };
+    }
+  | { kind: "nearest_store"; source: string | null; first: string | null; last: string | null; why: string | null }
+  | { kind: "monthly_candidate"; source: string | null; first: string | null; through: string | null; why: string }
+  | { kind: "no_store"; why: string }
+  | { kind: "none_known" };
+
+/** A need our data does not cover, as the module's suggestion gave it, with its fixes. */
+export interface LibraryUncoveredNeed {
+  field: string;
+  expiry: string | null;
+  cadence: string | null;
+  why: string | null;
+  nearest: { source: string; first: string | null; last: string | null; why: string | null } | null;
+  monthly: { source: string; first: string | null; through: string | null } | null;
+  fixes: LibraryFix[];
+}
+
+/** A candidate whose screen was refused because our data did not cover it, as it stands now. */
+export interface LibraryUncovered {
+  batch: string;
+  candidate: string;
+  /** The failed queue row. */
+  task: number;
+  failure: "open" | "dismissed";
+  /** The screen script's state now; null when it could not be asked. Only `covered` is queued again. */
+  state: "not_covered" | "covered" | "planned" | "screened" | "refused" | null;
+  title?: string | null;
+  symbol?: string;
+  window?: string[];
+  why?: string;
+  needs?: LibraryUncoveredNeed[];
+}
+
+/** `GET /api/backtest/library/uncovered`: the review, read only. */
+export interface LibraryUncoveredBoard {
+  candidates: LibraryUncovered[];
+  /** Batches the screen script could not be asked about. */
+  errors: { batch: string; error: string }[];
+}
+
 /** A library result's name and one of its points, as the backtest package spells them. */
 export const LIBRARY_RESULT = /^library-\d{10}-c[1-9]\d*$/;
 /** The most a mechanism typed on Declare may run to (#1772): a sentence or two. The orchestrator's

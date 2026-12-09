@@ -19,19 +19,34 @@ register's item number of each declared point (`items`), and one passing point's
 into its result. A result's name and a point are checked by shape before either reaches a command line;
 the backtest decides whether the point may be declared, and the row it drafts is then written into the
 register (`declarerow`, #1772), the scout's mechanism unless the person typed one.
+
+**Candidates our data does not cover** (`uncovered`, `requeue`). A screen refused because our data does
+not cover a backtest of the candidate counts nothing, so it can simply run again once the data is there.
+`uncovered` (configcli `library_uncovered`, `run.py library-uncovered`, the library tab's Not covered)
+lists each candidate whose newest row failed with that refusal (`NOT_COVERED_WORDS`, held to the script
+by test) and that no later run resolved or is retrying. It asks the screen script's `coverage` verb by
+subprocess, once per batch, how each stands now: still not covered, with each uncovered need and its
+fixes (a full-set addition with `fullset_plan`'s request estimate), or covered now. It queues nothing,
+fetches nothing and writes no config. `requeue` (the `library-requeue` job, `run.py library-requeue`)
+retries the failed row of each candidate `uncovered` reads as covered now (`researchqueue.retry`: same
+name, arguments and priority), so a requeue already queued or running is never queued twice, and a row
+that failed for any other reason is never requeued.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 from collections.abc import Callable
 from typing import Any
 
 from cherrypick.core import advisorfiles
 
-from . import declarerow, researchqueue
+from . import declarerow, fullsetadd, researchqueue
 from .ideaqueue import UNAVAILABLE, Backtest, _backtest, _err, answer
+from .util import CREATE_NO_WINDOW, first_json
 
 STUDY = "library"
 DRIVER = "packages/backtest/scripts/library_screen.py"
@@ -41,6 +56,18 @@ STAMP = re.compile(r"\d{10}")
 #: A library result's name and one of its points (`backtest.library.RESULT_NAME`; `base` or `axis=value`).
 RESULT = re.compile(r"library-\d{10}-c[1-9][0-9]*")
 POINT = re.compile(r"base|[a-z_]+=[a-z0-9.]+")
+#: The screen script's coverage refusal (`library_screen.NOT_COVERED_WORDS`), held to it by
+#: `tests/test_libraryqueue.py`: a failed row whose note carries it was refused for coverage only.
+NOT_COVERED_WORDS = "our data does not cover a backtest of it"
+#: A candidate's own screen step, `<stamp>-c<n>`; a placebo's step is longer and never matches.
+CANDIDATE_STEP = re.compile(r"(\d{10})-(c[1-9][0-9]*)")
+#: The failure states a review lists: still needing someone, or set aside without a later run.
+REVIEWED = ("open", "dismissed")
+#: The `coverage` states (`library_screen.py`): only `covered` is queued again.
+COVERED = "covered"
+NOT_COVERED = "not_covered"
+#: One `coverage` call drafts each named candidate's suggestion, which reads the store inventory.
+COVERAGE_TIMEOUT_S = 600
 
 
 def queue(
@@ -96,3 +123,128 @@ def declare(cfg: dict[str, Any], req: dict[str, Any], *, backtest: Backtest = _b
         return _err("library_declare needs one point of that result as 'point'")
     argv = ["library", "declare", "--id", rid, "--point", point]
     return answer(declarerow.declare(lambda: backtest(argv), req, required=False))
+
+
+def run_screen(args: list[str]) -> dict[str, Any] | None:
+    """The screen script's JSON answer, or None when it could not be asked."""
+    root = researchqueue.repo_root()
+    try:
+        r = subprocess.run(
+            [sys.executable, str(root / DRIVER), *args],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=COVERAGE_TIMEOUT_S,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return first_json(r.stdout) or None
+
+
+def refused_for_coverage(table: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each candidate whose newest screen row failed with the coverage refusal and that no later run
+    resolved or is retrying, oldest batch first: its batch, its id and the failed row."""
+    newest: dict[str, dict[str, Any]] = {}
+    for row in table:
+        step = str(row.get("step") or "")
+        if row.get("study") == STUDY and CANDIDATE_STEP.fullmatch(step):
+            if step not in newest or row["id"] > newest[step]["id"]:
+                newest[step] = row
+    out = []
+    for step, row in sorted(newest.items(), key=lambda kv: kv[1]["id"]):
+        if row.get("status") != "failed" or NOT_COVERED_WORDS not in str(row.get("note") or ""):
+            continue
+        state = researchqueue.failure_state(row, table)
+        if state is None or state["state"] not in REVIEWED:
+            continue
+        stamp, cid = CANDIDATE_STEP.fullmatch(step).groups()
+        out.append({"batch": stamp, "candidate": cid, "task": row["id"], "failure": state["state"],
+                    "note": row.get("note")})  # fmt: skip
+    return out
+
+
+def _all_rows() -> list[dict[str, Any]]:
+    # Every library row, past `rows`' default 200: a refusal stays reviewable however many rows follow.
+    return researchqueue.rows(study=STUDY, limit=-1)
+
+
+def uncovered(
+    cfg: dict[str, Any],
+    req: dict[str, Any],
+    *,
+    table: Callable[[], list[dict[str, Any]]] = _all_rows,
+    run: Callable[[list[str]], dict[str, Any] | None] = run_screen,
+    plan: Callable[..., dict[str, Any]] | None = fullsetadd.plan,
+) -> dict[str, Any]:
+    """Each candidate refused for coverage, as it stands now (`coverage`), with its fixes; with `plan`,
+    each fix that adds an underlying to the full set carries that plan's request estimate. Reads only:
+    it queues nothing, fetches nothing and writes no config."""
+    found = refused_for_coverage(table())
+    by_batch: dict[str, list[dict[str, Any]]] = {}
+    for c in found:
+        by_batch.setdefault(c["batch"], []).append(c)
+    errors = []
+    for stamp, cands in by_batch.items():
+        path = advisorfiles.scout_path(stamp, "batch")
+        args = ["coverage", "--batch", str(path)]
+        for c in cands:
+            args += ["--candidate", c["candidate"]]
+        got = run(args)
+        if not got or not got.get("ok"):
+            why = UNAVAILABLE if not got else str(got.get("error") or "refused")
+            errors.append({"batch": stamp, "error": why})
+            for c in cands:
+                c["state"] = None
+            continue
+        for c in cands:
+            c.update((got.get("candidates") or {}).get(c["candidate"]) or {"state": None})
+    if plan is not None:
+        _estimates(cfg, found, plan)
+    return {"ok": True, "candidates": found, "errors": errors}
+
+
+def _estimates(cfg: dict[str, Any], found: list[dict[str, Any]], plan: Callable[..., dict[str, Any]]) -> None:
+    """Each `add_to_full_set` fix with the full set's own estimate, asked once per symbol; a fix whose
+    estimate could not be had is listed without one."""
+    asked: dict[str, dict[str, Any] | None] = {}
+    for c in found:
+        for need in c.get("needs") or []:
+            for fix in need.get("fixes") or []:
+                if fix.get("kind") != "add_to_full_set":
+                    continue
+                sym = str(fix.get("symbol") or "")
+                if sym not in asked:
+                    got = plan(cfg, {"symbol": sym})
+                    asked[sym] = (
+                        {k: got.get(k) for k in ("from", "requests", "cap_sessions", "within_cap")}
+                        if got.get("ok")
+                        else None
+                    )
+                if asked[sym] is not None:
+                    fix["estimate"] = asked[sym]
+
+
+def requeue(
+    cfg: dict[str, Any],
+    req: dict[str, Any],
+    *,
+    review: Callable[..., dict[str, Any]] = uncovered,
+    retry: Callable[[int], dict[str, Any]] = researchqueue.retry,
+) -> dict[str, Any]:
+    """Queue the screen again for each refused candidate our data covers now, by retrying its failed
+    row; leave every other one. Queues nothing when the screen script could not be asked."""
+    seen = review(cfg, req, plan=None)
+    queued, left = [], []
+    for c in seen.get("candidates") or []:
+        name = f"{c['batch']}-{c['candidate']}"
+        if c.get("state") != COVERED:
+            left.append({"candidate": name, "state": c.get("state")})
+            continue
+        got = retry(c["task"])
+        if got.get("ok"):
+            queued.append({"candidate": name, "task": got.get("id"), "retry_of": c["task"]})
+        else:
+            left.append({"candidate": name, "state": c.get("state"), "error": got.get("error")})
+    return {"ok": True, "queued": queued, "left": left, "errors": seen.get("errors") or []}

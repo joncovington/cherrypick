@@ -280,3 +280,46 @@ describe("the kept read", () => {
     }
   });
 });
+
+describe("the review of candidates our data does not cover", () => {
+  const UNCOVERED = {
+    ok: true,
+    candidates: [
+      {
+        batch: "2612080306",
+        candidate: "c15",
+        task: 811,
+        failure: "open",
+        state: "not_covered",
+        title: "Weekly straddle",
+        symbol: "ZZZ",
+        window: ["2025-12-08", "2026-12-07"],
+        needs: [{ field: "chain", expiry: "all", cadence: "1m", why: null, nearest: null, monthly: null, fixes: [{ kind: "none_known" }] }],
+      },
+    ],
+    errors: [{ batch: "2612070101", error: "the backtest package could not be asked (is it installed?)" }],
+  } as BridgeResult;
+
+  it("passes the orchestrator's answer on and asks nothing else", async () => {
+    fakeBridge({ library_uncovered: UNCOVERED });
+    const res = await get("/api/backtest/library/uncovered");
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.candidates).toEqual((UNCOVERED as Record<string, unknown>)["candidates"]);
+    expect(body.errors).toEqual((UNCOVERED as Record<string, unknown>)["errors"]);
+    expect(seen.map((r) => r.op)).toEqual(["library_uncovered"]);
+  });
+
+  it("passes a failure on with its code", async () => {
+    fakeBridge({ library_uncovered: { ok: false, code: "unavailable", error: "the orchestrator could not be asked" } });
+    expect((await get("/api/backtest/library/uncovered")).statusCode).toBeGreaterThanOrEqual(500);
+  });
+
+  it("registers no write: there is nothing to post to from the review", async () => {
+    fakeBridge({ library_uncovered: UNCOVERED });
+    for (const url of ["/api/backtest/library/uncovered", "/api/backtest/library/requeue", "/api/backtest/library/fetch"]) {
+      expect((await post(url, {})).statusCode).toBe(404);
+    }
+    expect(seen).toEqual([]);
+  });
+});

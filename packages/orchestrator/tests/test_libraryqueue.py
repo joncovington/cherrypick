@@ -4,9 +4,11 @@ backtest's `library_screen.py screen`; a candidate the queue refuses (one alread
 from __future__ import annotations
 
 import ast
+import copy
 import json
 from pathlib import Path
 
+import pytest
 from cherrypick.core import advisorfiles
 
 from cherrypick.orchestrator import libraryqueue as lq
@@ -126,3 +128,200 @@ def test_a_refused_declare_carries_the_backtests_reason():
     bt = _Backtest({"ok": False, "error": why})
     out = lq.declare({}, {"id": f"library-{STAMP}-c1", "point": "base"}, backtest=bt)
     assert out == {"ok": False, "error": why, "code": "invalid"}
+
+
+# ---------------------------------------------------------------- candidates our data does not cover
+SCREEN = Path(__file__).resolve().parents[2] / "backtest" / "scripts" / "library_screen.py"
+REFUSAL = f"exit 1: {lq.NOT_COVERED_WORDS} (chain, greeks)"
+
+
+def test_the_coverage_refusals_words_are_the_scripts_own():
+    tree = ast.parse(SCREEN.read_text(encoding="utf-8"))
+    value = next(
+        n.value.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "NOT_COVERED_WORDS" for t in n.targets)
+    )
+    assert lq.NOT_COVERED_WORDS == value
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    monkeypatch.setattr(researchqueue, "build_argv", lambda *a, **k: ["x"])
+    return tmp_path / "q.db"
+
+
+def _insert(db, step, status, note=None, **cols):
+    """A library row as a finished run leaves it, stored as rows were before this change."""
+    args = json.dumps({"path": lq.DRIVER, "args": ["screen", "--batch", "b", "--candidate", step[-2:]]})
+    cols = {"kind": "script", "args": args, "created_at": "2026-12-08T10:00:00", "note": note,
+            "exit_code": 1 if status == "failed" else None, **cols}  # fmt: skip
+    names, marks = ", ".join(cols), ", ".join("?" * len(cols))
+    with researchqueue.connect(db) as conn:
+        return conn.execute(
+            f"INSERT INTO tasks (study, step, status, {names}) VALUES (?, ?, ?, {marks})",
+            (lq.STUDY, step, status, *cols.values()),
+        ).lastrowid
+
+
+def _coverage(states):
+    """A stand-in for the screen script's `coverage`: each named candidate's state from `states`."""
+    asked = []
+
+    def run(args):
+        asked.append(args)
+        cids = [args[i + 1] for i, a in enumerate(args) if a == "--candidate"]
+        return {"ok": True, "candidates": {c: copy.deepcopy(states[c]) for c in cids}}
+
+    return run, asked
+
+
+NOT_COVERED = {"state": "not_covered", "symbol": "AAPL", "window": ["2025-12-08", "2026-12-07"],
+               "needs": [{"field": "chain", "fixes": [{"kind": "add_to_full_set", "symbol": "AAPL",
+                                                       "spends_vendor": True}]}]}  # fmt: skip
+COVERED = {"state": "covered", "window": ["2025-12-08", "2026-12-07"], "source": "own"}
+
+
+def _review(db, run, plan=None):
+    def table():
+        return researchqueue.rows(db, study=lq.STUDY, limit=-1)
+
+    return lq.uncovered({}, {}, table=table, run=run, plan=plan)
+
+
+def _requeue(db, run, retry=None):
+    def review(cfg, req, plan=None):
+        return _review(db, run, plan)
+
+    return lq.requeue({}, {}, review=review, retry=retry or (lambda t: researchqueue.retry(t, db)))
+
+
+def test_the_review_lists_only_open_coverage_refusals_of_a_candidates_own_step(db):
+    """Shown to fail before `uncovered` existed; each left-out row is one way a wrong list would read."""
+    a = _insert(db, f"{STAMP}-c1", "failed", REFUSAL)
+    _insert(db, f"{STAMP}-c2-placebo", "failed", REFUSAL)  # a placebo step
+    _insert(db, f"{STAMP}-c3", "failed", "exit 2: the store went away")  # another failure
+    _insert(db, f"{STAMP}-c4", "failed", REFUSAL)
+    _insert(db, f"{STAMP}-c4", "done")  # resolved
+    _insert(db, f"{STAMP}-c5", "failed", REFUSAL)
+    _insert(db, f"{STAMP}-c5", "queued")  # retrying
+    d = _insert(
+        db, f"{STAMP}-c6", "failed", REFUSAL, dismissed_at="2026-12-08T11:00:00", dismissed_why="later"
+    )
+    run, asked = _coverage({"c1": NOT_COVERED, "c6": COVERED})
+    out = _review(db, run)
+    assert [(c["candidate"], c["task"], c["state"]) for c in out["candidates"]] == [
+        ("c1", a, "not_covered"), ("c6", d, "covered")]  # fmt: skip
+    assert len(asked) == 1, "one ask per batch"
+    assert out["candidates"][0]["needs"][0]["fixes"][0]["kind"] == "add_to_full_set"
+
+
+def test_the_review_reads_past_the_queues_first_200_rows(db):
+    old = _insert(db, f"{STAMP}-c1", "failed", REFUSAL)
+    for _ in range(205):
+        _insert(db, f"{STAMP}-c2", "done")
+    run, _ = _coverage({"c1": NOT_COVERED})
+    assert [c["task"] for c in _review(db, run)["candidates"]] == [old]
+
+
+def test_a_full_set_fix_carries_its_estimate_once_per_symbol_and_queues_nothing(db, monkeypatch):
+    """Shown to fail by calling `researchqueue.add` from the review."""
+    _insert(db, f"{STAMP}-c1", "failed", REFUSAL)
+    _insert(db, f"{STAMP}-c2", "failed", REFUSAL)
+
+    def refuse(*a, **k):
+        raise AssertionError("the review queues, fetches and writes nothing")
+
+    monkeypatch.setattr(researchqueue, "add", refuse)
+    monkeypatch.setattr(lq.fullsetadd, "add", refuse)
+    plans = []
+
+    def plan(cfg, req):
+        plans.append(req["symbol"])
+        requests = {"sessions": 250, "near": 500}
+        return {"ok": True, "from": "2025-12-08", "requests": requests, "cap_sessions": 300,
+                "within_cap": True, "symbol": req["symbol"]}  # fmt: skip
+
+    run, _ = _coverage({"c1": NOT_COVERED, "c2": NOT_COVERED})
+    out = _review(db, run, plan)
+    assert plans == ["AAPL"]
+    fix = out["candidates"][1]["needs"][0]["fixes"][0]
+    assert fix["estimate"] == {"from": "2025-12-08", "requests": {"sessions": 250, "near": 500},
+                               "cap_sessions": 300, "within_cap": True}  # fmt: skip
+    out = _review(db, run, lambda cfg, req: {"ok": False, "error": "unavailable"})
+    assert "estimate" not in out["candidates"][0]["needs"][0]["fixes"][0], "listed without one"
+
+
+def test_a_candidate_covered_now_is_queued_again_once_and_the_rest_left(db):
+    """Shown to fail before `requeue` existed, and by queuing under another step."""
+    a = _insert(db, f"{STAMP}-c1", "failed", REFUSAL)
+    _insert(db, f"{STAMP}-c2", "failed", REFUSAL)
+    run, _ = _coverage({"c1": COVERED, "c2": NOT_COVERED})
+    out = _requeue(db, run)
+    assert [q["retry_of"] for q in out["queued"]] == [a]
+    assert out["left"] == [{"candidate": f"{STAMP}-c2", "state": "not_covered"}]
+    new = next(r for r in researchqueue.rows(db) if r["id"] == out["queued"][0]["task"])
+    old = next(r for r in researchqueue.rows(db) if r["id"] == a)
+    assert (new["study"], new["step"], new["args"], new["priority"], new["status"]) == (
+        old["study"], old["step"], old["args"], 0, "queued")  # fmt: skip
+    assert _requeue(db, run)["queued"] == [], "a requeue still queued is never queued twice"
+    with researchqueue.connect(db) as conn:
+        conn.execute("UPDATE tasks SET status = 'done' WHERE id = ?", (new["id"],))
+    assert researchqueue.failure_state(old, researchqueue.rows(db))["state"] == "resolved"
+    assert _requeue(db, run)["queued"] == []
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "exit 2: the store went away",
+        "exit 1: the module's check refuses candidate c1: no such entry",
+        "exit 1: its chains are covered by different stores (a, b)",
+        "exit 1: a held-out session reached the replay",
+    ],
+)
+def test_only_a_coverage_refusal_is_ever_requeued(db, note):
+    """A guard: mutant `library-requeue-any-failure` drops the note check, and this fails."""
+    _insert(db, f"{STAMP}-c1", "failed", note)
+    run, _ = _coverage({"c1": COVERED})
+    retried = []
+    out = _requeue(db, run, retry=lambda t: retried.append(t) or {"ok": True, "id": 1})
+    assert retried == [] and out["queued"] == [], "a failure other than the coverage refusal is never retried"
+
+
+@pytest.mark.parametrize("state", ["planned", "screened", "refused", None])
+def test_a_candidate_in_any_other_state_is_left(db, state):
+    _insert(db, f"{STAMP}-c1", "failed", REFUSAL)
+    run, _ = _coverage({"c1": {"state": state}})
+    retried = []
+    out = _requeue(db, run, retry=lambda t: retried.append(t) or {"ok": True, "id": 1})
+    assert retried == [] and out["left"] == [{"candidate": f"{STAMP}-c1", "state": state}]
+
+
+def test_when_the_script_cannot_be_asked_nothing_is_queued_and_it_says_why(db):
+    _insert(db, f"{STAMP}-c1", "failed", REFUSAL)
+    retried = []
+    out = _requeue(db, lambda args: None, retry=lambda t: retried.append(t) or {"ok": True, "id": 1})
+    assert (
+        retried == [] and out["queued"] == [] and out["errors"] == [{"batch": STAMP, "error": lq.UNAVAILABLE}]
+    )
+
+
+def test_the_library_requeue_job_runs_the_verb_hourly_on_with_the_queue():
+    """Shown to fail before the job existed."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from cherrypick.orchestrator import config as cfgmod
+    from cherrypick.orchestrator import jobspec
+
+    assert cfgmod.research_queue_settings({})["library_requeue"] == {"enabled": True, "interval_minutes": 60}
+    now = datetime(2026, 12, 8, 4, 0, tzinfo=ZoneInfo("America/New_York"))
+    for cfg, enabled in (
+        ({}, True),
+        ({"research_queue": {"library_requeue": {"enabled": False}}}, False),
+        ({"research_queue": {"enabled": False}}, False),
+    ):
+        jobs, _ = jobspec.derive_jobs(cfg, pythonw="pythonw", launcher="run.py", now=now, pipelines=False)
+        job = next(j for j in jobs if j.id == "library-requeue")
+        assert job.enabled is enabled and job.argv[-1] == "library-requeue" and job.interval_seconds == 3600

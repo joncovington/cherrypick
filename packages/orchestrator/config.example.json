@@ -885,6 +885,11 @@
       "enabled": true,
       "interval_minutes": 5
     },
+    "library_requeue": {
+      "_comment": "A library candidate refused because our data did not cover a backtest of it is screened again once it does (job library-requeue, `run.py library-requeue`): every interval_minutes, each such candidate's failed row is retried when the screen script's coverage check reads it covered now. A refusal counted no trial, and only that refusal is retried. `run.py library-uncovered` lists the ones still not covered, with possible fixes; it queues no fetch. On with the queue; it adds queue rows only.",
+      "enabled": true,
+      "interval_minutes": 60
+    },
     "fullset_refresh": {
       "_comment": "The full set kept current (job fullset-refresh, `run.py fullset-refresh`; #1769): each trading day at `at` (ET) the set's request files are planned again through the last finished session and its chain (without the probe) and each addition's are queued at priority 10, study fullset-refresh. Every fetch skips what its store holds. Nothing is queued while new work may not use the vendor, before a set has been planned, while a fullset row is at work, or twice for one session. Its rows finish quietly: a failed or held one is on the watchdog's research.queue list. On with the queue.",
       "enabled": true,
