@@ -295,26 +295,28 @@ def run_positions(
                 if roll and sig[0] in roll["on"]:
                     _add_roll_chain(snap, held, pos, cache_path=cache_path, when=when, age=age)
                 step = engine.exit_step(held, sig, snap, costs=config)
-                if step[0] == "wait":
-                    _note_roll_wait(conn, pos, step[1], today=when.date())
-                elif step[0] == "roll":
+                if step[0] == "roll":
                     _record_roll(conn, pos, step[1], step[2], snap, spot=spot, when=when)
                     out["rolled"] += 1
                     continue
-            if sig is not None and step[0] == "close":
-                trade = engine.close_position(held, step[1], snap, costs=config)
-                if trade is None:
-                    out["pending_close"] += 1
-                    _log(f"{pos['position_id']}: {step[1]} is due but the legs do not price yet; retrying")
-                else:
-                    _record_close(
-                        conn,
-                        pos,
-                        _close_fields(pos, trade, spot=spot, when=when, source="quotes"),
-                        today=when.date(),
-                    )
-                    out["closed"] += 1
-                    continue
+                if step[0] == "wait":
+                    _note_roll_wait(conn, pos, step[1], today=when.date())
+                else:  # "close"
+                    trade = engine.close_position(held, step[1], snap, costs=config)
+                    if trade is None:
+                        out["pending_close"] += 1
+                        _log(
+                            f"{pos['position_id']}: {step[1]} is due but the legs do not price yet; retrying"
+                        )
+                    else:
+                        _record_close(
+                            conn,
+                            pos,
+                            _close_fields(pos, trade, spot=spot, when=when, source="quotes"),
+                            today=when.date(),
+                        )
+                        out["closed"] += 1
+                        continue
         since = _minutes_since(db.last_mark_ts(conn, pos["position_id"]), when)
         if not force_mark and since is not None and since < float(params["mark_interval_minutes"]):
             continue

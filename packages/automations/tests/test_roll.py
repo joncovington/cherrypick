@@ -466,8 +466,10 @@ def test_the_stream_request_asks_for_the_rolls_chain_while_it_can_fire(tmp_path)
     due = want("2026-11-30", 10, 0)  # 18 days out: the roll is due, and asks for JAN, its window, Greeks
     assert due["expirations"]["SPY"] == [DEC, JAN, FAR]
     assert due["window_hints"]["SPY"] and "Greeks" in due["window_events"]["SPY"]
+    # Over budget the roll's expiry and window are kept, as a held one is.
     narrowed, dropped = stream_request.shed(due, db.open_expirations(conn))
-    assert narrowed["expirations"]["SPY"] == [DEC, FAR] and dropped == {"SPY": [JAN]}
+    assert narrowed["expirations"]["SPY"] == [DEC, JAN, FAR] and dropped == {}
+    assert narrowed["window_hints"]["SPY"] == due["window_hints"]["SPY"]
 
 
 def test_a_rolling_position_counts_as_open_on_its_near_expiry_session(tmp_path):
@@ -528,3 +530,14 @@ def test_the_builder_schema_offers_the_roll_and_what_it_rolls_on():
     s = builderform.schema()
     assert "roll" in s["exits"] and s["roll_on"] == arms.ROLL_ON
     assert s["words"]["exits"]["roll"]["label"] == "Roll the short"
+
+
+def test_the_new_expiry_is_never_inside_a_close_at_dte_that_does_not_roll():
+    only_time = rolling()
+    only_time["expiry"] = {"kind": "between", "min": 1, "max": 90, "prefer": "first"}
+    only_time["exit"]["close_at_dte"] = 30
+    only_time["exit"]["roll"]["on"] = ["time"]
+    a, pos = entered(only_time)
+    # On DEC's own session JAN is 28 days out, inside close_at_dte 30, which would close it whole.
+    step = engine.exit_step(pos, ("time", 900), market(DEC, minute=900))
+    assert step[0] == "roll" and step[2].expiry == FEB

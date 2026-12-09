@@ -831,12 +831,13 @@ def exit_step(pos: Position, sig: tuple[str, object], snap: Snapshot, *, costs: 
 
 def roll_expiry(roll: dict, snap: Snapshot, near: str, far: str) -> str | None:
     """The near expiry a roll moves to: the held rule's (`roll.expiry`) resolved on `snap`, strictly
-    after the old `near` and before `far`, and not already due under the roll's own triggers (`dte`:
-    more than `close_at_dte` days out; `time`: after the session). None when there is none."""
+    after the old `near` and before `far`, and not already due under the position's exits (more than
+    `close_at_dte` days out where the arm sets it, whether or not that exit rolls; after the session).
+    None when there is none."""
     rule = roll["expiry"]
     exits = roll.get("exits") or {}
     listed = sorted(e for e in snap.chains if near < e < far)
-    dte = exits.get("close_at_dte") if "dte" in roll["on"] else None
+    dte = exits.get("close_at_dte")
     if dte is not None:
         listed = [e for e in listed if (date.fromisoformat(e) - snap.session_date).days > dte]
     if not listed:
