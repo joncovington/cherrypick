@@ -60,7 +60,7 @@ def test_the_watchdog_checks_each_instance_in_its_own_request_folder(monkeypatch
     monkeypatch.setattr(cfgmod, "module_root", lambda spec, name: tmp_path)
     seen = []
 
-    def one(label, spec, in_session):
+    def one(label, spec, in_session, extended_hours=False):
         seen.append((label, _sr.active_instance()))
         return []
 
@@ -80,3 +80,14 @@ def test_each_instance_has_its_own_budget_finding(monkeypatch):
     monkeypatch.setattr(watchdog, "_check_one_budget", budget)
     watchdog._check_subscription_budget(_cfg())
     assert seen == [("streamer.budget", "main"), ("streamer.margin.budget", "margin")]
+
+
+def test_overnight_symbols_are_mains_alone():
+    """An instance streams its own login's legs and has no default underlyings, so it can never carry
+    main's overnight symbols: inheriting them would start it every overnight tick and warn all night
+    that they are not streamed."""
+    cfg = _cfg()
+    cfg["streamer"]["overnight_symbols"] = ["SOXL", "TQQQ"]
+    specs = cfgmod.streamer_specs(cfg)
+    assert specs["streamer"]["overnight_symbols"] == ["SOXL", "TQQQ"]
+    assert "overnight_symbols" not in specs["streamer.margin"]

@@ -594,7 +594,10 @@
     "_instances_note": "OPTIONAL, default []. Further producers, one per broker login in broker.logins, each named for its login: `run.py --instance <name>` with its own cache (data/marketdata/<name>/stream_cache.db), request folder (state/stream_requests/<name>/), config (config/streamer.<name>.json, else this producer's tuning without its symbols), log and the login's own credentials. Each is started, watched, budgeted and recycled under its own label (streamer.<name>). manage declares an account's held legs to its login's producer and reads them back from that cache; nothing else moves. Empty: one producer, exactly as before.",
     "instances": [],
     "_session_start_note": "OPTIONAL, default 09:15 ET. When the watchdog starts the streamer on a trading day -- this check alone; every other session-gated check stays at 09:15. The watchdog ticks every interval_minutes, so the start lands up to one tick later. Not before the open is useful: equity options do not trade and the index level is static until 09:30, so the silence restart would loop.",
-    "session_start": "09:15"
+    "session_start": "09:15",
+    "_overnight_note": "OPTIONAL, default []. Symbols whose quotes are kept current outside the session: in extended hours (Sunday 20:00 to Friday 20:00 ET, not the night before a holiday) the watchdog tick starts a down streamer and restarts it when every listed symbol's quote has been silent past overnight_stale_seconds (default 900). Each must also be requested by a module (state/stream_requests/). Empty: the streamer is session-gated as before.",
+    "overnight_symbols": [],
+    "overnight_stale_seconds": 900
   },
   "services": [
     {

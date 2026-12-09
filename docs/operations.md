@@ -188,7 +188,7 @@ policed by the watchdog:
 
 | Daemon | What | Supervision | Contract |
 |---|---|---|---|
-| **streamer** (`packages/streamer`, top-level `streamer` config block) | The suite's single producer: writes `~/.cherrypick/data/marketdata/stream_cache.db`, streaming the **union** of every `state/stream_requests/<module>.json` | Session-gated **09:15–16:00 ET**; restarted on *silence*, not just death (`stale_restart_seconds: 240` — a live-but-quiet socket is a stall) | `status_argv`/`start_argv`/`stop_argv` = `run.py --status` / `run.py` / `run.py --stop`. **`run.py uninstall` deliberately leaves it running** (`cli.py`); `run.py stop --all` stops it |
+| **streamer** (`packages/streamer`, top-level `streamer` config block) | The suite's single producer: writes `~/.cherrypick/data/marketdata/stream_cache.db`, streaming the **union** of every `state/stream_requests/<module>.json` | Session-gated **09:15–16:00 ET**; restarted on *silence*, not just death (`stale_restart_seconds: 240` — a live-but-quiet socket is a stall). With `overnight_symbols` set it is also kept up in extended hours (Sunday 20:00 to Friday 20:00 ET; post-market ends 17:00 after an early close; not the night before a holiday), restarted only when every listed symbol's quote is silent past `overnight_stale_seconds` (900) | `status_argv`/`start_argv`/`stop_argv` = `run.py --status` / `run.py` / `run.py --stop`. **`run.py uninstall` deliberately leaves it running** (`cli.py`); `run.py stop --all` stops it |
 | **services** (top-level `services` block) — `gex-recorder`, on by default | The GEX spot-trail recorder: samples every symbol's spot ~15 s so the trail has no gaps whether or not anyone is looking at it, and records the GEX and market-regime history | Every watchdog tick (not session-gated) | Same argv contract; `status_argv` must print `{"running": bool}`. `uninstall` **stops** services (they are the orchestrator's own daemons) |
 
 **Both are also recycled when their config changes.** A daemon reads config once, at launch, so
@@ -351,7 +351,8 @@ Expected — do not chase:
   are daily jobs, trading days only, and skip weekends entirely.
 - Freshness "not checked" and streamer WARNs **outside** 09:15–16:00 ET: supervision is
   session-gated; an overnight streamer with `stale_warning: true` and a huge event age is idle, not
-  broken.
+  broken. The exception is `streamer.overnight_symbols`: its overnight findings judge those symbols'
+  quotes and are real.
 - **The pre-open stale WARN, ~09:15–09:32** — *confirmed in `watchdog.log`*:
   freshness checking goes live at 09:15 but the paper loops first write after 09:30, so a tick landing
   ~09:24 raises "MEIC/Flies paper data is stale — no paper write in ~1039 min," which self-recovers on

@@ -1163,7 +1163,7 @@ def _recycle_streamer_if_stale(label: str, root: Path, spec: dict[str, Any], set
     )
 
 
-def _check_producer(cfg: dict[str, Any], in_session: bool) -> list[Finding]:
+def _check_producer(cfg: dict[str, Any], in_session: bool, extended_hours: bool = False) -> list[Finding]:
     """Watchdog the standalone market-data streamer (the suite's sole producer) when it is configured as
     a top-level `streamer` block.
 
@@ -1176,16 +1176,109 @@ def _check_producer(cfg: dict[str, Any], in_session: bool) -> list[Finding]:
     it, "overall OK" on a weekend is indistinguishable from the streamer never being checked at all.
     Never WARN and never restart off-session: there is nothing to stream, staleness is meaningless, and
     the first in-session tick (from NEAR_OPEN, 9:15 ET) auto-starts it before the bell.
+
+    The one exception is `streamer.overnight_symbols`: in `extended_hours` (`timeutil.in_extended_hours`)
+    a producer configured with them is kept up for those symbols' quotes (`_check_streamer_overnight`).
     """
     findings: list[Finding] = []
     for label, spec in cfgmod.streamer_specs(cfg).items():
         # Each instance's checks read its own request folder (the growth recycle, the stamp).
         with _streamrequests.instance(spec.get("instance")):
-            findings += _check_one_producer(label, spec, in_session)
+            findings += _check_one_producer(label, spec, in_session, extended_hours)
     return findings
 
 
-def _check_one_producer(label: str, spec: dict[str, Any], in_session: bool) -> list[Finding]:
+def _overnight_symbols(spec: dict[str, Any]) -> list[str]:
+    raw = spec.get("overnight_symbols") or []
+    if not isinstance(raw, list):
+        return []
+    return [str(s).strip().upper() for s in raw if str(s).strip()]
+
+
+def _check_streamer_overnight(
+    label: str, root: Path, spec: dict[str, Any], symbols: list[str]
+) -> list[Finding]:
+    """Keep the producer up outside the session for `overnight_symbols`' quotes.
+
+    An ETF's bid/ask follow its overnight venue from Sunday 20:00 ET to Friday 20:00 ET, and a
+    position held overnight is marked against them, but the session gate left a dead producer down
+    until 09:15: on 2026-12-08 the machine rebooted at 01:44 ET and nothing restarted it. So here a
+    down producer is started, and a running one is restarted only when EVERY watched symbol's quote
+    has gone silent past `overnight_stale_seconds` (default 900). None of the session's signals
+    apply: the index and the option chains are quiet overnight by design, and judging them would
+    restart all night. A watched symbol with no quote row is one no module requests, which a restart
+    cannot fix, so it is named and nothing is restarted. Holds and the settling window are honored
+    as in session.
+    """
+    held = _holds.is_held(label)
+    if held:
+        return [Finding(label, OK, "Streamer", f"stopped on purpose: {_holds.describe(label, held)}")]
+    title = "Streamer" if label == "streamer" else f"Streamer ({label})"
+    watched = ", ".join(symbols)
+    running = None
+    status: dict[str, Any] = {}
+    try:
+        r = _run_module(root, spec["status_argv"], timeout=15)
+        if r.returncode == 0:
+            status = first_json(r.stdout) or {}
+            running = bool(status.get("running"))
+    except Exception:
+        running = None
+    if running is None:
+        return [Finding(label, WARN, f"{title}: status unreadable overnight", f"Watching {watched}.")]
+    if not running:
+        if not spec.get("auto_restart"):
+            return [
+                Finding(label, WARN, f"{title} down overnight", f"auto_restart off; {watched} quotes stale.")
+            ]
+        if _start_streamer(root, spec["start_argv"]):
+            return [
+                Finding(
+                    label, WARN, f"{title} was down overnight — started", f"Kept up for {watched} quotes."
+                )
+            ]
+        return [
+            Finding(label, WARN, f"{title} down overnight — start failed", f"{watched} quotes stay stale.")
+        ]
+    ages = status.get("underlying_quote_ages_s")
+    ages = ages if isinstance(ages, dict) else {}
+    seen = {s: float(ages[s]) for s in symbols if isinstance(ages.get(s), (int, float))}
+    missing = [s for s in symbols if s not in seen]
+    if not seen:
+        return [
+            Finding(
+                label,
+                WARN,
+                f"{title}: overnight symbols not streamed",
+                f"No quote for {', '.join(missing)}: no module requests it, so a restart cannot help.",
+            )
+        ]
+    freshest_sym = min(seen, key=seen.get)
+    freshest = seen[freshest_sym]
+    limit = int(spec.get("overnight_stale_seconds", 900))
+    connection_age = _streamer_connection_age(status)
+    settling = connection_age is not None and connection_age < int(spec.get("stale_restart_seconds", 240))
+    note = f" (no quote for {', '.join(missing)})" if missing else ""
+    if freshest > limit and not settling:
+        detail = f"Freshest watched quote {freshest_sym} is {freshest:.0f}s old (limit {limit}s){note}."
+        if not spec.get("auto_restart"):
+            return [Finding(label, WARN, f"{title} silent overnight (auto_restart off)", detail)]
+        _stop_streamer(root, spec)
+        outcome = "restarted" if _start_streamer(root, spec["start_argv"]) else "restart failed"
+        return [Finding(label, WARN, f"{title} silent overnight — {outcome}", detail)]
+    return [
+        Finding(
+            label,
+            WARN if missing else OK,
+            title,
+            f"running overnight; {freshest_sym} quote {freshest:.0f}s old{note}{_streamer_identity(status)}",
+        )
+    ]
+
+
+def _check_one_producer(
+    label: str, spec: dict[str, Any], in_session: bool, extended_hours: bool = False
+) -> list[Finding]:
     """One producer's check (`_check_producer`), its findings under its own label: `streamer` for
     main, `streamer.<login>` for an instance."""
     root = cfgmod.module_root(spec, "streamer")
@@ -1194,6 +1287,9 @@ def _check_one_producer(label: str, spec: dict[str, Any], in_session: bool) -> l
         if not in_session:
             return [Finding(label, OK, label, f"off-hours; checkout {msg}")]
         return [Finding(label, WARN, f"{label} checkout missing", msg)]
+    overnight = _overnight_symbols(spec)
+    if not in_session and extended_hours and overnight:
+        return _check_streamer_overnight(label, root, spec, overnight)
     if not in_session:
         running = None
         status: dict[str, Any] = {}
@@ -3809,7 +3905,11 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     # The streamer's own start (`streamer.session_start`, 2026-10-15): it may come up before the
     # 09:15 every other session check keys on, so quotes are warm well before the bell.
     streamer_start = timeutil.parse_hhmm((cfg.get("streamer") or {}).get("session_start"), timeutil.NEAR_OPEN)
-    findings += _check_producer(cfg, timeutil.is_session_window(now, holidays, start=streamer_start))
+    findings += _check_producer(
+        cfg,
+        timeutil.is_session_window(now, holidays, start=streamer_start),
+        extended_hours=timeutil.in_extended_hours(now, holidays),
+    )
 
     overall = OK
     for f in findings:
