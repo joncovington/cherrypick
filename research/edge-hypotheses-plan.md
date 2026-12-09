@@ -48,8 +48,8 @@ written are not re-judged. The arithmetic is `cherrypick.core.robustness`
   and why; its script's `RULE` holds the reading bars it is read on (the studies' own, no split) and its
   `OBSERVATION` names each arm it replays and, in one line of words, the sessions another study already
   judged or replayed. The queue records it with the status `observation`, never a verdict, and Compare
-  → `studies` reads every figure of it as a reading. One that replays a study whose holdout was seen,
-  past that study's design part, is withheld from the comparison.
+  → `studies` reads every figure of it as a reading. One that replays any study past that study's design
+  part, its holdout seen or not, is withheld from the comparison and from its own report.
 - **A register row**, declared in the section itself as one fenced `register-row` block (a JSON object;
   `tools/study_new.py` prints one with the study's script and test filled in): the four parts, the
   mechanism, the rival explanations each with the check that rules it out, the tags, `scripts` and

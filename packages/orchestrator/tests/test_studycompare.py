@@ -387,7 +387,9 @@ def _verdict_study(name, judged_col, arms, *, c1=NOT_HERE):
     }
 
 
-def _obs_study(name, replays, *, eligible=True, last="2020-11-20", first_split=None, extra_reading=None):
+def _obs_study(
+    name, replays, *, eligible=True, last="2020-11-20", first_split="2021-06-01", extra_reading=None
+):
     arms = []
     for a in [*replays, "own"]:
         cells = [
@@ -547,7 +549,7 @@ def test_guard_a_seen_holdout_stays_shut_to_an_observation(first_split, last, wi
         assert next(x for x in out["detail"]["cumulative"] if x["study"] == "item9201") == {
             "study": "item9201",
             "arm": "own",
-            "words": studycompare.SEEN_HOLDOUT,
+            "words": studycompare.OBS_WITHHELD,
         }
         assert all(
             "item9201" not in c["reported"] and "item9201" not in c.get("observed", [])
@@ -555,6 +557,21 @@ def test_guard_a_seen_holdout_stays_shut_to_an_observation(first_split, last, wi
         )
     else:
         assert s["comparable"] is True and _arms_of(out, "item9201") == ["s_hold", "own"]
+
+
+@pytest.mark.parametrize("first_split,withheld", [("2020-06-01", True), (None, True), ("2021-06-01", False)])
+def test_guard_an_unread_holdout_stays_shut_to_an_observation(first_split, withheld):
+    # Guard 11b. Mutant: withhold only a seen holdout's replay; item20's unread holdout then shows.
+    obs = _obs_study("item9200", REPLAYS_20_21, eligible=False, first_split=first_split)
+    out = _run([_verdict_study("item20", "c0", ["hold", "stop1"]), obs], ["item20", "item9200"])
+    s = next(x for x in out["studies"] if x["study"] == "item9200")
+    if withheld:
+        assert s["comparable"] is False and s["why"] == studycompare.OBS_WITHHELD and "arms" not in s
+        assert next(x for x in out["detail"]["cumulative"] if x["study"] == "item9200")["words"] == (
+            studycompare.OBS_WITHHELD
+        )
+    else:
+        assert s["comparable"] is True
 
 
 def test_the_facts_leave_observations_out_of_the_verdicts_and_count_their_readings():

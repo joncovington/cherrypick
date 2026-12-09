@@ -20,9 +20,10 @@ Two rules are kept here, whatever the backtest returned:
 An observation (a study declared and run, never judged; the backtest echoes its `observation`) is placed
 here, after the holdout drop:
 
-- **A seen holdout stays shut to it.** An observation with an arm that replays a `holdout_seen` study,
-  with a row on or after that study's first split (or no first split to judge by), is withheld whole:
-  not comparable, its figures under the table replaced by words, and its name taken out of every column.
+- **A holdout stays shut to it, seen or not.** An observation with an arm that replays a study with a
+  row on or after that study's first split (or no first split to judge by) is withheld whole: not
+  comparable, its figures under the table replaced by words, and its name taken out of every column.
+  An unread holdout is never spent by a replay.
 - **A replay fills only "not replayed here".** An arm the backtest marks `eligible` moves under the arm
   it replays when, in every column where it has a reading, that arm's cell says exactly "not replayed
   here": those cells take the reading with `via` naming the observation, and the arm leaves the
@@ -48,7 +49,7 @@ FILLS = ("model", "mid")
 WITHHELD = "withheld: these studies' figures come from the vendor's licensed data"
 SEEN_HOLDOUT = "past its design part: its holdout was seen"
 NOT_HERE = "not replayed here"
-OBS_WITHHELD = "withheld: it replays a study whose holdout was seen, past that study's design part"
+OBS_WITHHELD = "withheld: it replays a study past that study's design part"
 NO_VERDICT_HERE = "no recorded verdict"
 
 #: What the page's definitions say: constant text, never generated.
@@ -174,15 +175,16 @@ def read_parent(script: Path) -> dict | None:
     return None
 
 
-def guard_detail(detail: dict, study: str) -> dict:
-    """The detail block with every figure of `study` replaced by words, and every pair and filter
-    naming it dropped: what a seen holdout's study shows when the backtest did not echo its cut."""
+def guard_detail(detail: dict, study: str, words: str = SEEN_HOLDOUT) -> dict:
+    """The detail block with every figure of `study` replaced by `words`, and every pair and filter
+    naming it dropped: what a seen holdout's study shows when the backtest did not echo its cut, and
+    what a withheld observation shows."""
 
     def mine(x: dict) -> bool:
         return x.get("study") == study
 
     def blank(x: dict) -> dict:
-        return {"study": x["study"], "arm": x["arm"], "words": SEEN_HOLDOUT}
+        return {"study": x["study"], "arm": x["arm"], "words": words}
 
     bands = detail.get("bands") or {}
     years = detail.get("years") or {}
@@ -236,12 +238,12 @@ def facts(studies: list[dict]) -> list[dict]:
     return out
 
 
-def withholds(study: dict, by_study: dict[str, dict]) -> bool:
-    """Whether an observation replays a `holdout_seen` study with a row on or after its first split, or
-    with no first split to judge by."""
+def withholds(study: dict) -> bool:
+    """Whether an observation replays a study with a row on or after that study's first split, or with
+    no first split to judge by; whether that study's holdout was seen does not matter."""
     for a in study.get("arms") or []:
         r = a.get("replays")
-        if not r or not (by_study.get(r.get("study")) or {}).get("holdout_seen"):
+        if not r:
             continue
         first, last = r.get("first_split"), r.get("last")
         if first is None or (last is not None and last >= first):
@@ -371,8 +373,8 @@ def compare(
             if s.get("cut_before") != first:
                 detail = guard_detail(detail, s["study"])
             s = drop_seen_holdout(s, columns)
-        if s.get("comparable") and is_observation(s) and withholds(s, by_study):
-            detail = guard_detail(detail, s["study"])
+        if s.get("comparable") and is_observation(s) and withholds(s):
+            detail = guard_detail(detail, s["study"], OBS_WITHHELD)
             gone = s["study"]
             columns = [{**c, "reported": [x for x in c.get("reported") or [] if x != gone]} for c in columns]
             s = {"study": gone, "comparable": False, "why": OBS_WITHHELD}

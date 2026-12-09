@@ -2793,7 +2793,41 @@ def cmd_study_report(args) -> None:
             if data is not None:
                 seen.add(p.name)
                 files.append({"name": p.name, "data": data})
+    obs = studyreport.observation_of(files)
+    if obs is not None and studyreport.replay_withheld(obs, *_replay_dates(folder.parent, folder, obs)):
+        _emit({"ok": False, "error": studyreport.OBS_WITHHELD})
+        sys.exit(1)
     _emit({"ok": True, "study": args.study, **studyreport.report(row, files)})
+
+
+def _replay_dates(research: Path, folder: Path, observation: dict) -> tuple[dict, dict | None]:
+    """For an observation's report: each replayed study's first split, read from its own result (None
+    when it has none or cannot be read), and each arm's last row date over every fill, from the
+    observation's rows file (None when that cannot be read)."""
+    firsts: dict = {}
+    for r in (observation.get("replays") or {}).values():
+        study = r.get("study") if isinstance(r, dict) else None
+        if not isinstance(study, str) or study in firsts:
+            continue
+        try:
+            splits = json.loads((research / study / "results.json").read_text(encoding="utf-8"))["rule"][
+                "splits"
+            ]
+        except (OSError, ValueError, KeyError, TypeError):
+            splits = None
+        firsts[study] = (
+            splits[0] if isinstance(splits, list) and splits and isinstance(splits[0], str) else None
+        )
+    try:
+        lines = (folder / "trades.jsonl").read_text(encoding="utf-8").splitlines()
+        rows = [json.loads(x) for x in lines[1:] if x.strip()]
+    except (OSError, ValueError):
+        return firsts, None
+    lasts: dict = {}
+    for x in rows:
+        if isinstance(x, dict) and isinstance(x.get("date"), str):
+            lasts[x.get("arm")] = max(lasts.get(x.get("arm")) or "", x["date"])
+    return firsts, lasts
 
 
 def cmd_study_compare(args) -> None:
