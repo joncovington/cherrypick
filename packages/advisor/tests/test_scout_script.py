@@ -472,6 +472,16 @@ def test_a_max_open_the_pages_own_schedule_implies_is_written_and_excused(script
     assert "entry schedule and holding period" in first and "exactly" in first
 
 
+def test_a_position_held_to_expiration_still_counts_at_that_sessions_entry(script):
+    """A weekly put sold at Friday's close and held to the next Friday's expiration was refused for
+    max_open 2, which the engine needs: it settles after the session's entries. One an exit closes
+    before the next entry does not overlap it; one held to expiration does."""
+    assert "closes before the next one enters, on the same session, does not overlap it" in script.PROMPT
+    assert "settles after that session's entries" in script.PROMPT
+    first = script.ALLOWED_TRANSLATIONS[0]
+    assert "settles after that session's entries" in first and "closed by an exit" in first
+
+
 def test_a_bare_days_to_expiration_is_written_as_the_first_listed_expiry_that_far_out(script):
     """An IWM strangle was refused for `dte` 45 with a 3-day tolerance where its page said "45 DTE",
     while the same page's SPY strangle, written `at_least` 45, passed: the scout writes one form,
