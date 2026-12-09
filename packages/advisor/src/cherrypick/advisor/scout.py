@@ -228,6 +228,16 @@ def _sources(items: Any) -> list[dict[str, str]]:
     return out
 
 
+def _cut_title(title: str) -> str:
+    """A title over `TITLE_MAX` cut at its last word that fits, ending in an ellipsis: a long title is
+    a slip of wording, not a reason to lose the rule."""
+    if len(title) <= TITLE_MAX:
+        return title
+    head = title[: TITLE_MAX - 1]
+    head = head[:i] if (i := head.rfind(" ")) > 0 else head
+    return head.rstrip(" ,;:-") + "…"
+
+
 def _first_stage(c: Any, seen_names: set) -> dict[str, Any]:
     """The candidate's fields, from the reply alone; raises `_Refused`."""
     if not isinstance(c, Mapping):
@@ -238,8 +248,9 @@ def _first_stage(c: Any, seen_names: set) -> dict[str, Any]:
     if name in seen_names:
         raise _Refused("duplicate_name")
     title = c.get("title")
-    if not (isinstance(title, str) and title.strip()) or len(title) > TITLE_MAX:
+    if not (isinstance(title, str) and title.strip()):
         raise _Refused("bad_title")
+    title = _cut_title(title.strip())
     mechanism = c.get("mechanism")
     if not (isinstance(mechanism, str) and mechanism.strip()):
         raise _Refused("no_mechanism")
@@ -257,7 +268,7 @@ def _first_stage(c: Any, seen_names: set) -> dict[str, Any]:
     instrument, direction = _instrument(c, automation)
     return {
         "name": name,
-        "title": title.strip(),
+        "title": title,
         "mechanism": mechanism.strip(),
         "sources": sources,
         "automation": copy.deepcopy(dict(automation)),
