@@ -61,6 +61,8 @@ export interface BuilderSchema {
   far_expiry?: Record<string, Record<string, boolean>>;
   /** Which expiry a leg may sit on: near, far. */
   leg_expiries?: string[];
+  /** The exits a short-leg roll can take the place of, each with the exit key it needs. */
+  roll_on?: Record<string, string>;
   /** The expiry keys that are true or false, drawn as checkboxes. */
   expiry_flags?: string[];
   strike_rules: Record<string, { keys: Record<string, boolean>; matches: string[]; default_match: string | null }>;

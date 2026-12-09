@@ -161,6 +161,18 @@ export function exitEntries(W: BuilderWords, schema: BuilderSchema, exit: Obj): 
           nested: (slot, v) => {
             if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
             if (slot === "avoid_events.labels") return [{ t: eventNames(schema, v).join(", "), v: true }];
+            if (slot === "roll.on")
+              return [
+                {
+                  t: (Array.isArray(v) ? v : [])
+                    .map((x) => {
+                      const e = schema.roll_on?.[String(x)];
+                      return (e && W.exits[e]?.label) ?? String(x);
+                    })
+                    .join(" or "),
+                  v: true,
+                },
+              ];
             return null;
           },
           dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),

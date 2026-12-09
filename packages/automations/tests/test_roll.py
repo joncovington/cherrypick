@@ -520,3 +520,11 @@ def test_the_boundary_is_journaled_once_across_entries(tmp_path):
     assert db.position(conn, "roll:2026-11-30")["rolled_from"] is None  # a fresh entry, not a roll
     breaks = [b for b in db.measurement_breaks(conn) if b["key"] == "short_leg_roll:roll"]
     assert [b["break_date"] for b in breaks] == [MON]
+
+
+def test_the_builder_schema_offers_the_roll_and_what_it_rolls_on():
+    from cherrypick.automations import builderform
+
+    s = builderform.schema()
+    assert "roll" in s["exits"] and s["roll_on"] == arms.ROLL_ON
+    assert s["words"]["exits"]["roll"]["label"] == "Roll the short"
