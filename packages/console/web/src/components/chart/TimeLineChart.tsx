@@ -1,5 +1,14 @@
 import { useEffect, useRef } from "react";
-import { createChart, AreaSeries, LineSeries, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
+import {
+  createChart,
+  AreaSeries,
+  LineSeries,
+  LineStyle,
+  type IChartApi,
+  type ISeriesApi,
+  type LineSeriesPartialOptions,
+  type UTCTimestamp,
+} from "lightweight-charts";
 import { fmtMoney } from "../DataTable";
 import { SERIES_COLORS } from "../Charts";
 import { canvasPalette as _pal, resolveColor } from "./cssvars";
@@ -13,6 +22,19 @@ export interface TimeLineSeries {
   /** Fill down to zero (equity/underwater style) -- an rgba string, same as `Charts.tsx`'s
    *  `LineChart`. Renders as an lightweight-charts Area series instead of a Line series. */
   fill?: string;
+  /** Draw the line dashed, as `Charts.tsx`'s `LineChart` does. Off by default. */
+  dashed?: boolean;
+}
+
+/** A line series' options: solid unless `dashed`. */
+export function lineOptions(s: TimeLineSeries, color: string): LineSeriesPartialOptions & { lineStyle: LineStyle } {
+  return {
+    color,
+    lineWidth: 2,
+    lineStyle: s.dashed === true ? LineStyle.Dashed : LineStyle.Solid,
+    title: s.label,
+    priceLineVisible: false,
+  };
 }
 
 /**
@@ -85,7 +107,7 @@ export function TimeLineChart({
                 title: s.label,
                 priceLineVisible: false,
               })
-            : chart.addSeries(LineSeries, { color, lineWidth: 2, title: s.label, priceLineVisible: false });
+            : chart.addSeries(LineSeries, lineOptions(s, color));
         lines.set(s.label, line);
       }
       line.setData(s.points.map((p) => ({ time: t(p.x), value: p.y })));

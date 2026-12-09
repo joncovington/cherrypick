@@ -227,6 +227,61 @@ describe("study compare route", () => {
     expect(JSON.stringify(d.detail)).not.toMatch(/verdict/);
   });
 
+  it("carries an observation, a via on a reading only, a column's observed and a fact with no count", async () => {
+    setBridgeCaller(() => features({ backtest_results: true }));
+    const reading = (column: string, extra: Record<string, unknown> = {}) => ({ column, kind: "reading", n: 4, bars: {}, ...extra });
+    const obs = {
+      study: "item9300",
+      status: "observation",
+      comparable: true,
+      fills: ["model"],
+      windows: [],
+      observation: { replays: { r_hold: { study: "item7", arm: "hold" }, bad: { study: 7 } }, already_read: "item7's sessions" },
+      arms: [
+        {
+          arm: "own",
+          verdict: "pass",
+          cells: [
+            { column: "c0", kind: "verdict", verdict: "pass", n: 3, bars: {} },
+            reading("c1", { via: "item9300" }),
+            { column: "c2", kind: "empty", words: "not replayed here", via: "item9300" },
+          ],
+        },
+      ],
+    };
+    const host = {
+      ...COMPARE.studies[0],
+      arms: [{ arm: "hold", verdict: "fail", cells: [reading("c0", { via: "item9300" })] }],
+    };
+    const facts = [
+      { key: "passed", count: null, of: null, words: "no recorded verdict", rule: "recorded passes" },
+      { key: "cleared", count: 2, of: 3, words: "readings clear", rule: "every bar" },
+      { key: "half", count: 1, of: null, words: "x", rule: "y" },
+    ];
+    const columns = [{ ...COMPARE.columns[0], observed: ["item9300", 4] }];
+    stub(() => ({
+      ok: true,
+      json: { ...COMPARE, columns, facts, studies: [host, obs, { study: "item9301", observation: "x" }] },
+      error: null,
+    }));
+    const d = (await app.inject({ method: "GET", url: "/api/compare/studies?s=item7,item9300,item9301&fill=model" })).json().data;
+    expect(d.columns[0].observed).toEqual(["item9300"]);
+    expect(d.studies[0].observation).toBeNull();
+    expect(d.studies[0].arms[0].cells[0]).toMatchObject({ kind: "reading", via: "item9300" });
+    expect(d.studies[1].observation).toEqual({ replays: { r_hold: { study: "item7", arm: "hold" } }, alreadyRead: "item7's sessions" });
+    expect(d.studies[2].observation).toBeNull();
+    const cells = d.studies[1].arms[0].cells;
+    // An observation's cell is never a verdict, whatever the reply says; an arm of one carries no verdict word.
+    expect(cells[0]).toMatchObject({ kind: "reading", verdict: null, via: null });
+    expect(d.studies[1].arms[0].verdict).toBeNull();
+    expect(cells[1].via).toBe("item9300");
+    expect(cells[2]).toMatchObject({ kind: "empty", via: null });
+    expect(d.facts).toEqual([
+      { key: "passed", count: null, of: null, words: "no recorded verdict", rule: "recorded passes" },
+      { key: "cleared", count: 2, of: 3, words: "readings clear", rule: "every bar" },
+    ]);
+  });
+
   it("lists every study with no picks, and memoises per argument", async () => {
     setBridgeCaller(() => features({ backtest_results: true }));
     stub(() => ({ ok: true, json: { ok: true, studies: [{ study: "item7", comparable: false, why: "no rows file" }] }, error: null }));

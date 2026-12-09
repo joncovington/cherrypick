@@ -16,7 +16,7 @@ import { useBridged } from "../../lib/bridged";
 import { useBacktestResultsOn, Withheld } from "../../lib/backtestResults";
 import { fmtMoney } from "../../lib/format";
 import { STUDY_COMPARE_LIST_KEY } from "./CompareStudyLink";
-import { DetailCards, Facts } from "./StudiesDetail";
+import { DetailCards, Facts, isObservation } from "./StudiesDetail";
 import { LICENCE_LINE, PrintHead, PrintRule } from "./StudiesPrint";
 
 /**
@@ -28,6 +28,10 @@ import { LICENCE_LINE, PrintHead, PrintRule } from "./StudiesPrint";
  * bridge's. Under the table, `StudiesDetail` draws the readings from each pick's rows and the counted
  * facts, none of them a verdict. Picks ride in `?s=`, the fill in `?fill=`. Fails closed on the backtest feature
  * (`FAIL_CLOSED_SLIDES`); the server refuses on its own too.
+ *
+ * An observation (a study declared and run, never judged) carries the dashed "observation" mark where a
+ * verdict would stand, never "no verdict"; each of its figures is a reading. A replay's reading that
+ * fills a replayed arm's "not replayed here" cell is marked "via N".
  */
 
 const BAR_LABEL: Record<string, string> = { capital: "cap", tail: "tail", delta: "Δ" };
@@ -53,15 +57,21 @@ function days(c: { from: string; through: string }): number {
   return Math.max(1, (Date.parse(`${c.through}T00:00:00Z`) - Date.parse(`${c.from}T00:00:00Z`)) / 86_400_000 + 1);
 }
 
-/** What a column is, in the strip's words. */
+/** Where a verdict would stand on an observation: the mark, never "no verdict". */
+function ObservationMark() {
+  return <span className="scs-tag scs-obs">observation</span>;
+}
+
+/** What a column is, in the strip's words: who judged it, and who read it, observations included. */
 export function columnRole(c: StudyCompareColumn, studies: StudyCompareStudy[]): { role: string; who: string } {
   const name = (s: string) => studies.find((x) => x.study === s)?.study.replace(/^item/, "item ") ?? s;
   if (c.whole) return { role: "whole span", who: "every pick, read whole" };
+  const readers = [...c.reported, ...c.observed.filter((x) => !c.reported.includes(x))].map(name).join(", ");
   if (c.judged.length > 0) {
-    const read = c.reported.length > 0 ? `; read by ${c.reported.map(name).join(", ")}` : "";
+    const read = readers !== "" ? `; read by ${readers}` : "";
     return { role: "judged", who: `${c.judged.map(name).join(", ")} judged here${read}` };
   }
-  return { role: "read", who: `${c.reported.map(name).join(", ")} replayed here, never judged` };
+  return { role: "read", who: `read by ${readers}` };
 }
 
 function word(v: string | null): string {
@@ -97,7 +107,7 @@ function BarTags({ bars }: { bars: Record<string, StudyCompareBar> }) {
   );
 }
 
-function Cell({ c }: { c: StudyCompareCell | undefined }) {
+function Cell({ c, observation }: { c: StudyCompareCell | undefined; observation: boolean }) {
   if (c === undefined) return <td colSpan={4} className="scs-words muted" />;
   if (c.kind === "empty") {
     return (
@@ -113,13 +123,22 @@ function Cell({ c }: { c: StudyCompareCell | undefined }) {
       <td className="num">{fmtT(c.deltaT)}</td>
       <td className="scs-barcell" title={`${c.rows ?? 0} trades, ${c.first ?? "?"} to ${c.last ?? "?"}`}>
         <BarTags bars={c.bars} />
-        {c.kind === "verdict" ? <b className="scs-mark scs-verdict">VERDICT</b> : <span className="scs-mark scs-reading">reading</span>}
+        {c.kind === "verdict" && !observation ? (
+          <b className="scs-mark scs-verdict">VERDICT</b>
+        ) : (
+          <span className="scs-mark scs-reading">reading</span>
+        )}
+        {c.via !== null ? (
+          <span className="scs-via" title={`${c.via.replace(/^item/, "item ")}\u2019s replay, read on its own reading bars`}>
+            via {c.via.replace(/^item/, "")}
+          </span>
+        ) : null}
       </td>
     </>
   );
 }
 
-function Picker({
+export function Picker({
   picks,
   list,
   shown,
@@ -136,13 +155,15 @@ function Picker({
     <div className="scs-picks">
       {picks.map((p) => {
         const s = byStudy.get(p);
-        const verdicts = [...new Set((s?.arms ?? []).map((a) => word(a.verdict)))];
+        const obs = s !== undefined && isObservation(s);
+        const verdicts = obs ? [] : [...new Set((s?.arms ?? []).map((a) => word(a.verdict)))];
         return (
           <span key={p} className="scs-pick">
             <span className="scs-pick-name">
               {p.replace(/^item/, "item ")}
               {s?.title ? <span className="muted"> · {s.title}</span> : null}
             </span>
+            {obs ? <ObservationMark /> : null}
             {verdicts.length === 1 ? <span className={`scs-tag ${verdictClass(s?.arms[0]?.verdict ?? null)}`}>{verdicts[0]}</span> : null}
             <button type="button" className="scs-x" aria-label={`remove ${p}`} onClick={() => setPicks(picks.filter((x) => x !== p))}>
               ×
@@ -162,7 +183,14 @@ function Picker({
             <option value="">+ add a study</option>
             {addable.map((s) => (
               <option key={s.study} value={s.study} disabled={!s.comparable}>
-                {`${s.study}${s.title ? ` · ${s.title}` : ""}${s.comparable ? "" : ` (${s.why ?? "cannot be compared"})`}`}
+                {[
+                  s.study,
+                  s.title,
+                  s.status?.replace(/_/g, " ") ?? null,
+                  s.comparable ? null : `not comparable: ${s.why ?? "no reason given"}`,
+                ]
+                  .filter((x) => x !== null && x !== "")
+                  .join(" · ")}
               </option>
             ))}
           </select>
@@ -195,38 +223,94 @@ export function WindowStrip({ columns, studies }: { columns: StudyCompareColumn[
   );
 }
 
-function VerdictBox({ studies }: { studies: StudyCompareStudy[] }) {
+/** "item 122's" or "item 122's and item 123's". */
+function possessives(studies: string[]): string {
+  const ns = studies.map((s) => `${s.replace(/^item/, "item ")}'s`);
+  return ns.length <= 1 ? (ns[0] ?? "") : `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]!}`;
+}
+
+/** An observation's entry: the mark, no verdict and no arms, what it replays or that it is new, and
+ *  its words on sessions already read, as declared. */
+function ObservationLine({ s }: { s: StudyCompareStudy }) {
+  const replayed = [...new Set(Object.values(s.observation?.replays ?? {}).map((r) => r.study))];
   return (
-    <div className="scs-verdicts">
-      {studies.map((s) => (
-        <div key={s.study} className="scs-verdict-line">
-          <b>{s.study.replace(/^item/, "Item ")}</b>
-          {s.status ? <span className="muted"> · {s.status}</span> : null}
-          {s.provisional ? <span className="chip chip-warn">provisional</span> : null}
-          {s.stale ? (
-            <span className="chip chip-warn" title="its code changed since the result was written">
-              stale
-            </span>
-          ) : null}
-          {s.holdoutSeen ? <span className="muted"> · its holdout was seen: its design part only</span> : null}
-          {!s.comparable ? <span className="muted"> · cannot be compared: {s.why ?? "no reason given"}</span> : null}
-          <ul>
-            {s.arms.map((a) => (
-              <li key={a.arm}>
-                {a.arm}: <span className={`scs-tag ${verdictClass(a.verdict)}`}>{word(a.verdict)}</span>
-                {a.why ? <span className="muted"> {a.why}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      <p className="scs-reading-note">Everything else here is a reading, never a verdict.</p>
+    <div className="scs-verdict-line scs-obs-line">
+      <b>{s.study.replace(/^item/, "Item ")}</b> <ObservationMark />
+      <span className="muted"> · no rule, so no verdict. </span>
+      {s.stale ? (
+        <span className="chip chip-warn" title="its code changed since the result was written">
+          stale
+        </span>
+      ) : null}
+      {!s.comparable ? (
+        <span className="muted">cannot be compared: {s.why ?? "no reason given"}</span>
+      ) : replayed.length > 0 ? (
+        <span>
+          It replays {possessives(replayed)} arms; its figures fill those arms' “not replayed here” cells, marked via{" "}
+          {s.study.replace(/^item/, "")}.
+        </span>
+      ) : (
+        <span>A structure no study judged: its rows are readings on its declared reading bars, every window.</span>
+      )}
+      {s.observation?.alreadyRead ? <span> {s.observation.alreadyRead}</span> : null}
     </div>
   );
 }
 
+function VerdictBox({ studies }: { studies: StudyCompareStudy[] }) {
+  const judged = studies.some((s) => s.comparable && !isObservation(s));
+  return (
+    <div className="scs-verdicts">
+      {studies.map((s) =>
+        isObservation(s) ? (
+          <ObservationLine key={s.study} s={s} />
+        ) : (
+          <div key={s.study} className="scs-verdict-line">
+            <b>{s.study.replace(/^item/, "Item ")}</b>
+            {s.status ? <span className="muted"> · {s.status}</span> : null}
+            {s.provisional ? <span className="chip chip-warn">provisional</span> : null}
+            {s.stale ? (
+              <span className="chip chip-warn" title="its code changed since the result was written">
+                stale
+              </span>
+            ) : null}
+            {s.holdoutSeen ? <span className="muted"> · its holdout was seen: its design part only</span> : null}
+            {!s.comparable ? <span className="muted"> · cannot be compared: {s.why ?? "no reason given"}</span> : null}
+            <ul>
+              {s.arms.map((a) => (
+                <li key={a.arm}>
+                  {a.arm}: <span className={`scs-tag ${verdictClass(a.verdict)}`}>{word(a.verdict)}</span>
+                  {a.why ? <span className="muted"> {a.why}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ),
+      )}
+      <p className="scs-reading-note">
+        {judged || !studies.some((s) => s.comparable)
+          ? "Everything else here is a reading, never a verdict."
+          : "No pick here carries a verdict: every figure on this page is a reading."}
+      </p>
+      <ObservationsOnPaper studies={studies} />
+    </div>
+  );
+}
+
+/** On paper, with both kinds picked: one sentence naming the observations. */
+function ObservationsOnPaper({ studies }: { studies: StudyCompareStudy[] }) {
+  const obs = studies.filter((s) => s.comparable && isObservation(s)).map((s) => s.study.replace(/^item/, ""));
+  if (obs.length === 0 || !studies.some((s) => s.comparable && !isObservation(s))) return null;
+  const text =
+    obs.length === 1
+      ? `Item ${obs[0]!} is an observation: every figure of it is a reading.`
+      : `Items ${obs.slice(0, -1).join(", ")} and ${obs[obs.length - 1]!} are observations: every figure of theirs is a reading.`;
+  return <p className="scs-print-only scs-obs-paper">{text}</p>;
+}
+
 function Table({ data }: { data: StudyCompare }) {
-  const shown = data.studies.filter((s) => s.comparable);
+  // An observation whose every arm moved under the arms it replays has no rows of its own left to show.
+  const shown = data.studies.filter((s) => s.comparable && (s.arms.length > 0 || !isObservation(s)));
   if (shown.length === 0 || data.columns.length === 0) return null;
   return (
     <div className="scs-table-wrap">
@@ -251,6 +335,12 @@ function Table({ data }: { data: StudyCompare }) {
             <tr className="scs-study">
               <td colSpan={1 + data.columns.length * 4}>
                 <b>{s.study.replace(/^item/, "Item ")}</b>
+                {isObservation(s) ? (
+                  <>
+                    {" "}
+                    <ObservationMark />
+                  </>
+                ) : null}
                 {s.title ? <span className="muted"> · {s.title}</span> : null}
               </td>
             </tr>
@@ -258,7 +348,7 @@ function Table({ data }: { data: StudyCompare }) {
               <tr key={a.arm}>
                 <td>{a.arm}</td>
                 {data.columns.map((c) => (
-                  <Cell key={c.key} c={a.cells.find((x) => x.column === c.key)} />
+                  <Cell key={c.key} c={a.cells.find((x) => x.column === c.key)} observation={isObservation(s)} />
                 ))}
               </tr>
             ))}

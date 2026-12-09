@@ -16958,10 +16958,20 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 }
 .scs-line.scs-on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .scs-swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
-/* On a tablet or a phone (and under any coarse pointer) the chart's line chips are 44px. */
+/* An observation: a dashed swatch and line, and the dashed mark where a verdict would stand. */
+.scs-swatch.scs-dashed { height: 0; border-top: 3px dashed currentColor; border-radius: 0; }
+.scs-tag.scs-obs { border-style: dashed; color: var(--text); border-color: var(--text-muted); }
+.scs-via { font-size: 0.72em; color: var(--text-muted); text-decoration: underline dotted; cursor: help; white-space: nowrap; }
+.scs-obs-line { margin: 4px 0; }
+/* On a tablet or a phone (and under any coarse pointer) the chart's line chips, the picker's controls and the
+   fill switch are 44px. */
 @media (max-width: 820px), (pointer: coarse) {
   .scs-line,
-  .scs-print { min-height: 44px; }
+  .scs-print,
+  .scs-x,
+  .scs-add select,
+  .scs-fill button { min-height: 44px; }
+  .scs-x { min-width: 44px; }
 }
 
 /* Compare › studies on paper (slice 3). Hidden on screen: the paper's head, the chart's paper twin,
