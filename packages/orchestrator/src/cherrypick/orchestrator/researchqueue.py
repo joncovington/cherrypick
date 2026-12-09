@@ -1584,6 +1584,45 @@ def attention(path: Path | None = None) -> dict | None:
             conn.close()
 
 
+def quiet(
+    path: Path | None = None, *, now: float | None = None, directory: Path | None = None
+) -> list[tuple[dict, str]]:
+    """Each running row whose job has reported nothing for `core.progress`'s `STALL_SECONDS`, with
+    why: its progress file unwritten that long, or none written since the row started. Every long
+    stretch of a study, fetch or reproduce run must report (packages/backtest/CLAUDE.md); the stall
+    guard sees that only in tests, so this is what sees it in a real run. Read-only, like
+    `attention`; an empty list when the table cannot be read."""
+    import time
+
+    now = time.time() if now is None else now
+    conn = None
+    try:
+        uri = f"{(path or db_path()).resolve().as_uri()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=1)
+        conn.row_factory = sqlite3.Row
+        running = [dict(r) for r in conn.execute("SELECT * FROM tasks WHERE status = 'running' ORDER BY id")]
+    except sqlite3.Error:
+        return []
+    finally:
+        if conn is not None:
+            conn.close()
+    if not running:
+        return []
+    views = {v.get("file"): v for v in _progress.read_all(directory, now=now)}
+    out = []
+    for r in running:
+        v = views.get(f"q{r['id']}")
+        if v is not None:
+            if v.get("state") == "stalled":
+                out.append((r, f"no progress report for {int(v['age_s'] // 60)} min"))
+            continue
+        if r.get("started_at"):
+            since = now - datetime.fromisoformat(r["started_at"]).replace(tzinfo=ET).timestamp()
+            if since > _progress.STALL_SECONDS:
+                out.append((r, f"no progress file in the {int(since // 60)} min since it started"))
+    return out
+
+
 def log_dir() -> Path:
     return _home.home() / "logs" / "research-queue"
 

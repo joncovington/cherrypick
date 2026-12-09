@@ -288,3 +288,44 @@ def test_doctor_runs_the_queue_check(monkeypatch):
     monkeypatch.setattr(doctor, "_research_queue_checks", lambda: [row])
     cfg = {"timezone": "America/New_York", "modules": {}, "notify": {"channels": ["log"]}}
     assert row in doctor.run(cfg, fast=True)
+
+
+def _running(db, step, started="2026-10-25T10:00:00"):
+    i = _insert(db, step, "running")
+    with rq.connect(db) as conn:
+        conn.execute("UPDATE tasks SET started_at = ? WHERE id = ?", (started, i))
+    return i
+
+
+def test_a_running_task_that_has_reported_nothing_for_the_stall_time_is_quiet(db, tmp_path):
+    import json
+    from datetime import datetime
+
+    from cherrypick.core import progress
+    from cherrypick.core.clock import ET
+
+    start = datetime(2026, 10, 25, 10, 0, tzinfo=ET).timestamp()
+    prog = tmp_path / "progress"
+    prog.mkdir()
+    talking, silent, fileless, young = (_running(db, s) for s in ("talking", "silent", "fileless", "young"))
+    with rq.connect(db) as conn:  # started a minute before `now`: not yet quiet without a file
+        conn.execute("UPDATE tasks SET started_at = '2026-10-25T10:20:00' WHERE id = ?", (young,))
+    for i, at in ((talking, start + 1150), (silent, start + 60)):
+        doc = {"job": f"q{i}", "pid": __import__("os").getpid(), "state": "running",
+               "updated_at": at, "phases": [{"name": "entries", "done": 1, "total": 9}]}  # fmt: skip
+        (prog / f"q{i}.json").write_text(json.dumps(doc), encoding="utf-8")
+    now = start + 1260  # 21 minutes in
+    got = rq.quiet(db, now=now, directory=prog)
+    assert [r["id"] for r, _ in got] == [silent, fileless]
+    assert "no progress report for 20 min" in got[0][1]
+    assert "no progress file" in got[1][1]
+    assert progress.STALL_SECONDS == 600
+
+
+def test_the_watchdog_names_a_quiet_task(db):
+    i = _running(db, "study")
+    (f,) = wd._research_queue_findings(
+        {"failed": [], "held": []}, [(rq.rows(db)[0], "no progress report for 20 min")]
+    )
+    assert f.status == wd.WARN and f"quiet:{i}" in f.members
+    assert "no progress report for 20 min" in f.message
