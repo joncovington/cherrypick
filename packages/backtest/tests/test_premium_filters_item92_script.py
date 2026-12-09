@@ -324,7 +324,8 @@ def test_nothing_reported_shows_a_holdout_the_verdict_did_not_read():
     for a, b in doc["reported"]["beside"].items():
         assert b["holdout"] == {"entries": 0}, a
         assert set(b["years"]) <= design_years, a
-        assert all(s["entries"] == 0 or s["entries"] > 0 for s in b["funds"].values())
+        assert sum(s.get("entries", 0) for s in b["funds"].values()) == b["design"].get("entries", 0), a
+        assert b["without_2020_crash"].get("entries", 0) <= b["design"].get("entries", 0), a
     for a in m.ARMS:
         assert doc["long_run"]["arms"][a]["left_out"], a
 

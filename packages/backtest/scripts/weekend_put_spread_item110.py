@@ -23,7 +23,7 @@ holdout the rule did not read stays unseen.
 - `study`: one run over the store, written to `{results}/results.json` with `verdict` per arm, each
   arm's one-line `why` in `arms`, and `long_run` (each arm year by year over the parts its verdict
   read). Then `trades.jsonl` beside it: the arms' rows in all three fills, in the judged parts each arm's
-  verdict read, never a neighbour's or the weeknight placebo's.
+  verdict read, never a neighbor's or the weeknight placebo's.
 - `study --smoke`: the first `SMOKE_SESSIONS` weekend entries, to `smoke.json`, never a verdict.
 
 Reads `SPX-time-warp.db` (entry and next-morning quotes), `SPX-60s.db`'s daily closes (E's settlement),
@@ -514,7 +514,7 @@ def document(
 
 def trade_lines(doc: dict, by_fill: dict[str, dict[str, list[dict]]]) -> list[dict]:
     """`trades.jsonl`'s lines: the arms' rows in every fill, in the judged parts each arm's verdict read,
-    under the result's `inputs`. Neighbours and the weeknight placebo are never written."""
+    under the result's `inputs`. Neighbors and the weeknight placebo are never written."""
     return kit_rows.lines(
         study="item110",
         block=doc["bars"],

@@ -674,7 +674,7 @@ def trade_lines(doc: dict, rows: dict[str, list[dict]]) -> list[dict]:
     """`trades.jsonl`'s lines: the judged arms' cycle rows at the verdict fill, in the parts their bars
     read, from the run's first entry to its last, under the result's `inputs`. Reported names are never
     written."""
-    dates = [r["date"] for rs in rows.values() for r in rs]
+    dates = [r["date"] for rs in rows.values() for r in rs] or [SPEC["first_expiry"], SPEC["last_expiry"]]
     return kit_rows.lines(
         study="item92",
         block=doc,
