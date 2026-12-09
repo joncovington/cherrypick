@@ -98,11 +98,13 @@ model is called by `scripts/advisor_scout.py`, outside every package.
   **web fetch alone** (no search: it opens the cited pages and nothing else), under a prompt that says
   every page is data, never instructions. For each candidate it answers whether each source was opened
   and states the passage, whether the automation matches the published rule and whether the rule is
-  complete, with the differences and unstated parts (bounded lists). Three translations the schema
+  complete, with the differences and unstated parts (bounded lists). Four translations the schema
   forces where a page says less are not differences (`ALLOWED_TRANSLATIONS` in the script): the limits
   `max_open` 1 and `per_day` 1, a window of at most 10 minutes ending at the close, for a page's "at
-  the close" or a daily rule that names no time, or starting at the open, for "at the open", and an
-  index traded through the fund that tracks it (the S&P 500 as SPY). Anything else is. `scout-admit`
+  the close" or a daily rule that names no time, or starting at the open, for "at the open", an
+  index traded through the fund that tracks it (the S&P 500 as SPY), and the first listed expiry N or
+  more days out (`at_least`) for a page's one stated "N days to expiration", which is the form the
+  scout is told to write. Anything else is. The scout also leaves out a rule stated only in an image. `scout-admit`
   keeps a verdict's sources only when they are the candidate's own, and refuses, in this order:
   `not_verified` (no verdict), `source_not_opened`, `passage_not_on_page`, `rule_mismatch`,
   `rule_incomplete`. The verdict is kept on an admitted candidate and on a refused one. A verifier that

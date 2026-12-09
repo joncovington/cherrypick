@@ -92,17 +92,20 @@ invent an option structure for it. A rule traded in options keeps the structure 
 source states (`option` for one option, `spread` for more). A rule on daily bars that names no time
 of day, or says "at the close", trades at the close: an entry or exit window that ends at 16:00, such
 as {"kind": "time", "at": "15:55", "window": 5} or a trigger window from 15:55 to 16:00, never an
-hour you pick. "At the open" is a window from 09:30. Give one or more sources, each with the
+hour you pick. "At the open" is a window from 09:30. A page's "N days to expiration" (or "N DTE") is
+the first listed expiry N or more days out, {"kind": "at_least", "days": 45} for 45, never a tolerance
+you pick; same-day and next-day expiries stay {"kind": "dte", "days": 0} and {"kind": "market_days",
+"days": 1}. Give one or more sources, each with the
 passage that states the rule, copied exactly from the page you fetched: its own words, never a
 summary or a search excerpt, since a checker will look for them on that page. Give a mechanism: why
 it should make money after fees and slippage, and who is on the other side.
 
-Leave out a rule whose page you could not read whole, or whose rules sit behind a paywall or a
-sign-in, and a rule the page leaves open (an exit at "the open or the close", a "down day" it never
-defines): a candidate is checked against its pages alone, and these fail. Search on for a page that
-states the rule in full instead. A strategy the schema cannot express goes under `ideas`, naming in
-`missing` each piece the schema lacks (a signal, an indicator, an exit, a structure), so it can be
-added later.
+Leave out a rule whose page you could not read whole, whose rules sit behind a paywall or a
+sign-in or are stated only in an image or a chart, and a rule the page leaves open (an exit at
+"the open or the close", a "down day" it never defines): a candidate is checked against its pages
+alone, and these fail. Search on for a page that states the rule in full instead. A strategy the
+schema cannot express goes under `ideas`, naming in `missing` each piece the schema lacks (a signal,
+an indicator, an exit, a structure), so it can be added later.
 
 Reply with ONE JSON object and nothing else, in the shape of the brief's `reply`, with at most
 `reply.batch_size` candidates."""
@@ -118,6 +121,8 @@ ALLOWED_TRANSLATIONS = (
     ' "at the open"',
     "an index traded through the fund that tracks it (the S&P 500 as SPY, the Nasdaq-100 as QQQ, the"
     " Russell 2000 as IWM, the Dow as DIA)",
+    'the first listed expiry N or more days out, {"kind": "at_least", "days": N}, for a page\'s one'
+    ' stated "N days to expiration" (not a range, and no other tolerance)',
 )
 
 VERIFY_PROMPT = (
@@ -136,7 +141,7 @@ strikes, expiry and size are neither differences nor unstated. List each differe
 the automation uses (a delta, a width, days to expiry, a time, a threshold) appear on the pages? List
 each value no page states.
 
-The schema forces three translations where a page says less; none of them is a difference or an
+The schema forces four translations where a page says less; none of them is a difference or an
 unstated value:
 """
     + "\n".join(f"- {a};" for a in ALLOWED_TRANSLATIONS)

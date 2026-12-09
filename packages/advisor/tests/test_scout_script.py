@@ -451,13 +451,25 @@ def test_with_no_structures_set_a_share_signal_is_refused_and_the_module_is_not_
 
 def test_the_verifier_is_told_which_translations_the_schema_forces_and_nothing_more(script):
     """The schema needs limits, a time window and a tradable symbol where a page says "at the close" or
-    names an index: those three translations are not differences. Nothing else is excused."""
-    assert len(script.ALLOWED_TRANSLATIONS) == 3
+    names an index, and a listed expiry where a page says "N days to expiration": those four
+    translations are not differences. Nothing else is excused."""
+    assert len(script.ALLOWED_TRANSLATIONS) == 4
     for allowed in script.ALLOWED_TRANSLATIONS:
         assert allowed in script.VERIFY_PROMPT
+    assert "four translations" in script.VERIFY_PROMPT
     assert "max_open 1 and per_day 1" in script.VERIFY_PROMPT
     assert "S&P 500 as SPY" in script.VERIFY_PROMPT
+    assert '{"kind": "at_least", "days": N}' in script.VERIFY_PROMPT
     assert "Anything else the automation adds or changes is a difference" in script.VERIFY_PROMPT
+
+
+def test_a_bare_days_to_expiration_is_written_as_the_first_listed_expiry_that_far_out(script):
+    """An IWM strangle was refused for `dte` 45 with a 3-day tolerance where its page said "45 DTE",
+    while the same page's SPY strangle, written `at_least` 45, passed: the scout writes one form,
+    and same-day and next-day expiries keep theirs."""
+    assert '{"kind": "at_least", "days": 45}' in script.PROMPT
+    assert "never a tolerance" in script.PROMPT
+    assert '{"kind": "dte", "days": 0}' in script.PROMPT
 
 
 def test_the_scout_quotes_exact_words_and_skips_rules_a_page_does_not_show_or_settle(script):
@@ -466,6 +478,7 @@ def test_the_scout_quotes_exact_words_and_skips_rules_a_page_does_not_show_or_se
     assert "copied exactly" in script.PROMPT
     assert "behind a paywall" in script.PROMPT
     assert "leaves open" in script.PROMPT
+    assert "only in an image" in script.PROMPT
 
 
 def test_a_daily_rule_with_no_time_is_written_and_judged_at_the_close(script):
