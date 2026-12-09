@@ -746,10 +746,14 @@ so the two can differ. Neither shows until the performance read has the automati
 chart stops where its net stops being recorded, as on an arm's page.
 
 **A modelled close is marked wherever it is counted** (`components/ModelledMark.tsx`, over
-`MODELLED_KINDS` in `@console/shared`; a floor settlement is the one kind): a "⚑ floor" chip on a
-row, a flag on a card (with a warning first in its ?), and a note in words under a table holding a
-marked row, since a touch screen has no hover. Totals give the P&L without them beside the whole
-net, which stays the figure: the history footer (over the dates the URL names), the groups' "net,
+`MODELLED_KINDS` in `@console/shared`, core's four kinds in its order): a chip on a row naming each
+kind it carries ("⚑ floor", "⚑ stand-in" for a near leg priced on a stand-in quote, "⚑ bounded" for a
+far leg beyond the stored band, "⚑ last-spot" for a replay settlement on the last stored spot; the ⚑
+alone on a phone), a flag on a card counting each kind (with a warning first in its ?), and a note in
+words under a table holding a marked row, since a touch screen has no hover. Only a floor settlement
+leaves a total: totals give the P&L without the floor closes beside the whole net, which stays the
+figure, and count the other kinds with no figure (beside other kinds the note says "without the N at
+a floor"; the history's totals chip counts the floor alone): the history footer (over the dates the URL names), the groups' "net,
 all" (each group's in the index note, the members' in the group's), the by-arm net and the group's
 net P&L tile (`floorFoot`). Drawdowns (the count in a tile's foot too, `modelledFoot`), costs, the
 premium card, the strip, drawdown by session and every analysis card give the flag and the count only. The strip and drawdown by session count from
@@ -1051,11 +1055,12 @@ stepper's ‹ › step through the sessions the ledger holds.
   automations not due that weekday and counts those switched off and retired, with a link to Groups.
 - **What did the book make today?** One row per automation with money: realized net, settling
   estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
-- **Floor closes.** A position that settled, or whose estimate settles, with a far leg at its floor
-  carries the "⚑ floor" chip on its card and on its automation's name in the net table. The realized
-  tile's foot and a note under the table give the count and the realized net without them
-  (`realisedFloor`, `realisedPriced`); the settling tile's foot and a second note count the floor
-  estimates only, with no figure without them.
+- **Modelled closes.** A position that closed by a modelled kind (`modelled` on its exit), or whose
+  estimate settles with a far leg at its floor, carries the chip of each kind on its card and on its
+  automation's name in the net table. The realized tile's foot gives the floor closes' count and the
+  realized net without them (`realisedFloor`, `realisedPriced`); the note under the table counts the
+  realized closes by kind (`realisedModelled`) with that figure for the floor alone. The settling
+  tile's foot and a second note count the floor estimates only, with no figure without them.
   Each automation holds its own positions, so the rows add up. The book's realized net is $0.00 on a
   session where nothing closed (a true zero); an automation's own row with no close of its own reads —.
 - **What happens next session?** The module's list: what settles in the morning, what its exit closes

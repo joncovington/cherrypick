@@ -124,3 +124,17 @@ def test_it_counts_the_modelled_closes_it_reads_and_changes_no_figure():
     assert {k: v for k, v in b.items() if k != "modeled"} == a
     # The era cut comes first: the floor close before it is not counted.
     assert _cut(marked, {"SPX": labels}, today, era_start=days[1])["modeled"] == {"floor_settled": 1}
+
+
+def test_it_counts_a_stand_in_and_a_bounded_close_beside_the_floor_and_changes_no_figure():
+    """Every kind `core.floortotals` names is counted (`core.analysis.MODELED`), a close carrying two
+    under each; the figures are the unmarked trades' figures."""
+    days = _days(4)
+    labels = {s: {"trend": "range", "vol": "low"} for s in days}
+    plain = [_trade(s, 1.0) for s in days]
+    marks = [{"estimated": True}, {"bounded": True, "estimated": True}, {}, {"floor_settled": True}]
+    marked = [dict(t, **m) for t, m in zip(plain, marks, strict=True)]
+    today = {"SPX": _measured("range", "low")}
+    a, b = _cut(plain, {"SPX": labels}, today), _cut(marked, {"SPX": labels}, today)
+    assert b["modeled"] == {"floor_settled": 1, "estimated": 2, "bounded": 1}
+    assert {k: v for k, v in b.items() if k != "modeled"} == a

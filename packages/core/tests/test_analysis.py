@@ -499,3 +499,21 @@ def test_arm_reading_counts_floor_settled_and_leaves_every_figure_alone():
     assert marked["modeled"] == {"floor_settled": 1}
     assert "modeled" not in plain
     assert {k: v for k, v in marked.items() if k != "modeled"} == plain
+
+
+def test_modeled_is_every_kind_floortotals_names_and_counts_each():
+    """`MODELED` is core's one list of kinds, so a close priced on a stand-in or beyond the band is
+    counted beside a floor settlement, and every other figure stays as the unmarked rows read."""
+    from cherrypick.core import floortotals
+
+    assert analysis.MODELED is floortotals.KINDS
+    rows = [
+        _rec(120.0, "2026-10-01", entry_time="2026-10-01T10:00", estimated=True),
+        _rec(-410.0, "2026-10-02", entry_time="2026-10-02T10:00", floor_settled=True),
+        _rec(60.0, "2026-10-03", entry_time="2026-10-03T10:00", bounded=True, estimated=True),
+        _rec(30.0, "2026-10-06", entry_time="2026-10-06T10:00", no_official_close=True),
+    ]
+    marked = analysis.arm_reading(rows)
+    plain = analysis.arm_reading([{**r, **dict.fromkeys(floortotals.KINDS, False)} for r in rows])
+    assert marked["modeled"] == {"floor_settled": 1, "estimated": 2, "bounded": 1, "no_official_close": 1}
+    assert {k: v for k, v in marked.items() if k != "modeled"} == plain

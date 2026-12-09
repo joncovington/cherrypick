@@ -6,6 +6,7 @@ import type {
   AutomationDayPosition,
   AutomationDayState,
   AutomationsDay,
+  ModelledKind,
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
@@ -13,7 +14,7 @@ import { Section } from "../../components/Section";
 import { useAutomationsDay } from "../../lib/api";
 import { dollars } from "../../lib/format";
 import { automationHref, floorFoot } from "./automationsModels";
-import { ModelledChip, ModelledNote, modelledFoot } from "../../components/ModelledMark";
+import { ModelledChip, ModelledNote, lineKinds, modelledFoot } from "../../components/ModelledMark";
 
 /**
  * Automations › today, one session as it happened: what each automation did, what it holds, what the
@@ -208,9 +209,18 @@ function when(card: AutomationDayCard, session: string): string {
   return `${entered} · open`;
 }
 
-/** It settled, or its estimate settles, with a far leg at its floor: a modelled close (#1686). */
-function atFloor(v: AutomationDayPosition): boolean {
-  return v.exit?.floorSettled === true || v.settling?.floorSettled === true;
+/** How its close was modelled rather than measured: the exit's kinds, or a settling estimate at its floor
+ * (an estimate is counted only as a floor; its own `estimated` says it is an estimate). */
+function modelledOf(v: AutomationDayPosition): ModelledKind[] {
+  const kinds = new Set<ModelledKind>(v.exit?.modelled ?? []);
+  if (v.exit?.floorSettled === true || v.settling?.floorSettled === true) kinds.add("floor_settled");
+  return [...kinds];
+}
+
+/** The kinds an automation's net row counts: its realised closes' kinds, and a floor among its settling estimates. */
+function rowKinds(r: AutomationDayCard): ModelledKind[] {
+  const kinds = lineKinds({ modelled: r.realisedModelled });
+  return r.settlingFloor > 0 && !kinds.includes("floor_settled") ? ["floor_settled", ...kinds] : kinds;
 }
 
 /** The realized tile's foot with the floor closes it counts and the net without them, as the
@@ -249,10 +259,10 @@ function AutomationCard({ card, session }: { card: AutomationDayCard; session: s
           <div key={v.positionId} className="ad-pos">
             <p className="ad-what">
               {legWords(v)}, {perShare(v.entryMid)}
-              {atFloor(v) ? (
+              {modelledOf(v).length > 0 ? (
                 <>
                   {" "}
-                  <ModelledChip kinds={["floor_settled"]} />
+                  <ModelledChip kinds={modelledOf(v)} />
                 </>
               ) : null}
             </p>
@@ -622,10 +632,10 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
                   <tr key={r.name}>
                     <td>
                       <Link to={automationHref(r.name)}>{r.name}</Link>
-                      {r.realisedFloor + r.settlingFloor > 0 ? (
+                      {rowKinds(r).length > 0 ? (
                         <>
                           {" "}
-                          <ModelledChip kinds={["floor_settled"]} />
+                          <ModelledChip kinds={rowKinds(r)} />
                         </>
                       ) : null}
                     </td>
@@ -645,11 +655,7 @@ export function DayView({ doc }: { doc: AutomationsDay }) {
               </tbody>
             </table>
           </div>
-          <ModelledNote
-            counts={doc.book.realisedFloor > 0 ? { floor_settled: doc.book.realisedFloor } : {}}
-            scope="today"
-            withoutFloor={doc.book.realisedPriced}
-          />
+          <ModelledNote counts={doc.book.realisedModelled} scope="today" withoutFloor={doc.book.realisedPriced} />
           {doc.book.settlingFloor > 0 ? (
             <p className="modelled-note">
               ⚑ {String(doc.book.settlingFloor)} {plural(doc.book.settlingFloor, "settling estimate")}{" "}

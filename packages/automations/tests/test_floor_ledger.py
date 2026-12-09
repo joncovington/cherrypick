@@ -67,6 +67,22 @@ def test_the_arm_line_sets_floor_settled_trades_beside_the_whole_net(tmp_path):
     assert line["net"] == pytest.approx(line["net_priced"] + -400.0)
 
 
+def test_the_arm_line_counts_each_modeled_kind_and_only_the_floor_leaves_net_priced(tmp_path):
+    """A close on a stand-in quote or beyond the band is counted under `modeled` and stays inside
+    `net_priced`; a line with no modeled close has no `modeled` key."""
+    conn = db.connect(str(tmp_path / "paper.db"))
+    _insert(conn, "a", 100.0)
+    assert "modeled" not in analytics.summary(conn)["arms"]["cal"]
+    _insert(conn, "b", -400.0, floor=1)
+    _insert(conn, "c", -20.0)
+    conn.execute("UPDATE automations_positions SET estimated = 1, bounded = 1 WHERE position_id = 'c'")
+    conn.execute("UPDATE automations_positions SET estimated = 1 WHERE position_id = 'a'")
+    conn.commit()
+    line = analytics.summary(conn)["arms"]["cal"]
+    assert line["modeled"] == {"floor_settled": 1, "estimated": 2, "bounded": 1}
+    assert (line["net"], line["floor_settled"], line["net_priced"]) == (-320.0, 1, 80.0)
+
+
 def test_the_helper_is_the_only_place_the_ledger_line_decides(monkeypatch, tmp_path):
     conn = db.connect(str(tmp_path / "paper.db"))
     _insert(conn, "a", 100.0)

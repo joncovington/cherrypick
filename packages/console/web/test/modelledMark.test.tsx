@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
+import { MODELLED_KINDS } from "@console/shared";
 import {
+  MODELLED_WORDS,
   ModelledChip,
   ModelledNote,
   countKinds,
-  floorCounts,
-  floorKinds,
+  lineCounts as floorCounts,
+  lineKinds as floorKinds,
   modelledFlag,
   modelledFlagText,
   modelledFoot,
@@ -72,5 +74,40 @@ describe("the modelled-close marker", () => {
     expect(many).toContain("2 trades settled at a floor: each net is the floor value");
     expect(many).toContain("No measured trade is left without them.");
     expect(text(<ModelledNote counts={{ floor_settled: 1 }} />)).not.toContain("without");
+  });
+
+  it("names every kind core names, in its order, each with words whose why says what its net is", () => {
+    expect([...MODELLED_KINDS]).toEqual(["floor_settled", "estimated", "bounded", "no_official_close"]);
+    for (const k of MODELLED_KINDS) {
+      const w = MODELLED_WORDS[k];
+      expect([w.chip, w.one, w.many].every((x) => x.length > 0)).toBe(true);
+      expect(w.why.startsWith("its net is")).toBe(true);
+    }
+    const chip = text(<ModelledChip kinds={["bounded", "estimated"]} />);
+    expect(chip).toContain('<span class="modelled-chip-word"> stand-in · bounded</span>');
+    expect(chip).toContain("closed on a stand-in quote: its net is priced with a near leg at its intrinsic value");
+    expect(modelledFlagText({ estimated: 1, no_official_close: 2 })).toBe("⚑ 1 stand-in · 2 last-spot");
+    expect(modelledFoot({ bounded: 1 }, "base")).toBe("base; counts 1 trade closed beyond the stored band");
+  });
+
+  it("reads a line's counts by kind, and a line from before them as its floor count", () => {
+    expect(floorCounts({ floorSettled: 1, modelled: { floor_settled: 1, bounded: 2 } })).toEqual({ floor_settled: 1, bounded: 2 });
+    expect(floorKinds({ floorSettled: 0, modelled: { estimated: 1 } })).toEqual(["estimated"]);
+    expect(floorCounts({ floorSettled: 2 })).toEqual({ floor_settled: 2 });
+  });
+
+  it("gives the P&L without them only for floor closes, and counts the others with no figure", () => {
+    const others = text(<ModelledNote counts={{ estimated: 1, bounded: 2 }} withoutFloor={500} />);
+    expect(others).toContain("1 close closed on a stand-in quote: its net is priced");
+    expect(others).toContain("2 closes closed beyond the stored band: each net is at the costly end");
+    expect(others).not.toContain("without");
+    const mixed = text(<ModelledNote counts={{ floor_settled: 1, bounded: 2 }} withoutFloor={300} />);
+    expect(mixed).toContain("P&amp;L without the 1 at a floor is $300.00.");
+    const none = text(<ModelledNote counts={{ floor_settled: 2, estimated: 1 }} noun="trade" withoutFloor={null} />);
+    expect(none).toContain("No measured trade is left without the 2 at a floor.");
+    expect(text(<ModelledTotalChip counts={{ estimated: 3 }} withoutFloor={10} />)).toBe("");
+    expect(text(<ModelledTotalChip counts={{ floor_settled: 1, estimated: 3 }} withoutFloor={10} />)).toContain(
+      "⚑ 1 at a floor · P&amp;L without it $10.00",
+    );
   });
 });

@@ -476,9 +476,9 @@ def _capital(ordered: Sequence[Mapping], dated, allocations) -> dict:
     }
 
 
-#: The ways a close is modeled rather than read from quotes, as the truthy key a record carries
-#: (`core.floortotals`). New kinds are added here.
-MODELED = (floortotals.KEY,)
+#: The ways a close is modeled rather than read from quotes, as the truthy key a record carries:
+#: `core.floortotals.KINDS` itself, so a kind is named in one place.
+MODELED = floortotals.KINDS
 
 
 def modeled_counts(records: Iterable[Mapping]) -> dict[str, int]:

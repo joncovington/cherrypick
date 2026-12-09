@@ -43,6 +43,13 @@ describe("the group read", () => {
     expect([old.floorSettled, old.netPriced]).toEqual([0, old.net]);
   });
 
+  it("carries the module's counts by kind, and reads a line from before them as its floor count alone", () => {
+    const l = lineFrom({ ...LINE, floor_settled: 1, net_priced: 50, modeled: { floor_settled: 1, bounded: 2 } });
+    expect(l.modelled).toEqual({ floor_settled: 1, bounded: 2 });
+    expect(lineFrom({ ...LINE, floor_settled: 2, net_priced: 50 }).modelled).toEqual({ floor_settled: 2 });
+    expect(lineFrom(LINE).modelled).toEqual({});
+  });
+
   it("passes every group and the automations in none through", async () => {
     setGroupsReadCaller(() => ({
       ok: true,

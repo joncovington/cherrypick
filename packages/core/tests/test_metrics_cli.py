@@ -484,3 +484,48 @@ def test_read_counts_modeled_kinds_only_where_a_group_has_one(tmp_path):
         _args(db=_with_floor(_automations_ledger(marked)), schema="automations_trade", era=None)
     )
     assert out["groups"]["closer"]["modeled"] == {"floor_settled": 1}
+
+
+def _with_kinds(path: str) -> str:
+    """The floor ledger plus the `estimated` and `bounded` columns, and a close by `closer` that carries
+    both (a near leg on a stand-in quote and a far leg beyond the band)."""
+    _with_floor(path)
+    conn = sqlite3.connect(path)
+    conn.execute("ALTER TABLE automations_positions ADD COLUMN estimated INTEGER")
+    conn.execute("ALTER TABLE automations_positions ADD COLUMN bounded INTEGER")
+    conn.execute(
+        "INSERT INTO automations_positions (position_id, arm, symbol, quantity, entry_session, entry_time, "
+        "exit_session, exit_time, entry_value, gross_pnl, fees, settlement, slippage, net_pnl, exit_reason, "
+        "status, estimated, bounded) VALUES ('C4','closer','SPX',1,'2026-10-07','2026-10-07T10:00:00-05:00',"
+        "'2026-10-09','2026-10-09T15:00:00-05:00',300.0,40.0,5.0,0.0,5.0,30.0,'target','closed',1,1)"
+    )
+    conn.commit()
+    conn.close()
+    return path
+
+
+def test_automations_closed_carries_estimated_and_bounded_and_an_old_ledger_reads_neither(tmp_path):
+    from cherrypick.core import ledgers
+
+    old = ledgers.read_window(_with_floor(_automations_ledger(tmp_path)), "automations_trade", None, None)[0]
+    assert old and all(r["estimated"] is False and r["bounded"] is False for r in old)
+    marked = tmp_path / "m"
+    marked.mkdir()
+    rows = ledgers.read_window(_with_kinds(_automations_ledger(marked)), "automations_trade", None, None)[0]
+    assert {r["net_pnl"]: (r["floor_settled"], r["estimated"], r["bounded"]) for r in rows} == {
+        110.0: (False, False, False),
+        -410.0: (True, False, False),
+        30.0: (False, True, True),
+    }
+    assert all("no_official_close" not in r for r in rows)
+
+
+def test_read_counts_estimated_and_bounded_beside_the_floor(tmp_path):
+    plain = cli.cmd_read(_args(db=_automations_ledger(tmp_path), schema="automations_trade", era=None))
+    marked = tmp_path / "m"
+    marked.mkdir()
+    out = cli.cmd_read(
+        _args(db=_with_kinds(_automations_ledger(marked)), schema="automations_trade", era=None)
+    )
+    assert out["groups"]["closer"]["modeled"] == {"floor_settled": 1, "estimated": 1, "bounded": 1}
+    assert set(out["groups"]["closer"]) == set(plain["groups"]["closer"]) | {"modeled"}

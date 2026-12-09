@@ -360,6 +360,31 @@ describe("automations' closed structures", () => {
     expect(history().rows.every((r) => r.modelled.length === 0)).toBe(true);
   });
 
+  it("name a close on a stand-in quote or beyond the band, count each kind, and keep the floor's figures", () => {
+    // alpha:11-03 settled at a floor; alpha:11-02 closed with a near leg on a stand-in quote and a far leg beyond the band.
+    const dir = path.join(tmp, "kinds");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(path.join(tmp, "automations", "paper_trades.db"), path.join(dir, "paper_trades.db"));
+    const w = new Database(path.join(dir, "paper_trades.db"));
+    w.prepare("ALTER TABLE automations_positions ADD COLUMN estimated INTEGER").run();
+    w.prepare("ALTER TABLE automations_positions ADD COLUMN bounded INTEGER").run();
+    w.prepare("UPDATE automations_positions SET floor_settled = 1 WHERE position_id = 'alpha:2026-11-03'").run();
+    w.prepare("UPDATE automations_positions SET estimated = 1, bounded = 1 WHERE position_id = 'alpha:2026-11-02'").run();
+    w.close();
+    const kindsConfig = { paths: { automationsDir: dir } } as unknown as ConsoleConfig;
+    const all = readAutomationsHistory(kindsConfig, { arm: null, range: { from: null, to: null } });
+    expect(all.rows.find((r) => r.positionId === "alpha:2026-11-02")!.modelled).toEqual(["estimated", "bounded"]);
+    expect(all.modelled).toEqual({ floor_settled: 1, estimated: 1, bounded: 1 });
+    expect([all.floorSettled, all.netPriced]).toEqual([1, 178.3]);
+    expect(all.totals).toEqual(history().totals);
+    expect(history().modelled).toEqual({});
+    const line = readAutomationsPerformance(kindsConfig).arms["alpha"]!;
+    expect(line.modelled).toEqual({ floor_settled: 1, estimated: 1, bounded: 1 });
+    const plain = readAutomationsPerformance(config).arms["alpha"]!;
+    expect([line.net, line.floorSettled, line.netPriced! - plain.netPriced!]).toEqual([plain.net, 1, 127.6]);
+    expect(plain.modelled).toEqual({});
+  });
+
   it("carry the stress and mid nets as context beside the net", () => {
     const r = history().rows.find((x) => x.positionId === "alpha:2026-11-03")!;
     expect([r.netPnl, r.netStress, r.netMid]).toEqual([-127.6, -124.1, -117.4]);

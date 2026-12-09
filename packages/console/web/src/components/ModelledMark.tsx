@@ -4,11 +4,12 @@ import { fmtMoney } from "../lib/format";
 import { HelpWarn, type CardHelpContent } from "./CardHelp";
 
 /**
- * The one marker for a close that was modelled rather than measured (#1742): a floor settlement
- * today, each kind `MODELLED_KINDS` adds tomorrow. A row that counts such a close gets the chip, a
- * card that counts one gets the flag, and every table holding a marked row gets the note, which says
- * in words what the chip's title says, since a touch screen has no hover. Only a floor settlement is
- * taken out of a "P&L without them" figure; every kind is counted.
+ * The one marker for a close that was modelled rather than measured (#1742), for every kind
+ * `MODELLED_KINDS` names. A row that counts such a close gets the chip, a card that counts one gets the
+ * flag, and every table holding a marked row gets the note, which says in words what the chip's title
+ * says, since a touch screen has no hover. Only a floor settlement is taken out of a "P&L without
+ * them" figure; every kind is counted. Each `why` starts "its net is", which the note turns to "each
+ * net is" for more than one.
  */
 export const MODELLED_WORDS: Record<ModelledKind, { chip: string; one: string; many: string; why: string }> = {
   floor_settled: {
@@ -16,6 +17,24 @@ export const MODELLED_WORDS: Record<ModelledKind, { chip: string; one: string; m
     one: "settled at a floor",
     many: "settled at a floor",
     why: "its net is the floor value (the far legs at intrinsic), not a measured close",
+  },
+  estimated: {
+    chip: "stand-in",
+    one: "closed on a stand-in quote",
+    many: "closed on a stand-in quote",
+    why: "its net is priced with a near leg at its intrinsic value, not a quoted close",
+  },
+  bounded: {
+    chip: "bounded",
+    one: "closed beyond the stored band",
+    many: "closed beyond the stored band",
+    why: "its net is at the costly end of a far leg's range, not a quoted close",
+  },
+  no_official_close: {
+    chip: "last-spot",
+    one: "settled on the last stored spot",
+    many: "settled on the last stored spot",
+    why: "its net is the intrinsic value at the store's last spot, not at an official close",
   },
 };
 
@@ -32,15 +51,18 @@ export function countKinds(rows: ReadonlyArray<{ modelled?: readonly ModelledKin
   return out;
 }
 
-/** The counts of a line that carries only the floor count (`AutomationsLine.floorSettled`). */
-export function floorCounts(line: { floorSettled?: number } | undefined): ModelledCounts {
+type Counted = { floorSettled?: number; modelled?: ModelledCounts } | undefined;
+
+/** A line's counts by kind (`AutomationsLine.modelled`); a line from a server before them, its floor count alone. */
+export function lineCounts(line: Counted): ModelledCounts {
+  if (line?.modelled !== undefined) return line.modelled;
   const n = line?.floorSettled ?? 0;
   return n > 0 ? { floor_settled: n } : {};
 }
 
-/** The kinds a line counts, for a row's chip (a line carries only the floor count today). */
-export function floorKinds(line: { floorSettled?: number } | undefined): ModelledKind[] {
-  return (line?.floorSettled ?? 0) > 0 ? ["floor_settled"] : [];
+/** The kinds a line counts, for a row's chip. */
+export function lineKinds(line: Counted): ModelledKind[] {
+  return present(lineCounts(line)).map(([k]) => k);
 }
 
 /** A row's chip: "⚑ floor" (the ⚑ alone on a phone, where the note carries the words). Nothing for a measured row. */
@@ -151,15 +173,17 @@ export function ModelledNote({
 }) {
   const kinds = present(counts);
   if (kinds.length === 0) return null;
-  const total = kinds.reduce((t, [, n]) => t + n, 0);
   const parts = kinds.map(([k, n]) => {
     const w = MODELLED_WORDS[k];
     const what = `${String(n)} ${n === 1 ? noun : `${noun}s`}${scope ? ` ${scope}` : ""} ${n === 1 ? w.one : w.many}`;
     return `${what}: ${n === 1 ? w.why : w.why.replace(/^its net is/, "each net is")}.`;
   });
-  const it = total === 1 ? "it" : "them";
+  // Only the floor closes leave the figure, so the "without" speaks of them alone: "it"/"them" when they
+  // are all the note counts, "the N at a floor" beside the other kinds.
+  const floor = counts?.floor_settled ?? 0;
+  const it = kinds.length > 1 ? `the ${String(floor)} at a floor` : floor === 1 ? "it" : "them";
   const without =
-    withoutFloor === undefined
+    withoutFloor === undefined || floor === 0
       ? ""
       : withoutFloor === null
         ? ` No measured ${noun} is left without ${it}.`

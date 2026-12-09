@@ -51,9 +51,11 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   (`/api/automations/entries`) is `cli entries` for every automation. Each group as a unit
   (`/api/automations/groups/read`, `readers/automationGroupsRead.ts`) is the package's `cli
   groups-read`, its lines put in the performance page's shape; Groups' group view and the
-  performance and costs pages' by-group rows read it. Each line carries `floorSettled` and
-  `netPriced`; history rows carry `modelled` and the history its own `floorSettled`/`netPriced` over
-  the rows matched; core's metrics group and analysis carry `modeled` (counts by kind, only where
+  performance and costs pages' by-group rows read it. Each line carries `floorSettled`, `netPriced`
+  and `modelled` (counts by kind: the ledger's `floor_settled`, `estimated` and `bounded` columns, or
+  the package line's `modeled`; a line from before it, its floor count alone); history rows carry
+  `modelled` and the history its own `floorSettled`/`netPriced`/`modelled` over the rows matched; the
+  day read's exits carry `modelled` and its money `realisedModelled`, core's kind names kept; core's metrics group and analysis carry `modeled` (counts by kind, only where
   one is counted), passed through as the metrics group's `modelled`.
 - **A module's `changes` tab reads `core.changes`** (`/api/changes/:module`, `readers/changes.ts`,
   the shared `components/changes/ChangesSlide.tsx`): every change under test with core's reading;
