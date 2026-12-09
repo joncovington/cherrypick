@@ -18,7 +18,8 @@ from cherrypick.backtest.study.chains import Chain
 from cherrypick.backtest.study.inputs import Inputs
 
 _spec = importlib.util.spec_from_file_location(
-    "skate_band_formula_item125", Path(__file__).resolve().parents[1] / "scripts" / "skate_band_formula_item125.py"
+    "skate_band_formula_item125",
+    Path(__file__).resolve().parents[1] / "scripts" / "skate_band_formula_item125.py",
 )
 m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m)
@@ -140,7 +141,9 @@ def test_one_position_at_a_time_flat_after_each_expiry():
     assert got
     for a, b in zip(got, got[1:], strict=False):
         assert b["entry"] > a["expiry"]
-    assert all(12 <= (date.fromisoformat(e["expiry"]) - date.fromisoformat(e["entry"])).days <= 16 for e in got)
+    assert all(
+        12 <= (date.fromisoformat(e["expiry"]) - date.fromisoformat(e["entry"])).days <= 16 for e in got
+    )
     assert not any(e["entry"] <= r <= e["expiry"] for e in got for r in reports)
 
 
@@ -208,7 +211,15 @@ def _pair(symbol, entry, expiry, settle, nets):
             "delta": 20.0, "f0": 100.0, "bp": 9000.0, "strike": 90.0}
         for b, n in nets.items()
     }  # fmt: skip
-    return {"symbol": symbol, "entry": entry, "expiry": expiry, "settle": settle, "close": 100.0, "days": 14, **legs}
+    return {
+        "symbol": symbol,
+        "entry": entry,
+        "expiry": expiry,
+        "settle": settle,
+        "close": 100.0,
+        "days": 14,
+        **legs,
+    }
 
 
 def test_a_cycle_row_sums_every_names_difference_on_one_expiry():
@@ -267,14 +278,16 @@ def _small_store(tmp_path):
     db = tmp_path / "eod_chains.db"
     c = sqlite3.connect(db)
     c.execute(
-        "CREATE TABLE eod_chain_quotes (symbol TEXT NOT NULL, session TEXT NOT NULL, expiration TEXT NOT NULL, "
-        "strike REAL NOT NULL, right TEXT NOT NULL, bid REAL, ask REAL, close REAL, volume REAL, bid_size REAL, "
-        "ask_size REAL, PRIMARY KEY (symbol, session, expiration, strike, right))"
+        "CREATE TABLE eod_chain_quotes (symbol TEXT NOT NULL, session TEXT NOT NULL, "
+        "expiration TEXT NOT NULL, strike REAL NOT NULL, right TEXT NOT NULL, bid REAL, ask REAL, "
+        "close REAL, volume REAL, bid_size REAL, ask_size REAL, "
+        "PRIMARY KEY (symbol, session, expiration, strike, right))"
     )
     c.execute(
         "CREATE TABLE eod_chain_paths (symbol TEXT NOT NULL, expiration TEXT NOT NULL, start TEXT NOT NULL, "
-        "through TEXT NOT NULL, status TEXT NOT NULL, sessions INTEGER NOT NULL DEFAULT 0, rows INTEGER NOT NULL "
-        "DEFAULT 0, detail TEXT, fetched_at REAL NOT NULL, PRIMARY KEY (symbol, expiration, start, through))"
+        "through TEXT NOT NULL, status TEXT NOT NULL, sessions INTEGER NOT NULL DEFAULT 0, "
+        "rows INTEGER NOT NULL DEFAULT 0, detail TEXT, fetched_at REAL NOT NULL, "
+        "PRIMARY KEY (symbol, expiration, start, through))"
     )
     entries, reqs = [], []
     for sym in ("AAA", "BBB", "CCC"):
@@ -284,7 +297,17 @@ def _small_store(tmp_path):
             for k in range(60, 141):
                 for right in ("C", "P"):
                     px = bs.price(100.0, k, years, 0.3, right, 0.0)
-                    rows.append((sym, entry, expiry, float(k), right, round(max(px - 0.02, 0.01), 2), round(px + 0.02, 2)))
+                    rows.append(
+                        (
+                            sym,
+                            entry,
+                            expiry,
+                            float(k),
+                            right,
+                            round(max(px - 0.02, 0.01), 2),
+                            round(px + 0.02, 2),
+                        )
+                    )
             # Other expiries on the same session: rows a scan would read and a keyed read skips.
             for x in range(60):
                 rows += [(sym, entry, f"2027-{x // 28 + 1:02d}-{x % 28 + 1:02d}", float(k), r, 1.0, 1.1)
@@ -299,7 +322,8 @@ def _small_store(tmp_path):
                 (sym, expiry, entry, entry),
             )
             entries.append({"symbol": sym, "entry": entry, "expiry": expiry, "n": 10, "close": 100.0,
-                            "settle": 101.0, "offsets": {"current": 9.0, "block": 10.0, "hv": 7.0}})  # fmt: skip
+                            "settle": 101.0,
+                            "offsets": {"current": 9.0, "block": 10.0, "hv": 7.0}})  # fmt: skip
             reqs.append({"symbol": sym, "expiration": expiry, "start": entry, "through": entry})
     c.commit()
     c.close()
@@ -320,3 +344,43 @@ def test_the_study_does_not_go_quiet(tmp_path):
             conn.close()
     guard.assert_quiet()
     assert all(len(got["pairs"][s]) == 6 for s in m.SIDES)
+
+
+def test_the_hv_band_is_reported_only_and_never_drops_a_judged_pair():
+    e = {"symbol": "A", "entry": "2025-03-07", "expiry": "2025-03-21", "settle": 100.0, "close": 100.0,
+         "offsets": {"current": 10.0, "block": 10.0, "hv": 500.0}}  # fmt: skip
+    pairs, cover = m.price_pairs([e], lambda e: _chain(e["entry"], e["expiry"]), 0.75)
+    for s in m.SIDES:
+        assert len(pairs[s]) == 1 and pairs[s][0]["hv"] is None
+        assert cover[s]["skipped"] == []
+
+
+def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path):
+    inputs, db = _small_store(tmp_path)
+    conn = sqlite3.connect(db)
+    try:
+        with progress.Reporter("item125-e2e") as rep:
+            arms, doc = m.study_doc(inputs, conn, rep, lambda s: 0.04)
+    finally:
+        conn.close()
+    doc = json.loads(json.dumps(doc, default=str))
+    rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
+    assert set(doc["arms"]) == set(m.JUDGED)
+    assert all(len(arms[a]) == 2 for a in m.JUDGED)  # two expiries, three names each
+    assert set(doc["skips"]) == set(m.SIDES)
+    assert m.rows_file(arms, doc)
+
+
+def test_the_cost_gate_turns_a_pass_that_fails_at_higher_costs_into_a_fail():
+    block = {
+        "arms": {
+            "put:block-current": {"verdict": m.PASS, "why": "x"},
+            "call:block-current": {"verdict": "fail"},
+        }
+    }
+    pairs = {"put": [], "call": []}
+    got = m.gate_cost_stress(block, pairs, lambda s: 0.04)
+    assert got["arms"]["put:block-current"]["verdict"] == "fail"
+    assert "costs" in got["arms"]["put:block-current"]["why"]
+    assert got["arms"]["call:block-current"]["verdict"] == "fail"

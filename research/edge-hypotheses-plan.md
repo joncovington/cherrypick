@@ -4236,204 +4236,7 @@ VIX9D and SPX refresh done.
   note beside it. Paper keeps running unchanged. Retiring the module, or either arm, stays the
   user's decision.
 
-##### 125. The skate band's range: back-to-back blocks of true range against the rolling high-low, on the 14-day put and call
-
-*Source: the user, 2026-12-08, after a scratch comparison of three band formulas: "spec out a study
-so we can quantify this." The owner's calls of the same day: the 14-day weekly; puts and calls, each
-judged alone; the 30-day HV one-sigma band reported only; the suite's split, its design part on the
-stocks the store already holds before 2020. Declared before any option price is read for it.*
-
-- **Question:** does a 14-day skate put, or covered call, struck at a band built from back-to-back
-  blocks of true range earn more after costs than the same trade struck at `technicals skate`'s
-  current band, on the same names and entry days?
-- **Where the edge would live:** **strike placement**, a sharper reading of how far a stock travels
-  in the days to expiry. The block band reaches back ten holding periods where the current band
-  reaches ten sessions past one, so it is slower to shrink after a quiet fortnight. If option
-  prices do not already carry that difference, strikes at the block band give up less to breaches
-  than they lose in premium. Against it: the two strikes are often the same or one listing apart,
-  and a strike that is breached less often is usually one that pays less.
-- **What was seen before declaring, said out loud:** a scratch run on 2026-12-08 (split-adjusted
-  daily bars from the history store, 161 names of the skate universe, 2012 on) read how often each
-  formula's band was breached at two haircuts and at matched distance, over both windows. At matched
-  distance the block band was breached a little less on both sides at 5 to 20 sessions, and by less
-  at 40. No option price was read. The breach side of this question is therefore partly seen in the
-  holdout; only the premium side is fresh. The same session tried to match the band to two published
-  readings of the educator's own band on one stock and day, and neither formula matched: the block
-  band is our reading of a description, not the educator's indicator.
-- **Look-alikes:** item 25 (the skate put's expiry and management: no verdict on any arm); the
-  2026-10-18 skate wishlist study (the current band sits about where delta puts it, and beats delta
-  near the money but not far out); items 57, 69 and 78 (weekly index puts, struck by delta). No
-  rejected look-alike in the register (`hypotheses --similar`, 2026-12-08).
-- **Rival explanations, each with its check:**
-  - *Distance, not formula:* the block band may simply sit further out on average. **Check:** both
-    bands at the same haircut fixed before the run, each difference judged against its financed
-    delta difference (the delta bar), so a strike further out that earns less premium is priced;
-    each band's mean distance from the close reported beside the verdict.
-  - *Drift:* a short put is long the stock, a covered call short its upside. **Check:** the delta
-    bar on the paired difference.
-  - *A few market days decide it:* breaches cluster on the same sessions across names. **Check:**
-    the judged unit is the expiry cycle, every name's difference on that expiry summed, never the
-    single trade.
-  - *A few names:* **Check:** the per-name sign count of the difference reported beside the verdict.
-  - *Costs:* **Check:** the pass survives 1.5 times the costs.
-  - *The haircut:* **Check:** fixed at the band's own 0.75 here; 0.65 and 0.85 reported as
-    neighbours (plateau or lone peak), never judged.
-- **The structure:** per name and side, one position at a time.
-  - **Entry:** at the close of the first session, while flat, with a weekly expiry 12 to 16
-    calendar days out; that expiry is the trade's. N is the trading sessions from entry to expiry
-    (`core.calendar`), half days counted as sessions and never entry days.
-  - **Current band:** the close ± 0.75 × the 10-session average of the highest high less the lowest
-    low over N sessions (`technicals.skate.smoothed_range`).
-  - **Block band:** the close ± 0.75 × the mean of ten back-to-back N-session true ranges ending at
-    the entry session, each the larger of its blocks' highest high and the close before the block,
-    less the smaller of its lowest low and that close.
-  - **Reported only:** the 30-day HV one-sigma band, the close × (1 ± HV × √(N/252)), HV the sample
-    deviation of 30 daily log returns × √252 (a public TradingView covered-call strike script's
-    stated method; its source not read).
-  - **Strike:** a put at the first listed strike at or below the lower band, a call at the first at
-    or above the upper band. Where both bands pick one strike the pair's difference is zero, and it
-    counts.
-  - **Earnings:** a stock whose report falls on or before the expiry is not entered, for either
-    band; an unknown date is not clear (item 25's reading of Dolt's `earnings_calendar`). Funds are
-    exempt.
-  - **Splits:** an entry whose span holds a split is not taken (`study.splits`).
-  - **Exit:** held to expiry, settled at the expiry close's intrinsic value with the $5 settlement
-    fee; the shares are not kept. The covered call is measured as the short call alone: the shares
-    are the same under both bands.
-- **Costs:** the broker's fees from `core.fees`; the suite's slippage model as the verdict fill (an
-  eighth of each leg's bid-ask from mid), a quarter reported as the stress, mid as context. A leg
-  that fails `core.legbars`' spread bar on its entry session drops the pair under both bands.
-- **Arms:** **judged:** `put:block-current` and `call:block-current`, each one row per expiry: the
-  sum across names of the block trade's net less the current trade's, `bp` the current trades'
-  capital (a put's strike × 100; a call's shares at the entry close × 100), `rate` 0 (both bands
-  hold the same capital), `financed` the difference in financed entry delta. **Reported:** each
-  band's own trades per side under the same bars, and the HV band against the current one.
-- **Windows:** one run, cut at the suite's split `2020-01-01`.
-  - **Design, 2016 through 2019:** the stocks among the names whose daily chain paths the store
-    already holds before 2020 and that are in the skate universe (options-tradable, leveraged funds
-    out): about 26. The template's floor of 30 names is lowered to 20 here, said out loud; the
-    current subscription cannot add pre-2020 history.
-  - **Holdout, 2020 on:** the skate universe's stocks as listed on the declaration day. 2021 on is
-    fetched; 2020 is read where the store holds it and is otherwise missing, said in the result.
-    Read only after a design pass on that side.
-  - Fewer than 100 expiry cycles in a part is no verdict for that side.
-- **Pass-or-fail rule** (`RULE` in the script): per judged side, the kit's capital, tail and delta
-  bars on the cycle rows, t bar 2, the tail a year at the sample's own rate over 10,000 resamples,
-  seed 125; Holm at 0.05 across the two sides on each side's larger capital and delta p; a part
-  where more than 10% of eligible pairs cannot be priced is no verdict for that side. A pass holds
-  in the design part and then in the holdout, and survives 1.5 times the costs.
-- **Coverage floor:** a name-year whose chains miss `storequality.meets`' floor for the 14-day
-  weekly is dropped under both bands, and counted.
-- **Minimum detectable effect:** computed by the `plan` step from item 25's recorded per-cycle
-  spread and written beside the path requests under the results directory (a licensed figure, so
-  not here). A no verdict then reads "no difference larger than" it.
-- **Name split (B9):** not judged. The design part has about 26 names, and the judged unit is the
-  cycle summed across names; each side's difference by `name_half` is reported beside the holdout.
-- **Robustness (B13), reported beside a pass and never used to re-choose:** the haircut neighbours,
-  costs at 1.5 and 2 times, the drawdown range of the cycle rows. `max_size` does not apply: the
-  difference is not a position.
-- **Declared limits (B11):** daily closes only, so a gap through the strike inside a session is seen
-  at the close; early assignment not modelled; a position open at a name's last bar settled at its
-  last close; the holdout universe is today's skate list (hindsight, reported apart); the block band
-  is our reading of an unpublished formula; the breach side was seen first (above); 2020 is thin.
-- **Forward check:** there is no paper arm. A pass changes a read surface (below), and its forward
-  check is declared in that change before it ships, on the skate screen's own settled record.
-- **Data:** the design reads the 14-day paths the store already holds; the holdout's 2021-on paths
-  are fetched through the chain (`plan`, a 20-path sample and its smoke, the fetch, the study). The
-  register, the Result and every result file stay under the home's data directory.
-- **Decides:**
-  - **A pass on a side:** `technicals skate`'s band for that side moves to the block band at a
-    declared boundary, which moves the Skate tab and manage's wheel and PMCC checks; the forward
-    check above ships with it.
-  - **A fail or no verdict:** the current band stays, and the block band is recorded as no better
-    for the 14-day weekly.
-
-- **Clarified 2026-12-08, while building the replay, before any fetch or run**
-  (`packages/backtest/scripts/skate_band_formula_item125.py`). Where the declaration was silent or
-  the build found it could not be done as written:
-  - **Report dates.** Dolt's `earnings_calendar` starts in 2020, so the design part had none. The
-    dates are Yahoo's (through yfinance, from late 2014) joined with Dolt's, read once by `plan`
-    into the results folder; the study reads only that file. Item 25's reading of "unknown" stands.
-  - **Splits** are read from the history store's adjustment factors (the bars `technicals skate`
-    bands on): an entry whose factor changes before its expiry is not taken. The bands are figured
-    on the split-adjusted bars and turned back into the session's own prices.
-  - **The expiry** is the one Friday-cycle expiry 12 to 16 calendar days out (a holiday Friday's
-    Thursday), the standard monthly included. Before 2021 it is entered only where the store already
-    holds that session's chain on it; from 2021 it is fetched. An expiry the vendor answers empty is
-    not listed: not entered, and the name waits until after it, so the schedule never reads a price.
-  - **What is fetched** is each entry session's chain on its expiry alone; the settlement is the
-    history store's close on the expiry session.
-  - **A name-year below the store's quality floor** (`storequality.meets`, at least 60% two-sided and
-    15 strikes, item 101's floor) is not entered.
-  - **Coverage:** an entry whose chain was never answered, or where any band's leg cannot be priced,
-    is skipped for that side and counts against the 10% floor; an unlisted one is not eligible.
-  - **The minimum detectable effect** is computed from the read cycles' own spread and reported beside
-    the verdict (`core.robustness.planned_mde`), as the kit's other studies do, not in `plan` from
-    item 25's results, whose unit is not this study's.
-  - **The 1.5 times cost condition** is applied after the kit's bars: a side that passes them but
-    not at 1.5 times the costs is a fail, and its `why` says so.
-
-```register-row
-{
-  "title": "The skate band's range: back-to-back blocks of true range against the rolling high-low, on the 14-day put and call",
-  "legacy": false,
-  "setup": "strike-selection",
-  "side": "neutral",
-  "structure": "short-put-and-covered-call",
-  "window": "weekly",
-  "measure": "per expiry cycle, the sum across names of a 14-day weekly short put (lower band) or covered call's short call (upper band) struck at the back-to-back true-range block band less the same trade struck at technicals skate's current band, both at a 0.75 haircut, held to expiry and settled at intrinsic, net after core's fees and the suite's slippage model, over the current trades' capital, against the difference in financed entry delta",
-  "expected": "the block band's strikes keep more of their premium than the current band's, beyond the difference in their delta",
-  "sample": "one run cut at 2020-01-01: design 2016-2019 on the about 26 stocks the store holds before 2020, holdout 2020 on over today's skate universe; < 100 expiry cycles in a part = no verdict; > 10% of eligible pairs unpriced = no verdict for that side",
-  "rule": "RULE: splits [2020-01-01], the kit's capital, tail and delta bars per side on the cycle rows, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 125; Holm at 0.05 across the two sides; coverage max skipped share 0.10; holdout read only after a design pass",
-  "mechanism": "a range averaged over ten holding periods forgets a quiet fortnight more slowly than one averaged over ten sessions, so its strikes sit wider when the stock is about to move again, and option prices may not carry the difference",
-  "card": {
-    "purpose": "Find out whether the skate screen's band should be built from back-to-back blocks of true range instead of the rolling high-low.",
-    "hypothesis": "Strikes at the block band give up less to breaches than they lose in premium, against the current band on the same names and days.",
-    "hope": "On the 14-day put or call, the block band earns more after costs and beyond its delta, in the 2016-2019 stocks and again from 2020.",
-    "if_pass": "The skate screen's band for the passing side moves to the block band at a declared boundary, which changes the Skate tab and manage's wheel and covered-call checks, with a forward check on the screen's settled record.",
-    "if_fail": "The current band stays on the Skate tab and in manage, and the block band is recorded as no better for the 14-day weekly."
-  },
-  "rivals": [
-    {
-      "explanation": "distance, not formula: the block band may sit further out on average",
-      "check": "both bands at a haircut fixed before the run, the difference judged against its financed delta difference; each band's mean distance reported"
-    },
-    {
-      "explanation": "drift: a short put is long the stock and a covered call short its upside",
-      "check": "the delta bar on the paired difference"
-    },
-    {
-      "explanation": "a few market days decide it, since breaches cluster across names",
-      "check": "the judged unit is the expiry cycle summed across names, never the single trade"
-    },
-    {
-      "explanation": "a few names decide it",
-      "check": "the per-name sign count reported beside the verdict"
-    },
-    {
-      "explanation": "costs",
-      "check": "the pass survives 1.5 times the costs; 2 times reported"
-    },
-    {
-      "explanation": "a chosen haircut",
-      "check": "fixed at the band's own 0.75; 0.65 and 0.85 reported as neighbours, never judged"
-    },
-    {
-      "explanation": "the breach rates were seen first",
-      "check": "said in the declaration; the verdict reads option prices no look has read, and both windows must pass"
-    }
-  ],
-  "scripts": [
-    "packages/backtest/scripts/skate_band_formula_item125.py"
-  ],
-  "tests": [
-    "packages/backtest/tests/test_skate_band_formula_item125_script.py"
-  ],
-  "results": []
-}
-```
-
-## Not worth revisiting
+#### Not worth revisiting
 
 | Idea | Why not | Evidence |
 |---|---|---|
@@ -12657,6 +12460,209 @@ both start on 2022-05-16.
   ],
   "tests": [
     "packages/backtest/tests/test_pm_put_spread_vix_item124_script.py"
+  ],
+  "results": []
+}
+```
+
+### 125. The skate band's range: back-to-back blocks of true range against the rolling high-low, on the 14-day put and call
+
+*Source: the user, 2026-12-08, after a scratch comparison of three band formulas: "spec out a study
+so we can quantify this." The owner's calls of the same day: the 14-day weekly; puts and calls, each
+judged alone; the 30-day HV one-sigma band reported only; the suite's split, its design part on the
+stocks the store already holds before 2020. Declared before any option price is read for it.*
+
+- **Question:** does a 14-day skate put, or covered call, struck at a band built from back-to-back
+  blocks of true range earn more after costs than the same trade struck at `technicals skate`'s
+  current band, on the same names and entry days?
+- **Where the edge would live:** **strike placement**, a sharper reading of how far a stock travels
+  in the days to expiry. The block band reaches back ten holding periods where the current band
+  reaches ten sessions past one, so it is slower to shrink after a quiet fortnight. If option
+  prices do not already carry that difference, strikes at the block band give up less to breaches
+  than they lose in premium. Against it: the two strikes are often the same or one listing apart,
+  and a strike that is breached less often is usually one that pays less.
+- **What was seen before declaring, said out loud:** a scratch run on 2026-12-08 (split-adjusted
+  daily bars from the history store, 161 names of the skate universe, 2012 on) read how often each
+  formula's band was breached at two haircuts and at matched distance, over both windows. At matched
+  distance the block band was breached a little less on both sides at 5 to 20 sessions, and by less
+  at 40. No option price was read. The breach side of this question is therefore partly seen in the
+  holdout; only the premium side is fresh. The same session tried to match the band to two published
+  readings of the educator's own band on one stock and day, and neither formula matched: the block
+  band is our reading of a description, not the educator's indicator.
+- **Look-alikes:** item 25 (the skate put's expiry and management: no verdict on any arm); the
+  2026-10-18 skate wishlist study (the current band sits about where delta puts it, and beats delta
+  near the money but not far out); items 57, 69 and 78 (weekly index puts, struck by delta). No
+  rejected look-alike in the register (`hypotheses --similar`, 2026-12-08).
+- **Rival explanations, each with its check:**
+  - *Distance, not formula:* the block band may simply sit further out on average. **Check:** both
+    bands at the same haircut fixed before the run, each difference judged against its financed
+    delta difference (the delta bar), so a strike further out that earns less premium is priced;
+    each band's mean distance from the close reported beside the verdict.
+  - *Drift:* a short put is long the stock, a covered call short its upside. **Check:** the delta
+    bar on the paired difference.
+  - *A few market days decide it:* breaches cluster on the same sessions across names. **Check:**
+    the judged unit is the expiry cycle, every name's difference on that expiry summed, never the
+    single trade.
+  - *A few names:* **Check:** the per-name sign count of the difference reported beside the verdict.
+  - *Costs:* **Check:** the pass survives 1.5 times the costs.
+  - *The haircut:* **Check:** fixed at the band's own 0.75 here; 0.65 and 0.85 reported as
+    neighbours (plateau or lone peak), never judged.
+- **The structure:** per name and side, one position at a time.
+  - **Entry:** at the close of the first session, while flat, with a weekly expiry 12 to 16
+    calendar days out; that expiry is the trade's. N is the trading sessions from entry to expiry
+    (`core.calendar`), half days counted as sessions and never entry days.
+  - **Current band:** the close ± 0.75 × the 10-session average of the highest high less the lowest
+    low over N sessions (`technicals.skate.smoothed_range`).
+  - **Block band:** the close ± 0.75 × the mean of ten back-to-back N-session true ranges ending at
+    the entry session, each the larger of its blocks' highest high and the close before the block,
+    less the smaller of its lowest low and that close.
+  - **Reported only:** the 30-day HV one-sigma band, the close × (1 ± HV × √(N/252)), HV the sample
+    deviation of 30 daily log returns × √252 (a public TradingView covered-call strike script's
+    stated method; its source not read).
+  - **Strike:** a put at the first listed strike at or below the lower band, a call at the first at
+    or above the upper band. Where both bands pick one strike the pair's difference is zero, and it
+    counts.
+  - **Earnings:** a stock whose report falls on or before the expiry is not entered, for either
+    band; an unknown date is not clear (item 25's reading of Dolt's `earnings_calendar`). Funds are
+    exempt.
+  - **Splits:** an entry whose span holds a split is not taken (`study.splits`).
+  - **Exit:** held to expiry, settled at the expiry close's intrinsic value with the $5 settlement
+    fee; the shares are not kept. The covered call is measured as the short call alone: the shares
+    are the same under both bands.
+- **Costs:** the broker's fees from `core.fees`; the suite's slippage model as the verdict fill (an
+  eighth of each leg's bid-ask from mid), a quarter reported as the stress, mid as context. A leg
+  that fails `core.legbars`' spread bar on its entry session drops the pair under both bands.
+- **Arms:** **judged:** `put:block-current` and `call:block-current`, each one row per expiry: the
+  sum across names of the block trade's net less the current trade's, `bp` the current trades'
+  capital (a put's strike × 100; a call's shares at the entry close × 100), `rate` 0 (both bands
+  hold the same capital), `financed` the difference in financed entry delta. **Reported:** each
+  band's own trades per side under the same bars, and the HV band against the current one.
+- **Windows:** one run, cut at the suite's split `2020-01-01`.
+  - **Design, 2016 through 2019:** the stocks among the names whose daily chain paths the store
+    already holds before 2020 and that are in the skate universe (options-tradable, leveraged funds
+    out): 24. The template's floor of 30 names is lowered to 20 here, said out loud; the
+    current subscription cannot add pre-2020 history.
+  - **Holdout, 2020 on:** the skate universe's stocks as listed on the declaration day. 2021 on is
+    fetched; 2020 is read where the store holds it and is otherwise missing, said in the result.
+    Read only after a design pass on that side.
+  - Fewer than 100 expiry cycles in a part is no verdict for that side.
+- **Pass-or-fail rule** (`RULE` in the script): per judged side, the kit's capital, tail and delta
+  bars on the cycle rows, t bar 2, the tail a year at the sample's own rate over 10,000 resamples,
+  seed 125; Holm at 0.05 across the two sides on each side's larger capital and delta p; a part
+  where more than 10% of eligible pairs cannot be priced is no verdict for that side. A pass holds
+  in the design part and then in the holdout, and survives 1.5 times the costs.
+- **Coverage floor:** a name-year whose chains miss `storequality.meets`' floor for the 14-day
+  weekly is dropped under both bands, and counted.
+- **Minimum detectable effect:** computed by the `plan` step from item 25's recorded per-cycle
+  spread and written beside the path requests under the results directory (a licensed figure, so
+  not here). A no verdict then reads "no difference larger than" it.
+- **Name split (B9):** not judged. The design part has 24 names, and the judged unit is the
+  cycle summed across names; each side's difference by `name_half` is reported beside the holdout.
+- **Robustness (B13), reported beside a pass and never used to re-choose:** the haircut neighbours,
+  costs at 1.5 and 2 times, the drawdown range of the cycle rows. `max_size` does not apply: the
+  difference is not a position.
+- **Declared limits (B11):** daily closes only, so a gap through the strike inside a session is seen
+  at the close; early assignment not modelled; a position open at a name's last bar settled at its
+  last close; the holdout universe is today's skate list (hindsight, reported apart); the block band
+  is our reading of an unpublished formula; the breach side was seen first (above); 2020 is thin.
+- **Forward check:** there is no paper arm. A pass changes a read surface (below), and its forward
+  check is declared in that change before it ships, on the skate screen's own settled record.
+- **Data:** the design reads the 14-day paths the store already holds; the holdout's 2021-on paths
+  are fetched through the chain (`plan`, a 20-path sample and its smoke, the fetch, the study). The
+  register, the Result and every result file stay under the home's data directory.
+- **Decides:**
+  - **A pass on a side:** `technicals skate`'s band for that side moves to the block band at a
+    declared boundary, which moves the Skate tab and manage's wheel and PMCC checks; the forward
+    check above ships with it.
+  - **A fail or no verdict:** the current band stays, and the block band is recorded as no better
+    for the 14-day weekly.
+
+- **Clarified 2026-12-08, while building the replay, before any fetch or run**
+  (`packages/backtest/scripts/skate_band_formula_item125.py`). Where the declaration was silent or
+  the build found it could not be done as written:
+  - **Report dates.** Dolt's `earnings_calendar` starts in 2020, so the design part had none. The
+    dates are Yahoo's (through yfinance, from late 2014) joined with Dolt's, read once by `plan`
+    into the results folder; the study reads only that file. Item 25's reading of "unknown" stands.
+  - **Splits** are read from the history store's adjustment factors (the bars `technicals skate`
+    bands on): an entry whose factor changes before its expiry is not taken. The bands are figured
+    on the split-adjusted bars and turned back into the session's own prices.
+  - **The expiry** is the one Friday-cycle expiry 12 to 16 calendar days out (a holiday Friday's
+    Thursday), the standard monthly included. Before 2021 it is entered only where the store already
+    holds that session's chain on it; from 2021 it is fetched. An expiry the vendor answers empty is
+    not listed: not entered, and the name waits until after it, so the schedule never reads a price.
+  - **What is fetched** is each entry session's chain on its expiry alone; the settlement is the
+    history store's close on the expiry session.
+  - **A name-year below the store's quality floor** (`storequality.meets`, at least 60% two-sided and
+    15 strikes, item 101's floor) is not entered. A year from 2021 on that the store has not read yet
+    is entered, and its fetched chains are what the study prices; a design year must meet the floor.
+  - **The design part sits mostly on standard monthlies:** before 2021 the store holds an entry's
+    chain mostly where its expiry is a monthly, so the design's cycles are mostly monthly weeks and
+    the holdout's are every Friday cycle. The cycle count against the 100 floor is the `plan` step's,
+    in the results folder.
+  - **Coverage:** an entry whose chain was never answered, or where the current or the block band's
+    leg cannot be priced, is skipped for that side and counts against the 10% floor; an unlisted one
+    is not eligible. The HV band's leg is priced where it can be and never drops or skips a pair.
+  - **The minimum detectable effect** is computed from the read cycles' own spread and reported beside
+    the verdict (`core.robustness.planned_mde`), as the kit's other studies do, not in `plan` from
+    item 25's results, whose unit is not this study's.
+  - **The 1.5 times cost condition** is applied after the kit's bars: a side that passes them but
+    not at 1.5 times the costs is a fail, and its `why` says so.
+
+```register-row
+{
+  "title": "The skate band's range: back-to-back blocks of true range against the rolling high-low, on the 14-day put and call",
+  "legacy": false,
+  "setup": "strike-selection",
+  "side": "neutral",
+  "structure": "short-put-and-covered-call",
+  "window": "weekly",
+  "measure": "per expiry cycle, the sum across names of a 14-day weekly short put (lower band) or covered call's short call (upper band) struck at the back-to-back true-range block band less the same trade struck at technicals skate's current band, both at a 0.75 haircut, held to expiry and settled at intrinsic, net after core's fees and the suite's slippage model, over the current trades' capital, against the difference in financed entry delta",
+  "expected": "the block band's strikes keep more of their premium than the current band's, beyond the difference in their delta",
+  "sample": "one run cut at 2020-01-01: design 2016-2019 on the 24 stocks the store holds before 2020, holdout 2020 on over today's skate universe; < 100 expiry cycles in a part = no verdict; > 10% of eligible pairs unpriced = no verdict for that side",
+  "rule": "RULE: splits [2020-01-01], the kit's capital, tail and delta bars per side on the cycle rows, t bar 2, tail a year at the sample's rate, 10,000 resamples, seed 125; Holm at 0.05 across the two sides; coverage max skipped share 0.10; holdout read only after a design pass",
+  "mechanism": "a range averaged over ten holding periods forgets a quiet fortnight more slowly than one averaged over ten sessions, so its strikes sit wider when the stock is about to move again, and option prices may not carry the difference",
+  "card": {
+    "purpose": "Find out whether the skate screen's band should be built from back-to-back blocks of true range instead of the rolling high-low.",
+    "hypothesis": "Strikes at the block band give up less to breaches than they lose in premium, against the current band on the same names and days.",
+    "hope": "On the 14-day put or call, the block band earns more after costs and beyond its delta, in the 2016-2019 stocks and again from 2020.",
+    "if_pass": "The skate screen's band for the passing side moves to the block band at a declared boundary, which changes the Skate tab and manage's wheel and covered-call checks, with a forward check on the screen's settled record.",
+    "if_fail": "The current band stays on the Skate tab and in manage, and the block band is recorded as no better for the 14-day weekly."
+  },
+  "rivals": [
+    {
+      "explanation": "distance, not formula: the block band may sit further out on average",
+      "check": "both bands at a haircut fixed before the run, the difference judged against its financed delta difference; each band's mean distance reported"
+    },
+    {
+      "explanation": "drift: a short put is long the stock and a covered call short its upside",
+      "check": "the delta bar on the paired difference"
+    },
+    {
+      "explanation": "a few market days decide it, since breaches cluster across names",
+      "check": "the judged unit is the expiry cycle summed across names, never the single trade"
+    },
+    {
+      "explanation": "a few names decide it",
+      "check": "the per-name sign count reported beside the verdict"
+    },
+    {
+      "explanation": "costs",
+      "check": "the pass survives 1.5 times the costs; 2 times reported"
+    },
+    {
+      "explanation": "a chosen haircut",
+      "check": "fixed at the band's own 0.75; 0.65 and 0.85 reported as neighbours, never judged"
+    },
+    {
+      "explanation": "the breach rates were seen first",
+      "check": "said in the declaration; the verdict reads option prices no look has read, and both windows must pass"
+    }
+  ],
+  "scripts": [
+    "packages/backtest/scripts/skate_band_formula_item125.py"
+  ],
+  "tests": [
+    "packages/backtest/tests/test_skate_band_formula_item125_script.py"
   ],
   "results": []
 }

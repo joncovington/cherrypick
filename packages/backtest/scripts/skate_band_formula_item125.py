@@ -34,6 +34,7 @@ from cherrypick.backtest.study import reported as kit_reported
 from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
+from cherrypick.backtest.study.checks import PASS
 from cherrypick.backtest.study.inputs import Inputs
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
@@ -389,7 +390,9 @@ def price_pairs(entries: list[dict], chain_for, haircut: float) -> tuple[dict[st
     """Each side's priced pairs (every band's leg on one entry) and each side's coverage: an entry is
     eligible when its chain is listed (`chain_for` returns the chain, or None for a path the store
     answered empty, which is not eligible, or raises LookupError for one never answered, which is
-    skipped); a listed entry is skipped when any band's leg cannot be priced."""
+    skipped); a listed entry is skipped when the current or the block band's leg cannot be priced.
+    The HV band is reported only: its leg is priced where it can be (`hv` None where not) and never
+    decides whether a pair is judged."""
     pairs = {s: [] for s in SIDES}
     cover = {s: {"eligible": [], "skipped": [], "why": Counter()} for s in SIDES}
     for e in entries:
@@ -410,12 +413,16 @@ def price_pairs(entries: list[dict], chain_for, haircut: float) -> tuple[dict[st
             for b in BANDS:
                 level = band_level(e["close"], e["offsets"][b], b, s, haircut)
                 t = leg_trade(e["symbol"], chain, s, level, e["settle"], e["close"])
-                if "skip" in t:
+                if "skip" not in t:
+                    legs[b] = t
+                elif b == "hv":
+                    legs[b] = None
+                    cover[s]["why"]["hv (reported only): " + t["skip"]] += 1
+                else:
                     cover[s]["skipped"].append(e["entry"])
                     cover[s]["why"][f"{b}: {t['skip']}"] += 1
                     legs = None
                     break
-                legs[b] = t
             if legs is not None:
                 keep = {k: e[k] for k in ("symbol", "entry", "expiry", "settle", "close")}
                 pairs[s].append({**keep, "days": days, **legs})
@@ -471,8 +478,11 @@ def beside(pairs: dict[str, list[dict]], block: dict, rate) -> dict:
         if not ps:
             out[s] = {"read": "nothing: the design part did not pass or held no pairs"}
             continue
-        arms = {f"{b}": cycle_rows(ps, rate, band=b, base=None) for b in BANDS}
-        arms["hv-current"] = cycle_rows(ps, rate, band="hv", base="current")
+        with_hv = [p for p in ps if p["hv"] is not None]
+        arms = {b: cycle_rows(ps, rate, band=b, base=None) for b in ("current", "block")}
+        if with_hv:
+            arms["hv"] = cycle_rows(with_hv, rate, band="hv", base=None)
+            arms["hv-current"] = cycle_rows(with_hv, rate, band="hv", base="current")
         for m in (SPEC["cost_stress"], SPEC["cost_reported"]):
             arms[f"block-current@costs x{m}"] = cycle_rows(ps, rate, band="block", base="current", mult=m)
         arms["block-current@quarter fill"] = cycle_rows(
@@ -485,7 +495,11 @@ def beside(pairs: dict[str, list[dict]], block: dict, rate) -> dict:
             d = cost_net(p["block"], 1.0) - cost_net(p["current"], 1.0)
             per_name[p["symbol"]] += d
             halves[core_robustness.name_half(p["symbol"])].append(d)
-        dist = {b: sum(abs(p[b]["strike"] - p["close"]) / p["close"] for p in ps) / len(ps) for b in BANDS}
+        dist = {
+            b: sum(abs(p[b]["strike"] - p["close"]) / p["close"] for p in got) / len(got)
+            for b in BANDS
+            if (got := [p for p in ps if p[b] is not None])
+        }
         same = sum(1 for p in ps if p["block"]["strike"] == p["current"]["strike"])
         diff = cycle_rows(ps, rate, band="block", base="current")
         mde = core_robustness.planned_mde([r["net"] / r["bp"] for r in diff], len(diff))
@@ -505,14 +519,23 @@ def beside(pairs: dict[str, list[dict]], block: dict, rate) -> dict:
     return out
 
 
-def neighbours(entries: list[dict], chain_for, block: dict, rate) -> dict:
+def neighbours(entries: list[dict], chain_for, block: dict, rate, rep: core_progress.Reporter) -> dict:
     """The block-less-current difference at the haircut's neighbours, each side cut to the parts its
-    verdict read: reported, never used to re-choose."""
+    verdict read: reported, never used to re-choose. Each pass reports overall and per symbol."""
     splits = RULE["splits"]
     reads = _side_reads(block)
     out: dict = {}
     for h in SPEC["neighbours"]:
-        pairs, _ = price_pairs(entries, chain_for, h)
+        phase = f"haircut {h}"
+        rep.split(phase, [e["symbol"] for e in entries], unit="entries")
+
+        def counted(e: dict, phase: str = phase):
+            try:
+                return chain_for(e)
+            finally:
+                rep.advance(phase, key=e["symbol"], current=e["entry"])
+
+        pairs, _ = price_pairs(entries, counted, h)
         arms = {}
         for s in SIDES:
             ps = kit_reported.only_read([{**p, "date": p["entry"]} for p in pairs[s]], reads[s], splits)
@@ -532,11 +555,11 @@ def gate_cost_stress(block: dict, pairs: dict[str, list[dict]], rate) -> dict:
     for s in SIDES:
         arm = f"{s}:block-current"
         b = block["arms"].get(arm)
-        if not b or b.get("verdict") != "pass":
+        if not b or b.get("verdict") != PASS:
             continue
         stressed = cycle_rows(pairs[s], rate, band="block", base="current", mult=SPEC["cost_stress"])
         got = kit_rule.evaluate(_reported_rule(), {arm: stressed})["arms"][arm]
-        if got.get("verdict") != "pass":
+        if got.get("verdict") != PASS:
             b["verdict"] = "fail"
             b["why"] = f"passes the bars but not at {SPEC['cost_stress']} times the costs"
             b["cost_stress"] = {k: v for k, v in got.items() if k in ("verdict", "parts")}
@@ -612,19 +635,23 @@ def pick_names(conn) -> dict:
     }
 
 
-def quality_years(doc: dict, sym: str) -> set[str]:
+def quality_years(doc: dict, sym: str) -> tuple[set[str], set[str]]:
     """The years the name's chains meet the store's quality floor (`storequality.meets`) in the
-    store's quality report `doc`."""
+    store's quality report `doc`, and the years the report holds no quotes for at all (never fetched:
+    from 2021 they are fetched, and the floor cannot be read before they are)."""
     from cherrypick.backtest import storequality
 
     u = SPEC["universe"]
-    ok = set()
+    ok, unread = set(), set()
     for y in range(int(SPEC["first_entry"][:4]), date.today().year + 1):
-        if not storequality.meets(
+        short = storequality.meets(
             doc, sym, [str(y)], min_two_sided=u["min_two_sided"], min_strikes=u["min_strikes"]
-        ):
+        )
+        if not short:
             ok.add(str(y))
-    return ok
+        elif all(r.endswith("no quotes") for r in short):
+            unread.add(str(y))
+    return ok, unread
 
 
 def fetch_reports(names: list[str]) -> dict:
@@ -680,14 +707,16 @@ def plan(conn, rep=None) -> dict:
             if len(bars) < 300:
                 dropped[sym] = {"short history": 1}
                 continue
-            good = quality_years(quality, sym)
+            good, unread = quality_years(quality, sym)
             last_entry = (date.fromisoformat(bars[-1].date) - timedelta(days=SPEC["dte"][1])).isoformat()
 
-            def listed(d: str, exp: str, s: str = sym, good: set[str] = good) -> bool:
+            def listed(
+                d: str, exp: str, s: str = sym, good: set[str] = good, unread: set[str] = unread
+            ) -> bool:
+                if d >= SPEC["fetch_from"]:
+                    return d[:4] in good or d[:4] in unread
                 if d[:4] not in good:
                     return False
-                if d >= SPEC["fetch_from"]:
-                    return True
                 if s not in design and d < "2020-01-01":
                     return False
                 return (
@@ -773,31 +802,32 @@ def trades(inputs: Inputs, conn, rep: core_progress.Reporter) -> dict:
     return {"entries": entries, "pairs": pairs, "coverage": cover}
 
 
+def study_doc(inputs: Inputs, conn, rep: core_progress.Reporter, rate) -> tuple[dict, dict]:
+    """The whole study on what `inputs` declares: the judged arms and the result document."""
+    got = trades(inputs, conn, rep)
+    pairs = got["pairs"]
+    arms = {f"{s}:block-current": cycle_rows(pairs[s], rate, band="block", base="current") for s in SIDES}
+    coverage = {
+        f"{s}:block-current": {k: got["coverage"][s][k] for k in ("eligible", "skipped")} for s in SIDES
+    }
+    doc = result_doc(arms, coverage)
+    gate_cost_stress(doc, pairs, rate)
+    doc["beside"] = beside(pairs, doc, rate)
+    doc["haircut_neighbours"] = neighbours(got["entries"], chain_reader(inputs, conn), doc, rate, rep)
+    doc["skips"] = {s: dict(got["coverage"][s]["why"]) for s in SIDES}
+    doc["inputs"] = inputs.fingerprint(conn)
+    return arms, doc
+
+
 def cmd_study(args) -> int:
     results = out_dir()
     inputs = Inputs(results / "path_requests.json")
     conn = chain_store()
-    rate = rate_reader()
     try:
         with study_run.reporter(125, args.smoke) as rep:
-            got = trades(inputs, conn, rep)
-            pairs = got["pairs"]
-            arms = {
-                f"{s}:block-current": cycle_rows(pairs[s], rate, band="block", base="current") for s in SIDES
-            }
-            coverage = {
-                f"{s}:block-current": {k: got["coverage"][s][k] for k in ("eligible", "skipped")}
-                for s in SIDES
-            }
-            doc = result_doc(arms, coverage)
-            gate_cost_stress(doc, pairs, rate)
-            doc["beside"] = beside(pairs, doc, rate)
-            doc["haircut_neighbours"] = neighbours(got["entries"], chain_reader(inputs, conn), doc, rate)
-            doc["skips"] = {s: dict(got["coverage"][s]["why"]) for s in SIDES}
-            read = inputs.fingerprint(conn)
+            arms, doc = study_doc(inputs, conn, rep, rate_reader())
     finally:
         conn.close()
-    doc["inputs"] = read
     kit_rows.write(Path(args.out).parent if args.out else results, rows_file(arms, doc), smoke=args.smoke)
     return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
 
