@@ -463,6 +463,15 @@ def test_the_verifier_is_told_which_translations_the_schema_forces_and_nothing_m
     assert "Anything else the automation adds or changes is a difference" in script.VERIFY_PROMPT
 
 
+def test_a_max_open_the_pages_own_schedule_implies_is_written_and_excused(script):
+    """The same page's monthly 45-day strangle passed with max_open 2 on SPY and was refused for it on
+    IWM: entries that come before the last one exits keep that many open, so the scout writes the
+    overlap and the verifier excuses exactly that count, never one the page's schedule does not give."""
+    assert "the number its own stated schedule and holding period keep open at once" in script.PROMPT
+    first = script.ALLOWED_TRANSLATIONS[0]
+    assert "entry schedule and holding period" in first and "exactly" in first
+
+
 def test_a_bare_days_to_expiration_is_written_as_the_first_listed_expiry_that_far_out(script):
     """An IWM strangle was refused for `dte` 45 with a 3-day tolerance where its page said "45 DTE",
     while the same page's SPY strangle, written `at_least` 45, passed: the scout writes one form,
