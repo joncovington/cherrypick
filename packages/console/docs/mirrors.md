@@ -45,7 +45,10 @@ a mirror with a test against the module itself. These are the current ones.
 - **Compare › studies is bridged** (`services/studyCompareBridge.ts`, memoised 30 s per argument):
   `cherrypick.cli study-compare`, renamed to camelCase; a cell's `verdict` is kept only on a cell of
   kind `verdict`, and the `detail` block under the table is rebuilt field by field, so no verdict word
-  in it reaches the page. Pinned by `server/test/study-compare-routes.test.ts`, with the route's gate and
+  in it reaches the page. An observation's `observation` block comes through as `replays` and
+  `alreadyRead`; its cells are never shaped as `verdict` and its arms carry no verdict word, whatever
+  the reply says. A cell's `via` survives on a reading only, a column's `observed` as names, and a fact
+  with no count (both `count` and `of` null) with its words. Pinned by `server/test/study-compare-routes.test.ts`, with the route's gate and
   argument checks.
 - **Model a trade is bridged** (`services/manageModelBridge.ts`): `/api/manage/model`
   runs `python -m cherrypick.manage model` with the name and the leg text, refused here before any

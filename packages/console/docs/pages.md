@@ -1955,6 +1955,28 @@ study's tail bootstrap per window and each arm's whole span where it is a readin
 takes about ten seconds; the bridge memoises 30 s and allows
 two minutes. Every figure and word is the Python side's; the tab draws.
 
+An observation (the register status `observation`: a study declared and run, never judged) carries a
+dashed "observation" mark where a verdict would stand, on its chip, its table group and its entry in the
+verdict box, never "no verdict"; each add-a-study option ends with its register status, and one that
+cannot be compared with "not comparable: why". Its verdict-box entry lists no arms: it says "no rule, so
+no verdict", then either the studies it replays and that its figures fill those arms' "not replayed
+here" cells, marked "via N", or that it is a structure no study judged, read on its declared reading
+bars; its declared words on sessions already read follow. With no verdict among the picks the box
+closes "No pick here carries a verdict: every figure on this page is a reading." The strip names who
+read each window, observations included ("read by …"). A replay's arm the orchestrator placed under the
+arm it replays shows there as a reading marked "via N", its title naming the replay; an observation
+whose every arm moved has no table group of its own. Nothing of an observation shows VERDICT, even a
+cell a reply calls one. With no recorded verdict among the picks, the two verdict tiles show "no
+recorded verdict" and a dash in place of a count. An observation's lines and chip swatches are dashed
+(one optional `dashed` flag on `TimeLineChart` and on `LineChart`, off by default); its replays of a
+picked study's baseline arm are drawn to begin with; it has no row in the judged-window strip, and the
+strip is left off when every pick is an observation. On paper, with both kinds picked, one sentence
+under the verdicts names the observations: every figure of theirs is a reading. The picker's remove and
+add controls and the fill switch are 44 px on a tablet, a phone or a coarse pointer, as the chart's
+chips are. `tools/states/compare-studies-observations.json` is an invented scenario of all three
+states (a replay with its replayed studies picked, the replay alone, observations only) on both fills,
+for `ui-check --fixture`.
+
 A Print button beside the source chip (`pages/Compare/StudiesPrint.tsx`) opens the browser's own
 print of the page as it stands; the console writes no file, and a PDF is the browser's "Save as PDF".
 The paper is landscape Letter, white. It opens with a title naming the picks and the fill, then the

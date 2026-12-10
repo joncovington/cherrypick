@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { StudyCompare, StudyCompareCell, StudyCompareDetail, StudyCompareStudy } from "@console/shared";
-import { ComparisonView, WindowStrip, columnRole, parsePicks, spanLabel } from "../src/pages/Compare/StudiesTab";
-import { Cumulative, defaultLines } from "../src/pages/Compare/StudiesDetail";
+import { ComparisonView, Picker, WindowStrip, columnRole, parsePicks, spanLabel } from "../src/pages/Compare/StudiesTab";
+import { Cumulative, Facts, defaultLines } from "../src/pages/Compare/StudiesDetail";
+import { LineChart } from "../src/components/Charts";
+import { lineOptions } from "../src/components/chart/TimeLineChart";
 import { LICENCE_LINE, PrintHead, printPageRule, printTitle } from "../src/pages/Compare/StudiesPrint";
 import { CompareHeaderControls } from "../src/lightbox/manifests/CompareLightbox";
 import { Card } from "../src/components/DataTable";
@@ -29,6 +31,7 @@ const cell = (column: string, kind: StudyCompareCell["kind"], extra: Partial<Stu
   rows: 120,
   first: "2020-01-02",
   last: "2022-05-13",
+  via: null,
   ...extra,
 });
 
@@ -49,15 +52,16 @@ const study = (s: string, cells: StudyCompareCell[], extra: Partial<StudyCompare
   windows: [],
   arms: [{ arm: "stop1", verdict: "fail", why: "the design part failed on delta", baseline: true, failed: ["delta"], cells }],
   cutBefore: null,
+  observation: null,
   ...extra,
 });
 
 const DATA: StudyCompare = {
   fill: "model",
   columns: [
-    { key: "c0", from: "2020-01-02", through: "2022-05-13", judged: ["item124"], reported: [], whole: false },
-    { key: "c1", from: "2022-05-16", through: "2026-12-04", judged: ["item123"], reported: ["item124"], whole: false },
-    { key: "c2", from: "2020-01-02", through: "2026-12-04", judged: [], reported: [], whole: true },
+    { key: "c0", from: "2020-01-02", through: "2022-05-13", judged: ["item124"], reported: [], observed: [], whole: false },
+    { key: "c1", from: "2022-05-16", through: "2026-12-04", judged: ["item123"], reported: ["item124"], observed: [], whole: false },
+    { key: "c2", from: "2020-01-02", through: "2026-12-04", judged: [], reported: [], observed: [], whole: true },
   ],
   studies: [
     study("item124", [cell("c0", "verdict", { verdict: "fail" }), cell("c1", "reading", { meanNet: -6 }), cell("c2", "reading")]),
@@ -371,8 +375,10 @@ describe("the readings under the table", () => {
     expect(h.match(/<div class="scs-table-wrap"><table/g)).toHaveLength(tables);
   });
 
-  it("makes the chart's line chips 44px on a tablet, a phone or a coarse pointer", () => {
-    expect(css).toMatch(/@media \(max-width: 820px\), \(pointer: coarse\) \{\s*\.scs-line,\s*\.scs-print \{ min-height: 44px; \}/);
+  it("makes the chart's line chips, the picker's controls and the fill switch 44px on a tablet, a phone or a coarse pointer", () => {
+    expect(css).toMatch(
+      /@media \(max-width: 820px\), \(pointer: coarse\) \{\s*\.scs-line,\s*\.scs-print,\s*\.scs-x,\s*\.scs-add select,\s*\.scs-fill button \{ min-height: 44px; \}\s*\.scs-x \{ min-width: 44px; \}/,
+    );
   });
 });
 
@@ -554,5 +560,200 @@ describe("printing the comparison", () => {
         f.join("/"),
       ).toEqual([]);
     }
+  });
+});
+
+// --------------------------------------------------------------------------- slice 4: observations
+const OBS_REPLAY = study("item9300", [], {
+  status: "observation",
+  verdictFill: null,
+  observation: { replays: { r_hold: { study: "item124", arm: "stop1" } }, alreadyRead: "Those sessions were already read by item 124." },
+  arms: [],
+});
+const OBS_NEW = study("item9301", [], {
+  title: "a condor beside them",
+  status: "observation",
+  verdictFill: null,
+  observation: { replays: {}, alreadyRead: null },
+  arms: [
+    {
+      arm: "hold",
+      verdict: null,
+      why: null,
+      baseline: true,
+      failed: [],
+      cells: [cell("c0", "reading"), cell("c1", "reading"), cell("c2", "reading")],
+    },
+  ],
+});
+const HOST = study("item124", [
+  cell("c0", "verdict", { verdict: "fail" }),
+  cell("c1", "reading", { via: "item9300", meanNet: 7 }),
+  cell("c2", "reading"),
+]);
+const OBS_DATA: StudyCompare = {
+  ...DATA,
+  columns: [
+    { ...DATA.columns[0]!, observed: ["item9301"] },
+    { key: "c1", from: "2022-05-16", through: "2026-12-04", judged: [], reported: [], observed: ["item9300", "item9301"], whole: false },
+    { ...DATA.columns[2]!, observed: ["item9301"] },
+  ],
+  studies: [HOST, OBS_REPLAY, OBS_NEW],
+};
+const ONLY_OBS: StudyCompare = {
+  ...OBS_DATA,
+  studies: [{ ...OBS_REPLAY, arms: OBS_NEW.arms.map((a) => ({ ...a, arm: "r_hold" })) }, OBS_NEW],
+};
+
+describe("observations", () => {
+  const picker = (picks: string[], list: StudyCompareStudy[], shown: StudyCompareStudy[]) =>
+    renderToString(<Picker picks={picks} list={list} shown={shown} setPicks={() => undefined} />).replace(/<!--\s*-->/g, "");
+
+  it("marks an observation's chip with the observation mark and no verdict tag", () => {
+    const h = picker(["item124", "item9301"], [], OBS_DATA.studies);
+    const chip = h.slice(h.indexOf("item 9301"));
+    expect(chip).toContain('scs-tag scs-obs">observation<');
+    expect(chip).not.toContain("no verdict");
+    expect(chip).not.toMatch(/verdict-(pass|fail|none)/);
+    expect(h.slice(0, h.indexOf("item 9301"))).toContain("scs-tag verdict-fail");
+  });
+
+  it("ends each add-a-study option with its status, and a non-comparable one with why", () => {
+    const list = [
+      { ...OBS_NEW, comparable: true },
+      { ...OBS_NEW, study: "item65", title: "a map", comparable: false, why: "no rows file" },
+      { ...HOST, study: "item126", status: "declared", comparable: false, why: "no result" },
+    ];
+    const h = picker([], list, []);
+    expect(h).toContain("item9301 · a condor beside them · observation</option>");
+    expect(h).toContain("item65 · a map · observation · not comparable: no rows file</option>");
+    expect(h).toContain("item126 · item124 title · declared · not comparable: no result</option>");
+    expect(h).not.toContain("no verdict");
+  });
+
+  it("says in the verdict box what each observation is, with no arm list and no verdict word", () => {
+    const h = html(OBS_DATA);
+    const box = h.slice(h.indexOf("scs-verdicts"), h.indexOf("scs-reading-note")).replace(/&#x27;/g, "'");
+    const replay = box.slice(box.indexOf("Item 9300"), box.indexOf("Item 9301"));
+    expect(replay).toContain('scs-tag scs-obs">observation<');
+    expect(replay).toContain("no rule, so no verdict");
+    expect(replay).toContain(
+      "It replays item 124's arms; its figures fill those arms' \u201cnot replayed here\u201d cells, marked via 9300.",
+    );
+    expect(replay).toContain("Those sessions were already read by item 124.");
+    expect(replay).not.toContain("<li");
+    const fresh = box.slice(box.indexOf("Item 9301"));
+    expect(fresh).toContain("A structure no study judged: its rows are readings on its declared reading bars, every window.");
+    expect(fresh).not.toContain("<li");
+    expect(box).not.toContain("no verdict<");
+    expect(h).toContain("Everything else here is a reading, never a verdict.");
+  });
+
+  it("closes the box saying no pick carries a verdict when only observations are picked", () => {
+    const h = html(ONLY_OBS);
+    expect(h).toContain("No pick here carries a verdict: every figure on this page is a reading.");
+    expect(h).not.toContain("Everything else here is a reading");
+  });
+
+  it("names who read each window, observations included", () => {
+    expect(columnRole(OBS_DATA.columns[0]!, OBS_DATA.studies)).toEqual({ role: "judged", who: "item 124 judged here; read by item 9301" });
+    expect(columnRole(OBS_DATA.columns[1]!, OBS_DATA.studies)).toEqual({ role: "read", who: "read by item 9300, item 9301" });
+    expect(columnRole(DATA.columns[1]!, DATA.studies)).toEqual({ role: "judged", who: "item 123 judged here; read by item 124" });
+  });
+
+  it("marks an observation's group, shows a via cell as a reading, and never VERDICT on an observation", () => {
+    const h = html(OBS_DATA);
+    const table = h.slice(h.indexOf("scs-table-wrap"));
+    expect(table.match(/VERDICT/g)).toHaveLength(1);
+    expect(table).toContain(
+      '<span class="scs-mark scs-reading">reading</span><span class="scs-via" title="item 9300\u2019s replay, read on its own reading bars">via 9300</span>',
+    );
+    const group = table.slice(table.indexOf("Item 9301"));
+    expect(group).toContain('scs-tag scs-obs">observation<');
+    expect(group).not.toContain("VERDICT");
+    // Every arm of item 9300 sits under item 124's: its own group would be empty, so it is not drawn.
+    expect(table).not.toContain("Item 9300");
+  });
+
+  it("never draws VERDICT on an observation's cell, even one the reply calls a verdict", () => {
+    const forged = { ...OBS_NEW, arms: [{ ...OBS_NEW.arms[0]!, cells: [cell("c0", "verdict", { verdict: "pass" })] }] };
+    const h = html({ ...OBS_DATA, studies: [forged] });
+    expect(h).not.toContain("VERDICT");
+    expect(h).toContain('<span class="scs-mark scs-reading">reading</span>');
+  });
+
+  it("draws a tile with nothing to count as its words, and the delta tile as a dash", () => {
+    const facts = [
+      { key: "passed", count: null, of: null, words: "no recorded verdict", rule: "recorded verdicts" },
+      { key: "cleared", count: 1, of: 4, words: "readings clear all three bars", rule: "reading cells" },
+      { key: "delta_only", count: null, of: null, words: "no recorded verdict", rule: "recorded fails" },
+    ];
+    const h = strip(renderToString(<Facts data={{ ...ONLY_OBS, facts }} />));
+    expect(h).toContain('<span class="scs-fact-count">no recorded verdict</span>');
+    expect(h).toContain('<span class="scs-fact-count">1 of 4</span>');
+    expect(h).toContain('<span class="scs-fact-count">—</span>');
+    expect(h).not.toContain("null");
+  });
+
+  it("dashes an observation's lines and swatches, and draws its replays by the replayed baseline", () => {
+    const detail: StudyCompareDetail = {
+      ...DETAIL,
+      cumulative: [
+        ...DETAIL.cumulative.filter((c) => c.study === "item124"),
+        {
+          study: "item9300",
+          arm: "r_hold",
+          points: [
+            ["2022-05-16", 100],
+            ["2022-05-17", 200],
+          ],
+          judged: [],
+          words: null,
+        },
+        {
+          study: "item9301",
+          arm: "hold",
+          points: [
+            ["2020-01-02", 50],
+            ["2020-01-03", 60],
+          ],
+          judged: [],
+          words: null,
+        },
+      ],
+    };
+    const shown = OBS_DATA.studies;
+    expect(defaultLines(shown)).toEqual(["item124:stop1", "item9300:r_hold", "item9301:hold"]);
+    const d = strip(renderToString(<Cumulative detail={detail} studies={shown} fill="model" />));
+    const twin = d.slice(d.indexOf("scs-print-chart"));
+    expect(twin.match(/stroke-dasharray/g)).toHaveLength(2);
+    expect(d).toContain("scs-swatch scs-dashed");
+    // The judged-window strip has no row for an observation: it judged nothing.
+    expect(d).toContain("124 judged");
+    expect(d).not.toContain("9300 judged");
+    expect(d).not.toContain("9301 judged");
+    // With only observations picked there is nothing judged to draw: no strip at all.
+    const only = strip(renderToString(<Cumulative detail={detail} studies={ONLY_OBS.studies} fill="model" />));
+    expect(only).not.toContain("Judged windows by calendar date");
+  });
+
+  it("leaves a line without the flag as it was", () => {
+    const pts = [
+      { x: "2020-01-02", y: 1 },
+      { x: "2020-01-03", y: 2 },
+    ];
+    expect(renderToString(<LineChart series={[{ label: "a", points: pts }]} />)).not.toContain("stroke-dasharray");
+    expect(renderToString(<LineChart series={[{ label: "a", points: pts, dashed: true }]} />)).toContain("stroke-dasharray");
+    expect(lineOptions({ label: "a", points: pts }, "#fff").lineStyle).toBe(0);
+    expect(lineOptions({ label: "a", points: pts, dashed: true }, "#fff").lineStyle).not.toBe(0);
+  });
+
+  it("names the observations on paper when both kinds are picked, and only then", () => {
+    const sentence = "Items 9300 and 9301 are observations: every figure of theirs is a reading.";
+    const h = html(OBS_DATA);
+    expect(h).toContain(sentence);
+    expect(h.lastIndexOf("scs-print-only", h.indexOf(sentence))).toBeGreaterThan(h.indexOf("scs-verdicts") - 1);
+    expect(html(ONLY_OBS)).not.toContain("are observations");
+    expect(html(DATA)).not.toContain("observation");
   });
 });

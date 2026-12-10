@@ -16,6 +16,7 @@ import type {
   StudyCompareFilter,
   StudyCompareFilterArm,
   StudyCompareGroup,
+  StudyCompareObservation,
   StudyComparePair,
   StudyComparePairCell,
   StudyCompareStudy,
@@ -102,7 +103,15 @@ function toColumn(v: unknown): StudyCompareColumn | null {
   const from = s(r["from"]);
   const through = s(r["through"]);
   if (key === null || from === null || through === null) return null;
-  return { key, from, through, judged: strings(r["judged"]), reported: strings(r["reported"]), whole: r["whole"] === true };
+  return {
+    key,
+    from,
+    through,
+    judged: strings(r["judged"]),
+    reported: strings(r["reported"]),
+    observed: strings(r["observed"]),
+    whole: r["whole"] === true,
+  };
 }
 
 function toBars(v: unknown): Record<string, StudyCompareBar> {
@@ -116,11 +125,14 @@ function toBars(v: unknown): Record<string, StudyCompareBar> {
 
 const KINDS = ["verdict", "reading", "empty"] as const;
 
-function toCell(v: unknown): StudyCompareCell | null {
+/** One cell. An observation's cell is never a verdict, whatever the reply says: one marked so is
+ *  shaped as a reading. A `via` rides on a reading only. */
+function toCell(v: unknown, observation: boolean): StudyCompareCell | null {
   const r = rec(v);
   const column = s(r["column"]);
-  const kind = KINDS.find((k) => k === r["kind"]);
-  if (column === null || kind === undefined) return null;
+  const said = KINDS.find((k) => k === r["kind"]);
+  if (column === null || said === undefined) return null;
+  const kind = observation && said === "verdict" ? "reading" : said;
   return {
     column,
     kind,
@@ -135,21 +147,35 @@ function toCell(v: unknown): StudyCompareCell | null {
     rows: n(r["rows"]),
     first: s(r["first"]),
     last: s(r["last"]),
+    via: kind === "reading" ? s(r["via"]) : null,
   };
 }
 
-function toArm(v: unknown): StudyCompareArm | null {
+function toArm(v: unknown, observation: boolean): StudyCompareArm | null {
   const r = rec(v);
   const arm = s(r["arm"]);
   if (arm === null) return null;
   return {
     arm,
-    verdict: s(r["verdict"]),
-    why: s(r["why"]),
+    verdict: observation ? null : s(r["verdict"]),
+    why: observation ? null : s(r["why"]),
     baseline: r["baseline"] === true,
-    failed: strings(r["failed"]),
-    cells: list(r["cells"]).map(toCell).filter(nonNull),
+    failed: observation ? [] : strings(r["failed"]),
+    cells: list(r["cells"])
+      .map((c) => toCell(c, observation))
+      .filter(nonNull),
   };
+}
+
+function toObservation(v: unknown): StudyCompareObservation | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  const r = rec(v);
+  const replays: Record<string, StudyCompareArmRef> = {};
+  for (const [arm, x] of Object.entries(rec(r["replays"]))) {
+    const ref = toRef(rec(x));
+    if (ref !== null) replays[arm] = ref;
+  }
+  return { replays, alreadyRead: s(r["already_read"]) };
 }
 
 function toWindow(v: unknown): StudyCompareWindow | null {
@@ -164,6 +190,7 @@ function toStudy(v: unknown): StudyCompareStudy | null {
   const r = rec(v);
   const study = s(r["study"]);
   if (study === null) return null;
+  const observation = toObservation(r["observation"]);
   return {
     study,
     id: n(r["id"]),
@@ -179,8 +206,11 @@ function toStudy(v: unknown): StudyCompareStudy | null {
     verdictFill: s(r["verdict_fill"]),
     fills: strings(r["fills"]),
     windows: list(r["windows"]).map(toWindow).filter(nonNull),
-    arms: list(r["arms"]).map(toArm).filter(nonNull),
+    arms: list(r["arms"])
+      .map((a) => toArm(a, observation !== null))
+      .filter(nonNull),
     cutBefore: s(r["cut_before"]),
+    observation,
   };
 }
 
@@ -191,7 +221,9 @@ function toFact(v: unknown): StudyCompareFact | null {
   const of = n(r["of"]);
   const words = s(r["words"]);
   const rule = s(r["rule"]);
-  if (key === null || count === null || of === null || words === null || rule === null) return null;
+  if (key === null || words === null || rule === null) return null;
+  // Both counted or neither: a count with nothing it is out of is no fact.
+  if ((count === null) !== (of === null)) return null;
   return { key, count, of, words, rule };
 }
 

@@ -16,8 +16,14 @@ import { fmtMoney } from "../../lib/format";
  * Compare › studies, under the table: the readings the backtest read from each pick's rows (its
  * `detail` block) and the facts the orchestrator counted. Every card here is a reading and says so; none
  * shows VERDICT. Every figure, word and pair is the bridge's: the page picks which lines to draw and
- * formats, and works nothing out. Money is labelled by the fill read.
+ * formats, and works nothing out. Money is labelled by the fill read. An observation's lines and swatches
+ * are dashed, and it has no row in the judged-window strip: it judged nothing.
  */
+
+/** Whether a study is an observation: its result says so, or the register does where there is no result read. */
+export function isObservation(s: StudyCompareStudy): boolean {
+  return s.observation !== null || s.status === "observation";
+}
 
 function name(s: string): string {
   return s.replace(/^item/, "");
@@ -62,10 +68,12 @@ export function Facts({ data, className }: { data: StudyCompare; className?: str
       <div className="scs-facts">
         {data.facts.map((f) => (
           <div key={f.key} className="scs-fact">
+            {/* Nothing to count (no recorded verdict among the picks): the words stand in the count's
+                place, and the delta tile, a count of verdicts too, shows a dash above them. */}
             <span className="scs-fact-count">
-              {f.count} of {f.of}
+              {f.count === null || f.of === null ? (f.key === "delta_only" ? "—" : f.words) : `${f.count} of ${f.of}`}
             </span>
-            <span className="scs-fact-words">{f.words}</span>
+            {f.count === null && f.key !== "delta_only" ? null : <span className="scs-fact-words">{f.words}</span>}
             <span className="scs-fact-rule muted">rule: {f.rule}</span>
           </div>
         ))}
@@ -88,16 +96,28 @@ function key(c: StudyCompareArmRef): string {
   return `${c.study}:${c.arm}`;
 }
 
-/** The arms a chart draws before anyone picks: each study's baseline arm. */
+/** The arms a chart draws before anyone picks: each study's baseline arm, and each arm of an
+ *  observation that sits under a picked study's baseline arm (its replay of that arm). */
 export function defaultLines(studies: StudyCompareStudy[]): string[] {
-  return studies.flatMap((s) => s.arms.filter((a) => a.baseline).map((a) => key({ study: s.study, arm: a.arm })));
+  return studies.flatMap((s) => {
+    const own = s.arms.filter((a) => a.baseline).map((a) => key({ study: s.study, arm: a.arm }));
+    const merged = Object.entries(s.observation?.replays ?? {})
+      .filter(
+        ([arm, r]) =>
+          !s.arms.some((a) => a.arm === arm) &&
+          studies.some((t) => t.study === r.study && t.arms.some((a) => a.arm === r.arm && a.baseline)),
+      )
+      .map(([arm]) => key({ study: s.study, arm }));
+    return [...own, ...merged];
+  });
 }
 
 /** Each study's judged windows on a calendar-date track of its own. The chart above spaces trading
  *  days evenly, so the strip is not drawn as if aligned to the plot; it carries its own end dates. */
 function JudgedBands({ curves, studies }: { curves: StudyCompareCurve[]; studies: StudyCompareStudy[] }) {
   const all = curves.flatMap((c) => c.points.map((p) => p[0]));
-  if (all.length === 0) return null;
+  const judging = studies.filter((s) => !isObservation(s));
+  if (all.length === 0 || judging.length === 0) return null;
   const first = all.reduce((a, b) => (a < b ? a : b));
   const last = all.reduce((a, b) => (a > b ? a : b));
   const lo = Date.parse(first);
@@ -113,7 +133,7 @@ function JudgedBands({ curves, studies }: { curves: StudyCompareCurve[]; studies
           <span>{last}</span>
         </span>
       </div>
-      {studies.map((s) => {
+      {judging.map((s) => {
         const c = curves.find((x) => x.study === s.study);
         return (
           <div key={s.study} className="scs-band-row">
@@ -135,6 +155,15 @@ function JudgedBands({ curves, studies }: { curves: StudyCompareCurve[]; studies
   );
 }
 
+/** A line's key in a chip or the paper legend: solid, or dashed for an observation's line. */
+function Swatch({ color, dashed }: { color: string; dashed: boolean }) {
+  return dashed ? (
+    <span className="scs-swatch scs-dashed" style={{ color }} />
+  ) : (
+    <span className="scs-swatch" style={{ background: color }} />
+  );
+}
+
 export function Cumulative({
   detail,
   studies,
@@ -146,6 +175,7 @@ export function Cumulative({
 }) {
   const [on, setOn] = useState<string[]>(() => defaultLines(studies));
   const colour = (c: StudyCompareCurve) => SERIES_COLORS[detail.cumulative.indexOf(c) % SERIES_COLORS.length]!;
+  const observations = new Set(studies.filter(isObservation).map((s) => s.study));
   // Memoized: the paper twin spaces the union of dates with an indexOf per point.
   const series = useMemo(
     () =>
@@ -155,8 +185,10 @@ export function Cumulative({
           label: ref(c),
           color: SERIES_COLORS[detail.cumulative.indexOf(c) % SERIES_COLORS.length]!,
           points: byDay(c.points),
+          dashed: observations.has(c.study),
         })),
-    [detail, on],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `observations` is derived from `studies`
+    [detail, on, studies],
   );
   const cents = (v: number) => fmtMoney(v / 100);
   // The zero line reads "$0": a figure shown as $0.00 on this page means a figure, never an axis.
@@ -175,7 +207,7 @@ export function Cumulative({
             <div className="scs-print-legend">
               {series.map((s) => (
                 <span key={s.label}>
-                  <span className="scs-swatch" style={{ background: s.color }} />
+                  <Swatch color={s.color} dashed={s.dashed} />
                   {s.label}
                 </span>
               ))}
@@ -208,7 +240,7 @@ export function Cumulative({
                     title={c.words ?? undefined}
                     onClick={() => setOn(pressed ? on.filter((x) => x !== k) : [...on, k])}
                   >
-                    <span className="scs-swatch" style={{ background: colour(c) }} />
+                    <Swatch color={colour(c)} dashed={observations.has(c.study)} />
                     {c.arm}
                   </button>
                 );

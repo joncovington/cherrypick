@@ -372,6 +372,8 @@ export interface StudyCompareColumn {
   judged: string[];
   /** The studies that replayed and reported this span without judging it. */
   reported: string[];
+  /** The picked observations with a reading in this column, a replay's by its own study. */
+  observed: string[];
   whole: boolean;
 }
 
@@ -401,6 +403,9 @@ export interface StudyCompareCell {
   rows: number | null;
   first: string | null;
   last: string | null;
+  /** On a reading only: the observation whose replay this reading is, in a replayed arm's
+   *  "not replayed here" cell. Its own reading bars, never the replayed study's verdict. */
+  via: string | null;
 }
 
 export interface StudyCompareArm {
@@ -420,6 +425,13 @@ export interface StudyCompareWindow {
   from: string;
   through: string;
   judged: boolean;
+}
+
+/** An observation's declaration as its result echoes it: each own arm's replayed `{study, arm}`
+ *  (none for a new structure), and its words on sessions already read. */
+export interface StudyCompareObservation {
+  replays: Record<string, StudyCompareArmRef>;
+  alreadyRead: string | null;
 }
 
 /** One picked study: the register's words, and its cells when it can be compared. */
@@ -442,6 +454,8 @@ export interface StudyCompareStudy {
   arms: StudyCompareArm[];
   /** Set when the figures under the table stop before this date (a seen holdout's first split). */
   cutBefore: string | null;
+  /** Set on an observation: a study declared and run, never judged. Every figure of it is a reading. */
+  observation: StudyCompareObservation | null;
 }
 
 export interface StudyCompareDefinition {
@@ -449,11 +463,12 @@ export interface StudyCompareDefinition {
   text: string;
 }
 
-/** A fact counted from the record and the table, with the rule it was counted by. */
+/** A fact counted from the record and the table, with the rule it was counted by. `count` and `of`
+ *  are null when there is nothing to count (no recorded verdict among the picks); `words` says so. */
 export interface StudyCompareFact {
   key: string;
-  count: number;
-  of: number;
+  count: number | null;
+  of: number | null;
   words: string;
   rule: string;
 }
