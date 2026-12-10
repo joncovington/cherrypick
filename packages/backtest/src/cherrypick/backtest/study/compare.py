@@ -141,7 +141,25 @@ def load(folder: Path) -> dict:
     doc = _read_result(folder)
     head, rows = _read_rows(folder)
     _check_tie(doc, head, rows)
+    head, rows = _on_model(head, rows)
     return {"study": folder.name, "doc": doc, "head": head, "rows": rows}
+
+
+def _on_model(head: dict, rows: list[dict]) -> tuple[dict, list[dict]]:
+    """A study that recorded no model rows, only rows on its own verdict fill under another name
+    (items 90, 92, 97, 98 and 127 call it `verdict`), is read on model as that fill. The reply's
+    `fills` and `verdict_fill` echo the names the study wrote, so words on another fill name them."""
+    name, fills = head.get("verdict_fill"), head.get("fills") or []
+    if name is None or name in FILLS or "model" in fills:
+        return head, rows
+    swap = {name: "model"}
+    head = {
+        **head,
+        "fills": [swap.get(f, f) for f in fills],
+        "recorded": {"fills": fills, "verdict_fill": name},
+    }
+    head["verdict_fill"] = "model"
+    return head, [{**r, "fill": swap.get(r["fill"], r["fill"])} for r in rows]
 
 
 def listing(root: Path) -> list[dict]:
@@ -427,8 +445,8 @@ def compare(
         out_studies.append({
             "study": s["study"],
             "comparable": True,
-            "verdict_fill": head.get("verdict_fill"),
-            "fills": head.get("fills"),
+            "verdict_fill": head.get("recorded", head).get("verdict_fill"),
+            "fills": head.get("recorded", head).get("fills"),
             "windows": head["windows"],
             "splits": doc["rule"].get("splits") or [],
             **({"cut_before": cut} if (cut := kit_detail.cut_of(s, only)) else {}),
