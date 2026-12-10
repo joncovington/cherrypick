@@ -140,7 +140,8 @@ STORES: list[dict[str, Any]] = [
         "served (not split-adjusted), from 2021-01-04",
         "built_by": "python -m cherrypick.backtest fetch-stock-minutes --symbols A,B --from D --to D "
         "(the full set's stock-minutes step, nightly for fullset.STOCK_SYMBOLS)",
-        "used_by": "none yet: kept for the retests on stock minutes (the ladder, items 39 and 89)",
+        "used_by": "item 129, the ladder's paper rules at real stock quotes "
+        "(packages/backtest/scripts/share_ladder_quotes_item129.py)",
     },
     {
         "file": "addon_weeklies.db",
