@@ -12869,7 +12869,7 @@ for it, and changed once since (below).*
 clear read?", then "declare it, IV rank only. I'll take all of your new item recommendations." A
 retest of item 92's IV-rank arms on other names, with each name's own implied vol in place of a vol
 index, one row per entry, and the filter's own test as the judgment. Realised-under-implied is not
-carried over: in item 92 it kept the worse entries. Declared before any option price is read for it.*
+carried over: the user asked for IV rank only. Declared before any option price is read for it.*
 
 - **Question:** on the owner's monthly cycle, managed by the owner's credit-trade rules, do the short
   puts and put credit spreads a name's own IV rank keeps earn more on their buying power than the ones
@@ -12881,10 +12881,9 @@ carried over: in item 92 it kept the worse entries. Declared before any option p
   it: high implied vol often comes before a real move (a report, a sell-off), and the kept entries may
   only carry more delta into a falling market.
 - **What was seen before declaring, said out loud:**
-  - Item 92's result, rebuilt on 2026-12-09: every arm failed in design on both of its rules.
-    - The IV-rank arms came closer than the realised-under-implied arms, but were underpowered: one row a
-      month pooled over four funds.
-    - Its result files had shown holdout figures before (its `holdout_seen` mark of 2026-11-30).
+  - Item 92's result, rebuilt on 2026-12-09: every arm failed in design on both of its rules. Its
+    design judged one row a month pooled over four funds, so it could detect only a large edge.
+  - Item 92's result files had shown holdout figures before (its `holdout_seen` mark of 2026-11-30).
     - So its four funds (SPY, QQQ, IWM, GLD) are left out here, and its threshold of 30 is kept as
       declared there, not re-chosen.
   - This store's path dates for the candidate names (which monthly expiries hold a path, and from when),
@@ -12903,7 +12902,8 @@ carried over: in item 92 it kept the worse entries. Declared before any option p
   - Today's list is hindsight (B11), and a point-in-time bar is applied at each entry (below).
 - **The base trade (`SPEC`), item 92's, its functions copied so a change to one study cannot move the
   other:**
-  - **Cycle:** each monthly expiry from 2016-03-18 to 2026-11-20.
+  - **Cycle:** each monthly expiry from 2016-03-18 to 2026-11-20 (in a Good Friday month, the Thursday,
+    the date the store holds it under).
   - **Entry:** the first trading session 60 calendar days before the expiry, or the next, and none under
     45 days. One entry per name per cycle, read at the session's close from the end-of-day chain.
   - **Structures:**
@@ -12933,7 +12933,9 @@ carried over: in item 92 it kept the worse entries. Declared before any option p
   `put-ivr50`, `put-ivr70`, `spread-ivr50` and `spread-ivr70`.
 - **Windows:** one run, split at **2020-01-01** (the suite's split). Design runs from each name's first
   rank (about 2017) to 2019, and the holdout from 2020. The holdout is read only after a design pass of
-  both rules.
+  both rules: the kit opens its bars' holdout on the bars alone, so the script closes it again
+  (`withhold`) unless the filter's design passed too, and the bars then give no verdict. A reported arm
+  reads only the parts its structure's judged arm read.
 - **The rule, two literals in the script; a pass needs both:**
   - **`FILTER_RULE`, the test:**
     - per entry, net over buying power, the entries the rank keeps against those it skips on the same
@@ -12955,8 +12957,9 @@ carried over: in item 92 it kept the worse entries. Declared before any option p
   - **Two arms:** t 2.0 sits above Holm's one-sided bar for two (0.05 / 2, about t 1.96), so Holm never
     binds.
 - **Coverage floor:** a name-year whose chains miss `storequality.meets`' floor in the store's quality
-  report (60% two-sided, 15 strikes a chain) is dropped from both kept and skipped, and named in the
-  result.
+  report as the study finds it (60% two-sided, 15 strikes a chain) is dropped from both kept and
+  skipped, and named in the result. The few paths the chain fetches fall in name-years the report has
+  already read.
 - **Reported, never judged:**
   - per arm and part: entries, win rate, mean and total net, mean return on buying power, credit, days
     held and exits by kind;
@@ -12976,9 +12979,10 @@ carried over: in item 92 it kept the worse entries. Declared before any option p
   - *One crash and its rebound:* the tail bar; each arm reported without 2020-02 to 2020-04.
   - *A few names:* both name-halves must agree in design, and every name is reported.
   - *The management, not the filter:* kept and skipped run the same management.
-- **Minimum detectable effect:** computed by the study from the design's own spread of return on
-  buying power (`core.robustness.planned_mde`, unpaired) and reported beside the verdict under the
-  results directory (a licensed figure, so not here).
+- **Minimum detectable effect:** computed at the cycle, the unit that bounds the power: each design
+  cycle's mean return on buying power over the kept entries, by `core.robustness.planned_mde`
+  (unpaired), and reported beside the verdict under the results directory (a licensed figure, so not
+  here).
 - **Robustness (B13), reported beside the verdict and never used to re-choose:** the ranks of 50 and
   70 as the threshold's neighbours, each year's worst drawdown (`long_run`), the name-halves.
 - **Declared limits (B11):**

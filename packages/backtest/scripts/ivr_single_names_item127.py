@@ -205,10 +205,11 @@ def chain_store():
 
 
 def is_monthly(expiry: str) -> bool:
-    """A third-Friday expiry, or the Thursday before a holiday third Friday."""
+    """A third-Friday expiry, or the Thursday before a holiday third Friday (the date the store labels it;
+    the holiday itself is never one)."""
     d = date.fromisoformat(expiry)
     if d.weekday() == 4:
-        return 15 <= d.day <= 21
+        return 15 <= d.day <= 21 and cal.is_trading_day(d)
     return (
         d.weekday() == 3
         and 15 <= (d + timedelta(days=1)).day <= 21
@@ -575,6 +576,31 @@ def explain(kit_why: str, bars: str, filt: dict) -> str:
     return "the filter and the bars both passed"
 
 
+def withhold(block: dict, allowed: dict[str, set[int]]) -> dict:
+    """The kit's block with each arm's parts outside `allowed` marked not read, their figures dropped:
+    the study's own gate on the kit's holdout. An arm whose design passed but whose holdout is closed
+    here gives no verdict on its bars."""
+    out = {**block, "verdict": dict(block["verdict"]), "arms": {}}
+    for a, b in block["arms"].items():
+        parts = [
+            p
+            if i in allowed[a] or p.get("verdict") == kit_rule.NOT_READ
+            else {
+                "from": p.get("from"),
+                "before": p.get("before"),
+                "n": p.get("n"),
+                "verdict": kit_rule.NOT_READ,
+            }
+            for i, p in enumerate(b["parts"])
+        ]
+        arm = {**b, "parts": parts}
+        if parts != b["parts"]:
+            arm["verdict"] = out["verdict"][a] = ck.NO_VERDICT
+            arm["gated"] = "the holdout is read only after a design pass of both rules"
+        out["arms"][a] = arm
+    return out
+
+
 def arm_sets(entries: list[dict]) -> dict[str, list[dict]]:
     """Each judged and reported name's entries."""
     out = {}
@@ -612,20 +638,34 @@ def document(
 
     split = RULE["splits"][0]
     by_arm = arm_sets(entries)
-    block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS})
-    reported_block = kit_rule.evaluate(RULE, {a: rows[a] for a in REPORTED})
-    kit_why = study_run.with_reasons(block)["arms"]
-    filt, verdicts, arms = {}, {}, {}
+    kit = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS})
+    filt, designs = {}, {}
     for a in ARMS:
         structure = a.split("-", 1)[0]
         base = [t for t in entries if t["structure"] == structure]
-        rule_design = block["arms"][a]["parts"][0]["verdict"] == ck.PASS
+        rule_design = kit["arms"][a]["parts"][0]["verdict"] == ck.PASS
         filt[a] = filter_verdict(filter_parts(base, JUDGED), rule_design)
+        designs[a] = filt[a]["design"]["verdict"]
+    # The bars' holdout, like the filter's, is read only after a design pass of both rules.
+    kit_read = kit_reported.read_parts(kit)
+    allowed = {a: kit_read[a] if designs[a] == ck.PASS else kit_read[a] & {0} for a in ARMS}
+    block = withhold(kit, allowed)
+    read = kit_reported.read_parts(block)
+    # A reported name reads only the parts its structure's judged arm read.
+    for r in REPORTED:
+        read[r] = read[f"{r.split('-', 1)[0]}-{JUDGED}"]
+    reported_block = withhold(kit_rule.evaluate(RULE, {a: rows[a] for a in REPORTED}), read)
+    kit_why = study_run.with_reasons(block)["arms"]
+    verdicts, arms = {}, {}
+    for a in ARMS:
         bars = block["verdict"][a]
         verdicts[a] = combine(bars, filt[a]["verdict"])
-        arms[a] = {**block["arms"][a], "verdict": verdicts[a], "bars_verdict": bars,
-                   "why": explain(kit_why[a]["why"], bars, filt[a])}  # fmt: skip
-    read = {**kit_reported.read_parts(reported_block), **kit_reported.read_parts(block)}
+        arms[a] = {
+            **block["arms"][a],
+            "verdict": verdicts[a],
+            "bars_verdict": bars,
+            "why": explain(kit_why[a]["why"], bars, filt[a]),
+        }
 
     def beside(a: str) -> dict:
         ts = [t for t in by_arm[a] if kit_rule.part_of(t["entry"], RULE["splits"]) in read[a]]
@@ -661,8 +701,14 @@ def document(
         )
 
     def mde(a: str) -> dict | None:
-        design = [t["net"] / t["bp"] for t in by_arm[a] if t["entry"] < split]
-        return robustness.planned_mde(design, len(design), paired=False) if len(design) > 1 else None
+        """At the cycle, the unit that bounds the power: each design cycle's mean return on buying power
+        over its kept entries."""
+        by_cycle: dict[str, list[float]] = defaultdict(list)
+        for t in by_arm[a]:
+            if t["entry"] < split:
+                by_cycle[t["cycle"]].append(t["net"] / t["bp"])
+        means = [statistics.fmean(v) for v in by_cycle.values()]
+        return robustness.planned_mde(means, len(means), paired=False) if len(means) > 1 else None
 
     return {
         **block,

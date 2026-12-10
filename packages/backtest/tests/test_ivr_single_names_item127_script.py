@@ -246,11 +246,37 @@ def test_kept_entries_clearly_above_the_skipped_pass_both_rules():
         assert doc["verdict"][a] == "pass", doc["arms"][a]["why"]
 
 
+def _worse_kept():
+    """The kept entries earn, but less than the skipped: the bars' design passes, the filter's fails."""
+    return _entries(lambda k, e, i, j: (15.0 if k else 40.0) + _wobble(i, j))
+
+
 def test_a_filter_that_keeps_the_worse_entries_fails_bars_that_pass():
-    doc, _ = _doc(_entries(lambda k, e, i, j: (15.0 if k else 40.0) + _wobble(i, j)))
+    doc, _ = _doc(_worse_kept())
     a = m.ARMS[0]
-    assert doc["verdict_bars_only"][a] == "pass" and doc["filter"][a]["verdict"] == "fail"
+    assert doc["arms"][a]["parts"][0]["verdict"] == "pass" and doc["filter"][a]["verdict"] == "fail"
     assert doc["verdict"][a] == "fail" and "skipped" in doc["arms"][a]["why"]
+
+
+def test_the_bars_holdout_waits_for_the_filters_design_pass():
+    doc, rows = _doc(_worse_kept())
+    for a in m.ARMS:
+        assert (
+            doc["arms"][a]["parts"][1]["verdict"] == "not read" and "bars" not in doc["arms"][a]["parts"][1]
+        )
+        assert doc["verdict_bars_only"][a] == "no verdict"
+        assert doc["long_run"]["arms"][a]["left_out"]
+    for a, b in doc["reported"]["beside"].items():
+        assert b["holdout"] == {"entries": 0}, a
+    for a, b in doc["reported"]["rule"]["arms"].items():
+        assert all("bars" not in p for p in b["parts"][1:]), a
+    assert all(r["date"] < SPLIT for r in m.trade_lines(doc, rows)[1:])
+
+
+def test_good_friday_months_declare_one_expiry():
+    assert m.is_monthly("2025-04-17") and not m.is_monthly("2025-04-18")
+    months = [e[:7] for e in m.monthly_expiries()]
+    assert len(months) == len(set(months)) and months[0] == "2016-03" and months[-1] == "2026-11"
 
 
 def test_nothing_reported_shows_a_holdout_the_verdict_did_not_read():
@@ -374,6 +400,44 @@ def test_the_replay_ranks_each_entry_on_the_names_own_iv(tmp_path):
     assert all(0.0 <= t["rank"] <= 100.0 for t in entries)
     assert all(t["ranks"]["ivr30"] == (t["rank"] >= 30) for t in entries)
     assert skips["put"].get("no IV rank", 0) > 0
+
+
+def test_plan_then_a_smoke_and_a_study_write_their_files(tmp_path, monkeypatch):
+    from cherrypick.backtest.study import longrun
+
+    exps = _cycles("2023-12", "2025-03")
+    (tmp_path / "vendor").mkdir()
+    _store(tmp_path / "vendor", exps)
+    db = tmp_path / "vendor" / "eod_chains.db"
+    results = tmp_path / "results"
+    results.mkdir()
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(m, "NAMES", ("AAA",))
+    monkeypatch.setattr(m, "FUNDS", ())
+    monkeypatch.setattr(m, "SPEC", {**m.SPEC, "first_expiry": exps[0], "last_expiry": exps[-1]})
+    monkeypatch.setattr(m, "out_dir", lambda: results)
+    monkeypatch.setattr(m, "chain_store", lambda: sqlite3.connect(db))
+    monkeypatch.setattr(m, "fetch_reports", lambda names: {"source": "x", "failed": [], "dates": {}})
+    monkeypatch.setattr(m, "rate_reader", lambda: lambda _s: 0.02)
+    monkeypatch.setattr(m, "coverage", lambda entries: (entries, []))
+    monkeypatch.setattr(longrun, "market_closes", lambda *a: {})
+    assert m.main(["plan"]) == 0
+    reqs = json.loads((results / "path_requests.json").read_text(encoding="utf-8"))["requests"]
+    assert {(r["symbol"], r["expiration"]) for r in reqs} == {("AAA", e) for e in exps}
+    assert all(
+        r["start"] <= (date.fromisoformat(r["expiration"]) - timedelta(days=66)).isoformat() for r in reqs
+    )
+    monkeypatch.delenv(progress.ENV, raising=False)
+    assert m.main(["study", "--smoke"]) == 0
+    assert (results / "smoke.json").exists() and not (results / "trades.jsonl").exists()
+    monkeypatch.delenv(progress.ENV, raising=False)  # each step is its own process in the queue
+    assert m.main(["study"]) == 0
+    doc = json.loads((results / "results.json").read_text(encoding="utf-8"))
+    head = json.loads((results / "trades.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert head["inputs"] == doc["inputs"] and set(doc["verdict"]) == set(m.ARMS)
+    assert doc["arms"][m.ARMS[0]]["n"] > 0, "the run judged entries"
+    (prog,) = (tmp_path / "home").rglob("ivr_single_names_item127-study*.json")
+    assert json.loads(prog.read_text(encoding="utf-8"))["state"] == "done"
 
 
 def test_the_study_does_not_go_quiet(tmp_path):
