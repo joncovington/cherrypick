@@ -168,9 +168,81 @@ def test_a_change_to_what_the_shared_module_imports_marks_its_importers_stale(co
     assert sv.state(doc, [], common_repo)["changed_files"] == [f"{KIT}/run.py"]
 
 
-def test_the_shared_module_imports_the_four_kit_modules_directly():
-    # Absolute imports: `dependencies` reads no relative one, so a `from . import rule` here would
-    # drop rule.py from every importer's stamp.
-    root = Path(__file__).resolve().parents[3]
-    deps = sv.dependencies(root / KIT / "common.py", root)
-    assert {f"{KIT}/{m}.py" for m in FOUR} <= set(deps)
+@pytest.fixture
+def kit_repo(common_repo):
+    """`common_repo` with a shape module (`observed`) that imports `common` and the kit's own
+    `observation`, and a script that imports only it."""
+    kit = common_repo / KIT
+    (kit / "observed.py").write_text(
+        "from cherrypick.backtest.study import common\nfrom cherrypick.backtest.study import observation\n",
+        encoding="utf-8",
+    )
+    (kit / "observation.py").write_text("X = 1\n", encoding="utf-8")
+    (common_repo / "packages/backtest/scripts/obs_item201.py").write_text(
+        "from cherrypick.backtest.study import observed\n", encoding="utf-8"
+    )
+    return common_repo
+
+
+def test_kit_modules_are_followed_through_each_other(kit_repo):
+    # A script that imports only a shape module still rests on what the base it imports rests on.
+    deps = sv.dependencies(kit_repo / "packages/backtest/scripts/obs_item201.py", kit_repo)
+    assert {f"{KIT}/{m}.py" for m in ("observed", "observation", "common", *FOUR)} <= set(deps)
+    assert f"{KIT}/checks.py" not in deps  # still never past the kit's own modules
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def test_the_command_line_rests_on_nothing_and_never_moves_a_result():
+    # `cli.py` is exempt from staleness, so it may import nothing the stamp would then miss.
+    assert sv.dependencies(ROOT / KIT / "cli.py", ROOT) == [f"{KIT}/cli.py"]
+    assert f"{KIT}/cli.py" in sv.NOT_RESULT_BEARING and f"{KIT}/cli.py" not in sv.FOLLOWED
+
+
+def _scaffold(tmp_name: str, **flags) -> list[str]:
+    """What a script from the real scaffold is stamped with, the kit as it is now."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("study_new", ROOT / "tools" / "study_new.py")
+    sn = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sn)
+    template = sn.SCRIPT
+    if flags.get("minute"):
+        template = sn.MINUTE_SCRIPT
+    elif flags.get("observation"):
+        template = sn.OBSERVATION_SCRIPT
+    script = ROOT / "packages/backtest/scripts" / f"{tmp_name}_item0.py"
+    script.write_text(template.format(n="0"), encoding="utf-8")
+    try:
+        deps = sv.dependencies(script, ROOT)
+    finally:
+        script.unlink()
+    return [d.removeprefix(f"{KIT}/") for d in deps if d.startswith(KIT)]
+
+
+def test_a_judged_chain_study_rests_on_its_shape_and_the_base_only():
+    deps = _scaffold("zz_stamp_chain")
+    assert {"common.py", "chainsource.py", "cli.py", *(f"{m}.py" for m in FOUR)} <= set(deps)
+    assert not {"minutesource.py", "observed.py", "observation.py"} & set(deps)
+
+
+def test_an_observation_rests_on_its_shape_and_the_base_only():
+    deps = _scaffold("zz_stamp_obs", observation=True)
+    shape = {"common.py", "chainsource.py", "observed.py", "observation.py", "cli.py"}
+    assert shape | {f"{m}.py" for m in FOUR} <= set(deps)
+    assert "minutesource.py" not in deps
+
+
+def test_a_minute_study_rests_on_its_shape_and_the_base_only():
+    deps = _scaffold("zz_stamp_minute", minute=True)
+    assert {"common.py", "minutesource.py", "cli.py", "rule.py", "run.py", "rows.py"} <= set(deps)
+    assert not {"chainsource.py", "inputs.py", "observed.py", "observation.py"} & set(deps)
+
+
+def test_the_kit_imports_its_own_modules_absolutely():
+    # `dependencies` reads no relative import, so a `from . import rule` would drop rule.py from every
+    # importer's stamp.
+    for f in sorted(sv.FOLLOWED):
+        text = (ROOT / f).read_text(encoding="utf-8")
+        assert "from ." not in text, f

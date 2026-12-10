@@ -63,14 +63,20 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
   script and its test file, whose rule test fails until the declaration fills `RULE`. The script holds
   only what the declaration decides: the correction log, an unfilled `RULE`, the `CHAIN`, `requests`,
-  `trades`, `report` and a `result_doc`, and a `main` that hands its `plan` and `study` steps to
-  `study.common.cli` (the progress file, the study's own requested paths, their fingerprint as
-  `inputs`, the rows beside the result and the result, a smoke always marked for the queue). A
-  `trades` that also prices each trade at mid returns `common.Fills(model, mid)`: the verdict reads
-  `model`, and the rows file carries `mid` beside it, cut to the same parts, as a reading. The
-  stamp counts `common`'s own imports as the script's (the kit's `rule`, `run`, `rows`, `inputs` and
-  `observation`, core's `treasury` and `calendar`, the backtest's `licensing`), so a change to any of
-  them marks the study's result stale. Its result is the kit's block with each arm's
+  `trades`, `report` and a `result_doc`, and a `main` that parses its command line with `study.cli`
+  and hands its `plan` and `study` steps to `study.common.step` on its source,
+  `chainsource.source(requests)` (the progress file, the study's own requested paths, their
+  fingerprint as `inputs`, the rows beside the result and the result, a smoke always marked for the
+  queue). `inputs.smoke` tells `trades` a smoke from the whole run. A `trades` that also prices each
+  trade at mid, or keeps more for its own result, returns `common.Fills(model, mid, extra)`: the
+  verdict reads `model`, the rows file carries `mid` beside it, cut to the same parts, as a reading,
+  and `extra` goes to `result_doc(arms, extra=...)`. The kit is split by shape (`common` the base,
+  `chainsource`, `minutesource`, `observed`, and `cli`), and the stamp counts each kit module's own
+  imports as the script's, followed through each other (`studyversion.FOLLOWED`), so a study rests
+  only on its own shape: a change to the base or to its shape's modules (the kit's `rule`, `run`,
+  `rows`, and `inputs` or `observation` as its shape needs, core's `treasury`, a minute store's
+  `calendar` and `licensing`) marks its result stale, and a change to `cli`, the command line only,
+  never does. Its result is the kit's block with each arm's
   one-line `why` (`common.result_doc`), the shape the queue records a verdict from
   (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there.
   `--observation` writes an observation's script instead: `RULE` holds its reading bars (the kit's keys,
@@ -82,8 +88,8 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   why; the queue excuses it only there and only on a smoke, and the smoke then refuses unless an
   ungated arm traded (item 104's script is the example). `--minute` writes a study on a minute store
   instead (items 122-124's shape): a `MINUTE` literal names the store, its window and the smoke's
-  sessions, nothing is planned or fetched, its chain is the smoke then the study, and `common.cli`
-  reads the window's full sessions (no holiday, no early close) from the store opened read-only,
+  sessions, nothing is planned or fetched, its chain is the smoke then the study, and
+  `minutesource.source(MINUTE)` reads the window's full sessions (no holiday, no early close) from the store opened read-only,
   refused while the vendor's licence allows no new work. Its `trades` hands what it read of each
   session to `inputs.saw`, which the result's `inputs` hashes.
 - **A change to shared study code is reproduced before it merges.** From the PR's worktree (its

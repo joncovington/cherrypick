@@ -1,7 +1,8 @@
-"""No finished study script rests on `study/common.py` (#2000).
+"""No finished study script rests on the shared study kit (#2000): `study/common.py`, its shape
+modules (`studyversion.FOLLOWED`) and its command line, `study/cli.py`.
 
 `studyversion.dependencies` stamps each script with the modules it imports directly, so a finished
-script that came to import the shared module would have every later edit to it mark the script's
+script that came to import a kit module would have every later edit to it mark the script's
 recorded result stale. `FINISHED` is every script under `packages/backtest/scripts/` when the module
 landed; a rebuild that moves one onto the module names it in `REBUILT` in the same pull request.
 New scripts are not listed and may import the module freely."""
@@ -16,7 +17,7 @@ from cherrypick.orchestrator import studyversion as sv
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "packages" / "backtest" / "scripts"
-COMMON = "packages/backtest/src/cherrypick/backtest/study/common.py"
+KIT = sorted(sv.FOLLOWED | {"packages/backtest/src/cherrypick/backtest/study/cli.py"})
 
 FINISHED = (
     "afternoon_0dte_items60_62.py",
@@ -148,8 +149,12 @@ REBUILT: tuple[str, ...] = ()
 
 
 @pytest.mark.parametrize("name", [n for n in FINISHED if n not in REBUILT])
-def test_a_finished_script_does_not_rest_on_the_shared_module(name):
-    assert COMMON not in sv.dependencies(SCRIPTS / name, ROOT)
+def test_a_finished_script_does_not_rest_on_the_shared_kit(name):
+    assert not set(KIT) & set(sv.dependencies(SCRIPTS / name, ROOT))
+
+
+def test_every_kit_module_is_there():
+    assert [k for k in KIT if not (ROOT / k).is_file()] == []
 
 
 def test_every_finished_script_is_still_there():

@@ -57,10 +57,22 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
 
 
 def _handoff(tree: ast.Module) -> ast.Call:
-    """The `common.cli(...)` call `main` returns."""
+    """The `common.step(args, item, source, ...)` call `main` returns."""
     ret = next(n for n in _function(tree, "main").body if isinstance(n, ast.Return))
-    assert isinstance(ret.value, ast.Call) and ast.unparse(ret.value.func) == "common.cli", ast.unparse(ret)
+    assert isinstance(ret.value, ast.Call) and ast.unparse(ret.value.func) == "common.step", ast.unparse(ret)
     return ret.value
+
+
+def _parse(tree: ast.Module) -> ast.Call:
+    """`main`'s first line: `args = cli.parse(argv, plan=..., description=...)`."""
+    first = _function(tree, "main").body[1]  # after the docstring
+    assert isinstance(first, ast.Assign) and ast.unparse(first.targets[0]) == "args", ast.unparse(first)
+    assert ast.unparse(first.value.func) == "cli.parse" and ast.unparse(first.value.args[0]) == "argv"
+    return first.value
+
+
+def _args(call: ast.Call) -> list[str]:
+    return [ast.unparse(a) for a in call.args]
 
 
 def _kw(call: ast.Call) -> dict[str, str]:
@@ -83,23 +95,22 @@ def test_the_script_keeps_only_what_its_declaration_fills_and_hands_the_steps_to
     names = {t.id for t in assigns if isinstance(t, ast.Name)}
     assert names == ({"REPLAY_CORRECTIONS", "RULE", "CHAIN"} | ({"OBSERVATION"} if observation else set()))
     kit = [ast.unparse(n) for n in tree.body if isinstance(n, ast.ImportFrom) and "backtest" in n.module]
-    assert kit == ["from cherrypick.backtest.study import common"]
+    shape = "chainsource, cli, common, observed" if observation else "chainsource, cli, common"
+    assert kit == [f"from cherrypick.backtest.study import {shape}"]
+    assert _kw(_parse(tree)) == {"plan": "True", "description": "__doc__.split('\\n\\n')[0]"}
     call = _handoff(tree)
-    assert ast.unparse(call.args[0]) == "78"
+    assert _args(call) == ["args", "78", "chainsource.source(requests)"]
     assert _kw(call) == {
-        "requests": "requests",
         "trades": "trades",
         "result_doc": "result_doc",
-        **({"observation": "True"} if observation else {}),
-        "description": "__doc__.split('\\n\\n')[0]",
-        "argv": "argv",
+        **({"kind": "observed.OBSERVED"} if observation else {}),
     }
 
 
 def test_the_study_reports_its_progress(repo):
     # A queued study runs for hours; without a progress file the queue cannot tell slow from stuck.
     # Read as source: this job installs only pytest, so the script cannot be imported here. The run's
-    # progress file is `common.cli`'s, which hands it to `trades` (`test_study_common.py`).
+    # progress file is `common.step`'s, which hands it to `trades` (`test_study_common.py`).
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
     assert [a.arg for a in _function(tree, "trades").args.args] == ["inputs", "conn", "rep"]
@@ -147,11 +158,11 @@ def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_
 
 
 def test_the_result_is_written_by_the_kit_so_a_smoke_is_always_marked(repo):
-    # The queue excuses a warm-up arm only on `"smoke": true`; `common.cli` writes it through the kit's
-    # one writer (`study_run.write_result`), and the script writes no result of its own.
+    # The queue excuses a warm-up arm only on `"smoke": true`; `common.step` writes it through the kit's
+    # one writer (`common.JUDGED`: `study_run.write_result`), and the script writes no result of its own.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     text = (repo / script).read_text(encoding="utf-8")
-    assert "observation" not in _kw(_handoff(ast.parse(text)))
+    assert "kind" not in _kw(_handoff(ast.parse(text)))
     assert "write_result" not in text and "write_text" not in text
 
 
@@ -200,7 +211,7 @@ def test_the_generated_test_carries_a_stall_test_that_fails_until_the_store_is_w
 
 def test_the_study_writes_its_rows_file_beside_the_result(repo):
     # A study without a rows file cannot be compared with others (Compare › studies). The rows are
-    # `common.cli`'s default, `common.rows_file`; a script that needs its own passes `rows_file=`.
+    # `common.step`'s default, `common.rows_file`; a script that needs its own passes `rows_file=`.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
     assert "rows_file" not in _kw(_handoff(tree))
@@ -209,7 +220,7 @@ def test_the_study_writes_its_rows_file_beside_the_result(repo):
 
 @pytest.mark.parametrize("observation", [False, True])
 def test_the_chain_writes_the_result_files_the_kit_writes(repo, observation):
-    # The queue reads each step's `output`: the files `common.cli` writes (`results.json`, `smoke.json`).
+    # The queue reads each step's `output`: the files `common.step` writes (`results.json`, `smoke.json`).
     script, _ = sn.write("item78", "dividend_spread", repo=repo, observation=observation)
     steps = {s["step"]: s for s in _literals(repo / script)["CHAIN"]}
     assert steps["study"]["output"] == "{results}/results.json"
@@ -238,10 +249,10 @@ def test_an_observation_writes_its_shape_its_rows_and_never_a_verdict(repo):
     text = (repo / script).read_text(encoding="utf-8")
     tree = ast.parse(text)
     said = _returned(tree, "result_doc")
-    assert said == "common.observation_doc(78, RULE, OBSERVATION, arms, report, inputs)"
+    assert said == "observed.observation_doc(78, RULE, OBSERVATION, arms, report, inputs)"
     assert "kit_rule" not in text and "with_reasons" not in text and "verdict_fill" not in text
     call = _kw(_handoff(tree))
-    assert call["observation"] == "True" and "rows_file" not in call
+    assert call["kind"] == "observed.OBSERVED" and "rows_file" not in call
 
 
 def test_an_observations_generated_test_holds_it_to_the_observation_shape(repo):
@@ -301,8 +312,11 @@ def test_a_minute_study_hands_its_steps_to_the_kit_with_its_window(repo):
     tree = ast.parse(text)
     defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
     assert defs == {"trades", "report", "result_doc", "main"}  # no requests: nothing is fetched
-    call = _kw(_handoff(tree))
-    assert call["minute"] == "MINUTE" and "requests" not in call and "observation" not in call
+    kit = [ast.unparse(n) for n in tree.body if isinstance(n, ast.ImportFrom) and "backtest" in n.module]
+    assert kit == ["from cherrypick.backtest.study import cli, common, minutesource"]
+    assert _kw(_parse(tree))["plan"] == "False"  # nothing to plan: a minute study has `study` alone
+    call = _handoff(tree)
+    assert _args(call) == ["args", "78", "minutesource.source(MINUTE)"] and "kind" not in _kw(call)
     assert _returned(tree, "result_doc") == "common.result_doc(78, RULE, arms, report)"
     assert [a.arg for a in _function(tree, "trades").args.args] == ["inputs", "conn", "rep"]
     doc = ast.get_docstring(_function(tree, "trades")) or ""

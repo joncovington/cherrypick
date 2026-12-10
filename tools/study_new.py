@@ -17,7 +17,8 @@ script carries everything the process now asks of a study, empty where the decla
   which the test file holds it to) beside the licence note, a `reported` block whose every figure is
   computed from the rows in a part that arm's verdict read, so a holdout the verdict left unread is
   never in a result file, and a `long_run` block cut the same way (reported, never judged);
-- a `main` handing the `plan` and `study` steps to `study.common.cli`, which writes the requests file,
+- a `main` parsing its command line with `study.cli` and handing the `plan` and `study` steps to
+  `study.common.step` on `chainsource.source(requests)`, which writes the requests file,
   opens the progress file and hands it to `trades` (which counts its sessions overall and per symbol,
   so the queue shows how far a long run has got, its rate and ETA), and writes the rows beside the
   result and the result (a smoke marked `smoke: true`), so a new study cannot leave any of them out.
@@ -64,7 +65,7 @@ from __future__ import annotations
 
 import sys
 
-from cherrypick.backtest.study import common
+from cherrypick.backtest.study import chainsource, cli, common
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -106,7 +107,7 @@ def requests() -> list[dict]:
     raise NotImplementedError("item {n}: list the paths the declaration needs")
 
 
-def trades(inputs: common.Inputs, conn, rep) -> dict[str, list[dict]]:
+def trades(inputs: chainsource.Inputs, conn, rep) -> dict[str, list[dict]]:
     """Each arm's trades from one run over the whole history, each with its entry `date`, `net`,
     `bp`, `days`, `rate` and, when the delta bar applies, `financed` (see the kit's `rule`). Read
     the store only through `inputs` (`inputs.sessions`, `inputs.chain`): the paths this study asked
@@ -137,12 +138,10 @@ def result_doc(arms: dict[str, list[dict]]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`plan` and `study` (`--smoke`, `--out`), run by the kit (`common.cli`): the progress file, the
-    rows beside the result (`trades.jsonl`) and the result, a smoke marked for the queue."""
-    return common.cli(
-        {n}, requests=requests, trades=trades, result_doc=result_doc, description=__doc__.split("\\n\\n")[0],
-        argv=argv,
-    )  # fmt: skip
+    """`plan` and `study` (`--smoke`, `--out`), run by the kit (`common.step`): the requests file, the
+    progress file, the rows beside the result (`trades.jsonl`) and the result, a smoke marked."""
+    args = cli.parse(argv, plan=True, description=__doc__.split("\\n\\n")[0])
+    return common.step(args, {n}, chainsource.source(requests), trades=trades, result_doc=result_doc)
 
 
 if __name__ == "__main__":
@@ -234,7 +233,7 @@ from __future__ import annotations
 
 import sys
 
-from cherrypick.backtest.study import common
+from cherrypick.backtest.study import cli, common, minutesource
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -263,7 +262,7 @@ CHAIN = (
 )
 
 
-def trades(inputs: common.MinuteInputs, conn, rep) -> dict[str, list[dict]]:
+def trades(inputs: minutesource.MinuteInputs, conn, rep) -> dict[str, list[dict]]:
     """Each arm's trades from one run over `inputs.sessions`, each with its entry `date`, `net`,
     `bp`, `days`, `rate` and, when the delta bar applies, `financed` (see the kit's `rule`). Read
     `conn` (the store, read-only) one session at a time, and hand what was read of each session to
@@ -294,12 +293,10 @@ def result_doc(arms: dict[str, list[dict]]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`study` (`--smoke`, `--out`), run by the kit (`common.cli`): the store opened read-only, the
+    """`study` (`--smoke`, `--out`), run by the kit (`common.step`): the store opened read-only, the
     progress file, the rows beside the result (`trades.jsonl`) and the result, a smoke marked."""
-    return common.cli(
-        {n}, minute=MINUTE, trades=trades, result_doc=result_doc, description=__doc__.split("\\n\\n")[0],
-        argv=argv,
-    )  # fmt: skip
+    args = cli.parse(argv, plan=False, description=__doc__.split("\\n\\n")[0])
+    return common.step(args, {n}, minutesource.source(MINUTE), trades=trades, result_doc=result_doc)
 
 
 if __name__ == "__main__":
@@ -332,7 +329,7 @@ from __future__ import annotations
 
 import sys
 
-from cherrypick.backtest.study import common
+from cherrypick.backtest.study import chainsource, cli, common, observed
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -377,7 +374,7 @@ def requests() -> list[dict]:
     raise NotImplementedError("item {n}: list the paths the declaration needs")
 
 
-def trades(inputs: common.Inputs, conn, rep) -> dict[str, list[dict]]:
+def trades(inputs: chainsource.Inputs, conn, rep) -> dict[str, list[dict]]:
     """Each arm's trades from one run over its sessions, each with its entry `date`, `net`, `bp`,
     `days`, `rate` and, when the delta bar applies, `financed` (the kit's row fields). An arm that
     replays another study's arm (OBSERVATION's `replays`) trades as that arm does. Read the store only
@@ -399,18 +396,19 @@ def report(rows: list[dict]) -> dict:
 
 def result_doc(arms: dict[str, list[dict]], inputs=None) -> dict:
     """The result in the observation shape (`cherrypick.core.observationresult`): RULE and OBSERVATION
-    echoed, each arm's count and what is reported beside it (`common.observation_doc`). No verdict: an
+    echoed, each arm's count and what is reported beside it (`observed.observation_doc`). No verdict: an
     observation is never judged."""
-    return common.observation_doc({n}, RULE, OBSERVATION, arms, report, inputs)
+    return observed.observation_doc({n}, RULE, OBSERVATION, arms, report, inputs)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`plan` and `study` (`--smoke`, `--out`), run by the kit (`common.cli`): the progress file, the
-    rows beside the result (`trades.jsonl`, one unjudged window) and the result, a smoke marked."""
-    return common.cli(
-        {n}, requests=requests, trades=trades, result_doc=result_doc, observation=True,
-        description=__doc__.split("\\n\\n")[0], argv=argv,
-    )  # fmt: skip
+    """`plan` and `study` (`--smoke`, `--out`), run by the kit (`common.step`): the requests file, the
+    progress file, the rows beside the result (`trades.jsonl`, one unjudged window) and the result, a
+    smoke marked."""
+    args = cli.parse(argv, plan=True, description=__doc__.split("\\n\\n")[0])
+    return common.step(
+        args, {n}, chainsource.source(requests), trades=trades, result_doc=result_doc, kind=observed.OBSERVED
+    )
 
 
 if __name__ == "__main__":

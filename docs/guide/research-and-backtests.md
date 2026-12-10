@@ -101,7 +101,7 @@ when the echoed rule is the RULE (or FORECAST_RULE) its script declares on main,
 and a Result paragraph giving each arm's why. Its smoke is held to the same shape against the same rule,
 so a study whose result could not be recorded fails in minutes rather than after its whole run. A study
 from the scaffold writes the kit's block with each arm's why, which is in the shape, and its test file
-checks it. Its `plan` and `study` steps are the study kit's (`study.common.cli`): the script holds only
+checks it. Its `plan` and `study` steps are the study kit's (`study.common.step`): the script holds only
 what its declaration decides.
 
 A study the queue could not record (an older result without the kit's block, one that finished before the
