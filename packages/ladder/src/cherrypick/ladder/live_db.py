@@ -157,12 +157,14 @@ def orders(conn, *, side: str | None = None) -> list[dict]:
 
 
 def ended_unfilled(conn, session: str) -> list[str]:
-    """Client ids the broker ended without a fill on `session`: what the planner will not re-place."""
+    """Client ids the broker ended without a fill on `session`: what the planner will not re-place.
+    An order the ladder asked to cancel is not one of them: its own cancel (a moved level, the breaker)
+    must not keep that level off the book for the rest of the session."""
     return [
         r[0]
         for r in conn.execute(
             "SELECT client_id FROM ladder_orders WHERE final = 1 AND ended_session = ? "
-            "AND COALESCE(filled_shares, 0) = 0",
+            "AND COALESCE(filled_shares, 0) = 0 AND cancel_requested_at IS NULL",
             (session,),
         )
     ]
