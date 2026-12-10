@@ -89,9 +89,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   ungated arm traded (item 104's script is the example). `--minute` writes a study on a minute store
   instead (items 122-124's shape): a `MINUTE` literal names the store, its window and the smoke's
   sessions, nothing is planned or fetched, its chain is the smoke then the study, and
-  `minutesource.source(MINUTE)` reads the window's full sessions (no holiday, no early close) from the store opened read-only,
-  refused while the vendor's licence allows no new work. Its `trades` hands what it read of each
-  session to `inputs.saw`, which the result's `inputs` hashes.
+  `minutesource.source(MINUTE)` reads the window's full sessions (no holiday, no early close) from
+  the store opened read-only, refused while the vendor's licence allows no new work. Its `trades`
+  hands what it read of each session to `inputs.saw`, which the result's `inputs` hashes.
 - **A change to shared study code is reproduced before it merges.** From the PR's worktree (its
   packages first on `PYTHONPATH`), `python packages/backtest/scripts/reproduce_studies.py run`
   re-runs the standing sample (`SAMPLE`; `--studies` for others) by each study's last queue command

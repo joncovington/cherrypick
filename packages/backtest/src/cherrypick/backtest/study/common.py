@@ -31,7 +31,6 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
-from cherrypick.core import progress as core_progress
 from cherrypick.core import treasury
 
 from cherrypick.backtest import paths
@@ -165,7 +164,7 @@ def step(
     results = out_dir(item)
     inputs, conn = source.open(results, args.smoke)
     try:
-        with core_progress.Reporter(f"item{item}-{'smoke' if args.smoke else 'study'}") as rep:
+        with study_run.reporter(item, args.smoke) as rep:
             got = trades(inputs, conn, rep)
             read = inputs.fingerprint(conn)
     finally:
