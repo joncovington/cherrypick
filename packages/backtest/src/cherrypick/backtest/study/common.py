@@ -12,8 +12,9 @@
   rows with. A script replaces either by passing its own.
 
 No finished script imports this module. The stamp (`orchestrator/studyversion.py`) counts this
-module's own direct imports as an importer's, so an edit here, or to `rule`, `run`, `rows`,
-`inputs` or `observation`, marks each importer's recorded result stale.
+module's own direct imports as an importer's, so an edit here, or to any module imported below
+(the kit's `rule`, `run`, `rows`, `inputs` and `observation`; core's `treasury` and `jsonio`; the
+backtest's `settings`), marks each importer's recorded result stale.
 `orchestrator/tests/test_study_common_importers.py` holds the finished scripts off it; a rebuild
 that moves one here names it there. The kit modules are imported absolutely: the stamp reads no
 relative import.
@@ -150,13 +151,13 @@ def cli(
     st.add_argument("--smoke", action="store_true", help="run on the sample fetched so far")
     args = ap.parse_args(argv)
 
-    results = out_dir(item)
     if args.step == "plan":
-        path = Path(args.out) if args.out else results / "path_requests.json"
+        path = Path(args.out) if args.out else out_dir(item) / "path_requests.json"
         write_text_atomic(path, json.dumps({"requests": requests()}, indent=1))
         print(json.dumps({"written": str(path)}))
         return 0
 
+    results = out_dir(item)
     inputs = Inputs(results / "path_requests.json")
     conn = chain_store()
     try:

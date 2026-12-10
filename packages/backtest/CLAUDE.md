@@ -66,7 +66,8 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   `trades`, `report` and a `result_doc`, and a `main` that hands its `plan` and `study` steps to
   `study.common.cli` (the progress file, the study's own requested paths, their fingerprint as
   `inputs`, the rows beside the result and the result, a smoke always marked for the queue). The
-  stamp counts `common`'s own imports as the script's. Its result is the kit's block with each arm's
+  stamp counts `common`'s own imports as the script's (the kit's `rule`, `run`, `rows`, `inputs` and
+  `observation`, core's `treasury`), so a change to any of them marks the study's result stale. Its result is the kit's block with each arm's
   one-line `why` (`common.result_doc`), the shape the queue records a verdict from
   (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there.
   `--observation` writes an observation's script instead: `RULE` holds its reading bars (the kit's keys,

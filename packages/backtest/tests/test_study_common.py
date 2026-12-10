@@ -204,6 +204,7 @@ def test_plan_writes_the_requests_and_says_where(study_home, capsys):
 def test_plan_takes_out(study_home, tmp_path, capsys):
     _cli("plan", "--out", str(tmp_path / "x" / "req.json"))
     assert json.loads((tmp_path / "x" / "req.json").read_text(encoding="utf-8")) == {"requests": REQUESTS}
+    assert not study_home.exists()  # as the scaffold's own `plan` did: no results folder made
 
 
 def _studied(study_home, capsys, *argv, **kw):
