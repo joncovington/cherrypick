@@ -61,11 +61,14 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   study), and is queued with `run.py queue-chain --script <path>`, never row by row
   (`orchestrator/studychain.py`; item 76's script is the example).
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
-  script (the correction log, an unfilled `RULE`, the `CHAIN`, `plan` and `study` writing the kit's
-  verdict block, its progress file, the cut of what it reports and its result file through
-  `study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
-  until the declaration fills `RULE`. Its result is the kit's block with each arm's one-line `why`
-  (`study_run.with_reasons`), the shape the queue records a verdict from
+  script and its test file, whose rule test fails until the declaration fills `RULE`. The script holds
+  only what the declaration decides: the correction log, an unfilled `RULE`, the `CHAIN`, `requests`,
+  `trades`, `report` and a `result_doc`, and a `main` that hands its `plan` and `study` steps to
+  `study.common.cli` (the progress file, the study's own requested paths, their fingerprint as
+  `inputs`, the rows beside the result and the result, a smoke always marked for the queue). The
+  stamp counts `common`'s own imports as the script's (the kit's `rule`, `run`, `rows`, `inputs` and
+  `observation`, core's `treasury`), so a change to any of them marks the study's result stale. Its result is the kit's block with each arm's
+  one-line `why` (`common.result_doc`), the shape the queue records a verdict from
   (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there.
   `--observation` writes an observation's script instead: `RULE` holds its reading bars (the kit's keys,
   no split), an `OBSERVATION` literal names the arms it replays and the sessions already read, and its

@@ -33,8 +33,9 @@ cut of what it reports beside the verdict, and the result file with a smoke mark
 parent's split, years, each arm's whole span),
 `bands` (MEIC's VIX bands, core's `volindex.MEIC_BANDS`),
 `common` (the plumbing each script carried its own copy of: its results folder, the Treasury rate
-reader, the chain store opened read-only, the zero-bid two-sided test and the licence note; for new
-and rebuilt studies only, never imported by a finished script) and
+reader, the chain store opened read-only, the zero-bid two-sided test, the licence note, and `cli`,
+a script's `plan` and `study` steps with the default result and rows; for new and rebuilt studies
+only, never imported by a finished script) and
 `splits` (a share path restated across a split from the committed split calendar, `splits.csv`: the
 ex-date bar is post-split, earlier prices times `for / to`, volumes the other way).
 """
