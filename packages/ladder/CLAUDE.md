@@ -20,6 +20,11 @@ Nothing here says the rule has an edge.
 
 - **Reference close:** the previous session's posted close from `stream_summary` (that session's
   `day_close`, or today's `prev_day_close`), never a last trade. No posted close, no buy.
+  `close_reset` alone reads the latest regular close instead (`paper_loop.close_window`): the
+  session's own `day_close`, never `prev_day_close`, latched in `ladder_close_latches` at the first tick
+  at or after the close (16:00 ET, 13:00 on a half day) and held until the next close is latched. On its
+  own day that field is a running figure, so the latch holds what it read, and a later session records
+  the settled close beside it (`posted_close`). While the next close has not posted, the old one stands.
 - **Entry rules** (item 26's):
   - `once`: at most one lot a session, at 93% of the reference close.
   - `chain`: with no lot open, the first lot at 93% of the reference close; then each further lot at
@@ -29,6 +34,11 @@ Nothing here says the rule has an edge.
     holds: its first lot at 93% of the close, its n-th at 93%^n. Each level buys once a session,
     even after its lot sells. The group's posted SOXL fills (2026-11-13 and 2026-11-19) are this
     rule; on 11-19 `chain`, anchored on an older lot, missed theirs.
+  - `close_reset` (paper only; the live planner does not implement it): `session`'s steps from the
+    latched close, its window running from one close to the next. A level bought before the close can
+    buy again after it, and a lot bought after the close and one the next morning are steps of one
+    window. Its `position_id` carries the window (the close's session), its `buy_session` the trading
+    date. The example ships the arm `close-reset` off: switching it on journals one `arms` break.
 - **Target rules:** `fixed` 104% of cost; `decay` (item 27) 104% to day 30, breakeven after the sale's
   fees from day 31, 95% of cost from day 121, in calendar days from the buy session.
 - **Rounding:** a buy level rounds down to the cent and a target up, so a rounded limit never fills

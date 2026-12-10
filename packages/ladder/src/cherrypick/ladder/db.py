@@ -5,7 +5,9 @@ side resolves as `<data home>/<module>/paper_trades.db`).
 
 **A position is one lot**: one arm, one fund, bought once at a limit and sold once at its target.
 Each arm keeps its own book; two arms never share a lot. `position_id` is
-`<arm>:<symbol>:<buy session>:<n>`, `n` counting that arm's lots on that fund that session.
+`<arm>:<symbol>:<window>:<n>`, `n` counting that arm's lots on that fund in the window: the buy
+session for every rule but `close_reset`, whose window is the session of the regular close that priced
+the lot (from that close to the next), kept apart from `buy_session`, which stays the trading date.
 """
 
 from __future__ import annotations
@@ -112,6 +114,18 @@ CREATE TABLE IF NOT EXISTS ladder_loop_iterations (
 );
 CREATE INDEX IF NOT EXISTS idx_ladder_iterations_session ON ladder_loop_iterations(session_date, ran_at);
 
+-- The regular close `close_reset` prices from, per fund and session: latched at the first tick at or
+-- after the session's close and never changed; `posted_close` is the cache's close read on a later
+-- session, so a latch that read a running figure shows beside the close as it settled.
+CREATE TABLE IF NOT EXISTS ladder_close_latches (
+    symbol       TEXT NOT NULL,
+    session      TEXT NOT NULL,
+    close        REAL NOT NULL,
+    latched_at   TEXT NOT NULL,
+    posted_close REAL,
+    PRIMARY KEY (symbol, session)
+);
+
 -- Dates across which results must never be pooled.
 CREATE TABLE IF NOT EXISTS measurement_breaks (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -212,6 +226,40 @@ def bought_in_session(conn, arm: str, symbol: str, session: str) -> int:
             (arm, symbol, session),
         ).fetchone()[0]
     )
+
+
+def bought_in_window(conn, arm: str, symbol: str, window: str) -> int:
+    """Lots the arm bought on the fund in `close_reset`'s window, sold or not: the id's window segment."""
+    return int(
+        conn.execute(
+            "SELECT COUNT(*) FROM ladder_positions WHERE arm = ? AND symbol = ? AND position_id LIKE ?",
+            (arm, symbol, f"{arm}:{symbol}:{window}:%"),
+        ).fetchone()[0]
+    )
+
+
+def close_latch(conn, symbol: str, session: str) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM ladder_close_latches WHERE symbol = ? AND session = ?", (symbol, session)
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def save_close_latch(conn, symbol: str, session: str, close: float, at: str) -> None:
+    """The first latch stands: a later one for the same fund and session is ignored."""
+    conn.execute(
+        "INSERT OR IGNORE INTO ladder_close_latches (symbol, session, close, latched_at) VALUES (?, ?, ?, ?)",
+        (symbol, session, close, at),
+    )
+    conn.commit()
+
+
+def save_posted_close(conn, symbol: str, session: str, close: float) -> None:
+    conn.execute(
+        "UPDATE ladder_close_latches SET posted_close = ? WHERE symbol = ? AND session = ?",
+        (close, symbol, session),
+    )
+    conn.commit()
 
 
 def open_lot(conn, row: dict) -> None:

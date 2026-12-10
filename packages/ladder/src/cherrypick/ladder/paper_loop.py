@@ -17,6 +17,11 @@ For each enabled arm and each fund, against one usable quote:
 
 A fund with no usable quote, or no posted reference close, does nothing that tick and says so.
 
+**`close_reset`** (paper only) prices from the latest regular close instead (`close_window`): the
+session's own `day_close`, latched at the first tick at or after its close and held until the next
+close is latched; while the next is not posted, the old one stands. Its window, and so its count of
+levels and its lots' ids, runs from that close to the next. Every other arm keeps the reference close.
+
 **The follower.** An arm whose block is only `follows_live: true` has no settings of its own: each
 tick it takes the rule of the arm `live.arm` names and the live block's funds, lot size, caps and
 buy window (`follower_params`), so its book is paper's twin of what live trades. It refuses on live's
@@ -38,7 +43,7 @@ from cherrypick.core import config as _cfg
 from cherrypick.core import home as _home
 from cherrypick.core import logs as _logs
 from cherrypick.core import looplock
-from cherrypick.core.clock import ET, hhmm_to_min, minute_of_day, now_et
+from cherrypick.core.clock import ET, close_min, hhmm_to_min, minute_of_day, now_et
 
 from cherrypick.ladder import cli as climod
 from cherrypick.ladder import db, live_gates, provider, rules, stream_request
@@ -243,6 +248,48 @@ def in_hours(when: datetime, params: dict) -> bool:
     )
 
 
+# --------------------------------------------------------------------------- close_reset's window
+def _latest_closed(when: datetime) -> date:
+    """The latest session whose regular close has passed at `when` (13:00 on an early close)."""
+    today = when.astimezone(ET).date()
+    if _cal.is_trading_day(today) and minute_of_day(when) >= close_min(today):
+        return today
+    return _cal.previous_trading_day(today)
+
+
+def close_window(conn, cache_path: str, symbol: str, when: datetime, *, latch: bool = True):
+    """`close_reset`'s reference and window at `when`: (close, session of that close), or (None, None).
+
+    The latest closed session's latch, else the one before it (an unposted close keeps the old levels).
+    A session without a latch is latched from the cache's own `day_close` when it has one: on its
+    own day that is the first read at or after the close, a running figure held as read; on a later
+    day the settled close. A latch on a session before today is compared with the cache's close as
+    it stands (`posted_close`). `latch=False` reads without writing, for the status and day views."""
+    today = when.astimezone(ET).date()
+    stamp = when.astimezone(ET).isoformat(timespec="seconds")
+    last = _latest_closed(when)
+    for session in (last, _cal.previous_trading_day(last)):
+        key = session.isoformat()
+        row = db.close_latch(conn, symbol, key) if _has_latches(conn) else None
+        cached = provider.day_close(cache_path, symbol, session)
+        if row is None and cached is not None:
+            if not latch:
+                return cached, key
+            db.save_close_latch(conn, symbol, key, cached, stamp)
+            row = db.close_latch(conn, symbol, key)
+        if row is not None:
+            if latch and session < today and cached is not None and row["posted_close"] != cached:
+                db.save_posted_close(conn, symbol, key, cached)
+            return float(row["close"]), key
+    return None, None
+
+
+def _has_latches(conn) -> bool:
+    return (
+        conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'ladder_close_latches'").fetchone() is not None
+    )
+
+
 # --------------------------------------------------------------------------- the chain anchor
 def chain_anchor(lots: list[dict]) -> float | None:
     """The last lot bought since this arm last held nothing on the fund, while it still holds one;
@@ -367,15 +414,33 @@ def _group_full(conn, p: dict, symbol: str) -> dict | None:
     return None
 
 
-def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: date, stamp: str) -> int:
+def run_buys(
+    conn,
+    p: dict,
+    symbol: str,
+    q: dict,
+    ref: float | None,
+    *,
+    today: date,
+    stamp: str,
+    window: str | None = None,
+) -> int:
+    """`window` is `close_reset`'s (the session of the close `ref` is): its count and its lots' ids."""
     session = today.isoformat()
+    reset = p["entry"] == "close_reset"
+    key = window if reset else session
     bought = 0
     while True:
         if p["entry"] == "once" and db.bought_in_session(conn, p["arm"], symbol, session):
             return bought
         lots = _all_lots(conn, p["arm"], symbol)
         anchor = chain_anchor(lots) if p["entry"] == "chain" else None
-        n = db.bought_in_session(conn, p["arm"], symbol, session) + 1
+        if reset and key is None:
+            n = 1
+        elif reset:
+            n = db.bought_in_window(conn, p["arm"], symbol, key) + 1
+        else:
+            n = db.bought_in_session(conn, p["arm"], symbol, session) + 1
         level = rules.buy_level(
             p["entry"], ref_close=ref, last_buy=anchor, drop=float(p["drop"]), bought_today=n - 1
         )
@@ -412,7 +477,7 @@ def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: d
                     {"level": level, "shares": shares, "open_cost": round(held_cost, 2)},
                 )
                 return bought
-        pid = f"{p['arm']}:{symbol}:{session}:{n}"
+        pid = f"{p['arm']}:{symbol}:{key}:{n}"
         now = stamp
         fill = rules.buy_fill(level, q["ask"], q.get("prev_ask"))
         tgt = rules.target(p["target"], cost=fill, shares=shares, age=0, gain=float(p["gain"]))
@@ -457,8 +522,10 @@ def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: d
         )
         if anchor is not None:
             base = f"last lot {anchor:.2f}"
-        elif p["entry"] == "session" and n > 1:
-            base = f"prev close {ref:.2f}, step {n}"
+        elif p["entry"] in rules.STEP_RULES and n > 1:
+            base = f"{'close' if reset else 'prev close'} {ref:.2f}, step {n}"
+        elif reset:
+            base = f"close {ref:.2f} ({key})"
         else:
             base = f"prev close {ref:.2f}"
         _log(
@@ -494,6 +561,11 @@ def run_once(
         ref = provider.reference_close(cache_path, symbol, today)
         if q is not None:
             q = {**q, **_previous_quote(conn, symbol, today)}
+        reset_ref, window = (
+            close_window(conn, cache_path, symbol, when)
+            if any(p["entry"] == "close_reset" for p in armset.values())
+            else (None, None)
+        )
         db.record_snapshot(
             conn,
             ts=stamp,
@@ -521,6 +593,8 @@ def run_once(
                 # extended hours included. What the arm already holds is still marked and sold.
                 _refuse(conn, p, symbol, today, HALF_DAY_REASON)
                 bought = 0
+            elif p["entry"] == "close_reset":
+                bought = run_buys(conn, p, symbol, q, reset_ref, today=today, stamp=stamp, window=window)
             else:
                 bought = run_buys(conn, p, symbol, q, ref, today=today, stamp=stamp)
             actions += sold + bought
@@ -540,11 +614,11 @@ def run_once(
 
 
 def _note_followers(conn, config: dict, armset: dict[str, dict], day: str) -> None:
-    """Journal a follower joining: one `arms` row dated the first session it resolves, the roster
-    before it and with it (pmcc's `_note_arm_starts`). `arms` does not cut the other arms' era. No
-    second row while the latest `arms` row already lists it. Best-effort, as pmcc's is."""
+    """Journal a follower, or a `close_reset` arm, joining: one `arms` row dated the first session it
+    ticks, the roster before it and with it (pmcc's `_note_arm_starts`). `arms` does not cut the other
+    arms' era. No second row while the latest `arms` row already lists it. Best-effort, as pmcc's is."""
     try:
-        followers = [a for a, p in armset.items() if "follows" in p]
+        followers = [a for a, p in armset.items() if "follows" in p or p["entry"] == "close_reset"]
         if not followers:
             return
         rows = [r for r in db.measurement_breaks(conn) if r["key"] == "arms"]
@@ -554,14 +628,23 @@ def _note_followers(conn, config: dict, armset: dict[str, dict], day: str) -> No
                 continue
             before = [a for a in armset if a != arm and (a not in followers or a in listed)]
             p = armset[arm]
+            if "follows" in p:
+                note = (
+                    f"{arm} joins from {day}, following live.arm {p['follows']} on {', '.join(p['funds'])} "
+                    "with the live limits; the arms already running keep their rules"
+                )
+            else:
+                note = (
+                    f"{arm} joins from {day} on the close_reset rule: session's steps from the latest "
+                    "regular close, latched at the close; the arms already running keep their rules"
+                )
             db.record_measurement_break(
                 conn,
                 break_date=day,
                 key="arms",
                 old_value=", ".join(before),
                 new_value=", ".join([*before, arm]),
-                note=f"{arm} joins from {day}, following live.arm {p['follows']} on {', '.join(p['funds'])} "
-                "with the live limits; the arms already running keep their rules",
+                note=note,
             )
             listed.add(arm)
     except Exception as exc:  # noqa: BLE001 -- never let telemetry break the loop
@@ -583,12 +666,17 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
                 continue
             lots = _all_lots(conn, arm, symbol)
             anchor = chain_anchor(lots) if params["entry"] == "chain" else None
+            if params["entry"] == "close_reset":
+                arm_ref, window = close_window(conn, cache_path, symbol, when, latch=False)
+                count = db.bought_in_window(conn, arm, symbol, window) if window else 0
+            else:
+                arm_ref, count = ref, db.bought_in_session(conn, arm, symbol, today.isoformat())
             levels[arm] = rules.buy_level(
                 params["entry"],
-                ref_close=ref,
+                ref_close=arm_ref,
                 last_buy=anchor,
                 drop=float(params["drop"]),
-                bought_today=db.bought_in_session(conn, arm, symbol, today.isoformat()),
+                bought_today=count,
             )
         funds[symbol] = {
             "bid": q["bid"] if q else None,

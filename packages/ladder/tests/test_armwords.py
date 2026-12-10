@@ -39,6 +39,7 @@ def test_each_declared_arm_resolves_as_the_loop_does():
         ("once", "running"),
         ("decay", "running"),
         ("session", "running"),
+        ("close-reset", "off"),
         ("live-shadow", "off"),
     ]
     decay = _rows(doc, "decay")
