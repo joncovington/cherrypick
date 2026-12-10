@@ -24,6 +24,9 @@ The interface every client provides (rows are plain dicts, dates ISO strings, `t
   list[dict]`` with keys ``day, ts, strike, right ("P"/"C"), bid, ask, delta, iv, underlying``: one
   expiry's minute greeks for one side over several sessions (the add-on weeklies fetch,
   `addonfetch.py`)
+- ``stock_quotes(symbol, day) -> list[dict]`` with keys ``ts, bid, ask, bid_size, ask_size``: a
+  stock's quote each minute, 04:00 to 20:00 ET, as served (the stock minute fetch, `stockfetch.py`)
+- ``stock_closes(symbol, start, end) -> dict[day, float]``: a stock's end-of-day close per session
 
 A request the vendor refuses raises `VendorRefusal` with a short, stable reason.
 """

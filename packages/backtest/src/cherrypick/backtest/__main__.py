@@ -14,6 +14,8 @@ python -m cherrypick.backtest fetch-intraday-chains --requests FILE [--workers 1
 python -m cherrypick.backtest intraday-status      # what the intraday chain store holds
 python -m cherrypick.backtest fetch-addon-weeklies --requests FILE [--workers 1] [--limit N]   # item 35
 python -m cherrypick.backtest addon-weeklies-status   # what the add-on weeklies store holds
+python -m cherrypick.backtest fetch-stock-minutes --symbols TQQQ,SOXL --from 2021-01-04 --to 2026-12-08
+python -m cherrypick.backtest stock-minutes-status   # what the stock minute store holds
 python -m cherrypick.backtest coverage [--dataset SPX]
 python -m cherrypick.backtest derive-regimes [--dataset SPX]   # regime rows from stored profiles
 python -m cherrypick.backtest run flies --arms range-high --window design|holdout|all [--cadence 60]
@@ -418,6 +420,56 @@ def cmd_fetch_oi(args) -> int:
         _emit({"aborted": str(exc)})
         return 1
     _emit(report)
+    return 0
+
+
+def cmd_fetch_stock_minutes(args) -> int:
+    """The stock minute fetch (stockfetch.py): a network verb, refused on the same terms as `fetch`,
+    and before any client is built when its span starts before the tier's first stock session."""
+    from . import stockfetch
+    from .vendor import VendorRefusal, client_for
+
+    s = settings.load(args.config)
+    refusal = _fetch_refusal(s)
+    if refusal:
+        print(f"fetch-stock-minutes refused: {refusal}", file=sys.stderr)
+        return 2
+    if args.start < stockfetch.HISTORY_FROM:
+        print(
+            f"fetch-stock-minutes: --from {args.start} is before {stockfetch.HISTORY_FROM}, "
+            "the first session the stock tier serves",
+            file=sys.stderr,
+        )
+        return 2
+    symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+    stop = _stop_by(args.stop_by)
+    try:
+        client = client_for(s)
+    except VendorRefusal as exc:
+        print(f"fetch-stock-minutes refused: {exc}", file=sys.stderr)
+        return 2
+    try:
+        report = stockfetch.fetch_plan(
+            s,
+            client,
+            stockfetch.plan(symbols, args.start, args.end),
+            workers=args.workers,
+            refetch=args.refetch,
+            stop=stop,
+            log=lambda m: print(m, file=sys.stderr),
+        )
+    except VendorRefusal as exc:
+        _emit({"aborted": str(exc)})
+        return 1
+    _emit(report)
+    return 0
+
+
+def cmd_stock_minutes_status(args) -> int:
+    """What the stock minute store holds: counts only, never a price."""
+    from . import stockfetch
+
+    _emit(stockfetch.status_report(settings.load(args.config)))
     return 0
 
 
@@ -873,6 +925,19 @@ def main(argv: list[str] | None = None) -> int:
     fo.add_argument("--stop-by", help="ET wall clock, YYYY-MM-DDTHH:MM: start no request after it")
     fo.add_argument("--refetch", action="store_true", help="re-fetch days already complete")
     fo.set_defaults(fn=cmd_fetch_oi)
+    fs = sub.add_parser(
+        "fetch-stock-minutes", help="stock quotes each minute, 04:00-20:00 ET, and the close (a network verb)"
+    )
+    fs.add_argument("--symbols", required=True, help="comma-separated stock symbols")
+    fs.add_argument("--from", dest="start", required=True)
+    fs.add_argument("--to", dest="end", required=True)
+    fs.add_argument("--workers", type=int, default=2, help="concurrent requests on the one session")
+    fs.add_argument("--stop-by", help="ET wall clock, YYYY-MM-DDTHH:MM: start no request after it")
+    fs.add_argument("--refetch", action="store_true", help="re-fetch days already complete")
+    fs.set_defaults(fn=cmd_fetch_stock_minutes)
+    sub.add_parser("stock-minutes-status", help="what the stock minute store holds").set_defaults(
+        fn=cmd_stock_minutes_status
+    )
     cv = sub.add_parser("coverage", help="sessions in the store, complete and refused")
     cv.add_argument("--dataset", default="SPX")
     cv.set_defaults(fn=cmd_coverage)

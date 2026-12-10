@@ -133,6 +133,13 @@ STORES: list[dict[str, Any]] = [
         "(packages/backtest/scripts/ensemble_item75.py)",
     },
     {
+        "file": "stock_minutes.db",
+        "holds": "stock quotes each minute, 04:00 to 20:00 ET, and each session's end-of-day close, as "
+        "served (not split-adjusted), from 2021-01-04",
+        "built_by": "python -m cherrypick.backtest fetch-stock-minutes --symbols A,B --from D --to D",
+        "used_by": "none yet: fetched for the ladder's retests on stock minutes",
+    },
+    {
         "file": "addon_weeklies.db",
         "holds": "SPXW weekly put minute greeks over each bwb life, and 10:00 ATM calls",
         "built_by": "python -m cherrypick.backtest fetch-addon-weeklies --requests FILE "

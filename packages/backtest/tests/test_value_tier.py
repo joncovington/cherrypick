@@ -153,3 +153,49 @@ def test_no_more_requests_are_in_flight_than_the_tier_allows():
     for t in threads:
         t.join()
     assert state["most"] == 2
+
+
+# --------------------------------------------------------------------------- stock history
+def test_stock_quotes_ask_one_extended_day_at_one_minute_and_read_the_stamp_as_et():
+    stamp = datetime(2025, 4, 7, 4, 0)  # the vendor's naive ET wall clock
+    rows = [{"timestamp": stamp, "bid": 10.0, "ask": float("nan"), "bid_size": 5, "ask_size": 7}]
+    seen = {}
+
+    def answer(method, **kw):
+        seen.update(kw)
+        return _Frame(rows)
+
+    client, asked = _client("value", answer)
+    (row,) = client.stock_quotes("SOXL", "2025-04-07")
+    assert asked == ["stock_history_quote"]
+    assert seen == {"symbol": "SOXL", "date": date(2025, 4, 7), "interval": "1m",
+                    "start_time": "04:00:00", "end_time": "20:00:00"}  # fmt: skip
+    assert row == {"ts": stamp.replace(tzinfo=td._ET).timestamp(), "bid": 10.0, "ask": None,
+                   "bid_size": 5, "ask_size": 7}  # fmt: skip
+
+
+def test_stock_closes_window_the_range_date_each_row_by_its_own_stamp_and_raise_a_refusal():
+    spans = []
+
+    def answer(method, **kw):
+        spans.append((kw["start_date"], kw["end_date"]))
+        if len(spans) == 1:
+            return _Frame([
+                {"created": datetime(2025, 1, 2, 17, 0), "close": 20.0},
+                {"created": None, "close": 21.0},  # undated: dropped
+                {"created": datetime(2025, 1, 3, 17, 0), "close": 0.0},  # not a close: dropped
+            ])  # fmt: skip
+        return _Frame([{"created": datetime(2026, 1, 5, 17, 0), "close": 30.0}])
+
+    client, asked = _client("value", answer)
+    out = client.stock_closes("TQQQ", "2025-01-02", "2026-01-05")
+    assert set(asked) == {"stock_history_eod"} and len(spans) == 2
+    assert all((hi - lo).days < td.MAX_RANGE_DAYS for lo, hi in spans)
+    assert out == {"2025-01-02": 20.0, "2026-01-05": 30.0}
+
+    def refuse(method, **kw):
+        raise VendorRefusal("permission_denied", "requiring a STANDARD subscription")
+
+    client, _ = _client("value", refuse)
+    with pytest.raises(VendorRefusal):
+        client.stock_closes("TQQQ", "2020-01-02", "2020-01-31")

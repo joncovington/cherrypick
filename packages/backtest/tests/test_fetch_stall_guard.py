@@ -33,6 +33,9 @@ from test_flowfetch import FakeClient as FlowClient
 from test_intradayfetch import FakeWindows, _key
 from test_oifetch import DAY as OI_DAY
 from test_oifetch import FakeClient as OiClient
+from test_stockfetch import DAY as STOCK_DAY
+from test_stockfetch import NEXT as STOCK_NEXT
+from test_stockfetch import FakeClient as StockClient
 from test_vixfetch import _recorder as recorder
 
 from cherrypick.backtest import (
@@ -43,6 +46,7 @@ from cherrypick.backtest import (
     intradayfetch,
     oifetch,
     settings,
+    stockfetch,
     store,
     vixfetch,
 )
@@ -158,6 +162,19 @@ def _oi(tmp_path: Path) -> Case:
     return Case(oifetch.db_path(s), ("oi_contracts",), run)
 
 
+def _stock(tmp_path: Path) -> Case:
+    s = _settings(tmp_path)
+    stockfetch.connect(s).close()
+
+    def run():
+        stockfetch.fetch_plan(s, StockClient(), [(STOCK_DAY, "TQQQ")], log=quiet)
+        stockfetch.fetch_plan(
+            s, StockClient(), stockfetch.plan(["TQQQ", "SOXL"], STOCK_DAY, STOCK_NEXT), log=quiet
+        )
+
+    return Case(stockfetch.db_path(s), ("stock_quotes",), run)
+
+
 def _flow(tmp_path: Path) -> Case:
     s = _settings(tmp_path)
     flowfetch.connect(s).close()
@@ -222,6 +239,7 @@ CASES = {
     "chains": _chains,
     "chain paths": _chain_paths,
     "open interest": _oi,
+    "stock minutes": _stock,
     "flow": _flow,
     "addon weeklies": _addon,
     "sessions and vix": _sessions,
@@ -233,6 +251,7 @@ VERBS = {
     "chains": ("fetch-chains",),
     "chain paths": ("fetch-chain-paths",),
     "open interest": ("fetch-oi",),
+    "stock minutes": ("fetch-stock-minutes",),
     "flow": ("fetch-flow",),
     "addon weeklies": ("fetch-addon-weeklies",),
     "sessions and vix": ("fetch", "fetch-vix"),

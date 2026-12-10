@@ -466,6 +466,20 @@ vendor call a name-day, from a `{sessions: {session: [symbols]}}` plan as `fetch
 store, `open_interest.db`, in the marked licensed directory. Session D's row is the vendor's morning
 report, the previous close's figure, so a reading at D's close uses nothing published after it.
 
+**The stock minute fetch** (`fetch-stock-minutes --symbols A,B --from D --to D`, `stockfetch.py`):
+each stock's quote every minute from 04:00 to 20:00 ET (`ThetaDataClient.stock_quotes`) and each
+session's end-of-day close (`stock_closes`), for every trading day of the span, half days included.
+The stock tier serves history from 2021-01-04 (`stockfetch.HISTORY_FROM`), and the verb refuses an
+earlier `--from` before any login. Its own store, `stock_minutes.db`, in the marked licensed directory:
+`stock_days` (status, minutes, `close`, `fetched_at`) and `stock_quotes` (`ts`, bid, ask and sizes).
+Prices are raw, as served: the vendor does not adjust its stock history for splits, and a reader
+restates through `study.splits`. Session D's `close` is the vendor's end-of-day close for D, so D's
+reference close is D-1's, and the first served session has none. A day is `complete` only with its
+minutes and its close, written together; one fetched before the vendor publishes its close is
+`refused: no_close` and is asked again. `fetched_at` dates each day's fetch. `stock-minutes-status`
+counts days by status per symbol and the complete full sessions short of 961 minutes, never a price.
+The research queue does not run it yet; it runs by hand, taking the session lock like any client.
+
 **The intraday chain fetch** (`fetch-intraday-chains`, `intradayfetch.py`; item 31): a single name's expiry
 chain at the bars of a window of one session (`ThetaDataClient.chain_window`: quote, delta, implied
 volatility and the underlying's price per contract), from a `{requests: [{symbol, session, expiration,
