@@ -24,9 +24,9 @@ script rests on, found by reading it, never by importing it: the script itself; 
 it loads by name (a string naming a sibling `.py`, as `_load("iwm_condor_item59")` or
 `HERE / "x_item59.py"` do), followed through those; and each `cherrypick` module it imports
 directly. Direct imports only: following core's own imports would mark every result stale on any
-core change. The one exception is the shared study module (`FOLLOWED`: `study/common.py`, #2000):
-a script that takes its steps from it rests on what it imports directly (the kit's `rule`, `run`,
-`rows`, `inputs`, ...), one level, as if the script imported them itself. `state` then marks a
+core change. The one exception is the shared study kit (`FOLLOWED`: `study/common.py` and its
+shape modules, #2000): a script on it rests on what those modules import directly (the kit's
+`rule`, `run`, `rows`, `inputs`, ...), as if the script imported them itself. `state` then marks a
 result stale when one of those files differs now, and names it (`changed_files`), so a fix to
 shared code shows on every result it touched without a re-run. Files that only find folders or
 report progress (`NOT_RESULT_BEARING`) never do. A reproduce run that finds a result `identical`
@@ -138,9 +138,13 @@ def _module_file(module: str, root: Path) -> Path | None:
     return None
 
 
-#: Modules a study script takes its plumbing from (#2000): a script that imports one also rests on what
-#: that module imports directly, one level, as if it imported them itself.
-FOLLOWED = frozenset({"packages/backtest/src/cherrypick/backtest/study/common.py"})
+#: The shared study kit's modules (#2000): a script that imports one also rests on what that module
+#: imports directly, as if it imported them itself, and on any of these it imports in turn (followed
+#: through each other, never further).
+FOLLOWED = frozenset(
+    f"packages/backtest/src/cherrypick/backtest/study/{m}.py"
+    for m in ("common", "chainsource", "minutesource", "observed")
+)
 
 
 def dependencies(script: Path, root: Path) -> list[str]:
@@ -179,8 +183,8 @@ def dependencies(script: Path, root: Path) -> list[str]:
             for f in found:
                 f = f.resolve()
                 seen.add(f)  # direct imports: recorded, not followed
-                if f in followed and p not in followed:
-                    todo.append(f)  # a shared module's own imports count, one level only
+                if f in followed:
+                    todo.append(f)  # a kit module's own imports count; kit modules through each other
             if is_script and isinstance(node, ast.Constant) and isinstance(node.value, str):
                 # Only a string shaped like a script's name: a docstring is not a path, and asking the
                 # filesystem about one fails outright on Linux (a name too long).
@@ -210,6 +214,8 @@ NOT_RESULT_BEARING = frozenset(
         "packages/core/cherrypick/core/home.py",
         "packages/backtest/src/cherrypick/backtest/paths.py",
         "packages/core/cherrypick/core/progress/__init__.py",
+        # A study script's command line (#2000): argument parsing only, importing no cherrypick module.
+        "packages/backtest/src/cherrypick/backtest/study/cli.py",
     }
 )
 

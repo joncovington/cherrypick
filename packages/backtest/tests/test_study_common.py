@@ -13,7 +13,7 @@ import pytest
 from cherrypick.core import observationresult, studyresult, treasury
 
 from cherrypick.backtest import paths, settings
-from cherrypick.backtest.study import common
+from cherrypick.backtest.study import chainsource, cli, common, minutesource, observed
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
@@ -111,7 +111,7 @@ def test_chain_store_opens_item_127s_file_read_only(tmp_path, monkeypatch):
     def where(conn):
         return [r[2] for r in conn.execute("PRAGMA database_list")]
 
-    mine, theirs = common.chain_store(), i127.chain_store()
+    mine, theirs = chainsource.chain_store(), i127.chain_store()
     try:
         assert where(mine) == where(theirs)
         with pytest.raises(sqlite3.OperationalError, match="readonly"):
@@ -179,15 +179,16 @@ def _trades(inputs, conn, rep):
     return {a: list(r) for a, r in ARMS.items()}
 
 
-def _cli(*argv, observation=False, trades=_trades, **kw):
+def _cli(*argv, observation=False, trades=_trades, description=None, **kw):
+    """A chain study's step as its scaffolded `main` runs it: `cli.parse`, then `common.step`."""
     if observation:
-        doc = lambda arms: common.observation_doc(ITEM, READING, OBSERVATION, arms, report)  # noqa: E731
+        doc = lambda arms: observed.observation_doc(ITEM, READING, OBSERVATION, arms, report)  # noqa: E731
+        kw.setdefault("kind", observed.OBSERVED)
     else:
         doc = lambda arms: common.result_doc(ITEM, RULE, arms, report)  # noqa: E731
     kw.setdefault("result_doc", doc)
-    return common.cli(
-        ITEM, requests=lambda: REQUESTS, trades=trades, observation=observation, argv=list(argv), **kw
-    )
+    args = cli.parse(list(argv), plan=True, description=description)
+    return common.step(args, ITEM, chainsource.source(lambda: REQUESTS), trades=trades, **kw)
 
 
 def _printed(capsys):
@@ -361,8 +362,8 @@ def test_minute_sessions_are_item_122s_full_sessions():
         ("2020-01-02", "2020-03-31"),
         ("2024-07-01", "2024-07-08"),
     ):
-        assert common.sessions_in(start, through) == i122.sessions_in(start, through)
-    got = common.sessions_in("2024-11-25", "2024-12-02")
+        assert minutesource.sessions_in(start, through) == i122.sessions_in(start, through)
+    got = minutesource.sessions_in("2024-11-25", "2024-12-02")
     assert got == ["2024-11-25", "2024-11-26", "2024-11-27", "2024-12-02"]
 
 
@@ -380,7 +381,7 @@ def minute_home(tmp_path, monkeypatch):
     db.execute("CREATE TABLE marks (session, spot)")
     db.executemany(
         "INSERT INTO marks VALUES (?, ?)",
-        [(d, 5000.0 + i) for i, d in enumerate(common.sessions_in("2024-11-25", "2024-12-31"))],
+        [(d, 5000.0 + i) for i, d in enumerate(minutesource.sessions_in("2024-11-25", "2024-12-31"))],
     )
     db.commit()
     db.close()
@@ -398,16 +399,18 @@ def _minute_trades(inputs, conn, rep):
     return {"a": rows}
 
 
-def _minute(*argv, **kw):
+def _minute(*argv, trades=_minute_trades, **kw):
+    """A minute-store study's step as its scaffolded `main` runs it."""
     kw.setdefault("result_doc", lambda arms: common.result_doc(ITEM, RULE, arms, report))
-    return common.cli(ITEM, minute=MINUTE, trades=kw.pop("trades", _minute_trades), argv=list(argv), **kw)
+    args = cli.parse(list(argv), plan=False)
+    return common.step(args, ITEM, minutesource.source(MINUTE), trades=trades, **kw)
 
 
 def _expected_sha(days):
     import hashlib
 
     h = hashlib.sha256()
-    for i, d in enumerate(common.sessions_in("2024-11-25", "2024-12-31")):
+    for i, d in enumerate(minutesource.sessions_in("2024-11-25", "2024-12-31")):
         if d in days:
             h.update(f"{d}:{5000.0 + i};".encode())
     return h.hexdigest()
@@ -417,7 +420,7 @@ def test_a_minute_study_reads_its_window_and_fingerprints_what_it_read(minute_ho
     assert _minute("study") == 0
     said = _printed(capsys)
     doc = json.loads(Path(said["written"]).read_text(encoding="utf-8"))
-    days = common.sessions_in(MINUTE["from"], MINUTE["through"])
+    days = minutesource.sessions_in(MINUTE["from"], MINUTE["through"])
     assert said["written"] == str(minute_home / "results.json")
     assert studyresult.problems(doc, RULE) == []
     assert doc["inputs"] == {
@@ -433,7 +436,7 @@ def test_a_minute_smoke_reads_its_first_sessions_and_is_marked(minute_home, caps
     assert _minute("study", "--smoke") == 0
     said = _printed(capsys)
     doc = json.loads(Path(said["written"]).read_text(encoding="utf-8"))
-    first = common.sessions_in(MINUTE["from"], MINUTE["through"])[: MINUTE["smoke_sessions"]]
+    first = minutesource.sessions_in(MINUTE["from"], MINUTE["through"])[: MINUTE["smoke_sessions"]]
     assert said["written"] == str(minute_home / "smoke.json") and doc["smoke"] is True
     assert doc["inputs"]["sessions"] == len(first) and doc["inputs"]["sha256"] == _expected_sha(first)
 
@@ -468,14 +471,65 @@ def test_a_minute_study_has_no_plan_step_and_writes_a_mid_fill_too(minute_home, 
 
 
 @pytest.mark.parametrize(
-    "kw",
+    "minute",
     [
-        {},  # neither
-        {"requests": lambda: [], "minute": MINUTE},  # both
-        {"minute": {k: v for k, v in MINUTE.items() if k != "smoke_sessions"}},  # one key short
-        {"minute": {**MINUTE, "store": None}},  # not yet filled by the declaration
+        {k: v for k, v in MINUTE.items() if k != "smoke_sessions"},  # one key short
+        {**MINUTE, "extra": 1},  # one key too many
+        {**MINUTE, "store": None},  # not yet filled by the declaration
     ],
 )
-def test_cli_takes_requests_or_a_whole_minute_window(kw):
+def test_a_minute_source_takes_only_a_whole_filled_window(minute):
     with pytest.raises(ValueError):
-        common.cli(ITEM, trades=_minute_trades, result_doc=dict, argv=["study"], **kw)
+        minutesource.source(minute)
+
+
+# --------------------------------------------------------------------------- what trades can tell and keep
+def test_a_chain_studys_trades_can_tell_a_smoke_from_the_whole_run(study_home, capsys):
+    seen = []
+
+    def chain_trades(inputs, conn, rep):
+        seen.append(inputs.smoke)
+        return _trades(inputs, conn, rep)
+
+    _cli("plan")
+    _cli("study", "--smoke", trades=chain_trades)
+    _cli("study", trades=chain_trades)
+    assert seen == [True, False]
+
+
+def test_a_minute_studys_trades_can_tell_a_smoke_from_the_whole_run(minute_home, capsys):
+    seen = []
+
+    def minute_trades(inputs, conn, rep):
+        seen.append((inputs.smoke, len(inputs.sessions)))
+        return _minute_trades(inputs, conn, rep)
+
+    _minute("study", "--smoke", trades=minute_trades)
+    _minute("study", trades=minute_trades)
+    whole = len(minutesource.sessions_in(MINUTE["from"], MINUTE["through"]))
+    assert seen == [(True, MINUTE["smoke_sessions"]), (False, whole)]
+
+
+def test_extras_from_trades_reach_the_scripts_result_and_never_the_verdict(study_home, capsys):
+    def keeps(inputs, conn, rep):
+        return common.Fills(_trades(inputs, conn, rep), extra={"placebo": [1.0, 2.0]})
+
+    def result_doc(arms, extra=None):
+        return {**common.result_doc(ITEM, RULE, arms, report), "placebo": extra["placebo"]}
+
+    _, plain = _studied(study_home, capsys)
+    _, doc = _studied(study_home, capsys, trades=keeps, result_doc=result_doc)
+    assert doc.pop("placebo") == [1.0, 2.0] and doc == plain
+    head, _ = _fills(study_home)
+    assert head["fills"] == ["model"]  # extras are not a fill
+
+
+def test_a_result_doc_without_extras_is_called_as_before(study_home, capsys):
+    calls = []
+
+    def result_doc(arms):
+        calls.append(len(arms["a"]))
+        return common.result_doc(ITEM, RULE, arms, report)
+
+    _studied(study_home, capsys, trades=lambda i, c, r: common.Fills(_trades(i, c, r)), result_doc=result_doc)
+    assert calls == [len(ARMS["a"])]
