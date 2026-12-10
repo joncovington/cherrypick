@@ -11,17 +11,17 @@ script carries everything the process now asks of a study, empty where the decla
   declaration fills it, so the study refuses to judge anything before then;
 - `CHAIN`, the queue steps (plan, fetch the paths it requests, study), queued with
   `run.py queue-chain --script <path>`;
-- `plan` and `study` subcommands, the study writing the kit's verdict block (one run, cut at the
-  rule's splits) with each arm's one-line `why` (`result_doc`, the shape the queue records a verdict
-  from, `cherrypick.core.studyresult`, which the test file holds it to) beside the licence note, and
-  a `reported` block whose every figure is computed from the rows in a part that arm's verdict read
-  (`cherrypick.backtest.study.reported`), so a holdout the verdict left unread is never in a result
-  file, and a `long_run` block cut the same way: each arm year by year, with the market each year
-  (`cherrypick.backtest.study.longrun`, reported and never judged);
-- a progress file: `study` opens it through `study.run.reporter` and hands it to `trades`, which counts
-  its sessions overall and per symbol, so the queue shows how far a long run has got, its rate and ETA.
-  The cut of what is reported and the result file (a smoke marked `smoke: true`) come from the same
-  module, so a new study cannot leave them out.
+- `requests`, `trades` and `report`, for the declaration to write, and a `result_doc` handing to
+  `study.common.result_doc`: the kit's verdict block (one run, cut at the rule's splits) with each
+  arm's one-line `why` (the shape the queue records a verdict from, `cherrypick.core.studyresult`,
+  which the test file holds it to) beside the licence note, a `reported` block whose every figure is
+  computed from the rows in a part that arm's verdict read, so a holdout the verdict left unread is
+  never in a result file, and a `long_run` block cut the same way (reported, never judged);
+- a `main` handing the `plan` and `study` steps to `study.common.cli`, which writes the requests file,
+  opens the progress file and hands it to `trades` (which counts its sessions overall and per symbol,
+  so the queue shows how far a long run has got, its rate and ETA), and writes the rows beside the
+  result and the result (a smoke marked `smoke: true`), so a new study cannot leave any of them out.
+  The stamp counts `common`'s own imports as the script's (`orchestrator/studyversion.py`).
 - a stall test that fails until the declaration fills `_small_store`: `trades` runs on a small invented
   store under the stall guard (`packages/backtest/tests/stall_guard.py`), so a step that scans between
   two reports fails.
@@ -58,16 +58,9 @@ derived from licensed data and stay under the backtest results directory, never 
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
-from pathlib import Path
 
-from cherrypick.backtest.study import rule as kit_rule
-from cherrypick.backtest.study import rows as kit_rows
-from cherrypick.backtest.study import run as study_run
-from cherrypick.backtest.study.inputs import Inputs
-from cherrypick.core.jsonio import write_text_atomic
+from cherrypick.backtest.study import common
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -104,29 +97,12 @@ CHAIN = (
 )
 
 
-def out_dir() -> Path:
-    from cherrypick.backtest import paths
-
-    d = paths.results_dir() / "research" / "item{n}"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
 def requests() -> list[dict]:
     """The chain paths the study reads: one request per expiry path (see `fetch-chain-paths`)."""
     raise NotImplementedError("item {n}: list the paths the declaration needs")
 
 
-def chain_store():
-    import sqlite3
-
-    from cherrypick.backtest import paths, settings
-
-    db = paths.vendor_dir(settings.load()) / "eod_chains.db"
-    return sqlite3.connect(f"file:{{db}}?mode=ro", uri=True)
-
-
-def trades(inputs: Inputs, conn, rep) -> dict[str, list[dict]]:
+def trades(inputs: common.Inputs, conn, rep) -> dict[str, list[dict]]:
     """Each arm's trades from one run over the whole history, each with its entry `date`, `net`,
     `bp`, `days`, `rate` and, when the delta bar applies, `financed` (see the kit's `rule`). Read
     the store only through `inputs` (`inputs.sessions`, `inputs.chain`): the paths this study asked
@@ -140,69 +116,26 @@ def trades(inputs: Inputs, conn, rep) -> dict[str, list[dict]]:
 
 
 def report(rows: list[dict]) -> dict:
-    """What the study reports beside the verdict for one arm. `cmd_study` hands it only the rows in a
-    part that arm's verdict read (`study_run.reported_beside`), so no figure here shows a holdout the
-    verdict left unread. Counts only, until the declaration names what else is reported."""
+    """What the study reports beside the verdict for one arm. `common.result_doc` hands it only the
+    rows in a part that arm's verdict read, so no figure here shows a holdout the verdict left unread.
+    Counts only, until the declaration names what else is reported."""
     return {{"n": len(rows)}}
-
-
-def cmd_plan(args) -> int:
-    path = Path(args.out) if args.out else out_dir() / "path_requests.json"
-    write_text_atomic(path, json.dumps({{"requests": requests()}}, indent=1))
-    print(json.dumps({{"written": str(path)}}))
-    return 0
 
 
 def result_doc(arms: dict[str, list[dict]]) -> dict:
     """The result: the kit's verdict block judged by RULE with each arm's one-line `why`, the shape the
-    queue records a verdict from (`cherrypick.core.studyresult`), and what is reported beside it."""
-    block = study_run.with_reasons(kit_rule.evaluate(RULE, arms))
-    doc = {{"licence": "derived from licensed vendor data: never commit or publish", "item": {n}, **block}}
-    # Everything reported beside the verdict covers only the parts each arm's verdict read.
-    doc["reported"] = study_run.reported_beside(block, arms, RULE["splits"], report)
-    # Year by year over the same parts, with the market each year: reported, never judged (#1770).
-    doc["long_run"] = study_run.long_run(block, arms, RULE["splits"])
-    return doc
-
-
-def rows_file(arms: dict[str, list[dict]], doc: dict) -> list[dict]:
-    """The rows file beside the result (`study.rows`): each arm's trades over the run, cut to the parts
-    its verdict read, under the one fill `model`, so the study can be compared with others."""
-    days = sorted(r["date"] for rows in arms.values() for r in rows)
-    span = {{"from": days[0], "through": days[-1]}} if days else {{"from": "", "through": ""}}
-    return kit_rows.lines(
-        study="item{n}", block=doc, inputs=doc["inputs"], by_fill={{"model": arms}}, verdict_fill="model",
-        judged=span,
-    )  # fmt: skip
-
-
-def cmd_study(args) -> int:
-    results = out_dir()
-    inputs = Inputs(results / "path_requests.json")
-    conn = chain_store()
-    try:
-        with study_run.reporter({n}, args.smoke) as rep:
-            arms = trades(inputs, conn, rep)
-            read = inputs.fingerprint(conn)
-    finally:
-        conn.close()
-    doc = result_doc(arms)
-    doc["inputs"] = read
-    kit_rows.write(Path(args.out).parent if args.out else results, rows_file(arms, doc), smoke=args.smoke)
-    return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
+    queue records a verdict from (`cherrypick.core.studyresult`), and what is reported beside it, cut
+    to the parts each arm's verdict read (`common.result_doc`). A study's own keys go here."""
+    return common.result_doc({n}, RULE, arms, report)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\\n\\n")[0])
-    sub = ap.add_subparsers(dest="step", required=True)
-    for name, fn in (("plan", cmd_plan), ("study", cmd_study)):
-        p = sub.add_parser(name)
-        p.add_argument("--out", default=None)
-        if name == "study":
-            p.add_argument("--smoke", action="store_true", help="run on the sample fetched so far")
-        p.set_defaults(fn=fn)
-    args = ap.parse_args(argv)
-    return args.fn(args)
+    """`plan` and `study` (`--smoke`, `--out`), run by the kit (`common.cli`): the progress file, the
+    rows beside the result (`trades.jsonl`) and the result, a smoke marked for the queue."""
+    return common.cli(
+        {n}, requests=requests, trades=trades, result_doc=result_doc, description=__doc__.split("\\n\\n")[0],
+        argv=argv,
+    )  # fmt: skip
 
 
 if __name__ == "__main__":
@@ -292,16 +225,9 @@ derived from licensed data and stay under the backtest results directory, never 
 
 from __future__ import annotations
 
-import argparse
-import json
 import sys
-from pathlib import Path
 
-from cherrypick.backtest.study import observation as kit_obs
-from cherrypick.backtest.study import rows as kit_rows
-from cherrypick.backtest.study import run as study_run
-from cherrypick.backtest.study.inputs import Inputs
-from cherrypick.core.jsonio import write_text_atomic
+from cherrypick.backtest.study import common
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -341,29 +267,12 @@ CHAIN = (
 )
 
 
-def out_dir() -> Path:
-    from cherrypick.backtest import paths
-
-    d = paths.results_dir() / "research" / "item{n}"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
 def requests() -> list[dict]:
     """The chain paths the study reads: one request per expiry path (see `fetch-chain-paths`)."""
     raise NotImplementedError("item {n}: list the paths the declaration needs")
 
 
-def chain_store():
-    import sqlite3
-
-    from cherrypick.backtest import paths, settings
-
-    db = paths.vendor_dir(settings.load()) / "eod_chains.db"
-    return sqlite3.connect(f"file:{{db}}?mode=ro", uri=True)
-
-
-def trades(inputs: Inputs, conn, rep) -> dict[str, list[dict]]:
+def trades(inputs: common.Inputs, conn, rep) -> dict[str, list[dict]]:
     """Each arm's trades from one run over its sessions, each with its entry `date`, `net`, `bp`,
     `days`, `rate` and, when the delta bar applies, `financed` (the kit's row fields). An arm that
     replays another study's arm (OBSERVATION's `replays`) trades as that arm does. Read the store only
@@ -381,58 +290,20 @@ def report(rows: list[dict]) -> dict:
     return {{"n": len(rows)}}
 
 
-def cmd_plan(args) -> int:
-    path = Path(args.out) if args.out else out_dir() / "path_requests.json"
-    write_text_atomic(path, json.dumps({{"requests": requests()}}, indent=1))
-    print(json.dumps({{"written": str(path)}}))
-    return 0
-
-
 def result_doc(arms: dict[str, list[dict]], inputs=None) -> dict:
     """The result in the observation shape (`cherrypick.core.observationresult`): RULE and OBSERVATION
-    echoed, each arm's count and what is reported beside it. No verdict: an observation is never judged."""
-    beside = {{
-        "licence": "derived from licensed vendor data: never commit or publish",
-        "item": {n},
-        "reported": {{a: report(rows) for a, rows in arms.items()}},
-    }}
-    return kit_obs.result_doc(rule=RULE, observation=OBSERVATION, arms=arms, inputs=inputs, beside=beside)
-
-
-def rows_file(arms: dict[str, list[dict]], doc: dict) -> list[dict]:
-    """The rows file beside the result: each arm's trades under the one fill `model`, in one unjudged
-    window over the run, so Compare › studies can read it beside other studies."""
-    days = sorted(r["date"] for rows in arms.values() for r in rows)
-    windows = [{{"key": "read", "from": days[0], "through": days[-1]}}] if days else []
-    return kit_obs.lines(study="item{n}", inputs=doc["inputs"], by_fill={{"model": arms}}, windows=windows)
-
-
-def cmd_study(args) -> int:
-    results = out_dir()
-    inputs = Inputs(results / "path_requests.json")
-    conn = chain_store()
-    try:
-        with study_run.reporter({n}, args.smoke) as rep:
-            arms = trades(inputs, conn, rep)
-            read = inputs.fingerprint(conn)
-    finally:
-        conn.close()
-    doc = result_doc(arms, read)
-    kit_rows.write(Path(args.out).parent if args.out else results, rows_file(arms, doc), smoke=args.smoke)
-    return kit_obs.write_result(doc, smoke=args.smoke, results=results, out=args.out)
+    echoed, each arm's count and what is reported beside it (`common.observation_doc`). No verdict: an
+    observation is never judged."""
+    return common.observation_doc({n}, RULE, OBSERVATION, arms, report, inputs)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\\n\\n")[0])
-    sub = ap.add_subparsers(dest="step", required=True)
-    for name, fn in (("plan", cmd_plan), ("study", cmd_study)):
-        p = sub.add_parser(name)
-        p.add_argument("--out", default=None)
-        if name == "study":
-            p.add_argument("--smoke", action="store_true", help="run on the sample fetched so far")
-        p.set_defaults(fn=fn)
-    args = ap.parse_args(argv)
-    return args.fn(args)
+    """`plan` and `study` (`--smoke`, `--out`), run by the kit (`common.cli`): the progress file, the
+    rows beside the result (`trades.jsonl`, one unjudged window) and the result, a smoke marked."""
+    return common.cli(
+        {n}, requests=requests, trades=trades, result_doc=result_doc, observation=True,
+        description=__doc__.split("\\n\\n")[0], argv=argv,
+    )  # fmt: skip
 
 
 if __name__ == "__main__":

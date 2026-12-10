@@ -4,12 +4,13 @@ invented quotes only; no store is read."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from cherrypick.core import treasury
+from cherrypick.core import observationresult, studyresult, treasury
 
 from cherrypick.backtest import paths, settings
 from cherrypick.backtest.study import common
@@ -124,3 +125,159 @@ def test_license_is_item_122s_wording():
     import inspect
 
     assert f'"licence": "{common.LICENSE}"' in inspect.getsource(i122)
+
+
+# ------------------------------------------------------------------ the shared `plan` and `study` steps
+ITEM = 9001
+RULE = {
+    "t_bar": 2.0,
+    "min_n": 5,
+    "holdout_min_n": 2,
+    "tail": {"per_year": "sample", "resamples": 200, "seed": 9001},
+    "delta": False,
+    "splits": ["2024-06-01"],
+}
+#: An observation's reading bars: the same keys, no holdout and no split (it is read whole).
+READING = {k: v for k, v in RULE.items() if k != "holdout_min_n"} | {"splits": []}
+OBSERVATION = {"replays": {}, "already_read": ""}
+REQUESTS = [{"symbol": "SPX", "expiration": "2024-03-15", "start": "2024-01-02", "through": "2024-03-15"}]
+
+
+def _rows(days, net):
+    return [{"date": d, "net": net, "bp": 100.0, "days": 1, "rate": 0.0, "financed": 0.0} for d in days]
+
+
+DESIGN = [f"2024-0{m}-{d:02d}" for m in (1, 2, 3) for d in (2, 9, 16, 23)]
+HOLDOUT = [f"2024-0{m}-{d:02d}" for m in (7, 8) for d in (1, 8, 15)]
+#: Losing in the design part, so the holdout is never read and nothing reported beside may show it.
+ARMS = {"a": _rows(DESIGN, -1.0) + _rows(HOLDOUT, 5.0)}
+
+
+def report(rows):
+    return {"n": len(rows)}
+
+
+@pytest.fixture
+def study_home(tmp_path, monkeypatch):
+    """The results folder and an invented store holding only the store's two tables, empty."""
+    monkeypatch.setattr(paths, "results_dir", lambda: tmp_path / "results")
+    monkeypatch.setattr(settings, "load", lambda: object())
+    monkeypatch.setattr(paths, "vendor_dir", lambda s: tmp_path / "vendor")
+    (tmp_path / "vendor").mkdir()
+    db = sqlite3.connect(tmp_path / "vendor" / "eod_chains.db")
+    db.execute("CREATE TABLE eod_chain_paths (symbol, expiration, start, through, status)")
+    db.execute("CREATE TABLE eod_chain_quotes (symbol, expiration, session, strike, right, bid, ask)")
+    db.commit()
+    db.close()
+    return tmp_path / "results" / "research" / f"item{ITEM}"
+
+
+def _trades(inputs, conn, rep):
+    assert inputs.keys == [("SPX", "2024-03-15", "2024-01-02", "2024-03-15")]  # its own requests only
+    rep.split("sessions", ["SPX"], unit="days")
+    rep.advance("sessions", key="SPX", current="2024-01-02")
+    return {a: list(r) for a, r in ARMS.items()}
+
+
+def _cli(*argv, observation=False, **kw):
+    if observation:
+        doc = lambda arms: common.observation_doc(ITEM, READING, OBSERVATION, arms, report)  # noqa: E731
+    else:
+        doc = lambda arms: common.result_doc(ITEM, RULE, arms, report)  # noqa: E731
+    kw.setdefault("result_doc", doc)
+    return common.cli(
+        ITEM, requests=lambda: REQUESTS, trades=_trades, observation=observation, argv=list(argv), **kw
+    )
+
+
+def _printed(capsys):
+    return json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+
+def test_plan_writes_the_requests_and_says_where(study_home, capsys):
+    assert _cli("plan") == 0
+    written = study_home / "path_requests.json"
+    assert json.loads(written.read_text(encoding="utf-8")) == {"requests": REQUESTS}
+    assert _printed(capsys) == {"written": str(study_home / "path_requests.json")}
+
+
+def test_plan_takes_out(study_home, tmp_path, capsys):
+    _cli("plan", "--out", str(tmp_path / "x" / "req.json"))
+    assert json.loads((tmp_path / "x" / "req.json").read_text(encoding="utf-8")) == {"requests": REQUESTS}
+
+
+def _studied(study_home, capsys, *argv, **kw):
+    _cli("plan")
+    capsys.readouterr()
+    assert _cli("study", *argv, **kw) == 0
+    said = _printed(capsys)
+    return said, json.loads(Path(said["written"]).read_text(encoding="utf-8"))
+
+
+def test_study_writes_a_result_the_queue_can_record_and_rows_tied_to_it(study_home, capsys):
+    said, doc = _studied(study_home, capsys)
+    assert said["written"] == str(study_home / "results.json") and said["verdict"] == doc["verdict"]
+    assert studyresult.problems(doc, RULE) == []
+    assert doc["licence"] == common.LICENSE and doc["item"] == ITEM
+    assert doc["inputs"]["requests"] == "path_requests.json" and doc["inputs"]["paths"] == 1
+    head = json.loads((study_home / "trades.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert head["inputs"] == doc["inputs"] and head["study"] == f"item{ITEM}"
+
+
+def test_what_is_reported_beside_the_verdict_covers_only_the_parts_it_read(study_home, capsys):
+    _, doc = _studied(study_home, capsys)
+    assert doc["arms"]["a"]["verdict"] == "fail"  # the design part lost: the holdout is never read
+    assert doc["reported"] == {"a": {"n": len(DESIGN)}}
+    assert set(doc["long_run"]["arms"]) == {"a"}
+    assert doc["long_run"]["arms"]["a"]["left_out"] == [{"from": "2024-06-01", "before": None}]
+    lines = (study_home / "trades.jsonl").read_text(encoding="utf-8").splitlines()[1:]
+    assert len(lines) == len(DESIGN) and all(json.loads(x)["date"] in DESIGN for x in lines)
+
+
+def test_a_smoke_is_marked_and_writes_no_rows(study_home, capsys):
+    said, doc = _studied(study_home, capsys, "--smoke")
+    assert said["written"] == str(study_home / "smoke.json")
+    assert doc["smoke"] is True and doc["verdict"] == "smoke"
+    assert not (study_home / "trades.jsonl").exists() and not (study_home / "results.json").exists()
+
+
+def test_study_takes_out_for_the_result_and_its_rows(study_home, tmp_path, capsys):
+    out = tmp_path / "elsewhere" / "results.json"
+    said, doc = _studied(study_home, capsys, "--out", str(out))
+    assert said["written"] == str(out) and (out.parent / "trades.jsonl").is_file()
+    assert not (study_home / "results.json").exists()
+
+
+def test_an_observation_writes_its_shape_and_never_a_verdict(study_home, capsys):
+    said, doc = _studied(study_home, capsys, observation=True)
+    assert said == {"written": str(study_home / "results.json"), "observation": True}
+    assert observationresult.problems(doc, READING, OBSERVATION) == []
+    assert doc["reported"] == {"a": {"n": len(ARMS["a"])}} and doc["licence"] == common.LICENSE
+    head = json.loads((study_home / "trades.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert head["inputs"] == doc["inputs"] and head["fills"] == ["model"]
+
+
+def test_an_observation_smoke_is_marked(study_home, capsys):
+    said, doc = _studied(study_home, capsys, "--smoke", observation=True)
+    assert said["written"] == str(study_home / "smoke.json") and doc["smoke"] is True
+
+
+def test_a_script_may_replace_the_result_and_the_rows(study_home, capsys):
+    seen = {}
+
+    def rows_file(arms, doc):
+        seen["inputs"] = doc["inputs"]
+        return [{"study": "mine", "inputs": doc["inputs"]}]
+
+    def result_doc(arms):
+        return {**common.result_doc(ITEM, RULE, arms, report), "extra": 1}
+
+    _, doc = _studied(study_home, capsys, result_doc=result_doc, rows_file=rows_file)
+    assert doc["extra"] == 1 and seen["inputs"] == doc["inputs"]
+    assert (study_home / "trades.jsonl").read_text(encoding="utf-8").count("\n") == 1
+
+
+def test_help_reads_the_scripts_own_description(study_home, capsys):
+    with pytest.raises(SystemExit):
+        _cli("--help", description="Item 9001: a study.")
+    assert "Item 9001: a study." in capsys.readouterr().out

@@ -24,10 +24,13 @@ script rests on, found by reading it, never by importing it: the script itself; 
 it loads by name (a string naming a sibling `.py`, as `_load("iwm_condor_item59")` or
 `HERE / "x_item59.py"` do), followed through those; and each `cherrypick` module it imports
 directly. Direct imports only: following core's own imports would mark every result stale on any
-core change. `state` then marks a result stale when one of those files differs now, and names it
-(`changed_files`), so a fix to shared code shows on every result it touched without a re-run. Files
-that only find folders or report progress (`NOT_RESULT_BEARING`) never do. A reproduce run that
-finds a result `identical` re-stamps it (`restamp`): it came out the same on the code now.
+core change. The one exception is the shared study module (`FOLLOWED`: `study/common.py`, #2000):
+a script that takes its steps from it rests on what it imports directly (the kit's `rule`, `run`,
+`rows`, `inputs`, ...), one level, as if the script imported them itself. `state` then marks a
+result stale when one of those files differs now, and names it (`changed_files`), so a fix to
+shared code shows on every result it touched without a re-run. Files that only find folders or
+report progress (`NOT_RESULT_BEARING`) never do. A reproduce run that finds a result `identical`
+re-stamps it (`restamp`): it came out the same on the code now.
 
 **A package's log** (#1597). Direct imports miss code a study reaches through a package's own
 modules: items 97 and 98 import the automations driver, and the half-day rule changed its engine.
@@ -135,16 +138,25 @@ def _module_file(module: str, root: Path) -> Path | None:
     return None
 
 
+#: Modules a study script takes its plumbing from (#2000): a script that imports one also rests on what
+#: that module imports directly, one level, as if it imported them itself.
+FOLLOWED = frozenset({"packages/backtest/src/cherrypick/backtest/study/common.py"})
+
+
 def dependencies(script: Path, root: Path) -> list[str]:
     """The repo files `script` rests on, repo-relative and sorted: itself, the study scripts it
-    loads by name (followed through), and the `cherrypick` modules it imports directly."""
+    loads by name (followed through), the `cherrypick` modules it imports directly and, for one in
+    `FOLLOWED`, the modules that one imports directly."""
     root = Path(root).resolve()
     seen: set[Path] = set()
+    read: set[Path] = set()
+    followed = {root / rel for rel in FOLLOWED}
     todo = [Path(script).resolve()]
     while todo:
         p = todo.pop()
-        if p in seen or not p.is_file():
+        if p in read or not p.is_file():
             continue
+        read.add(p)
         seen.add(p)
         if root not in p.parents:
             continue
@@ -165,7 +177,10 @@ def dependencies(script: Path, root: Path) -> list[str]:
                     f = _module_file(node.module, root)
                     found = [f] if f else []
             for f in found:
-                seen.add(f.resolve())  # direct imports: recorded, not followed
+                f = f.resolve()
+                seen.add(f)  # direct imports: recorded, not followed
+                if f in followed and p not in followed:
+                    todo.append(f)  # a shared module's own imports count, one level only
             if is_script and isinstance(node, ast.Constant) and isinstance(node.value, str):
                 # Only a string shaped like a script's name: a docstring is not a path, and asking the
                 # filesystem about one fails outright on Linux (a name too long).

@@ -101,7 +101,8 @@ when the echoed rule is the RULE (or FORECAST_RULE) its script declares on main,
 and a Result paragraph giving each arm's why. Its smoke is held to the same shape against the same rule,
 so a study whose result could not be recorded fails in minutes rather than after its whole run. A study
 from the scaffold writes the kit's block with each arm's why, which is in the shape, and its test file
-checks it.
+checks it. Its `plan` and `study` steps are the study kit's (`study.common.cli`): the script holds only
+what its declaration decides.
 
 A study the queue could not record (an older result without the kit's block, one that finished before the
 queue recorded verdicts, or one it refused, with why in the finish notice) is recorded by hand:
@@ -117,7 +118,7 @@ The last form is for a result without the kit's block: read the declared rule, a
 **What a study reports beside its verdict covers only what that verdict read.** When the design fails,
 the holdout is not read, and nothing in the result file may show it: no holdout report, no table by
 year that runs past the split, no trade dump of its dates. A new study cuts every such figure with the
-study kit's `reported` (`tools/study_new.py` writes the cut in). A recorded study whose files do show
+study kit's `reported` (a study from `tools/study_new.py` gets the cut from `study.common`). A recorded study whose files do show
 a holdout its verdict left unread is marked on its register row, by hand:
 
 ```

@@ -17,7 +17,11 @@ beyond the latest release.
   results folder, the Treasury rate reader, the read-only chain store, the zero-bid two-sided quote test
   and the licence note, each pinned by test to the recorded script it came from. No finished script
   imports it, and a test keeps it so, because an edit to a module a script imports marks its recorded
-  result stale; a rebuilt study moves onto it in its own pull request.
+  result stale; a rebuilt study moves onto it in its own pull request. Its `cli` runs a script's `plan`
+  and `study` steps, so a study from `tools/study_new.py` now holds only what its declaration decides
+  (`RULE`, `CHAIN`, `requests`, `trades`, `report`, `result_doc`) and hands the rest to the kit. A
+  script on `common` is stamped with what `common` imports, so a change to the kit's rule, run, rows
+  or inputs still marks its result stale.
 - **A library candidate our data does not cover can be screened as an adapted copy.** `library_screen.py
   adapt` writes a copy with one named change, monthly expiries only or a daily entry at the close, only
   where the copy is covered and the original is not. The copy names the candidate it came from, is

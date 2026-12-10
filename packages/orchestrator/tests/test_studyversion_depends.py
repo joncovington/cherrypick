@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -117,3 +118,59 @@ def test_the_stamp_file_carries_the_hashes(repo, tmp_path):
     _stamped(repo, out)
     doc = json.loads(sv.stamp_path(out).read_text(encoding="utf-8"))
     assert len(doc["depends"]) == 5 and all(len(h) == 64 for h in doc["depends"].values())
+
+
+# --------------------------------------------------------------------------- the shared study module (#2000)
+KIT = "packages/backtest/src/cherrypick/backtest/study"
+FOUR = ("rule", "run", "rows", "inputs")
+
+
+@pytest.fixture
+def common_repo(repo):
+    """The fixture repo with a shared `common` importing the four kit modules a study's result rests
+    on, and a `rule` that itself imports `checks`."""
+    kit = repo / KIT
+    (kit / "common.py").write_text(
+        "".join(f"from cherrypick.backtest.study import {m}\n" for m in FOUR) + "import json\n",
+        encoding="utf-8",
+    )
+    (kit / "rule.py").write_text("from cherrypick.backtest.study import checks\n", encoding="utf-8")
+    for m in ("run", "rows", "inputs"):
+        (kit / f"{m}.py").write_text("X = 1\n", encoding="utf-8")
+    (repo / "packages/backtest/scripts/new_item200.py").write_text(
+        "from cherrypick.backtest.study import common\nfrom cherrypick.core import bs\n", encoding="utf-8"
+    )
+    return repo
+
+
+def test_a_script_on_the_shared_module_rests_on_what_that_module_imports(common_repo):
+    deps = sv.dependencies(common_repo / "packages/backtest/scripts/new_item200.py", common_repo)
+    assert deps == [
+        "packages/backtest/scripts/new_item200.py",
+        f"{KIT}/common.py",
+        f"{KIT}/inputs.py",
+        f"{KIT}/rows.py",
+        f"{KIT}/rule.py",
+        f"{KIT}/run.py",
+        "packages/core/cherrypick/core/bs.py",
+    ]
+    # One level only: `checks` comes in through `rule`, which is recorded, never followed.
+    assert f"{KIT}/checks.py" not in deps
+
+
+def test_a_change_to_what_the_shared_module_imports_marks_its_importers_stale(common_repo, tmp_path):
+    out = tmp_path / "results.json"
+    out.write_text("{}", encoding="utf-8")
+    doc = sv.stamp(
+        out, common_repo / "packages/backtest/scripts/new_item200.py", common_repo, now="2026-12-10", sha="a"
+    )
+    (common_repo / KIT / "run.py").write_text("X = 2\n", encoding="utf-8")
+    assert sv.state(doc, [], common_repo)["changed_files"] == [f"{KIT}/run.py"]
+
+
+def test_the_shared_module_imports_the_four_kit_modules_directly():
+    # Absolute imports: `dependencies` reads no relative one, so a `from . import rule` here would
+    # drop rule.py from every importer's stamp.
+    root = Path(__file__).resolve().parents[3]
+    deps = sv.dependencies(root / KIT / "common.py", root)
+    assert {f"{KIT}/{m}.py" for m in FOUR} <= set(deps)

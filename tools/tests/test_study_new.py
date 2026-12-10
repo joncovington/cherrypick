@@ -56,55 +56,77 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
     return next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
 
 
+def _handoff(tree: ast.Module) -> ast.Call:
+    """The `common.cli(...)` call `main` returns."""
+    ret = next(n for n in _function(tree, "main").body if isinstance(n, ast.Return))
+    assert isinstance(ret.value, ast.Call) and ast.unparse(ret.value.func) == "common.cli", ast.unparse(ret)
+    return ret.value
+
+
+def _kw(call: ast.Call) -> dict[str, str]:
+    return {k.arg: ast.unparse(k.value) for k in call.keywords}
+
+
+GONE = {"out_dir", "chain_store", "cmd_plan", "cmd_study", "rows_file"}
+
+
+@pytest.mark.parametrize("observation", [False, True])
+def test_the_script_keeps_only_what_its_declaration_fills_and_hands_the_steps_to_the_kit(repo, observation):
+    # The plumbing lives once in `study.common` (#2000): the script keeps what the declaration decides.
+    script, _ = sn.write("item78", "dividend_spread", repo=repo, observation=observation)
+    text = (repo / script).read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    assert defs == {"requests", "trades", "report", "result_doc", "main"}
+    assert not GONE & defs and "argparse" not in text
+    assigns = [t for n in tree.body if isinstance(n, ast.Assign) for t in n.targets]
+    names = {t.id for t in assigns if isinstance(t, ast.Name)}
+    assert names == ({"REPLAY_CORRECTIONS", "RULE", "CHAIN"} | ({"OBSERVATION"} if observation else set()))
+    kit = [ast.unparse(n) for n in tree.body if isinstance(n, ast.ImportFrom) and "backtest" in n.module]
+    assert kit == ["from cherrypick.backtest.study import common"]
+    call = _handoff(tree)
+    assert ast.unparse(call.args[0]) == "78"
+    assert _kw(call) == {
+        "requests": "requests",
+        "trades": "trades",
+        "result_doc": "result_doc",
+        **({"observation": "True"} if observation else {}),
+        "description": "__doc__.split('\\n\\n')[0]",
+        "argv": "argv",
+    }
+
+
 def test_the_study_reports_its_progress(repo):
     # A queued study runs for hours; without a progress file the queue cannot tell slow from stuck.
-    # Read as source: this job installs only pytest, so the script cannot be imported here. What the
-    # helper does is tested where the package is installed (`test_study_run.py`).
+    # Read as source: this job installs only pytest, so the script cannot be imported here. The run's
+    # progress file is `common.cli`'s, which hands it to `trades` (`test_study_common.py`).
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
     assert [a.arg for a in _function(tree, "trades").args.args] == ["inputs", "conn", "rep"]
-    study = _function(tree, "cmd_study")
-    reporters = [
-        w
-        for w in ast.walk(study)
-        if isinstance(w, ast.With)
-        for item in w.items
-        if ast.unparse(item.context_expr) == "study_run.reporter(78, args.smoke)"
-        and isinstance(item.optional_vars, ast.Name)
-        and item.optional_vars.id == "rep"
-    ]
-    assert reporters, "cmd_study opens no study_run.reporter as rep"
-    calls = [ast.unparse(c) for c in ast.walk(reporters[0]) if isinstance(c, ast.Call)]
-    assert "trades(inputs, conn, rep)" in calls
+    assert _kw(_handoff(tree))["trades"] == "trades"
     doc = ast.get_docstring(_function(tree, "trades")) or ""
     assert "rep.split(" in doc and "key=symbol" in doc, "trades says to count overall and per symbol"
 
 
+def _returned(tree: ast.Module, name: str) -> str:
+    ret = next(n for n in _function(tree, name).body if isinstance(n, ast.Return))
+    return ast.unparse(ret.value)
+
+
 def test_what_the_study_reports_is_cut_to_the_parts_its_verdict_read(repo):
-    # A figure over every row beside a verdict that left the holdout unread shows that holdout.
+    # A figure over every row beside a verdict that left the holdout unread shows that holdout. The
+    # cut is `common.result_doc`'s, tested on invented trades in `test_study_common.py`.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
-    study = _function(tree, "result_doc")
-    reported = [
-        n
-        for n in ast.walk(study)
-        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['reported']" for t in n.targets)
-    ]
-    assert reported, "result_doc writes no reported block"
-    assert ast.unparse(reported[0].value) == "study_run.reported_beside(block, arms, RULE['splits'], report)"
+    assert _returned(tree, "result_doc") == "common.result_doc(78, RULE, arms, report)"
 
 
 def test_every_result_carries_the_long_run_over_the_parts_its_verdict_read(repo):
-    # The year-by-year table beside the verdict (#1770) is the kit's, cut like `reported`.
+    # The year-by-year table beside the verdict (#1770) is `common.result_doc`'s, cut like `reported`.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
-    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "result_doc")
-    long_run = [
-        n
-        for n in ast.walk(study)
-        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc['long_run']" for t in n.targets)
-    ]
-    assert long_run, "result_doc writes no long_run block"
-    assert ast.unparse(long_run[0].value) == "study_run.long_run(block, arms, RULE['splits'])"
+    tree = ast.parse((repo / script).read_text(encoding="utf-8"))
+    assert "common.result_doc(" in _returned(tree, "result_doc")
+    assert "long_run" not in ast.unparse(_function(tree, "result_doc"))
 
 
 def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_there(repo):
@@ -112,15 +134,9 @@ def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_
     # `why`. The generated test runs the same check on invented trades, so a declaration that breaks
     # the shape fails in CI, not after the study has run.
     script, test = sn.write("item78", "dividend_spread", repo=repo)
-    doc = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "result_doc")
-    block = next(
-        n
-        for n in ast.walk(doc)
-        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "block" for t in n.targets)
-    )
-    assert ast.unparse(block.value) == "study_run.with_reasons(kit_rule.evaluate(RULE, arms))"
-    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "cmd_study")
-    assert "result_doc(arms)" in ast.unparse(study)
+    tree = ast.parse((repo / script).read_text(encoding="utf-8"))
+    assert _returned(tree, "result_doc") == "common.result_doc(78, RULE, arms, report)"
+    assert _kw(_handoff(tree))["result_doc"] == "result_doc"
     check = _function(
         ast.parse((repo / test).read_text(encoding="utf-8")), "test_the_result_is_one_the_queue_can_record"
     )
@@ -128,21 +144,15 @@ def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_
     assert "studyresult.declared_rule(" in said and "m.result_doc(" in said
     asserts = [ast.unparse(n) for n in ast.walk(check) if isinstance(n, ast.Assert)]
     assert asserts == ["assert studyresult.problems(doc, rule) == []"]
-    # The document is that block, not the kit's bare one beside it.
-    built = next(
-        n
-        for n in ast.walk(doc)
-        if isinstance(n, ast.Assign) and any(ast.unparse(t) == "doc" for t in n.targets)
-    )
-    assert "**block" in ast.unparse(built.value) and "evaluate" not in ast.unparse(built.value)
 
 
-def test_the_result_is_written_by_the_helper_so_a_smoke_is_always_marked(repo):
-    # The queue excuses a warm-up arm only on `"smoke": true`; the helper is the one place that writes it.
+def test_the_result_is_written_by_the_kit_so_a_smoke_is_always_marked(repo):
+    # The queue excuses a warm-up arm only on `"smoke": true`; `common.cli` writes it through the kit's
+    # one writer (`study_run.write_result`), and the script writes no result of its own.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
-    study = _function(ast.parse((repo / script).read_text(encoding="utf-8")), "cmd_study")
-    ret = next(n for n in study.body if isinstance(n, ast.Return))
-    assert ast.unparse(ret.value).startswith("study_run.write_result(doc, smoke=args.smoke")
+    text = (repo / script).read_text(encoding="utf-8")
+    assert "observation" not in _kw(_handoff(ast.parse(text)))
+    assert "write_result" not in text and "write_text" not in text
 
 
 def test_it_prints_the_plan_sections_register_row_with_its_files(repo):
@@ -189,15 +199,21 @@ def test_the_generated_test_carries_a_stall_test_that_fails_until_the_store_is_w
 
 
 def test_the_study_writes_its_rows_file_beside_the_result(repo):
-    # A study without a rows file cannot be compared with others (Compare › studies).
+    # A study without a rows file cannot be compared with others (Compare › studies). The rows are
+    # `common.cli`'s default, `common.rows_file`; a script that needs its own passes `rows_file=`.
     script, _ = sn.write("item78", "dividend_spread", repo=repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
-    study = _function(tree, "cmd_study")
-    calls = [ast.unparse(n) for n in ast.walk(study) if isinstance(n, ast.Call)]
-    assert any(c.startswith("kit_rows.write(") and "rows_file(arms, doc)" in c and "smoke=args.smoke" in c
-               for c in calls)  # fmt: skip
-    rows_file = ast.unparse(_function(tree, "rows_file"))
-    assert "kit_rows.lines(" in rows_file and "by_fill={'model': arms}" in rows_file
+    assert "rows_file" not in _kw(_handoff(tree))
+    assert "kit_rows" not in (repo / script).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("observation", [False, True])
+def test_the_chain_writes_the_result_files_the_kit_writes(repo, observation):
+    # The queue reads each step's `output`: the files `common.cli` writes (`results.json`, `smoke.json`).
+    script, _ = sn.write("item78", "dividend_spread", repo=repo, observation=observation)
+    steps = {s["step"]: s for s in _literals(repo / script)["CHAIN"]}
+    assert steps["study"]["output"] == "{results}/results.json"
+    assert steps["smoke"]["output"] == "{results}/smoke.json"
 
 
 # --------------------------------------------------------------------------- an observation (--observation)
@@ -221,19 +237,11 @@ def test_an_observation_writes_its_shape_its_rows_and_never_a_verdict(repo):
     script, _ = sn.write("item78", "condor_beside", repo=repo, observation=True)
     text = (repo / script).read_text(encoding="utf-8")
     tree = ast.parse(text)
-    doc = ast.unparse(_function(tree, "result_doc"))
-    assert "kit_obs.result_doc(rule=RULE, observation=OBSERVATION" in doc
+    said = _returned(tree, "result_doc")
+    assert said == "common.observation_doc(78, RULE, OBSERVATION, arms, report, inputs)"
     assert "kit_rule" not in text and "with_reasons" not in text and "verdict_fill" not in text
-    study = _function(tree, "cmd_study")
-    ret = next(n for n in study.body if isinstance(n, ast.Return))
-    assert ast.unparse(ret.value).startswith("kit_obs.write_result(doc, smoke=args.smoke")
-    calls = [ast.unparse(n) for n in ast.walk(study) if isinstance(n, ast.Call)]
-    assert any(
-        c.startswith("kit_rows.write(") and "rows_file(arms, doc)" in c and "smoke=args.smoke" in c
-        for c in calls
-    )
-    assert "kit_obs.lines(" in ast.unparse(_function(tree, "rows_file"))
-    assert "study_run.reporter(78, args.smoke)" in ast.unparse(study)
+    call = _kw(_handoff(tree))
+    assert call["observation"] == "True" and "rows_file" not in call
 
 
 def test_an_observations_generated_test_holds_it_to_the_observation_shape(repo):
