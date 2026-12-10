@@ -496,7 +496,10 @@ reference close is D-1's, and the first served session has none. A day is `compl
 minutes and its close, written together; one fetched before the vendor publishes its close is
 `refused: no_close` and is asked again. `fetched_at` dates each day's fetch. `stock-minutes-status`
 counts days by status per symbol and the complete full sessions short of 961 minutes, never a price.
-The research queue does not run it yet; it runs by hand, taking the session lock like any client.
+The research queue runs it (kind `fetch-stock-minutes`), and the full set's last step keeps the stocks
+of `fullset.STOCK_SYMBOLS` current each night from 2021-01-04 through the last session, so the store
+is a refreshed one (`stores.REFRESHED`). A study reading another stock's minutes adds it to that list
+and the script's step together.
 
 **The intraday chain fetch** (`fetch-intraday-chains`, `intradayfetch.py`; item 31): a single name's expiry
 chain at the bars of a window of one session (`ThetaDataClient.chain_window`: quote, delta, implied

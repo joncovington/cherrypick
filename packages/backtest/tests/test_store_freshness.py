@@ -29,11 +29,10 @@ def test_the_refreshed_stores_are_the_nightly_store_and_everything_the_full_set_
     }
     added = {fullset.ADDED_ZERO, fullset.ADDED_NEAR, fullset.ADDED_MID}
     long = {fullset.long_store(s) for s in fullset.LONG_SYMBOLS}
-    assert stores.REFRESHED == {"SPX-60s.db", "eod_chains.db", "open_interest.db"} | full | added | long
+    nightly = {"SPX-60s.db", "eod_chains.db", "open_interest.db", "stock_minutes.db"}
+    assert stores.REFRESHED == nightly | full | added | long
     # A per-study store stays for reproducing a finished result and is not kept current.
-    assert {"SPX-60s-wide.db", "flow.db", "intraday_chains.db", "SPX-15s.db", "stock_minutes.db"}.isdisjoint(
-        stores.REFRESHED
-    )
+    assert {"SPX-60s-wide.db", "flow.db", "intraday_chains.db", "SPX-15s.db"}.isdisjoint(stores.REFRESHED)
 
 
 # --- the latest closed session ---------------------------------------------------------------------
@@ -106,6 +105,22 @@ def test_a_shared_store_is_judged_on_the_full_sets_symbols_and_the_additions_onl
         _ledger("oi_days", **{fullset.SPEC[s]["root"]: "2026-12-04" for s in fullset.SYMBOLS}),
     )
     assert _judged([oi])["open_interest.db"]["state"] == "fresh"
+
+
+def test_the_stock_store_is_judged_on_the_symbols_the_full_set_keeps_in_it():
+    kept = {s: "2026-12-04" for s in fullset.STOCK_SYMBOLS}
+    row = _row("stock_minutes.db", _ledger("stock_days", AAPL="2024-01-02", **kept))
+    out = _judged([row])["stock_minutes.db"]
+    assert out["state"] == "fresh" and set(out["symbols"]) == set(fullset.STOCK_SYMBOLS)  # AAPL never counts
+    behind = _row(
+        "stock_minutes.db", _ledger("stock_days", **{**kept, fullset.STOCK_SYMBOLS[0]: "2026-12-01"})
+    )
+    assert _judged([behind])["stock_minutes.db"]["state"] == "behind"
+    missing = dict(list(kept.items())[1:])
+    assert (
+        _judged([_row("stock_minutes.db", _ledger("stock_days", **missing))])["stock_minutes.db"]["state"]
+        == "unknown"
+    )
 
 
 def test_what_cannot_be_told_is_unknown_never_fresh_or_behind():

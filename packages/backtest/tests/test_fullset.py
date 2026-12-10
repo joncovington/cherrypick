@@ -91,6 +91,20 @@ def test_chain_covers_every_underlying_in_order():
     assert {s["task_args"]["store_tag"] for s in zero} == {"full"}
 
 
+def test_the_chain_ends_with_the_kept_stock_minutes_through_the_last_session():
+    from cherrypick.backtest import stockfetch
+
+    last = _chain()[-1]
+    assert (last["step"], last["kind"]) == ("stock-minutes", "fetch-stock-minutes")
+    assert last["task_args"] == {
+        "symbols": list(fullset.STOCK_SYMBOLS),
+        "from": stockfetch.HISTORY_FROM,
+        "to": "{last_session}",
+        "workers": 2,
+    }
+    assert not last.get("once") and not last.get("repeat")
+
+
 def test_full_tag_starts_where_the_set_does():
     assert store.TAGS["full"]["from"] == fullset.START
 
@@ -237,10 +251,10 @@ def test_plan_writes_the_long_file_for_each_long_underlying_only():
     assert files["long_SPX.json"]["store"] in intradayfetch.STORES
 
 
-def test_chain_fetches_the_long_part_last():
+def test_chain_fetches_the_long_part_last_of_the_options():
     steps = [s["step"] for s in _chain()]
     assert [s for s in steps if s.startswith("long-")] == [f"long-{s.lower()}" for s in fullset.LONG_SYMBOLS]
-    assert steps[-1] == "long-spx"
+    assert steps[-2:] == ["long-spx", "stock-minutes"]
 
 
 def test_a_probe_of_the_long_part_runs_just_before_it():

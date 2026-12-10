@@ -37,7 +37,8 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   `inputs`, so another study's fetch cannot move its result and the reproduce step can tell a data
   change (`inputs_changed`) from a code change.
 - **A new study reads only the stores kept current** (`stores.REFRESHED`: the nightly `SPX-60s.db`
-  and everything the full set writes, its additions, end-of-day chains and open interest included).
+  and everything the full set writes, its additions, end-of-day chains, open interest and the stock
+  minutes of `fullset.STOCK_SYMBOLS` included; a study reading another stock's minutes adds it there).
   The other stores stay for reproducing finished results and take no new reader:
   `tests/test_store_freshness.py` reads every study script from the item the queue records by itself
   (`studyautoqueue.AUTO_FROM`) on and fails on one that names another store or store tag
