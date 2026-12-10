@@ -46,12 +46,28 @@ export interface LibrarySource {
   passage?: string;
 }
 
+/** How an adapted copy differs from the scout candidate it was made from. */
+export interface LibraryAdapted {
+  from: string;
+  change: "monthly" | "daily";
+  /** The change in words, "adapted: monthly expiries only". */
+  words: string;
+}
+
 export interface LibraryResult {
   name: string;
   symbol: string;
   licensed: boolean;
   generated_at: string | null;
-  candidate: { id: string; name: string; title: string; mechanism: string | null; sources: LibrarySource[] | null };
+  candidate: {
+    id: string;
+    name: string;
+    title: string;
+    mechanism: string | null;
+    sources: LibrarySource[] | null;
+    /** Set on an adapted copy (`c4a1`): the scout candidate it was made from and its one named change. */
+    adapted?: LibraryAdapted | null;
+  };
   /** Whether the entry waits on a signal; null where its plan could not be read. */
   signal: boolean | null;
   automations_refused: string | null;
@@ -128,8 +144,9 @@ export interface LibraryUncoveredBoard {
   errors: { batch: string; error: string }[];
 }
 
-/** A library result's name and one of its points, as the backtest package spells them. */
-export const LIBRARY_RESULT = /^library-\d{10}-c[1-9]\d*$/;
+/** A library result's name and one of its points, as the backtest package spells them: a scout
+ * candidate's (`-c4`) or an adapted copy's (`-c4a1`). */
+export const LIBRARY_RESULT = /^library-\d{10}-c[1-9]\d*(a[1-9]\d*)?$/;
 /** The most a mechanism typed on Declare may run to (#1772): a sentence or two. The orchestrator's
  * `declarerow.MECHANISM_MAX` holds the same number and checks the words. */
 export const MECHANISM_MAX = 400;

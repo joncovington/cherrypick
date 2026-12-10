@@ -12,6 +12,7 @@ import {
   safeUrl,
   selectionOf,
   settingLabel,
+  adaptedWords,
   shapeWords,
   sourcesLabel,
   randomOf,
@@ -238,6 +239,18 @@ describe("the tabs, the filters and the sort", () => {
     });
     expect(saveName(r, row("base"))).toBe("friday-put-spread");
     expect(saveName(r, row("width=x1.5"))).toBe("friday-put-spread-width-x1.5");
+    const copy = result("library-2611010900-c1a1", [row("base")], {
+      candidate: {
+        id: "c1a1",
+        name: "friday put/spread",
+        title: "t",
+        mechanism: null,
+        sources: null,
+        adapted: { from: "c1", change: "daily", words: "adapted: x" },
+      },
+    });
+    expect(saveName(copy, row("base"))).toBe("friday-put-spread-daily");
+    expect(saveName(copy, row("width=x1.5"))).toBe("friday-put-spread-daily-width-x1.5");
     expect(firstSentence("A wide first hour. Then more.")).toBe("A wide first hour.");
     expect(shapeWords(SPREAD)).toBe("put spread · 5–9 days");
   });
@@ -292,6 +305,13 @@ describe("the tabs, the filters and the sort", () => {
     expect([0, 1, 3].map((n) => sourcesLabel(src(n)))).toEqual(["no sources", "1 source", "3 sources"]);
     expect(settingLabel(row("base"))).toBe("as published");
     expect(settingLabel(row("width=x2", { words: "the width at 2x" }))).toBe("the width at 2x");
+    const adapted = { from: "c4", change: "monthly" as const, words: "adapted: monthly expiries only" };
+    const copy = { id: "c4a1", name: "n", title: "t", mechanism: null, sources: [], adapted };
+    expect(settingLabel(row("base"), copy)).toBe("adapted: monthly expiries only");
+    expect(settingLabel(row("width=x2", { words: "the width at 2x" }), copy)).toBe("the width at 2x");
+    expect(adaptedWords(copy)).toBe("adapted from c4: monthly expiries only");
+    expect(adaptedWords({ ...copy, adapted: undefined })).toBe("");
+    expect(settingLabel(row("base"), { ...copy, adapted: null })).toBe("as published");
     expect([1, 2, 3, 4, 10, 11, 12, 13, 20, 21, 22, 23, 101, 111].map(ordinal)).toEqual([
       "1st",
       "2nd",

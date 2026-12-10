@@ -428,6 +428,24 @@ suggestion gave it, with its fixes (`library.fixes`, keyed on the need's shape):
 underlying outside the full set, `nearest_store`, `monthly_candidate` (a different candidate: a sealed one
 is never rewritten; `licensed` where a licensed store holds the monthlies), `no_store` and `none_known`. The orchestrator's `library-uncovered` review and
 `library-requeue` job ask it.
+**An adapted copy** is that different candidate. `library_screen.py adapt --batch --candidate --change
+monthly|daily` writes one copy of a scout candidate with one named change from a closed set
+(`library.CHANGES`, `library.adapted`): `monthly` sets `expiry.monthly`; `daily` makes the entry
+trigger, and a signal exit's, read daily bars in the closing window, 15:55 to 16:00, with no
+`bar_minutes`. It writes only where the parent reads `not_covered`, the copy reads `covered` and the
+module's check accepts it, and no copy of the same trade exists; it counts nothing and queues nothing.
+The copy's id is its parent's and `a<n>` (`c4a1`), under the parent's stamp, so its result is
+`library-<stamp>-c4a1` and never a scout candidate's name; a copy of a copy is refused. Its derived batch,
+`data/library/adapted/adapted-<stamp>-<id>.json` (`paths.library_adapted_dir`, outside `results/`,
+write-once), is sealed and names the parent batch's home path and hash, the parent's id and trade hash and
+the change; the copy keeps the parent's name, title, mechanism and sources and carries `adapted` (from,
+change, words), with no store, window or figure. Every other verb takes a copy by its id under the
+parent's scout batch (`--candidate c4a1`) and accepts it only as exactly its parent's named change
+(`library.adapted_candidate`: the derived batch sealed, its parent hash the scout batch's, the parent
+still its trade, the automation the change applied to the parent's). Its plan and result name the derived
+batch; it is counted in the ledger when it is planned, as any candidate is; its base row and its drafted
+register row say "adapted", never "as published", and the draft's `library` block names the parent and
+the change.
 `library results` lists every result's rows with their rank and placebo, the ranking and the ledger's
 count, never a trade. Each row also carries **its automation as a person can save it**
 (`library.automations`): the candidate as the scout wrote it, read from its sealed batch, and each

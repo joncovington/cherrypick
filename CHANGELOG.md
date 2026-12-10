@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A library candidate our data does not cover can be screened as an adapted copy.** `library_screen.py
+  adapt` writes a copy with one named change, monthly expiries only or a daily entry at the close, only
+  where the copy is covered and the original is not. The copy names the candidate it came from, is
+  checked against it every time it is read, counts as new tries in the library once it is planned, and
+  shows on the library tab as adapted. `library_queue` takes `candidate` to queue one copy.
 - **A library candidate our data did not cover is screened once it is.** The library tab's Not covered
   lists each candidate the screen refused for coverage, with each missing input and what could cover
   it (adding the underlying to the full set, with its request estimate; the nearest store; monthlies).

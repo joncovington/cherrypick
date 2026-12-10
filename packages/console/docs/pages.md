@@ -953,7 +953,10 @@ results`. Each idea with its settings: structure, days to expiry and entry (read
 automation, the entry in the Builder's own words), trades, net after fees and slippage on the design
 sessions only, the random-entry answer and the rank across every try. Tabs: worth a look (a setting
 passed and is not declared), declared, screened out; an idea with a declared setting and another to
-look at is on both. Not covered (`LibraryUncovered.tsx`, `GET /api/backtest/library/uncovered` →
+look at is on both. An adapted copy (`candidate.adapted`, a scout candidate with one named change,
+written by the screen script's `adapt`) is an idea of its own: its title is its parent's with a chip
+under it, "adapted from c4: monthly expiries only", its first setting reads the change rather than
+"as published" (`settingLabel`), and its save name carries the change. Not covered (`LibraryUncovered.tsx`, `GET /api/backtest/library/uncovered` →
 configcli `library_uncovered`) lists each candidate the screen refused because our data did not cover
 it, as it stands now: each uncovered need in the Builder's words with its possible fixes (a full-set
 addition with its request estimate, the nearest store, monthlies, no store), and "covered now: queued

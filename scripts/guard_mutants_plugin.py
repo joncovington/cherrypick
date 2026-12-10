@@ -453,6 +453,11 @@ def _dispersion_moves_together():
     return patched
 
 
+def _any_adapted_batch(_scout, derived, copy_id):
+    """Accepts any derived batch: its copy, unchecked against its parent."""
+    return dict(next(c for c in derived.get("candidates") or [] if c.get("id") == copy_id))
+
+
 REPLACEMENTS = {
     "meic_bands_moved": lambda: (("low", 17.0), ("elevated", 24.0), ("high", 34.0), ("crisis", float("inf"))),
     "always_true": lambda: _always_true,
@@ -511,6 +516,7 @@ REPLACEMENTS = {
     "no_manage_snapshot": lambda: _no_manage_snapshot,
     "manage_unpriced_is_fine": _manage_unpriced_is_fine,
     "no_words": lambda: "",
+    "any_adapted_batch": lambda: _any_adapted_batch,
 }
 
 
@@ -1509,6 +1515,15 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.orchestrator.libraryqueue",
         attr="NOT_COVERED_WORDS",
         replacement="no_words",
+    ),
+    Mutant(
+        id="library-adapted-lineage",
+        breaks="the library screen plans a copy from any derived batch, not only its parent's named change",
+        package="backtest",
+        tests=("tests/test_library.py::test_an_edited_adapted_batch_plans_nothing_and_counts_nothing",),
+        module="cherrypick.backtest.library",
+        attr="adapted_candidate",
+        replacement="any_adapted_batch",
     ),
 )
 

@@ -226,8 +226,10 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   `<stamp>-<candidate id>`, running `library_screen.py screen`, which finds the window, plans and
   replays when the queue reaches it. It reads the batch only to name the candidates and asks no module
   on the request path; a candidate whose row is already live is skipped by the queue's own refusal,
-  and one already screened finishes at once, so queuing a batch again retries only those with no result. It
-  saves no automation and writes no config. `library_uncovered` (`run.py library-uncovered`) lists each
+  and one already screened finishes at once, so queuing a batch again retries only those with no result.
+  With `candidate` it queues one adapted copy instead (`c4a1`, written by the screen script's `adapt`),
+  step `<stamp>-c4a1`, and refuses any other id. It saves no automation and writes no config. The review
+  and the requeue below read scout candidates' own steps only (`CANDIDATE_STEP`), never a copy's. `library_uncovered` (`run.py library-uncovered`) lists each
   candidate whose newest row failed with the screen's coverage refusal (`NOT_COVERED_WORDS`, held to the
   script by test) and no later run resolved or retries, as the script's `coverage` verb reads it now:
   each uncovered need with its fixes, and a full-set addition with `fullset_plan`'s estimate. It queues

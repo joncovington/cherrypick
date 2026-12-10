@@ -62,6 +62,12 @@ def library_plans_dir() -> Path:
     return data_dir() / "library" / "plans"
 
 
+def library_adapted_dir() -> Path:
+    """The library's adapted copies: a scout candidate with one named change, its lineage hashes and
+    an automation, no figure, never purged."""
+    return data_dir() / "library" / "adapted"
+
+
 def automations_dirs() -> list[tuple[bool, Path]]:
     """The result folders that exist, each once, with whether it is the licensed one: (licensed, folder).
     The two can be one folder (a test, or a home that points both at one place): it is read once then,

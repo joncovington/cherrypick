@@ -986,3 +986,313 @@ def test_a_signal_with_filters_is_declared_only_once_both_controls_answer_yes(wo
         json.dumps({"kind": c.kind, "arms": {i: {"answer": placebo.YES} for i in ids}}), encoding="utf-8"
     )
     assert library.declare(name, library.BASE, now="x")["ok"]
+
+
+# --------------------------------------------------------------------------- adapted copies
+def _month_end(timing, days, at):
+    signal = {
+        "kind": "event",
+        "event": "MonthEnd",
+        "timing": timing,
+        "days": days,
+        "unit": "sessions",
+        "at": at,
+    }
+    return {
+        "trigger": {"signal": signal, "window": {"open": at, "close": "13:05"}, "within": 5},
+        "bar_minutes": 1,
+    }
+
+
+#: A candidate either change can adapt: a later expiry, a month-end trigger entry and a signal exit.
+ADAPTABLE = {
+    **TRADE,
+    "expiry": {"kind": "at_least", "days": 14},
+    "entry": {"kind": "trigger", **_month_end("before", 3, "13:00")},
+    "exit": {"signal": _month_end("before", 1, "13:00")},
+}
+
+
+def _covered_when_adapted(monkeypatch):
+    """The module's suggestion as a stand-in: covered for monthlies or a daily entry, else not."""
+    from cherrypick.automations import drafts
+
+    def draft(config, name, automation, today):
+        ok = bool((automation.get("expiry") or {}).get("monthly")) or bool(
+            ((automation.get("entry") or {}).get("trigger") or {}).get("daily")
+        )
+        chain = {"field": "chain", "covered": ok, "source": "store-x" if ok else None,
+                 "why": None if ok else "no store holds it"}  # fmt: skip
+        sug = {"window": [FIRST, LAST], "possible": ok, "full_set": True, "needs": [chain]}
+        return {"ok": True, "problems": [], "view": {"suggestion": sug}}
+
+    monkeypatch.setattr(drafts, "draft", draft)
+
+
+def _adapt(batch, change="monthly", cid="c1"):
+    return _main("adapt", "--batch", str(batch), "--candidate", cid, "--change", change)
+
+
+def _home_files(root):
+    return {p.relative_to(root): p.read_bytes() for p in Path(root).rglob("*") if p.is_file()}
+
+
+def test_each_change_is_the_named_edit_and_nothing_else():
+    """Shown to fail on main: `library.adapted` does not exist there."""
+    before = copy.deepcopy(ADAPTABLE)
+    monthly = library.adapted(ADAPTABLE, "monthly")
+    assert monthly["expiry"] == {"kind": "at_least", "days": 14, "monthly": True}
+    assert {k: v for k, v in monthly.items() if k != "expiry"} == {
+        k: v for k, v in ADAPTABLE.items() if k != "expiry"
+    }
+    daily = library.adapted(ADAPTABLE, "daily")
+    for holder in (daily["entry"], daily["exit"]["signal"]):
+        assert holder["trigger"]["daily"] is True and holder["trigger"]["window"] == library.CLOSE_WINDOW
+        assert "bar_minutes" not in holder
+        assert holder["trigger"]["signal"]["kind"] == "event" and holder["trigger"]["within"] == 5
+    assert {k: v for k, v in daily.items() if k not in ("entry", "exit")} == {
+        k: v for k, v in ADAPTABLE.items() if k not in ("entry", "exit")
+    }
+    assert ADAPTABLE == before, "the parent's document is left as it was"
+    with pytest.raises(library.Refused, match="trigger"):
+        library.adapted(TRADE, "daily")
+    with pytest.raises(library.Refused, match="one of"):
+        library.adapted(ADAPTABLE, "weekly")
+
+
+def test_adapt_writes_one_sealed_copy_naming_its_parent_and_nothing_else(world, monkeypatch, tmp_path):
+    batch, seen = world
+    _signal_batch(batch, ADAPTABLE)
+    _covered_when_adapted(monkeypatch)
+    monkeypatch.setattr(ls.ab, "queue_step", lambda *a, **k: pytest.fail("adapt queues nothing"))
+    home = paths.data_dir()
+    before = _home_files(home)
+    code, out = _adapt(batch)
+    assert code == 0, out
+    assert out["candidate"] == "c1a1" and Path(out["path"]) == library.adapted_file(STAMP, "c1a1")
+    written = set(_home_files(home)) - set(before)
+    assert written == {Path(out["path"]).relative_to(home)}, "one file and nothing else"
+    doc = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+    scout = json.loads(batch.read_text(encoding="utf-8"))
+    assert doc["kind"] == library.KIND_ADAPTED and doc["sha256"] == library.sealed(doc)
+    assert doc["parent"] == {
+        "batch": ideafiles.home_path(batch),
+        "sha256": scout["sha256"],
+        "candidate": "c1",
+        "trade_sha256": scout["candidates"][0]["trade_sha256"],
+    }
+    (cand,) = doc["candidates"]
+    assert cand["trade_sha256"] == automationkey.spec_sha(cand["automation"]) != doc["parent"]["trade_sha256"]
+    assert cand["adapted"] == {"from": "c1", "change": "monthly", "words": library.change_words("monthly")}
+    assert cand["title"] == scout["candidates"][0]["title"]
+    assert not {"source", "window", "store", "rows"} & set(doc), "no store, window or figure"
+    assert "store-x" not in json.dumps(doc)
+    assert library.count() == 0 and not ls.plan_path(STAMP, "c1a1").exists() and "queued" not in seen
+
+
+def _refusal_case(name, world, monkeypatch):
+    batch, _ = world
+    _signal_batch(batch, ADAPTABLE)
+    _covered_when_adapted(monkeypatch)
+    change, cid = "monthly", "c1"
+    if name == "not a scout batch":
+        renamed = batch.with_name("notes.json")
+        batch.rename(renamed)
+        batch = renamed
+    elif name == "batch changed":
+        doc = json.loads(batch.read_text(encoding="utf-8"))
+        doc["candidates"][0]["title"] = "renamed"
+        batch.write_text(json.dumps(doc), encoding="utf-8")
+    elif name == "candidate no longer its trade":
+        doc = json.loads(batch.read_text(encoding="utf-8"))
+        doc["candidates"][0]["automation"]["expiry"]["days"] = 21
+        doc["sha256"] = library.sealed(doc)
+        batch.write_text(json.dumps(doc), encoding="utf-8")
+    elif name == "a copy":
+        cid = "c1a1"
+    elif name == "unknown change":
+        change = "weekly"
+    elif name == "trade unchanged":
+        _signal_batch(batch, {**ADAPTABLE, "expiry": {**ADAPTABLE["expiry"], "monthly": True}})
+    elif name == "daily on a fixed time":
+        _signal_batch(batch, {**ADAPTABLE, "entry": TRADE["entry"]})
+        change = "daily"
+    elif name == "the check refuses":
+        monkeypatch.setattr(ls.exit_grid, "refusal", lambda arm: "no such entry")
+    elif name == "parent covered":
+        from cherrypick.automations import drafts
+
+        covered = {"window": [FIRST, LAST], "possible": True, "full_set": True,
+                   "needs": [{"field": "chain", "covered": True, "source": "store-x"}]}  # fmt: skip
+        monkeypatch.setattr(
+            drafts, "draft", lambda *a: {"ok": True, "problems": [], "view": {"suggestion": covered}}
+        )
+    elif name == "copy not covered":
+        _drafting(monkeypatch, _uncovered({"nearest": NEAREST}))
+    elif name == "same trade copied":
+        assert _adapt(batch)[0] == 0
+    return batch, change, cid
+
+
+REFUSALS = [
+    ("not a scout batch", "scout batch file"),
+    ("batch changed", "sealed"),
+    ("candidate no longer its trade", "no longer hashes"),
+    ("a copy", "a copy already"),
+    ("unknown change", "one of"),
+    ("trade unchanged", "leaves"),
+    ("daily on a fixed time", "trigger"),
+    ("the check refuses", "no such entry"),
+    ("parent covered", "reads covered"),
+    ("copy not covered", "reads not_covered"),
+    ("same trade copied", "copy c1a1 is this trade already"),
+]
+
+
+@pytest.mark.parametrize(("case", "words"), REFUSALS)
+def test_adapt_refuses_and_writes_nothing(world, monkeypatch, case, words):
+    """Shown to fire: with the parent's coverage check removed by hand, "parent covered" writes a file."""
+    batch, change, cid = _refusal_case(case, world, monkeypatch)
+    before = _home_files(paths.data_dir())
+    code, out = _adapt(batch, change, cid)
+    assert code != 0 and words in out["error"], out
+    assert _home_files(paths.data_dir()) == before and library.count() == 0
+
+
+def test_a_copy_is_write_once_and_each_change_takes_the_next_id(world, monkeypatch):
+    batch, _ = world
+    _signal_batch(batch, ADAPTABLE)
+    _covered_when_adapted(monkeypatch)
+    _, first = _adapt(batch, "monthly")
+    _, second = _adapt(batch, "daily")
+    assert (first["candidate"], second["candidate"]) == ("c1a1", "c1a2")
+    path = Path(first["path"])
+    held = path.read_bytes()
+    doc = json.loads(held)
+    with pytest.raises(library.Refused, match="write-once"):
+        library.write_adapted(path, {**doc, "change": "daily"})
+    assert path.read_bytes() == held
+
+
+def _adapted_world(world, monkeypatch, change="monthly", automation=ADAPTABLE):
+    batch, seen = world
+    _signal_batch(batch, automation)
+    _covered_when_adapted(monkeypatch)
+    code, out = _adapt(batch, change)
+    assert code == 0, out
+    return batch, Path(out["path"]), seen
+
+
+def _plan_copy(batch, cid="c1a1"):
+    return _main("plan", "--batch", str(batch), "--candidate", cid, "--from", FIRST, "--to", LAST)
+
+
+def _tamper(name, batch, derived):
+    doc = json.loads(derived.read_text(encoding="utf-8"))
+    if name == "edited":
+        doc["candidates"][0]["title"] = "renamed"
+    elif name == "edited and resealed":
+        doc["candidates"][0]["automation"]["expiry"]["days"] = 21
+        doc["candidates"][0]["trade_sha256"] = automationkey.spec_sha(doc["candidates"][0]["automation"])
+        doc["sha256"] = library.sealed(doc)
+    elif name == "another parent":
+        doc["parent"]["sha256"] = "0" * 64
+        doc["sha256"] = library.sealed(doc)
+    elif name == "scout changed":
+        scout = json.loads(batch.read_text(encoding="utf-8"))
+        scout["candidates"][0]["title"] = "renamed"
+        batch.write_text(json.dumps(scout), encoding="utf-8")
+        return
+    elif name == "no such copy":
+        derived.unlink()
+        return
+    derived.write_text(json.dumps(doc), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "damage", ["edited", "edited and resealed", "another parent", "scout changed", "no such copy"]
+)
+def test_an_edited_adapted_batch_plans_nothing_and_counts_nothing(world, monkeypatch, damage):
+    """The lineage guard (`library.adapted_candidate`): mutant `library-adapted-lineage` accepts any
+    derived batch, and this test kills it."""
+    batch, derived, _ = _adapted_world(world, monkeypatch)
+    _tamper(damage, batch, derived)
+    code, out = _plan_copy(batch)
+    assert code == 1 and "cannot be used" in out["error"], out
+    assert library.count() == 0 and not ls.plan_path(STAMP, "c1a1").exists()
+
+
+def test_a_copy_counts_as_new_trials_when_it_is_planned(world, monkeypatch):
+    batch, _, _ = _adapted_world(world, monkeypatch)
+    assert library.count() == 0, "adapting counts nothing"
+    code, out = _plan_copy(batch)
+    assert code == 0, out
+    plan = json.loads(Path(out["plan"]).read_text(encoding="utf-8"))
+    assert out["added"] == len(plan["points"]) == library.count() > 1
+    with library._ledger() as conn:
+        assert {r[0] for r in conn.execute("SELECT candidate FROM trials")} == {"c1a1"}
+    code, again = _plan_copy(batch)
+    assert code == 1 and "write-once" in again["error"] and library.count() == len(plan["points"])
+
+
+def test_a_copys_names_never_collide_with_a_scout_candidates():
+    assert library.result_name(STAMP, "c1a1") == f"library-{STAMP}-c1a1" != library.result_name(STAMP, "c1")
+    assert library.RESULT_NAME.match(f"library-{STAMP}-c1a1")
+    for bad in ("c1a", "c1a0", "a1", "c1a1a1"):
+        with pytest.raises(library.Refused):
+            library.result_name(STAMP, bad)
+        assert not library.RESULT_NAME.match(f"library-{STAMP}-{bad}")
+    with pytest.raises(library.Refused, match="never"):
+        library.candidate(_batch(), "c1a1")
+
+
+def test_a_copys_plan_and_result_name_its_batch_and_every_point_saves(world, monkeypatch):
+    batch, derived, _ = _adapted_world(world, monkeypatch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1a1")
+    assert code == 0, out
+    plan = json.loads(ls.plan_path(STAMP, "c1a1").read_text(encoding="utf-8"))
+    doc = json.loads(derived.read_text(encoding="utf-8"))
+    assert plan["batch"] == ideafiles.home_path(derived) and plan["batch_sha256"] == doc["sha256"]
+    got = next(r for r in library.results()["results"] if r["name"] == library.result_name(STAMP, "c1a1"))
+    assert got["candidate"]["adapted"]["change"] == "monthly" and got["automations_refused"] is None
+    rows = {r["id"]: r for r in got["rows"]}
+    assert all(r["automation"] for r in rows.values())
+    assert rows[library.BASE]["automation"] == doc["candidates"][0]["automation"] != ADAPTABLE
+    assert rows[library.BASE]["words"] == library.change_words("monthly")
+
+
+def test_nothing_says_as_published_about_a_copy(world, monkeypatch):
+    batch, _, _ = _adapted_world(world, monkeypatch)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    _main("screen", "--batch", str(batch), "--candidate", "c1a1")
+    _main("screen", "--batch", str(batch), "--candidate", "c1")  # the parent, refused for coverage
+    found = library.named(library.result_name(STAMP, "c1a1"))
+    assert found is not None
+    _path, doc = found
+    base = next(r for r in doc["rows"] if r["id"] == library.BASE)
+    assert base["words"].startswith("adapted")
+    draft = library.declaration(doc, base, result_path="x")
+    assert "adapted from candidate c1" in draft["structure"] and "monthly" in draft["structure"]
+    assert draft["library"]["adapted"] == {"from": "c1", "change": "monthly"}
+    scout = library.declaration(_result(), _result()["rows"][0], result_path="x")
+    assert (
+        scout["structure"] == "a strategy found on the web, as published"
+        and "adapted" not in scout["library"]
+    )
+
+
+def test_a_signal_copys_placebo_runs_by_its_name(world, monkeypatch):
+    batch, _, seen = _adapted_world(world, monkeypatch, automation={**ADAPTABLE, "entry": ORB})
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, "own"))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1a1")
+    assert code == 0 and out["placebo"] == {"queued": True, "task": 9}, out
+    (study, _kind, spec), kw = seen["queued"][0]
+    name = library.result_name(STAMP, "c1a1")
+    assert (study, kw["step"], spec["args"]) == (
+        "library",
+        f"{STAMP}-c1a1-placebo",
+        ["placebo", "--result", name],
+    )
+    code, done = _main("placebo", "--result", name)
+    assert code == 0 and done["path"], done
