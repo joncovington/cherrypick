@@ -58,12 +58,16 @@ def test_no_script_writes_json_with_a_plain_write_text():
 
 
 def test_a_scaffolded_study_script_writes_atomically():
+    # A scaffolded script writes nothing itself: `study.common.cli` writes its files, and the kit is
+    # among the sources the test above reads.
     spec = importlib.util.spec_from_file_location("study_new", REPO / "tools" / "study_new.py")
     study_new = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(study_new)
-    script = study_new.SCRIPT.format(n=999)
-    assert "write_text_atomic(" in script
-    assert plain_json_writes(script) == []
+    for template in (study_new.SCRIPT, study_new.OBSERVATION_SCRIPT):
+        script = template.format(n=999)
+        assert "common.cli(" in script and "write_text" not in script
+        assert plain_json_writes(script) == []
+    assert BACKTEST / "src" / "cherrypick" / "backtest" / "study" / "common.py" in SOURCES
 
 
 def test_the_reader_sees_a_plain_write_in_its_one_line_and_its_wrapped_forms():
