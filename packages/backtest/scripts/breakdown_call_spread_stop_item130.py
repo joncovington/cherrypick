@@ -38,6 +38,8 @@ import sys
 from collections.abc import Sequence
 from datetime import date
 
+from cherrypick.core import progress
+
 from cherrypick.backtest.study import cli, common, minutesource
 from cherrypick.backtest.study import reported as kit_reported
 
@@ -443,7 +445,7 @@ def replay(todays: dict[str, dict], h, session: str, book) -> None:
     driver.run(todays, h, [session], costs=COSTS, vix_daily=volindex.closes("VIX"), book=book)
 
 
-def trades(inputs: minutesource.MinuteInputs, conn, rep) -> common.Fills:
+def trades(inputs: minutesource.MinuteInputs, conn, rep: progress.Reporter) -> common.Fills:
     """The three passes over `inputs.sessions`, each counted in `rep`: the stopped arm's trades at the
     verdict fill and at mid, with the hold arm, the placebo and the counts as `extra` for `result_doc`.
     What each session read (its minutes and the low it used) goes to `inputs.saw`. A smoke draws
