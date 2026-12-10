@@ -19,7 +19,7 @@ from cherrypick.core import treasury
 from cherrypick.backtest import paths, settings
 
 #: The licence note a result carries (the wording 41 recorded scripts use).
-LICENCE = "derived from licensed vendor data: never commit or publish"
+LICENSE = "derived from licensed vendor data: never commit or publish"
 
 
 def out_dir(item: int) -> Path:

@@ -120,7 +120,7 @@ def test_chain_store_opens_item_127s_file_read_only(tmp_path, monkeypatch):
         theirs.close()
 
 
-def test_licence_is_item_122s_wording():
+def test_license_is_item_122s_wording():
     import inspect
 
-    assert f'"licence": "{common.LICENCE}"' in inspect.getsource(i122)
+    assert f'"licence": "{common.LICENSE}"' in inspect.getsource(i122)
