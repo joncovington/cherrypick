@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **New studies share one copy of their plumbing** (#2000). `cherrypick.backtest.study.common` holds the
+  results folder, the Treasury rate reader, the read-only chain store, the zero-bid two-sided quote test
+  and the licence note, each pinned by test to the recorded script it came from. No finished script
+  imports it, and a test keeps it so, because an edit to a module a script imports marks its recorded
+  result stale; a rebuilt study moves onto it in its own pull request.
 - **A library candidate our data does not cover can be screened as an adapted copy.** `library_screen.py
   adapt` writes a copy with one named change, monthly expiries only or a daily entry at the close, only
   where the copy is covered and the original is not. The copy names the candidate it came from, is

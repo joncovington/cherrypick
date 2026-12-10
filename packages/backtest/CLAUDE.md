@@ -31,6 +31,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
 - **A new study takes shared pieces from the study kit** (`cherrypick.backtest.study`: calendars,
   chains, `bands` for MEIC's VIX bands from core), never by loading another study's script. The kit is copied from recorded scripts and
   pinned to them by test; a finished study keeps its own copy until a logged correction moves it.
+  A new or rebuilt study takes its plumbing from `study.common` (`out_dir(item)`,
+  `rate_reader(stale_days)`, `chain_store()`, `two_sided(q)`, `LICENSE`). A finished script is never
+  moved onto it outside a rebuild: `orchestrator/tests/test_study_common_importers.py` lists every
+  script that existed when it landed, and a rebuild adds its script to `REBUILT` there.
   Its constraints (no defaults for declared parameters, no trading rules, costs from core) are in
   the package docstring and #1068. **A new study reads the chain store only through `Inputs`**
   (the paths its own requests file names) and writes `Inputs.fingerprint` into its result as
