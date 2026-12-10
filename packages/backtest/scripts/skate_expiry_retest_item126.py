@@ -38,7 +38,20 @@ from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.inputs import Inputs
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-09",
+        "what": "A leg is sold when its quote is two-sided; core.legbars' spread bar (10% of the mid or "
+        "a nickel, set from intraday readings) no longer skips it, and the weeks of the positions whose "
+        "legs pass it are reported beside the verdict, never judged.",
+        "why": "The bar was set from intraday readings and the store holds end-of-day quotes; item "
+        "125's first result (its coverage and skip reasons) prompted the same change there that "
+        "day. This study's first run, on the bar, finished that day and its result was not opened "
+        "in deciding the change; its recorded status word, not its figures, was seen afterwards.",
+        "decided": "user, 2026-12-09, after reading item 125's first result",
+        "before_read": False,
+    },
+)
 
 #: The kit's three bars on each side's weekly rows. The suite's split is 2020-01-01; chains before
 #: 2021 cannot be fetched, so there is no design part: every week from 2021 is holdout, judged once.
@@ -297,7 +310,9 @@ def pick_strike(chain, side: str, lvl: float) -> dict | None:
 def leg_trade(symbol: str, chain, side: str, lvl: float, settle: float, close: float) -> dict:
     """One short option at the band level, held to expiry and settled at intrinsic, or {"skip": why}.
     Costs: the broker's opening fee, the suite's slippage model, the settlement fee in the money;
-    `slip_q` is the same leg at a quarter of the spread, for the stress fill."""
+    `slip_q` is the same leg at a quarter of the spread, for the stress fill. Any two-sided quote is
+    sold, its spread charged by the costs; `tight` says whether it passes `core.legbars`' spread bar,
+    for the weeks reported beside the verdict."""
     if chain is None:
         return {"skip": "no chain"}
     if chain.forward is None:
@@ -305,8 +320,8 @@ def leg_trade(symbol: str, chain, side: str, lvl: float, settle: float, close: f
     q = pick_strike(chain, side, lvl)
     if q is None:
         return {"skip": "no strike"}
-    if not spread_ok(q):
-        return {"skip": "leg spread"}
+    if not legbars.two_sided(q):
+        return {"skip": "one-sided"}
     delta = chain.delta(q)
     if delta is None:
         return {"skip": "no delta"}
@@ -323,7 +338,7 @@ def leg_trade(symbol: str, chain, side: str, lvl: float, settle: float, close: f
         "strike": k, "credit": credit, "owed": owed, "fees": fee, "slip": slip, "slip_q": slip_q,
         "settlement": settlement, "net": credit - owed - fee - slip - settlement,
         "delta": -100.0 * delta, "f0": chain.forward, "bp": 100.0 * (k if side == "put" else close),
-        "iv": chain.iv(q), "right": q["right"],
+        "iv": chain.iv(q), "right": q["right"], "tight": spread_ok(q),
     }  # fmt: skip
 
 
@@ -511,9 +526,10 @@ def beside(got: dict, weeks: list[str], window_days: int, rep: core_progress.Rep
     """Everything reported beside the verdict, per side: each program's own positions under the same
     bars, the 14-day program at the screener's fixed haircut against the screener's cycle (on the
     14-day positions whose fixed-haircut leg priced), the difference at 1.5 and 2 times the costs and
-    at the quarter-spread fill, the screener's cycle's days-to-expiry mix, each program's days in the
-    market, the per-name sign count, each name-half's mean difference, and the smallest weekly
-    difference the read weeks could detect (`core.robustness.planned_mde`)."""
+    at the quarter-spread fill, the positions whose legs pass `core.legbars`' spread bar
+    (`@spread bar`, with each program's share), the screener's cycle's days-to-expiry mix, each
+    program's days in the market, the per-name sign count, each name-half's mean difference, and the
+    smallest weekly difference the read weeks could detect (`core.robustness.planned_mde`)."""
     out: dict = {}
     for s in SIDES:
         a, b = got[s]["14d"], got[s]["screener"]
@@ -531,6 +547,9 @@ def beside(got: dict, weeks: list[str], window_days: int, rep: core_progress.Rep
         for m in (SPEC["cost_stress"], SPEC["cost_reported"]):
             arms[f"14d-screener@costs x{m}"] = weekly_rows(a, b, weeks, mult=m)
         arms["14d-screener@quarter fill"] = weekly_rows(a, b, weeks, fill="quarter")
+        tight = {k: [p for p in ps if p["trade"]["tight"]] for k, ps in (("14d", a), ("screener", b))}
+        if tight["14d"] or tight["screener"]:
+            arms["14d-screener@spread bar"] = weekly_rows(tight["14d"], tight["screener"], weeks)
         arms = {k: v for k, v in arms.items() if v}
         own = study_run.with_reasons(kit_rule.evaluate(_reported_rule(), arms))
         if rep is not None:
@@ -550,6 +569,10 @@ def beside(got: dict, weeks: list[str], window_days: int, rep: core_progress.Rep
                 for k, v in own["arms"].items()
             },
             "screener_days_to_expiry": dict(Counter(_bucket(p["days"]) for p in b)),
+            "spread_bar_share": {
+                k: round(len(tight[k]) / len(ps), 4) if ps else None
+                for k, ps in (("14d", a), ("screener", b))
+            },  # fmt: skip
             "days_in_market_share": {
                 k: round(sum(p["days"] for p in ps) / (n_names * window_days), 4)
                 if n_names and window_days

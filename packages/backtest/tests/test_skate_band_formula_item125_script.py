@@ -355,6 +355,69 @@ def test_the_hv_band_is_reported_only_and_never_drops_a_judged_pair():
         assert cover[s]["skipped"] == []
 
 
+def _wide(ch, right: str, below: float):
+    """`ch` with every `right` quote under `below` widened to a third of its mid: two-sided, but past
+    `core.legbars`' spread bar."""
+    for k, q in ch.by[right].items():
+        if k < below:
+            mid = (q["bid"] + q["ask"]) / 2
+            q["bid"], q["ask"] = round(mid * 5 / 6, 2), round(mid * 7 / 6, 2)
+    return ch
+
+
+def test_a_wide_two_sided_leg_is_sold_and_flagged_and_a_one_sided_one_is_skipped():
+    ch = _wide(_chain("2025-03-07", "2025-03-21"), "P", 95.0)
+    wide = m.leg_trade("TEST", ch, "put", 92.5, settle=99.0, close=100.0)
+    assert "skip" not in wide and wide["tight"] is False
+    assert (
+        wide["slip"]
+        > m.leg_trade("TEST", _chain("2025-03-07", "2025-03-21"), "put", 92.5, 99.0, 100.0)["slip"]
+    )
+    assert m.leg_trade("TEST", _chain("2025-03-07", "2025-03-21"), "put", 97.5, 99.0, 100.0)["tight"] is True
+    ch.by["P"][92.0]["bid"] = 0.0
+    assert m.leg_trade("TEST", ch, "put", 92.5, settle=99.0, close=100.0) == {"skip": "one-sided"}
+
+
+def test_each_bands_skip_is_counted_on_its_own():
+    e = {"symbol": "A", "entry": "2025-03-07", "expiry": "2025-03-21", "settle": 100.0, "close": 100.0,
+         "offsets": {"current": 10.0, "block": 12.0, "hv": 10.0}}  # fmt: skip
+
+    def chain_for(e):
+        ch = _chain(e["entry"], e["expiry"])
+        for right in ("C", "P"):
+            for q in ch.by[right].values():
+                q["bid"] = 0.0
+        return ch
+
+    _, cover = m.price_pairs([e], chain_for, 0.75)
+    for s in m.SIDES:
+        assert cover[s]["skipped"] == ["2025-03-07"]
+        assert cover[s]["why"]["current: one-sided"] == 1 and cover[s]["why"]["block: one-sided"] == 1
+
+
+def test_the_spread_bar_subset_is_reported_beside_and_never_drops_a_judged_pair():
+    entries = [
+        {
+            "symbol": s,
+            "entry": "2025-03-07",
+            "expiry": "2025-03-21",
+            "settle": 100.0,
+            "close": 100.0,
+            "offsets": {"current": 10.0, "block": 10.0, "hv": 10.0},
+        }  # fmt: skip
+        for s in ("A", "B")
+    ]
+
+    def chain_for(e):
+        ch = _chain(e["entry"], e["expiry"])
+        return _wide(_wide(ch, "P", 95.0), "C", 200.0) if e["symbol"] == "B" else ch
+
+    pairs, cover = m.price_pairs(entries, chain_for, 0.75)
+    for s in m.SIDES:
+        assert [p["symbol"] for p in pairs[s]] == ["A", "B"] and cover[s]["skipped"] == []
+    assert [p["symbol"] for p in pairs["put"] if p["block"]["tight"] and p["current"]["tight"]] == ["A"]
+
+
 def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path):
     inputs, db = _small_store(tmp_path)
     conn = sqlite3.connect(db)
@@ -370,6 +433,9 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path):
     assert all(len(arms[a]) == 2 for a in m.JUDGED)  # two expiries, three names each
     assert set(doc["skips"]) == set(m.SIDES)
     assert m.rows_file(arms, doc)
+    for s in m.SIDES:  # the store's quotes are tight, so the spread-bar subset is every pair
+        assert "block-current@spread bar" in doc["beside"][s]["bars"]
+        assert doc["beside"][s]["spread_bar_share"] == 1.0
 
 
 def test_a_year_fetched_after_the_plan_is_held_to_the_quality_floor_on_what_was_fetched(tmp_path):

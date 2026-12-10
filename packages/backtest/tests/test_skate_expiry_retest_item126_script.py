@@ -208,6 +208,18 @@ def test_a_put_and_a_call_are_struck_at_or_past_the_band_and_settle_at_intrinsic
     assert call["bp"] == pytest.approx(10000.0)
 
 
+def test_a_wide_two_sided_leg_is_sold_and_flagged_and_a_one_sided_one_is_skipped():
+    ch = _chain("2025-03-07", "2025-03-21")
+    assert m.leg_trade("TEST", ch, "put", 92.5, settle=99.0, close=100.0)["tight"] is True
+    q = ch.by["P"][92.0]
+    mid = (q["bid"] + q["ask"]) / 2
+    q["bid"], q["ask"] = round(mid * 5 / 6, 2), round(mid * 7 / 6, 2)  # a third of its mid wide
+    wide = m.leg_trade("TEST", ch, "put", 92.5, settle=99.0, close=100.0)
+    assert "skip" not in wide and wide["tight"] is False and wide["strike"] == 92.0
+    q["bid"] = 0.0
+    assert m.leg_trade("TEST", ch, "put", 92.5, settle=99.0, close=100.0) == {"skip": "one-sided"}
+
+
 def _pos(program, expiry, net, bp=10000.0, days=14, rate=0.05, delta=10.0, f0=100.0, settle=101.0):
     """A position with no Friday marks: all of its net falls in its expiry week."""
     t = {"credit": net, "owed": 0.0, "fees": 0.0, "slip": 0.0, "slip_q": 0.0, "settlement": 0.0,
@@ -404,6 +416,9 @@ def test_the_whole_study_writes_a_result_the_queue_can_record_and_reports_each_s
     assert phases["positions"]["done"] == phases["positions"]["total"] == 9
     assert phases["bars"]["done"] == phases["bars"]["total"] == 1 + len(m.SIDES)
     assert set(doc["beside"]) == set(m.SIDES) and m.rows_file(arms, doc)
+    for s in m.SIDES:  # the store's quotes are tight, so the spread-bar subset is every position
+        assert "14d-screener@spread bar" in doc["beside"][s]["bars"]
+        assert doc["beside"][s]["spread_bar_share"] == {"14d": 1.0, "screener": 1.0}
 
 
 def test_a_year_fetched_after_the_plan_is_held_to_the_quality_floor_on_what_was_fetched(tmp_path):

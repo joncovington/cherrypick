@@ -12478,7 +12478,7 @@ both start on 2022-05-16.
 *Source: the user, 2026-12-08, after a scratch comparison of three band formulas: "spec out a study
 so we can quantify this." The owner's calls of the same day: the 14-day weekly; puts and calls, each
 judged alone; the 30-day HV one-sigma band reported only; one holdout part from 2021, with no design
-part (below). Declared before any option price is read for it.*
+part (below). First declared before any option price was read for it, and changed once since (below).*
 
 - **Question:** does a 14-day skate put, or covered call, struck at a band built from back-to-back
   blocks of true range earn more after costs than the same trade struck at `technicals skate`'s
@@ -12538,8 +12538,17 @@ part (below). Declared before any option price is read for it.*
     fee; the shares are not kept. The covered call is measured as the short call alone: the shares
     are the same under both bands.
 - **Costs:** the broker's fees from `core.fees`; the suite's slippage model as the verdict fill (an
-  eighth of each leg's bid-ask from mid), a quarter reported as the stress, mid as context. A leg
-  that fails `core.legbars`' spread bar on its entry session drops the pair under both bands.
+  eighth of each leg's bid-ask from mid), a quarter reported as the stress, mid as context. A leg is
+  sold when its entry quote is two-sided; one that is not drops the pair under both bands. The pairs
+  whose legs both pass `core.legbars`' spread bar (10% of mid or a nickel) are reported beside the
+  verdict with their share, never judged.
+- **Changed 2026-12-09, after the first result was read:** the first run dropped every pair with a leg
+  past `core.legbars`' spread bar. That bar was set from intraday readings, while the store holds
+  end-of-day quotes, so it left out entries the costs already charge for, and the skips named the
+  first band checked when both failed. The user chose to sell every two-sided leg, the costs charging
+  its spread, to count each band's skip on its own, and to report the bar's subset beside. The bands, the
+  rule, the windows and the arms are unchanged; the first result was read before this change, so the
+  rerun's verdict is read knowing it. Logged in the script's `REPLAY_CORRECTIONS`.
 - **Arms:** **judged:** `put:block-current` and `call:block-current`, each one row per expiry: the
   sum across names of the block trade's net less the current trade's, `bp` the current trades'
   capital (a put's strike × 100; a call's shares at the entry close × 100), `rate` 0 (both bands
@@ -12680,8 +12689,8 @@ DTE better?", then "spec out the retest of item 25, give it a new study". A rete
 verdict), written fresh. The owner's calls of the same day: held to expiry; earnings handled as the
 screener handles them; each expiry on the screener's own haircut schedule; judged per calendar week;
 both programs sold back to back from each expiry's close; and, on 2026-12-09, each open position
-marked every Friday on a model rather than a fetched quote. Declared before any option price is read
-for it.*
+marked every Friday on a model rather than a fetched quote. First declared before any option price was read
+for it, and changed once since (below).*
 
 - **Question:** over the same names and weeks, does a skate program that sells a 14-day put (or a
   covered call's call) at each expiry's close earn more on its capital, after costs and beyond its
@@ -12748,8 +12757,17 @@ for it.*
     last close; a program whose pick would settle later sits flat, at zero, and neither settles a
     position past the other.
 - **Costs:** the broker's fees from `core.fees`; the suite's slippage model as the verdict fill (an
-  eighth of each leg's bid-ask from mid), a quarter reported as the stress, mid as context. A leg that
-  fails `core.legbars`' spread bar on its entry session is not sold (above).
+  eighth of each leg's bid-ask from mid), a quarter reported as the stress, mid as context. A leg is
+  sold when its entry quote is two-sided; one that is not is skipped (above). The weeks of the
+  positions whose legs pass `core.legbars`' spread bar (10% of mid or a nickel) are reported beside the
+  verdict with each program's share, never judged.
+- **Changed 2026-12-09, on item 125's reading:** the first declaration did not sell a leg past
+  `core.legbars`' spread bar, which was set from intraday readings while the store holds end-of-day
+  quotes; item 125 changed the same bar the same day. The user chose to sell every two-sided leg, the
+  costs charging its spread, and to report the bar's subset beside. This study's first run, on the
+  bar, finished the same day; its result was not opened in deciding the change. Its recorded status
+  word, not its figures, was seen afterwards, while checking how the rerun would be recorded. The
+  rerun's result is the study's. Logged in the script's `REPLAY_CORRECTIONS`.
 - **Arms:** **judged:** `put:14d-screener` and `call:14d-screener`, one row per calendar week from the
   first to the last in the window, a week with nothing open at zero: the sum across names of what the
   14-day program's open positions made that week, less the same sum for the screener's cycle; `rate`

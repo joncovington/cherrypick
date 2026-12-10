@@ -37,7 +37,21 @@ from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.inputs import Inputs
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-09",
+        "what": "A leg is priced when its quote is two-sided; core.legbars' spread bar (10% of the mid "
+        "or a nickel, set from intraday readings) no longer drops it, and the subset of pairs whose legs "
+        "pass it is reported beside the verdict, never judged. Each band's leg is counted in the skips "
+        "on its own, not only the first that failed.",
+        "why": "The bar was set from intraday readings and the store holds end-of-day quotes, so it "
+        "left out entries the costs already charge for; the skips named the first band checked when "
+        "both failed.",
+        "decided": "user, 2026-12-09, after reading the first result: its verdict, its coverage and its "
+        "skip reasons",
+        "before_read": False,
+    },
+)
 
 #: The pass rule as data, filled by the declaration before any run. Every None must become a value:
 #: the kit refuses a rule with one, so nothing is judged until the declaration says how.
@@ -303,7 +317,9 @@ def pick_strike(chain, side: str, level: float) -> dict | None:
 def leg_trade(symbol: str, chain, side: str, level: float, settle: float, close: float) -> dict:
     """One short option at the band level, held to expiry and settled at intrinsic, or {"skip": why}.
     Costs: the broker's opening fee, the suite's slippage model, $5 for an in-the-money settlement;
-    `slip_q` is the same leg at a quarter of the spread, for the stress fill."""
+    `slip_q` is the same leg at a quarter of the spread, for the stress fill. Any two-sided quote is
+    sold, its spread charged by the costs; `tight` says whether it passes `core.legbars`' spread bar,
+    for the subset reported beside the verdict."""
     if chain is None:
         return {"skip": "no chain"}
     if chain.forward is None:
@@ -311,8 +327,8 @@ def leg_trade(symbol: str, chain, side: str, level: float, settle: float, close:
     q = pick_strike(chain, side, level)
     if q is None:
         return {"skip": "no strike"}
-    if not spread_ok(q):
-        return {"skip": "leg spread"}
+    if not legbars.two_sided(q):
+        return {"skip": "one-sided"}
     delta = chain.delta(q)
     if delta is None:
         return {"skip": "no delta"}
@@ -338,6 +354,7 @@ def leg_trade(symbol: str, chain, side: str, level: float, settle: float, close:
         "delta": -100.0 * delta,
         "f0": chain.forward,
         "bp": 100.0 * (k if side == "put" else close),
+        "tight": spread_ok(q),
     }
 
 
@@ -389,7 +406,8 @@ def price_pairs(entries: list[dict], chain_for, haircut: float) -> tuple[dict[st
     """Each side's priced pairs (every band's leg on one entry) and each side's coverage: an entry is
     eligible when its chain is listed (`chain_for` returns the chain, or None for a path the store
     answered empty, which is not eligible, or raises LookupError for one never answered, which is
-    skipped); a listed entry is skipped when the current or the block band's leg cannot be priced.
+    skipped); a listed entry is skipped when the current or the block band's leg cannot be priced,
+    each band's reason counted on its own.
     The HV band is reported only: its leg is priced where it can be (`hv` None where not) and never
     decides whether a pair is judged."""
     pairs = {s: [] for s in SIDES}
@@ -408,7 +426,8 @@ def price_pairs(entries: list[dict], chain_for, haircut: float) -> tuple[dict[st
         days = max((date.fromisoformat(e["expiry"]) - date.fromisoformat(e["entry"])).days, 1)
         for s in SIDES:
             cover[s]["eligible"].append(e["entry"])
-            legs = {}
+            legs: dict = {}
+            failed = False
             for b in BANDS:
                 level = band_level(e["close"], e["offsets"][b], b, s, haircut)
                 t = leg_trade(e["symbol"], chain, s, level, e["settle"], e["close"])
@@ -418,11 +437,11 @@ def price_pairs(entries: list[dict], chain_for, haircut: float) -> tuple[dict[st
                     legs[b] = None
                     cover[s]["why"]["hv (reported only): " + t["skip"]] += 1
                 else:
-                    cover[s]["skipped"].append(e["entry"])
                     cover[s]["why"][f"{b}: {t['skip']}"] += 1
-                    legs = None
-                    break
-            if legs is not None:
+                    failed = True
+            if failed:
+                cover[s]["skipped"].append(e["entry"])
+            else:
                 keep = {k: e[k] for k in ("symbol", "entry", "expiry", "settle", "close")}
                 pairs[s].append({**keep, "days": days, **legs})
     return pairs, cover
@@ -469,7 +488,8 @@ def beside(
     """Everything reported beside the verdict, each side cut to the parts its verdict read: each
     band's own legs under the same bars, the HV band against the current one, the costs at 1.5 and 2
     times, the quarter-spread fill, the haircut neighbours, each band's mean distance from the close,
-    the per-name sign count, each name-half's mean difference, and the smallest difference per
+    the pairs whose current and block legs both pass `core.legbars`' spread bar (`@spread bar`, with
+    their share), the per-name sign count, each name-half's mean difference, and the smallest difference per
     cycle on capital the read cycles could detect (`core.robustness.planned_mde`)."""
     splits = RULE["splits"]
     reads = _side_reads(block)
@@ -489,6 +509,9 @@ def beside(
         arms["block-current@quarter fill"] = cycle_rows(
             ps, rate, band="block", base="current", fill="quarter"
         )
+        tight = [p for p in ps if p["block"]["tight"] and p["current"]["tight"]]
+        if tight:
+            arms["block-current@spread bar"] = cycle_rows(tight, rate, band="block", base="current")
         if rep is not None:
             rep.at("bars", s)
         own = study_run.with_reasons(kit_rule.evaluate(_reported_rule(), arms))
@@ -515,6 +538,7 @@ def beside(
             },
             "mean_distance": dist,
             "same_strike_share": same / len(ps),
+            "spread_bar_share": len(tight) / len(ps),
             "names_block_ahead": sum(1 for v in per_name.values() if v > 0),
             "names_block_behind": sum(1 for v in per_name.values() if v < 0),
             "names": len(per_name),
