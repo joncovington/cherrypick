@@ -13,7 +13,7 @@ import pytest
 from cherrypick.core import progress, signals, studyresult
 from stall_guard import STEP, StallGuard
 
-from cherrypick.backtest.study import common
+from cherrypick.backtest.study import common, minutesource
 from cherrypick.backtest.study import rule as kit_rule
 
 _spec = importlib.util.spec_from_file_location(
@@ -54,7 +54,7 @@ def test_the_chain_smokes_then_studies():
 
 
 def test_the_window_is_the_full_store_from_the_vendors_first_session():
-    assert set(m.MINUTE) == common.MINUTE_KEYS
+    assert set(m.MINUTE) == minutesource.MINUTE_KEYS
     assert m.MINUTE["store"] == "SPX-60s-full.db" and m.MINUTE["from"] == "2020-01-02"
 
 
@@ -184,7 +184,6 @@ def _kit_rows(n=7, net=1.0):
 
 
 def test_the_result_is_one_the_queue_can_record():
-    m.RUN.clear()
     doc = json.loads(json.dumps(m.result_doc({"arm": _kit_rows()}), default=str))
     rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
     assert studyresult.problems(doc, rule) == []
@@ -213,7 +212,7 @@ SESSIONS = ["2024-03-01", "2024-03-04", "2024-03-05", "2024-03-06"]
 FIRED = SESSIONS[2:]  # the 20-bar EMA is defined only from the third session's noon bar
 
 
-def _small_store(tmp_path):
+def _small_store(tmp_path, smoke=False):
     """Many minute rows under few sessions: each day's spot falls under the day before's low at noon and
     is back above it from 15:00, so a session fires on the bar ending 12:30 once the EMA is defined."""
     db = tmp_path / "minutes.db"
@@ -228,7 +227,7 @@ def _small_store(tmp_path):
         )
     conn.commit()
     conn.close()
-    return common.MinuteInputs("minutes.db", SESSIONS), db
+    return minutesource.MinuteInputs("minutes.db", SESSIONS, smoke=smoke), db
 
 
 class _History:
@@ -296,17 +295,30 @@ def test_the_replay_judges_the_stopped_arm_and_reports_the_hold_beside_it(tmp_pa
     finally:
         conn.close()
     assert isinstance(got, common.Fills) and set(got.model) == set(got.mid) == {m.ARM}
+    extra = got.extra
     assert [(r["date"], r["minute"], r["exit"]) for r in got.model[m.ARM]] == [
         (d, 750, "touch") for d in FIRED
     ]
     assert [r["net"] for r in got.mid[m.ARM]] == [10.0] * len(FIRED)
-    assert [r["net"] for r in m.RUN["hold"]] == [300.0] * len(FIRED)
-    assert len(m.RUN["placebo"]) == len(SESSIONS) * m.CONTROL_RULE["draws"]  # every session, not only fired
-    assert {r["net"] for r in m.RUN["placebo"]} == {-50.0}  # each draw carries its stop, as the arm does
-    assert m.RUN["counts"]["fired"] == len(FIRED) and m.RUN["counts"]["missing_delta"] == 0
+    assert [r["net"] for r in extra["hold"]] == [300.0] * len(FIRED)
+    assert len(extra["placebo"]) == len(SESSIONS) * m.CONTROL_RULE["draws"]  # every session, not only fired
+    assert {r["net"] for r in extra["placebo"]} == {-50.0}  # each draw carries its stop, as the arm does
+    assert extra["counts"]["fired"] == len(FIRED) and extra["counts"]["missing_delta"] == 0
     assert inputs.fingerprint()["sessions"] == len(SESSIONS)
-    doc = m.result_doc(got.model)
+    doc = m.result_doc(got.model, extra=extra)
     assert doc["reported"][m.ARM]["stop_less_hold"]["mean"] == -350.0
+
+
+def test_a_smoke_draws_fewer_placebo_copies(tmp_path, invented):
+    inputs, db = _small_store(tmp_path, smoke=True)
+    conn = sqlite3.connect(db)
+    invented(conn)
+    try:
+        with progress.Reporter("item130-smoke") as rep:
+            got = m.trades(inputs, conn, rep)
+    finally:
+        conn.close()
+    assert len(got.extra["placebo"]) == len(SESSIONS) * m.SMOKE_DRAWS
 
 
 def test_the_study_does_not_go_quiet(tmp_path, invented):

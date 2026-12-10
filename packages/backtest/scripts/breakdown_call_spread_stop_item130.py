@@ -18,12 +18,14 @@ replayed by `cherrypick.automations.driver`, the engine paper runs. Three passes
 Two literals decide it, and a pass needs both: `RULE` (the kit's three bars on the arm's trades, no
 split) and `CONTROL_RULE` (the arm's net against its placebo's per-session mean).
 
-A minute-store study on the kit (`common.cli(minute=MINUTE)`): the kit reads the window's full
-sessions, opens the store read-only behind the licence, fingerprints what `trades` says it read
-(`inputs.saw`), and writes the result and its rows, the mid fill beside the verdict's.
+A minute-store study on the kit (`common.step` over `minutesource.source(MINUTE)`): the kit reads the
+window's full sessions, opens the store read-only behind the licence, fingerprints what `trades` says
+it read (`inputs.saw`), and writes the result and its rows, the mid fill beside the verdict's. The
+hold arm, the placebo and the counts reach `result_doc` as `Fills.extra`.
 
 - `study`: writes `{results}/results.json` and `trades.jsonl` beside it.
-- `study --smoke`: the window's first `MINUTE["smoke_sessions"]` sessions, to `smoke.json`, never a verdict.
+- `study --smoke`: the window's first `MINUTE["smoke_sessions"]` sessions with `SMOKE_DRAWS` placebo draws,
+  to `smoke.json`, never a verdict.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ import sys
 from collections.abc import Sequence
 from datetime import date
 
-from cherrypick.backtest.study import common
+from cherrypick.backtest.study import cli, common, minutesource
 from cherrypick.backtest.study import reported as kit_reported
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
@@ -73,6 +75,7 @@ SIGNAL = {
 COSTS: dict = {}
 
 RATE_STALE_DAYS = 10
+SMOKE_DRAWS = 2
 
 ARM = "breakdown-call-spread-stop"
 HOLD = "breakdown-call-spread-hold"
@@ -327,17 +330,11 @@ def position_delta(trade: dict, deltas: dict[tuple[float, str], float]) -> float
     return total
 
 
-#: What a run hands `result_doc` beside the stopped arm's trades (`trades` fills it; `common.cli` hands
-#: `result_doc` the model fill only): the hold arm's rows, the placebo's, the whole-run counts and the
-#: window's sessions.
-RUN: dict = {}
-
-
 def document(arms: dict[str, list[dict]], run: dict) -> dict:
     """The result from the kit rows: the kit's block on the stopped arm (`common.result_doc`), its word
     combined with the placebo control's, and what is reported beside it, every figure read only from the
-    parts the bars read (`reported.only_read`). `run` holds the hold arm's rows, the placebo's, the
-    mid fill's and the whole-run counts (`RUN`)."""
+    parts the bars read (`reported.only_read`). `run` is what `trades` kept beside the arm (`Fills.extra`):
+    the hold arm's rows, the placebo's, the mid fill's, the window's sessions and the whole-run counts."""
     (arm,) = arms
     rows = arms[arm]
     doc = common.result_doc(130, RULE, arms, report)
@@ -446,10 +443,11 @@ def replay(todays: dict[str, dict], h, session: str, book) -> None:
     driver.run(todays, h, [session], costs=COSTS, vix_daily=volindex.closes("VIX"), book=book)
 
 
-def trades(inputs: common.MinuteInputs, conn, rep) -> common.Fills:
+def trades(inputs: minutesource.MinuteInputs, conn, rep) -> common.Fills:
     """The three passes over `inputs.sessions`, each counted in `rep`: the stopped arm's trades at the
-    verdict fill and at mid, with the hold arm, the placebo and the counts left in `RUN` for
-    `result_doc`. What each session read (its minutes and the low it used) goes to `inputs.saw`."""
+    verdict fill and at mid, with the hold arm, the placebo and the counts as `extra` for `result_doc`.
+    What each session read (its minutes and the low it used) goes to `inputs.saw`. A smoke draws
+    `SMOKE_DRAWS` placebo copies a session."""
     from cherrypick.automations import arms as arms_mod
     from cherrypick.automations import driver
     from cherrypick.core import signals
@@ -491,7 +489,7 @@ def trades(inputs: common.MinuteInputs, conn, rep) -> common.Fills:
         )
         for t in stopped
     )
-    plan = draw_entries(sessions, pool, CONTROL_RULE["draws"], rng)
+    plan = draw_entries(sessions, pool, SMOKE_DRAWS if inputs.smoke else CONTROL_RULE["draws"], rng)
     rep.split("placebo", [SYMBOL] * len(sessions), unit="days")
     pbook = driver.Book()
     for s in sessions:
@@ -510,40 +508,36 @@ def trades(inputs: common.MinuteInputs, conn, rep) -> common.Fills:
             rows.append(r)
             mid.append(kit_row(t, h, rate, "mid"))
     hold = [r for t in book.trades if t["arm"] == HOLD and (r := kit_row(t, h, rate)) is not None]
-    RUN.clear()
-    RUN.update(
-        {
-            "hold": hold,
-            "mid": mid,
-            "placebo": [{"date": t["session"], "net": t["net"]["verdict"]} for t in pbook.trades],
-            "sessions": sessions,
-            "counts": {
-                "sessions": len(sessions),
-                "stored": sum(1 for s in sessions if s in fired),
-                "no_prior_low": sum(1 for s in sessions if prior_low(lows, s) is None),
-                "fired": sum(1 for m in fired.values() if m is not None),
-                "entered": entered,
-                "traded": len(stopped),
-                "missing_delta": missing,
-                "reasons": dict(book.why.get(ARM, {})),
-            },
-        }
-    )
-    return common.Fills(model={ARM: rows}, mid={ARM: mid})
+    extra = {
+        "hold": hold,
+        "mid": mid,
+        "placebo": [{"date": t["session"], "net": t["net"]["verdict"]} for t in pbook.trades],
+        "sessions": sessions,
+        "counts": {
+            "sessions": len(sessions),
+            "stored": sum(1 for s in sessions if s in fired),
+            "no_prior_low": sum(1 for s in sessions if prior_low(lows, s) is None),
+            "fired": sum(1 for m in fired.values() if m is not None),
+            "entered": entered,
+            "traded": len(stopped),
+            "missing_delta": missing,
+            "reasons": dict(book.why.get(ARM, {})),
+        },
+    }
+    return common.Fills(model={ARM: rows}, mid={ARM: mid}, extra=extra)
 
 
-def result_doc(arms: dict[str, list[dict]]) -> dict:
+def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
     """The result: the kit's block on the stopped arm, combined with the placebo control, and what is
-    reported beside it (`document`), from this run's `RUN`."""
-    return document(arms, RUN)
+    reported beside it (`document`), from what `trades` kept beside the arm."""
+    return document(arms, extra or {})
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`study` (`--smoke`, `--out`), run by the kit (`common.cli`)."""
-    return common.cli(
-        130, minute=MINUTE, trades=trades, result_doc=result_doc, description=__doc__.split("\n\n")[0],
-        argv=argv,
-    )  # fmt: skip
+    """`study` (`--smoke`, `--out`), run by the kit (`common.step`): the store opened read-only, the
+    progress file, the rows beside the result (`trades.jsonl`) and the result, a smoke marked."""
+    args = cli.parse(argv, plan=False, description=__doc__.split("\n\n")[0])
+    return common.step(args, 130, minutesource.source(MINUTE), trades=trades, result_doc=result_doc)
 
 
 if __name__ == "__main__":
