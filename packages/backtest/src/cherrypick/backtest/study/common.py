@@ -2,9 +2,9 @@
 
 Each piece is copied from a recorded script and pinned to it by `tests/test_study_common.py`. No
 finished script imports this module: the stamp hashes every module a script imports directly, so an
-edit here would mark each importer's recorded result stale. `orchestrator/tests/
-test_study_common_importers.py` holds the finished scripts to that; a rebuild that moves one here
-names it there.
+edit here would mark each importer's recorded result stale.
+`orchestrator/tests/test_study_common_importers.py` holds the finished scripts to that; a rebuild
+that moves one here names it there.
 """
 
 from __future__ import annotations
