@@ -360,6 +360,22 @@ def test_an_order_the_broker_ended_unfilled_is_not_re_placed_the_same_session(wo
     assert live_db.order(world.conn, BUY1)["ended_session"] == DAY
 
 
+def test_a_buy_the_ladder_cancelled_itself_is_placed_again_when_it_is_wanted_again(world):
+    # 12-08: the reference moved and back; the ladder's own cancel is not the broker ending the order.
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    assert world.broker.placed("buy") == [BUY1]
+    world.cache.summary("TQQQ", DAY, prev_day_close=101.0)
+    for hhmm in ("09:01", "09:02"):
+        tick(world, cfg, hhmm)
+    assert BUY1 in world.broker.cancelled()
+    world.cache.summary("TQQQ", DAY, prev_day_close=100.0)
+    for hhmm in ("09:03", "09:04"):
+        tick(world, cfg, hhmm)
+    assert world.broker.placed("buy").count(BUY1) == 2
+    assert not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
+
+
 def test_an_unreadable_order_status_stops_the_plan(world):
     cfg = live_config()
     tick(world, cfg, "09:00")
