@@ -339,7 +339,8 @@ def test_compare_reads_the_mid_fill_the_kit_wrote(study_home, capsys):
     from cherrypick.backtest.study import compare, detail
 
     _studied(study_home, capsys)
-    assert detail.fill_only(compare.load(study_home)["head"], "mid") == "this study recorded the model fill only"
+    words = detail.fill_only(compare.load(study_home)["head"], "mid")
+    assert words == "this study recorded the model fill only"
     _studied(study_home, capsys, trades=_mid_trades)
     study = compare.load(study_home)  # the rows still tie to the result
     assert detail.fill_only(study["head"], "mid") is None
