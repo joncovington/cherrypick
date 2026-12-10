@@ -181,7 +181,7 @@ def _buy_basis(lot: dict) -> dict:
         n = int(str(lot["position_id"]).rsplit(":", 1)[-1])
     except ValueError:
         n = 1
-    if lot["entry_rule"] == "session" and n > 1:
+    if lot["entry_rule"] in rules.STEP_RULES and n > 1:
         return {"basis": "session_step", "step": n}
     return {"basis": "prev_close", "step": None}
 
@@ -380,12 +380,14 @@ def _next_buys(
     day: str,
     refs: dict[str, float | None],
     as_of: str | None = None,
+    windows: dict[str, tuple] | None = None,
 ) -> dict[str, list[dict]]:
     """Per fund, each arm's next level for session `day`, folded by level, from the book as it stood
     at the close of `as_of` (by default `day` itself: the level resting at its close). For the next
     session, `as_of` is this one and `refs` its reference closes, so a session-rule arm starts again
     from its first step. An arm at its cap for the fund, or for all funds, gets no level and says
-    which cap."""
+    which cap. A `close_reset` arm prices from its own window, `windows[symbol]` (close, session of
+    that close, as `paper_loop.close_window` reads it), and counts the levels bought in that window."""
     out: dict[str, list[dict]] = {}
     for symbol in funds:
         rows: dict[tuple, dict] = {}
@@ -395,7 +397,12 @@ def _next_buys(
             all_open = [lot for lot in at_close if lot["status"] == "open"]
             held = sum(1 for lot in lots if lot["status"] == "open")
             anchor = paper_loop.chain_anchor(lots) if p["entry"] == "chain" else None
-            bought_today = sum(1 for lot in lots if lot["buy_session"] == day)
+            ref = refs.get(symbol)
+            if p["entry"] == "close_reset":
+                ref, window = (windows or {}).get(symbol, (None, None))
+                bought_today = sum(1 for lot in lots if _window_of(lot) == window) if window else 0
+            else:
+                bought_today = sum(1 for lot in lots if lot["buy_session"] == day)
             if p["entry"] == "once" and bought_today:
                 key = (None, "once_done", None)
             elif held >= int(p["max_open_lots"]):
@@ -405,7 +412,7 @@ def _next_buys(
             else:
                 level = rules.buy_level(
                     p["entry"],
-                    ref_close=refs.get(symbol),
+                    ref_close=ref,
                     last_buy=anchor,
                     drop=float(p["drop"]),
                     bought_today=bought_today,
@@ -414,10 +421,10 @@ def _next_buys(
                     key = (None, "no_reference_close", None)
                 elif anchor is not None:
                     key = (level, "last_lot", anchor)
-                elif p["entry"] == "session" and bought_today:
+                elif p["entry"] in rules.STEP_RULES and bought_today:
                     key = (level, "session_step", bought_today + 1)
                 else:
-                    key = (level, "prev_close", refs.get(symbol))
+                    key = (level, "prev_close", ref)
             row = rows.setdefault(key, {"price": key[0], "basis": key[1], "arms": [], "held": held})
             if key[1] == "last_lot":
                 row["anchor"] = key[2]
@@ -431,6 +438,23 @@ def _next_buys(
             row["arms"].append(arm)
         out[symbol] = sorted(rows.values(), key=lambda r: (r["price"] is None, -(r["price"] or 0)))
     return out
+
+
+def _window_of(lot: dict) -> str | None:
+    """A lot's window: its id's third segment (`<arm>:<fund>:<window>:<n>`)."""
+    parts = str(lot["position_id"]).rsplit(":", 2)
+    return parts[1] if len(parts) == 3 else None
+
+
+def _reset_windows(conn, config: dict, params: dict, funds: list[str], day: str) -> dict[str, tuple]:
+    """Each fund's `close_reset` window as of `day`'s end (or now, while `day` runs), read without
+    latching; empty when no arm runs the rule."""
+    if not any(p["entry"] == "close_reset" for p in params.values()):
+        return {}
+    end = datetime.fromisoformat(day).replace(hour=20, tzinfo=_et.ET)
+    when = min(_et.now_et(), end)
+    cache = provider.stream_cache_path(config)
+    return {s: paper_loop.close_window(conn, cache, s, when, latch=False) for s in funds}
 
 
 # --------------------------------------------------------------------------- paper
@@ -499,9 +523,10 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
     order = sorted(arm_rows, key=lambda a: (a != twin, a != live_arm, a not in params, arm_names.index(a)))
     next_buys, following, nxt = {}, {}, None
     traded = [s for s in funds if s in names]
+    windows = _reset_windows(conn, config, params, traded, day)
     for symbol in traded:
         per = _on_fund(params, names, symbol)
-        next_buys.update(_next_buys(lots_by_arm, per, [symbol], day, refs))
+        next_buys.update(_next_buys(lots_by_arm, per, [symbol], day, refs, windows=windows))
     next_refs: dict[str, float | None] = {}
     try:  # the next session is an extra: a read that fails here leaves it out, never the day
         nxt = _cal.next_trading_day(date.fromisoformat(day)).isoformat()
@@ -509,7 +534,9 @@ def paper_day(config: dict, conn, day: str | None = None) -> dict:
         for symbol in traded:
             if next_refs.get(symbol) is not None:
                 per = _on_fund(params, names, symbol)
-                following.update(_next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day))
+                following.update(
+                    _next_buys(lots_by_arm, per, [symbol], nxt, next_refs, as_of=day, windows=windows)
+                )
     except Exception:  # noqa: BLE001
         following = {}
     ticks = conn.execute(

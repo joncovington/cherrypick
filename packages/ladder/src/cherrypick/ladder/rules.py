@@ -11,6 +11,10 @@ rules:
   holds: the session's first lot at 93% of it, its n-th at 93%^n. Each level buys once a session,
   even after its lot sells. The group's posted SOXL fills are this rule (11-13: 65.53 x 0.93^2 and
   x 0.93^3; 11-19: 49.26 x 0.93 while older lots from higher up were held).
+- `close_reset` (paper only): `session`'s steps from the latest regular close instead of the previous
+  session's, so its levels move at the close (16:00 ET, 13:00 on a half day) and hold until the next
+  one; its count of levels runs from that close to the next. The loop latches the close
+  (`paper_loop.close_window`); here it is `session`'s price.
 
 Two exit rules:
 
@@ -31,7 +35,9 @@ from datetime import date
 
 from cherrypick.core import fees as _fees
 
-ENTRY_RULES = ("once", "chain", "session")
+ENTRY_RULES = ("once", "chain", "session", "close_reset")
+#: The rules that price the n-th lot of a window at the reference times (1 - drop)^n.
+STEP_RULES = ("session", "close_reset")
 TARGET_RULES = ("fixed", "decay")
 
 DROP = 0.07
@@ -61,10 +67,11 @@ def buy_level(
 
     `last_buy` is the most recent lot bought while lots are still open (None when the arm holds
     none on this name), which only `chain` reads. `bought_today` is the lots the arm bought on this
-    name this session, sold or not, which only `session` reads."""
+    name in the window, sold or not (the session for `session`, the span since the latched close for
+    `close_reset`), which only those two read."""
     if rule not in ENTRY_RULES:
         raise ValueError(f"unknown entry rule {rule!r}")
-    if rule == "session":
+    if rule in STEP_RULES:
         if ref_close is None or ref_close <= 0:
             return None
         return floor_cent(ref_close * (1 - drop) ** (bought_today + 1))
