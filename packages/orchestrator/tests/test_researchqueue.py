@@ -129,6 +129,28 @@ def test_an_open_interest_fetch_takes_a_plan_needs_the_vendor_session_and_is_bou
     assert flow["store"] == "backtest flow store"
 
 
+def test_a_stock_minute_fetch_takes_symbols_and_a_span_needs_the_vendor_session_and_is_bounded():
+    args = {"symbols": ["TQQQ", "SOXL"], "from": "2021-01-04", "to": "2026-12-08"}
+    argv = rq.build_argv("fetch-stock-minutes", args, PY, "2026-11-02T18:30")
+    assert argv == [PY, "-m", "cherrypick.backtest", "fetch-stock-minutes", "--symbols", "TQQQ,SOXL"] + [
+        "--from", "2021-01-04", "--to", "2026-12-08", "--workers", "2", "--stop-by", "2026-11-02T18:30",
+    ]  # fmt: skip
+    assert rq.KINDS["fetch-stock-minutes"] == ((rq.THETADATA,), True)
+    for bad in (
+        {**args, "symbols": []},
+        {**args, "symbols": "TQQQ"},
+        {**args, "symbols": ["tqqq; rm"]},
+        {**args, "from": "2026-12-09", "to": "2026-12-08"},
+        {**args, "from": "soon"},
+        {**args, "workers": 3},
+    ):
+        with pytest.raises(rq.Refused):
+            rq.build_argv("fetch-stock-minutes", bad, PY)
+    row = {"kind": "fetch-stock-minutes", "args": json.dumps(args)}
+    out = rq.result_of(row, {"complete": 2}, Path("q.log"))
+    assert out["input"] == "TQQQ,SOXL 2021-01-04..2026-12-08" and out["store"] == "backtest stock_minutes.db"
+
+
 def test_a_session_fetch_writes_only_a_declared_store_variant_and_is_bounded():
     args = {"store_tag": "wide", "from": "2022-05-16", "to": "2026-10-30", "workers": 4}
     argv = rq.build_argv("fetch-sessions", args, PY, "2026-11-02T18:30")
