@@ -271,11 +271,55 @@ def test_the_cli_takes_the_flag(repo, monkeypatch, capsys):
     monkeypatch.setattr(
         sn,
         "write",
-        lambda item, name, observation=False: (
-            seen.append(observation) or [sn.SCRIPTS / "a.py", sn.TESTS / "b.py"]
+        lambda item, name, observation=False, minute=False: (
+            seen.append((observation, minute)) or [sn.SCRIPTS / "a.py", sn.TESTS / "b.py"]
         ),
     )
-    seen: list[bool] = []
+    seen: list[tuple[bool, bool]] = []
     sn.main(["item78", "condor_beside", "--observation"])
     sn.main(["item78", "dividend_spread"])
-    assert seen == [True, False]
+    sn.main(["item78", "pm_spread", "--minute"])
+    assert seen == [(True, False), (False, False), (False, True)]
+
+
+# --------------------------------------------------------------------------- a minute-store study (--minute)
+def test_a_minute_study_declares_its_window_and_a_chain_with_no_fetch(repo):
+    script, test = sn.write("item78", "pm_spread", repo=repo, minute=True)
+    ast.parse((repo / test).read_text(encoding="utf-8"))
+    lit = _literals(repo / script)
+    assert lit["MINUTE"] == {"store": None, "from": None, "through": None, "smoke_sessions": 10}
+    assert lit["RULE"]["t_bar"] is None and lit["RULE"]["tail"]["seed"] == 78
+    assert lit["CHAIN"] == (
+        {"step": "smoke", "kind": "script", "args": ["study", "--smoke"], "output": "{results}/smoke.json"},
+        {"step": "study", "kind": "script", "args": ["study"], "output": "{results}/results.json"},
+    )
+
+
+def test_a_minute_study_hands_its_steps_to_the_kit_with_its_window(repo):
+    script, _ = sn.write("item78", "pm_spread", repo=repo, minute=True)
+    text = (repo / script).read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    defs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    assert defs == {"trades", "report", "result_doc", "main"}  # no requests: nothing is fetched
+    call = _kw(_handoff(tree))
+    assert call["minute"] == "MINUTE" and "requests" not in call and "observation" not in call
+    assert _returned(tree, "result_doc") == "common.result_doc(78, RULE, arms, report)"
+    assert [a.arg for a in _function(tree, "trades").args.args] == ["inputs", "conn", "rep"]
+    doc = ast.get_docstring(_function(tree, "trades")) or ""
+    assert "inputs.saw(" in doc and "rep.split(" in doc and "key=symbol" in doc
+    assert "argparse" not in text and "write_text" not in text
+
+
+def test_a_minute_studys_generated_test_holds_its_shape_and_its_chain(repo):
+    _, test = sn.write("item78", "pm_spread", repo=repo, minute=True)
+    tree = ast.parse((repo / test).read_text(encoding="utf-8"))
+    said = ast.unparse(_function(tree, "test_the_result_is_one_the_queue_can_record"))
+    assert "studyresult.problems(doc, rule) == []" in said
+    chain = ast.unparse(_function(tree, "test_the_chain_smokes_then_studies"))
+    assert "['smoke', 'study']" in chain
+    assert not _function(tree, "test_the_study_does_not_go_quiet").decorator_list
+
+
+def test_a_minute_observation_is_refused(repo):
+    with pytest.raises(SystemExit, match="minute"):
+        sn.write("item78", "pm_spread", repo=repo, minute=True, observation=True)

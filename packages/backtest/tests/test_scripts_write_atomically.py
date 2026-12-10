@@ -63,7 +63,7 @@ def test_a_scaffolded_study_script_writes_atomically():
     spec = importlib.util.spec_from_file_location("study_new", REPO / "tools" / "study_new.py")
     study_new = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(study_new)
-    for template in (study_new.SCRIPT, study_new.OBSERVATION_SCRIPT):
+    for template in (study_new.SCRIPT, study_new.OBSERVATION_SCRIPT, study_new.MINUTE_SCRIPT):
         script = template.format(n=999)
         assert "common.cli(" in script and "write_text" not in script
         assert plain_json_writes(script) == []

@@ -10,6 +10,12 @@
 - `result_doc` and `rows_file` (a judged study), `observation_doc` and `observation_rows_file` (an
   observation, never judged): the defaults a script's own `result_doc` calls and `cli` writes the
   rows with. A script replaces either by passing its own.
+- A minute-store study (`cli(minute=...)`, items 122-124's plumbing): no `plan` step and no fetch.
+  The study reads the full sessions of a declared window (`sessions_in`: holidays and early closes
+  left out) from one store opened read-only, refused while the vendor's licence allows no new work.
+  A smoke reads the window's first sessions. `trades` gets a `MinuteInputs`, whose sessions it reads
+  and to which it hands what it read of each (`saw`), so the result's `inputs` moves when the data
+  does.
 - `Fills`: what `trades` returns when it also replays each trade at mid. The verdict, what is
   reported beside it and the long run read the `model` fill only; the rows file carries `mid` beside
   it, cut to the same parts, so Compare › studies can show it as a reading. Plain arms write `model`
@@ -27,17 +33,19 @@ relative import.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
+from cherrypick.core import calendar as cal
 from cherrypick.core import treasury
 from cherrypick.core.jsonio import write_text_atomic
 
-from cherrypick.backtest import paths, settings
+from cherrypick.backtest import licensing, paths, settings
 from cherrypick.backtest.study import observation as kit_obs
 from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
@@ -85,6 +93,45 @@ def chain_store() -> sqlite3.Connection:
     """The end-of-day chain store, opened read-only (item 127's)."""
     db = paths.vendor_dir(settings.load()) / "eod_chains.db"
     return sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+
+
+def sessions_in(start: str, through: str) -> list[str]:
+    """Every regular full session from `start` through `through`: holidays and early closes left out
+    (item 122's)."""
+    d, end, out = date.fromisoformat(start), date.fromisoformat(through), []
+    while d <= end:
+        if cal.is_trading_day(d) and not cal.is_early_close(d):
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+#: What a minute-store study declares (`MINUTE`): the store's file, the window and the smoke's sessions.
+MINUTE_KEYS = frozenset({"store", "from", "through", "smoke_sessions"})
+
+
+class MinuteInputs:
+    """The sessions a minute-store study reads, and a hash of what it read of them (items 122-124's
+    fingerprint): `saw` each session's values, in order, as the run reads them."""
+
+    def __init__(self, store: str, sessions: list[str]):
+        self.store, self.sessions = store, list(sessions)
+        self._digest = hashlib.sha256()
+
+    def saw(self, text: str) -> None:
+        self._digest.update(text.encode())
+
+    def fingerprint(self, conn=None) -> dict:
+        return {"stores": [self.store], "sessions": len(self.sessions), "sha256": self._digest.hexdigest()}
+
+
+def minute_store(store: str) -> sqlite3.Connection:
+    """A minute store under the vendor folder, opened read-only; refused while the vendor's licence
+    allows no new work (items 122-124's)."""
+    s = settings.load()
+    if not licensing.status(s)["active"]:
+        raise SystemExit(f"the vendor's licence does not allow new work: {store} is its store")
+    return sqlite3.connect(f"file:{paths.vendor_dir(s) / store}?mode=ro", uri=True)
 
 
 def two_sided(q: dict | None) -> bool:
@@ -167,8 +214,9 @@ def _default_rows(item: int, observation: bool) -> Callable[[Arms | Fills, dict]
 def cli(
     item: int,
     *,
-    requests: Callable[[], list[dict]],
-    trades: Callable[[Inputs, sqlite3.Connection, object], Arms | Fills],
+    requests: Callable[[], list[dict]] | None = None,
+    minute: dict | None = None,
+    trades: Callable[[Inputs | MinuteInputs, sqlite3.Connection, object], Arms | Fills],
     result_doc: Callable[[Arms], dict],
     rows_file: Callable[[Arms | Fills, dict], list[dict]] | None = None,
     observation: bool = False,
@@ -179,10 +227,20 @@ def cli(
     trades, or `Fills` to write a mid fill beside them. `result_doc(arms)` is the script's, handed the
     model fill; `cli` puts the paths' fingerprint into it as `inputs`. `rows_file(got, doc)`, handed
     what `trades` returned, defaults to this module's `rows_file`, or `observation_rows_file` for an
-    observation."""
+    observation.
+
+    A chain study passes `requests` (its `plan` step writes them; `trades` gets their `Inputs`). A
+    minute-store study passes `minute`, its declared `MINUTE` (`MINUTE_KEYS`), and has no `plan`."""
+    if (requests is None) == (minute is None):
+        raise ValueError("a study passes requests (a chain study) or minute (a minute-store study)")
+    if minute is not None and set(minute) != MINUTE_KEYS:
+        raise ValueError(f"MINUTE holds exactly {', '.join(sorted(MINUTE_KEYS))}")
+    if minute is not None and (unfilled := sorted(k for k, v in minute.items() if v is None)):
+        raise ValueError(f"MINUTE is not filled: {', '.join(unfilled)}")
     ap = argparse.ArgumentParser(description=description)
     sub = ap.add_subparsers(dest="step", required=True)
-    sub.add_parser("plan").add_argument("--out", default=None)
+    if minute is None:
+        sub.add_parser("plan").add_argument("--out", default=None)
     st = sub.add_parser("study")
     st.add_argument("--out", default=None)
     st.add_argument("--smoke", action="store_true", help="run on the sample fetched so far")
@@ -195,8 +253,13 @@ def cli(
         return 0
 
     results = out_dir(item)
-    inputs = Inputs(results / "path_requests.json")
-    conn = chain_store()
+    if minute is None:
+        inputs = Inputs(results / "path_requests.json")
+        conn = chain_store()
+    else:
+        days = sessions_in(minute["from"], minute["through"])
+        inputs = MinuteInputs(minute["store"], days[: minute["smoke_sessions"]] if args.smoke else days)
+        conn = minute_store(minute["store"])
     try:
         with study_run.reporter(item, args.smoke) as rep:
             got = trades(inputs, conn, rep)
