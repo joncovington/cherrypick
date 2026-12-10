@@ -179,14 +179,14 @@ def _trades(inputs, conn, rep):
     return {a: list(r) for a, r in ARMS.items()}
 
 
-def _cli(*argv, observation=False, **kw):
+def _cli(*argv, observation=False, trades=_trades, **kw):
     if observation:
         doc = lambda arms: common.observation_doc(ITEM, READING, OBSERVATION, arms, report)  # noqa: E731
     else:
         doc = lambda arms: common.result_doc(ITEM, RULE, arms, report)  # noqa: E731
     kw.setdefault("result_doc", doc)
     return common.cli(
-        ITEM, requests=lambda: REQUESTS, trades=_trades, observation=observation, argv=list(argv), **kw
+        ITEM, requests=lambda: REQUESTS, trades=trades, observation=observation, argv=list(argv), **kw
     )
 
 
@@ -282,3 +282,68 @@ def test_help_reads_the_scripts_own_description(study_home, capsys):
     with pytest.raises(SystemExit):
         _cli("--help", description="Item 9001: a study.")
     assert "Item 9001: a study." in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------- a mid fill beside the verdict's
+#: The same trades at mid: a little better on every one, and a trade the model fill never made.
+MID = {"a": _rows(DESIGN, -0.5) + _rows(HOLDOUT, 5.5) + _rows(["2024-04-01"], -0.2)}
+
+
+def _mid_trades(inputs, conn, rep):
+    return common.Fills(model=_trades(inputs, conn, rep), mid={a: list(r) for a, r in MID.items()})
+
+
+def _fills(study_home):
+    lines = [json.loads(x) for x in (study_home / "trades.jsonl").read_text(encoding="utf-8").splitlines()]
+    head, rows = lines[0], lines[1:]
+    by = {f: sorted((r["date"], r["net"]) for r in rows if r["fill"] == f) for f in head["fills"]}
+    return head, by
+
+
+def test_a_mid_fill_is_written_beside_the_model_fill_and_never_judged(study_home, capsys):
+    _, plain = _studied(study_home, capsys)
+    _, doc = _studied(study_home, capsys, trades=_mid_trades)
+    assert doc == plain  # the verdict, what is reported and the long run read the model fill only
+    head, by = _fills(study_home)
+    assert head["fills"] == ["model", "mid"] and head["verdict_fill"] == "model"
+    # Cut to the parts the verdict read, as the model fill is: the unread holdout stays out of both.
+    assert by["model"] == [(d, -1.0) for d in DESIGN]
+    assert by["mid"] == sorted([(d, -0.5) for d in DESIGN] + [("2024-04-01", -0.2)])
+
+
+def test_plain_arms_write_the_model_fill_only(study_home, capsys):
+    _studied(study_home, capsys)
+    head, _ = _fills(study_home)
+    assert head["fills"] == ["model"]
+
+
+def test_a_mid_arm_the_model_fill_lacks_is_refused(study_home, capsys):
+    def stray(inputs, conn, rep):
+        return common.Fills(model=_trades(inputs, conn, rep), mid={"b": _rows(DESIGN, 1.0)})
+
+    _cli("plan")
+    with pytest.raises(ValueError, match="b"):
+        _cli("study", trades=stray)
+
+
+def test_an_observation_writes_a_mid_fill_in_its_window(study_home, capsys):
+    _, doc = _studied(study_home, capsys, observation=True, trades=_mid_trades)
+    assert observationresult.problems(doc, READING, OBSERVATION) == []
+    assert doc["arms"] == {"a": {"n": len(ARMS["a"])}}  # the model fill's count
+    head, by = _fills(study_home)
+    assert head["fills"] == ["model", "mid"] and len(by["mid"]) == len(MID["a"])
+    assert head["windows"][0]["from"] == DESIGN[0] and head["windows"][0]["through"] == HOLDOUT[-1]
+
+
+def test_compare_reads_the_mid_fill_the_kit_wrote(study_home, capsys):
+    from cherrypick.backtest.study import compare, detail
+
+    _studied(study_home, capsys)
+    assert detail.fill_only(compare.load(study_home)["head"], "mid") == "this study recorded the model fill only"
+    _studied(study_home, capsys, trades=_mid_trades)
+    study = compare.load(study_home)  # the rows still tie to the result
+    assert detail.fill_only(study["head"], "mid") is None
+    design = compare.columns([study])[0]  # the design part its verdict read
+    _, jobs = compare.plan(study, [design], "mid")
+    assert [k for k, _ in jobs] == [design["key"]]
+    assert sorted(r["net"] for r in jobs[0][1]["a"]) == sorted([-0.5] * len(DESIGN) + [-0.2])
