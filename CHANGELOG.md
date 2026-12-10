@@ -152,6 +152,11 @@ beyond the latest release.
 - **A declared study queues itself** (#1766). Every five minutes the `research-auto-queue` job queues the
   chain of each declared study from item 117 on whose card is whole and whose script is committed on
   main, once. A study it cannot queue joins the list of research tasks that need someone, with why.
+- **New studies share one copy of their plumbing** (#2000). `cherrypick.backtest.study.common` holds the
+  results folder, the Treasury rate reader, the read-only chain store, the zero-bid two-sided quote test
+  and the licence note, each pinned by test to the recorded script it came from. No finished script
+  imports it, and a test keeps it so, because an edit to a module a script imports marks its recorded
+  result stale; a rebuilt study moves onto it in its own pull request.
 - **A study that judges itself is recorded by the queue** (#1766). From item 117 on, a result that
   says each arm's verdict and why in one line, and echoes the rule its script declares on main, is
   recorded with no hand step. A smoke whose result could not be recorded fails in minutes, and a new
