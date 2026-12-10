@@ -440,6 +440,13 @@ def test_each_uncovered_need_lists_its_fixes_from_the_suggestions_shape(kind, ne
         assert fix["why"] == need["why"]
 
 
+def test_a_monthly_fix_from_a_licensed_store_says_so():
+    licensed = library.fixes(_uncovered({"monthly": {**MONTHLY, "licensed": True}}, True), "SPY")
+    assert licensed[0]["fixes"][0]["licensed"] is True
+    own = library.fixes(_uncovered({"monthly": MONTHLY}, True), "SPY")
+    assert "licensed" not in own[0]["fixes"][0]
+
+
 def test_fixes_are_keyed_on_shape_never_on_the_fields_name():
     sug = _uncovered({"nearest": NEAREST}, full_set=False)
     sug["needs"][1]["field"] = "a-field-added-later"

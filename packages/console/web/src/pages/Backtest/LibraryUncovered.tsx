@@ -31,7 +31,7 @@ export function fixWords(f: LibraryFix): string {
     case "nearest_store":
       return `Nearest store: ${f.source ?? "?"}${span(f.first, f.last) ? ` holds ${span(f.first, f.last)}` : ""}${f.why ? ` (${f.why})` : ""}.`;
     case "monthly_candidate":
-      return `Monthlies are covered by ${f.source ?? "?"}${span(f.first, f.through) ? ` ${span(f.first, f.through)}` : ""}: a monthly-expiry version would be a new candidate.`;
+      return `Monthlies are covered by ${f.licensed ? "the licensed store " : ""}${f.source ?? "?"}${span(f.first, f.through) ? ` ${span(f.first, f.through)}` : ""}: a monthly-expiry version would be a new candidate.`;
     case "no_store":
       return `No store holds it: ${f.why}.`;
     case "none_known":

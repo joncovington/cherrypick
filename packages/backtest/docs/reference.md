@@ -426,7 +426,7 @@ writes nothing: `screened`, `planned`, `covered` (window and store), `not_covere
 same check `screen` refuses on (`assess`). A `not_covered` candidate carries each uncovered need as the
 suggestion gave it, with its fixes (`library.fixes`, keyed on the need's shape): `add_to_full_set` for an
 underlying outside the full set, `nearest_store`, `monthly_candidate` (a different candidate: a sealed one
-is never rewritten), `no_store` and `none_known`. The orchestrator's `library-uncovered` review and
+is never rewritten; `licensed` where a licensed store holds the monthlies), `no_store` and `none_known`. The orchestrator's `library-uncovered` review and
 `library-requeue` job ask it.
 `library results` lists every result's rows with their rank and placebo, the ranking and the ledger's
 count, never a trade. Each row also carries **its automation as a person can save it**
