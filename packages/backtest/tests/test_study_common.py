@@ -348,3 +348,134 @@ def test_compare_reads_the_mid_fill_the_kit_wrote(study_home, capsys):
     _, jobs = compare.plan(study, [design], "mid")
     assert [k for k, _ in jobs] == [design["key"]]
     assert sorted(r["net"] for r in jobs[0][1]["a"]) == sorted([-0.5] * len(DESIGN) + [-0.2])
+
+
+# --------------------------------------------------------------------------- a study on a minute store
+MINUTE = {"store": "SPX-60s-full.db", "from": "2024-11-25", "through": "2024-12-31", "smoke_sessions": 3}
+
+
+def test_minute_sessions_are_item_122s_full_sessions():
+    # Thanksgiving, the early close after it, Christmas Eve's early close and Christmas left out.
+    for start, through in (
+        ("2024-11-25", "2024-12-31"),
+        ("2020-01-02", "2020-03-31"),
+        ("2024-07-01", "2024-07-08"),
+    ):
+        assert common.sessions_in(start, through) == i122.sessions_in(start, through)
+    got = common.sessions_in("2024-11-25", "2024-12-02")
+    assert got == ["2024-11-25", "2024-11-26", "2024-11-27", "2024-12-02"]
+
+
+@pytest.fixture
+def minute_home(tmp_path, monkeypatch):
+    """The results folder and an invented minute store (one table, a row per session), never the real one."""
+    from cherrypick.backtest import licensing
+
+    monkeypatch.setattr(paths, "results_dir", lambda: tmp_path / "results")
+    monkeypatch.setattr(settings, "load", lambda: {"invented": True})
+    monkeypatch.setattr(paths, "vendor_dir", lambda s: tmp_path / "vendor")
+    monkeypatch.setattr(licensing, "status", lambda s: {"active": True})
+    (tmp_path / "vendor").mkdir()
+    db = sqlite3.connect(tmp_path / "vendor" / MINUTE["store"])
+    db.execute("CREATE TABLE marks (session, spot)")
+    db.executemany(
+        "INSERT INTO marks VALUES (?, ?)",
+        [(d, 5000.0 + i) for i, d in enumerate(common.sessions_in("2024-11-25", "2024-12-31"))],
+    )
+    db.commit()
+    db.close()
+    return tmp_path / "results" / "research" / f"item{ITEM}"
+
+
+def _minute_trades(inputs, conn, rep):
+    rep.split("sessions", ["SPX"] * len(inputs.sessions), unit="days")
+    rows = []
+    for day in inputs.sessions:
+        (spot,) = conn.execute("SELECT spot FROM marks WHERE session = ?", (day,)).fetchone()
+        inputs.saw(f"{day}:{spot};")
+        rows.append({"date": day, "net": -1.0, "bp": 100.0, "days": 1, "rate": 0.0, "financed": 0.0})
+        rep.advance("sessions", key="SPX", current=day)
+    return {"a": rows}
+
+
+def _minute(*argv, **kw):
+    kw.setdefault("result_doc", lambda arms: common.result_doc(ITEM, RULE, arms, report))
+    return common.cli(ITEM, minute=MINUTE, trades=kw.pop("trades", _minute_trades), argv=list(argv), **kw)
+
+
+def _expected_sha(days):
+    import hashlib
+
+    h = hashlib.sha256()
+    for i, d in enumerate(common.sessions_in("2024-11-25", "2024-12-31")):
+        if d in days:
+            h.update(f"{d}:{5000.0 + i};".encode())
+    return h.hexdigest()
+
+
+def test_a_minute_study_reads_its_window_and_fingerprints_what_it_read(minute_home, capsys):
+    assert _minute("study") == 0
+    said = _printed(capsys)
+    doc = json.loads(Path(said["written"]).read_text(encoding="utf-8"))
+    days = common.sessions_in(MINUTE["from"], MINUTE["through"])
+    assert said["written"] == str(minute_home / "results.json")
+    assert studyresult.problems(doc, RULE) == []
+    assert doc["inputs"] == {
+        "stores": [MINUTE["store"]],
+        "sessions": len(days),
+        "sha256": _expected_sha(days),
+    }
+    head = json.loads((minute_home / "trades.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert head["inputs"] == doc["inputs"]
+
+
+def test_a_minute_smoke_reads_its_first_sessions_and_is_marked(minute_home, capsys):
+    assert _minute("study", "--smoke") == 0
+    said = _printed(capsys)
+    doc = json.loads(Path(said["written"]).read_text(encoding="utf-8"))
+    first = common.sessions_in(MINUTE["from"], MINUTE["through"])[: MINUTE["smoke_sessions"]]
+    assert said["written"] == str(minute_home / "smoke.json") and doc["smoke"] is True
+    assert doc["inputs"]["sessions"] == len(first) and doc["inputs"]["sha256"] == _expected_sha(first)
+
+
+def test_a_minute_study_opens_its_store_read_only(minute_home, capsys):
+    def writes(inputs, conn, rep):
+        conn.execute("CREATE TABLE t (x)")
+
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        _minute("study", trades=writes)
+
+
+def test_a_minute_study_is_refused_when_the_licence_allows_no_new_work(minute_home, monkeypatch):
+    from cherrypick.backtest import licensing
+
+    monkeypatch.setattr(licensing, "status", lambda s: {"active": False})
+    with pytest.raises(SystemExit, match="licence"):
+        _minute("study")
+
+
+def test_a_minute_study_has_no_plan_step_and_writes_a_mid_fill_too(minute_home, capsys):
+    with pytest.raises(SystemExit):
+        _minute("plan")
+
+    def both(inputs, conn, rep):
+        model = _minute_trades(inputs, conn, rep)
+        return common.Fills(model=model, mid={"a": [{**r, "net": -0.5} for r in model["a"]]})
+
+    _minute("study", trades=both)
+    head = json.loads((minute_home / "trades.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert head["fills"] == ["model", "mid"]
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {},  # neither
+        {"requests": lambda: [], "minute": MINUTE},  # both
+        {"minute": {k: v for k, v in MINUTE.items() if k != "smoke_sessions"}},  # one key short
+        {"minute": {**MINUTE, "store": None}},  # not yet filled by the declaration
+    ],
+)
+def test_cli_takes_requests_or_a_whole_minute_window(kw):
+    with pytest.raises(ValueError):
+        common.cli(ITEM, trades=_minute_trades, result_doc=dict, argv=["study"], **kw)

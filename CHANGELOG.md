@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A new study on a minute store starts from the scaffold.** `python tools/study_new.py itemNN <name>
+  --minute` writes a study that reads the full sessions of a declared window from one minute store, as
+  items 122-124 do, with no plan or fetch step: the shared kit opens the store read-only, refuses while
+  the vendor's licence allows no new work, runs its smoke on the window's first sessions, and writes a
+  fingerprint of what the study read.
 - **A new study can record its mid fill beside the verdict's.** A study on the shared kit whose
   replay also prices each trade at mid returns both fills, and its rows file carries the mid fill
   beside the one its verdict read, cut to the same parts, so Compare › studies shows it under the mid

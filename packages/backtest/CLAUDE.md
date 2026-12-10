@@ -69,7 +69,8 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   `trades` that also prices each trade at mid returns `common.Fills(model, mid)`: the verdict reads
   `model`, and the rows file carries `mid` beside it, cut to the same parts, as a reading. The
   stamp counts `common`'s own imports as the script's (the kit's `rule`, `run`, `rows`, `inputs` and
-  `observation`, core's `treasury`), so a change to any of them marks the study's result stale. Its result is the kit's block with each arm's
+  `observation`, core's `treasury` and `calendar`, the backtest's `licensing`), so a change to any of
+  them marks the study's result stale. Its result is the kit's block with each arm's
   one-line `why` (`common.result_doc`), the shape the queue records a verdict from
   (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there.
   `--observation` writes an observation's script instead: `RULE` holds its reading bars (the kit's keys,
@@ -79,7 +80,12 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with
   why; the queue excuses it only there and only on a smoke, and the smoke then refuses unless an
-  ungated arm traded (item 104's script is the example).
+  ungated arm traded (item 104's script is the example). `--minute` writes a study on a minute store
+  instead (items 122-124's shape): a `MINUTE` literal names the store, its window and the smoke's
+  sessions, nothing is planned or fetched, its chain is the smoke then the study, and `common.cli`
+  reads the window's full sessions (no holiday, no early close) from the store opened read-only,
+  refused while the vendor's licence allows no new work. Its `trades` hands what it read of each
+  session to `inputs.saw`, which the result's `inputs` hashes.
 - **A change to shared study code is reproduced before it merges.** From the PR's worktree (its
   packages first on `PYTHONPATH`), `python packages/backtest/scripts/reproduce_studies.py run`
   re-runs the standing sample (`SAMPLE`; `--studies` for others) by each study's last queue command

@@ -26,6 +26,10 @@ script carries everything the process now asks of a study, empty where the decla
   store under the stall guard (`packages/backtest/tests/stall_guard.py`), so a step that scans between
   two reports fails.
 
+`--observation` writes an observation's script and test instead, and `--minute` a study on a minute
+store: a `MINUTE` window (store, first and last session, the smoke's sessions) in place of `requests`,
+and a chain of the smoke then the study, since nothing is fetched.
+
 It writes code only, then prints the plan section's `register-row` block with the study's script and
 test filled in (`register_block`). The declaration fills the block's fields and the plan section, by
 hand, in one PR; the register on the machine that runs the study imports the row from that block. This
@@ -213,6 +217,104 @@ def test_the_study_does_not_go_quiet(tmp_path):
     guard.assert_quiet()
 '''
 
+MINUTE_SCRIPT = '''"""Item {n}: TITLE (one line, as the plan's heading).
+
+The declaration is research/edge-hypotheses-plan.md section {n}; this script runs it. Results are
+derived from licensed data and stay under the backtest results directory, never the repo.
+
+A minute-store study: it reads the full sessions of MINUTE's window from one store the suite keeps
+current, so nothing is planned or fetched.
+
+- `study`: one run over the window, judged by the declared RULE (the study kit's three bars, cut at its
+  splits), written to `{{results}}/results.json` as the kit's verdict block.
+- `study --smoke`: the window's first `smoke_sessions` sessions, to `{{results}}/smoke.json`.
+"""
+
+from __future__ import annotations
+
+import sys
+
+from cherrypick.backtest.study import common
+
+#: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
+REPLAY_CORRECTIONS = ()
+
+#: The pass rule as data, filled by the declaration before any run. Every None must become a value:
+#: the kit refuses a rule with one, so nothing is judged until the declaration says how.
+RULE = {{
+    "t_bar": None,
+    "min_n": None,
+    "holdout_min_n": None,
+    "tail": {{"per_year": None, "resamples": None, "seed": {n}}},
+    "delta": None,
+    "splits": [],
+}}
+
+#: What the study reads, filled by the declaration: the store's file under the vendor folder (one the
+#: suite keeps current, `stores.REFRESHED`), the first and last session of its window, and how many
+#: sessions the smoke reads.
+MINUTE = {{"store": None, "from": None, "through": None, "smoke_sessions": 10}}
+
+#: The research-queue chain, queued with `run.py queue-chain --script <this file>`: the smoke first, so a
+#: crash or an arm that judges no trades shows in minutes, not after the whole run.
+CHAIN = (
+    {{"step": "smoke", "kind": "script", "args": ["study", "--smoke"], "output": "{{results}}/smoke.json"}},
+    {{"step": "study", "kind": "script", "args": ["study"], "output": "{{results}}/results.json"}},
+)
+
+
+def trades(inputs: common.MinuteInputs, conn, rep) -> dict[str, list[dict]]:
+    """Each arm's trades from one run over `inputs.sessions`, each with its entry `date`, `net`,
+    `bp`, `days`, `rate` and, when the delta bar applies, `financed` (see the kit's `rule`). Read
+    `conn` (the store, read-only) one session at a time, and hand what was read of each session to
+    `inputs.saw(...)`, by value and in order, so the result's `inputs` moves when the data does.
+
+    Report as it goes, overall and per symbol: `rep.split("sessions", [symbol for each (symbol,
+    session) to replay], unit="days")` before the loop and `rep.advance("sessions", key=symbol,
+    current=day)` after each one (open an inner phase for any loop that repeats per session, such as
+    the minutes of one), so the queue can tell a slow run from a stuck one, and which symbol it is on.
+
+    Where every trade also has a price at mid, return `common.Fills(model=arms, mid=mid_arms)`: the
+    verdict reads `model` only, and the rows file carries `mid` beside it for Compare › studies."""
+    raise NotImplementedError("item {n}: replay the declared rule")
+
+
+def report(rows: list[dict]) -> dict:
+    """What the study reports beside the verdict for one arm. `common.result_doc` hands it only the
+    rows in a part that arm's verdict read, so no figure here shows a holdout the verdict left unread.
+    Counts only, until the declaration names what else is reported."""
+    return {{"n": len(rows)}}
+
+
+def result_doc(arms: dict[str, list[dict]]) -> dict:
+    """The result: the kit's verdict block judged by RULE with each arm's one-line `why`, the shape the
+    queue records a verdict from (`cherrypick.core.studyresult`), and what is reported beside it, cut
+    to the parts each arm's verdict read (`common.result_doc`). A study's own keys go here."""
+    return common.result_doc({n}, RULE, arms, report)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """`study` (`--smoke`, `--out`), run by the kit (`common.cli`): the store opened read-only, the
+    progress file, the rows beside the result (`trades.jsonl`) and the result, a smoke marked."""
+    return common.cli(
+        {n}, minute=MINUTE, trades=trades, result_doc=result_doc, description=__doc__.split("\\n\\n")[0],
+        argv=argv,
+    )  # fmt: skip
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+'''
+
+#: A minute-store study's test file: the same nodes, its chain a smoke then the study.
+MINUTE_TEST = TEST.replace(
+    """def test_the_chain_samples_smokes_then_fetches_and_studies():
+    assert [s["step"] for s in m.CHAIN] == ["plan", "fetch-sample", "smoke", "fetch-chains", "study"]""",
+    """def test_the_chain_smokes_then_studies():
+    assert [s["step"] for s in m.CHAIN] == ["smoke", "study"]""",
+)
+assert MINUTE_TEST != TEST
+
 OBSERVATION_SCRIPT = '''"""Item {n}: TITLE (one line, as the plan's heading).
 
 An observation: declared and run, never judged.
@@ -388,18 +490,27 @@ def paths_for(item: str, name: str) -> tuple[Path, Path]:
     return SCRIPTS / f"{stem}.py", TESTS / f"test_{stem}_script.py"
 
 
-def write(item: str, name: str, *, repo: Path = REPO, observation: bool = False) -> list[Path]:
+def write(
+    item: str, name: str, *, repo: Path = REPO, observation: bool = False, minute: bool = False
+) -> list[Path]:
     m = ITEM.match(item)
     if not m:
         raise SystemExit(f"{item!r}: the study is itemNN")
     if not NAME.match(name) or name.endswith(f"_{item}"):
         raise SystemExit(f"{name!r}: a lowercase snake_case name, without the item number")
+    if observation and minute:
+        raise SystemExit("--minute writes a judged study; an observation reads chains (--observation)")
     script, test = paths_for(item, name)
     existing = [p for p in (script, test) if (repo / p).exists()]
     if existing:
         raise SystemExit(f"already there: {', '.join(str(p) for p in existing)}")
     n, stem = m.group(1), script.stem
-    script_text, test_text = (OBSERVATION_SCRIPT, OBSERVATION_TEST) if observation else (SCRIPT, TEST)
+    if observation:
+        script_text, test_text = OBSERVATION_SCRIPT, OBSERVATION_TEST
+    elif minute:
+        script_text, test_text = MINUTE_SCRIPT, MINUTE_TEST
+    else:
+        script_text, test_text = SCRIPT, TEST
     (repo / script).write_text(script_text.format(n=n), encoding="utf-8")
     (repo / test).write_text(test_text.format(n=n, stem=stem), encoding="utf-8")
     return [script, test]
@@ -439,8 +550,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="an observation: declared and run, never judged (cherrypick.core.observationresult)",
     )
+    ap.add_argument(
+        "--minute",
+        action="store_true",
+        help="a study on a minute store (MINUTE's window, read-only): no plan, no fetch",
+    )
     args = ap.parse_args(argv)
-    paths = write(args.item, args.name, observation=args.observation)
+    paths = write(args.item, args.name, observation=args.observation, minute=args.minute)
     for p in paths:
         print(p.as_posix())
     print("\nThe plan section's register row, to fill and put in the section:\n")
