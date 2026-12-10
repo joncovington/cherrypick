@@ -50,6 +50,7 @@ const HOW: Record<string, string> = {
   time: "closed on the time exit",
   roll: "rolled: short bought back, long carried",
   hold: "closed after its sessions held",
+  manual: "closed by hand",
   settlement: "held to the posted close",
   unknown: "not recorded",
 };

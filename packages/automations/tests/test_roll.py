@@ -403,6 +403,26 @@ def test_the_driver_and_the_paper_loop_roll_alike(tmp_path):
     assert book.entries[arm["name"]] == list(SESSIONS)
 
 
+def test_a_manual_close_closes_a_rolling_position_whole(tmp_path):
+    from cherrypick.automations import db
+
+    conn, tick = _paper_world(tmp_path, copy.deepcopy(EOD))
+    tick(MON)
+    (first,) = db.positions(conn)
+    db.set_close_request(conn, first["position_id"], "2026-11-30T09:00:00-05:00")
+    conn.commit()
+    tick("2026-11-30")  # the session the roll is due
+    done = db.position(conn, first["position_id"])
+    assert done["status"] == "closed" and done["exit_reason"] == "manual"
+    assert {g["status"] for g in db.legs(conn, done["position_id"])} == {"closed"}
+    # No successor: the arm, its slot free, enters afresh in its own window, by its own decision.
+    assert all(p["rolled_from"] is None for p in db.positions(conn))
+    rolls = conn.execute(
+        "SELECT * FROM automations_decisions WHERE mode = 'roll' AND accepted = 1"
+    ).fetchall()
+    assert rolls == []
+
+
 def test_the_paper_ledger_records_the_chain(tmp_path):
     from cherrypick.automations import db
 

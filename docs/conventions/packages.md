@@ -80,7 +80,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   (`packages/backtest/scripts/ensemble_item75.py`) and by its paper loop, which takes any arm
   `arms.load_arms` returns. **Paper-only, credential-free, no live path**: a position is a row in
   `~/.cherrypick/data/automations/paper_trades.db` (trade schema `automations_trade`), never an order; it reads
-  the stream cache and never writes it, and writes a local replay record of every decision tick. Off by
+  the stream cache and never writes it, and writes a local replay record of every decision tick. The
+  paper loop writes the ledger; the one other writer is `cli close`, a person's request that the loop
+  close a paper position at its next priced tick (`close_requested_at`). Off by
   default in the example, as is its `weekly-put` group (weeklyput's experiment as seven automations, the
   same paper-only posture). Reads the
   technicals package's pure indicator functions (`sma`, `ema`, `rsi`) and nothing else of it:
