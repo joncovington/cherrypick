@@ -36,8 +36,9 @@ orders within each group. A script with no `after` is not one: nothing says its 
 service with the broker credentials in reach, so a row that could name any command would be
 unreviewed code run by it. A kind builds its own argv from the row's arguments:
 - `fetch-chains` / `fetch-chain-paths` / `fetch-intraday-chains` / `fetch-addon-weeklies` /
-  `fetch-flow` / `fetch-oi`: the backtest package's resumable ThetaData fetches, given a request or
-  plan file. Each is bounded by `--stop-by`, and a fetch that stops is queued again to resume.
+  `fetch-flow` / `fetch-oi` / `fetch-stock-minutes`: the backtest package's resumable ThetaData
+  fetches, given a request or plan file (the stock minute fetch: a list of symbols and a date span).
+  Each is bounded by `--stop-by`, and a fetch that stops is queued again to resume.
   `fetch-sessions` is the 0DTE store's own `fetch` over a date span, into a declared store variant
   (`store_tag`, e.g. items 42 and 44's wide store), of SPX or another declared `dataset` (QQQ, NDX
   for item 68); the nightly job stays the plain SPX store's writer.
@@ -289,6 +290,8 @@ KINDS: dict[str, tuple[tuple[str, ...], bool]] = {
     "fetch-flow": ((THETADATA,), True),
     # Open interest per contract per name-day (backtest `fetch-oi`, item 30): the same session.
     "fetch-oi": ((THETADATA,), True),
+    # Stock quotes each minute and each session's close (backtest `fetch-stock-minutes`): the same session.
+    "fetch-stock-minutes": ((THETADATA,), True),
     # 0DTE sessions over a span into a declared store variant (backtest `fetch --store-tag`, item 42).
     "fetch-sessions": ((THETADATA,), True),
     "script": ((), False),
@@ -302,6 +305,7 @@ FETCH_STORES = {
     "fetch-addon-weeklies": "addon_weeklies.db",
     "fetch-flow": "flow store",
     "fetch-oi": "open_interest.db",
+    "fetch-stock-minutes": "stock_minutes.db",
     "fetch-sessions": "0DTE store variant",
 }
 
@@ -359,6 +363,22 @@ def _sessions_argv(args: dict, python: str) -> list[str]:
     return argv if dataset == "SPX" else [*argv, "--dataset", dataset]
 
 
+def _stock_minutes_argv(args: dict, python: str) -> list[str]:
+    symbols = args.get("symbols")
+    if (
+        not isinstance(symbols, list)
+        or not symbols
+        or not all(isinstance(x, str) and ADDED_SYMBOL.match(x) for x in symbols)
+    ):
+        raise Refused("fetch-stock-minutes needs 'symbols', a list of stock symbols such as [\"TQQQ\"]")
+    lo, hi = _day_arg(args, "from"), _day_arg(args, "to")
+    if lo > hi:
+        raise Refused("fetch-stock-minutes' 'from' is after its 'to'")
+    # The stock tier serves two requests at a time (backtest settings, Value).
+    return [python, "-m", "cherrypick.backtest", "fetch-stock-minutes", "--symbols", ",".join(symbols),
+            "--from", lo, "--to", hi, "--workers", _workers(args, 2, most=2)]  # fmt: skip
+
+
 def build_argv(
     kind: str,
     args: dict,
@@ -384,6 +404,8 @@ def build_argv(
         argv += ["--plan", _file_arg(args, "plan"), "--workers", _workers(args, 3)]
     elif kind == "fetch-sessions":
         argv = _sessions_argv(args, python)
+    elif kind == "fetch-stock-minutes":
+        argv = _stock_minutes_argv(args, python)
     elif kind == "script":
         return [python, *_tracked_script(args, root or repo_root(), tracked or git_tracked)]
     else:
@@ -1191,6 +1213,9 @@ def result_of(row: dict, report: dict, log: Path) -> dict:
     if row["kind"] == "fetch-sessions":
         out["input"] = f"{args.get('from')}..{args.get('to')}"
         out["store"] = f"backtest {args.get('dataset', 'SPX')} {args.get('store_tag')} 0DTE store"
+    elif row["kind"] == "fetch-stock-minutes":
+        out["input"] = f"{','.join(args.get('symbols') or [])} {args.get('from')}..{args.get('to')}"
+        out["store"] = "backtest " + FETCH_STORES[row["kind"]]
     elif row["kind"] in FETCH_STORES:
         out["input"] = args.get("requests") or args.get("plan")
         out["store"] = "backtest " + FETCH_STORES[row["kind"]]
