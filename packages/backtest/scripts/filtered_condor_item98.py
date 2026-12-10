@@ -4,7 +4,8 @@ The declaration is research/edge-hypotheses-plan.md section 98; this script runs
 derived from licensed data and stay under the backtest results directory, never the repo.
 
 Three automations (`ARMS`) are replayed by `cherrypick.automations.driver`, the engine paper runs, over
-the vendor's SPX one-minute store, so every entry, gate, fill, fee and settlement is paper's arithmetic:
+the full set's SPX same-day store at one minute, with VIX at the minute from the vendor's SPX one-minute
+store (`WINDOW`), so every entry, gate, fill, fee and settlement is paper's arithmetic:
 
 - `ic60`: the condor as the source states it, its filters and event skips, out at 75% of the credit.
   The only arm judged.
@@ -55,6 +56,19 @@ REPLAY_CORRECTIONS = (
         "decided": "owner, 2026-12-09: one entry, as item 90's; the reported-only arms cut to ic60's parts",
         "before_read": False,
     },
+    {
+        "on": "2026-12-09",
+        "what": "Quotes, spot and closes come from the full set's same-day store (SPX-60s-full.db), which "
+        "keeps about 200 points of strikes either side of spot, not 100; VIX at the entry minute is still "
+        "read from SPX-60s.db, the same readings as before, because the full store holds none before "
+        "2026-08-24. The window is unchanged; the full store also holds six of its sessions the plain "
+        "store lacks.",
+        "why": "ic60's long wings sit about 75 points from spot at entry, so a move of about 25 points took "
+        "a wing out of the plain store's strikes and left the position unmarked until a minute it could "
+        "price, which can skip the profit target.",
+        "decided": "owner, 2026-12-09: a correction over the same window, VIX kept from the plain store",
+        "before_read": False,
+    },
 )
 
 #: The kit's three bars, on `ic60`'s trades, over one run cut at the split.
@@ -76,8 +90,41 @@ FILTER_RULE = {
     "holdout_min_n": 50,
 }
 
-#: The window: the vendor's SPX one-minute store, through the last session stored with its deltas.
-WINDOW = {"symbol": "SPX", "store": "SPX-60s.db", "from": "2022-05-16", "through": "2026-11-13"}
+#: The window: the full set's SPX same-day store at one minute for quotes, spot and closes, and the
+#: vendor's SPX one-minute store for VIX at a minute (`vix_store`), through the last session stored with
+#: its deltas.
+WINDOW = {
+    "symbol": "SPX",
+    "store": "SPX-60s-full.db",
+    "vix_store": "SPX-60s.db",
+    "from": "2022-05-16",
+    "through": "2026-11-13",
+}
+
+
+def store_history(store: Path, vix_store: Path, symbol: str):
+    """`StoreHistory` on `store`, with VIX at each sample read from `vix_store` (at or before the
+    sample's time, by core's regime reader) in place of `store`'s own."""
+    from cherrypick.automations import history
+    from cherrypick.core import regime
+
+    class _History(history.StoreHistory):
+        def day(self, session: str) -> dict:
+            fresh = session not in self._day
+            out = super().day(session)
+            if fresh:
+                samples = out["rec"].samples
+                vix = {}
+                markets = regime.markets_at([x["ts"] for x in samples], history_db=vix_store)
+                for smp, mk in zip(samples, markets, strict=True):
+                    r = (mk.get("readings") or {}).get("vix") or {}
+                    if mk.get("status") == "measured" and r.get("usable") and r.get("value") is not None:
+                        vix[int(smp["now_min"])] = float(r["value"])
+                out["vix"] = vix
+            return out
+
+    return _History(store, symbol)
+
 
 SPLIT = RULE["splits"][0]
 SMOKE_SESSIONS = 10
@@ -370,13 +417,18 @@ def fingerprint(h, sessions: list[str]) -> dict:
     digest = hashlib.sha256()
     for s in sessions:
         digest.update(f"{s}:{len(h.minutes(s))};".encode())
-    return {"store": WINDOW["store"], "sessions": len(sessions), "minutes_sha256": digest.hexdigest()}
+    return {
+        "store": WINDOW["store"],
+        "vix_store": WINDOW["vix_store"],
+        "sessions": len(sessions),
+        "minutes_sha256": digest.hexdigest(),
+    }
 
 
 def cmd_study(args) -> int:
     from cherrypick.automations import arms as arms_mod
     from cherrypick.automations import config as ens_config
-    from cherrypick.automations import driver, history
+    from cherrypick.automations import driver
     from cherrypick.automations import events as ev
     from cherrypick.core import calendar as cal
     from cherrypick.core import volindex
@@ -390,8 +442,8 @@ def cmd_study(args) -> int:
         problems = arms_mod.validate(a)
         if problems:
             raise SystemExit(f"{a['name']}: {problems[0]}")
-    store = paths.vendor_dir(s) / WINDOW["store"]
-    h = history.StoreHistory(store, WINDOW["symbol"])
+    vendor = paths.vendor_dir(s)
+    h = store_history(vendor / WINDOW["store"], vendor / WINDOW["vix_store"], WINDOW["symbol"])
     sessions = [
         d
         for d in h.sessions

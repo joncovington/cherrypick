@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -290,7 +291,36 @@ def _cmd_world(store, tmp_path, monkeypatch):
 def store(tmp_path_factory):
     import item90_store
 
-    return item90_store.build(tmp_path_factory.mktemp("item98") / "SPX-60s.db")
+    full = item90_store.build(tmp_path_factory.mktemp("item98") / m.WINDOW["store"])
+    shutil.copyfile(full, full.parent / m.WINDOW["vix_store"])
+    return full
+
+
+def test_quotes_come_from_the_full_store_and_vix_from_the_plain_one(tmp_path):
+    """The replay reads ic60's legs from the full set's store and VIX at the minute from the plain store,
+    which holds VIX where the full store has none."""
+    import sqlite3
+
+    import item90_store
+
+    full = item90_store.build(tmp_path / m.WINDOW["store"])
+    plain = item90_store.build(tmp_path / m.WINDOW["vix_store"])
+    with sqlite3.connect(full) as c:
+        c.execute("DELETE FROM market_regime_history")
+    with sqlite3.connect(plain) as c:
+        c.execute("UPDATE market_regime_history SET value = 21.5")
+        c.execute("UPDATE gex_quotes SET bid = bid + 1, ask = ask + 1")
+    h = m.store_history(full, plain, "SPX")
+    day = item90_store.DAYS[0]
+    minute = h.minutes(day)[60]
+    assert h.vix_at(day, minute) == 21.5
+    assert h.vix_held(day)
+    from cherrypick.automations import history
+
+    expiry = h.listed(day, minute)[0]
+    bids = lambda hh: [r["bid"] for r in hh.rows(day, expiry, minute)]  # noqa: E731
+    assert bids(h) == bids(history.StoreHistory(full, "SPX"))
+    assert bids(h) != bids(history.StoreHistory(plain, "SPX"))
 
 
 def test_a_smoke_writes_no_rows_file_and_a_study_does(store, tmp_path, monkeypatch):
@@ -320,11 +350,13 @@ def test_one_progress_file_covers_every_pass_and_ends_after_the_result(store, tm
     assert {"sessions", "trade-rows"} <= set(names), names
 
 
-def test_the_correction_log_names_the_new_shape():
-    (entry,) = m.REPLAY_CORRECTIONS
-    assert entry["before_read"] is False
+def test_the_correction_log_names_the_new_shape_then_the_full_store():
+    shape, store = m.REPLAY_CORRECTIONS
+    assert shape["before_read"] is False and store["before_read"] is False
     for word in ("why", "long_run", "trades.jsonl", "holdout"):
-        assert word in entry["what"]
+        assert word in shape["what"]
+    for word in (m.WINDOW["store"], m.WINDOW["vix_store"], "VIX"):
+        assert word in store["what"]
 
 
 def test_the_studies_board_reads_the_correction_log():
