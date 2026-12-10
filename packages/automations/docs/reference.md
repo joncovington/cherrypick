@@ -103,7 +103,7 @@ or the date it was retired. A retired automation is off whatever `enabled` says 
 state is `retired` (`groupedit`), the Groups check refuses to switch it on, and a Builder save keeps
 `retired` as stored. `drafts.retire` gives the keys to write: retiring sets the date and `enabled`
 false, reinstating sets false and leaves `enabled` false, so it trades only once switched on.
-What it holds is still managed to its exits.
+What it holds is still managed to its exits, and can be closed by hand (`cli close`, below).
 
 **A group's budget** (`config.groups`, `budgets.py`). A budget is `allocation`, `max_risk` and
 `shares`, and the group's limits (`per_day`, `max_open`, `exclude`; below). Once a group has run (switched on with no start, or its start come), the Groups check
@@ -296,6 +296,17 @@ open P&L is the position's (`Position.peak_pnl`): the driver keeps the object, p
 `automations_positions.peak_pnl`. On end-of-day chains every exit is read once a session, at 15:59.
 With `exit.roll`, a due `close_at_dte` or minutes-before-expiry exit named in its `on` rolls the near legs
 instead of closing (the short-leg roll, above).
+
+**A close by hand** (`cli close <position_id> ...`, #1991). The command sets
+`automations_positions.close_requested_at` on each open position named; `--cancel` withdraws it. All or
+nothing: an id refused `unknown`, `not_open`, `expired` (past its expiry, waiting on its posted close:
+settle it with `paper_loop --settle`) or, on a cancel, `no_request` writes nothing and exits 1; a repeat
+request keeps the first time. The paper loop's next tick in the session, for a requested position, skips
+`manage` and `exit_step` and closes it whole at the quotes as `manual` (`engine.close_position`, priced as
+every exit is), ahead of any exit of the arm's own and through `max_spread`; it never rolls. A close whose
+legs do not price waits for the next tick, as any close does, and a request never priced by the expiry
+settles at the posted close as `settlement`. A manual close counts in the automation's paper record like
+any other, told apart by its `exit_reason`. The backtest and the replay never produce one.
 
 `engine.decide(arm, snapshot)` is the one decision: pure and deterministic, it returns the entry (legs,
 quantity, prices at mid, natural and working, the slippage for each fill kind, the opening fee) or the

@@ -14,8 +14,9 @@ network, no MCP, no model call, and no order: a paper position is a ledger row. 
 3. **Manage**, in session: each open position is asked `engine.manage` (touch stop, profit target, minutes
    before expiry) and closed at the quotes when one is due, or, for an arm that rolls, its near legs
    rolled (`engine.exit_step`: the cycle closed as `roll`, a successor opened `rolled_from` it); otherwise
-   marked every `mark_interval_minutes`. A close whose legs do not price, or a roll that cannot be made,
-   is retried on the next tick.
+   marked every `mark_interval_minutes`. A position a person asked to close (`cli close`,
+   `close_requested_at`) closes whole as `manual` instead, before any exit of its own and never rolled.
+   A close whose legs do not price, or a roll that cannot be made, is retried on the next tick.
 4. **Enter**: each arm of the day whose entry is due is decided by `paper.decide_all` on a snapshot of its
    symbol, once its window opens. A tick that cannot act (a stale feed, a trail that began late) leaves the
    arm pending for the next tick; an arm still pending when its window closes is `missed`, with the last
@@ -287,14 +288,18 @@ def run_positions(
             if rows is None:
                 snap.chains.clear()
             held = _position(pos)
-            sig = engine.manage(held, snap)
-            if held.peak_pnl is not None and held.peak_pnl != pos.get("peak_pnl"):
-                db.set_peak_pnl(conn, pos["position_id"], held.peak_pnl)
+            if pos.get("close_requested_at"):
+                # A person's close request: closes whole, before any exit of the arm's own.
+                sig, step = ("manual", None), ("close", "manual")
+            else:
+                sig, step = engine.manage(held, snap), None
+                if held.peak_pnl is not None and held.peak_pnl != pos.get("peak_pnl"):
+                    db.set_peak_pnl(conn, pos["position_id"], held.peak_pnl)
             if sig is not None:
                 roll = exit_rules.get("roll")
-                if roll and sig[0] in roll["on"]:
+                if step is None and roll and sig[0] in roll["on"]:
                     _add_roll_chain(snap, held, pos, cache_path=cache_path, when=when, age=age)
-                step = engine.exit_step(held, sig, snap, costs=config)
+                step = step or engine.exit_step(held, sig, snap, costs=config)
                 if step[0] == "roll":
                     _record_roll(conn, pos, step[1], step[2], snap, spot=spot, when=when)
                     out["rolled"] += 1

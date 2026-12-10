@@ -168,7 +168,9 @@ an arm, only for what an arm reads (`feed.reads`).
   and `net_mid` are kept beside it.
 - **Exits** are the arm's, read from the rules the position was entered under (`exit_json`): every exit
   above is checked every tick and closes at the legs' quotes (a close whose
-  legs do not price is retried); otherwise the position is held to the expiry's **posted close**
+  legs do not price is retried). A position a person asked to close (`cli close`, the only command that
+  writes) closes whole on the next priced tick in the session as `manual`, before any exit of its own,
+  and never rolls (`docs/reference.md`, a close by hand); otherwise the position is held to the expiry's **posted close**
   (`stream_summary`, usually the next morning), never a last trade, and settled at intrinsic. A GLD position
   held to settlement is settled at intrinsic with the engine's cash-settlement charge, as the backtest does;
   a physically delivered ETF leg is not modelled.
@@ -195,8 +197,8 @@ an arm, only for what an arm reads (`feed.reads`).
 
 `automations_positions` holds the whole money layout on the row: `entry_value` + `exit_value` = `gross_pnl`;
 `gross_pnl` - `fees` (open plus close) - `settlement` - `slippage` = `net_pnl`. `exit_reason` is `touch`,
-`event`, `stop`, `trailing_stop`, `profit_target`, `delta`, `signal`, `dte`, `time`, `hold`, `roll` or
-`settlement`.
+`event`, `stop`, `trailing_stop`, `profit_target`, `delta`, `signal`, `dte`, `time`, `hold`, `roll`, `manual`
+or `settlement`.
 `assignment_exposed_at` is the first usable mark at which a sold put on a symbol that does not settle in
 cash (never an index in `core.fees`) was in the money with under 0.05 a share of time value at its mid
 (`paper_loop.assignment_exposed`): early assignment measured, never booked; the net is unchanged.
