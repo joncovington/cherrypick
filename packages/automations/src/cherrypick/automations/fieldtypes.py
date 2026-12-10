@@ -121,6 +121,7 @@ EXIT = {
     "delta_limit": {"type": "number", "above": 0, "max": 4},
     "close_at_dte": INT0,
     "hold_sessions": INT1,
+    "roll": JSON,
 }
 SIZE = {
     "contracts": INT1,

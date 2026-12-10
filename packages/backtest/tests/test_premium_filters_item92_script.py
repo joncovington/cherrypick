@@ -212,3 +212,198 @@ def test_the_requests_are_item_46s_paths_for_the_four_funds(tmp_path):
     got = m.requests(f)
     assert {r["symbol"] for r in got} == {"SPY", "QQQ", "IWM", "GLD"}
     assert {r["expiration"] for r in got} == {"2016-03-18", "2026-10-16"}
+
+
+# --------------------------------------------------------------------------- the result's shape
+
+MARKET = ({}, {})  # no SPY or VIX closes: the long run's market words stay empty, nothing local is read
+SPLIT = m.RULE["splits"][0]
+CYCLES = [
+    f"{y}-{mo:02d}"
+    for y in range(2016, 2027)
+    for mo in range(1, 13)
+    if "2016-03" <= f"{y}-{mo:02d}" <= "2026-10"
+]
+KEEPS = {  # which funds each filter keeps
+    "ivr30": {"SPY", "QQQ"}, "ivr50": {"SPY"}, "ivr70": {"SPY"}, "hv_lt_iv": {"SPY", "IWM"},
+}  # fmt: skip
+
+
+def _entries(net):
+    """One entry per cycle, fund and structure, two cycles a month so the kit's tail bar has its 100
+    rows in each part; `net(fund, entry, i)` gives its net."""
+    out = []
+    for i, (c, entry) in enumerate(
+        (f"{c}{half}", f"{c}-{day}") for c in CYCLES for half, day in (("a", "05"), ("b", "19"))
+    ):
+        for f in m.SPEC["funds"]:
+            for s in m.STRUCTURES:
+                out.append({
+                    "symbol": f, "structure": s, "cycle": c, "entry": entry, "net": net(f, entry, i),
+                    "bp": 1000.0, "days": 30, "delta": 0.0, "f0": 100.0, "f1": 100.0, "credit": 1.0,
+                    "exit_kind": "target", "filters": {k: f in v for k, v in KEEPS.items()},
+                })  # fmt: skip
+    return out
+
+
+def _wobble(i):
+    return ((i * 7) % 11 - 5) * 1.0
+
+
+def _failing():
+    """Every entry loses in design, so the bars leave the holdout unread; the holdout entries win."""
+    return _entries(lambda f, e, i: (-20.0 if e < SPLIT else 40.0) + _wobble(i))
+
+
+def _passing():
+    best = {"SPY": 30.0, "QQQ": 15.0, "IWM": 15.0, "GLD": -10.0}
+    return _entries(lambda f, e, i: best[f] + _wobble(i + ord(f[0])))
+
+
+def _doc(entries):
+    rows = m.arm_rows(entries, lambda _s: 0.05)
+    return m.document(entries=entries, rows=rows, skips={}, market=MARKET), rows
+
+
+def test_the_verdict_is_the_bars_and_the_filter_combined():
+    doc, rows = _doc(_failing())
+    block = kit_rule.evaluate(m.RULE, {a: rows[a] for a in m.ARMS})
+    assert doc["verdict_rule_only"] == block["verdict"]
+    for a in m.ARMS:
+        words = (block["verdict"][a], doc["filter_rule"][a]["verdict"])
+        assert doc["verdict"][a] == (
+            "pass" if words == ("pass", "pass") else "fail" if "fail" in words else "no verdict"
+        )
+
+
+def test_a_filter_that_fails_fails_bars_that_pass():
+    best = {"SPY": 15.0, "QQQ": 15.0, "IWM": 40.0, "GLD": 40.0}  # the skipped funds do better
+    doc, _ = _doc(_entries(lambda f, e, i: best[f] + _wobble(i + ord(f[0]))))
+    a = "put-ivr30"
+    assert doc["verdict_rule_only"][a] == "pass" and doc["filter_rule"][a]["verdict"] == "fail"
+    assert doc["verdict"][a] == "fail" and doc["arms"][a]["why"].startswith("the bars passed")
+
+
+def test_each_case_of_the_why():
+    kit = "the design part failed on t"
+    nr = {"verdict": "not read"}
+    assert m.explain(kit, "fail", {"verdict": "pass", "holdout": nr}) == kit, "the bars decided"
+    assert m.explain(kit, "no verdict", {"verdict": "pass", "holdout": nr}) == kit
+    said = m.explain("passed", "pass", {"verdict": "fail", "design": {"verdict": "fail"}, "holdout": nr})
+    assert "skipped" in said and said.startswith("the bars passed")
+    said = m.explain(
+        "passed", "pass", {"verdict": "fail", "design": {"verdict": "pass"}, "holdout": {"verdict": "fail"}}
+    )
+    assert "holdout" in said
+    said = m.explain("no", "no verdict", {"verdict": "fail", "design": {"verdict": "fail"}, "holdout": nr})
+    assert not said.startswith("the bars passed")
+    said = m.explain(
+        "passed", "pass", {"verdict": "no verdict", "design": {"verdict": "no verdict"}, "holdout": nr}
+    )
+    assert "20" in said, "the filter's design floor"
+    said = m.explain(
+        "passed",
+        "pass",
+        {"verdict": "no verdict", "design": {"verdict": "pass"}, "holdout": {"verdict": "no verdict"}},
+    )
+    assert "holdout" in said
+    assert "both" in m.explain(
+        "passed", "pass", {"verdict": "pass", "design": {"verdict": "pass"}, "holdout": {"verdict": "pass"}}
+    )
+
+
+def test_every_judged_arm_carries_its_why():
+    doc, _ = _doc(_failing())
+    assert set(doc["arms"]) == set(m.ARMS)
+    assert all(doc["arms"][a]["why"] and "\n" not in doc["arms"][a]["why"] for a in m.ARMS)
+
+
+def test_nothing_reported_shows_a_holdout_the_verdict_did_not_read():
+    doc, _ = _doc(_failing())
+    design_years = {c[:4] for c in CYCLES if f"{c}-19" < SPLIT}
+    for a, b in doc["reported"]["beside"].items():
+        assert b["holdout"] == {"entries": 0}, a
+        assert set(b["years"]) <= design_years, a
+        assert sum(s.get("entries", 0) for s in b["funds"].values()) == b["design"].get("entries", 0), a
+        assert b["without_2020_crash"].get("entries", 0) <= b["design"].get("entries", 0), a
+    for a in m.ARMS:
+        assert doc["long_run"]["arms"][a]["left_out"], a
+
+
+def test_a_holdout_the_verdict_read_is_reported_with_the_rest():
+    doc, _ = _doc(_passing())
+    a = "put-ivr30"
+    assert doc["arms"][a]["parts"][0]["verdict"] == "pass"
+    assert doc["reported"]["beside"][a]["holdout"]["entries"] > 0
+    assert doc["long_run"]["arms"][a]["left_out"] == []
+
+
+def test_the_rows_file_holds_the_judged_arms_only():
+    doc, rows = _doc(_failing())
+    doc = {**doc, "inputs": {"paths": "x"}}
+    lines = m.trade_lines(doc, rows)
+    head, rest = lines[0], lines[1:]
+    assert head["inputs"] == doc["inputs"] and head["verdict_fill"] == "verdict"
+    assert rest and all(r["date"] < SPLIT for r in rest), "no unread holdout row"
+    assert {r["arm"] for r in rest} == set(m.ARMS), "never a reported-only name"
+
+
+@pytest.mark.parametrize("make", [_failing, _passing])
+def test_compare_can_read_the_result_and_its_rows(make, tmp_path):
+    import json
+
+    from cherrypick.backtest.study import compare
+    from cherrypick.backtest.study import rows as kit_rows
+
+    doc, rows = _doc(make())
+    doc = {**doc, "inputs": {"paths": "x"}}
+    (tmp_path / "results.json").write_text(json.dumps(doc, default=str), encoding="utf-8")
+    kit_rows.write(tmp_path, m.trade_lines(doc, rows), smoke=False)
+    assert compare.load(tmp_path)["head"]["inputs"] == doc["inputs"]
+
+
+def test_a_smoke_writes_no_rows_file_and_a_study_does(tmp_path, monkeypatch):
+    import json
+
+    class Conn:
+        def close(self):
+            pass
+
+    class FakeInputs:
+        def __init__(self, _path):
+            pass
+
+        def fingerprint(self, _conn):
+            return {"paths": "x"}
+
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(m, "Inputs", FakeInputs)
+    monkeypatch.setattr(m, "chain_store", Conn)
+    monkeypatch.setattr(m, "vol_closes", lambda _ix: [])
+    monkeypatch.setattr(m, "fund_closes", lambda _f: [])
+    monkeypatch.setattr(m, "rate_reader", lambda: lambda _s: 0.05)
+    monkeypatch.setattr(m, "collect", lambda *a, **k: (_failing(), {}))
+    from cherrypick.backtest.study import longrun
+
+    monkeypatch.setattr(longrun, "market_closes", lambda *a: {})
+    out = tmp_path / "smoke" / "smoke.json"
+    assert m.main(["study", "--smoke", "--out", str(out)]) == 0
+    assert not (out.parent / "trades.jsonl").exists()
+    out = tmp_path / "study" / "results.json"
+    assert m.main(["study", "--out", str(out)]) == 0
+    lines = (out.parent / "trades.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(lines[0])["inputs"] == json.loads(out.read_text(encoding="utf-8"))["inputs"]
+    (prog,) = (tmp_path / "home").rglob("premium_filters_item92-study*.json")
+    assert json.loads(prog.read_text(encoding="utf-8"))["state"] == "done"
+
+
+def test_the_correction_log_names_the_new_shape():
+    (entry,) = m.REPLAY_CORRECTIONS
+    assert entry["before_read"] is False
+    for word in ("why", "long_run", "trades.jsonl", "holdout"):
+        assert word in entry["what"]
+
+
+def test_the_studies_board_reads_the_correction_log():
+    studyversion = pytest.importorskip("cherrypick.orchestrator.studyversion")  # not in backtest's own CI
+    assert studyversion.corrections(Path(m.__file__)) == list(m.REPLAY_CORRECTIONS)

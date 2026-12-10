@@ -208,3 +208,201 @@ def test_the_arm_passes_only_on_both_literals():
     assert m.combine(m.PASS, m.FAIL) == m.FAIL
     assert m.combine(m.NO_VERDICT, m.PASS) == m.NO_VERDICT
     assert m.combine(m.NO_VERDICT, m.FAIL) == m.FAIL
+
+
+# --------------------------------------------------------------------------- the result's shape
+
+MARKET = ({}, {})  # no SPY or VIX closes: the long run's market words stay empty, nothing local is read
+
+
+def _sessions(start: str, n: int) -> list[str]:
+    from datetime import date
+
+    from cherrypick.core import calendar as cal
+
+    d, out = date.fromisoformat(start), []
+    while len(out) < n:
+        if cal.is_trading_day(d):
+            out.append(d.isoformat())
+        d = cal.next_trading_day(d)
+    return out
+
+
+DESIGN = _sessions("2023-06-01", 220)  # straddles the control's halves, 2024-01-01
+HOLDOUT = _sessions("2025-07-01", 90)
+
+
+def _kit_rows(dates, net):
+    return [
+        {
+            "date": d, "net": net(i), "net_mid": net(i) + 1.0, "bp": 500.0, "days": 1, "rate": 0.05,
+            "minute": 600 + i % 30, "exit": "settlement", "fees": 2.0, "slippage": 1.0, "financed": 0.0,
+        }
+        for i, d in enumerate(dates)
+    ]  # fmt: skip
+
+
+def _failing():
+    """The arm loses in design, so the bars leave the holdout unread; the holdout rows win."""
+    return _kit_rows(DESIGN, lambda i: -40.0 + i % 7) + _kit_rows(HOLDOUT, lambda i: 90.0 + i % 5)
+
+
+def _passing():
+    return _kit_rows(DESIGN + HOLDOUT, lambda i: 60.0 + (i % 9) - 4)
+
+
+def _doc(rows, placebo=None):
+    placebo = placebo if placebo is not None else _kit_rows(DESIGN + HOLDOUT, lambda i: 0.0 + i % 3)
+    sessions = DESIGN + HOLDOUT
+    return m.document(
+        rows=rows, placebo=placebo, missing_delta=0, reasons={}, sessions=sessions,
+        signal={"sessions": len(sessions), "fired": len(rows), "entered": len(rows)},
+        inputs={"minutes_sha256": "x"}, market=MARKET,
+    )  # fmt: skip
+
+
+def test_the_verdict_is_the_bars_and_the_control_combined():
+    rows = _failing()
+    placebo = _kit_rows(DESIGN + HOLDOUT, lambda i: -90.0 + i % 3)  # the control passes, the bars fail
+    doc = _doc(rows, placebo)
+    bars = kit_rule.evaluate(m.RULE, {m.ARM: rows})
+    control = m.judge_control(rows, m.per_session_means(placebo), m.CONTROL_RULE)
+    assert doc["bars"]["verdict"] == bars["verdict"] and doc["control"][m.ARM] == control
+    assert doc["verdict"] == {m.ARM: m.combine(bars["verdict"][m.ARM], control["verdict"])}
+    assert control["verdict"] == m.PASS and doc["verdict"][m.ARM] == m.FAIL, "the two rules disagree"
+
+
+def test_a_control_that_fails_fails_bars_that_pass():
+    rows = _passing()
+    placebo = _kit_rows(DESIGN + HOLDOUT, lambda i: 200.0 + i % 3)  # the placebo beats the arm
+    doc = _doc(rows, placebo)
+    assert doc["bars"]["verdict"][m.ARM] == m.PASS and doc["control"][m.ARM]["verdict"] == m.FAIL
+    assert doc["verdict"] == {m.ARM: m.FAIL}
+    assert doc["arms"][m.ARM]["why"].startswith("the bars passed")
+
+
+def test_each_case_of_the_why():
+    kit = "the design part failed on t"
+    assert m.explain(kit, m.FAIL, {"verdict": m.PASS}) == kit, "the bars decided: the kit's line"
+    assert m.explain(kit, m.NO_VERDICT, {"verdict": m.PASS}) == kit
+    said = m.explain("passed", m.PASS, {"verdict": m.FAIL, "holdout": {"verdict": m.NOT_READ}})
+    assert "placebo" in said and said.startswith("the bars passed"), "the control decided its design"
+    said = m.explain("passed", m.PASS, {"verdict": m.FAIL, "holdout": {"verdict": m.FAIL}})
+    assert "holdout" in said
+    said = m.explain("no", m.NO_VERDICT, {"verdict": m.FAIL, "holdout": {"verdict": m.NOT_READ}})
+    assert not said.startswith("the bars passed"), "a bars no-verdict is never called a pass"
+    said = m.explain("passed", m.PASS, {"verdict": m.NO_VERDICT, "why": "40 design trades, under 150"})
+    assert "40 design trades" in said
+    assert "both" in m.explain("passed", m.PASS, {"verdict": m.PASS})
+
+
+def test_the_arm_carries_its_why_beside_the_bars_word():
+    doc = _doc(_failing())
+    assert doc["arms"][m.ARM]["why"] and "\n" not in doc["arms"][m.ARM]["why"]
+    assert doc["arms"][m.ARM]["verdict"] == doc["bars"]["arms"][m.ARM]["verdict"]
+
+
+def test_nothing_reported_shows_a_holdout_the_verdict_did_not_read():
+    doc = _doc(_failing())
+    rep = doc["reported"][m.ARM]
+    assert set(rep["years"]) == {d[:4] for d in DESIGN}, "no holdout year"
+    assert rep["entry_minutes"]["holdout"] == {"n": 0}
+    assert rep["placebo"]["n"] == len(DESIGN), "the placebo is cut the same way"
+    assert doc["long_run"]["arms"][m.ARM]["left_out"], "the long run names the part it left out"
+
+
+def test_a_holdout_the_verdict_read_is_reported_with_the_rest():
+    doc = _doc(_passing(), _kit_rows(DESIGN + HOLDOUT, lambda i: -20.0 + i % 3))
+    assert doc["bars"]["arms"][m.ARM]["parts"][0]["verdict"] == m.PASS
+    rep = doc["reported"][m.ARM]
+    assert "2025" in rep["years"] and rep["entry_minutes"]["holdout"]["n"] == len(HOLDOUT)
+    assert doc["long_run"]["arms"][m.ARM]["left_out"] == []
+
+
+def test_the_rows_file_holds_the_judged_rows_only_and_no_placebo():
+    rows = _failing()
+    doc = _doc(rows)
+    lines = m.trade_lines(doc, rows)
+    head, rest = lines[0], lines[1:]
+    assert head["inputs"] == doc["inputs"] and head["verdict_fill"] == "verdict"
+    assert all(w["judged"] for w in head["windows"]), "the source's window is not a reported window"
+    assert rest and all(r["date"] < m.RULE["splits"][0] for r in rest), "no unread holdout row"
+    assert {r["arm"] for r in rest} == {m.ARM}, "the arm only, never a placebo draw"
+
+
+@pytest.mark.parametrize("make", [_failing, _passing])
+def test_compare_can_read_the_result_and_its_rows(make, tmp_path):
+    import json
+
+    from cherrypick.backtest.study import compare
+    from cherrypick.backtest.study import rows as kit_rows
+
+    rows = make()
+    doc = _doc(rows)
+    (tmp_path / "results.json").write_text(json.dumps(doc, default=str), encoding="utf-8")
+    kit_rows.write(tmp_path, m.trade_lines(doc, rows), smoke=False)
+    assert compare.load(tmp_path)["head"]["inputs"] == doc["inputs"]
+
+
+def _cmd_world(store, tmp_path, monkeypatch):
+    import item90_store
+    from cherrypick.automations import config as ens_config
+    from cherrypick.core import volindex
+
+    from cherrypick.backtest import licensing, paths, settings
+    from cherrypick.backtest.study import longrun
+
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(settings, "load", lambda _p: {})
+    monkeypatch.setattr(licensing, "status", lambda _s: {"active": True})
+    monkeypatch.setattr(paths, "vendor_dir", lambda _s: store.parent)
+    monkeypatch.setattr(ens_config, "load_config", lambda: {})
+    monkeypatch.setattr(volindex, "closes", lambda _name: item90_store.VIX)
+    monkeypatch.setattr(longrun, "market_closes", lambda *a: {})
+    monkeypatch.setattr(m, "_rate_reader", lambda: lambda _s: 0.05)
+
+
+@pytest.fixture(scope="module")
+def store(tmp_path_factory):
+    import item90_store
+
+    return item90_store.build(tmp_path_factory.mktemp("item97") / "SPX-60s.db")
+
+
+def test_a_smoke_writes_no_rows_file_and_a_study_does(store, tmp_path, monkeypatch):
+    import json
+
+    _cmd_world(store, tmp_path, monkeypatch)
+    out = tmp_path / "smoke" / "smoke.json"
+    assert m.main(["study", "--smoke", "--out", str(out)]) == 0
+    assert not (out.parent / "trades.jsonl").exists()
+    out = tmp_path / "study" / "results.json"
+    assert m.main(["study", "--out", str(out)]) == 0
+    lines = (out.parent / "trades.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(lines[0])["inputs"] == json.loads(out.read_text(encoding="utf-8"))["inputs"]
+
+
+def test_one_progress_file_covers_every_pass_and_ends_after_the_result(store, tmp_path, monkeypatch):
+    import json
+
+    _cmd_world(store, tmp_path, monkeypatch)
+    out = tmp_path / "study" / "results.json"
+    assert m.main(["study", "--out", str(out)]) == 0
+    files = list((tmp_path / "home").rglob("breakdown_call_spread_item97-study*.json"))
+    assert len(files) == 1, files
+    doc = json.loads(files[0].read_text(encoding="utf-8"))
+    assert doc["state"] == "done"
+    names = [p["name"] for p in doc["phases"]]
+    assert {"signal-sessions", "arm-sessions", "placebo-sessions"} <= set(names), names
+
+
+def test_the_correction_log_names_the_new_shape():
+    (entry,) = m.REPLAY_CORRECTIONS
+    assert entry["before_read"] is False
+    for word in ("why", "long_run", "trades.jsonl", "holdout"):
+        assert word in entry["what"]
+
+
+def test_the_studies_board_reads_the_correction_log():
+    studyversion = pytest.importorskip("cherrypick.orchestrator.studyversion")  # not in backtest's own CI
+    assert studyversion.corrections(Path(m.__file__)) == list(m.REPLAY_CORRECTIONS)

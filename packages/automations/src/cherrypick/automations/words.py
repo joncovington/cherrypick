@@ -641,6 +641,15 @@ EXITS: dict[str, Words] = {
             "Close {avoid_events.before_close_min} minutes before the close ahead of {avoid_events.labels}"
         ),
     },
+    "roll": {
+        "label": "Roll the short",
+        "group": "Time",
+        "about": (
+            "When a listed time exit is due, keep the far leg and sell the near legs again on the next "
+            "expiry the expiry rule names; close the whole trade once the far leg is this close to expiry."
+        ),
+        "sentence": "Roll the short on {roll.on}, keeping the long until {roll.far_min_dte} days are left",
+    },
     "max_spread": {
         "label": "Wide quotes",
         "group": "Guards",
@@ -655,6 +664,7 @@ EXIT_PARTS = {
     "touch": {"points": False, "pct": False},
     "signal": {"trigger": True, "bar_minutes": False, "volume": False},
     "avoid_events": {"labels": True, "before_close_min": False},
+    "roll": {"on": True, "far_min_dte": True},
 }
 
 # --------------------------------------------------------------------------- strikes

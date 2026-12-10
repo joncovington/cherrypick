@@ -172,16 +172,30 @@ an arm, only for what an arm reads (`feed.reads`).
   (`stream_summary`, usually the next morning), never a last trade, and settled at intrinsic. A GLD position
   held to settlement is settled at intrinsic with the engine's cash-settlement charge, as the backtest does;
   a physically delivered ETF leg is not modelled.
+- **Roll** (`exit.roll`, `{"on": ["dte", "time"], "far_min_dte": N}`, an arm with a far leg and
+  `max_open` 1, near legs placed by `arms.ROLL_STRIKES`): when an exit named in `on` is due, `engine.exit_step` keeps every far leg and buys back
+  every near leg at the mid, re-placing each by its own strike rule on the expiry rule resolved that
+  session (`roll_expiry`: after the old near expiry, before the far one, not already due). The cycle's row
+  closes with `exit_reason` `roll`, the far leg valued at its mid with no fee or slippage, and a successor
+  row `<arm>:<roll session>` opens with `rolled_from` naming it: its own capital, stop and targets, and the
+  far leg's fill charged only at its real open and close. Any other exit, or a far leg `far_min_dte` or
+  fewer days out, closes the whole position. A roll that cannot be made (`half_day`, `entry_session`,
+  `no_expiry`, `strike:<leg>`, `unpriced`) waits a tick, recorded once a session as a `roll` decision,
+  and on the near expiry's last `HOLD_CLOSE_MIN` minutes closes the whole position as `time`. The rules it
+  rolls by are the ones it was entered under (`engine.held_rules`, kept in `exit_json`). A rolling
+  position counts as open on its near expiry's session; the first entry under the rule journals
+  `short_leg_roll:<arm>` in `measurement_breaks`.
 - **Stream request** (`stream_request.py`): the arms' symbols with `history_days` for the longest moving
   average, VIX when an arm reads it, `expirations` and a `window_hints` strike window for an arm only from
-  `stream_lead_minutes` before its entry window to two minutes after it, and every open position's legs
-  through a ledger `leg_source`.
+  `stream_lead_minutes` before its entry window to two minutes after it, the expiry a held position's
+  roll moves to while it can fire (`rolls_due`), and every open position's legs through a ledger
+  `leg_source`.
 - **Events** (`events.load_calendar`): the file `packages/backtest/scripts/event_history_item75.py` writes.
   Without coverage for a date a data label passes its gate and is recorded `unknown`.
 
 `automations_positions` holds the whole money layout on the row: `entry_value` + `exit_value` = `gross_pnl`;
 `gross_pnl` - `fees` (open plus close) - `settlement` - `slippage` = `net_pnl`. `exit_reason` is `touch`,
-`event`, `stop`, `trailing_stop`, `profit_target`, `delta`, `signal`, `dte`, `time`, `hold` or
+`event`, `stop`, `trailing_stop`, `profit_target`, `delta`, `signal`, `dte`, `time`, `hold`, `roll` or
 `settlement`.
 `assignment_exposed_at` is the first usable mark at which a sold put on a symbol that does not settle in
 cash (never an index in `core.fees`) was in the money with under 0.05 a share of time value at its mid

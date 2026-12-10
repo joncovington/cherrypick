@@ -190,7 +190,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   marks and the time, and returns place, cancel and keep actions per fund. Unarmed it returns nothing.
   - Buys rest at `rules.buy_level`'s levels (the call paper makes) from `session_start`, whole shares
     sized at the level from `lot_dollars`, as extended-hours day limits (`Ext`). Every resting buy is
-    cancelled at `disarm_at`. A buy the broker ended the same day is not re-placed that session.
+    cancelled at `disarm_at`. A buy the broker ended the same day is not re-placed that session;
+    one the ladder cancelled itself (a moved level, the breaker) is placed again once it is wanted.
   - Each open lot has one `GTC Ext` limit sell at its target, placed as soon as the lot is known. A
     changed target (`decay`'s days 31 and 121) or a split changes the order's terms: the old order is
     cancelled and the new one placed on the next run, once the broker no longer lists the old one.

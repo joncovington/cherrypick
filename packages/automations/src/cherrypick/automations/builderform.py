@@ -171,6 +171,8 @@ def schema(today: date | None = None) -> dict:
         "expiry": t["expiry"],
         "far_expiry": t["far_expiry"],
         "leg_expiries": list(arms_mod.LEG_EXPIRIES),
+        # The exits a roll can take the place of, each with the exit key it needs (`arms.ROLL_ON`).
+        "roll_on": dict(arms_mod.ROLL_ON),
         "expiry_flags": list(arms_mod.EXPIRY_FLAGS),
         "strike_rules": t["strike_rules"],
         "gates": t["gates"],
