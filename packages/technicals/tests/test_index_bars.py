@@ -130,3 +130,12 @@ def test_an_index_is_charted_but_never_counted_as_a_stock():
     doc = chart.build(conn, "SPX")
     assert doc is not None and doc["bars"]["volume"] == [None, None, None, None]
     assert doc["rank"] is None, "the 1-10 rank is a decile of stocks"
+
+
+def test_since_reaches_back_past_the_three_year_start_and_never_shortens_it():
+    today = date(2026, 12, 9)
+    held = {"SPX": "2026-12-08"}
+    assert fib.start_for(held, ["SPX"], today, since=date(2019, 12, 2)) == date(2019, 12, 2)
+    assert fib.start_for({}, ["SPX"], today, since=date(2026, 12, 1)) == today - fib.timedelta(
+        days=fib.FIRST_DAYS
+    )
