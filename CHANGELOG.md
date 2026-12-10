@@ -235,6 +235,10 @@ beyond the latest release.
 
 ### Fixes
 
+- **A backtest suggestion names monthlies a licensed store holds.** Where a rule on any expiry was not
+  covered, the suggestion asked only our own stores whether monthlies would cover it, so a licensed
+  monthlies store went unnamed and the library's Not covered tab showed no fix for SPY's month-end
+  candidates. Monthlies are now asked as the need is, and a licensed store's answer is marked licensed.
 - **`ladder shadow` judges the decision, not the share count (#1496).** A live dry-run buy and a paper
   lot at the same level now read `agree` whatever size each was bought at; a sizing gap was reading as a
   mismatch (live sizes from its own `lot_dollars`, paper from the arm's). Each side's lot size and the

@@ -82,7 +82,15 @@ export type LibraryFix =
       estimate?: { from: string; requests: Record<string, number>; cap_sessions: number; within_cap: boolean };
     }
   | { kind: "nearest_store"; source: string | null; first: string | null; last: string | null; why: string | null }
-  | { kind: "monthly_candidate"; source: string | null; first: string | null; through: string | null; why: string }
+  | {
+      kind: "monthly_candidate";
+      source: string | null;
+      first: string | null;
+      through: string | null;
+      /** Present when the store that holds the monthlies is licensed: a run on it is licensed too. */
+      licensed?: true;
+      why: string;
+    }
   | { kind: "no_store"; why: string }
   | { kind: "none_known" };
 
@@ -93,7 +101,7 @@ export interface LibraryUncoveredNeed {
   cadence: string | null;
   why: string | null;
   nearest: { source: string; first: string | null; last: string | null; why: string | null } | null;
-  monthly: { source: string; first: string | null; through: string | null } | null;
+  monthly: { source: string; first: string | null; through: string | null; licensed?: true } | null;
   fixes: LibraryFix[];
 }
 
