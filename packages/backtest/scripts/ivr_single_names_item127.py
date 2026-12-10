@@ -22,6 +22,7 @@ are item 92's, copied here so a later change to one study cannot move the other.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import statistics
@@ -684,6 +685,7 @@ def document(
             "without_2020_crash": summary([t for t in ts if not CRASH[0] <= t["entry"] <= CRASH[1]]),
             "report_within_30_days": summary([t for t in known if t["report_soon"]]),
             "no_report_within_30_days": summary([t for t in known if not t["report_soon"]]),
+            "report_not_known": summary([t for t in ts if t["report_soon"] is None]),
         }
 
     def no_report_filter(a: str) -> dict:
@@ -701,14 +703,28 @@ def document(
         )
 
     def mde(a: str) -> dict | None:
-        """At the cycle, the unit that bounds the power: each design cycle's mean return on buying power
-        over its kept entries."""
-        by_cycle: dict[str, list[float]] = defaultdict(list)
-        for t in by_arm[a]:
-            if t["entry"] < split:
-                by_cycle[t["cycle"]].append(t["net"] / t["bp"])
-        means = [statistics.fmean(v) for v in by_cycle.values()]
-        return robustness.planned_mde(means, len(means), paired=False) if len(means) > 1 else None
+        """At the cycle, the unit that bounds the power, on the filter's own statistic: each design
+        cycle's mean return on buying power over the kept entries less that over the skipped ones."""
+        structure = a.split("-", 1)[0]
+        by_cycle: dict[str, list[list[float]]] = defaultdict(lambda: [[], []])
+        for t in entries:
+            if t["structure"] == structure and t["entry"] < split:
+                by_cycle[t["cycle"]][0 if t["ranks"][JUDGED] else 1].append(t["net"] / t["bp"])
+        diffs = [statistics.fmean(k) - statistics.fmean(x) for k, x in by_cycle.values() if k and x]
+        return robustness.planned_mde(diffs, len(diffs), paired=True) if len(diffs) > 1 else None
+
+    def stress(a: str) -> dict:
+        """B13 on the kept entries in the parts the verdict read: costs at 1.5 and 2 times, and the
+        bootstrap of their own drawdown and losing streak."""
+        ts = [t for t in by_arm[a] if kit_rule.part_of(t["entry"], RULE["splits"]) in read[a]]
+        if len(ts) < 2:
+            return {}
+        nets = [t["net"] for t in ts]
+        return {
+            "cost_stress": robustness.cost_stress(nets, [t["fees"] + t["slippage"] for t in ts]),
+            "drawdown_range": robustness.drawdown_range(nets, resamples=RULE["tail"]["resamples"],
+                                                        seed=RULE["tail"]["seed"]),
+        }  # fmt: skip
 
     return {
         **block,
@@ -724,6 +740,7 @@ def document(
             "beside": {a: beside(a) for a in (*ARMS, *REPORTED)},
             "filter_without_reports": {a: no_report_filter(a) for a in ARMS},
             "planned_mde": {a: mde(a) for a in ARMS},
+            "robustness": {a: stress(a) for a in ARMS},
         },
         "skips": skips,
         "dropped": dropped,
@@ -922,7 +939,8 @@ def cmd_plan(args) -> int:
 def cmd_study(args) -> int:
     results = out_dir()
     inputs = Inputs(results / "path_requests.json")
-    reports = json.loads((results / "reports.json").read_text(encoding="utf-8"))["dates"]
+    raw = (results / "reports.json").read_bytes()
+    reports, reports_sha = json.loads(raw)["dates"], hashlib.sha256(raw).hexdigest()
     names = NAMES[:SMOKE_NAMES] if args.smoke else NAMES
     job = "ivr_single_names_item127-smoke" if args.smoke else "ivr_single_names_item127-study"
     conn = chain_store()
@@ -936,7 +954,7 @@ def cmd_study(args) -> int:
             rep.at("write", "the verdict")
             doc = {"licence": "derived from licensed vendor data: never commit or publish", "item": 127,
                    **document(entries=entries, rows=rows, skips=skips, dropped=dropped)}  # fmt: skip
-            doc["inputs"] = inputs.fingerprint(conn)
+            doc["inputs"] = {**inputs.fingerprint(conn), "reports_sha256": reports_sha}
             lines = trade_lines(doc, rows)
             if args.smoke:
                 doc = {**doc, "smoke": True, "verdict": "smoke"}

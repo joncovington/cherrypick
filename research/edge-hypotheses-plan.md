@@ -12868,7 +12868,7 @@ for it, and changed once since (below).*
 *Source: the user, 2026-12-09, after item 92's rebuild: "what changes would you make to get a more
 clear read?", then "declare it, IV rank only. I'll take all of your new item recommendations." A
 retest of item 92's IV-rank arms on other names, with each name's own implied vol in place of a vol
-index, one row per entry, and the filter's own test as the judgment. Realised-under-implied is not
+index, one row per entry, and the filter's own test as the judgment. Realized-under-implied is not
 carried over: the user asked for IV rank only. Declared before any option price is read for it.*
 
 - **Question:** on the owner's monthly cycle, managed by the owner's credit-trade rules, do the short
@@ -12902,8 +12902,8 @@ carried over: the user asked for IV rank only. Declared before any option price 
   - Today's list is hindsight (B11), and a point-in-time bar is applied at each entry (below).
 - **The base trade (`SPEC`), item 92's, its functions copied so a change to one study cannot move the
   other:**
-  - **Cycle:** each monthly expiry from 2016-03-18 to 2026-11-20 (in a Good Friday month, the Thursday,
-    the date the store holds it under).
+  - **Cycle:** each monthly expiry from 2016-03-18 to 2026-11-20 (when the third Friday is a holiday,
+    the Thursday before it, the date the store holds it under).
   - **Entry:** the first trading session 60 calendar days before the expiry, or the next, and none under
     45 days. One entry per name per cycle, read at the session's close from the end-of-day chain.
   - **Structures:**
@@ -12975,16 +12975,20 @@ carried over: the user asked for IV rank only. Declared before any option price 
     entries; kept against skipped in return on buying power.
   - *Reports:* high implied vol 30 days out is often a coming report. **Check:** the filter's difference
     reported on entries with no report in the 30 days after entry, and the two groups apart. Report
-    dates are Yahoo's joined with Dolt's, read once by `plan`; a date not known is reported as unknown.
+    dates are Yahoo's joined with Dolt's, read once by `plan`, their file's hash in the result's
+    `inputs`; an entry whose report dates do not bracket its 30 days is reported in a group of its own.
   - *One crash and its rebound:* the tail bar; each arm reported without 2020-02 to 2020-04.
   - *A few names:* both name-halves must agree in design, and every name is reported.
   - *The management, not the filter:* kept and skipped run the same management.
-- **Minimum detectable effect:** computed at the cycle, the unit that bounds the power: each design
-  cycle's mean return on buying power over the kept entries, by `core.robustness.planned_mde`
-  (unpaired), and reported beside the verdict under the results directory (a licensed figure, so not
-  here).
+- **Minimum detectable effect:** computed at the cycle, the unit that bounds the power, on the filter's
+  own statistic: each design cycle's mean return on buying power over the kept entries less that over
+  the skipped ones, by `core.robustness.planned_mde` (paired, within the cycle), and reported beside
+  the verdict under the results directory (a licensed figure, so not here).
 - **Robustness (B13), reported beside the verdict and never used to re-choose:** the ranks of 50 and
-  70 as the threshold's neighbours, each year's worst drawdown (`long_run`), the name-halves.
+  70 as the threshold's neighbors; the kept entries' costs at 1.5 and 2 times (`cost_stress`, 1.5
+  times the declared stress a pass must survive); the bootstrap of their own drawdown and losing streak
+  (`drawdown_range`); each year's worst drawdown (`long_run`); the name-halves. `max_size` is not
+  reported: each entry is one contract, and sizing to the account is the suite's credit-spread rule.
 - **Declared limits (B11):**
   - Exits are read once a session, at the close, and early assignment is not modelled (an upper bound
     for the short put).

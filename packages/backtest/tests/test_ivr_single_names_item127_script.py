@@ -28,6 +28,12 @@ _spec.loader.exec_module(m)
 MARKET = ({}, {})  # no SPY or VIX closes: the long run's market words stay empty, nothing local is read
 
 
+@pytest.fixture(autouse=True)
+def _quick_drawdown(monkeypatch):
+    """The B13 drawdown bootstrap counted, not run: the kit's own tail bar already runs one per arm."""
+    monkeypatch.setattr(m.robustness, "drawdown_range", lambda nets, **kw: {"evidence_trades": len(nets)})
+
+
 def test_the_declared_rule_is_complete():
     kit_rule.check_rule(m.RULE)
 
@@ -296,6 +302,17 @@ def test_a_holdout_the_verdict_read_is_reported_with_the_rest():
     assert doc["long_run"]["arms"][a]["left_out"] == []
     assert doc["reported"]["planned_mde"][a]["mde"] is not None
     assert doc["reported"]["filter_without_reports"][a]["kept"] > 0
+    rob = doc["reported"]["robustness"][a]
+    assert set(rob) == {"cost_stress", "drawdown_range"}
+    unknown = doc["reported"]["beside"][a]["report_not_known"]["entries"]
+    assert unknown == 0, "every invented stock entry has its report known"
+
+
+def test_the_robustness_report_reads_only_the_parts_the_verdict_read():
+    doc, _ = _doc(_failing())
+    for a in m.ARMS:
+        n = doc["reported"]["beside"][a]["design"]["entries"]
+        assert doc["reported"]["robustness"][a]["drawdown_range"].get("evidence_trades", n) <= n
 
 
 def test_the_name_halves_are_the_suites_fixed_hash():
