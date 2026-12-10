@@ -542,6 +542,29 @@ def scorecards(arms: dict[str, list[dict]], books: dict, before: str) -> dict:
     return out
 
 
+def mde(arms: dict[str, list[dict]], before: str) -> dict:
+    """The minimum detectable effect per arm at the planned sample (`core.robustness.planned_mde`),
+    from the history rows' own spread: on the capital bar's measure (net less the bill) and the delta
+    bar's (net less holding). Reported beside the verdict, never judged."""
+    from cherrypick.core import robustness
+
+    from cherrypick.backtest.study import checks
+
+    out = {}
+    for a, rows in arms.items():
+        hist = [r for r in rows if r["date"] < before]
+        if len(hist) < 2:
+            out[a] = None
+            continue
+        capital = [r["net"] - checks.bill_on(r["bp"], r["rate"], r["days"]) for r in hist]
+        delta = [r["net"] - r["financed"] for r in hist]
+        out[a] = {
+            "capital": robustness.planned_mde(capital, len(hist), paired=False),
+            "delta": robustness.planned_mde(delta, len(hist)),
+        }
+    return out
+
+
 def report(rows: list[dict]) -> dict:
     """Beside the verdict for one arm, over the rows its verdict read: sessions and net."""
     return {"sessions": len(rows), "net": round(sum(r["net"] for r in rows), 2)}
@@ -606,7 +629,10 @@ def result_doc(
 
 
 def rows_file(arms: dict[str, list[dict]], doc: dict) -> list[dict]:
-    days = sorted(r["date"] for rows in arms.values() for r in rows)
+    """The rows file beside the result (`study.rows`): each arm's history rows, the part its verdict
+    read; the forward part is the forward read's."""
+    before = RULE["years"]["declared"]
+    days = sorted(r["date"] for rows in arms.values() for r in rows if r["date"] < before)
     span = {"from": days[0], "through": days[-1]} if days else {"from": "", "through": ""}
     return kit_rows.lines(
         study="item129", block=doc, inputs=doc["inputs"], by_fill={"model": arms}, verdict_fill="model",
@@ -642,6 +668,7 @@ def cmd_study(args) -> int:
     doc["lots"] = lot_report(run["books"], RULE["years"]["declared"])
     for a, card in scorecards(run["arms"], run["books"], RULE["years"]["declared"]).items():
         doc["arms"][a]["scorecard"] = card
+    doc["planned_mde"] = mde(run["arms"], RULE["years"]["declared"])
     if not args.smoke:
         doc["regular_hours_net"] = regular
     doc["spec"] = {
@@ -650,9 +677,10 @@ def cmd_study(args) -> int:
         "regular": list(SPEC["regular"]),
         "funds": list(FUNDS),
     }
-    kit_rows.write(
-        Path(args.out).parent if args.out else results, rows_file(run["arms"], doc), smoke=args.smoke
-    )
+    # A forward read (`--out` to another file) leaves the history's rows file as the study wrote it.
+    if args.out is None or Path(args.out).name == "results.json":
+        folder = Path(args.out).parent if args.out else results
+        kit_rows.write(folder, rows_file(run["arms"], doc), smoke=args.smoke)
     return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
 
 

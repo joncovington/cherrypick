@@ -359,6 +359,64 @@ def test_the_result_is_one_the_queue_can_record():
     assert set(cards) == set(arms) and all("stats" in c for c in cards.values())
 
 
+def test_hold_cannot_pass_and_six_failing_arms_fail_the_item():
+    from cherrypick.orchestrator import verdictdraft
+
+    days = [
+        f"{y}-{mo:02d}-{d:02d}" for y in (2023, 2024, 2025) for mo in range(1, 13) for d in range(1, 29, 3)
+    ]
+    arms = {a: _rows(days, -1.0) for a in m.ARMS}
+    # hold earns well over bills every session: it still fails, on the delta bar, by construction.
+    arms["hold"] = [{**r, "net": 5.0, "financed": 5.0} for r in _rows(days, 5.0)]
+    doc = m.result_doc(arms, sessions=days)
+    assert doc["verdict"]["hold"] == "fail" and "delta" in doc["arms"]["hold"]["history"]["failed"]
+    assert verdictdraft.study_word(doc) == "fail"
+
+
+def _stub_store(monkeypatch, tmp_path, days):
+    db = tmp_path / "stock_minutes.db"
+    _store(db, days).close()
+    monkeypatch.setattr(m, "store_conn", lambda: sqlite3.connect(f"file:{db}?mode=ro", uri=True))
+    monkeypatch.setattr(m, "bill_reader", lambda: lambda s: 0.01)
+    monkeypatch.setattr(m, "out_dir", lambda: tmp_path)
+    # The tail bar's bootstrap at the declared 10,000 resamples is most of a run's time: fewer here.
+    tail = kit_rule.ck.tail_check
+    monkeypatch.setattr(kit_rule.ck, "tail_check", lambda *a, **k: tail(*a, **{**k, "resamples": 200}))
+
+
+def test_the_study_step_runs_whole_on_an_invented_store(tmp_path, monkeypatch, capsys):
+    # A dip in January 2021 for the smoke, and sessions on both sides of the declared date.
+    days = {("TQQQ", "2021-01-04"): (_regular(99.0, 99.1), 100.0),
+            ("TQQQ", "2021-01-05"): ([("08:30", 92.9, 93.0), *_regular(95.0, 95.1)], 95.0),
+            ("TQQQ", "2021-01-06"): (_regular(97.0, 97.1), 97.0)}  # fmt: skip
+    for s, px in (("2026-12-07", 100.0), ("2026-12-08", 101.0), ("2026-12-09", 99.0), ("2026-12-10", 98.0)):
+        days[("TQQQ", s)] = (_regular(px, px + 0.1), px)
+    _stub_store(monkeypatch, tmp_path, days)
+    assert m.main(["study", "--smoke"]) == 0
+    smoke = json.loads((tmp_path / "smoke.json").read_text(encoding="utf-8"))
+    assert smoke["smoke"] is True and smoke["lots"]["session"]["TQQQ"]["lots"] == 1
+    assert m.main(["study"]) == 0
+    doc = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
+    rule = studyresult.declared_rule(SCRIPT.read_text(encoding="utf-8"))
+    assert studyresult.problems(doc, rule) == []
+    assert doc["arms"]["session"]["parts"][-1]["stored"] == 2  # 12-09 and 12-10
+    assert set(doc["planned_mde"]) == {*m.ARMS, "hold"} and "scorecard" in doc["arms"]["session"]
+    rows = (tmp_path / "trades.jsonl").read_text(encoding="utf-8").splitlines()
+    assert rows and all("2026-12-09" not in line and "2026-12-10" not in line for line in rows[1:])
+    before = (tmp_path / "trades.jsonl").read_bytes()
+    assert m.main(["study", "--out", str(tmp_path / "forward-2027-01.json")]) == 0
+    assert (tmp_path / "forward-2027-01.json").exists() and (tmp_path / "trades.jsonl").read_bytes() == before
+    capsys.readouterr()
+
+
+def test_the_smoke_refuses_when_no_arm_bought(tmp_path, monkeypatch):
+    days = {("TQQQ", "2021-01-04"): (_regular(99.0, 99.1), 100.0),
+            ("TQQQ", "2021-01-05"): (_regular(99.0, 99.1), 99.0)}  # fmt: skip
+    _stub_store(monkeypatch, tmp_path, days)
+    with pytest.raises(SystemExit, match="no ladder arm bought"):
+        m.main(["study", "--smoke"])
+
+
 # --------------------------------------------------------------------------- the paper ledger
 PAPER = Path(os.path.expanduser("~/.cherrypick/data/ladder/paper_trades.db"))
 
