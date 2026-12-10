@@ -226,7 +226,15 @@ export function places(ranking: { result: string; point: string }[]): Map<string
 }
 
 // ---------------------------------------------------------------------------------- words
-export const settingLabel = (row: LibraryRow): string => (row.id === "base" ? "as published" : row.words);
+/** A setting's label: the candidate as published, or for an adapted copy its change, or the setting. */
+export const settingLabel = (row: LibraryRow, candidate?: LibraryResult["candidate"]): string =>
+  row.id === "base" ? (candidate?.adapted?.words ?? "as published") : row.words;
+
+/** "adapted from c4: monthly expiries only"; empty for a scout candidate. */
+export function adaptedWords(candidate: LibraryResult["candidate"]): string {
+  const a = candidate.adapted;
+  return a ? `adapted from ${a.from}: ${a.words.replace(/^adapted: /, "")}` : "";
+}
 
 /** "7 days", "21–35 days", "30+ days"; empty where the expiry rule does not say. */
 export function daysWords(a: Obj | null): string {
@@ -255,7 +263,8 @@ export function sourcesLabel(r: LibraryResult): string {
 /** A save name the module accepts, at most 48 letters: the candidate's name, cut short where it must
  *  be, and the setting's id whole for a setting, so two settings of one idea never share a name. */
 export function saveName(r: LibraryResult, row: LibraryRow): string {
-  const suffix = row.id === "base" ? "" : `-${row.id.replace(/=/g, "-")}`;
+  const change = r.candidate.adapted ? `-${r.candidate.adapted.change}` : "";
+  const suffix = `${change}${row.id === "base" ? "" : `-${row.id.replace(/=/g, "-")}`}`;
   const base = r.candidate.name.replace(/[^A-Za-z0-9_.:-]/g, "-").replace(/^[^A-Za-z0-9]+/, "") || "library";
   return `${base.slice(0, Math.max(1, 48 - suffix.length))}${suffix}`.slice(0, 48);
 }
@@ -278,7 +287,7 @@ export const pickKey = (r: LibraryResult, row: LibraryRow): string => `${r.name}
 export function selectionOf(board: LibraryBoard, picked: Set<string>): { count: number; named: string; href: string } {
   const picks = board.results.flatMap((r) => r.rows.filter((row) => picked.has(pickKey(r, row))).map((row) => ({ r, row })));
   const named = board.results
-    .map((r) => [r.candidate.title, picks.filter((p) => p.r === r).map((p) => settingLabel(p.row))] as const)
+    .map((r) => [r.candidate.title, picks.filter((p) => p.r === r).map((p) => settingLabel(p.row, r.candidate))] as const)
     .filter(([, labels]) => labels.length > 0)
     .map(([title, labels]) => `${title}: ${labels.join(", ")}`)
     .join("; ");

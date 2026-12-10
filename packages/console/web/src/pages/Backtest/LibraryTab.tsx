@@ -23,6 +23,7 @@ import {
   saveName,
   selectionOf,
   settingLabel,
+  adaptedWords,
   shapeWords,
   shownIdeas,
   sourcesLabel,
@@ -262,7 +263,7 @@ function PickBox({ sel, result, row }: { sel: Selection; result: LibraryResult; 
         type="checkbox"
         checked={on}
         disabled={why !== null}
-        aria-label={`Select ${settingLabel(row)} to compare`}
+        aria-label={`Select ${settingLabel(row, result.candidate)} to compare`}
         onChange={() => sel.toggle(result, row)}
       />
     </label>
@@ -312,6 +313,7 @@ function IdeaToggle({ result, s }: { result: LibraryResult; s: IdeaState }) {
     <button type="button" className="lib-exp" aria-expanded={s.open} onClick={() => s.setOpen(!s.open)}>
       <span className="lib-car">{s.open ? "▾" : "▸"}</span>
       <b>{result.candidate.title}</b>
+      {result.candidate.adapted ? <span className="chip lib-adapted">{adaptedWords(result.candidate)}</span> : null}
     </button>
   );
 }
@@ -360,7 +362,7 @@ function IdeaRows({ sel, place, idea, schema }: IdeaProps) {
                 <PickBox sel={sel} result={result} row={row} />
               </td>
               <td className="lib-setting">
-                <b>{settingLabel(row)}</b>
+                <b>{settingLabel(row, result.candidate)}</b>
               </td>
               <td />
               <td>{result.symbol}</td>
@@ -429,7 +431,7 @@ function IdeaCard({ sel, place, idea, schema }: IdeaProps) {
             <div key={row.id} className="lib-card-pt">
               <div className="lib-card-set">
                 <PickBox sel={sel} result={result} row={row} />
-                <b>{settingLabel(row)}</b>
+                <b>{settingLabel(row, result.candidate)}</b>
               </div>
               <div className="lib-kv">
                 <span>trades</span>

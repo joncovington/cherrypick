@@ -16697,6 +16697,8 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 /* Library › Not covered: one card per refused candidate at every width, each need with its fixes. */
 .lib-uncovered { display: flex; flex-direction: column; gap: 0.6rem; }
 .lib-uncovered .chip { align-self: flex-start; max-width: 100%; white-space: normal; height: auto; }
+/* An adapted copy's chip under its idea's title: its own line, wrapping on a phone. */
+.lib-exp .lib-adapted { display: block; width: fit-content; max-width: 100%; margin-top: 0.25rem; font-weight: normal; white-space: normal; height: auto; }
 .lib-fixes { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 4px; }
 .lib-card-head { padding: 0.6rem 0.75rem; background: var(--surface-sunken); display: flex; flex-direction: column; gap: 6px; }
 .lib-card-pt { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }

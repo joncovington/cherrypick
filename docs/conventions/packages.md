@@ -195,8 +195,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   from the technicals stock history and the Cboe VIX file. The VIX pass also reads the gex recorder's
   `gex_history.db`, read-only through `cherrypick.core`, to copy its VIX rows into a vendor store's session
   the vendor left without one. No AI, no broker. The
-  library screen's trial ledger and plans (`data/library/trials.db`, `data/library/plans/`) hold
-  hashes and names only; its results over our own recording sit beside them, with their trades. One
+  library screen's trial ledger, plans and adapted copies (`data/library/trials.db`,
+  `data/library/plans/`, `data/library/adapted/`) hold hashes, names and, for a copy, its automation,
+  never a figure; its results over our own recording sit beside them, with their trades. One
   write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry
   placebo step (`automation_backtest.py run --queue-placebo`), one row on the research queue, and a
   second for its filtered control when a traded arm's signal keeps filters, once its result is written.

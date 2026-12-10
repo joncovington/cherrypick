@@ -69,6 +69,25 @@ def test_a_missing_misnamed_or_foreign_batch_is_refused_and_queues_nothing():
     assert lq.queue({}, {"batch": STAMP}, add=q.add)["code"] == "invalid" and not q.added
 
 
+def test_one_adapted_copy_is_queued_when_named_and_never_otherwise():
+    """Shown to fail on main: the op had no 'candidate' and queued the whole batch."""
+    path = _batch("pin-seller", "orb-fade")
+    q = _Queue()
+    out = lq.queue({}, {"batch": STAMP, "candidate": "c1a1"}, add=q.add)
+    assert out["ok"] and [r["candidate"] for r in out["queued"]] == ["c1a1"]
+    assert q.added == [(
+        lq.STUDY, "script",
+        {"path": lq.DRIVER, "args": ["screen", "--batch", str(path), "--candidate", "c1a1"]},
+        {"step": f"{STAMP}-c1a1"},
+    )]  # fmt: skip
+    for bad in ("c1", "../x", "c1a0", "c1a1a1", 3):
+        q = _Queue()
+        assert lq.queue({}, {"batch": STAMP, "candidate": bad}, add=q.add)["code"] == "bad_request", bad
+        assert q.added == []
+    q = _Queue()
+    assert [r["candidate"] for r in lq.queue({}, {"batch": STAMP}, add=q.add)["queued"]] == ["c1", "c2"]
+
+
 def test_the_driver_is_a_tracked_script_the_queue_will_run():
     assert (researchqueue.repo_root() / lq.DRIVER).is_file()
     assert lq.DRIVER.startswith(tuple(researchqueue.SCRIPT_DIRS))
@@ -115,10 +134,19 @@ def test_declare_passes_one_result_and_point_checked_by_shape(drafted):
     bt = _Backtest({"ok": True, "id": name, "point": "width=x1.5", "row": row})
     assert lq.declare({}, {"id": name, "point": "width=x1.5"}, backtest=bt)["ok"]
     assert bt.calls == [["library", "declare", "--id", name, "--point", "width=x1.5"]]
-    for bad in ({"id": "library-x", "point": "base"}, {"id": name, "point": "--id"}, {"id": name}, {}):
+    copied = f"library-{STAMP}-c1a1"
+    bt.answer = {
+        "ok": True,
+        "id": copied,
+        "point": "base",
+        "row": drafted("library", copied, "base", mechanism="Why."),
+    }
+    assert lq.declare({}, {"id": copied, "point": "base"}, backtest=bt)["ok"], "an adapted copy's result"
+    for bad in ({"id": "library-x", "point": "base"}, {"id": name, "point": "--id"}, {"id": name}, {},
+                {"id": f"library-{STAMP}-c1a", "point": "base"}):  # fmt: skip
         out = lq.declare({}, bad, backtest=bt)
         assert out["code"] == "bad_request", bad
-    assert len(bt.calls) == 1, "a refused request asks the backtest nothing"
+    assert len(bt.calls) == 2, "a refused request asks the backtest nothing"
     out = lq.declare({}, {"id": name, "point": "base"}, backtest=_Backtest(None))
     assert out["code"] == "unavailable"
 
@@ -214,6 +242,20 @@ def test_the_review_lists_only_open_coverage_refusals_of_a_candidates_own_step(d
         ("c1", a, "not_covered"), ("c6", d, "covered")]  # fmt: skip
     assert len(asked) == 1, "one ask per batch"
     assert out["candidates"][0]["needs"][0]["fixes"][0]["kind"] == "add_to_full_set"
+
+
+def test_the_review_and_the_requeue_never_take_a_copy_for_its_parent(db):
+    """Passes on main, as `CANDIDATE_STEP` is unchanged; shown to fail by widening it by hand once to
+    admit `a<n>`."""
+    _insert(db, f"{STAMP}-c1a1", "failed", REFUSAL)
+    a = _insert(db, f"{STAMP}-c2", "failed", REFUSAL)
+    _insert(db, f"{STAMP}-c2a1", "done")
+    run, asked = _coverage({"c2": NOT_COVERED, "c1": COVERED, "c1a1": COVERED})
+    out = _review(db, run)
+    assert [(c["candidate"], c["task"]) for c in out["candidates"]] == [("c2", a)], "the parent stays listed"
+    retried = []
+    _requeue(db, run, retry=lambda t: retried.append(t) or {"ok": True, "id": 1})
+    assert retried == []
 
 
 def test_the_review_reads_past_the_queues_first_200_rows(db):

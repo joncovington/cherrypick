@@ -227,7 +227,8 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         return gridqueue.queue(cfg, req)
     if op == "library_queue":
         # The library screen of one scout batch (#1729): each candidate planned (split fixed, points
-        # counted) and its design-only replay queued. Saves no automation and writes no config.
+        # counted) and its design-only replay queued, or one adapted copy's when 'candidate' names it.
+        # Saves no automation and writes no config.
         return libraryqueue.queue(cfg, req)
     if op == "library_results":
         # Every library result's rows, rank and placebo (#1733). Reads only.

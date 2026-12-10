@@ -54,12 +54,15 @@ DRIVER = "packages/backtest/scripts/library_screen.py"
 KIND_BATCH = "advisor-scout-batch"
 STAMP = re.compile(r"\d{10}")
 #: A library result's name and one of its points (`backtest.library.RESULT_NAME`; `base` or `axis=value`).
-RESULT = re.compile(r"library-\d{10}-c[1-9][0-9]*")
+RESULT = re.compile(r"library-\d{10}-c[1-9][0-9]*(?:a[1-9][0-9]*)?")
+#: An adapted copy's id (`backtest.library.COPY_ID`): its parent's id and `a<n>`, `c4a1`.
+COPY = re.compile(r"c[1-9][0-9]*a[1-9][0-9]*")
 POINT = re.compile(r"base|[a-z_]+=[a-z0-9.]+")
 #: The screen script's coverage refusal (`library_screen.NOT_COVERED_WORDS`), held to it by
 #: `tests/test_libraryqueue.py`: a failed row whose note carries it was refused for coverage only.
 NOT_COVERED_WORDS = "our data does not cover a backtest of it"
-#: A candidate's own screen step, `<stamp>-c<n>`; a placebo's step is longer and never matches.
+#: A scout candidate's own screen step, `<stamp>-c<n>`; a placebo's step and an adapted copy's
+#: (`<stamp>-c<n>a<m>`) never match, so the review and the requeue read scout candidates only.
 CANDIDATE_STEP = re.compile(r"(\d{10})-(c[1-9][0-9]*)")
 #: The failure states a review lists: still needing someone, or set aside without a later run.
 REVIEWED = ("open", "dismissed")
@@ -73,10 +76,15 @@ COVERAGE_TIMEOUT_S = 600
 def queue(
     cfg: dict[str, Any], req: dict[str, Any], *, add: Callable[..., dict] = researchqueue.add
 ) -> dict[str, Any]:
-    """Queue the screen of every candidate of scout batch `req["batch"]` (its stamp, YYMMDDHHMM)."""
+    """Queue the screen of every candidate of scout batch `req["batch"]` (its stamp, YYMMDDHHMM), or,
+    with `req["candidate"]`, of that one adapted copy of a candidate in it (`c4a1`, written by the
+    screen script's `adapt`), which the screen checks against its parent."""
     stamp = req.get("batch")
     if not (isinstance(stamp, str) and STAMP.fullmatch(stamp)):
         return _err("library_queue needs the scout batch's stamp, YYMMDDHHMM, as 'batch'")
+    only = req.get("candidate")
+    if only is not None and not (isinstance(only, str) and COPY.fullmatch(only)):
+        return _err("library_queue's 'candidate' is an adapted copy's id, c1a1, ..")
     path = advisorfiles.scout_path(stamp, "batch")
     try:
         batch = json.loads(path.read_text(encoding="utf-8"))
@@ -89,6 +97,8 @@ def queue(
     candidates = batch.get("candidates") or []
     if not isinstance(candidates, list) or not all(isinstance(c, dict) for c in candidates):
         return _err(f"{path.name} does not hold a list of candidates", "invalid")
+    if only is not None:
+        candidates = [{"id": only, "name": None}]
     queued, skipped = [], []
     for c in candidates:
         cid = str(c.get("id"))

@@ -62,7 +62,13 @@ function fromLibrary(board: UseQueryResult<LibraryBoard>, ref: Extract<RunRef, {
     return { label: `${ref.result} · ${ref.point}`, kind: "library", spec: null, why, loading };
   }
   const why = row.automation === null ? "its settings could not be read" : null;
-  return { label: `${result.candidate.title} · ${settingLabel(row)}`, kind: "library", spec: row.automation, why, loading };
+  return {
+    label: `${result.candidate.title} · ${settingLabel(row, result.candidate)}`,
+    kind: "library",
+    spec: row.automation,
+    why,
+    loading,
+  };
 }
 
 function fromAutomation(q: UseQueryResult<BuilderDraftResult>, name: string): Resolved {
@@ -204,7 +210,7 @@ function AddRun({ refs, add }: { refs: RunRef[]; add: (r: RunRef) => void }) {
                 .filter((row) => row.automation !== null)
                 .map((row) => ({
                   ref: { kind: "library", result: r.name, point: row.id } as RunRef,
-                  text: `${r.candidate.title} · ${settingLabel(row)}`,
+                  text: `${r.candidate.title} · ${settingLabel(row, r.candidate)}`,
                 })),
             ),
           )

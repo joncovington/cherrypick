@@ -67,12 +67,17 @@ from . import exitgrid, ideasearch, paths, placebo, stats, variantgrid
 #: The scout's batch kind (`advisor.scout.KIND_BATCH`), held to its source by `tests/test_library.py`.
 KIND_BATCH = "advisor-scout-batch"
 KIND_PLAN = "library-plan"
+#: A copy of one scout candidate with one named change (`adapt`), sealed and written once.
+KIND_ADAPTED = "library-adapted-batch"
 KIND_RESULT = "library"
 PREFIX = "library-"
 #: The candidate as written, beside the grid's settings.
 BASE = "base"
 STAMP = re.compile(r"^\d{10}$")
-CANDIDATE_ID = re.compile(r"^c[1-9][0-9]*$")
+#: A scout candidate's id, and a copy's: its parent's id and `a<n>` (`c4a1`), never a copy of a copy.
+SCOUT_ID = re.compile(r"^c[1-9][0-9]*$")
+COPY_ID = re.compile(r"^(c[1-9][0-9]*)a([1-9][0-9]*)$")
+CANDIDATE_ID = re.compile(r"^c[1-9][0-9]*(?:a[1-9][0-9]*)?$")
 #: The design pass and the rank's floor: fewest trades, fewest sessions entered; the pass's cost stress.
 MIN_TRADES = 30
 MIN_SESSIONS = 20
@@ -91,6 +96,8 @@ def candidate(batch: Mapping[str, Any], cid: str) -> dict[str, Any]:
     """One admitted candidate of a scout batch, refused where the batch or the candidate was changed."""
     if batch.get("kind") != KIND_BATCH:
         raise Refused("not a scout batch")
+    if not (isinstance(cid, str) and SCOUT_ID.match(cid)):
+        raise Refused(f"a scout batch holds candidates c1, c2, .., never {cid!r}")
     if batch.get("sha256") != sealed(batch):
         raise Refused("the batch was changed after it was sealed")
     found = next(
@@ -104,13 +111,153 @@ def candidate(batch: Mapping[str, Any], cid: str) -> dict[str, Any]:
     return copy.deepcopy(dict(found))
 
 
+# --------------------------------------------------------------------------- adapted copies
+#: The changes a copy may make, each in words. Closed: a third is a reviewed addition.
+CHANGES = {
+    "monthly": "monthly expiries only",
+    "daily": "the entry (and a signal exit) read daily bars at the close, 15:55 to 16:00",
+}
+#: The window a `daily` change gives a trigger: it holds the end-of-day chains' 15:59 tick.
+CLOSE_WINDOW = {"open": "15:55", "close": "16:00"}
+
+
+def change_words(change: str) -> str:
+    """A copy's change as its result's base row and its draft word it: "adapted: ..."."""
+    return f"adapted: {CHANGES[change]}"
+
+
+def _daily(holder: dict[str, Any]) -> None:
+    trigger = holder.get("trigger")
+    if not isinstance(trigger, dict):
+        raise Refused("the daily change needs a trigger")
+    trigger["daily"] = True
+    trigger["window"] = dict(CLOSE_WINDOW)
+    holder.pop("bar_minutes", None)
+
+
+def adapted(automation: Mapping[str, Any], change: str) -> dict[str, Any]:
+    """The automation with one named change and nothing else; the one given is left as it was.
+    `monthly` sets `expiry.monthly`; `daily` makes the entry trigger, and a signal exit's, read daily
+    bars in the closing window (`CLOSE_WINDOW`), with no `bar_minutes`."""
+    if change not in CHANGES:
+        raise Refused(f"a copy's change is one of {', '.join(CHANGES)}, never {change!r}")
+    out = copy.deepcopy(dict(automation))
+    if change == "monthly":
+        if not isinstance(out.get("expiry"), dict):
+            raise Refused("the monthly change needs an expiry rule")
+        out["expiry"]["monthly"] = True
+        return out
+    entry = out.get("entry")
+    if not isinstance(entry, dict) or entry.get("kind") != "trigger":
+        raise Refused("the daily change needs an entry of kind trigger")
+    _daily(entry)
+    signal = (out.get("exit") or {}).get("signal")
+    if isinstance(signal, dict):
+        _daily(signal)
+    return out
+
+
+def adapted_file(stamp: str, copy_id: str) -> Path:
+    """Where copy `copy_id` of a candidate in scout batch `stamp` is written: beside the plans."""
+    if not (isinstance(stamp, str) and STAMP.match(stamp)) or not (
+        isinstance(copy_id, str) and COPY_ID.match(copy_id)
+    ):
+        raise Refused("a batch stamp is YYMMDDHHMM and a copy id c1a1, c1a2, ..")
+    return paths.library_adapted_dir() / f"adapted-{stamp}-{copy_id}.json"
+
+
+def copies(stamp: str, parent_id: str) -> dict[str, Path]:
+    """Every copy written of one scout candidate, by copy id."""
+    folder = paths.library_adapted_dir()
+    out = {}
+    for path in sorted(folder.glob(f"adapted-{stamp}-{parent_id}a*.json")) if folder.exists() else []:
+        cid = path.stem[len(f"adapted-{stamp}-") :]
+        m = COPY_ID.match(cid)
+        if m and m.group(1) == parent_id:
+            out[cid] = path
+    return out
+
+
+def adapted_batch(
+    scout: Mapping[str, Any],
+    scout_path: str,
+    parent: Mapping[str, Any],
+    change: str,
+    copy_id: str,
+    *,
+    now: str,
+) -> dict[str, Any]:
+    """The sealed derived batch of one copy: its parent's batch (home path and hash), the parent's id
+    and trade hash, the change, and the copy, the parent's words with the changed automation."""
+    automation = adapted(parent["automation"], change)
+    doc = {
+        "kind": KIND_ADAPTED,
+        "version": 1,
+        "parent": {
+            "batch": scout_path,
+            "sha256": scout.get("sha256"),
+            "candidate": parent.get("id"),
+            "trade_sha256": parent.get("trade_sha256"),
+        },
+        "change": change,
+        "created_at": now,
+        "candidates": [
+            {
+                **{k: copy.deepcopy(parent.get(k)) for k in ("name", "title", "mechanism", "sources")},
+                "id": copy_id,
+                "automation": automation,
+                "trade_sha256": automationkey.spec_sha(automation),
+                "adapted": {"from": parent.get("id"), "change": change, "words": change_words(change)},
+            }
+        ],
+    }
+    doc["sha256"] = sealed(doc)
+    return doc
+
+
+def write_adapted(path: Path, doc: Mapping[str, Any]) -> None:
+    """Write a derived batch once: a second write to the same file is refused."""
+    if path.exists():
+        raise Refused(f"{path.name} is written already: a copy is write-once")
+    jsonio.write_json_atomic(path, dict(doc))
+
+
+def adapted_candidate(scout: Mapping[str, Any], derived: Mapping[str, Any], copy_id: str) -> dict[str, Any]:
+    """Copy `copy_id` from its derived batch, refused unless it is exactly the named change of its
+    parent in the scout batch as admitted: the derived batch sealed, its parent hash the scout batch's,
+    the parent still its trade, and the copy's automation the change applied to the parent's."""
+    m = COPY_ID.match(copy_id) if isinstance(copy_id, str) else None
+    if m is None:
+        raise Refused(f"{copy_id!r} is not a copy's id")
+    if derived.get("kind") != KIND_ADAPTED:
+        raise Refused("not an adapted batch")
+    if derived.get("sha256") != sealed(derived):
+        raise Refused("the adapted batch was changed after it was sealed")
+    lineage = derived.get("parent") or {}
+    if lineage.get("sha256") != scout.get("sha256") or lineage.get("candidate") != m.group(1):
+        raise Refused("the adapted batch names another parent than this scout candidate")
+    parent = candidate(scout, m.group(1))
+    if lineage.get("trade_sha256") != parent["trade_sha256"]:
+        raise Refused("the parent no longer hashes to the trade the copy was made from")
+    found = [c for c in derived.get("candidates") or [] if isinstance(c, Mapping)]
+    if len(found) != 1 or found[0].get("id") != copy_id:
+        raise Refused(f"the adapted batch does not hold copy {copy_id}")
+    cand, change = found[0], derived.get("change")
+    want = adapted(parent["automation"], str(change))
+    if cand.get("automation") != want or cand.get("trade_sha256") != automationkey.spec_sha(want):
+        raise Refused(f"copy {copy_id} is not its parent with the change {change!r}")
+    if (cand.get("adapted") or {}).get("change") != change:
+        raise Refused(f"copy {copy_id} does not name its change")
+    return copy.deepcopy(dict(cand))
+
+
 def result_name(stamp: str, cid: str) -> str:
     """`library-<batch stamp>-<candidate id>`: never a Builder run's, idea search's, grid's or variant
     batch's name, so none of their readers takes a design-only run for a whole one."""
     if not (isinstance(stamp, str) and STAMP.match(stamp)) or not (
         isinstance(cid, str) and CANDIDATE_ID.match(cid)
     ):
-        raise Refused("a batch stamp is YYMMDDHHMM and a candidate id c1, c2, ..")
+        raise Refused("a batch stamp is YYMMDDHHMM and a candidate id c1, c2, .. (a copy's c1a1, ..)")
     return f"{PREFIX}{stamp}-{cid}"
 
 
@@ -256,6 +403,7 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
     c = result.get("candidate") or {}
     w = result.get("window") or {}
     setting = "" if point == BASE else f", {row.get('words') or point}"
+    adapted_from = c.get("adapted") if isinstance(c.get("adapted"), Mapping) else None
     return {
         "id": None,
         "study": None,
@@ -264,7 +412,12 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
         "legacy": False,
         "setup": c.get("name"),
         "side": "entry",
-        "structure": "a strategy found on the web, as published",
+        "structure": (
+            f"a strategy found on the web, adapted from candidate {adapted_from.get('from')}: "
+            f"{CHANGES.get(str(adapted_from.get('change')), adapted_from.get('change'))}"
+            if adapted_from
+            else "a strategy found on the web, as published"
+        ),
         "window": "held-out sessions of the candidate's window, from the split",
         "measure": "net per session after fees and slippage, every held-out session replayed",
         "expected": "positive: the strategy pays after costs",
@@ -291,6 +444,11 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
             "candidate": c.get("id"),
             "trade_sha256": row.get("trade_sha256"),
             "split": w.get("split"),
+            **(
+                {"adapted": {"from": adapted_from.get("from"), "change": adapted_from.get("change")}}
+                if adapted_from
+                else {}
+            ),
         },
     }
 
@@ -407,7 +565,18 @@ def automations(plan: Mapping[str, Any], batches: dict[str, Any] | None = None) 
     batch = batches[where]
     if not isinstance(batch, dict) or batch.get("sha256") != plan.get("batch_sha256"):
         raise Refused("its scout batch is not the one it was planned from")
-    cand = candidate(batch, str((plan.get("candidate") or {}).get("id")))
+    cid = str((plan.get("candidate") or {}).get("id"))
+    if batch.get("kind") == KIND_ADAPTED:
+        # A copy: its parent's scout batch is read too, and the copy checked as its named change.
+        parent_at = str((batch.get("parent") or {}).get("batch"))
+        if parent_at not in batches:
+            try:
+                batches[parent_at] = json.loads(ideafiles.from_home(parent_at).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise Refused("its parent's scout batch cannot be read") from exc
+        cand = adapted_candidate(batches[parent_at], batch, cid)
+    else:
+        cand = candidate(batch, cid)
     base = cand["automation"]
     legs = exitgrid.width_legs(plan.get("arm") or {})
     grid = plan.get("grid") or {}
@@ -503,7 +672,7 @@ def results() -> dict[str, Any]:
                                        "library_trials", "generated_at")},
             "licensed": licensed,
             "candidate": {k: (doc.get("candidate") or {}).get(k)
-                          for k in ("id", "name", "title", "mechanism", "sources")},
+                          for k in ("id", "name", "title", "mechanism", "sources", "adapted")},
             "signal": signal,
             "automations_refused": unsaved,
             "rows": [
@@ -523,7 +692,7 @@ def results() -> dict[str, Any]:
     return {"ok": True, "results": rows, "library_trials": trials, "ranking": ranking}
 
 
-RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*$")
+RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*(?:a[1-9][0-9]*)?$")
 
 
 def named(rid: str) -> tuple[Path, dict[str, Any]] | None:
