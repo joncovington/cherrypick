@@ -366,8 +366,6 @@ describe("automations' closed structures", () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(path.join(tmp, "automations", "paper_trades.db"), path.join(dir, "paper_trades.db"));
     const w = new Database(path.join(dir, "paper_trades.db"));
-    w.prepare("ALTER TABLE automations_positions ADD COLUMN estimated INTEGER").run();
-    w.prepare("ALTER TABLE automations_positions ADD COLUMN bounded INTEGER").run();
     w.prepare("UPDATE automations_positions SET floor_settled = 1 WHERE position_id = 'alpha:2026-11-03'").run();
     w.prepare("UPDATE automations_positions SET estimated = 1, bounded = 1 WHERE position_id = 'alpha:2026-11-02'").run();
     w.close();

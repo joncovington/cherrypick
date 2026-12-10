@@ -230,6 +230,9 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # The position a roll closed to open this one (`engine.roll_position`): the cycle before it, its
         # long carried. Null on every position entered by a decision.
         "rolled_from": "TEXT",
+        # When a person asked for the position to be closed (`cli close`): the next priced tick closes it
+        # whole as `manual`. Null when none; kept on the row after the close.
+        "close_requested_at": "TEXT",
     },
     # A leg's own expiry when it is not the position's (a calendar's far leg); null on every other leg.
     "automations_legs": {"expiration": "TEXT"},
@@ -351,6 +354,23 @@ def set_peak_pnl(conn, position_id: str, value: float) -> None:
         (value, position_id),
     )
     conn.commit()
+
+
+def set_close_request(conn, position_id: str, ts: str | None) -> int:
+    """Set (`ts`) or withdraw (None) a close request on an open position; the rows changed."""
+    if ts is None:
+        sql = (
+            "UPDATE automations_positions SET close_requested_at = NULL"
+            " WHERE position_id = ? AND status = 'open'"
+        )
+        args: tuple = (position_id,)
+    else:
+        sql = (
+            "UPDATE automations_positions SET close_requested_at = COALESCE(close_requested_at, ?)"
+            " WHERE position_id = ? AND status = 'open'"
+        )
+        args = (ts, position_id)
+    return conn.execute(sql, args).rowcount
 
 
 def open_legs(conn) -> dict[str, list]:

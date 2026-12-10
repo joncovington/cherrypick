@@ -31,7 +31,9 @@ def test_the_refreshed_stores_are_the_nightly_store_and_everything_the_full_set_
     long = {fullset.long_store(s) for s in fullset.LONG_SYMBOLS}
     assert stores.REFRESHED == {"SPX-60s.db", "eod_chains.db", "open_interest.db"} | full | added | long
     # A per-study store stays for reproducing a finished result and is not kept current.
-    assert {"SPX-60s-wide.db", "flow.db", "intraday_chains.db", "SPX-15s.db"}.isdisjoint(stores.REFRESHED)
+    assert {"SPX-60s-wide.db", "flow.db", "intraday_chains.db", "SPX-15s.db", "stock_minutes.db"}.isdisjoint(
+        stores.REFRESHED
+    )
 
 
 # --- the latest closed session ---------------------------------------------------------------------

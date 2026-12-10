@@ -10,6 +10,8 @@ the vendor's licence decides where data and results may go.
    in the config names it. Options Value serves intraday quotes and open interest from 2020, two
    requests at a time; the fetch computes delta and IV from the quotes. Options Standard adds the
    vendor's own greeks and IV, option prints and history from 2016, four at a time.
+   The stock Value tier serves stock quotes each minute, 04:00 to 20:00 ET, and end-of-day closes
+   from 2021-01-04 (`fetch-stock-minutes`).
 2. **Store it in the keyring** (never in a file):
 
    ```

@@ -333,7 +333,8 @@ time (ten minutes), or no progress file at all, on the list of research tasks th
 (`researchqueue.quiet`): a network call, a Python loop or a scan the script does not count shows there.
 A keyed fetch opens its progress through `fetchprogress.track`: the whole list split by symbol, the
 requests it holds skipped, one count per handled request, a stop note, and `failed` on an abort or an
-exception. Every pooled fetch is on it (`intradayfetch`, `chainfetch`, `addonfetch`, `flowfetch`, `oifetch`);
+exception. Every pooled fetch is on it (`intradayfetch`, `chainfetch`, `addonfetch`, `flowfetch`, `oifetch`,
+`stockfetch`);
 `fetch` (sessions) and `vixfetch` are plain loops and open their own Reporter.
 
 ## The runner

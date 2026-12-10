@@ -249,6 +249,10 @@ describe("automations' models", () => {
     expect(howEnded("hold")).toBe("closed after its sessions held");
   });
 
+  it("words a close made by hand", () => {
+    expect(howEnded("manual")).toBe("closed by hand");
+  });
+
   it("states a closed structure's exit and its three costs apart, net on the card", () => {
     const m = closedModel(closed());
     expect(m.cash).toBe(101.2);

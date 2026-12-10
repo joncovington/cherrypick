@@ -8,6 +8,10 @@ close that has not posted is no reference.
 row's `prev_day_close` first (the exchange's settle, written as D opens), else D-1's `day_close`,
 which the summary backfill writes once D-1 is over. Never a last trade: the fund trades after the
 bell, and its 20:00 print is not its close.
+
+**A session's own close** (`day_close`, for `close_reset`) is session D's own row's `day_close`, and
+never `prev_day_close`. On D itself it is a running figure that settles later, so the loop reads it
+once, at its first tick at or after D's close, and latches what it read (`paper_loop.close_window`).
 """
 
 from __future__ import annotations
@@ -69,3 +73,24 @@ def reference_close(db_path, symbol: str, session: date) -> float | None:
     if before is not None and before["day_close"] is not None and float(before["day_close"]) > 0:
         return float(before["day_close"])
     return None
+
+
+def day_close(db_path, symbol: str, session: date) -> float | None:
+    """Session `session`'s own `day_close` as the cache holds it now, or None: a running figure on the
+    day itself, the settled close afterwards. Never `prev_day_close`."""
+    path = Path(db_path)
+    if not path.exists():
+        return None
+    conn = _connect_ro(path)
+    try:
+        row = conn.execute(
+            "SELECT day_close FROM stream_summary WHERE symbol = ? AND trade_date = ?",
+            (symbol.strip().upper(), session.isoformat()),
+        ).fetchone()
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        conn.close()
+    if row is None or row["day_close"] is None or float(row["day_close"]) <= 0:
+        return None
+    return float(row["day_close"])

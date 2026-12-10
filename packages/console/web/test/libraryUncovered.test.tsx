@@ -51,6 +51,13 @@ describe("the not-covered review", () => {
     expect(out).toContain("chain (all) at 1m");
   });
 
+  it("names a licensed store that holds the monthlies as licensed", () => {
+    const licensed = fixWords({ kind: "monthly_candidate", source: "vendor-mid-spy", first: null, through: null, licensed: true, why: "" });
+    expect(licensed).toContain("covered by the licensed store vendor-mid-spy");
+    const own = fixWords({ kind: "monthly_candidate", source: "dolt-chains", first: null, through: null, why: "" });
+    expect(own).toContain("covered by dolt-chains");
+  });
+
   it("says a covered candidate is queued again at the next requeue, and offers no button", () => {
     const out = html(BOARD);
     expect(out).toContain("covered now: queued again at the next requeue");

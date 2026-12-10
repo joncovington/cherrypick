@@ -225,7 +225,7 @@ export const HISTORY_DEFS: ColumnDef<AutomationsHistoryRow>[] = [
     id: "how",
     header: "exit",
     title:
-      "touch (spot hit the arm's level), profit_target, time (minutes before expiry), roll (the short bought back and sold again, the long carried to the next row at its mid) or settlement (held to the posted close)",
+      "touch (spot hit the arm's level), profit_target, time (minutes before expiry), roll (the short bought back and sold again, the long carried to the next row at its mid), manual (closed by hand) or settlement (held to the posted close)",
     kind: "describe",
     className: "muted",
     render: (r) => r.exitReason ?? "—",

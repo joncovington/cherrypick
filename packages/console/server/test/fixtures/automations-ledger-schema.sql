@@ -107,9 +107,11 @@ CREATE TABLE automations_positions (
     best_mark_time      TEXT,
     peak_pnl            REAL,
     floor_settled       INTEGER,
+    estimated           INTEGER,
+    bounded             INTEGER,
     created_at          TEXT,
     updated_at          TEXT
-, assignment_exposed_at TEXT);
+, assignment_exposed_at TEXT, rolled_from TEXT, close_requested_at TEXT);
 CREATE TABLE automations_snapshots (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     ts            TEXT NOT NULL,

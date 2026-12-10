@@ -386,6 +386,7 @@ def fixes(suggestion: Mapping[str, Any], symbol: str) -> list[dict[str, Any]]:
             found.append({
                 "kind": "monthly_candidate",
                 **{k: monthly.get(k) for k in ("source", "first", "through")},
+                **({"licensed": True} if monthly.get("licensed") is True else {}),
                 "why": "monthlies are covered: a candidate on monthly expiries is a different candidate",
             })  # fmt: skip
         if need.get("why") and not isinstance(near, Mapping):

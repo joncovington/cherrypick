@@ -615,6 +615,46 @@ class ThetaDataClient:
                 seen.setdefault(r.timestamp.timestamp(), value)
         return sorted(seen.items())
 
+    def stock_quotes(self, symbol: str, day: str) -> list[dict]:
+        """A stock's quote each minute of `day`, extended hours 04:00 to 20:00 ET, as served (the
+        vendor does not adjust history for splits): [{ts, bid, ask, bid_size, ask_size}], `ts` epoch
+        seconds of the vendor's ET wall-clock stamp, a missing value None."""
+        df = self._call(
+            "stock_history_quote",
+            symbol=symbol,
+            date=date.fromisoformat(day),
+            interval="1m",
+            start_time="04:00:00",
+            end_time="20:00:00",
+        )
+        return [
+            {
+                "ts": _et(r.timestamp).timestamp(),
+                "bid": _num(r.bid),
+                "ask": _num(r.ask),
+                "bid_size": int(r.bid_size) if _num(r.bid_size) is not None else None,
+                "ask_size": int(r.ask_size) if _num(r.ask_size) is not None else None,
+            }
+            for r in df.itertuples(index=False)
+        ]
+
+    def stock_closes(self, symbol: str, start: str, end: str) -> dict:
+        """A stock's end-of-day close for each session in [start, end], asked for in windows under
+        the vendor's 365-day limit, each dated by the row's own stamp: {session: close}. An undated
+        row or a close that is not positive is left out. A refusal is raised: the caller decides."""
+        out = {}
+        lo, last = date.fromisoformat(start), date.fromisoformat(end)
+        while lo <= last:
+            hi = min(lo + timedelta(days=MAX_RANGE_DAYS - 1), last)
+            df = self._call("stock_history_eod", symbol=symbol, start_date=lo, end_date=hi)
+            for r in df.itertuples(index=False):
+                stamp = getattr(r, "created", None) or getattr(r, "last_trade", None)
+                close = _num(getattr(r, "close", None))
+                if stamp is not None and close is not None and close > 0:
+                    out[stamp.date().isoformat()] = close
+            lo = hi + timedelta(days=1)
+        return out
+
     def index_closes(self, symbol: str, start: str, end: str) -> dict:
         """Closes in [start, end], asked for in windows under the vendor's 365-day limit. A window
         the account's index tier refuses is skipped, not fatal: the caller falls back per session."""
