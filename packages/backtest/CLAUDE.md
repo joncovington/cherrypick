@@ -65,7 +65,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   only what the declaration decides: the correction log, an unfilled `RULE`, the `CHAIN`, `requests`,
   `trades`, `report` and a `result_doc`, and a `main` that hands its `plan` and `study` steps to
   `study.common.cli` (the progress file, the study's own requested paths, their fingerprint as
-  `inputs`, the rows beside the result and the result, a smoke always marked for the queue). The
+  `inputs`, the rows beside the result and the result, a smoke always marked for the queue). A
+  `trades` that also prices each trade at mid returns `common.Fills(model, mid)`: the verdict reads
+  `model`, and the rows file carries `mid` beside it, cut to the same parts, as a reading. The
   stamp counts `common`'s own imports as the script's (the kit's `rule`, `run`, `rows`, `inputs` and
   `observation`, core's `treasury`), so a change to any of them marks the study's result stale. Its result is the kit's block with each arm's
   one-line `why` (`common.result_doc`), the shape the queue records a verdict from

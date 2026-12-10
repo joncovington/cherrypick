@@ -10,6 +10,10 @@
 - `result_doc` and `rows_file` (a judged study), `observation_doc` and `observation_rows_file` (an
   observation, never judged): the defaults a script's own `result_doc` calls and `cli` writes the
   rows with. A script replaces either by passing its own.
+- `Fills`: what `trades` returns when it also replays each trade at mid. The verdict, what is
+  reported beside it and the long run read the `model` fill only; the rows file carries `mid` beside
+  it, cut to the same parts, so Compare › studies can show it as a reading. Plain arms write `model`
+  alone.
 
 No finished script imports this module. The stamp (`orchestrator/studyversion.py`) counts this
 module's own direct imports as an importer's, so an edit here, or to any module imported below
@@ -28,6 +32,7 @@ import sqlite3
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 from cherrypick.core import treasury
 from cherrypick.core.jsonio import write_text_atomic
@@ -40,6 +45,14 @@ from cherrypick.backtest.study import run as study_run
 from cherrypick.backtest.study.inputs import Inputs
 
 Arms = dict[str, list[dict]]
+
+
+class Fills(NamedTuple):
+    """Each arm's trades at the verdict's fill (`model`) and, replayed at mid, the same arms (`mid`)."""
+
+    model: Arms
+    mid: Arms
+
 
 #: The licence note a result carries (the wording 41 recorded scripts use).
 LICENSE = "derived from licensed vendor data: never commit or publish"
@@ -95,13 +108,28 @@ def result_doc(item: int, rule: dict, arms: Arms, report: Callable[[list[dict]],
     return doc
 
 
-def rows_file(item: int, arms: Arms, doc: dict) -> list[dict]:
+def _by_fill(arms: Arms, mid: Arms | None) -> dict[str, Arms]:
+    """The fills the rows file carries: `model`, and `mid` when the study replayed it, on no arm the
+    model fill lacks (its rows would be cut to parts no verdict read)."""
+    if mid is None:
+        return {"model": arms}
+    if stray := sorted(set(mid) - set(arms)):
+        raise ValueError(f"the mid fill names arms the model fill lacks: {', '.join(stray)}")
+    return {"model": arms, "mid": mid}
+
+
+def _days(by_fill: dict[str, Arms]) -> list[str]:
+    return sorted(r["date"] for arms in by_fill.values() for rows in arms.values() for r in rows)
+
+
+def rows_file(item: int, arms: Arms, doc: dict, mid: Arms | None = None) -> list[dict]:
     """A judged study's rows: each arm's trades over the run, cut to the parts its verdict read,
-    under the one fill `model`."""
-    days = sorted(r["date"] for rows in arms.values() for r in rows)
+    under the fill `model` and, when given, `mid` (a reading, never judged)."""
+    by_fill = _by_fill(arms, mid)
+    days = _days(by_fill)
     span = {"from": days[0], "through": days[-1]} if days else {"from": "", "through": ""}
     return kit_rows.lines(
-        study=f"item{item}", block=doc, inputs=doc["inputs"], by_fill={"model": arms}, verdict_fill="model",
+        study=f"item{item}", block=doc, inputs=doc["inputs"], by_fill=by_fill, verdict_fill="model",
         judged=span,
     )  # fmt: skip
 
@@ -115,34 +143,43 @@ def observation_doc(
     return kit_obs.result_doc(rule=rule, observation=observation, arms=arms, inputs=inputs, beside=beside)
 
 
-def observation_rows_file(item: int, arms: Arms, doc: dict) -> list[dict]:
-    """An observation's rows: each arm's trades under the one fill `model`, in one unjudged window over
-    the run."""
-    days = sorted(r["date"] for rows in arms.values() for r in rows)
+def observation_rows_file(item: int, arms: Arms, doc: dict, mid: Arms | None = None) -> list[dict]:
+    """An observation's rows: each arm's trades under the fill `model` and, when given, `mid`, in one
+    unjudged window over the run."""
+    by_fill = _by_fill(arms, mid)
+    days = _days(by_fill)
     windows = [{"key": "read", "from": days[0], "through": days[-1]}] if days else []
-    return kit_obs.lines(study=f"item{item}", inputs=doc["inputs"], by_fill={"model": arms}, windows=windows)
+    return kit_obs.lines(study=f"item{item}", inputs=doc["inputs"], by_fill=by_fill, windows=windows)
 
 
 # --------------------------------------------------------------------------- the steps
-def _default_rows(item: int, observation: bool) -> Callable[[Arms, dict], list[dict]]:
+def _default_rows(item: int, observation: bool) -> Callable[[Arms | Fills, dict], list[dict]]:
     build = observation_rows_file if observation else rows_file
-    return lambda arms, doc: build(item, arms, doc)
+
+    def rows(got: Arms | Fills, doc: dict) -> list[dict]:
+        if isinstance(got, Fills):
+            return build(item, got.model, doc, got.mid)
+        return build(item, got, doc)
+
+    return rows
 
 
 def cli(
     item: int,
     *,
     requests: Callable[[], list[dict]],
-    trades: Callable[[Inputs, sqlite3.Connection, object], Arms],
+    trades: Callable[[Inputs, sqlite3.Connection, object], Arms | Fills],
     result_doc: Callable[[Arms], dict],
-    rows_file: Callable[[Arms, dict], list[dict]] | None = None,
+    rows_file: Callable[[Arms | Fills, dict], list[dict]] | None = None,
     observation: bool = False,
     description: str | None = None,
     argv: list[str] | None = None,
 ) -> int:
-    """Run a study script's `plan` or `study` step from its command line. `result_doc(arms)` is the
-    script's; `cli` puts the paths' fingerprint into it as `inputs`. `rows_file(arms, doc)` defaults
-    to this module's `rows_file`, or `observation_rows_file` for an observation."""
+    """Run a study script's `plan` or `study` step from its command line. `trades` returns each arm's
+    trades, or `Fills` to write a mid fill beside them. `result_doc(arms)` is the script's, handed the
+    model fill; `cli` puts the paths' fingerprint into it as `inputs`. `rows_file(got, doc)`, handed
+    what `trades` returned, defaults to this module's `rows_file`, or `observation_rows_file` for an
+    observation."""
     ap = argparse.ArgumentParser(description=description)
     sub = ap.add_subparsers(dest="step", required=True)
     sub.add_parser("plan").add_argument("--out", default=None)
@@ -162,13 +199,13 @@ def cli(
     conn = chain_store()
     try:
         with study_run.reporter(item, args.smoke) as rep:
-            arms = trades(inputs, conn, rep)
+            got = trades(inputs, conn, rep)
             read = inputs.fingerprint(conn)
     finally:
         conn.close()
-    doc = result_doc(arms)
+    doc = result_doc(got.model if isinstance(got, Fills) else got)
     doc["inputs"] = read
-    lines = (rows_file or _default_rows(item, observation))(arms, doc)
+    lines = (rows_file or _default_rows(item, observation))(got, doc)
     kit_rows.write(Path(args.out).parent if args.out else results, lines, smoke=args.smoke)
     write = kit_obs.write_result if observation else study_run.write_result
     return write(doc, smoke=args.smoke, results=results, out=args.out)

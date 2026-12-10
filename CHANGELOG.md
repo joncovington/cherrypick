@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### What's new
 
+- **A new study can record its mid fill beside the verdict's.** A study on the shared kit whose
+  replay also prices each trade at mid returns both fills, and its rows file carries the mid fill
+  beside the one its verdict read, cut to the same parts, so Compare › studies shows it under the mid
+  toggle. The verdict still reads the verdict's fill only.
 - **New studies share one copy of their plumbing** (#2000). `cherrypick.backtest.study.common` holds the
   results folder, the Treasury rate reader, the read-only chain store, the zero-bid two-sided quote test
   and the licence note, each pinned by test to the recorded script it came from. No finished script

@@ -111,7 +111,10 @@ def trades(inputs: common.Inputs, conn, rep) -> dict[str, list[dict]]:
     Report as it goes, overall and per symbol: `rep.split("sessions", [symbol for each (symbol,
     session) to replay], unit="days")` before the loop and `rep.advance("sessions", key=symbol,
     current=day)` after each one (open an inner phase for any loop that repeats per session, such as
-    placebo draws), so the queue can tell a slow run from a stuck one, and which symbol it is on."""
+    placebo draws), so the queue can tell a slow run from a stuck one, and which symbol it is on.
+
+    Where every trade also has a price at mid, return `common.Fills(model=arms, mid=mid_arms)`: the
+    verdict reads `model` only, and the rows file carries `mid` beside it for Compare › studies."""
     raise NotImplementedError("item {n}: replay the declared rule")
 
 
@@ -280,7 +283,9 @@ def trades(inputs: common.Inputs, conn, rep) -> dict[str, list[dict]]:
 
     Report as it goes, overall and per symbol: `rep.split("sessions", [symbol for each (symbol,
     session) to replay], unit="days")` before the loop and `rep.advance("sessions", key=symbol,
-    current=day)` after each one, so the queue can tell a slow run from a stuck one."""
+    current=day)` after each one, so the queue can tell a slow run from a stuck one. Where every trade
+    also has a price at mid, return `common.Fills(model=arms, mid=mid_arms)`: its count and what is
+    reported are `model`'s, and the rows file carries `mid` beside it."""
     raise NotImplementedError("item {n}: replay the declared structure")
 
 
