@@ -13314,7 +13314,7 @@ item 97's rule changed once, after a look, and it is judged as a new item.
     other same-day spreads (items 122-124), with nothing earlier to confirm it against. Recorded as a full
     verdict at the user's call.
 - **Data and results:** `packages/backtest/scripts/breakdown_call_spread_stop_item130.py study`, on the
-  study kit's minute-store mode (`common.cli(minute=MINUTE)`), queued with `run.py queue-chain` (a smoke
+  study kit's minute-store mode (`common.step` over `minutesource.source(MINUTE)`), queued with `run.py queue-chain` (a smoke
   over the window's first ten sessions, then the study). It reads `SPX-60s-full.db`, the broker's SPX
   daily bars, the Treasury curve and Cboe's VIX closes (the replay's own). Licensed: results stay under
   `~/.cherrypick/data/backtest/results/research/item130/`, and this plan records the verdict without
