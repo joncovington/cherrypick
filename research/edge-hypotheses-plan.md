@@ -12613,8 +12613,9 @@ part (below). First declared before any option price was read for it, and change
     found the 2016-2019 part held too few expiry cycles for the 100 floor: a certain no verdict
     that would never read the holdout. The design part is dropped, as the suite's rule allows when
     there is too little pre-2020 data, and the study is judged once on every cycle from 2021. 2020
-    goes with it: the current subscription cannot fetch it, and the store holds it as thinly as the
-    design years. The window is set after a look at how many cycles exist, never at a price.
+    was left out with it, on a wrong reading that the current subscription could not fetch it: the
+    subscription fetches from 2020-01-01, and item 128 reads 2020. The window is set after a look at
+    how many cycles exist, never at a price.
   - **Coverage:** an entry whose chain was never answered, or where the current or the block band's
     leg cannot be priced, is skipped for that side and counts against the 10% floor; an unlisted one
     is not eligible. The HV band's leg is priced where it can be and never drops or skips a pair.
