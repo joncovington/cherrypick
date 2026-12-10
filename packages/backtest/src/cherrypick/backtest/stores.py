@@ -11,15 +11,16 @@ declared -- the Data tab shows that last kind as a fault, so a new store is decl
 A test drives the same check off the directory, so an undeclared writer is caught where it lands.
 
 **Refreshed stores** (`REFRESHED`, #1769): the ones a new study reads and that are kept current, the
-nightly store and everything the full set writes (its stores, its additions', and its end-of-day
-chains and open interest). `freshness` says how far each has been answered against the latest closed
-session (`latest_closed`): each symbol's last complete session in its request ledger, a same-day
-store's days with no same-day expiry counting as answered, a shared store judged on the full set's
-symbols and its additions only. Two or more sessions behind is `behind`; anything it cannot tell
-(missing, unreadable, no ledger, a symbol not fetched yet, a count overtaken by a write) is
-`unknown`, never fresh. It is computed when read, from the cached counts and the calendar. Every
-other store stays for reproducing a finished result and takes no new reader: `unrefreshed_reads`
-names one in a script's source, and a test holds new studies' scripts to it.
+nightly store and everything the full set writes (its stores, its additions', its end-of-day chains and
+open interest, and the stock minutes of the stocks it keeps, `fullset.STOCK_SYMBOLS`). `freshness` says
+how far each has been answered against the latest closed session (`latest_closed`): each symbol's last
+complete session in its request ledger, a same-day store's days with no same-day expiry counting as
+answered, a shared store judged on the full set's symbols and its additions only, the stock store on the
+stocks the set keeps. Two or more sessions behind is `behind`; anything it cannot tell (missing,
+unreadable, no ledger, a symbol not fetched yet, a count overtaken by a write) is `unknown`, never
+fresh. It is computed when read, from the cached counts and the calendar. Every other store stays for
+reproducing a finished result and takes no new reader: `unrefreshed_reads` names one in a script's
+source, and a test holds new studies' scripts to it.
 """
 
 from __future__ import annotations
@@ -134,10 +135,12 @@ STORES: list[dict[str, Any]] = [
     },
     {
         "file": "stock_minutes.db",
+        "refreshed": True,
         "holds": "stock quotes each minute, 04:00 to 20:00 ET, and each session's end-of-day close, as "
         "served (not split-adjusted), from 2021-01-04",
-        "built_by": "python -m cherrypick.backtest fetch-stock-minutes --symbols A,B --from D --to D",
-        "used_by": "none yet: fetched for the ladder's retests on stock minutes",
+        "built_by": "python -m cherrypick.backtest fetch-stock-minutes --symbols A,B --from D --to D "
+        "(the full set's stock-minutes step, nightly for fullset.STOCK_SYMBOLS)",
+        "used_by": "none yet: kept for the retests on stock minutes (the ladder, items 39 and 89)",
     },
     {
         "file": "addon_weeklies.db",
@@ -426,7 +429,7 @@ def inventory(
 # --- freshness (#1769) ---------------------------------------------------------------------------------
 
 #: The tables that say which sessions a store has been answered for, per symbol.
-ANSWERED = ("vendor_sessions", UNLISTED, "intraday_chain_requests", "eod_chain_days", "oi_days")
+ANSWERED = ("vendor_sessions", UNLISTED, "intraday_chain_requests", "eod_chain_days", "oi_days", "stock_days")
 #: Sessions behind the latest closed one that are still fresh: the full set's refresh plans through
 #: the day before the night it runs (`fetch_full_set.last_session`), never a session the vendor may not
 #: have published, so a store it keeps is one session behind until the next night.
@@ -458,6 +461,7 @@ OWN: dict[str, tuple[str, ...]] = {
         for f in (fullset.near_store, fullset.mid_store)
     },
     **{fullset.long_store(s): (fullset.SPEC[s]["long_root"],) for s in fullset.LONG_SYMBOLS},
+    "stock_minutes.db": fullset.STOCK_SYMBOLS,
 }
 
 

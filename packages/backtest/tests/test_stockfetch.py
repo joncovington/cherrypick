@@ -306,6 +306,6 @@ def test_the_status_read_answers_from_the_ledger_alone(monkeypatch, tmp_path, ca
     assert json.loads(capsys.readouterr().out)["symbols"]["TQQQ"]["days"] == {"complete": 1}
 
 
-def test_the_store_is_declared_and_not_kept_current():
+def test_the_store_is_declared_and_kept_current():
     (entry,) = [e for e in stores.STORES if e["file"] == "stock_minutes.db"]
-    assert "fetch-stock-minutes" in entry["built_by"] and "stock_minutes.db" not in stores.REFRESHED
+    assert "fetch-stock-minutes" in entry["built_by"] and "stock_minutes.db" in stores.REFRESHED

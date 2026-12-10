@@ -10,7 +10,8 @@ script writes that module's request files into the set's result folder
 (`results/research/fullset/` under the backtest data directory) and declares the chain the research
 queue runs over them: a ten-request probe first, then the same-day stores, the end-of-day paths, open
 interest, the near expiries at one minute, the middle expiries at five minutes, one underlying at
-a time, and last SPX's long monthlies at five minutes, after a probe of their own. Every fetch goes
+a time, SPX's long monthlies at five minutes, after a probe of their own, and last the stock minutes
+of `fullset.STOCK_SYMBOLS` from the stock tier's first session. Every fetch goes
 through the queue, so it keeps clear of the nightly fetch and of a held vendor session; nothing here
 calls the vendor.
 
@@ -105,6 +106,9 @@ CHAIN = (
      "task_args": {"requests": "{results}/sample_long.json", "workers": 2}},
     {"step": "long-spx", "kind": "fetch-intraday-chains",
      "task_args": {"requests": "{results}/long_SPX.json", "workers": 2}, "repeat": 2},
+    {"step": "stock-minutes", "kind": "fetch-stock-minutes",
+     "task_args": {"symbols": ["TQQQ", "SOXL", "SPY", "QQQ", "IWM", "DIA", "SVXY", "SHV"],
+                   "from": "2021-01-04", "to": "{last_session}", "workers": 2}},
 )  # fmt: skip
 
 #: One added underlying's rows (`add`, then the orchestrator's `fullset_add`), `{symbol}` its symbol,
