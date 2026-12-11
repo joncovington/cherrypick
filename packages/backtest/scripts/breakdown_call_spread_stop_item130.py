@@ -59,8 +59,10 @@ RULE = {
 CONTROL_RULE = {"draws": 20, "seed": 130, "t_bar": 2.0, "halves": "2023-07-01", "min_n": 150}
 
 #: The window: the full set's SPX same-day store at one minute, from the vendor's first session; a
-#: session the store holds no same-day expiry for has no trade.
-MINUTE = {"store": "SPX-60s-full.db", "from": "2020-01-02", "through": "2026-12-08", "smoke_sessions": 10}
+#: session the store holds no same-day expiry for has no trade. The smoke reads the first 30 sessions:
+#: the signal's EMA needs two stored sessions of bars, and before 2022-05-16 only about three sessions
+#: in five are stored, so the first ten held no firing.
+MINUTE = {"store": "SPX-60s-full.db", "from": "2020-01-02", "through": "2026-12-08", "smoke_sessions": 30}
 SYMBOL = "SPX"
 
 #: The signal as item 97 states it; the level is the previous session's daily low.
