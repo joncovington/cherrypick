@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { EarningsHistoryReport, EarningsHistoryStats } from "@console/shared";
+import { historyStats, type EarningsHistoryReport, type EarningsHistoryStats } from "@console/shared";
 import { useEarningsHistory } from "../../lib/api";
 
 /**
  * A calendar name's past reports, drawn under its row on the earnings tab: for each report the full
  * straddle as a whisker (the expected move as the broker shows it), the reaction day's close as a bar,
  * its high and low as ticks and its open as a dashed tick, all from the close before the report; the
- * upcoming report's straddle last. Every figure is the reader's (`readers/earningsHistory.ts`, from
- * `scripts/fetch_earnings_history.py`); this draws them and decides nothing.
+ * upcoming report's straddle last. Every report is the reader's (`readers/earningsHistory.ts`, from
+ * `scripts/fetch_earnings_history.py`); the stats strip sums the reports on screen.
  */
 
 const COUNTS = [8, 12, 0] as const; // 0 = every report held
@@ -318,7 +318,7 @@ export function EarningsReaction({ symbol, reportDate, upcomingPct }: { symbol: 
           ))}
         </div>
       </div>
-      <ReactionStats s={data.stats} upcomingPct={upcomingPct} />
+      <ReactionStats s={historyStats(shown)} upcomingPct={upcomingPct} />
       <div className="er-scroll" ref={scroller}>
         <ReactionChart reports={shown} upcoming={{ date: reportDate, pct: upcomingPct }} selected={pick} onSelect={setSelected} />
       </div>
@@ -329,8 +329,8 @@ export function EarningsReaction({ symbol, reportDate, upcomingPct }: { symbol: 
         from Dolt's chains (monthlies, so it can carry days or weeks past the report); for this report, the calendar's own straddle. The
         screens use 85% of it. Closed inside: the close within the straddle; traded inside: the high and the low both within it. Moves run
         from the close before the report; prices are Dolt's.
-        {past.some((r) => r.source === "yahoo") ? " * date from Yahoo, filling a report Dolt's calendar lacks." : ""} The averages read
-        every report held with a chain, whatever is shown.
+        {past.some((r) => r.source === "yahoo") ? " * date from Yahoo, filling a report Dolt's calendar lacks." : ""} The stats read the
+        reports shown that have a chain.
       </p>
     </div>
   );

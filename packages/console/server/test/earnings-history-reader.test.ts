@@ -3,12 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ConsoleConfig } from "../src/config.js";
-import { historyStats, isHistorySymbol, readEarningsHistory } from "../src/readers/earningsHistory.js";
+import { historyStats } from "@console/shared";
+import { isHistorySymbol, readEarningsHistory } from "../src/readers/earningsHistory.js";
 import { fullStraddlePct } from "../src/readers/earningsCalendar.js";
 
 /**
- * The earnings history reader renames `fetch_earnings_history.py`'s file and sums the reports that have
- * both a straddle and a reaction. What it must get right: the fields carried across, a report without a
+ * The earnings history reader renames `fetch_earnings_history.py`'s file; `historyStats` sums the reports
+ * that have both a straddle and a reaction. What it must get right: the fields carried across, a report without a
  * straddle or a reaction left out of the sums, the shares, an absent file read as not present, and a
  * symbol that is not a ticker never reaching a path.
  */
@@ -60,8 +61,8 @@ describe("readEarningsHistory", () => {
     expect(p.reports[4]).toMatchObject({ date: "2026-12-10", skipped: "no prices", closePct: null, straddlePct: null });
   });
 
-  it("sums only the reports with a straddle and a reaction", () => {
-    const s = readEarningsHistory(config, "COST").stats;
+  it("historyStats sums only the reports with a straddle and a reaction", () => {
+    const s = historyStats(readEarningsHistory(config, "COST").reports);
     expect(s.n).toBe(3);
     expect(s.avgStraddlePct).toBe(4);
     expect(s.avgMovePct).toBe(3); // |-6|, 1, |-2|
@@ -74,8 +75,6 @@ describe("readEarningsHistory", () => {
     const p = readEarningsHistory(config, "NKE");
     expect(p.present).toBe(false);
     expect(p.reports).toEqual([]);
-    expect(p.stats.n).toBe(0);
-    expect(p.stats.avgStraddlePct).toBeNull();
   });
 
   it("never turns a symbol that is not a ticker into a path", () => {

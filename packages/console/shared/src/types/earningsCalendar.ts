@@ -250,5 +250,4 @@ export interface EarningsHistoryPayload {
   /** "read", or Yahoo's failure for this name's last build. */
   yahoo: string | null;
   reports: EarningsHistoryReport[];
-  stats: EarningsHistoryStats;
 }
