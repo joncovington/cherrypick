@@ -56,6 +56,7 @@ from cherrypick.core import redact as _redact
 from cherrypick.core.clock import ET, hhmm_to_min, minute_of_day, now_et, now_iso
 from cherrypick.core.live import cash as _cash
 
+from cherrypick.ladder import analytics as _analytics
 from cherrypick.ladder import live_checks, live_db, live_gates, live_loop, orders, paper_loop, provider, rules
 
 _logger = logging.getLogger("ladder_live_tick")
@@ -611,6 +612,64 @@ def check_cash(conn, broker, session: str) -> dict:
 
 
 # --------------------------------------------------------------------------- plan inputs
+def _session_reference(conn, live: dict, symbol: str, when: datetime, cache_path: str) -> float | None:
+    """The fund's reference close for this session: the cache's figure at the first tick inside
+    `session_start` that has one, then that figure all session. The cache's own figure can change
+    between reads (a posted close read at one hour and its running twin at another), and a moving level
+    cancels and re-places a resting buy. The split restatement is still applied each tick on top."""
+    today = when.astimezone(ET).date()
+    session = today.isoformat()
+    latched = live_db.reference_latch(conn, symbol, session)
+    if latched is not None:
+        return latched
+    raw = provider.reference_close(cache_path, symbol, today)
+    start = hhmm_to_min(live["session_start"], 8 * 60 + 15)
+    if raw is not None and minute_of_day(when) >= start:
+        live_db.save_reference_latch(conn, symbol, session, float(raw), now_iso())
+    return raw
+
+
+def _limits_value(live: dict) -> str:
+    keys = (
+        "lot_dollars",
+        "max_open_lots",
+        "max_open_lots_total",
+        "max_open_lots_per_group",
+        "max_open_dollars",
+    )
+    return "; ".join(
+        f"{k} {live[k]:g}" if isinstance(live.get(k), (int, float)) else f"{k} {live.get(k)}" for k in keys
+    )
+
+
+def note_limits_break(conn, live: dict, day: str) -> None:
+    """Journal a sizing edit: one `live_limits` row dated the session it is first seen, the figures before
+    it and after (`old_value` is empty on a ledger's first). A second edit on the same day is not
+    recorded until the next day (one row per date and key). Best-effort: it never raises into the tick."""
+    try:
+        new = _limits_value(live)
+        rows = [
+            r
+            for r in conn.execute(
+                "SELECT new_value FROM measurement_breaks WHERE key = 'live_limits' ORDER BY id"
+            )
+        ]
+        old = rows[-1][0] if rows else None
+        if old == new:
+            return
+        live_db.record_measurement_break(
+            conn,
+            break_date=day,
+            key="live_limits",
+            old_value=old,
+            new_value=new,
+            note="Live sizing changed by hand; results before and after are not pooled. "
+            "live-shadow follows these limits.",
+        )
+    except Exception:  # noqa: BLE001
+        _logger.exception("could not journal the live_limits break")
+
+
 def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: str) -> dict:
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -619,10 +678,21 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
     symbols = [str(s).upper() for s in live.get("symbols") or []]
     held = [lot for lot in live_db.open_lots(conn, arm) if lot.get("exit_reason") != REVIEW_MARK]
     max_age = float(paper_loop.defaults(config)["max_quote_age_seconds"])
+    bids: dict[str, float | None] = {}
     marks: dict[str, float | None] = {}
     for symbol in dict.fromkeys([*symbols, *(lot["symbol"].upper() for lot in held)]):
         q = provider.quote(cache_path, symbol, max_quote_age_seconds=max_age)
-        marks[symbol] = float(q["bid"]) if q else None
+        bids[symbol] = float(q["bid"]) if q else None
+        # The breaker's mark only: before the streamer's own session a fund's bid may be minutes old, so
+        # a held lot is marked at one up to the overnight age rather than tripping on no quote at all.
+        # A bid older than that is still no mark, and the breaker still fails closed.
+        if bids[symbol] is None:
+            old = provider.quote(
+                cache_path, symbol, max_quote_age_seconds=_analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS
+            )
+            marks[symbol] = float(old["bid"]) if old else None
+        else:
+            marks[symbol] = bids[symbol]
     anchors = {}
     if rule["entry"] == "chain":
         anchors = {s: paper_loop.chain_anchor(live_db.lots_of(conn, arm, s)) for s in symbols}
@@ -634,10 +704,10 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
     return {
         "ref_close": {
             s: live_checks.restated_reference(
-                provider.reference_close(cache_path, s, today),
+                _session_reference(conn, live, s, when, cache_path),
                 splits,
                 s,
-                bid=marks.get(s),
+                bid=bids.get(s),
                 prev_session=prev,
                 today=today,
             )
@@ -939,6 +1009,7 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
     if not cash["readable"]:
         note("alert", "-", f"{cash['reason']}; no new buys")
         block.update({f: "cash_unreadable" for f in funds if f not in block})
+    note_limits_break(conn, live, day)
     inputs = plan_inputs(conn, config, rule, when=when, cache_path=cache_path)
     the_plan = orders.plan(
         live,
