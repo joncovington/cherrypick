@@ -46,6 +46,14 @@ function daysBetween(from: string, to: string): number | null {
   return Number.isFinite(d) ? Math.round(d) : null;
 }
 
+/** The calendar's expected move is the broker's earnings rule, 0.85 x the ATM straddle; the reaction
+ *  chart shows the full straddle, as the broker's platform does. */
+export const STRADDLE_TO_EM = 0.85;
+
+export function fullStraddlePct(emMovePct: number | null): number | null {
+  return emMovePct === null ? null : Math.round((emMovePct / STRADDLE_TO_EM) * 100) / 100;
+}
+
 export function earningsCalendarDir(config: ConsoleConfig): string {
   return path.join(config.paths.technicalsDir, "earnings-calendar");
 }
@@ -260,6 +268,7 @@ function row(v: unknown): EarningsCalendarRow | null {
     sdMovePct: num(r["sd_move_pct"]),
     emMove: num(r["em_move"]),
     emMovePct: num(r["em_move_pct"]),
+    straddlePct: fullStraddlePct(num(r["em_move_pct"])),
     suggestion: suggestion(r["suggestion"]),
     trade: null,
     listed: null,

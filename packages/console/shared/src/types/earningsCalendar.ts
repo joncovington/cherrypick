@@ -108,6 +108,9 @@ export interface EarningsCalendarRow {
    *  SD), in dollars and as a share of the price (%). */
   emMove: number | null;
   emMovePct: number | null;
+  /** The full ATM straddle as a share of the price (%): `emMovePct` / 0.85, as the broker's platform
+   *  shows an expected move. The opened row's reaction chart draws it. */
+  straddlePct: number | null;
   suggestion: EarningsSuggestion | null;
   /** The suggestion on listed strikes and its regular-hours reading; null until one is taken. */
   trade: EarningsTrade | null;
@@ -207,4 +210,45 @@ export interface EarningsCalendarPayload {
   };
   ivRankCut: number | null;
   rows: EarningsCalendarRow[];
+}
+
+/** One past report of a calendar name (`scripts/fetch_earnings_history.py`). Percentages run from the
+ *  close before the report; `straddlePct` is the full ATM straddle on the first expiry after it, as a
+ *  share of that close (the chart's expected move, as the broker shows it). */
+export interface EarningsHistoryReport {
+  date: string;
+  timing: "amc" | "bmo" | null;
+  /** Where the date came from: Dolt's calendar, or Yahoo filling a report Dolt lacks. */
+  source: "dolt" | "yahoo";
+  /** Why the report has no reaction ("timing unknown", "no prices"); null when it has one. */
+  skipped: string | null;
+  openPct: number | null;
+  highPct: number | null;
+  lowPct: number | null;
+  closePct: number | null;
+  straddlePct: number | null;
+  expiration: string | null;
+}
+
+/** The reports that have both a straddle and a reaction, summed. Null figures when there are none. */
+export interface EarningsHistoryStats {
+  n: number;
+  avgStraddlePct: number | null;
+  avgMovePct: number | null;
+  /** Shares (0-1) of the `n` reports: the close within the straddle; the high and low both within it. */
+  closedInside: number | null;
+  tradedInside: number | null;
+  /** Median of |close| / straddle. */
+  medianRatio: number | null;
+}
+
+export interface EarningsHistoryPayload {
+  symbol: string;
+  /** False when no file is held for the name (it is not on the calendar's window, or the job has not run). */
+  present: boolean;
+  builtAt: string | null;
+  /** "read", or Yahoo's failure for this name's last build. */
+  yahoo: string | null;
+  reports: EarningsHistoryReport[];
+  stats: EarningsHistoryStats;
 }

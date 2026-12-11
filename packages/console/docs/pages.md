@@ -559,6 +559,14 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
     14:30 ET, and judges them by the income tabs' leg bars. The cell then shows the listed strikes,
     the price, its share of the width, the max loss, and liquid or thin. A "Liquid trade" filter
     (default on) hides a thin spread; an unread one stays, with its targets.
+  - **The opened row's reaction chart** (`EarningsReaction.tsx`, `readers/earningsHistory.ts`,
+    `GET /api/screeners/earnings-history/:symbol`) reads the name's
+    `technicals/earnings-calendar/history/<SYM>.json`, written by the nightly
+    `technicals-earnings-history` job, and computes only the stats strip. Per past report: the
+    expected move as a whisker (the full ATM straddle over the prior close, as the broker shows it),
+    the reaction day's close as a bar, its high and low, and its open; the upcoming report's whisker is
+    the row's full straddle (the row's expected move over 0.85). The last 12 reports show by default,
+    with 8 and all one click away. A date only Yahoo had is marked `*`. With no file the chart says so.
 
   **The earnings record tab** (`EarningsRecordTab.tsx`, `readers/earningsRecord.ts`,
   `GET /api/screeners/earnings-record`) is the calendar's forward record. It reads

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type {
+  EarningsHistoryPayload,
   UniverseAgePayload,
   ArmSettingsResult,
   ProfileBarsPayload,
@@ -416,6 +417,15 @@ export function useEarningsCalendar(day: string | null) {
     queryFn: () => getJson<EarningsCalendarPayload>(`/api/screeners/earnings${day ? `?day=${day}` : ""}`),
     // Written twice an evening (19:10 and a late pass); nothing changes in between.
     refetchInterval: 600_000,
+  });
+}
+
+/** One calendar name's past reports, fetched when its row's chart is shown. Rebuilt once an evening. */
+export function useEarningsHistory(symbol: string) {
+  return useQuery<EarningsHistoryPayload>({
+    queryKey: ["earnings-history", symbol],
+    queryFn: () => getJson<EarningsHistoryPayload>(`/api/screeners/earnings-history/${encodeURIComponent(symbol)}`),
+    staleTime: 900_000,
   });
 }
 

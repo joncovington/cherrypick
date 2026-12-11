@@ -1,3 +1,4 @@
+import { EarningsReaction } from "./EarningsReaction";
 import { useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { EARNINGS_WEEK_DAYS, type EarningsCalendarRow, type EarningsTradeLeg } from "@console/shared";
@@ -238,6 +239,7 @@ export function earningsModel(r: EarningsCalendarRow): TradeCardModel {
       [word, width, maxLoss].filter(Boolean).join(" · ") || "no spread",
       s === null ? "not a strong read" : "the spread has no edge in history",
     ],
+    detail: <EarningsReaction symbol={r.symbol} reportDate={r.date} upcomingPct={r.straddlePct} />,
   };
 }
 

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type {
+  EarningsHistoryPayload,
   CreditSpreadPayload,
   EarningsCalendarPayload,
   IncomeList,
@@ -14,6 +15,7 @@ import type {
 import type { ConsoleConfig } from "../config.js";
 import { readEarningsCalendar } from "../readers/earningsCalendar.js";
 import { readEarningsRecord } from "../readers/earningsRecord.js";
+import { readEarningsHistory } from "../readers/earningsHistory.js";
 import { CREDIT_SPREADS, INCOME_LISTS, readCreditSpreadList, readIncomeList } from "../readers/incomeLists.js";
 import { readSignalBoard } from "../readers/signalBoard.js";
 import { readSkate } from "../readers/skate.js";
@@ -54,6 +56,11 @@ export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConf
   // The forward record: one file for the whole screen, not a session's.
   app.get("/api/screeners/skate/record", async (): Promise<SkateRecordPayload> => readSkateRecord(config));
   app.get("/api/screeners/earnings-record", async (): Promise<EarningsRecordPayload> => readEarningsRecord(config));
+  // One calendar name's past reports, for the earnings tab's opened row. An unknown symbol is an empty
+  // payload (present: false), never an error: the name may simply be off the calendar's window.
+  app.get<{ Params: { symbol: string } }>("/api/screeners/earnings-history/:symbol", async (req): Promise<EarningsHistoryPayload> =>
+    readEarningsHistory(config, req.params.symbol.toUpperCase()),
+  );
   app.get<{ Querystring: { day?: string } }>("/api/screeners/earnings", async (req): Promise<EarningsCalendarPayload> =>
     readEarningsCalendar(config, req.query.day ?? null),
   );
