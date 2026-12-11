@@ -1,7 +1,16 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { EarningsHistoryReport } from "@console/shared";
-import { ReactionChart, ReactionStats } from "../src/pages/Screeners/EarningsReaction";
+import { EarningsReaction, ReactionChart, ReactionStats } from "../src/pages/Screeners/EarningsReaction";
+
+const history = vi.hoisted(() => ({ reports: [] as EarningsHistoryReport[] }));
+vi.mock("../src/lib/api", () => ({
+  useEarningsHistory: () => ({
+    isLoading: false,
+    isError: false,
+    data: { symbol: "COST", present: true, builtAt: null, yahoo: "read", reports: history.reports },
+  }),
+}));
 
 /** The opened row's chart draws what the reader gave: a whisker only where a straddle was read, a note
  *  where a report has no reaction, a Yahoo date marked, and the upcoming straddle last. */
@@ -62,5 +71,16 @@ describe("ReactionStats", () => {
     expect(html).toContain("75% · 6 of 8");
     expect(html).toContain("50% · 4 of 8");
     expect(html).toContain("1.00× the average straddle");
+  });
+});
+
+describe("EarningsReaction", () => {
+  it("sums only the reports on screen: the 12 shown, not the two older ones outside", () => {
+    const old = [R("2022-03-01", { closePct: -9, lowPct: -10 }), R("2022-06-01", { closePct: 9, highPct: 10 })];
+    const recent = Array.from({ length: 12 }, (_, i) => R(`2023-${String(i + 1).padStart(2, "0")}-15`));
+    history.reports = [...old, ...recent];
+    const html = renderToString(<EarningsReaction symbol="COST" reportDate="2026-12-10" upcomingPct={4} />);
+    expect(html).toContain("100% · 12 of 12"); // closed inside, over the 12 shown
+    expect(html).toContain("12 reports with a chain");
   });
 });

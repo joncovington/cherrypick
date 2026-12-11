@@ -562,7 +562,8 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
   - **The opened row's reaction chart** (`EarningsReaction.tsx`, `readers/earningsHistory.ts`,
     `GET /api/screeners/earnings-history/:symbol`) reads the name's
     `technicals/earnings-calendar/history/<SYM>.json`, written by the nightly
-    `technicals-earnings-history` job, and computes only the stats strip. Per past report: the
+    `technicals-earnings-history` job. The stats strip sums the reports shown (the toggle below)
+    that have a chain. Per past report: the
     expected move as a whisker (the full ATM straddle over the prior close, as the broker shows it),
     the reaction day's close as a bar, its high and low, and its open; the upcoming report's whisker is
     the row's full straddle (the row's expected move over 0.85). The last 12 reports show by default,
