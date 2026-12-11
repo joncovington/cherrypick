@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
-import type { StatusPayload, SourceFreshness } from "@console/shared";
+import type { StatusPayload, SourceFreshness, UniverseAgePayload } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { streamerFreshness } from "../readers/streamcache.js";
 import { getScope } from "../auth/credentials.js";
 import { readTradeNotifications } from "../readers/notify.js";
+import { readUniverseAge } from "../readers/universeAge.js";
 
 function fileFreshness(key: string, label: string, p: string): SourceFreshness {
   try {
@@ -44,6 +45,10 @@ export function registerStatusRoutes(app: FastifyInstance, config: ConsoleConfig
       sources,
     };
   });
+
+  // The stock universe's nightly build and watchlist sync, judged for the status bar's chip. Its own
+  // route, polled every few minutes, so /api/status (every 5s) reads no more files than it did.
+  app.get("/api/universe/age", async (): Promise<UniverseAgePayload> => readUniverseAge(config));
 
   // The candle-warm and EOD-chain collectors went with the research section on 2026-08-31, and
   // they were everything this reported beyond the DXLink state. The socket already carries its own

@@ -40,3 +40,12 @@ export interface AlertDaemonHealth {
   alertsSeen: number | null;
   lastAlertAt: string | null;
 }
+
+/** The stock universe's build and its watchlist sync, judged for the status bar. `problems` is empty
+ *  when both ran the night the liquidity verdict did; the chip shows only when it is not. */
+export interface UniverseAgePayload {
+  problems: string[];
+  /** The New York day of the last build and the last sync, or null when there is none. */
+  builtDay: string | null;
+  syncDay: string | null;
+}

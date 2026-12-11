@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type {
+  UniverseAgePayload,
   ArmSettingsResult,
   ProfileBarsPayload,
   ArmCostsPayload,
@@ -190,6 +191,15 @@ export function useStatus() {
 
 /** The installed version and the cached release check. Polling asks only the console: the server
  *  asks GitHub at most every six hours, in the background, so the first answer lands a poll later. */
+/** The stock universe's build and watchlist sync, judged; a daily job, so a slow poll. */
+export function useUniverseAge() {
+  return useQuery<UniverseAgePayload>({
+    queryKey: ["universe-age"],
+    queryFn: () => getJson<UniverseAgePayload>("/api/universe/age"),
+    refetchInterval: 300_000,
+  });
+}
+
 export function useVersion() {
   return useQuery<VersionPayload>({
     queryKey: ["version"],

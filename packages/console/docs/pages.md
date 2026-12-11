@@ -53,7 +53,11 @@ with prices of 1,000 or more shown without cents), the rail and the content pane
 2's, the status bar (health chips, watchdog/session/morning phase, logs, and the suite version
 last) is row 3. The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
 checkout is at or past GitHub's latest release, and an amber link to the release notes, "vX · vY
-available", once a newer one is out — the one place a release is announced. The brand
+available", once a newer one is out — the one place a release is announced. The universe chip
+(`UniverseAgeChip`, `readers/universeAge.ts`, `/api/universe/age`, polled every five minutes) shows only
+when the stock universe's nightly build or its watchlist sync missed the night the liquidity verdict
+ran (four days at most), or the sync was refused or did not read back as sent; a switch that is off is
+never judged. The brand
 head's underline is the same grid track as the top bar's — one rule across the window in both
 rail widths — and the rail's vertical is the brand head's right border continued by the nav's,
 unbroken from the top of the window to the status bar. **The rail is the one nav** (mounted in
