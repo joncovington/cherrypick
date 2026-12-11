@@ -146,6 +146,8 @@ CATCHUP_MINUTES = {
     "technicals-earnings-calendar-late": 120,
     # Rebuilt whole from its inputs, so any time that day is the same record.
     "technicals-earnings-record": 12 * 60,
+    # A night's history is good any time before the next evening's.
+    "technicals-earnings-history": 240,
     # Local files only and idempotent (an already-scored session is skipped), so any time that day.
     "technicals-screeners": 12 * 60,
     # Rebuilt whole from the history store, so any time that day is the same file; the measure run
@@ -371,6 +373,8 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
         ("technicals-liquidity", True, None),
         ("technicals-earnings-calendar", False, "first"),
         ("report-earnings-strikes", True, None),
+        # The calendar names' past reports for the console's earnings rows: reads the calendar just built.
+        ("technicals-earnings-history", True, None),
         # Fetches the next morning reads; nothing later in the evening does.
         ("technicals-dividends", True, None),
         ("technicals-yahoo-adjusted", True, None),
@@ -499,6 +503,7 @@ def needs_network(spec: JobSpec) -> bool:
 DOLT_SCRIPTS = frozenset(
     {
         "emfly_history.py",
+        "fetch_earnings_history.py",
         "fetch_earnings_moves.py",
         "impliedvar_validate.py",
         "pmcc_earnings_refresh.py",
@@ -2416,6 +2421,25 @@ def derive_jobs(
             trading_days_only=True,
             enabled=tc_on,
             enabled_reason="" if tc_on else "disabled in config (technicals), or no dolt sql-server to read",
+        ),
+    )
+    history_on = tc_on and tc["earnings_history"]
+    add(
+        "technicals-earnings-history",
+        lambda: JobSpec(
+            id="technicals-earnings-history",
+            # A script, not package code: Yahoo's earnings dates fill the reports Dolt's calendar
+            # lacks (no credential, one request per name, paced); prices and straddles are the local
+            # Dolt's. One file per calendar name for the console's earnings rows; prunes the rest.
+            argv=(pythonw, _suite_script(launcher, "fetch_earnings_history.py")),
+            kind=KIND_DAILY,
+            at_et=tc["earnings_history_at"],
+            catchup_minutes=CATCHUP_MINUTES["technicals-earnings-history"],
+            trading_days_only=True,
+            enabled=history_on,
+            enabled_reason=""
+            if history_on
+            else "disabled in config (technicals, or technicals.earnings_history), or no dolt sql-server",
         ),
     )
     add(
