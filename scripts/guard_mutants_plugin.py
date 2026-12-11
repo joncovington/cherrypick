@@ -1476,6 +1476,7 @@ MUTANTS: tuple[Mutant, ...] = (
         tests=(
             "tests/test_orders.py::test_the_breaker_cancels_resting_buys_places_none_and_keeps_sells",
             "tests/test_orders.py::test_a_missing_mark_trips_the_breaker",
+            "tests/test_live_tick.py::test_a_held_lot_with_no_bid_inside_the_overnight_age_still_trips_the_breaker",
         ),
         module="cherrypick.ladder.orders",
         attr="breaker_state",

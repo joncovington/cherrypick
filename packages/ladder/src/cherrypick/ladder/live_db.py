@@ -82,6 +82,16 @@ CREATE TABLE IF NOT EXISTS ladder_lot_splits (
     applied_at    TEXT,
     UNIQUE (position_id, ex_date)
 );
+
+-- One reference close per fund and session, latched at the first in-window tick that has one: the live
+-- planner's levels come from it all session, whatever the cache's figure does afterwards.
+CREATE TABLE IF NOT EXISTS ladder_reference_latches (
+    symbol     TEXT NOT NULL,
+    session    TEXT NOT NULL,
+    close      REAL NOT NULL,
+    latched_at TEXT NOT NULL,
+    PRIMARY KEY (symbol, session)
+);
 """
 
 LIVE_SCHEMA = _paper._SCHEMA + _ORDERS_SCHEMA
@@ -168,6 +178,23 @@ def ended_unfilled(conn, session: str) -> list[str]:
             (session,),
         )
     ]
+
+
+def reference_latch(conn, symbol: str, session: str) -> float | None:
+    row = conn.execute(
+        "SELECT close FROM ladder_reference_latches WHERE symbol = ? AND session = ?", (symbol, session)
+    ).fetchone()
+    return float(row[0]) if row else None
+
+
+def save_reference_latch(conn, symbol: str, session: str, close: float, at: str) -> None:
+    """The first latch stands: a later one for the same fund and session is ignored."""
+    conn.execute(
+        "INSERT OR IGNORE INTO ladder_reference_latches (symbol, session, close, latched_at) "
+        "VALUES (?, ?, ?, ?)",
+        (symbol, session, close, at),
+    )
+    conn.commit()
 
 
 def known_order_ids(conn) -> list[str]:
