@@ -52,7 +52,10 @@ Three steps, each its own subcommand and its own schedule:
 - **watchlist**: mirrors the members to a private tastytrade watchlist, `cherrypick universe`. It
   is the one step that writes to the account — a watchlist, never an order — so it shows its plan
   and writes nothing without `--apply`, has its own schedule switch, and only ever replaces the
-  list it created (marked by its group). SPX, NDX, SPY, QQQ and IWM are pinned: on the list from
+  list it created (marked by its group). After a write it reads the list back and warns if it is
+  not what was sent, and it records every run in `universe/watchlist-sync.json` (the latest) and
+  each change or refusal in `universe/watchlist-syncs.jsonl` (the history). SPX, NDX, SPY, QQQ and
+  IWM are pinned: on the list from
   the first sync and never removed. It refuses to strip the list to those or to cut more than half
   of the universe's names in one sync.
 
@@ -571,6 +574,37 @@ def watchlist_plan(members: list[str], existing: dict | None, *, allow_shrink: b
             "remove": remove,
         }
     return {"action": "replace", "add": add, "remove": remove, "entries": want}
+
+
+def sync_check(wanted: list[str], after: list[str] | None) -> dict:
+    """Whether the list the account holds after a write is the list that was sent. `after` is its
+    symbols read back, or None when the list is not there. Order does not matter."""
+    want = set(wanted)
+    have = set(after or [])
+    missing, extra = sorted(want - have), sorted(have - want)
+    return {"verified": after is not None and not missing and not extra, "missing": missing, "extra": extra}
+
+
+def sync_record(at: str, plan: dict, check: dict | None) -> dict:
+    """One sync run as the record keeps it: what was planned, whether it was written, and (only for
+    a write) whether the read-back matched. A preview or a refusal is never called verified."""
+    return {
+        "at": at,
+        "action": plan["action"],
+        "applied": bool(plan.get("applied")),
+        "added": plan.get("add") or [],
+        "removed": plan.get("remove") or [],
+        "reason": plan.get("reason"),
+        "verified": None if check is None else check["verified"],
+        "missing": [] if check is None else check["missing"],
+        "extra": [] if check is None else check["extra"],
+    }
+
+
+def sync_is_history(plan: dict) -> bool:
+    """A run that planned a change or was refused is kept in the history; a run that found the list
+    already right only refreshes the latest record."""
+    return plan["action"] in ("create", "replace", "refuse")
 
 
 def watchlist_body(entries: list[str]) -> dict:
@@ -1151,6 +1185,13 @@ def cmd_watchlist(args) -> int:
             else:
                 await session._put(f"/watchlists/{urllib.parse.quote(WATCHLIST_NAME)}", json=body)
             plan["applied"] = True
+            again = next((w for w in await PrivateWatchlist.get(session) if w.name == WATCHLIST_NAME), None)
+            after = (
+                None
+                if again is None
+                else [e.get("symbol") for e in again.watchlist_entries or [] if e.get("symbol")]
+            )
+            plan["check"] = sync_check(plan["entries"], after)
         return plan
 
     try:
@@ -1160,8 +1201,19 @@ def cmd_watchlist(args) -> int:
         print(json.dumps({"ok": False, "reason": f"{type(exc).__name__}: {exc}"}))
         return 1
     plan.pop("entries", None)
+    check = plan.get("check")
+    record = sync_record(datetime.now(UTC).isoformat(), plan, check)
+    _write_json(store_dir() / "watchlist-sync.json", record)
+    if sync_is_history(plan):
+        with (store_dir() / "watchlist-syncs.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
     if plan["action"] == "refuse":
         _warn("Universe watchlist not synced", plan["reason"])
+    if check is not None and not check["verified"]:
+        _warn(
+            "Universe watchlist did not read back as sent",
+            f"missing {len(check['missing'])}, unexpected {len(check['extra'])}",
+        )
     print(json.dumps({"ok": plan["action"] != "refuse", "watchlist": WATCHLIST_NAME, **plan}, indent=1))
     return 0 if plan["action"] != "refuse" else 1
 

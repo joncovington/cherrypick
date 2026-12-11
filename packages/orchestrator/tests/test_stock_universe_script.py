@@ -551,3 +551,54 @@ def test_a_name_judged_illiquid_is_out_whatever_its_readings_say():
     assert doc["members"] == []
     # The same name without the verdict is in, so it is the verdict that moved it.
     assert bsu.build_universe({"AAA": {"vendor": {}}}, _measurements(), _volumes())["members"] == ["AAA"]
+
+
+# --- the sync record: read back after a write, and a history of what changed -------------------------
+
+
+def test_a_written_list_that_reads_back_the_same_is_verified():
+    check = bsu.sync_check(["SPX", "AAPL"], ["AAPL", "SPX"])
+    assert check == {"verified": True, "missing": [], "extra": []}
+
+
+def test_a_written_list_that_reads_back_different_says_what_differs():
+    check = bsu.sync_check(["SPX", "AAPL", "MSFT"], ["SPX", "AAPL", "TSLA"])
+    assert check == {"verified": False, "missing": ["MSFT"], "extra": ["TSLA"]}
+
+
+def test_a_list_that_is_gone_after_the_write_is_not_verified():
+    check = bsu.sync_check(["SPX", "AAPL"], None)
+    assert check["verified"] is False
+    assert check["missing"] == ["AAPL", "SPX"]
+
+
+def test_the_record_of_a_write_carries_the_diff_and_the_read_back():
+    plan = {"action": "replace", "applied": True, "add": ["NVDA"], "remove": ["INTC"]}
+    rec = bsu.sync_record("2026-12-10T23:00:00+00:00", plan, {"verified": True, "missing": [], "extra": []})
+    assert rec["added"] == ["NVDA"] and rec["removed"] == ["INTC"]
+    assert rec["applied"] is True and rec["verified"] is True
+
+
+def test_the_record_of_a_preview_is_never_called_verified():
+    plan = {"action": "replace", "applied": False, "add": ["NVDA"], "remove": []}
+    rec = bsu.sync_record("2026-12-10T23:00:00+00:00", plan, None)
+    assert rec["applied"] is False and rec["verified"] is None
+
+
+def test_the_record_of_a_refusal_keeps_its_reason():
+    plan = {
+        "action": "refuse",
+        "applied": False,
+        "add": [],
+        "remove": ["A", "B"],
+        "reason": "would remove 2 of 2",
+    }
+    rec = bsu.sync_record("2026-12-10T23:00:00+00:00", plan, None)
+    assert rec["action"] == "refuse" and rec["reason"] == "would remove 2 of 2"
+
+
+def test_only_a_change_or_a_refusal_enters_the_history():
+    assert bsu.sync_is_history({"action": "replace"})
+    assert bsu.sync_is_history({"action": "create"})
+    assert bsu.sync_is_history({"action": "refuse"})
+    assert not bsu.sync_is_history({"action": "none"})
