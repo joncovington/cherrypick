@@ -402,7 +402,7 @@ def test_the_market_data_is_one_read_that_names_its_wait(monkeypatch):
         time.sleep(0.25)
         return m.item31.MarketData({n: {} for n in names}, {n: [(date(2024, 1, 1), 0.2, 0.3)] for n in names})
 
-    monkeypatch.setattr(m.item31, "load_market_data", load)
+    monkeypatch.setattr(m, "load_iv_rv", load)
     monkeypatch.setattr(m, "MARKET_BEAT", 0.05)
     evs = [{"symbol": s, "entry_session": "2024-02-01"} for s in ("A", "B", "C")]
     beats = []
@@ -415,11 +415,41 @@ def test_the_market_data_is_one_read_that_names_its_wait(monkeypatch):
     assert got[("A", "2024-02-01")] == pytest.approx(1.5)
 
 
+def test_the_market_data_reads_the_volatility_history_alone(monkeypatch):
+    import sys
+    import types
+
+    sent = []
+
+    class Cursor:
+        def execute(self, sql, params):
+            sent.append((sql, params))
+
+        def fetchall(self):
+            return [("BRK.B", date(2024, 1, 2), 0.2, 0.3), ("AAPL", date(2024, 1, 2), 0.25, 0.25)]
+
+    class Conn:
+        def cursor(self):
+            return Cursor()
+
+        def close(self):
+            pass
+
+    connector = types.SimpleNamespace(connect=lambda **kw: (sent.append(kw["database"]), Conn())[1])
+    monkeypatch.setitem(sys.modules, "mysql", types.SimpleNamespace(connector=connector))
+    monkeypatch.setitem(sys.modules, "mysql.connector", connector)
+    got = m.market_data(["AAPL", "BRK/B"])
+    assert sent[0] == "options" and len(sent) == 2, "one query, on the options database only"
+    assert "ohlcv" not in sent[1][0] and "volatility_history" in sent[1][0]
+    assert got.iv_rv("BRK/B", date(2024, 1, 3)) == {"ok": True, "iv_rv_ratio": pytest.approx(1.5)}
+    assert got.bars == {}
+
+
 def test_a_failed_market_data_read_fails_the_run(monkeypatch):
     def load(names, host, port):
         raise ConnectionError("dolt down")
 
-    monkeypatch.setattr(m.item31, "load_market_data", load)
+    monkeypatch.setattr(m, "load_iv_rv", load)
     with pytest.raises(ConnectionError):
         m.ratios([{"symbol": "A", "entry_session": "2024-02-01"}])
 

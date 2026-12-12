@@ -416,11 +416,38 @@ def requests() -> list[dict]:
 MARKET_BEAT = 30.0
 
 
+def load_iv_rv(names_: list[str], host: str, port: int):
+    """Dolt's `options.volatility_history` for every name, in one `IN` query over a bounded date range,
+    held as item 31's `MarketData` with no bars. The study reads only `iv_rv`, so item 31's read of
+    `stocks.ohlcv` (close and volume, for its own admission screen) is not made."""
+    from collections import defaultdict
+
+    import mysql.connector
+
+    spelled = {sp: n for n in names_ for sp in item31._spellings(n)}
+    marks = ",".join(["%s"] * len(spelled))
+    start = (FIRST_REPORT - timedelta(days=150)).isoformat()
+    sql = ("SELECT act_symbol, date, hv_current, iv_current FROM volatility_history "
+           f"WHERE date >= %s AND act_symbol IN ({marks})")  # fmt: skip
+    ivrv: dict[str, list] = defaultdict(list)
+    conn = mysql.connector.connect(
+        host=host, port=port, user="root", database="options", connection_timeout=10
+    )
+    try:
+        cur = conn.cursor()
+        cur.execute(sql, (start, *spelled))
+        for sym, day, hv, iv in cur.fetchall():
+            ivrv[spelled[sym]].append((day, hv, iv))
+    finally:
+        conn.close()
+    for rows in ivrv.values():
+        rows.sort(key=lambda r: r[0])
+    return item31.MarketData({}, dict(ivrv))
+
+
 def market_data(names_: list[str], rep: progress.Reporter | None = None):
-    """Item 31's one read of the bars and the volatility history for every name. One `IN` query, never
-    a query per name or per chunk: `ohlcv` leads its key with the date, so each query walks the whole
-    date range however few names it asks for. It runs in a worker thread while this one names the
-    wait every `MARKET_BEAT` seconds, so a read of many minutes is never silent."""
+    """The volatility history for every name (`load_iv_rv`), one query. It runs in a worker thread
+    while this one names the wait every `MARKET_BEAT` seconds, so a slow read is never silent."""
     import threading
     import time
 
@@ -428,7 +455,7 @@ def market_data(names_: list[str], rep: progress.Reporter | None = None):
 
     def read() -> None:
         try:
-            got["data"] = item31.load_market_data(names_, *DOLT)
+            got["data"] = load_iv_rv(names_, *DOLT)
         except BaseException as exc:  # re-raised below, on the caller's thread
             got["error"] = exc
 
@@ -436,13 +463,13 @@ def market_data(names_: list[str], rep: progress.Reporter | None = None):
     started = time.monotonic()
     if rep is not None:
         rep.phase("market data", total=1, unit="reads")
-        rep.at("market data", f"reading Dolt bars and IV/RV for {len(names_)} names")
+        rep.at("market data", f"reading Dolt IV/RV for {len(names_)} names")
         rep.flush()
     worker.start()
     while worker.is_alive():
         worker.join(MARKET_BEAT)
         if worker.is_alive() and rep is not None:
-            rep.at("market data", f"reading Dolt bars and IV/RV for {len(names_)} names, "
+            rep.at("market data", f"reading Dolt IV/RV for {len(names_)} names, "
                                   f"{time.monotonic() - started:.0f} s")  # fmt: skip
             rep.flush()
     if "error" in got:
