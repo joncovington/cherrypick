@@ -52,7 +52,9 @@ _spec.loader.exec_module(item31)
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = (
     {"on": "2026-12-11", "what": "the calendar is read through this study's last report: item 31's query "
-     "capped it at item 31's own end, 2026-07-14, and dropped every later report"},
+     "capped it at item 31's own end, 2026-07-14, and dropped every later report", "why": "a one-name "
+     "smoke (NVDA) planned no report after May 2026 though Dolt lists two", "decided": "user",
+     "before_read": False},
 )  # fmt: skip
 
 #: The pass rule as data, fixed by the declaration before any run. No design part: the earnings
