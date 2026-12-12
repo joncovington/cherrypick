@@ -227,7 +227,7 @@ describe("the positions cards", () => {
     expect(chainSteps(gap).map((x) => x.total)).toEqual([100, null, null]);
     const legsOnly = trade({ basis: "open_legs", chain: null, opening: { net: 120, netPrice: 1.2, netSide: "cr" } });
     expect(chainSteps(legsOnly)).toHaveLength(1);
-    expect(text(renderToString(<PositionCard t={legsOnly} onOpen={() => undefined} />))).toContain("no reconciled chain");
+    expect(text(renderToString(<PositionCard t={legsOnly} onOpen={() => undefined} />))).toContain("no chain hold");
   });
 
   it("shows P&L net of fees, never the gross where fees were not read, and marks a losing card red", () => {
@@ -245,8 +245,10 @@ describe("the positions cards", () => {
   it("a trade's ID says when it is provisional or the survivor of a join, and nothing when settled", () => {
     const chips = (t: ManageTrade) => renderToString(<>{idChips(t)}</>);
     expect(text(chips(trade({})))).toBe("");
-    expect(text(chips(trade({ tradeIdProvisional: true })))).toBe("provisional ID");
-    expect(text(chips(trade({ mergedIds: ["XYZ-260925-1"] })))).toBe("merged XYZ-260925-1");
+    // Each is a chip with a hover card: its label, then the card saying what it means.
+    expect(text(chips(trade({ tradeIdProvisional: true })))).toMatch(/^provisional ID .*changes once the trade.*orders are known/);
+    expect(text(chips(trade({ mergedIds: ["XYZ-260925-1"] })))).toMatch(/^merged XYZ-260925-1 .*older ID is kept/);
+    expect(text(chips(trade({ basis: "open_legs" })))).toMatch(/^no chain .*earlier rolls are not counted/);
   });
 
   it("a settling trade says so on its card", () => {
