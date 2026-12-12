@@ -72,8 +72,8 @@ describe("the breakdowns panel (#1739)", () => {
 
   it("keeps the off-session marker out of the bucket's name, and says nothing of a cut with no trades", () => {
     const out = html();
-    expect(out).toContain("<td>18:00-19:00<span");
-    expect(out).toContain("outside 09:00–16:00 ET");
+    expect(out).toContain("<td>18:00-19:00 <span");
+    expect(out).toContain("Outside 09:00–16:00 ET");
     expect(out).not.toContain("By weekday");
   });
 

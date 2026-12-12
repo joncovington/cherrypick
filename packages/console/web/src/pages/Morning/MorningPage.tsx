@@ -307,20 +307,28 @@ function VolCurve({ points }: { points: MorningVolCurvePoint[] }) {
   const Y = (v: number) => m.t + ((hi + pad - v) / (hi - lo + 2 * pad || 1)) * (height - m.t - m.b);
   const path = measured.map((p, i) => `${i ? "L" : "M"}${X(i)},${Y(p.value as number)}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="chart vol-curve" role="img" aria-label="VIX term structure">
-      <path d={path} fill="none" stroke={VOL_INK} strokeWidth={2} />
-      {measured.map((p, i) => (
-        <g key={p.symbol}>
-          <circle cx={X(i)} cy={Y(p.value as number)} r={3.5} fill={VOL_INK} />
-          <text x={X(i)} y={Y(p.value as number) - 8} textAnchor="middle" {...AXIS_FONT}>
-            {fmt(p.value, 2)}
-          </text>
-          <text x={X(i)} y={height - 6} textAnchor="middle" {...AXIS_FONT}>
-            {p.symbol}
-          </text>
-        </g>
-      ))}
-    </svg>
+    <>
+      <svg viewBox={`0 0 ${width} ${height}`} className="chart vol-curve" role="img" aria-label="VIX term structure">
+        <path d={path} fill="none" stroke={VOL_INK} strokeWidth={2} />
+        {measured.map((p, i) => (
+          <g key={p.symbol}>
+            <circle cx={X(i)} cy={Y(p.value as number)} r={3.5} fill={VOL_INK} />
+            <text x={X(i)} y={Y(p.value as number) - 8} textAnchor="middle" {...AXIS_FONT}>
+              {fmt(p.value, 2)}
+            </text>
+            <text x={X(i)} y={height - 6} textAnchor="middle" {...AXIS_FONT}>
+              {p.symbol}
+            </text>
+          </g>
+        ))}
+      </svg>
+      <div className="pf-legend pf-legend-small">
+        <span>
+          <span className="pf-swatch" style={{ background: VOL_INK }} aria-hidden="true" />
+          VIX term structure
+        </span>
+      </div>
+    </>
   );
 }
 

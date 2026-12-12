@@ -1,4 +1,5 @@
 import { Card, PnlCell } from "../../components/DataTable";
+import { WarnChip } from "../../components/WarnChip";
 import { fmtCount, fmtPct } from "../../lib/format";
 import { foldThinBuckets, powerNote } from "../../lib/power";
 
@@ -42,9 +43,12 @@ export function BucketTable({ rows, head }: { rows: BreakdownRow[]; head: string
                 <td>
                   {off ? r.bucket.slice(0, -2) : r.bucket}
                   {off && (
-                    <span className="muted" title="outside 09:00–16:00 ET: paper replay or practice, not a session entry">
-                      {" *"}
-                    </span>
+                    <>
+                      {" "}
+                      <WarnChip label="*" title="Off-session">
+                        Outside 09:00–16:00 ET: paper replay or practice, not a session entry.
+                      </WarnChip>
+                    </>
                   )}
                 </td>
                 <td>{fmtCount(r.trades)}</td>

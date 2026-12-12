@@ -43,6 +43,7 @@ import {
   strikeLabel,
 } from "./weeklyputModels";
 import { GuideLink } from "../../components/GuideLink";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * weeklyput's pages (packages/weeklyput): item 57's unhedged short put on SPX, SPY, QQQ and IWM,
@@ -83,7 +84,13 @@ function oneNote(title: string, heading: string, text: string): CardHelpContent 
 }
 
 function bridgeError(error: string | null | undefined) {
-  return error ? <p className="integrity-warn">{error}</p> : null;
+  return error ? (
+    <span className="card-warns">
+      <WarnChip tone="bad" label="bridge error" title="The weeklyput bridge reported an error">
+        {error}
+      </WarnChip>
+    </span>
+  ) : null;
 }
 
 const OUTCOME_CHIP: Record<string, string> = { entered: "chip chip-ok", missed: "chip chip-warn", pending: "chip", none: "chip" };
@@ -122,7 +129,15 @@ function OpenPutsTable({ positions, loading, title = "open puts" }: { positions:
             <td className={d !== null && d < 0 ? "pnl-neg" : undefined} title={distanceWords(p)}>
               {d === null ? "—" : `${d >= 0 ? "+" : "-"}${(Math.abs(d) * 100).toFixed(2)}%`}
             </td>
-            <td>{p.assignmentExposedAt !== null ? <span className="chip chip-warn">exposed</span> : <span className="muted">no</span>}</td>
+            <td>
+              {p.assignmentExposedAt !== null ? (
+                <WarnChip label="exposed" title="Assignment-exposed">
+                  In the money with little time value left: early assignment is measured here, never modelled.
+                </WarnChip>
+              ) : (
+                <span className="muted">no</span>
+              )}
+            </td>
           </tr>
         );
       })}
@@ -238,10 +253,12 @@ function NameCell({ cycle, symbol }: { cycle: WeeklyputCycle; symbol: string }) 
   if (n === undefined) {
     return u === undefined ? (
       <span className="muted">—</span>
+    ) : u.refusal ? (
+      <WarnChip tone="plain" label={u.outcome} title="Last refusal">
+        {u.refusal}
+      </WarnChip>
     ) : (
-      <span className="muted" title={u.refusal ?? undefined}>
-        {u.outcome}
-      </span>
+      <span className="muted">{u.outcome}</span>
     );
   }
   if (n.status !== "closed") return <span className="muted">open</span>;
@@ -266,10 +283,6 @@ export function WeeklyputCycles({ cycles, status }: { cycles: WeeklyputCycles | 
   return (
     <div className="pf-layout">
       <Section concept="hist" tag="the judged unit" question="What did each expiry earn, name by name?">
-        <p className="muted lv-12">
-          A cycle, one expiry, is the unit this module is judged on: the equal-weight mean of net in basis points over the names that traded
-          it. A name that was missed is left out of the mean, never counted as zero, and listed beside it.
-        </p>
         {bridgeError(cycles?.error)}
         <DataCard
           title="cycles"
@@ -284,6 +297,12 @@ export function WeeklyputCycles({ cycles, status }: { cycles: WeeklyputCycles | 
             title: "Cycles",
             body: (
               <>
+                <HelpSection title="The judged unit">
+                  <p>
+                    A cycle, one expiry, is the unit this module is judged on: the equal-weight mean of net in basis points over the names
+                    that traded it. A name that was missed is left out of the mean, never counted as zero, and listed beside it.
+                  </p>
+                </HelpSection>
                 <HelpSection title="One row an expiry">
                   <p>
                     Each name shows its net in basis points of the entry forward notional (100 times the forward), with the whole-position
@@ -450,6 +469,14 @@ export function WeeklyputPerformance({ summary, cycles }: { summary: WeeklyputSu
               height={240}
               yFormat={(v) => `${v.toFixed(0)} bp`}
             />
+          )}
+          {points.length > 0 && (
+            <div className="pf-legend pf-legend-small">
+              <span>
+                <span className="pf-swatch" style={{ background: SERIES_COLORS[0] }} aria-hidden="true" />
+                cumulative net (bp)
+              </span>
+            </div>
           )}
         </Card>
       </Section>

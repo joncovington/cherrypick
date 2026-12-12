@@ -136,6 +136,16 @@ function BreadthCard({ t }: { t: TechnicalsReport }) {
             </div>
           </div>
           <BarChart bars={bars} height={140} yFormat={(v) => `${v > 0 ? "+" : ""}${v.toFixed(0)}`} />
+          <div className="pf-legend pf-legend-small">
+            <span>
+              <span className="pf-swatch" style={{ background: "var(--pos)" }} aria-hidden="true" />
+              net leaders ahead
+            </span>
+            <span>
+              <span className="pf-swatch" style={{ background: "var(--neg)" }} aria-hidden="true" />
+              net laggards ahead
+            </span>
+          </div>
         </>
       )}
     </TCard>

@@ -20,7 +20,9 @@ import { BoxOpen, FliesBoxHost } from "../Flies/FliesBoxes";
 import { ArmStrip, armNetAndSessions, recordUnit } from "../../components/performance/ArmStrip";
 import { MetricTiles, statisticsLine } from "../../components/performance/MetricTiles";
 import { TradeNetHistogram } from "../../components/performance/TradeNetHistogram";
-import { CumulativeCard } from "../../components/performance/CumulativeCard";
+import { CumulativeCard, colourSlot } from "../../components/performance/CumulativeCard";
+import { ARM_COLORS } from "../../components/chart/tokens";
+import { WarnChip } from "../../components/WarnChip";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { ExcursionsCard } from "../../components/performance/ExcursionsCard";
 import { SessionCalendar, calendarUntil, calendarWeeks, dayMonth } from "../../components/performance/SessionCalendar";
@@ -165,6 +167,11 @@ function RecordCards({
   g: ModulePerformanceGroup;
   updatedAt: number;
 }) {
+  const windowChip = (
+    <WarnChip tone="plain" label="read window" title="Where the record is read from">
+      {readWindow(data.era, g, data.mode)}
+    </WarnChip>
+  );
   const lb = useOpenParam("perf");
   const [everyWeek, setEveryWeek] = useState(false);
   const until = calendarUntil(g);
@@ -179,7 +186,7 @@ function RecordCards({
   return (
     <>
       {strip && (
-        <Card title="where it stands" className="lv-4" collapseKey="meic-arm-strip" updatedAt={updatedAt}>
+        <Card title="where it stands" className="lv-4" collapseKey="meic-arm-strip" updatedAt={updatedAt} warnings={windowChip}>
           <ArmStrip module="meic" g={g} until={until} ruled={false} />
         </Card>
       )}
@@ -188,6 +195,7 @@ function RecordCards({
           title="closed net by session"
           className="lv-8"
           collapseKey="meic-arm-calendar"
+          warnings={strip ? undefined : windowChip}
           controls={
             weeksHeld > NEAR_WEEKS ? (
               <button type="button" className="btn btn-quiet" onClick={() => setEveryWeek((v) => !v)} aria-pressed={everyWeek}>
@@ -199,7 +207,13 @@ function RecordCards({
           <SessionCalendar days={days} until={until} loopLog={g.loopLog !== false} weeks={everyWeek ? undefined : NEAR_WEEKS} />
         </Card>
       )}
-      <Card title="per-trade net" className="lv-12" collapseKey="meic-arm-trades" updatedAt={updatedAt}>
+      <Card
+        title="per-trade net"
+        className="lv-12"
+        collapseKey="meic-arm-trades"
+        updatedAt={updatedAt}
+        warnings={strip || days.length > 0 ? undefined : windowChip}
+      >
         <details className="ar-stats">
           <summary>
             statistics <span className="muted">· {statisticsLine(g.reading, UNIT)}</span>
@@ -215,9 +229,23 @@ function RecordCards({
         updatedAt={updatedAt}
         help={cumulativeHelp(data.mode === "live", data.era, name, referenceNote)}
         flag={data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined}
+        warnings={
+          ref.leftOff !== null ? (
+            <WarnChip label="reference left off" title="Reference left off the chart">
+              {referenceNote}
+            </WarnChip>
+          ) : undefined
+        }
       >
         <CumulativeCard groups={onAxis} breaks={data.breaks} grouped />
-        {ref.leftOff !== null && <p className="muted pf-pointer">{referenceNote}</p>}
+        <div className="pf-legend pf-legend-small">
+          {onAxis.map((x, i) => (
+            <span key={x.tag}>
+              <span className="pf-swatch" style={{ background: ARM_COLORS[colourSlot(0, i)] }} aria-hidden="true" />
+              {x.tag}
+            </span>
+          ))}
+        </div>
         {tabs.length > 0 && (
           <div className="pf-mores">
             {tabs.map((x) => (
@@ -266,7 +294,6 @@ export function MeicArmRecord({ name, mode }: { name: string; mode: TradingMode 
   return (
     <>
       <div id="meic-arm-record" className="pf-layout">
-        {g !== undefined && <p className="muted ar-line">{readWindow(data.era, g, data.mode)}</p>}
         <ControlLines name={name} />
         <Section concept="stand" tag="the record" question={question}>
           {g === undefined ? (

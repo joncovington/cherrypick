@@ -12,6 +12,7 @@ import { Link } from "react-router-dom";
 import { Card, DataCard, PnlCell } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
 import { ageLabel, fmtCash, fmtMoney } from "../../lib/format";
 import { BidCell, price, targetText, whenEt } from "./ladderModels";
 import { useLadderLiveDay } from "../../lib/api";
@@ -394,9 +395,9 @@ function OpenLots({ live, marks }: { live: LadderLivePayload | undefined; marks:
             {l.hospital ? (
               <>
                 {" "}
-                <span className="chip chip-warn" title={`held more than ${String(LADDER_HOSPITAL_DAYS)} days`}>
-                  past {String(LADDER_HOSPITAL_DAYS)} d
-                </span>
+                <WarnChip label={`past ${String(LADDER_HOSPITAL_DAYS)} d`} title="Held a long time">
+                  Held more than {String(LADDER_HOSPITAL_DAYS)} days.
+                </WarnChip>
               </>
             ) : null}
           </td>

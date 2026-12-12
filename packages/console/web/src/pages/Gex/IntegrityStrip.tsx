@@ -1,5 +1,7 @@
 import type { GexPayload } from "@console/shared";
 import { Card } from "../../components/DataTable";
+import { HelpSection } from "../../components/CardHelp";
+import { WarnChip } from "../../components/WarnChip";
 
 /** Beyond a long holiday weekend — a series further back than this is behind, not merely waiting. */
 const STALE_DAYS = 5;
@@ -44,8 +46,54 @@ export function IntegrityStrip({ data, updatedAt }: { data: GexPayload | undefin
   const stale = i.latest.filter((r) => r.ageSeconds === null || r.ageSeconds > STALE_SECONDS);
   const behind = i.closeSeries.filter((r) => r.daysBehind > STALE_DAYS);
 
+  const warnings = (
+    <>
+      {stale.length > 0 ? (
+        <WarnChip tone="bad" label={`stale: ${stale.length}`} title="Stale reading">
+          <p>
+            {stale.map((r) => `${r.symbol} ${age(r.ageSeconds)}`).join(" · ")} — a flip or wall is a claim about now, and a stale one reads
+            as live.
+          </p>
+        </WarnChip>
+      ) : null}
+      {behind.length > 0 ? (
+        <WarnChip label={`closes behind: ${behind.length}`} title="Close series behind">
+          <p>
+            {behind.length} series {behind.length === 1 ? "is" : "are"} behind the freshest by more than {STALE_DAYS} days. This is the
+            suite's only multi-year series, and a frozen one goes on looking like data.
+          </p>
+          <ul className="integrity-plain-list">
+            {behind.map((r) => (
+              <li key={r.symbol}>
+                <span className="mono">{r.symbol}</span> last close {r.latest ?? "—"} ({r.daysBehind.toLocaleString()} days behind ·{" "}
+                {r.rows.toLocaleString()} rows)
+              </li>
+            ))}
+          </ul>
+        </WarnChip>
+      ) : null}
+    </>
+  );
+
   return (
-    <Card title="measurement integrity" collapseKey="gex-integrity" updatedAt={updatedAt} className="view-fade">
+    <Card
+      title="measurement integrity"
+      collapseKey="gex-integrity"
+      updatedAt={updatedAt}
+      className="view-fade"
+      warnings={stale.length > 0 || behind.length > 0 ? warnings : undefined}
+      help={{
+        title: "Measurement integrity",
+        body: (
+          <HelpSection title="Session rows">
+            <p>
+              The regime row count is stated without a threshold: a short session and a stalled recorder both produce a small number, and
+              only the timestamps in the freshness list separate them.
+            </p>
+          </HelpSection>
+        ),
+      }}
+    >
       <div className="pmcc-integrity">
         <div className="integrity-integrity-grid">
           <section>
@@ -58,14 +106,10 @@ export function IntegrityStrip({ data, updatedAt }: { data: GexPayload | undefin
                 {i.latest.map((r) => `${r.symbol} ${age(r.ageSeconds)}`).join(" · ")}
               </p>
             ) : (
-              <p className="integrity-warn">
-                {stale.map((r) => `${r.symbol} ${age(r.ageSeconds)}`).join(" · ")} — a flip or wall is a claim about now, and a stale one
-                reads as live
-              </p>
+              <p className="muted">{i.latest.map((r) => `${r.symbol} ${age(r.ageSeconds)}`).join(" · ")}</p>
             )}
             <p className="integrity-note">
-              {i.sessionRows.toLocaleString()} regime row{i.sessionRows === 1 ? "" : "s"} recorded on {i.sessionDate ?? "—"}. Stated without
-              a threshold: a short session and a stalled recorder both produce a small number, and only the timestamps above separate them.
+              {i.sessionRows.toLocaleString()} regime row{i.sessionRows === 1 ? "" : "s"} recorded on {i.sessionDate ?? "—"}.
             </p>
           </section>
 
@@ -74,22 +118,9 @@ export function IntegrityStrip({ data, updatedAt }: { data: GexPayload | undefin
             {behind.length === 0 ? (
               <p className="muted">every close series is current with the freshest ({i.closeSeries.length} symbols)</p>
             ) : (
-              <>
-                <p className="integrity-warn">
-                  {behind.length} series {behind.length === 1 ? "is" : "are"} behind the freshest by more than {STALE_DAYS} days — this is
-                  the suite's only multi-year series, and a frozen one goes on looking like data
-                </p>
-                <ul className="integrity-plain-list">
-                  {behind.map((r) => (
-                    <li key={r.symbol}>
-                      <span className="mono">{r.symbol}</span> last close {r.latest ?? "—"}{" "}
-                      <span className="muted">
-                        ({r.daysBehind.toLocaleString()} days behind · {r.rows.toLocaleString()} rows)
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <p className="muted">
+                {behind.length} behind the freshest by more than {STALE_DAYS} days — see the chip above
+              </p>
             )}
           </section>
         </div>

@@ -204,7 +204,8 @@ describe("weeklyput's tabs", () => {
       ],
     };
     const out = html(<CyclesPage cycles={cycles} status={status()} />);
-    expect(out).toContain("is the unit this module is judged on");
+    expect(out).toContain("Last refusal");
+    expect(out).toContain("delta_not_bracketed");
     expect(out).toContain("+2.7 bp");
     expect(out).toContain("+$178.35");
     expect(out).toContain("IWM (missed: delta_not_bracketed)");
