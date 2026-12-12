@@ -1497,10 +1497,12 @@ a 0DTE session, and red there would teach the eye to pass over red. Pinned by `s
 (`readers/manage.ts`); `/live/manage` lands on
 `positions`. `positions` is a card per trade (`pages/Live/PositionCards.tsx`; action needed and
 holding are one card each), titled by manage's stable trade ID (`XYZ-260401-1`, kept through
-rolls; the dialog marks a provisional ID and any ID a join merged into it): the trade's action, its P&L net of fees, capture (manage's gross figure, the one take-profit judges, so labelled before fees) and short DTE,
+rolls; the dialog marks a provisional ID and any ID a join merged into it with chips whose hover cards say what each means): the trade's action, its P&L net of fees, capture (manage's gross figure, the one take-profit judges, so labelled before fees) and short DTE,
 and its broker order chain down the card (open, rolls, then "now, close at mid" with what the chain
 took in), from manage's own `chain`. A trade with no reconciled chain shows its opening alone and
-says so. A losing trade is red, edge included. Chips filter (all, needs action, rolled, and time
+wears an amber "no chain" chip (the dialog's says earlier rolls are not counted). The evaluation's
+closing order, proposed roll and "what it can still do" cards carry their basis as a chip at the
+card head ("at mid", "modelled", "modelled at <date>") with the caveat in its hover card. A losing trade is red, edge included. Chips filter (all, needs action, rolled, and time
 spreads: every trade manage shapes `calendar` or `diagonal`, `TIME_SPREAD_SHAPES`) and sort by
 P&L net either way (`?show=`, `?pnl=asc`), a trade with no net last; a card opens the shared
 lightbox (`?trade=`) with the whole chain, every leg, each order's fees and the chain's running total
@@ -1617,25 +1619,10 @@ full card in place. A section's controls, rows and one-line notes span its whole
 name (a PMCC). Needs a look and expiring keep to the contracts a running cycle holds
 (`wheelHolding`: each open or unreconciled cycle's `openOptions`; a complete cycle, or one flat and
 waiting for a put, holds nothing), matched by contract symbol from manage's account-wide `attention`,
-which the alert post still reads whole. The payoff strip shows a name only while a running cycle holds
-something there; manage prices the whole name, so a payoff that also counts legs outside the wheel says
-which. The ledger arrives already kept to the wheel's own contracts (`ledger.scope`, named in its
+which the alert post still reads whole. The ledger arrives already kept to the wheel's own contracts (`ledger.scope`, named in its
 header), with another trade's closed legs stated apart (`excluded.outsideWheel`). A waiting cycle's
 card says when it went flat and that it holds nothing. An evaluation with no wheel view shows the
 whole account as it did.
-
-**Live -> wheel's payoff** (`pages/Live/PayoffCard.tsx`): a strip of held names, each
-with manage's P&L now and breakevens, opening its chart in the lightbox (`?payoff=`): the nearest
-expiry's curve always, a dated curve by chip, the evaluation's price and the stream's live price
-marked, the legs with their solved vols, and the model, rate and yield source stated. A curve manage
-could not draw (a leg no vol prices), or with an unreadable point, is not drawn, never zero-filled.
-
-The payoff lightbox's second tab, **model a trade**, takes up to six legs (side,
-contracts, expiry, strike, right, an optional price) and shows manage's model of them
-(`/api/manage/model`, bridged): the credit or debit, the worst case at expiry (or "unbounded"),
-delta and theta, implied against realised vol, the chart with the trade over the name's expiry curve
-without it, each leg's price and where it came from, and the candidate caps as bars, red past a cap.
-It prices a hypothesis; nothing is sent, and the console still has no order path.
 
 **Live -> wheel's needs a look** (`pages/Live/AttentionCard.tsx`) heads the tab: manage's
 `attention` items worst first, each with its level and why, a meter of its distance against the alert

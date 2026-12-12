@@ -11,7 +11,7 @@ import type {
   ManageWheelCheck,
   ManageWheelCycle,
 } from "@console/shared";
-import { CYCLE_TABS, CycleBody, cycleKey, cyclesIn, NO_WHEEL, WheelCards, outsideLegs, wheelHolding } from "../src/pages/Live/WheelCards";
+import { CYCLE_TABS, CycleBody, cycleKey, cyclesIn, NO_WHEEL, WheelCards, wheelHolding } from "../src/pages/Live/WheelCards";
 import { writePref } from "../src/lib/prefs";
 import { scoped } from "../src/pages/Live/AttentionCard";
 import { aligned, inView, tables } from "./viewTables";
@@ -464,16 +464,6 @@ describe("what the wheel holds", () => {
     // By name alone, the PMCC's call came along.
     expect(scoped(attention, ["XYZ"]).expiring).toHaveLength(2);
   });
-
-  it("says which legs in a wheel name's payoff are not the wheel's", () => {
-    const payoff = {
-      names: [
-        { underlying: "XYZ", legs: [{ leg: "-1 2026-11-20 50P" }, { leg: "+1 2027-03-19 40C" }, { leg: "-1 2026-12-18 60C" }] },
-        { underlying: "QQQ", legs: [{ leg: "-1 2026-12-18 500P" }] },
-      ],
-    } as unknown as ManagePayoff;
-    expect(outsideLegs(payoff, wheelHolding(wheel())!)).toEqual([{ underlying: "XYZ", legs: ["+1 2027-03-19 40C", "-1 2026-12-18 60C"] }]);
-  });
 });
 
 /** Live → wheel in the simple and detail views (2026-10-21). */
@@ -505,7 +495,7 @@ describe("the wheel tab, laid out by question", () => {
       </MemoryRouter>,
     );
 
-  it("puts needs a look first, then each cycle, with the payoff last", () => {
+  it("puts needs a look first, then each cycle, and draws no payoff", () => {
     const a = account(wheel({ names: ["XYZ"] }));
     a.attention = { nearPct: 0.03, expiringDays: 7, items: [nearItem()], expiring: [] };
     a.payoff = {
@@ -513,7 +503,8 @@ describe("the wheel tab, laid out by question", () => {
     };
     const out = text(page(a));
     expect(out.indexOf("needs a look")).toBeLessThan(out.indexOf("each cycle"));
-    expect(out.indexOf("each cycle")).toBeLessThan(out.indexOf("what if"));
+    expect(out).not.toContain("what if");
+    expect(out).not.toContain("payoff");
     expect(out).toContain("shorts near their strike");
   });
 
