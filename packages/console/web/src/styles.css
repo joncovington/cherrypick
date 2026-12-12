@@ -600,6 +600,117 @@ a.chip:hover {
   opacity: 0.75;
 }
 
+/* A card's warning chips (WarnChip): together at the head's top right, the "as of" after them. */
+.card-warns {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.card-warns + .card-asof {
+  margin-left: 0;
+}
+
+/* A head whose every warning is absent today draws no slot, so the "as of" keeps its own place. */
+.card-warns:empty {
+  display: none;
+}
+
+.card-warns:empty + .card-asof {
+  margin-left: auto;
+}
+
+.warn-chip {
+  position: relative;
+  display: inline-flex;
+}
+
+.warn-chip-btn {
+  cursor: default;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+}
+
+.warn-chip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The hover card opens toward the page's middle: under the chip, its right edge on the chip's. */
+.warn-card {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 22rem;
+  max-width: calc(100vw - 16px);
+  padding: 0.75rem 0.9rem;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  color: var(--text);
+  white-space: normal;
+}
+
+/* A bridge over the gap, so the pointer can travel from the chip into the card. */
+.warn-card::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+
+.warn-chip:not(.is-hushed):hover .warn-card,
+.warn-chip:not(.is-hushed):focus-within .warn-card,
+.warn-chip.is-pinned .warn-card {
+  display: block;
+}
+
+
+.warn-card-title {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+.warn-card-warn .warn-card-title {
+  color: var(--warn);
+}
+
+.warn-card-bad .warn-card-title {
+  color: var(--neg);
+}
+
+.warn-card p {
+  margin: 0 0 0.5rem;
+}
+
+.warn-card p:last-child {
+  margin-bottom: 0;
+}
+
+.warn-card .warn-card-note {
+  display: block;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.4rem;
+  color: var(--warn);
+  font-size: 12px;
+}
+
 h1 {
   font-size: 1.15rem;
   margin: 0 0 1rem;
@@ -4701,7 +4812,7 @@ select.text-input {
   font-size: 12px;
   white-space: normal;
 }
-/* Portfolio guidance: one small card per item, two or three to a row, its topic as a chip top-left. */
+/* The matrix ideas: one small card per idea, two or three to a row. */
 .pf-guide-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
@@ -9311,6 +9422,32 @@ select.text-input {
 .pf-graph-small {
   width: 100%;
   max-height: 240px;
+}
+/* The small graph and its legend, one cell of the stress card's grid. */
+.pf-graph-wrap {
+  min-width: 0;
+}
+.pf-legend-small {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin: 0.25rem 0 0;
+}
+/* A guidance item inside its chip's hover card. */
+.pf-guide-item {
+  display: block;
+  padding-bottom: 0.5rem;
+}
+.pf-guide-item + .pf-guide-item {
+  border-top: 1px dashed var(--border);
+  padding-top: 0.5rem;
+}
+.pf-guide-top {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.pf-guide-item .pf-guide-reason {
+  display: block;
 }
 /* The stress card: its tiles beside the small graph where the card is wide, above it where not. */
 .pf-stress {

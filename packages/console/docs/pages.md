@@ -1508,12 +1508,12 @@ lightbox (`?trade=`) with the whole chain, every leg, each order's fees and the 
 `portfolio` is
 the account as one book. Both open with the same evaluation
 header (its caveats qualify both) and the same six-tile account strip. **The portfolio
-tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): what needs my attention (the
-guidance), am I paid enough (an income card, theta's dial beside the premium pace's target, and where
+tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): am I paid enough (an income card, theta's dial beside the premium pace's target, and where
 the theta comes from), which way am I leaning (a direction card, delta's dial with what 1% is worth and,
 while delta is outside its band, the sized hedge's headline, with an ideas button, and where the delta
 comes from), what if
-it moves (the stress tiles with break-even and the small risk graph, then the risk matrix), do I have
+it moves (the stress tiles with break-even and the small risk graph with its legend under it, then the
+risk matrix), do I have
 room (a buying-power dial with your limits stacked under it, and what expires when), and what could I
 add (one card, a tab each for the income trades and the time spreads; it opens on income, whose premium floor starts at $50 until one is set). Its sort, premium floor and ex-earnings switch sit behind a filter & sort button (``components/FilterSort.tsx``) that counts what is not at its default, with a line under the head saying what is on; the positions board's sort moved behind the same button (``?sort=`` in the URL). Sorts are on size, timing and fit, never credit or yield. Adding trades and the positions board also switch between cards and rows (``components/ViewSwitch.tsx``, two icons, remembered per card): a row is one line a trade drawn from the same figures as its card, and opens that card in place. Cards in a row share its height
 and fold from two a row to one by the width the tab has (container queries). **What explains or
@@ -1528,7 +1528,7 @@ middle first (`deltaIdeasFirst`): the drivers with manage's reason line (a recog
 a stock substitute), the rolls summed under "together", each idea a trade card (`deltaIdeaModel`)
 whose order lists the closing legs first with their BTC / STC tags, and a line for each roll manage
 could not quote. A flag is an amber chip with its sentence on the card, except a PMCC roll's "width
-holds", which is green. Every figure is manage's; the console ranks, prices and filters nothing. Each card's explanation (where its figures come from, how they are made, what was left out, the caps) sits behind a ? beside its title (`components/CardHelp.tsx`, the card's `help`): a small lightbox, a sheet on a phone. A caveat that must not be missed keeps an amber flag beside the ? (no published evidence on the guidance and the matrix's ideas, no tested edge on adding trades); what changes what you would do (an error, a missing history row, the partial-reading line) stays on the card. The rest of the suite follows the same pattern as each page is next worked on. A trade not
+holds", which is green. Every figure is manage's; the console ranks, prices and filters nothing. Each card's explanation (where its figures come from, how they are made, what was left out, the caps) sits behind a ? beside its title (`components/CardHelp.tsx`, the card's `help`): a small lightbox, a sheet on a phone. A caveat that must not be missed keeps an amber flag beside the ? (no tested edge on adding trades). **Warnings are chips at the top right of a card's head** (`components/WarnChip.tsx`, the card's `warnings`), each with a hover card holding the full text: it shows on hover and keyboard focus, a press pins it (a touch screen), and Escape, a second press or a press outside closes it. Amber is a caveat on a reading, red something that breaks a figure. Each portfolio guidance item is such a chip on the card whose figure it judges (`guidanceHome`: theta and break-even on income, delta on direction, concentration on where the delta comes from, buying power on room to act, a crowded expiry on what expires when, and the rest, an unknown rule included, on if the market moves); two items of one rule share a chip. Its hover card holds the rule's evidence grade, its reason, its drivers and the ruleset's no-published-evidence caveat. "outside band" joins the warnings; "in band" stays beside the title. A missing history row and a book read in part are chips too. The matrix's ideas open from an ideas button in its head as a lightbox (`?pf=ideas`), the no-published-evidence flag beside its title. The rest of the suite follows the same pattern as each page is next worked on. A trade not
 held yet (a hedge, an income trade or a time spread that fits) is a position-style card
 (`pages/Live/TradeCard.tsx`): legs as the order that would open it, the cash, the loss the per-trade
 cap is applied to as its bar, and what it does to the book. The check against the
@@ -1563,10 +1563,12 @@ resting buy-to-close); a PMCC's spot and both legs' mid, intrinsic and extrinsic
 theta line under the portfolio's dials. Display only: no verdict is re-judged, `tested` and the levels
 stay manage's, and no in/out-of-band flag is drawn for a live figure (that stays the evaluation's). A
 trade or book figure with any quote over 120 s old reads the evaluation's, never part-marked. A past
-session shows none. Under the status line each account's day P&L (each leg's mark less the broker's
+session shows none. In the evaluation head's chips, each account's day P&L (each leg's mark less the broker's
 previous close, which manage now carries per leg) and an estimated net liq (the evaluation's, moved
-by the evaluated legs' marks; cash and the left-out 0DTE legs are the snapshot's), with the legs the
-stream is not carrying named in red: either figure is a dash while one is. While manage's evaluation
+by the evaluated legs' marks; cash and the left-out 0DTE legs are the snapshot's) in a plain chip, with the
+legs the stream is not carrying in a red one: either figure is a dash while one is, and with both dashed
+the plain chip is left out. The head's other caveats (closing marks, trades without a live mark, a late,
+stale or pre-open snapshot, an evaluation error, a default ruleset, a rule warning) are chips beside them. While manage's evaluation
 is `early` (marks from 09:30-10:00 ET) the page says so and every action chip reads "held until
 10:00", the action in its title (`VerdictsHeld`). `ScenarioCards.tsx` adds a
 buying-power dial (the cap is manage's: set by VIX on margin, a flat total on a cash account or IRA,
@@ -1575,9 +1577,9 @@ the risk graph and the risk matrix. Every figure is manage's repricing; the matr
 weighting manage used, and a card manage wrote no reading for is not drawn. The matrix has a horizon
 toggle (now, +7, +21 days: manage's `horizons`; it opens on +7, or the first when there is no 7-day
 horizon), a last row moving IV as history has (its cell titles
-say how many windows and what VIX did; when manage has no history the caption says why), and, inside the
-same card, manage's ideas for the matrix: header, subheader, explanation, and what the change does to
-the worst cell, the two end columns and theta, green where better than now and red where worse. `IncomeCard.tsx` lists
+say how many windows and what VIX did; when manage has no history a "no history row" chip says why), and,
+in a lightbox from its ideas button, manage's ideas for the matrix: header, subheader, explanation, and
+what the change does to the worst cell, the two end columns and theta, green where better than now and red where worse. `IncomeCard.tsx` lists
 manage's sized income trades in the package's own ranking (never re-sorted here), money in the suite's
 layout. Risk is the figure the per-trade cap was applied to: a short put's stress loss, never its
 strike. The card always says the prices are a day old and to re-quote before sending. Its "waiting

@@ -112,14 +112,28 @@ the first time.
 
 ### portfolio
 
-![Live portfolio: the account tiles, portfolio guidance, and the income dial](../images/live-portfolio.png)
+![Live portfolio: the account tiles and the income dial](../images/live-portfolio.png)
 
-The same evaluation read as one book, in six questions: what needs my attention (portfolio guidance
-and the account tiles), am I being paid enough (the income dial and where the theta comes from), which
-way am I leaning (the direction dial and where the delta comes from), what happens if it moves (a
-stress table and graph), do I have room to act (buying power against a limit that rises with VIX on
-margin; on a cash account or IRA a flat total, with its stock, spread and stress parts listed), and
-what could I add. A card compares the suite's greeks with the broker's own.
+The same evaluation read as one book, in five questions: am I being paid enough (the income dial and
+where the theta comes from), which way am I leaning (the direction dial and where the delta comes
+from), what happens if it moves (a stress table, a graph with its legend under it, and the risk
+matrix), do I have room to act (buying power against a limit that rises with VIX on margin; on a cash
+account or IRA a flat total, with its stock, spread and stress parts listed, and what expires when),
+and what could I add. A card compares the suite's greeks with the broker's own.
+
+What needs attention sits on the cards themselves, as chips at the top right of a card's head. Each
+portfolio rule the book is outside of today is an amber chip on the card whose figure it judges:
+theta and break-even on income, delta on direction, concentration on where the delta comes from,
+buying power on room to act, a crowded expiry on what expires when, and stress, volatility expansion,
+names moved apart and earnings on if the market moves. "outside band" joins them. Hover a chip, tab to
+it, or tap it for its hover card: the rule's reason, its evidence grade, the names driving it, and the
+caveat that no published evidence stands behind these bands. The evaluation card's head does the same
+for what qualifies the reading: closing marks, trades without a live mark, legs with no quote (red,
+since they dash the day's P&L and net liq), a late or pre-open snapshot, a default ruleset or a rule
+warning.
+
+The risk matrix's **ideas** button opens the ideas for the matrix in a lightbox, flagged there as
+having no published evidence.
 
 The direction card's **ideas** button answers "how do I move delta without closing anything?". It
 opens on two tabs, add delta and cut delta, with the one that moves you toward the middle of your band

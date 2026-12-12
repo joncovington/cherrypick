@@ -20,12 +20,21 @@ import {
   RoomCard,
   cashRoomRows,
   deltaIdeasFirst,
-  guidanceHelp,
+  guidanceChips,
+  guidanceHome,
   placesApart,
 } from "../src/pages/Live/PortfolioCards";
 import { incomeHelp } from "../src/pages/Live/IncomeCard";
 import { PortfolioLayout } from "../src/pages/Live/PortfolioLayout";
-import { BuyingPowerCard, LadderCard, RiskGraphCard, RiskMatrixCard, ScenarioCards, matrixHelp } from "../src/pages/Live/ScenarioCards";
+import {
+  BuyingPowerCard,
+  LadderCard,
+  MatrixIdeas,
+  RiskGraphCard,
+  RiskMatrixCard,
+  ScenarioCards,
+  matrixHelp,
+} from "../src/pages/Live/ScenarioCards";
 import { inView, tables } from "./viewTables";
 import { writePref } from "../src/lib/prefs";
 
@@ -308,19 +317,74 @@ describe("the portfolio layout", () => {
     expect(html).not.toContain("+0.3<"); // never a share printed as a signed number
   });
 
-  it("states the ruleset's own confidence behind the guidance's ?, and keeps the amber flag on the card", () => {
-    const help = (r: ManagePortfolio) => render(<>{guidanceHelp(r).body}</>);
-    const at55 = help(reading({ ruleConfidence: { low: 55, high: 55 } }));
-    expect(at55).toContain("Retail heuristics at confidence 55");
-    expect(at55).not.toContain("confidence 40:");
-    expect(help(reading({ ruleConfidence: { low: 35, high: 40 } }))).toContain("at confidence 35–40");
-    expect(help(reading({ ruleConfidence: null }))).toContain("Retail heuristics: no published evidence");
-    // On the card: the ? and the flag, and none of the explanation.
+  it("puts each guidance item as a chip on the card it judges, with no guidance card of its own", () => {
+    const g = (rule: string, reason = rule) => ({ rule, confidence: 40, reason, drivers: [] });
+    const p = reading({
+      guidance: [
+        g("portfolio.theta", "theta under the floor"),
+        g("portfolio.delta", "delta outside"),
+        g("portfolio.concentration"),
+        g("portfolio.buying_power"),
+        g("portfolio.expiry_concentration", "13 trades expiring 2027-01-15"),
+        g("portfolio.expiry_concentration", "4 trades expiring 2027-02-19"),
+        g("portfolio.stress"),
+        g("portfolio.something_new"),
+      ],
+    });
+    expect(guidanceHome("portfolio.theta", p)).toBe("income");
+    expect(guidanceHome("portfolio.delta", p)).toBe("direction");
+    expect(guidanceHome("portfolio.concentration", p)).toBe("deltaFrom");
+    expect(guidanceHome("portfolio.buying_power", p)).toBe("room");
+    expect(guidanceHome("portfolio.expiry_concentration", p)).toBe("expiries");
+    expect(guidanceHome("portfolio.stress", p)).toBe("stress");
+    // A rule the page does not know is never dropped; nor is an expiry with no ladder to sit on.
+    expect(guidanceHome("portfolio.something_new", p)).toBe("stress");
+    expect(guidanceHome("portfolio.expiry_concentration", reading({ ladder: null }))).toBe("stress");
+    // Two items of one rule share a chip, and its hover card holds both.
+    const expiries = render(<>{guidanceChips(p, "expiries")}</>);
+    expect(expiries.match(/warn-chip-btn/g)).toHaveLength(1);
+    expect(expiries).toContain("one expiry ×2");
+    expect(expiries).toContain("13 trades expiring 2027-01-15");
+    expect(expiries).toContain("4 trades expiring 2027-02-19");
+    // On the page: each chip in its card's head, top right, and no guidance card.
+    const html = cards(p);
+    expect(html).not.toContain("portfolio guidance");
+    expect(html).not.toContain("What needs my attention?");
+    const head = (title: string) => {
+      const at = html.indexOf(`<h2>${title}</h2>`);
+      return html.slice(at, html.indexOf("view-fade", at));
+    };
+    expect(head("income")).toContain("card-warns");
+    expect(head("income")).toContain("theta under the floor");
+    expect(head("direction")).toContain("delta outside");
+    expect(head("where the delta comes from")).toContain("concentration");
+    expect(head("room to act")).toContain("buying power");
+    expect(head("what expires when")).toContain("one expiry ×2");
+    expect(head("if the market moves")).toContain("something new");
+  });
+
+  it("states the ruleset's own confidence in each guidance chip's hover card", () => {
+    const hover = (r: ManagePortfolio) => render(<>{guidanceChips(r, "income")}</>);
+    const at55 = hover(reading({ ruleConfidence: { low: 55, high: 55 } }));
+    expect(at55).toContain("Retail heuristic at confidence 55: no published evidence stands behind this band.");
+    expect(hover(reading({ ruleConfidence: { low: 35, high: 40 } }))).toContain("at confidence 35–40");
+    expect(hover(reading({ ruleConfidence: null }))).toContain("Retail heuristic: no published evidence");
+    expect(hover(reading())).toContain('class="chip chip-warn warn-chip-btn"');
+  });
+
+  it("moves 'outside band' to the warnings at the top right, and leaves 'in band' beside the title", () => {
     const html = cards(reading());
-    expect(html).toContain('aria-label="About portfolio guidance"');
-    expect(html).toContain('class="help-flag"');
-    expect(html).toContain("no published evidence</button>");
-    expect(html).not.toContain("Retail heuristics");
+    const income = html.slice(html.indexOf("<h2>income</h2>"), html.indexOf("view-fade", html.indexOf("<h2>income</h2>")));
+    expect(income).toMatch(/card-warns">.*outside band/);
+    const direction = html.slice(html.indexOf("<h2>direction</h2>"), html.indexOf("view-fade", html.indexOf("<h2>direction</h2>")));
+    expect(direction).toContain("in band");
+    expect(direction).not.toMatch(/card-warns">.*in band/);
+  });
+
+  it("puts a book read in part in a chip on the stress card", () => {
+    const html = render(<>{guidanceChips(reading({ complete: false, noBeta: ["XYZ"] }), "stress")}</>);
+    expect(html).toContain(">partial<");
+    expect(html).toContain("XYZ (no beta)");
   });
 
   it("draws long and short delta without a sign tone", () => {
@@ -896,7 +960,9 @@ describe("risk matrix horizons, history row and ideas", () => {
     expect(html).toContain("IV as history moves it");
     expect(html).toContain("over 30 windows of 5 trading days since 2006");
     expect(html).toContain("VIX ended ×1.40 (median), so IV +8 pts");
-    expect(html).toContain("7 days on with nothing done");
+    // The caption that restated the horizon and the hover is gone: the toggle and the ? say it.
+    expect(html).not.toContain("with nothing done ·");
+    expect(html).not.toContain("hover a history cell");
   });
 
   it("opens on the first horizon when the ruleset has no 7-day one", () => {
@@ -912,6 +978,12 @@ describe("risk matrix horizons, history row and ideas", () => {
     const html = render(<RiskMatrixCard p={noWeek} />);
     expect(html).toMatch(/class="mode-btn active" aria-pressed="true"[^>]*>now</);
     expect(html).toContain("time held still");
+  });
+
+  it("names the one horizon when there is no toggle to say it", () => {
+    const html = render(<RiskMatrixCard p={reading({ scenarios: { ...base, horizons: [] } })} />);
+    expect(html).not.toContain("mode-toggle");
+    expect(html).toContain('<span class="chip" title="time held still">now</span>');
   });
 
   it("says why there is no history row rather than leaving it out silently", () => {
@@ -933,12 +1005,14 @@ describe("risk matrix horizons, history row and ideas", () => {
       />,
     );
     expect(html).not.toContain("IV as history moves it");
-    expect(html).toContain("no history row: no SPX/VIX history in the snapshot");
+    expect(html).toMatch(/card-warns">.*no history row.*no SPX\/VIX history in the snapshot/);
   });
 
-  it("puts the ideas under the matrix, each with its header, figures and what the change does", () => {
-    const html = render(<RiskMatrixCard p={withHistory} />);
-    expect(html.indexOf("pf-matrix")).toBeLessThan(html.indexOf("ideas for the matrix"));
+  it("keeps the ideas off the matrix card, for its lightbox, each with its header, figures and what the change does", () => {
+    const card = render(<RiskMatrixCard p={withHistory} />);
+    expect(card).not.toContain("AAA and BBB are one bet");
+    expect(card).not.toContain("no published evidence");
+    const html = render(<MatrixIdeas ideas={withHistory.ideas} benchmark="SPY" />);
     expect(html).toContain("AAA and BBB are one bet");
     expect(html).toContain("Two trades can lose $900 together");
     expect(html).toContain("closing the AAA iron condor, on the history row, now:");
@@ -948,7 +1022,7 @@ describe("risk matrix horizons, history row and ideas", () => {
     expect(html).toContain('$40 → <span class="pf-worse">$30</span>');
     // An idea with no model has no figures.
     expect(html).toContain("Two trades expire on 18 December");
-    expect(render(<RiskMatrixCard p={reading()} />)).not.toContain("ideas for the matrix");
+    expect(render(<MatrixIdeas ideas={[]} benchmark="SPY" />)).toBe("");
   });
 });
 
