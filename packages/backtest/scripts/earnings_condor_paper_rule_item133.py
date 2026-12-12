@@ -56,16 +56,32 @@ RULE = {
 
 #: Also required for a pass: the mean net over capital at risk above zero in both time-halves (cut at
 #: `date`) and both name-halves.
-HALVES = item132.HALVES
+HALVES = {"date": "2023-07-01"}
 
 #: Required before any verdict: the replay's admission agrees with paper's over the paper window.
 AGREEMENT = {"admitted_share_min": 0.80, "skipped_share_max": 0.25}
-PAPER_WINDOW = item132.PAPER_WINDOW
+PAPER_WINDOW = ("2026-07-15", "2026-12-04")
 
 ARM = "paper_rule"
 
-#: The research-queue chain: item 132's steps.
-CHAIN = item132.CHAIN
+#: The research-queue chain, item 132's steps (its paths and open interest are already in the stores).
+CHAIN = (
+    {"step": "plan", "kind": "script", "args": ["plan"], "output": "{results}/path_requests.json"},
+    {"step": "oi-plan", "kind": "script", "args": ["oi-plan"], "output": "{results}/oi_plan.json"},
+    {"step": "fetch-oi", "kind": "fetch-oi", "task_args": {"plan": "{results}/oi_plan.json", "workers": 2}},
+    {
+        "step": "fetch-sample",
+        "kind": "fetch-chain-paths",
+        "task_args": {"requests": "{results}/path_requests.json", "limit": 20},
+    },
+    {"step": "smoke", "kind": "script", "args": ["study", "--smoke"], "output": "{results}/smoke.json"},
+    {
+        "step": "fetch-chains",
+        "kind": "fetch-chain-paths",
+        "task_args": {"requests": "{results}/path_requests.json"},
+    },
+    {"step": "study", "kind": "script", "args": ["study"], "output": "{results}/results.json"},
+)
 
 SKIPS: dict[str, int] = {}
 #: Why each event the replay did not trade was not traded, by (name, entry session).
