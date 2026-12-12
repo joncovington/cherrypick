@@ -157,6 +157,8 @@ interface CardProps {
   updatedAt?: number;
   isError?: boolean;
   controls?: ReactNode;
+  /** Warning chips (`WarnChip`), grouped at the head's top right beside the "as of". */
+  warnings?: ReactNode;
   /** The outer section's id, where something on the page links to the card. */
   id?: string;
   /** Extra class on the outer section — e.g. "view-fade" for a tab body that should fade in. */
@@ -184,6 +186,7 @@ export function Card({
   updatedAt,
   isError = false,
   controls,
+  warnings,
   className,
   defaultCollapsed,
   onHoverChange,
@@ -215,6 +218,7 @@ export function Card({
         <h2>{title}</h2>
         {help ? <CardHelpButton cardTitle={typeof title === "string" ? title : key} help={help} flag={flag} /> : null}
         {controls}
+        {(Array.isArray(warnings) ? warnings.length > 0 : warnings) ? <span className="card-warns">{warnings}</span> : null}
         {asOf !== null && (
           <span className="card-asof" title="last refreshed (ET)">
             as of {asOf}

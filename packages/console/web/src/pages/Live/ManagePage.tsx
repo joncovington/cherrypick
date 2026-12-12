@@ -24,6 +24,7 @@ import { PositionCards } from "./PositionCards";
 import { pricingBox } from "./PricingBox";
 import { accountTitle } from "./accountTitle";
 import { LiveMarksContext, LiveStatus, liveMarks, useManageLive } from "./LiveMarks";
+import { WarnChip } from "../../components/WarnChip";
 import { GuideLink } from "../../components/GuideLink";
 import { shapeOrder } from "../../lib/legShape";
 
@@ -590,8 +591,8 @@ function evalHelp(view: keyof typeof VIEW_TITLE, data: ManagePayload | undefined
           </p>
           <p>
             Live marks re-price the newest evaluation from the stream on its own basis and levels; the verdicts stay the evaluation&apos;s.
-            The head shows a line only when something qualifies the reading: a late snapshot, legs not streaming, closing marks, a default
-            ruleset or a rule warning.
+            The head shows a chip at its top right only when something qualifies the reading: a late snapshot, legs not streaming, closing
+            marks, a default ruleset or a rule warning. Hover or tap a chip for the full text.
           </p>
         </HelpSection>
         <HelpSection title="What this is">
@@ -768,63 +769,75 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                     <BoxButton id="pricing">pricing</BoxButton>
                   </>
                 }
+                warnings={
+                  <>
+                    {data && !data.rulesSource && (
+                      <WarnChip label="default ruleset" title="The shipped ruleset">
+                        ruleset {data.ruleset ?? "—"}: the shipped default (no <code>manage.json</code>)
+                      </WarnChip>
+                    )}
+                    {late !== null && (
+                      <WarnChip tone="bad" label={`snapshot ${ageText(late * 60_000)} old`} title="A run looks missed">
+                        <p>
+                          the newest snapshot is {ageText(late * 60_000)} old: a 30-minute run looks to have been missed, so every mark,
+                          greek and verdict here is older than the schedule says
+                        </p>
+                        <p className="muted">
+                          manage snapshots every 30 minutes, 10:00-16:35 ET; this only reads the file's time, and asks for no run
+                        </p>
+                      </WarnChip>
+                    )}
+                    <LiveStatus
+                      accounts={chosen === ALL_ACCOUNTS || chosen === null ? null : [chosen]}
+                      day={view === "positions" || view === "portfolio"}
+                    />
+                    {data?.error && (
+                      <WarnChip tone="bad" label="evaluation error" title="Evaluation error">
+                        {data.error}
+                      </WarnChip>
+                    )}
+                    {data?.snapshotStale && (
+                      <WarnChip tone="bad" label="snapshot older than the code" title="Snapshot older than the code">
+                        <p>{data.snapshotStale}</p>
+                        <p className="muted">the watchdog's manage.snapshot_version check; no broker read is made to fix it</p>
+                      </WarnChip>
+                    )}
+                    {data?.preOpen && (
+                      <WarnChip tone="bad" label="before the open" title="Taken before the open">
+                        taken {data.preOpen.takenAt ?? "—"} ET, before the open: spot and marks are the last session's close, so every
+                        delta, theta and stress figure reads off it
+                        {data.preOpen.expiringUnpriced.length
+                          ? ` · options expiring today have no quote and are left unpriced (${data.preOpen.expiringUnpriced.join(", ")})`
+                          : ""}{" "}
+                        · a run after 09:30 reprices
+                      </WarnChip>
+                    )}
+                    {data?.early && (
+                      <WarnChip label="opening half hour" title="Marks from the opening half hour">
+                        marks from {data.early.takenAt ?? "—"} ET, the opening half hour: prices, P&amp;L and needs-a-look stand; every
+                        verdict is held until {data.early.verdictsFrom ?? "10:00"} ET, when the quotes have settled
+                      </WarnChip>
+                    )}
+                    {data?.metricsError && (
+                      <WarnChip label="no earnings dates" title="Earnings and dividend dates unavailable">
+                        earnings and dividend dates unavailable ({data.metricsError}); price rules still ran
+                      </WarnChip>
+                    )}
+                    {data?.transactionsError && (
+                      <WarnChip label="no order chains" title="Order chains unavailable">
+                        order chains unavailable ({data.transactionsError}): every trade is priced from its open legs, so a rolled trade's
+                        earlier credits are not in its basis
+                      </WarnChip>
+                    )}
+                    {(data?.ruleWarnings ?? []).map((w) => (
+                      <WarnChip key={w} tone="bad" label="rules" title="A rule could not be read">
+                        rules: {w}
+                      </WarnChip>
+                    ))}
+                  </>
+                }
               >
-                {/* The session, the snapshot's time and the ruleset are in the ? help: the selects show the
-            session and the card's "as of" the time, so the head carries only what qualifies the reading. */}
-                {data && !data.rulesSource && (
-                  <p className="muted" style={{ margin: 0 }}>
-                    ruleset {data.ruleset ?? "—"}: the shipped default (no <code>manage.json</code>)
-                  </p>
-                )}
-                {late !== null && (
-                  <p
-                    className="pnl-neg"
-                    title="manage snapshots every 30 minutes, 10:00-16:35 ET; this only reads the file's time, and asks for no run"
-                  >
-                    the newest snapshot is {ageText(late * 60_000)} old: a 30-minute run looks to have been missed, so every mark, greek and
-                    verdict here is older than the schedule says
-                  </p>
-                )}
-                <LiveStatus
-                  accounts={chosen === ALL_ACCOUNTS || chosen === null ? null : [chosen]}
-                  day={view === "positions" || view === "portfolio"}
-                />
-                {data?.error && <p className="pnl-neg">evaluation error: {data.error}</p>}
-                {data?.snapshotStale && (
-                  <p className="pnl-neg" title="the watchdog's manage.snapshot_version check; no broker read is made to fix it">
-                    snapshot older than the code: {data.snapshotStale}
-                  </p>
-                )}
-                {data?.preOpen && (
-                  <p className="pnl-neg" title="manage's pre_open: the snapshot was taken before 09:30 ET on its own session">
-                    taken {data.preOpen.takenAt ?? "—"} ET, before the open: spot and marks are the last session's close, so every delta,
-                    theta and stress figure reads off it
-                    {data.preOpen.expiringUnpriced.length
-                      ? ` · options expiring today have no quote and are left unpriced (${data.preOpen.expiringUnpriced.join(", ")})`
-                      : ""}{" "}
-                    · a run after 09:30 reprices
-                  </p>
-                )}
-                {data?.early && (
-                  <p className="pnl-neg" title="manage's early: the marks were taken in the open's first half hour">
-                    marks from {data.early.takenAt ?? "—"} ET, the opening half hour: prices, P&amp;L and needs-a-look stand; every verdict
-                    is held until {data.early.verdictsFrom ?? "10:00"} ET, when the quotes have settled
-                  </p>
-                )}
-                {data?.metricsError && (
-                  <p className="muted">earnings and dividend dates unavailable ({data.metricsError}); price rules still ran</p>
-                )}
-                {data?.transactionsError && (
-                  <p className="muted">
-                    order chains unavailable ({data.transactionsError}): every trade is priced from its open legs, so a rolled trade's
-                    earlier credits are not in its basis
-                  </p>
-                )}
-                {(data?.ruleWarnings ?? []).map((w) => (
-                  <p key={w} className="pnl-neg">
-                    rules: {w}
-                  </p>
-                ))}
+                {null}
               </Card>
             }
           />

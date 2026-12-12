@@ -4,6 +4,7 @@ import type { ManageLiveAccount, ManageLivePayload, ManageLiveTrade } from "@con
 import { fmtCash, fmtMoney, fmtFrac } from "../../lib/format";
 import { ageText, tone } from "./manageParts";
 import { getJson } from "../../lib/api";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * Live marks (2026-10-22): the newest evaluation re-priced from the stream cache every few seconds
@@ -105,10 +106,11 @@ export function LiveCaptureCell({ id }: { id: string }) {
 }
 
 /**
- * Under the page head, only what qualifies the live columns: nothing while every trade streams in the
- * session, a line when marks are partial or closing marks. `accounts` limits the account lines to the
- * accounts the page draws (null: all); `day` shows each one's day P&L and net liq even when every leg
- * streams, otherwise an account gets a line only when a leg is not streaming.
+ * In the evaluation head, as chips at its top right, only what qualifies the live columns: nothing
+ * while every trade streams in the session, an amber chip when marks are partial or closing marks.
+ * Each chip's hover card holds the full sentence. `accounts` limits the account chips to the accounts
+ * the page draws (null: all); `day` shows each one's day P&L and net liq even when every leg streams,
+ * otherwise an account gets a chip only when a leg is not streaming.
  */
 export function LiveStatus({ accounts = null, day = true }: { accounts?: string[] | null; day?: boolean }) {
   const live = useLiveMarks();
@@ -121,68 +123,85 @@ export function LiveStatus({ accounts = null, day = true }: { accounts?: string[
     .map((a) => <LiveAccountLine key={a.account ?? "?"} a={a} closed={p.closedMarks} />);
   if (whole === 0) {
     return (
-      <p className="muted" style={{ margin: 0 }}>
+      <WarnChip label={p.closedMarks ? "no closing marks" : "no live marks"} title={p.closedMarks ? "No closing marks" : "No live marks"}>
         {p.closedMarks
           ? "closing marks: none (no quote in the last four days: the streamer is down, or the held legs are subscribed only from the next evaluation)"
           : `live marks: none streaming (no quote under ${p.maxAgeSeconds} s old: the market is shut, the streamer is down, or the held legs are subscribed only from the next evaluation)`}
-      </p>
+      </WarnChip>
     );
   }
-  const partial = whole < p.trades.length;
+  const missing = p.trades.length - whole;
+  const basis = `On the evaluation's basis and levels; the verdicts are the evaluation's${
+    p.oldestQuoteAt !== null ? ` · oldest quote ${ageText(Date.now() - p.oldestQuoteAt)} old` : ""
+  }.`;
   return (
     <>
-      {partial || p.closedMarks ? (
-        <p
-          className="muted"
-          style={{ margin: 0 }}
-          title={`on the evaluation's basis and levels; the verdicts are the evaluation's${
-            p.oldestQuoteAt !== null ? ` · oldest quote ${ageText(Date.now() - p.oldestQuoteAt)} old` : ""
-          }`}
-        >
-          {p.closedMarks ? "closing marks, the market out of its session" : "live marks"}
-          {partial ? `: ${p.trades.length - whole} of ${p.trades.length} trades without a live mark (a leg not streaming)` : ""}
-        </p>
+      {p.closedMarks ? (
+        <WarnChip label="closing marks" title="Closing marks">
+          <p>closing marks, the market out of its session</p>
+          <p>{basis}</p>
+        </WarnChip>
+      ) : null}
+      {missing > 0 ? (
+        <WarnChip label={`${missing} of ${p.trades.length} not live`} title="Trades without a live mark">
+          <p>
+            {missing} of {p.trades.length} trades without a live mark (a leg not streaming)
+          </p>
+          {p.closedMarks ? null : <p>{basis}</p>}
+        </WarnChip>
       ) : null}
       {lines}
     </>
   );
 }
 
-/** The account's day on the live marks (2026-11-04): day P&L, an estimated net liq, and the legs
- *  the stream is not carrying, named so a stale price never passes as a live one. Out of the session
- *  (`closed`, 2026-11-05) each leg's mark is its last quote, the session's close, and the line says so. */
+/** The account's day on the live marks (2026-11-04), as chips: day P&L and an estimated net liq in a
+ *  plain chip (left out when both are dashes), and the legs the stream is not carrying in a red one, named so a stale price never
+ *  passes as a live one. Out of the session (`closed`, 2026-11-05) each leg's mark is its last quote,
+ *  the session's close, and the chips say so. */
 export function LiveAccountLine({ a, closed = false }: { a: ManageLiveAccount; closed?: boolean }) {
   const stale = a.legsTotal - a.legsMarked;
+  const day = a.dayPl === null ? "—" : fmtCash(a.dayPl);
+  const nlv = a.netLiqEstimate === null ? "—" : fmtMoney(a.netLiqEstimate);
+  // With both figures dashed the chip would say nothing the red chip does not explain.
+  const figures = a.dayPl !== null || a.netLiqEstimate !== null;
   return (
-    <p className="muted" style={{ margin: 0 }}>
-      {a.account ?? "?"}: day P&amp;L{" "}
-      <span
-        className={a.dayPl === null ? "muted" : tone(a.dayPl)}
-        title={
-          closed
-            ? "each leg's closing mark less the broker's previous close: the last session's P&L until the broker rolls its closes"
-            : "each leg's live mark less the broker's previous close; a leg opened today counts from its previous close, not its fill"
-        }
-      >
-        {a.dayPl === null ? "—" : fmtCash(a.dayPl)}
-      </span>{" "}
-      · net liq ≈{" "}
-      <span
-        title={`an estimate: the evaluation's net liq moved by the evaluated legs' live marks; cash is the snapshot's${a.legsLeftOut ? `, and ${a.legsLeftOut} 0DTE legs left out of the evaluation are not moved` : ""}`}
-      >
-        {a.netLiqEstimate === null ? "—" : fmtMoney(a.netLiqEstimate)}
-      </span>
+    <>
+      {figures ? (
+        <WarnChip
+          tone="plain"
+          label={
+            <>
+              {a.account ?? "?"}: day <span className={a.dayPl === null ? "muted" : tone(a.dayPl)}>{day}</span> · net liq ≈ {nlv}
+            </>
+          }
+          title={`${a.account ?? "?"} on the live marks`}
+        >
+          <p>
+            day P&amp;L {day}:{" "}
+            {closed
+              ? "each leg's closing mark less the broker's previous close: the last session's P&L until the broker rolls its closes"
+              : "each leg's live mark less the broker's previous close; a leg opened today counts from its previous close, not its fill"}
+          </p>
+          <p>
+            net liq ≈ {nlv}: an estimate: the evaluation's net liq moved by the evaluated legs' live marks; cash is the snapshot's
+            {a.legsLeftOut ? `, and ${a.legsLeftOut} 0DTE legs left out of the evaluation are not moved` : ""}
+          </p>
+          {stale > 0 ? null : (
+            <p>{closed ? `market closed: all ${a.legsTotal} legs at their closing marks` : `all ${a.legsTotal} legs streaming`}</p>
+          )}
+        </WarnChip>
+      ) : null}
       {stale > 0 ? (
-        <span className="pnl-neg">
-          {" "}
-          · {stale} of {a.legsTotal} legs {closed ? "with no quote in four days" : "not streaming"}: held at the evaluation's price, so the
-          day and net liq read a dash
-        </span>
-      ) : closed ? (
-        ` · market closed: all ${a.legsTotal} legs at their closing marks`
-      ) : (
-        ` · all ${a.legsTotal} legs streaming`
-      )}
-    </p>
+        <WarnChip
+          tone="bad"
+          label={`${stale} leg${stale === 1 ? "" : "s"} ${closed ? "stale 4 days" : "not streaming"}`}
+          title={`${a.account ?? "?"}: ${closed ? "legs with no quote in four days" : "legs not streaming"}`}
+        >
+          {stale} of {a.legsTotal} legs {closed ? "with no quote in four days" : "not streaming"}: held at the evaluation's price, so the
+          day P&amp;L and net liq read a dash
+        </WarnChip>
+      ) : null}
+    </>
   );
 }
