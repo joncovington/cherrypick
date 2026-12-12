@@ -412,26 +412,49 @@ def requests() -> list[dict]:
     ]
 
 
-#: Names per Dolt read of the market data, so the load reports as it goes.
-MARKET_CHUNK = 20
+#: How often the market-data read says it is still waiting, in seconds.
+MARKET_BEAT = 30.0
+
+
+def market_data(names_: list[str], rep: progress.Reporter | None = None):
+    """Item 31's one read of the bars and the volatility history for every name. One `IN` query, never
+    a query per name or per chunk: `ohlcv` leads its key with the date, so each query walks the whole
+    date range however few names it asks for. It runs in a worker thread while this one names the
+    wait every `MARKET_BEAT` seconds, so a read of many minutes is never silent."""
+    import threading
+    import time
+
+    got: dict = {}
+
+    def read() -> None:
+        try:
+            got["data"] = item31.load_market_data(names_, *DOLT)
+        except BaseException as exc:  # re-raised below, on the caller's thread
+            got["error"] = exc
+
+    worker = threading.Thread(target=read, name="item131-market-data", daemon=True)
+    started = time.monotonic()
+    if rep is not None:
+        rep.phase("market data", total=1, unit="reads")
+        rep.at("market data", f"reading Dolt bars and IV/RV for {len(names_)} names")
+        rep.flush()
+    worker.start()
+    while worker.is_alive():
+        worker.join(MARKET_BEAT)
+        if worker.is_alive() and rep is not None:
+            rep.at("market data", f"reading Dolt bars and IV/RV for {len(names_)} names, "
+                                  f"{time.monotonic() - started:.0f} s")  # fmt: skip
+            rep.flush()
+    if "error" in got:
+        raise got["error"]
+    if rep is not None:
+        rep.advance("market data", current=f"{len(names_)} names read")
+    return got["data"]
 
 
 def ratios(evs: list[dict], rep: progress.Reporter | None = None) -> dict[tuple[str, str], float | None]:
-    """Each event's IV/RV ratio before its entry session, None where Dolt has none. The bars and the
-    volatility history are read `MARKET_CHUNK` names at a time, each read counted."""
-    names_ = sorted({e["symbol"] for e in evs})
-    chunks = [names_[i : i + MARKET_CHUNK] for i in range(0, len(names_), MARKET_CHUNK)]
-    if rep is not None:
-        rep.phase("market data", total=len(names_), unit="names")
-    bars: dict = {}
-    ivrv: dict = {}
-    for chunk in chunks:
-        got = item31.load_market_data(chunk, *DOLT)
-        bars.update(got.bars)
-        ivrv.update(got.ivrv)
-        if rep is not None:
-            rep.advance("market data", len(chunk), current=chunk[-1])
-    data = item31.MarketData(bars, ivrv)
+    """Each event's IV/RV ratio before its entry session, None where Dolt has none."""
+    data = market_data(sorted({e["symbol"] for e in evs}), rep)
     out = {}
     for e in evs:
         got = data.iv_rv(e["symbol"], date.fromisoformat(e["entry_session"]))
