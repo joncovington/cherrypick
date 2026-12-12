@@ -134,7 +134,8 @@ def fill_only(head: dict, fill: str) -> str | None:
     """The words for a study that recorded no rows on `fill`, or None when it recorded them."""
     if fill in head.get("fills", []):
         return None
-    return f"this study recorded the {' and '.join(head.get('fills') or ['no'])} fill only"
+    fills = head.get("recorded", head).get("fills") or ["no"]
+    return f"this study recorded the {' and '.join(fills)} fill only"
 
 
 def _empty_words(study: dict, cut: str | None, start: str, end: str, fill: str) -> str:

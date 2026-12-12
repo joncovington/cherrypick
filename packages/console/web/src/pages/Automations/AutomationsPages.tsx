@@ -415,7 +415,17 @@ export function AutomationsPerformancePage({ perf }: { perf: AutomationsPerforma
           {series.every((s) => s.points.length === 0) ? (
             <p className="muted">no structure has closed yet</p>
           ) : (
-            <TimeLineChart series={series} height={260} yFormat={(v) => fmtMoney(v)} />
+            <>
+              <TimeLineChart series={series} height={260} yFormat={(v) => fmtMoney(v)} />
+              <div className="pf-legend pf-legend-small">
+                {series.map((s) => (
+                  <span key={s.label}>
+                    <span className="pf-swatch" style={{ background: s.color }} aria-hidden="true" />
+                    {s.label}
+                  </span>
+                ))}
+              </div>
+            </>
           )}
         </Card>
       </Section>

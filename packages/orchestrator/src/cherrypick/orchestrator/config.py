@@ -826,6 +826,11 @@ def technicals_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         # the same session replaces that session's file.
         "earnings_calendar_at": tc.get("earnings_calendar_at", "19:10"),
         "earnings_calendar_late_at": tc.get("earnings_calendar_late_at", "23:40"),
+        # `earnings_history_at`: scripts/fetch_earnings_history.py, each calendar name's past reports
+        # (Dolt's dates with Yahoo filling the gaps; Dolt's prices and straddles) for the console's
+        # earnings rows. After the 19:10 calendar it reads. Network (Yahoo), no credential, paced.
+        "earnings_history": bool(tc.get("earnings_history", True)),
+        "earnings_history_at": tc.get("earnings_history_at", "19:20"),
         # `earnings_record_at`: the calendar's forward record (`python -m cherrypick.technicals
         # earnings-record`, local files and Dolt): what each past announcement did against what the
         # calendar showed. Morning, once the 05:30 Dolt pull has landed the reaction day's close.

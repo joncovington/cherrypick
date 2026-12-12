@@ -80,6 +80,19 @@ const payload: EarningsCalendarPayload = {
 vi.mock("../src/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/api")>()),
   useEarningsCalendar: () => ({ data: payload, isLoading: false, isError: false }),
+  // The opened row's reaction chart reads a name's history; its own test is earningsReaction.test.tsx.
+  useEarningsHistory: (symbol: string) => ({
+    data: {
+      symbol,
+      present: false,
+      builtAt: null,
+      yahoo: null,
+      reports: [],
+      stats: { n: 0, avgStraddlePct: null, avgMovePct: null, closedInside: null, tradedInside: null, medianRatio: null },
+    },
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 const { EarningsCalendarTab, earningsModel, CALENDAR_SORTS, calendarHelp } = await import("../src/pages/Screeners/EarningsCalendarTab");

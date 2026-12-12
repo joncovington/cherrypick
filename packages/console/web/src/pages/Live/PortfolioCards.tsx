@@ -11,13 +11,14 @@ import type {
   ManagePremium,
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
+import { WarnChip } from "../../components/WarnChip";
 import { DivergingBars } from "../../components/grid/DivergingBars";
 import { useColumns } from "../../components/columns";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { fmtCash, fmtMoney, fmtFrac } from "../../lib/format";
 import { Tile } from "../Flies/PerformanceTab";
 import { limitChip, limitText, limitValue } from "./LimitsCard";
-import { RiskGraph } from "./ScenarioCards";
+import { RiskGraph, RiskLegend } from "./ScenarioCards";
 import { TradeCards, deltaIdeaModel, hedgeModel } from "./TradeCard";
 import { BoxButton, BoxButtons } from "./portfolioBoxContext";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -205,7 +206,7 @@ export function IncomeParentCard({
   const target = premium?.target ?? null;
   const ratio = target?.ratio ?? null;
   return (
-    <Card title="income" className="pf-cq" help={INCOME_HELP} controls={band && <BandChip inside={band.inside} />}>
+    <Card title="income" className="pf-cq" help={INCOME_HELP} {...headChips(band, guidanceChips(p, "income"))}>
       <DialBeside
         dial={
           pctBand ? (
@@ -263,7 +264,7 @@ export function DirectionCard({ p, live = null }: { p: ManagePortfolio; live?: M
   const places = band ? placesApart(band.value, [band.low, band.high], 1) : 1;
   const first = p.hedges?.suggestions.find((s) => !s.error) ?? null;
   return (
-    <Card title="direction" className="pf-cq" help={directionHelp(p)} controls={band && <BandChip inside={band.inside} />}>
+    <Card title="direction" className="pf-cq" help={directionHelp(p)} {...headChips(band, guidanceChips(p, "direction"))}>
       <DialBeside
         dial={
           band ? (
@@ -441,10 +442,15 @@ export function StressCard({ p }: { p: ManagePortfolio }) {
     ...framing.map((f) => f.node),
   ].slice(0, 8);
   return (
-    <Card title="if the market moves" className="pf-cq" help={STRESS_HELP}>
+    <Card title="if the market moves" className="pf-cq" help={STRESS_HELP} {...headChips(null, guidanceChips(p, "stress"))}>
       <div className="pf-stress">
         <div className={`pf-tiles pf-tiles-${tiles.length}`}>{tiles}</div>
-        {p.scenarios ? <RiskGraph s={p.scenarios} benchmark={p.benchmark ?? "SPY"} spot={p.benchmarkSpot} small /> : null}
+        {p.scenarios ? (
+          <div className="pf-graph-wrap">
+            <RiskGraph s={p.scenarios} benchmark={p.benchmark ?? "SPY"} spot={p.benchmarkSpot} small />
+            <RiskLegend s={p.scenarios} small />
+          </div>
+        ) : null}
       </div>
       <BoxButtons>
         <BoxButton id="graph">risk graph</BoxButton>
@@ -514,7 +520,11 @@ export function ContributionCard({ p, figure }: { p: ManagePortfolio; figure: "b
         : `${fmtCash(c.thetaGap)}/day`
     : null;
   return (
-    <Card title={figure === "bwd" ? "where the delta comes from" : "where the theta comes from"} help={contributionHelp(figure)}>
+    <Card
+      title={figure === "bwd" ? "where the delta comes from" : "where the theta comes from"}
+      help={contributionHelp(figure)}
+      {...headChips(null, figure === "bwd" ? guidanceChips(p, "deltaFrom") : [])}
+    >
       <ContributionBars p={p} figure={figure} />
       <BoxButtons>
         <BoxButton id={figure === "bwd" ? "deltaAll" : "thetaAll"}>every name</BoxButton>
@@ -630,16 +640,15 @@ function driverFigure(f: ManageGuidanceFigure, benchmark: string | null): string
   }
 }
 
-/** One guidance item as its own small card: the topic as an amber chip (every item is a review), the
- *  rule's evidence grade, its reason, and what drives it. */
+/** One guidance item, as its chip's hover card holds it: the rule's evidence grade, its reason, and
+ *  what drives it. */
 function GuidanceItem({ g, benchmark }: { g: ManageGuidance; benchmark: string | null }) {
   return (
-    <section className="md-card" title={g.rule}>
-      <header>
-        <span className="chip chip-warn">{guidanceTopic(g.rule)}</span>
+    <span className="pf-guide-item" title={g.rule}>
+      <span className="pf-guide-top">
         <EvidenceTag evidence={g.evidence} confidence={g.confidence} className="pf-guide-conf" />
-      </header>
-      <p className="pf-guide-reason">{g.reason}</p>
+      </span>
+      <span className="pf-guide-reason">{g.reason}</span>
       {g.drivers.length > 0 && (
         <ul className="pf-guide-drivers">
           {g.drivers.map((d) => (
@@ -650,7 +659,7 @@ function GuidanceItem({ g, benchmark }: { g: ManageGuidance; benchmark: string |
           ))}
         </ul>
       )}
-    </section>
+    </span>
   );
 }
 
@@ -663,30 +672,76 @@ function confidenceText(c: ManagePortfolio["ruleConfidence"], grades: string[] =
   return c.low === c.high ? ` at confidence ${c.low}` : ` at confidence ${c.low}–${c.high}`;
 }
 
-export function GuidanceCard({ p }: { p: ManagePortfolio }) {
-  return (
-    <Card title="portfolio guidance" help={guidanceHelp(p)} flag="no published evidence">
-      {p.guidance.length === 0 ? (
-        <p className="muted">nothing outside its band today</p>
-      ) : (
-        <div className="pf-guide-grid">
-          {p.guidance.map((g) => (
-            <GuidanceItem key={g.rule} g={g} benchmark={p.benchmark} />
-          ))}
-        </div>
-      )}
-      {!p.complete && (
-        <p className="muted pf-caption">
-          partial:{" "}
-          {[...p.unmodelledLegs.map((l) => `${l} (not modelled)`), ...p.noBeta.map((u) => `${u} (no beta)`)].join(", ") ||
-            "no benchmark price"}
-        </p>
-      )}
-      <BoxButtons>
-        <BoxButton id="hedge">a hedge, sized</BoxButton>
-      </BoxButtons>
-    </Card>
-  );
+/** The portfolio cards a guidance item can sit on. */
+export type GuidanceHome = "income" | "direction" | "deltaFrom" | "stress" | "expiries" | "room";
+
+/**
+ * The card a guidance rule is about, so its chip sits on the figure it judges. One about a single
+ * expiry goes on "what expires when" while the book has expiries to list; a rule this page does not
+ * know, and one whose card is not drawn, goes on "if the market moves", so none is ever dropped.
+ */
+export function guidanceHome(rule: string, p: ManagePortfolio): GuidanceHome {
+  switch (rule) {
+    case "portfolio.theta":
+    case "portfolio.breakeven":
+      return "income";
+    case "portfolio.delta":
+      return "direction";
+    case "portfolio.concentration":
+      return "deltaFrom";
+    case "portfolio.buying_power":
+      return "room";
+    case "portfolio.expiry_concentration":
+      return (p.ladder?.expiries.length ?? 0) > 0 ? "expiries" : "stress";
+    default:
+      return "stress";
+  }
+}
+
+/**
+ * The guidance chips for one card: one chip per rule (two items of one rule, such as two crowded
+ * expiries, share a chip and its hover card), amber since every item is a review. The hover card holds
+ * each item whole and the rules' evidence caveat. The "if the market moves" card also carries the
+ * reading's own caveat when the book could not be modelled whole.
+ */
+export function guidanceChips(p: ManagePortfolio, home: GuidanceHome): ReactNode[] {
+  const byRule = new Map<string, ManageGuidance[]>();
+  for (const g of p.guidance) {
+    if (guidanceHome(g.rule, p) !== home) continue;
+    byRule.set(g.rule, [...(byRule.get(g.rule) ?? []), g]);
+  }
+  const caveat = `Retail heuristic${confidenceText(p.ruleConfidence, p.ruleEvidence ?? [])}: no published evidence stands behind this band.`;
+  const chips: ReactNode[] = [...byRule].map(([rule, items]) => (
+    <WarnChip key={rule} label={`${guidanceTopic(rule)}${items.length > 1 ? ` ×${items.length}` : ""}`} title={guidanceTopic(rule)}>
+      {items.map((g, i) => (
+        <GuidanceItem key={i} g={g} benchmark={p.benchmark} />
+      ))}
+      <span className="warn-card-note">{caveat}</span>
+    </WarnChip>
+  ));
+  if (home === "stress" && !p.complete) {
+    chips.push(
+      <WarnChip key="partial" label="partial" title="Read in part">
+        {[...p.unmodelledLegs.map((l) => `${l} (not modelled)`), ...p.noBeta.map((u) => `${u} (no beta)`)].join(", ") ||
+          "no benchmark price"}
+        : the book's figures leave these out.
+      </WarnChip>,
+    );
+  }
+  return chips;
+}
+
+/**
+ * A card head's chips around a band: "outside band" is a warning, so it joins the guidance chips at the
+ * top right; "in band" and "no reading" stay beside the title.
+ */
+export function headChips(band: { inside: boolean | null } | null, chips: ReactNode[]): { controls?: ReactNode; warnings?: ReactNode } {
+  const out = band?.inside === false;
+  const warnings = out ? [<BandChip key="band" inside={false} />, ...chips] : chips;
+  return {
+    controls: band && !out ? <BandChip inside={band.inside} /> : undefined,
+    warnings: warnings.length ? warnings : undefined,
+  };
 }
 
 /** Which delta-ideas tab opens first: the direction that moves delta toward the band's middle. */
@@ -828,7 +883,12 @@ export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimi
   const short = (v: number) => `${Math.round(v)}`;
   const rows = (limits?.rows ?? []).filter((r) => r.id !== "buying_power");
   return (
-    <Card title="room to act" className="pf-cq" help={ROOM_HELP} controls={band && <BandChip inside={roomInside(p)} />}>
+    <Card
+      title="room to act"
+      className="pf-cq"
+      help={ROOM_HELP}
+      {...headChips(band && { inside: roomInside(p) }, guidanceChips(p, "room"))}
+    >
       <DialBeside
         dial={
           band && band.high !== null ? (
@@ -998,26 +1058,6 @@ export function contributionHelp(figure: "bwd" | "theta"): CardHelpContent {
         <HelpSection title="Against the broker's model">
           <p>Our figures beside the same sums on the broker's own greeks; its button carries the gap.</p>
         </HelpSection>
-      </>
-    ),
-  };
-}
-
-export function guidanceHelp(p: ManagePortfolio): CardHelpContent {
-  return {
-    title: "Reading the guidance",
-    body: (
-      <>
-        <HelpWarn title="No published evidence">
-          <p>Retail heuristics{confidenceText(p.ruleConfidence, p.ruleEvidence ?? [])}: no published evidence stands behind these bands.</p>
-        </HelpWarn>
-        <HelpSection title="Each item">
-          <p>
-            A portfolio rule the book is outside of today: its reason, the rule's evidence grade, and the names driving it in each figure's
-            own unit.
-          </p>
-        </HelpSection>
-        <GuideLink to="/help/live#portfolio" />
       </>
     ),
   };

@@ -31,7 +31,13 @@ cut of what it reports beside the verdict, and the result file with a smoke mark
 `compare` (studies side by side from their results and rows: recorded parts, readings elsewhere),
 `detail` (the readings under that table: cumulative net, derived pairs, VIX bands, a declared
 parent's split, years, each arm's whole span),
-`bands` (MEIC's VIX bands, core's `volindex.MEIC_BANDS`) and
+`bands` (MEIC's VIX bands, core's `volindex.MEIC_BANDS`),
+`common` (the base of the plumbing each script carried its own copy of: its results folder, the
+Treasury rate reader, the zero-bid two-sided test, the licence note, a judged study's result and
+rows, and `step`, a script's `plan` and `study` steps), with one module per shape beside it:
+`chainsource` (a study on the chain store and its own requested paths), `minutesource` (a study on
+a declared window of a minute store), `observed` (an observation's result and rows) and `cli` (the
+command line only); for new and rebuilt studies only, never imported by a finished script, and
 `splits` (a share path restated across a split from the committed split calendar, `splits.csv`: the
 ex-date bar is post-split, earlier prices times `for / to`, volumes the other way).
 """

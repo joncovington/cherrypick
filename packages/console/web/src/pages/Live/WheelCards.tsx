@@ -29,7 +29,6 @@ import {
   type RowExtra,
 } from "./AttentionCard";
 import { IntentChip, NoIntentCard, candidateFor, candidateKey } from "./IntentChoice";
-import { PayoffStrip } from "./PayoffCard";
 import { LedgerDesk } from "./LedgerDesk";
 import { useLiveMarks } from "./LiveMarks";
 import { liveWheel } from "./liveLegs";
@@ -58,6 +57,7 @@ import {
 } from "./manageParts";
 import { GuideLink } from "../../components/GuideLink";
 import { accountTitle } from "./accountTitle";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * Live → wheel: each wheel cycle packages/manage follows on the account (`wheel.py`),
@@ -568,15 +568,22 @@ export function CycleCard({ c, near = new Map() }: { c: ManageWheelCycle; near?:
 
 export const NO_WHEEL = "no wheel running: a wheel starts with a short put sold alone or shares held";
 
-/** The cycles by manage's status: "2 open · 1 waiting for a put · 3 complete". */
-export function cycleCount(cycles: ManageWheelCycle[]): string {
-  const n = (s: string) => cycles.filter((c) => c.status === s).length;
-  const parts: string[] = [];
-  const running = n("open") + n("unreconciled");
-  if (running) parts.push(`${running} open`);
-  if (n("waiting")) parts.push(`${n("waiting")} waiting for a put`);
-  if (n("complete")) parts.push(`${n("complete")} complete`);
-  return parts.length ? parts.join(" · ") : `${cycles.length} cycle${cycles.length === 1 ? "" : "s"}`;
+/** What the cycles leave out or lack, as chips: the cash-settled names, and skate bands not read. */
+function cycleWarnings(w: ManageWheel): ReactNode[] {
+  const out: ReactNode[] = [];
+  if (w.leftOut.length)
+    out.push(
+      <WarnChip key="left" label={`${w.leftOut.join(", ")} left out`} title="Cash-settled names left out">
+        <p>{leftOutText(w.leftOut)}</p>
+      </WarnChip>,
+    );
+  if (w.bandsMissing)
+    out.push(
+      <WarnChip key="bands" label="no skate bands" title="Skate bands not read">
+        <p>skate bands: {w.bandsMissing}</p>
+      </WarnChip>,
+    );
+  return out;
 }
 
 /** Cash-settled index names manage left out of the wheel, said once: no shares are delivered there. */
@@ -690,39 +697,19 @@ export function wheelHolding(w: ManageWheel | null): WheelHolding | null {
   return { names: [...names].sort(), symbols, labels };
 }
 
-/** A payoff leg's label without its quantity: "-1 2026-11-13 27C" -> "2026-11-13 27C". */
-function payoffLegLabel(leg: string): string {
-  return leg.replace(/^[+-−]?\d+(\.\d+)?\s+/, "");
-}
-
-/** The wheel's payoff names that also count legs the wheel does not hold (a PMCC on the same name):
- *  manage prices the whole name, so the page says what else is in it. */
-export function outsideLegs(payoff: ManagePayoff, holding: WheelHolding): Array<{ underlying: string; legs: string[] }> {
-  const out: Array<{ underlying: string; legs: string[] }> = [];
-  for (const n of payoff.names) {
-    if (!holding.names.includes(n.underlying)) continue;
-    const ours = holding.labels.get(n.underlying) ?? new Set<string>();
-    const legs = n.legs.filter((l) => !ours.has(payoffLegLabel(l.leg))).map((l) => l.leg);
-    if (legs.length > 0) out.push({ underlying: n.underlying, legs });
-  }
-  return out;
-}
-
 /* ------------------------------------------------------------------ the tab */
 
 /**
  * One account's wheel, laid out by question: what needs a look, how much it has made, how each cycle
- * stands, what a trade would do.
+ * stands.
  */
 export function WheelCards({ a: evaluated }: { a: ManageAccount }) {
   // Each short's check on live quotes where they are fresh (liveLegs.ts); the evaluation's otherwise.
   const a = liveWheel(evaluated, useLiveMarks()?.payload ?? null);
   const holding = wheelHolding(a.wheel);
-  // What needs a look and the payoff go by what the wheel holds today, not by every name it has ever
+  // What needs a look goes by what the wheel holds today, not by every name it has ever
   // wheeled, so another trade on a wheel name (a PMCC) stays on its own tab.
   const scope = holding?.names ?? null;
-  const held = a.payoff ? (scope === null ? a.payoff.names : a.payoff.names.filter((n) => scope.includes(n.underlying))).length : 0;
-  const mixed = a.payoff && holding ? outsideLegs(a.payoff, holding) : [];
   // Short puts with no intent: a chip where a needs-a-look row shows the put, a card for the rest.
   const cands = a.wheel?.intentCandidates ?? [];
   const look = a.attention ? scoped(a.attention, scope, holding?.symbols ?? null) : null;
@@ -767,16 +754,6 @@ export function WheelCards({ a: evaluated }: { a: ManageAccount }) {
         {showCycles ? (
           <Section concept="dir" tag="each cycle" question="How does each cycle stand?">
             <WheelCycles a={a} />
-          </Section>
-        ) : null}
-        {a.payoff && held > 0 ? (
-          <Section concept="add" tag="what if" question="What would a trade do?">
-            <PayoffStrip payoff={a.payoff} scope={scope} accountKey={a.accountKey ?? null} />
-            {mixed.map((m) => (
-              <p key={m.underlying} className="muted sm">
-                {m.underlying}'s payoff is the whole name's: it also counts {m.legs.join(", ")}, held outside the wheel
-              </p>
-            ))}
           </Section>
         ) : null}
       </div>
@@ -824,7 +801,19 @@ function cycleRow(c: ManageWheelCycle, near: Map<string, number | null>): CardRo
 }
 
 /** The cycles in the chosen state, as cards or rows; the choice of state is in the URL, the view remembered. */
-function CycleList({ cycles, near }: { cycles: ManageWheelCycle[]; near: Map<string, number | null> }) {
+function CycleList({
+  cycles,
+  near,
+  warnings = null,
+  asOf = null,
+}: {
+  cycles: ManageWheelCycle[];
+  near: Map<string, number | null>;
+  /** Warning chips beside the state choices, at the row's right. */
+  warnings?: ReactNode;
+  /** The account and the skate bands' day, where a card head keeps its "as of". */
+  asOf?: string | null;
+}) {
   const [params, setParams] = useSearchParams();
   const [view, setView] = useViewChoice("wheel");
   const raw = params.get("state");
@@ -854,6 +843,8 @@ function CycleList({ cycles, near }: { cycles: ManageWheelCycle[]; near: Map<str
             </button>
           ))}
         </div>
+        {warnings ? <span className="card-warns">{warnings}</span> : null}
+        {asOf ? <span className="card-asof">{asOf}</span> : null}
         <span className="pos-tools">
           <ViewSwitch view={view} onChange={setView} />
         </span>
@@ -889,18 +880,21 @@ function WheelCycles({ a }: { a: ManageAccount }) {
   const flagged = w.flagged;
   const outside = Object.entries(w.outside).filter(([, rows]) => rows.length > 0);
   const near = distancesBySymbol(a.attention);
+  const chips = cycleWarnings(w);
   return (
     <>
-      {w.cycles.length === 0 ? null : (
-        <>
-          <p className="muted">
-            {accountTitle(a)} · {cycleCount(w.cycles)}
-            {w.bandsMissing ? ` · skate bands: ${w.bandsMissing}` : w.bandsDay ? ` · skate bands from ${w.bandsDay}` : ""}
-          </p>
-          <CycleList cycles={w.cycles} near={near} />
-        </>
+      {w.cycles.length === 0 ? (
+        chips.length > 0 ? (
+          <span className="card-warns">{chips}</span>
+        ) : null
+      ) : (
+        <CycleList
+          cycles={w.cycles}
+          near={near}
+          warnings={chips.length > 0 ? chips : null}
+          asOf={`${accountTitle(a)}${w.bandsDay && !w.bandsMissing ? ` · skate bands from ${w.bandsDay}` : ""}`}
+        />
       )}
-      {leftOutText(w.leftOut) && <p className="muted">{leftOutText(w.leftOut)}</p>}
       {flagged.length > 0 && (
         <Card title="deliveries nothing explains" className="wh-wide">
           <ul style={{ margin: 0 }}>

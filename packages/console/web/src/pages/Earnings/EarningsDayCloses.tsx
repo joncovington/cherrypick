@@ -32,7 +32,18 @@ export function EarningsDayCloses({ mode, window, label }: { mode: TradingMode; 
       tag="the closes"
       question={window.label === "day" ? `What closed on ${label}?` : `What closed in this ${label}?`}
     >
-      <Card title={`closed · ${plural(total, "trade")} · strategy arms`} className="lv-12 tbl-stack-host" collapseKey="earnings-day-closes">
+      <Card
+        title={`closed · ${plural(total, "trade")} · strategy arms`}
+        className="lv-12 tbl-stack-host"
+        collapseKey="earnings-day-closes"
+        controls={
+          total > rows.length ? (
+            <Link to="/earnings/history" className="pf-more">
+              more ({total - rows.length}) <span aria-hidden="true">›</span>
+            </Link>
+          ) : undefined
+        }
+      >
         {q.isLoading ? (
           <p className="muted">reading…</p>
         ) : rows.length === 0 ? (
@@ -83,11 +94,6 @@ export function EarningsDayCloses({ mode, window, label }: { mode: TradingMode; 
           </div>
         )}
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-          {total > rows.length && (
-            <>
-              {total - rows.length} more in the <Link to="/earnings/history">history</Link>.{" "}
-            </>
-          )}
           By structure, by exit and by arm across the era are on <Link to="/earnings/performance">performance</Link>; they are not repeated
           here.
         </p>

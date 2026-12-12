@@ -4,6 +4,7 @@ import type { BridgedResult, LadderDay, LadderDayFund, LadderLiveDay, LadderLive
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
 import { TabLink } from "../Flies/FliesFilter";
 import { etToday } from "../../lib/etTime";
 import { usePopover } from "../../lib/useModalDialog";
@@ -581,7 +582,14 @@ export function LadderPaperDay({
   live?: ReactNode;
 }) {
   if (res === undefined) return <p className="muted">Reading the session…</p>;
-  if (!res.ok || res.data === null) return <p className="integrity-warn">{res.error ?? "The ladder's day read is unavailable."}</p>;
+  if (!res.ok || res.data === null)
+    return (
+      <p>
+        <WarnChip tone="bad" label="day read unavailable" title="The ladder's day read">
+          {res.error ?? "The ladder's day read is unavailable."}
+        </WarnChip>
+      </p>
+    );
   const day = res.data;
   const story = paperStory(day);
   const focal = focalArm(day, arm);
@@ -631,10 +639,18 @@ export function LadderPaperDay({
             "The strip",
             "The arm the page leads with: the one picked in the header, else live's paper twin (the follower, which trades the live block's funds, lot size and caps by the live arm's rule), else the live arm. Its net is the lots it sold this session, after fees. Marked change is what its lots open at the close moved through the session, gross at the closing bid, before the cost of selling: the basis the arm strip and the open lots use. Quotes say whether the loop read prices all session. Next buy is where the arm rests next: the next session's level once this session's close has posted, else this close's. The arms share fills, so no figure adds them.",
           )}
+          warnings={
+            lastAt === null ? (
+              <WarnChip label="no quotes" title="No quote read">
+                No quote was read this session.
+              </WarnChip>
+            ) : (
+              <WarnChip tone="plain" label={`bid ${lastAt}`} title="Marked at the last bid">
+                Marked at the {lastAt} bid, before closing costs.
+              </WarnChip>
+            )
+          }
         >
-          <p className="muted ld-small ld-note">
-            {lastAt === null ? "No quote read this session." : `At the ${lastAt} bid, before closing costs.`}
-          </p>
           <Tiles tiles={strip} />
         </Card>
         <Card
@@ -645,13 +661,19 @@ export function LadderPaperDay({
             "Each fund",
             "Each chart is the fund's mid through the session, its previous close, the nearest buy levels and every fill. Under it, each arm's next buy level, once per level with the arms that rest there.",
           )}
+          warnings={
+            resting !== "" ? (
+              <WarnChip label="no resting buy" title="Why an arm rests no buy">
+                {resting}
+              </WarnChip>
+            ) : undefined
+          }
         >
           <div className="ld-funds">
             {Object.entries(day.funds).map(([symbol, f]) => (
               <FundChart key={symbol} day={day} symbol={symbol} f={f} levels={<FundLevels day={day} symbol={symbol} />} />
             ))}
           </div>
-          {resting !== "" && <p className="muted ld-small ld-note">{resting}</p>}
         </Card>
       </Section>
       <Section concept="add" tag="fills" question="What did it buy and sell?">
@@ -678,12 +700,9 @@ export function LadderPaperDay({
           className="wh-wide ld-card"
           help={note(
             "Each arm",
-            "The arms share fills, so their nets are never added together. Realized net is gross less fees on the lots sold this session; settlement and slippage are zero for shares. Marked change is what the lots open at the close moved through the session, gross at the closing bid, before the cost of selling, as the strip and the open lots mark them.",
+            "The arms share fills, so their nets are never added together; live's paper twin is listed first, then the live arm. Realized net is gross less fees on the lots sold this session; settlement and slippage are zero for shares. Marked change is what the lots open at the close moved through the session, gross at the closing bid, before the cost of selling, as the strip and the open lots mark them.",
           )}
         >
-          <p className="muted ld-small ld-note">
-            The arms share fills, so their nets are not added together. Live&apos;s paper twin is first, then the live arm.
-          </p>
           <ArmsNet day={day} />
           <div className="pf-mores">
             <TabLink to="/ladder/positions">Open lots</TabLink>

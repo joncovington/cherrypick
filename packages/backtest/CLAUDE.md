@@ -31,6 +31,10 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
 - **A new study takes shared pieces from the study kit** (`cherrypick.backtest.study`: calendars,
   chains, `bands` for MEIC's VIX bands from core), never by loading another study's script. The kit is copied from recorded scripts and
   pinned to them by test; a finished study keeps its own copy until a logged correction moves it.
+  A new or rebuilt study takes its plumbing from `study.common` (`out_dir(item)`,
+  `rate_reader(stale_days)`, `chain_store()`, `two_sided(q)`, `LICENSE`). A finished script is never
+  moved onto it outside a rebuild: `orchestrator/tests/test_study_common_importers.py` lists every
+  script that existed when it landed, and a rebuild adds its script to `REBUILT` there.
   Its constraints (no defaults for declared parameters, no trading rules, costs from core) are in
   the package docstring and #1068. **A new study reads the chain store only through `Inputs`**
   (the paths its own requests file names) and writes `Inputs.fingerprint` into its result as
@@ -57,11 +61,23 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   study), and is queued with `run.py queue-chain --script <path>`, never row by row
   (`orchestrator/studychain.py`; item 76's script is the example).
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
-  script (the correction log, an unfilled `RULE`, the `CHAIN`, `plan` and `study` writing the kit's
-  verdict block, its progress file, the cut of what it reports and its result file through
-  `study/run.py`, so a smoke is always marked for the queue) and its test file, whose rule test fails
-  until the declaration fills `RULE`. Its result is the kit's block with each arm's one-line `why`
-  (`study_run.with_reasons`), the shape the queue records a verdict from
+  script and its test file, whose rule test fails until the declaration fills `RULE`. The script holds
+  only what the declaration decides: the correction log, an unfilled `RULE`, the `CHAIN`, `requests`,
+  `trades`, `report` and a `result_doc`, and a `main` that parses its command line with `study.cli`
+  and hands its `plan` and `study` steps to `study.common.step` on its source,
+  `chainsource.source(requests)` (the progress file, the study's own requested paths, their
+  fingerprint as `inputs`, the rows beside the result and the result, a smoke always marked for the
+  queue). `inputs.smoke` tells `trades` a smoke from the whole run. A `trades` that also prices each
+  trade at mid, or keeps more for its own result, returns `common.Fills(model, mid, extra)`: the
+  verdict reads `model`, the rows file carries `mid` beside it, cut to the same parts, as a reading,
+  and `extra` goes to `result_doc(arms, extra=...)`. The kit is split by shape (`common` the base,
+  `chainsource`, `minutesource`, `observed`, and `cli`), and the stamp counts each kit module's own
+  imports as the script's, followed through each other (`studyversion.FOLLOWED`), so a study rests
+  only on its own shape: a change to the base or to its shape's modules (the kit's `rule`, `run`,
+  `rows`, and `inputs` or `observation` as its shape needs, core's `treasury`, a minute store's
+  `calendar` and `licensing`) marks its result stale, and a change to `cli`, the command line only,
+  never does. Its result is the kit's block with each arm's
+  one-line `why` (`common.result_doc`), the shape the queue records a verdict from
   (`cherrypick.core.studyresult`); the test file holds it there and the queue holds its smoke there.
   `--observation` writes an observation's script instead: `RULE` holds its reading bars (the kit's keys,
   no split), an `OBSERVATION` literal names the arms it replays and the sessions already read, and its
@@ -70,7 +86,12 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with
   why; the queue excuses it only there and only on a smoke, and the smoke then refuses unless an
-  ungated arm traded (item 104's script is the example).
+  ungated arm traded (item 104's script is the example). `--minute` writes a study on a minute store
+  instead (items 122-124's shape): a `MINUTE` literal names the store, its window and the smoke's
+  sessions, nothing is planned or fetched, its chain is the smoke then the study, and
+  `minutesource.source(MINUTE)` reads the window's full sessions (no holiday, no early close) from
+  the store opened read-only, refused while the vendor's licence allows no new work. Its `trades`
+  hands what it read of each session to `inputs.saw`, which the result's `inputs` hashes.
 - **A change to shared study code is reproduced before it merges.** From the PR's worktree (its
   packages first on `PYTHONPATH`), `python packages/backtest/scripts/reproduce_studies.py run`
   re-runs the standing sample (`SAMPLE`; `--studies` for others) by each study's last queue command

@@ -17,7 +17,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
   `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups` (the
   shipped group is `nasdaq-semis`), `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac`
-  (blocks new buys only) and `hospital_alert_days` (an alert, never an action).
+  (blocks new buys only) and `hospital_alert_days` (an alert, never an action). A `max_open_dollars` above
+  what the lot caps can hold open passes the gate and is named in its reason.
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor, as every module's arm does. `--disarm` removes
@@ -197,9 +198,12 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     cancelled and the new one placed on the next run, once the broker no longer lists the old one.
   - Caps hold before every buy, a resting buy counting as if filled: lots per fund, in all and per
     correlated group, and `max_open_dollars` over open cost plus resting buys. A fund with no
-    reference close places nothing and its resting buys are left alone.
+    reference close places nothing and its resting buys are left alone. The tick latches a fund's
+    reference close at the first tick inside `session_start` that has one and plans from it all session;
+    a split restatement is applied on top each tick.
   - The drawdown breaker compares the open lots' unrealized result with `drawdown_breaker_frac` of the
-    budget, which is `max_open_dollars`. A lot with no mark trips it. The breaker, the halt flag and
+    budget, which is `max_open_dollars`. A lot is marked at its fund's bid, or one up to 900 s old when none is
+    fresher; a lot with no mark trips it. The breaker, the halt flag and
     `disarm_at` cancel resting buys and place none; none of them touches a sell.
   - A lot open past `hospital_alert_days` is an alert, as is a sell for no known lot or a split that
     leaves no whole share. Orders whose client id is not ours are never touched.

@@ -15,9 +15,9 @@ broker object it was given, or logs them in dry-run and sends nothing.
   the old order is cancelled and the new one placed on the next run, once the broker no longer lists
   the old one, so two sells never rest on the same shares.
 - Caps hold before every new buy and a resting buy counts as if filled: lots per fund, lots in all,
-  lots per correlated group, and open plus resting dollars. The drawdown breaker (open lots' mark
-  against the budget, `max_open_dollars`), the halt flag and `disarm_at` cancel resting buys and place
-  none. They never touch a sell.
+  lots per correlated group, and open plus resting dollars. The drawdown breaker (open lots' mark,
+  a bid up to 900 s old when none is fresher, against the budget, `max_open_dollars`), the halt flag
+  and `disarm_at` cancel resting buys and place none. They never touch a sell.
 - Unarmed, the plan is empty. A lot past `hospital_alert_days` is an alert, never an action. A working
   order whose client id is not ours (a hand order) is never touched.
 

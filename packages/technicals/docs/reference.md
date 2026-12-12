@@ -359,7 +359,8 @@ overview stays credential-free and network-free.
   reasons, in or out. The members are mirrored to a private tastytrade watchlist named
   `cherrypick universe` (`watchlist`, own switch `market_report.universe_watchlist`, off by default):
   the suite's one scheduled write to the broker account, never an order. It previews unless
-  `--apply`, replaces only the list it created, and refuses to cut more than half the names at once;
+  `--apply`, replaces only the list it created, reads it back after a write and warns on a difference,
+  records each run (`watchlist-sync.json`, and every change or refusal in `watchlist-syncs.jsonl`), and refuses to cut more than half the names at once;
   SPX, NDX, SPY, QQQ and IWM are pinned. The stage counts of this universe are compared with the
   vendor's as rates, never totals, because the two universes differ.
 - **Sectors** use Yahoo's taxonomy with GICS names for Consumer Discretionary, Consumer Staples and

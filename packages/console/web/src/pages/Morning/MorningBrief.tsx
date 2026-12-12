@@ -3,6 +3,7 @@ import type { MorningFuture, MorningPack } from "@console/shared";
 import { dayLabel, gateMarks, sectorCounts, sparkPoints, upcomingDays, type MorningView } from "./brief";
 import { chartHref } from "../Chart/chartRoute";
 import { ordinal } from "../../lib/format";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * The morning report's Brief tab: the morning on one screen. The verdict strip (phase, each gate as a
@@ -277,7 +278,13 @@ function CalendarMini({ pack, onView }: { pack: MorningPack; onView: (v: Morning
     <div className="card mb-panel">
       <div className="mb-panel-head">
         <span className="mb-kicker">On the calendar</span>
-        {c?.isFomcDay && <span className="chip chip-warn">FOMC today</span>}
+        {c?.isFomcDay && (
+          <span className="card-warns">
+            <WarnChip label="FOMC today" title="FOMC day">
+              A Fed rate decision is scheduled for today.
+            </WarnChip>
+          </span>
+        )}
         <button type="button" className="mb-link" onClick={() => onView("calendar")}>
           Calendar tab →
         </button>

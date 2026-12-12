@@ -434,10 +434,10 @@ def test_an_intent_whose_terms_changed_is_journaled_again():
     assert live_tick._same_terms({"detail": "not json"}, same) is False
 
 
-def test_a_new_dry_run_intent_is_journaled_when_the_level_moves(world):
+def test_a_new_dry_run_intent_is_journaled_when_its_terms_move(world):
     cfg = cfg_with(dry_run=True)
     tick(world, cfg, "09:00")
-    world.cache.summary("TQQQ", DAY, prev_day_close=101.0)  # a new close: new level, new terms
+    cfg = cfg_with(dry_run=True, lot_dollars=500)  # a new lot size: new shares, new terms
     tick(world, cfg, "09:01")
     assert len(decisions(world, "dry_run")) == 2
 

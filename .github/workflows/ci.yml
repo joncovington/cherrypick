@@ -185,7 +185,8 @@ jobs:
         run: ruff format --check .
       - name: Test (pytest)
         if: env.RUN == 'true'
-        run: pytest
+        # backtest's suite is the longest by far: it runs on every core (pytest-xdist, in its dev extra).
+        run: pytest ${{ matrix.package == 'backtest' && '-n auto' || '' }}
 
   # Every guard shown to fail (docs/conventions/working-rules.md's rule, run rather than remembered): each guard's
   # test runs clean, where it must pass, and under a mutant that breaks the guard in memory, where it

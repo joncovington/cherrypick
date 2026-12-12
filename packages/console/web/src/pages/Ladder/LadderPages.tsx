@@ -18,6 +18,7 @@ import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
@@ -168,12 +169,9 @@ export function LadderPositions({ data, summary }: { data: LadderPayload | undef
                 {l.hospital ? (
                   <>
                     {" "}
-                    <span
-                      className="chip chip-warn"
-                      title={`held more than ${String(LADDER_HOSPITAL_DAYS)} days: the group's trade hospital`}
-                    >
-                      hospital
-                    </span>
+                    <WarnChip label="hospital" title="Trade hospital">
+                      Held more than {String(LADDER_HOSPITAL_DAYS)} days: the group&apos;s trade hospital.
+                    </WarnChip>
                   </>
                 ) : null}
               </td>

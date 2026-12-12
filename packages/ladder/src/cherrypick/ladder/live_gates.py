@@ -72,6 +72,44 @@ def attested(value) -> bool:
     return isinstance(value, str) and value.strip() != ""
 
 
+def reachable_dollars(live: dict) -> float | None:
+    """The most the lot caps let the ladder hold open: reachable lots times `lot_dollars`. A fund outside
+    every group counts `max_open_lots`; a group counts the lesser of `max_open_lots_per_group` and its
+    listed funds' per-fund caps (a fund in two groups counts once, in the first); the sum is held to
+    `max_open_lots_total`. None when the limits do not read."""
+    lot, per_fund = live.get("lot_dollars"), live.get("max_open_lots")
+    total, per_group = live.get("max_open_lots_total"), live.get("max_open_lots_per_group")
+    if not (
+        _is_number(lot) and lot > 0 and _is_count(per_fund) and _is_count(total) and _is_count(per_group)
+    ):
+        return None
+    symbols = [str(s).strip().upper() for s in live.get("symbols") or [] if str(s).strip()]
+    groups = live.get("correlated_groups")
+    left = list(dict.fromkeys(symbols))
+    lots = 0
+    for name, members in groups.items() if isinstance(groups, dict) else []:
+        if str(name).startswith("_") or not isinstance(members, list):
+            continue
+        mine = [s for s in left if s in {str(m).strip().upper() for m in members}]
+        if mine:
+            lots += min(per_group, len(mine) * per_fund)
+            left = [s for s in left if s not in mine]
+    lots += len(left) * per_fund
+    return min(lots, total) * float(lot)
+
+
+def unreachable_ceiling(live: dict) -> str | None:
+    """A line when `max_open_dollars` is above what the lot caps can ever hold open, else None. It never
+    blocks: the ceiling is a valid setting, it just cannot bind."""
+    reach, ceiling = reachable_dollars(live), live.get("max_open_dollars")
+    if reach is None or not _is_number(ceiling) or reach >= ceiling:
+        return None
+    return (
+        f"max_open_dollars {ceiling:g} is above what the lot caps can hold open ({reach:g}); "
+        "the ceiling cannot bind"
+    )
+
+
 def limit_problems(live: dict) -> list[str]:
     """Every way the numeric limits and the clock settings are invalid; empty means valid."""
     bad: list[str] = []
@@ -292,7 +330,9 @@ def evaluate(
     else:
         add("live.symbols", True, f"{', '.join(listed)}", "")
     bad = limit_problems(live)
-    add("live.limits", not bad, "lot, caps, breaker and hours are valid", "; ".join(bad))
+    reach = unreachable_ceiling(live) if not bad else None
+    ok_reason = "lot, caps, breaker and hours are valid" + (f"; {reach}" if reach else "")
+    add("live.limits", not bad, ok_reason, "; ".join(bad))
     return gates
 
 

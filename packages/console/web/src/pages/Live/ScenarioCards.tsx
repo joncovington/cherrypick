@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ManageIdea, ManageLadder, ManageMatrixHorizon, ManagePortfolio, ManageScenarios } from "@console/shared";
 import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG, niceTicks } from "../../components/Charts";
 import { Card } from "../../components/DataTable";
@@ -8,6 +8,7 @@ import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/Ca
 import { BandChip, BandDial, asPercent } from "./PortfolioCards";
 import { dayMonth } from "./TradeCard";
 import { BoxButton, BoxButtons, expiryBoxId } from "./portfolioBoxContext";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * The book's scenarios, drawn: buying power against its VIX-scaled cap, the expiry ladder with the
@@ -86,7 +87,7 @@ export const LADDER_HELP: CardHelpContent = {
   ),
 };
 
-export function LadderCard({ ladder }: { ladder: ManageLadder | null }) {
+export function LadderCard({ ladder, warnings }: { ladder: ManageLadder | null; warnings?: ReactNode }) {
   if (!ladder) return null;
   const e = ladder.earnings;
   const rows = ladder.expiries
@@ -106,7 +107,7 @@ export function LadderCard({ ladder }: { ladder: ManageLadder | null }) {
           : `no trade's nearest short expires then: these are the later legs of trades listed under their short, whose downside is counted there · their theta ${fmtCash(x.theta)}/day`,
     }));
   return (
-    <Card title="what expires when" help={LADDER_HELP}>
+    <Card title="what expires when" help={LADDER_HELP} warnings={warnings}>
       <DivergingBars rows={rows} format={wholeCash} emptyText="no expiries" />
       {e.trades.length > 0 && (
         <p className="pf-earnings">
@@ -236,6 +237,20 @@ export function RiskGraphCard({ p }: { p: ManagePortfolio }) {
   );
 }
 
+/** Which curve is which, in the curves' own colours: over the full graph, under the card's small one. */
+export function RiskLegend({ s, small = false }: { s: ManageScenarios; small?: boolean }) {
+  return (
+    <div className={small ? "pf-legend pf-legend-small" : "pf-legend"}>
+      {s.graph.curves.map((c, i) => (
+        <span key={c.horizonDays}>
+          <span className="pf-swatch" style={{ background: CURVE_COLOR[i % 2] }} />
+          {c.horizonDays === 0 ? "now" : `at the nearest expiry, ${c.horizonDays} days on`}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** The full risk graph with its legend and caption: the card's, and the portfolio tab's lightbox. */
 export function RiskGraphBody({ p }: { p: ManagePortfolio }) {
   const s = p.scenarios;
@@ -243,14 +258,7 @@ export function RiskGraphBody({ p }: { p: ManagePortfolio }) {
   const benchmark = p.benchmark ?? "SPY";
   return (
     <>
-      <div className="pf-legend">
-        {s.graph.curves.map((c, i) => (
-          <span key={c.horizonDays}>
-            <span className="pf-swatch" style={{ background: CURVE_COLOR[i % 2] }} />
-            {c.horizonDays === 0 ? "now" : `at the nearest expiry, ${c.horizonDays} days on`}
-          </span>
-        ))}
-      </div>
+      <RiskLegend s={s} />
       <RiskGraph s={s} benchmark={benchmark} spot={p.benchmarkSpot} />
       <p className="muted pf-caption">
         the whole book's modelled P&L as {benchmark} moves, each name by its beta · legs expiring by the later curve are worth their
@@ -327,28 +335,43 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
     <Card
       title="risk matrix"
       help={matrixHelp(s, h, since, p.ideas.length > 0)}
-      flag={p.ideas.length > 0 ? "ideas: no published evidence" : undefined}
+      warnings={
+        !real && s.realistic?.error ? (
+          <WarnChip label="no history row" title="No history row">
+            {s.realistic.error}
+          </WarnChip>
+        ) : undefined
+      }
       controls={
-        horizons.length > 1 && (
-          <span className="mode-toggle pf-horizons" role="group" aria-label="horizon">
-            {horizons.map((x, i) => (
-              <button
-                key={x.horizonDays}
-                type="button"
-                className={i === at ? "mode-btn active" : "mode-btn"}
-                aria-pressed={i === at}
-                onClick={() => setChosen(x.horizonDays)}
-                title={
-                  x.horizonDays === 0
-                    ? "time held still: what the book risks, without the decay it is paid"
-                    : `${x.horizonDays} days on, nothing done meanwhile: the decay is in`
-                }
-              >
-                {horizonLabel(x.horizonDays)}
-              </button>
-            ))}
-          </span>
-        )
+        <>
+          {p.ideas.length > 0 && <BoxButton id="ideas">ideas ({p.ideas.length})</BoxButton>}
+          {/* With one horizon there is no toggle to say which the grid is: a chip says it. */}
+          {horizons.length === 1 && (
+            <span className="chip" title={h.horizonDays === 0 ? "time held still" : `${h.horizonDays} days on, nothing done meanwhile`}>
+              {horizonLabel(h.horizonDays)}
+            </span>
+          )}
+          {horizons.length > 1 && (
+            <span className="mode-toggle pf-horizons" role="group" aria-label="horizon">
+              {horizons.map((x, i) => (
+                <button
+                  key={x.horizonDays}
+                  type="button"
+                  className={i === at ? "mode-btn active" : "mode-btn"}
+                  aria-pressed={i === at}
+                  onClick={() => setChosen(x.horizonDays)}
+                  title={
+                    x.horizonDays === 0
+                      ? "time held still: what the book risks, without the decay it is paid"
+                      : `${x.horizonDays} days on, nothing done meanwhile: the decay is in`
+                  }
+                >
+                  {horizonLabel(x.horizonDays)}
+                </button>
+              ))}
+            </span>
+          )}
+        </>
       }
     >
       <div className="table-scroll">
@@ -390,18 +413,11 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
           </tbody>
         </table>
       </div>
-      {/* What the grid is now (its horizon, and why a history row is missing) stays on the card; how it
-          is made is behind the ?. */}
-      <p className="muted pf-caption">
-        modelled P&L{h.horizonDays === 0 ? ", time held still" : `, ${h.horizonDays} days on with nothing done`}
-        {real ? " · hover a history cell for its windows" : s.realistic?.error ? ` · no history row: ${s.realistic.error}` : ""}
-      </p>
-      <MatrixIdeas ideas={p.ideas} benchmark={benchmark} />
     </Card>
   );
 }
 
-/* ---------------------------------------------------------------- ideas under the matrix */
+/* ---------------------------------------------------------------- the matrix ideas (a lightbox) */
 
 function Change({
   before,
@@ -466,7 +482,6 @@ export function MatrixIdeas({ ideas, benchmark }: { ideas: ManageIdea[]; benchma
   if (ideas.length === 0) return null;
   return (
     <div className="pf-ideas">
-      <h3 className="pf-ideas-title">ideas for the matrix</h3>
       <div className="pf-guide-grid">
         {ideas.map((i) => (
           <IdeaCard key={i.key} idea={i} benchmark={benchmark} />

@@ -7,7 +7,8 @@ close that has not posted is no reference.
 **The reference close** for session D is session D-1's posted close from `stream_summary`: D's own
 row's `prev_day_close` first (the exchange's settle, written as D opens), else D-1's `day_close`,
 which the summary backfill writes once D-1 is over. Never a last trade: the fund trades after the
-bell, and its 20:00 print is not its close.
+bell, and its 20:00 print is not its close. This reads the cache as it is now; the live tick latches the
+figure per session (`live_tick._session_reference`) so a change in the cache never moves a level.
 
 **A session's own close** (`day_close`, for `close_reset`) is session D's own row's `day_close`, and
 never `prev_day_close`. On D itself it is a running figure that settles later, so the loop reads it

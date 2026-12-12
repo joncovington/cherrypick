@@ -200,7 +200,8 @@ describe("earnings today: the window's closes", () => {
     stub.closes = { rows: [row({ orderId: "b" }), row({ orderId: "a", symbol: "ZZB" })], total: 30 };
     const out = html(<EarningsDayCloses mode="paper" window={WINDOW} label="Fri 4 Dec" />);
     expect(out).toContain("closed · 30 trades · strategy arms");
-    expect(out).toContain("28 more in the");
+    expect(out).toContain("more (28)");
+    expect(out).toContain('href="/earnings/history"');
     expect(out).toContain("-$5.12");
   });
 

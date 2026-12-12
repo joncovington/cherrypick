@@ -297,3 +297,46 @@ def test_live_arm_cannot_name_a_follower():
     names = list(paper_loop.arms(cfg))
     assert "live-shadow" not in names
     assert not by_name(gates(cfg, arm_names=names))["live.arm"].ok
+
+
+# --------------------------------------------------------------------------- an unreachable ceiling
+def _sized(**over):
+    live = {
+        "symbols": ["SOXL"], "lot_dollars": 300, "max_open_lots": 4, "max_open_lots_total": 4,
+        "max_open_lots_per_group": 4, "max_open_dollars": 1200,
+        "correlated_groups": {"nasdaq-semis": ["TQQQ", "SOXL"]},
+    }  # fmt: skip
+    live.update(over)
+    return live
+
+
+def test_a_ceiling_the_lot_caps_reach_is_not_reported():
+    assert live_gates.reachable_dollars(_sized()) == 1200
+    assert live_gates.unreachable_ceiling(_sized()) is None
+
+
+def test_a_ceiling_above_what_the_lot_caps_hold_is_reported_with_both_figures():
+    live = _sized(max_open_lots=2, max_open_lots_total=2, max_open_lots_per_group=2)  # the 12-10 shape
+    assert live_gates.reachable_dollars(live) == 600
+    assert "1200" in live_gates.unreachable_ceiling(live) and "600" in live_gates.unreachable_ceiling(live)
+
+
+def test_reachable_lots_follow_the_group_and_the_total():
+    two = _sized(symbols=["TQQQ", "SOXL"], max_open_lots=3, max_open_lots_per_group=4, max_open_lots_total=9)
+    assert live_gates.reachable_dollars(two) == 4 * 300  # one group: its cap, not 3 + 3
+    loose = _sized(
+        symbols=["TQQQ", "SOXL", "SPY"], correlated_groups={}, max_open_lots=2, max_open_lots_total=5
+    )
+    assert live_gates.reachable_dollars(loose) == 5 * 300  # three funds of 2, held to the total
+
+
+def test_the_limits_gate_stays_ok_and_says_when_the_ceiling_cannot_bind():
+    cfg = ready_config()
+    cfg["live"].update(_sized(max_open_lots=2, max_open_lots_total=2, max_open_lots_per_group=2))
+    g = by_name(gates(cfg))["live.limits"]
+    assert g.ok and g.blocks == "all" and "cannot bind" in g.reason
+
+
+def test_the_shipped_example_reports_its_unreachable_ceiling():
+    g = by_name(gates(ready_config()))["live.limits"]
+    assert g.ok and "1000" in g.reason and "2500" in g.reason

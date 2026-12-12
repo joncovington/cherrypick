@@ -361,15 +361,17 @@ def test_an_order_the_broker_ended_unfilled_is_not_re_placed_the_same_session(wo
 
 
 def test_a_buy_the_ladder_cancelled_itself_is_placed_again_when_it_is_wanted_again(world):
-    # 12-08: the reference moved and back; the ladder's own cancel is not the broker ending the order.
+    # The ladder's own cancel (here the halt flag, then cleared) is not the broker ending the order.
     cfg = live_config()
     tick(world, cfg, "09:00")
     assert world.broker.placed("buy") == [BUY1]
-    world.cache.summary("TQQQ", DAY, prev_day_close=101.0)
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
     for hhmm in ("09:01", "09:02"):
         tick(world, cfg, hhmm)
     assert BUY1 in world.broker.cancelled()
-    world.cache.summary("TQQQ", DAY, prev_day_close=100.0)
+    flag.unlink()
     for hhmm in ("09:03", "09:04"):
         tick(world, cfg, hhmm)
     assert world.broker.placed("buy").count(BUY1) == 2
@@ -1203,3 +1205,105 @@ def test_a_failed_read_at_disarm_at_keeps_a_standing_arm(standing, managed_home)
     out = tick(standing, live_config(arm_persists=True), "20:00", day=LATER)
     assert out["skipped"] == "gates_unmet" and "disarmed" not in out
     assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+# --------------------------------------------------------------------------- #2014: the reference close
+def test_the_reference_close_is_one_figure_a_session_so_a_resting_buy_is_not_moved(world):
+    # 12-08: the cache read 33.36, then 33.476 from 09:30, then 33.36 again. One level all day.
+    cfg = live_config()
+    tick(world, cfg, "08:20")
+    assert world.broker.placed("buy") == [BUY1]
+    world.cache.summary("TQQQ", DAY, prev_day_close=101.0)  # the cache's figure moves at 09:30
+    for hhmm in ("09:30", "09:31"):
+        tick(world, cfg, hhmm)
+    world.cache.summary("TQQQ", DAY, prev_day_close=100.0)  # and back at 16:00
+    for hhmm in ("16:00", "19:59"):
+        tick(world, cfg, hhmm)
+    assert world.broker.placed("buy") == [BUY1] and world.broker.cancelled() == []
+    assert not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
+
+
+def test_each_session_latches_its_own_reference_close(world):
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    assert live_db.reference_latch(world.conn, "TQQQ", DAY) == 100.0
+    world.cache.summary("TQQQ", DAY, prev_day_close=90.0)  # moved later the same day: the latch stands
+    tick(world, cfg, "09:01")
+    assert live_db.reference_latch(world.conn, "TQQQ", DAY) == 100.0
+    nxt = "2026-11-24"
+    arm(nxt)
+    world.cache.summary("TQQQ", nxt, prev_day_close=90.0)
+    tick(world, cfg, "09:00", day=nxt)
+    assert live_db.reference_latch(world.conn, "TQQQ", nxt) == 90.0
+
+
+def test_a_figure_read_before_session_start_is_not_latched(world):
+    cfg = live_config()
+    tick(world, cfg, "07:30")
+    assert live_db.reference_latch(world.conn, "TQQQ", DAY) is None
+
+
+# --------------------------------------------------------------------------- #2014: the breaker's mark
+def _hold_a_lot(world, cfg):
+    tick(world, cfg, "09:00")
+    world.broker.fill(world.broker.order_id_of("ldr.b"), 93.0)
+    tick(world, cfg, "09:01")
+    assert len(lots(world)) == 1
+
+
+def _breaker_rows(world):
+    return [d for d in decisions(world, "blocked") if d["reason"] == "drawdown_breaker"]
+
+
+def test_a_held_lot_is_marked_at_a_bid_a_few_minutes_old_not_tripped_on_no_quote(world):
+    cfg = live_config()
+    _hold_a_lot(world, cfg)
+    world.cache.quote("TQQQ", 95.0, 95.1, age=300)  # older than the 120 s gate, inside 900 s
+    tick(world, cfg, "09:02")
+    assert _breaker_rows(world) == []
+
+
+def test_a_held_lot_with_no_bid_inside_the_overnight_age_still_trips_the_breaker(world):
+    cfg = live_config()
+    _hold_a_lot(world, cfg)
+    world.cache.quote("TQQQ", 95.0, 95.1, age=1000)  # past 900 s: no mark, and it fails closed
+    tick(world, cfg, "09:02")
+    assert len(_breaker_rows(world)) == 1
+
+
+# --------------------------------------------------------------------------- #2014: the sizing break
+def _break_rows(world):
+    return [
+        dict(r)
+        for r in world.conn.execute("SELECT * FROM measurement_breaks WHERE key = 'live_limits' ORDER BY id")
+    ]
+
+
+def test_a_sizing_edit_journals_one_live_limits_break(world):
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    [first] = _break_rows(world)
+    assert first["old_value"] is None and first["new_value"].startswith("lot_dollars 1000;")
+    tick(world, cfg, "09:01")
+    assert len(_break_rows(world)) == 1  # unchanged: no row
+    nxt = "2026-11-24"
+    arm(nxt)
+    world.cache.summary("TQQQ", nxt, prev_day_close=100.0)
+    tick(world, live_config(lot_dollars=300), "09:00", day=nxt)
+    rows = _break_rows(world)
+    assert len(rows) == 2 and rows[1]["old_value"] == first["new_value"]
+    assert rows[1]["break_date"] == nxt and rows[1]["new_value"].startswith("lot_dollars 300;")
+
+
+def test_the_limits_string_matches_the_one_already_in_a_ledger(world):
+    live = live_config(
+        lot_dollars=300,
+        max_open_lots=4,
+        max_open_lots_total=4,
+        max_open_lots_per_group=4,
+        max_open_dollars=1200,
+    )["live"]
+    assert live_tick._limits_value(live) == (
+        "lot_dollars 300; max_open_lots 4; max_open_lots_total 4; "
+        "max_open_lots_per_group 4; max_open_dollars 1200"
+    )

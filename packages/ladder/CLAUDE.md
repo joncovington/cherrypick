@@ -19,7 +19,10 @@ Nothing here says the rule has an edge.
 ## The rule (`rules.py`, pure)
 
 - **Reference close:** the previous session's posted close from `stream_summary` (that session's
-  `day_close`, or today's `prev_day_close`), never a last trade. No posted close, no buy.
+  `day_close`, or today's `prev_day_close`), never a last trade. No posted close, no buy. Paper reads it
+  each tick; the live tick latches it per fund and session at the first tick inside `session_start` that
+  has one (`live_db.ladder_reference_latches`, the first latch stands), so a figure the cache changes
+  mid-session never moves a resting buy.
   `close_reset` alone reads the latest regular close instead (`paper_loop.close_window`): the
   session's own `day_close`, never `prev_day_close`, latched in `ladder_close_latches` at the first tick
   at or after the close (16:00 ET, 13:00 on a half day) and held until the next close is latched. On its
@@ -71,8 +74,9 @@ Nothing here says the rule has an edge.
    while the streamer runs: 08:45 to about 20:00, and overnight too for the funds in the streamer's
    `overnight_symbols`. Nothing fills overnight, even on a fund the broker trades overnight. Outside the
    loop's hours `summary` marks a held lot at its fund's overnight bid when the cache has a fresh one
-   (`analytics.overlay_mark`, 900 s), for display only: the loop, its breaker and the recorded marks
-   never read it. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
+   (`analytics.overlay_mark`, 900 s), for display only: the loop and the recorded marks never read it. The
+   live breaker alone marks a held lot at a cache bid up to that old when none is fresher
+   (`live_tick.plan_inputs`); with none, it trips. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
    extended hours included**: paper records `half_day_no_entries` for each arm and fund, and the live
    planner places no buy and cancels the resting ones (a `new_buys` gate, `session.half_day`). Held lots
    are still marked and sold, and their resting sells stay. `force` trades a half day for testing.
@@ -148,7 +152,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 - **Limits** (validated by the `live.limits` gate, enforced by the order layer): `lot_dollars`,
   `max_open_lots` per fund, `max_open_lots_total`, `max_open_lots_per_group` over `correlated_groups`,
   `max_open_dollars` (open lots plus resting buys), `drawdown_breaker_frac` (blocks new buys only) and
-  `hospital_alert_days` (an alert, never an action).
+  `hospital_alert_days` (an alert, never an action). The gate stays ok when `max_open_dollars` is more
+  than the lot caps can ever hold open, and says so in its reason (`live_gates.unreachable_ceiling`).
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
   (`/live-ladder-start`). Both need a running supervisor. `live.disarm_at` (20:00 ET) ends each
@@ -193,4 +198,6 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
 ## Boundaries
 
 Measurement-affecting changes (the drop, the gain, the hours, the fill test, the caps, the arms) go
-to a declared boundary with a `measurement_breaks` row.
+to a declared boundary with a `measurement_breaks` row. The live tick journals a sizing edit itself, one
+`live_limits` row in the live ledger dated the session it first sees it (`live_tick.note_limits_break`);
+a second edit the same day is recorded the next day, one row per date and key.

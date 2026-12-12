@@ -13,6 +13,25 @@ beyond the latest release.
 
 ### What's new
 
+- **A new study on a minute store starts from the scaffold.** `python tools/study_new.py itemNN <name>
+  --minute` writes a study that reads the full sessions of a declared window from one minute store, as
+  items 122-124 do, with no plan or fetch step: the shared kit opens the store read-only, refuses while
+  the vendor's licence allows no new work, runs its smoke on the window's first sessions, and writes a
+  fingerprint of what the study read.
+- **A new study can record its mid fill beside the verdict's.** A study on the shared kit whose
+  replay also prices each trade at mid returns both fills, and its rows file carries the mid fill
+  beside the one its verdict read, cut to the same parts, so Compare › studies shows it under the mid
+  toggle. The verdict still reads the verdict's fill only.
+- **New studies share one copy of their plumbing** (#2000). `cherrypick.backtest.study.common` holds the
+  results folder, the Treasury rate reader, the read-only chain store, the zero-bid two-sided quote test
+  and the licence note, each pinned by test to the recorded script it came from. No finished script
+  imports it, and a test keeps it so, because an edit to a module a script imports marks its recorded
+  result stale; a rebuilt study moves onto it in its own pull request. Its `step` runs a script's `plan`
+  and `study` steps, so a study from `tools/study_new.py` now holds only what its declaration decides
+  (`RULE`, `CHAIN`, `requests`, `trades`, `report`, `result_doc`) and hands the rest to the kit. The
+  kit is split by shape (a base, a chain or minute-store source, an observation's writer, and the
+  command line), and a script is stamped with its own shape's modules and what they import, so a
+  change to one shape marks only that shape's results stale, and a change to the command line none.
 - **A library candidate our data does not cover can be screened as an adapted copy.** `library_screen.py
   adapt` writes a copy with one named change, monthly expiries only or a daily entry at the close, only
   where the copy is covered and the original is not. The copy names the candidate it came from, is

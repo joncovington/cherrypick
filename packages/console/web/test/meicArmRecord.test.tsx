@@ -333,11 +333,11 @@ const record = (
 describe("a MEIC arm's record", () => {
   const out = record("bp-25k", { perf: perf(group()), changes: changes([row()]), reading: noRun });
 
-  it("leads with the read window and the line against control, then the record", () => {
+  it("leads with the line against control, then the record with its read window as a chip on the first card", () => {
     const at = [
-      out.indexOf("read from 21 Aug"),
       out.indexOf("Against control:"),
       out.indexOf("How has bp-25k done?"),
+      out.indexOf("read from 21 Aug"),
       out.indexOf("Is it holding up, and where does it lose?"),
     ];
     expect(at.every((i) => i > -1)).toBe(true);

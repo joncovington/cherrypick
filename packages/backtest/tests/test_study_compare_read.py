@@ -35,7 +35,9 @@ def _arms(days: list[str], net0: float = 10.0) -> dict[str, list[dict]]:
     return {a: [_row(d, i, net0 + k) for i, d in enumerate(days)] for k, a in enumerate(("hold", "stop1"))}
 
 
-def _write_study(root, name, *, judged_year, seen_year=None, fills=("model", "mid"), tamper=None):
+def _write_study(
+    root, name, *, judged_year, seen_year=None, fills=("model", "mid"), tamper=None, verdict_fill="model"
+):
     """One study's folder: its result over the judged year and its rows file, both as the kit writes."""
     judged = _days(judged_year)
     seen = _days(seen_year) if seen_year else []
@@ -49,7 +51,7 @@ def _write_study(root, name, *, judged_year, seen_year=None, fills=("model", "mi
         [{"key": "seen", "from": f"{seen_year}-01-01", "through": f"{seen_year}-12-31"}] if seen_year else []
     )
     lines = kit_rows.lines(
-        study=name, block=doc, inputs=doc["inputs"], by_fill=every, verdict_fill="model",
+        study=name, block=doc, inputs=doc["inputs"], by_fill=every, verdict_fill=verdict_fill,
         judged={"from": f"{judged_year}-01-01", "through": f"{judged_year}-12-31"}, reported=reported,
     )  # fmt: skip
     folder = root / name
@@ -112,6 +114,20 @@ def test_every_mid_cell_is_a_reading_and_a_model_only_study_says_so(root, tmp_pa
     cells = _cells(compare.compare(only, ["item4"], "mid", workers=1), "item4")["hold"]
     assert {c["kind"] for c in cells.values()} == {"empty"}
     assert cells["c0"]["words"] == "this study recorded the model fill only"
+
+
+def test_a_study_that_recorded_only_its_verdict_fill_reads_on_model(tmp_path):
+    root = tmp_path / "research"
+    _write_study(root, "item5", judged_year=2020, seen_year=2022, fills=("verdict",), verdict_fill="verdict")
+    out = compare.compare(root, ["item5"], workers=1)
+    cells = _cells(out, "item5")["hold"]
+    assert cells["c0"]["kind"] == "verdict" and cells["c1"]["kind"] == "reading"
+    study = next(x for x in out["studies"] if x["study"] == "item5")
+    assert study["fills"] == ["verdict"] and study["verdict_fill"] == "verdict"
+    years = out["detail"]["years"]["arms"][0]["cells"]
+    assert years[0] == {"year": 2020, "n": 30, "mean_net": 12.0}
+    mid = _cells(compare.compare(root, ["item5"], "mid", workers=1), "item5")["hold"]
+    assert {c["words"] for c in mid.values()} == {"this study recorded the verdict fill only"}
 
 
 def test_rows_that_are_not_the_results_are_refused(root):

@@ -114,9 +114,17 @@ export function EarningsSession({ analytics, loading }: { analytics: EarningsAna
           {a !== undefined && a.weekly.length > 0 ? (
             <>
               <BarChart bars={a.weekly.slice(-WEEKS).map((w) => ({ x: w.week, y: w.net }))} height={220} />
-              <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-                last {Math.min(WEEKS, a.weekly.length)} weeks · net of costs
-              </p>
+              <div className="pf-legend pf-legend-small">
+                <span>
+                  <span className="pf-swatch" style={{ background: "var(--pos)" }} aria-hidden="true" />
+                  week net, up
+                </span>
+                <span>
+                  <span className="pf-swatch" style={{ background: "var(--neg)" }} aria-hidden="true" />
+                  week net, down
+                </span>
+                <span className="muted">last {Math.min(WEEKS, a.weekly.length)} weeks · net of costs</span>
+              </div>
             </>
           ) : (
             <p className="muted">{loading ? "reading…" : "nothing closed in this era yet"}</p>
