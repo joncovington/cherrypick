@@ -38,7 +38,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-from cherrypick.core import bs, fees, robustness
+from cherrypick.core import bs, fees, progress, robustness
 from cherrypick.core import calendar as cal
 
 from cherrypick.backtest.study import chainsource, cli, common
@@ -435,7 +435,7 @@ def trading_days(first: str, last: str) -> list[str]:
 SKIPS: dict[str, dict[str, int]] = {}
 
 
-def replay(inputs, conn, rep, evs: list[dict], ratio_of: dict, rate) -> dict[str, list[dict]]:
+def replay(inputs, conn, rep: progress.Reporter, evs: list[dict], ratio_of: dict, rate) -> dict[str, list[dict]]:
     """Every arm's trades over `evs`, as the kit's rows; skips counted in `SKIPS` by reason."""
     arms: dict[str, list[dict]] = {a: [] for a in ARMS}
     SKIPS.clear()
@@ -475,7 +475,7 @@ def replay(inputs, conn, rep, evs: list[dict], ratio_of: dict, rate) -> dict[str
     return arms
 
 
-def trades(inputs, conn, rep) -> dict[str, list[dict]]:
+def trades(inputs, conn, rep: progress.Reporter) -> dict[str, list[dict]]:
     """Each arm's trades from one run over the whole history (the smoke: the events whose paths the
     sample fetched)."""
     evs = events()
