@@ -378,7 +378,7 @@ def _stub_store(monkeypatch, tmp_path, days):
     _store(db, days).close()
     monkeypatch.setattr(m, "store_conn", lambda: sqlite3.connect(f"file:{db}?mode=ro", uri=True))
     monkeypatch.setattr(m, "bill_reader", lambda: lambda s: 0.01)
-    monkeypatch.setattr(m, "out_dir", lambda: tmp_path)
+    monkeypatch.setattr(m.common, "out_dir", lambda _item: tmp_path)
     # The tail bar's bootstrap at the declared 10,000 resamples is most of a run's time: fewer here.
     tail = kit_rule.ck.tail_check
     monkeypatch.setattr(kit_rule.ck, "tail_check", lambda *a, **k: tail(*a, **{**k, "resamples": 200}))
@@ -406,6 +406,16 @@ def test_the_study_step_runs_whole_on_an_invented_store(tmp_path, monkeypatch, c
     before = (tmp_path / "trades.jsonl").read_bytes()
     assert m.main(["study", "--out", str(tmp_path / "forward-2027-01.json")]) == 0
     assert (tmp_path / "forward-2027-01.json").exists() and (tmp_path / "trades.jsonl").read_bytes() == before
+    capsys.readouterr()
+
+
+def test_a_forward_read_hands_back_the_history_rows_unchanged(tmp_path, monkeypatch, capsys):
+    days = {("TQQQ", "2021-01-04"): (_regular(99.0, 99.1), 100.0),
+            ("TQQQ", "2021-01-05"): ([("08:30", 92.9, 93.0), *_regular(95.0, 95.1)], 95.0)}  # fmt: skip
+    _stub_store(monkeypatch, tmp_path, days)
+    (tmp_path / "trades.jsonl").write_text('{"kept": true}\n', encoding="utf-8")
+    assert m.main(["study", "--out", str(tmp_path / "forward-2027-01.json")]) == 0
+    assert (tmp_path / "trades.jsonl").read_text(encoding="utf-8") == '{"kept": true}\n'
     capsys.readouterr()
 
 

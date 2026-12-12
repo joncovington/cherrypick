@@ -32,7 +32,6 @@ same budget in each fund's shares at constant dollars, marked at the same bids, 
 
 from __future__ import annotations
 
-import argparse
 import bisect
 import csv
 import hashlib
@@ -48,6 +47,7 @@ from cherrypick.core import calendar as cal
 from cherrypick.core import home, treasury
 from cherrypick.ladder import rules
 
+from cherrypick.backtest.study import cli, common
 from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
@@ -124,14 +124,6 @@ CHAIN = (
 )  # fmt: skip
 
 NY = ZoneInfo("America/New_York")
-
-
-def out_dir() -> Path:
-    from cherrypick.backtest import paths
-
-    d = paths.results_dir() / "research" / "item129"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
 
 
 # --------------------------------------------------------------------------- one fund-session
@@ -647,52 +639,82 @@ def store_conn():
     return sqlite3.connect(f"file:{db}?mode=ro", uri=True)
 
 
-def cmd_study(args) -> int:
-    results = out_dir()
-    through = SMOKE_THROUGH if args.smoke else "9999-12-31"
-    rate = bill_reader()
-    conn = store_conn()
-    try:
-        with study_run.reporter(129, args.smoke) as rep:
-            run = trades(conn, rep, through=through, rate=rate)
-            if not args.smoke:
-                regular = regular_replay(conn, rep, run["sessions"], rate)
-            read = fingerprint(conn, FUNDS, run["sessions"])
-    finally:
-        conn.close()
-    if args.smoke and not any(book.lots for book in run["books"].values()):
-        raise SystemExit("item 129 smoke: no ladder arm bought a lot on the sample")
-    doc = result_doc(run["arms"], run["coverage"], run["sessions"])
-    doc["inputs"] = read
+class Inputs:
+    """The sessions the run reads (`stored_sessions`: half days kept, the smoke through
+    SMOKE_THROUGH, the whole run through the last stored session) and the store days' fingerprint."""
+
+    def __init__(self, sessions: list[str], smoke: bool):
+        self.sessions, self.smoke = sessions, smoke
+
+    def fingerprint(self, conn) -> dict:
+        return fingerprint(conn, FUNDS, self.sessions)
+
+
+class Source:
+    """Item 129's source for `common.step`: the stock minute store, read-only. Nothing is planned."""
+
+    plan = None
+
+    def open(self, results: Path, smoke: bool) -> tuple[Inputs, sqlite3.Connection]:
+        conn = store_conn()
+        through = SMOKE_THROUGH if smoke else "9999-12-31"
+        return Inputs(stored_sessions(conn, FUNDS, FIRST, through), smoke), conn
+
+
+def kit_trades(rate):
+    """`trades` as the kit calls it: the run, the regular-hours reading (not on a smoke), as `Fills`."""
+
+    def run_it(inputs: Inputs, conn, rep) -> common.Fills:
+        run = trades(conn, rep, through=SMOKE_THROUGH if inputs.smoke else "9999-12-31", rate=rate)
+        if inputs.smoke and not any(book.lots for book in run["books"].values()):
+            raise SystemExit("item 129 smoke: no ladder arm bought a lot on the sample")
+        regular = None if inputs.smoke else regular_replay(conn, rep, run["sessions"], rate)
+        return common.Fills(run["arms"], extra={"run": run, "regular": regular})
+
+    return run_it
+
+
+def full_doc(arms: dict[str, list[dict]], *, extra: dict) -> dict:
+    """The result: RULE's verdict over the run's coverage, and what is reported beside it."""
+    run = extra["run"]
+    doc = result_doc(arms, run["coverage"], run["sessions"])
     doc["skip_reasons"] = run["skip_reasons"]
     doc["lots"] = lot_report(run["books"], RULE["years"]["declared"])
-    for a, card in scorecards(run["arms"], run["books"], RULE["years"]["declared"]).items():
+    for a, card in scorecards(arms, run["books"], RULE["years"]["declared"]).items():
         doc["arms"][a]["scorecard"] = card
-    doc["planned_mde"] = mde(run["arms"], RULE["years"]["declared"])
-    if not args.smoke:
-        doc["regular_hours_net"] = regular
+    doc["planned_mde"] = mde(arms, RULE["years"]["declared"])
+    if extra["regular"] is not None:
+        doc["regular_hours_net"] = extra["regular"]
     doc["spec"] = {
         **SPEC,
         "hours": list(SPEC["hours"]),
         "regular": list(SPEC["regular"]),
         "funds": list(FUNDS),
     }
-    # A forward read (`--out` to another file) leaves the history's rows file as the study wrote it.
-    if args.out is None or Path(args.out).name == "results.json":
-        folder = Path(args.out).parent if args.out else results
-        kit_rows.write(folder, rows_file(run["arms"], doc), smoke=args.smoke)
-    return study_run.write_result(doc, smoke=args.smoke, results=results, out=args.out)
+    return doc
+
+
+def kit_rows_file(out: str | None):
+    """The rows the kit writes. A forward read (`--out` to a file other than results.json) leaves the
+    history's rows file as the study wrote it: its lines are handed back unchanged."""
+    forward = out is not None and Path(out).name != "results.json"
+
+    def lines(got: common.Fills, doc: dict) -> list[dict]:
+        existing = Path(out).parent / kit_rows.FILE if forward else None
+        if existing is not None and existing.exists():
+            return [json.loads(x) for x in existing.read_text(encoding="utf-8").splitlines() if x]
+        return rows_file(got.model, doc)
+
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    sub = ap.add_subparsers(dest="step", required=True)
-    p = sub.add_parser("study")
-    p.add_argument("--out", default=None)
-    p.add_argument("--smoke", action="store_true", help="run on the sample, 2021-01-04 to 2021-03-31")
-    p.set_defaults(fn=cmd_study)
-    args = ap.parse_args(argv)
-    return args.fn(args)
+    """`study` (`--smoke`, `--out`), run by the kit (`common.step`) on the stock minute store."""
+    args = cli.parse(argv, plan=False, description=__doc__.split("\n\n")[0])
+    return common.step(
+        args, 129, Source(), trades=kit_trades(bill_reader()), result_doc=full_doc,
+        rows_file=kit_rows_file(args.out),
+    )  # fmt: skip
 
 
 if __name__ == "__main__":
