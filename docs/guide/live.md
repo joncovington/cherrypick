@@ -162,7 +162,7 @@ Each wheel cycle on the account (puts sold, shares assigned, calls sold against 
 are what needs a look (shorts near their strike, anything expiring within 7 days, the call at the cost strike where assigned shares have none written, and any short put
 whose name has no intent yet, each a link to the trade's `intent` tab on positions where it is answered), how much the
 wheel has made (a ledger of puts, calls, shares and dividends), how each cycle stands (a card per name
-with its net, breakeven, days, shares and the short it holds now) and what a trade would do. In the
+with its net, breakeven, days, shares and the short it holds now). In the
 demo the ledger reads `$0.00` because no cycle has closed; the three cards below show the open ones.
 
 The cycles open on `active`: what is running now (open, waiting for the next put, and any that does
@@ -173,8 +173,7 @@ so a link opens on it, and the view is remembered.
 
 What a figure leaves out is an amber chip at the top right of the card it concerns, with the detail
 on hover or tap: on the ledger, the same name's legs from other trades (a PMCC, a spread), 0DTE legs and
-spans entered mid-position; beside the cycle choices, cash-settled names such as XSP; on the payoff, a
-name whose payoff also counts legs held outside the wheel. The month bars have a legend under them.
+spans entered mid-position; beside the cycle choices, cash-settled names such as XSP. The month bars have a legend under them.
 
 ### pmcc
 

@@ -1617,25 +1617,10 @@ full card in place. A section's controls, rows and one-line notes span its whole
 name (a PMCC). Needs a look and expiring keep to the contracts a running cycle holds
 (`wheelHolding`: each open or unreconciled cycle's `openOptions`; a complete cycle, or one flat and
 waiting for a put, holds nothing), matched by contract symbol from manage's account-wide `attention`,
-which the alert post still reads whole. The payoff strip shows a name only while a running cycle holds
-something there; manage prices the whole name, so a payoff that also counts legs outside the wheel says
-which. The ledger arrives already kept to the wheel's own contracts (`ledger.scope`, named in its
+which the alert post still reads whole. The ledger arrives already kept to the wheel's own contracts (`ledger.scope`, named in its
 header), with another trade's closed legs stated apart (`excluded.outsideWheel`). A waiting cycle's
 card says when it went flat and that it holds nothing. An evaluation with no wheel view shows the
 whole account as it did.
-
-**Live -> wheel's payoff** (`pages/Live/PayoffCard.tsx`): a strip of held names, each
-with manage's P&L now and breakevens, opening its chart in the lightbox (`?payoff=`): the nearest
-expiry's curve always, a dated curve by chip, the evaluation's price and the stream's live price
-marked, the legs with their solved vols, and the model, rate and yield source stated. A curve manage
-could not draw (a leg no vol prices), or with an unreadable point, is not drawn, never zero-filled.
-
-The payoff lightbox's second tab, **model a trade**, takes up to six legs (side,
-contracts, expiry, strike, right, an optional price) and shows manage's model of them
-(`/api/manage/model`, bridged): the credit or debit, the worst case at expiry (or "unbounded"),
-delta and theta, implied against realised vol, the chart with the trade over the name's expiry curve
-without it, each leg's price and where it came from, and the candidate caps as bars, red past a cap.
-It prices a hypothesis; nothing is sent, and the console still has no order path.
 
 **Live -> wheel's needs a look** (`pages/Live/AttentionCard.tsx`) heads the tab: manage's
 `attention` items worst first, each with its level and why, a meter of its distance against the alert

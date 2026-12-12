@@ -29,7 +29,6 @@ import {
   type RowExtra,
 } from "./AttentionCard";
 import { IntentChip, NoIntentCard, candidateFor, candidateKey } from "./IntentChoice";
-import { PayoffStrip } from "./PayoffCard";
 import { LedgerDesk } from "./LedgerDesk";
 import { useLiveMarks } from "./LiveMarks";
 import { liveWheel } from "./liveLegs";
@@ -698,39 +697,19 @@ export function wheelHolding(w: ManageWheel | null): WheelHolding | null {
   return { names: [...names].sort(), symbols, labels };
 }
 
-/** A payoff leg's label without its quantity: "-1 2026-11-13 27C" -> "2026-11-13 27C". */
-function payoffLegLabel(leg: string): string {
-  return leg.replace(/^[+-−]?\d+(\.\d+)?\s+/, "");
-}
-
-/** The wheel's payoff names that also count legs the wheel does not hold (a PMCC on the same name):
- *  manage prices the whole name, so the page says what else is in it. */
-export function outsideLegs(payoff: ManagePayoff, holding: WheelHolding): Array<{ underlying: string; legs: string[] }> {
-  const out: Array<{ underlying: string; legs: string[] }> = [];
-  for (const n of payoff.names) {
-    if (!holding.names.includes(n.underlying)) continue;
-    const ours = holding.labels.get(n.underlying) ?? new Set<string>();
-    const legs = n.legs.filter((l) => !ours.has(payoffLegLabel(l.leg))).map((l) => l.leg);
-    if (legs.length > 0) out.push({ underlying: n.underlying, legs });
-  }
-  return out;
-}
-
 /* ------------------------------------------------------------------ the tab */
 
 /**
  * One account's wheel, laid out by question: what needs a look, how much it has made, how each cycle
- * stands, what a trade would do.
+ * stands.
  */
 export function WheelCards({ a: evaluated }: { a: ManageAccount }) {
   // Each short's check on live quotes where they are fresh (liveLegs.ts); the evaluation's otherwise.
   const a = liveWheel(evaluated, useLiveMarks()?.payload ?? null);
   const holding = wheelHolding(a.wheel);
-  // What needs a look and the payoff go by what the wheel holds today, not by every name it has ever
+  // What needs a look goes by what the wheel holds today, not by every name it has ever
   // wheeled, so another trade on a wheel name (a PMCC) stays on its own tab.
   const scope = holding?.names ?? null;
-  const held = a.payoff ? (scope === null ? a.payoff.names : a.payoff.names.filter((n) => scope.includes(n.underlying))).length : 0;
-  const mixed = a.payoff && holding ? outsideLegs(a.payoff, holding) : [];
   // Short puts with no intent: a chip where a needs-a-look row shows the put, a card for the rest.
   const cands = a.wheel?.intentCandidates ?? [];
   const look = a.attention ? scoped(a.attention, scope, holding?.symbols ?? null) : null;
@@ -775,20 +754,6 @@ export function WheelCards({ a: evaluated }: { a: ManageAccount }) {
         {showCycles ? (
           <Section concept="dir" tag="each cycle" question="How does each cycle stand?">
             <WheelCycles a={a} />
-          </Section>
-        ) : null}
-        {a.payoff && held > 0 ? (
-          <Section concept="add" tag="what if" question="What would a trade do?">
-            <PayoffStrip
-              payoff={a.payoff}
-              scope={scope}
-              accountKey={a.accountKey ?? null}
-              warnings={mixed.map((m) => (
-                <WarnChip key={m.underlying} label={`${m.underlying}: whole name`} title={`${m.underlying}'s payoff is the whole name's`}>
-                  <p>It also counts {m.legs.join(", ")}, held outside the wheel.</p>
-                </WarnChip>
-              ))}
-            />
           </Section>
         ) : null}
       </div>
