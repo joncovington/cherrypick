@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ManageModelResult, ManagePayoff, ManagePayoffName } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection } from "../../components/CardHelp";
@@ -396,8 +396,11 @@ export function PayoffStrip({
   payoff,
   scope = null,
   accountKey = null,
+  warnings = null,
 }: {
   payoff: ManagePayoff;
+  /** Warning chips for the card's head (a name whose payoff counts legs outside the wheel). */
+  warnings?: ReactNode;
   scope?: string[] | null;
   /** The account's `<login>-<last4>`, for the model a trade tab. */
   accountKey?: string | null;
@@ -411,6 +414,7 @@ export function PayoffStrip({
     <Card
       title="payoff"
       collapseKey="wheel-payoff"
+      warnings={warnings}
       help={{
         title: "Payoff",
         body: (

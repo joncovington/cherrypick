@@ -419,7 +419,8 @@ describe("the wheel tab", () => {
   it("a cycle flat at a loss reads as waiting for a put, counted apart from the open ones", () => {
     const waiting = cycle({ status: "waiting", flat: true, openOptions: [], today: [], shares: 0 });
     const out = render(account(wheel({ cycles: [cycle(), waiting] })));
-    expect(out).toContain("1 open · 1 waiting for a put");
+    expect(out).toContain("open 1");
+    expect(out).toContain("waiting 1");
     // When it went flat (its last event), and that it holds nothing: it is not a live position.
     expect(out).toContain("flat since 2026-10-01 · holds nothing · waiting for a put");
   });

@@ -58,6 +58,7 @@ import {
 } from "./manageParts";
 import { GuideLink } from "../../components/GuideLink";
 import { accountTitle } from "./accountTitle";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * Live → wheel: each wheel cycle packages/manage follows on the account (`wheel.py`),
@@ -568,15 +569,22 @@ export function CycleCard({ c, near = new Map() }: { c: ManageWheelCycle; near?:
 
 export const NO_WHEEL = "no wheel running: a wheel starts with a short put sold alone or shares held";
 
-/** The cycles by manage's status: "2 open · 1 waiting for a put · 3 complete". */
-export function cycleCount(cycles: ManageWheelCycle[]): string {
-  const n = (s: string) => cycles.filter((c) => c.status === s).length;
-  const parts: string[] = [];
-  const running = n("open") + n("unreconciled");
-  if (running) parts.push(`${running} open`);
-  if (n("waiting")) parts.push(`${n("waiting")} waiting for a put`);
-  if (n("complete")) parts.push(`${n("complete")} complete`);
-  return parts.length ? parts.join(" · ") : `${cycles.length} cycle${cycles.length === 1 ? "" : "s"}`;
+/** What the cycles leave out or lack, as chips: the cash-settled names, and skate bands not read. */
+function cycleWarnings(w: ManageWheel): ReactNode[] {
+  const out: ReactNode[] = [];
+  if (w.leftOut.length)
+    out.push(
+      <WarnChip key="left" label={`${w.leftOut.join(", ")} left out`} title="Cash-settled names left out">
+        <p>{leftOutText(w.leftOut)}</p>
+      </WarnChip>,
+    );
+  if (w.bandsMissing)
+    out.push(
+      <WarnChip key="bands" label="no skate bands" title="Skate bands not read">
+        <p>skate bands: {w.bandsMissing}</p>
+      </WarnChip>,
+    );
+  return out;
 }
 
 /** Cash-settled index names manage left out of the wheel, said once: no shares are delivered there. */
@@ -771,12 +779,16 @@ export function WheelCards({ a: evaluated }: { a: ManageAccount }) {
         ) : null}
         {a.payoff && held > 0 ? (
           <Section concept="add" tag="what if" question="What would a trade do?">
-            <PayoffStrip payoff={a.payoff} scope={scope} accountKey={a.accountKey ?? null} />
-            {mixed.map((m) => (
-              <p key={m.underlying} className="muted sm">
-                {m.underlying}'s payoff is the whole name's: it also counts {m.legs.join(", ")}, held outside the wheel
-              </p>
-            ))}
+            <PayoffStrip
+              payoff={a.payoff}
+              scope={scope}
+              accountKey={a.accountKey ?? null}
+              warnings={mixed.map((m) => (
+                <WarnChip key={m.underlying} label={`${m.underlying}: whole name`} title={`${m.underlying}'s payoff is the whole name's`}>
+                  <p>It also counts {m.legs.join(", ")}, held outside the wheel.</p>
+                </WarnChip>
+              ))}
+            />
           </Section>
         ) : null}
       </div>
@@ -824,7 +836,19 @@ function cycleRow(c: ManageWheelCycle, near: Map<string, number | null>): CardRo
 }
 
 /** The cycles in the chosen state, as cards or rows; the choice of state is in the URL, the view remembered. */
-function CycleList({ cycles, near }: { cycles: ManageWheelCycle[]; near: Map<string, number | null> }) {
+function CycleList({
+  cycles,
+  near,
+  warnings = null,
+  asOf = null,
+}: {
+  cycles: ManageWheelCycle[];
+  near: Map<string, number | null>;
+  /** Warning chips beside the state choices, at the row's right. */
+  warnings?: ReactNode;
+  /** The account and the skate bands' day, where a card head keeps its "as of". */
+  asOf?: string | null;
+}) {
   const [params, setParams] = useSearchParams();
   const [view, setView] = useViewChoice("wheel");
   const raw = params.get("state");
@@ -854,6 +878,8 @@ function CycleList({ cycles, near }: { cycles: ManageWheelCycle[]; near: Map<str
             </button>
           ))}
         </div>
+        {warnings ? <span className="card-warns">{warnings}</span> : null}
+        {asOf ? <span className="card-asof">{asOf}</span> : null}
         <span className="pos-tools">
           <ViewSwitch view={view} onChange={setView} />
         </span>
@@ -889,18 +915,21 @@ function WheelCycles({ a }: { a: ManageAccount }) {
   const flagged = w.flagged;
   const outside = Object.entries(w.outside).filter(([, rows]) => rows.length > 0);
   const near = distancesBySymbol(a.attention);
+  const chips = cycleWarnings(w);
   return (
     <>
-      {w.cycles.length === 0 ? null : (
-        <>
-          <p className="muted">
-            {accountTitle(a)} · {cycleCount(w.cycles)}
-            {w.bandsMissing ? ` · skate bands: ${w.bandsMissing}` : w.bandsDay ? ` · skate bands from ${w.bandsDay}` : ""}
-          </p>
-          <CycleList cycles={w.cycles} near={near} />
-        </>
+      {w.cycles.length === 0 ? (
+        chips.length > 0 ? (
+          <span className="card-warns">{chips}</span>
+        ) : null
+      ) : (
+        <CycleList
+          cycles={w.cycles}
+          near={near}
+          warnings={chips.length > 0 ? chips : null}
+          asOf={`${accountTitle(a)}${w.bandsDay && !w.bandsMissing ? ` · skate bands from ${w.bandsDay}` : ""}`}
+        />
       )}
-      {leftOutText(w.leftOut) && <p className="muted">{leftOutText(w.leftOut)}</p>}
       {flagged.length > 0 && (
         <Card title="deliveries nothing explains" className="wh-wide">
           <ul style={{ margin: 0 }}>

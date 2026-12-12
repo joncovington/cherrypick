@@ -11,7 +11,8 @@ import type {
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
-import { ActionBlock } from "../../components/ActionBlock";
+import { WarnChip } from "../../components/WarnChip";
+import { EVIDENCE_WORDS, evidenceText } from "../../components/EvidenceTag";
 import { CardLightbox, LightboxFrame, useOpenParam } from "../Backtest/CardLightbox";
 import { Tile } from "../Flies/PerformanceTab";
 import { BandDial } from "./PortfolioCards";
@@ -47,6 +48,7 @@ import { Link } from "react-router-dom";
 import { ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
 import { CardRows, type CardRow } from "./CardRows";
 import { accountTitle } from "./accountTitle";
+import type { Box } from "./PortfolioBox";
 
 /**
  * Live → pmcc: each poor man's covered call packages/manage reads on the account (`pmcc.py`),
@@ -739,11 +741,39 @@ function shortLine(p: ManagePmccPosition): string {
   return `short ${s.leg} · ${s.dte ?? "—"} dte · extrinsic ${px(s.extrinsic)} a share`;
 }
 
+/** What a PMCC needs, as a chip: the action and the rule in a word or two, the full reason, the
+ *  evidence grade and any other rule that fired in its hover card. Advice only. */
+function PmccActionChip({ acts }: { acts: ReturnType<typeof pmccActions> }) {
+  const top = acts[0]!.f;
+  const rule = top.rule.replace(/^pmcc\./, "").replace(/_/g, " ");
+  const ev = evidenceText(top.evidence, top.confidence);
+  return (
+    <WarnChip label={`${ACTION_LABEL[top.action] ?? top.action} · ${rule}`} title={top.rule}>
+      <p>{top.reason}</p>
+      {acts.length > 1 ? (
+        <p>
+          also:{" "}
+          {acts
+            .slice(1)
+            .map((x) => x.f.rule)
+            .join(", ")}
+        </p>
+      ) : null}
+      {ev ? (
+        <span className="warn-card-note">
+          {ev}
+          {top.evidence && EVIDENCE_WORDS[top.evidence] ? ` · ${EVIDENCE_WORDS[top.evidence]}` : ""}
+        </span>
+      ) : null}
+    </WarnChip>
+  );
+}
+
 /**
  * A PMCC as a parent card: the long's delta as a dial, the width check as a meter, today's short as
  * one line. Shorts sold, the roll candidates, the long and width, the rules and the recognition open
- * from it. A PMCC that needs action carries the action as an amber chip in its head and an action
- * block above its figures.
+ * from it. A PMCC that needs action carries the action as an amber chip at its head's top right, its
+ * rule, reason and evidence in the chip's hover card; a proposed roll sits above its figures.
  */
 export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; trades: ManageTrade[]; floor?: number | null }) {
   const k = kindOf(p);
@@ -764,14 +794,9 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
       className={`pf-cq${top ? " wh-wide" : ""}`}
       help={pmccHelp(p)}
       flag={flag}
+      warnings={top ? <PmccActionChip acts={acts} /> : null}
       controls={
-        top ? (
-          <span className="chip chip-warn">{ACTION_LABEL[top.f.action] ?? top.f.action}</span>
-        ) : p.recognized === true && held ? (
-          <ActionChip action={held.action} />
-        ) : (
-          <span className={k.chipClass}>{k.kind}</span>
-        )
+        top ? null : p.recognized === true && held ? <ActionChip action={held.action} /> : <span className={k.chipClass}>{k.kind}</span>
       }
     >
       {p.reconciled === false && (
@@ -784,8 +809,8 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
           </ul>
         </div>
       )}
-      {top ? (
-        <ActionBlock rule={top.f.rule} evidence={top.f.evidence} confidence={top.f.confidence} reason={top.f.reason}>
+      {top && (roll || (p.rolls && p.rolls.candidates.length > 0)) ? (
+        <div className="pmcc-roll">
           {roll ? <RollChain roll={roll} /> : null}
           {p.rolls && p.rolls.candidates.length > 0 ? (
             <BoxButtons>
@@ -794,16 +819,7 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
               </BoxButton>
             </BoxButtons>
           ) : null}
-          {acts.length > 1 ? (
-            <p className="muted sm">
-              also:{" "}
-              {acts
-                .slice(1)
-                .map((x) => x.f.rule)
-                .join(", ")}
-            </p>
-          ) : null}
-        </ActionBlock>
+        </div>
       ) : null}
       <div className="pf-dwrap">
         <div className="pf-dv">
@@ -981,7 +997,6 @@ export function PmccCards({ a: evaluated, rules = null }: { a: ManageAccount; ru
             </p>
           ))}
         </Card>
-        <TimeSpreadStrip spreads={spreads} />
       </>
     );
   }
@@ -1009,22 +1024,44 @@ export function structureOf(p: ManagePmccPosition): string {
   return p.structure ?? "diagonal";
 }
 
-/** The call time spreads that are not PMCCs, in one line that opens them on the positions board. */
-export function TimeSpreadStrip({ spreads }: { spreads: ManagePmccPosition[] }) {
-  if (spreads.length === 0) return null;
-  const n = spreads.length;
-  return (
-    <p className="pf-hint">
-      <span className="chip muted">not PMCCs</span>
-      <span>
-        <strong>
-          {n} call time spread{n === 1 ? " is" : "s are"} not {n === 1 ? "a PMCC" : "PMCCs"}
-        </strong>{" "}
-        · {spreads.map((p) => `${p.underlying} ${structureOf(p)}`).join(", ")} · judged as time spreads, not by the PMCC rules ·{" "}
-        <Link to="/live/positions?show=spreads">open on positions ›</Link>
-      </span>
-    </p>
-  );
+/** The call time spreads that are not PMCCs on the accounts shown. */
+export function notPmccSpreads(accounts: ManageAccount[]): { account: string; p: ManagePmccPosition }[] {
+  return accounts.flatMap((a) => splitPmccs(a.pmcc?.positions ?? []).spreads.map((p) => ({ account: accountTitle(a), p })));
+}
+
+/**
+ * The call time spreads that are not PMCCs (2026-12-11), behind the "not PMCCs (n)" chip in the
+ * evaluation's head: each named, and a link that opens them on the positions board.
+ */
+export function notPmccBox(accounts: ManageAccount[]): Box | null {
+  const rows = notPmccSpreads(accounts);
+  if (rows.length === 0) return null;
+  const n = rows.length;
+  const many = new Set(rows.map((r) => r.account)).size > 1;
+  return {
+    id: "notpmcc",
+    kicker: "pmcc ›",
+    title: `${n} call time spread${n === 1 ? " is" : "s are"} not ${n === 1 ? "a PMCC" : "PMCCs"}`,
+    tabs: [{ id: "list", label: "spreads" }],
+    body: () => (
+      <>
+        <p className="muted">Judged as time spreads, not by the PMCC rules.</p>
+        <ul className="lk-list">
+          {rows.map(({ account, p }) => (
+            <li key={`${account}-${pmccKey(p)}`} className="lk-li lk-li-flat">
+              <span className="lk-leg">
+                {p.underlying} {structureOf(p)}
+                {many ? ` · ${account}` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p>
+          <Link to="/live/positions?show=spreads">open on positions ›</Link>
+        </p>
+      </>
+    ),
+  };
 }
 
 /** One PMCC as a row: the same figures its card leads with, and the card itself when it opens. */
@@ -1093,7 +1130,6 @@ function PmccLayout({
             )}
           </Section>
         ) : null}
-        <TimeSpreadStrip spreads={spreads} />
       </div>
     </PmccBoxes>
   );
