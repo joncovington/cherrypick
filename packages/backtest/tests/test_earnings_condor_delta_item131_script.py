@@ -392,20 +392,36 @@ def test_the_backtest_is_set_beside_paper_on_the_events_both_traded():
     assert got["net"] == {"paper": -45.0, "backtest": -140.0, "backtest_paper_rule": -35.0}
 
 
-def test_the_market_data_is_read_in_counted_chunks(monkeypatch):
+def test_the_market_data_is_one_read_that_names_its_wait(monkeypatch):
+    import time
+
     calls = []
 
     def load(names, host, port):
         calls.append(list(names))
+        time.sleep(0.25)
         return m.item31.MarketData({n: {} for n in names}, {n: [(date(2024, 1, 1), 0.2, 0.3)] for n in names})
 
     monkeypatch.setattr(m.item31, "load_market_data", load)
-    monkeypatch.setattr(m, "MARKET_CHUNK", 2)
+    monkeypatch.setattr(m, "MARKET_BEAT", 0.05)
     evs = [{"symbol": s, "entry_session": "2024-02-01"} for s in ("A", "B", "C")]
+    beats = []
     with progress.Reporter("item131-market") as rep:
+        real = rep.at
+        monkeypatch.setattr(rep, "at", lambda name, current: (beats.append(current), real(name, current))[1])
         got = m.ratios(evs, rep)
-    assert calls == [["A", "B"], ["C"]]
+    assert calls == [["A", "B", "C"]], "one query for every name: ohlcv's key leads with the date"
+    assert sum(" s" in b for b in beats) >= 2, "the wait is named while the read runs"
     assert got[("A", "2024-02-01")] == pytest.approx(1.5)
+
+
+def test_a_failed_market_data_read_fails_the_run(monkeypatch):
+    def load(names, host, port):
+        raise ConnectionError("dolt down")
+
+    monkeypatch.setattr(m.item31, "load_market_data", load)
+    with pytest.raises(ConnectionError):
+        m.ratios([{"symbol": "A", "entry_session": "2024-02-01"}])
 
 
 def test_the_smoke_counts_its_sample_check_and_the_calendar(tmp_path, monkeypatch):
