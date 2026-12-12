@@ -167,12 +167,20 @@ def oi_plan(evs: list[dict], held: set[tuple[str, str]]) -> dict:
 
 
 def held_oi_days() -> set[tuple[str, str]]:
+    """The name-days the open-interest store has answered: complete, or refused because the vendor has
+    no data for them (asking again gets the same refusal, and a fetch of nothing but those is a failed
+    step). A refusal for any other reason is asked again."""
     path = oi_db()
     if not path.exists():
         return set()
     conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
     try:
-        return set(conn.execute("SELECT symbol, session FROM oi_days WHERE status = 'complete'"))
+        return set(
+            conn.execute(
+                "SELECT symbol, session FROM oi_days "
+                "WHERE status = 'complete' OR (status = 'refused' AND reason LIKE 'no_data%')"
+            )
+        )
     finally:
         conn.close()
 

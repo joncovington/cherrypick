@@ -296,3 +296,23 @@ def test_the_study_does_not_go_quiet(tmp_path, monkeypatch):
         finally:
             conn.close()
     guard.assert_quiet()
+
+
+def test_the_oi_plan_skips_a_day_the_vendor_has_no_data_for(tmp_path, monkeypatch):
+    db = tmp_path / "open_interest.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE oi_days (symbol TEXT, session TEXT, status TEXT, reason TEXT)")
+    conn.executemany(
+        "INSERT INTO oi_days VALUES (?, ?, ?, ?)",
+        [
+            ("AAA", "2024-03-04", "complete", None),
+            ("BBB", "2024-03-04", "refused", "no_data: No data found for: option_history_open_interest(BBB)"),
+            ("CCC", "2024-03-04", "refused", "transport: connection reset"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(m, "oi_db", lambda: db)
+    held = m.held_oi_days()
+    assert held == {("AAA", "2024-03-04"), ("BBB", "2024-03-04")}, "another refusal is asked again"
+    assert m.oi_plan([_ev("AAA"), _ev("BBB"), _ev("CCC")], held) == {"sessions": {"2024-03-04": ["CCC"]}}
