@@ -980,6 +980,12 @@ describe("risk matrix horizons, history row and ideas", () => {
     expect(html).toContain("time held still");
   });
 
+  it("names the one horizon when there is no toggle to say it", () => {
+    const html = render(<RiskMatrixCard p={reading({ scenarios: { ...base, horizons: [] } })} />);
+    expect(html).not.toContain("mode-toggle");
+    expect(html).toContain('<span class="chip" title="time held still">now</span>');
+  });
+
   it("says why there is no history row rather than leaving it out silently", () => {
     const html = render(
       <RiskMatrixCard

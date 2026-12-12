@@ -345,6 +345,12 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
       controls={
         <>
           {p.ideas.length > 0 && <BoxButton id="ideas">ideas ({p.ideas.length})</BoxButton>}
+          {/* With one horizon there is no toggle to say which the grid is: a chip says it. */}
+          {horizons.length === 1 && (
+            <span className="chip" title={h.horizonDays === 0 ? "time held still" : `${h.horizonDays} days on, nothing done meanwhile`}>
+              {horizonLabel(h.horizonDays)}
+            </span>
+          )}
           {horizons.length > 1 && (
             <span className="mode-toggle pf-horizons" role="group" aria-label="horizon">
               {horizons.map((x, i) => (

@@ -613,6 +613,15 @@ a.chip:hover {
   margin-left: 0;
 }
 
+/* A head whose every warning is absent today draws no slot, so the "as of" keeps its own place. */
+.card-warns:empty {
+  display: none;
+}
+
+.card-warns:empty + .card-asof {
+  margin-left: auto;
+}
+
 .warn-chip {
   position: relative;
   display: inline-flex;

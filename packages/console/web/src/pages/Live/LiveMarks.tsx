@@ -156,15 +156,15 @@ export function LiveStatus({ accounts = null, day = true }: { accounts?: string[
 }
 
 /** The account's day on the live marks (2026-11-04), as chips: day P&L and an estimated net liq in a
- *  plain chip (left out when both are dashes), and the legs the stream is not carrying in a red one, named so a stale price never
+ *  plain chip (left out when a stale leg dashes both), and the legs the stream is not carrying in a red one, named so a stale price never
  *  passes as a live one. Out of the session (`closed`, 2026-11-05) each leg's mark is its last quote,
  *  the session's close, and the chips say so. */
 export function LiveAccountLine({ a, closed = false }: { a: ManageLiveAccount; closed?: boolean }) {
   const stale = a.legsTotal - a.legsMarked;
   const day = a.dayPl === null ? "—" : fmtCash(a.dayPl);
   const nlv = a.netLiqEstimate === null ? "—" : fmtMoney(a.netLiqEstimate);
-  // With both figures dashed the chip would say nothing the red chip does not explain.
-  const figures = a.dayPl !== null || a.netLiqEstimate !== null;
+  // With a stale leg dashing both figures, the red chip says it all.
+  const figures = stale === 0 || a.dayPl !== null || a.netLiqEstimate !== null;
   return (
     <>
       {figures ? (
@@ -172,7 +172,7 @@ export function LiveAccountLine({ a, closed = false }: { a: ManageLiveAccount; c
           tone="plain"
           label={
             <>
-              {a.account ?? "?"}: day <span className={a.dayPl === null ? "muted" : tone(a.dayPl)}>{day}</span> · net liq ≈ {nlv}
+              {a.account ?? "?"}: day P&amp;L <span className={a.dayPl === null ? "muted" : tone(a.dayPl)}>{day}</span> · net liq ≈ {nlv}
             </>
           }
           title={`${a.account ?? "?"} on the live marks`}
