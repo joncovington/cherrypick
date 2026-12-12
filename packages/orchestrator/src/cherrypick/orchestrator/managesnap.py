@@ -1242,6 +1242,35 @@ def ladder_lots(path=None) -> tuple[list[dict[str, Any]], str | None]:
     return [{**dict(r), "sell": sells.get(r["position_id"])} for r in rows], None
 
 
+def ladder_closing_bids(symbols: list[str], path=None) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """{SYMBOL: {bid, at}}: each ladder name's closing bid, the last good bid the ladder's paper loop
+    recorded at or before 16:00 ET on its newest session (it ticks into the evening; the close is the
+    mark wanted). Manage marks the ladder's lots at it only when the leg has no bid (a weekend, a
+    holiday), and says so. No ledger is none; one that cannot be read is said."""
+    from cherrypick.core import home
+
+    path = home.data_dir("ladder") / "paper_trades.db" if path is None else path
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        if not symbols or not path.exists():
+            return {}, None
+        conn = connect_ro(path)
+        try:
+            for sym in sorted({str(s).upper() for s in symbols}):
+                row = conn.execute(
+                    "SELECT ts, bid FROM ladder_snapshots WHERE symbol = ? AND status = 'ok' AND bid > 0"
+                    " AND substr(ts, 12, 8) <= '16:00:00' ORDER BY trade_date DESC, ts DESC LIMIT 1",
+                    (sym,),
+                ).fetchone()
+                if row is not None:
+                    out[sym] = {"bid": float(row["bid"]), "at": row["ts"]}
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 -- a missing piece of the snapshot, never the end of it
+        return {}, f"the ladder's paper ledger is unreadable: {type(exc).__name__}: {exc}"[:300]
+    return out, None
+
+
 def build(cfg: dict[str, Any]) -> dict[str, Any]:
     # When the reads began: a fill heard after this is not in the snapshot (`managerefresh.stored_snapshot`).
     started_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
@@ -1303,6 +1332,7 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     known_orders, known_orders_error = _execution.read_known_orders()
     spot_vol, spot_vol_error = spot_vol_history(date.fromisoformat(session))
     lots, lots_error = ladder_lots()
+    closing, closing_error = ladder_closing_bids([lot["symbol"] for lot in lots])
     return {
         "snapshot_version": SNAPSHOT_VERSION,
         "session": session,
@@ -1341,6 +1371,8 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
         "spot_vol_history_error": spot_vol_error,
         "ladder_lots": lots,
         "ladder_lots_error": lots_error,
+        "ladder_closing_bids": closing,
+        "ladder_closing_bids_error": closing_error,
     }
 
 

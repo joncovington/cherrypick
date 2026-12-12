@@ -379,6 +379,13 @@ function lotTime(iso: string | null): string {
   return m ? `${m[1]}-${m[2]} ${m[3]}:${m[4]}` : iso;
 }
 
+/** What the lots are marked at: the bid, or the last session's closing bid with its time when there was
+ *  no bid to read (a weekend, a holiday). */
+function markText(l: ManageLadderHolding): string {
+  if (l.markSource === "closing bid") return `${fmtMoney(l.mark)} closing bid${l.markAt ? ` · ${lotTime(l.markAt)}` : ""}`;
+  return `${fmtMoney(l.mark)} bid`;
+}
+
 /**
  * The ladder's open lots (manage's ladderlots.py): one row a lot, its cost, the sell to close working
  * on it, how far the bid must rise to fill it, and its mark P&L at the bid before fees; the total row
@@ -442,7 +449,7 @@ export function LadderLots({ l, compact = false }: { l: ManageLadderHolding; com
         ) : (
           <span className="chip chip-hold">{`broker ${l.brokerShares ?? "—"} sh = ladder ${l.shares ?? "—"} sh`}</span>
         )}
-        <span className="chip">{`mark ${fmtMoney(l.mark)} bid`}</span>
+        <span className="chip">{`mark ${markText(l)}`}</span>
         <a className="chip" href="/ladder">
           open in Ladder ›
         </a>
@@ -532,7 +539,7 @@ function LadderCard({ t, onOpen }: { t: ManageTrade; onOpen: () => void }) {
           <span className="pos-card-titles">
             <span className="pos-card-sym-line">
               <span className="pos-card-sym">{tradeTitle(t)}</span>
-              <span className="pos-card-spot">{fmtMoney(l.mark).replace("$", "")} bid</span>
+              <span className="pos-card-spot">{markText(l).replace("$", "")}</span>
             </span>
             <span className="pos-card-shape">shares · {shapeText(t)}</span>
           </span>

@@ -3257,7 +3257,14 @@ def evaluate(
                     )
                     trades.append(
                         _ladder.as_ladder_trade(
-                            held, _ladder.reading(lad_lots, lad_leg, lad_mismatch), broker_shares
+                            held,
+                            _ladder.reading(
+                                lad_lots,
+                                lad_leg,
+                                lad_mismatch,
+                                (whole.get("ladder_closing_bids") or {}).get(str(u["underlying"]).upper()),
+                            ),
+                            broker_shares,
                         )
                     )
             if not legs:

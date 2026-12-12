@@ -240,6 +240,8 @@ function ladderHolding(v: unknown): ManageLadderHolding | null {
     cost: num(l["cost"]),
     pnl: num(l["pnl"]),
     mark: num(l["mark"]),
+    markSource: str(l["mark_source"]),
+    markAt: str(l["mark_at"]),
     nextTarget: num(l["next_target"]),
     toNext: num(l["to_next"]),
     brokerShares: num(l["broker_shares"]),
