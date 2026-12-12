@@ -103,6 +103,7 @@ export const ACTION_PRIORITY: Record<string, number> = {
   REVIEW: 5,
   SETTLES: 6,
   HOLD: 7,
+  LADDER: 8,
 };
 
 /**
@@ -391,7 +392,7 @@ export function IvCell({ l }: { l: ManageTrade["legs"][number] }) {
 }
 
 /** Actions that ask a person to do nothing today: a hold waits on its levels, a settling trade on the print. */
-const PASSIVE = new Set(["HOLD", "SETTLES"]);
+const PASSIVE = new Set(["HOLD", "SETTLES", "LADDER"]);
 
 /** The account strip both tabs open with: the book's size and what today asks of it. */
 /** The ruleset's `risk.oversize_multiple`: how many budgets of modelled downside flag a trade. */

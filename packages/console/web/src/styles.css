@@ -7169,6 +7169,95 @@ select.text-input {
   box-sizing: border-box;
 }
 
+/* The ladder's card (2026-12-12): the card frame, its lots in a table under the summary button. */
+.pos-card.pos-card-ladder {
+  cursor: default;
+}
+.pos-card-ladder-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  min-width: 0;
+}
+.ladder-lots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ladder-lots-scroll {
+  overflow-x: auto;
+}
+.ladder-lots-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--num-face);
+  font-size: 13px;
+}
+.ladder-lots-table th,
+.ladder-lots-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.ladder-lots-table thead th {
+  color: var(--text-muted);
+}
+.ladder-lots-table.is-compact {
+  min-width: 0;
+  font-size: 12px;
+}
+.ladder-lots-table.is-compact th,
+.ladder-lots-table.is-compact td {
+  padding: 4px 5px;
+}
+.ladder-lots-table .num {
+  text-align: right;
+}
+.ladder-lots-table tfoot th,
+.ladder-lots-table tfoot td {
+  border-bottom: 0;
+  border-top: 1px solid var(--border-strong, var(--border));
+}
+.ladder-lots-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* A phone's card: the lots' cost is in the summary line above, so its column goes. */
+@media (max-width: 480px) {
+  .ladder-lots-table.is-compact .c-cost {
+    display: none;
+  }
+  .ladder-lots-table.is-compact th,
+  .ladder-lots-table.is-compact td {
+    padding: 4px 3px;
+    font-size: 11px;
+  }
+}
+.ladder-lots-chips a.chip {
+  text-decoration: none;
+}
+@media (pointer: coarse), (max-width: 820px) {
+  .ladder-lots-chips a.chip {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 .pos-card:hover {
   border-color: var(--chart-grid-strong);
 }

@@ -6,7 +6,8 @@
 
 import type { ManageTimeSpreads } from "./timeSpreads.js";
 
-export type ManageAction = "ROLL_FOR_CREDIT" | "CLOSE" | "TAKE_PROFIT" | "ROLL_OR_CLOSE" | "CLOSE_LEGS" | "REVIEW" | "SETTLES" | "HOLD";
+export type ManageAction =
+  "ROLL_FOR_CREDIT" | "CLOSE" | "TAKE_PROFIT" | "ROLL_OR_CLOSE" | "CLOSE_LEGS" | "REVIEW" | "SETTLES" | "HOLD" | "LADDER";
 
 export interface ManageFired {
   rule: string;
@@ -50,6 +51,32 @@ export interface ManageOrder {
   net: number | null;
   netPrice: number | null;
   netSide: "cr" | "db" | null;
+}
+
+/** One ladder lot, marked at the bid, before fees. */
+export interface ManageLadderHoldingLot {
+  positionId: string | null;
+  bought: string | null;
+  shares: number | null;
+  cost: number | null;
+  target: number | null;
+  /** The sell to close working on the lot; null when none is. */
+  sell: { limitPrice: number | null; state: string | null } | null;
+  pnl: number | null;
+  /** (target − bid) ÷ bid. */
+  toTarget: number | null;
+}
+
+export interface ManageLadderHolding {
+  lots: ManageLadderHoldingLot[];
+  shares: number | null;
+  cost: number | null;
+  pnl: number | null;
+  mark: number | null;
+  nextTarget: number | null;
+  toNext: number | null;
+  brokerShares: number | null;
+  mismatch: string | null;
 }
 
 /** One order in a trade's broker order chain: the opening, then every roll or adjustment. */
@@ -98,8 +125,12 @@ export interface ManageTrade {
   pnlNet: number | null;
   fees: number | null;
   /** `order_chain`: the broker's chain set the basis. `open_legs`: no reconciled chain, open legs only. */
-  basis: "order_chain" | "open_legs" | null;
+  basis: "order_chain" | "open_legs" | "ladder" | null;
   chain: { orders: ManageChainOrder[]; cash: number | null; fees: number | null; rolls: number } | null;
+  /** The ladder's shares, read lot by lot from its own ledger (manage's ladderlots.py); null otherwise. */
+  ladder: ManageLadderHolding | null;
+  /** On a shares trade beside a ladder holding of the same name: the broker's count against the ladder's. */
+  ladderMismatch: string | null;
   /** Credit trade: share of the credit kept. Debit trade: return on the debit. */
   capture: number | null;
   nearestShortExpiry: string | null;
