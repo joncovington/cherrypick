@@ -317,7 +317,7 @@ def _store(tmp_path, n_events: int, *, others: int = 0):
 
 def _offline(monkeypatch, evs):
     monkeypatch.setattr(m, "events", lambda *a, **k: evs)
-    monkeypatch.setattr(m, "ratios", lambda e: {})
+    monkeypatch.setattr(m, "ratios", lambda e, rep=None: {})
     monkeypatch.setattr(m.common, "rate_reader", lambda _d: lambda _s: 0.02)
 
 
@@ -390,3 +390,44 @@ def test_the_backtest_is_set_beside_paper_on_the_events_both_traded():
     assert got["matched"] == 2 and got["paper_unmatched"] == 1
     assert got["strikes_agree_share"] == 0.5, "BBB's short call is two strikes away"
     assert got["net"] == {"paper": -45.0, "backtest": -140.0, "backtest_paper_rule": -35.0}
+
+
+def test_the_market_data_is_read_in_counted_chunks(monkeypatch):
+    calls = []
+
+    def load(names, host, port):
+        calls.append(list(names))
+        return m.item31.MarketData({n: {} for n in names}, {n: [(date(2024, 1, 1), 0.2, 0.3)] for n in names})
+
+    monkeypatch.setattr(m.item31, "load_market_data", load)
+    monkeypatch.setattr(m, "MARKET_CHUNK", 2)
+    evs = [{"symbol": s, "entry_session": "2024-02-01"} for s in ("A", "B", "C")]
+    with progress.Reporter("item131-market") as rep:
+        got = m.ratios(evs, rep)
+    assert calls == [["A", "B"], ["C"]]
+    assert got[("A", "2024-02-01")] == pytest.approx(1.5)
+
+
+def test_the_smoke_counts_its_sample_check_and_the_calendar(tmp_path, monkeypatch):
+    inputs, db, evs = _store(tmp_path, 3)
+    _offline(monkeypatch, evs)
+    gone = sqlite3.connect(db)  # the sample left the last event's entry unfetched
+    gone.execute("DELETE FROM eod_chain_quotes WHERE session = ?", (evs[-1]["entry_session"],))
+    gone.commit()
+    gone.close()
+    inputs.smoke = True
+    seen = []
+    conn = sqlite3.connect(db)
+    try:
+        with progress.Reporter("item131-smoke-phases") as rep:
+            real = rep.phase
+            monkeypatch.setattr(rep, "phase", lambda name, **k: (seen.append(name), real(name, **k))[1])
+            real_split = rep.split
+            monkeypatch.setattr(
+                rep, "split", lambda name, *a, **k: (seen.append(name), real_split(name, *a, **k))[1]
+            )
+            arms = m.trades(inputs, conn, rep)
+    finally:
+        conn.close()
+    assert seen[:2] == ["calendar", "sample"]
+    assert all(len(r) == 2 for r in arms.values()), "the unfetched event is left out of the smoke"
