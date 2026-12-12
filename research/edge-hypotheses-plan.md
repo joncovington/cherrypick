@@ -13457,7 +13457,18 @@ exits. The delta question was raised after looking at the paper ledger's condor 
   buying power; the mean of the worst 5% of trades; the share of all losses taken by the worst 2% of
   trades; the mean short call and put deltas; exits by kind; the IV/RV bands; item 31's names apart
   from the paper names; every year; both halves; each delta arm less `em`; skips by reason; the long
-  run (`study.longrun`).
+  run (`study.longrun`). Added before any run (2026-12-11, the user's call):
+  - **Two more exits on the same entries** (`EXITS`): `hold`, every condor held to expiry with no
+    take profit; and `paper`, the module's paper rule as session closes can show it (the take profit,
+    a stop when buying back costs 1.5 times the credit, a loser closed at the first session's close
+    after entry, and the three-session cap). Each arm's net and exits under both.
+  - **The 20 worst trades per arm,** by name and date, so the arms can be read event by event.
+  - **Each arm by its average short delta** (under 0.20, 0.20-0.25, 0.25-0.30, 0.30 and up), the bands
+    the paper condor's own deltas suggested.
+  - **The `em` arm beside the paper ledger** (`strat_test:iron_condor`): on the events both traded
+    (same name and entry session), the count matched, the share whose four strikes agree within one
+    listed strike, both credits, both nets (and the backtest's `paper` exit beside them), and each
+    side's exits, event by event. This reads the paper ledger's closed rows; it judges nothing.
 - **Rival explanations, each with its check:**
   - *The premium is ordinary decay, not the report:* not checked here. Item 31's no-report control
     covers it for the module's own placement, and this item does not repeat it.

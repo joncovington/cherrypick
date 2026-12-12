@@ -32,6 +32,7 @@ Per report, every arm is built from the same entry-session chain, so the arms ar
 from __future__ import annotations
 
 import importlib.util
+import sqlite3
 import statistics
 import sys
 from datetime import date, timedelta
@@ -243,9 +244,63 @@ def settle_forward(chain) -> float | None:
     return min(pairs)[1] if pairs else None
 
 
+#: The exits read on every trade. `verdict` is the declared exit and the only one judged; the others
+#: are reported beside it on the same entries. `paper` is the module's paper rule as end-of-day closes
+#: can show it: the take profit, the stop at 1.5x the credit paid back, a loser closed at the first
+#: session's close after entry (the PEAD gate reads that morning), and the three-session cap.
+EXITS = {
+    "verdict": {"take_profit": TAKE_PROFIT, "stop": None, "pead": False, "max_sessions": None},
+    "hold": {"take_profit": None, "stop": None, "pead": False, "max_sessions": None},
+    "paper": {"take_profit": TAKE_PROFIT, "stop": 1.5, "pead": True, "max_sessions": 3},
+}
+
+
+def close_out(
+    symbol: str, path: list[tuple[str, object]], expiry: str, legs: list[dict], credit: float, rule: dict
+) -> dict | None:
+    """Where `rule` takes the condor out: the session, why, what buying it back cost, the forward, and
+    the closing fees, slippage and settlement; None when it would settle and no expiry forward is
+    stored."""  # fmt: skip
+    for n, (session, chain) in enumerate(path[1:], start=1):
+        if session >= expiry:
+            break
+        mark = position_value(chain, legs)
+        if mark is None:
+            continue
+        why = None
+        if rule["take_profit"] is not None and mark <= rule["take_profit"] * credit:
+            why = "take_profit"
+        elif rule["stop"] is not None and mark >= rule["stop"] * credit:
+            why = "stop"
+        elif rule["pead"] and n == 1 and mark >= credit:
+            why = "pead_loser"
+        elif rule["max_sessions"] is not None and n >= rule["max_sessions"]:
+            why = "max_hold"
+        if why:
+            quotes = [chain.by[q["right"]][q["strike"]] for q in legs]
+            return {
+                "session": session, "kind": why, "cost": mark, "f1": chain.forward, "settlement": 0.0,
+                "slippage": fees.slippage_dollars(quotes, 1, {}, symbol=symbol),
+                "fees": fees.ic_close_fee(symbol, 1, legs=4, sell_legs=2, ndigits=4),
+            }  # fmt: skip
+    last, last_chain = path[-1]
+    f1 = settle_forward(last_chain) if last == expiry else None
+    if f1 is None:
+        return None
+    owed = -sum(s * bs.intrinsic(f1, q["strike"], q["right"]) for s, q in zip(SIGNS, legs, strict=True))
+    settlement = sum(
+        fees.assignment_round_trip_fee(100, q["strike"], f1, direction="long", ndigits=4)
+        for q in legs
+        if bs.intrinsic(f1, q["strike"], q["right"]) > 0
+    )
+    return {"session": expiry, "kind": "settled", "cost": 100.0 * owed, "f1": f1, "settlement": settlement,
+            "slippage": 0.0, "fees": 0.0}  # fmt: skip
+
+
 def trade(symbol: str, arm: str, path: list[tuple[str, object]], expiry: str, em: float, ratio) -> dict:
     """One condor from the entry session to its exit, or {"skip": why}. `path` is [(session, Chain)]
-    from the entry session through the expiry, in order."""
+    from the entry session through the expiry, in order. The trade is the declared exit's; `readings`
+    holds each other exit's net on the same entry."""
     entry, c0 = path[0]
     legs = build(c0, arm, em, ratio)
     if isinstance(legs, str):
@@ -259,55 +314,44 @@ def trade(symbol: str, arm: str, path: list[tuple[str, object]], expiry: str, em
         return {"skip": "no risk"}
     if bp > MAX_RISK:
         return {"skip": "over the risk budget"}
-    slip_open = fees.slippage_dollars(legs, 1, {}, symbol=symbol)
-    fee_open = fees.ic_open_fee(symbol, 1, legs=4, sell_legs=2, ndigits=4)
-    exit_session, kind, cost, f1, settlement, slip_close, fee_close = None, None, None, None, 0.0, 0.0, 0.0
-    for session, chain in path[1:]:
-        if session >= expiry:
-            break
-        mark = position_value(chain, legs)
-        if mark is not None and mark <= TAKE_PROFIT * credit:
-            quotes = [chain.by[q["right"]][q["strike"]] for q in legs]
-            exit_session, kind, cost, f1 = session, "take_profit", mark, chain.forward
-            slip_close = fees.slippage_dollars(quotes, 1, {}, symbol=symbol)
-            fee_close = fees.ic_close_fee(symbol, 1, legs=4, sell_legs=2, ndigits=4)
-            break
-    if exit_session is None:
-        last, last_chain = path[-1]
-        f1 = settle_forward(last_chain) if last == expiry else None
-        if f1 is None:
-            return {"skip": "no exit mark and no expiry forward"}
-        owed = -sum(s * bs.intrinsic(f1, q["strike"], q["right"]) for s, q in zip(SIGNS, legs, strict=True))
-        exit_session, kind, cost = expiry, "settled", 100.0 * owed
-        settlement = sum(
-            fees.assignment_round_trip_fee(100, q["strike"], f1, direction="long", ndigits=4)
-            for q in legs
-            if bs.intrinsic(f1, q["strike"], q["right"]) > 0
-        )
     ds = [c0.delta(q) for q in legs]
     if any(d is None for d in ds):
         return {"skip": "no entry delta"}
-    gross = credit - cost
-    charged = fee_open + fee_close + settlement
-    slipped = slip_open + slip_close
+    slip_open = fees.slippage_dollars(legs, 1, {}, symbol=symbol)
+    fee_open = fees.ic_open_fee(symbol, 1, legs=4, sell_legs=2, ndigits=4)
+    outs = {name: close_out(symbol, path, expiry, legs, credit, rule) for name, rule in EXITS.items()}
+    out = outs["verdict"]
+    if out is None:
+        return {"skip": "no exit mark and no expiry forward"}
+
+    def net_of(o: dict) -> float:
+        return credit - o["cost"] - (fee_open + o["fees"] + o["settlement"]) - (slip_open + o["slippage"])
+
+    gross = credit - out["cost"]
     return {
         "symbol": symbol,
         "arm": arm,
         "entry": entry,
-        "exit": exit_session,
-        "exit_kind": kind,
+        "exit": out["session"],
+        "exit_kind": out["kind"],
         "credit": credit,
         "gross": gross,
-        "fees": charged,
-        "slippage": slipped,
-        "net": gross - charged - slipped,
+        "fees": fee_open + out["fees"] + out["settlement"],
+        "slippage": slip_open + out["slippage"],
+        "net": net_of(out),
         "bp": bp,
-        "days": max((date.fromisoformat(exit_session) - date.fromisoformat(entry)).days, 1),
+        "days": max((date.fromisoformat(out["session"]) - date.fromisoformat(entry)).days, 1),
         "delta": sum(100.0 * s * d for s, d in zip(SIGNS, ds, strict=True)),
         "short_call_delta": ds[0],
         "short_put_delta": ds[1],
+        "strikes": [q["strike"] for q in legs],
+        "readings": {
+            name: ({"net": net_of(o), "how": o["kind"]} if o is not None else None)
+            for name, o in outs.items()
+            if name != "verdict"
+        },
         "f0": c0.forward,
-        "f1": f1,
+        "f1": out["f1"],
     }
 
 
@@ -425,7 +469,7 @@ def replay(inputs, conn, rep, evs: list[dict], ratio_of: dict, rate) -> dict[str
                 "how": t["exit_kind"], "credit": t["credit"], "gross": t["gross"], "fees": t["fees"],
                 "slippage": t["slippage"], "band": band(ratio),
                 "short_call_delta": t["short_call_delta"], "short_put_delta": t["short_put_delta"],
-                "paper_name": sym in PAPER_NAMES,
+                "paper_name": sym in PAPER_NAMES, "strikes": t["strikes"], "readings": t["readings"],
             })  # fmt: skip
         rep.advance("sessions", key=sym, current=entry)
     return arms
@@ -469,6 +513,34 @@ def _by(rows: list[dict], key: str) -> dict:
     }
 
 
+WORST_LISTED = 20
+#: The paper arm's average short delta bands, read on history (reported only).
+DELTA_BANDS = ((0.0, 0.20), (0.20, 0.25), (0.25, 0.30), (0.30, 1.0))
+
+
+def delta_band(row: dict) -> str:
+    d = (row["short_call_delta"] + abs(row["short_put_delta"])) / 2.0
+    lo, hi = next(b for b in DELTA_BANDS if b[0] <= d < b[1])
+    return f"{lo:.2f}-{hi:.2f}"
+
+
+def exit_readings(rows: list[dict]) -> dict:
+    """Each other exit's net on the same entries, beside the declared exit's, never judged."""
+    out = {"verdict": {"n": len(rows), "net": sum(r["net"] for r in rows), "mean_return": _mean_return(rows)}}
+    for name in [k for k in EXITS if k != "verdict"]:
+        got = [(r, r["readings"][name]) for r in rows if r.get("readings", {}).get(name)]
+        hows: dict[str, int] = {}
+        for _, x in got:
+            hows[x["how"]] = hows.get(x["how"], 0) + 1
+        out[name] = {
+            "n": len(got),
+            "net": sum(x["net"] for _, x in got),
+            "mean_return": statistics.fmean(x["net"] / r["bp"] for r, x in got) if got else None,
+            "exits": hows,
+        }
+    return out
+
+
 def report(rows: list[dict]) -> dict:
     """What is reported beside one arm's verdict, never judged."""
     if not rows:
@@ -496,6 +568,12 @@ def report(rows: list[dict]) -> dict:
         "paper_names": _by(rows, "paper_name"),
         "years": {y: {"n": len(g), "net": sum(r["net"] for r in g)} for y, g in sorted(years.items())},
         "halves": halves(rows),
+        "exit_readings": exit_readings(rows),
+        "short_delta_bands": _by([{**r, "delta_band": delta_band(r)} for r in rows], "delta_band"),
+        "worst": [
+            {"symbol": r["symbol"], "date": r["date"], "net": r["net"], "how": r["how"]}
+            for r in sorted(rows, key=lambda r: r["net"])[:WORST_LISTED]
+        ],
     }
 
 
@@ -527,12 +605,110 @@ def apply_halves(doc: dict, arms: dict[str, list[dict]]) -> dict:
     return doc
 
 
+#: The paper condor arm the `em` arm is set beside, on the events both traded (reported only).
+PAPER_ARM = "strat_test:iron_condor"
+
+
+def paper_trades() -> list[dict]:
+    """The paper ledger's closed condors of `PAPER_ARM`: symbol, entry session (Eastern), short and long
+    strikes, credit and net in whole dollars per contract, and the exit reason. Empty without a ledger."""
+    import json
+    import re
+    from datetime import datetime
+
+    from cherrypick.core import home
+    from cherrypick.core.clock import ET
+
+    db = home.data_dir("earnings") / "paper_trades.db"
+    if not db.exists():
+        return []
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT symbol, opened_at, legs_json, entry_credit, pnl, entry_cost, exit_cost, exit_reason, "
+            "quantity FROM trades WHERE arm = ? AND status = 'closed'",
+            (PAPER_ARM,),
+        ).fetchall()
+    finally:
+        conn.close()
+    out = []
+    for sym, opened, legs_json, credit, pnl, c_in, c_out, why, qty in rows:
+        strikes = {}
+        for leg in json.loads(legs_json or "[]"):
+            got = re.search(r"([CP])(\d{8})$", leg.get("symbol", ""))
+            if got:
+                strikes[(got.group(1), leg.get("action", "").startswith("Sell"))] = int(got.group(2)) / 1000
+        if len(strikes) != 4:
+            continue
+        q = qty or 1
+        out.append({
+            "symbol": sym, "date": datetime.fromtimestamp(opened, ET).date().isoformat(),
+            "strikes": [strikes[k] for k in (("C", True), ("P", True), ("C", False), ("P", False))],
+            "credit": 100.0 * (credit or 0.0), "net": ((pnl or 0.0) - (c_in or 0.0) - (c_out or 0.0)) / q,
+            "how": why,
+        })  # fmt: skip
+    return out
+
+
+def beside_paper(em_rows: list[dict], paper: list[dict]) -> dict:
+    """The `em` arm beside the paper condor on the events both traded (same name, same entry session):
+    how many match, the share whose four strikes agree within one listed strike, both credits and nets,
+    and each side's exits. The rest of each side is counted. Reported, never judged."""
+    mine = {(r["symbol"], r["date"]): r for r in em_rows}
+    pairs, unmatched = [], 0
+    for t in paper:
+        r = mine.get((t["symbol"], t["date"]))
+        if r is None:
+            unmatched += 1
+            continue
+        pairs.append((t, r))
+    if not pairs:
+        return {"paper": len(paper), "matched": 0, "paper_unmatched": unmatched}
+
+    def near(a: float, b: float, step: float) -> bool:
+        return abs(a - b) <= step + 1e-9
+
+    same = 0
+    for t, r in pairs:
+        steps = [abs(t["strikes"][0] - t["strikes"][2]) or 1.0, abs(t["strikes"][1] - t["strikes"][3]) or 1.0]
+        tick = min(min(steps), 5.0)
+        same += all(near(a, b, tick) for a, b in zip(t["strikes"], r["strikes"], strict=True))
+    hows: dict[str, dict[str, int]] = {"paper": {}, "backtest": {}}
+    for t, r in pairs:
+        hows["paper"][t["how"]] = hows["paper"].get(t["how"], 0) + 1
+        hows["backtest"][r["how"]] = hows["backtest"].get(r["how"], 0) + 1
+    return {
+        "paper": len(paper),
+        "matched": len(pairs),
+        "paper_unmatched": unmatched,
+        "strikes_agree_share": same / len(pairs),
+        "credit": {
+            "paper": sum(t["credit"] for t, _ in pairs),
+            "backtest": sum(r["credit"] for _, r in pairs),
+        },
+        "net": {
+            "paper": sum(t["net"] for t, _ in pairs),
+            "backtest": sum(r["net"] for _, r in pairs),
+            "backtest_paper_rule": sum(
+                (r["readings"].get("paper") or {}).get("net", 0.0) for _, r in pairs
+            ),
+        },
+        "exits": hows,
+        "events": [
+            {"symbol": t["symbol"], "date": t["date"], "paper_net": t["net"], "backtest_net": r["net"],
+             "paper_how": t["how"], "backtest_how": r["how"]}
+            for t, r in sorted(pairs, key=lambda p: p[0]["date"])
+        ],
+    }  # fmt: skip
+
+
 def result_doc(arms: dict[str, list[dict]]) -> dict:
     """The kit's verdict block judged by RULE, then the halves, with each arm's `why`, and what is
     reported beside it."""
     doc = apply_halves(common.result_doc(131, RULE, arms, report), arms)
     doc["paired_with_em"] = paired(arms)
     doc["skips"] = {k: dict(v) for k, v in SKIPS.items()}
+    doc["beside_paper"] = beside_paper(arms.get("em", []), paper_trades())
     return doc
 
 

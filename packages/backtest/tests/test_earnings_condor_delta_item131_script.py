@@ -27,6 +27,12 @@ m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m)
 
 
+@pytest.fixture(autouse=True)
+def _no_paper_ledger(monkeypatch):
+    # The result reads the paper ledger under the home folder; a test never does.
+    monkeypatch.setattr(m, "paper_trades", lambda: [])
+
+
 def test_the_declared_rule_is_complete():
     kit_rule.check_rule(m.RULE)
 
@@ -163,6 +169,33 @@ def test_a_structure_over_the_risk_budget_is_skipped(monkeypatch):
     assert m.trade("AAA", "em", path, EXPIRY, m.expected_move(path[0][1]), 1.5) == {
         "skip": "over the risk budget"
     }
+
+
+def test_the_paper_rule_reading_stops_a_loser_the_verdict_holds_to_expiry():
+    path = _path([100.0, 125.0, 126.0, 127.0])
+    t = m.trade("AAA", "em", path, EXPIRY, m.expected_move(path[0][1]), 1.5)
+    assert t["exit_kind"] == "settled"
+    paper = t["readings"]["paper"]
+    assert paper["how"] in ("stop", "pead_loser") and paper["net"] > t["net"]
+    assert t["readings"]["hold"]["how"] == "settled" and t["readings"]["hold"]["net"] == pytest.approx(
+        t["net"]
+    )
+
+
+def test_the_hold_reading_skips_the_take_profit():
+    path = _path([100.0, 100.5, 100.0, 100.0])
+    t = m.trade("AAA", "em", path, EXPIRY, m.expected_move(path[0][1]), 1.5)
+    assert t["exit_kind"] == "take_profit" and t["readings"]["hold"]["how"] == "settled"
+
+
+def test_the_three_session_cap_closes_a_paper_reading():
+    rule = {"take_profit": None, "stop": None, "pead": False, "max_sessions": 3}
+    exp = "2025-02-07"
+    path = _path([100.0, 101.0, 101.0, 101.0, 101.0, 101.0, 101.0, 101.0], expiry=exp)
+    legs = m.build(path[0][1], "em", m.expected_move(path[0][1]), 1.5)
+    credit = -100.0 * sum(s * m._mid(q) for s, q in zip(m.SIGNS, legs, strict=True))
+    out = m.close_out("AAA", path, exp, legs, credit, rule)
+    assert out["kind"] == "max_hold" and out["session"] == path[3][0]
 
 
 # --------------------------------------------------------------------------- the result
@@ -324,3 +357,36 @@ def test_the_study_does_not_go_quiet(tmp_path, monkeypatch):
         finally:
             conn.close()
     guard.assert_quiet()
+
+
+def test_the_report_carries_the_readings_the_worst_and_the_delta_bands():
+    rows = _rows(lambda i, d, s: -1000.0 if i < 4 else 20.0)
+    for r in rows:
+        r["readings"] = {"hold": {"net": r["net"] - 1.0, "how": "settled"}, "paper": None}
+    r = m.report(rows)
+    assert r["exit_readings"]["hold"]["n"] == 200
+    assert r["exit_readings"]["hold"]["net"] == pytest.approx(r["net"] - 200.0)
+    assert r["exit_readings"]["paper"]["n"] == 0
+    assert len(r["worst"]) == m.WORST_LISTED and r["worst"][0]["net"] == -1000.0
+    assert set(r["short_delta_bands"]) == {"0.20-0.25"}
+
+
+def test_the_backtest_is_set_beside_paper_on_the_events_both_traded():
+    em = [
+        {"symbol": "AAA", "date": "2026-08-04", "strikes": [110.0, 90.0, 120.0, 80.0], "credit": 150.0,
+         "net": 60.0, "how": "take_profit", "readings": {"paper": {"net": 55.0, "how": "take_profit"}}},
+        {"symbol": "BBB", "date": "2026-08-05", "strikes": [55.0, 45.0, 60.0, 40.0], "credit": 80.0,
+         "net": -200.0, "how": "settled", "readings": {"paper": {"net": -90.0, "how": "stop"}}},
+    ]  # fmt: skip
+    paper = [
+        {"symbol": "AAA", "date": "2026-08-04", "strikes": [110.0, 90.0, 120.0, 80.0], "credit": 140.0,
+         "net": 50.0, "how": "profit_target"},
+        {"symbol": "BBB", "date": "2026-08-05", "strikes": [65.0, 45.0, 70.0, 40.0], "credit": 70.0,
+         "net": -95.0, "how": "stop_loss"},
+        {"symbol": "CCC", "date": "2026-08-06", "strikes": [1.0, 1.0, 1.0, 1.0], "credit": 1.0,
+         "net": 1.0, "how": "expired"},
+    ]  # fmt: skip
+    got = m.beside_paper(em, paper)
+    assert got["matched"] == 2 and got["paper_unmatched"] == 1
+    assert got["strikes_agree_share"] == 0.5, "BBB's short call is two strikes away"
+    assert got["net"] == {"paper": -45.0, "backtest": -140.0, "backtest_paper_rule": -35.0}
