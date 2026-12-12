@@ -29,8 +29,9 @@ export function WarnChip({
 }) {
   const [pinned, setPinned] = useState(initiallyOpen);
   const [hushed, setHushed] = useState(false);
-  // The card's left edge against the chip's, chosen when it is about to show; null lines up the right edges.
-  const [shift, setShift] = useState<number | null>(null);
+  // Where the card sits in the window, chosen when it is about to show. It is fixed, not absolute, so a
+  // table's scroll box or a card's overflow cannot clip it; null until first placed.
+  const [spot, setSpot] = useState<{ top: number; left: number } | null>(null);
   const [hovered, setHovered] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -57,10 +58,23 @@ export function WarnChip({
     if (!el || !card) return;
     const r = el.getBoundingClientRect();
     const width = Math.min(card.offsetWidth || 352, window.innerWidth - 2 * EDGE_PX);
-    const left = r.right - width;
-    const fit = Math.min(Math.max(left, EDGE_PX), window.innerWidth - EDGE_PX - width);
-    setShift(fit === left ? null : fit - r.left);
+    const left = Math.min(Math.max(r.right - width, EDGE_PX), window.innerWidth - EDGE_PX - width);
+    setSpot({ top: r.bottom + 8, left });
   };
+  // A fixed card does not move with the page: while it can show, it follows the chip through any scroll.
+  const showing = pinned || (hovered && !hushed);
+  useEffect(() => {
+    if (!showing) return;
+    const follow = () => place();
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+    // place reads refs only; re-subscribing on each render would be needless.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showing]);
   const chip = tone === "plain" ? "chip" : `chip chip-${tone}`;
   const cls = ["warn-chip", pinned ? "is-pinned" : "", hushed ? "is-hushed" : ""].filter(Boolean).join(" ");
   return (
@@ -107,7 +121,7 @@ export function WarnChip({
         id={cardId}
         role="tooltip"
         className={`warn-card warn-card-${tone}`}
-        style={shift === null ? undefined : { left: shift, right: "auto" }}
+        style={spot === null ? undefined : { top: spot.top, left: spot.left }}
       >
         {title ? <span className="warn-card-title">{title}</span> : null}
         {children}
