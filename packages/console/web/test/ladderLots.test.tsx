@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { ManageLadderHolding, ManageTrade } from "@console/shared";
-import { LadderLots, PositionRows } from "../src/pages/Live/PositionCards";
+import { LadderLots, PositionRows, RowOpen } from "../src/pages/Live/PositionCards";
 
 /**
  * The ladder's shares on Live › positions (the approved canvas, 12-12): one row and card per name, read
@@ -127,5 +127,14 @@ describe("lots marked at the closing bid", () => {
     const html = renderToString(<LadderLots l={{ ...LADDER, markSource: "closing bid", markAt: "2026-12-11T15:59:21-05:00" }} />);
     expect(html).toContain("mark $33.90 closing bid · 12-11 15:59");
     expect(html).not.toContain("mark $33.90 bid<");
+  });
+});
+
+describe("an opened ladder row", () => {
+  it("shows the lots' full table under the row, as the mockup's row mode does, not a card", () => {
+    const html = renderToString(<RowOpen t={ladderTrade(LADDER)} inSession={true} onOpen={() => undefined} />);
+    expect(html).toContain("mark P&amp;L, before fees");
+    expect(html).toContain("to target");
+    expect(html).not.toContain("pos-card");
   });
 });

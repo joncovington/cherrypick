@@ -10215,6 +10215,18 @@ button.chip[aria-pressed][data-hue="special"],
   border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface-sunken) 55%, var(--surface));
 }
+/* An opened ladder row: the lots' full table, or on a tablet or phone the card's five columns. */
+.tr-open-ladder .lots-narrow {
+  display: none;
+}
+@media (max-width: 820px) {
+  .tr-open-ladder .lots-wide {
+    display: none;
+  }
+  .tr-open-ladder .lots-narrow {
+    display: block;
+  }
+}
 .tr-open > .pos-card-wrap {
   max-width: 560px;
 }
