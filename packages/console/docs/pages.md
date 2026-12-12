@@ -1500,7 +1500,13 @@ holding are one card each), titled by manage's stable trade ID (`XYZ-260401-1`, 
 rolls; the dialog marks a provisional ID and any ID a join merged into it with chips whose hover cards say what each means): the trade's action, its P&L net of fees, capture (manage's gross figure, the one take-profit judges, so labelled before fees) and short DTE,
 and its broker order chain down the card (open, rolls, then "now, close at mid" with what the chain
 took in), from manage's own `chain`. A trade with no reconciled chain shows its opening alone and
-wears an amber "no chain" chip (the dialog's says earlier rolls are not counted). The evaluation's
+wears an amber "no chain" chip (the dialog's says earlier rolls are not counted). The ladder's shares
+are one card and row a name, `SOXL · ladder`, from manage's `ladder` block: a blue `ladder` chip in place
+of a verdict, the lots' mark P&L at the bid before fees (so labelled) where a trade shows its net, the
+next target and how far the bid is from it, and in place of the chain a table of the lots (cost, sell to
+close limit, to target, mark P&L) whose total row adds them up, with the broker's share count against the
+ladder's (amber when they differ, on the leftover shares' own row too). A minute re-mark of the cache's
+mids never moves it: its figures are the evaluation's, which manage's minute re-mark moves. The evaluation's
 closing order, proposed roll and "what it can still do" cards carry their basis as a chip at the
 card head ("at mid", "modelled", "modelled at <date>") with the caveat in its hover card. A losing trade is red, edge included. Chips filter (all, needs action, rolled, and time
 spreads: every trade manage shapes `calendar` or `diagonal`, `TIME_SPREAD_SHAPES`) and sort by

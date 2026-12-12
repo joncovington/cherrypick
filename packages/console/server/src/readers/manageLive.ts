@@ -174,6 +174,22 @@ function legOf(raw: unknown): Leg | null {
 }
 
 function liveTrade(t: Rec, fresh: Fresh): ManageLiveTrade {
+  // A ladder trade is marked at the bid lot by lot (ladderlots.py), which a mid re-mark would not add up
+  // to: it keeps the evaluation's figures, which the minute re-mark job moves.
+  if (rec(t["ladder"])["lots"] !== undefined) {
+    const n = arr(t["legs"]).length;
+    return {
+      tradeId: (typeof t["trade_id"] === "string" ? t["trade_id"] : null) ?? String(t["underlying"] ?? "?"),
+      value: null,
+      pnlGross: null,
+      pnlNet: null,
+      capture: null,
+      atTakeProfit: false,
+      atStop: false,
+      legsQuoted: 0,
+      legsTotal: n,
+    };
+  }
   const legs = arr(t["legs"]).map(legOf);
   const quoted = legs.filter((l): l is Leg => l !== null && fresh.mids.has(l.key));
   const whole = legs.length > 0 && quoted.length === legs.length;

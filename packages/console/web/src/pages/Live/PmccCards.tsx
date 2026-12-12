@@ -560,7 +560,7 @@ export function PmccRolls({ p }: { p: ManagePmccPosition }) {
 
 /* ------------------------------------------------------------------ what needs action */
 
-const QUIET = new Set(["HOLD", "SETTLES"]);
+const QUIET = new Set(["HOLD", "SETTLES", "LADDER"]);
 
 /** The PMCC rules that fired on the trades holding this PMCC's legs and ask for something, in the
  *  ruleset's fixed order (assignment, width, the long's roll), never by a grade. Manage's own:

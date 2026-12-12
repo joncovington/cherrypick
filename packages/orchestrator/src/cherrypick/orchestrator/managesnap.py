@@ -163,7 +163,7 @@ from . import doctor
 from . import positions as positions_mod
 from .util import first_json, read_json
 
-SNAPSHOT_VERSION = 20
+SNAPSHOT_VERSION = 21
 # Greeks move far more slowly than a bid; the cache's are used up to this old, the feed's otherwise.
 GREEKS_MAX_AGE_SECONDS = 900.0
 # Monday reads Friday's afternoon reading; anything older is a stale book of quotes.
@@ -1207,6 +1207,41 @@ def fill_earnings_times(metrics: dict[str, dict], times: dict[str, dict[str, tup
             m["earnings_time"], m["earnings_time_source"] = got
 
 
+def ladder_ledger_path():
+    """The ladder's live ledger, read here and never written (the ladder's `live_db.live_db_path`)."""
+    from cherrypick.core import home
+
+    return home.data_dir("ladder") / "live_trades.db"
+
+
+def ladder_lots(path=None) -> tuple[list[dict[str, Any]], str | None]:
+    """The ladder's open live lots, each with the sell order working on it (`sell`, None when none is
+    working), so manage shows the ladder's shares lot by lot: the broker's trade history cannot tell
+    them apart. No ledger is no lots (the ladder never ran live); one that cannot be read is said."""
+    path = ladder_ledger_path() if path is None else path
+    try:
+        if not path.exists():
+            return [], None
+        conn = connect_ro(path)
+        try:
+            rows = conn.execute(
+                "SELECT position_id, symbol, quantity, buy_price, buy_time, target_price, account"
+                " FROM ladder_positions WHERE status = 'open' ORDER BY buy_time, position_id"
+            ).fetchall()
+            sells = {
+                r["lot_id"]: {"limit_price": r["limit_price"], "state": r["state"]}
+                for r in conn.execute(
+                    "SELECT lot_id, limit_price, state FROM ladder_orders"
+                    " WHERE side = 'sell' AND final = 0 AND lot_id IS NOT NULL ORDER BY rowid"
+                )
+            }
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 -- a missing piece of the snapshot, never the end of it
+        return [], f"the ladder's live ledger is unreadable: {type(exc).__name__}: {exc}"[:300]
+    return [{**dict(r), "sell": sells.get(r["position_id"])} for r in rows], None
+
+
 def build(cfg: dict[str, Any]) -> dict[str, Any]:
     # When the reads began: a fill heard after this is not in the snapshot (`managerefresh.stored_snapshot`).
     started_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
@@ -1267,6 +1302,7 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     # (each loop publishes its ledger's ids every tick).
     known_orders, known_orders_error = _execution.read_known_orders()
     spot_vol, spot_vol_error = spot_vol_history(date.fromisoformat(session))
+    lots, lots_error = ladder_lots()
     return {
         "snapshot_version": SNAPSHOT_VERSION,
         "session": session,
@@ -1303,6 +1339,8 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
         "live_known_orders_error": known_orders_error,
         "spot_vol_history": spot_vol,
         "spot_vol_history_error": spot_vol_error,
+        "ladder_lots": lots,
+        "ladder_lots_error": lots_error,
     }
 
 
