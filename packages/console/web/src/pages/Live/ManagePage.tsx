@@ -164,11 +164,6 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
                   ["P&L gross", <Money key="g" v={t.pnlGross} />],
                 ]}
               />
-              {t.basis === "open_legs" && (
-                <p className="md-note">
-                  from the open legs' average prices: no order chain was reconciled, so earlier rolls are not counted
-                </p>
-              )}
             </>
           ) : (
             <p className="md-note">no opening record</p>
@@ -220,7 +215,17 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
         </DetailCard>
 
         {t.order && (
-          <DetailCard title="closing order" aside={<span className="md-price">{net(t.order.netPrice, t.order.netSide)}</span>}>
+          <DetailCard
+            title="closing order"
+            aside={
+              <>
+                <WarnChip tone="plain" label="at mid" title="A mid is not a fill">
+                  <p>The order is priced at each leg's mid; a fill can be worse.</p>
+                </WarnChip>
+                <span className="md-price">{net(t.order.netPrice, t.order.netSide)}</span>
+              </>
+            }
+          >
             <ul className="md-orders">
               {shapeOrder(t.order.legs, (l) => ({ action: l.side, text: l.leg })).map((l, i) => (
                 <li key={i}>
@@ -232,14 +237,20 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
               ))}
             </ul>
             <Kv rows={[["at mid", <Money key="c" v={t.order.net} />]]} />
-            <p className="md-note">a mid is not a fill</p>
           </DetailCard>
         )}
 
         {t.roll && (
           <DetailCard
             title="proposed roll"
-            aside={<span className="md-price">{t.roll.credit === null ? "—" : `${t.roll.credit.toFixed(2)} cr`}</span>}
+            aside={
+              <>
+                <WarnChip tone="plain" label="modelled" title="Modelled from today's IV">
+                  <p>The credit is modelled from today's IV, not quoted. Send the roll only for a net credit.</p>
+                </WarnChip>
+                <span className="md-price">{t.roll.credit === null ? "—" : `${t.roll.credit.toFixed(2)} cr`}</span>
+              </>
+            }
           >
             <ul className="md-orders">
               {shapeOrder(t.roll.legs, (l) => ({ action: /^[BS]T[OC](?=\s)/.exec(l)?.[0] ?? null, text: l })).map((l, i) => (
@@ -249,12 +260,18 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
               ))}
             </ul>
             <Kv rows={[["modelled", <Money key="r" v={t.roll.net} />]]} />
-            <p className="md-note">modelled from today's IV; send only for a net credit</p>
           </DetailCard>
         )}
 
         {t.profile && (
-          <DetailCard title="what it can still do">
+          <DetailCard
+            title="what it can still do"
+            aside={
+              <WarnChip tone="plain" label={`modelled at ${t.profile.horizon ?? "—"}`} title="Modelled, not a tradable price">
+                <p>Black-Scholes at each leg's own IV, at {t.profile.horizon ?? "—"}.</p>
+              </WarnChip>
+            }
+          >
             <Kv
               rows={[
                 ["max loss from open", t.profile.unboundedLow ? "unbounded" : <Money key="m" v={t.profile.maxLossFromOpen} />],
@@ -262,7 +279,6 @@ export function TradeDetail({ t }: { t: ManageTrade }) {
                 ["left to lose", <Money key="l" v={t.profile.downsideFromNow} />],
               ]}
             />
-            <p className="md-note">modelled at {t.profile.horizon ?? "—"}: Black-Scholes at each leg's own IV, not a tradable price</p>
           </DetailCard>
         )}
 

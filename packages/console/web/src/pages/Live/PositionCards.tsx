@@ -1,3 +1,4 @@
+import { WarnChip } from "../../components/WarnChip";
 import { evidenceText } from "../../components/EvidenceTag";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
@@ -197,9 +198,6 @@ function Timeline({ t, full }: { t: ManageTrade; full: boolean }) {
           </div>
         </div>
       </li>
-      {t.basis === "open_legs" ? (
-        <li className="pos-chain-note">no reconciled chain: from the open legs, so earlier rolls are not counted</li>
-      ) : null}
     </ol>
   );
 }
@@ -355,6 +353,7 @@ export function PositionCard({ t: evaluated, onOpen, inSession = true }: { t: Ma
           <span className="pos-card-shape">{[t.shape, t.intent].filter(Boolean).join(" · ") || "—"}</span>
         </span>
         <span className="pos-card-chips">
+          {t.basis === "open_legs" ? <span className="chip chip-warn">no chain</span> : null}
           {t.earningsTrade ? <span className={`chip ${t.earningsTrade.passed ? "chip-bad" : "chip-warn"}`}>earnings</span> : null}
           <ActionChip action={t.action} />
         </span>
@@ -434,15 +433,20 @@ function ChainTab({ t: evaluated }: { t: ManageTrade }) {
 export function idChips(t: ManageTrade): ReactNode {
   return (
     <>
+      {t.basis === "open_legs" ? (
+        <WarnChip label="no chain" title="No reconciled order chain">
+          <p>The figures are from the open legs' average prices, so earlier rolls are not counted.</p>
+        </WarnChip>
+      ) : null}
       {t.tradeIdProvisional ? (
-        <span className="chip muted" title="no order chain yet: this ID changes once the trade's orders are known">
-          provisional ID
-        </span>
+        <WarnChip tone="plain" label="provisional ID" title="Provisional ID">
+          <p>No order chain yet: this ID changes once the trade's orders are known.</p>
+        </WarnChip>
       ) : null}
       {t.mergedIds.length ? (
-        <span className="chip muted" title="a join made one trade of these; the older ID is kept">
-          merged {t.mergedIds.join(", ")}
-        </span>
+        <WarnChip tone="plain" label={`merged ${t.mergedIds.join(", ")}`} title="Merged IDs">
+          <p>A join made one trade of these; the older ID is kept.</p>
+        </WarnChip>
       ) : null}
     </>
   );
