@@ -412,9 +412,26 @@ def requests() -> list[dict]:
     ]
 
 
-def ratios(evs: list[dict]) -> dict[tuple[str, str], float | None]:
-    """Each event's IV/RV ratio before its entry session, None where Dolt has none."""
-    data = item31.load_market_data(sorted({e["symbol"] for e in evs}), *DOLT)
+#: Names per Dolt read of the market data, so the load reports as it goes.
+MARKET_CHUNK = 20
+
+
+def ratios(evs: list[dict], rep: progress.Reporter | None = None) -> dict[tuple[str, str], float | None]:
+    """Each event's IV/RV ratio before its entry session, None where Dolt has none. The bars and the
+    volatility history are read `MARKET_CHUNK` names at a time, each read counted."""
+    names_ = sorted({e["symbol"] for e in evs})
+    chunks = [names_[i : i + MARKET_CHUNK] for i in range(0, len(names_), MARKET_CHUNK)]
+    if rep is not None:
+        rep.phase("market data", total=len(names_), unit="names")
+    bars: dict = {}
+    ivrv: dict = {}
+    for chunk in chunks:
+        got = item31.load_market_data(chunk, *DOLT)
+        bars.update(got.bars)
+        ivrv.update(got.ivrv)
+        if rep is not None:
+            rep.advance("market data", len(chunk), current=chunk[-1])
+    data = item31.MarketData(bars, ivrv)
     out = {}
     for e in evs:
         got = data.iv_rv(e["symbol"], date.fromisoformat(e["entry_session"]))
@@ -480,12 +497,18 @@ def replay(
 def trades(inputs, conn, rep: progress.Reporter) -> dict[str, list[dict]]:
     """Each arm's trades from one run over the whole history (the smoke: the events whose paths the
     sample fetched)."""
+    rep.phase("calendar", total=1, unit="reads")
     evs = events()
+    rep.advance("calendar", current=f"{len(evs)} events")
     if inputs.smoke:
-        evs = [
-            e for e in evs if inputs.chain(conn, e["symbol"], e["entry_session"], e["expiration"]) is not None
-        ]
-    return replay(inputs, conn, rep, evs, ratios(evs), common.rate_reader(10))
+        rep.split("sample", [e["symbol"] for e in evs], unit="events")
+        kept = []
+        for e in evs:
+            if inputs.chain(conn, e["symbol"], e["entry_session"], e["expiration"]) is not None:
+                kept.append(e)
+            rep.advance("sample", key=e["symbol"], current=e["entry_session"])
+        evs = kept
+    return replay(inputs, conn, rep, evs, ratios(evs, rep), common.rate_reader(10))
 
 
 # --------------------------------------------------------------------------- the result
