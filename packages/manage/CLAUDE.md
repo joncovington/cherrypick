@@ -71,7 +71,8 @@ of that day, not today's.
   ladder's open live lots there (snapshot v21 `ladder_lots`, the orchestrator's read-only copy of its
   live ledger, main login's account by mask), are one trade, `<NAME>-ladder`, built lot by lot and never
   from trade history: the broker cannot say which lot a sale closed. Each lot is marked at the bid, before
-  fees; `to_target` is (target − bid) ÷ bid. No rule judges it: its action is `LADDER`. Shares beyond
+  fees (with no bid on the leg, a weekend or holiday, at the last session's closing bid: `ladder_closing_bids`,
+  the paper loop's last good bid at or before 16:00 ET, named `closing bid` with its time); `to_target` is (target − bid) ÷ bid. No rule judges it: its action is `LADDER`. Shares beyond
   the ladder's count stay an ordinary shares trade, and both carry the mismatch (`broker N ≠ ladder M`).
 - **A short call the shares cover is never judged as naked.** A trade of short calls alone, on a name
   whose shares cover every one of them, is a `covered call` (`_share_cover`): the rules in

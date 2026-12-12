@@ -73,6 +73,10 @@ export interface ManageLadderHolding {
   cost: number | null;
   pnl: number | null;
   mark: number | null;
+  /** "bid", or "closing bid" when the leg had none and the last session's closing bid stands in. */
+  markSource: string | null;
+  /** When the closing bid was recorded; null for a live bid. */
+  markAt: string | null;
   nextTarget: number | null;
   toNext: number | null;
   brokerShares: number | null;

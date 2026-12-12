@@ -49,3 +49,38 @@ def test_an_unreadable_ledger_is_said(tmp_path):
     db.write_text("not a database")
     lots, error = managesnap.ladder_lots(db)
     assert lots == [] and "unreadable" in error
+
+
+def _ticks(path, rows):
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE ladder_snapshots (id INTEGER PRIMARY KEY, ts TEXT, trade_date TEXT, symbol TEXT,"
+        " kind TEXT, status TEXT, bid REAL, ask REAL, ref_close REAL)"
+    )
+    conn.executemany(
+        "INSERT INTO ladder_snapshots (ts, trade_date, symbol, kind, status, bid, ask)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        rows,
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_the_closing_bid_is_the_last_good_tick_at_or_before_the_close(tmp_path):
+    db = tmp_path / "paper_trades.db"
+    _ticks(
+        db,
+        [
+            ("2026-12-11T15:59:21-05:00", "2026-12-11", "SOXL", "tick", "ok", 34.10, 34.12),
+            ("2026-12-11T16:00:00-05:00", "2026-12-11", "SOXL", "tick", "no_fresh_quote", None, None),
+            ("2026-12-11T19:59:22-05:00", "2026-12-11", "SOXL", "tick", "ok", 34.34, 34.36),
+            ("2026-12-10T15:59:50-05:00", "2026-12-10", "SOXL", "tick", "ok", 33.00, 33.02),
+        ],
+    )
+    bids, error = managesnap.ladder_closing_bids(["SOXL", "TQQQ"], db)
+    assert error is None
+    assert bids == {"SOXL": {"bid": 34.10, "at": "2026-12-11T15:59:21-05:00"}}
+
+
+def test_no_paper_ledger_is_no_closing_bids(tmp_path):
+    assert managesnap.ladder_closing_bids(["SOXL"], tmp_path / "missing.db") == ({}, None)

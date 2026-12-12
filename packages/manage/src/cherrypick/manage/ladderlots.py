@@ -7,8 +7,9 @@ lots into the snapshot (`ladder_lots`); here the broker's shares on a name, up t
 become one trade built from those lots, and any shares beyond it stay an ordinary shares trade.
 
 No rule judges a ladder trade: the ladder places and moves its own sells. Its money is a mark before
-fees, at the bid (what a sell to close fills against): each lot's (bid - cost) x shares, the lots adding
-up to the trade. `to_target` is how far the bid must still rise for the lot's target: (target - bid) / bid.
+fees, at the bid (what a sell to close fills against; with none, the last session's closing bid,
+so named): each lot's (bid - cost) x shares, the lots adding up to the trade. `to_target` is how far
+the bid must still rise for the lot's target: (target - bid) / bid.
 
 Pure: snapshot pieces in, trade pieces out.
 """
@@ -79,9 +80,19 @@ def split(
     return rest, _part(leg, taken), mismatch
 
 
-def reading(lots: list[dict[str, Any]], leg: dict[str, Any], mismatch: str | None) -> dict[str, Any]:
-    """The trade's `ladder` block: each lot marked at the bid, and the totals they add up to."""
+def reading(
+    lots: list[dict[str, Any]],
+    leg: dict[str, Any],
+    mismatch: str | None,
+    closing: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The trade's `ladder` block: each lot marked at the bid, and the totals they add up to. With no bid
+    on the leg (a weekend, a holiday) the mark is `closing`, the last session's closing bid the snapshot
+    carries (`ladder_closing_bids`), named as such with its time."""
     bid = _f(leg.get("bid"))
+    source, at = "bid", None
+    if bid is None and closing and _f(closing.get("bid")):
+        bid, source, at = _f(closing["bid"]), "closing bid", closing.get("at")
     rows = []
     for lot in sorted(lots, key=lambda x: (str(x.get("buy_time")), str(x.get("position_id")))):
         shares = _f(lot.get("quantity")) or 0.0
@@ -107,7 +118,8 @@ def reading(lots: list[dict[str, Any]], leg: dict[str, Any], mismatch: str | Non
         "cost": round(sum(r["shares"] * (r["cost"] or 0.0) for r in rows), 2),
         "pnl": round(sum(r["pnl"] for r in rows), 2) if priced else None,
         "mark": bid,
-        "mark_source": "bid",
+        "mark_source": source,
+        "mark_at": at,
         "next_target": nearest["target"] if nearest else None,
         "to_next": nearest["to_target"] if nearest else None,
         "broker_shares": _f(leg.get("quantity")) if not mismatch else None,

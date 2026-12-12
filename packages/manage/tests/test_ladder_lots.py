@@ -49,7 +49,7 @@ HISTORY = [
 ]
 
 
-def snap(shares, lots=LOTS, bid=33.90):
+def snap(shares, lots=LOTS, bid=33.90, closing=None):
     leg = {
         "symbol": "SOXL",
         "underlying": "SOXL",
@@ -83,6 +83,7 @@ def snap(shares, lots=LOTS, bid=33.90):
         "transactions_error": None,
         "ladder_lots": lots,
         "ladder_lots_error": None,
+        "ladder_closing_bids": closing or {},
     }
 
 
@@ -129,3 +130,20 @@ def test_another_accounts_lots_are_not_this_accounts():
     (t,) = trades(snap(14, lots=other))
     assert "ladder" not in t or not t["ladder"]
     assert t["recommendation"]["action"] != "LADDER"
+
+
+def test_with_no_bid_the_lots_are_marked_at_the_closing_bid_and_say_so():
+    s = snap(14, closing={"SOXL": {"bid": 33.90, "at": "2026-12-11T15:59:21-05:00"}})
+    leg = s["positions"]["accounts"][0]["underlyings"][0]["legs"][0]
+    leg.update({"bid": None, "ask": None, "mid": None, "priced": False})
+    (t,) = trades(s)
+    lad = t["ladder"]
+    assert lad["mark"] == pytest.approx(33.90)
+    assert lad["mark_source"] == "closing bid" and lad["mark_at"] == "2026-12-11T15:59:21-05:00"
+    assert lad["pnl"] == pytest.approx(4.13) and t["pnl_gross"] == pytest.approx(4.13)
+
+
+def test_a_live_bid_beats_the_closing_bid():
+    (t,) = trades(snap(14, bid=34.00, closing={"SOXL": {"bid": 33.90, "at": "2026-12-11T15:59:21-05:00"}}))
+    assert t["ladder"]["mark"] == pytest.approx(34.00) and t["ladder"]["mark_source"] == "bid"
+    assert t["ladder"]["mark_at"] is None

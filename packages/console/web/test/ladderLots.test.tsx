@@ -36,6 +36,8 @@ const LADDER: ManageLadderHolding = {
   cost: 470.47,
   pnl: 4.13,
   mark: 33.9,
+  markSource: "bid",
+  markAt: null,
   nextTarget: 34.36,
   toNext: 0.46 / 33.9,
   brokerShares: 14,
@@ -117,5 +119,13 @@ describe("shares beside a ladder holding", () => {
     } as unknown as ManageTrade;
     const html = renderToString(<PositionRows trades={[other]} inSession={true} onOpen={() => undefined} />);
     expect(html).toContain("broker 17 ≠ ladder 14");
+  });
+});
+
+describe("lots marked at the closing bid", () => {
+  it("name the closing bid and its time, never a plain bid", () => {
+    const html = renderToString(<LadderLots l={{ ...LADDER, markSource: "closing bid", markAt: "2026-12-11T15:59:21-05:00" }} />);
+    expect(html).toContain("mark $33.90 closing bid · 12-11 15:59");
+    expect(html).not.toContain("mark $33.90 bid<");
   });
 });
