@@ -150,6 +150,36 @@ def test_independent_orders_on_one_name_are_separate_trades():
     assert sorted(len(g) for g, _ in groups) == [1, 2]
 
 
+def test_a_close_takes_the_oldest_lot_so_a_shared_strike_does_not_join_two_trades():
+    # META, 12-11: a new condor sold a second 600P at 11:04, a minute before the 11/13 vertical
+    # (590/600P) was closed. The 11:05 buy-to-close closes the older short, so the vertical is a
+    # finished trade and the condor stands alone.
+    p590, p595, p600 = (occ("META", "2027-01-15", "P", k) for k in (590, 595, 600))
+    c750, c760 = occ("META", "2027-01-15", "C", 750), occ("META", "2027-01-15", "C", 760)
+    history = [
+        tx(1, "2026-11-13T18:37:00Z", "Buy to Open", p590, 1, 18.92),
+        tx(1, "2026-11-13T18:37:00Z", "Sell to Open", p600, 1, 22.07),
+        tx(2, "2026-12-11T16:04:00Z", "Buy to Open", p595, 1, 7.91),
+        tx(2, "2026-12-11T16:04:00Z", "Sell to Open", p600, 1, 8.75),
+        tx(2, "2026-12-11T16:04:00Z", "Sell to Open", c750, 1, 12.41),
+        tx(2, "2026-12-11T16:04:00Z", "Buy to Open", c760, 1, 10.40),
+        tx(3, "2026-12-11T16:05:00Z", "Buy to Close", p600, 1, 8.70),
+        tx(3, "2026-12-11T16:05:00Z", "Sell to Close", p590, 1, 7.15),
+    ]
+    legs = [
+        pos(p595, 1, 7.91, 7.0, "META"),
+        pos(p600, -1, 8.75, 8.0, "META"),
+        pos(c750, -1, 12.41, 12.0, "META"),
+        pos(c760, 1, 10.40, 10.0, "META"),
+    ]
+    out = chains.build(legs, history)
+    (chain,) = out["chains"]
+    assert chain["reconciled"] and out["unchained"] == []
+    assert [o["order_id"] for o in chain["orders"]] == [2]
+    assert [o["role"] for o in chain["orders"]] == ["open"]
+    assert chain["cash"] == pytest.approx(285)
+
+
 def test_history_that_starts_after_the_position_cannot_explain_it():
     # The 9/02 opening order is outside the fetched window: the rolls alone do not reconcile.
     out = chains.build(GLD_LEGS, [r for r in GLD_HISTORY if r["order_id"] != 10])
