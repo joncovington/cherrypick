@@ -44,7 +44,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from cherrypick.core import calendar as cal
-from cherrypick.core import home, treasury
+from cherrypick.core import home, progress, treasury
 from cherrypick.ladder import rules
 
 from cherrypick.backtest.study import cli, common
@@ -400,7 +400,9 @@ def stored_sessions(conn, funds, first: str, through: str) -> list[str]:
     return out
 
 
-def read_days(conn, funds, sessions: list[str], rep, calendar=None, counts: dict | None = None):
+def read_days(
+    conn, funds, sessions: list[str], rep: progress.Reporter, calendar=None, counts: dict | None = None
+):
     """(session, {fund: Day or None}) in order, read one fund-session at a time, and each fund-session
     skipped recorded in `counts` (`skipped` by reason, `eligible`, `read`)."""
     counts = {} if counts is None else counts
