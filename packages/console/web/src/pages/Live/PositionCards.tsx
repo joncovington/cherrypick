@@ -761,6 +761,28 @@ function TradeDialog({
   );
 }
 
+/** What an opened row shows: a trade's card, or for the ladder's lots their full table straight under
+ *  the row (the approved canvas's row mode, 2026-12-12). */
+export function RowOpen({ t, inSession, onOpen }: { t: ManageTrade; inSession: boolean; onOpen: () => void }) {
+  if (t.ladder) {
+    return (
+      <div className="tr-open tr-open-ladder">
+        <div className="lots-wide">
+          <LadderLots l={t.ladder} />
+        </div>
+        <div className="lots-narrow">
+          <LadderLots l={t.ladder} compact />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="tr-open">
+      <PositionItem t={t} inSession={inSession} onOpen={onOpen} />
+    </div>
+  );
+}
+
 /** One line a trade (2026-11-06): ID, shape, net P&L, capture as its bar, days to the nearest short,
  *  manage's action. A row opens the trade's card in place; the card opens the lightbox as it always has. */
 export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrade[]; inSession: boolean; onOpen: (id: string) => void }) {
@@ -802,11 +824,7 @@ export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrad
                 <ActionChip action={t.action} />
               </span>
             </button>
-            {open.has(t.tradeId) ? (
-              <div className="tr-open">
-                <PositionItem t={t} inSession={inSession} onOpen={() => onOpen(t.tradeId)} />
-              </div>
-            ) : null}
+            {open.has(t.tradeId) ? <RowOpen t={t} inSession={inSession} onOpen={() => onOpen(t.tradeId)} /> : null}
           </div>
         );
       })}

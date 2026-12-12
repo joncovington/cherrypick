@@ -1501,7 +1501,8 @@ rolls; the dialog marks a provisional ID and any ID a join merged into it with c
 and its broker order chain down the card (open, rolls, then "now, close at mid" with what the chain
 took in), from manage's own `chain`. A trade with no reconciled chain shows its opening alone and
 wears an amber "no chain" chip (the dialog's says earlier rolls are not counted). The ladder's shares
-are one card and row a name, `SOXL · ladder`, from manage's `ladder` block: a blue `ladder` chip in place
+are one card and row a name, `SOXL · ladder` (an opened row shows the lots' table straight under it, the
+card's five columns on a tablet or phone), from manage's `ladder` block: a blue `ladder` chip in place
 of a verdict, the lots' mark P&L at the bid before fees (so labelled; at the last session's closing bid, named with its time, when there is no bid) where a trade shows its net, the
 next target and how far the bid is from it, and in place of the chain a table of the lots (cost, sell to
 close limit, to target, mark P&L) whose total row adds them up, with the broker's share count against the
