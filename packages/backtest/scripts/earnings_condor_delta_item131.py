@@ -50,7 +50,10 @@ item31 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(item31)
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {"on": "2026-12-11", "what": "the calendar is read through this study's last report: item 31's query "
+     "capped it at item 31's own end, 2026-07-14, and dropped every later report"},
+)  # fmt: skip
 
 #: The pass rule as data, fixed by the declaration before any run. No design part: the earnings
 #: calendar starts in 2020, so the run is read once, whole.
@@ -321,11 +324,22 @@ def admitted(chain, entry: str, expiry: str) -> float | str:
 
 
 # --------------------------------------------------------------------------- the events and the run
+def calendar_rows(host: str, port: int) -> list[tuple]:
+    """Dolt's calendar rows for these names over this study's dates. Item 31's query reads its own
+    module's window, which ends 2026-07-14, so it is pointed at this one for the call."""
+    saved = item31.FIRST_REPORT, item31.LAST_REPORT
+    item31.FIRST_REPORT, item31.LAST_REPORT = FIRST_REPORT, LAST_REPORT
+    try:
+        rows = item31.dolt_rows(names(), host, port)
+    finally:
+        item31.FIRST_REPORT, item31.LAST_REPORT = saved
+    return [r for r in rows if FIRST_REPORT <= r[1] <= LAST_REPORT]
+
+
 def events(host: str = DOLT[0], port: int = DOLT[1]) -> list[dict]:
     """Item 31's events for these names over this study's dates: stated timing only, an early-close
     entry session left out (half days are not traded), each with its front weekly."""
-    rows = [r for r in item31.dolt_rows(names(), host, port) if FIRST_REPORT <= r[1] <= LAST_REPORT]
-    evs, _ = item31.build_events(rows)
+    evs, _ = item31.build_events(calendar_rows(host, port))
     out = []
     for e in evs:
         entry = date.fromisoformat(e["entry_session"])

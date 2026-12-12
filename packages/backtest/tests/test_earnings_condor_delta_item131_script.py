@@ -53,6 +53,20 @@ def test_the_universe_is_item_31s_names_and_the_paper_names_once_each():
     assert len(m.names()) == 187
 
 
+def test_the_calendar_is_read_through_this_studys_last_report(monkeypatch):
+    asked = {}
+
+    def dolt_rows(names, host, port):
+        asked["window"] = (m.item31.FIRST_REPORT, m.item31.LAST_REPORT)
+        return [("AAA", date(2026, 11, 17), "After market close"), ("AAA", date(2026, 12, 9), None)]
+
+    monkeypatch.setattr(m.item31, "dolt_rows", dolt_rows)
+    rows = m.calendar_rows("h", 0)
+    assert asked["window"] == (m.FIRST_REPORT, m.LAST_REPORT)
+    assert rows == [("AAA", date(2026, 11, 17), "After market close")]
+    assert m.item31.LAST_REPORT == date(2026, 7, 14), "item 31's own window is put back"
+
+
 def test_the_wing_multiple_follows_the_iv_rv_band():
     assert m.wing_multiple(None) == 3.0
     assert m.wing_multiple(1.0) == 2.5
