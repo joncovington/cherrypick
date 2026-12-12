@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import type { ReactNode } from "react";
 import { CardHelpButton, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
+import { WarnChip } from "../../components/WarnChip";
 import { signTone, useBridged } from "../../lib/bridged";
 import { useBacktestResultsOn } from "../../lib/backtestResults";
 import { fmtCash, fmtCount, fmtNum } from "../../lib/format";
@@ -196,12 +197,10 @@ export function ArmsTable({ arms }: { arms: Array<[string, BacktestArmReport]> }
                 <td>
                   {arm}
                   {a.no_exposure === true && (
-                    <span
-                      className="chip chip-warn"
-                      style={{ marginLeft: 6 }}
-                      title="every session matched control's to the cent, trade count included: this arm measured nothing"
-                    >
-                      no exposure
+                    <span style={{ marginLeft: 6 }}>
+                      <WarnChip tone="bad" label="no exposure" title="This arm measured nothing">
+                        Every session matched control's to the cent, trade count included: this arm measured nothing.
+                      </WarnChip>
                     </span>
                   )}
                 </td>

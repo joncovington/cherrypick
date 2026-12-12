@@ -66,6 +66,16 @@ export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [nu
         height={44}
         title={`${g.tag} running net over ${plural(drawn(g).length, "session")} with a close, on the grid's shared scale`}
       />
+      <div className="pf-legend pf-legend-small">
+        <span>
+          <span
+            className="pf-swatch"
+            style={{ background: drawn(g).reduce((s, v) => s + v, 0) >= 0 ? "var(--pos)" : "var(--neg)" }}
+            aria-hidden="true"
+          />
+          running net, by session
+        </span>
+      </div>
       <div className="ea-figs">
         <span>
           <span className="stat-label">per trade</span>

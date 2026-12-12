@@ -205,7 +205,8 @@ describe("the ladder day's page", () => {
     expect(out).toContain("No fills this session.");
     expect(out).toContain("LIVE ARM");
     expect(out.indexOf(">session<")).toBeLessThan(out.indexOf(">chain<"));
-    expect(out).toContain("their nets are not added together");
+    // The "arms share fills" caveat lives in the card's ?, not as a line on the card.
+    expect(out).not.toContain("their nets are not added together");
     expect(out).not.toMatch(/>total</i);
     expect(out).toContain("+$96.60");
   });

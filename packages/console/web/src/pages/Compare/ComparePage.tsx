@@ -453,8 +453,7 @@ function ModuleSection({
                               <SecondaryCells cols={secondaryRisk} row={a} />
                               <div className="cmp-hist-head muted">
                                 {a.arm}: net per closed trade, {a.trades} trade{a.trades === 1 ? "" : "s"}
-                                {a.first !== null && a.last !== null ? `, ${a.first} to ${a.last}` : ""}. Bars are toned by which side of
-                                zero their bin lies.
+                                {a.first !== null && a.last !== null ? `, ${a.first} to ${a.last}` : ""}.
                               </div>
                               <NetHistogram values={a.trade_nets} label={`${m.module} ${a.arm}`} />
                             </td>

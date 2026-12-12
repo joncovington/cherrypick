@@ -103,6 +103,16 @@ export function NetHistogram({ values, label }: { values: number[]; label: strin
           </text>
         ))}
       </svg>
+      <div className="pf-legend pf-legend-small">
+        <span>
+          <span className="pf-swatch" style={{ background: "var(--neg)" }} aria-hidden="true" />
+          loss bin (wholly below zero)
+        </span>
+        <span>
+          <span className="pf-swatch" style={{ background: "var(--pos)" }} aria-hidden="true" />
+          gain bin (zero or above)
+        </span>
+      </div>
     </div>
   );
 }

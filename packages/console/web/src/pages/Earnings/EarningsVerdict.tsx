@@ -246,6 +246,16 @@ export function EarningsEdgeSection({ era }: { era: string | null }) {
           <>
             <VerdictScope v={v} flagged={flagged} onToggle={toggleFlagged} />
             <EdgeChart arms={v.arms} hrefFor={(arm) => withScope(armHref("earnings", arm), flagged)} />
+            <div className="pf-legend pf-legend-small">
+              <span>
+                <span className="pf-swatch" style={{ background: "var(--pos)" }} aria-hidden="true" />
+                net ÷ capital at risk above 0, dot with its 90% interval
+              </span>
+              <span>
+                <span className="pf-swatch" style={{ background: "var(--neg)" }} aria-hidden="true" />
+                below 0
+              </span>
+            </div>
           </>
         )}
       </Card>

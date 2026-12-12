@@ -175,6 +175,7 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
     color: string;
     dash?: string;
     label: string;
+    name: string;
     side: "left" | "right";
     filled: boolean;
   }
@@ -182,13 +183,15 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
   // zero-gamma ride the right edge as outlined value tags.
   const overlays: Overlay[] = [];
   const spotY = strikeY(spot);
-  if (spotY !== null) overlays.push({ y: spotY, color: "var(--accent)", label: `$${spot.toFixed(2)}`, side: "right", filled: false });
+  if (spotY !== null)
+    overlays.push({ y: spotY, color: "var(--accent)", name: "spot", label: `$${spot.toFixed(2)}`, side: "right", filled: false });
   if (zeroGamma !== null) {
     const y = strikeY(zeroGamma);
     if (y !== null)
       overlays.push({
         y,
         color: "var(--amber-line)",
+        name: "zero Γ",
         dash: "3 3",
         label: `Zero Γ: $${zeroGamma.toFixed(2)}`,
         side: "right",
@@ -197,11 +200,13 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
   }
   if (callWall !== null) {
     const y = strikeY(callWall);
-    if (y !== null) overlays.push({ y, color: "var(--pos)", dash: "6 4", label: callWall.toFixed(2), side: "left", filled: true });
+    if (y !== null)
+      overlays.push({ y, color: "var(--pos)", dash: "6 4", name: "call wall", label: callWall.toFixed(2), side: "left", filled: true });
   }
   if (putWall !== null) {
     const y = strikeY(putWall);
-    if (y !== null) overlays.push({ y, color: "var(--neg)", dash: "3 3", label: putWall.toFixed(2), side: "left", filled: true });
+    if (y !== null)
+      overlays.push({ y, color: "var(--neg)", dash: "3 3", name: "put wall", label: putWall.toFixed(2), side: "left", filled: true });
   }
 
   const seriesMeta = (j: number): { label: string; color: string } => {
@@ -423,6 +428,29 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
             })}
           </div>
         )}
+      </div>
+      <div className="pf-legend pf-legend-small">
+        {values(rows[0]!).map((_, j) => {
+          const meta = seriesMeta(j);
+          return (
+            <span key={meta.label}>
+              <span className="pf-swatch" style={{ background: barColor(1, j) }} aria-hidden="true" />
+              {meta.label}
+            </span>
+          );
+        })}
+        {overlays.map((o, i) => (
+          <span key={i}>
+            <span className="pf-swatch" style={{ background: o.color }} aria-hidden="true" />
+            {o.name}
+          </span>
+        ))}
+        {hasTimeAxis ? (
+          <span>
+            <span className="pf-swatch" style={{ background: "var(--accent)" }} aria-hidden="true" />
+            spot trail
+          </span>
+        ) : null}
       </div>
     </>
   );

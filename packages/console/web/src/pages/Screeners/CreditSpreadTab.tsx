@@ -19,6 +19,7 @@ import {
   type ScreenerBox,
 } from "./ScreenerParts";
 import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
 import { GuideLink } from "../../components/GuideLink";
 import { chartHref } from "../Chart/chartRoute";
 import { fmtFrac, fmtGrouped } from "../../lib/format";
@@ -314,28 +315,27 @@ export function creditModel(
     chips: (
       <>
         {p === null ? (
-          <span
-            className="chip chip-warn"
-            title="No listed width gives that share of the width at the working price; open the widths for each one's credit"
-          >
-            no {shareLabel} width
-          </span>
+          <WarnChip label={`no ${shareLabel} width`} title="No width in the band">
+            No listed width gives that share of the width at the working price; open the widths for each one&apos;s credit.
+          </WarnChip>
         ) : (
           <span className="chip chip-ok">{shareLabel} width</span>
         )}
-        {p !== null && p.passes === false ? <span className="chip chip-warn">thin</span> : null}
+        {p !== null && p.passes === false ? (
+          <WarnChip label="thin" title="Thin">
+            The spread fails the liquidity bars: it is judged as one order, every leg two-sided with its open interest, and its cost to
+            trade within the bars.
+          </WarnChip>
+        ) : null}
         {r.window === "45-60" ? (
-          <span
-            className="chip chip-warn"
-            title="No standard monthly fell 30-45 days out, so this is the 45-60 day monthly: outside the window item 17 studied"
-          >
-            45-60
-          </span>
+          <WarnChip label="45-60" title="45-60 day monthly">
+            No standard monthly fell 30-45 days out, so this is the 45-60 day monthly: outside the window item 17 studied.
+          </WarnChip>
         ) : null}
         {r.leveraged ? (
-          <span className="chip" title="A daily-reset fund: it decays and gaps in ways its delta does not price">
-            {r.leveraged}
-          </span>
+          <WarnChip tone="plain" label={r.leveraged} title="Daily-reset fund">
+            A daily-reset fund: it decays and gaps in ways its delta does not price.
+          </WarnChip>
         ) : null}
       </>
     ),

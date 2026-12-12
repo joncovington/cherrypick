@@ -20,6 +20,7 @@ import { isCash, liveLabel } from "./liveSymbols";
 import { buildComposite, overnightProfile, untestedPocs, type MarketComposite } from "../../lib/marketProfile";
 import { useCandles } from "../../lib/useCandles";
 import { CardHelpButton, HelpSection, type CardHelpContent } from "../../components/CardHelp";
+import { WarnChip } from "../../components/WarnChip";
 import { useWsState } from "../../lib/useQuote";
 import { wsClient } from "../../lib/wsClient";
 import { canvasPalette as _pal, hexOf } from "../../components/chart/cssvars";
@@ -502,8 +503,10 @@ function LiveCandles({
           </>
         )}
         {!live && (
-          <span className="chip" style={{ marginLeft: 8 }}>
-            feed {ws.dxlink} — not live
+          <span style={{ marginLeft: 8 }}>
+            <WarnChip label="not live" title="Feed not live">
+              The candle feed is {ws.dxlink}, so the bars may be out of date.
+            </WarnChip>
           </span>
         )}
       </div>

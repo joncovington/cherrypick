@@ -297,7 +297,9 @@ describe("the setups watchlist page", () => {
   it("every row has a closed toggle to its read", () => {
     payload = { session: "2026-10-02", generatedAt: null, window: 20, optionsLabelDay: null, rows: ROWS };
     const html = render("/charts/setups?view=open");
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(3);
+    // The card's ? and its hover-card chip carry aria-expanded too; the row toggles are the rest.
+    const toggles = (html.match(/<button[^>]*aria-expanded="false"[^>]*>/g) ?? []).filter((b) => !/help-q|warn-chip-btn/.test(b));
+    expect(toggles).toHaveLength(3);
     expect(html).not.toContain("md-cards");
   });
 });
