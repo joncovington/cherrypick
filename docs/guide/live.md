@@ -171,14 +171,21 @@ plus an amber `unreconciled` while one exists. The two icons beside them switch 
 cycle and one row per cycle; a row opens its card in place. The state is kept in the page's address,
 so a link opens on it, and the view is remembered.
 
+What a figure leaves out is an amber chip at the top right of the card it concerns, with the detail
+on hover or tap: on the ledger, the same name's legs from other trades (a PMCC, a spread), 0DTE legs and
+spans entered mid-position; beside the cycle choices, cash-settled names such as XSP; on the payoff, a
+name whose payoff also counts legs held outside the wheel. The month bars have a legend under them.
+
 ### pmcc
 
 Each poor man's covered call on the account: which needs action, then a card per position with the
 long leg's state, a width check, the money and the rules that fired. A position counts once its long
 call was bought deep enough (the entry delta in your ruleset, 0.70 by default); one whose entry delta
 is not known yet is listed as `PMCC? not yet decided` until it is. A call calendar or diagonal that is
-not a PMCC is judged as a time spread, not by the PMCC rules, so it is not drawn here: a line names it
-and opens the positions tab's `time spreads` filter. The two icons switch the PMCCs between cards and
+not a PMCC is judged as a time spread, not by the PMCC rules, so it is not drawn here: a blue
+`not PMCCs (n)` chip in the header names them and opens the positions tab's `time spreads` filter. A
+PMCC that needs action carries the action as an amber chip at its card's top right; hover or tap it
+for the rule, why and its evidence grade. The two icons switch the PMCCs between cards and
 rows. Above them, a `needs a look` section lists each call diagonal still asked whether it is a PMCC,
 with the evaluation's suggestion and a link to the trade's `intent` tab on positions, where it is
 answered. A PMCC's own card has the same choice in its `recognised` tab, on the `intent` row, while the

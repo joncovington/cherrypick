@@ -18,7 +18,7 @@ import { PortfolioLayout } from "./PortfolioLayout";
 import { Section } from "../../components/Section";
 import { LiveBoxes, StateLine } from "./liveParts";
 import { BoxButton } from "./portfolioBoxContext";
-import { PmccCards } from "./PmccCards";
+import { PmccCards, notPmccBox, notPmccSpreads } from "./PmccCards";
 import { WheelCards } from "./WheelCards";
 import { PositionCards } from "./PositionCards";
 import { pricingBox } from "./PricingBox";
@@ -719,6 +719,8 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
         <option value={ALL_ACCOUNTS}>all accounts</option>
       </select>
     ) : null;
+  const notPmccs = view === "pmcc" ? notPmccBox(shown) : null;
+  const notPmcc = notPmccs ? [notPmccs] : [];
   const picker =
     sessions.length > 1 ? (
       <select
@@ -749,7 +751,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
 
   return (
     <LiveMarksContext.Provider value={wantLive && live?.payload.session === data?.session ? live : null}>
-      <LiveBoxes boxes={view === "positions" ? [rulesetBox(data?.ruleset, data?.rules), pricingBox(data)] : []}>
+      <LiveBoxes boxes={view === "positions" ? [rulesetBox(data?.ruleset, data?.rules), pricingBox(data)] : view === "pmcc" ? notPmcc : []}>
         <div className="view-fade" style={{ display: "grid", gap: "1rem" }}>
           {/* The card's "as of" is the snapshot's time, not the browser's last poll: the poll re-reads
           the same file every minute, and its clock said nothing about how old the marks were. */}
@@ -767,6 +769,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                     {picker}
                     <BoxButton id="ruleset">ruleset</BoxButton>
                     <BoxButton id="pricing">pricing</BoxButton>
+                    <BoxButton id="notpmcc">not PMCCs ({notPmccSpreads(shown).length})</BoxButton>
                   </>
                 }
                 warnings={

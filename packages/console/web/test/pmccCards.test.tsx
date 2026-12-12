@@ -16,6 +16,7 @@ import {
   pmccTabs,
   rollWords,
   splitPmccs,
+  notPmccBox,
   twoOrderRollWords,
 } from "../src/pages/Live/PmccCards";
 import { aligned, inView, tables } from "./viewTables";
@@ -381,7 +382,7 @@ describe("the pmcc tab", () => {
     expect(out).toContain("XYZ · PMCC? not yet decided");
     // A decided diagonal is a time spread: no card here, named in the line that opens the positions board.
     expect(out).not.toContain("XYZ · diagonal");
-    expect(text(out)).toContain("1 call time spread is not a PMCC");
+    expect(notPmccBox([account(view({ positions: [position(), diagonal, unknown] }))])?.title).toBe("1 call time spread is not a PMCC");
     // An undecided candidate is never called a diagonal, on the row or in the card.
     expect(kindOf(unknown)).toEqual({
       kind: "PMCC? not yet decided",
@@ -601,9 +602,12 @@ describe("the pmcc tab, what needs action", () => {
     const html = page(account(view()));
     const out = text(html);
     expect(out.indexOf("needs action")).toBeGreaterThanOrEqual(0);
-    expect(html).toContain('class="action-block"');
-    expect(html).toContain("chip chip-warn");
-    expect(out).toContain("pmcc.width confidence 65");
+    // The action is a chip at the card's top right; the rule, why and evidence are in its hover card.
+    expect(html).toContain('class="card-warns"');
+    expect(html).toContain("chip chip-warn warn-chip-btn");
+    expect(out).toContain("roll or close · width");
+    expect(out).toContain("pmcc.width");
+    expect(out).toContain("confidence 65");
     expect(out).toContain("an assignment there loses $262");
     // The roll is drawn as an order chain: BTC the old short, STO the new, at manage's prices.
     expect(out).toContain("proposed roll");
@@ -620,7 +624,7 @@ describe("the pmcc tab, what needs action", () => {
     const quiet = trade({ fired: [], action: "HOLD", confidence: null, rule: "none" });
     const html = page(account(view(), [quiet]));
     const out = text(html);
-    expect(html).not.toContain("action-block");
+    expect(html).not.toContain("warn-chip");
     expect(out).not.toContain("needs action");
     expect(out).toContain("each pmcc");
     expect(out).not.toContain("net liq");
@@ -639,9 +643,9 @@ describe("the pmcc tab, what needs action", () => {
     const p = position();
     expect(proposedRoll(p)?.expiration).toBe("2026-12-18");
     expect(proposedRoll(position({ rolls: null }))).toBeNull();
-    // The block still shows the rule and why with no roll to draw.
+    // The chip still carries the rule and why with no roll to draw.
     const html = page(account(view({ positions: [position({ rolls: null })] })));
-    expect(html).toContain("action-block");
+    expect(html).toContain("warn-chip");
     expect(html).not.toContain("the proposed roll");
   });
 
@@ -687,10 +691,16 @@ describe("the pmcc tab holds PMCCs; time spreads go to positions", () => {
       </MemoryRouter>,
     );
     const out = text(html);
-    expect(out).toContain("2 call time spreads are not PMCCs");
-    expect(out).toContain("CAL calendar, DIA diagonal");
-    expect(html).toContain('href="/live/positions?show=spreads"');
+    // The tab names them nowhere on the page: the evaluation's head opens them in a box.
+    expect(out).not.toContain("not PMCCs");
     expect(out).not.toContain("CAL · ");
+    const box = notPmccBox([account(view({ positions: [position(), calendar, diagonal] }))])!;
+    expect(box.title).toBe("2 call time spreads are not PMCCs");
+    const body = renderToString(<MemoryRouter>{box.body("list")}</MemoryRouter>);
+    expect(text(body)).toContain("CAL calendar");
+    expect(text(body)).toContain("DIA diagonal");
+    expect(body).toContain('href="/live/positions?show=spreads"');
+    expect(notPmccBox([account(view({ positions: [position()] }))])).toBeNull();
   });
 
   it("with only time spreads, says there is no PMCC and still names them", () => {
@@ -702,7 +712,7 @@ describe("the pmcc tab holds PMCCs; time spreads go to positions", () => {
       ),
     );
     expect(out).toContain(NO_PMCC);
-    expect(out).toContain("1 call time spread is not a PMCC");
+    expect(notPmccBox([account(view({ positions: [calendar] }))])?.title).toBe("1 call time spread is not a PMCC");
   });
 
   it("draws one line a PMCC in rows", () => {

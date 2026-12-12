@@ -8314,6 +8314,22 @@ select.text-input {
   fill: var(--neg);
 }
 
+/* The month bars' legend, under the chart in the bars' own colours. */
+.ldg-legend {
+  justify-content: center;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.ldg-swatch {
+  height: 10px;
+  width: 10px;
+  background: var(--pos);
+}
+
+.ldg-swatch.is-neg {
+  background: var(--neg);
+}
+
 .ldg-bar-label,
 .ldg-axis {
   fill: var(--text-dim);
