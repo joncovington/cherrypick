@@ -33,6 +33,7 @@ from cherrypick.manage import deltaideas as _deltaideas
 from cherrypick.manage import explain as _explain
 from cherrypick.manage import hedge as _hedge
 from cherrypick.manage import intentask as _intentask
+from cherrypick.manage import ladderlots as _ladder
 from cherrypick.manage import ledger as _ledger
 from cherrypick.manage import limits as _limits
 from cherrypick.manage import payoff as _payoff
@@ -69,6 +70,7 @@ PRIORITY = {
     REVIEW: 5,
     SETTLES: 6,
     HOLD: 7,
+    _ladder.LADDER: 8,
 }
 # Which way an action points. Two fired rules pointing different ways are a conflict.
 DIRECTION = {
@@ -3223,6 +3225,8 @@ def evaluate(
             snapshot,
             rules,
         )
+        # The ladder's shares are its own lots, never a grouping of trade history (ladderlots.py).
+        ladder_held = _ladder.by_symbol(whole.get("ladder_lots"), account)
         for u in account.get("underlyings") or []:
             legs, dropped = _without_excluded(u, session, rules)
             if dropped:
@@ -3234,6 +3238,28 @@ def evaluate(
                         "reason": "0DTE excluded by the ruleset",
                     }
                 )
+            lad_lots = ladder_held.get(str(u["underlying"]).upper())
+            lad_mismatch = None
+            if lad_lots:
+                broker_shares = sum(
+                    _f(leg.get("quantity")) or 0.0 for leg in legs if leg.get("instrument_type") == "Equity"
+                )
+                legs, lad_leg, lad_mismatch = _ladder.split(legs, lad_lots)
+                if lad_leg is not None:
+                    held = evaluate_trade(
+                        underlying=u["underlying"],
+                        raw_legs=[lad_leg],
+                        metrics=metrics.get(u["underlying"]),
+                        session=session,
+                        net_liq=net_liq,
+                        rules=rules,
+                        broker_greeks=snapshot.get("broker_greeks"),
+                    )
+                    trades.append(
+                        _ladder.as_ladder_trade(
+                            held, _ladder.reading(lad_lots, lad_leg, lad_mismatch), broker_shares
+                        )
+                    )
             if not legs:
                 continue
             groups = group_trades(legs, rules.get("trade_grouping"), history.get(u["underlying"]), history_ok)
@@ -3304,6 +3330,8 @@ def evaluate(
                 trade["trade_ident"] = ident
                 # How the legs became one trade: the broker's chains, unless a join made two into one.
                 trade["grouped_by"] = (chain or {}).get("grouped_by")
+                if lad_mismatch and any(leg.get("instrument_type") == "Equity" for leg in group):
+                    trade["ladder_mismatch"] = lad_mismatch
                 trades.append(trade)
         trades.sort(key=lambda t: (PRIORITY.get(t["recommendation"]["action"], 9), -abs(t["pnl_gross"] or 0)))
         counts: dict[str, int] = {}

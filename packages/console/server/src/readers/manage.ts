@@ -35,6 +35,7 @@ import type {
   ManagePortfolio,
   ManagePremium,
   ManageAction,
+  ManageLadderHolding,
   ManageFired,
   ManageDriverKind,
   ManageGuidance,
@@ -98,6 +99,7 @@ const ACTIONS: readonly ManageAction[] = [
   "REVIEW",
   "SETTLES",
   "HOLD",
+  "LADDER",
 ];
 
 function action(v: unknown): ManageAction {
@@ -215,6 +217,36 @@ function fired(v: unknown): ManageFired {
   };
 }
 
+/** The ladder's lots on a trade (ladderlots.py); null on any other trade. */
+function ladderHolding(v: unknown): ManageLadderHolding | null {
+  const l = rec(v);
+  if (!Array.isArray(l["lots"])) return null;
+  return {
+    lots: arr(l["lots"]).map((raw) => {
+      const r = rec(raw);
+      const sell = rec(r["sell"]);
+      return {
+        positionId: str(r["position_id"]),
+        bought: str(r["bought"]),
+        shares: num(r["shares"]),
+        cost: num(r["cost"]),
+        target: num(r["target"]),
+        sell: Object.keys(sell).length ? { limitPrice: num(sell["limit_price"]), state: str(sell["state"]) } : null,
+        pnl: num(r["pnl"]),
+        toTarget: num(r["to_target"]),
+      };
+    }),
+    shares: num(l["shares"]),
+    cost: num(l["cost"]),
+    pnl: num(l["pnl"]),
+    mark: num(l["mark"]),
+    nextTarget: num(l["next_target"]),
+    toNext: num(l["to_next"]),
+    brokerShares: num(l["broker_shares"]),
+    mismatch: str(l["mismatch"]),
+  };
+}
+
 function trade(v: unknown): ManageTrade {
   const t = rec(v);
   const r = rec(t["recommendation"]);
@@ -240,8 +272,10 @@ function trade(v: unknown): ManageTrade {
     pnlGross: num(t["pnl_gross"]),
     pnlNet: num(t["pnl_net"]),
     fees: num(t["fees"]),
-    basis: t["basis"] === "order_chain" || t["basis"] === "open_legs" ? t["basis"] : null,
+    basis: t["basis"] === "order_chain" || t["basis"] === "open_legs" || t["basis"] === "ladder" ? t["basis"] : null,
     chain: chain(t["chain"]),
+    ladder: ladderHolding(t["ladder"]),
+    ladderMismatch: str(t["ladder_mismatch"]),
     capture: num(t["capture"]),
     nearestShortExpiry: str(t["nearest_short_expiry"]),
     nearestShortDte: num(t["nearest_short_dte"]),

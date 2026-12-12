@@ -67,6 +67,12 @@ of that day, not today's.
   link does not reach (no reconciled link), a lone short call and the one lone long call covering it (later or equal expiry,
   lower or equal strike, its quantity), both reconciled chains and no shares on the name, are one
   trade too (`grouped_by: "covered call"`), its basis the two chains.
+- **The ladder's shares are its own lots** (`ladderlots.py`). The broker's shares on a name, up to the
+  ladder's open live lots there (snapshot v21 `ladder_lots`, the orchestrator's read-only copy of its
+  live ledger, main login's account by mask), are one trade, `<NAME>-ladder`, built lot by lot and never
+  from trade history: the broker cannot say which lot a sale closed. Each lot is marked at the bid, before
+  fees; `to_target` is (target − bid) ÷ bid. No rule judges it: its action is `LADDER`. Shares beyond
+  the ladder's count stay an ordinary shares trade, and both carry the mismatch (`broker N ≠ ladder M`).
 - **A short call the shares cover is never judged as naked.** A trade of short calls alone, on a name
   whose shares cover every one of them, is a `covered call` (`_share_cover`): the rules in
   `COVERED_SKIPS` and the expiry close never judge it, and `covered_call.assigned` judges its

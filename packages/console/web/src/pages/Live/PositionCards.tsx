@@ -12,7 +12,7 @@ import {
   type SortOption,
 } from "../../components/FilterSort";
 import { useSearchParams } from "react-router-dom";
-import type { CandleBar, ManageChainOrder, ManageTrade } from "@console/shared";
+import type { CandleBar, ManageChainOrder, ManageLadderHolding, ManageTrade } from "@console/shared";
 import { useCandles } from "../../lib/useCandles";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
@@ -48,18 +48,26 @@ type Tab = "chain" | "evaluation" | "intent";
 /** The tab a trade opens on: only the Intent tab is asked for by name (`?tab=intent`, as the wheel tab's links do). */
 export const initialTradeTab = (raw: string | null): Tab => (raw === "intent" ? "intent" : "chain");
 
-const PASSIVE = new Set(["HOLD", "SETTLES"]);
+const PASSIVE = new Set(["HOLD", "SETTLES", "LADDER"]);
 
 /** A time spread, by manage's shape name: calls or puts, a calendar or a diagonal (PMCCs included). */
 export const TIME_SPREAD_SHAPES = new Set(["calendar", "diagonal"]);
 
+/** The figure a row or card leads with: the P&L net of fees, or for the ladder's lots their mark P&L
+ *  before fees (the ladder records no fee per lot here), which its label says. */
+export function headline(t: ManageTrade): number | null {
+  return t.ladder ? t.ladder.pnl : t.pnlNet;
+}
+
 /** P&L net, high to low or low to high; a trade whose net is unknown goes last in both. */
 export function sortByPnl(trades: ManageTrade[], order: PnlOrder): ManageTrade[] {
   return [...trades].sort((a, b) => {
-    if (a.pnlNet === null && b.pnlNet === null) return a.tradeId.localeCompare(b.tradeId);
-    if (a.pnlNet === null) return 1;
-    if (b.pnlNet === null) return -1;
-    return order === "desc" ? b.pnlNet - a.pnlNet : a.pnlNet - b.pnlNet;
+    const an = headline(a);
+    const bn = headline(b);
+    if (an === null && bn === null) return a.tradeId.localeCompare(b.tradeId);
+    if (an === null) return 1;
+    if (bn === null) return -1;
+    return order === "desc" ? bn - an : an - bn;
   });
 }
 
@@ -135,12 +143,27 @@ function pct(v: number | null): string {
 /** What capture means on this trade: a credit's share kept, a debit's return. It is manage's gross
  *  figure (the one its take-profit judges), so beside the card's net P&L it says so. */
 export function captureText(t: ManageTrade): string | null {
+  if (t.ladder) {
+    const l = t.ladder;
+    if (l.pnl === null || !l.cost) return null;
+    const p = (l.pnl / l.cost) * 100;
+    return `${p >= 0 ? "+" : ""}${p.toFixed(1)}% on ${fmtMoney(l.cost)} paid, before fees`;
+  }
   if (t.capture === null) return null;
   const share = t.kind === "debit" ? `${pct(t.capture)} on the debit` : `${pct(t.capture)} of the credit kept`;
   return `${share}, before fees`;
 }
 
+function pct1(v: number | null): string {
+  return v === null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+}
+
 function dteText(t: ManageTrade): string | null {
+  if (t.ladder) {
+    const l = t.ladder;
+    if (l.nextTarget === null || l.toNext === null) return null;
+    return `next target ${fmtMoney(l.nextTarget)} · ${(Math.abs(l.toNext) * 100).toFixed(1)}% ${l.toNext >= 0 ? "away" : "past"}`;
+  }
   if (t.nearestShortDte === null) return null;
   return `${t.nearestShortDte} DTE${t.nearestShortExpiry ? ` · ${t.nearestShortExpiry}` : ""}`;
 }
@@ -329,10 +352,219 @@ function CardSpot({ t, inSession }: { t: ManageTrade; inSession: boolean }) {
   );
 }
 
+/** The name a row or card shows: the trade ID, or `SOXL · ladder` for the ladder's lots. */
+export function tradeTitle(t: ManageTrade): string {
+  return t.ladder ? `${t.underlying} · ladder` : t.tradeId;
+}
+
+function shapeText(t: ManageTrade): string {
+  if (t.ladder) {
+    const n = t.ladder.lots.length;
+    return `${n} lot${n === 1 ? "" : "s"} · ${t.ladder.shares ?? "—"} shares`;
+  }
+  return [t.shape, t.intent].filter(Boolean).join(" · ") || "—";
+}
+
+function MismatchChip({ text }: { text: string | null }) {
+  return text ? (
+    <span className="chip chip-warn" title="The broker's shares on this name against the ladder's open lots">
+      {text}
+    </span>
+  ) : null;
+}
+
+function lotTime(iso: string | null): string {
+  if (!iso) return "—";
+  const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso);
+  return m ? `${m[1]}-${m[2]} ${m[3]}:${m[4]}` : iso;
+}
+
+/**
+ * The ladder's open lots (manage's ladderlots.py): one row a lot, its cost, the sell to close working
+ * on it, how far the bid must rise to fill it, and its mark P&L at the bid before fees; the total row
+ * adds them up. Then whether the broker's share count matches the ladder's, and a way to the ladder.
+ */
+export function LadderLots({ l, compact = false }: { l: ManageLadderHolding; compact?: boolean }) {
+  if (compact) return <LadderLotsCompact l={l} />;
+  return (
+    <div className="ladder-lots">
+      <div className="ladder-lots-scroll">
+        <table className="ladder-lots-table">
+          <thead>
+            <tr>
+              <th scope="col">bought (ET)</th>
+              <th scope="col" className="num">
+                shares
+              </th>
+              <th scope="col" className="num">
+                cost
+              </th>
+              <th scope="col" className="num">
+                target (STC limit)
+              </th>
+              <th scope="col" className="num">
+                to target
+              </th>
+              <th scope="col" className="num">
+                mark P&amp;L, before fees
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {l.lots.map((lot, i) => (
+              <tr key={lot.positionId ?? i}>
+                <th scope="row">{lotTime(lot.bought)}</th>
+                <td className="num">{lot.shares ?? "—"}</td>
+                <td className="num">{fmtMoney(lot.cost)}</td>
+                <td className="num">
+                  {fmtMoney(lot.target)} <span className="muted">· {lot.sell ? "working" : "no order"}</span>
+                </td>
+                <td className="num">{pct1(lot.toTarget)}</td>
+                <td className={`num ${tone(lot.pnl)}`}>{fmtCash(lot.pnl)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">total</th>
+              <td className="num">{l.shares ?? "—"}</td>
+              <td className="num">{fmtMoney(l.cost)}</td>
+              <td />
+              <td />
+              <td className={`num ${tone(l.pnl)}`}>{fmtCash(l.pnl)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div className="ladder-lots-chips">
+        {l.mismatch ? (
+          <MismatchChip text={l.mismatch} />
+        ) : (
+          <span className="chip chip-hold">{`broker ${l.brokerShares ?? "—"} sh = ladder ${l.shares ?? "—"} sh`}</span>
+        )}
+        <span className="chip">{`mark ${fmtMoney(l.mark)} bid`}</span>
+        <a className="chip" href="/ladder">
+          open in Ladder ›
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** The card's lot table, five columns to fit a card (the canvas's card mode): the target carries how far
+ *  the bid is from it, and the P&L column is the mark P&L before fees, as the card's line above says. */
+function LadderLotsCompact({ l }: { l: ManageLadderHolding }) {
+  return (
+    <div className="ladder-lots">
+      <div className="ladder-lots-scroll">
+        <table className="ladder-lots-table is-compact">
+          <thead>
+            <tr>
+              <th scope="col">bought</th>
+              <th scope="col" className="num">
+                sh
+              </th>
+              <th scope="col" className="num c-cost">
+                cost
+              </th>
+              <th scope="col" className="num">
+                STC limit
+              </th>
+              <th scope="col" className="num" title="mark P&L at the bid, before fees">
+                P&amp;L
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {l.lots.map((lot, i) => (
+              <tr key={lot.positionId ?? i}>
+                <th scope="row">{lotTime(lot.bought)}</th>
+                <td className="num">{lot.shares ?? "—"}</td>
+                <td className="num c-cost">{fmtMoney(lot.cost)}</td>
+                <td className="num" title={lot.sell ? "sell to close working" : "no sell order working"}>
+                  {fmtMoney(lot.target)}
+                  <br />
+                  <span className="muted">{pct1(lot.toTarget)}</span>
+                </td>
+                <td className={`num ${tone(lot.pnl)}`}>{fmtCash(lot.pnl)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">total</th>
+              <td className="num">{l.shares ?? "—"}</td>
+              <td className="num c-cost">{fmtMoney(l.cost)}</td>
+              <td />
+              <td className={`num ${tone(l.pnl)}`}>{fmtCash(l.pnl)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div className="ladder-lots-chips">
+        {l.mismatch ? (
+          <MismatchChip text={l.mismatch} />
+        ) : (
+          <span className="chip chip-hold">{`broker ${l.brokerShares ?? "—"} sh = ladder ${l.shares ?? "—"} sh`}</span>
+        )}
+        <a className="chip" href="/ladder">
+          open in Ladder ›
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** The ladder's card: the same frame as a trade's, its lots in place of an order chain. */
+function LadderCard({ t, onOpen }: { t: ManageTrade; onOpen: () => void }) {
+  const l = t.ladder as ManageLadderHolding;
+  const losing = l.pnl !== null && l.pnl < 0;
+  const bar = l.pnl === null || !l.cost ? 0 : Math.min(100, Math.abs(l.pnl / l.cost) * 100);
+  return (
+    <div className={losing ? "pos-card is-neg pos-card-ladder" : "pos-card pos-card-ladder"}>
+      <button
+        type="button"
+        className="pos-card-ladder-open"
+        onClick={onOpen}
+        aria-label={`${tradeTitle(t)}: ladder lots, mark P&L ${fmtMoney(l.pnl)} before fees`}
+      >
+        <span className="pos-card-head">
+          <span className="pos-card-titles">
+            <span className="pos-card-sym-line">
+              <span className="pos-card-sym">{tradeTitle(t)}</span>
+              <span className="pos-card-spot">{fmtMoney(l.mark).replace("$", "")} bid</span>
+            </span>
+            <span className="pos-card-shape">shares · {shapeText(t)}</span>
+          </span>
+          <span className="pos-card-chips">
+            <ActionChip action={t.action} />
+          </span>
+        </span>
+        <span className="pos-card-figs">
+          <span className={`pos-card-pnl ${tone(l.pnl)}`} title="mark P&L at the bid, before fees">
+            {fmtMoney(l.pnl)}
+          </span>
+          <span className="pos-card-side">
+            {captureText(t) ?? "—"}
+            <br />
+            {dteText(t) ?? ""}
+          </span>
+        </span>
+        <span className="pos-bar" aria-hidden="true">
+          <span className={losing ? "pos-bar-fill is-neg" : "pos-bar-fill"} style={{ width: `${bar}%` }} />
+        </span>
+        <span className="pos-chain-label">ladder lots · {l.lots.length} open</span>
+      </button>
+      <LadderLots l={l} compact />
+    </div>
+  );
+}
+
 export function PositionCard({ t: evaluated, onOpen, inSession = true }: { t: ManageTrade; onOpen: () => void; inSession?: boolean }) {
   // The headline, the capture bar and "close at mid" on the live marks when every leg has one; the
   // evaluation's net stays in the small print. The verdict and its levels are the evaluation's.
   const { t, live, evaluatedNet } = liveTrade(evaluated, useLiveMarks()?.trades.get(evaluated.tradeId));
+  if (t.ladder) return <LadderCard t={t} onOpen={onOpen} />;
   const losing = t.pnlNet !== null && t.pnlNet < 0;
   const bar = t.capture === null ? 0 : Math.min(100, Math.abs(t.capture) * 100);
   const n = rolls(t);
@@ -354,6 +586,7 @@ export function PositionCard({ t: evaluated, onOpen, inSession = true }: { t: Ma
         </span>
         <span className="pos-card-chips">
           {t.basis === "open_legs" ? <span className="chip chip-warn">no chain</span> : null}
+          <MismatchChip text={t.ladderMismatch} />
           {t.earningsTrade ? <span className={`chip ${t.earningsTrade.passed ? "chip-bad" : "chip-warn"}`}>earnings</span> : null}
           <ActionChip action={t.action} />
         </span>
@@ -472,7 +705,11 @@ function TradeDialog({
   const t = trades[index];
   if (t === undefined) return null;
   const tabs: LightboxTab<Tab>[] = [
-    { id: "chain", label: "order chain", badge: rolls(t) > 0 ? `${rolls(t)} roll${rolls(t) === 1 ? "" : "s"}` : null },
+    {
+      id: "chain",
+      label: t.ladder ? "lots" : "order chain",
+      badge: !t.ladder && rolls(t) > 0 ? `${rolls(t)} roll${rolls(t) === 1 ? "" : "s"}` : null,
+    },
     { id: "evaluation", label: "evaluation" },
     // Only a naked short put and a call diagonal are asked; any other trade has no intent to give.
     ...(t.intentAsk ? [{ id: "intent" as const, label: "intent", badge: t.intentAsk.asked ? "?" : null }] : []),
@@ -500,7 +737,17 @@ function TradeDialog({
           onNext={nav.next}
           onClose={onClose}
         >
-          {shown === "chain" ? <ChainTab t={t} /> : shown === "intent" ? <IntentTab t={t} /> : detail(t)}
+          {shown === "chain" ? (
+            t.ladder ? (
+              <LadderLots l={t.ladder} />
+            ) : (
+              <ChainTab t={t} />
+            )
+          ) : shown === "intent" ? (
+            <IntentTab t={t} />
+          ) : (
+            detail(t)
+          )}
         </LightboxFrame>
       )}
     </CardLightbox>
@@ -527,9 +774,11 @@ export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrad
               <span className="tr-caret" aria-hidden="true">
                 ▸
               </span>
-              <span className="tr-sym">{t.tradeId}</span>
-              <span className="tr-shape">{[t.shape, t.intent].filter(Boolean).join(" · ") || "—"}</span>
-              <span className={`tr-cash ${tone(t.pnlNet)}`}>{fmtMoney(t.pnlNet)}</span>
+              <span className="tr-sym">{tradeTitle(t)}</span>
+              <span className="tr-shape">{shapeText(t)}</span>
+              <span className={`tr-cash ${tone(headline(t))}`} title={t.ladder ? "mark P&L at the bid, before fees" : undefined}>
+                {fmtMoney(headline(t))}
+              </span>
               <span className="tr-cap" title="capture, before fees">
                 <span className="pos-bar">
                   <span
@@ -542,6 +791,7 @@ export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrad
               <span className="tr-after">{dteText(t) ?? "—"}</span>
               <span className="tr-chips">
                 <RowIntentChip t={t} />
+                <MismatchChip text={t.ladderMismatch ?? t.ladder?.mismatch ?? null} />
                 <ActionChip action={t.action} />
               </span>
             </button>
@@ -559,7 +809,7 @@ export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrad
 
 /** The positions board's sorts (2026-11-06): P&L by default, then timing, capture, action, risk. */
 export const POSITION_SORTS: SortOption<ManageTrade>[] = [
-  { id: "pnl", label: "P&L", hint: "high to low", key: (t) => (t.pnlNet === null ? null : -t.pnlNet) },
+  { id: "pnl", label: "P&L", hint: "high to low", key: (t) => (headline(t) === null ? null : -(headline(t) as number)) },
   { id: "dte", label: "days to the nearest short", hint: "soonest first", key: (t) => t.nearestShortDte },
   { id: "capture", label: "capture", hint: "most kept first", key: (t) => (t.capture === null ? null : -t.capture) },
   {

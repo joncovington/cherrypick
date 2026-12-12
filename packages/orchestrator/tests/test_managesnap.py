@@ -56,7 +56,7 @@ def test_the_snapshot_carries_each_underlyings_trade_history(monkeypatch):
         },
     )
     snap = managesnap.build({})
-    assert snap["snapshot_version"] == 20
+    assert snap["snapshot_version"] == 21 and snap["ladder_lots"] == []
     # v18: the Cboe SPX/VIX history, null with a reason where the files are missing
     assert snap["spot_vol_history"] is not None or snap["spot_vol_history_error"]
     # v16: the loops' published order ids, read from the (isolated, empty) state folder
@@ -1190,7 +1190,7 @@ def test_a_cost_strike_chain_is_read_for_shares_with_no_call_written(monkeypatch
     assert [h["underlying"] for h in managesnap.cost_call_names(COST_HELD, set())] == ["AAA"]
     snap, calls = _cost_build(monkeypatch)
     cc = snap["cost_call"]
-    assert snap["snapshot_version"] == 20 and cc["window_strikes"] == managesnap.ROLL_STRIKES
+    assert snap["snapshot_version"] == 21 and cc["window_strikes"] == managesnap.ROLL_STRIKES
     assert list(cc["names"]) == ["AAA"] and cc["names"]["AAA"]["instance"] == "main"
     # Only the standard monthlies 30-60 days out of 2026-10-20: November's and December's third Fridays.
     # The weeklies, the monthly 9 days out and the one 87 days out are not read.
