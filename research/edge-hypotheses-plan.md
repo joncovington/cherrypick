@@ -782,3 +782,7 @@ file. The early items' provisional looks and pass tests are in
 ### 145. A video's iron condor decision point: item 142's monthly condor rolled out on its tested side when the price reaches halfway to a short strike, against never adjusting
 
 [Declaration](items/item145.md)
+
+### 146. A video's SPX weekly super bull: a put spread at last week's low pays for a call spread ending at its high, held to settlement or stopped at half its max loss
+
+[Declaration](items/item146.md)
