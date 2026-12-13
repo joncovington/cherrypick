@@ -6,7 +6,7 @@ wording a test was declared in, because a declaration changed after the fact is 
 
 Results computed from licensed vendor data are not here: they stay under `~/.cherrypick` (see
 [packages/backtest/CLAUDE.md](../packages/backtest/CLAUDE.md)). Nor is the register or any Result: the
-register (`data/research/hypotheses.json`, one row per item with its status, outcome, rule and pointer) and
+register (`data/research/hypotheses.json`, one row per item with its status, outcome, rule and pointer, and for a closed study another item replaced, that item) and
 each item's Result paragraph (`data/research/results/itemNN.md`) live on the machine that ran the studies,
 under the home. The research queue records a finished study there itself. `cherrypick hypotheses` checks the
 register, and the console's Backtest studies board reads it.

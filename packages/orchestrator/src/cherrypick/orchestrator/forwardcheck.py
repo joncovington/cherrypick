@@ -348,12 +348,12 @@ def run(
     marked_for=None,
     today: str | None = None,
 ) -> list[dict]:
-    """Every row that declares a forward check. `trades_for(module, schema)` returns that module's
-    closed paper trades (`core.ledgers`), or [] when it cannot be read. With `licence_ended`, a check
-    whose reference is gone judges the paper arm alone (`paper_alone`). A `paired_marked` block reads
-    `marked_for(module, schema, arm, sessions)` for its arm and its base: `{"series", "books"}` over
-    those sessions (`paired_observations`); without one it is collecting and says why. `today` (ET,
-    ISO) defaults to now."""
+    """Every row that declares a forward check, bar a retired one. `trades_for(module, schema)` returns that
+    module's closed paper trades (`core.ledgers`), or [] when it cannot be read. With `licence_ended`, a
+    check whose reference is gone judges the paper arm alone (`paper_alone`). A `paired_marked` block
+    reads `marked_for(module, schema, arm, sessions)` for its arm and its base: `{"series", "books"}` over
+    those sessions (`paired_observations`); without one it is collecting and says why. `today` (ET, ISO)
+    defaults to now."""
     today = today or _today()
     out = []
     for row in enrolled_rows:
@@ -363,7 +363,8 @@ def run(
                         "arm": row["forward"].get("arm"), "state": INVALID, "problems": bad})  # fmt: skip
     rows = list(reg.get("hypotheses", [])) + [r for r in enrolled_rows if not problems(r["forward"])]
     for row in rows:
-        if not row.get("forward") or problems(row["forward"]):
+        # A retired row is closed, often replaced by a later item (`superseded_by`): never read forward.
+        if not row.get("forward") or row.get("status") == "retired" or problems(row["forward"]):
             continue
         for spec in specs(row["forward"]):
             if spec["measure"] == PAIRED:
