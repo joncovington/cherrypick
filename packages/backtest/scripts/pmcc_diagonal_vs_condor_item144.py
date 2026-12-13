@@ -51,6 +51,16 @@ SPEC = {
     "diagonal_entry_days": 30,
     "long_delta": 0.70,
     "short_delta": 0.30,
+    # The OTM diagonals (owner's calls 2026-12-13, before any read): long the next monthly's call, short
+    # the front's, closed the session before the front expiry, no roll; each leg inside its band and the
+    # entry debit at most 75% of the strikes' width. Two arms: 35/15 and 40/10.
+    "otm": {
+        "otm_35_15": {"long_delta": 0.35, "short_delta": 0.15},
+        "otm_40_10": {"long_delta": 0.40, "short_delta": 0.10},
+        "long_band": [0.30, 0.40],
+        "short_band": [0.10, 0.20],
+        "max_debit_of_width": 0.75,
+    },
     "condor_entry_days": 45,
     "condor_close_days": 21,
     "condor_short_delta": 0.16,
@@ -61,7 +71,7 @@ SPEC = {
     "cost_stress": 1.5,
     "cost_reported": 2.0,
 }
-ARMS = ("diagonal", "condor")
+ARMS = ("diagonal", "otm_35_15", "otm_40_10", "condor")
 NOT_FETCHED = "not fetched"
 
 CHAIN = (
@@ -132,6 +142,7 @@ def plan_entries(names: list[str], today: date) -> dict:
         reqs += [
             {"symbol": s, "expiration": c["front"], "start": c["entry"], "through": c["roll"]},
             {"symbol": s, "expiration": c["next"], "start": c["roll"], "through": c["close"]},
+            {"symbol": s, "expiration": c["next"], "start": c["entry"], "through": c["roll"]},
             {"symbol": s, "expiration": c["long"], "start": c["entry"], "through": c["close"]},
             {"symbol": s, "expiration": c["front"], "start": c["condor_entry"], "through": c["condor_close"]},
         ]
@@ -282,6 +293,55 @@ def run_diagonal(c: dict, chains) -> dict:
         "date": c["entry"],
         "long_strike": lq["strike"],
         "short_strike": sq["strike"],
+    }
+
+
+def run_otm(c: dict, chains, arm: str) -> dict:
+    """An OTM diagonal: long the next monthly's call nearest the arm's long delta, short the front's
+    nearest its short delta, both inside their bands, the debit at most 75% of the width; closed the
+    session before the front expiry."""
+    o = SPEC["otm"]
+    sym = c["symbol"]
+    _, front_on = chains(sym, c["front"])
+    _, next_on = chains(sym, c["next"])
+    f0, n0 = front_on(c["entry"]), next_on(c["entry"])
+    why = usable(f0) or usable(n0)
+    if why:
+        return {"skip": why}
+    lq, sq = call_at_delta(n0, o[arm]["long_delta"]), f0.nearest("C", o[arm]["short_delta"])
+    if lq is None or sq is None or not legbars.two_sided(sq):
+        return {"skip": "no legs"}
+    ld, sd = n0.delta(lq) or 0.0, f0.delta(sq) or 0.0
+    if not (o["long_band"][0] <= ld <= o["long_band"][1] and o["short_band"][0] <= sd <= o["short_band"][1]):
+        return {"rule_skip": "a leg outside its delta band"}
+    width = sq["strike"] - lq["strike"]
+    if width <= 0:
+        return {"rule_skip": "short strike not above the long"}
+    long_leg, short = leg(lq, +1, c["next"]), leg(sq, -1, c["front"])
+    debit = value([long_leg, short])
+    if debit <= 0:
+        return {"rule_skip": "no debit"}
+    if debit > o["max_debit_of_width"] * 100.0 * width:
+        return {"rule_skip": "debit over 75% of the width"}
+    cost = costs(sym, [long_leg, short], "q0", False)
+    stale = (not remark(short, front_on(c["roll"]))) + (not remark(long_leg, next_on(c["roll"])))
+    cost += costs(sym, [long_leg, short], "q", True)
+    n1 = next_on(c["roll"])
+    return {
+        "gross": value([long_leg, short]) - debit,
+        "cost": cost,
+        "bp": debit,
+        "delta": 100.0 * (ld - sd),
+        "fwd0": n0.forward,
+        "fwd1": (n1.forward if n1 not in (None, NOT_FETCHED) else None) or n0.forward,
+        "exit": c["roll"],
+        "why": "closed before the front expiry",
+        "stale": stale,
+        "days": max(calendars.days_between(c["entry"], c["roll"]), 1),
+        "date": c["entry"],
+        "long_strike": lq["strike"],
+        "short_strike": sq["strike"],
+        "width": width,
     }
 
 
@@ -438,7 +498,12 @@ STRESSES = (
     (f"costs x{SPEC['cost_stress']}", SPEC["cost_stress"]),
     (f"costs x{SPEC['cost_reported']}", SPEC["cost_reported"]),
 )
-RUNNERS = {"diagonal": run_diagonal, "condor": run_condor}
+RUNNERS = {
+    "diagonal": run_diagonal,
+    "otm_35_15": lambda c, ch: run_otm(c, ch, "otm_35_15"),
+    "otm_40_10": lambda c, ch: run_otm(c, ch, "otm_40_10"),
+    "condor": run_condor,
+}
 
 
 def trades(inputs, conn, rep: core_progress.Reporter) -> common.Fills:
@@ -463,7 +528,7 @@ def trades(inputs, conn, rep: core_progress.Reporter) -> common.Fills:
             if "rule_skip" in got:
                 why[f"{a}: {got['rule_skip']}"] += 1
                 continue
-            day = c["entry"] if a == "diagonal" else c["condor_entry"]
+            day = c["condor_entry"] if a == "condor" else c["entry"]
             coverage[a]["eligible"].append(day)
             if "skip" in got:
                 coverage[a]["skipped"].append(day)

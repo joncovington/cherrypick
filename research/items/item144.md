@@ -5,7 +5,9 @@ Diagonals were the largest group of winning hand trades. The proposed rule makes
 the core of the hand trading. The owner's calls of the same day: a PMCC-style call diagonal (long a
 call near 70 delta about 90 days out, short a call near 30 delta about 30 days out, the short rolled
 monthly), against a 16-delta iron condor at the account's risk; the options-tradable names; one read
-from 2020, no split. Declared before any price is read for it.*
+from 2020, no split. Added the same day, before any read: two out-of-the-money diagonals, long the next
+monthly's call and short the front's, at 35/15 and 40/10 delta, the debit at most 75% of the strikes'
+width, closed before the front expiry. Declared before any price is read for it.*
 
 **Look-alikes, said out loud.** `cherrypick hypotheses --similar` finds no rejected look-alike. The
 PMCC module's own studies read its screener's picks; none opened a diagonal on every liquid name each
@@ -26,6 +28,11 @@ month or set it beside a condor.
     expiry, buy the short back and sell the next monthly's call nearest 30 delta (no such call or no
     chain: no new short, counted). At the session before the next monthly's expiry, close everything.
     A debit at mid is required; none is a rule skip. At risk: the debit.
+  - **`otm_35_15` and `otm_40_10`:** at the diagonal's entry, buy the next monthly's call nearest
+    35 (or 40) delta and sell the front's call nearest 15 (or 10) delta, out of the money, two-sided.
+    The long's delta must land in 30-40 and the short's in 10-20, the short strike above the long, and
+    the debit at mid at most 75% of the strikes' width; otherwise a rule skip, counted. No roll: both
+    legs close at the session before the front expiry. At risk: the debit.
   - **`condor`:** at the close of the first session 45 days or fewer before the front, item 142's
     condor: 16-delta shorts, the widest equal wings at which it risks $350 or less at mid, taken at half
     its credit or closed at 21 days. No such width is a rule skip. At risk: the width less the credit.
@@ -38,7 +45,7 @@ month or set it beside a condor.
 - **Pass-or-fail rule** (`RULE` in the script), per arm: the kit's capital, tail and delta bars on its
   trades, t bar 2, at least 100 trades, the tail at the sample's own trades a year with 10,000
   resamples, seed 144. More than 10% of eligible cycles unpriced is no verdict. A pass must also hold
-  in both name halves. Two arms judged on their own; no Holm.
+  in both name halves. Four arms judged on their own; no Holm, each answers its own question.
 - **Sizing:** each trade is one contract and is read on its risk; the account's $350 limit is not a
   skip, since the bars read return on the capital each trade holds. The diagonal's trades whose debit
   is $350 or less are reported beside (`diagonal_within_account_debit`), never judged.
@@ -58,13 +65,15 @@ month or set it beside a condor.
   come from each chain at r = 0.
 - **Forward check:** none at declaration. A pass changes a paper surface (below), and its forward
   check is declared in that change before it trades.
-- **Data:** the names' end-of-day chains: the front from entry to roll, the next monthly from roll to
-  close, the long month from entry to close, and the front again for the condor (`plan` writes them;
+- **Data:** the names' end-of-day chains: the front from entry to roll, the next monthly from entry to
+  roll and from roll to close, the long month from entry to close, and the front again for the condor (`plan` writes them;
   a 20-path sample and its smoke, the fetch of the paths not stored, the study). The register, the
   Result and every result file stay under the home's data directory.
 - **Decides:**
   - **The diagonal passing:** diagonals become a core hand shape, and a paper diagonal arm in pmcc or
     automations at a declared boundary, with its forward check.
+  - **An OTM diagonal passing:** that shape becomes a core hand shape at the account's size, with a
+    paper arm at a declared boundary.
   - **The condor passing:** condors at the account's risk stay a core hand shape, with a paper arm.
   - **A fail or no verdict:** neither is made a core rule; the 2026 diagonal result is read as a small
     sample, said so in the review.
@@ -77,16 +86,16 @@ month or set it beside a condor.
   "side": "bullish",
   "structure": "call-diagonal",
   "window": "monthly",
-  "measure": "per name and standard monthly, a long call nearest 70 delta two monthlies past the front and a short front call nearest 30 delta entered 30 days out, the short rolled once to the next monthly's 30-delta call and the whole closed the session before that monthly, read on its debit; beside it a 16-delta iron condor 45 days out with the widest equal wings within $350 of risk, taken at half its credit or closed at 21 days; net of core's fees and the suite's slippage model",
+  "measure": "per name and standard monthly, a long call nearest 70 delta two monthlies past the front and a short front call nearest 30 delta entered 30 days out, the short rolled once to the next monthly's 30-delta call and the whole closed the session before that monthly, read on its debit; two out-of-the-money diagonals long the next monthly's call nearest 35 or 40 delta and short the front's nearest 15 or 10 delta, the debit at most 75% of the width, closed the session before the front expiry; beside them a 16-delta iron condor 45 days out with the widest equal wings within $350 of risk, taken at half its credit or closed at 21 days; net of core's fees and the suite's slippage model",
   "expected": "the short calls' premium and faster decay pay for the long call's decay, so the diagonal earns over the bill on its debit beyond its long delta; the condor earns the variance premium on its capped risk",
-  "sample": "one run from 2020-01-02 to the last stored session, no split, judged once; about 12,000 name-months over the options-tradable names; cycles with no debit or no condor width within $350 are rule skips; < 100 trades = no verdict; > 10% of eligible cycles unpriced = no verdict; a pass must hold in both name halves",
+  "sample": "one run from 2020-01-02 to the last stored session, no split, judged once; about 12,000 name-months over the options-tradable names; cycles with no debit, an OTM diagonal outside its bands or over 75% of its width, or no condor width within $350 are rule skips; < 100 trades = no verdict; > 10% of eligible cycles unpriced = no verdict; a pass must hold in both name halves",
   "rule": "RULE: splits [], the kit's capital, tail and delta bars per arm, t bar 2, min 100 trades, tail a year at the sample's rate, 10,000 resamples, seed 144; coverage max skipped share 0.10; B9 name halves on a pass",
   "mechanism": "a diagonal sells the front month's faster time decay against a deep long call that holds most of the name's delta; a condor sells implied volatility on both sides with its loss capped",
   "card": {
     "purpose": "Find out whether the PMCC-style diagonal, the hand trade that did best in 2026, earns its keep on liquid names beyond being long the stock, and how it compares with a condor at the account's risk.",
     "hypothesis": "A monthly call diagonal rolled once earns over the bill on its debit after costs and beyond its delta, without a tail a year cannot earn back.",
     "hope": "Diagonals and condors both pass, so the hand trading can be built around them with confidence.",
-    "if_pass": "The passing shape becomes a core hand shape and gets a paper arm at a declared boundary with a forward check.",
+    "if_pass": "A passing shape (the PMCC diagonal, an OTM diagonal or the condor) becomes a core hand shape and gets a paper arm at a declared boundary with a forward check.",
     "if_fail": "Neither shape is made a core rule, and the 2026 diagonal result is read as a small sample."
   },
   "rivals": [

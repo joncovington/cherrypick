@@ -74,7 +74,7 @@ def test_the_result_is_one_the_queue_can_record():
          "days": 1, "rate": 0.0, "financed": 0.0}
         for d in range(2, 9)
     ]  # fmt: skip
-    doc = json.loads(json.dumps(m.result_doc({"diagonal": rows, "condor": rows}), default=str))
+    doc = json.loads(json.dumps(m.result_doc({a: rows for a in m.ARMS}), default=str))
     rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
     assert studyresult.problems(doc, rule) == []
 
@@ -106,6 +106,23 @@ def test_the_diagonal_is_long_70_delta_short_30_delta_and_rolls_once():
     assert got["long_strike"] == lq["strike"]
     sq = _chain("2024-01-17", "2024-02-16", 100.0).nearest("C", 0.30)
     assert got["short_strike"] == sq["strike"]
+
+
+def test_the_otm_diagonals_take_their_deltas_and_the_75_percent_cap():
+    for arm, (ld, sd) in {"otm_35_15": (0.35, 0.15), "otm_40_10": (0.40, 0.10)}.items():
+        got = m.run_otm(C, _paths(_flat()), arm)
+        n0, f0 = _chain("2024-01-17", "2024-03-15", 100.0), _chain("2024-01-17", "2024-02-16", 100.0)
+        assert abs(n0.delta(n0.by["C"][got["long_strike"]]) - ld) < 0.05
+        assert abs(f0.delta(f0.by["C"][got["short_strike"]]) - sd) < 0.05
+        assert 0 < got["bp"] <= 0.75 * 100 * got["width"]
+        assert got["exit"] == C["roll"]
+
+
+def test_an_otm_diagonal_over_the_cap_or_outside_its_bands_is_a_rule_skip(monkeypatch):
+    monkeypatch.setitem(m.SPEC, "otm", {**m.SPEC["otm"], "max_debit_of_width": 0.01})
+    assert m.run_otm(C, _paths(_flat()), "otm_35_15") == {"rule_skip": "debit over 75% of the width"}
+    monkeypatch.setitem(m.SPEC, "otm", {**m.SPEC["otm"], "long_band": [0.9, 1.0]})
+    assert m.run_otm(C, _paths(_flat()), "otm_40_10") == {"rule_skip": "a leg outside its delta band"}
 
 
 def test_a_missing_next_chain_refuses_the_roll_and_closes_the_long():
@@ -142,7 +159,7 @@ def test_a_pass_must_hold_in_both_name_halves():
             for i in range(600)
         ]  # fmt: skip
 
-    doc = m.result_doc({"diagonal": rows(), "condor": rows()})
+    doc = m.result_doc({a: rows() for a in m.ARMS})
     assert doc["verdict"]["diagonal"] == "fail" and "name halves" in doc["arms"]["diagonal"]["why"]
 
 
