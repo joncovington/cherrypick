@@ -786,3 +786,7 @@ file. The early items' provisional looks and pass tests are in
 ### 146. A video's SPX weekly super bull: a put spread at last week's low pays for a call spread ending at its high, held to settlement or stopped at half its max loss
 
 [Declaration](items/item146.md)
+
+### 147. Item 146's weekly super bull held to settlement, only after a VIX close above 25, judged on the weeks 146 never read
+
+[Declaration](items/item147.md)
