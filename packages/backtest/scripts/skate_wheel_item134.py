@@ -22,6 +22,7 @@ from datetime import date, timedelta
 
 from cherrypick.core import bs, fees, legbars
 from cherrypick.core import calendar as cal
+from cherrypick.core import progress as core_progress
 from cherrypick.core import robustness as core_robustness
 from cherrypick.core.jsonio import write_text_atomic
 
@@ -681,7 +682,7 @@ STRESSES = (
 )
 
 
-def trades(inputs, conn, rep) -> common.Fills:
+def trades(inputs, conn, rep: core_progress.Reporter) -> common.Fills:
     """Each name's wheel on the chains the requests file names, then the weekly rows across names.
     Reports overall and per symbol as it goes (one count per candidate session read)."""
     doc = json.loads((inputs.file.parent / "plan.json").read_text(encoding="utf-8"))
