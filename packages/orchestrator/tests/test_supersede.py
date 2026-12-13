@@ -97,6 +97,7 @@ def test_undo_removes_the_mark_and_keeps_the_status(isolated_register, register_
         ({"by": 121, "on": "13 Dec", "why": "x"}, "superseded_by must be"),
         ({"by": 121, "on": "2026-12-13", "why": " "}, "superseded_by must be"),
         ({"by": 89, "on": "2026-12-13", "why": "x"}, "names the row itself"),
+        ({"by": 121, "on": "2026-12-13", "why": "it lost $4 a week"}, "superseded_by must be"),
         ({"by": 140, "on": "2026-12-13", "why": "x"}, "names no register row"),
     ],
 )
