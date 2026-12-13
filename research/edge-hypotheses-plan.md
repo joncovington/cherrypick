@@ -67,18 +67,15 @@ written are not re-judged. The arithmetic is `cherrypick.core.robustness`
   study chain the console shows step by step. When the result lands, the research queue records it in
   the register: the row's status changes, `results` names the files as `{home}/...` paths, `outcome`
   says the decision in words, and the Result paragraph is written to `data/research/results/itemNN.md`.
-- **Windows as split dates on one run:** the study replays the whole history once, and the
-  declaration names the split dates its verdict reads (one design/holdout date, or several folds),
-  each trade counted in the part holding its entry session. The holdout part counts only after a
-  design pass. Cuts not named here are reported, never judged. Declarations already written keep
+- **Windows, one run:** the study replays its whole window once. By default that one read is the
+  verdict: `RULE` has `splits: []` and no `holdout_min_n`, and a fail cannot be re-tuned against
+  the same sessions. Cuts not named are reported, never judged. Declarations already written keep
   their own windows.
-  - **The suite's split (the user's rule, 2026-12-07):** design is 2000-01-01 through 2019-12-31,
-    and the holdout is 2020-01-01 to the latest session, so the split date is `2020-01-01`. History
-    that starts later than 2000 starts design where it starts.
-  - **A study whose data starts in 2020 or later has no design part** (every intraday 0DTE store,
-    from 2022-05-16, among them). It is judged on the holdout alone, in one read: `RULE` has
-    `splits: []` and no `holdout_min_n`. With nothing seen before it, that read is the verdict, and
-    a fail cannot be re-tuned against the same sessions.
+  - **A split, when the owner asks for one:** the declaration names the split dates its verdict
+    reads (one design/holdout date, or several folds), each trade counted in the part holding its
+    entry session, and the holdout part counts only after a design pass. The date is `2020-01-01`:
+    design from 2000-01-01 or the data's first session, holdout from 2020-01-01 to the latest
+    session. Data that starts in 2020 or later has no design part, so it takes no split.
 - **The three bars** (`cherrypick.backtest.study.checks`), each with its declared t bar, sample
   floor, trades per year, resamples and seed: capital (net less the bill on the buying power held),
   tail (the 99th-percentile one-year drawdown under a year of mean net), and delta for a structure

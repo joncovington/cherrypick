@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A study is one read over its window unless a split is asked for.** A new declaration judges
+  its whole window once (`splits: []`); a design/holdout split at 2020-01-01 is the owner's request,
+  not the default. The backtest runner no longer spends a holdout: any window runs as often as
+  asked, and `--spend-holdout` is accepted and does nothing. A study with a declared split still
+  reads its holdout part only after a design pass.
 - **A new study on a minute store starts from the scaffold.** `python tools/study_new.py itemNN <name>
   --minute` writes a study that reads the full sessions of a declared window from one minute store, as
   items 122-124 do, with no plan or fetch step: the shared kit opens the store read-only, refuses while

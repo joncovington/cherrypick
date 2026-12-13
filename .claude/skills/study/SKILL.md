@@ -32,8 +32,8 @@ in, not a copy of those.
 ## Write the declaration, then the scaffold
 
 6. **The plan section**, every line of the template, before any run: the edge it would need, what
-   would falsify it, the windows as split dates on one run (the holdout part counts only after a
-   design pass), the bars, the coverage floor, the minimum detectable effect, the declared limits.
+   would falsify it, the window as one read (`splits: []`), or split dates on one run when the
+   owner asks for a split (then the holdout part counts only after a design pass), the bars, the coverage floor, the minimum detectable effect, the declared limits.
    Verdicts and repo paths only: no figure from licensed data ever goes into the declaration, the PR
    or an issue.
 7. **The scaffold**: `python tools/study_new.py itemN <name>` writes the script and its test, and

@@ -162,9 +162,10 @@ A test is **declared before it is run.** The declaration fixes four things, and 
 the data is read, because a rule changed after the fact is no longer a test:
 
 1. **The rule:** what is measured, and how a trade is built.
-2. **The windows:** the data it may use, and the split dates that divide it. The study runs **once over
-   the whole history**, and the result is cut afterwards at the declared dates: a design part, where
-   the rule is set and looked at, and a holdout part, read **once** to check that the result was not
+2. **The windows:** the data it may use, and any split dates that divide it. The study runs **once
+   over the whole history**. By default that one read is the verdict (no split). When the owner asks
+   for a split, the result is cut afterwards at the declared dates: a design part, where the rule is
+   set and looked at, and a holdout part, read after a design pass to check that the result was not
    fitted to the design part. A declaration may name several splits (walk-forward folds, say). Each
    trade belongs to the part holding its entry session. Only the declared splits decide the verdict;
    any other cut of the same run (years, regimes) is reported beside it, never judged.
@@ -268,9 +269,8 @@ python -m cherrypick.backtest run meic --arms control --window design --cadence 
   against another source before a run.
 - `run` replays a module's arms. `control` always runs beside the arms you name, and each arm is paired
   with it. The windows are `design`, `holdout` and `all`: `all` is one run over the whole
-  history that a study cuts at its declared split dates afterwards. The holdout needs `--spend-holdout`
-  and is spent once per spec, and so does an `all` run that reaches the holdout's dates (a forward run
-  wholly after them spends nothing). A design or `all` run is recorded as a trial, so a result is
+  history that a study cuts at its declared split dates afterwards. Any window runs as often as
+  asked. A design or `all` run is recorded as a trial, so a result is
   judged against how many things were tried.
 
 ### Fetching the full set
@@ -422,7 +422,6 @@ Open a tile for five tabs:
   arm.
 - **"Stale" means re-read.** The result predates a correction to how the replay worked.
 - **Provisional is a hint, not a decision.** The outcome says why; a fresh read has to agree.
-- **A holdout is spent once.** Do not read a second look at it as a second test.
 - **The long run is reported, not judged.** It covers only the parts the verdict read, and a bad year in
   it changes no verdict. "From May" in a year's sessions is where the arm's coverage began or widened,
   as when an index added expiries. Its "against bills" column is the one exception: it is the yearly
