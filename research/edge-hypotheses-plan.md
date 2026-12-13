@@ -758,3 +758,7 @@ file. The early items' provisional looks and pass tests are in
 ### 137. MEIC's live rule with a monthly XSP 1x2 put backspread: does the hedge cut the tail more than it costs?
 
 [Declaration](items/item137.md)
+
+### 141. A video's same-day SPX butterfly bracket: two flies half a straddle out at 09:45, a center fly bought cheap, all held to the close
+
+[Declaration](items/item141.md)
