@@ -222,8 +222,10 @@ def test_long_expiries_hold_a_monthly_exactly_15_and_120_days_out_and_not_one_da
     assert may not in fullset.long_expiries(may - timedelta(days=121))
 
 
-def test_long_part_is_spx_alone_under_its_monthly_root():
-    assert fullset.LONG_SYMBOLS == ("SPX",)
+def test_long_part_is_spx_and_xsp_under_their_monthly_roots():
+    assert fullset.LONG_SYMBOLS == ("SPX", "XSP")
+    assert fullset.long_store("XSP") == "XSP-long-5m.db"
+    assert fullset.SPEC["XSP"]["long_root"] == "XSP"
     assert fullset.long_store("SPX") == "SPX-long-5m.db"
     assert fullset.SPEC["SPX"]["long_root"] == "SPX" != fullset.SPEC["SPX"]["root"]
 
@@ -241,20 +243,22 @@ def test_long_requests_ask_for_every_strike_open_to_close_at_five_minutes():
 
 def test_long_requests_are_refused_for_an_underlying_without_the_part():
     with pytest.raises(ValueError):
-        fullset.long_requests("XSP", "2026-01-05", "2026-01-05")
+        fullset.long_requests("QQQ", "2026-01-05", "2026-01-05")
 
 
 def test_plan_writes_the_long_file_for_each_long_underlying_only():
     files = fullset.plan("2026-01-05", "2026-01-05")
-    assert {n for n in files if n.startswith("long_")} == {"long_SPX.json"}
-    assert files["long_SPX.json"]["store"] in fullset.INTRADAY_STORES
-    assert files["long_SPX.json"]["store"] in intradayfetch.STORES
+    assert {n for n in files if n.startswith("long_")} == {"long_SPX.json", "long_XSP.json"}
+    for name in ("long_SPX.json", "long_XSP.json"):
+        assert files[name]["store"] in fullset.INTRADAY_STORES
+        assert files[name]["store"] in intradayfetch.STORES
+    assert {r["symbol"] for r in files["long_XSP.json"]["requests"]} == {"XSP"}
 
 
 def test_chain_fetches_the_long_part_last_of_the_options():
     steps = [s["step"] for s in _chain()]
     assert [s for s in steps if s.startswith("long-")] == [f"long-{s.lower()}" for s in fullset.LONG_SYMBOLS]
-    assert steps[-2:] == ["long-spx", "stock-minutes"]
+    assert steps[-3:] == ["long-spx", "long-xsp", "stock-minutes"]
 
 
 def test_a_probe_of_the_long_part_runs_just_before_it():
@@ -274,6 +278,9 @@ def test_the_long_store_is_declared_and_refreshed():
     assert entry["refreshed"] is True and "SPX-long-5m.db" in stores.REFRESHED
     # Its ledger spells the monthly root, not the middle store's SPXW.
     assert stores.OWN["SPX-long-5m.db"] == ("SPX",)
+    entry = next(e for e in stores.STORES if e["file"] == "XSP-long-5m.db")
+    assert entry["refreshed"] is True and "XSP-long-5m.db" in stores.REFRESHED
+    assert stores.OWN["XSP-long-5m.db"] == ("XSP",)
 
 
 def test_estimate_counts_a_whole_chain_at_the_declared_width():

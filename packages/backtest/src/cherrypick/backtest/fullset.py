@@ -20,11 +20,12 @@ the plan is made, so planning again later extends it and a re-run fetches only w
 - **Long expiries** (`LONG_DAYS`), the standard monthlies 15 to 120 days out, every strike, each
   session at five minutes: `<SYM>-long-5m.db`, by `fetch-intraday-chains`, for the underlyings whose
   spec names a `long_root` (SPX, under its AM-settled monthly root `SPX`: the far monthlies trade
-  there, not under SPXW). The middle part's strike range stops well short of a far wing (a 3-delta
-  put about 100 days out sits roughly a quarter below spot), so a structure that holds one is
-  marked intraday only here. A listed monthly's whole chain is small enough to ask for whole. Its
-  15 to 90 days overlap the middle part's monthlies on purpose: a study holding a far wing reads
-  this store alone, never a union of the two.
+  there, not under SPXW; and XSP, under its own root, whose middle part's 60 strikes a side often
+  stop short of a 3-delta put 45 days out). The middle part's strike range stops well short of a
+  far wing (a 3-delta put about 100 days out sits roughly a quarter below spot), so a structure
+  that holds one is marked intraday only here. A listed monthly's whole chain is small enough to
+  ask for whole. Its 15 to 90 days overlap the middle part's monthlies on purpose: a study holding
+  a far wing reads this store alone, never a union of the two.
 - **End-of-day chains**, every strike: each weekly, monthly and quarter-end expiry's daily path over
   its life inside the span (monthlies reach back `MONTHLY_PATH_DAYS`, which takes in the LEAPS), by
   `fetch-chain-paths` into `eod_chains.db`; and open interest for every session, by `fetch-oi`.
@@ -69,7 +70,7 @@ SPEC: dict[str, dict[str, Any]] = {
         "long_root": "SPX",
     },
     "QQQ": {"root": "QQQ", "eod": ("QQQ",), "near_strikes": 30, "mid_strikes": 60},
-    "XSP": {"root": "XSP", "eod": ("XSP",), "near_strikes": 30, "mid_strikes": 60},
+    "XSP": {"root": "XSP", "eod": ("XSP",), "near_strikes": 30, "mid_strikes": 60, "long_root": "XSP"},
     "SPY": {"root": "SPY", "eod": ("SPY",), "near_strikes": 30, "mid_strikes": 60},
     "IWM": {"root": "IWM", "eod": ("IWM",), "near_strikes": 20, "mid_strikes": 30},
     "GLD": {"root": "GLD", "eod": ("GLD",), "near_strikes": 30, "mid_strikes": 50},
