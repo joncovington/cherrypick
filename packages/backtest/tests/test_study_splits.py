@@ -105,8 +105,11 @@ def test_matches_the_technicals_adjustment_on_the_same_splits():
 # Splits known by hand, as (ticker, ex-date, to, for): Apple 4-for-1 (2020-08-31), Nvidia 10-for-1
 # (2024-06-10), Amazon 20-for-1 (2022-06-06), Alphabet 20-for-1 (2022-07-18), Walmart 3-for-1
 # (2024-02-26), Visa 4-for-1 (2015-03-19), TQQQ 3-for-1 (2018-05-24), VXX's reverse splits
-# (2021-04-23, 2023-03-07, 2024-07-24, one for four), SVXY's 1-for-4 (2018-09-18).
+# (2021-04-23, 2023-03-07, 2024-07-24, one for four), SVXY's 1-for-4 (2018-09-18), Tesla 5-for-1
+# (2020-08-31; Dolt records it 4-for-1), GE's 1-for-8 (2021-08-02; its spin-offs are not splits).
 KNOWN = [
+    ("TSLA", "2020-08-31", 5, 1),
+    ("GE", "2021-08-02", 1, 8),
     ("AAPL", "2020-08-31", 4, 1),
     ("NVDA", "2024-06-10", 10, 1),
     ("AMZN", "2022-06-06", 20, 1),
