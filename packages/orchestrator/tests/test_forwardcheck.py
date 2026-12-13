@@ -130,3 +130,11 @@ def test_a_row_may_judge_several_arms_one_block_each():
     assert fc.problems([a, b]) == []
     assert any("different arm" in p for p in fc.problems([a, a]))
     assert any(p.startswith("forward[1]") for p in fc.problems([a, {**b, "min_obs": 0}]))
+
+
+def test_a_retired_row_is_not_read_forward():
+    """A closed study (retired, or replaced by a later item) raises no forward notice of its own."""
+    reg = {"hypotheses": [{"id": 112, "study": "item112", "status": "retired", "forward": SPEC},
+                          {"id": 57, "study": "item57", "status": "declared", "forward": SPEC}]}  # fmt: skip
+    out = fc.run(reg, lambda module, schema: _trades([4.0] * 12), _read)
+    assert [o["study"] for o in out] == ["item57"]

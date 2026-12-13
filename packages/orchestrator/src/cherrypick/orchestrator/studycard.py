@@ -129,6 +129,9 @@ def _waiting(
     row, tasks, forward, written, has_script, today, unqueued=None, has_chain=True, reread=None, sample=None
 ) -> tuple[str, str]:
     status = row.get("status")
+    mark = row.get("superseded_by")
+    if isinstance(mark, dict) and isinstance(mark.get("by"), int) and status != "declared":
+        return "nothing", f"Replaced by item {mark['by']}."
     if status == "retired":
         return "nothing", "Retired without a run."
     if status == "observation":

@@ -59,7 +59,8 @@ from .util import CREATE_NO_WINDOW, acquire_pid_lock, release_pid_lock
 from .verdictdraft import PROVISIONAL, RECORDED
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
-#: no verdict and no result files, sits with the finished rows, and is never re-tested. `provisional`
+#: no verdict and no result files, sits with the finished rows, and is never re-tested. A closed row
+#: may name the item that replaced it (`superseded_by`, `supersede_problems`). `provisional`
 #: (#1771): a history pass under the yearly rule, recorded with its result and not a pass until the
 #: sessions after its declaration confirm it; never counted as judged or passed by `false_passes`, never
 #: re-tested, and apart from `is_provisional`, which reads the word in an older verdict's outcome.
@@ -507,11 +508,73 @@ def check(reg: dict, *, root: Path | None = None, plan: bool = True) -> list[str
             problems.append(f"{tag}: pointer {pointer} names no heading")
         elif not row.get("legacy"):
             problems += _result_problems(row, tag, result_state(_result_text(row)))
+    problems += supersede_problems(reg.get("hypotheses", []))
     for i, rc in enumerate(reg.get("rule_changes", [])):
         missing = [k for k in ("date", "module", "arm", "change", "evidence") if not rc.get(k)]
         if missing:
             problems.append(f"rule change {i}: must state {', '.join(missing)}")
     return problems
+
+
+#: A row closed without a run or judged may name the item that replaced it; an open one may not.
+SUPERSEDABLE = ("retired", "failed", "no_verdict")
+
+
+def successor(row: dict) -> int | None:
+    """The item a row's sound `superseded_by` names, or None."""
+    mark = row.get("superseded_by")
+    by = mark.get("by") if isinstance(mark, dict) else None
+    return by if isinstance(by, int) and not isinstance(by, bool) else None
+
+
+def supersede_problems(rows: list[dict]) -> list[str]:
+    """Each `superseded_by` mark, `{by, on, why}`: the item that replaced a closed study. It names
+    another row of the register, sits on a closed row (`SUPERSEDABLE`), and no chain of them returns
+    to where it started."""
+    out, ids = [], {r.get("id") for r in rows}
+    for row in rows:
+        mark = row.get("superseded_by")
+        if mark is None:
+            continue
+        tag = f"row {row.get('id')}"
+        by = successor(row)
+        if not (
+            by is not None
+            and set(mark) == {"by", "on", "why"}
+            and _is_day(mark.get("on"))
+            and isinstance(mark.get("why"), str)
+            and mark["why"].strip()
+            # Words only, as the tool refuses: the board shows the reason to every reader.
+            and not re.search(r"[\d$]", mark["why"])
+        ):
+            out.append(f"{tag}: superseded_by must be {{by: item number, on: YYYY-MM-DD, why: words}}")
+            continue
+        if by == row.get("id"):
+            out.append(f"{tag}: superseded_by names the row itself")
+        elif by not in ids:
+            out.append(f"{tag}: superseded_by names no register row ({by})")
+        if row.get("status") not in SUPERSEDABLE:
+            out.append(f"{tag}: superseded_by on a row still open ({row.get('status')})")
+    out += [f"row {rid}: superseded_by makes a cycle" for rid in chain_cycles(rows)]
+    return out
+
+
+def chain_cycles(rows: list[dict], extra: tuple[int, int] | None = None) -> list[int]:
+    """The rows whose `superseded_by` chain returns to them; `extra` adds one `(id, by)` link first,
+    so a new mark can be tried before it is written."""
+    links = {r.get("id"): successor(r) for r in rows if successor(r) is not None}
+    if extra is not None:
+        links[extra[0]] = extra[1]
+    out = []
+    for start in links:
+        seen, at = set(), start
+        while at in links and at not in seen:
+            seen.add(at)
+            at = links[at]
+            if at == start:
+                out.append(start)
+                break
+    return out
 
 
 def card_missing(reg: dict) -> list[int]:
@@ -884,8 +947,17 @@ TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "fini
 BOARD_FIELDS = (
     "id", "study", "title", "status", "legacy", "pointer", "outcome",
     "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests", "holdout_seen",
-    "card", "acted",
+    "card", "acted", "superseded_by",
 )  # fmt: skip
+
+
+def judged_on(row: dict) -> str:
+    """What a study is judged on: `forward` when its `forward` block is the whole test (no script),
+    `replay+forward` when it has both, `replay` otherwise. A yearly `retest_forward` re-read is not
+    a forward block."""
+    if not row.get("forward"):
+        return "replay"
+    return "replay+forward" if row.get("scripts") else "forward"
 
 
 def _word(v: str) -> str:
@@ -1017,6 +1089,10 @@ def board(
     for c in forward or []:
         checks.setdefault(str(c.get("study")), []).append(c)
     rows = []
+    replaced: dict[int, list[int]] = {}
+    for r in reg.get("hypotheses", []):
+        if successor(r) is not None:
+            replaced.setdefault(successor(r), []).append(r.get("id"))
     for r in reg.get("hypotheses", []):
         tasks = sorted(by_study.get(r.get("study"), []), key=lambda q: q.get("id") or 0, reverse=True)
         listed = list(r.get("results") or [])
@@ -1047,6 +1123,8 @@ def board(
         rows.append({
             **{k: r.get(k) for k in BOARD_FIELDS},
             "group": group,
+            "judged_on": judged_on(r),
+            "supersedes": sorted(replaced.get(r.get("id"), [])),
             "provisional": is_provisional(r),
             "results": results,
             "queue": {
