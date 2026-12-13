@@ -10,8 +10,8 @@ script writes that module's request files into the set's result folder
 (`results/research/fullset/` under the backtest data directory) and declares the chain the research
 queue runs over them: a ten-request probe first, then the same-day stores, the end-of-day paths, open
 interest, the near expiries at one minute, the middle expiries at five minutes, one underlying at
-a time, SPX's and then XSP's long monthlies at five minutes, after a probe of their own, and last the stock minutes
-of `fullset.STOCK_SYMBOLS` from the stock tier's first session. Every fetch goes
+a time, SPX's and then XSP's long monthlies at five minutes, after a probe of their own, and last
+the stock minutes of `fullset.STOCK_SYMBOLS` from the stock tier's first session. Every fetch goes
 through the queue, so it keeps clear of the nightly fetch and of a held vendor session; nothing here
 calls the vendor.
 
