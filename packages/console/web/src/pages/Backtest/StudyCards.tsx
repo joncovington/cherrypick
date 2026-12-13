@@ -26,6 +26,7 @@ import { ReportTab } from "./StudyReport";
 import { WeekSummary, mondayOf, useStudyDigest } from "./StudyWeek";
 import { BtRows, type BtRow } from "./BtRows";
 import { useListView } from "../../components/ViewSwitch";
+import { WarnChip } from "../../components/WarnChip";
 import { TaskDetail, ago, etMs, etNowMs, queuePollMs, resultLine, stamp } from "./QueueTab";
 import { VERDICT_STATUSES, resultLabel, statusWord, studyHref, verdictChip } from "./studyIndex";
 import { getJson } from "../../lib/api";
@@ -59,6 +60,71 @@ export const GROUP_WORD: Record<StudyGroup, string> = {
 };
 
 // --------------------------------------------------------------------------- results in words
+
+/**
+ * What a study is judged on and where it stands among replacements, as chips: a blue `forward` (or
+ * `replay + forward`) when its forward block judges it; a muted `replaced → #N` naming the item that
+ * replaced it; and a muted `replaces #M` on that successor. A tile and a row are buttons, so there
+ * they are plain chips with the text on hover, and a press opens the dialog; in the dialog
+ * (`inDialog`) each is a hover card (`WarnChip`), the other studies linked inside it.
+ */
+export function StudyMarks({ row, inDialog = false }: { row: StudyRow; inDialog?: boolean }) {
+  const s = row.supersededBy;
+  const judged = row.judgedOn === "forward" ? "forward" : "replay + forward";
+  const forwardText = row.waitingLine ?? "Paper sessions read as they settle.";
+  const forwardTitle = row.judgedOn === "forward" ? "Judged on its forward block" : "Judged on a replay and its forward block";
+  const nums = (ids: number[]) => ids.map((id) => `#${String(id)}`).join(", ");
+  const link = (id: number) => (
+    <Link key={id} to={studyHref(`item${String(id)}`)}>
+      item {id}
+    </Link>
+  );
+  if (!inDialog) {
+    return (
+      <>
+        {row.judgedOn !== "replay" ? (
+          <span className="chip chip-hold study-forward" title={`${forwardTitle}: ${forwardText}`}>
+            {judged}
+          </span>
+        ) : null}
+        {s ? (
+          <span className="chip muted study-replaced" title={`Replaced by item ${String(s.by)} on ${s.on}: ${s.why}`}>
+            replaced → {nums([s.by])}
+          </span>
+        ) : null}
+        {row.supersedes.length > 0 ? (
+          <span className="chip muted study-replaces" title="The closed studies this item replaced">
+            replaces {nums(row.supersedes)}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <>
+      {row.judgedOn !== "replay" ? (
+        <WarnChip tone="hold" label={judged} title={forwardTitle}>
+          {forwardText}
+        </WarnChip>
+      ) : null}
+      {s ? (
+        <WarnChip tone="plain" label={`replaced → ${nums([s.by])}`} title={`Replaced on ${s.on}`}>
+          {link(s.by)} now answers its question: {s.why}.
+        </WarnChip>
+      ) : null}
+      {row.supersedes.length > 0 ? (
+        <WarnChip tone="plain" label={`replaces ${nums(row.supersedes)}`} title="Closed studies this item replaced">
+          {row.supersedes.map((id, i) => (
+            <span key={id}>
+              {i > 0 ? ", " : ""}
+              {link(id)}
+            </span>
+          ))}
+        </WarnChip>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * A result file's chip label: "design", "holdout" or a span's years. A free-text window
@@ -441,6 +507,7 @@ export function StudyTile({
           <span className="study-tile-status muted">{m.kind === "declared" ? "Declared" : "Observation"}</span>
         )}
         <span className="study-tile-tags">
+          <StudyMarks row={row} />
           {m.stale ? <StaleMark /> : null}
           <span className="study-tile-slug">{row.study}</span>
         </span>
@@ -503,6 +570,7 @@ export function studyRow(row: StudyRow, nowMs: number, onOpen: () => void): BtRo
     meta: meta.join(" · "),
     end: (
       <>
+        <StudyMarks row={row} />
         {m.stale ? <StaleMark /> : null}
         {when === "—" ? null : <span>{when}</span>}
       </>
@@ -764,6 +832,8 @@ function fileName(path: string): string {
 
 /** A study in order: its declaration, the data it fetched, its scripts and tests, each queue step it
  *  ran, its result files and the register's verdict. Built from the board row alone. */
+const FORWARD_ONLY = "forward only: judged on its paper sessions, no script";
+
 export function studyChain(row: StudyRow): ChainStep[] {
   const tasks = row.tasks.filter((t) => t.status !== "cancelled").sort((a, b) => a.id - b.id);
   const fetches = tasks.filter(isFetch);
@@ -771,6 +841,8 @@ export function studyChain(row: StudyRow): ChainStep[] {
   const url = planUrl(row.pointer);
   const files = [...row.scripts, ...row.tests];
   const present = row.results.filter((r) => r.present);
+  // A study its forward block judges alone has no script by design: it reads paper sessions, not a run.
+  const forwardOnly = row.judgedOn === "forward" && row.scripts.length === 0;
   const steps: ChainStep[] = [
     {
       key: "declaration",
@@ -789,12 +861,14 @@ export function studyChain(row: StudyRow): ChainStep[] {
     {
       key: "code",
       label: "Script and tests",
-      detail: files.length
-        ? files.map(fileName).join(" · ")
-        : row.legacy
-          ? "before the register: not recorded"
-          : "not named in the register",
-      state: row.scripts.length ? "done" : row.legacy ? "none" : "missing",
+      detail: forwardOnly
+        ? [FORWARD_ONLY, ...files.map(fileName)].join(" · ")
+        : files.length
+          ? files.map(fileName).join(" · ")
+          : row.legacy
+            ? "before the register: not recorded"
+            : "not named in the register",
+      state: row.scripts.length ? "done" : row.legacy || forwardOnly ? "none" : "missing",
       links: files.map((p) => ({ text: fileName(p), href: `${REPO_BLOB}${p}` })),
     },
     ...runs.map((t) => ({
@@ -821,7 +895,20 @@ export function studyChain(row: StudyRow): ChainStep[] {
       links: [],
     },
   ];
-  if (runs.length === 0) steps.splice(3, 0, { key: "runs", label: "Run", detail: "nothing queued yet", state: "pending", links: [] });
+  if (runs.length === 0)
+    steps.splice(
+      3,
+      0,
+      forwardOnly
+        ? {
+            key: "forward",
+            label: "Forward read",
+            detail: row.waitingLine ?? "paper sessions read as they settle",
+            state: "pending",
+            links: [],
+          }
+        : { key: "runs", label: "Run", detail: "nothing queued yet", state: "pending", links: [] },
+    );
   return steps;
 }
 
@@ -1033,6 +1120,7 @@ export function StudyDialogBody({
             {statusWord(row.status)}
           </span>
           <Verdicts row={row} />
+          <StudyMarks row={row} inDialog />
           <Link to={studyHref(row.study)} className="study-dialog-link" title="This study's link">
             ?study={row.study}
           </Link>

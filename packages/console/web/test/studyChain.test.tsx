@@ -31,6 +31,10 @@ function row(over: Partial<StudyRow>): StudyRow {
     scripts: ["scripts/a_study_item69.py"],
     tests: ["packages/backtest/tests/test_a_study_item69_script.py"],
     group: "declared",
+    supersededBy: null,
+    supersedes: [],
+    judgedOn: "replay",
+    waitingLine: null,
     results: [],
     queueActive: false,
     tasks: [],
@@ -90,5 +94,35 @@ describe("study chain", () => {
     const verdict = studyChain(row({ status: "provisional", outcome: null })).find((s) => s.key === "verdict");
     expect(verdict?.state).toBe("done");
     expect(verdict?.detail).toBe("provisional");
+  });
+});
+
+describe("a study judged on its forward block alone", () => {
+  const fwd = row({
+    id: 121,
+    study: "item121",
+    scripts: [],
+    tests: ["packages/automations/tests/test_weekly_put.py"],
+    judgedOn: "forward",
+    waitingLine: "Paper sessions: 0 of 30.",
+  });
+
+  it("has no script by design: its code step is forward only, not missing, its tests still listed", () => {
+    const code = studyChain(fwd).find((s) => s.key === "code")!;
+    expect(code.state).toBe("none");
+    expect(code.detail).toBe("forward only: judged on its paper sessions, no script · test_weekly_put.py");
+    expect(code.links.map((l) => l.text)).toEqual(["test_weekly_put.py"]);
+  });
+
+  it("reads forward in place of a queued run, saying what it waits on", () => {
+    const steps = studyChain(fwd);
+    expect(steps.find((s) => s.key === "runs")).toBeUndefined();
+    const read = steps.find((s) => s.key === "forward")!;
+    expect(read).toMatchObject({ label: "Forward read", detail: "Paper sessions: 0 of 30.", state: "pending" });
+    expect(steps.map((s) => s.key)).toEqual(["declaration", "fetch", "code", "forward", "results", "verdict"]);
+  });
+
+  it("a study with no script that is not forward-judged is still missing one", () => {
+    expect(studyChain(row({ scripts: [] })).find((s) => s.key === "code")!.state).toBe("missing");
   });
 });

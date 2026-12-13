@@ -143,12 +143,12 @@ python tools/supersede_study.py item69 --by 121 --why "the weekly-put automation
 python tools/supersede_study.py item69 --undo
 ```
 
-The Studies tab says "Replaced by item N." on the replaced study and lists what an item replaces on
-its own card. Each study also says what it is judged on: `forward` when its `forward` block is the
-whole test (a paper arm with no script), `replay+forward` when it has both, `replay` otherwise. A
-retired row is never read forward. The word follows the `forward` block alone: a study whose script
-waits on paper data it reads by hand (item 69) or on forward rows of its own (item 107) has none, and
-reads `replay`.
+On the Studies tab a replaced study carries a muted `replaced → #N` chip and its successor a
+`replaces #M` chip; in a study's dialog each is a hover card with the reason and a link to the other
+study. A study its `forward` block judges carries a blue `forward` chip (a paper arm with no script) or
+`replay + forward` (both), with what it waits on in its hover card. A retired row is never read
+forward. The chip follows the `forward` block alone: a study whose script waits on paper data it reads
+by hand (item 69) or on forward rows of its own (item 107) has none.
 
 Check the register with:
 
