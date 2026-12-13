@@ -766,3 +766,15 @@ file. The early items' provisional looks and pass tests are in
 ### 141. A video's same-day SPX butterfly bracket: two flies half a straddle out at 09:45, a center fly bought cheap, all held to the close
 
 [Declaration](items/item141.md)
+
+### 142. A monthly short strangle on liquid names against the same shorts with wings: does undefined risk pay for itself?
+
+[Declaration](items/item142.md)
+
+### 143. Exits for debit calendars, diagonals and butterflies: closed at 21 days or stopped at a loss of the target, against holding to expiry
+
+[Declaration](items/item143.md)
+
+### 144. A PMCC-style call diagonal on liquid names every month, against a 16-delta iron condor, read on return on risk
+
+[Declaration](items/item144.md)
