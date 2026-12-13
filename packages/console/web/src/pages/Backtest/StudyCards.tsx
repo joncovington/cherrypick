@@ -61,6 +61,55 @@ export const GROUP_WORD: Record<StudyGroup, string> = {
 // --------------------------------------------------------------------------- results in words
 
 /**
+ * What a study is judged on and where it stands among replacements, as chips: a blue `forward` (or
+ * `replay + forward`) when its forward block judges it, its forward state on hover; a muted
+ * `replaced → #N` naming the item that replaced it, the reason on hover; and a muted `replaces #M`
+ * on that successor. `links` makes the item numbers links (the dialog); a tile is a button, so there
+ * they stay words.
+ */
+export function StudyMarks({ row, links = false }: { row: StudyRow; links?: boolean }) {
+  const item = (id: number) =>
+    links ? (
+      <Link key={id} to={studyHref(`item${String(id)}`)}>
+        #{id}
+      </Link>
+    ) : (
+      `#${String(id)}`
+    );
+  const s = row.supersededBy;
+  return (
+    <>
+      {row.judgedOn !== "replay" ? (
+        <span
+          className="chip chip-hold study-forward"
+          title={row.waitingLine ?? "Judged on its forward block: paper sessions read as they settle."}
+        >
+          {row.judgedOn === "forward" ? "forward" : "replay + forward"}
+        </span>
+      ) : null}
+      {s ? (
+        <span className="chip muted study-replaced" title={`Replaced by item ${String(s.by)} on ${s.on}: ${s.why}`}>
+          replaced → {item(s.by)}
+        </span>
+      ) : null}
+      {row.supersedes.length > 0 ? (
+        <span className="chip muted study-replaces" title="The closed studies this item replaced">
+          replaces{" "}
+          {links
+            ? row.supersedes.map((id, i) => (
+                <span key={id}>
+                  {i > 0 ? ", " : ""}
+                  {item(id)}
+                </span>
+              ))
+            : row.supersedes.map((id) => `#${String(id)}`).join(", ")}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * A result file's chip label: "design", "holdout" or a span's years. A free-text window
  * ("2018-02-19..2023-12-29; holdout ...") becomes its first and last year. A file with neither is named
  * only when the study has more than one, since "results.json" says nothing on its own.
@@ -441,6 +490,7 @@ export function StudyTile({
           <span className="study-tile-status muted">{m.kind === "declared" ? "Declared" : "Observation"}</span>
         )}
         <span className="study-tile-tags">
+          <StudyMarks row={row} />
           {m.stale ? <StaleMark /> : null}
           <span className="study-tile-slug">{row.study}</span>
         </span>
@@ -503,6 +553,7 @@ export function studyRow(row: StudyRow, nowMs: number, onOpen: () => void): BtRo
     meta: meta.join(" · "),
     end: (
       <>
+        <StudyMarks row={row} />
         {m.stale ? <StaleMark /> : null}
         {when === "—" ? null : <span>{when}</span>}
       </>
@@ -1033,6 +1084,7 @@ export function StudyDialogBody({
             {statusWord(row.status)}
           </span>
           <Verdicts row={row} />
+          <StudyMarks row={row} links />
           <Link to={studyHref(row.study)} className="study-dialog-link" title="This study's link">
             ?study={row.study}
           </Link>

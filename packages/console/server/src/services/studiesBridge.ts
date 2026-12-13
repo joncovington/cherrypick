@@ -4,9 +4,11 @@ import type {
   StudyGrid,
   StudyGridRow,
   StudyGroup,
+  StudyJudgedOn,
   StudyResult,
   StudyRival,
   StudyRow,
+  StudySuccessor,
   PackageCorrection,
   StudyCorrection,
   StudyTask,
@@ -185,6 +187,16 @@ function toRival(v: unknown): StudyRival | null {
   return explanation === null || check === null ? null : { explanation, check };
 }
 
+const JUDGED_ON: readonly StudyJudgedOn[] = ["forward", "replay", "replay+forward"];
+
+function toSuccessor(v: unknown): StudySuccessor | null {
+  const r = rec(v);
+  const by = n(r["by"]);
+  const on = s(r["on"]);
+  const why = s(r["why"]);
+  return by === null || on === null || why === null ? null : { by, on, why };
+}
+
 function toRow(v: unknown): StudyRow | null {
   const r = rec(v);
   const id = n(r["id"]);
@@ -214,6 +226,10 @@ function toRow(v: unknown): StudyRow | null {
     scripts: list(r["scripts"]).filter((x): x is string => typeof x === "string"),
     tests: list(r["tests"]).filter((x): x is string => typeof x === "string"),
     group,
+    supersededBy: toSuccessor(r["superseded_by"]),
+    supersedes: list(r["supersedes"]).filter((x): x is number => typeof x === "number" && Number.isInteger(x)),
+    judgedOn: JUDGED_ON.find((j) => j === r["judged_on"]) ?? "replay",
+    waitingLine: s(rec(r["waiting_on"])["line"]),
     results: list(r["results"])
       .map(toResult)
       .filter((x): x is StudyResult => x !== null),

@@ -94,6 +94,10 @@ function row(over: Partial<StudyRow>): StudyRow {
     scripts: [],
     tests: [],
     group: "finished",
+    supersededBy: null,
+    supersedes: [],
+    judgedOn: "replay",
+    waitingLine: null,
     results: [
       {
         source: "register",
@@ -695,5 +699,61 @@ describe("the compare link in a study's lightbox", () => {
     expect(open(true, true)).toContain('href="/compare/studies?s=item25"');
     expect(open(true, false)).not.toContain("/compare/studies");
     expect(open(false, true)).not.toContain("/compare/studies");
+  });
+});
+
+describe("replaced studies and forward-judged studies", () => {
+  const replaced = row({
+    id: 69,
+    study: "item69",
+    status: "retired",
+    results: [],
+    supersededBy: { by: 121, on: "2026-12-13", why: "the weekly-put automations carry it" },
+  });
+  const successor = row({ id: 121, study: "item121", status: "declared", group: "declared", results: [], supersedes: [69, 112] });
+  const forward = row({
+    id: 120,
+    study: "item120",
+    status: "declared",
+    group: "declared",
+    results: [],
+    judgedOn: "forward",
+    waitingLine: "Collecting: 12 of 30 sessions.",
+  });
+
+  it("a replaced study's tile carries a muted chip naming its successor, the reason on hover", () => {
+    const out = tiles([replaced]);
+    expect(out).toContain('class="chip muted study-replaced"');
+    expect(out).toContain("replaced → #121");
+    expect(out).toContain("the weekly-put automations carry it");
+  });
+
+  it("a successor's tile names what it replaces", () => {
+    expect(tiles([successor])).toContain("replaces #69, #112");
+  });
+
+  it("a forward-judged study's tile carries a blue forward chip, its forward state on hover", () => {
+    const out = tiles([forward]);
+    expect(out).toContain('class="chip chip-hold study-forward"');
+    expect(out).toContain("Collecting: 12 of 30 sessions.");
+    expect(tiles([row({ judgedOn: "replay+forward" })])).toContain(">replay + forward<");
+    expect(tiles([row({})])).not.toContain("study-forward");
+  });
+
+  it("the rows view carries the same chips", () => {
+    const out = html(
+      <ListViewContext.Provider value="rows">
+        <StudyTiles rows={[replaced, forward]} nowMs={NOW} onOpen={() => undefined} />
+      </ListViewContext.Provider>,
+    );
+    expect(out).toContain("replaced → #121");
+    expect(out).toContain("study-forward");
+  });
+
+  it("the dialog links the successor and what it replaces", () => {
+    expect(dialog(replaced)).toContain(`href="${studyHref("item121")}"`);
+    const out = dialog(successor);
+    expect(out).toContain(`href="${studyHref("item69")}"`);
+    expect(out).toContain(`href="${studyHref("item112")}"`);
   });
 });

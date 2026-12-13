@@ -119,6 +119,15 @@ export interface StudyRival {
   check: string;
 }
 
+export interface StudySuccessor {
+  by: number;
+  /** YYYY-MM-DD. */
+  on: string;
+  why: string;
+}
+
+export type StudyJudgedOn = "forward" | "replay" | "replay+forward";
+
 export interface StudyRow {
   id: number;
   /** The research queue's study slug: item23. */
@@ -145,6 +154,14 @@ export interface StudyRow {
   scripts: string[];
   tests: string[];
   group: StudyGroup;
+  /** The item that replaced this closed study, when one did (`tools/supersede_study.py`). */
+  supersededBy: StudySuccessor | null;
+  /** The items whose `supersededBy` names this one. */
+  supersedes: number[];
+  /** What the study is judged on: its forward block alone, a replay with a forward block, or a replay. */
+  judgedOn: StudyJudgedOn;
+  /** What the study waits on, in the orchestrator's words (`studycard.waiting_on`'s line). */
+  waitingLine: string | null;
   results: StudyResult[];
   queueActive: boolean;
   tasks: StudyTask[];

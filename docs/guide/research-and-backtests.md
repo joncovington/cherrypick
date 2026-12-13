@@ -143,9 +143,10 @@ python tools/supersede_study.py item69 --by 121 --why "the weekly-put automation
 python tools/supersede_study.py item69 --undo
 ```
 
-The Studies tab says "Replaced by item N." on the replaced study and lists what an item replaces on
-its own card. Each study also says what it is judged on: `forward` when its `forward` block is the
-whole test (a paper arm with no script), `replay+forward` when it has both, `replay` otherwise.
+On the Studies tab a replaced study carries a muted `replaced → #N` chip, the reason on hover, and its
+successor a `replaces #M` chip; in a study's dialog the numbers link to the other study. A study its
+`forward` block judges carries a blue `forward` chip (a paper arm with no script) or `replay + forward`
+(both), with what it waits on in its hover card. A study judged on a replay alone carries neither.
 
 Check the register with:
 
