@@ -6,6 +6,7 @@ import { IncomeListsTab } from "../../pages/Screeners/OwnListTab";
 import { SignalBoardTab } from "../../pages/Screeners/SignalBoardTab";
 import { SkateTab } from "../../pages/Screeners/SkateTab";
 import { TimeSpreadsTab } from "../../pages/Screeners/TimeSpreadsTab";
+import { JadeLizardTab } from "../../pages/Screeners/JadeLizardTab";
 import { ValuationTab } from "../../pages/Screeners/ValuationTab";
 import { ModuleFrame } from "../ModuleFrame";
 import type { SlideDef } from "../types";
@@ -30,6 +31,7 @@ export const slides: SlideDef[] = [
   },
   // The time-spread scanner (2026-11-06): broker reads only, no Dolt. No tested edge.
   { id: "time-spreads", label: "time spreads", render: () => <TimeSpreadsTab /> },
+  { id: "jade-lizards", label: "jade lizards", render: () => <JadeLizardTab /> },
   // The fair-value file (2026-10-27) is built from Dolt's annual statements in the history store.
   {
     id: "valuation",

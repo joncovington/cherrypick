@@ -1,0 +1,130 @@
+import { describe, it, expect, vi } from "vitest";
+import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import type { JadeLizardForm, JadeLizardPayload, JadeLizardRow } from "@console/shared";
+
+/**
+ * The jade lizard list on the page: the flag, the form each card leads with, the form filter, the
+ * sorts it offers and the no-caption rule. Every figure is the builder's; the page decides nothing.
+ */
+
+function form(over: Partial<JadeLizardForm> = {}): JadeLizardForm {
+  return {
+    putLong: null,
+    putWidth: null,
+    callShort: 107,
+    callLong: 108,
+    callWidth: 1,
+    credit: 2.1,
+    creditMid: 2.15,
+    creditNatural: 2.05,
+    maxLoss: 9290,
+    cashSecured: 9500,
+    breakevenLow: 92.9,
+    breakevenHigh: null,
+    passes: true,
+    legs: [
+      { option: null, strike: 95, right: "P", qty: -1, bid: 2, ask: 2.1 },
+      { option: null, strike: 107, right: "C", qty: -1, bid: 0.3, ask: 0.32 },
+      { option: null, strike: 108, right: "C", qty: 1, bid: 0.2, ask: 0.22 },
+    ],
+    ...over,
+  };
+}
+const DEFINED = form({ putLong: 90, putWidth: 5, credit: 1.9, maxLoss: 310, cashSecured: null, breakevenLow: 93.1 });
+
+function row(over: Partial<JadeLizardRow>): JadeLizardRow {
+  return {
+    symbol: "AAA",
+    type: "Stock",
+    spot: 100,
+    expiry: "2027-01-15",
+    dte: 35,
+    window: "30-45",
+    shortPut: { strike: 95, option: null, delta: -0.25, bid: 2, ask: 2.1 },
+    classic: form(),
+    defined: DEFINED,
+    earnings: "clear",
+    earningsDate: null,
+    leveraged: null,
+    accountForm: null,
+    accountBp: null,
+    ...over,
+  };
+}
+
+function base(rows: JadeLizardRow[], account: JadeLizardPayload["account"] = null): JadeLizardPayload {
+  return {
+    day: "2026-12-11",
+    days: ["2026-12-11"],
+    builtAt: "b",
+    chainTakenAt: "2026-12-11T19:45:00Z",
+    chainComplete: true,
+    chainProblem: null,
+    names: 400,
+    dropped: {},
+    built: true,
+    account,
+    rule: { putDelta: 0.25, maxLoss: 350, tested: "item 140 failed" },
+    rows,
+  };
+}
+
+let payload: JadeLizardPayload;
+vi.mock("../src/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/api")>()),
+  useJadeLizardList: () => ({ data: payload, isLoading: false, isError: false }),
+}));
+
+const { JadeLizardTab, LIZARD_SORTS, applyFilters, returnOnCapital } = await import("../src/pages/Screeners/JadeLizardTab");
+
+function render(url = "/screeners/jade-lizards"): string {
+  return renderToString(
+    <MemoryRouter initialEntries={[url]}>
+      <JadeLizardTab />
+    </MemoryRouter>,
+  ).replace(/<!-- -->/g, "");
+}
+
+const ACCT = { name: "****1234", basis: "cash", availableBp: 8000 };
+
+describe("the jade lizard list", () => {
+  it("flags no tested edge and draws no caption line", () => {
+    payload = base([row({})]);
+    const html = render();
+    expect(html).toContain(">no tested edge<");
+    expect(html).not.toContain("pf-caption");
+  });
+
+  it("leads with the account's form, labelled, and shows both on an unjudged row", () => {
+    payload = base([row({ symbol: "AAA", accountForm: "defined" }), row({ symbol: "BBB", accountForm: "classic" })], ACCT);
+    const html = render();
+    expect(html).toContain("put spread 95/90P");
+    expect(html).toContain(">put spread<");
+    expect(html).toContain(">cash-secured<");
+    expect(html).toContain("****1234");
+    payload = base([row({ symbol: "CCC" })]);
+    const un = render();
+    expect(un).toContain(">unmarked<");
+    expect(un).toContain("put spread: put spread 95/90P");
+  });
+
+  it("filters by form, counting each hidden row once", () => {
+    const rows = [
+      row({ symbol: "AAA", accountForm: "defined" }),
+      row({ symbol: "BBB", accountForm: "classic" }),
+      row({ symbol: "CCC", defined: null }),
+    ];
+    const f = { allEarnings: false, allTrades: false, q: "" };
+    expect(applyFilters(rows, { ...f, form: "defined" }).shown.map((r) => r.symbol)).toEqual(["AAA"]);
+    expect(applyFilters(rows, { ...f, form: "classic" }).shown.map((r) => r.symbol)).toEqual(["BBB", "CCC"]);
+    const both = applyFilters([...rows, row({ symbol: "DDD", earnings: "in-trade", accountForm: "defined" })], { ...f, form: "classic" });
+    expect(both.hidden).toEqual({ form: 2, inTrade: 0, thin: 0, unmatched: 0 });
+  });
+
+  it("never sorts by credit or return, and states return on the form's capital", () => {
+    expect(LIZARD_SORTS.map((s) => s.id)).toEqual(["symbol", "max-loss", "capital", "expiry"]);
+    expect(returnOnCapital(row({}), DEFINED)).toBeCloseTo(190 / 310);
+    expect(returnOnCapital(row({}), form())).toBeCloseTo(210 / 9500);
+  });
+});
