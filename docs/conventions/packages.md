@@ -179,7 +179,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   book (beta-weighted delta and theta against bands, an XSP hedge sized when delta leaves its band,
   income candidates sized to the account). **Advice only** — no order path, no credentials, no
   network; read on the console's Live → positions and Live → portfolio tabs. Off until
-  `manage.enabled`.
+  `manage.enabled`. The snapshot also carries a read-only copy of every live loop's ledger positions and
+  order ids, from which manage keeps the real account's trade records (`trade-records.json`, in its own
+  home) for return on risk.
 - **packages/advisor** — the deterministic half of the AI advisor: variants of one saved automation,
   and the scout's candidate automations found on the web. Each is a brief built by whitelist (no run
   figure reaches the model, and the scout's brief holds no suite data at all) and the admission of the
