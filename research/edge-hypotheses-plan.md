@@ -778,3 +778,7 @@ file. The early items' provisional looks and pass tests are in
 ### 144. A PMCC-style call diagonal on liquid names every month, against a 16-delta iron condor, read on return on risk
 
 [Declaration](items/item144.md)
+
+### 145. A video's iron condor decision point: item 142's monthly condor rolled out on its tested side when the price reaches halfway to a short strike, against never adjusting
+
+[Declaration](items/item145.md)
