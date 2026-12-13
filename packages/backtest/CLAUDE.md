@@ -121,10 +121,11 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   folder in the temp folder (`reproduce-<study>-` and eight characters) that differs from it, or
   whose folder is gone, holds that study (`held`, exit 1) until a person compares the two and
   deletes it.
-- **A new study's windows are the suite's split:** design 2000 through 2019, holdout 2020 to the
-  latest session, cut at `2020-01-01`. A study whose data starts in 2020 or later has no design part
-  and is judged once on the holdout alone (`splits: []`). The plan's declaration template holds the
-  rule; declared studies keep their own windows, and the runner's `windows` setting is not a study's.
+- **A new study is one read over its whole window** (`splits: []`) unless the owner asks for a
+  design/holdout split. A requested split cuts at `2020-01-01`, design from 2000 or the data's first
+  session, and reads its holdout part only after a design pass. The plan's declaration template holds
+  the rule; declared studies keep their own windows, and the runner's `windows` setting is not a
+  study's.
 - **A study reports only what its verdict read.** Every figure a result file carries beside the
   kit's block (a breakdown by year or band, other fills, neighbours, a placebo, worst trades, a
   planned MDE, a trade dump) is computed from the rows `study.reported.only_read` keeps for that arm,
@@ -159,14 +160,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   Items 59, 62, 63, 64 and 74 are gated this way; the others with the flag have
   read their holdout already, each at the user's recorded ask or by its declaration. A read the
   declaration does not allow is a reviewed change to the script, never a flag.
-- **A study that spends the holdout through the runner hands it only the arms whose design passed.**
-  The runner spends once per spec but holds no verdict, so the script reads its own design result
-  and passes `study.holdout_arms.passed(...)` as the arms (item 40's script does it with its own
-  copy), spending nothing when none passed. `tests/test_holdout_spend_guard.py` reads every script's
-  source and fails on one that passes `spend_holdout` without it; the finished runner studies (21,
-  23, 24, 41 to 44, 50, 68, 72) are listed there, every arm's holdout already spent, so the runner
-  refuses any rerun. `run --spend-holdout` from the command line is a person's own spend and is not
-  gated.
+- **The runner refuses no span.** A study with a declared split that runs its holdout part through
+  the runner hands it only the arms whose design passed (`study.holdout_arms.passed(...)`; item 40's
+  script has its own copy), since the runner holds no verdict.
 - **The stores have a committed contract** (`storecontract.py`, `store_contract.json`): each table's
   columns and the spellings its coded columns hold (the chain stores spell a right `CALL`/`PUT`,
   the open-interest store `C`/`P`). CI holds each store's DDL and the kit's readers to it; a study's
@@ -220,8 +216,8 @@ with its path**: a misspelt `windows` key defaulting silently would move the hol
 Keys starting with `_` are comments. `tests/test_settings.py` holds the example's keys equal to the
 defaults, so a setting cannot exist that the example does not show.
 
-**`windows` are declared once and never tuned.** The holdout is invisible to every search and spent
-once per spec. They are never chosen by the advisor, which already knows how those years went.
+**`windows` are declared once and never tuned.** They are never chosen by the advisor, which
+already knows how those years went.
 
 ## The store is the recorder's schema
 
@@ -371,18 +367,15 @@ is paper's arithmetic. Control always runs beside the named arms; every arm is p
   trial** (`results.trials`), keyed by a hash of what decides its trades (flies' `defaults`, the arm's
   entry, `symbols`, cadence, fill model): re-running a spec adds nothing, changing a parameter adds
   one. DSR deflates by this count.
-- **`holdout`** needs `--spend-holdout` and is spent once per spec, ever. `control` never spends it: it runs beside every arm unjudged, and spending it refused every later study's holdout.
+- **`holdout`** runs the holdout window's sessions, as often as asked.
 - **`all`** is one run over the whole history, from the design window's start (or `--from`) through
-  what the store holds (or `--to`), for a study declared with split dates: it cuts the sessions at
-  them afterwards (`study.rule.cut`). A span that reaches the holdout's dates reads them, so it needs
-  `--spend-holdout`, spends it per spec as a holdout run does, and is refused once spent; a forward
-  run wholly after the holdout (a forward retest) spends nothing. It counts as a trial as a design
-  run does.
+  what the store holds (or `--to`); a study declared with split dates cuts the sessions at them
+  afterwards (`study.rule.cut`). It counts as a trial as a design run does.
 
 Runs made while history waited on a check against the recorder recorded no trial and carry a
 `provisional` mark in their stored report; the readout leaves that mark out (`readout.OLD_MARKS`),
-and the trial count covers only the runs since. `--provisional` and `--unvalidated-holdout` are
-still accepted, so older commands run, and do nothing.
+and the trial count covers only the runs since. `--provisional`, `--unvalidated-holdout` and
+`--spend-holdout` are still accepted, so older commands run, and do nothing.
 
 Statistics (`stats.py`) are per session, never annualised: PSR, DSR at the trial count, minimum track
 record, and a stationary-bootstrap interval. The fill model is flies paper's own (`FILL_MODEL`).

@@ -951,7 +951,12 @@ def main(argv: list[str] | None = None) -> int:
     rn.add_argument("--dataset", default="SPX")
     rn.add_argument("--from", dest="start", default=None, help="a sub-span of the window")
     rn.add_argument("--to", dest="end", default=None)
-    rn.add_argument("--spend-holdout", dest="spend_holdout", action="store_true")
+    rn.add_argument(
+        "--spend-holdout",
+        dest="spend_holdout",
+        action="store_true",
+        help="accepted so older commands still run; does nothing",
+    )
     rn.add_argument(
         "--provisional",
         action="store_true",
@@ -961,7 +966,7 @@ def main(argv: list[str] | None = None) -> int:
         "--unvalidated-holdout",
         dest="unvalidated_holdout",
         action="store_true",
-        help="accepted so older commands still run; does nothing (--spend-holdout spends it)",
+        help="accepted so older commands still run; does nothing",
     )
     rn.add_argument("--workers", type=int, default=4)
     rn.set_defaults(fn=cmd_run)
