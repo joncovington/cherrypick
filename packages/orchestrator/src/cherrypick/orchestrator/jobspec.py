@@ -95,6 +95,8 @@ CATCHUP_MINUTES = {
     "technicals-report": 12 * 60,
     # A rerun rebuilds the same close's lists from the same store.
     "technicals-stage-lists": 6 * 60,
+    # Mirrors the lists built that morning; it refuses any other file itself (--built-today).
+    "technicals-stage-watchlists": 6 * 60,
     # Incremental top-ups from the local Dolt clones: a late one is the same landing.
     "technicals-history": 12 * 60,
     "technicals-fundamentals": 12 * 60,
@@ -309,6 +311,7 @@ RETRY_ON_FAILURE = {
     "technicals-iv-rank": 2,
     "technicals-dollar-volume": 2,
     "technicals-dividends": 2,
+    "technicals-stage-watchlists": 1,
     "earnings-moves": 2,
     "futures-contracts": 2,
     "report-screener-greeks": 1,
@@ -353,6 +356,8 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
         # Readers of the store. None of their outputs is read by a later step.
         ("technicals-report", True, None),
         ("technicals-stage-lists", True, None),
+        # Reads the lists just built; refuses (and writes nothing) if that build failed.
+        ("technicals-stage-watchlists", True, None),
         ("fundamentals-valuation", True, None),
         ("technicals-screeners", True, None),
         ("technicals-board", True, None),
@@ -2179,6 +2184,34 @@ def derive_jobs(
             trading_days_only=True,
             enabled=yahoo_adj_on,
             enabled_reason="" if yahoo_adj_on else "disabled in config (technicals.adjust_check)",
+        ),
+    )
+    ssw_on = tc_on and tc["stage_watchlists"]
+    add(
+        "technicals-stage-watchlists",
+        lambda: JobSpec(
+            id="technicals-stage-watchlists",
+            # A script, not package code: it writes the broker's `cherrypick ...` watchlists (never
+            # an order) with the shared credential, and only lists it made. --built-today: a morning
+            # whose stage-lists build failed writes nothing.
+            argv=(
+                pythonw,
+                _suite_script(launcher, "sync_stage_watchlists.py"),
+                "--apply",
+                "--built-today",
+            ),
+            kind=KIND_DAILY,
+            at_et=tc["stage_watchlists_at"],
+            catchup_minutes=CATCHUP_MINUTES["technicals-stage-watchlists"],
+            trading_days_only=True,
+            enabled=ssw_on,
+            enabled_reason=""
+            if ssw_on
+            else (
+                "disabled in config (technicals.stage_watchlists)"
+                if tc_on
+                else "disabled with technicals-land (it reads what the landing writes)"
+            ),
         ),
     )
     div_on = tc["enabled"] and tc["dividends"]

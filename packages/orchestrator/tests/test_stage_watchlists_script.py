@@ -51,3 +51,10 @@ def test_ours_is_replaced_whole_and_an_unchanged_one_left_alone():
 def test_stale_or_missing_lists_write_nothing():
     assert ssw.plan(DOC, {}, date(2026, 10, 21))["ok"] is False  # five days old
     assert ssw.plan(None, {}, date(2026, 10, 19))["ok"] is False
+
+
+def test_the_scheduled_run_writes_only_lists_built_today():
+    built = dict(DOC, built_at="2026-10-17T10:36:00+00:00")  # 06:36 ET on the 17th
+    assert ssw.plan(built, {}, date(2026, 10, 19), built_on=date(2026, 10, 17))["ok"] is True
+    assert ssw.plan(built, {}, date(2026, 10, 19), built_on=date(2026, 10, 19))["ok"] is False
+    assert ssw.plan(DOC, {}, date(2026, 10, 19), built_on=date(2026, 10, 19))["ok"] is False  # no stamp
