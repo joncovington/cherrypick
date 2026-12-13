@@ -759,6 +759,10 @@ file. The early items' provisional looks and pass tests are in
 
 [Declaration](items/item137.md)
 
+### 140. A video's jade lizard on SLV every week: as shown, with a put wing, and with its repair roll
+
+[Declaration](items/item140.md)
+
 ### 141. A video's same-day SPX butterfly bracket: two flies half a straddle out at 09:45, a center fly bought cheap, all held to the close
 
 [Declaration](items/item141.md)
