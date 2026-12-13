@@ -143,10 +143,12 @@ python tools/supersede_study.py item69 --by 121 --why "the weekly-put automation
 python tools/supersede_study.py item69 --undo
 ```
 
-On the Studies tab a replaced study carries a muted `replaced → #N` chip, the reason on hover, and its
-successor a `replaces #M` chip; in a study's dialog the numbers link to the other study. A study its
-`forward` block judges carries a blue `forward` chip (a paper arm with no script) or `replay + forward`
-(both), with what it waits on in its hover card. A study judged on a replay alone carries neither.
+On the Studies tab a replaced study carries a muted `replaced → #N` chip and its successor a
+`replaces #M` chip; in a study's dialog each is a hover card with the reason and a link to the other
+study. A study its `forward` block judges carries a blue `forward` chip (a paper arm with no script) or
+`replay + forward` (both), with what it waits on in its hover card. A retired row is never read
+forward. The chip follows the `forward` block alone: a study whose script waits on paper data it reads
+by hand (item 69) or on forward rows of its own (item 107) has none.
 
 Check the register with:
 
