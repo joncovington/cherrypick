@@ -32,7 +32,16 @@ function form(over: Partial<JadeLizardForm> = {}): JadeLizardForm {
     ...over,
   };
 }
-const DEFINED = form({ putLong: 90, putWidth: 5, credit: 1.9, maxLoss: 310, cashSecured: null, cashRequired: null, breakevenLow: 93.1 });
+const DEFINED = form({
+  putLong: 90,
+  putWidth: 5,
+  credit: 1.9,
+  maxLoss: 310,
+  cashSecured: null,
+  cashRequired: null,
+  breakevenLow: 93.1,
+  legs: [...form().legs, { option: null, strike: 90, right: "P", qty: 1, bid: 0.2, ask: 0.22 }],
+});
 
 function row(over: Partial<JadeLizardRow>): JadeLizardRow {
   return {
@@ -77,7 +86,8 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   useJadeLizardList: () => ({ data: payload, isLoading: false, isError: false }),
 }));
 
-const { JadeLizardTab, LIZARD_SORTS, applyFilters, returnOnCapital } = await import("../src/pages/Screeners/JadeLizardTab");
+const { JadeLizardTab, LIZARD_SORTS, applyFilters, returnOnCapital, FormBody, otherForm, variantLabel } =
+  await import("../src/pages/Screeners/JadeLizardTab");
 
 function render(url = "/screeners/jade-lizards"): string {
   return renderToString(
@@ -137,5 +147,25 @@ describe("the jade lizard list", () => {
     payload = base([big], ACCT);
     expect(render()).not.toContain(">too large<");
     expect(render("/screeners/jade-lizards?size=all")).toContain(">too large<");
+  });
+
+  it("names the put-spread form the put spread variant, on the chip and as the lightbox's first tab", () => {
+    const r = row({});
+    expect(variantLabel(r, otherForm(r)!)).toBe("Put spread variant");
+    payload = base([r]);
+    const html = render();
+    expect(html).toContain("AAA · Put spread variant");
+    expect(html).not.toContain("put spread form");
+  });
+
+  it("draws the variant in the lightbox as a card: its order as the chain, every leg", () => {
+    const html = renderToString(
+      <MemoryRouter>
+        <FormBody r={row({})} f={DEFINED} account={null} />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('class="pos-chain"');
+    expect(html.match(/class="pos-leg"/g)).toHaveLength(4);
+    expect(html).toContain("put spread 95/90P");
   });
 });

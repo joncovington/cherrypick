@@ -4,7 +4,7 @@ import { FilterGroup, FilterSwitch, SortSection, sortRows, useSortChoice, type S
 import { Pager, usePage } from "../../components/ScopeBar";
 import { useViewChoice } from "../../components/ViewSwitch";
 import { useJadeLizardList } from "../../lib/api";
-import { TradeCards, dayMonth, type TradeCardModel } from "../Live/TradeCard";
+import { TradeCard, TradeCards, dayMonth, type TradeCardModel } from "../Live/TradeCard";
 import { earningsText, fairText } from "./OwnListTab";
 import {
   BoxOpenButton,
@@ -131,8 +131,23 @@ function boxId(r: JadeLizardRow): string {
   return `jl-${r.symbol}`;
 }
 
-export function lizardModel(r: JadeLizardRow, account: string | null, open: ((id: string) => void) | null): TradeCardModel {
-  const f = shownForm(r);
+/** The chip that opens a row's other form: the put-spread form is the "put spread variant". */
+export function variantLabel(r: JadeLizardRow, f: JadeLizardForm): string {
+  return formName(r, f) === "defined" ? "Put spread variant" : "Cash-secured variant";
+}
+
+/** The form the card's chip opens: the one the card does not lead with. */
+export function otherForm(r: JadeLizardRow): JadeLizardForm | null {
+  return shownForm(r).putLong === null ? r.defined : r.classic;
+}
+
+export function lizardModel(
+  r: JadeLizardRow,
+  account: string | null,
+  open: ((id: string) => void) | null,
+  lead?: JadeLizardForm,
+): TradeCardModel {
+  const f = lead ?? shownForm(r);
   const name = formName(r, f);
   const other = name === "classic" ? r.defined : r.classic;
   const unjudged = r.accountForm === null;
@@ -203,13 +218,23 @@ export function lizardModel(r: JadeLizardRow, account: string | null, open: ((id
     extra:
       open && other ? (
         <BoxOpenButton onOpen={() => open(boxId(r))}>
-          {r.symbol} · {FORM_LABEL[formName(r, other)]} form
+          {r.symbol} · {variantLabel(r, other)}
         </BoxOpenButton>
       ) : undefined,
   };
 }
 
-function FormBody({ r, f }: { r: JadeLizardRow; f: JadeLizardForm }) {
+/** A form in the lightbox: the same card, its order as the chain, then its figures and leg quotes. */
+export function FormBody({ r, f, account }: { r: JadeLizardRow; f: JadeLizardForm; account: string | null }) {
+  return (
+    <>
+      <TradeCard m={lizardModel(r, account, null, f)} />
+      <FormTable r={r} f={f} />
+    </>
+  );
+}
+
+function FormTable({ r, f }: { r: JadeLizardRow; f: JadeLizardForm }) {
   return (
     <table className="data-table" aria-label={`${r.symbol} ${FORM_LABEL[formName(r, f)]} form`}>
       <tbody>
@@ -291,13 +316,17 @@ export function JadeLizardTab() {
   const account = data?.account?.name ?? null;
 
   const boxes: ScreenerBox[] = sorted.map((r) => {
-    const tabs = [{ id: "classic", label: "cash-secured" }, ...(r.defined ? [{ id: "defined", label: "put spread" }] : [])];
+    // The lightbox opens on its first tab: the form the card's chip names, so the put spread variant
+    // opens on the put spread.
+    const both = [{ id: "classic", label: "cash-secured" }, ...(r.defined ? [{ id: "defined", label: "put spread" }] : [])];
+    const first = otherForm(r)?.putLong != null ? "defined" : "classic";
+    const tabs = [...both.filter((t) => t.id === first), ...both.filter((t) => t.id !== first)];
     return {
       id: boxId(r),
       kicker: "jade lizards ›",
       title: `${r.symbol} · both forms`,
       tabs,
-      body: (tab) => <FormBody r={r} f={tab === "defined" && r.defined ? r.defined : r.classic} />,
+      body: (tab) => <FormBody r={r} f={tab === "defined" && r.defined ? r.defined : r.classic} account={account} />,
     };
   });
   const box = useScreenerBoxes(boxes);
