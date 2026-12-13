@@ -26,6 +26,7 @@ import { ReportTab } from "./StudyReport";
 import { WeekSummary, mondayOf, useStudyDigest } from "./StudyWeek";
 import { BtRows, type BtRow } from "./BtRows";
 import { useListView } from "../../components/ViewSwitch";
+import { WarnChip } from "../../components/WarnChip";
 import { TaskDetail, ago, etMs, etNowMs, queuePollMs, resultLine, stamp } from "./QueueTab";
 import { VERDICT_STATUSES, resultLabel, statusWord, studyHref, verdictChip } from "./studyIndex";
 import { getJson } from "../../lib/api";
@@ -62,48 +63,64 @@ export const GROUP_WORD: Record<StudyGroup, string> = {
 
 /**
  * What a study is judged on and where it stands among replacements, as chips: a blue `forward` (or
- * `replay + forward`) when its forward block judges it, its forward state on hover; a muted
- * `replaced → #N` naming the item that replaced it, the reason on hover; and a muted `replaces #M`
- * on that successor. `links` makes the item numbers links (the dialog); a tile is a button, so there
- * they stay words.
+ * `replay + forward`) when its forward block judges it; a muted `replaced → #N` naming the item that
+ * replaced it; and a muted `replaces #M` on that successor. A tile and a row are buttons, so there
+ * they are plain chips with the text on hover, and a press opens the dialog; in the dialog
+ * (`inDialog`) each is a hover card (`WarnChip`), the other studies linked inside it.
  */
-export function StudyMarks({ row, links = false }: { row: StudyRow; links?: boolean }) {
-  const item = (id: number) =>
-    links ? (
-      <Link key={id} to={studyHref(`item${String(id)}`)}>
-        #{id}
-      </Link>
-    ) : (
-      `#${String(id)}`
-    );
+export function StudyMarks({ row, inDialog = false }: { row: StudyRow; inDialog?: boolean }) {
   const s = row.supersededBy;
+  const judged = row.judgedOn === "forward" ? "forward" : "replay + forward";
+  const forwardText = row.waitingLine ?? "Paper sessions read as they settle.";
+  const forwardTitle = row.judgedOn === "forward" ? "Judged on its forward block" : "Judged on a replay and its forward block";
+  const nums = (ids: number[]) => ids.map((id) => `#${String(id)}`).join(", ");
+  const link = (id: number) => (
+    <Link key={id} to={studyHref(`item${String(id)}`)}>
+      item {id}
+    </Link>
+  );
+  if (!inDialog) {
+    return (
+      <>
+        {row.judgedOn !== "replay" ? (
+          <span className="chip chip-hold study-forward" title={`${forwardTitle}: ${forwardText}`}>
+            {judged}
+          </span>
+        ) : null}
+        {s ? (
+          <span className="chip muted study-replaced" title={`Replaced by item ${String(s.by)} on ${s.on}: ${s.why}`}>
+            replaced → {nums([s.by])}
+          </span>
+        ) : null}
+        {row.supersedes.length > 0 ? (
+          <span className="chip muted study-replaces" title="The closed studies this item replaced">
+            replaces {nums(row.supersedes)}
+          </span>
+        ) : null}
+      </>
+    );
+  }
   return (
     <>
       {row.judgedOn !== "replay" ? (
-        <span
-          className="chip chip-hold study-forward"
-          title={row.waitingLine ?? "Judged on its forward block: paper sessions read as they settle."}
-        >
-          {row.judgedOn === "forward" ? "forward" : "replay + forward"}
-        </span>
+        <WarnChip tone="hold" label={judged} title={forwardTitle}>
+          {forwardText}
+        </WarnChip>
       ) : null}
       {s ? (
-        <span className="chip muted study-replaced" title={`Replaced by item ${String(s.by)} on ${s.on}: ${s.why}`}>
-          replaced → {item(s.by)}
-        </span>
+        <WarnChip tone="plain" label={`replaced → ${nums([s.by])}`} title={`Replaced on ${s.on}`}>
+          {link(s.by)} now answers its question: {s.why}.
+        </WarnChip>
       ) : null}
       {row.supersedes.length > 0 ? (
-        <span className="chip muted study-replaces" title="The closed studies this item replaced">
-          replaces{" "}
-          {links
-            ? row.supersedes.map((id, i) => (
-                <span key={id}>
-                  {i > 0 ? ", " : ""}
-                  {item(id)}
-                </span>
-              ))
-            : row.supersedes.map((id) => `#${String(id)}`).join(", ")}
-        </span>
+        <WarnChip tone="plain" label={`replaces ${nums(row.supersedes)}`} title="Closed studies this item replaced">
+          {row.supersedes.map((id, i) => (
+            <span key={id}>
+              {i > 0 ? ", " : ""}
+              {link(id)}
+            </span>
+          ))}
+        </WarnChip>
       ) : null}
     </>
   );
@@ -1084,7 +1101,7 @@ export function StudyDialogBody({
             {statusWord(row.status)}
           </span>
           <Verdicts row={row} />
-          <StudyMarks row={row} links />
+          <StudyMarks row={row} inDialog />
           <Link to={studyHref(row.study)} className="study-dialog-link" title="This study's link">
             ?study={row.study}
           </Link>

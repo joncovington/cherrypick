@@ -750,6 +750,15 @@ describe("replaced studies and forward-judged studies", () => {
     expect(out).toContain("study-forward");
   });
 
+  it("the dialog's chips are hover cards holding the reason and the forward state", () => {
+    const out = dialog(replaced);
+    expect(out).toMatch(/warn-chip-btn[^>]*>replaced → #121</);
+    expect(out).toContain("now answers its question: the weekly-put automations carry it.");
+    const fwd = dialog(forward);
+    expect(fwd).toContain('class="chip chip-hold warn-chip-btn"');
+    expect(fwd).toContain("Collecting: 12 of 30 sessions.");
+  });
+
   it("the dialog links the successor and what it replaces", () => {
     expect(dialog(replaced)).toContain(`href="${studyHref("item121")}"`);
     const out = dialog(successor);
