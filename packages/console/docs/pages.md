@@ -882,7 +882,11 @@ task running now as a large tile first. A finished tile's big word is the regist
 "2 pass · 5 fail" when the newest result's arms disagree; an in-progress tile shows its step and one
 segment per queue step; a declared one what it expects; each carries stale (a replay correction since
 the result) and its window, read from the result, and provisional, read from the register's row (its
-outcome says so: an earlier study read the data, or the holdout was small). A tile whose newest result names a
+outcome says so: an earlier study read the data, or the holdout was small). Each also carries a blue `forward` (or
+`replay + forward`) chip when its register row's `forward` block judges it, a muted `replaced → #N`
+when another item replaced it, and a muted `replaces #M` on that successor (`StudyMarks`, from the
+board's `judged_on`, `superseded_by` and `supersedes`); on a tile or row the text is on hover, and in
+the lightbox each is a hover card (`WarnChip`) linking the other study. A tile whose newest result names a
 runner run (a study script's own label is passed over) also draws that run in brief,
 from one `GET /api/backtest/summaries?ids=` read for the board (`read summaries`): each arm's
 running net as a thin line, the arm with the highest mean drawn over the rest, and that arm's
