@@ -24,57 +24,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from cherrypick.core import incomerules, legbars
+from cherrypick.core import incomerules, jadelizard
 
-PUT_DELTA = 0.25
-MAX_LOSS = 350.0  # dollars, the put-spread form's cap (user's credit-spread sizing, 2026-11-20)
+PUT_DELTA = jadelizard.PUT_DELTA
+MAX_LOSS = jadelizard.MAX_LOSS
 TESTED = "item 140 (SLV jade lizard) failed; no tested edge"
 HALF_DAY = "half-day session"
-
-
-def _calls_above(pool: list[dict], spot: float) -> list[dict]:
-    return sorted((o for o in pool if o["right"] == "C" and o["strike"] > spot), key=lambda o: o["strike"])
-
-
-def _form(put: dict, wing: dict | None, cs: dict, cl: dict, bars: dict | None) -> dict | None:
-    """One form's figures, or None when it does not price or fails the gate."""
-    legs = [(put, -1), (cs, -1), (cl, 1)] + ([(wing, 1)] if wing else [])
-    p = legbars.structure_prices(legs)
-    if p is None:
-        return None
-    credit = p["working"]
-    call_width = cl["strike"] - cs["strike"]
-    if credit < call_width - 1e-9:
-        return None
-    put_width = put["strike"] - wing["strike"] if wing else None
-    loss = (put_width if wing else put["strike"]) - credit
-    return {
-        "put_long": wing["strike"] if wing else None,
-        "put_width": put_width,
-        "call_short": cs["strike"],
-        "call_long": cl["strike"],
-        "call_width": round(call_width, 4),
-        "credit": credit,
-        "credit_mid": p["mid"],
-        "credit_natural": p["natural"],
-        "max_loss": round(loss * 100, 2),
-        "cash_secured": None if wing else round(put["strike"] * 100, 2),
-        "breakeven_low": round(put["strike"] - credit, 4),
-        "breakeven_high": None,
-        "passes": legbars.structure_passes(legs, bars) if bars else None,
-        "legs": [{"option": q.get("option"), "strike": q["strike"], "right": q["right"], "qty": n,
-                  "bid": q.get("bid"), "ask": q.get("ask")} for q, n in legs],
-    }  # fmt: skip
-
-
-def _best_call(put: dict, wing: dict | None, calls: list[dict], bars: dict | None) -> dict | None:
-    """The farthest one-strike call spread whose form clears the gate."""
-    best = None
-    for cs, cl in zip(calls, calls[1:], strict=False):
-        f = _form(put, wing, cs, cl, bars)
-        if f is not None:
-            best = f
-    return best
 
 
 def build_row(
@@ -98,8 +53,8 @@ def build_row(
         return None, "no put within the delta tolerance"
     if put is None:
         return None, "no priced put out of the money"
-    calls = _calls_above(priced, spot)
-    classic = _best_call(put, None, calls, bars)
+    calls = jadelizard.calls_above(priced, spot)
+    classic = jadelizard.best_call(put, None, calls, bars)
     if classic is None:
         return None, "no call spread clears its width"
     defined = None
@@ -107,7 +62,7 @@ def build_row(
         (o for o in priced if o["right"] == "P" and o["strike"] < put["strike"]), key=lambda o: o["strike"]
     )
     for w in wings:  # widest first
-        f = _best_call(put, w, calls, bars)
+        f = jadelizard.best_call(put, w, calls, bars)
         if f is not None and f["max_loss"] <= MAX_LOSS + 1e-9:
             defined = f
             break

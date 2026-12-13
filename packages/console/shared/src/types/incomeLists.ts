@@ -220,6 +220,9 @@ export interface JadeLizardForm {
   maxLoss: number;
   /** The put's strike x 100; null for the put-spread form. */
   cashSecured: number | null;
+  /** The cash-secured form's hold: (strike - credit + call width) x 100, as the broker holds it in
+   *  an IRA; null for the put-spread form, whose hold is its max loss. */
+  cashRequired: number | null;
   breakevenLow: number;
   /** Always null: the credit covers the call width, so there is no upside loss. */
   breakevenHigh: number | null;
@@ -244,7 +247,7 @@ export interface JadeLizardRow {
   leveraged: string | null;
   /** manage's choice for the sized account; null when no evaluation judged the row. */
   accountForm: JadeLizardFormName | null;
-  /** The short put's buying power on the sized account (cash-secured, or Reg T); null unjudged. */
+  /** The cash-secured hold manage judged the account against; null unjudged or on margin. */
   accountBp: number | null;
 }
 

@@ -57,8 +57,9 @@ thresholds.
   account's sizing fits it (`fits ×1`) or which cap stops it.
 - **jade lizards** (`/screeners/jade-lizards`): a short put near 0.25 delta and a call spread one strike
   wide whose whole credit covers the call width, so nothing is lost above, on the 30 to 45 day monthly.
-  Each card leads with the form your account takes: **cash-secured** when one contract's strike × 100 fits
-  the buying power available, else **put spread**, which adds a long put so the most it can lose is $350.
+  Each card leads with the form your account takes. A margin account always takes the **put spread**, which
+  adds a long put so the most it can lose is $350. A cash account or an IRA takes **cash-secured** when its
+  hold fits the buying power available: the put's cash less the credit, plus the call spread's width.
   A card shows the credit, max loss, capital required, return on that capital and the breakeven; the other
   form opens from the blue chip. With no account sizing for the session the card is marked `unmarked` and
   shows both forms. A half-day session builds no rows.

@@ -20,6 +20,7 @@ function form(over: Partial<JadeLizardForm> = {}): JadeLizardForm {
     creditNatural: 2.05,
     maxLoss: 9290,
     cashSecured: 9500,
+    cashRequired: 9390,
     breakevenLow: 92.9,
     breakevenHigh: null,
     passes: true,
@@ -31,7 +32,7 @@ function form(over: Partial<JadeLizardForm> = {}): JadeLizardForm {
     ...over,
   };
 }
-const DEFINED = form({ putLong: 90, putWidth: 5, credit: 1.9, maxLoss: 310, cashSecured: null, breakevenLow: 93.1 });
+const DEFINED = form({ putLong: 90, putWidth: 5, credit: 1.9, maxLoss: 310, cashSecured: null, cashRequired: null, breakevenLow: 93.1 });
 
 function row(over: Partial<JadeLizardRow>): JadeLizardRow {
   return {
@@ -124,8 +125,9 @@ describe("the jade lizard list", () => {
 
   it("never sorts by credit or return, and states return on the form's capital", () => {
     expect(LIZARD_SORTS.map((s) => s.id)).toEqual(["symbol", "max-loss", "capital", "expiry"]);
-    expect(returnOnCapital(row({}), DEFINED)).toBeCloseTo(190 / 310);
-    expect(returnOnCapital(row({}), form())).toBeCloseTo(210 / 9500);
+    expect(returnOnCapital(row({}), DEFINED)).toBeCloseTo(190 / 310, 6);
+    // The cash-secured hold: (95 - 2.10 + 1) x 100, the put's cash net of the credit plus the call width.
+    expect(returnOnCapital(row({}), form())).toBeCloseTo(210 / 9390, 6);
   });
 
   it("hides a row no form fits by default, and marks it when shown", () => {

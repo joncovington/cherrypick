@@ -66,7 +66,7 @@ from datetime import date
 from typing import Any
 
 from cherrypick.core import fees as _fees
-from cherrypick.core import legbars
+from cherrypick.core import jadelizard, legbars
 
 from cherrypick.manage import portfolio as _portfolio
 from cherrypick.manage import pricing
@@ -590,11 +590,6 @@ def views(entry: dict[str, Any]) -> list[tuple[dict[str, Any], frozenset[str]]]:
     return [(entry, ALL_KINDS - {"covered_call"}), (cc_entry, frozenset({"covered_call"}))]
 
 
-# The jade lizard list's short-put delta (technicals `jadelizards.PUT_DELTA`), mirrored: manage does
-# not import technicals.
-LIZARD_PUT_DELTA = 0.25
-
-
 def screen_fit(
     entry: dict[str, Any],
     options: list[dict],
@@ -633,20 +628,36 @@ def lizard_fit(
     entry: dict[str, Any], options: list[dict], tol: float, basis: str, available: float | None
 ) -> dict[str, dict[str, Any]]:
     """The jade lizard list's form for this account, by put strike on the `cs` chain (the list's
-    30-45 day monthly): {strike: {cash_secured, bp, form}} for every out-of-the-money put within
-    `tol` of `LIZARD_PUT_DELTA`. `form` is `classic` when one contract's strike x 100 is within the
-    buying power available, else `defined` (the put-spread form); None when that is unknown. `bp` is
-    the short put's buying power on this account (cash-secured, or Reg T)."""
+    30-45 day monthly): {strike: {cash_required, bp, form}} for every out-of-the-money put within
+    `tol` of the lizard's put delta (`cherrypick.core.jadelizard`).
+
+    - A margin or portfolio-margin account always takes `defined`, the put-spread form (user
+      2026-12-13): the broker's margin hold on the naked put is stricter than Reg T, so no estimate.
+    - A cash account or an IRA takes `classic` when the cash-secured hold, (strike - credit + call
+      width) x 100 on the call spread the list picks (`jadelizard.best_call`), is within the buying
+      power available, else `defined`. No call spread clears the width: no entry. Unknown buying
+      power: `form` None. `bp` is that hold."""
     spot = _f(entry.get("spot")) or 0.0
+    calls = jadelizard.calls_above(options, spot)
     out: dict[str, dict[str, Any]] = {}
     for o in options:
-        if o["right"] != "P" or o["strike"] >= spot or abs(abs(o["delta"]) - LIZARD_PUT_DELTA) > tol + 1e-9:
+        if (
+            o["right"] != "P"
+            or o["strike"] >= spot
+            or abs(abs(o["delta"]) - jadelizard.PUT_DELTA) > tol + 1e-9
+        ):
             continue
-        u = unit({"kind": "short_put", "legs": [(o, -1)]}, entry, basis, None)
-        bp = None if u is None or u["bp"] is None else round(u["bp"], 2)
-        secured = round(o["strike"] * 100, 2)
-        form = None if available is None else ("classic" if secured <= available else "defined")
-        out[f"{o['strike']:g}"] = {"cash_secured": secured, "bp": bp, "form": form}
+        classic = jadelizard.best_call(o, None, calls, None)
+        if classic is None:
+            continue
+        need = classic["cash_required"]
+        if basis in ("margin", "portfolio_margin"):
+            form = "defined"
+        elif available is None:
+            form = None
+        else:
+            form = "classic" if need <= available else "defined"
+        out[f"{o['strike']:g}"] = {"cash_required": need, "bp": need, "form": form}
     return out
 
 

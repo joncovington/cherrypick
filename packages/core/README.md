@@ -80,6 +80,7 @@ cherrypick/core/
   environment.py   the suite's one market-environment label
   external_report.py  the external-reports contract (one JSON file per report)
   incomerules.py   the income screens' strike rule
+  jadelizard.py    the jade lizard's pick and figures
   indicators.py    the textbook indicators (SMA, EMA, RSI, ATR, ADX, stochastic, MACD, ...)
   killcriteria.py  a live arm's written, frozen condition for being wrong
   legbars.py       liquidity bars for a leg or a spread
