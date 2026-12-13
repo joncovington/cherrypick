@@ -9,8 +9,10 @@ A script rather than package code, because it reaches the broker. It is a write 
 watchlist, never an order -- so it follows the universe watchlist's rules (scripts/
 build_stock_universe.py `watchlist`):
 
-- it shows its plan and writes nothing without `--apply`, and is run by hand: it is not scheduled
-  (2026-10-17), so nothing writes these lists unless a person runs it;
+- it shows its plan and writes nothing without `--apply`. It runs by hand, or as the orchestrator's
+  `technicals-stage-watchlists` job when `technicals.stage_watchlists` is on (off by default): a
+  morning-pipeline step right after the lists are built, with `--built-today`, so a morning whose
+  build failed writes nothing rather than mirroring the previous file;
 - it only ever replaces a list it created, marked by the `cherrypick` group: a same-named list
   without it is a person's, and a replace drops every entry left out, so it is refused;
 - a list our rule leaves empty today is left as it was, not emptied, and said so;
@@ -20,7 +22,7 @@ build_stock_universe.py `watchlist`):
 Unlike the universe's, there is no shrink guard: a stage list turning over most of its names in a
 day is the rule working, not a broken build.
 
-    python scripts/sync_stage_watchlists.py [--apply]
+    python scripts/sync_stage_watchlists.py [--apply] [--built-today]
 """
 
 from __future__ import annotations
@@ -30,8 +32,9 @@ import asyncio
 import json
 import sys
 import urllib.parse
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
@@ -72,10 +75,22 @@ def plan_one(name: str, symbols: list[str], existing: dict | None) -> dict:
     return {"name": name, "action": "replace", "add": add, "remove": remove, "entries": want}
 
 
-def plan(doc: dict | None, existing: dict[str, dict], today: date) -> dict:
-    """The whole sync: refused outright when there is no stage-lists file or it is stale."""
+ET = ZoneInfo("America/New_York")
+
+
+def built_day(doc: dict) -> date | None:
+    """The Eastern date the stage-lists file was built, from its `built_at` stamp."""
+    stamp = doc.get("built_at")
+    return datetime.fromisoformat(stamp).astimezone(ET).date() if stamp else None
+
+
+def plan(doc: dict | None, existing: dict[str, dict], today: date, built_on: date | None = None) -> dict:
+    """The whole sync: refused outright when there is no stage-lists file, it is stale, or (given
+    `built_on`) it was not built that day."""
     if not doc:
         return {"ok": False, "reason": "no stage-lists file; run python -m cherrypick.technicals stage-lists"}
+    if built_on is not None and built_day(doc) != built_on:
+        return {"ok": False, "reason": f"the stage lists for {doc['session']} were not built on {built_on}"}
     age = (today - date.fromisoformat(doc["session"])).days
     if age > MAX_AGE_DAYS:
         return {"ok": False, "reason": f"the stage lists are for {doc['session']}, {age} days old"}
@@ -97,6 +112,11 @@ def body(name: str, entries: list[str]) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--apply", action="store_true", help="write to tastytrade (default: show the plan)")
+    ap.add_argument(
+        "--built-today",
+        action="store_true",
+        help="write nothing unless the stage-lists file was built today, Eastern (the scheduled run)",
+    )
     args = ap.parse_args(argv)
 
     from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
@@ -119,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
             for w in await PrivateWatchlist.get(session)
             if w.name.startswith(PREFIX)
         }
-        p = plan(doc, existing, date.today())
+        p = plan(doc, existing, date.today(), datetime.now(ET).date() if args.built_today else None)
         if not p["ok"]:
             return p
         for item in p["lists"]:

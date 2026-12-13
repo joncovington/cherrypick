@@ -757,6 +757,12 @@ def technicals_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         # names only (`python -m cherrypick.technicals stage-lists`), scored against the vendor's
         # where one is filed for the session (none after 2026-10-23).
         "stage_lists_at": tc.get("stage_lists_at", "06:35"),
+        # `stage_watchlists`: scripts/sync_stage_watchlists.py --apply, which mirrors those lists to
+        # the broker's `cherrypick ...` watchlists. A write to the account (a watchlist, never an
+        # order), so OFF by default. A morning-pipeline step after the lists; `stage_watchlists_at`
+        # is its time when the pipeline is off.
+        "stage_watchlists": bool(tc.get("stage_watchlists", False)),
+        "stage_watchlists_at": tc.get("stage_watchlists_at", "06:40"),
         # `history_at` / `fundamentals_at`: the history store's daily top-up from the local Dolt clones
         # (`history land`, every listed name's bars, ~20 s; `history fundamentals`, the weekly estimate
         # snapshots and quarterly statements, ~10 s), which the board's fundamentals score reads.

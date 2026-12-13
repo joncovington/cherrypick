@@ -173,7 +173,9 @@ sections at the end are the full text behind CLAUDE.md's condensed rules, under 
   with the channel rule (99% and 76% with the excess rule before it, which promoted a name to
   confirmed a step sooner). The vendor's watchlists carry no date, so each session is scored against
   the vendor's filed under it and the one before, to learn which close its evening lists describe.
-  Mirrored to tastytrade by hand (`scripts/sync_stage_watchlists.py --apply`), never on a schedule.
+  Mirrored to the broker's `cherrypick ...` watchlists by `scripts/sync_stage_watchlists.py --apply`:
+  by hand, or each trading morning right after the build when the orchestrator's
+  `technicals.stage_watchlists` is on (off by default).
 - **The earnings calendar** (`earnings_calendar.py`, `earnings-calendar`): every announcement in the next 30 days, joined from local data
   and the local Dolt.
   - **Date and time:** a confirmed broker date wins, then Dolt's, then a broker estimate. The time of
