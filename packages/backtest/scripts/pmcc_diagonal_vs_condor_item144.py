@@ -231,6 +231,60 @@ def costs(symbol: str, legs: list[dict], quotes: str, closing: bool) -> float:
 
 
 # ------------------------------------------------------------------------------------------------
+# Pure: the IV report (reported beside, never judged).
+
+
+def atm_iv(chain) -> float | None:
+    """The chain's at-the-money implied volatility: the two-sided call nearest the forward's."""
+    if chain in (None, NOT_FETCHED) or not chain.forward:
+        return None
+    ks = [k for k, q in chain.by["C"].items() if legbars.two_sided(q)]
+    if not ks:
+        return None
+    return chain.iv(chain.by["C"][min(ks, key=lambda k: (abs(k - chain.forward), k))])
+
+
+def iv_report(rows: list[dict]) -> dict:
+    """Each arm's trades by entry IV against the name's own entries (its lower, middle and upper third,
+    read over the whole sample: hindsight, a report only) and by whether IV rose or fell to the exit:
+    trades, net and return on risk in each."""
+    by_name: dict[str, list[float]] = {}
+    for r in rows:
+        if r.get("iv0") is not None:
+            by_name.setdefault(r.get("symbol") or "", []).append(r["iv0"])
+
+    def third(r):
+        ivs = sorted(by_name.get(r.get("symbol") or "", []))
+        if r.get("iv0") is None or len(ivs) < 3:
+            return "unknown"
+        rank = sum(1 for x in ivs if x < r["iv0"]) / len(ivs)
+        return "low" if rank < 1 / 3 else "middle" if rank < 2 / 3 else "high"
+
+    def move(r):
+        if r.get("iv0") is None or r.get("iv1") is None:
+            return "unknown"
+        return "rose" if r["iv1"] > r["iv0"] else "fell"
+
+    def cut(key):
+        out: dict[str, dict] = {}
+        for r in rows:
+            g = out.setdefault(key(r), {"n": 0, "net": 0.0, "bp": 0.0})
+            g["n"] += 1
+            g["net"] += r["net"]
+            g["bp"] += r["bp"]
+        return {
+            k: {
+                "n": g["n"],
+                "net": round(g["net"], 2),
+                "return_on_risk": round(g["net"] / g["bp"], 4) if g["bp"] else None,
+            }
+            for k, g in sorted(out.items())
+        }
+
+    return {"entry_iv": cut(third), "iv_change": cut(move)}
+
+
+# ------------------------------------------------------------------------------------------------
 # Pure: the diagonal.
 
 
@@ -286,6 +340,8 @@ def run_diagonal(c: dict, chains) -> dict:
         "delta": delta,
         "fwd0": l0.forward,
         "fwd1": fwd1,
+        "iv0": atm_iv(l0),
+        "iv1": atm_iv(long_on(c["close"])),
         "exit": c["close"],
         "why": "rolled, closed" if rolled is not None else "roll refused, closed",
         "stale": stale,
@@ -334,6 +390,8 @@ def run_otm(c: dict, chains, arm: str) -> dict:
         "delta": 100.0 * (ld - sd),
         "fwd0": n0.forward,
         "fwd1": (n1.forward if n1 not in (None, NOT_FETCHED) else None) or n0.forward,
+        "iv0": atm_iv(n0),
+        "iv1": atm_iv(n1),
         "exit": c["roll"],
         "why": "closed before the front expiry",
         "stale": stale,
@@ -404,6 +462,8 @@ def run_condor(c: dict, chains) -> dict:
         "delta": delta,
         "fwd0": ch0.forward,
         "fwd1": (ch1.forward if ch1 not in (None, NOT_FETCHED) else None) or ch0.forward,
+        "iv0": atm_iv(ch0),
+        "iv1": atm_iv(ch1),
         "exit": exit_,
         "why": why,
         "stale": stale,
@@ -423,6 +483,8 @@ def row(c: dict, a: dict, rate: float, mult: float = 1.0) -> dict:
         "rate": rate,
         "financed": checks.financed_delta(a["delta"], a["fwd0"], a["fwd1"], a["bp"], rate, a["days"]),
         "why": a["why"],
+        "iv0": a.get("iv0"),
+        "iv1": a.get("iv1"),
     }
 
 
@@ -622,6 +684,7 @@ def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
     }
     small = [r for r in arms.get("diagonal", []) if r["bp"] <= SPEC["account_debit"]]
     doc["diagonal_within_account_debit"] = report(small)
+    doc["iv"] = {a: iv_report(rows) for a, rows in arms.items() if rows}
     for k in ("skips", "exits", "stale_marks", "planned", "names"):
         if k in extra:
             doc[k] = extra[k]

@@ -240,3 +240,19 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path, monkeypa
     assert phase["done"] == phase["total"] > 0
     assert len(got.model["diagonal"]) >= 6 and {r["symbol"] for r in got.model["diagonal"]} == {"AAA", "BBB"}
     assert set(doc["beside"]) == {f"{a}@{s}" for a in m.ARMS for s, _ in m.STRESSES}
+
+
+def test_iv_report_splits_by_entry_third_and_change():
+    rows = [
+        {"symbol": "A", "iv0": 0.2, "iv1": 0.3, "net": 10.0, "bp": 100.0},
+        {"symbol": "A", "iv0": 0.3, "iv1": 0.2, "net": -5.0, "bp": 100.0},
+        {"symbol": "A", "iv0": 0.4, "iv1": 0.5, "net": 20.0, "bp": 100.0},
+        {"symbol": "B", "iv0": None, "iv1": None, "net": 1.0, "bp": 50.0},
+    ]
+    rep = m.iv_report(rows)
+    assert rep["entry_iv"]["low"] == {"n": 1, "net": 10.0, "return_on_risk": 0.1}
+    assert rep["entry_iv"]["middle"]["n"] == 1
+    assert rep["entry_iv"]["high"]["net"] == 20.0
+    assert rep["entry_iv"]["unknown"]["n"] == 1
+    assert rep["iv_change"]["rose"] == {"n": 2, "net": 30.0, "return_on_risk": 0.15}
+    assert rep["iv_change"]["fell"]["net"] == -5.0

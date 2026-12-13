@@ -56,13 +56,17 @@ month or set it beside a condor.
   beside each verdict, and for the diagonal less the condor on return on risk in the same cycles
   (`diagonal_less_condor_return_on_risk`).
 - **Name split (B9):** applies, about 150 names.
-- **Reported beside, never judged:** each arm under the cost stresses; how cycles closed (rolled or
-  roll refused; take profit or 21 days); why cycles were skipped; the diagonal less the condor; the
-  diagonal within the account's debit; each name half's verdict.
-- **Declared limits (B11):** the names are today's options-tradable list (hindsight); daily closes
-  only; early assignment of the short call (before a dividend, say) is not modelled; the diagonal
-  holds through earnings and the condor may, with no earnings filter on either; the forward and deltas
-  come from each chain at r = 0.
+- **Reported beside, never judged:** each arm under the cost stresses; how cycles closed (rolled or roll
+  refused; take profit or 21 days); why cycles were skipped; the diagonal less the condor; the diagonal
+  within the account's debit; each name half's verdict; each arm's trades by entry IV (the at-the-money
+  call's IV on the long leg's expiry (the condor's front), in the lower, middle or upper third of that
+  name's entries) and by whether that IV rose or fell to the exit, with trades, net and return on risk
+  in each (`iv`).
+- **Declared limits (B11):** the names are today's options-tradable list (hindsight); the IV thirds are
+  cut over the whole sample's entries, which no trader had at entry, so they describe the regimes and
+  are no entry filter; daily closes only; early assignment of the short call (before a dividend, say) is
+  not modelled; the diagonal holds through earnings and the condor may, with no earnings filter on
+  either; the forward and deltas come from each chain at r = 0.
 - **Forward check:** none at declaration. A pass changes a paper surface (below), and its forward
   check is declared in that change before it trades.
 - **Data:** the names' end-of-day chains: the front from entry to roll, the next monthly from entry to

@@ -56,12 +56,16 @@ time-spread scanner has no tested edge, and no study compared exits on single-na
   reported beside each verdict.
 - **Name split (B9):** applies, about 150 names.
 - **Reported beside, never judged:** every shape and exit on its own trades (the kit's bars at 2,000
-  resamples, `absolute`); each arm under the cost stresses; how trades closed; why entries were
-  skipped; each name half's verdict.
-- **Declared limits (B11):** the names are today's options-tradable list (hindsight); daily closes
-  only, so a stop or a target within a day is not seen and is taken at that day's close; the expiry
-  session's front mid stands in for its settlement; American options and early assignment of the short
-  front call are not modelled; the forward and deltas come from each chain at r = 0.
+  resamples, `absolute`); each arm under the cost stresses; how trades closed; why entries were skipped;
+  each name half's verdict; each arm's trades by entry IV (the at-the-money call's IV on the long leg's
+  expiry, the front for the butterfly, in the lower, middle or upper third of that name's entries) and
+  by whether that IV rose or fell to the exit, with trades, net and return on risk in each (`iv`).
+- **Declared limits (B11):** the names are today's options-tradable list (hindsight); the IV thirds are
+  cut over the whole sample's entries, which no trader had at entry, so they describe the regimes and
+  are no entry filter; daily closes only, so a stop or a target within a day is not seen and is taken at
+  that day's close; the expiry session's front mid stands in for its settlement; American options and
+  early assignment of the short front call are not modelled; the forward and deltas come from each chain
+  at r = 0.
 - **Forward check:** none at declaration. A pass changes the manage ruleset (below), and its forward
   check is declared in that change.
 - **Data:** the names' end-of-day chains, two requests per entry (front and back) from the entry
