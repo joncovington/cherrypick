@@ -1,0 +1,118 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { ConsoleConfig } from "../src/config.js";
+import { readJadeLizardList } from "../src/readers/incomeLists.js";
+
+/**
+ * The jade lizard list: the reader renames `technicals income-lists`' lizard rows
+ * (`jadelizards.build_row`, file version 4), joins manage's form for the account
+ * (`candidates.lizard_fit`) by put strike, and decides nothing.
+ */
+
+let tmp: string;
+let config: ConsoleConfig;
+let manage: string;
+
+function write(name: string, doc: unknown): void {
+  const dir = path.join(tmp, "technicals", "income-lists");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), JSON.stringify(doc));
+}
+
+const leg = (strike: number, right: string, qty: number) => ({ option: null, strike, right, qty, bid: 1, ask: 1.1 });
+const CLASSIC = {
+  put_long: null,
+  put_width: null,
+  call_short: 107,
+  call_long: 108,
+  call_width: 1,
+  credit: 2.1,
+  credit_mid: 2.15,
+  credit_natural: 2.05,
+  max_loss: 9290,
+  cash_secured: 9500,
+  breakeven_low: 92.9,
+  breakeven_high: null,
+  passes: true,
+  legs: [leg(95, "P", -1), leg(107, "C", -1), leg(108, "C", 1)],
+};
+const DEFINED = { ...CLASSIC, put_long: 90, put_width: 5, credit: 1.9, max_loss: 310, cash_secured: null, breakeven_low: 93.1 };
+const ROW = {
+  symbol: "AAA",
+  type: "Stock",
+  spot: 100,
+  expiry: "2027-01-15",
+  dte: 35,
+  window: "30-45",
+  short_put: { strike: 95, option: null, delta: -0.25, bid: 2, ask: 2 },
+  classic: CLASSIC,
+  defined: DEFINED,
+  earnings: "clear",
+  earnings_date: null,
+  leveraged: null,
+};
+
+function doc(lizards: unknown[] | undefined) {
+  return {
+    version: lizards === undefined ? 3 : 4,
+    session: "2026-12-11",
+    built_at: "2026-12-11T20:10:00Z",
+    chain_taken_at: "2026-12-11T19:45:00Z",
+    chain_complete: true,
+    rule: { jade_lizards: { put_delta: 0.25, max_loss: 350, tested: "item 140 failed" } },
+    names: 400,
+    lists: { "short-puts": [], ...(lizards === undefined ? {} : { "jade-lizards": lizards }) },
+    dropped: { "jade-lizards": { "no call spread clears its width": 12 } },
+  };
+}
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "jl-"));
+  manage = path.join(tmp, "manage");
+  config = { paths: { technicalsDir: path.join(tmp, "technicals"), manageDir: manage } } as unknown as ConsoleConfig;
+});
+
+describe("readJadeLizardList", () => {
+  it("renames both forms and leaves every row unjudged with no evaluation", () => {
+    write("2026-12-11.json", doc([ROW, { ...ROW, symbol: "BBB", defined: null }]));
+    const p = readJadeLizardList(config, null);
+    expect(p.built).toBe(true);
+    expect(p.account).toBeNull();
+    expect(p.rule).toEqual({ putDelta: 0.25, maxLoss: 350, tested: "item 140 failed" });
+    expect(p.dropped).toEqual({ "no call spread clears its width": 12 });
+    const [a, b] = p.rows;
+    expect(a.classic.cashSecured).toBe(9500);
+    expect(a.defined?.putWidth).toBe(5);
+    expect(a.defined?.maxLoss).toBe(310);
+    expect(a.classic.legs).toHaveLength(3);
+    expect(a.accountForm).toBeNull();
+    expect(b.defined).toBeNull();
+  });
+
+  it("joins manage's form for the account by put strike", () => {
+    write("2026-12-11.json", doc([ROW, { ...ROW, symbol: "NEW" }]));
+    fs.mkdirSync(manage, { recursive: true });
+    const screen_fit = {
+      AAA: { short_put: {}, covered_call: 0, jade_lizard: { "95": { cash_secured: 9500, bp: 9290, form: "defined" } } },
+    };
+    const evalDoc = {
+      accounts: [{ account: "****1234", portfolio: { candidates: { account_basis: "cash", available_bp: 8000, screen_fit } } }],
+    };
+    fs.writeFileSync(path.join(manage, "eval-2026-12-11.json"), JSON.stringify(evalDoc));
+    const p = readJadeLizardList(config, null);
+    expect(p.account).toEqual({ name: "****1234", basis: "cash", availableBp: 8000 });
+    expect(p.rows.map((r) => [r.symbol, r.accountForm, r.accountBp])).toEqual([
+      ["AAA", "defined", 9290],
+      ["NEW", null, null], // a name manage did not judge stays unjudged
+    ]);
+  });
+
+  it("an older file has no list: built false, never an empty list", () => {
+    write("2026-12-10.json", doc(undefined));
+    const p = readJadeLizardList(config, null);
+    expect(p.built).toBe(false);
+    expect(p.rows).toEqual([]);
+  });
+});
