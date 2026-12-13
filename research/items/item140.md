@@ -6,7 +6,10 @@ lose, about 39 days out, half the credit taken or the trade managed at 21 days; 
 the same shape to repair a losing short put, rolling it down and out at 21 days and paying for the
 roll with a call spread. The owner's calls of the same day: SLV alone, from 2020 to the latest stored
 session; a new lizard every week; three arms, the trade as shown, the same with a put wing that fits
-the account's loss limit, and the repair roll as a pinned rule. Declared before any price is read
+the account's loss limit, and the repair roll as a pinned rule. The user's calls after the first draft
+(2026-12-13): the call spread is one listed strike step wide rather than a fixed $1, so the rule keeps
+its meaning at SLV's lower prices, and the repair rolls down and out as written below (approved as
+built). Declared before any price is read
 for it; only the store's session ledger was read (SLV's end-of-day chains are stored from
 2022-05-19).*
 
@@ -27,8 +30,10 @@ spread above the put or read a metals fund.
   on a tie). Lizards overlap: a new one opens each week whatever is still open.
   - Sell one put at the listed strike whose delta is nearest -0.25 (deltas from the kit's `Chain`,
     Black-76 off the parity forward), quoted with a bid.
-  - Sell a $1-wide call spread above the forward: of the listed spreads whose credit, with the put's,
-    is above $1 at mid, the farthest out. The short call is quoted with a bid and the long call
+  - Sell a call spread above the forward, as wide as the narrowest step between the call strikes
+    listed above the forward on that chain (often $0.50 at low prices, $1 higher up): of those
+    spreads whose credit, with the put's, is above that width at mid, the farthest out. A credit
+    above the width means no upside risk. The short call is quoted with a bid and the long call
     quoted (a zero bid allowed).
   - **No such spread:** the week is not entered, counted as a rule skip, not as unpriced.
 - **The exits:** marked at each trading day's close mid; a leg unquoted that day keeps its last
@@ -44,8 +49,10 @@ spread above the put or read a metals fund.
     At risk: the larger of the put spread's width and the call spread's width, less the credit.
   - **`repair`:** the lizard, except at its 21-day close when the forward is under the short put's
     strike. There the whole lizard is bought back and, at the same close, the next monthly is sold:
-    the lowest listed put at or under the old strike (quoted with a bid) that, with the farthest $1
-    call spread, takes in at least the buy-back at mid, so the roll nets zero or a credit. The new
+    the lowest listed put at or under the old strike (quoted with a bid) that, with the farthest
+    call spread one step wide (the same width rule, on that chain), takes in at least the buy-back
+    at mid and more than the width, so the roll nets zero or a credit and the new lizard has no
+    upside risk. The new
     lizard follows the same exits to its own 21-day close. Once only. No such pair, or no chain: the
     lizard closes as shown (`roll refused`, counted). At risk: the larger strike value less the
     smaller credit. The trade is dated by its first entry.
@@ -93,9 +100,9 @@ spread above the put or read a metals fund.
   "side": "bullish",
   "structure": "jade-lizard",
   "window": "weekly",
-  "measure": "per weekly entry, SLV's short put nearest -0.25 delta with the farthest $1 call spread whose credit lifts the whole above $1, on the monthly nearest 39 days out, closed at half its credit before 21 days or at 21 days, marked at each close's mid, net of core's fees and the suite's slippage model; arms: as shown, with a long put about $3 under, and with one down-and-out roll at 21 days paid by a new call spread",
+  "measure": "per weekly entry, SLV's short put nearest -0.25 delta with the farthest call spread one listed strike step wide whose credit lifts the whole above that width, on the monthly nearest 39 days out, closed at half its credit before 21 days or at 21 days, marked at each close's mid, net of core's fees and the suite's slippage model; arms: as shown, with a long put about $3 under, and with one down-and-out roll at 21 days paid by a new call spread",
   "expected": "SLV's implied volatility is priced above what it then moves, and the credit above the call width leaves the rises costless, so the lizard earns over the bill on its buying power beyond its delta",
-  "sample": "one run from 2020-01-02 to the last stored session, no split, judged once; about 360 weekly entries by the calendar; weeks with no spread lifting the credit above $1 are rule skips; < 100 trades = no verdict; > 10% of eligible entries unpriced = no verdict",
+  "sample": "one run from 2020-01-02 to the last stored session, no split, judged once; about 360 weekly entries by the calendar; weeks with no spread lifting the credit above its width are rule skips; < 100 trades = no verdict; > 10% of eligible entries unpriced = no verdict",
   "rule": "RULE: splits [], the kit's capital, tail and delta bars per arm, t bar 2, min 100 trades, tail a year at the sample's rate, 10,000 resamples, seed 140; coverage max skipped share 0.10",
   "mechanism": "a short put and a short call spread sell SLV's implied volatility on both sides; a credit above the call spread's width means a rise past it still keeps some credit, so only a fall below the put loses",
   "card": {
@@ -108,7 +115,7 @@ spread above the put or read a metals fund.
   "rivals": [
     {"explanation": "a long delta in a rising fund, not premium", "check": "the delta bar: each trade's net less its entry delta financed on the same capital"},
     {"explanation": "the short put's tail, paid in a few sharp falls", "check": "the tail bar on each arm's own trades; the winged arm caps it, and each year is reported"},
-    {"explanation": "a cheap fund leaves few weeks where the credit clears $1, so the sample is the expensive weeks only", "check": "rule skips are counted and reported by year; fewer than 100 trades is no verdict"},
+    {"explanation": "a cheap fund leaves few weeks where the credit clears the call spread's width, so the sample is the expensive weeks only", "check": "rule skips are counted and reported by year; fewer than 100 trades is no verdict"},
     {"explanation": "costs: three or four legs opened and closed each week", "check": "every net after core's fees and slippage; 1.5 and 2 times the costs and the quarter fill reported"},
     {"explanation": "the repair only moves a loss into the next month", "check": "the repair arm's trade runs to its final close, so a rolled loss that grows counts against it; it is reported against the lizard on the same entries"}
   ],

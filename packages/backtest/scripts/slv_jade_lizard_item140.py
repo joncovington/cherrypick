@@ -7,8 +7,9 @@ data and stay under the backtest results directory, never the repo.
   standard monthly nearest 39 days out, the session it closes on (the first 21 days or fewer before
   it), and the monthly a repair rolls into. Writes the frozen entries (`plan.json`) and one chain
   request per monthly, from its first entry or roll through its 21-day close (`path_requests.json`).
-- `study`: each entry's lizard (short put nearest -0.25 delta; a $1 call spread, the farthest one
-  whose credit with the put's is above $1) marked at each close's mid, closed at half its credit
+- `study`: each entry's lizard (short put nearest -0.25 delta; a call spread one listed strike
+  step wide, the farthest whose credit with the put's is above that width) marked at each close's mid,
+  closed at half its credit
   before the 21-day session or at that session. Three arms on the same entries: `lizard` as shown,
   `winged` with a long put $3 under the short put, `repair` rolling an in-the-money put once down and out
   into the next monthly, paid for by a new call spread. Each judged by the declared RULE.
@@ -52,8 +53,8 @@ SPEC = {
     "target_days": 39,
     "close_days": 21,
     "put_delta": 0.25,
-    "call_width": 1.0,
-    "min_credit": 1.0,  # the whole credit must be above the call spread's width: no upside risk
+    # The call spread's width is the narrowest strike step listed above the forward on the entry's chain,
+    # and the whole credit must be above it: no upside risk (`call_width`).
     "wing_below": 3.0,
     "take_profit": 0.5,
     "floor": {"min_two_sided": 0.60, "min_strikes": 15},
@@ -176,15 +177,29 @@ def leg(q: dict, qty: int) -> dict:
     }
 
 
-def call_spread(chain, put_credit: float, need: float) -> list[dict] | None:
-    """The farthest out-of-the-money $1 call spread whose credit with `put_credit` is above `need`, or
-    None. Both strikes listed, the short side quoted with a bid, the long side two-sided."""
+def call_width(chain) -> float | None:
+    """The narrowest step between listed call strikes above the forward, or None (fewer than two)."""
+    if chain.forward is None:
+        return None
+    ks = sorted(k for k in chain.by["C"] if k > chain.forward)
+    steps = [round(b - a, 4) for a, b in zip(ks, ks[1:], strict=False) if b > a]
+    return min(steps) if steps else None
+
+
+def call_spread(chain, put_credit: float, need: float = 0.0) -> list[dict] | None:
+    """The farthest out-of-the-money call spread one `call_width` wide whose credit with `put_credit`
+    is above both the width (no upside risk) and `need`, or None. Both strikes listed, the short side
+    quoted with a bid, the long side two-sided."""
     calls = chain.by["C"]
+    width = call_width(chain)
+    if width is None:
+        return None
+    need = max(need, width)
     best = None
     for k in sorted(calls):
-        if chain.forward is None or k <= chain.forward:
+        if k <= chain.forward:
             continue
-        lo, hi = calls[k], calls.get(round(k + SPEC["call_width"], 4))
+        lo, hi = calls[k], calls.get(round(k + width, 4))
         if hi is None or not legbars.two_sided(lo) or not common.two_sided(hi):
             continue
         if put_credit + _mid(lo) - _mid(hi) > need:
@@ -211,7 +226,7 @@ def open_lizard(chain) -> dict:
     p = chain.nearest("P", SPEC["put_delta"])
     if p is None or not legbars.two_sided(p):
         return {"skip": "no put"}
-    cs = call_spread(chain, _mid(p), SPEC["min_credit"])
+    cs = call_spread(chain, _mid(p))
     if cs is None:
         return {"rule_skip": "credit not above the call width"}
     legs = [leg(p, -1), *cs]
@@ -337,7 +352,8 @@ def run_entry(c: dict, chains, mult: float = 1.0, fill: str = "model") -> dict:
     else:
         b_legs = copy_legs(legs) + [w]
         b_credit = -value(b_legs)
-        risk = max(100.0 * (legs[0]["strike"] - w["strike"]), 100.0 * SPEC["call_width"]) - b_credit
+        cw = legs[2]["strike"] - legs[1]["strike"]
+        risk = max(100.0 * (legs[0]["strike"] - w["strike"]), 100.0 * cw) - b_credit
         hb = hold(b_legs, after, chain_on, c["close"], b_credit)
         out["winged"] = settle(
             b_legs,
@@ -369,7 +385,7 @@ def run_entry(c: dict, chains, mult: float = 1.0, fill: str = "model") -> dict:
 
 def roll_put(chain, strike: float, buy_back: float):
     """Down and out: the lowest listed put at or under `strike` on the next monthly, quoted with a bid,
-    that with the farthest $1 call spread takes in at least `buy_back` at mid; (put, call legs) or None."""
+    that with the farthest call spread takes in at least `buy_back` at mid; (put, call legs) or None."""
     for k in sorted(x for x in chain.by["P"] if x <= strike):
         p = chain.by["P"][k]
         if not legbars.two_sided(p):
@@ -382,7 +398,7 @@ def roll_put(chain, strike: float, buy_back: float):
 
 def roll(c, old_legs, old_credit, old_open_cost, chains, mult, fill, fwd0) -> dict:
     """At the 21-day close, buy the lizard back and sell the next monthly's put at the same strike or
-    lower (`roll_put`) with a $1 call spread, the roll netting zero or a credit at mid. No such pair, or
+    lower (`roll_put`) with a call spread, the roll netting zero or a credit at mid. No such pair, or
     no chain: the lizard closes there as shown (`roll refused`)."""
     buy_back = -value(old_legs)
     closing = costs(old_legs, "q", mult, fill, True)

@@ -89,14 +89,24 @@ def test_the_lizard_is_the_put_near_25_delta_and_the_farthest_call_spread_above_
     got = m.open_lizard(ch)
     put, short_c, long_c = got["legs"]
     assert put["right"] == "P" and abs(abs(ch.delta(put["q0"])) - 0.25) < 0.05
-    assert long_c["strike"] - short_c["strike"] == 1.0 and short_c["strike"] > 40.0
-    assert -m.value(got["legs"]) / 100.0 > 1.0
-    k = short_c["strike"] + 0.5  # one strike farther out no longer clears the width
-    assert m._mid(put["q0"]) + m._mid(ch.by["C"][k]) - m._mid(ch.by["C"][k + 1.0]) <= 1.0
+    assert long_c["strike"] - short_c["strike"] == 0.5 and short_c["strike"] > 40.0
+    assert -m.value(got["legs"]) / 100.0 > 0.5
+    k = short_c["strike"] + 0.5  # one strike farther out cannot be sold or no longer clears the width
+    lo, hi = ch.by["C"][k], ch.by["C"][k + 0.5]
+    assert lo["bid"] <= 0 or m._mid(put["q0"]) + m._mid(lo) - m._mid(hi) <= 0.5
+
+
+def test_the_call_width_is_the_narrowest_listed_step_above_the_forward():
+    assert m.call_width(_chain("2024-01-08", "2024-02-16", 40.0)) == 0.5
+    whole = Chain([r for r in _rows("2024-01-08", "2024-02-16", 40.0, 0.6) if r[0] == int(r[0])],
+                  "2024-01-08", "2024-02-16")  # fmt: skip
+    assert m.call_width(whole) == 1.0
+    legs = m.open_lizard(whole)["legs"]
+    assert legs[2]["strike"] - legs[1]["strike"] == 1.0 and -m.value(legs) / 100.0 > 1.0
 
 
 def test_a_cheap_chain_is_a_rule_skip_not_an_unpriced_entry(monkeypatch):
-    monkeypatch.setitem(m.SPEC, "min_credit", 5.0)  # no $1 spread lifts this chain's credit that high
+    monkeypatch.setattr(m, "call_width", lambda ch: 5.0)  # no spread lifts this chain's credit that high
     assert m.open_lizard(_chain("2024-01-08", "2024-02-16", 40.0)) == {
         "rule_skip": "credit not above the call width"
     }
