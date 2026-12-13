@@ -252,12 +252,18 @@ def open_shape(shape: str, front, back) -> list[dict] | None:
     if k is None:
         return None
     want = SPEC["fly_wing"] * front.forward
-    widths = sorted(
-        {round(k - x, 4) for x in front.by["C"] if x < k and round(2 * k - x, 4) in front.by["C"]},
-        key=lambda w: (abs(w - want), w),
-    )
-    for w in widths:
-        lo, hi = front.by["C"][round(k - w, 4)], front.by["C"][round(k + w, 4)]
+    # The wings are the chain's own strike keys: each strike below the body pairs with the strike within
+    # a tenth of a cent of its mirror, never a key rebuilt from a rounded width.
+    ks = sorted(front.by["C"])
+    pairs = []
+    for x in ks:
+        if x < k:
+            y = min(ks, key=lambda z: abs(z - (2 * k - x)))
+            if abs(y - (2 * k - x)) < 0.001:
+                pairs.append((k - x, x, y))
+    pairs.sort(key=lambda p: (abs(p[0] - want), p[0]))
+    for _, xl, xh in pairs:
+        lo, hi = front.by["C"][xl], front.by["C"][xh]
         if legbars.two_sided(lo) and common.two_sided(hi):
             return [leg(lo, +1, "front"), leg(front.by["C"][k], -2, "front"), leg(hi, +1, "front")]
     return None

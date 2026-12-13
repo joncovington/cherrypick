@@ -115,6 +115,18 @@ def test_the_three_shapes_are_debits_of_their_declared_legs():
     assert all(m.value(x) > 0 for x in (cal_, dia, fly))
 
 
+def test_fly_wings_are_the_chains_own_strikes_beyond_four_decimals():
+    """A split-adjusted strike (95.00005) pairs with 105 at a rounded width of 5; the wing taken is the
+    chain's own key, not 95.0 rebuilt from the width (smoke row 1108)."""
+    rows = [
+        (95.00005 if k == 95.0 else k, r, bid, ask)
+        for k, r, bid, ask in _rows("2024-01-02", "2024-02-16", 100.0, 0.30)
+    ]
+    f = Chain(rows, "2024-01-02", "2024-02-16")
+    fly = m.open_shape("butterfly", f, f)
+    assert [lg["strike"] for lg in fly] == [95.00005, 100.0, 105.0]
+
+
 def test_hold_reaches_expiry_and_t21_closes_at_21_days():
     got = m.run_entry(C, _paths(_flat()))
     for shape in m.SHAPES:
