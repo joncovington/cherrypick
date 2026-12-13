@@ -70,21 +70,28 @@ export function returnOnCapital(r: JadeLizardRow, f: JadeLizardForm): number | n
   return c > 0 ? (f.credit * 100) / c : null;
 }
 
+/** The account needs the put-spread form and the chain has none within the cap: no form fits. */
+export function tooLarge(r: JadeLizardRow): boolean {
+  return r.accountForm === "defined" && r.defined === null;
+}
+
 export interface LizardFilters {
   form: FormFilter;
+  allSizes: boolean;
   allEarnings: boolean;
   allTrades: boolean;
   q: string;
 }
 
 export function applyFilters(all: JadeLizardRow[], f: LizardFilters) {
-  const hidden = { form: 0, inTrade: 0, thin: 0, unmatched: 0 };
+  const hidden = { form: 0, tooLarge: 0, inTrade: 0, thin: 0, unmatched: 0 };
   const shown: JadeLizardRow[] = [];
   for (const r of all) {
     // Each hidden row counted once, under the first filter that hides it.
     const offForm =
       f.form === "defined" ? r.defined === null || r.accountForm === "classic" : f.form === "classic" ? r.accountForm === "defined" : false;
     if (offForm) hidden.form++;
+    else if (!f.allSizes && tooLarge(r)) hidden.tooLarge++;
     else if (!f.allEarnings && r.earnings === "in-trade") hidden.inTrade++;
     else if (!f.allTrades && shownForm(r).passes === false) hidden.thin++;
     else if (f.q !== "" && !r.symbol.includes(f.q)) hidden.unmatched++;
@@ -149,6 +156,11 @@ export function lizardModel(r: JadeLizardRow, account: string | null, open: ((id
               : "The cash-secured put is more than the buying power available, so the put-spread form."}
           </WarnChip>
         )}
+        {tooLarge(r) ? (
+          <WarnChip label="too large" title="No form fits the account">
+            The cash-secured put is more than the buying power available, and no long put keeps the put-spread form within the cap.
+          </WarnChip>
+        ) : null}
         {r.window === "45-60" ? (
           <WarnChip label="45-60" title="45-60 day monthly">
             No standard monthly fell 30-45 days out, so this is the 45-60 day monthly.
@@ -261,16 +273,17 @@ export function JadeLizardTab() {
   const form: FormFilter = formParam === "classic" || formParam === "defined" ? formParam : "both";
   const allEarnings = params.get("earnings") === "all";
   const allTrades = params.get("trade") === "all";
+  const allSizes = params.get("size") === "all";
   const q = (params.get("q") ?? "").trim().toUpperCase();
 
   const all = data?.rows ?? [];
-  const { shown, hidden } = applyFilters(all, { form, allEarnings, allTrades, q });
+  const { shown, hidden } = applyFilters(all, { form, allSizes, allEarnings, allTrades, q });
   const sorted = sortRows(
     shown,
     LIZARD_SORTS.find((s) => s.id === sort.id),
     sort.reversed,
   );
-  const { page, setOffset, setLimit } = usePage([data?.day, form, allEarnings, allTrades, q, sort.id, sort.reversed], 48);
+  const { page, setOffset, setLimit } = usePage([data?.day, form, allSizes, allEarnings, allTrades, q, sort.id, sort.reversed], 48);
   const rows = sorted.slice(page.offset, page.offset + page.limit);
   const latest = data?.days[0] ?? null;
   const account = data?.account?.name ?? null;
@@ -288,14 +301,21 @@ export function JadeLizardTab() {
   const box = useScreenerBoxes(boxes);
 
   const sortChanged = sort.id !== "symbol" || sort.reversed;
-  const changed = (sortChanged ? 1 : 0) + (form !== "both" ? 1 : 0) + (allEarnings ? 1 : 0) + (allTrades ? 1 : 0) + (q !== "" ? 1 : 0);
+  const changed =
+    (sortChanged ? 1 : 0) +
+    (form !== "both" ? 1 : 0) +
+    (allSizes ? 1 : 0) +
+    (allEarnings ? 1 : 0) +
+    (allTrades ? 1 : 0) +
+    (q !== "" ? 1 : 0);
   const reset = () => {
     void setSort({ id: "symbol", reversed: false });
-    clear(["form", "earnings", "trade", "q"]);
+    clear(["form", "size", "earnings", "trade", "q"]);
   };
   const sortLabel = LIZARD_SORTS.find((s) => s.id === sort.id)?.label ?? sort.id;
   const hiddenParts = [
     hidden.form > 0 ? `${hidden.form} other form` : "",
+    hidden.tooLarge > 0 ? `${hidden.tooLarge} too large` : "",
     hidden.inTrade > 0 ? `${hidden.inTrade} earnings` : "",
     hidden.thin > 0 ? `${hidden.thin} thin` : "",
     hidden.unmatched > 0 ? `${hidden.unmatched} not “${q}”` : "",
@@ -342,6 +362,12 @@ export function JadeLizardTab() {
                   />
                 </FilterGroup>
                 <FilterGroup title="filters">
+                  <FilterSwitch
+                    label="Fits the account"
+                    description="Hide a name whose cash-secured put is too large for the buying power available and that has no put-spread form within the cap. Unjudged rows stay shown."
+                    on={!allSizes}
+                    onChange={(on) => set("size", on ? null : "all")}
+                  />
                   <FilterSwitch
                     label="No earnings in the trade"
                     description="Hide names with an announcement between today and expiry. An unknown date stays shown, marked unknown."

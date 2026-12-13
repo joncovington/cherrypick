@@ -115,16 +115,25 @@ describe("the jade lizard list", () => {
       row({ symbol: "BBB", accountForm: "classic" }),
       row({ symbol: "CCC", defined: null }),
     ];
-    const f = { allEarnings: false, allTrades: false, q: "" };
+    const f = { allSizes: false, allEarnings: false, allTrades: false, q: "" };
     expect(applyFilters(rows, { ...f, form: "defined" }).shown.map((r) => r.symbol)).toEqual(["AAA"]);
     expect(applyFilters(rows, { ...f, form: "classic" }).shown.map((r) => r.symbol)).toEqual(["BBB", "CCC"]);
     const both = applyFilters([...rows, row({ symbol: "DDD", earnings: "in-trade", accountForm: "defined" })], { ...f, form: "classic" });
-    expect(both.hidden).toEqual({ form: 2, inTrade: 0, thin: 0, unmatched: 0 });
+    expect(both.hidden).toEqual({ form: 2, tooLarge: 0, inTrade: 0, thin: 0, unmatched: 0 });
   });
 
   it("never sorts by credit or return, and states return on the form's capital", () => {
     expect(LIZARD_SORTS.map((s) => s.id)).toEqual(["symbol", "max-loss", "capital", "expiry"]);
     expect(returnOnCapital(row({}), DEFINED)).toBeCloseTo(190 / 310);
     expect(returnOnCapital(row({}), form())).toBeCloseTo(210 / 9500);
+  });
+
+  it("hides a row no form fits by default, and marks it when shown", () => {
+    const big = row({ symbol: "BIG", accountForm: "defined", defined: null });
+    const f = { form: "both" as const, allEarnings: false, allTrades: false, q: "" };
+    expect(applyFilters([big, row({})], { ...f, allSizes: false }).hidden.tooLarge).toBe(1);
+    payload = base([big], ACCT);
+    expect(render()).not.toContain(">too large<");
+    expect(render("/screeners/jade-lizards?size=all")).toContain(">too large<");
   });
 });
