@@ -12,10 +12,10 @@ data and stay under the backtest results directory, never the repo.
   half the straddle (`OFFSET_MULT`) rounded to the `GRID`-point strike grid, at least one step;
 - buy one put fly centered at `k0 - offset` and one call fly centered at `k0 + offset`, each with
   `WIDTH`-point wings (+1 / -2 / +1), at the 09:45 sample;
-- from 09:46 through 12:00, each minute, the call fly centered at the listed strike nearest that
-  minute's spot (the lower on a tie) is bought the first minute its debit at mid is at most a fifth of
-  its width (`RATIO`). If no minute qualifies, it is bought at the last minute at or before 12:00 that
-  could price it, at what it then costs;
+- the center call fly's strike is fixed at 09:45: `k0`, kept all day. From 09:46 through 12:00 it is
+  bought the first minute its debit at mid is at most a fifth of its width (`RATIO`). If no minute
+  qualifies, it is bought at the same strike at the last minute at or before 12:00 that could price
+  it, at what it then costs (owner's call, 2026-12-13);
 - all three are held to the session's settlement, cash-settled at the stored close.
 
 A fly is priced only with every leg two-sided and a debit between zero and its width. A session where
@@ -93,9 +93,9 @@ NEIGHBORS = {"offset_mult": (0.4, 0.6), "width": (5, 15), "ratio": (4, 6)}
 DAYS_HELD = 1
 SMOKE_SESSIONS = 10
 RATE_STALE_DAYS = 10
-#: The later minutes read the call strikes within this many points of spot: every center a setting
-#: could pick, with its widest wings.
-CENTER_BAND = GRID + max(NEIGHBORS["width"])
+#: The later minutes read the call strikes within this many points of `k0`: the center fly's strikes
+#: under every setting's wings.
+CENTER_BAND = max(NEIGHBORS["width"])
 SIDE = {0: "P", 1: "C"}
 ET = ZoneInfo("America/New_York")
 
@@ -234,23 +234,14 @@ def buy(chain: dict, spot: float, center: float, right: str, width: float, fill:
             "delta": delta, "spot": spot, "at": t}  # fmt: skip
 
 
-def nearest(chain: dict, spot: float) -> float | None:
-    """The listed call strike nearest spot, the lower on a tie."""
-    calls = [k for k, r in chain if r == "C"]
-    return min(calls, key=lambda k: (abs(k - spot), k)) if calls else None
-
-
-def center_fly(session: dict, fill: str, width: float, ratio: float) -> dict:
-    """The center call fly: the first minute 09:46-12:00 whose fly at the strike nearest spot costs at
-    most width / ratio at mid, else the last minute that could price it, as it then is."""
+def center_fly(session: dict, k0: float, fill: str, width: float, ratio: float) -> dict:
+    """The center call fly at the strike `k0` fixed at 09:45: the first minute 09:46-12:00 it costs at
+    most width / ratio at mid, else the last minute that could price it, at the same strike."""
     last = None
     for t, (bars, spot) in session["marks"]:
         if t < CENTER_FROM:
             continue
-        k = nearest(bars, spot)
-        if k is None:
-            continue
-        got = buy(bars, spot, k, "C", width, fill, t)
+        got = buy(bars, spot, k0, "C", width, fill, t)
         if "skip" in got:
             continue
         last = got
@@ -291,7 +282,7 @@ def trade(session: dict, close: float, rate: float, *, fill: str, offset_mult: f
     bought = {
         "put": buy(chain, spot, k0 - off, "P", width, fill, ENTRY_TIME),
         "call": buy(chain, spot, k0 + off, "C", width, fill, ENTRY_TIME),
-        "center": center_fly(session, fill, width, ratio),
+        "center": center_fly(session, k0, fill, width, ratio),
     }
     flies = {n: settle(f, close, rate) for n, f in bought.items() if "skip" not in f}
     out = {"k0": k0, "straddle": round(strad, 4), "offset": off, "spot": spot, "flies": flies,
@@ -329,8 +320,8 @@ SETTINGS: dict[str, dict] = {"declared": {}} | {
 def load_session(db, day: str, rep=None) -> dict:
     """{"chain": {(strike, right): quote} at 09:45 or None, "spot", "close", "source", "marks": [(hhmm,
     ({(strike, "C"): quote}, spot))] for each minute 09:46 through 12:00, holding only the call strikes
-    within `CENTER_BAND` of that minute's spot}, the same-day expiry only, every read by key. Reported
-    to `rep` under the inner phase `minutes`."""
+    within `CENTER_BAND` of `k0`, the 09:45 strike nearest spot quoting both sides}, the same-day
+    expiry only, every read by key. Reported to `rep` under the inner phase `minutes`."""
     say = (lambda what: rep.at("minutes", f"{day} {what}")) if rep is not None else (lambda what: None)
     if rep is not None:
         rep.phase("minutes", unit="minutes")
@@ -350,6 +341,7 @@ def load_session(db, day: str, rep=None) -> dict:
     out: dict = {"chain": None, "spot": None, "close": None, "source": None, "marks": []}
     if got:
         out["close"], out["source"] = got
+    k0 = None
     for sid, ts in samples:
         t = hhmm(ts)
         if rep is not None:
@@ -366,13 +358,17 @@ def load_session(db, day: str, rep=None) -> dict:
                     )
                 }
                 out["spot"] = spot
+                got0 = straddle(out["chain"], spot)
+                k0 = got0[0] if got0 else None
+            continue
+        if k0 is None:
             continue
         bars = {
             (k, "C"): {"bid": bid, "ask": ask, "delta": delta}
             for k, bid, ask, delta in db.execute(
                 "SELECT strike, bid, ask, delta FROM gex_quotes WHERE sample_id = ? AND side = 1 "
                 "AND strike BETWEEN ? AND ?",
-                (sid, spot - CENTER_BAND, spot + CENTER_BAND),
+                (sid, k0 - CENTER_BAND, k0 + CENTER_BAND),
             )
         }
         out["marks"].append((t, (bars, spot)))

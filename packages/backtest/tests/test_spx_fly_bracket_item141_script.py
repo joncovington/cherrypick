@@ -130,31 +130,27 @@ def test_the_outer_flies_sit_half_a_straddle_from_k0():
     assert t["offset"] == m.offset_of(t["straddle"])
 
 
-def test_the_center_is_bought_the_first_minute_it_is_cheap_enough():
-    # Spot sits on 5000: the at-the-money fly dearens as the morning passes, so a bar between its first
-    # and later debits is met only by the minutes before it crosses.
-    sess = _session(5000.0, [5000.0] * 135)
+def test_the_center_is_bought_at_the_0945_strike_the_first_minute_it_is_cheap_enough():
+    # The strike is fixed at 5000; spot sits on it, then moves 12 points away and the fly cheapens.
+    sess = _session(5000.0, [5000.0] * 3 + [5012.0] * 3)
     legs = m.fly_legs(5000.0, "C", 10)
-    debits = [m.debit_mid(m.quotes_for(b, legs), legs) for _, (b, _) in sess["marks"]]
-    assert debits[0] < debits[-1]
-    f = m.center_fly(sess, "mid", 10, 5)
-    assert f["cheap"] is True and f["at"] == "09:46" and debits[0] <= 2.0
-    # Spot opens away from any strike's fly being cheap, then the fly is first cheap at a later minute.
-    sess2 = _session(5000.0, [5000.0] * 3 + [5002.0] * 3)
-    legs2 = m.fly_legs(5000.0, "C", 10)
-    d2 = [m.debit_mid(m.quotes_for(b, legs2), legs2) for _, (b, _) in sess2["marks"]]
-    bar = (d2[2] + d2[3]) / 2  # under the on-strike minutes' debits, over the off-strike ones'
-    g2 = m.center_fly(sess2, "mid", 10, 10 / bar)
-    assert d2[3] < bar < d2[2] and g2["cheap"] is True and g2["at"] == sess2["marks"][3][0]
-    # A bar the fly can never meet buys it at the last minute, noon.
-    g = m.center_fly(sess, "mid", 10, 1000)
-    assert g["cheap"] is False and g["at"] == sess["marks"][-1][0] == "12:00"
+    d = [m.debit_mid(m.quotes_for(b, legs), legs) for _, (b, _) in sess["marks"]]
+    bar = (d[2] + d[3]) / 2
+    assert d[3] < bar < min(d[:3])
+    g = m.center_fly(sess, 5000.0, "mid", 10, 10 / bar)
+    assert g["cheap"] is True and g["center"] == 5000.0 and g["at"] == sess["marks"][3][0] == "09:49"
+    # A bar the fly never meets buys it at noon, at the same strike.
+    long = _session(5000.0, [5000.0] * 135)
+    g = m.center_fly(long, 5000.0, "mid", 10, 1000)
+    assert g["cheap"] is False and g["center"] == 5000.0 and g["at"] == long["marks"][-1][0] == "12:00"
 
 
-def test_the_center_follows_spot_minute_by_minute():
+def test_the_center_keeps_the_0945_strike_when_spot_moves():
     sess = _session(5000.0, [5000.0, 5003.0, 5011.0])
-    g = m.center_fly(sess, "mid", 10, 1000)
-    assert g["center"] == 5010.0 and g["at"] == "09:48"
+    g = m.center_fly(sess, 5000.0, "mid", 10, 1000)
+    assert g["center"] == 5000.0 and g["at"] == "09:48"
+    t = m.trade(sess, 5011.0, 0.0, fill="mid")
+    assert t["flies"]["center"]["center"] == t["k0"] == 5000.0
 
 
 def test_a_session_whose_center_cannot_be_priced_is_skipped_for_the_bracket_but_its_outer_flies_kept():
@@ -250,7 +246,7 @@ def test_the_replay_reads_the_store(tmp_path):
     assert got["settled"] == {d: "test" for d in days}
 
 
-def test_the_later_minutes_hold_only_calls_near_spot_through_noon(tmp_path):
+def test_the_later_minutes_hold_only_calls_near_the_0945_strike_through_noon(tmp_path):
     _, db = _small_store(tmp_path)
     conn = sqlite3.connect(db)
     try:
@@ -258,9 +254,8 @@ def test_the_later_minutes_hold_only_calls_near_spot_through_noon(tmp_path):
     finally:
         conn.close()
     assert s["marks"][0][0] == "09:46" and s["marks"][-1][0] == "12:00"
-    assert all(
-        all(r == "C" and abs(k - spot) <= m.CENTER_BAND for k, r in bars) for _, (bars, spot) in s["marks"]
-    )
+    k0, _ = m.straddle(s["chain"], s["spot"])
+    assert all(all(r == "C" and abs(k - k0) <= m.CENTER_BAND for k, r in bars) for _, (bars, _) in s["marks"])
 
 
 def test_the_unlisted_days_are_set_aside(tmp_path):

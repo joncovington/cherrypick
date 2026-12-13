@@ -4,7 +4,8 @@
 a session (one above, one at, one below the market), each at about 4 : 1 or better, so that landing
 one covers the other two. The presenter places them by reading gamma; the user's owner's calls of
 2026-12-13 replace that read with a mechanical one, the expected-move bracket below, shown to the user
-as an illustrated chain before declaring. Declared before any price is read for it; only the store's
+as an illustrated chain before declaring. A second owner's call the same day, made on the open
+declaration before any run: the center fly's strike is fixed at 09:45 and kept all day. Declared before any price is read for it; only the store's
 session ledger and the register's statuses were read.*
 
 **Look-alikes, said out loud.** `cherrypick hypotheses --similar` names no rejected row. The fly
@@ -27,8 +28,8 @@ this rule was chosen from them, and its strikes, times and bar were set by the v
 calls before any of this study ran.
 
 - **Question:** does a same-day SPX bracket of three long call/put butterflies (two half a straddle
-  either side of the money at 09:45, one at the money bought the first minute it costs a fifth of its
-  width, else at noon), all held to the settlement, earn after costs on the debit it ties up, over the
+  either side of the money at 09:45, one at the 09:45 at-the-money strike bought the first minute it
+  costs a fifth of its width, else at noon), all held to the settlement, earn after costs on the debit it ties up, over the
   bill and over the financed delta it carries?
 - **Where the edge would live:** a long fly is cheap where the market prices little chance of the
   close landing near its body. If same-day SPX settles near the morning's spot, or near half a
@@ -43,10 +44,11 @@ calls before any of this study ran.
     rounded to the 5-point grid, at least 5.
   - **Outer flies, 09:45:** buy one put fly centered at `k0 - offset` and one call fly at
     `k0 + offset`, 10-point wings (+1 / -2 / +1).
-  - **Center fly, 09:46 to 12:00:** each minute, the call fly centered at the listed strike nearest
-    that minute's spot (the lower on a tie), 10-point wings, is bought the first minute its mid debit is
-    at most 2.00 (a fifth of the width: 4 : 1 at mid). If no minute meets it, it is bought at the last
-    minute at or before 12:00 that could price it, at its debit then.
+  - **Center fly, 09:46 to 12:00:** its strike is fixed at 09:45: the call fly centered at `k0`,
+    10-point wings, kept all day (owner's call, 2026-12-13). It is bought the first minute from 09:46
+    its mid debit is at most 2.00 (a fifth of the width: 4 : 1 at mid), so it is bought as the market
+    moves away from `k0` and the fly cheapens. If no minute meets it, it is bought at the same strike
+    at the last minute at or before 12:00 that could price it, at its debit then.
   - **Exit:** none. All three are held to the session's settlement, cash-settled at the store's
     close.
   - A fly is priced only with all three strikes two-sided, each with a delta, and a debit above zero
@@ -86,9 +88,9 @@ calls before any of this study ran.
   print, so a close within cents of a strike can settle the other side; quotes are one-minute
   samples, so a fill between them is not seen; the center's bar reads mid, so a fly bought "cheap" is
   filled at mid plus slippage; the presenter's gamma read, partial exits and the order the flies go on
-  are not modelled; the strike nearest spot moves with spot, so an at-the-money fly priced in the
-  morning grows dearer as the day passes, and the center is often bought at its first priced minute or
-  not until noon.
+  are not modelled; the center's strike is the 09:45 one, so a fly whose market stays near it grows
+  dearer as the morning passes and is often bought at its first minute or not until noon, while one the
+  market leaves cheapens and meets the bar.
 - **Forward check:** none at declaration. A pass changes a paper surface (below), and its forward check
   is declared in that change before it trades.
 - **Data:** the full set's `SPX-60s-full.db` alone (quotes, spot, closes, the unlisted days), and the
@@ -108,7 +110,7 @@ calls before any of this study ran.
   "side": "neutral",
   "structure": "butterfly",
   "window": "same-day",
-  "measure": "per session, three long SPX 0DTE butterflies (10-point wings): a put fly at k0 - offset and a call fly at k0 + offset at 09:45, offset half the 09:45 at-the-money straddle on the 5-point grid, and a call fly at the strike nearest spot bought the first minute 09:46-12:00 its mid debit is at most 2.00, else at noon; all held to the close, net of core's fees and the suite's slippage model, capital the three debits",
+  "measure": "per session, three long SPX 0DTE butterflies (10-point wings): a put fly at k0 - offset and a call fly at k0 + offset at 09:45, offset half the 09:45 at-the-money straddle on the 5-point grid, and a call fly at k0 (the 09:45 strike nearest spot, fixed all day) bought the first minute 09:46-12:00 its mid debit is at most 2.00, else at noon at the same strike; all held to the close, net of core's fees and the suite's slippage model, capital the three debits",
   "expected": "same-day SPX settles near the morning's spot or half a straddle from it more often than the morning's fly prices imply, so the three flies together earn over their debits, the bill and the financed delta",
   "sample": "one run from 2020-01-02 to the full store's last session, no design part (the data starts in 2020), judged once; every session was read before by items 122-124 for put spreads, not flies; < 100 priced sessions or > 10% unpriced = no verdict",
   "rule": "RULE: splits [], the kit's capital, tail (seed 141, 10,000 resamples) and delta bars at t bar 2 on the bracket arm; min 100 sessions; each fly alone reported, never judged",
