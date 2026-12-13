@@ -19,6 +19,9 @@ beyond the latest release.
   the mark, what each item replaces, and what each study is judged on (`forward`, `replay+forward`
   or `replay`). The Studies tab shows them as chips: `replaced → #N`, `replaces #M`, and a blue
   `forward` on a study its forward block judges.
+- **A forward-only study's chain no longer reads "missing".** A study its forward block judges alone,
+  with no script by design, shows its script step as forward only and a Forward read step, with what
+  it waits on, in place of "nothing queued yet".
 - **A study is one read over its window unless a split is asked for.** A new declaration judges
   its whole window once (`splits: []`); a design/holdout split at 2020-01-01 is the owner's request,
   not the default. The backtest runner no longer spends a holdout: any window runs as often as

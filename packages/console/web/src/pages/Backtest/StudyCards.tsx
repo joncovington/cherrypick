@@ -832,6 +832,8 @@ function fileName(path: string): string {
 
 /** A study in order: its declaration, the data it fetched, its scripts and tests, each queue step it
  *  ran, its result files and the register's verdict. Built from the board row alone. */
+const FORWARD_ONLY = "forward only: judged on its paper sessions, no script";
+
 export function studyChain(row: StudyRow): ChainStep[] {
   const tasks = row.tasks.filter((t) => t.status !== "cancelled").sort((a, b) => a.id - b.id);
   const fetches = tasks.filter(isFetch);
@@ -839,6 +841,8 @@ export function studyChain(row: StudyRow): ChainStep[] {
   const url = planUrl(row.pointer);
   const files = [...row.scripts, ...row.tests];
   const present = row.results.filter((r) => r.present);
+  // A study its forward block judges alone has no script by design: it reads paper sessions, not a run.
+  const forwardOnly = row.judgedOn === "forward" && row.scripts.length === 0;
   const steps: ChainStep[] = [
     {
       key: "declaration",
@@ -857,12 +861,14 @@ export function studyChain(row: StudyRow): ChainStep[] {
     {
       key: "code",
       label: "Script and tests",
-      detail: files.length
-        ? files.map(fileName).join(" · ")
-        : row.legacy
-          ? "before the register: not recorded"
-          : "not named in the register",
-      state: row.scripts.length ? "done" : row.legacy ? "none" : "missing",
+      detail: forwardOnly
+        ? [FORWARD_ONLY, ...files.map(fileName)].join(" · ")
+        : files.length
+          ? files.map(fileName).join(" · ")
+          : row.legacy
+            ? "before the register: not recorded"
+            : "not named in the register",
+      state: row.scripts.length ? "done" : row.legacy || forwardOnly ? "none" : "missing",
       links: files.map((p) => ({ text: fileName(p), href: `${REPO_BLOB}${p}` })),
     },
     ...runs.map((t) => ({
@@ -889,7 +895,20 @@ export function studyChain(row: StudyRow): ChainStep[] {
       links: [],
     },
   ];
-  if (runs.length === 0) steps.splice(3, 0, { key: "runs", label: "Run", detail: "nothing queued yet", state: "pending", links: [] });
+  if (runs.length === 0)
+    steps.splice(
+      3,
+      0,
+      forwardOnly
+        ? {
+            key: "forward",
+            label: "Forward read",
+            detail: row.waitingLine ?? "paper sessions read as they settle",
+            state: "pending",
+            links: [],
+          }
+        : { key: "runs", label: "Run", detail: "nothing queued yet", state: "pending", links: [] },
+    );
   return steps;
 }
 
