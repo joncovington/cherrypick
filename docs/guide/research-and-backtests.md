@@ -26,24 +26,26 @@ no screenshot of it.
 
 ## The research register
 
-`research/edge-hypotheses-plan.md` holds each research item's declaration: the idea stated as the edge it
-would need, what would show it wrong, and the test. Each item is a numbered heading. Many concern the
-retired modules.
+Each research item's declaration is its own file, `research/items/itemN.md`: the idea stated as the
+edge it would need, what would show it wrong, and the test. `research/edge-hypotheses-plan.md` holds the
+rule every study is judged by, the declaration template, a short summary of what the items have found,
+and the list of items, one `### N. <title>` heading per item linking to its file. Many items concern
+the retired modules.
 
 The register and the results live on your machine only, never in the repo, under the home's
 `data/research/`:
 
 - `hypotheses.json`, the register: one row per item with its declared parts, its rule, its status, its
-  outcome in words and a pointer to its plan section. Every reader (the `hypotheses` command, the Studies
+  outcome in words and a pointer to its declaration. Every reader (the `hypotheses` command, the Studies
   board, the scorecard, the retests) reads it there; a home without one reads as an empty register.
 - `results/itemNN.md`, each item's Result paragraph: what the study found and what that decides.
 
-A new study is declared in one PR: its plan section, with its register row in a fenced `register-row`
-block inside it (`tools/study_new.py` prints one to fill). The register imports that row the first time
+A new study is declared in one PR: its item file, with its register row in a fenced `register-row`
+block inside it, and its heading in the plan's list (`tools/study_new.py` prints one to fill). The register imports that row the first time
 it is read after the PR lands, and never changes a row it already holds. An idea, a setting or a
 variant the Builder found, or a library setting, is declared from its result instead: Declare writes
 its register row on this machine, the next free item number, with the mechanism the person typed (the
-library's scout gives its own) and a pointer back to the result in place of a plan section. Its one
+library's scout gives its own) and a pointer back to the result in place of a declaration. Its one
 held-out test is run from that tool, never by a script of the chain, and it is never re-run by year. A commit that puts
 `research/hypotheses.json` back in the repo is refused, by CI and by the pre-commit hook.
 

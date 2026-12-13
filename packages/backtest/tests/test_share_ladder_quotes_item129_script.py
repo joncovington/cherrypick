@@ -46,9 +46,7 @@ def test_the_declared_rule_is_complete():
 
 
 def _section() -> str:
-    plan = (REPO / "research" / "edge-hypotheses-plan.md").read_text(encoding="utf-8")
-    start = plan.index("\n### 129. ")
-    return plan[start : plan.index("\n### ", start + 5) if "\n### " in plan[start + 5 :] else None]
+    return (REPO / "research" / "items" / "item129.md").read_text(encoding="utf-8")
 
 
 def test_the_arms_are_papers_six_and_the_baseline():

@@ -80,7 +80,7 @@ CHAIN_FROM = 18
 #: From this item on the first script declares its pass rule as data (`RULE`, the study kit's `rule`).
 RULE_FROM = 78
 CHAIN_PATHS: dict[str, tuple[str, ...]] = {"scripts": SCRIPT_DIRS, "tests": ("packages/",)}
-PLAN_HEADING = re.compile(r"^### (\d+)\.", re.M)
+PLAN_HEADING = re.compile(r"^#{1,3} (\d+)\.", re.M)
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -107,6 +107,8 @@ def results_path(study: str) -> Path:
 
 
 PLAN = "research/edge-hypotheses-plan.md"
+#: One file per declared item, `itemN.md`, headed `# N. <title>`; the plan lists each by heading.
+ITEMS = "research/items"
 #: A plan section's register row: a fenced block with this info string, holding one JSON object.
 ROW_FENCE = re.compile(r"^```register-row[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
 #: Recorded on this machine, never declared: a block carrying one is refused.
@@ -257,14 +259,59 @@ def plan_path() -> Path:
     return repo_root() / PLAN
 
 
-def plan_rows(md: str) -> tuple[list[dict], list[str]]:
+def item_files(plan: Path) -> list[Path]:
+    """The item files beside a plan (`ITEMS`), in item order."""
+    found = (plan.parent / "items").glob("item*.md")
+    return sorted((f for f in found if f.stem[4:].isdigit()), key=lambda f: int(f.stem[4:]))
+
+
+def declared_rows(plan: Path) -> tuple[list[dict], list[str]]:
+    """The rows `plan_rows` reads from the plan and from each item file beside it, and their
+    problems; an item file's row points at that file's heading."""
+    rows, problems = [], []
+    texts = [(plan, PLAN)] + [(f, f"{ITEMS}/{f.name}") for f in item_files(plan)]
+    for path, source in texts:
+        try:
+            got = plan_rows(path.read_text(encoding="utf-8"), source=source)
+        except OSError:
+            continue
+        rows += got[0]
+        problems += got[1]
+    return rows, problems
+
+
+def index_problems(plan: Path) -> list[str]:
+    """Each item file is listed in the plan under the same `### N. <title>` heading, and each
+    `### N.` heading in the plan that links an item file names one that exists."""
+    try:
+        md = plan.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    listed = {int(m.group(1)): m.group(0) for m in re.finditer(r"^### (\d+)\..*$", md, re.M)}
+    problems = []
+    files = item_files(plan)
+    for f in files:
+        first = f.read_text(encoding="utf-8").split("\n", 1)[0]
+        n = int(f.stem[4:])
+        if not first.startswith(f"# {n}."):
+            problems.append(f"{ITEMS}/{f.name}: its first line is `# {n}. <title>`")
+        elif listed.get(n) != f"##{first}":
+            problems.append(f"{ITEMS}/{f.name}: the plan lists it as `### {first[2:]}`")
+    held = {int(f.stem[4:]) for f in files}
+    for n in sorted(set(listed) - held):
+        if f"(items/item{n}.md)" in md:
+            problems.append(f"plan heading {n}: links items/item{n}.md, which does not exist")
+    return problems
+
+
+def plan_rows(md: str, *, source: str = PLAN) -> tuple[list[dict], list[str]]:
     """The register rows the plan declares, one per `### N.` section that carries a `register-row`
     block, and the problems with any block. A row's `id` is its section's number and its `study`
     `itemN`, filled where the block leaves them out; its `pointer` is the section's heading; its
     status is `declared`, its outcome none. A block that is not one JSON object, names another id or
     study, or carries a field only this machine records (`LOCAL_KEYS`) is a problem, never a row."""
     rows, problems = [], []
-    heads = list(re.finditer(r"^### ((\d+)\..*)$", md, re.M))
+    heads = list(re.finditer(r"^#{1,3} ((\d+)\..*)$", md, re.M))
     for i, h in enumerate(heads):
         end = heads[i + 1].start() if i + 1 < len(heads) else len(md)
         nxt = re.search(r"^#{1,2} ", md[h.end() : end], re.M)
@@ -272,7 +319,8 @@ def plan_rows(md: str) -> tuple[list[dict], list[str]]:
         blocks = ROW_FENCE.findall(section)
         if not blocks:
             continue
-        rid, tag = int(h.group(2)), f"plan section {h.group(2)}"
+        rid = int(h.group(2))
+        tag = f"plan section {rid}" if source == PLAN else f"{source}"
         if len(blocks) > 1:
             problems.append(f"{tag}: one register-row block per section")
             continue
@@ -302,7 +350,7 @@ def plan_rows(md: str) -> tuple[list[dict], list[str]]:
                 **row,
                 "status": "declared",
                 "outcome": None,
-                "pointer": row.get("pointer") or f"{PLAN}#{_anchor(h.group(1))}",
+                "pointer": row.get("pointer") or f"{source}#{_anchor(h.group(1))}",
             }
         )
     return rows, problems
@@ -325,7 +373,7 @@ def load(path: Path | None = None) -> dict:
     if path is not None:
         return reg
     try:
-        declared, _problems = plan_rows(plan_path().read_text(encoding="utf-8"))
+        declared, _problems = declared_rows(plan_path())
     except OSError:
         return reg
     ids = {r.get("id") for r in reg.get("hypotheses", [])}
@@ -360,7 +408,7 @@ def check(reg: dict, *, root: Path | None = None, plan: bool = True) -> list[str
     root = root or repo_root()
     problems, seen_ids, seen_studies = [], set(), set()
     try:
-        problems += plan_rows((root / PLAN).read_text(encoding="utf-8"))[1] if plan else []
+        problems += declared_rows(root / PLAN)[1] + index_problems(root / PLAN) if plan else []
     except OSError:
         pass
     owners: dict[str, int] = {}
@@ -728,12 +776,24 @@ def plans_md() -> str:
             creationflags=CREATE_NO_WINDOW,
         )
         main = res.stdout if res.returncode == 0 else ""
+        res = subprocess.run(
+            ["git", "ls-tree", "--name-only", f"origin/main:{ITEMS}"],
+            cwd=repo_root(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=20,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        names = res.stdout.split() if res.returncode == 0 else []
+        main += "".join(f"\n# {n[4:-3]}.\n" for n in names if re.fullmatch(r"item\d+\.md", n))
     except (OSError, subprocess.SubprocessError):
         main = ""
     try:
         here = plan_path().read_text(encoding="utf-8")
     except OSError:
         here = ""
+    here += "".join(f"\n# {f.stem[4:]}.\n" for f in item_files(plan_path()))
     return main + "\n" + here
 
 

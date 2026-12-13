@@ -16,7 +16,7 @@ NAKED, SPREAD = "weekly-put-spy", "weekly-put-spread-spy"
 
 
 def _row() -> dict:
-    rows, _ = hy.plan_rows((hy.repo_root() / hy.PLAN).read_text(encoding="utf-8"))
+    rows, _ = hy.declared_rows(hy.repo_root() / hy.PLAN)
     return next(r for r in rows if r["id"] == 121)
 
 
