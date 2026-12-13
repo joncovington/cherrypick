@@ -31,8 +31,8 @@ script carries everything the process now asks of a study, empty where the decla
 store: a `MINUTE` window (store, first and last session, the smoke's sessions) in place of `requests`,
 and a chain of the smoke then the study, since nothing is fetched.
 
-It writes code only, then prints the plan section's `register-row` block with the study's script and
-test filled in (`register_block`). The declaration fills the block's fields and the plan section, by
+It writes code only, then prints the item file's `register-row` block with the study's script and
+test filled in (`register_block`). The declaration fills the block's fields and the item file, by
 hand, in one PR; the register on the machine that runs the study imports the row from that block. This
 tool touches neither, and never reads licensed data.
 """
@@ -53,7 +53,7 @@ NAME = re.compile(r"^[a-z][a-z0-9_]*[a-z0-9]$")
 
 SCRIPT = '''"""Item {n}: TITLE (one line, as the plan's heading).
 
-The declaration is research/edge-hypotheses-plan.md section {n}; this script runs it. Results are
+The declaration is research/items/item{n}.md; this script runs it. Results are
 derived from licensed data and stay under the backtest results directory, never the repo.
 
 - `plan`: write the chain-path requests this study needs (`{{results}}/path_requests.json`).
@@ -218,7 +218,7 @@ def test_the_study_does_not_go_quiet(tmp_path):
 
 MINUTE_SCRIPT = '''"""Item {n}: TITLE (one line, as the plan's heading).
 
-The declaration is research/edge-hypotheses-plan.md section {n}; this script runs it. Results are
+The declaration is research/items/item{n}.md; this script runs it. Results are
 derived from licensed data and stay under the backtest results directory, never the repo.
 
 A minute-store study: it reads the full sessions of MINUTE's window from one store the suite keeps
@@ -316,7 +316,7 @@ OBSERVATION_SCRIPT = '''"""Item {n}: TITLE (one line, as the plan's heading).
 
 An observation: declared and run, never judged.
 
-The declaration is research/edge-hypotheses-plan.md section {n}; this script runs it. Results are
+The declaration is research/items/item{n}.md; this script runs it. Results are
 derived from licensed data and stay under the backtest results directory, never the repo.
 
 - `plan`: write the chain-path requests this study needs (`{{results}}/path_requests.json`).
@@ -515,7 +515,7 @@ def write(
 
 
 def register_block(paths: list[Path]) -> str:
-    """The plan section's `register-row` block for the study, its scripts and tests filled and every
+    """The item file's `register-row` block for the study, its scripts and tests filled and every
     declared field empty: the declaration fills them. The register on the machine that runs the
     study imports it (`hypotheses.plan_rows`)."""
     row = {
@@ -557,7 +557,7 @@ def main(argv: list[str] | None = None) -> int:
     paths = write(args.item, args.name, observation=args.observation, minute=args.minute)
     for p in paths:
         print(p.as_posix())
-    print("\nThe plan section's register row, to fill and put in the section:\n")
+    print("\nThe register row, to fill and put in research/items/itemN.md:\n")
     print(register_block(paths))
     return 0
 

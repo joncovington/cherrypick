@@ -137,8 +137,7 @@ def test_run_reads_a_paired_block_through_its_reader_and_says_when_there_is_none
 
 def test_the_plans_item_120_declares_a_sound_paired_block():
     root = Path(__file__).resolve().parents[3]
-    md = (root / "research" / "edge-hypotheses-plan.md").read_text(encoding="utf-8")
-    rows, _ = hypotheses.plan_rows(md)
+    rows, _ = hypotheses.declared_rows(root / "research" / "edge-hypotheses-plan.md")
     row = next(r for r in rows if r["id"] == 120)
     block = row["forward"]
     assert fc.problems(block) == []
