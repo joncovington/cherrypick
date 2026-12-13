@@ -544,6 +544,8 @@ def supersede_problems(rows: list[dict]) -> list[str]:
             and _is_day(mark.get("on"))
             and isinstance(mark.get("why"), str)
             and mark["why"].strip()
+            # Words only, as the tool refuses: the board shows the reason to every reader.
+            and not re.search(r"[\d$]", mark["why"])
         ):
             out.append(f"{tag}: superseded_by must be {{by: item number, on: YYYY-MM-DD, why: words}}")
             continue
