@@ -622,3 +622,18 @@ def test_the_screen_fit_is_judged_even_with_earnings_in_the_trade_and_counts_fre
     fit = _fit({"SLV": earn}, 100_000.0, trades=_held(250, (-1, 60)))["SLV"]
     assert fit["short_put"] and fit["covered_call"] == 1  # 250 shares, 100 written against
     assert _fit({"SLV": _entry()}, 100_000.0)["SLV"]["covered_call"] == 0
+
+
+def test_the_jade_lizard_form_follows_the_cash_line_on_the_cs_chain():
+    base = _entry()
+    cs = {"expiry": base["expiry"], "dte": base["dte"], "options": base["options"]}
+    lizard = lambda avail: _fit({"AAA": {**base, "cs": cs}}, available=avail)["AAA"]["jade_lizard"]  # noqa: E731
+    rich = lizard(100_000.0)
+    assert rich, "a put within the tolerance of the lizard's 0.25 delta"
+    for strike, f in rich.items():
+        assert f["cash_secured"] == pytest.approx(float(strike) * 100)
+        assert f["form"] == "classic"
+    line = min(f["cash_secured"] for f in rich.values())
+    assert {f["form"] for f in lizard(line - 1).values()} == {"defined"}
+    assert {f["form"] for f in lizard(None).values()} == {None}
+    assert "jade_lizard" not in _fit({"AAA": _entry()}, available=100_000.0)["AAA"]

@@ -590,6 +590,11 @@ def views(entry: dict[str, Any]) -> list[tuple[dict[str, Any], frozenset[str]]]:
     return [(entry, ALL_KINDS - {"covered_call"}), (cc_entry, frozenset({"covered_call"}))]
 
 
+# The jade lizard list's short-put delta (technicals `jadelizards.PUT_DELTA`), mirrored: manage does
+# not import technicals.
+LIZARD_PUT_DELTA = 0.25
+
+
 def screen_fit(
     entry: dict[str, Any],
     options: list[dict],
@@ -607,7 +612,8 @@ def screen_fit(
       map keeps the two from disagreeing over which. `bp` is one contract's buying power on this
       account (cash-secured, or Reg T), `fits` whether it is within the buying power available now.
       Neither earnings nor liquidity is judged here: the lists show those themselves.
-    - `covered_call`: the calls the held shares still cover (shares not already written against)."""
+    - `covered_call`: the calls the held shares still cover (shares not already written against).
+    - `jade_lizard` is added by the caller from the `cs` chain (`lizard_fit`)."""
     target, tol = float(cfg["short_put_delta"]), float(cfg.get("delta_tolerance", 1.0))
     spot = _f(entry.get("spot")) or 0.0
     puts: dict[str, dict[str, Any]] = {}
@@ -621,6 +627,27 @@ def screen_fit(
             "fits": None if bp is None or available is None else bp <= available,
         }
     return {"short_put": puts, "covered_call": int(uncovered_shares(held, written) // 100)}
+
+
+def lizard_fit(
+    entry: dict[str, Any], options: list[dict], tol: float, basis: str, available: float | None
+) -> dict[str, dict[str, Any]]:
+    """The jade lizard list's form for this account, by put strike on the `cs` chain (the list's
+    30-45 day monthly): {strike: {cash_secured, bp, form}} for every out-of-the-money put within
+    `tol` of `LIZARD_PUT_DELTA`. `form` is `classic` when one contract's strike x 100 is within the
+    buying power available, else `defined` (the put-spread form); None when that is unknown. `bp` is
+    the short put's buying power on this account (cash-secured, or Reg T)."""
+    spot = _f(entry.get("spot")) or 0.0
+    out: dict[str, dict[str, Any]] = {}
+    for o in options:
+        if o["right"] != "P" or o["strike"] >= spot or abs(abs(o["delta"]) - LIZARD_PUT_DELTA) > tol + 1e-9:
+            continue
+        u = unit({"kind": "short_put", "legs": [(o, -1)]}, entry, basis, None)
+        bp = None if u is None or u["bp"] is None else round(u["bp"], 2)
+        secured = round(o["strike"] * 100, 2)
+        form = None if available is None else ("classic" if secured <= available else "defined")
+        out[f"{o['strike']:g}"] = {"cash_secured": secured, "bp": bp, "form": form}
+    return out
 
 
 def earnings_bp(trades: list[dict[str, Any]]) -> dict[str, Any]:
@@ -762,6 +789,21 @@ def suggest(
             options = priced_options(view, session, rate)
             if view is entry:  # the cycle monthly, where the Screeners short put is picked
                 fit[sym] = screen_fit(entry, options, cfg, basis, available_bp, held, written)
+                cs = entry.get("cs")
+                if cs:
+                    cs_view = {
+                        **entry,
+                        "expiry": cs.get("expiry"),
+                        "dte": cs.get("dte"),
+                        "options": cs.get("options") or [],
+                    }
+                    fit[sym]["jade_lizard"] = lizard_fit(
+                        cs_view,
+                        priced_options(cs_view, session, rate),
+                        float(cfg.get("delta_tolerance", 1.0)),
+                        basis,
+                        available_bp,
+                    )
             exp, er = view.get("expiry"), view.get("earnings_date")
             if er and exp and session.isoformat() <= er <= exp:
                 drop("earnings inside the trade")

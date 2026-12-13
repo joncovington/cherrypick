@@ -94,7 +94,9 @@ def test_no_defined_form_when_no_wing_fits():
 def test_half_day_builds_no_rows():
     doc = {
         "session": "2026-11-27",  # the day after Thanksgiving closes at 13:00
-        "symbols": {"XYZ": {"spot": 100.0, "options": [], "cs": {"expiry": EXPIRY, "dte": DTE, "options": []}}},
+        "symbols": {
+            "XYZ": {"spot": 100.0, "options": [], "cs": {"expiry": EXPIRY, "dte": DTE, "options": []}}
+        },
     }
     built = incomelists.build_lists(doc)
     assert built["lists"][incomelists.JADE_LIZARDS] == []

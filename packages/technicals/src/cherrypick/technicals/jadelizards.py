@@ -70,7 +70,7 @@ def _form(put: dict, wing: dict | None, cs: dict, cl: dict, bars: dict | None) -
 def _best_call(put: dict, wing: dict | None, calls: list[dict], bars: dict | None) -> dict | None:
     """The farthest one-strike call spread whose form clears the gate."""
     best = None
-    for cs, cl in zip(calls, calls[1:]):
+    for cs, cl in zip(calls, calls[1:], strict=False):
         f = _form(put, wing, cs, cl, bars)
         if f is not None:
             best = f
@@ -103,7 +103,9 @@ def build_row(
     if classic is None:
         return None, "no call spread clears its width"
     defined = None
-    wings = sorted((o for o in priced if o["right"] == "P" and o["strike"] < put["strike"]), key=lambda o: o["strike"])
+    wings = sorted(
+        (o for o in priced if o["right"] == "P" and o["strike"] < put["strike"]), key=lambda o: o["strike"]
+    )
     for w in wings:  # widest first
         f = _best_call(put, w, calls, bars)
         if f is not None and f["max_loss"] <= MAX_LOSS + 1e-9:
