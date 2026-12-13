@@ -16,7 +16,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Charts | `/charts` | chart, setups | One chart for every symbol (live intraday candles with the recorded sessions' Market Profiles under them, or the technicals daily chart), and the setups the technicals package finds. |
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
-| Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
+| Screeners | `/screeners` | two groups, nine tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, jade lizards, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
 | Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, studies, signals, settings | Every arm and automation scored, every arm side by side, research studies side by side window by window, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
@@ -481,9 +481,16 @@ symbol, and the setups watchlist:
   (`names=all` is the way out). With no label it cuts nothing, because an unknown flag would empty
   it.
 
-**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — eight tabs in two
+**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — nine tabs in two
 groups, `screens` and `income lists`. Our own screens first: the earnings calendar, its forward record and the signal
 board. Then the income lists: short puts, covered calls and credit spreads, one tab each. 
+- **Jade lizards** (`JadeLizardTab.tsx`): technicals' `jade-lizards` list (income-lists version 4,
+  `jadelizards.py`) through `readJadeLizardList` in `readers/incomeLists.ts`
+  (`GET /api/screeners/own/jade-lizards[?day=]`), each row joined by put strike to manage's
+  `screen_fit[sym].jade_lizard` for the evaluation's first account. A card leads with that account's form
+  (`cash-secured` or `put spread`) and opens the other in the lightbox; a row with no judgement shows both,
+  `unmarked`. Filter by form, earnings and liquidity; sort by symbol, max loss, capital or expiry, never
+  by credit or return. Warnings are chips, no caption line. Not behind Dolt. **No tested edge**: item 140.
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
   calendars and diagonals on the names whose front week is priced rich to the back month, unsized,
   from `scripts/fetch_time_spreads.py`'s file through `readers/timeSpreads.ts`

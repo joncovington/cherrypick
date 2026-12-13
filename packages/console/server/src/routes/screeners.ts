@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type {
   EarningsHistoryPayload,
   CreditSpreadPayload,
+  JadeLizardPayload,
   EarningsCalendarPayload,
   IncomeList,
   IncomeListPayload,
@@ -16,7 +17,14 @@ import type { ConsoleConfig } from "../config.js";
 import { readEarningsCalendar } from "../readers/earningsCalendar.js";
 import { readEarningsRecord } from "../readers/earningsRecord.js";
 import { readEarningsHistory } from "../readers/earningsHistory.js";
-import { CREDIT_SPREADS, INCOME_LISTS, readCreditSpreadList, readIncomeList } from "../readers/incomeLists.js";
+import {
+  CREDIT_SPREADS,
+  INCOME_LISTS,
+  JADE_LIZARDS,
+  readCreditSpreadList,
+  readIncomeList,
+  readJadeLizardList,
+} from "../readers/incomeLists.js";
 import { readSignalBoard } from "../readers/signalBoard.js";
 import { readSkate } from "../readers/skate.js";
 import { readSkateRecord } from "../readers/skateRecord.js";
@@ -37,8 +45,9 @@ export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConf
   // subscription ended 2026-10-24.
   app.get<{ Params: { list: string }; Querystring: { day?: string } }>(
     "/api/screeners/own/:list",
-    async (req, reply): Promise<IncomeListPayload | CreditSpreadPayload | undefined> => {
+    async (req, reply): Promise<IncomeListPayload | CreditSpreadPayload | JadeLizardPayload | undefined> => {
       if (req.params.list === CREDIT_SPREADS) return readCreditSpreadList(config, req.query.day ?? null);
+      if (req.params.list === JADE_LIZARDS) return readJadeLizardList(config, req.query.day ?? null);
       const which = req.params.list as IncomeList;
       if (!INCOME_LISTS.includes(which)) {
         await reply.code(404).send({ error: `no list of ours named ${req.params.list}` });

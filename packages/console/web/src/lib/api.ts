@@ -95,6 +95,7 @@ import type {
   IncomeList,
   IncomeListPayload,
   CreditSpreadPayload,
+  JadeLizardPayload,
   ValuationPayload,
   TimeSpreadsPayload,
   PmccPayload,
@@ -2070,5 +2071,14 @@ export function useModuleCosts(module: "meic" | "flies", mode: TradingMode, era:
     queryKey: [`${module}-costs`, mode, era],
     queryFn: () => getJson<ArmCostsPayload>(`/api/${module}/costs?${params.toString()}`),
     staleTime: 60_000,
+  });
+}
+
+/** The jade lizard list (income-lists version 4), joined to manage's form for the account. */
+export function useJadeLizardList(day: string | null) {
+  return useQuery<JadeLizardPayload>({
+    queryKey: ["income-list", "jade-lizards", day],
+    queryFn: () => getJson<JadeLizardPayload>(`/api/screeners/own/jade-lizards${day ? `?day=${encodeURIComponent(day)}` : ""}`),
+    refetchInterval: 300_000,
   });
 }
