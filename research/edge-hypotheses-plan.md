@@ -758,3 +758,7 @@ file. The early items' provisional looks and pass tests are in
 ### 137. MEIC's live rule with a monthly XSP 1x2 put backspread: does the hedge cut the tail more than it costs?
 
 [Declaration](items/item137.md)
+
+### 140. A video's jade lizard on SLV every week: as shown, with a put wing, and with its repair roll
+
+[Declaration](items/item140.md)
