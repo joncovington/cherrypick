@@ -141,6 +141,15 @@ sections at the end are the full text behind CLAUDE.md's condensed rules, under 
   for a call), rows by symbol. **No edge**: the rule is the least-bad of two studies that found none.
   The fetch always quotes the two listed strikes nearest one standard deviation out (`aimed_strikes`),
   so thinning cannot skip the 16-delta strike.
+- **Our jade lizard list** (`jadelizards.py`, in the same `income-lists` file from version 4): on the
+  `cs` block's 30-45 day monthly (45-60 fallback marked), a short put nearest 0.25 delta within the
+  lists' tolerance and a call spread one listed strike wide, the farthest whose total working credit
+  still covers its width (no upside risk; none clears it, no row). Each row holds two forms: `classic`
+  (the put cash-secured) and `defined`, the widest listed long put that keeps max loss,
+  (put width - credit) x 100, within `MAX_LOSS` ($350). Credits per share at the working price, before
+  fees; max loss and cash secured per contract. An early-close session builds no rows (`half-day
+  session`). Which form an account takes is manage's (`candidates.lizard_fit`). **No tested edge**:
+  item 140 failed.
 - **Our credit-spread list** (`creditspreads.py`, in the same `income-lists` file from version 2,
   2026-10-24): the four chart setups' open positions entered on one of the last 5 closes, walked over
   the history store as item 17's study walks them, a long setup a put spread and its mirror a call
@@ -500,7 +509,7 @@ licensed option prices that stay local.
 | `python -m cherrypick.technicals securities [--session D]` | The public security list from local files, `securities/current.json` naming the list readers use, and the public list scored against the vendor's of that day where one is saved. |
 | `python -m cherrypick.technicals score-bearing` | The bearing lookup fitted on earlier security lists, scored on the latest. |
 | `python -m cherrypick.technicals seed-universe [--write]` | Where the income lists' universe comes from tonight (the security list's rank 1-2 optionable names, or the shipped seed when none is built); `--write` regenerates `seed_universe.json` from the newest PUBLIC list -- tickers only, never the vendor's list, never a figure. |
-| `python -m cherrypick.technicals income-lists [--day D] [--source FILE]` | Our own short-put and covered-call lists from the newest afternoon income chains: the strike nearest 16 delta within 0.05 (`cherrypick.core.incomerules`), at the working price, earnings against each trade's expiry; from version 2 also the untested credit-spread list (`creditspreads.py`); `income-lists/<session>.json` (`.trial.json` with `--source`). |
+| `python -m cherrypick.technicals income-lists [--day D] [--source FILE]` | Our own short-put and covered-call lists from the newest afternoon income chains: the strike nearest 16 delta within 0.05 (`cherrypick.core.incomerules`), at the working price, earnings against each trade's expiry; from version 2 also the untested credit-spread list (`creditspreads.py`), from version 4 the untested jade lizard list (`jadelizards.py`); `income-lists/<session>.json` (`.trial.json` with `--source`). |
 | `python -m cherrypick.technicals score-screeners [--rescore]` | The income screens' expiry, strike and return rules vs every saved list with its broker chain; one file per session in `screeners/`, totals printed. |
 | `python -m cherrypick.technicals skate [--day YYYY-MM-DD]` | The skate screen's fixed and by-expiry range bands for every options-tradable name, side and weekly expiry to 63 days, with each band's skate curve over history; `skate/<day>.json`. |
 | `python -m cherrypick.technicals earnings-record [--today D] [--dry-run]` | The earnings calendar's forward record: each past announcement's move against the expected move (0.85 × straddle) the calendar showed the session before, whether a strong read called it, and the suggested spread's money on its marks; `earnings-calendar/record.json`, rebuilt whole. Reads the local Dolt. |
