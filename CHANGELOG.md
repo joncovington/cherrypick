@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### What's new
 
+- **A replaced study says what replaced it.** `tools/supersede_study.py` marks a closed study's
+  register row with the item that now answers its question (`superseded_by`); the register check
+  refuses a mark on an open row, one naming no row or itself, and a cycle. The studies board carries
+  the mark, what each item replaces, and what each study is judged on (`forward`, `replay+forward`
+  or `replay`).
 - **A study is one read over its window unless a split is asked for.** A new declaration judges
   its whole window once (`splits: []`); a design/holdout split at 2020-01-01 is the owner's request,
   not the default. The backtest runner no longer spends a holdout: any window runs as often as

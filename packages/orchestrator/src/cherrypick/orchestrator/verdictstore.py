@@ -402,3 +402,62 @@ def mark_holdout_seen(study: str, why: str, *, now: datetime | None = None) -> d
     row["holdout_seen"] = {"on": (now or datetime.now(ET)).date().isoformat(), "why": why.strip()}
     write_json_atomic(target, reg, default=None)
     return {"study": study, "holdout_seen": row["holdout_seen"]}
+
+
+def supersede(study: str, by: int, why: str, *, retire: bool = False, now: datetime | None = None) -> dict:
+    """Name the item that replaced a study: `superseded_by`, `{by, on, why}`, on its register row.
+    The row must be closed (`hypotheses.SUPERSEDABLE`); `retire` closes a `declared` row as `retired`
+    in the same write and is refused on any other status. The status and outcome are otherwise
+    untouched. Refuses the row itself, an item the register does not hold, a mark that would close a
+    cycle, a row replaced already, and a reason with any digit or dollar sign (the item is the mark's
+    `by`). The register is copied beside itself first."""
+    import shutil
+
+    from . import hypotheses
+
+    if not ITEM_STUDY.match(study or ""):
+        raise Refused(f"{study!r} is not a study slug like item90")
+    if not isinstance(why, str) or not why.strip() or re.search(r"[\d$]", why):
+        raise Refused("the reason is words only: no figures (the item is --by)")
+    target = hypotheses.register_path()
+    reg = hypotheses.load()
+    rows = reg.get("hypotheses", [])
+    row = next((r for r in rows if r.get("study") == study), None)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    if row.get("superseded_by") is not None:
+        raise Refused(f"{study} is replaced already: undo it first")
+    if by == row.get("id"):
+        raise Refused(f"{study} cannot replace itself")
+    if not any(r.get("id") == by for r in rows):
+        raise Refused(f"no register row for item {by}")
+    status = row.get("status")
+    if retire and status != "declared":
+        raise Refused(f"--retire closes only a declared row; {study} is {status}")
+    if not retire and status not in hypotheses.SUPERSEDABLE:
+        raise Refused(f"{study} is still open ({status}): pass --retire to close it")
+    if row.get("id") in hypotheses.chain_cycles(rows, (row.get("id"), by)):
+        raise Refused(f"item {by} leads back to {study}: that would make a cycle")
+    at = now or datetime.now(ET)
+    shutil.copy2(target, target.with_name(f"hypotheses.{at:%Y%m%d-%H%M%S}-pre-supersede.json"))
+    if retire:
+        row["status"] = "retired"
+    row["superseded_by"] = {"by": by, "on": at.date().isoformat(), "why": why.strip()}
+    write_json_atomic(target, reg, default=None)
+    return {"study": study, "status": row["status"], "superseded_by": row["superseded_by"]}
+
+
+def unsupersede(study: str) -> dict:
+    """Take a study's `superseded_by` off. Its status stays: a row retired with the mark stays
+    retired."""
+    from . import hypotheses
+
+    target = hypotheses.register_path()
+    reg = hypotheses.load()
+    row = next((r for r in reg.get("hypotheses", []) if r.get("study") == study), None)
+    if row is None:
+        raise Refused(f"no register row for {study}")
+    if row.pop("superseded_by", None) is None:
+        raise Refused(f"{study} is not replaced")
+    write_json_atomic(target, reg, default=None)
+    return {"study": study, "status": row.get("status"), "superseded_by": None}
