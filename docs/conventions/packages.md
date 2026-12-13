@@ -7,7 +7,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   reconcile / calibrate / review). Drives modules **by subprocess**, never by import. One scheduled job
   writes to the broker account, and never an order: `technicals-stage-watchlists` (off by default,
   `technicals.stage_watchlists`) replaces the `cherrypick ...` stage watchlists that
-  `scripts/sync_stage_watchlists.py` created, and no other list.
+  `scripts/sync_stage_watchlists.py` created, on every login in `broker.logins`, and no other list.
 - **packages/meic** — MEIC 0DTE multiple-entry iron-condor trading module. Paper by default; its live
   loop is armed per day by `/live-meic-start` or, from a terminal, `live_loop --arm --confirm YES`
   (the supervisor's `meic-live` job while that day's arm
