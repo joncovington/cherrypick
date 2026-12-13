@@ -33,12 +33,22 @@ const CLASSIC = {
   credit_natural: 2.05,
   max_loss: 9290,
   cash_secured: 9500,
+  cash_required: 9390,
   breakeven_low: 92.9,
   breakeven_high: null,
   passes: true,
   legs: [leg(95, "P", -1), leg(107, "C", -1), leg(108, "C", 1)],
 };
-const DEFINED = { ...CLASSIC, put_long: 90, put_width: 5, credit: 1.9, max_loss: 310, cash_secured: null, breakeven_low: 93.1 };
+const DEFINED = {
+  ...CLASSIC,
+  put_long: 90,
+  put_width: 5,
+  credit: 1.9,
+  max_loss: 310,
+  cash_secured: null,
+  cash_required: null,
+  breakeven_low: 93.1,
+};
 const ROW = {
   symbol: "AAA",
   type: "Stock",
@@ -84,6 +94,8 @@ describe("readJadeLizardList", () => {
     expect(p.dropped).toEqual({ "no call spread clears its width": 12 });
     const [a, b] = p.rows;
     expect(a.classic.cashSecured).toBe(9500);
+    expect(a.classic.cashRequired).toBe(9390);
+    expect(a.defined?.cashRequired).toBeNull();
     expect(a.defined?.putWidth).toBe(5);
     expect(a.defined?.maxLoss).toBe(310);
     expect(a.classic.legs).toHaveLength(3);

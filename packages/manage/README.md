@@ -703,8 +703,10 @@ looks the row up. A short put's buying power is worked out at every strike withi
 tolerance, cash-secured or Reg T, against the buying power available now; a covered call fits the
 shares the account holds and has not already written against. The jade lizard list's form is judged on
 its own 30-45 day chain (`candidates.lizard_fit`, written as `screen_fit[sym].jade_lizard`): for each
-put within the delta tolerance of 0.25, `classic` when one contract's strike x 100 is within the buying
-power available, else `defined` (the put-spread form), with the put's buying power on this account. An
+put within the delta tolerance of 0.25, a margin account always takes `defined` (the put-spread form:
+the broker's hold on a naked put is stricter than Reg T); a cash account or an IRA takes `classic` when
+the cash-secured hold, (strike - credit + call width) x 100 on the call spread the list picks
+(`cherrypick.core.jadelizard`), is within the buying power available, else `defined`. An
 unjudged row stays shown. The same
 reading marks a candidate `leveraged`, `inverse` or `volatility` when the name is on the declared fund
 list the skate screen leaves out (`technicals/leveraged_funds.json`): a badge, not an exclusion, since

@@ -147,7 +147,9 @@ sections at the end are the full text behind CLAUDE.md's condensed rules, under 
   still covers its width (no upside risk; none clears it, no row). Each row holds two forms: `classic`
   (the put cash-secured) and `defined`, the widest listed long put that keeps max loss,
   (put width - credit) x 100, within `MAX_LOSS` ($350). Credits per share at the working price, before
-  fees; max loss and cash secured per contract. An early-close session builds no rows (`half-day
+  fees; max loss, cash secured and the cash-secured hold (`cash_required`, (strike - credit + call width)
+  x 100, the broker's IRA hold) per contract. The pick and the figures are `cherrypick.core.jadelizard`,
+  shared with manage. An early-close session builds no rows (`half-day
   session`). Which form an account takes is manage's (`candidates.lizard_fit`). **No tested edge**:
   item 140 failed.
 - **Our credit-spread list** (`creditspreads.py`, in the same `income-lists` file from version 2,

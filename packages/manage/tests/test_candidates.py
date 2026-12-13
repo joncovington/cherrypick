@@ -624,16 +624,28 @@ def test_the_screen_fit_is_judged_even_with_earnings_in_the_trade_and_counts_fre
     assert _fit({"SLV": _entry()}, 100_000.0)["SLV"]["covered_call"] == 0
 
 
-def test_the_jade_lizard_form_follows_the_cash_line_on_the_cs_chain():
+def test_the_jade_lizard_form_follows_the_cash_secured_hold_on_the_cs_chain():
     base = _entry()
     cs = {"expiry": base["expiry"], "dte": base["dte"], "options": base["options"]}
-    lizard = lambda avail: _fit({"AAA": {**base, "cs": cs}}, available=avail)["AAA"]["jade_lizard"]  # noqa: E731
+
+    def lizard(avail, kind=None):
+        return _fit({"AAA": {**base, "cs": cs}}, available=avail, kind=kind)["AAA"]["jade_lizard"]
+
     rich = lizard(100_000.0)
     assert rich, "a put within the tolerance of the lizard's 0.25 delta"
     for strike, f in rich.items():
-        assert f["cash_secured"] == pytest.approx(float(strike) * 100)
-        assert f["form"] == "classic"
-    line = min(f["cash_secured"] for f in rich.values())
+        # The put's cash net of the credit plus the call width: more than the strike less the credit.
+        assert float(strike) * 100 - 500 < f["cash_required"] <= float(strike) * 100 + 100
+        assert f["bp"] == f["cash_required"] and f["form"] == "classic"
+    line = min(f["cash_required"] for f in rich.values())
     assert {f["form"] for f in lizard(line - 1).values()} == {"defined"}
     assert {f["form"] for f in lizard(None).values()} == {None}
     assert "jade_lizard" not in _fit({"AAA": _entry()}, available=100_000.0)["AAA"]
+
+
+def test_a_margin_account_always_takes_the_put_spread_form():
+    base = _entry()
+    cs = {"expiry": base["expiry"], "dte": base["dte"], "options": base["options"]}
+    margin = {"margin_or_cash": "Margin", "type_name": "Individual"}
+    fit = _fit({"AAA": {**base, "cs": cs}}, available=1_000_000.0, kind=margin)["AAA"]["jade_lizard"]
+    assert fit and {f["form"] for f in fit.values()} == {"defined"}

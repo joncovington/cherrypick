@@ -57,11 +57,12 @@ function formName(r: JadeLizardRow, f: JadeLizardForm): JadeLizardFormName {
   return f.putLong === null ? "classic" : "defined";
 }
 
-/** One contract's capital: the put-spread form ties up its max loss; the cash-secured form the
- *  account's buying power for the put when manage judged it, else the strike x 100. */
+/** One contract's capital: the put-spread form holds its max loss; the cash-secured form the put's
+ *  cash net of the credit plus the call width (the broker's IRA hold). A list from before that
+ *  figure falls back to the strike x 100. */
 export function capital(r: JadeLizardRow, f: JadeLizardForm): number {
   if (f.putLong !== null) return f.maxLoss;
-  return r.accountBp ?? f.cashSecured ?? f.maxLoss;
+  return f.cashRequired ?? r.accountBp ?? f.cashSecured ?? f.maxLoss;
 }
 
 /** Credit over capital, simple, not annualized. */
@@ -152,13 +153,14 @@ export function lizardModel(r: JadeLizardRow, account: string | null, open: ((id
         ) : (
           <WarnChip tone="plain" label={account ?? "account"} title="Sized to">
             {r.accountForm === "classic"
-              ? "One contract's strike × 100 is within the buying power available: the put is cash-secured."
-              : "The cash-secured put is more than the buying power available, so the put-spread form."}
+              ? "The cash-secured hold (the put's cash net of the credit, plus the call width) is within the buying power available."
+              : "A margin account always takes the put-spread form; a cash account or IRA takes it when the cash-secured hold is more than the buying power available."}
           </WarnChip>
         )}
         {tooLarge(r) ? (
           <WarnChip label="too large" title="No form fits the account">
-            The cash-secured put is more than the buying power available, and no long put keeps the put-spread form within the cap.
+            The account takes the put-spread form (margin, or a cash-secured hold larger than the buying power) and no long put keeps it
+            within the cap.
           </WarnChip>
         ) : null}
         {r.window === "45-60" ? (
@@ -247,10 +249,10 @@ export function lizardHelp(d: JadeLizardPayload | undefined): CardHelpContent {
         </HelpSection>
         <HelpSection title="Money">
           <p>
-            Credits are per share at the working price, before fees. Max loss and capital are per contract: the cash-secured form ties up
-            the put (cash in an IRA, Reg T on margin), the put-spread form its max loss. Return on capital is credit over capital, not
-            annualized, and never a sort. The form follows the account: cash-secured when one contract&apos;s strike × 100 is within the
-            buying power available.
+            Credits are per share at the working price, before fees. Max loss and capital are per contract: the cash-secured form holds the
+            put&apos;s cash net of the credit plus the call width, the put-spread form its max loss. Return on capital is credit over
+            capital, not annualized, and never a sort. The form follows the account: a margin account always takes the put spread; a cash
+            account or IRA takes the cash-secured form when its hold is within the buying power available.
           </p>
         </HelpSection>
         {dropped.length > 0 ? (

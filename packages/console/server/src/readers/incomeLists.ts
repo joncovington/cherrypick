@@ -372,6 +372,7 @@ function toForm(v: unknown): JadeLizardForm | null {
     creditNatural: num(r["credit_natural"]),
     maxLoss,
     cashSecured: num(r["cash_secured"]),
+    cashRequired: num(r["cash_required"]),
     breakevenLow: low,
     breakevenHigh: num(r["breakeven_high"]),
     passes: bool(r["passes"]),
