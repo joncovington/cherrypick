@@ -871,6 +871,26 @@ a diagonal, a spread) is not the wheel's. Its closed legs are stated apart under
 `open`. Shares and dividends on the name still count. With no cycle the ledger is empty, never the
 account's.
 
+## The trade record
+
+`python -m cherrypick.manage trades --year 2026` reads the newest stored snapshot's whole account history
+as one record per trade (`traderecord.py`) and totals the closed ones by origin and by shape, with their
+return on risk. `--apply` starts the store (`trade-records.json`); from then on every full evaluation adds
+to it. A record's entry facts are written once and its outcome once, when it closes; a later derivation
+that differs is counted in `differs`, never written over.
+
+- **Origin** is the loops' own ledgers (snapshot v22 `live_ledger_positions`): a fill whose order a loop
+  placed is that loop's, and a loop's trade is the loop's own position. Every other fill is `hand`.
+- **A hand trade is its order chain**, first in, first out per contract; a roll stays on the trade it
+  closed. An assignment joins the shares it moves to the option's trade.
+- **Risk at entry** is the most the entry legs can lose at expiry at the entry cash. A naked short put is
+  cash-secured in an IRA and its Reg T requirement in a margin account (the name's close that day:
+  snapshot `entry_closes`); a multi-expiry debit risks its debit.
+- **Net is the broker's cash**, `gross − fees − settlement` (`net_basis: "broker cash"`); a loop's own
+  ledger net stays on `report --live`. Return on risk is pooled: a group's net over its risk.
+- **Nothing is dropped.** Futures, money movements and rows the history cannot place (`unreconciled`)
+  are buckets per account, and `unaccounted` states what the records and buckets miss of the history.
+
 ## The premium pace
 
 `premium.py` reads three figures side by side for the broker tool's designated account (the
@@ -912,6 +932,9 @@ are the comparison. A book that keeps far less than it collects is paying for it
   so only a merge after the day's last run leaves a stale one, and only until 10:00. The watchdog's
   `manage.snapshot_version` WARNs while the newest snapshot is older than the installed
   `SNAPSHOT_VERSION`, and the console's manage tabs show that finding as it states it.
+- **Some trades have no risk figure.** A naked short call, a short-shares entry, a multi-expiry credit and
+  a naked put in a margin account with no close on its entry day carry `risk: null` and a `risk_reason`;
+  futures are counted aside, not recorded. Risk is the entry's and is never restated after a roll.
 - **Fees are known only for a reconciled chain.** A trade priced from its open legs shows gross P&L only, and its basis misses any earlier roll.
 - **Ex-dividend dates are the last declared ones.** The rule fires once the next ex-date is announced.
 - **Earnings dates are the broker's expected dates**, which can move.

@@ -144,6 +144,15 @@ reading (`attention.cost_call`) picks the expiry and the strike from it; the min
 `quotes` with the cache's newer ones. The step is capped (`manage.cost_call`: `max_calls`,
 `max_seconds`) and what the cap cuts is in `skipped`; a failed read is recorded on its name, never
 fatal. A snapshot without the field has no cost-strike reading.
+
+Version 22 carries `live_ledger_positions`: per live loop (`meic`, `meic.<login>`, `flies`, `bwb`,
+`ladder`, `earnings`), every position its live ledger has recorded, each with its key, arm, session and
+the broker order ids it placed with each one's role (`entry`, `completion`, `addon`, `close`, `stop`).
+manage's trade record tells a loop's trade from a hand trade by these, and groups a loop's fills by the
+loop's own position. Local files read with `connect_ro`, never the broker; a missing ledger is no
+positions, an unreadable one is that loop's `error`. It also carries `entry_closes`: each name's close
+(history store) on each day a put was sold to open on it in any account, which the trade record sizes a
+naked put's Reg T requirement at. A snapshot without the fields is read as before.
 """
 
 from __future__ import annotations
@@ -163,7 +172,7 @@ from . import doctor
 from . import positions as positions_mod
 from .util import first_json, read_json
 
-SNAPSHOT_VERSION = 21
+SNAPSHOT_VERSION = 22
 # Greeks move far more slowly than a bid; the cache's are used up to this old, the feed's otherwise.
 GREEKS_MAX_AGE_SECONDS = 900.0
 # Monday reads Friday's afternoon reading; anything older is a stale book of quotes.
@@ -1242,6 +1251,260 @@ def ladder_lots(path=None) -> tuple[list[dict[str, Any]], str | None]:
     return [{**dict(r), "sell": sells.get(r["position_id"])} for r in rows], None
 
 
+def _short_put_openings(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
+    """{NAME: {ET day}}: each day a put was sold to open on a name, in one account's whole history."""
+    from zoneinfo import ZoneInfo
+
+    eastern = ZoneInfo("America/New_York")
+    out: dict[str, set[str]] = {}
+    for row in rows or []:
+        sym = str(row.get("symbol") or "")
+        if row.get("action") != "Sell to Open" or len(sym) < 15 or sym[-9] != "P":
+            continue
+        name = str(row.get("underlying_symbol") or sym[:6].strip())
+        try:
+            from datetime import datetime
+
+            day = datetime.fromisoformat(str(row["executed_at"]).replace("Z", "+00:00")).astimezone(eastern)
+        except (KeyError, ValueError):
+            continue
+        out.setdefault(name, set()).add(day.date().isoformat())
+    return out
+
+
+def entry_closes(
+    histories: list[list[dict[str, Any]]], db=None
+) -> tuple[dict[str, dict[str, float]] | None, str | None]:
+    """{NAME: {day: close}}: the name's close on each day a put was sold to open on it, in any account's
+    history, from the history store, so manage's trade record can size a naked put's Reg T requirement
+    at entry. A day the store lacks is absent, never guessed. Read-only."""
+    wanted: dict[str, set[str]] = {}
+    for rows in histories:
+        for name, days in _short_put_openings(rows).items():
+            wanted.setdefault(name, set()).update(days)
+    if not wanted:
+        return {}, None
+    path = history_db() if db is None else db
+    if not path.exists():
+        return None, f"no history store at {path.name} (python -m cherrypick.technicals history land)"
+    try:
+        conn = connect_ro(path)
+    except Exception as exc:  # noqa: BLE001 -- a missing input, never a missing snapshot
+        return None, f"{path.name} is unreadable: {exc}"[:200]
+    out: dict[str, dict[str, float]] = {}
+    try:
+        for name, days in sorted(wanted.items()):
+            for store_sym in _store_spellings(name):
+                closes = {
+                    r["date"]: r["close"]
+                    for r in conn.execute(
+                        "SELECT date, close FROM bars WHERE symbol = ? AND date IN "
+                        f"({','.join('?' * len(days))})",
+                        (store_sym, *sorted(days)),
+                    )
+                    if r["close"] is not None
+                }
+                if closes:
+                    out[name] = closes
+                    break
+    except Exception as exc:  # noqa: BLE001
+        return None, f"{path.name} could not be read: {exc}"[:200]
+    finally:
+        conn.close()
+    return out, None
+
+
+# The MEIC ledger's order-id columns and the role each plays. Held equal to the loop's own
+# `_ORDER_ID_COLUMNS` (plus the combined entry, `ic_order_id`) by a test that reads its source as text.
+MEIC_ORDER_ID_ROLES = {
+    "ic_order_id": "entry",
+    "put_spread_entry_order_id": "entry",
+    "call_spread_entry_order_id": "entry",
+    "put_stop_order_id": "stop",
+    "call_stop_order_id": "stop",
+    "put_resting_stop_order_id": "stop",
+    "call_resting_stop_order_id": "stop",
+}
+
+
+def _columns(conn, table: str) -> set[str]:
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _orders(row, roles: dict[str, str], have: set[str]) -> list[dict[str, str]]:
+    """Each non-null order id of `row` with its role, once (a ledger can name one order twice)."""
+    out: list[dict[str, str]] = []
+    for col, role in roles.items():
+        if col in have and row[col] and str(row[col]) not in {o["order_id"] for o in out}:
+            out.append({"order_id": str(row[col]), "role": role})
+    return out
+
+
+def _ledger_positions_meic(conn) -> list[dict[str, Any]]:
+    have = _columns(conn, "ic_trades")
+    cols = ", ".join(c for c in MEIC_ORDER_ID_ROLES if c in have)
+    paper = "WHERE COALESCE(is_paper, 0) = 0 " if "is_paper" in have else ""
+    arm = "arm" if "arm" in have else "NULL AS arm"
+    return [
+        {
+            "key": str(r["id"]),
+            "arm": r["arm"],
+            "session": r["trade_date"],
+            "orders": _orders(r, MEIC_ORDER_ID_ROLES, have),
+        }
+        for r in conn.execute(f"SELECT id, {arm}, trade_date, {cols} FROM ic_trades {paper}ORDER BY id")
+    ]
+
+
+def _ledger_positions_flies(conn) -> list[dict[str, Any]]:
+    by_pos: dict[str, dict[str, Any]] = {}
+    for r in conn.execute(
+        "SELECT position_id, arm, trade_date, entry_order_id, completion_order_id, close_order_id"
+        " FROM fly_positions ORDER BY id"
+    ):
+        orders = [
+            {"order_id": str(r[c]), "role": role}
+            for c, role in (
+                ("entry_order_id", "entry"),
+                ("completion_order_id", "completion"),
+                ("close_order_id", "close"),
+            )
+            if r[c]
+        ]
+        by_pos[r["position_id"]] = {
+            "key": r["position_id"],
+            "arm": r["arm"],
+            "session": r["trade_date"],
+            "orders": orders,
+        }
+    for r in conn.execute(
+        "SELECT order_id, position_id, leg FROM fly_live_orders WHERE position_id IS NOT NULL ORDER BY rowid"
+    ):
+        pos = by_pos.get(r["position_id"])
+        if (
+            pos is None
+            or not r["order_id"]
+            or any(o["order_id"] == str(r["order_id"]) for o in pos["orders"])
+        ):
+            continue
+        leg = str(r["leg"] or "")
+        role = (
+            "entry"
+            if leg == "entry"
+            else "completion"
+            if leg == "completion"
+            else "close"
+            if leg == "close"
+            else leg or "entry"
+        )
+        pos["orders"].append({"order_id": str(r["order_id"]), "role": role})
+    return list(by_pos.values())
+
+
+def _ledger_positions_bwb(conn) -> list[dict[str, Any]]:
+    out = []
+    for r in conn.execute(
+        "SELECT position_id, arm, entry_session, entry_order_id, addon_order_id"
+        " FROM bwb_positions ORDER BY id"
+    ):
+        orders = [
+            {"order_id": str(r[c]), "role": role}
+            for c, role in (("entry_order_id", "entry"), ("addon_order_id", "addon"))
+            if r[c]
+        ]
+        out.append(
+            {"key": r["position_id"], "arm": r["arm"], "session": r["entry_session"], "orders": orders}
+        )
+    return out
+
+
+def _ledger_positions_ladder(conn) -> list[dict[str, Any]]:
+    arms = {r["position_id"]: r["arm"] for r in conn.execute("SELECT position_id, arm FROM ladder_positions")}
+    by_lot: dict[str, dict[str, Any]] = {}
+    for r in conn.execute(
+        "SELECT position_id, arm, buy_session, buy_order_id, sell_order_id FROM ladder_positions ORDER BY id"
+    ):
+        by_lot[r["position_id"]] = {
+            "key": r["position_id"],
+            "arm": r["arm"],
+            "session": r["buy_session"],
+            "orders": _orders(r, {"buy_order_id": "entry", "sell_order_id": "close"}, set(r.keys())),
+        }
+    for r in conn.execute(
+        "SELECT order_id, side, lot_id, placed_session FROM ladder_orders"
+        " WHERE order_id IS NOT NULL AND lot_id IS NOT NULL ORDER BY id"
+    ):
+        pos = by_lot.setdefault(
+            r["lot_id"],
+            {"key": r["lot_id"], "arm": arms.get(r["lot_id"]), "session": r["placed_session"], "orders": []},
+        )
+        if str(r["order_id"]) not in {o["order_id"] for o in pos["orders"]}:
+            pos["orders"].append(
+                {"order_id": str(r["order_id"]), "role": "entry" if r["side"] == "buy" else "close"}
+            )
+    return list(by_lot.values())
+
+
+def _ledger_positions_earnings(conn) -> list[dict[str, Any]]:
+    return [
+        {
+            "key": str(r["order_id"]),
+            "arm": r["arm"],
+            "session": str(r["opened_at"] or "")[:10],
+            "orders": [{"order_id": str(r["order_id"]), "role": "entry"}],
+        }
+        for r in conn.execute(
+            "SELECT order_id, arm, opened_at FROM trades WHERE order_id IS NOT NULL ORDER BY rowid"
+        )
+    ]
+
+
+def _live_ledgers(data_dir) -> list[tuple[str, Any, Any]]:
+    """(loop key, ledger path, reader) for every live ledger, retired loops included."""
+    out = [
+        ("meic", data_dir("meic") / "meic_trades.db", _ledger_positions_meic),
+        ("flies", data_dir("flies") / "live_trades.db", _ledger_positions_flies),
+        ("bwb", data_dir("bwb") / "live_trades.db", _ledger_positions_bwb),
+        ("ladder", data_dir("ladder") / "live_trades.db", _ledger_positions_ladder),
+        ("earnings", data_dir("earnings") / "earnings_trades.db", _ledger_positions_earnings),
+    ]
+    meic = data_dir("meic")
+    if meic.is_dir():
+        for sub in sorted(p for p in meic.iterdir() if p.is_dir() and (p / "meic_trades.db").exists()):
+            out.insert(1, (f"meic.{sub.name}", sub / "meic_trades.db", _ledger_positions_meic))
+    return out
+
+
+def live_ledger_positions(data_dir=None) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """{loop: {positions, error}}: every live ledger's positions and the broker order ids each placed,
+    so manage can tell a loop's fill from a hand one and group a loop's fills by its own position. A
+    missing ledger is no positions; one that cannot be read is that loop's `error`, the rest intact."""
+    from cherrypick.core import home
+
+    data_dir = home.data_dir if data_dir is None else data_dir
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        ledgers = _live_ledgers(data_dir)
+    except Exception as exc:  # noqa: BLE001 -- a missing piece of the snapshot, never the end of it
+        return {}, f"the live ledgers could not be listed: {type(exc).__name__}: {exc}"[:300]
+    for loop, path, reader in ledgers:
+        if not path.exists():
+            out[loop] = {"positions": [], "error": None}
+            continue
+        try:
+            conn = connect_ro(path)
+            try:
+                out[loop] = {"positions": reader(conn), "error": None}
+            finally:
+                conn.close()
+        except Exception as exc:  # noqa: BLE001
+            out[loop] = {
+                "positions": [],
+                "error": f"{loop}'s live ledger is unreadable: {type(exc).__name__}: {exc}"[:300],
+            }
+    return out, None
+
+
 def ladder_closing_bids(symbols: list[str], path=None) -> tuple[dict[str, dict[str, Any]], str | None]:
     """{SYMBOL: {bid, at}}: each ladder name's closing bid, the last good bid the ladder's paper loop
     recorded at or before 16:00 ET on its newest session (it ticks into the evening; the close is the
@@ -1332,6 +1595,11 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
     known_orders, known_orders_error = _execution.read_known_orders()
     spot_vol, spot_vol_error = spot_vol_history(date.fromisoformat(session))
     lots, lots_error = ladder_lots()
+    ledger_positions, ledger_positions_error = live_ledger_positions()
+    closes_at_entry, closes_at_entry_error = entry_closes(
+        [account_history or []]
+        + [(v or {}).get("account_transactions") or [] for v in (others or {}).values()]
+    )
     closing, closing_error = ladder_closing_bids([lot["symbol"] for lot in lots])
     return {
         "snapshot_version": SNAPSHOT_VERSION,
@@ -1373,6 +1641,10 @@ def build(cfg: dict[str, Any]) -> dict[str, Any]:
         "ladder_lots_error": lots_error,
         "ladder_closing_bids": closing,
         "ladder_closing_bids_error": closing_error,
+        "live_ledger_positions": ledger_positions,
+        "live_ledger_positions_error": ledger_positions_error,
+        "entry_closes": closes_at_entry,
+        "entry_closes_error": closes_at_entry_error,
     }
 
 

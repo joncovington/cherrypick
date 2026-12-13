@@ -5,13 +5,17 @@
     python -m cherrypick.manage reevaluate [--session YYYY-MM-DD] [--rules PATH]
     python -m cherrypick.manage rules [--rules PATH]
     python -m cherrypick.manage check-roll --trade ID --close LEG ... --open LEG ...
+    python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]
 
 `evaluate` reads a broker snapshot (written by the orchestrator's `manage` verb, the only caller that
 touches the broker), stores it, and writes the evaluation beside it. `remark` moves the session's stored
 snapshot to an overlay of newer quotes (the orchestrator's `manage-marks`, once a minute: `remark.py`),
 evaluates that, and stores the overlay, never the snapshot. `reevaluate` re-runs a stored snapshot --
 the latest by default -- under the current rules, moved to its stored overlay when one stands, so a
-changed threshold can be judged on yesterday's positions. `rules` prints the effective ruleset and
+changed threshold can be judged on yesterday's positions. `trades` reads a stored snapshot's history as
+trade records (traderecord.py) and totals them by origin and shape with their return on risk; with
+`--apply` it starts or adds to the write-once store, which every later full evaluation then adds to.
+`rules` prints the effective ruleset and
 anything in the override file that could not be applied. Every command prints one JSON object.
 """
 
@@ -31,6 +35,7 @@ from cherrypick.manage import remark as _remark
 from cherrypick.manage import rules as _rules
 from cherrypick.manage import stream_request as _stream_request
 from cherrypick.manage import tradeids as _tradeids
+from cherrypick.manage import traderecord as _traderecord
 
 
 def _run(snapshot: dict, rules_path: str | None, *, store: bool = True) -> dict:
@@ -48,6 +53,7 @@ def _run(snapshot: dict, rules_path: str | None, *, store: bool = True) -> dict:
         if result.get("ok") and "trade_ids" in snapshot:
             trades = [t for a in result["accounts"] for t in a["trades"]]
             _tradeids.record(_paths.trade_ids_path(), snapshot["trade_ids"], trades, session)
+    trade_records = _add_trade_records(snapshot) if store else None
     target = _paths.eval_path(session)
     write_json_atomic(target, result)
     # The held legs, declared to the streamer so the console can mark them live until the next run.
@@ -66,7 +72,50 @@ def _run(snapshot: dict, rules_path: str | None, *, store: bool = True) -> dict:
         "counts": counts,
         "rule_warnings": warnings,
         "error": result.get("error"),
+        "trade_records": trade_records,
     }
+
+
+def _add_trade_records(snapshot: dict) -> dict | None:
+    """Add the snapshot's trades to the record store, once `trades --apply` has started it. A failure
+    is reported, never the evaluation's."""
+    path = _paths.trade_records_path()
+    if not path.exists() or "live_ledger_positions" not in snapshot:
+        return None
+    try:
+        store = json.loads(path.read_text(encoding="utf-8"))
+        counts = _traderecord.record(store, _traderecord.from_snapshot(snapshot))
+        write_json_atomic(path, store)
+        return counts
+    except Exception as exc:  # noqa: BLE001 -- a missing record, never a missing evaluation
+        return {"error": f"{type(exc).__name__}: {exc}"[:300]}
+
+
+def cmd_trades(args) -> dict:
+    """The stored snapshot's history as trade records, totalled; `--apply` adds them to the store."""
+    if args.session:
+        path = _paths.snapshot_path(args.session)
+    else:
+        found = sorted(_paths.data_dir().glob("snapshot-*.json"))
+        path = found[-1] if found else None
+    if path is None or not path.exists():
+        return {"ok": False, "error": "no stored snapshot; run `run.py manage` first"}
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    built = _traderecord.from_snapshot(snapshot)
+    out = {"ok": True, "session": snapshot.get("session"), **_traderecord.report(built, year=args.year)}
+    if not built["ledger_copy"]:
+        out["warning"] = "this snapshot has no live-ledger copy (v22): every trade reads as hand"
+    if args.apply:
+        if not built["ledger_copy"]:
+            return {
+                "ok": False,
+                "error": "this snapshot predates the live-ledger copy; run `run.py manage` first",
+            }
+        target = _paths.trade_records_path()
+        store = json.loads(target.read_text(encoding="utf-8")) if target.exists() else {}
+        out["applied"] = _traderecord.record(store, built)
+        write_json_atomic(target, store)
+    return out
 
 
 def earnings_trades_seen(session: str, folder: Path | None = None) -> dict:
@@ -263,8 +312,13 @@ def main() -> None:
         default=None,
         help="the account to model against, '<login>-<last4>' (default: the designated one)",
     )
+    p_trades = sub.add_parser("trades")
+    p_trades.add_argument("--session", default=None)
+    p_trades.add_argument("--year", default=None, help="total trades closed in this year, e.g. 2026")
+    p_trades.add_argument("--apply", action="store_true", help="start or add to the trade-record store")
     args = parser.parse_args()
     commands = {
+        "trades": cmd_trades,
         "evaluate": cmd_evaluate,
         "remark": cmd_remark,
         "reevaluate": cmd_reevaluate,
