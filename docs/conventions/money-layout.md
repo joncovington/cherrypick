@@ -21,7 +21,7 @@ the same way, so modules can be compared. Flies is the reference implementation;
   until the broker's is written over it. MEIC's whole-row fee (`core.fees.ic_row_fee`) is the open
   fee, a close fee per close event and the settlement fee per in-the-money strike, the same charges
   the paper engine books; earnings fills a missing cost side from `core.fees`' schedule, with no
-  slippage. Paper fees are modeled either way, so a filled paper row carries no marker. A filled
+  slippage, except the exit of a position that ended at expiry, which paid settlement instead. Paper fees are modeled either way, so a filled paper row carries no marker. A filled
   live MEIC row carries `fee_estimated` (`core.floortotals.KINDS`): it counts in every total,
   comparison and forward reading, and only the live kill check leaves it out (`killcriteria`
   names it beside the rows with no net). A row the schedule cannot price (no per-side endings, a

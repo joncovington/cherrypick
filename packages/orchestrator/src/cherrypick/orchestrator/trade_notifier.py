@@ -682,9 +682,12 @@ def _earnings_new_entries(conn, notified_ids: set) -> list:
 
 def _earnings_new_exits(conn, notified_ids: set) -> list:
     arm = _db.arm_column(conn, "trades")
+    cols = {c[1] for c in conn.execute("PRAGMA table_info(trades)")}
+    # What `core.ledgers.earnings_costs` reads to fill a missing cost side (#1858).
+    extra = "".join(f", {c}" for c in ("legs_json", "quantity", "exit_reason") if c in cols)
     rows = conn.execute(
-        f"SELECT order_id, strategy, symbol, pnl, entry_cost, exit_cost, {arm} AS arm, opened_at, closed_at "
-        "FROM trades "
+        f"SELECT order_id, strategy, symbol, pnl, entry_cost, exit_cost, {arm} AS arm, opened_at, closed_at"
+        f"{extra} FROM trades "
         "WHERE closed_at IS NOT NULL ORDER BY closed_at"
     ).fetchall()
     return [r for r in rows if r["order_id"] not in notified_ids]
@@ -714,7 +717,9 @@ def _fmt_earnings_entry(r) -> str:
 
 
 def _earnings_costs(r) -> float:
-    return (r["entry_cost"] or 0.0) + (r["exit_cost"] or 0.0)
+    """Both cost sides, a missing one filled from the fee schedule where it can be (`core.ledgers`)."""
+    entry, exit_ = _ledgers.earnings_costs(r)
+    return (entry or 0.0) + (exit_ or 0.0)
 
 
 def _fmt_earnings_exit(r) -> str:

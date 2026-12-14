@@ -135,3 +135,12 @@ def test_calibration_scores_a_filled_paper_row_and_leaves_an_unpriceable_one_uns
     reading = calibration_reading(recs)
     assert reading["unscored"] == 1  # C, with no legs record; A is filled and scored
     assert first_unscored(recs)["records"] == 1
+
+
+def test_an_earnings_exit_at_expiry_is_not_filled_from_the_close_schedule():
+    # Expiry pays settlement per ITM leg, not the close schedule: that side stays n/r.
+    legs = '[{"action": "SELL"}, {"action": "BUY"}]'
+    row = {"symbol": "AAPL", "pnl": 80.0, "entry_cost": 2.0, "exit_cost": None, "legs_json": legs,
+           "quantity": 1, "exit_reason": "expired"}  # fmt: skip
+    assert ledgers.earnings_costs(row) == (2.0, None)
+    assert ledgers.earnings_costs({**row, "exit_reason": "profit_target"})[1] is not None

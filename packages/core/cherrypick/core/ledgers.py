@@ -261,12 +261,17 @@ def _meic_fee(r):
     return r["fees"] if r["fees"] is not None else _get(r, "fee_fill")
 
 
+#: Earnings exit reasons where the position ended at expiry rather than by a closing order.
+EARNINGS_EXPIRY_EXITS = frozenset({"expired", "front_expiry"})
+
+
 def earnings_costs(r) -> tuple[float | None, float | None]:
     """An earnings row's (entry_cost, exit_cost), each the recorded figure or, when missing, the
     fee schedule's charge for that side (`core.fees.apply_entry_costs`/`apply_exit_costs` over the
     row's `legs_json` and `quantity`, no slippage: a fill has no quotes to cross). Paper fees are
     modeled anyway, so a filled side carries no marker. A side stays None when the row cannot be
-    priced (no legs or no quantity)."""
+    priced (no legs or no quantity), and so does the exit of a position that ended at expiry
+    (`EARNINGS_EXPIRY_EXITS`): it paid settlement per ITM leg, not the close schedule."""
     entry, exit_ = r["entry_cost"], r["exit_cost"]
     if entry is not None and exit_ is not None:
         return entry, exit_
@@ -281,7 +286,7 @@ def earnings_costs(r) -> tuple[float | None, float | None]:
     flat = [{"bid": 0.0, "ask": 0.0}] * len(legs)
     if entry is None:
         entry = core_fees.apply_entry_costs(order, flat, qty, {}, symbol=r["symbol"])["total_cost"]
-    if exit_ is None:
+    if exit_ is None and _get(r, "exit_reason") not in EARNINGS_EXPIRY_EXITS:
         exit_ = core_fees.apply_exit_costs(order, flat, qty, {}, symbol=r["symbol"])["total_cost"]
     return entry, exit_
 
@@ -592,6 +597,7 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
         f"SELECT symbol, {arm} AS arm, strategy, pnl, entry_cost, exit_cost, closed_at"
         f"{slip_cols}{cap_col}{exp_col}{open_col}{_opt(cols, 'settlement_fees')}{_opt(cols, 'order_id')}"
         f"{_opt(cols, 'entry_credit')}{_opt(cols, 'legs_json')}{_opt(cols, 'quantity')}"
+        f"{_opt(cols, 'exit_reason')}"
         " FROM trades WHERE closed_at IS NOT NULL"
     ).fetchall()
 

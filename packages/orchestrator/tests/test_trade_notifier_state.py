@@ -119,6 +119,18 @@ def test_an_earnings_exit_card_prints_net_of_both_cost_legs():
     assert "P&L $+40.00 (gross $+50.00, costs $10.00)" in tn._embed_earnings_exit(r)["fields"][0]["value"]
 
 
+def test_an_earnings_exit_with_no_recorded_exit_cost_is_filled_silently():
+    r = _row(
+        order_id="x", strategy="iron_fly", symbol="ZM", pnl=50.0, entry_cost=6.0, exit_cost=None,
+        arm="default", opened_at=None, closed_at=None, legs_json='[{}, {}, {}, {}]', quantity=1,
+        exit_reason="profit_target",
+    )  # fmt: skip
+    entry, exit_ = tn._ledgers.earnings_costs(r)
+    assert entry == 6.0 and exit_ > 0
+    assert f"P&L {tn._signed(50.0 - 6.0 - exit_)}" in tn._fmt_earnings_exit(r)
+    assert "est." not in tn._fmt_earnings_exit(r)
+
+
 def test_a_missing_net_reads_not_recorded_never_zero():
     r = _row(
         shares=10, symbol="SVXY", exit_mid=50.0, net_pnl=None, gross_pnl=None, fees=1.0, slippage=0.5,
