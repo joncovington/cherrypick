@@ -87,9 +87,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   paper loop writes the ledger; the one other writer is `cli close`, a person's request that the loop
   close a paper position at its next priced tick (`close_requested_at`). Off by
   default in the example, as is its `weekly-put` group (weeklyput's experiment as seven automations, the
-  same paper-only posture). Reads the
-  technicals package's pure indicator functions (`sma`, `ema`, `rsi`) and nothing else of it:
-  the second package, after fundamentals, to declare that dependency.
+  same paper-only posture). 
 - **packages/ladder** — ⚠️ EXPERIMENTAL. The share dip ladder in paper on leveraged index funds
   (TQQQ first): a lot bought 7% down, each lot sold on its own at +4%, no stop. Arms `chain`,
   `once` (item 26, which failed), `decay` (item 27's passing target), `session`, `close-reset` (paper only) and `live-shadow` (paper's twin of the live loop; both off in the example). **Paper is credential-free**,

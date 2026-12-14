@@ -49,7 +49,7 @@ settles what it holds.
 Open **Automations** and its `builder` tab, at `/automations/builder` (`g u` also opens it). The page
 starts on nothing: no form shows until you choose.
 
-![The Builder after New: the name bar, the Check and Save row, and the form's five numbered sections, from Trade to Size and limits](../images/automations-builder.png)
+![The Builder after New: the name bar, the plain-English paragraph with Check, Save (off) and Today, live under it, and section 1, Trade, open on its strategy list](../images/automations-builder.png)
 
 - **Open** picks a saved automation from a list. A saved automation opens read-only.
 - **New** starts an empty automation. It begins as SPX, a 0-day expiry, a time entry at 10:00 on every
