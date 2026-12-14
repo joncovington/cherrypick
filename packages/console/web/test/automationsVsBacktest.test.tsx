@@ -73,3 +73,27 @@ describe("automations against their backtests", () => {
     expect(out).toMatch(/plain<\/a><\/td>/);
   });
 });
+
+describe("floor closes on the vs-backtest table (#1686)", () => {
+  const data = (rows: AutomationReadingRow[]) => ({ automations: rows, error: null }) as never;
+  const FLOOR: AutomationReadingRow = {
+    ...READ,
+    name: "floored",
+    paper: { ...READ.paper!, floor_settled: 1, mean_priced: -10 },
+    reference: { ...READ.reference!, floor_settled: 3, mean_priced: 36 },
+  };
+
+  it("chips the row whose paper or run has a floor close, and flags the card; the means stay whole", () => {
+    const out = withStandings(<VsBacktestTable data={data([READ, FLOOR])} />, "automations", {});
+    expect(out.match(/modelled-chip"/g)?.length).toBe(1);
+    expect(out).toContain("⚑ 4 floor");
+    expect(out).toContain("-$13.33");
+    expect(out).not.toContain("modelled-note");
+  });
+
+  it("draws no chip and no flag without one", () => {
+    const out = withStandings(<VsBacktestTable data={data([READ])} />, "automations", {});
+    expect(out).not.toContain("modelled-chip");
+    expect(out).not.toContain("⚑");
+  });
+});

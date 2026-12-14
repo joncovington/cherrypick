@@ -76,6 +76,27 @@ describe("every automation against its backtest", () => {
     expect(c).toMatchObject({ name: "c", pinned: null, state: null, error: null });
   });
 
+  it("passes each side's floor closes through, and an older package's row reads as none (#1686)", async () => {
+    builder([
+      { name: "a", reference: A },
+      { name: "b", reference: B },
+    ]);
+    features(false);
+    const floored = ROW(A, false);
+    backtest({
+      a: {
+        ...floored,
+        paper: { ...floored.paper, floor_settled: 2, mean_priced: 20.1 },
+        reference: { ...floored.reference, floor_settled: 5, mean_priced: 36.4 },
+      },
+      b: ROW(B, false),
+    });
+    const [a, b] = (await readAllAutomationReadings()).automations;
+    expect(a?.paper).toMatchObject({ floor_settled: 2, mean_priced: 20.1 });
+    expect(a?.reference).toMatchObject({ floor_settled: 5, mean_priced: 36.4 });
+    expect(b?.paper?.floor_settled ?? 0).toBe(0);
+  });
+
   it("asks the backtest package nothing when nothing is pinned, and refuses a pin that is not the automation's", async () => {
     builder([
       { name: "a", reference: null },
