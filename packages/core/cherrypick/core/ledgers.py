@@ -496,11 +496,16 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
     has_capital = {"wing_width", "net_credit", "quantity"} <= cols
     cap_cols = ", wing_width, net_credit, quantity" if has_capital else ""
     mult_col = ", dollar_multiplier" if "dollar_multiplier" in cols else ""
-    where, params = _session_where("substr(exit_time, 1, 10)", start, end)
+    # A condor's session is the day it traded (`trade_date`), not its exit's date: a settlement
+    # written after midnight (live trade 14, 2026-11-02, settled at 00:39) is still that day's.
+    exit_day = "substr(exit_time, 1, 10)"
+    session_col = f"COALESCE(trade_date, {exit_day})" if "trade_date" in cols else exit_day
+    where, params = _session_where(session_col, start, end)
     exp_col, has_exp = _experiment_select(conn, "ic_trades")
     arm = core_db.arm_column(conn, "ic_trades")  # `risk_profile` until meic's column moves
     rows = conn.execute(
-        f"SELECT symbol, {arm} AS arm, pnl, fees, exit_time{slip_col}{cap_cols}{mult_col}{exp_col}"
+        f"SELECT symbol, {arm} AS arm, pnl, fees, exit_time, {session_col} AS session_date"
+        f"{slip_col}{cap_cols}{mult_col}{exp_col}"
         f"{_opt(cols, 'settlement_fees')}{_opt(cols, 'entry_time')}{_opt(cols, 'ic_order_id')}"
         f"{_opt(cols, 'exit_reason')}{_opt(cols, 'live_arm')}{_opt(cols, 'execution_mode')}"
         f" FROM ic_trades WHERE exit_time IS NOT NULL{where}",
@@ -563,8 +568,8 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
             "entry_credit": _max_profit(r),
             "capital": _capital(r),
             "max_profit": _max_profit(r),
-            # Session date for calibration (distinct-days count); ISO date prefix of exit_time.
-            "session": (r["exit_time"] or "")[:10],
+            # Session date for calibration (distinct-days count): the day the condor traded.
+            "session": r["session_date"] or "",
             # The trade fields (module docstring). MEIC enters many condors a session, so their
             # times are what tell overlapping positions from sequential ones. No spot here yet.
             "entry_time": _get(r, "entry_time"),
