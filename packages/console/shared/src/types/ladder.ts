@@ -65,9 +65,32 @@ export interface LadderHistoryRow extends TradeMoney {
   netPct: number | null;
 }
 
+/** One arm's part in a sold lot: its own position and net. */
+export interface LadderLotHolder {
+  arm: string;
+  positionId: string;
+  netPnl: number | null;
+}
+
+/**
+ * One sold lot (#1740): a fill (fund, buy time, price, shares) sold at one time and price. The arms
+ * share fills and the ledger keeps a position per arm, so the arms that sold it together are its
+ * holders, each with its own net; an arm that sold the same buy at another time is a lot of its own.
+ */
+export interface LadderLot {
+  key: string;
+  /** The first holder's row, for the lot's fund, times, prices and its trade card ("each"). */
+  row: LadderHistoryRow;
+  holders: LadderLotHolder[];
+}
+
 export interface LadderHistory {
   rows: LadderHistoryRow[];
-  totals: TradeTotals;
+  /** The rows folded into lots, newest sale first. */
+  lots: LadderLot[];
+  counts: { lots: number; armLots: number };
+  /** One arm's totals when an arm is picked; null across arms, where a lot would count once per arm. */
+  totals: TradeTotals | null;
 }
 
 /** One arm as the ladder's config declares it (or the ledger names it), with its own `_summary`. */

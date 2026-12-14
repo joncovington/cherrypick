@@ -1338,6 +1338,15 @@ Every fold, figure and level is the module's; the page words them. A failed read
 day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and
 `web/test/ladderDay.test.tsx`.
 
+**The ladder's `history` tab** lists sold lots one row per lot (`LadderLotsBody` over `readLadderHistory`'s
+`lots`): a fill (fund, shares, buy time and price) sold at one time and price, with a chip for each arm
+that sold it and that arm's net. The ledger keeps a position per arm and the arms share fills, so an arm
+that sold the same buy at another time is a row of its own. An arm dropdown (all arms first, as on the other modules) keeps one arm's lots;
+the totals chip gives that arm's totals, and across all arms only the lot and arm-lot counts with "pick an
+arm for its totals", never a sum that would count a lot once per arm. A sale on an early-close session
+wears a ½ day chip, from the performance read's session calendar. On a phone each lot stacks, fund first.
+Pinned by `server/test/ladder-history-lots.test.ts` and `web/test/ladder.test.tsx`.
+
 **The ladder's `performance` tab** opens with **realized and marked, by session**
 (`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
 `ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized

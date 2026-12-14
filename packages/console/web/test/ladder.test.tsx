@@ -12,7 +12,7 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderToday, LadderPositions, LadderArms, LadderHelp } = await import("../src/pages/Ladder/LadderPages");
+const { LadderToday, LadderPositions, LadderArms, LadderHelp, LadderLotsBody } = await import("../src/pages/Ladder/LadderPages");
 const { heldLots, lotModel, markedLots, targetText, targetsText, whenEt } = await import("../src/pages/Ladder/ladderModels");
 const { LADDER_SLIDES } = await import("../src/lightbox/navGroups");
 const { isModuleVisible } = await import("../src/lib/visibility");
@@ -366,5 +366,67 @@ describe("ladder's place in the console", () => {
     } as never;
     expect(isModuleVisible("ladder", off)).toBe(false);
     expect(isModuleVisible("ladder", undefined)).toBe(true);
+  });
+});
+
+describe("ladder's history, one row per lot (#1740)", () => {
+  const second = { ...sold, positionId: "decay:TQQQ:2026-11-12:1", arm: "decay", netPnl: 31.95 };
+  const lots = [
+    {
+      key: "k",
+      row: sold,
+      holders: [
+        { arm: "decay", positionId: second.positionId, netPnl: 31.95 },
+        { arm: "session", positionId: sold.positionId, netPnl: 31.95 },
+      ],
+    },
+  ];
+  const body = (over: Record<string, unknown> = {}) =>
+    html(
+      <LadderLotsBody
+        arms={["chain", "decay", "session"]}
+        arm={null}
+        onArm={() => undefined}
+        history={{ rows: [sold, second], lots, counts: { lots: 1, armLots: 2 }, totals: null }}
+        halfDays={new Set<string>()}
+        loading={false}
+        {...over}
+      />,
+    );
+
+  it("lists a lot once with a chip for each arm holding it and its net each", () => {
+    const out = body();
+    expect(out.match(/lh-holder"/g)?.length).toBe(2);
+    expect(out).toContain("decay");
+    expect(out).toContain("TQQQ ×20");
+  });
+
+  it("offers an arm dropdown, all arms first, like the other modules", () => {
+    const out = body();
+    expect(out).toContain("<select");
+    expect(out).toContain(">all arms<");
+    expect(out).toContain(">chain<");
+  });
+
+  it("totals no money across arms: counts and pick an arm, in the chip", () => {
+    const out = body();
+    expect(out).toContain("1 lot, 2 arm-lots");
+    expect(out).toContain("pick an arm for its totals");
+    expect(out).not.toContain("$31.95 net");
+  });
+
+  it("gives a picked arm's own totals", () => {
+    const t = { positions: 1, gross: 32, fees: 0.05, settlementFees: 0, slippage: 0, net: 31.95 };
+    const out = body({
+      arm: "session",
+      history: { rows: [sold], lots: [{ ...lots[0], holders: [lots[0]!.holders[1]!] }], counts: { lots: 1, armLots: 1 }, totals: t },
+    });
+    expect(out).not.toContain("pick an arm for its totals");
+    expect(out).toContain("$31.95");
+  });
+
+  it("marks a lot sold on a half day", () => {
+    expect(body({ halfDays: new Set(["2026-11-14"]) })).toContain("½ day");
+    expect(body()).not.toContain("½ day");
   });
 });

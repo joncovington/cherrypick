@@ -17206,3 +17206,40 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .er-selected { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 10px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; color: var(--text-muted); }
 .er-selected b { color: var(--text); }
 .er-note { font-size: 12px; line-height: 1.5; margin: 0; }
+
+/* Ladder history (issue 1740): one row per lot, a chip per arm holding it with its net. */
+.lh-holders {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lh-holder {
+  white-space: nowrap;
+}
+/* On a phone each lot stacks, fund first, its cells labelled in two columns (the approved mockup). */
+@media (max-width: 560px) {
+  .lh-lots .table-scroll { overflow-x: visible; }
+  .lh-lots .data-table thead { display: none; }
+  .lh-lots .data-table tr:not(.cal-detail-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .lh-lots .data-table td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; }
+  .lh-lots .data-table td.lh-c-lot,
+  .lh-lots .data-table td.lh-c-arms { grid-column: 1 / -1; }
+  .lh-lots .data-table td.lh-c-lot { font-weight: 600; }
+  .lh-lots .data-table td.lh-c-bought::before { content: "bought · fill"; }
+  .lh-lots .data-table td.lh-c-sold::before { content: "sold · fill"; }
+  .lh-lots .data-table td.lh-c-held::before { content: "held"; }
+  .lh-lots .data-table td.lh-c-arms::before { content: "arms holding it · net each"; }
+  .lh-lots .data-table td[class*="lh-c-"]:not(.lh-c-lot)::before {
+    display: block;
+    color: var(--text-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+}
