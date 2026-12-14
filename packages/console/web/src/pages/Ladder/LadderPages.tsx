@@ -4,7 +4,9 @@ import { armHref } from "../../components/armpage/ModuleArmPage";
 import {
   LADDER_HOSPITAL_DAYS,
   type LadderArmDecl,
+  type LadderHistory as LadderHistoryPayload,
   type LadderHistoryRow,
+  type LadderLot,
   type LadderLivePayload,
   type LadderLiveStatus,
   type LadderPayload,
@@ -23,7 +25,7 @@ import { DecisionsCard } from "../../components/DecisionsCard";
 import { GuideLink } from "../../components/GuideLink";
 import { MeasurementBreaks } from "../../components/MeasurementBreaks";
 import { StatusLine } from "../../components/summary/ModuleSummary";
-import { useLadderDay, useLadderHistory } from "../../lib/api";
+import { useLadderDay, useLadderHistory, useModulePerformance } from "../../lib/api";
 import { LadderPaperDay, useDayParam } from "./LadderDay";
 import { LadderLiveBrief } from "./LadderLive";
 import { fmtMoney } from "../../lib/format";
@@ -293,47 +295,184 @@ export const HISTORY_DEFS: ColumnDef<LadderHistoryRow>[] = [
   ...MONEY_COLUMNS,
 ];
 
+/** One sold lot as a table row: fund and shares, the buy and the sale, the days held, and each arm holding it with its net. */
+function lotDefs(halfDays: ReadonlySet<string>): ColumnDef<LadderLot>[] {
+  return [
+    {
+      id: "lot",
+      className: "lh-c-lot",
+      header: "lot",
+      kind: "describe",
+      render: (l) => `${l.row.symbol} ×${String(l.row.quantity ?? "—")}`,
+      sortValue: (l) => l.row.symbol,
+    },
+    {
+      id: "bought",
+      header: "bought · fill",
+      className: "lh-c-bought",
+      kind: "describe",
+      render: (l) => `${whenEt(l.row.buySession, l.row.buyTime)} · ${price(l.row.buyPrice)}`,
+      sortValue: (l) => l.row.buyTime,
+    },
+    {
+      id: "sold",
+      header: "sold · fill",
+      className: "lh-c-sold",
+      kind: "describe",
+      render: (l) => (
+        <>
+          {whenEt(l.row.sellSession, l.row.sellTime)} · {price(l.row.sellPrice)}
+          {l.row.sellSession !== null && halfDays.has(l.row.sellSession) && (
+            <span className="chip chip-warn" title="sold on a half day (an early close)">
+              ½ day
+            </span>
+          )}
+        </>
+      ),
+      sortValue: (l) => l.row.sellTime,
+    },
+    {
+      id: "held",
+      header: "held",
+      title: "calendar days from the buy session to the sale",
+      className: "lh-c-held",
+      kind: "describe",
+      numeric: true,
+      render: (l) => (l.row.holdDays === null ? "—" : `${String(l.row.holdDays)} d`),
+      sortValue: (l) => l.row.holdDays,
+    },
+    {
+      id: "arms",
+      header: "arms holding it · net each",
+      className: "lh-c-arms",
+      kind: "describe",
+      render: (l) => (
+        <span className="lh-holders">
+          {l.holders.map((h) => (
+            <span key={h.arm} className="chip lh-holder">
+              {h.arm} <PnlCell v={h.netPnl} />
+            </span>
+          ))}
+        </span>
+      ),
+      sortValue: (l) => l.holders.length,
+    },
+  ];
+}
+
+/** The footer: an arm's own totals, or across arms the counts and "pick an arm" in the chip, never a pooled sum. */
+function LotTotals({ history }: { history: LadderHistoryPayload }) {
+  if (history.totals !== null) return <TradeTotalsChip totals={history.totals} noun="lots" />;
+  const { lots, armLots } = history.counts;
+  if (lots === 0) return null;
+  return (
+    <span className="chip" title="a lot several arms sold is one row here, so a sum across arms would count it once per arm">
+      {`${String(lots)} ${lots === 1 ? "lot" : "lots"}, ${String(armLots)} arm-lots · pick an arm for its totals`}
+    </span>
+  );
+}
+
+export function LadderLotsBody({
+  arms,
+  arm,
+  onArm,
+  history,
+  halfDays,
+  loading,
+  isError,
+  busy,
+  updatedAt,
+  emptyWords = "no lot has sold yet",
+}: {
+  arms: string[];
+  arm: string | null;
+  onArm: (arm: string | null) => void;
+  history: LadderHistoryPayload | undefined;
+  halfDays: ReadonlySet<string>;
+  loading: boolean;
+  isError?: boolean;
+  busy?: boolean;
+  updatedAt?: number;
+  emptyWords?: string;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const lots = history?.lots ?? [];
+  return (
+    <HistoryTable
+      table="ladder-history-lots"
+      title="sold lots"
+      className="view-fade lv-12 lh-lots"
+      defs={lotDefs(halfDays)}
+      clientSort
+      rows={lots}
+      rowKey={(l) => l.key}
+      loading={loading}
+      isError={isError}
+      busy={busy}
+      empty={emptyWords}
+      updatedAt={updatedAt}
+      dateBasis="sold"
+      allTitle="every sold lot on file"
+      filters={
+        <span className="ldg-windows" role="group" aria-label="Arm">
+          {[null, ...arms].map((a) => (
+            <button
+              key={a ?? "all"}
+              type="button"
+              className={a === arm ? "ldg-win is-on" : "ldg-win"}
+              aria-pressed={a === arm}
+              onClick={() => onArm(a)}
+            >
+              {a ?? "all"}
+            </button>
+          ))}
+        </span>
+      }
+      footer={history !== undefined && <LotTotals history={history} />}
+      help={oneNote(
+        "Sold lots",
+        "Reading a row",
+        "One row per lot: a fill (fund, shares, buy time and price) sold at one time and price. The arms share fills, so each arm that sold the lot is a chip with its own net; an arm that sold the same buy at another time is a row of its own. Arms are never added together: pick an arm for its totals, where entry and exit add up to gross and gross less fees, settlement and slippage is net. ½ day marks a sale on an early-close session. Open a row for the lot's buy and sale.",
+      )}
+      rowProps={(l) => ({
+        className: "cal-row-click",
+        onClick: () => setOpen(open === l.key ? null : l.key),
+      })}
+      expanded={(l) =>
+        open === l.key ? (
+          <div className="tc-grid">
+            {l.holders.length > 1 && <p className="muted">each of {l.holders.map((h) => h.arm).join(", ")}:</p>}
+            <TradeCard m={lotModel(l.row)} />
+          </div>
+        ) : null
+      }
+      detailClassName="cal-detail-row"
+    />
+  );
+}
+
 export function LadderHistory({ data }: { data: LadderPayload | undefined }) {
   const { from, to } = useUrlDateRange();
-  const history = useLadderHistory({ arm: null, from, to });
-  const [open, setOpen] = useState<string | null>(null);
-  const rows = history.data?.rows ?? [];
+  const [arm, setArm] = useState<string | null>(null);
+  const history = useLadderHistory({ arm, from, to });
+  const perf = useModulePerformance("ladder", "ALL");
+  const halfDays = new Set(
+    (perf.data?.groups ?? []).flatMap((g) => (g.calendar ?? []).filter((d) => d.early_close === true).map((d) => d.date)),
+  );
   return (
     <div className="pf-layout">
-      <Section concept="hist" tag="the record" question="How did each sold lot end?">
-        <HistoryTable
-          table="ladder-history"
-          title="sold lots"
-          className="view-fade lv-12"
-          defs={HISTORY_DEFS}
-          clientSort
-          rows={rows}
-          rowKey={(r) => r.positionId}
+      <Section concept="hist" tag="the lots" question="Which lots did it buy and sell?">
+        <LadderLotsBody
+          arms={(data?.arms ?? []).map((a) => a.arm)}
+          arm={arm}
+          onArm={setArm}
+          history={history.data}
+          halfDays={halfDays}
           loading={history.isLoading}
           isError={history.isError}
           busy={history.isPlaceholderData}
-          empty={from !== null || to !== null ? "no lot sold in this date range" : "no lot has sold yet"}
           updatedAt={history.data === undefined ? undefined : history.dataUpdatedAt}
-          dateBasis="sold"
-          allTitle="every sold lot on file"
-          footer={history.data !== undefined && <TradeTotalsChip totals={history.data.totals} noun="lots" />}
-          help={oneNote(
-            "Sold lots",
-            "Reading a row",
-            "Entry is the purchase (negative) and exit the sale (positive); they add up to gross. Gross less fees, settlement and slippage is net, and net % is net over the cost of the lot. Settlement and slippage are zero for shares filled at a resting limit. Open a row to see the lot as the buy and the sale that closed it.",
-          )}
-          rowProps={(r) => ({
-            className: "cal-row-click",
-            onClick: () => setOpen(open === r.positionId ? null : r.positionId),
-          })}
-          expanded={(r) =>
-            open === r.positionId ? (
-              <div className="tc-grid">
-                <TradeCard m={lotModel(r)} />
-              </div>
-            ) : null
-          }
-          detailClassName="cal-detail-row"
+          emptyWords={from !== null || to !== null ? "no lot sold in this date range" : "no lot has sold yet"}
         />
       </Section>
       <MeasurementBreaks breaks={data?.measurementBreaks ?? []} />
