@@ -195,7 +195,7 @@ function toYear(v: unknown): StudyLongRunYear | null {
   if (year === null || net === null) return null;
   return {
     year,
-    sessions: s(r["sessions"]) ?? "",
+    span: s(r["span"]) ?? "",
     n: n(r["n"]),
     net,
     drawdown: n(r["drawdown"]),

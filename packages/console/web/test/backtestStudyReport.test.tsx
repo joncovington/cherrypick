@@ -146,7 +146,7 @@ describe("gains and losses in the report's tables", () => {
 describe("the long run, year by year", () => {
   const y = (over: Partial<StudyLongRunYear>): StudyLongRunYear => ({
     year: 2021,
-    sessions: "Mon Wed Fri",
+    span: "",
     n: 150,
     net: 1234.5,
     drawdown: -400,
@@ -203,7 +203,7 @@ describe("the long run, year by year", () => {
             arms: [
               {
                 arm: "wide",
-                years: [y({}), y({ year: 2022, sessions: "to Dec 30", net: -310.5, drawdown: -900, market: null })],
+                years: [y({}), y({ year: 2022, span: "to Dec 30", net: -310.5, drawdown: -900, market: null })],
                 all: { years: 2, n: 300, net: 924, drawdown: -1300, against: null },
                 leftOut: [{ from: "2023-01-01", before: null }],
               },
@@ -227,7 +227,9 @@ describe("the long run, year by year", () => {
     // Each year's drawdown and the whole run's net are toned; a market the study could not read is a dash.
     expect(html).toContain('<td class="pnl-neg">-$900.00</td>');
     expect(html).toContain('<td class="pnl-pos">+$924.00</td>');
-    expect(html).toContain("<td>2022</td><td>to Dec 30</td>");
+    expect(html).toContain('<td>2022<span class="muted"> to Dec 30</span></td><td class="pnl-neg">-$310.50</td>');
+    expect(html).toContain('<td>2021</td><td class="pnl-pos">+$1,234.50</td>');
+    expect(html).not.toContain("<th>sessions</th>");
     expect(html).toContain("<td>—</td>");
     expect(html).toContain("<b>ALL</b>");
     expect(html).toContain("every market above");

@@ -400,20 +400,16 @@ def _day(x) -> str | None:
     return x if isinstance(x, str) and _DAY.fullmatch(x) else None
 
 
-def sessions_words(cover: dict) -> str:
-    """A year's sessions in words from the study's coverage pieces: the weekdays it traded ("every
-    day" for all five), "from May" where its coverage began or widened, "to Dec 4" in the run's last
-    year. A last year traded every weekday from January says only where it stops."""
-    weekdays = [d for d in cover.get("weekdays") or [] if isinstance(d, str)]
-    every = all(d in weekdays for d in ("Mon", "Tue", "Wed", "Thu", "Fri"))
-    words = "every day" if every else " ".join(weekdays)
+def span_words(cover: dict) -> str:
+    """Where a partial year starts or stops, from the study's coverage pieces: "from May" where its
+    coverage began or widened, "to Dec 4" in the run's last year, empty for a whole year."""
     start, end = _day(cover.get("from")), _day(cover.get("to"))
+    words = []
     if start:
-        words += f" from {_MONTHS[int(start[5:7]) - 1]}"
-    if not end:
-        return words.strip()
-    to = f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}"
-    return to if every and not start else f"{words} {to}".strip()
+        words.append(f"from {_MONTHS[int(start[5:7]) - 1]}")
+    if end:
+        words.append(f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}")
+    return " ".join(words)
 
 
 def _flag(b: dict, key: str) -> bool | None:
@@ -456,7 +452,7 @@ def _long_run_year(y) -> dict | None:
         return None
     return {
         "year": y["year"],
-        "sessions": sessions_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
+        "span": span_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
         "n": _num_or(y, "n"),
         "net": y["net"],
         "drawdown": _num_or(y, "drawdown"),
@@ -501,7 +497,7 @@ def _bills(b) -> dict | None:
 
 def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
     """Each result file's year-by-year table (`long_run`), as `[{file, arms: [{arm, years, all,
-    left_out}]}]`, its figures as the study wrote them and each year's sessions in words. A study
+    left_out}]}]`, its figures as the study wrote them and where a partial year starts or stops. A study
     whose holdout was seen keeps only its design files'."""
     out = []
     for f in files:

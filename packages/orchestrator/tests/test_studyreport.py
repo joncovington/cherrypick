@@ -328,7 +328,7 @@ def test_each_files_long_run_comes_through_as_the_study_wrote_it():
                     "years": [
                         {
                             "year": 2022,
-                            "sessions": "every day from May",
+                            "span": "from May",
                             "n": 120,
                             "net": -310.5,
                             "drawdown": -900.0,
@@ -420,19 +420,19 @@ def test_a_yearly_studys_long_run_carries_its_words_and_its_baseline():
 @pytest.mark.parametrize(
     "cover, words",
     [
-        ({"weekdays": ["Mon", "Wed", "Fri"]}, "Mon Wed Fri"),
-        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03"}, "every day from May"),
-        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]}, "every day"),
+        ({"weekdays": ["Mon", "Wed", "Fri"]}, ""),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03"}, "from May"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]}, ""),
         ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "to": "2026-12-04"}, "to Dec 4"),
-        ({"weekdays": ["Mon", "Wed", "Fri"], "to": "2026-12-04"}, "Mon Wed Fri to Dec 4"),
+        ({"weekdays": ["Mon", "Wed", "Fri"], "to": "2026-12-04"}, "to Dec 4"),
         (
             {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2026-03-02", "to": "2026-12-04"},
-            "every day from Mar to Dec 4",
+            "from Mar to Dec 4",
         ),
     ],
 )
-def test_each_years_sessions_are_worded_as_the_mockup_has_them(cover, words):
-    assert sr.sessions_words(cover) == words
+def test_a_year_says_only_where_its_coverage_starts_or_stops(cover, words):
+    assert sr.span_words(cover) == words
 
 
 def test_a_file_without_a_long_run_or_with_one_it_cannot_read_gives_none():
@@ -476,9 +476,9 @@ def test_the_long_run_keeps_only_what_it_can_read():
         left_out=[{"from": "2024-01-01", "before": "2025-01-01"}, "not a part"],
     )
     table = sr.long_run([{"name": "results.json", "data": {"long_run": block}}])[0]["arms"][0]
-    assert [(y["year"], y["sessions"], y["market"]) for y in table["years"]] == [
+    assert [(y["year"], y["span"], y["market"]) for y in table["years"]] == [
         (2022, "", None),
-        (2023, "Mon Tue Wed Thu", None),
+        (2023, "", None),
     ]
     assert table["all"] == {"years": 2, "n": None, "net": 6.0, "drawdown": None, "against": None}
     assert table["left_out"] == [{"from": "2024-01-01", "before": "2025-01-01"}]
@@ -488,17 +488,16 @@ def test_the_long_run_keeps_only_what_it_can_read():
 @pytest.mark.parametrize("bad", ["2024", "2024-13-01", "May", 20240501, None])
 def test_a_coverage_date_it_cannot_read_is_left_out_of_the_words_not_a_crash(bad):
     cover = {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": bad, "to": bad}
-    assert sr.sessions_words(cover) == "every day"
+    assert sr.span_words(cover) == ""
     block = _long_run(years=[{"year": 2022, "net": 1.0, "sessions": cover}], all={"net": 1.0})
     assert (
-        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["sessions"]
-        == "every day"
+        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["span"] == ""
     )
 
 
 def test_a_year_with_no_weekdays_and_a_start_reads_cleanly():
-    assert sr.sessions_words({"weekdays": [], "from": "2022-05-03"}) == "from May"
-    assert sr.sessions_words({"weekdays": [], "to": "2022-12-30"}) == "to Dec 30"
+    assert sr.span_words({"weekdays": [], "from": "2022-05-03"}) == "from May"
+    assert sr.span_words({"weekdays": [], "to": "2022-12-30"}) == "to Dec 30"
 
 
 def test_a_year_that_is_true_or_false_is_not_a_year_and_an_empty_left_out_part_is_dropped():
