@@ -420,9 +420,9 @@ Open a tile for five tabs:
 
 - **report:** what the figures say, what to do next with the figure behind each suggestion, the gates in
   plain words, every arm charted by window, and each arm's long run year by year where the study wrote
-  one: the sessions it traded, net, worst drawdown and the market that year, with a row for the whole
-  run. A study under the yearly rule adds each year against bills: held, fell short, or too few trades
-  to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
+  one: net, worst drawdown and the market that year, a partial year marked where it starts or
+  stops, with a row for the whole run. A study under the yearly rule adds each year against bills:
+  held, fell short, or too few trades to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
   from fixed rules in `study-report`, never from a model.
 - **overview:** the decision and the run's figures, each arm's net a session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the

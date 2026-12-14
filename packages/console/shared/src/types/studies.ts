@@ -289,8 +289,8 @@ export interface StudyAgainstBills {
 /** One year of an arm's long run, as the study wrote it (`cherrypick.backtest.study.longrun`). */
 export interface StudyLongRunYear {
   year: number;
-  /** The weekdays it traded, in the orchestrator's words: `Mon Wed Fri`, `every day from May`, `to Dec 4`. */
-  sessions: string;
+  /** Where a partial year starts or stops, in the orchestrator's words: `from May`, `to Dec 4`; empty for a whole year. */
+  span: string;
   n: number | null;
   net: number;
   /** The worst fall of the year's running net from its high, a negative dollar figure. */
