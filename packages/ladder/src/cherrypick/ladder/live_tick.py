@@ -1025,7 +1025,9 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
         note("alert", str(alert.get("symbol", "-")), f"{alert['kind']} {alert.get('lot', '')}".strip(), alert)
     for text in the_plan.buys_blocked:
         symbol, _, why = text.partition(": ")
-        note("blocked", symbol if why else "-", why or text)
+        # The breaker's row carries what tripped it: the figures, or the funds with no mark.
+        breaker = the_plan.breaker if text in ("drawdown_breaker", "breaker_no_mark") else None
+        note("blocked", symbol if why else "-", why or text, breaker)
     results = orders.Executor(broker, dry_run=dry, log=log).apply(the_plan)
     # In dry-run the broker still checks each new intent, through its own dry run, and places nothing.
     validate = partial(dry_run_place, broker) if dry and validate_dry_run(config) else None

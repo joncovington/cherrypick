@@ -248,6 +248,13 @@ def test_a_missing_mark_trips_the_breaker():
     p, _ = run(lots=[lot()], marks={})
     assert p.breaker["tripped"] and p.breaker["reason"] == "no_mark"
     assert [a for a in p.places if a.side == "buy"] == []
+    assert p.buys_blocked == ["breaker_no_mark"]
+
+
+def test_a_breaker_tripped_on_figures_is_blocked_as_a_drawdown():
+    live = live_block(max_open_dollars=1000, drawdown_breaker_frac=0.3, lot_dollars=500)
+    p, _ = run(live=live, lots=[lot(shares=10, cost=50.0)], marks={"TQQQ": 19.0})
+    assert p.buys_blocked == ["drawdown_breaker"]
 
 
 def test_halt_blocks_buys_cancels_resting_buys_and_still_places_sells():

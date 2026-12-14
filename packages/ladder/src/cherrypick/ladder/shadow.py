@@ -53,6 +53,7 @@ LIVE_LIMITS = frozenset(
         "halted",
         "half_day_no_entries",
         "drawdown_breaker",
+        "breaker_no_mark",
     }
 )
 
