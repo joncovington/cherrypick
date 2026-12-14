@@ -491,8 +491,7 @@ def test_a_coverage_date_it_cannot_read_is_left_out_of_the_words_not_a_crash(bad
     assert sr.span_words(cover) == ""
     block = _long_run(years=[{"year": 2022, "net": 1.0, "sessions": cover}], all={"net": 1.0})
     assert (
-        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["span"]
-        == ""
+        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["span"] == ""
     )
 
 
