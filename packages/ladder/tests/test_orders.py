@@ -251,6 +251,26 @@ def test_a_missing_mark_trips_the_breaker():
     assert p.buys_blocked == ["breaker_no_mark"]
 
 
+def test_a_missing_mark_keeps_the_resting_buys_and_places_no_new_one():
+    live = live_block(max_open_lots=2)
+    b = FakeBroker()
+    run(broker=b, live=live, lots=[lot()])  # the lot's sell and one buy rest
+    assert len(b.working) == 2
+    p, _ = run(broker=b, live=live, lots=[lot()], marks={})  # the quote drops out
+    assert p.buys_blocked == ["breaker_no_mark"] and p.places == [] and p.cancels == []
+    assert sorted(k.side for k in p.keeps) == ["buy", "sell"]
+    p, _ = run(broker=b, live=live, lots=[lot()])  # it comes back: nothing to re-place
+    assert p.places == [] and p.cancels == [] and len(b.working) == 2
+
+
+def test_a_missing_mark_still_lets_disarm_at_cancel_the_resting_buys():
+    live = live_block(max_open_lots=2)
+    b = FakeBroker()
+    run(broker=b, live=live, lots=[lot()])
+    p, _ = run(broker=b, live=live, lots=[lot()], marks={}, when=at("20:00"))
+    assert p.buys_blocked == ["after_disarm_at"] and [c.side for c in p.cancels] == ["buy"]
+
+
 def test_a_breaker_tripped_on_figures_is_blocked_as_a_drawdown():
     live = live_block(max_open_dollars=1000, drawdown_breaker_frac=0.3, lot_dollars=500)
     p, _ = run(live=live, lots=[lot(shares=10, cost=50.0)], marks={"TQQQ": 19.0})
