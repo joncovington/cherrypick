@@ -53,6 +53,9 @@ All reasons are listed together, and nothing has changed when you see them.
 - **A live loop is armed for today, or a live position or order is open.** This is never overridable.
   A loop that is mid-session, or a book it cannot read, is not something to stop and restart. Wait for
   the position to close, or close it yourself, and for the arm to lapse.
+  A standing arm (the ladder's `live.arm_persists`) refuses only while its loop can run: a trading day
+  from 08:00 ET to its disarm time plus grace. Outside that it is kept through the upgrade, and the
+  loop picks it up again at its next window. The ladder's lots and resting sells are not read here.
 - **Outside the quiet window.** The window is derived from the job table: it starts when the last session
   job ends (the live loops, the streamer, the alert watchers) and ends when the first fixed-time job of the
   morning begins, so it follows your config. A weekend or a market holiday is quiet all day. The refusal
