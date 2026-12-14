@@ -273,6 +273,11 @@ beyond the latest release.
 
 ### Fixes
 
+- **A MEIC condor settled after midnight stays in the session it traded.** Core dated a condor's
+  session by its exit timestamp, so live trade 14 (2 Nov), whose settlement was written at 00:39 on
+  3 Nov, counted as a 3 Nov trade: pm-200's performance tab read 7 sessions and a worst session of
+  -$756.64, two days' losses as one. A condor's session is now its `trade_date`. No paper row moves.
+
 - **A backtest suggestion names monthlies a licensed store holds.** Where a rule on any expiry was not
   covered, the suggestion asked only our own stores whether monthlies would cover it, so a licensed
   monthlies store went unnamed and the library's Not covered tab showed no fix for SPY's month-end

@@ -144,3 +144,21 @@ def test_an_earnings_exit_at_expiry_is_not_filled_from_the_close_schedule():
            "quantity": 1, "exit_reason": "expired"}  # fmt: skip
     assert ledgers.earnings_costs(row) == (2.0, None)
     assert ledgers.earnings_costs({**row, "exit_reason": "profit_target"})[1] is not None
+
+
+def test_a_meic_condor_settled_after_midnight_stays_in_the_session_it_traded():
+    # Live trade 14 (2026-11-02) had its settlement written at 00:39 the next day; dated by its exit
+    # it fell into 11-03 and two sessions read as one.
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE ic_trades (id INTEGER PRIMARY KEY, trade_date TEXT, symbol TEXT, risk_profile TEXT,"
+        " pnl REAL, fees REAL, exit_time TEXT)"
+    )
+    ins = "INSERT INTO ic_trades VALUES (?, ?, 'SPX', 'a', ?, 8.32, ?)"
+    conn.execute(ins, (1, "2026-11-02", -535, "2026-11-03 00:39:36-05:00"))
+    conn.execute(ins, (2, "2026-11-03", -205, "2026-11-03 16:20:25-05:00"))
+    recs = ledgers.READERS["meic_ic"](conn)
+    assert sorted(r["session"] for r in recs) == ["2026-11-02", "2026-11-03"]
+    one = ledgers.READERS["meic_ic"](conn, "2026-11-02", "2026-11-02")
+    assert [r["session"] for r in one] == ["2026-11-02"]
