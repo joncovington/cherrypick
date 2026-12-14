@@ -205,8 +205,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     budget, which is `max_open_dollars`. A lot is marked at its fund's bid, or one up to 900 s old when none is
     fresher; a lot with no mark trips it, journalled as `breaker_no_mark` rather than `drawdown_breaker`.
     Either row's detail is what tripped it: the unrealized result and the limit, or the funds with no
-    mark. The breaker, the halt flag and
-    `disarm_at` cancel resting buys and place none; none of them touches a sell.
+    mark. The breaker on figures, the halt flag and `disarm_at` cancel resting buys and place none; a
+    no-mark trip places none and keeps the resting buys, so a quote that comes and goes does not cancel
+    and re-place them. None of them touches a sell.
   - A lot open past `hospital_alert_days` is an alert, as is a sell for no known lot or a split that
     leaves no whole share. Orders whose client id is not ours are never touched.
   - Splits come in as a factor per fund (new shares per old); the planner restates the lots it is
