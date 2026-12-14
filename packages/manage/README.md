@@ -32,7 +32,7 @@ P&L beside the gross one.
 **Every trade has a stable ID** (`tradeids.py`), `<NAME>-<YYMMDD>-<n>`: its name, the day its chain
 opened, and `n` for trades opened on the name that day (`XYZ-260401-1`). It is assigned once and kept
 in `trade-ids.json` with every order the chain has held, so a roll keeps it and a new trade on the name
-never renumbers it (the old `XYZ#2` labels did). A trade whose chain can no longer be rebuilt (its
+never renumbers it. A trade whose chain can no longer be rebuilt (its
 opening has left the 400 days of history read a name) keeps its ID by its exact legs. A join that makes
 one trade of two keeps the older ID and the card says the other was merged into it. A trade with
 neither a chain nor a match gets a provisional `<NAME>-open-<hash>` until its orders are known. Each
@@ -401,7 +401,7 @@ verdict itself changes.
 
 `wheel.intent_candidates` above is the put's part of this, with the display fields the wheel tab lists.
 
-**Rolls are priced on the snapshot's quoted chains.** Since snapshot v14 the orchestrator reads, for
+**Rolls are priced on the snapshot's quoted chains.** The orchestrator reads, for
 each short a roll out in time starts from (a covered call, a PMCC's short, and a short put on a name
 holding no long put, each within 60 days of expiry), the next five listed expiries after it: before
 the long's expiry for a PMCC, within 60 days of the short's otherwise. Each is quoted that session

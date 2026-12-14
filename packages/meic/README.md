@@ -134,7 +134,7 @@ for the exact couplings.
 ## Design highlights
 
 - **Parallel-shadow paper trading** — every trading day, every enabled arm is evaluated deterministically against the *same* live-quote snapshot per symbol, each as its own virtual account. No capital, no live orders, apples-to-apples stream comparison. Recorded sessions can be replayed through the same engine (`python -m cherrypick.meic.replay`, over the gex recorder's quote history from 2026-10-13). See [docs/paper-trading.md](docs/paper-trading.md) and [docs/paper-experiments.md](docs/paper-experiments.md).
-- **Corrected MEIC exit rules** — iron condors have exactly three exits: a per-side software stop (switched off in the shipped paper `control` arm, which holds to settlement or force-close), a time-based force-close **before the bell for non-cash-settled symbols only** (QQQ/IWM/equities — avoids physical assignment), and **left-to-expire cash settlement for cash-settled symbols** (SPX/XSP). There is **no profit-target exit** — that was removed as it isn't part of MEIC. Event days (FOMC, triple-witching, quarterly) still force-close everything as risk overrides.
+- **MEIC exit rules** — iron condors have exactly three exits: a per-side software stop (switched off in the shipped paper `control` arm, which holds to settlement or force-close), a time-based force-close **before the bell for non-cash-settled symbols only** (QQQ/IWM/equities — avoids physical assignment), and **left-to-expire cash settlement for cash-settled symbols** (SPX/XSP). There is **no profit-target exit** — that was removed as it isn't part of MEIC. Event days (FOMC, triple-witching, quarterly) still force-close everything as risk overrides.
 - **One read surface, both books** — the console tags every row with the mode it came from, so paper and live can never be confused for one another.
 - **Realistic fee modelling** — the paper engine charges tastytrade's exact broad-based-index-options fee schedule per leg (commission, clearing, ORF, per-symbol exchange fee, TAF on sells), so simulated P&L reflects real cost drag.
 - **Unattended, self-healing loop** — the suite's supervisor fires a short-lived paper-loop process every 60 seconds during market hours (the OS scheduler holds one entry for the whole suite, not one per module): headless, time-gated, and persistent across sessions. At the 16:00 settlement pass it rolls the session into `daily_summary`, which the suite review reads.
@@ -219,20 +219,18 @@ The console — `http://127.0.0.1:5070/meic`, opened with `/console`. It reads *
 tags every row with the mode it came from, so paper and live are separated by the data rather than by
 which port you opened. The MEIC page has a left rail of tabs:
 
-- **session** — one session's net, positions, costs, net by arm and why entries were refused
-- **summary** — the gauge-led day summary
-- **forest**, **attempts**, **exits**, **regime cuts** — each arm's expiry payoff, every evaluated
-  entry, how positions ended, and outcomes by regime
-- **calibration**, **performance** — arm comparison, cumulative net and drawdown, per-period
-  statistics and risk-adjusted metrics (scaled to a notional $100k bankroll; filterable by symbol and
-  arm)
-- **costs** — the module's cost breakdown; each arm's analysis is on its own page, `/meic/arm/<name>`
+- **today**, **arms**, **forest**, **attempts** — the gauge-led day summary, a card per arm, each
+  arm's expiry payoff, and every evaluated entry with why it was refused
+- **exits**, **regime cuts** — how positions ended, and outcomes by regime
+- **performance** — arm comparison, cumulative net and drawdown, per-period statistics and
+  risk-adjusted metrics (scaled to a notional $100k bankroll; filterable by symbol and arm)
+- **costs**, **changes** — the module's cost breakdown, and every change under test with its reading; each
+  arm's analysis is on its own page, `/meic/arm/<name>`
 - **positions**, **history**, **sessions** — open trades, closed trades in the suite's standard money
   layout, and the per-session roll-up
 - **help** — what each view means
 
-MEIC's live ledger also has its own tab on the console's **Live** page, shown while MEIC's live
-switch is on.
+MEIC's live orders and readiness show on the console's **Live** page, `today` tab.
 
 GEX, IV skew and volume are on the console's own **GEX** page, off the same live stream cache; MEIC's
 trading loop still uses the shared GEX engine (`cherrypick.core.gex`, via `tt.py get_gex`) for its

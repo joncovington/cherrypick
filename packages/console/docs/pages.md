@@ -20,6 +20,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, studies, signals, settings | Every arm and automation scored, every arm side by side, research studies side by side window by window, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
+| Help | `/help` | guides, faq | The user guide from the checkout's `docs/guide/`, and its FAQ. |
 | Config | `/config` | live, arms, modules & symbols, timing & cadence, alerts, position rules, then prefs | The one place configuration is edited, through the orchestrator's config editor. Always lists every toggle. |
 
 **Module pages** (the rail's Modules section, then the Experiments page)
@@ -33,10 +34,10 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
-| Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, help | Retired; ships off. |
+| Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, changes, help | Retired; ships off. |
 | Curve | `/curve` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
-| Contango | `/contango` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
-| Weekly put | `/weeklyput` | today, cycles, positions, history, decisions, performance, costs, help (8 tabs) | Experimental; paper only. |
+| Contango | `/contango` | today, regime, positions, history, decisions, arms, performance, analysis, costs, changes, help | Retired; ships off. |
+| Weekly put | `/weeklyput` | today, cycles, positions, history, decisions, performance, costs, changes, help (9 tabs) | Experimental; paper only. |
 | Flies | `/flies` | session, summary, forest, timeline, positions, history, books, opening range, attempts, decisions, gates vs control, live vs paper, selector, regime cuts, intraday agent, completion, performance, analysis, costs, help | Retired; ships off. |
 
 The simple view shows a shorter tab list per page (`ModuleNavDecl.simple`); the detail view shows all.
@@ -93,6 +94,7 @@ user's path. The rules that follow from them:
   the window "last traded" (MEIC's read-window line says that day is the latest session), never as
   today, and a live summary with no row says live has not traded.
   Flow says when a later capture was refused and which checks it failed.
+- **Warnings are chips, not caption lines.** A page or card puts its warnings at the top right of its head as `WarnChip`s (`components/WarnChip.tsx`, a card's `warnings` slot), each with a hover card holding the full text; amber is a caveat on a reading, red something that breaks a figure.
 - **Wide tables keep a short row in both views.** A column marked `secondary` (`components/columns.tsx`)
   moves to the row's expanded line; money columns (entry, exit, gross, each cost, net) are never split
   (`docs/conventions/money-layout.md`), so a wide history is trimmed on its descriptive columns.
@@ -165,7 +167,7 @@ working or held order, orphan, overdue settlement or attention item; `liveLoopsI
 turned off mid-session must not strand the one page showing what is still open, which Live Today
 links to (#422). An unread Live Today keeps it shown, and the account-wide tabs never leave. A direct URL to an off page renders `ModuleOffCard` (why, and a link to Config), never a 404
 and never the module. Config always lists every toggle. Calendars, pmcc, curve and contango carry
-an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`. Flies, bwb, pmcc and curve are retired and ship off, so a fresh install shows each as off until it is reinstated; Live → pmcc is the real account's view and stays.
+an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`. Flies, bwb, pmcc, curve, calendars and contango are retired and ship off, so a fresh install shows each as off until it is reinstated; Live → pmcc is the real account's view and stays.
 
 - **The Dolt-backed Screeners tabs are shown off, not hidden** (the user's choice):
   earnings, earnings record, signal board and skate (`SCREENERS_NEED_DOLT`). With `features.technicals`
@@ -1277,7 +1279,7 @@ net per period, the intraday series and the broker account. Rules, stated on the
   (`core.metrics` over `live_trades.db`, rendered by `MetricTiles`). Their two max drawdowns differ on
   purpose — daily against per trade — and the page labels which is which.
 
-**MEIC's live read** (`GET /api/live/meic`, behind `pages/Live/MeicLivePage.tsx`'s hook and tables; the page itself has no tab since the Live meic tab was removed, and Live Today's orders read it) →
+**MEIC's live read** (`GET /api/live/meic`, behind `pages/Live/MeicLivePage.tsx`'s hook and tables; the page itself has no tab, and Live Today's orders read it) →
 `readers/meicLive.ts`) is MEIC's live loop from files alone: the arm record (armed =
 dated today; past `live.disarm_time` is said), the halt flag, the orphan / hold / broker-health files
 beside `meic_trades.db` (read as `core.execution` reads them: an unreadable hold file is held), open
@@ -1370,7 +1372,7 @@ slide lists the arms (`ArmList`, by standing, history folded), each row opening 
 `server/test/ladder-bridge.test.ts` and `web/test/ladderEquity.test.tsx`.
 
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper
-is the default, and the old `/ladder/live` URL redirects to `/ladder/summary?mode=live`) shows the live
+is the default, and `/ladder/live` redirects to `/ladder/summary?mode=live`) shows the live
 path's readout and nothing else: `pages/Ladder/LadderLive.tsx` and `LadderLiveHistory.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the

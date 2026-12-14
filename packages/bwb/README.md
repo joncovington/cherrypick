@@ -1,6 +1,6 @@
 # cherrypick-bwb
 
-**Retired; off by default.** The module ships switched off and stays in the tree so it can be reinstated.
+**Retired 2026-11-08; off by default.** The module ships switched off and stays in the tree so it can be reinstated.
 Its history found no arm that wins after costs (research/history-studies-2026-10.md). To reinstate: set `modules.bwb.enabled` to true in the suite config and
 `enabled` to true on the `control` arm (and on `bounce` or `flip` if wanted) in `bwb.json`; the supervisor
 derives the bwb jobs from the module switch. Live trading stays behind its own gate and per-day arm

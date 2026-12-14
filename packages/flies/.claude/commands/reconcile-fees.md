@@ -1,7 +1,7 @@
 Manually run (or check the status of) the flies LIVE ledger's broker fee reconciliation.
 
-This runs automatically every trading day at 09:15 ET as the supervisor's `flies-fee-reconcile` job,
-whether or not live was armed — this command is for manual/ad-hoc use: confirming yesterday's numbers on demand,
+While the module is enabled this runs automatically every trading day at 09:15 ET as the supervisor's
+`flies-fee-reconcile` job, whether or not live was armed (with flies off it runs only by hand) — this command is for manual/ad-hoc use: confirming yesterday's numbers on demand,
 or catching up after several missed sessions.
 
 1. Run the reconciliation (this is a single command — it checks what's pending locally, then, only

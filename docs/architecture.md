@@ -21,7 +21,7 @@ One workspace holds the whole trading-tool suite as separate packages under `pac
 | `packages/contango` | **Retired 2026-11-21, off by default.** The VIX/VIX3M switch held in shares: SVXY while the ratio says contango, SHV (T-bills) otherwise, one decision per arm ten minutes before the close. Arms differ only in their two thresholds. A position is one holding stint; the daily NAV (`contango_sessions`) is the judged series. Fund distributions come from the local technicals store. Credential-free and network-free. |
 | `packages/weeklyput` | ⚠️ **EXPERIMENTAL, paper-only, off by default.** Research item 57's passing arm: the index put nearest 10 delta (SPX, SPY, QQQ, IWM) sold in the last minutes of the session seven days before each non-monthly weekly expiry, held to the expiry's posted close, unhedged. A position is one short put; `weeklyput_entries` records every cycle a name entered or missed. Credential-free and network-free. |
 | `packages/automations` | ⚠️ **EXPERIMENTAL, paper-only, off by default.** A rules engine and paper loop for short-dated option arms: an arm is configuration (underlying, expiry rule, legs and their strike rules, entry trigger, weekdays, event skips, filter gates, exits, size) and `engine.decide` is the one deterministic decision the backtest and the paper loop both call. Research item 75 declares the eight arms it ships. Credential-free and network-free. |
-| `packages/ladder` | ⚠️ **EXPERIMENTAL, off by default.** A share dip ladder on leveraged index funds: a lot bought 7% under the previous close (or, for `chain`, under the last lot), each lot sold on its own at +4% (or item 27's `decay` target). A position is one lot; each arm keeps its own book. Paper fills are resting limits tested against one quote a minute, with no credential and no network. A live path (gates, a daily arm, or one that stands until disarmed when `live.arm_persists` is set, and an order path) ships in dry-run and off. Enable with `modules.ladder.enabled` after copying `packages/ladder/config.example.json` to `~/.cherrypick/config/ladder.json`. |
+| `packages/ladder` | ⚠️ **EXPERIMENTAL, off by default.** A share dip ladder on leveraged index funds: a lot bought 7% under the previous close (or, for `chain`, under the last lot), each lot sold on its own at +4% (or item 27's `decay` target). A position is one lot; each arm keeps its own book. Its arms are `chain`, `once`, `decay`, `session`, `close-reset` (paper only) and `live-shadow` (paper's twin of the live loop; the last two off in the example). Paper fills are resting limits tested against one quote a minute, with no credential and no network. A live path (gates, a daily arm, or one that stands until disarmed when `live.arm_persists` is set, and an order path) ships in dry-run and off. Enable with `modules.ladder.enabled` after copying `packages/ladder/config.example.json` to `~/.cherrypick/config/ladder.json`. |
 | `packages/bwb` | **Retired 2026-11-08, off by default.** The **BWB** daily-laddered SPX put broken-wing-butterfly paper engine — one net-credit BWB per session at the expected move, ~7 DTE, held to expiry. Four books share the identical base structure and differ only in the reversal add-on trigger; a cohort-keyed trigger-tick path is recorded for read-side replay. Plus an opt-in call-side book at the GEX call wall. Paper by default, credential-free on that path; since 2026-09-18 a narrow live path (one arm, per-day armed, the daily ladder under a worst-case cap, no closing orders) writes a separate live ledger. |
 | `packages/overview` | The **Overview** pre-open morning fact pack — index/vol/sector readings from the stream cache, gamma flip and walls from the suite's own GEX history, and a mechanical GREEN/YELLOW/RED phase from five declared gates. Missing data can never produce RED and always blocks GREEN. Credential-free, network-free, read-only. |
 | `packages/fundamentals` | **Company fundamentals and the fair-value file**: SEC filings (point in time), Dolt's annual statements and revenue consensus, Damodaran's ERP and coverage-to-rating table, into its own store; the daily fair-value file the Screeners tab and the income lists read. Credential-free and network-free (scripts fetch); reads technicals for prices. A description, never a selector. |
@@ -55,10 +55,7 @@ consumed by every other package as a normal editable-installed dependency. This 
   skipped, rather than surfacing as a confusing traceback deep in a detached subprocess.
 
 The shared core is what lets the orchestrator's `report`/`calibrate` and a module's own engine agree on
-fees, calendar dates, and profile attribution without copy-pasting logic. It was landed here via
-`git subtree add` from the standalone `cherrypick-core` repo (full history preserved,
-`git subtree split --prefix=packages/core` reproduces it exactly) — that repo is now archived, and this
-monorepo is the source of truth.
+fees, calendar dates, and profile attribution without copy-pasting logic.
 
 ## src-layout & the import namespace
 
@@ -71,16 +68,12 @@ every Python distribution (every package but the console) compose under one `che
 instead of colliding. One level deeper,
 `src/cherrypick/<pkg>/__init__.py` **does** exist — that is an ordinary package.
 
-The packages were flat (`src/tt.py`, `src/db.py`, …) until this was unified. Fifteen top-level names
-collided across packages — `credentials` in four, `cli` / `section` / `stream_request` in three each,
-plus `db`, `paths`, `tt`, `streamer`, `dashboard`, `config`, `session` — so **two packages could never
-be imported into one process.** Subprocess isolation is still the right call (crash isolation,
-independent lifecycle, paper↔live fencing), but it is now a *decision* rather than something the
-layout forced.
+One shared import root means two packages can be imported into one process without their module names
+colliding. Subprocess isolation is still the rule (crash isolation, independent lifecycle, paper↔live
+fencing), but it is a decision, not something the layout forces.
 
 The practical consequence is how everything is invoked: **`-m cherrypick.<pkg>.<mod>`**, never a file
-path. Scheduled-task command lines used to bake in `os.path.abspath(__file__)`, so moving a file
-stranded a registered OS task; `-m` is location-independent. The orchestrator's config argv follows the
+path. `-m` is location-independent, so moving a file never strands a registered task. The orchestrator's config argv follows the
 same form (`["-m", "cherrypick.meic.paper_loop", "--once"]`).
 
 > **Gotcha:** the launcher is `run.py`, **not** `cherrypick.py`. A root module named `cherrypick.py`
@@ -116,7 +109,7 @@ The orchestrator runs each module **in place, by subprocess**, using paths from 
 a module's code or config, and never imports its engine. The boundary is strict: its own commands only
 invoke **paper** engines and paper DBs, it **never places, cancels, adjusts, or closes an order**, never
 flips a module's live-trading flag, and never writes an arm record. The one live process it launches is a
-module's own live loop (`<module>-live`, today flies, bwb and meic) while a human-written arm record for that
+module's own live loop (`<module>-live`: meic, ladder, and the retired flies and bwb) while a human-written arm record for that
 day is valid; the module's loop places the orders, under the module's own gates. Its one live-adjacent
 *configuration* action is onboarding (`connect`/`account`), which delegates to the module's own
 credential tool — see [guardrails-and-modes.md](guardrails-and-modes.md).

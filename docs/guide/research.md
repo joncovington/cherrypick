@@ -4,7 +4,7 @@ Two pages look across the suite rather than at one module: Compare at `/compare`
 
 ## Compare (`/compare`)
 
-Compare puts every arm of every module beside its own control, from one reader, so the numbers are measured the same way everywhere. Its tabs are `scorecard`, `arms`, `risk`, `calendar`, `portfolio` and `signals`. Another, `slices`, appears only while licensed results may be shown (see Backtest below).
+Compare puts every arm of every module beside its own control, from one reader, so the numbers are measured the same way everywhere. Its tabs are `scorecard`, `arms`, `calendar`, `portfolio`, `signals` and `settings`. Two more, `slices` and `studies`, appear only while licensed results may be shown (see Backtest below).
 
 ### The scorecard
 
@@ -34,7 +34,9 @@ Each row links to the arm's or automation's own page where it has one. A box abo
 
 The scope selector at the top has two settings. "each module's era" is the default and reads each module from its own latest measurement break. "all rows (pooled across breaks)" mixes eras and is a stated widening, never the default.
 
-`risk` is a table of every arm's risk over its own window: peak risk, a drawdown estimate from resampling, and the slippage at which the net would reach zero. `calendar` is a month grid of each arm's settled net per session, with weekly totals. `portfolio` takes one arm from each module and holds them together: how correlated they are, how many independent bets you really have, and whether combining them cuts the drawdown.
+The risk columns of `arms` give every arm's risk over its own window: peak risk, a drawdown estimate from resampling, and the slippage at which the net would reach zero. `calendar` is a month grid of each arm's settled net per session, with weekly totals. `portfolio` takes one arm from each module and holds them together: how correlated they are, how many independent bets you really have, and whether combining them cuts the drawdown.
+
+`studies` puts picked research studies side by side, window by window, each with its recorded verdict. `settings` puts any runs' settings side by side in the Builder's words, differences only.
 
 `signals` shows a signal studied on the underlying alone, before any option is priced. For each time it fired, it shows what the price did:
 - the move to the close and to a number of sessions later;
@@ -57,6 +59,6 @@ Use Compare to decide whether an arm is worth keeping, and be patient. Prefer th
 
 ## Backtest (`/backtest`)
 
-Backtest shows replays of the strategies over licensed historical data. It has four tabs: `studies`, `queue`, `runs` and `data`. `studies` is what was tested and what was found, `queue` is the research tasks the supervisor runs in two lanes (fetches, and scripts beside them), `runs` is the replays, and `data` is whether the history can be trusted, the licence and the data stores.
+Backtest shows replays of the strategies over licensed historical data. It has six tabs: `studies`, `library`, `queue`, `sources`, `runs` and `data`. `studies` is what was tested and what was found, `library` is a board of ideas, each screened against our own data, with the ones the data cannot cover yet listed, `queue` is the research tasks the supervisor runs in two lanes (fetches, and scripts beside them), `runs` is the replays, `sources` is every data store the suite holds and what each covers, and `data` is whether the history can be trusted, the licence and the data stores.
 
 **The page is always there; what shows licensed data is not.** Results derived from licensed vendor history may not be redistributed. So the `runs` and `data` tabs, a study's figures, report and notes, a queue task's log and Compare's `slices` tab appear only while those results may be shown. That is from setup until the licence's purge date, which includes the weeks after the licence ends. Otherwise those tabs are gone and those panels say "Withheld". The studies' names, statuses and verdict words, the queue and studies on our own data are always shown. Nothing licensed is shown in this guide, and the data and anything derived from it stay on your machine. The data and anything derived from it never go in a public issue, a pull request or a shared page. How the research register, the queue and the backtest package work is in [research-and-backtests.md](research-and-backtests.md).

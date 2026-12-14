@@ -375,7 +375,7 @@ is paper's arithmetic. Control always runs beside the named arms; every arm is p
 Runs made while history waited on a check against the recorder recorded no trial and carry a
 `provisional` mark in their stored report; the readout leaves that mark out (`readout.OLD_MARKS`),
 and the trial count covers only the runs since. `--provisional`, `--unvalidated-holdout` and
-`--spend-holdout` are still accepted, so older commands run, and do nothing.
+`--spend-holdout` are accepted and do nothing.
 
 Statistics (`stats.py`) are per session, never annualised: PSR, DSR at the trial count, minimum track
 record, and a stationary-bootstrap interval. The fill model is flies paper's own (`FILL_MODEL`).

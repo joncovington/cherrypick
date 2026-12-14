@@ -109,8 +109,8 @@ decisions per symbol, one shared account-wide risk budget.
 - **What blocks new ICs only** (never a fill confirmation, stop or force-close): the halt flag,
   `live.daily_loss_halt_dollars` (sums gross `pnl`, so it trips on gross), `live.max_structures_per_day`,
   and the kill criteria (`live.kill` through `core.killcriteria.gate`: reduced halves the quantity,
-  blocked latches until a person clears it, missing or malformed refuses; a closed IC with no net
-  refuses too).
+  blocked latches until a person clears it, missing or malformed refuses; a closed IC with no net, or one
+  whose net stands on an estimated fee (`fee_estimated`), refuses too).
 - **Live settles on the official print only** (`core.settlement.official_index_close`). Settling a past
   session asks the broker first when an order is in doubt, through a broker that cannot place, replace
   or cancel; anything unresolved stays open.

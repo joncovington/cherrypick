@@ -95,11 +95,11 @@ After an edit:
 
 ## When an edit takes effect
 
-Most paper modules (MEIC, earnings, contango, weeklyput, automations, ladder) run as a fresh process every minute, so they
+Most paper modules (MEIC, earnings, weeklyput, automations, ladder) run as a fresh process every minute, so they
 read their config on the next tick. That is the danger: an edit made at 11:00 changes the arm **in the
 middle of a session**, and that day's rows mix two rules.
 
-Calendars is different. Its paper job is one long-running process that reads its config once when it
+Calendars (retired; this applies if you switch it back on) is different. Its paper job is one long-running process that reads its config once when it
 starts. An edit does not reach it until you restart the job:
 
 ```
@@ -154,7 +154,7 @@ make one in the middle of a session.
 
 The `arms` tab is a block per module with a row per arm. Read the paired columns, which compare the arm
 with `control` over the sessions both closed, before you read the arm's own net. Net is after fees,
-settlement and slippage. The `risk` tab adds the slippage at which an arm's net would reach zero. The
+settlement and slippage. The risk columns add the slippage at which an arm's net would reach zero. The
 columns and caveats are in [research.md](research.md).
 
 ![Compare arms tab: a scope selector, then one block per module with each arm's trades, gross, costs, net and its comparison against control](../images/compare-arms.png)

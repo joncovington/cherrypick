@@ -95,10 +95,11 @@ honoured until migrated, and with neither the module reads `config.example.json`
   private file only for a standalone `run.py stream` session.
 - `symbols` — default symbol list; the first is used when `--symbol` is omitted.
 - `streamer` — `{window_strike_count}` for `run.py stream` (strikes each side of the money to subscribe).
-- `serve.refresh_seconds` — the spot-trail recorder's sample interval. The key keeps its name because
-  this value outlived the server it was named for: `host`, `port`, `ws_port` and
-  `push_min_interval_seconds` went with the dashboard, and renaming the block would break every
-  existing `config.json`. The console polls its own GEX page at the same cache cadence.
+- `serve.refresh_seconds` — the spot-trail recorder's sample interval. The block keeps its name so
+  existing configs read. The console polls its own GEX page at the same cache cadence.
+- `quote_history` — `{enabled, symbols, strikes_each_side, interval_seconds}`; off by default; see
+  [docs/reference.md](docs/reference.md).
+- `prints` — `{enabled, symbols}`; off by default.
 - `history_db` — this module's own SQLite for the recorded spot trail and regime rows (default
   `~/.cherrypick/data/gex/gex_history.db`).
 

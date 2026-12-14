@@ -208,6 +208,9 @@ the rail once its module's live switch is off and nothing is open, working or ow
   Fees and settlement are separate columns. Where a cost was never recorded the cell reads `n/r`,
   never zero, and the total reads `n/r` rather than a number that looks complete. Where a figure is
   gross it says so: the `mark P&L (gross, before fees)` tile is gross, and each card's P&L is net.
+- **An estimated fee is marked.** A MEIC live condor whose broker fee has not arrived yet carries the fee
+  schedule's figure and an `est. fee` chip. It counts in every total, and the broker's figure replaces it
+  when it posts. Only the live kill check leaves it out.
 - **A mark is a mid, not a fill.** Open positions are valued at the middle of bid and ask. A closing
   order listed on a card is what you would enter, not what will fill.
 - **After a trade the page updates by itself.** Prices move every minute. A fill starts a new

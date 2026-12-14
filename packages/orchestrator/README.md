@@ -5,10 +5,11 @@ they are actually working, tells you when they are not, and gives you one place 
 across all of them.
 
 It drives the modules **by subprocess**, using paths from config — it never imports them, never edits
-their internals, and **never places a live order** itself. Its one live-adjacent configuration action is
-onboarding: helping you pick which account a module would trade in if you ever enabled live trading.
+their internals, and **never places a live order** itself. Its live-adjacent configuration actions are
+onboarding (picking which account a module would trade in if you ever enabled live trading) and choosing
+which arm MEIC's live loop runs; neither arms anything.
 (It does run a module's own live loop as a job while a human has armed that module for the day: MEIC,
-and flies or bwb if you reinstate them. Earnings is paper-only. A person arms a loop with `--arm
+the ladder, and flies or bwb if you reinstate them. Earnings is paper-only. A person arms a loop with `--arm
 --confirm YES` on its CLI; see [guardrails-and-modes.md](../../docs/guardrails-and-modes.md).)
 
 New to the suite? Start with [QUICKSTART.md](../../QUICKSTART.md) or the
@@ -61,7 +62,7 @@ console draws the JSON it writes (optionally posting a text card to Discord). `p
 external-check <file>` shows what a report file will look like, or why it will not. See the
 [guide](../../docs/guide/external-reports.md).
 
-**Retired modules ship off.** Flies, curve, pmcc and bwb are retired: each has `modules.<name>.enabled`
+**Retired modules ship off.** Flies, calendars, pmcc, curve, contango and bwb are retired: each has `modules.<name>.enabled`
 false, so the supervisor derives none of their jobs.
 Their ledgers and code stay, and the console keeps their pages under Experiments. A retired module that
 still holds open positions is wound down by its own setting (pmcc's `defaults.wind_down` closes what is

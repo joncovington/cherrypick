@@ -59,8 +59,7 @@ pre-rename `tastytrade-mcp`, then the suite's shared broker login, `cherrypick-b
 installer's broker login stores them), so a machine onboarded once needs no re-entry. **On a normal
 install, connect the broker once with `python run.py connect` from `packages/orchestrator` (or
 `cherrypick connect`)**: it stores the one shared `cherrypick-broker` login every package reads, and the
-streamer needs nothing more. `--secrets-set` is for a streamer-only box and still writes the legacy
-`meicagent` service, which the read order above finds.
+streamer needs nothing more. `--secrets-set` writes the `meicagent` service, which the read order above finds.
 
 The package declares `tastytrade` as a dependency of its own: the daemon opens its broker session and
 DXLink stream through `cherrypick.core`, which imports `tastytrade` lazily and so does not declare it.
@@ -117,6 +116,7 @@ Development guidance and the full invariant list: [CLAUDE.md](CLAUDE.md).
 python run.py               # run the daemon in the foreground (Ctrl-C / SIGTERM to stop)
 python run.py --status      # print one JSON health object (running, pid, oldest_event_age_s, ...) and exit
 python run.py --stop        # SIGTERM a running daemon
+python run.py --instance <name>   # a further producer for another broker login (streamer.instances); its own cache, requests and config
 python run.py --symbol SPX --symbol XSP   # override the configured symbols for this run
 python run.py --secrets-set    # store the shared tastytrade OAuth bearer secrets (hidden input) in the keyring
 python run.py --secrets-status # print which shared OAuth secrets are present (JSON)

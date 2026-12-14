@@ -11,6 +11,17 @@ beyond the latest release.
 
 ## [Unreleased]
 
+### In detail
+
+- **A guide page for the automation Builder.** [Building an automation](docs/guide/automation-builder.md)
+  walks through the Builder from a preset to a saved arm: each part of the form, size and budget in
+  depth (the four size modes, where an allocation comes from, group allocation and limits,
+  compounding, a budget too small for one contract, how a backtest sizes), the backtest and its
+  result, declaring a change as research, and switching it on in its group.
+- **The docs match v0.17.0.** A review of every page against the code: the ladder's live path and
+  arms, MEIC's estimated fee and session dating, the console's current tabs, the jobs the
+  operations table missed, the retired modules marked as such, and dated notes removed.
+
 ## v0.17.0 — 2026-12-14 — the ladder goes live
 The ladder trades live. Its order path, shipped dry-run in v0.16.0, can now hold a standing arm
 that runs every trading day until a person disarms it, with a paper twin beside it that copies its

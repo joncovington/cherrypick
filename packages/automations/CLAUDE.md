@@ -7,8 +7,8 @@ position is a ledger row (`~/.cherrypick/data/automations/paper_trades.db`), nev
 
 **One name.** The package, its config file, data folder, suite config block, ledger tables
 (`automations_*`) and trade schema (`automations_trade`) are all `automations`; nothing reads the
-module's old name, `ensemble`. A home set up before v0.14.0 is moved by the upgrade's migration
-(`v0.14.0-01-automations-rename`), and `db.connect` refuses a ledger that still has `ensemble_` tables
+module's old name, `ensemble`. A home from before the rename is moved by the upgrade's migration
+(`v0.14.0-01-automations-rename`); `db.connect` refuses a ledger that still has `ensemble_` tables
 (`PreRenameLedger`), so new code never writes beside an unmigrated one. The finished research scripts
 keep their file names (`ensemble_item75.py`, `ensemble_bars_item85.py`): they are declared studies.
 
@@ -75,7 +75,7 @@ reading open, the engine fixes one and says so here, because each is a measureme
   session that enters no cycle is not due: `engine.decide` refuses it `off_cycle` (the trigger's step, so
   `entries.by_rule` counts it as the automation's own rule), and the stream request and the day's register
   leave it out (`engine.on_cycle`). Weeklyput's `clock` holds the same rule; the two agree on every session
-  from 2016-03 to 2026-12.
+  since 2016-03.
 - **A bracketed delta** (`"bracketed": true` on a `delta` strike rule) places no leg unless a quoted option
   of that right sits at or below the target delta and another at or above it, so a stream window that
   stops short of the target refuses (`strike:<leg>`) rather than take its edge. The delta is the stream
@@ -151,8 +151,7 @@ an arm, only for what an arm reads (`feed.reads`).
   On any day the loop's last tick closes every window still open (after its own entry attempt), with the
   reason it gave. A `pending` row of a finished session reads as `missed` (`entries.final`, applied by the
   day view and the entries and groups reads); the ledger's own row is not rewritten.
-  The refusal is a declared boundary (key `half_day_no_entries` in `measurement_breaks`, dated
-  2026-11-30, the first session after #1491; no automations position was opened on 2026-11-27): a
+  The refusal is a declared boundary (key `half_day_no_entries` in `measurement_breaks`): a
   replay of a journal from before it, or a backtest, treats a half day's entry differently from
   before, so results are not pooled across it.
 - **A change to the engine that moves a recorded study** is logged in `corrections.py`

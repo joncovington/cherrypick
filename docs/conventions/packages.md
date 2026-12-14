@@ -27,8 +27,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   commands refuse while the module is off. Floors are
   measured after fees, and a book-level floor always carries the price band over which it holds.
 - **packages/calendars** — weekly SPY double calendars. **Retired 2026-11-21; off by default; may be
-  reinstated** (`modules.calendars.enabled`, the books' `enabled` and `friday_entry.enabled`) after
-  research item 38 failed every arm at real quotes: both books and the Friday entry ship
+  reinstated** (`modules.calendars.enabled`, the arms' `enabled` and `friday_entry.enabled`) after
+  research item 38 failed every arm at real quotes: both arms and the Friday entry ship
   off, nothing new opens, and the positions already open run to their own exits; the module goes off
   once flat. Was **paper-only, credential-free**, a pure
   stream-cache consumer (chains via the streamer's `expirations` field). An exit-parameter experiment:
@@ -43,7 +43,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   false). PMCC deep-ITM calls with a short call against them, on XSP, QQQ, GLD, IWM, SLV,
   SMH and the stocks AMZN, TSLA, AMD, NVDA and PLTR (one a market day, 2026-10-12 to 10-19);
   **paper-only, credential-free**, the calendars posture (chains via `expirations`/`window_hints`,
-  year-long dates from the streamer's listing). The base trade since 2026-10-06 is `shield`/
+  year-long dates from the streamer's listing). The base trade is `shield`/
   `shield_hold` (a ~1-year long held while a weekly short rolls against it, closed-only readers seeing
   them late), with `shield_guard` from 2026-10-26 (rolls an assignment-exposed in-the-money short); `control` (a 21-DTE long re-bought each cycle) is retired and runs
   off. A short spanning an earnings announcement is refused, as one spanning
@@ -92,7 +92,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   the second package, after fundamentals, to declare that dependency.
 - **packages/ladder** — ⚠️ EXPERIMENTAL. The share dip ladder in paper on leveraged index funds
   (TQQQ first): a lot bought 7% down, each lot sold on its own at +4%, no stop. Arms `chain`,
-  `once` (item 26, which failed) and `decay` (item 27's passing target). **Paper is credential-free**,
+  `once` (item 26, which failed), `decay` (item 27's passing target), `session`, `close-reset` (paper only) and `live-shadow` (paper's twin of the live loop; both off in the example). **Paper is credential-free**,
   a stream-cache consumer: fills are resting limits tested against one quote a
   minute, the reference close is a posted close (`stream_summary`), never a last trade. Paper writes
   only its own ledger (trade schema `ladder_lot`) and its stream request. Off by default in the example: the
@@ -109,17 +109,17 @@ what it may write. The package's own CLAUDE.md holds the detail.
   dry-run it journals what it would send and sends nothing. Real orders need `live.dry_run: false`
   and every gate, re-checked on each placement. Its live lots and alarms are announced by the
   orchestrator's trade notifier, never by the package; its orders by `live-fill-alerts`. Only `ldr.` client ids are its own: it never touches
-  another module's or a hand order. The console shows it under the ladder page's Live selector and on the suite-wide Live
-  page, read only: `--status` and `live_trades.db`, with no way to arm, halt or place from there. Reads the keyring for the designated account and the broker
+  another module's or a hand order. The console shows it under the ladder page's Paper/Live selector and on the suite-wide Live
+  page, read from `--status` and `live_trades.db`; its one write is the arm switch behind `live_arming` (below), and it never halts or places from there. Reads the keyring for the designated account and the broker
   session; the account is shown masked.
 - **packages/bwb** — **Retired 2026-11-08; off by default; may be reinstated** (the owner switched
   entries off; the module goes off once flat; reinstating means `modules.bwb.enabled` and the arms'
   `enabled`). Daily-laddered SPX put broken-wing butterflies, ~7 DTE, held to expiry; was paper by
-  default and credential-free. Four books differ only in whether/when a reversal-triggered put credit
+  default and credential-free. Four arms (`control`, `delta`, `bounce`, `flip`) differ only in whether/when a reversal-triggered put credit
   spread add-on fires; trigger latches persist on the position row. **A narrow live path exists** in
   the flies posture: one arm, armed per day by `/live-bwb-start` or `live_loop --arm --confirm YES` (both refuse while the module is off), a worst-case margin cap, a
   cost-derived credit floor, and a mark-drawdown breaker that blocks entries only. Every fill is the
-  broker's word; settlement lands on an official print or not at all. Paper books are untouched by it.
+  broker's word; settlement lands on an official print or not at all. Paper arms are untouched by it.
 - **packages/overview** — the pre-open market overview: one deterministic fact pack per session with a
   GREEN/YELLOW/RED phase from five declared gates — **missing data can never produce RED and always
   blocks GREEN**. Credential-free, network-free, read-only. The narrative is written outside the

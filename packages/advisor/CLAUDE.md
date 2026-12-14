@@ -159,11 +159,10 @@ model is called by `scripts/advisor_scout.py`, outside every package.
 
 Every verb prints one JSON object on stdout and nothing else.
 
-## History on disk
+## Left on disk
 
-The paper-experiment loop this package used to run (fact packs, `advised:` books, nightly advice
-artifacts) is retired (#1548). `data/advisor/advisor.db`, its packs and checkpoints, `state/advice/`
-and every module's `advised:` rows stay on disk as history, read by nothing here.
+Left on disk and read by nothing here: `data/advisor/advisor.db`, its packs and checkpoints,
+`state/advice/` and every module's `advised:` rows.
 
 Package guardrails, on top of the root's:
 
@@ -175,5 +174,5 @@ Package guardrails, on top of the root's:
 >   declared dependencies for an AI client. **This stays a hard ban even though the suite-wide rule is
 >   a preference**: if a model could be reached from in here, the validating side and the validated
 >   side would be the same process, and the validation would stop meaning anything.
-> - **Writes are confined** to `data/advisor/variants/`, each file write-once (`tests/test_variants.py`
->   snapshots the home around the two verbs).
+> - **Writes are confined** to `data/advisor/variants/` and `data/advisor/scout/`, each file write-once
+>   (`tests/test_variants.py` snapshots the home around the variant verbs).

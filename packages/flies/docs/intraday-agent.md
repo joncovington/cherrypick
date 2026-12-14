@@ -173,12 +173,3 @@ scored on paper control's recorded outcomes, so it overstates what a refused ent
 (paper fills completions the live loop never makes): read it as a paper result, and let the live shadow
 settle it. The quote history the GEX recorder keeps (`core.quotehistory`) lets a later replay price
 closes for sessions recorded after it began.
-
-## From agent to rule
-
-The agent's reasons on its correct calls name candidate features (the call wall moving since the open,
-net GEX's change, VIX1D against its open). Those become measurable columns over the stored packs; a plain
-rule is fitted on the earlier sessions only, tested on the later ones beside `control`, `trend-rule` and
-the agent, with the fit/test split declared before the fit. The simplest arm that is not measurably worse
-wins: if the derived rule keeps most of the agent's edge it replaces the agent, because it costs nothing
-and replays over any month.

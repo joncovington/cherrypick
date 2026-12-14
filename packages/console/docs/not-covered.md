@@ -4,10 +4,12 @@ The console is the suite's read surface. These are the things a person might loo
 not find, and why.
 
 - **Per-module live gates and the reconcile panel.** Both touch the broker or arm a live loop. The
-  console holds no path to an order, so arming and reconciling stay with each module's own command
-  (the `live-*-start` slash commands and the module CLIs). The Config page edits settings through
-  the orchestrator's editor, and the halt flag is the one live control it offers, set in one click
-  and cleared only by typing `RESUME LIVE`.
+  console holds no path to an order, so reconciling stays with each module's own command and arming
+  is the module's own command too (the `live-*-start` slash commands and the module CLIs). The Live
+  page's arm switch, off unless `live_arming` is true, only runs that command behind a typed `YES`.
+  The Config page edits settings through the orchestrator's editor; its live controls are the halt
+  flag, set in one click and cleared only by typing `RESUME LIVE`, and the arm MEIC's live loop
+  runs, changed behind a typed `CHANGE ARM`.
 - **Live doctor checks and the operating-system task registry.** The System page shows the files the
   suite writes (supervisor, watchdog, holds, stamps). A doctor check or a task-registry read needs
   the orchestrator's own subprocess, which the page does not start.

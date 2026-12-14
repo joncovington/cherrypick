@@ -12,8 +12,10 @@ whether they make money after costs, and helps you manage the trades in your own
 ### Will it trade my money without asking me?
 
 No. Everything is paper unless you turn live trading on for a module, and even then it only trades
-on a day you arm it by typing YES. Each arm switches itself off at 5 pm Eastern by default (the
-module's `disarm_time` setting). Only MEIC, flies and bwb carry live code.
+while you have armed it by typing YES. An arm lasts one trading day and switches itself off at the
+module's `disarm_time` (5 pm Eastern for MEIC). The one exception is the ladder, and only if you set its
+guarded `live.arm_persists`: its arm then stands every trading day until you disarm it. Only MEIC, flies,
+bwb and the ladder carry live code; flies and bwb are retired, and the ladder ships in dry-run and off.
 
 ### What do I need?
 
@@ -86,7 +88,7 @@ read why it was retired first.
 
 ### Can I trade earnings plays live?
 
-Not anymore. From v0.12.0 the earnings module is paper-only: it has no live gate, and a leftover
+No. The earnings module is paper-only: it has no live gate, and a leftover
 live setting in its config is ignored.
 
 ## Day to day
@@ -262,5 +264,4 @@ with `python packages/orchestrator/run.py secrets-set --channel discord`.
 The console's status bar chip tells you when a new release is out. Run `upgrade.cmd` (or
 `./upgrade.sh`, or `/cherrypick-upgrade` in Claude Code) on a quiet evening after the close. It shows the
 new release's notes, backs up, installs, migrates, restarts and checks, and `--rollback` undoes it. It
-refuses while a live loop is armed or a live position is open. [Upgrading](upgrading.md) has the detail,
-including the one manual move from v0.11 to v0.12.
+refuses while a live loop is armed or a live position is open. [Upgrading](upgrading.md) has the detail.

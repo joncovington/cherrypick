@@ -17,7 +17,7 @@ The full text behind the condensed sections in CLAUDE.md, under the same heading
   control. An open position keeps its arm's rules even if the arm leaves the config.
 - An arm other than control that the config does not declare stays off (`engine.DEFAULT_ENABLED`).
   Control is the exception: undeclared it turns ON, so retiring it takes `enabled: false`, never a
-  deleted block. The code default changes when the weekly entry path is removed after its run-off.
+  deleted block.
 - The stream request asks for control's ~7/~21-DTE plan dates only while a weekly-lifecycle arm is on
   the roster; a held-long entry asks for its own short date (`stream_request.write`).
 
