@@ -29,7 +29,7 @@ import math
 import random
 from typing import Any
 
-from cherrypick.core import killcriteria, stats
+from cherrypick.core import floortotals, killcriteria, stats
 from cherrypick.core.db import connect_ro
 
 from .automationcards import _net, _totals, ordered
@@ -190,6 +190,10 @@ def reading(
     - The road ahead (`ahead`): the run's band of the next `AHEAD` trades' running net, started from
       paper's running net now, so a fall to its lower edge reads as normal and one below it does not.
       Empty before the first trade, where the band from zero already is the road ahead.
+    - Paper's floor closes (`core.floortotals`): how many settled with a far leg at its floor
+      (`floor_settled`, also on each row) and the net and mean without them (`net_priced`,
+      `mean_priced`, None when every trade is one), beside the whole figures, which stay the headline and
+      what every place, band and state reads.
     - `state`: `no_reference` (the run has too few trades), `no_trades`, `too_few` (under `MIN_PAPER`),
       else the running net's place: `inside`, `below` or `above` the band.
     """
@@ -218,6 +222,7 @@ def reading(
                 "place": place(net, p["p10"], p["p90"]),
                 "percentile": percentile_of(ranked, net),
                 "running": round(total, 2),
+                "floor_settled": floortotals.is_floor(t),
             }
         )
     counts = {k: sum(1 for r in rows if r["place"] == k) for k in ("below", "inside", "above")}
@@ -235,6 +240,7 @@ def reading(
         if n
         else []
     )
+    split = floortotals.totals(paper, lambda t: float(t.get("net") or 0.0))
     at = ref["band"][n - 1] if n else None
     running_place = place(total, at["p10"], at["p90"]) if at else None
     state = "no_trades" if n == 0 else "too_few" if n < MIN_PAPER else running_place
@@ -256,6 +262,9 @@ def reading(
             "counts": counts,
             "net": round(total, 2),
             "mean": round(total / n, 2) if n else None,
+            "floor_settled": split["floor_settled"],
+            "net_priced": split["net_priced"],
+            "mean_priced": split["mean_net_priced"],
             "running_place": running_place,
             "band_at": at,
             "entry": paper_entry,
@@ -307,7 +316,13 @@ def paper_record(db_path: str, name: str) -> tuple[list[dict], dict[str, int]]:
         rows = [r for r in core_ledgers.READERS["automations_trade"](conn) if r.get("arm") == name]
         rows.sort(key=lambda r: (str(r.get("session") or ""), str(r.get("exit_time") or "")))
         paper = [
-            {"session": r.get("session"), "net": r.get("net_pnl"), "exit": r.get("outcome")} for r in rows
+            {
+                "session": r.get("session"),
+                "net": r.get("net_pnl"),
+                "exit": r.get("outcome"),
+                "floor_settled": floortotals.is_floor(r),
+            }
+            for r in rows
         ]
         try:
             counts = dict(

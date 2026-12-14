@@ -6,6 +6,7 @@ import { Section } from "../../components/Section";
 import { useAutomationsReadings } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { automationHref } from "./automationsModels";
+import { ModelledChip, modelledFlag, withModelledHelp } from "../../components/ModelledMark";
 import { standingLabel, useArmStandings } from "../../components/performance/ArmList";
 import { PLACE_CHIP, STATE_WORDS } from "./AutomationWorking";
 
@@ -76,6 +77,9 @@ export function VsBacktestTable({ data }: { data: AutomationsReadings | undefine
   const rows = ordered(data?.automations ?? []);
   // Where each automation stands: retired (with its date) or history, beside its name.
   const standings = useArmStandings("automations");
+  // Floor closes on either side of a row (#1686): the row's chip, and the card's flag and help count them.
+  const floors = (r: AutomationReadingRow) => (r.paper?.floor_settled ?? 0) + (r.reference?.floor_settled ?? 0);
+  const counts = { floor_settled: rows.reduce((n, r) => n + floors(r), 0) };
   return (
     <DataCard
       title="every automation against its backtest"
@@ -85,7 +89,8 @@ export function VsBacktestTable({ data }: { data: AutomationsReadings | undefine
       loading={data === undefined}
       numFrom={3}
       empty={data?.error ?? "no automation configured"}
-      help={HELP}
+      help={withModelledHelp(HELP, counts, "every automation against its backtest")}
+      flag={modelledFlag(counts)}
     >
       {rows.map((r) => {
         const p = r.paper;
@@ -97,6 +102,7 @@ export function VsBacktestTable({ data }: { data: AutomationsReadings | undefine
             <td>
               <Link to={automationHref(r.name)}>{r.name}</Link>
               {standing !== null && <span className="chip ae-off">{standing}</span>}
+              <ModelledChip kinds={floors(r) > 0 ? ["floor_settled"] : undefined} />
             </td>
             <td>{r.group ?? "—"}</td>
             <td>

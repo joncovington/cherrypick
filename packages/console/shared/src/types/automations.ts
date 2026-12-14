@@ -1078,6 +1078,9 @@ export interface AutomationReference {
   insufficient: boolean;
   min_trades?: number;
   mean?: number;
+  /** Trades that settled with a far leg at its floor (`core.floortotals`), and the mean without them (null when all are). */
+  floor_settled?: number;
+  mean_priced?: number | null;
   sd?: number;
   /** p10, p25, p50, p75, p90 of a trade's net: the usual range is p10 to p90. */
   percentiles?: Record<string, number>;
@@ -1108,6 +1111,8 @@ export interface ReadingRow {
   /** Where the trade falls among the run's trades, 0 to 100. */
   percentile: number;
   running: number;
+  /** Settled with a far leg at its floor: a floor, not a measured close. */
+  floor_settled?: boolean;
 }
 
 /**
@@ -1130,6 +1135,10 @@ export interface AutomationReading {
       counts?: Record<ReadingPlace, number>;
       net?: number;
       mean?: number | null;
+      /** Paper's floor closes, and its net and mean without them (null when every trade is one). */
+      floor_settled?: number;
+      net_priced?: number | null;
+      mean_priced?: number | null;
       running_place?: ReadingPlace | null;
       band_at?: ReferenceBandPoint | null;
       entry: { entered: number; missed: number; rate: number | null };
@@ -1157,10 +1166,20 @@ export interface AutomationReadingRow {
     counts: Record<ReadingPlace, number> | null;
     net: number | null;
     mean: number | null;
+    /** Floor closes, and the mean without them; absent from an older backtest package: none. */
+    floor_settled?: number | null;
+    mean_priced?: number | null;
     entry_rate: number | null;
   } | null;
   sample: { needed: number | null; basis: "declared" | "computed" | "beyond_run" | null; have: number } | null;
-  reference: { trades: number; mean: number | null; entry_rate: number | null; min_trades: number | null } | null;
+  reference: {
+    trades: number;
+    mean: number | null;
+    floor_settled?: number | null;
+    mean_priced?: number | null;
+    entry_rate: number | null;
+    min_trades: number | null;
+  } | null;
 }
 
 /** `GET /api/automations/readings`: every automation with its reading against its pinned run, in the Builder's order. */

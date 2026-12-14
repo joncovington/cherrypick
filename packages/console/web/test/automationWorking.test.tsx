@@ -156,3 +156,33 @@ describe("Is it working?", () => {
     expect(html(<WorkingBody name="mine" data={FULL} />)).not.toContain("ar-band-ahead");
   });
 });
+
+describe("Is it working? with floor closes (#1686)", () => {
+  const floor = (paperN: number, runN: number): AutomationReading => ({
+    ...FULL,
+    reading: {
+      ...FULL.reading!,
+      reference: { ...FULL.reading!.reference, floor_settled: runN, mean_priced: runN ? 6.5 : 5 },
+      paper: { ...FULL.reading!.paper, floor_settled: paperN, net_priced: paperN ? 75 : 15, mean_priced: paperN ? 25 : 3 },
+    },
+  });
+
+  it("gives each side's floor count and its mean without them in the mean tile's foot, and flags the tile", () => {
+    const out = html(<WorkingBody name="mine" data={floor(2, 4)} />);
+    expect(out).toContain("$3.00 vs $5.00");
+    expect(out).toContain("without floor closes: paper $25.00 (2 left out) vs the run&#x27;s $6.50 (4 left out)");
+    expect(out).toContain("⚑ 6 floor");
+  });
+
+  it("says when every paper trade is a floor close", () => {
+    const d = floor(5, 0);
+    d.reading!.paper.mean_priced = null;
+    expect(html(<WorkingBody name="mine" data={d} />)).toContain("paper — (5 left out)");
+  });
+
+  it("is as before with none", () => {
+    const out = html(<WorkingBody name="mine" data={floor(0, 0)} />);
+    expect(out).not.toContain("without floor closes");
+    expect(out).not.toContain("⚑");
+  });
+});

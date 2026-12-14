@@ -780,6 +780,10 @@ premium card, the strip, drawdown by session and every analysis card give the fl
 their own current-era read (`modelled` on the metrics group), the analysis cards from the arm's
 (`modeled`), the rest from the all-time automations line. The today tab and today's conditions card
 mark them too (below and under the automation's page).
+The paper-against-run reading counts them on both sides: an automation's "mean trade" tile keeps the
+whole means and gives each side's mean without the floor closes, and how many it leaves out, in its
+foot, with the flag; the vs backtest table chips a row whose paper or run has one and flags the card,
+its warning in the ? rather than a note, and its mean columns stay the whole means.
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
