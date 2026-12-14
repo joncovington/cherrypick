@@ -259,17 +259,15 @@ python run.py notify-test                        # check that alerts actually re
   module's loop trades on its own — see the warning below.
 
 Paper and live books are kept strictly separate, and credentials stay in your OS keyring. The MEIC,
-flies and bwb live loops add an extra safeguard: each has to be armed with a fresh, explicit
-confirmation every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, or `--arm --confirm YES` on the loop from a terminal), and the arm is valid for that day only, so one day's confirmation never carries into the
+flies, bwb and ladder live loops add an extra safeguard: each has to be armed with a fresh, explicit
+confirmation every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `--arm --confirm YES` on the loop from a terminal), and the arm is valid for that day only (the ladder's can stand until disarmed, when its guarded `live.arm_persists` is true), so one day's confirmation never carries into the
 next.
 
 > ### ⚠️ If you are thinking about trading live
 >
-> **Know every way an order can be placed.** There are three: **MEIC**, **flies** and
-> **bwb** (retired, off by default) each have a live loop behind gates of their own. The
+> **Know every way an order can be placed.** There are four: **MEIC**, **flies**, **bwb** and the **ladder** (flies and bwb retired and off by default; the ladder in dry-run and off) each have a live loop behind gates of their own. The
 > loops trade on their own once started, without asking again: they are
-> supervisor jobs that run for as long as that day's arm is valid. Earnings is paper-only since
-> v0.12.0. The orchestrator never places an order
+> supervisor jobs that run for as long as that day's arm is valid. Earnings is paper-only. The orchestrator never places an order
 > itself, but "the automation won't trade for me" stops being true the moment one of those gates is
 > open.
 >

@@ -61,8 +61,9 @@ commodity proxies, the eleven SPDR sectors) into `market_regime_history`, plus a
 - **Calendar context** (days to expiry, FOMC proximity) is not recorded: a pure function of the date
   is re-derivable, so it belongs on the read side. The tables are permanent; the monthly log archive
   zips only dated reports and rotated logs, never this database.
-- **Calendar context and derived measures** (realised volatility, trend-from-open, distance from
-  moving averages over `daily_closes`) are not built yet; see issue #999.
+- **Derived measures** (realized volatility, trend from the open, distance from the 20- and 50-day
+  averages over `daily_closes`, the opening-gap summary, calendar context) are read-side:
+  `cherrypick.core.regime.measures_at`.
 - **Not measurement-affecting.** The series is telemetry and nothing gates on it. A module that wants
   a regime-conditioned gate reads its own snapshot on its own decision path and stamps its own row,
   as MEIC and bwb do, never a minutes-old sample from another process's database.

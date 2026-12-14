@@ -40,6 +40,7 @@ it's what the code actually reads.
 | `entry_scan_at` | When the automated loop starts its forced-sampling entry scan (default `15:35`). Distinct from `entry_window_start`, and must leave room for the scan to finish before `entry_window_end`. |
 | `entry_scan_budget_seconds` / `entry_scan_workers` | Bounds on the entry scan (example: 1500 s, 4 workers). The morning snapshot orders the universe so a budget that binds still finishes the liquid names first, and names the liquidity verdict refuses are screened after every tradable one, only with the budget left. |
 | `symbol_watch` | The pre-market forward scan the loop runs itself (`enabled`, `at` `06:30`, `days` 10 trading days, `liquid_only`, `tier_thresholds` in the example). It pre-filters the entry scan on stable criteria only and never decides an entry. |
+| `dolthub_connect_timeout` | Seconds each Dolt connection attempt may take (example: 10). |
 | `dolt_calendar_timeout_seconds` / `dolt_symbol_timeout_seconds` | Per-query bounds on the Dolt calendar and per-symbol reads (example: 30 / 90), so a hung query cannot hold the loop's lock. |
 | `close_window_start` | Next-morning time where the unconditional close-window backstop kicks in, e.g. `09:45` ET — chosen to be after the open's initial volatility has settled a bit. |
 | `exit_after_announcement_minutes` | The same-session backstop (example: `240`). The managed paper loop overrides it — see `management` below. |

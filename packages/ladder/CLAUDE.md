@@ -35,8 +35,7 @@ Nothing here says the rule has an edge.
     empty book resets it.
   - `session`: every session starts again from the reference close, whatever older lots the arm
     holds: its first lot at 93% of the close, its n-th at 93%^n. Each level buys once a session,
-    even after its lot sells. The group's posted SOXL fills (2026-11-13 and 2026-11-19) are this
-    rule; on 11-19 `chain`, anchored on an older lot, missed theirs.
+    even after its lot sells. The group's posted SOXL fills are this rule.
   - `close_reset` (paper only; the live planner does not implement it): `session`'s steps from the
     latched close, its window running from one close to the next. A level bought before the close can
     buy again after it, and a lot bought after the close and one the next morning are steps of one
@@ -76,7 +75,7 @@ Nothing here says the rule has an edge.
    loop's hours `summary` marks a held lot at its fund's overnight bid when the cache has a fresh one
    (`analytics.overlay_mark`, 900 s), for display only: the loop and the recorded marks never read it. The
    live breaker alone marks a held lot at a cache bid up to that old when none is fresher
-   (`live_tick.plan_inputs`); with none, it trips. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
+   (`live_tick.plan_inputs`); with none, it trips as `breaker_no_mark`: no new buy, and the resting buys stay. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
    extended hours included**: paper records `half_day_no_entries` for each arm and fund, and the live
    planner places no buy and cancels the resting ones (a `new_buys` gate, `session.half_day`). Held lots
    are still marked and sold, and their resting sells stay. `force` trades a half day for testing.

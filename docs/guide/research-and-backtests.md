@@ -394,7 +394,7 @@ plan.
 ## Reading a study's report
 
 The console's Backtest page (`/backtest`) draws all of this. It is read-only: rows are added from the
-command line, never from the page. Its tabs are `studies`, `queue`, `runs` and `data`.
+command line, never from the page. Its tabs are `studies`, `library`, `queue`, `sources`, `runs` and `data`.
 
 The page is always there, but **anything that shows the vendor's licensed data is shown only while
 those results may be**:

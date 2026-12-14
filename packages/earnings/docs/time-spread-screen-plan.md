@@ -4,7 +4,7 @@ A screen for every earnings time spread (single calendar, straddle calendar, dou
 diagonal), built on one quantity, the **modelled endurable gap**, with a combined side/direction read
 that picks the structure. `cherrypick/earnings/time_spread.py` holds the event split, the endurable gap,
 coverage, the scores and the side ladder as pure functions, and `tests/test_time_spread.py` pins them to
-this doc's worked example. **No strategy, scan or replay reads them.** Every threshold below is a
+this doc's worked example. **Only the scanner's expected-move calculation reads one of them (`event_variance`); no strategy, scan or replay reads the rest.** Every threshold below is a
 placeholder until a history study on intraday options data sets it.
 
 ## Why it needs a screen at all

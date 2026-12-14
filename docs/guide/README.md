@@ -24,6 +24,7 @@ order there, and a page that is not listed here is not served.
 ## Trading and research
 
 - [Going live safely](going-live.md): what live means here, the locks, arming for a day, the halt flag, and the first days.
+- [Building an automation](automation-builder.md): the console's Builder, from a preset to a saved arm: build, check, size and budget, backtest, declare, save and switch on.
 - [Experimenting with arms](experimenting-with-arms.md): add a variant beside the control, when an edit takes effect, how to read it on Compare, and when to stop.
 - [Research and backtests](research-and-backtests.md): the research register, declared tests, the research queue, the ThetaData backtest package and how to read a study, with the licence rule up front.
 
@@ -32,7 +33,7 @@ order there, and a page that is not listed here is not served.
 - [Running on an always-on machine](always-on-machine.md): sleep, Windows Update restarts, power cuts, battery warnings, power throttling, the Windows service, and macOS and Linux.
 - [Troubleshooting and recovery](troubleshooting.md): reading doctor and status, the logs, the usual failures, restarting the supervisor, and what to do after an outage.
 - [Privacy](privacy.md): what leaves the machine, what stays, where credentials live, and how to wipe everything.
-- [Upgrading](upgrading.md): move to a newer release with `upgrade`, what makes it refuse, rolling back, and the one manual move from v0.11.
+- [Upgrading](upgrading.md): move to a newer release with `upgrade`, what makes it refuse, and rolling back.
 
 ## Reports and data
 

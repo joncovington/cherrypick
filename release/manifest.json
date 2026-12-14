@@ -518,6 +518,15 @@
         "MEIC's live fee fill: rows with no recorded fee read the schedule's fee, marked est. fee, and are not scored by the kill criteria."
       ],
       "migrations": []
+    },
+    "v0.17.1": {
+      "upgrading": [
+        "A documentation release from v0.17.0: run `python run.py upgrade`. Nothing that runs changed, there is no data migration and no restart of the supervisor is needed; restart the console to see the new guide page in Help."
+      ],
+      "manual_steps": [],
+      "config_changes": [],
+      "measurement_boundaries": [],
+      "migrations": []
     }
   }
 }

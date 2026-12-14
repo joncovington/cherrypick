@@ -41,7 +41,7 @@ MEIC, flies and BWB are **loops**: once the gate is open they act on their own s
 again. The ladder's `ladder-live` job ticks the same way once armed; while `live.dry_run` is true, its
 shipped value, it places nothing.
 
-**Arming from a terminal.** The three loops arm the same way, with or without Claude Code. A person runs
+**Arming from a terminal.** The live loops arm the same way, with or without Claude Code. A person runs
 `python -m cherrypick.<meic|flies|bwb|ladder>.live_loop --arm --confirm YES`: it prints `DISCLAIMER.md` verbatim and
 arms nothing, writing no record, unless the confirmation is exactly `YES`. Flies and bwb also refuse while
 `modules.<m>.enabled` is false in the suite config (both are retired and ship off), and the ladder refuses

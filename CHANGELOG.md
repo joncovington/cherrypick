@@ -11,11 +11,34 @@ beyond the latest release.
 
 ## [Unreleased]
 
+## v0.17.1 — 2026-12-14 — the docs catch up
+A documentation release: nothing that runs changed. Every page was read against v0.17.0's code and
+corrected, and the automation Builder has a guide page of its own, with size and budget in depth.
+
+### Upgrading
+
+- **From v0.17.0:** `python packages/orchestrator/run.py upgrade`. No restart of the supervisor is needed
+  and there is no data migration; restart the console if you want its Help pages to show the new guide.
+
+### What's new
+
+- **A guide page for the automation Builder.** [Building an automation](docs/guide/automation-builder.md)
+  walks through the Builder from a preset to a saved arm: each part of the form, size and budget in
+  depth (the four size modes, where an allocation comes from, group allocation and limits,
+  compounding, a budget too small for one contract, how a backtest sizes), the backtest and its
+  result, declaring a change as research, and switching it on in its group.
+
+### In detail
+
+- **The docs match v0.17.0.** A review of every page against the code: the ladder's live path and
+  arms, MEIC's estimated fee and session dating, the console's current tabs, the jobs the
+  operations table missed, the retired modules marked as such, and dated notes removed.
+
 ## v0.17.0 — 2026-12-14 — the ladder goes live
 The ladder trades live. Its order path, shipped dry-run in v0.16.0, can now hold a standing arm
 that runs every trading day until a person disarms it, with a paper twin beside it that copies its
-decisions, a 4pm close-reset arm, and its lots, history and today tab under the console's Live
-group. MEIC's live record reads as it should: a condor's fee comes from the broker's fills (or the
+decisions, a 4pm close-reset arm, and its lots, history and today tab behind the ladder page's
+Paper/Live selector. MEIC's live record reads as it should: a condor's fee comes from the broker's fills (or the
 fee schedule, marked est. fee, until they arrive), each session is dated by the day it traded, and
 pooled figures count arms only. The console's warnings became chips with hover cards, and a run of
 tabs was folded or removed with redirects. Research gained a lot: studies queue themselves, read
@@ -56,7 +79,8 @@ from v0.16.0, with no data migration; the new jobs need `supervise --restart`.
   history from the live record.
 - **A close-reset ladder arm** (#1992). It latches at the first tick at or after 16:00 and starts the
   next session's ladder from that close.
-- **The ladder sits under Live in the console** (#1951, #1954, #1958, #1961, #1965, #2034), with a today
+- **The ladder's live book is in the console** (#1951, #1954, #1958, #1961, #1965, #2034), under the
+  ladder page's Paper/Live selector, with a today
   tab that says what happened (#1617, #1894, #1622), its lots on the positions page at the bid
   before fees (#2032, #2035, #2030), and its history (#2069). A live tick that cannot read a mark
   keeps its resting buys (#2071, #2072).

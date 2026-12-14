@@ -138,15 +138,17 @@ suite once collected $4.00 of credit against $4.96 of fees.
 - **Ladder** — ⚠️ **EXPERIMENTAL, off by default.** A share dip ladder on leveraged index funds (TQQQ
   first): a lot bought when the fund is 7% down, each lot sold on its own at +4%, no stop. Its rule
   failed research item 26; the paper run watches it at real quotes beside item 27's `decay` target.
-  Paper-only and credential-free: a lot is a ledger row, never an order. To turn it on, set
+  Its paper book is credential-free: a lot is a ledger row. A live path (gates, a per-day arm, or an arm that
+  stands until disarmed when the guarded `live.arm_persists` is true) ships in dry-run and off, and sends no
+  order until `live.dry_run` is set false by hand. A `live-shadow` arm copies its decisions on paper, and a
+  `close-reset` arm starts each session's ladder from the previous close. To turn it on, set
   `modules.ladder.enabled` after copying `packages/ladder/config.example.json` to
   `~/.cherrypick/config/ladder.json`. See [packages/ladder](packages/ladder).
 - **BWB** — **Retired 2026-11-08, off by default.** A daily-laddered SPX put broken-wing butterfly entered at the expected move for a net
-  credit, ~7 DTE, held to expiry. Four books trade the identical base structure and differ only in
+  credit, ~7 DTE, held to expiry. Four arms trade the identical base structure and differ only in
   whether a reversal-triggered add-on fires (never / delta touch / confirmed bounce / gamma-flip
-  reclaim), plus an opt-in call-side book at the GEX call wall. A narrow, per-day-armed live path
-  (one arm, worst-case margin capped, no closing orders) exists alongside the paper books since
-  2026-09-18. See [packages/bwb](packages/bwb).
+  reclaim). A narrow, per-day-armed live path
+  (one arm, worst-case margin capped, no closing orders) exists alongside the paper arms. See [packages/bwb](packages/bwb).
 - **Overview** — the pre-open morning market overview: one deterministic fact pack per session with a
   mechanical GREEN/YELLOW/RED phase from five declared gates; missing data can never produce RED and
   always blocks GREEN. See [packages/overview](packages/overview).
@@ -180,8 +182,7 @@ with an *experimental* chip.
   [the guide](docs/guide/external-reports.md).
 - **The end-of-day review on disk** — one versioned, deterministic fact set per session covering every
   module (`packages/review`), with rendered reports built from it and (opt-in, needs Claude Code) an
-  AI-written narrative over it. The fact set stays the source of record; it replaced the old per-module EOD reports on
-  2026-08-13.
+  AI-written narrative over it. The fact set stays the source of record; it is the only end-of-day report.
 
 Every surface binds to loopback only.
 
@@ -196,10 +197,10 @@ Every surface binds to loopback only.
   read-only safety check that flags anything a paper-only suite shouldn't be holding). Turning live
   trading *on* is always a deliberate, manual, per-module act — the orchestrator will never do it for you
   and never places an order itself. But note what that means: **once a module's live gate is open, that
-  module's own loop can place orders without asking again.** MEIC, flies, and bwb each have a live
-  path, each behind its own gate (`enable_live_trading` for MEIC; flies and bwb have their
-  own `live` gates instead). They are loops that must
-  be re-armed by hand every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, or `python -m cherrypick.<module>.live_loop --arm --confirm YES` from a terminal; flies and bwb are retired and refuse while switched off),
+  module's own loop can place orders without asking again.** MEIC, flies, bwb and the ladder each have a live
+  path, each behind its own gate (`enable_live_trading` for MEIC; the others have their
+  own `live` gates instead; the ladder's ships in dry-run and off). They are loops that must
+  be re-armed by hand every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `python -m cherrypick.<module>.live_loop --arm --confirm YES` from a terminal; flies and bwb are retired and refuse while switched off; the ladder's arm can stand until you disarm it when `live.arm_persists` is true),
   one arm at a time, under a buying-power cap; while armed, the supervisor runs their live loop as a job
   ([the flies live rules](packages/flies/docs/live.md)).
 
@@ -214,11 +215,11 @@ kept strictly separate.
 > been validated as profitable — the paper experiments exist precisely because the answer is not yet
 > known, and several of the suite's own recorded results are *negative*.
 >
-> **There are three ways real orders can be placed**, and it is worth knowing all of them before you open
-> any of them: **MEIC**, **flies** and **bwb** (the last two retired and off by default) each have a live path behind gates of their
+> **There are four ways real orders can be placed**, and it is worth knowing all of them before you open
+> any of them: **MEIC**, **flies**, **bwb** and the **ladder** (flies and bwb retired and off by default; the ladder in dry-run and off) each have a live path behind gates of their
 > own. They are *loops* — once the gate is open, they act on
 > their own schedule without asking again (as supervisor jobs while that day's
-> arm is valid). A person arms each loop for one day, with its slash command or with `--arm --confirm YES` on the module's live loop; flies and bwb refuse to arm while the module is off (both ship retired and off). Earnings is paper-only since v0.12.0. The orchestrator itself
+> arm is valid). A person arms each loop for one day (the ladder's arm can stand until disarmed, when its guarded `live.arm_persists` is true), with its slash command or with `--arm --confirm YES` on the module's live loop; flies and bwb refuse to arm while the module is off (both ship retired and off). Earnings is paper-only. The orchestrator itself
 > never places an order, but "the automation won't trade for you" stops being true the moment you open
 > one of those gates.
 >

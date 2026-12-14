@@ -37,7 +37,7 @@ is [live.md](live.md).
 | `cherrypick/flies/completion_escalation.py` | A raised completion limit replayed on live's own quoted order path (`scripts/flies_completion_replay.py`). Pure. |
 | `cherrypick/flies/replay_gates.py` | `replay-gates`: the miss-stop and trend-bucket gates re-run over recorded rows. Read-only. |
 | `cherrypick/flies/stream_window.py` | Escalates the streamer's ATM window after repeated `missing_leg_quotes` refusals, and decays it back. |
-| `cherrypick/flies/fee_reconcile.py` | Settled live rows against the broker's cash, run daily by the supervisor's `flies-fee-reconcile` job whether or not live was armed. |
+| `cherrypick/flies/fee_reconcile.py` | Settled live rows against the broker's cash, run daily, while the module is enabled, by the supervisor's `flies-fee-reconcile` job whether or not live was armed. |
 | `cherrypick/flies/clock.py` | ET clock helpers; `clock.pinned` stamps a replayed tick with its own instant. |
 | `tests/fixtures/books.json` | three real tastytrade order chains, transcribed. |
 
@@ -182,7 +182,7 @@ executed. Full description, configuration, the live daily yes and the qualificat
 
 ### The regime-cuts artifact
 
-`run.py regime-cuts --write` (nightly 16:40 ET via `paper.regime_cuts_at` / `regime_cuts_argv`). Every arm
+`run.py regime-cuts --write` (nightly 16:40 ET while the module is enabled, via `paper.regime_cuts_at` / `regime_cuts_argv`). Every arm
 with settled era rows, cut by every regime dimension and by the declared cross-tabs
 (`analytics.CROSS_TABS`), written to `data/flies/regime_cuts-<session>.json` plus a `regime_cuts.json`
 latest copy only a newer session replaces (`--session` re-cuts a past day, `--backfill --since` fills a
@@ -589,7 +589,7 @@ These are the constraints the module exists to enforce. Breaking one makes the n
 5. **No adjustments after establishment.** No stops, no wing moves, no exceptions: hold to cash
    settlement. An adjustment rule tuned before a completion rate exists would be fitting noise.
 
-   **A pre-close ITM exit was tried and removed after measurement; keep the negative result.** Early-closed
+   **There is no pre-close ITM exit, because measurement refused it; keep the negative result.** Early-closed
    ITM positions did worse than ITM positions held to pay the settlement fee, and live refused the close on
    cost every time. It cannot be fixed by tuning: the fee is flat while closing cost scales with notional;
    closing forfeits the settlement floor the module exists for; and it acts on intraday spot when the fee is
@@ -602,8 +602,8 @@ These are the constraints the module exists to enforce. Breaking one makes the n
 
    **The comparison.** A completion's floor is judged against *what happens if we refuse it*, never against
    zero. On a legged entry the alternative is rule 4's open short vertical at full defined risk, so a small
-   negative floor can be the better of two positions already held (which is why `min_floor_dollars` is 10,
-   not 50).
+   negative floor can be the better of two positions already held (which is why `min_floor_dollars` is -10.0,
+   a floor of -$10 still passes, not 50).
 
    **The finding.** A book that needs negative floors to look viable is telling you the strategy does not
    work. Admitting them improves a losing book without making it a winning one: the break-even completion

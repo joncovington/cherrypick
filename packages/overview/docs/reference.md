@@ -24,8 +24,8 @@ less than the file on disk is refused. **Every reader takes values strictly befo
   SPXW greeks (read-only, the one broker step in the script) between the close and 20:15 ET, when
   SPX options' overnight session opens; a broker error is tried again a minute later, three tries
   in all, while that window is still open (the pipeline's own retry comes after 20:15). The morning
-  retry reports a missing row and never takes one. Each row's `source` says where it came from: rows to 2026-11-18 are Cboe's delayed chain,
-  which now refuses scripts, and the two IV models were never read on the same session.
+  retry reports a missing row and never takes one. Each row's `source` says where it came from: rows through 2026-11-18 are Cboe's delayed chain, which refuses scripts, and the two IV models are never mixed on one session;
+  later rows are the broker's.
 - **`calendar.earnings`**: the next seven days' announcements among the market report's stocks, each
   with its implied move (`scripts/fetch_earnings_moves.py`: 0.85 x the ATM straddle on the first
   expiration that can trade the print — the earnings module's rule, copied and pinned equal by a
@@ -56,10 +56,9 @@ prior-session moves.
 - **The change is measured against a settle, never a trade.** No settle on file → unmeasured, never
   a confident 0.00% against the live print.
 - **The prior-close base is only the print's own session row or the one exactly before it** — never
-  "the newest row found" (a stale row once printed a +0.11% move as -1.83%).
+  "the newest row found".
 
-None of the files or tape readings feed a gate or the deployment score. They are fact-pack v4
-additions; a v3 pack still renders.
+None of the files or tape readings feed a gate or the deployment score. Older fact packs still render.
 
 ## The market profile block
 

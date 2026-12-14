@@ -82,7 +82,7 @@ def test_another_seed_writes_other_numbers(homes):
 def test_the_shipped_modules_are_on_and_the_retired_ones_off(homes):
     cfg = json.loads((homes[0] / "config.json").read_text(encoding="utf-8"))
     on = {k for k, v in cfg["modules"].items() if v["enabled"]}
-    assert on == {"meic", "earnings", "weeklyput"}
+    assert on == {"meic", "earnings", "weeklyput", "automations"}
     assert (
         json.loads((homes[0] / "config" / "console.json").read_text(encoding="utf-8"))["serve"]["port"]
         != 5070

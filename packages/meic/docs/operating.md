@@ -88,8 +88,7 @@ session the machine missed (`live_loop --settle-overdue`). Each morning `meic-fe
 the broker's fees to settled live rows (`python -m cherrypick.meic.fee_reconcile`, dry run without
 `--apply`). With `modules.meic.paper.live_smoke.enabled` true in the suite config (it ships false),
 `meic-live-smoke` runs the dry-run broker smoke unattended each trading morning at 09:45, and a failure
-arrives as a scheduled-job notice. The console's **Live** page has a MEIC tab while MEIC's live switch
-is on.
+arrives as a scheduled-job notice. MEIC's live orders show on the console's **Live** page, `today` tab.
 
 ---
 
@@ -108,7 +107,7 @@ Prints a live summary of open positions, today's P&L, and the last few loop acti
 The console is the suite's one read surface: `http://127.0.0.1:5070/meic`, opened with `/console`.
 The supervisor keeps it running, so there is nothing to start. It reads **both** ledgers and tags
 every row with the mode it came from — so paper and live are separated by the data rather than by
-which port you opened, which is what the old two-port arrangement (5050 live / 5051 paper) did.
+which port you opened.
 It also defaults to the module's own `CURRENT_ERA`, the way this module's analytics do, with earlier
 eras reachable through a visible scope control.
 

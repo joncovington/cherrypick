@@ -37,7 +37,7 @@ overnight. New strategies go under `src/cherrypick/earnings/strategies/` without
 winrate backtest, liquidity gates, ranking, expiration selection); `cherrypick/earnings/strategies/<name>.py`
 holds only thresholds, accept/reject screening and strike/order construction, configured under
 `strategies.<name>`. `cherrypick/earnings/time_spread.py` is the time-spread screen's engine (pure
-functions, read by nothing yet; `docs/time-spread-screen-plan.md`). **Hard filters and the screen are defined in
+functions; the scanner reads its `event_variance`, nothing else reads it yet; `docs/time-spread-screen-plan.md`). **Hard filters and the screen are defined in
 `docs/screening-criteria.md`, the source of truth; do not duplicate here.** Metrics come live from tastytrade chains and the DoltHub
 datasets (`post-no-preference/earnings`, `/options`, `/stocks`) via local `dolt sql-server`; OI from
 on-demand DXLink `Summary` events. **Always check winrate `sample_size`** — history reaches back only

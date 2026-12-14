@@ -20,8 +20,8 @@ Commands to run the package, its tests and its lint are in [README.md](README.md
 Every other verb (`ps`/`restart`/`stop`/`start`, `service`, `dolt-*`, the live safeguards,
 `notify-*`, `sent`, `capabilities`) is in [docs/orchestrator-cli.md](../../docs/orchestrator-cli.md).
 
-Config: copy `config.example.json` → `config.json` (machine-local). Module paths resolve **relative to
-the config file's directory**. Document a new key in `config.example.json`.
+Config: copy `config.example.json` → `config.json` (machine-local). Module paths resolve relative to
+the orchestrator checkout, or to `$CHERRYPICK_HOME` when set. Document a new key in `config.example.json`.
 
 ## Architecture
 
@@ -235,7 +235,8 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   each uncovered need with its fixes, and a full-set addition with `fullset_plan`'s estimate. It queues
   no fetch. The `library-requeue` job (`run.py library-requeue`, hourly, on with the queue) retries the
   failed row of each one now covered (`researchqueue.retry`), and never a row that failed for another
-  reason. `library_results` and `library_declare` (#1733) ask
+  reason. The `research-auto-queue` job (`run.py queue-auto`, every 5 minutes, on with the queue;
+  `studyautoqueue.py`) queues the chain of each declared study whose script is committed. `library_results` and `library_declare` (#1733) ask
   the backtest's own `library results|declare` by subprocess, a result's name and a point checked by
   shape first; the backtest decides whether a point may be declared, and the drafted row is written
   into the register with the scout's mechanism. A run may also wait `after` an addition to the full set
@@ -356,7 +357,7 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
 ## Guardrails beyond the root file
 
 - **Scratch work lives in a gitignored `.tmp/`** (or the job temp dir) and is deleted when finished.
-  Layout: `src/`, `tests/`, `docs/`, `config/` — nothing in the repo root.
+  Layout: `src/`, `tests/`, `docs/`, `tools/` — nothing else in the repo root but `run.py`, `config.example.json` and the project files.
 - **Credentials in the OS keyring only** — broker tokens in the modules, notification secrets here
   (Slack/Discord webhook URLs; Telegram stores a bot token and a chat ID — two entries, never a
   `telegram_webhook` URL, and `notify.secrets.PUSH_CHANNELS` is the tuple every push-channel

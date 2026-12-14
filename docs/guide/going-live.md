@@ -5,8 +5,10 @@ Everything in the suite is paper unless you deliberately turn live trading on. T
 all before you arm anything.
 
 Only MEIC has a live loop that ships on. Flies and bwb have live code too, but both are retired and
-switched off, and their live loops refuse to arm while the module is off. Every other module is
-paper-only or read-only. The rest of this page is about MEIC.
+switched off, and their live loops refuse to arm while the module is off. The ladder has a live path
+too; it ships in dry-run and off, and its arm can stand every trading day until you disarm it when the
+guarded `live.arm_persists` is true. Every other module is paper-only or read-only. The rest of this
+page is about MEIC.
 
 ## What live means here
 
@@ -270,7 +272,7 @@ it is up, new entries stay blocked until you clear it (see [the halt flag](#the-
 `--install-task`, the flag the slash command uses after its own YES, prompts for nothing. Never type it
 yourself to skip the disclaimer.
 
-The flies and bwb loops have the same `--arm` and `--disarm` flags. While those modules are off, which
+The flies, bwb and ladder loops have the same `--arm` and `--disarm` flags. While those modules are off, which
 is how they ship, `--arm` refuses and writes nothing.
 
 ## The halt flag
