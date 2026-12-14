@@ -28,9 +28,11 @@ the same way, so modules can be compared. Flies is the reference implementation;
   missing strike, width, settlement price, symbol or quantity) has no net: it reads `n/r`, and so
   does every total, average and win rate over it, never gross less $0. A row with no net is
   neither a win nor a loss. `core.ledgers` and `ROW_NET` apply the fill; `python -m
-  cherrypick.core.feefill --db <ledger>` prints it for a reader outside Python. The console's MEIC
-  day series do not take the fill yet: they stop before the first day holding a fee-less row, that
-  day reads `n/r`, and so does every cumulative, drawdown and ratio from it on. The cumulative net
+  cherrypick.core.feefill --db <ledger>` prints it for a reader outside Python, and the console's
+  MEIC readers take it (`readers/meicFeeFill.ts`): a filled live row carries the `⚑ est. fee` chip in
+  its fees cell and the arm's cumulative card its flag. The console's MEIC day series stop before the
+  first day holding a row core cannot price: that day reads `n/r`, and so does every cumulative,
+  drawdown and ratio from it on. The cumulative net
   card on a module's performance tab and on an arm's page stops each arm's line before the first
   session holding a trade with no net, and says so under the chart; the drawdown chart under it and
   the regime card's running net stop there too, each with its own line. The drawdown's figures

@@ -9,6 +9,7 @@ import { HistoryTable } from "../../components/table/HistoryTable";
 import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
 import { TradeDrill } from "../Compare/CalendarTab";
+import { ModelledChip } from "../../components/ModelledMark";
 
 /**
  * MEIC's two trade tables in the suite's standard layout (docs/conventions/money-layout.md, "Trade histories and
@@ -205,9 +206,17 @@ export const HISTORY_COLUMNS: ColumnDef<MeicTradeRow>[] = [
       r.fees === null && r.gross !== null ? (
         <span title="this trade's fees were never recorded: not $0, unknown">n/r</span>
       ) : (
-        <span title={r.settlementFees === null ? "the fee total: its settlement share was not recorded" : undefined}>
-          {fmtMoney(r.fees)}
-        </span>
+        <>
+          <span title={r.settlementFees === null ? "the fee total: its settlement share was not recorded" : undefined}>
+            {fmtMoney(r.fees)}
+          </span>
+          {r.feeEstimated === true && (
+            <>
+              {" "}
+              <ModelledChip kinds={["fee_estimated"]} />
+            </>
+          )}
+        </>
       ),
   },
   {

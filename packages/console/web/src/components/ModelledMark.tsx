@@ -36,6 +36,12 @@ export const MODELLED_WORDS: Record<ModelledKind, { chip: string; one: string; m
     many: "settled on the last stored spot",
     why: "its net is the intrinsic value at the store's last spot, not at an official close",
   },
+  fee_estimated: {
+    chip: "est. fee",
+    one: "on an estimated fee",
+    many: "on an estimated fee",
+    why: "its net is gross less the fee schedule's fee until the broker's is recorded, and the live kill check leaves it out until then",
+  },
 };
 
 /** The kinds `counts` holds, in `MODELLED_KINDS` order, with their counts; none for absent or zero. */

@@ -44,6 +44,8 @@ export interface MeicTradeRow {
   settlementFees: number | null;
   slippage: number | null;
   net: number | null;
+  /** True on a live row whose fee is the schedule's until the broker's is recorded (#1858). */
+  feeEstimated: boolean;
   exitReason: string | null;
   ivRankAtEntry: number | null;
 }
