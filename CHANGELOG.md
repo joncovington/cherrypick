@@ -11,7 +11,72 @@ beyond the latest release.
 
 ## [Unreleased]
 
+## v0.17.0 — 2026-12-13 — the ladder goes live
+The ladder trades live. Its order path, shipped dry-run in v0.16.0, can now hold a standing arm
+that runs every trading day until a person disarms it, with a paper twin beside it that copies its
+decisions, a 4pm close-reset arm, and its lots, history and today tab under the console's Live
+group. MEIC's live record reads as it should: a condor's fee comes from the broker's fills (or the
+fee schedule, marked est. fee, until they arrive), each session is dated by the day it traded, and
+pooled figures count arms only. The console's warnings became chips with hover cards, and a run of
+tabs was folded or removed with redirects. Research gained a lot: studies queue themselves, read
+again, write their own register rows, and share one copy of their plumbing. An ordinary upgrade
+from v0.16.0, with no data migration; the new jobs need `supervise --restart`.
+
+### Upgrading
+
+- **From v0.16.x:** `python packages/orchestrator/run.py upgrade` (or `upgrade.cmd` / `./upgrade.sh`).
+  It refuses while a live loop can run or holds a position, as every upgrade does; a standing ladder
+  arm refuses only inside its trading window (a trading day, 08:00 ET to its disarm time plus
+  grace), so run it in the evening or at a weekend and the arm is kept. Afterwards run
+  `python run.py supervise --restart` (it loads the new `attribution-meic`, `research-auto-queue`,
+  `library-requeue`, `fullset-refresh`, `technicals-stage-watchlists` and
+  `technicals-earnings-history` jobs) and restart the console. No data migration: each module
+  updates its own tables on first open.
+- **Nothing new trades on its own.** The ladder's `live.arm_persists` ships false and its live path
+  ships in dry-run; arming stays a typed `YES`. The weekly-put group in automations and the stage
+  watchlists sync (which writes watchlists at the broker) ship off.
+- **Return on risk on past trades:** run `python run.py manage`, then
+  `python -m cherrypick.manage trades --year <year> --apply` for each year you want filled.
+- **The first stock-minute fetch is large.** The backtest's stock minute store (#1999) fills on its
+  first scheduled fetch; expect it to run for hours the first night.
+- **MEIC live figures move**, not because anything traded differently: a condor with no recorded fee
+  now carries the schedule's fee, marked est. fee, until the broker's fill replaces it, and a
+  condor that settled after midnight counts in the session it traded.
+- **Measurement boundaries** fall at the ladder's standing arm, its live-shadow twin and the
+  close-reset arm (from 2026-12-09), the automations' `-roll` arms (from 2026-12-10), and MEIC's fee
+  fill. Compare across them with that in mind.
+
 ### What's new
+
+- **The ladder's arm can stand** (#1924, #1925, #1940). With `live.arm_persists` true, the arm command
+  writes a standing record: the live job runs every trading day from 08:00 ET to the disarm cutoff
+  until a person disarms it. The watchdog halts a tick still running past the cutoff.
+- **A paper twin shadows the live ladder** (#1926–#1929). The `live-shadow` arm copies the live
+  loop's decisions on paper, so the two can be compared lot for lot; `run.py backfill` fills its
+  history from the live record.
+- **A close-reset ladder arm** (#1992). It latches at the first tick at or after 16:00 and starts the
+  next session's ladder from that close.
+- **The ladder sits under Live in the console** (#1951, #1954, #1958, #1961, #1965, #2034), with a today
+  tab that says what happened (#1617, #1894, #1622), its lots on the positions page at the bid
+  before fees (#2032, #2035, #2030), and its history (#2069). A live tick that cannot read a mark
+  keeps its resting buys (#2071, #2072).
+- **MEIC's live record is complete.** A condor's fee comes from the broker's fills, or from the fee
+  schedule marked est. fee until they arrive; an estimated fee is never scored by the kill criteria
+  (#2070, #2073). The live arm reads through `live_arm` (#1809, #1825, #1862), pooled figures count
+  arms only (#1761, #1777, #1783), and the session bands live in core (#1948).
+- **Warnings are chips** (#2021–#2026). Each page's warnings sit at the top right as chips with hover
+  cards; extras open from a blue chip. A universe chip (#2017), an earnings reaction read (#2019,
+  #2020) and a jade lizards screener tab (#2060, #2062, #2063) are new; several tabs were folded or
+  removed, and their old addresses redirect.
+- **Automations can roll the short leg** (#1983), close a position from the command line
+  (`run.py close`, #1993), and run the weekly put as a group (#1917, shipped off).
+- **The streamer can watch symbols overnight** (#1962): `streamer.overnight_symbols`, empty by
+  default.
+- **The technicals module can sync stage watchlists** to the broker each morning (#2056, #2057, off by
+  default) and records each name's earnings history each evening (#2018).
+- **The backtest has stock minutes** (#1999), a long XSP store (#2043) and index bars
+  (`fetch_index_bars`, #2009); the queue waits for Dolt (#1638) and can be stopped (#1844).
+- **Every closed trade records its return on risk** (#2053).
 
 - **A replaced study says what replaced it.** `tools/supersede_study.py` marks a closed study's
   register row with the item that now answers its question (`superseded_by`); the register check
@@ -271,7 +336,7 @@ beyond the latest release.
   Its "as a unit" card counts every rule's refusals and says what bound each (the count, or the lean
   already held on that symbol). Nothing to do unless you set one.
 
-### Fixes
+### In detail
 
 - **A MEIC condor settled after midnight stays in the session it traded.** Core dated a condor's
   session by its exit timestamp, so live trade 14 (2 Nov), whose settlement was written at 00:39 on

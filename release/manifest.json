@@ -416,6 +416,108 @@
       ],
       "measurement_boundaries": [],
       "migrations": []
+    },
+    "v0.17.0": {
+      "upgrading": [
+        "An ordinary upgrade from v0.16.0: run `python run.py upgrade`, then `python run.py supervise --restart` (it loads the new `attribution-meic`, `research-auto-queue`, `library-requeue`, `fullset-refresh`, `technicals-stage-watchlists` and `technicals-earnings-history` jobs) and restart the console. No data migration.",
+        "A standing ladder arm refuses the upgrade only inside its trading window (a trading day, 08:00 ET to its disarm time plus grace); run it in the evening or at a weekend and the arm is kept.",
+        "Nothing new trades on its own: `live.arm_persists` ships false, the ladder's live path ships in dry-run, and the weekly-put group and the stage watchlists sync ship off.",
+        "MEIC live figures move: a condor with no recorded fee carries the schedule's fee, marked est. fee, until the broker's fill replaces it, and a condor settled after midnight counts in the session it traded."
+      ],
+      "manual_steps": [
+        "Run `python run.py supervise --restart`, then restart the console.",
+        "Optional: fill return on risk for past trades with `python run.py manage`, then `python -m cherrypick.manage trades --year <year> --apply`.",
+        "Expect the first stock-minute fetch to run for hours on its first night.",
+        "Review your ladder arms (`close-reset`, `live-shadow`) and `live.arm_persists` before arming."
+      ],
+      "config_changes": [
+        {
+          "file": "config.json",
+          "key": "streamer.overnight_symbols",
+          "note": "New, default []: symbols the streamer keeps watching overnight."
+        },
+        {
+          "file": "config.json",
+          "key": "streamer.overnight_stale_seconds",
+          "note": "New, default 900: how old an overnight quote may be before it reads stale."
+        },
+        {
+          "file": "config.json",
+          "key": "technicals.stage_watchlists",
+          "note": "New, default false: sync the stage lists to broker watchlists each morning (writes at the broker)."
+        },
+        {
+          "file": "config.json",
+          "key": "technicals.stage_watchlists_at",
+          "note": "New, default \"06:40\": when the sync runs."
+        },
+        {
+          "file": "config.json",
+          "key": "technicals.earnings_history",
+          "note": "New, default true: record each name's earnings history each evening."
+        },
+        {
+          "file": "config.json",
+          "key": "technicals.earnings_history_at",
+          "note": "New, default \"19:20\": when it runs."
+        },
+        {
+          "file": "config.json",
+          "key": "research_queue.auto_queue",
+          "note": "New: the job that queues declared studies every five minutes."
+        },
+        {
+          "file": "config.json",
+          "key": "research_queue.library_requeue",
+          "note": "New: the hourly job that requeues library candidates once the data covers them."
+        },
+        {
+          "file": "config.json",
+          "key": "research_queue.fullset_refresh",
+          "note": "New: the job that keeps the full set current."
+        },
+        {
+          "file": "config.json",
+          "key": "advisor.scout_model",
+          "note": "New: the model the scout calls."
+        },
+        {
+          "file": "config.json",
+          "key": "advisor.structures",
+          "note": "New: the option structures the scout may name."
+        },
+        {
+          "file": "ladder.json",
+          "key": "live.arm_persists",
+          "note": "New, default false: with true, an arm stands every trading day until a person disarms it."
+        },
+        {
+          "file": "ladder.json",
+          "key": "arms.close-reset",
+          "note": "New arm: latches at the first tick at or after 16:00."
+        },
+        {
+          "file": "ladder.json",
+          "key": "arms.live-shadow",
+          "note": "New arm: a paper twin of the live loop."
+        },
+        {
+          "file": "automations.json",
+          "key": "groups.weekly-put",
+          "note": "New group with seven arms, switched off."
+        },
+        {
+          "file": "automations.json",
+          "key": "arms.<name>.exit.roll",
+          "note": "New and optional: an arm's exit may roll its short leg."
+        }
+      ],
+      "measurement_boundaries": [
+        "The ladder's standing arm, its live-shadow twin and the close-reset arm (from 2026-12-09).",
+        "The automations' `-roll` arms replace their predecessors from 2026-12-10.",
+        "MEIC's live fee fill: rows with no recorded fee read the schedule's fee, marked est. fee, and are not scored by the kill criteria."
+      ],
+      "migrations": []
     }
   }
 }
