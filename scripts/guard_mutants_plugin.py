@@ -80,6 +80,11 @@ def _kill_never_blocks(*_args, **_kwargs):
     return {"state": killcriteria.NORMAL, "reasons": []}
 
 
+def _scores_estimated_fees(r):
+    """The kill check's `_scored` without its estimate check: a live net on a modeled fee is scored."""
+    return r.get("net_pnl") is not None
+
+
 def _never_tripped(*_args, **_kwargs):
     return {"tripped": False, "unrealized": 0.0, "limit": 0.0}
 
@@ -506,6 +511,7 @@ REPLACEMENTS = {
     "every_blocker_a_switch": lambda: lambda *_a, **_k: ["live.enabled"],
     "kill_never_blocks": lambda: _kill_never_blocks,
     "never_tripped": lambda: _never_tripped,
+    "scores_estimated_fees": lambda: _scores_estimated_fees,
     "adapter_places_any_buy": lambda: _adapter_places_any_buy,
     "trading_account_first_listed": lambda: _trading_account_first_listed,
     "door_ignores_size": _door_ignores_size,
@@ -521,6 +527,15 @@ REPLACEMENTS = {
 
 
 MUTANTS: tuple[Mutant, ...] = (
+    Mutant(
+        id="kill-scores-estimated-fee",
+        breaks="the live kill check scores a net standing on an estimated fee",
+        package="core",
+        tests=("tests/test_killcriteria.py::test_live_nets_skip_a_row_on_an_estimated_fee",),
+        module="cherrypick.core.killcriteria",
+        attr="_scored",
+        replacement="scores_estimated_fees",
+    ),
     Mutant(
         id="gex-recorder-rth-gate",
         breaks="the GEX recorder writes regime rows outside RTH",

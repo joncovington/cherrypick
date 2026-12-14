@@ -164,3 +164,14 @@ def test_each_resamples_drawdown_and_streak_are_the_parts_own():
         want = [kc.drawdown_and_streak([nets[i] for i in idx]) for idx in draws]
         dds, streaks = kc._resampled(nets, mean_block, horizon, 100, case)
         assert list(zip(dds, streaks, strict=True)) == want, case
+
+
+def test_live_nets_skip_a_row_on_an_estimated_fee():
+    # A live net standing on the modeled fee is not the broker's figure: the kill check leaves it
+    # out and names it, until reconciliation writes the real fee.
+    recs = [
+        {"arm": "control", "session": "2026-10-24", "net_pnl": -400.0, "fee_estimated": True},
+        {"arm": "control", "session": "2026-10-25", "net_pnl": 12.0, "fee_estimated": False},
+    ]
+    assert kc.live_nets(recs, "control", CRITERIA) == [12.0]
+    assert kc.unrecorded(recs, "control", CRITERIA) == [recs[0]]

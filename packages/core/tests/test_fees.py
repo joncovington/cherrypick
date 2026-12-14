@@ -233,3 +233,56 @@ def test_leg_pnl_is_sold_entry_minus_close_bought_close_minus_entry():
     assert leg_pnl({"action": "Sell to Open", "entry_mid": 2.5, "close_value": 0.4}) == 2.1
     assert leg_pnl({"action": "Buy to Open", "entry_mid": 2.5, "close_value": 0.4}) == -2.1
     assert leg_pnl({"action": "Sell to Open", "entry_mid": 2.5, "close_value": None}) is None
+
+
+# --------------------------------------------------------------------------- whole IC row (#1858)
+_IC = {"symbol": "SPX", "quantity": 2, "put_strike": 5900.0, "call_strike": 6100.0, "wing_width": 10.0}
+
+
+def _end(status, t="2026-12-01 15:00:00"):
+    return {"status": status, "exit_time": None if status == "expired" else t}
+
+
+def test_an_ic_held_to_expiry_out_of_the_money_pays_the_open_fee_only():
+    row = {**_IC, "settle_underlying": 6000.0}
+    fee = fees.ic_row_fee(row, {"put": _end("expired"), "call": _end("expired")})
+    assert fee == pytest.approx(fees.ic_open_fee("SPX", 2, ndigits=4))
+
+
+def test_both_sides_closed_together_are_one_full_ic_close():
+    legs = {"put": _end("force_closed"), "call": _end("force_closed")}
+    want = fees.ic_open_fee("SPX", 2, ndigits=4) + fees.ic_close_fee("SPX", 2, ndigits=4)
+    assert fees.ic_row_fee(_IC, legs) == pytest.approx(want)
+
+
+def test_a_stopped_side_and_an_itm_settlement_each_pay_their_own_charge():
+    # The put stopped intraday; the call is held and settles between its short and long strikes:
+    # one ITM symbol, one settlement charge.
+    row = {**_IC, "settle_underlying": 6105.0}
+    legs = {"put": _end("stopped"), "call": _end("expired")}
+    want = (
+        fees.ic_open_fee("SPX", 2, ndigits=4)
+        + fees.ic_close_fee("SPX", 2, legs=2, sell_legs=1, ndigits=4)
+        + fees.ASSIGNMENT_FEE_PER_SETTLEMENT
+    )
+    assert fees.ic_row_fee(row, legs) == pytest.approx(want)
+
+
+def test_sides_stopped_at_different_times_are_two_one_side_closes():
+    legs = {"put": _end("stopped", "2026-12-01 11:00:00"), "call": _end("stopped", "2026-12-01 14:00:00")}
+    want = fees.ic_open_fee("SPX", 2, ndigits=4) + 2 * fees.ic_close_fee(
+        "SPX", 2, legs=2, sell_legs=1, ndigits=4
+    )
+    assert fees.ic_row_fee(_IC, legs) == pytest.approx(want)
+
+
+@pytest.mark.parametrize(
+    "row, legs",
+    [
+        ({**_IC, "symbol": None}, {"put": _end("stopped"), "call": _end("stopped")}),
+        (_IC, {"put": _end("stopped")}),
+        (_IC, {"put": _end("expired"), "call": _end("expired")}),  # no settlement price
+    ],
+)
+def test_a_row_that_cannot_be_priced_is_none_never_zero(row, legs):
+    assert fees.ic_row_fee(row, legs) is None
