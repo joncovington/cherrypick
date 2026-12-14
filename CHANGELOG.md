@@ -11,7 +11,7 @@ beyond the latest release.
 
 ## [Unreleased]
 
-## v0.17.0 — 2026-12-13 — the ladder goes live
+## v0.17.0 — 2026-12-14 — the ladder goes live
 The ladder trades live. Its order path, shipped dry-run in v0.16.0, can now hold a standing arm
 that runs every trading day until a person disarms it, with a paper twin beside it that copies its
 decisions, a 4pm close-reset arm, and its lots, history and today tab under the console's Live
