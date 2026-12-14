@@ -96,6 +96,20 @@ def test_a_meic_exit_card_prints_net_and_labels_the_gross():
     assert "P&L $+92.50 (gross $+100.00, fees $7.50)" in details
 
 
+def test_a_live_meic_exit_with_no_recorded_fee_prints_the_estimate_and_says_so():
+    base = dict(
+        id=1, symbol="SPX", exit_reason="expired", pnl=100.0, fees=None, fee_fill=6.89,
+        entry_time="2026-10-09 10:00:00-04:00", exit_time="2026-10-09 16:00:00-04:00",
+    )  # fmt: skip
+    live = _row(**base, arm="live", execution_mode="live")
+    assert "P&L $+93.11 (gross $+100.00, est. fee)" in tn._fmt_meic_exit(live)
+    assert "(gross $+100.00, est. fee $6.89)" in tn._embed_meic_exit(live)["fields"][0]["value"]
+    # A paper fee is modeled either way: the same figure, no marker.
+    paper = _row(**base, arm="control", execution_mode="paper")
+    assert "(gross $+100.00)" in tn._fmt_meic_exit(paper)
+    assert "(gross $+100.00, fees $6.89)" in tn._embed_meic_exit(paper)["fields"][0]["value"]
+
+
 def test_an_earnings_exit_card_prints_net_of_both_cost_legs():
     r = _row(
         order_id="x", strategy="iron_fly", symbol="ZM", pnl=50.0, entry_cost=6.0, exit_cost=4.0,

@@ -211,17 +211,21 @@ def _since_written(records: list[dict], arm: str, criteria) -> list[dict]:
 
 def live_nets(records: list[dict], arm: str, criteria) -> list[float]:
     """An arm's closed live nets (`core.ledgers` records) since its criteria were written, in session
-    order. A row with no net is skipped: n/r is not a zero (`unrecorded` names the skipped rows)."""
-    return [
-        float(r["net_pnl"]) for r in _since_written(records, arm, criteria) if r.get("net_pnl") is not None
-    ]
+    order. A row with no net, or one standing on an estimated fee (`fee_estimated`), is skipped: the
+    kill check reads only the broker's figures (`unrecorded` names the skipped rows)."""
+    return [float(r["net_pnl"]) for r in _since_written(records, arm, criteria) if _scored(r)]
 
 
 def unrecorded(records: list[dict], arm: str, criteria) -> list[dict]:
     """The closed rows `live_nets` skips: the arm's trades since its criteria were written that carry
     no net. The verdict cannot see them, so it cannot show the arm is inside its criteria while any
     remain; an entry path that can produce them refuses on them (MEIC's live loop does)."""
-    return [r for r in _since_written(records, arm, criteria) if r.get("net_pnl") is None]
+    return [r for r in _since_written(records, arm, criteria) if not _scored(r)]
+
+
+def _scored(r: dict) -> bool:
+    """A row the kill check can score: a net recorded with the broker's fee, not an estimate."""
+    return r.get("net_pnl") is not None and not r.get("fee_estimated")
 
 
 # --------------------------------------------------------------------------- the latch
