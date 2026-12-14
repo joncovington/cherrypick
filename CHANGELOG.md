@@ -11,6 +11,13 @@ beyond the latest release.
 
 ## [Unreleased]
 
+### In detail
+
+- **`doctor` no longer warns about a streamer that is down off-hours.** Outside the session a producer
+  is down by design and the watchdog starts it at the first in-session tick, so `doctor` now reads it
+  OK, as the watchdog does. One that watches `overnight_symbols` still warns when down in extended
+  hours, since it is meant to be up then.
+
 ## v0.17.1 — 2026-12-14 — the docs catch up
 A documentation release: nothing that runs changed. Every page was read against v0.17.0's code and
 corrected, and the automation Builder has a guide page of its own, with size and budget in depth.

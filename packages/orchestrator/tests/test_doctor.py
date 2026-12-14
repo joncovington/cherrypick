@@ -58,6 +58,7 @@ def test_streamer_producer_running_shows_freshness(tmp_path, monkeypatch):
 def test_streamer_producer_not_running_warns(tmp_path, monkeypatch):
     (tmp_path / "streamer").mkdir()
     monkeypatch.setattr(doctor, "_run", _fake_status('{"running": false}'))
+    monkeypatch.setattr(doctor.timeutil, "is_session_window", lambda *a, **k: True)
     c = _check(doctor.run(_producer_cfg(tmp_path / "streamer")), "streamer")
     assert c is not None and c.status == WARN and "not running" in c.detail
 
@@ -245,3 +246,25 @@ def test_the_leftover_check_is_silent_for_a_file_it_cannot_read(tmp_path):
     bad.write_text("{not json", encoding="utf-8")
     assert doctor.earnings_live_leftover_check(bad) is None
     assert doctor.earnings_live_leftover_check(None) is None
+
+
+def test_streamer_producer_down_off_hours_is_ok(tmp_path, monkeypatch):
+    """Off-hours a producer is down by design: the watchdog starts it at the first in-session tick."""
+    (tmp_path / "streamer").mkdir()
+    monkeypatch.setattr(doctor, "_run", _fake_status('{"running": false}'))
+    monkeypatch.setattr(doctor.timeutil, "is_session_window", lambda *a, **k: False)
+    monkeypatch.setattr(doctor.timeutil, "in_extended_hours", lambda *a, **k: True)
+    c = _check(doctor.run(_producer_cfg(tmp_path / "streamer")), "streamer")
+    assert c is not None and c.status == OK and "off-hours" in c.detail
+
+
+def test_streamer_producer_down_overnight_with_overnight_symbols_warns(tmp_path, monkeypatch):
+    """A producer with `overnight_symbols` is kept up in extended hours, so down then is a fault."""
+    (tmp_path / "streamer").mkdir()
+    cfg = _producer_cfg(tmp_path / "streamer")
+    cfg["streamer"]["overnight_symbols"] = ["SOXL"]
+    monkeypatch.setattr(doctor, "_run", _fake_status('{"running": false}'))
+    monkeypatch.setattr(doctor.timeutil, "is_session_window", lambda *a, **k: False)
+    monkeypatch.setattr(doctor.timeutil, "in_extended_hours", lambda *a, **k: True)
+    c = _check(doctor.run(cfg), "streamer")
+    assert c is not None and c.status == WARN and "not running" in c.detail
