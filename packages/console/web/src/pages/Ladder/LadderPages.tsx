@@ -16,6 +16,7 @@ import {
 import { Card, DataCard, PnlCell } from "../../components/DataTable";
 import { TradeTotalsChip, tradeMoneyColumns } from "../../components/TradeMoney";
 import { HistoryTable } from "../../components/table/HistoryTable";
+import { ScopeSelect } from "../../components/ScopeBar";
 import { useUrlDateRange } from "../../components/table/DateRange";
 import type { ColumnDef } from "../../components/table/columns";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -413,21 +414,7 @@ export function LadderLotsBody({
       updatedAt={updatedAt}
       dateBasis="sold"
       allTitle="every sold lot on file"
-      filters={
-        <span className="ldg-windows" role="group" aria-label="Arm">
-          {[null, ...arms].map((a) => (
-            <button
-              key={a ?? "all"}
-              type="button"
-              className={a === arm ? "ldg-win is-on" : "ldg-win"}
-              aria-pressed={a === arm}
-              onClick={() => onArm(a)}
-            >
-              {a ?? "all"}
-            </button>
-          ))}
-        </span>
-      }
+      filters={<ScopeSelect label="arm filter" value={arm} options={arms} onChange={onArm} allLabel="all arms" />}
       footer={history !== undefined && <LotTotals history={history} />}
       help={oneNote(
         "Sold lots",

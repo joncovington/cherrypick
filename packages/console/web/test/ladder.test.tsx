@@ -401,9 +401,10 @@ describe("ladder's history, one row per lot (#1740)", () => {
     expect(out).toContain("TQQQ ×20");
   });
 
-  it("offers an arm filter, all first", () => {
+  it("offers an arm dropdown, all arms first, like the other modules", () => {
     const out = body();
-    expect(out).toContain(">all<");
+    expect(out).toContain("<select");
+    expect(out).toContain(">all arms<");
     expect(out).toContain(">chain<");
   });
 
