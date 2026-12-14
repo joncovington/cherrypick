@@ -169,7 +169,7 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   the sale as net with fees in their own figure and where they came from; and the journal rows a person
   has to read, each once: `alert` rows, a `split` applied, a `positions` surplus, a `refused` live
   submission or cancel (with the gate, hold or broker error that stopped it), and the two `blocked`
-  rows that stop every buy (`drawdown_breaker`, invalid limits). `dry_run`, `order`, `sell_check` and every other
+  rows that stop every buy (the breaker, `drawdown_breaker` or `breaker_no_mark`, and invalid limits). `dry_run`, `order`, `sell_check` and every other
   `blocked` row are not announced; the orders themselves come from `live-fill-alerts`, which names
   an order `ladder` by its published ids or its `ldr.` client id. `record_decision` collapses a session
   day's identical rows into one with a count, so a breaker held for a hundred ticks is one row and one
@@ -203,7 +203,9 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     a split restatement is applied on top each tick.
   - The drawdown breaker compares the open lots' unrealized result with `drawdown_breaker_frac` of the
     budget, which is `max_open_dollars`. A lot is marked at its fund's bid, or one up to 900 s old when none is
-    fresher; a lot with no mark trips it. The breaker, the halt flag and
+    fresher; a lot with no mark trips it, journalled as `breaker_no_mark` rather than `drawdown_breaker`.
+    Either row's detail is what tripped it: the unrealized result and the limit, or the funds with no
+    mark. The breaker, the halt flag and
     `disarm_at` cancel resting buys and place none; none of them touches a sell.
   - A lot open past `hospital_alert_days` is an alert, as is a sell for no known lot or a split that
     leaves no whole share. Orders whose client id is not ours are never touched.

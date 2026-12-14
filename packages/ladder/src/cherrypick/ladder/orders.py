@@ -16,7 +16,8 @@ broker object it was given, or logs them in dry-run and sends nothing.
   the old one, so two sells never rest on the same shares.
 - Caps hold before every new buy and a resting buy counts as if filled: lots per fund, lots in all,
   lots per correlated group, and open plus resting dollars. The drawdown breaker (open lots' mark,
-  a bid up to 900 s old when none is fresher, against the budget, `max_open_dollars`), the halt flag
+  a bid up to 900 s old when none is fresher, against the budget, `max_open_dollars`; a held fund with no
+  such bid trips it as `breaker_no_mark`), the halt flag
   and `disarm_at` cancel resting buys and place none. They never touch a sell.
 - Unarmed, the plan is empty. A lot past `hospital_alert_days` is an alert, never an action. A working
   order whose client id is not ours (a hand order) is never touched.
@@ -318,7 +319,8 @@ def plan(
         # Half days are not tradeable: no new buy, and the resting ones are cancelled, as for the halt.
         stop = "half_day_no_entries"
     elif out.breaker["tripped"]:
-        stop = "drawdown_breaker"
+        # A held fund with no mark fails closed too, but that is a missing quote, not a loss.
+        stop = "breaker_no_mark" if out.breaker.get("reason") == "no_mark" else "drawdown_breaker"
     elif now_min >= end_min:
         stop = "after_disarm_at"
     if stop:

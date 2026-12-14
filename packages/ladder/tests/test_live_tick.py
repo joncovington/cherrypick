@@ -1251,8 +1251,8 @@ def _hold_a_lot(world, cfg):
     assert len(lots(world)) == 1
 
 
-def _breaker_rows(world):
-    return [d for d in decisions(world, "blocked") if d["reason"] == "drawdown_breaker"]
+def _breaker_rows(world, reason="breaker_no_mark"):
+    return [d for d in decisions(world, "blocked") if d["reason"] == reason]
 
 
 def test_a_held_lot_is_marked_at_a_bid_a_few_minutes_old_not_tripped_on_no_quote(world):
@@ -1268,7 +1268,21 @@ def test_a_held_lot_with_no_bid_inside_the_overnight_age_still_trips_the_breaker
     _hold_a_lot(world, cfg)
     world.cache.quote("TQQQ", 95.0, 95.1, age=1000)  # past 900 s: no mark, and it fails closed
     tick(world, cfg, "09:02")
-    assert len(_breaker_rows(world)) == 1
+    rows = _breaker_rows(world)
+    assert len(rows) == 1 and _breaker_rows(world, "drawdown_breaker") == []
+    detail = json.loads(rows[0]["detail"])
+    assert detail["reason"] == "no_mark" and detail["missing"] == ["TQQQ"]
+
+
+def test_a_breaker_tripped_on_figures_records_them(world):
+    cfg = live_config(drawdown_breaker_frac=0.01)
+    _hold_a_lot(world, cfg)
+    world.cache.quote("TQQQ", 60.0, 60.1)
+    tick(world, cfg, "09:02")
+    rows = _breaker_rows(world, "drawdown_breaker")
+    assert len(rows) == 1
+    detail = json.loads(rows[0]["detail"])
+    assert detail["tripped"] and detail["unrealized"] < detail["limit"] < 0
 
 
 # --------------------------------------------------------------------------- #2014: the sizing break
