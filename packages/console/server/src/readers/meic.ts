@@ -392,7 +392,7 @@ export function meicExitKind(
  */
 export function meicTradeCash(
   r: Record<string, unknown>,
-): Pick<MeicTradeRow, "entryCash" | "exitCash" | "exitKind" | "gross" | "fees" | "settlementFees" | "slippage" | "net"> {
+): Pick<MeicTradeRow, "entryCash" | "exitCash" | "exitKind" | "gross" | "fees" | "settlementFees" | "slippage" | "net" | "feeEstimated"> {
   const mult = num(r["dollar_multiplier"]) ?? 100;
   const qty = num(r["quantity"]) ?? 1;
   const credit = num(r["net_credit"]);
@@ -422,6 +422,8 @@ export function meicTradeCash(
     slippage: num(r["slippage_dollars"]),
     // A row that never recorded its fees has no known net: n/r, never gross less a $0 fee.
     net: closed && total !== null ? round2(gross - total) : null,
+    // The fee is the schedule's until the broker's is recorded (`meicFeeFill`); only a live row says so.
+    feeEstimated: Number(r["fee_estimated"] ?? 0) === 1,
   };
 }
 
@@ -489,7 +491,8 @@ export function readMeic(config: ConsoleConfig, mode: TradingMode, query: MeicTr
                   ${meicCol(db, "call_settle_value")} AS call_settle_value,
                   ${meicCol(db, "put_stop_cost")} AS put_stop_cost,
                   ${meicCol(db, "call_stop_cost")} AS call_stop_cost,
-                  ${meicCol(db, "ic_order_id")} AS ic_order_id`,
+                  ${meicCol(db, "ic_order_id")} AS ic_order_id,
+                  ${meicCol(db, "fee_estimated")} AS fee_estimated`,
         from: "ic_trades",
         where: f.where,
         params: f.params,

@@ -6,7 +6,7 @@
  * never as a new flag of its own. Only `floor_settled` is taken out of the "P&L without them" figure
  * (`netPriced`); every kind is counted.
  */
-export const MODELLED_KINDS = ["floor_settled", "estimated", "bounded", "no_official_close"] as const;
+export const MODELLED_KINDS = ["floor_settled", "estimated", "bounded", "no_official_close", "fee_estimated"] as const;
 
 export type ModelledKind = (typeof MODELLED_KINDS)[number];
 
