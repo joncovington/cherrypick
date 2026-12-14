@@ -495,7 +495,8 @@ def automation_readings(pairs: str) -> dict:
     `pairs` is `name=run` or `name=run:declared`, comma-separated, each run one of that automation's own
     Builder runs. Each answer is `automation_reading`'s, cut to what a row shows: the state, whether the
     run is licensed, paper's trades, place counts, mean and entry rate, the sample, and the run's mean,
-    entry rate and trades, each side with its floor-close count and mean without them. A pair that cannot be read carries its own `error`; the others still read."""
+    entry rate and trades, each side with its floor-close count and mean without them. A pair that
+    cannot be read carries its own `error`; the others still read."""
     out: dict[str, dict] = {}
     for pair in [p for p in (pairs or "").split(",") if p]:
         name, _, rest = pair.partition("=")
