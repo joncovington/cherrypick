@@ -987,14 +987,21 @@ export function useEarningsCloses(mode: TradingMode, range: DateRangeQuery, limi
   });
 }
 
-export function useEarnings(trades: PageState, reviews: PageState, era: string | null = null, range: DateRangeQuery = NO_DATE_RANGE) {
+export function useEarnings(
+  trades: PageState,
+  reviews: PageState,
+  era: string | null = null,
+  range: DateRangeQuery = NO_DATE_RANGE,
+  strategy: string | null = null,
+) {
   const params = new URLSearchParams();
   pageParams(params, "trades", trades);
   pageParams(params, "reviews", reviews);
   if (era !== null) params.set("era", era);
   rangeParams(params, range);
+  if (strategy !== null) params.set("strategy", strategy);
   return useQuery<EarningsPayload>({
-    queryKey: ["earnings", trades, reviews, era, range.from, range.to],
+    queryKey: ["earnings", trades, reviews, era, range.from, range.to, strategy],
     queryFn: () => getJson<EarningsPayload>(`/api/earnings?${params.toString()}`),
     refetchInterval: 30_000,
     placeholderData: (prev) => prev,

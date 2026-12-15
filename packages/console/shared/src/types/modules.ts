@@ -285,6 +285,8 @@ export interface EarningsPayload {
    *  the positions page's (`/api/earnings/analytics`, `/api/earnings/live`). */
   trades: Paged<EarningsTradeRow>;
   totals: EarningsTradeTotals;
+  /** The strategies with a close in the era and date range, for the history's strategy filter. */
+  strategies: string[];
   reviews: Paged<EntryReviewRow>;
   integrity: EarningsIntegrity;
 }

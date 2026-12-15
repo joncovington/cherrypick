@@ -81,7 +81,20 @@ describe("server-sorted history headers", () => {
   it("earnings history sorts its reader's columns once the page can toggle the sort", () => {
     const page = { offset: 0, limit: 100, setOffset: () => {}, setLimit: () => {} };
     expect(
-      buttons(render(<EarningsHistory data={undefined} loading={false} isError={false} busy={false} ranged={false} page={page} />)),
+      buttons(
+        render(
+          <EarningsHistory
+            data={undefined}
+            loading={false}
+            isError={false}
+            busy={false}
+            ranged={false}
+            strategy={null}
+            onStrategy={() => {}}
+            page={page}
+          />,
+        ),
+      ),
     ).toEqual([]);
     const sortable = buttons(
       render(
@@ -91,6 +104,8 @@ describe("server-sorted history headers", () => {
           isError={false}
           busy={false}
           ranged={false}
+          strategy={null}
+          onStrategy={() => {}}
           page={{ ...page, toggleSort: () => {} }}
         />,
       ),

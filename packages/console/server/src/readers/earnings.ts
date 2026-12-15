@@ -635,6 +635,7 @@ export async function readEarnings(
   page: EarningsPageRequest = EARNINGS_FIRST_PAGE,
   era: string | null = null,
   range: DateRange = NO_RANGE,
+  strategy: string | null = null,
 ): Promise<EarningsPayload> {
   const since = eraSince(config, era);
   const liveDb = path.join(config.paths.earningsDir, "earnings_trades.db");
@@ -675,7 +676,10 @@ export async function readEarnings(
   // The history table is the CLOSED trades; open positions have their own page. Totals over every
   // closed trade in scope, through the same arithmetic as each row. The date range bounds the close:
   // a result belongs to the day it was realised.
-  const closed = trades.filter((t) => t.closedAt !== null && t.gross !== null && inRange(t.closedAt, range));
+  // `strategies` lists every strategy with a close in scope, before the filter, so the picker keeps its choices.
+  const inScope = trades.filter((t) => t.closedAt !== null && t.gross !== null && inRange(t.closedAt, range));
+  const strategies = [...new Set(inScope.map((t) => t.strategy).filter((s) => s !== ""))].sort();
+  const closed = strategy === null ? inScope : inScope.filter((t) => t.strategy === strategy);
   const totals = closed.reduce<EarningsTradeTotals>(
     (t, r) => ({
       trades: t.trades + 1,
@@ -690,6 +694,7 @@ export async function readEarnings(
   return {
     trades: pageArray(closed, page.trades, EARNINGS_HISTORY_SORTS),
     totals,
+    strategies,
     reviews: pageArray(reviews, page.reviews),
     integrity,
   };

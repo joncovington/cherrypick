@@ -109,3 +109,18 @@ describe("every console reader of an earnings ledger reads its arm column under 
     });
   }
 });
+
+describe("the history's strategy filter", () => {
+  it("narrows the closed list and its totals to one strategy, and lists the strategies in scope", async () => {
+    const c = ledger("arm");
+    const all = await readEarnings(c, undefined, "ALL");
+    expect(all.strategies).toEqual(["iron_fly"]);
+    expect(all.trades.total).toBe(1);
+    const other = await readEarnings(c, undefined, "ALL", undefined, "no-such-strategy");
+    expect(other.trades.total).toBe(0);
+    expect(other.totals.trades).toBe(0);
+    expect(other.strategies).toEqual(["iron_fly"]);
+    const mine = await readEarnings(c, undefined, "ALL", undefined, "iron_fly");
+    expect(mine.trades.total).toBe(1);
+  });
+});
