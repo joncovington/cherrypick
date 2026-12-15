@@ -6,6 +6,7 @@ its window only, every try counted in the library's ledger.
     python packages/backtest/scripts/library_screen.py run --plan <plan path>
     python packages/backtest/scripts/library_screen.py screen --batch <scout batch> --candidate c1
     python packages/backtest/scripts/library_screen.py placebo --result library-<stamp>-c1
+    python packages/backtest/scripts/library_screen.py reasons --result library-<stamp>-c1
     python packages/backtest/scripts/library_screen.py coverage --batch <scout batch> --candidate c1 \\
         [--candidate c2 ..]
     python packages/backtest/scripts/library_screen.py adapt --batch <scout batch> --candidate c1 \\
@@ -22,7 +23,9 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   (`automation_backtest.prepare` and `replay_resumed`, the Builder backtest's own store choice and
   resume), refusing if any session reaches the split, and writes the result beside other licensed
   results when the store was the vendor's (`paths.library_dir`). Never into the repo. A licensed store
-  is read only while the licence allows new work. A result is write-once.
+  is read only while the licence allows new work. A result is write-once. Each row keeps why its
+  sessions did not enter (`entered`: the driver's reasons and `entries.entry_share`), which
+  `library.ranks` reads to tell a point that could not enter ("not tested") from one that traded seldom.
 - **screen** is the two as the research queue runs them for one candidate (the orchestrator's
   `library_queue`): its window and chain store from the automations module's own suggestion
   (`drafts.draft` from shipped defaults only, which writes nothing; a candidate our data does not cover,
@@ -35,6 +38,11 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   times the run, so it is a queue row of its own. `placebo --filtered` is the filtered control
   (#1792), for a candidate whose signal keeps `only_when` filters: the same draws entered only where
   they hold, into `library-<stamp>-<id>.filtered-placebo.json`. `screen` queues each that is due.
+- **reasons** writes those reasons for a result written before its rows kept them: it replays the
+  result's sealed plan on the design sessions of the store the result records and writes
+  `library-<stamp>-<id>.reasons.json` beside it, by point, once. It plans and counts nothing, and is
+  refused unless the replay reads the result's own store and sessions and gives its trades again.
+  A retried `screen` queues it for a result that has neither.
 - **coverage** answers each named candidate's state and writes nothing: `screened`, `planned`,
   `covered` (its window and store), `not_covered` (each uncovered need as the suggestion gave it, with
   its fixes, `library.fixes`) or `refused`. `screen` refuses on the same answer (`assess`). The
@@ -63,6 +71,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import automation_backtest as ab  # noqa: E402
 import exit_grid  # noqa: E402
 from cherrypick.automations import config as ens_config  # noqa: E402
+from cherrypick.automations import entries  # noqa: E402
 from cherrypick.core import automationkey, jsonio, progress  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
@@ -70,6 +79,7 @@ from cherrypick.backtest import exitgrid, ideafiles, library, paths, placebo, se
 
 JOB = "library_screen-run"
 PLACEBO_JOB = "library_screen-placebo"
+REASONS_JOB = "library_screen-reasons"
 DRIVER = "packages/backtest/scripts/library_screen.py"
 STUDY = "library"
 REPLAY_CODE = (*ab.REPLAY_CODE, "packages/backtest/scripts/library_screen.py")
@@ -255,18 +265,32 @@ def the_plan(path: Path) -> tuple[dict, dict, dict]:
     return plan, base, grid
 
 
-def run_plan(path: Path) -> dict:
-    """Replay a plan's points on the design sessions and write the result once: the answer `run` prints."""
-    s = settings.load(None)
-    plan, base, grid = the_plan(path)
-    win, symbol, name = plan["window"], plan["symbol"], plan["name"]
+def entered(why) -> dict:
+    """What a point keeps of why its sessions did not enter (`library.ENTRY_KEYS`): the driver's count
+    of sessions by their last reason, the sessions entered against those open to it with the floor
+    (`entries.entry_share`), the sessions lost by step, and every skip with its step, most first."""
+    counts = {str(k): int(v) for k, v in dict(why or {}).items() if int(v) > 0}
+    share = entries.entry_share(counts)
+    skips = sorted(((r, n) for r, n in counts.items() if r != "entered"), key=lambda c: (-c[1], c[0]))
+    return {
+        "reasons": counts,
+        **{k: share[k] for k in ("entered", "available", "share", "floor", "lost")},
+        "skips": [{"reason": r, "step": entries.step(r), "sessions": n} for r, n in skips],
+    }
+
+
+def replay_points(plan: dict, base: dict, grid: dict, s: dict, job: str, check):
+    """A plan's points in one pass of the driver over its design sessions: (points, source, store,
+    sessions, trades by point, `entered` by point, the resume). Refused before anything replays where a
+    session reaches the split, or where `check(source, store, sessions)` raises."""
+    win, symbol = plan["window"], plan["symbol"]
     # Each point once: its id, its automation and its words, the candidate as written first.
     adapted_from = (plan.get("candidate") or {}).get("adapted") or {}
     as_written = library.change_words(adapted_from["change"]) if adapted_from else "as published"
     points = [(library.BASE, base, as_written)]
     points += [(vid, row["arm"], plan["grid"][vid]["words"]) for vid, row in grid.items()]
     chosen = {arm["name"]: {**arm, "enabled": True} for _pid, arm, _words in points}
-    with progress.Reporter(JOB) as rep:
+    with progress.Reporter(job) as rep:
         try:
             source, store, h, vix_daily, volumes = ab.prepare(
                 chosen, symbol, win["first"], win["design_last"], plan.get("source"), s, min_density=0.0,
@@ -277,24 +301,48 @@ def run_plan(path: Path) -> dict:
             raise exit_grid.Stop(str(exc), 2) from exc
         within = [d for d in h.sessions if win["first"] <= d <= win["design_last"]]
         sessions = library.design_only(within, win["split"])
-        if sessions != within:
+        try:
+            if sessions != within:
+                raise exit_grid.Stop("a held-out session reached the replay")
+            check(source, store, sessions)
+        except exit_grid.Stop:
             rep.finish("failed")
-            raise exit_grid.Stop("a held-out session reached the replay")
-        out = paths.library_dir(source.licensed) / f"{name}.json"
-        if out.exists():
-            rep.finish("failed")
-            raise exit_grid.Stop(f"{out.name} is written already: a result is write-once")
-        by_arm, rs = exit_grid.replay(
-            chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store, job=JOB,
+            raise
+        book, rs = exit_grid.replay_book(
+            chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store, job=job,
             code=REPLAY_CODE,
         )  # fmt: skip
-    trades = {pid: by_arm.get(arm["name"], []) for pid, arm, _words in points}
+    trades = {pid: [t for t in book.trades if t["arm"] == arm["name"]] for pid, arm, _words in points}
+    told = {pid: entered(book.why.get(arm["name"])) for pid, arm, _words in points}
+    return points, source, store, sessions, trades, told, rs
+
+
+def _span(sessions: list[str]) -> dict | None:
+    """The sessions a replay read, as a result records them."""
+    return {"first": sessions[0], "last": sessions[-1], "count": len(sessions)} if sessions else None
+
+
+def run_plan(path: Path) -> dict:
+    """Replay a plan's points on the design sessions and write the result once: the answer `run` prints.
+    Each row keeps why its sessions did not enter (`entered`)."""
+    s = settings.load(None)
+    plan, base, grid = the_plan(path)
+    win, symbol, name = plan["window"], plan["symbol"], plan["name"]
+
+    def unwritten(source, _store, _sessions) -> None:
+        there = paths.library_dir(source.licensed) / f"{name}.json"
+        if there.exists():
+            raise exit_grid.Stop(f"{there.name} is written already: a result is write-once")
+
+    points, source, store, sessions, trades, told, rs = replay_points(plan, base, grid, s, JOB, unwritten)
+    out = paths.library_dir(source.licensed) / f"{name}.json"
     rows = [
         {
             "id": pid,
             "words": words,
             "trade_sha256": plan["points"][pid],
             **library.read(trades[pid], win["split"]),
+            **told[pid],
         }
         for pid, _arm, words in points
     ]
@@ -310,9 +358,7 @@ def run_plan(path: Path) -> dict:
         "store": ab.stored(store),
         "licensed": source.licensed,
         "window": win,
-        "replayed": {"first": sessions[0], "last": sessions[-1], "count": len(sessions)}
-        if sessions
-        else None,
+        "replayed": _span(sessions),
         "rows": rows,
         "trades": trades,
         "library_trials": library.count(),
@@ -365,6 +411,8 @@ def screen(batch_path: Path, cid: str) -> dict:
     store = written is not None and written[1].get("store")  # a result from before stores were recorded: none
     if not store:
         return out
+    if not library.reasons_kept(*written):  # a result written before reasons were kept
+        out["reasons"] = ab.queue_step(STUDY, DRIVER, ["reasons", "--result", name], f"{stamp}-{cid}-reasons")
     due = {f: not placebo.file_for(written[0], filtered=f).exists() for f in placebo.CONTROLS}
     if not any(due.values()):
         return out
@@ -424,6 +472,61 @@ def run_placebo(name: str, filtered: bool = False) -> dict:
         raise exit_grid.Stop(f"{out.name} is written already: a placebo is write-once")
     jsonio.write_json_atomic(out, written)
     return {"ok": True, "path": str(out), "answers": {pid: a["answer"] for pid, a in written["arms"].items()}}
+
+
+def run_reasons(name: str) -> dict:
+    """Replay result `name`'s sealed plan on the design sessions of the store it records and write why
+    each point's sessions did not enter beside it, once: the answer `reasons` prints. For a result
+    written before its rows kept them. It plans nothing and counts nothing. It is refused, writing
+    nothing, unless the replay reads the result's own store and sessions; one that gives other trades
+    than the result's is refused too, and the sidecar then holds that refusal and no point."""
+    found = library.named(name)
+    if found is None:
+        raise exit_grid.Stop(f"no library result {name!r}")
+    path, doc = found
+    if not doc.get("store"):
+        raise exit_grid.Stop(
+            f"{name} records no store: its reasons could replay other data than its run's", 2
+        )
+    out = library.reasons_file(path)
+    if out.exists():
+        raise exit_grid.Stop(f"{out.name} is written already: a result's reasons are write-once")
+    try:
+        plan, base, grid = the_plan(library.plan_file(name))
+    except (OSError, ValueError) as exc:
+        raise exit_grid.Stop(f"{name}'s plan cannot be read: {exc}") from exc
+
+    def its_own(_source, store, sessions) -> None:
+        if ab.stored(store) != doc["store"]:
+            raise exit_grid.Stop(f"the replay would read {ab.stored(store)}, not the result's store", 2)
+        if _span(sessions) != doc.get("replayed"):
+            raise exit_grid.Stop("the store's design sessions are no longer the ones the result replayed", 2)
+
+    _points, _source, _store, _sessions, trades, told, rs = replay_points(
+        {**plan, "source": doc.get("source")}, base, grid, settings.load(None), REASONS_JOB, its_own
+    )
+    # A replay that gives other trades is another run's: the sidecar then holds the refusal and no
+    # point, so the result keeps reading as it did and no retried screen replays it again.
+    differs = (
+        None
+        if library.same_trades(trades, doc.get("trades") or {})
+        else f"the replay's trades differ from {name}'s: its reasons would be another run's"
+    )
+    written = {
+        "name": name,
+        "kind": library.KIND_REASONS,
+        "result": ideafiles.home_path(path),
+        "points": {} if differs else told,
+        **({"refused": differs} if differs else {}),
+        "generated_at": _now(),
+    }
+    rs.finish()
+    if out.exists():  # again: another replay of this result may have finished while this one ran
+        raise exit_grid.Stop(f"{out.name} is written already: a result's reasons are write-once")
+    jsonio.write_json_atomic(out, written)
+    if differs:
+        raise exit_grid.Stop(differs, 2)
+    return {"ok": True, "path": str(out), "points": len(told)}
 
 
 def adapt(batch_path: Path, cid: str, change: str) -> dict:
@@ -489,6 +592,10 @@ def cmd_placebo(args) -> int:
     return _answer(lambda: run_placebo(args.result, args.filtered))
 
 
+def cmd_reasons(args) -> int:
+    return _answer(lambda: run_reasons(args.result))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -537,6 +644,13 @@ def main(argv: list[str] | None = None) -> int:
         "--filtered", action="store_true", help="the filtered control: inside the signal's filters"
     )
     pb.set_defaults(fn=cmd_placebo)
+    rs = sub.add_parser(
+        "reasons", help="why each point's sessions did not enter, for a result written without them"
+    )
+    rs.add_argument(
+        "--result", required=True, help="the result's name, library-YYMMDDHHMM-cN (a copy's -cNaM)"
+    )
+    rs.set_defaults(fn=cmd_reasons)
     args = ap.parse_args(argv)
     return args.fn(args)
 

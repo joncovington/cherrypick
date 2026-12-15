@@ -202,7 +202,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   the vendor left without one. No AI, no broker. The
   library screen's trial ledger, plans and adapted copies (`data/library/trials.db`,
   `data/library/plans/`, `data/library/adapted/`) hold hashes, names and, for a copy, its automation,
-  never a figure; its results over our own recording sit beside them, with their trades. One
+  never a figure; its results over our own recording sit beside them, with their trades, each with
+  its placebo files and its reasons sidecar (`library-<stamp>-<id>.reasons.json`). One
   write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry
   placebo step (`automation_backtest.py run --queue-placebo`), one row on the research queue, and a
   second for its filtered control when a traded arm's signal keeps filters, once its result is written.

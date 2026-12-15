@@ -810,3 +810,7 @@ file. The early items' provisional looks and pass tests are in
 ### 151. Item 58's 15:55 SPX condor, read once from 2020 and settled at the official close
 
 [Declaration](items/item151.md)
+
+### 152. Item 110's weekend put spread held to settlement, read once over every weekend from 2020
+
+[Declaration](items/item152.md)
