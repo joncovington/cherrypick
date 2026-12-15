@@ -165,6 +165,19 @@ describe("Declare", () => {
     expect(seen.at(-1)).toMatchObject({ op: "automation_save", name: "friday-monthly", create_only: true });
   });
 
+  it("takes a re-screen's result by its own name", async () => {
+    for (const AGAIN of ["library-2611010900-c1w", "library-2611010900-c1a1w"]) {
+      const board = { ...BOARD, results: [...(BOARD.results as object[]), { ...result(AGAIN, false, 120), name: AGAIN }] } as BridgeResult;
+      fakeBridge({
+        library_results: board,
+        features: features(false),
+        library_declare: { ok: true, id: AGAIN, point: "base", declared_at: "t" },
+      });
+      expect((await post("/api/backtest/library/declare", { id: AGAIN, point: "base" })).statusCode).toBe(200);
+      expect(seen.at(-1)).toEqual({ op: "library_declare", id: AGAIN, point: "base" });
+    }
+  });
+
   it("refuses an id or a point that is not one by shape, asking nothing", async () => {
     fakeBridge({ library_results: BOARD, features: features(true) });
     const shapes = [
@@ -173,6 +186,8 @@ describe("Declare", () => {
       { id: OURS },
       {},
       { id: "library-2611010900-c1a", point: "base" },
+      { id: "library-2611010900-c1ww", point: "base" },
+      { id: "library-2611010900-c1wa1", point: "base" },
     ];
     for (const body of shapes) {
       expect((await post("/api/backtest/library/declare", body)).statusCode).toBe(400);

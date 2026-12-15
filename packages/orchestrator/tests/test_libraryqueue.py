@@ -367,3 +367,88 @@ def test_the_library_requeue_job_runs_the_verb_hourly_on_with_the_queue():
         jobs, _ = jobspec.derive_jobs(cfg, pythonw="pythonw", launcher="run.py", now=now, pipelines=False)
         job = next(j for j in jobs if j.id == "library-requeue")
         assert job.enabled is enabled and job.argv[-1] == "library-requeue" and job.interval_seconds == 3600
+
+
+# ---------------------------------------------------------------- a second screen, on the long window
+def _rescreens(states):
+    """A stand-in for the screen script's `rescreens`: each named candidate's state from `states`."""
+    asked = []
+
+    def run(args):
+        asked.append(args)
+        cids = [args[i + 1] for i, a in enumerate(args) if a == "--candidate"]
+        return {"ok": True, "candidates": {c: dict(states[c]) for c in cids}}
+
+    return run, asked
+
+
+def _results(*names):
+    return _Backtest({"ok": True, "results": [{"name": f"library-{n}"} for n in names]})
+
+
+def test_rescreen_queues_only_results_nobody_could_read():
+    path = advisorfiles.scout_path(STAMP, "batch")
+    states = {
+        "c1": {"state": "eligible", "window": ["2020-01-02", "2026-12-14"], "source": "deep"},
+        "c2": {"state": "refused", "why": "a point of it had enough trades to be read"},
+        "c4a1": {"state": "planned"},
+    }
+    # c3 has its re-screen already: it is never asked about. A re-screen is never screened a third time.
+    names = [f"{STAMP}-{c}" for c in ("c1", "c2", "c3", "c3w", "c4a1")]
+    run, asked = _rescreens(states)
+    q = _Queue()
+    dry = lq.rescreen({}, {}, backtest=_results(*names), run=run, add=q.add)
+    assert dry["ok"] and dry["apply"] is False and q.added == [] and dry["queued"] == []
+    assert [w["step"] for w in dry["would_queue"]] == [f"{STAMP}-c1w", f"{STAMP}-c4a1w"]
+    assert asked == [
+        ["rescreens", "--batch", str(path), "--candidate", "c1", "--candidate", "c2", "--candidate", "c4a1"]
+    ]
+    out = lq.rescreen({}, {"apply": True}, backtest=_results(*names), run=run, add=q.add)
+    assert [r["step"] for r in out["queued"]] == [f"{STAMP}-c1w", f"{STAMP}-c4a1w"] and out[
+        "would_queue"
+    ] == []
+    assert q.added[0] == (
+        lq.STUDY,
+        "script",
+        {"path": lq.DRIVER, "args": ["screen", "--batch", str(path), "--candidate", "c1", "--rescreen"]},
+        {"step": f"{STAMP}-c1w"},
+    )
+    assert out["left"] == [{"candidate": f"{STAMP}-c2", "state": "refused", "why": states["c2"]["why"]}]
+    # A second run: the rows are live, so the queue refuses them and nothing new is queued.
+    live = _Queue(refuse={f"{STAMP}-c1w", f"{STAMP}-c4a1w"})
+    again = lq.rescreen({}, {"apply": True}, backtest=_results(*names), run=run, add=live.add)
+    assert again["queued"] == [] and live.added == []
+    assert {x["candidate"]: x["state"] for x in again["left"]}[f"{STAMP}-c1"] == "live"
+    # And once the re-screens are written, nothing is asked at all.
+    done = [*names, f"{STAMP}-c1w", f"{STAMP}-c2w", f"{STAMP}-c4a1w"]
+    run, asked = _rescreens(states)
+    assert lq.rescreen({}, {"apply": True}, backtest=_results(*done), run=run, add=q.add)["queued"] == []
+    assert asked == []
+
+
+def test_rescreen_queues_nothing_when_it_cannot_ask():
+    q = _Queue()
+    assert lq.rescreen({}, {"apply": True}, backtest=_Backtest(None), add=q.add)["code"] == "unavailable"
+    out = lq.rescreen({}, {"apply": True}, backtest=_results(f"{STAMP}-c1"), run=lambda a: None, add=q.add)
+    assert (
+        out["queued"] == [] and out["errors"] == [{"batch": STAMP, "error": lq.UNAVAILABLE}] and q.added == []
+    )
+
+
+def test_a_rescreens_name_and_step_are_read_as_its_own():
+    """A re-screen's result is declared and its placebo run by its name; the review and the requeue,
+    which read scout candidates' own steps, never take its step for one."""
+    for name in ("c4w", "c4a1w"):
+        assert lq.RESULT.fullmatch(f"library-{STAMP}-{name}")
+        assert not lq.CANDIDATE_STEP.fullmatch(f"{STAMP}-{name}")
+        assert not lq.FIRST_RESULT.fullmatch(f"library-{STAMP}-{name}")
+    assert not lq.RESULT.fullmatch(f"library-{STAMP}-c4ww")
+    tree = ast.parse(
+        (SCREEN.parents[1] / "src" / "cherrypick" / "backtest" / "library.py").read_text("utf-8")
+    )
+    mark = next(
+        n.value.value
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "RESCREEN" for t in n.targets)
+    )
+    assert lq.RESCREEN == mark

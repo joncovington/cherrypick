@@ -1604,3 +1604,157 @@ def test_a_window_named_by_hand_is_marked_so_and_shares_neither_rules_spread(wor
     assert plan["window_rule"] == library.BY_HAND
     _main("run", "--plan", planned["plan"])
     assert library.results()["results"][0]["window_rule"] == library.BY_HAND
+
+
+# --------------------------------------------------------------------------- a second screen
+def _first_then_longer(world, monkeypatch, thin=True):
+    """A candidate screened on the suggested window, the stores then offering a longer one. `thin`: it
+    traded on three sessions only, so no point of the first result reached the floor."""
+    batch, seen = world
+    if thin:
+        _why(monkeypatch, {"entered": 3, "outside_window": 9})
+    _offering(monkeypatch, (FIRST, "own", False))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0, out
+    _offering(monkeypatch, (FIRST, "own", False), (LONG_FIRST, "deep", False))
+    return batch, seen, Path(out["path"])
+
+
+def _rescreen(batch):
+    return _main("screen", "--batch", str(batch), "--candidate", "c1", "--rescreen")
+
+
+def test_a_rescreen_is_a_new_result_and_leaves_the_first_as_it_was(world, monkeypatch):
+    """Shown to fail: `screen` answered with the first result whatever the stores had come to hold."""
+    batch, _seen, first = _first_then_longer(world, monkeypatch)
+    plan_one = ls.plan_path(STAMP, "c1")
+    kept = first.read_bytes(), plan_one.read_bytes()
+    code, out = _rescreen(batch)
+    assert code == 0 and out["planned"] is True, out
+    name = library.result_name(STAMP, "c1", True)
+    assert name == f"library-{STAMP}-c1w" and Path(out["path"]).name == f"{name}.json"
+    plan = json.loads(ls.plan_path(STAMP, "c1", True).read_text(encoding="utf-8"))
+    was = json.loads(first.read_text(encoding="utf-8"))
+    assert plan["name"] == name and plan["window"] == library.window(LONG_FIRST, LAST)
+    assert plan["window_rule"] == library.STORE_SPAN and plan["source"] == "deep"
+    assert plan["earlier"] == {
+        "name": was["name"],
+        "window": was["window"],
+        "replayed": {k: was["replayed"][k] for k in ("first", "last")},
+    }
+    assert json.loads(Path(out["path"]).read_text(encoding="utf-8"))["earlier"] == plan["earlier"]
+    assert (first.read_bytes(), plan_one.read_bytes()) == kept
+    got = {r["name"]: r for r in library.results()["results"]}
+    assert set(got) == {was["name"], name} and got[name]["earlier"]["name"] == was["name"]
+    assert got[was["name"]]["earlier"] is None
+    # Its own result answers a second ask, as a screen's does: nothing planned or replayed again.
+    counted = library.count()
+    code, again = _rescreen(batch)
+    assert code == 0 and again["already"] is True and library.count() == counted, again
+
+
+@pytest.mark.parametrize("case", ["no-earlier-result", "no-longer-window", "first-on-the-long-window"])
+def test_a_rescreen_is_refused_before_anything_is_planned_or_counted(world, monkeypatch, case):
+    batch, _seen = world
+    if case == "no-earlier-result":
+        _offering(monkeypatch, (FIRST, "own", False), (LONG_FIRST, "deep", False))
+        words = "no earlier result"
+    elif case == "no-longer-window":
+        _first_then_longer(world, monkeypatch)
+        _offering(monkeypatch, (FIRST, "own", False))
+        words = "no longer window"
+    else:
+        run = eg.ab.driver.run
+        monkeypatch.setattr(
+            eg.ab.driver, "run", lambda *a, book, **k: run(*a, book=book, **k).trades.clear() or book
+        )
+        _offering(monkeypatch, (FIRST, "own", False), (LONG_FIRST, "deep", False))
+        assert _main("screen", "--batch", str(batch), "--candidate", "c1")[0] == 0
+        words = "no longer window"
+    counted = library.count()
+    code, out = _rescreen(batch)
+    assert code != 0 and words in out["error"], out
+    assert library.count() == counted and not ls.plan_path(STAMP, "c1", True).exists()
+
+
+def test_a_rescreen_counts_each_point_again_on_its_new_window(world, monkeypatch):
+    batch, _seen, _first = _first_then_longer(world, monkeypatch)
+    points = library.count()
+    assert points > 0
+    assert _rescreen(batch)[0] == 0
+    assert library.count() == 2 * points, "the same trades on another window are another look"
+
+
+def test_a_candidate_with_a_readable_point_is_never_rescreened(world, monkeypatch):
+    """Shown to fail (mutant `library-rescreen-readable`): a result somebody could read was screened
+    again on another window, a second look at a candidate already judged."""
+    batch, _seen, first = _first_then_longer(world, monkeypatch, thin=False)
+    doc = json.loads(first.read_text(encoding="utf-8"))
+    assert any(library.enough(r["trades"], r["sessions"]) for r in doc["rows"]) and library.readable(doc)
+    counted = library.count()
+    code, out = _rescreen(batch)
+    assert code != 0 and "never screened again" in out["error"], out
+    assert library.count() == counted and not ls.plan_path(STAMP, "c1", True).exists()
+    code, asked = _main("rescreens", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and asked["candidates"]["c1"]["state"] == ls.REFUSED, asked
+
+
+def test_rescreens_says_how_each_candidate_stands_and_writes_nothing(world, monkeypatch):
+    batch, _seen, _first = _first_then_longer(world, monkeypatch)
+    counted = library.count()
+    code, asked = _main("rescreens", "--batch", str(batch), "--candidate", "c1", "--candidate", "c9")
+    assert code == 0, asked
+    assert asked["candidates"]["c1"] == {"state": ls.ELIGIBLE, "window": [LONG_FIRST, LAST], "source": "deep"}
+    assert asked["candidates"]["c9"]["state"] == ls.REFUSED
+    assert library.count() == counted and not ls.plan_path(STAMP, "c1", True).exists()
+    assert _rescreen(batch)[0] == 0
+    _, asked = _main("rescreens", "--batch", str(batch), "--candidate", "c1")
+    assert asked["candidates"]["c1"] == {"state": ls.SCREENED}
+
+
+def test_a_rescreens_draft_names_the_sessions_an_earlier_screen_read(world, monkeypatch):
+    """Shown to fail: the draft said the held-out part "was never replayed", of days the first screen read."""
+    batch, _seen, first = _first_then_longer(world, monkeypatch)
+    code, out = _rescreen(batch)
+    assert code == 0, out
+    was = json.loads(first.read_text(encoding="utf-8"))
+    doc = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+    w = doc["window"]
+    assert w["split"] <= was["replayed"]["last"], "the fixture's earlier screen read held-out days"
+    sample = library.declaration(doc, doc["rows"][0], result_path="x")["sample"]
+    assert "never replayed" not in sample
+    assert f"{was['name']}) replayed {w['split']}..{was['replayed']['last']} of it" in sample
+    assert "was never replayed" in library.declaration(was, was["rows"][0], result_path="x")["sample"]
+    # An earlier screen that read none of the held-out part leaves the sentence as it was.
+    apart = {
+        **doc,
+        "earlier": {**doc["earlier"], "replayed": {"first": LONG_FIRST, "last": w["design_last"]}},
+    }
+    assert "was never replayed" in library.declaration(apart, doc["rows"][0], result_path="x")["sample"]
+
+
+def test_a_signal_rescreens_placebo_runs_by_its_own_name(world, monkeypatch):
+    batch, seen = world
+    _signal_batch(batch)
+    _first_then_longer(world, monkeypatch)
+    seen["queued"] = []
+    code, out = _rescreen(batch)
+    assert code == 0 and out["placebo"] == {"queued": True, "task": 9}, out
+    (study, _kind, spec), kw = seen["queued"][0]
+    name = library.result_name(STAMP, "c1", True)
+    assert (study, kw["step"], spec["args"]) == (
+        "library",
+        f"{STAMP}-c1w-placebo",
+        ["placebo", "--result", name],
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "taken"),
+    [("c4", True), ("c4w", True), ("c4a1", True), ("c4a1w", True), ("c4ww", False), ("c4wa1", False),
+     ("w", False), ("c4x", False)],
+)  # fmt: skip
+def test_a_result_name_takes_a_rescreens_and_nothing_else(name, taken):
+    assert bool(library.RESULT_NAME.match(f"library-{STAMP}-{name}")) is taken
+    with pytest.raises(library.Refused):
+        library.result_name(STAMP, "c4w")  # a candidate's id never carries the mark itself

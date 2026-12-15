@@ -203,7 +203,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   library screen's trial ledger, plans and adapted copies (`data/library/trials.db`,
   `data/library/plans/`, `data/library/adapted/`) hold hashes, names and, for a copy, its automation,
   never a figure; its results over our own recording sit beside them, with their trades, each with
-  its placebo files and its reasons sidecar (`library-<stamp>-<id>.reasons.json`). The suite's trial
+  its placebo files and its reasons sidecar (`library-<stamp>-<id>.reasons.json`); a candidate's
+  re-screen on its long window is a second result beside the first (`library-<stamp>-<id>w`), queued by
+  the orchestrator's hand-run `library-rescreen`. The suite's trial
   ledger (`data/ledger/trials.db`) holds each trial's hash, window, tool and name the same way, never a
   figure, and a purge leaves it. One
   write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry

@@ -985,6 +985,15 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_true",
     ),
     Mutant(
+        id="library-rescreen-readable",
+        breaks="a candidate whose first result somebody could read is screened again on another window",
+        package="backtest",
+        tests=("tests/test_library.py::test_a_candidate_with_a_readable_point_is_never_rescreened",),
+        module="cherrypick.backtest.library",
+        attr="readable",
+        replacement="always_false",
+    ),
+    Mutant(
         id="signals-confirm-ignored",
         breaks="a signal fires on the first bar of a run whatever its confirmation",
         package="core",

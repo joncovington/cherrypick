@@ -469,6 +469,18 @@ covers a candidate is still the suggestion's answer alone. The split is two thir
 whichever window is taken. **The boundary is 2026-12-15:** a plan written before it carries no rule and
 reads `suggested`, and a candidate planned before it keeps its plan and its window. A window a person
 names to the `plan` verb is marked `by_hand` and shares neither rule's spread.
+**A re-screen** (`screen --rescreen`) is the second result of a candidate first screened on the
+suggestion's twelve months, on its `store_span` window, named `library-<stamp>-<id>w`
+(`library.RESCREEN`; `library.RESULT_NAME` takes that name and no other). Only a candidate nobody could
+read gets one: it is refused where any point of the first result reached the floor (`library.readable`,
+held by mutant `library-rescreen-readable`), where there is no first result, and where the stores hold
+no longer window than the first one's, each before anything is planned or counted. Its points on the
+new window are new trials in the ledger. Its plan and result carry `earlier` (the first result's name,
+window and replayed days), and a draft declared from it says which days of its held-out part that
+earlier screen replayed (`library.earlier_read`), never that they were never replayed. The first result
+and plan stay as they were; a re-screen is never screened again. `library_screen.py rescreens --batch
+--candidate [--candidate ..]` answers whether each candidate may be (`screened`, `planned`, `eligible`,
+`refused`) and writes nothing; the orchestrator's `library-rescreen` verb asks it and queues the rows.
 `library_screen.py coverage --batch --candidate [--candidate ..]` answers each named candidate's state and
 writes nothing: `screened`, `planned`, `covered` (window and store), `not_covered` or `refused`, from the
 same check `screen` refuses on (`assess`). A `not_covered` candidate carries each uncovered need as the

@@ -237,6 +237,10 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
         # Each candidate refused because our data did not cover it, with possible fixes. Reads only:
         # it queues no fetch and writes no config.
         return libraryqueue.uncovered(cfg, req)
+    if op == "library_rescreen":
+        # The second screen, on its long window, of each candidate whose first result nobody could
+        # read. A dry run unless 'apply' is true; adds queue rows only and writes no config.
+        return libraryqueue.rescreen(cfg, req)
     if op == "library_declare":
         # Declare: one passing point's row drafted into its library result, then written into the
         # register (`declarerow`). No config write; the backtest refuses a signal entry its placebo has

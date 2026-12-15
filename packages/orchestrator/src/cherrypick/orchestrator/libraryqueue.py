@@ -3,9 +3,9 @@
 **What it queues.** For each candidate the advisor's scout admitted into batch `scout-<stamp>`, one
 `script` row (the queue's own allow-listed kind), study `library`, step `<stamp>-<candidate id>`, running
 `library_screen.py screen`. That row does the whole screen of the candidate when the queue reaches it:
-its window, the longest its stores cover or else the automations module's suggestion (a candidate our
-data does not cover is refused there and never counted), its plan (the split fixed and every point
-counted in the library's ledger,
+its window, the earliest start a store kept current covers or else the automations module's
+suggestion (a candidate our data does not cover is refused there and never counted), its plan (the
+split fixed and every point counted in the library's ledger,
 before anything is replayed), and the replay of the design part only. A row already live for a
 candidate is skipped by the queue's own refusal, and a candidate already screened finishes at once
 (`screen` answers with its result), so queuing a batch again only retries the candidates with no result.
@@ -32,6 +32,16 @@ fetches nothing and writes no config. `requeue` (the `library-requeue` job, `run
 retries the failed row of each candidate `uncovered` reads as covered now (`researchqueue.retry`: same
 name, arguments and priority), so a requeue already queued or running is never queued twice, and a row
 that failed for any other reason is never requeued.
+
+**Re-screens** (`rescreen`, configcli `library_rescreen`, `run.py library-rescreen`, run by hand). A
+candidate first screened on the suggestion's twelve months, of whose result no point had enough trades
+to be read, may be screened once more on its long window, as a second result named with `RESCREEN`
+after it. `rescreen` takes each result that has no re-screen from `backtest library results`, asks the
+screen script's `rescreens` verb (once per batch, writing nothing) which may be, and with `apply` queues
+one `script` row each, step `<stamp>-<id>w`, running `screen --rescreen`; without it, it lists what it
+would queue. The script decides who is eligible and refuses again when the row runs. A candidate whose
+re-screen exists is never asked about, and a row already live is skipped by the queue's own refusal,
+so a second run queues nothing new. The review and the requeue above never read a re-screen's step.
 """
 
 from __future__ import annotations
@@ -55,7 +65,14 @@ DRIVER = "packages/backtest/scripts/library_screen.py"
 KIND_BATCH = "advisor-scout-batch"
 STAMP = re.compile(r"\d{10}")
 #: A library result's name and one of its points (`backtest.library.RESULT_NAME`; `base` or `axis=value`).
-RESULT = re.compile(r"library-\d{10}-c[1-9][0-9]*(?:a[1-9][0-9]*)?")
+RESULT = re.compile(r"library-\d{10}-c[1-9][0-9]*(?:a[1-9][0-9]*)?w?")
+#: A re-screen's mark after its result's name and its step (`backtest.library.RESCREEN`), held to it
+#: by `tests/test_libraryqueue.py`, and a first result's name: its batch's stamp and its candidate.
+RESCREEN = "w"
+FIRST_RESULT = re.compile(r"library-(\d{10})-(c[1-9][0-9]*(?:a[1-9][0-9]*)?)")
+#: The `rescreens` states (`library_screen.py`) a re-screen is queued for: allowed now, or planned by
+#: a row that died before its result.
+RESCREENED = ("eligible", "planned")
 #: An adapted copy's id (`backtest.library.COPY_ID`): its parent's id and `a<n>`, `c4a1`.
 COPY = re.compile(r"c[1-9][0-9]*a[1-9][0-9]*")
 POINT = re.compile(r"base|[a-z_]+=[a-z0-9.]+")
@@ -259,3 +276,63 @@ def requeue(
         else:
             left.append({"candidate": name, "state": c.get("state"), "error": got.get("error")})
     return {"ok": True, "queued": queued, "left": left, "errors": seen.get("errors") or []}
+
+
+def rescreen(
+    cfg: dict[str, Any],
+    req: dict[str, Any],
+    *,
+    backtest: Backtest = _backtest,
+    run: Callable[[list[str]], dict[str, Any] | None] = run_screen,
+    add: Callable[..., dict] = researchqueue.add,
+) -> dict[str, Any]:
+    """Queue the second screen, on its long window, of each candidate whose first result nobody could
+    read and that has no re-screen yet, as the screen script's `rescreens` says which may be. A dry run
+    unless `req["apply"]` is true: it then lists what it would queue and adds no row."""
+    out = backtest(["library", "results"])
+    if out is None or not out.get("ok"):
+        return _err(UNAVAILABLE, "unavailable")
+    names = {str(r.get("name")) for r in out.get("results") or []}
+    by_batch: dict[str, list[str]] = {}
+    for name in sorted(names):
+        m = FIRST_RESULT.fullmatch(name)
+        if m and f"{name}{RESCREEN}" not in names:
+            by_batch.setdefault(m.group(1), []).append(m.group(2))
+    apply = req.get("apply") is True
+    would, queued, left, errors = [], [], [], []
+    for stamp, cids in by_batch.items():
+        path = advisorfiles.scout_path(stamp, "batch")
+        ask = ["rescreens", "--batch", str(path)]
+        for cid in cids:
+            ask += ["--candidate", cid]
+        got = run(ask)
+        if not got or not got.get("ok"):
+            errors.append(
+                {"batch": stamp, "error": UNAVAILABLE if not got else str(got.get("error") or "refused")}
+            )
+            continue
+        for cid in cids:
+            state = (got.get("candidates") or {}).get(cid) or {}
+            name = f"{stamp}-{cid}"
+            if state.get("state") not in RESCREENED:
+                left.append({"candidate": name, "state": state.get("state"), "why": state.get("why")})
+                continue
+            entry = {"candidate": name, "step": f"{name}{RESCREEN}", "window": state.get("window")}
+            if not apply:
+                would.append(entry)
+                continue
+            args = ["screen", "--batch", str(path), "--candidate", cid, "--rescreen"]
+            try:
+                row = add(STUDY, "script", {"path": DRIVER, "args": args}, step=entry["step"])
+            except researchqueue.Refused as exc:
+                left.append({"candidate": name, "state": "live", "why": str(exc)})
+                continue
+            queued.append({**entry, "task": row.get("id")})
+    return {
+        "ok": True,
+        "apply": apply,
+        "would_queue": would,
+        "queued": queued,
+        "left": left,
+        "errors": errors,
+    }
