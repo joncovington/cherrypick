@@ -818,3 +818,7 @@ file. The early items' provisional looks and pass tests are in
 ### 153. Item 97's breakdown call spread held to settlement, read once from 2020
 
 [Declaration](items/item153.md)
+
+### 154. Four stops on MEIC's live rule against its own 2.0x, from 2020: 1.8x, 2.2x, a tighter surviving side, and the short leg only
+
+[Declaration](items/item154.md)
