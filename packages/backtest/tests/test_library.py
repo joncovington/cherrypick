@@ -1765,3 +1765,44 @@ def test_a_result_name_takes_a_rescreens_and_nothing_else(name, taken):
     assert bool(library.RESULT_NAME.match(f"library-{STAMP}-{name}")) is taken
     with pytest.raises(library.Refused):
         library.result_name(STAMP, "c4w")  # a candidate's id never carries the mark itself
+
+
+# --------------------------------------------------------------------------- what counts as a trial
+def _doc(cid, rows, first=FIRST, last=LAST, rescreen=False):
+    name = library.result_name(STAMP, cid, rescreen)
+    return Path(f"{name}.json"), {"name": name, "window": {"first": first, "last": last}, "rows": rows}, False
+
+
+def test_a_point_that_entered_no_session_is_no_trial():
+    """Shown to fail: every planned point counted, one that never entered included (#2098)."""
+    w, long = library.window(FIRST, LAST), library.window(LONG_FIRST, LAST)
+    library.record(STAMP, "c1", {"base": "a", "x=1": "b", "x=2": "c"}, w)
+    library.record(STAMP, "c1", {"base": "a", "x=1": "b", "x=2": "c"}, long)
+    library.record(STAMP, "c2", {"base": "d"}, w)  # planned, not yet replayed: it counts
+    assert library.count() == 7
+    first = _doc("c1", [{"id": "base", "trades": 4}, {"id": "x=1", "trades": 0}, {"id": "x=2", "trades": 0}])
+    assert library.tried([first]) == 5
+    again = _doc("c1", [{"id": "base", "trades": 0}, {"id": "x=1", "trades": 9}, {"id": "x=2", "trades": 0}],
+                 first=LONG_FIRST, rescreen=True)  # fmt: skip
+    assert library.tried([first, again]) == 3, "a re-screen's idle points are its window's, not the first's"
+    assert library.count() == 7, "the ledger keeps every planned row"
+
+
+def test_results_rank_at_the_count_of_points_that_entered(world, monkeypatch):
+    batch, _seen = world
+    run = eg.ab.driver.run
+
+    def base_only(chosen, history, days, *, book, **kw):
+        book = run(chosen, history, days, book=book, **kw)
+        base = next(iter(chosen))  # the candidate as published comes first
+        book.trades[:] = [t for t in book.trades if t["arm"] == base]
+        return book
+
+    monkeypatch.setattr(eg.ab.driver, "run", base_only)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None, library.SUGGESTED))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0, out
+    doc = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+    idle = [r["id"] for r in doc["rows"] if not r["trades"]]
+    assert idle and len(idle) < len(doc["rows"]), doc["rows"]
+    assert library.results()["library_trials"] == library.count() - len(idle) == library.tried()
