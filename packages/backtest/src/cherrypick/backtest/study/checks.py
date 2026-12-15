@@ -86,10 +86,12 @@ def tail_check(
     resamples: int,
     seed: int,
     sessions: int | None = None,
+    max_ratio: float = 1.0,
 ) -> dict:
     """Bar 2: the 99th-percentile drawdown over `per_year` trades (the bootstrap of `nets` in time
-    order) is smaller than `per_year` trades of mean net. `sessions` (how many sessions the trades
-    span) sets the bootstrap's mean block, as `killcriteria.derive` reads it."""
+    order) is smaller than `max_ratio` times `per_year` trades of mean net. `max_ratio` is the rule's
+    declared `tail.max_ratio`; a rule that declares none reads at one year. `sessions` (how many
+    sessions the trades span) sets the bootstrap's mean block, as `killcriteria.derive` reads it."""
     n = len(nets)
     if n < min_n:
         return {"n": n, "verdict": NO_VERDICT, "why": f"{n} trades, under {min_n}"}
@@ -104,7 +106,7 @@ def tail_check(
         return {"n": n, "verdict": NO_VERDICT, "why": f"under {dd['min_evidence']} trades for the bootstrap"}
     year = mean * per_year
     p99 = dd["drawdown_block"] / TAIL_SCALE
-    ok = mean > 0 and p99 < year
+    ok = mean > 0 and p99 < max_ratio * year
     return {
         "n": n,
         "per_year": per_year,

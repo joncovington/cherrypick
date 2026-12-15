@@ -253,3 +253,38 @@ def test_coverage_counts_go_with_a_declared_floor_only():
 def test_a_malformed_holm_or_coverage_is_refused(extra):
     with pytest.raises(ru.BadRule):
         ru.check_rule({**RULE, **extra})
+
+
+# --------------------------------------------------------------------------- the tail bar's multiple
+def between(r):
+    """Earns, with a 99th-percentile year drawdown between one and two years of its net."""
+    return r.gauss(0.004, 0.03)
+
+
+def at_two_years(rule=RULE):
+    return {**rule, "tail": {**rule["tail"], "max_ratio": 2.0}}
+
+
+def test_a_rule_declared_at_two_years_passes_what_one_year_fails():
+    one = {**RULE, "splits": []}
+    one.pop("holdout_min_n")
+    rows = weekly("2010-01-01", 600, between)
+    old = ru.evaluate(one, {"A": rows})
+    tail = old["arms"]["A"]["parts"][0]["bars"]["tail"]
+    assert tail["year_net"] < tail["drawdown_p99_year"] < 2 * tail["year_net"]
+    assert old["verdict"] == {"A": ck.FAIL} and old["arms"]["A"]["parts"][0]["failed"] == ["tail"]
+    new = ru.evaluate(at_two_years(one), {"A": rows})
+    assert new["verdict"] == {"A": ck.PASS}
+
+
+def test_the_block_echoes_the_rule_as_declared_with_or_without_the_multiple():
+    rows = weekly("2018-01-05", 156, good) + weekly("2021-01-01", 60, good, seed=2)
+    assert "max_ratio" not in ru.evaluate(RULE, {"A": rows})["rule"]["tail"]
+    assert ru.evaluate(at_two_years(), {"A": rows})["rule"]["tail"]["max_ratio"] == 2.0
+
+
+@pytest.mark.parametrize("value", [1.0, 1.5, 3, "2.0", None])
+def test_the_multiple_has_one_spelling(value):
+    with pytest.raises(ru.BadRule):
+        ru.check_rule({**RULE, "tail": {**RULE["tail"], "max_ratio": value}})
+    ru.check_rule(at_two_years())

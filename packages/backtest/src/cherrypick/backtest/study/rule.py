@@ -102,6 +102,10 @@ from . import checks as ck
 KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits"}
 OPTIONAL = {"holm", "coverage", "years"}
 TAIL_KEYS = {"per_year", "resamples", "seed"}
+#: The tail bar's multiple of a year's net, the one value a rule may declare as `tail.max_ratio`. A
+#: rule without the key reads at one year, so each bar has one spelling and an older rule's echo
+#: never changes.
+TAIL_MAX_RATIO = 2.0
 HOLM_KEYS = {"alpha", "bars"}
 HOLM_BARS = {"capital", "delta"}
 COVERAGE_KEYS = {"max_skipped_share"}
@@ -137,8 +141,10 @@ def check_rule(rule) -> dict:
         if k in rule and (not isinstance(rule[k], int) or rule[k] < 1):
             raise BadRule(f"RULE: {k} must be a whole number of trades, 1 or more")
     tail = rule["tail"]
-    if not isinstance(tail, dict) or set(tail) != TAIL_KEYS:
-        raise BadRule(f"RULE: tail needs exactly {sorted(TAIL_KEYS)}")
+    if not isinstance(tail, dict) or set(tail) - {"max_ratio"} != TAIL_KEYS:
+        raise BadRule(f"RULE: tail needs exactly {sorted(TAIL_KEYS)}, and max_ratio when it declares one")
+    if "max_ratio" in tail and (isinstance(tail["max_ratio"], bool) or tail["max_ratio"] != TAIL_MAX_RATIO):
+        raise BadRule(f"RULE: tail.max_ratio is {TAIL_MAX_RATIO}, or absent for one year")
     if tail["per_year"] != "sample" and (not isinstance(tail["per_year"], int) or tail["per_year"] < 1):
         raise BadRule("RULE: tail.per_year is a whole number or 'sample'")
     if not isinstance(rule["delta"], bool):
@@ -294,7 +300,7 @@ def judge_part(rule: dict, rows: list[dict], min_n: int, so_far: list[dict] | No
     per_year = per_year_of(tail_rows) if tail["per_year"] == "sample" else tail["per_year"]
     tail_out = ck.tail_check(
         [r["net"] for r in tail_rows], per_year=per_year, min_n=min_n, resamples=tail["resamples"],
-        seed=tail["seed"],
+        seed=tail["seed"], max_ratio=tail.get("max_ratio", 1.0),
     )  # fmt: skip
     tail_out["reads"] = "so far" if so_far is not None else "this part"
     delta = (
