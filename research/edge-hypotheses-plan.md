@@ -822,3 +822,7 @@ file. The early items' provisional looks and pass tests are in
 ### 154. Four stops on MEIC's live rule against its own 2.0x, from 2020: 1.8x, 2.2x, a tighter surviving side, and the short leg only
 
 [Declaration](items/item154.md)
+
+### 155. SPX's close against its largest-exposure strike on each side, read against the mirror point, from 2020
+
+[Declaration](items/item155.md)
