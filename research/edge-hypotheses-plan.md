@@ -792,3 +792,7 @@ file. The early items' provisional looks and pass tests are in
 ### 146. A video's SPX weekly super bull: a put spread at last week's low pays for a call spread ending at its high, held to settlement or stopped at half its max loss
 
 [Declaration](items/item146.md)
+
+### 148. Item 144's out-of-the-money call diagonals, entered once both monthlies are listed and judged one month at a time
+
+[Declaration](items/item148.md)
