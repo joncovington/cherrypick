@@ -58,7 +58,7 @@ REPLAY_CORRECTIONS = ()
 RULE = {
     "t_bar": 2.0,
     "min_n": 100,
-    "tail": {"per_year": "sample", "resamples": 10000, "seed": 147},
+    "tail": {"per_year": "sample", "resamples": 10000, "seed": 147, "max_ratio": 2.0},
     "delta": True,
     "splits": [],
     "coverage": {"max_skipped_share": 0.10},

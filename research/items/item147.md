@@ -36,8 +36,9 @@ spread on a prior VIX close above 18; a different structure and tenor.
   with core's fees. Halfway to the natural fill is the stress, and mid is context.
 - **Pass-or-fail rule** (`RULE`): the kit's three bars on `hold` at t bar 2.
   - **Capital bar:** net less the 3-month bill on the buying power.
-  - **Tail bar:** the 99th-percentile one-year drawdown under a year of mean net, with trades per year
-    as sampled, 10,000 resamples and seed 147.
+  - **Tail bar:** the 99th-percentile one-year drawdown under two years of mean net (the bar for
+    declarations from item 147 on, set before this item was run), with trades per year as sampled,
+    10,000 resamples and seed 147.
   - **Delta bar:** net less the entry delta financed on the buying power.
   - Fewer than 100 judged weeks, or more than 10% of the judged weeks unpriced, is no verdict. One
     judged arm, so no Holm.
@@ -74,7 +75,7 @@ spread on a prior VIX close above 18; a different structure and tenor.
   "measure": "per week, item 146's hold arm unchanged (its script called): on the week's last full session at 15:45 on next week's SPXW weekly, the put spread at the week's low and the call spread ending at its high, entered only for a credit, held to the cash settlement; taken only when the entry session's prior Cboe VIX close is above 25; net of core's fees and the suite's slippage model, capital the put width less the credit",
   "expected": "with VIX above 25, put skew pays enough credit that the weekly super bull earns over the bill and the financed delta on weeks item 146 never read",
   "sample": "a retest: judged only on weeks entering before 2020-01-03 (item 146's first week), once a Standard fetch carries the stores there, read once; the weeks from 2020-01-03 on are reported beside, never judged; < 100 judged weeks or > 10% unpriced = no verdict",
-  "rule": "RULE: splits [], the kit's capital, tail (seed 147, 10,000 resamples) and delta bars at t bar 2 on hold over the judged weeks; min 100 weeks",
+  "rule": "RULE: splits [], the kit's capital, tail (seed 147, 10,000 resamples, two years of mean net) and delta bars at t bar 2 on hold over the judged weeks; min 100 weeks",
   "mechanism": "when fear is high the put spread at last week's low is sold at its richest skew, paying for the call spread with credit to spare, and fearful markets tend to bounce within a week",
   "card": {
     "purpose": "Find out whether item 146's weekly super bull works when taken only after a VIX close above 25, on older weeks that played no part in choosing that filter.",
