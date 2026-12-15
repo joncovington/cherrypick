@@ -372,7 +372,13 @@ def test_each_arm_is_split_by_the_vix_band_of_the_close_before_its_entry():
     rows = [_trade(d, 1.0 + (i % 3)) for i, d in enumerate(days[:60])]
     table = longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, vix))["arms"]["a"]
     by = {r["band"]: r for r in table["bands"]["rows"]}
-    assert [r["band"] for r in table["bands"]["rows"]] == ["low", "elevated", "high", "crisis", "no prior close"]
+    assert [r["band"] for r in table["bands"]["rows"]] == [
+        "low",
+        "elevated",
+        "high",
+        "crisis",
+        "no prior close",
+    ]
     assert (by["no prior close"]["n"], by["low"]["n"], by["high"]["n"]) == (1, 29, 30)
     assert by["elevated"] == {"band": "elevated", "top": 25.0, "n": 0} and by["crisis"]["top"] is None
     assert sum(r["n"] for r in by.values()) == 60
@@ -424,7 +430,10 @@ def test_the_reference_sets_the_arms_tail_ratio_beside_holding_the_market():
     assert again["arms"]["a"]["tail_reference"] == ref
     assert "verdict" not in _keys(ref)
     two = _tail_block(OWN_TAIL, {**RULE_TAIL, "max_ratio": 2.0})
-    assert longrun.long_run(two, {"a": rows}, [], market=(closes, {}))["arms"]["a"]["tail_reference"]["bar"] == 2.0
+    assert (
+        longrun.long_run(two, {"a": rows}, [], market=(closes, {}))["arms"]["a"]["tail_reference"]["bar"]
+        == 2.0
+    )
 
 
 @pytest.mark.parametrize(

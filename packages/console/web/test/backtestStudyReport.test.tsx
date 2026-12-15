@@ -308,6 +308,76 @@ describe("the long run, year by year", () => {
     );
     expect(note).toContain("A hard year is one the control arm lost.");
   });
+
+  const BANDS = {
+    words: null,
+    rows: [
+      { band: "low", top: 18, n: 120, net: 900, mean: 7.5, t: 1.42 },
+      { band: "elevated", top: 25, n: 22, net: -310, mean: -14.09, t: null },
+      { band: "crisis", top: null, n: 0, net: null, mean: null, t: null },
+    ],
+  };
+  const REFERENCE = {
+    bar: 2,
+    ratio: 1.37,
+    why: null,
+    market: { symbol: "SPY", from: "2020-01-03", to: "2026-12-11", weeks: 362, ratio: 3.81, words: null },
+  };
+
+  it("draws an arm's VIX bands in place of its years, with the whole run under them", () => {
+    const html = renderToString(<LongRun tables={[{ file: "results.json", arms: [{ ...one("wide"), bands: BANDS }], bills: null }]} />);
+    expect(html).toContain("The long run, by VIX band");
+    expect(html).not.toContain("rising, calm");
+    expect(html).toContain("<th>VIX band</th><th>trades</th><th>net</th><th>mean</th><th>capital t</th>");
+    expect(html).toMatch(/low<span class="muted"> VIX to 18<\/span><\/td><td>120<\/td>/);
+    expect(html).toContain("<td>1.42</td>");
+    // Under the kit's floor of trades the band's t is a dash, and an empty band is its count alone.
+    expect(html).toMatch(/<td>22<\/td><td class="[^"]*">[^<]*310\.00<\/td><td class="[^"]*">[^<]*14\.09<\/td><td>—<\/td>/);
+    expect(html).toMatch(/<td>crisis<\/td><td>0<\/td><td[^>]*>—<\/td><td[^>]*>—<\/td><td>—<\/td>/);
+    expect(html).toMatch(/<b>ALL<\/b><\/td><td>150<\/td>/);
+  });
+
+  it("keeps the year table under the yearly rule and for a result with no bands, the bands under the years", () => {
+    const held = { words: "held", held: true };
+    const yearly = {
+      ...one("wide"),
+      years: [y({ against: held })],
+      bands: BANDS,
+    };
+    const html = renderToString(<LongRun tables={[{ file: "results.json", arms: [yearly], bills: null }]} />);
+    expect(html).toContain("The long run, year by year");
+    expect(html).toContain("rising, calm");
+    expect(html.indexOf("rising, calm")).toBeLessThan(html.indexOf("<th>VIX band</th>"));
+
+    const old = renderToString(<LongRun tables={[{ file: "results.json", arms: [one("wide")], bills: null }]} />);
+    expect(old).toContain("rising, calm");
+    expect(old).not.toContain("VIX band");
+
+    const words = { rows: [], words: "no Cboe VIX history in the market files" };
+    const unread = renderToString(<LongRun tables={[{ file: "results.json", arms: [{ ...one("wide"), bands: words }], bills: null }]} />);
+    expect(unread).toContain("rising, calm");
+    expect(unread).toContain("no Cboe VIX history in the market files");
+  });
+
+  it("sets the arm's tail ratio beside the market's over the same window, or the study's words", () => {
+    const html = renderToString(
+      <LongRun tables={[{ file: "results.json", arms: [{ ...one("wide"), bands: BANDS, tailReference: REFERENCE }], bills: null }]} />,
+    );
+    expect(html).toContain("<th>tail ratio</th><th>judged under</th><th>holding SPY</th><th>window</th>");
+    expect(html).toContain("<td>1.37</td><td>2.0</td><td>3.81</td><td>2020-01-03 to 2026-12-11</td>");
+
+    const none = {
+      bar: 1,
+      ratio: null,
+      why: "mean net is not positive",
+      market: { symbol: "SPY", from: null, to: null, weeks: null, ratio: null, words: "no closes over the window" },
+    };
+    const said = renderToString(
+      <LongRun tables={[{ file: "results.json", arms: [{ ...one("wide"), tailReference: none }], bills: null }]} />,
+    );
+    expect(said).toContain("<td>mean net is not positive</td><td>1.0</td><td>no closes over the window</td><td>—</td>");
+    expect(said).toContain("rising, calm");
+  });
 });
 
 describe("the Report tab's compare link", () => {

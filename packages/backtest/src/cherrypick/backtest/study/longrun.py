@@ -188,7 +188,9 @@ def band_rows(rows: list[dict], vix: Mapping[str, float]) -> dict:
 
 def _deciding_tail(arm: dict) -> dict | None:
     """The tail bar that decided the arm: a yearly rule's history, or the last part read."""
-    read = [p for p in [arm.get("history"), *(arm.get("parts") or [])] if p and (p.get("bars") or {}).get("tail")]
+    read = [
+        p for p in [arm.get("history"), *(arm.get("parts") or [])] if p and (p.get("bars") or {}).get("tail")
+    ]
     if arm.get("history") and read:
         return read[0]["bars"]["tail"]
     return read[-1]["bars"]["tail"] if read else None

@@ -32,7 +32,6 @@ window held out.
 
 from __future__ import annotations
 
-import bisect
 import math
 from datetime import date, timedelta
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type {
   StudyAdviceKind,
   StudyAgainstBills,
+  StudyBandRow,
   StudyLongRun,
   StudyLongRunArm,
   StudyMeasureKey,
@@ -9,6 +10,7 @@ import type {
   StudyReportArm,
   StudyRow,
   StudyStat,
+  StudyTailReference,
 } from "@console/shared";
 import { signTone, useBridged } from "../../lib/bridged";
 import { fmtCash, fmtNum, plural } from "../../lib/format";
@@ -20,7 +22,8 @@ import { CompareStudyLink } from "../Compare/CompareStudyLink";
 /**
  * A study's Report tab (orchestrator `study-report`): what the figures say, what to do next, the
  * gates in plain words, every arm charted on the measure you pick, the arm table, and each arm's
- * long run year by year where the study wrote one. Every figure,
+ * long run where the study wrote one (by VIX band, or year by year under the yearly rule and for an
+ * older result), with its tail ratio beside the market's. Every figure,
  * sentence and piece of advice is the orchestrator's (`studyreport.py`); this draws and prints them
  * and works nothing out, so a reading here can never disagree with the one the CLI gives.
  */
@@ -425,6 +428,101 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
   );
 }
 
+/** A band's name with the highest VIX close it holds. */
+function bandLabel(b: StudyBandRow) {
+  return (
+    <>
+      {b.band}
+      {b.top !== null ? <span className="muted">{` VIX to ${fmtNum(b.top, 0)}`}</span> : null}
+    </>
+  );
+}
+
+/** One arm's trades by VIX band and its whole-run row, the figures the study's. A band under the
+ *  kit's floor of trades shows a dash for its t; an empty band shows its count alone. */
+function BandTable({ arm, rows }: { arm: StudyLongRunArm; rows: StudyBandRow[] }) {
+  return (
+    <table className="data-table study-long-run-bands">
+      <thead>
+        <tr>
+          <th>VIX band</th>
+          <th>trades</th>
+          <th>net</th>
+          <th>mean</th>
+          <th>capital t</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((b) => (
+          <tr key={b.band}>
+            <td>{bandLabel(b)}</td>
+            <td>{b.n}</td>
+            <td className={signTone(b.net)}>{b.net === null ? "—" : fmtCash(b.net)}</td>
+            <td className={signTone(b.mean)}>{b.mean === null ? "—" : fmtCash(b.mean)}</td>
+            <td>{b.t === null ? "—" : fmtNum(b.t, 2)}</td>
+          </tr>
+        ))}
+        <tr className="study-long-run-all">
+          <td>
+            <b>ALL</b>
+          </td>
+          <td>{arm.all.n ?? "—"}</td>
+          <td className={signTone(arm.all.net)}>{fmtCash(arm.all.net)}</td>
+          <td>—</td>
+          <td>—</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** The arm's tail ratio beside the market's over the same window: a reading, with the study's words
+ *  where either has no figure. */
+function TailReference({ reference }: { reference: StudyTailReference }) {
+  const m = reference.market;
+  const window = m.from !== null && m.to !== null ? `${m.from} to ${m.to}` : "—";
+  return (
+    <table className="data-table study-tail-reference">
+      <thead>
+        <tr>
+          <th>tail ratio</th>
+          <th>judged under</th>
+          <th>{`holding ${m.symbol}`}</th>
+          <th>window</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{reference.ratio === null ? (reference.why ?? "—") : fmtNum(reference.ratio, 2)}</td>
+          <td>{fmtNum(reference.bar, 1)}</td>
+          <td>{m.ratio === null ? (m.words ?? "—") : fmtNum(m.ratio, 2)}</td>
+          <td>{window}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Whether a study judges by years (the yearly rule): its year table then stays, with the bands under it. */
+function judgedByYear(arm: StudyLongRunArm): boolean {
+  return arm.all.against !== null || arm.years.some((y) => y.against !== null);
+}
+
+/** An arm's long run: by VIX band where the study wrote one, year by year under the yearly rule
+ *  and for a result written before the band split, then its tail beside the market's. */
+function ArmLongRun({ arm }: { arm: StudyLongRunArm }) {
+  const rows = arm.bands?.rows ?? [];
+  const years = rows.length === 0 || judgedByYear(arm);
+  return (
+    <>
+      {years ? <LongRunTable arm={arm} /> : null}
+      {rows.length > 0 ? <BandTable arm={arm} rows={rows} /> : null}
+      {rows.length === 0 && arm.bands?.words ? <p className="muted study-report-note">{arm.bands.words}</p> : null}
+      {arm.tailReference ? <TailReference reference={arm.tailReference} /> : null}
+    </>
+  );
+}
+
 /** Where an arm's table stops: each part its verdict did not read. */
 function Stops({ arm }: { arm: StudyLongRunArm }) {
   const parts = arm.leftOut.map((p) =>
@@ -451,14 +549,16 @@ function BillsNote({ tables }: { tables: StudyLongRun[] }) {
 export function LongRun({ tables }: { tables: StudyLongRun[] }) {
   if (tables.length === 0) return null;
   const many = tables.length > 1 || tables.some((t) => t.arms.length > 1);
+  const arms = tables.flatMap((t) => t.arms);
+  const byBand = arms.every((a) => (a.bands?.rows.length ?? 0) > 0 && !judgedByYear(a));
   return (
     <section className="study-report-table study-long-run">
-      <h4>The long run, year by year</h4>
+      <h4>{byBand ? "The long run, by VIX band" : "The long run, year by year"}</h4>
       {tables.flatMap((t) =>
         t.arms.map((a) => (
           <div key={`${t.file}|${a.arm}`}>
             {many ? <div className="card-subhead">{tables.length > 1 ? `${a.arm} · ${t.file}` : a.arm}</div> : null}
-            <LongRunTable arm={a} />
+            <ArmLongRun arm={a} />
             <Stops arm={a} />
           </div>
         )),

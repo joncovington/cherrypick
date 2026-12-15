@@ -196,7 +196,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `~/.cherrypick` and never enter this public repo, a PR, an issue or a published artifact; the data
   must stay purgeable (a marked directory the backup skips). The network is reached by the fetch only,
   the key lives in the keyring only, and a run is a pure function of the local store. A study result's
-  year-by-year long run also reads two public local files, by file and read-only: SPY's daily closes
+  long run (by year and by VIX band, with its tail beside SPY's) also reads two public local files, by file and read-only: SPY's daily closes
   from the technicals stock history and the Cboe VIX file. The VIX pass also reads the gex recorder's
   `gex_history.db`, read-only through `cherrypick.core`, to copy its VIX rows into a vendor store's session
   the vendor left without one. No AI, no broker. The

@@ -461,6 +461,44 @@ def _long_run_year(y) -> dict | None:
     }
 
 
+def _band_row(r) -> dict | None:
+    if not isinstance(r, dict) or not _str(r.get("band")) or not _whole(r.get("n")):
+        return None
+    out = {"band": r["band"], "top": _num_or(r, "top"), "n": r["n"]}
+    if r["n"]:
+        out.update(net=_num_or(r, "net"), mean=_num_or(r, "mean"), t=_num_or(r, "t"))
+    return out
+
+
+def _bands_block(b) -> dict | None:
+    """An arm's trades by VIX band as the study wrote them, or its words; None for a block that is
+    neither."""
+    if not isinstance(b, dict) or not isinstance(b.get("rows"), list):
+        return None
+    rows = [_band_row(r) for r in b["rows"]]
+    if any(r is None for r in rows) or not (rows or _str(b.get("words"))):
+        return None
+    return {"rows": rows, "words": _str(b.get("words"))}
+
+
+def _tail_reference(t) -> dict | None:
+    """An arm's tail ratio, the multiple it was judged at and the market's over the same window."""
+    if not isinstance(t, dict) or not _num(t.get("bar")) or not isinstance(t.get("market"), dict):
+        return None
+    m = t["market"]
+    if not _str(m.get("symbol")):
+        return None
+    market = {
+        "symbol": m["symbol"],
+        "from": _day(m.get("from")),
+        "to": _day(m.get("to")),
+        "weeks": _num_or(m, "weeks"),
+        "ratio": _num_or(m, "ratio"),
+        "words": _str(m.get("words")),
+    }
+    return {"bar": t["bar"], "ratio": _num_or(t, "ratio"), "why": _str(t.get("why")), "market": market}
+
+
 def _long_run_arm(arm: str, t) -> dict | None:
     if not isinstance(t, dict):
         return None
@@ -468,7 +506,12 @@ def _long_run_arm(arm: str, t) -> dict | None:
     whole = t.get("all") if isinstance(t.get("all"), dict) else {}
     if not years or not _num(whole.get("net")):
         return None
+    extra = {
+        "bands": _bands_block(t.get("bands")),
+        "tail_reference": _tail_reference(t.get("tail_reference")),
+    }
     return {
+        **{k: v for k, v in extra.items() if v is not None},
         "arm": arm,
         "years": years,
         "all": {
@@ -497,8 +540,9 @@ def _bills(b) -> dict | None:
 
 def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
     """Each result file's year-by-year table (`long_run`), as `[{file, arms: [{arm, years, all,
-    left_out}]}]`, its figures as the study wrote them and where a partial year starts or stops. A study
-    whose holdout was seen keeps only its design files'."""
+    left_out}]}]` (an arm also carries `bands`, its trades by VIX band, and `tail_reference`, its tail
+    ratio beside the market's, when the study wrote them), its figures as the study wrote them and
+    where a partial year starts or stops. A study whose holdout was seen keeps only its design files'."""
     out = []
     for f in files:
         block = f["data"].get("long_run") if isinstance(f["data"], dict) else None
