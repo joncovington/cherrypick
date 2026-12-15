@@ -246,7 +246,8 @@ which overrides the dataset's: `full`, the full set's, starts at 2020-01-01. A s
 
 **A session settles on the official close** (`officialcloses.py`). `daily_closes` holds the vendor's
 index close where the account's index tier reaches the session, else the close in the index's public
-daily file (`core.volindex.closes`, source `cboe:index_close`). Only a session neither holds (an ETF
+daily file (`core.volindex.closes`, source `cboe:index_close`; XSP takes a tenth of SPX's, to the
+cent). Only a session neither holds (an ETF
 or a stock, or a day the file has not reached) carries the session's last underlying price, labelled
 `last_underlying`: not the print, and a study that needs the print refuses it by its label. The
 `official-closes` verb counts a store's last prices the public file can replace, and writes them with
