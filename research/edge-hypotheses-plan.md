@@ -679,6 +679,10 @@ file. The early items' provisional looks and pass tests are in
 
 [Declaration](items/item116.md)
 
+### 117. A video's hedged put broken-wing butterfly on SPX: does it earn its keep after costs, on the capital it ties up?
+
+[Declaration](items/item117.md)
+
 ### 118. The flyagonal: a call broken-wing butterfly above SPX and a put diagonal below it across a weekend, out at a quarter of its risk
 
 [Declaration](items/item118.md)
