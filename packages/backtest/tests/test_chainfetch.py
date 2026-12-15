@@ -343,6 +343,20 @@ def test_a_path_with_a_hole_is_refused_and_retried_and_days_before_the_listing_a
     assert out["empty"] == 1
 
 
+def test_a_hole_the_vendor_leaves_again_is_settled(tmp_path):
+    # Item 145's sample: nine paths each missing one middle session the vendor answers with no data
+    # every time. The repeat pass found the same hole; that is its fixed answer, not a failed fetch.
+    s = _settings(tmp_path)
+    first = chainfetch.fetch_paths(
+        s, FakeDays(no_data={("AAPL", "2024-02-14")}), PATHS[:1], log=lambda m: None
+    )
+    assert (first["refused"], first["settled"]) == (1, 0)  # a first hole is never settled
+    again = chainfetch.fetch_paths(
+        s, FakeDays(no_data={("AAPL", "2024-02-14")}), PATHS[:1], log=lambda m: None
+    )
+    assert (again["refused"], again["settled"]) == (1, 1)
+
+
 def test_judge_path_reads_a_paths_sessions_in_order():
     A, X, N = chainfetch.ANSWERED, chainfetch.ABSENT, chainfetch.NODATA
     assert chainfetch.judge_path([(N, 0), (A, 4), (X, 0), (A, 6)]) == ("complete", 2, 10, None)

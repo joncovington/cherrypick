@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **A path fetch whose sample the vendor leaves with the same hole twice is done, not failed.** A path
+  missing a middle session the vendor answers with no data (`path_gap`) is now one of the settled
+  refusals, so a repeat pass that finds only those holes again ends done with a warning instead of
+  holding its study's chain.
 - **`doctor` no longer warns about a streamer that is down off-hours.** Outside the session a producer
   is down by design and the watchdog starts it at the first in-session tick, so `doctor` now reads it
   OK, as the watchdog does. One that watches `overnight_symbols` still warns when down in extended
