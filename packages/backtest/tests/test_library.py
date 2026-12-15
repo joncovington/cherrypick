@@ -1528,14 +1528,18 @@ def test_a_candidate_no_store_holds_longer_keeps_the_suggested_window(world, mon
     assert plan["window_rule"] == library.SUGGESTED
 
 
+@pytest.mark.parametrize("where", ["skip_events", "avoid_events"])
 @pytest.mark.parametrize(("label", "rule"), [("FOMC", library.SUGGESTED), ("MonthEnd", library.STORE_SPAN)])
-def test_an_event_candidate_keeps_the_suggested_window(world, monkeypatch, label, rule):
+def test_an_event_candidate_keeps_the_suggested_window(world, monkeypatch, label, rule, where):
     """An event whose dates the calendar does not hold over the long window (FOMC before 2025) would be
     traded through there; one the calendar computes (a month's end) is known everywhere."""
     batch, _seen = world
     doc = json.loads(batch.read_text(encoding="utf-8"))
     cand = doc["candidates"][0]
-    cand["automation"]["skip_events"] = {"labels": [label], "through_expiry": False}
+    if where == "skip_events":
+        cand["automation"]["skip_events"] = {"labels": [label], "through_expiry": False}
+    else:
+        cand["automation"]["exit"] = {"avoid_events": {"labels": [label], "before_close_min": 60}}
     cand["trade_sha256"] = automationkey.spec_sha(
         {k: v for k, v in cand["automation"].items() if k != "enabled"}
     )
@@ -1571,3 +1575,12 @@ def test_the_spread_of_luck_is_read_among_points_of_the_same_window_rule():
     unmarked = {k: {a: b for a, b in p.items() if a != "rule"} for k, p in {**long, **short}.items()}
     marked = {k: {**p, "rule": library.SUGGESTED} for k, p in unmarked.items()}
     assert library.ranks(unmarked, 14) == library.ranks(marked, 14), "no rule kept reads suggested"
+
+
+def test_a_window_named_by_hand_is_marked_so_and_shares_neither_rules_spread(world):
+    batch, _seen = world
+    _, planned = _plan(batch)
+    plan = json.loads(Path(planned["plan"]).read_text(encoding="utf-8"))
+    assert plan["window_rule"] == library.BY_HAND
+    _main("run", "--plan", planned["plan"])
+    assert library.results()["results"][0]["window_rule"] == library.BY_HAND

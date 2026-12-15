@@ -48,7 +48,8 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   refused unless the replay reads the result's own store and sessions and gives its trades again.
   A retried `screen` queues it for a result that has neither.
 - **coverage** answers each named candidate's state and writes nothing: `screened`, `planned`,
-  `covered` (its window and store), `not_covered` (each uncovered need as the suggestion gave it, with
+  `covered` (the window a screen would plan on and its store), `not_covered` (each uncovered need as
+  the suggestion gave it, with
   its fixes, `library.fixes`) or `refused`. `screen` refuses on the same answer (`assess`). The
   orchestrator's `library-uncovered` review and `library-requeue` job (`libraryqueue`) ask it.
 - **adapt** writes a copy of one candidate our data does not cover with one named change
@@ -138,8 +139,8 @@ def plan_candidate(
     batch_path: Path, cid: str, start: str, end: str, source: str | None, rule: str = library.SUGGESTED
 ) -> dict:
     """Check one candidate, fix its split and grid, count its points in the ledger, then write its plan:
-    the answer `plan` prints. A plan is write-once. `rule` is what fixed the window (`library.STORE_SPAN`
-    from `screen` where the stores hold a longer span), kept in the plan."""
+    the answer `plan` prints. A plan is write-once. `rule` is what fixed the window, kept in the plan:
+    `screen` passes its own (`suggested`), and the `plan` verb, whose window a person names, `BY_HAND`."""
     stamp, batch, cand, read_from = the_batch(batch_path, cid)
     try:
         win = library.window(start, end)
@@ -194,10 +195,12 @@ def offered(arm: dict) -> list[dict]:
 
 
 def named_events(arm: dict) -> set[str]:
-    """Every event label the automation reads: the ones it skips and the ones its signals name."""
+    """Every event label the automation reads: the ones it skips entries on, the ones its exit closes
+    ahead of (`exit.avoid_events`) and the ones its signals name."""
     from cherrypick.automations import engine
 
-    return set((arm.get("skip_events") or {}).get("labels") or []) | engine.event_labels(arm)
+    listed = [arm.get("skip_events"), (arm.get("exit") or {}).get("avoid_events")]
+    return {x for part in listed for x in (part or {}).get("labels") or []} | engine.event_labels(arm)
 
 
 def long_window(cand: dict, window: list[str]) -> dict | None:
@@ -448,7 +451,9 @@ def _answer(work) -> int:
 
 def cmd_plan(args) -> int:
     return _answer(
-        lambda: plan_candidate(Path(args.batch), args.candidate, args.start, args.end, args.source)
+        lambda: plan_candidate(
+            Path(args.batch), args.candidate, args.start, args.end, args.source, library.BY_HAND
+        )
     )
 
 
@@ -457,8 +462,9 @@ def cmd_run(args) -> int:
 
 
 def screen(batch_path: Path, cid: str) -> dict:
-    """One candidate from batch to result, as the research queue runs it: its window from the module's
-    suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run. A
+    """One candidate from batch to result, as the research queue runs it: its window (`suggested`: the
+    longest its stores cover, else the module's suggestion), its plan (kept from an earlier attempt,
+    so a retry replays the same plan), its run. A
     candidate already screened answers with its result and replays nothing. A signal candidate whose
     placebo is not written yet has it queued, on a retry too: the queue refuses a second live row."""
     stamp, _batch, cand, _at = the_batch(batch_path, cid)

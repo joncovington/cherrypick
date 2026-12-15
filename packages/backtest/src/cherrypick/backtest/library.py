@@ -76,6 +76,8 @@ KIND_RESULT = "library"
 #: the candidate's stores cover whole (`library_screen.long_window`). A plan or result written before
 #: the rule was kept reads `SUGGESTED`.
 SUGGESTED, STORE_SPAN = "suggested", "store_span"
+#: A window a person named to the `plan` verb: neither rule's, so its points share neither's spread.
+BY_HAND = "by_hand"
 #: Why each point's sessions did not enter, replayed afterwards for a result written before its rows
 #: kept them (`reasons_file`). Never a result: `_docs` reads `KIND_RESULT` only.
 KIND_REASONS = "library-reasons"

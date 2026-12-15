@@ -3,8 +3,8 @@
 **What it queues.** For each candidate the advisor's scout admitted into batch `scout-<stamp>`, one
 `script` row (the queue's own allow-listed kind), study `library`, step `<stamp>-<candidate id>`, running
 `library_screen.py screen`. That row does the whole screen of the candidate when the queue reaches it:
-its window from the automations module's suggestion (a candidate our data does not cover is refused
-there and never counted), its plan (the split fixed and every point counted in the library's ledger,
+its window, the longest its stores cover or else the automations module's suggestion (a candidate our
+data does not cover is refused there and never counted), its plan (the split fixed and every point counted in the library's ledger,
 before anything is replayed), and the replay of the design part only. A row already live for a
 candidate is skipped by the queue's own refusal, and a candidate already screened finishes at once
 (`screen` answers with its result), so queuing a batch again only retries the candidates with no result.

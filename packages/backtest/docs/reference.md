@@ -451,9 +451,10 @@ beside the result, by point, once; each row's `placebo` reads "beats a random en
 until then. A candidate whose signal keeps filters is also queued its filtered control (`placebo
 --result --filtered`, `library-<stamp>-<id>.filtered-placebo.json`), read as each row's
 `placebo_filtered`. `library_screen.py screen --batch --candidate` is the research queue's job for one candidate
-(queued by the orchestrator's `library_queue`): its window and chain store from the automations module's
+(queued by the orchestrator's `library_queue`): whether our data covers it from the automations module's
 suggestion (`drafts.draft` from shipped defaults only, as the plan loads it; a candidate our data does
-not cover, or whose chains need different stores, is refused and never counted), then `plan`, then `run`,
+not cover, or whose chains need different stores, is refused and never counted), its window as below,
+then `plan`, then `run`,
 keeping an earlier attempt's plan on a retry; a candidate already screened answers with its result.
 **The window a new screen plans on** (`library_screen.long_window`, `window_rule` in the plan and the
 result) is the longest the candidate's stores cover whole: of the windows the automations module offers
@@ -461,11 +462,12 @@ a run from what the stores hold (`enrollment.windows`, the Builder's own list, t
 licence allows new work), the one that starts earliest and is not thin, the first offered on a tie
 (`store_span`). Where none starts before the suggestion's twelve months, the suggestion's window and
 store (`suggested`). No person chooses it. A candidate that reads an event whose dates the calendar does
-not hold over all of the long window (an event it skips or a signal names) keeps the suggested window,
+not hold over all of the long window (one it skips entries on, one its exit closes ahead of, or one a signal names) keeps the suggested window,
 since an unknown date passes its gate and it would trade through events its rule skips. Whether our data
 covers a candidate is still the suggestion's answer alone. The split is two thirds of the way through
 whichever window is taken. **The boundary is 2026-12-15:** a plan written before it carries no rule and
-reads `suggested`, and a candidate planned before it keeps its plan and its window.
+reads `suggested`, and a candidate planned before it keeps its plan and its window. A window a person
+names to the `plan` verb is marked `by_hand` and shares neither rule's spread.
 `library_screen.py coverage --batch --candidate [--candidate ..]` answers each named candidate's state and
 writes nothing: `screened`, `planned`, `covered` (window and store), `not_covered` or `refused`, from the
 same check `screen` refuses on (`assess`). A `not_covered` candidate carries each uncovered need as the
