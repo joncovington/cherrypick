@@ -127,5 +127,15 @@ def test_the_check_reports_a_bad_block_in_the_plan(tmp_path):
 
 def test_the_repo_plans_blocks_are_sound():
     # Every register-row block in the repo's own plan parses (CI sees the plan, never the register).
-    _rows, problems = hy.plan_rows((hy.repo_root() / hy.PLAN).read_text(encoding="utf-8"))
-    assert problems == []
+    _rows, problems = hy.declared_rows(hy.repo_root() / hy.PLAN)
+    assert problems + hy.index_problems(hy.repo_root() / hy.PLAN) == []
+
+
+def test_the_repo_plans_forward_blocks_are_sound():
+    # A forward block is read by `forward-checks` only once the register holds its row, and the
+    # register never changes a row it holds, so CI checks each one in the plan before it is imported.
+    from cherrypick.orchestrator.forwardcheck import problems as forward_problems
+
+    rows, _problems = hy.declared_rows(hy.repo_root() / hy.PLAN)
+    bad = {r["id"]: forward_problems(r["forward"]) for r in rows if "forward" in r}
+    assert {n: p for n, p in bad.items() if p} == {}

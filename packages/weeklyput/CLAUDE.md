@@ -5,7 +5,9 @@ monthly, sell the put nearest 10 delta on SPX (SPXW), SPY, QQQ and IWM seven cal
 the expiry, and hold it to the expiry's posted close. No hedge, no stop, no exit. **Paper-only,
 credential-free, no live path** (posture: root file). Ledger:
 `~/.cherrypick/data/weeklyput/paper_trades.db`. Declared for paper as item 69
-(`research/edge-hypotheses-plan.md`).
+(`research/edge-hypotheses-plan.md`). The same experiment also exists as the `weekly-put` group in
+`packages/automations` (shipped off); its record is separate and never pooled with this module's, and
+this module runs beside it until item 69 has its cycles.
 
 A second arm, `spread-long3`, sells the same put and buys the put nearest 3 delta below it at the
 same close: item 78's `long3`, which **failed** its backtest on every bar. It runs in paper as item

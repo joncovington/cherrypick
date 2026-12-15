@@ -29,7 +29,7 @@ describe("an experiment switched off", () => {
 });
 
 /**
- * The paper-only experiments and the retired flies on
+ * The paper-only experiments on
  * one page, a card each, every figure the module's own summary read.
  */
 
@@ -52,10 +52,8 @@ describe("the Experiments page", () => {
     expect(html).toContain("drawdown, not return"); // contango's status line
   });
 
-  it("keeps flies as a record, in the repo's own words, never inventing why", () => {
-    const html = render();
-    expect(html).toContain('data-experiment="flies"');
-    expect(html).toContain("Retired by the developer in the live config on 2026-10-19; may be reinstated at a later date");
+  it("has no card for the retired flies", () => {
+    expect(render()).not.toContain('data-experiment="flies"');
   });
 
   it("names the last traded day only when it is not today", () => {

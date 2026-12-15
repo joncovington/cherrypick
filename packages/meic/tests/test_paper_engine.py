@@ -3775,3 +3775,42 @@ def test_stabilization_gate_unknown_threshold_mode_fails_closed(tmp_path):
     now = datetime.fromisoformat(f"{day}T11:35:00").replace(tzinfo=et)
     out = stabilization_gate.snapshot_verdicts("SPX", day, now, trail_path=db, threshold_mode="weekly")
     assert out == {"multi": None, "perday": None}
+
+
+# ── The delta target's VIX bands (core.volindex.MEIC_BANDS) ──────────────────
+
+
+@pytest.mark.parametrize(
+    ("vix", "target"),
+    [(None, 0.18), (18.0, 0.16), (18.01, 0.14), (25.0, 0.14), (25.01, 0.12), (35.0, 0.12), (35.01, 0.10)],
+)
+def test_the_delta_target_steps_at_each_band_top(vix, target):
+    from cherrypick.meic import paper_loop
+
+    assert paper_loop._delta_target({}, vix) == target
+
+
+def test_a_configured_band_top_still_wins():
+    from cherrypick.meic import paper_loop
+
+    assert paper_loop._delta_target({"vix_band_low_max": 20}, 19.0) == 0.16
+
+
+def test_the_delta_targets_default_bands_are_cores(monkeypatch):
+    from cherrypick.core import volindex
+
+    from cherrypick.meic import paper_loop
+
+    moved = (("low", 10.0), ("elevated", 12.0), ("high", 14.0), ("crisis", float("inf")))
+    monkeypatch.setattr(volindex, "MEIC_BANDS", moved)
+    assert [paper_loop._delta_target({}, v) for v in (10.0, 11.0, 13.0, 15.0)] == [0.16, 0.14, 0.12, 0.10]
+
+
+def test_the_example_configs_band_tops_are_cores():
+    from cherrypick.core import volindex
+
+    example = json.loads(
+        (Path(__file__).resolve().parents[1] / "config.example.json").read_text(encoding="utf-8")
+    )
+    tops = [example[k] for k in ("vix_band_low_max", "vix_band_elevated_max", "vix_band_high_max")]
+    assert tops == [top for _, top in volindex.MEIC_BANDS[:3]]

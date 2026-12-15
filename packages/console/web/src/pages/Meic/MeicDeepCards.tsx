@@ -48,20 +48,29 @@ function NlvChart({ points }: { points: Array<{ date: string; nlv: number }> }) 
   const rising = ys[ys.length - 1]! >= ys[0]!;
   const sx = (i: number) => m.l + (i / (points.length - 1)) * (width - m.l - m.r);
   const sy = (v: number) => m.t + ((y1 - v) / Math.max(y1 - y0, 1)) * (height - m.t - m.b);
+  const colour = rising ? "var(--pos)" : "var(--neg)";
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      role="img"
-      aria-label="NLV over time"
-      style={{ width: "100%", height: "auto", display: "block" }}
-    >
-      <polyline
-        points={points.map((p, i) => `${sx(i).toFixed(1)},${sy(p.nlv).toFixed(1)}`).join(" ")}
-        fill="none"
-        stroke={rising ? "var(--pos)" : "var(--neg)"}
-        strokeWidth={1.6}
-      />
-    </svg>
+    <>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="NLV over time"
+        style={{ width: "100%", height: "auto", display: "block" }}
+      >
+        <polyline
+          points={points.map((p, i) => `${sx(i).toFixed(1)},${sy(p.nlv).toFixed(1)}`).join(" ")}
+          fill="none"
+          stroke={colour}
+          strokeWidth={1.6}
+        />
+      </svg>
+      <div className="pf-legend pf-legend-small">
+        <span>
+          <span className="pf-swatch" style={{ background: colour }} aria-hidden="true" />
+          Account value (NLV)
+        </span>
+      </div>
+    </>
   );
 }
 

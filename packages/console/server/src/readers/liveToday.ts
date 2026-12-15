@@ -39,6 +39,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { sumIfAllRecorded } from "@console/shared";
 import type {
+  LadderLiveSummary,
   LadderLiveStatus,
   LiveAttentionItem,
   LiveDryRun,
@@ -599,7 +600,51 @@ const LADDER_LIVE_WITHIN_SECONDS = 180;
  * no limit is stated here and the live tab shows the module's own gates; and the live ledger keeps no mark
  * on a held lot, so what it holds is unmarked and the suite's unrealised total says so rather than part-summing.
  */
-function readLadderToday(config: ConsoleConfig, now: Date, session: string, minute: number): LoopRead {
+/** Mirrors the ladder's `live_gates.standing_arm`: the record was stamped `persists` at the YES, the
+ *  config's `live.arm_persists` is still a literal true, and the arm was not given in dry-run with the
+ *  loop now live (`dry_run_went_live`). */
+export function ladderArmStands(live: Record<string, unknown>, record: Record<string, unknown> | null): boolean {
+  if (record === null || record["persists"] !== true || live["arm_persists"] !== true) return false;
+  return !(record["dry_run"] !== false && live["dry_run"] === false);
+}
+
+/** The ladder's held lots at mark, net of fees to date as every loop's mark: each lot's change at the
+ *  paper loop's recorded bid (the module's `summary --live`; the live loop stores no quote), or off the
+ *  loop's session at its fund's overnight bid when fresher, less its buy's fees. `overnight` and the
+ *  basis say when any lot is at an overnight bid, and name the funds still at the recorded one; `at` is
+ *  the newest mark's time. Null while any lot has no bid or no recorded fee, or the marks could not be read. */
+export function ladderOpenMark(
+  lots: ReadonlyArray<{ positionId: string; buyFees: number | null }>,
+  marks: LadderLiveSummary | undefined,
+): { value: number | null; at: string | null; basis: string; overnight: boolean } {
+  const basis =
+    "each held lot at the latest bid the paper loop recorded for its fund (the live loop stores none), gross, less its buy's fees";
+  if (lots.length === 0) return { value: 0, at: null, basis, overnight: false };
+  if (marks === undefined || !marks.ok) return { value: null, at: null, basis: `${basis}; the marks could not be read`, overnight: false };
+  let sum = 0;
+  let at: string | null = null;
+  const overnightFunds = new Set<string>();
+  const sessionFunds = new Set<string>();
+  for (const l of lots) {
+    const m = marks.openLots[l.positionId];
+    if (m === undefined || m.changeAtBid === null || l.buyFees === null)
+      return { value: null, at: null, basis: `${basis}; a held lot has no recorded bid or fee`, overnight: false };
+    sum += m.changeAtBid - l.buyFees;
+    if (m.at !== null && (at === null || Date.parse(m.at) > Date.parse(at))) at = m.at;
+    (m.source === "overnight" ? overnightFunds : sessionFunds).add(m.symbol ?? "?");
+  }
+  if (overnightFunds.size === 0) return { value: round2(sum), at, basis, overnight: false };
+  const names = (s: Set<string>) => [...s].sort().join(", ");
+  const rest = sessionFunds.size === 0 ? "" : `; ${names(sessionFunds)} at the latest bid the paper loop recorded`;
+  return {
+    value: round2(sum),
+    at,
+    basis: `each held lot at its fund's overnight bid from the stream cache (${names(overnightFunds)})${rest}, gross, less its buy's fees`,
+    overnight: true,
+  };
+}
+
+function readLadderToday(config: ConsoleConfig, now: Date, session: string, minute: number, marks?: LadderLiveSummary): LoopRead {
   const p = readLadderLive(config, now);
   const ladderCfg = readJson(path.join(config.paths.cherrypick, "config", "ladder.json"));
   const live = liveBlock(ladderCfg);
@@ -613,6 +658,14 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     readModuleGate(config, "ladder").liveEnabled,
     symbols.length === 0 ? null : symbols.join("/"),
   );
+  arm.standing = ladderArmStands(live, record);
+  if (arm.standing) {
+    // A standing arm holds every trading day until a person disarms it: never stale on its date, and
+    // never past disarm (`disarm_at` cancels the session's buys and keeps the record).
+    arm.armed = true;
+    arm.stale = false;
+    arm.pastDisarm = false;
+  }
   arm.endedToday = endedArm(config, "ladder", session);
   const base = {
     loop: "ladder" as const,
@@ -654,6 +707,11 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     open: p.openLots.length,
     working: p.orders.filter((o) => !o.final).length,
     worstCase: p.openLots.length === 0 ? 0 : round2(p.openLots.reduce((s, l) => s + l.entryValue, 0)),
+    holding: {
+      lots: p.openLots.length,
+      shares: p.openLots.reduce((s, l) => s + l.quantity, 0),
+      cost: round2(-p.openLots.reduce((s, l) => s + l.entryValue, 0)),
+    },
     entriesToday: p.openLots.filter((l) => l.buySession === session).length + p.closedLots.filter((r) => r.buySession === session).length,
     today: money,
     dayLines: ladderDayLines(
@@ -667,7 +725,7 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
       p.openLots,
       "lots of this arm and fund sold today (by sale session), gross − fees",
     ),
-    mark: { value: null, at: null, basis: "the live ledger keeps no mark on a held lot, so what the ladder holds is unmarked" },
+    mark: ladderOpenMark(p.openLots, marks),
   };
 }
 
@@ -708,6 +766,7 @@ function attentionFor(l: LiveTodayLoop): LiveAttentionItem[] {
  */
 export function unrealisedOf(loops: LiveTodayLoop[]): LiveTodaySuite["unrealised"] {
   const summed: LiveLoopId[] = [];
+  const overnight: LiveLoopId[] = [];
   const unmarked: LiveTodaySuite["unrealised"]["unmarked"] = [];
   let total = 0;
   const ats: string[] = [];
@@ -723,6 +782,7 @@ export function unrealisedOf(loops: LiveTodayLoop[]): LiveTodaySuite["unrealised
       continue;
     }
     summed.push(l.loop);
+    if (l.mark?.overnight === true) overnight.push(l.loop);
     total += v;
     if (l.mark?.at) ats.push(l.mark.at);
   }
@@ -730,6 +790,7 @@ export function unrealisedOf(loops: LiveTodayLoop[]): LiveTodaySuite["unrealised
     value: unmarked.length > 0 ? null : round2(total),
     at: ats.length === 0 ? null : ats.sort()[0]!,
     summed,
+    overnight,
     unmarked,
   };
 }
@@ -819,6 +880,7 @@ export function readLiveToday(
   config: ConsoleConfig,
   now: Date = new Date(),
   dryRuns: Readonly<Record<string, LiveDryRun>> = {},
+  ladderMarks?: LadderLiveSummary,
 ): LiveTodayPayload {
   const { session, minute } = etParts(now);
   const enabled = new Map(moduleIds(config).map((m) => [m.id, m.enabled]));
@@ -827,7 +889,7 @@ export function readLiveToday(
     readMeicToday(config, now),
     ...meicLiveAccounts(config).map((login) => readMeicToday(config, now, login)),
     readBwbToday(config, session, minute),
-    readLadderToday(config, now, session, minute),
+    readLadderToday(config, now, session, minute, ladderMarks),
   ].map((l): LiveTodayLoop => {
     // A MEIC live account on another login is MEIC's: the module's switch is its switch.
     const withSwitch = { ...l, moduleEnabled: enabled.get(l.loop.split(".")[0]!) ?? null };

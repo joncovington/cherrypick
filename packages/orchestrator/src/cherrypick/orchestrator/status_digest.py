@@ -46,6 +46,7 @@ from cherrypick.notify import Notifier
 
 from . import config as cfgmod
 from . import liveops, managepost, report, timeutil
+from .jobspec import record_stands
 from .util import CREATE_NO_WINDOW, read_json
 
 
@@ -225,7 +226,7 @@ def _live_inputs(cfg: dict, session: str) -> dict:
         if not env.get("ok") and reason == "no live_db configured":
             continue
         rec = arm_records.get(name) or {}
-        armed = rec.get("date") == session
+        armed = rec.get("date") == session or record_stands(name.split(".")[0], rec)
         block: dict[str, Any] = {"armed": armed, "ok": True}
         if armed and isinstance(rec.get("intraday_agent"), dict):
             block["agent"] = rec["intraday_agent"].get("mode")

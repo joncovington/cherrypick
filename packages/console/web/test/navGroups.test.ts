@@ -130,3 +130,12 @@ describe("a module that declares no groups", () => {
     expect(unknown).toEqual([]);
   });
 });
+
+describe("the screeners nav declaration", () => {
+  it("puts jade lizards in the income lists, after time spreads, in both modes", () => {
+    const decl = NAV_DECL.screeners;
+    const income = decl.groups.find((g) => g.label === "income lists");
+    expect(income?.ids.slice(2, 4)).toEqual(["time-spreads", "jade-lizards"]);
+    expect(decl.simple).toContain("jade-lizards");
+  });
+});

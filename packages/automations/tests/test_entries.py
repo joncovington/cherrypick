@@ -5,6 +5,7 @@ a Builder run's reasons through the same steps beside it."""
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 
@@ -211,3 +212,51 @@ def test_a_share_just_under_the_floor_warns():
 )
 def test_which_reasons_are_the_automations_own_rule(reason, ruled):
     assert entries.by_rule(reason) is ruled
+
+
+def test_a_pending_row_of_a_finished_session_reads_as_missed_with_its_reason():
+    rows = [
+        _row("a", "2026-12-03", "pending", "gate:vol_index_rank"),  # an earlier day
+        _row("a", "2026-12-04", "pending", "max_open"),  # today, after the close
+        _row("a", "2026-12-07", "pending", "entry_not_due"),  # a day not yet begun
+        _row("a", "2026-12-04", "entered"),
+    ]
+    final = entries.final(rows, today=date(2026, 12, 4), now_minute=16 * 60 + 5)
+    assert [r["outcome"] for r in final] == ["missed", "missed", "pending", "entered"]
+    assert [r["refusal"] for r in final[:2]] == ["gate:vol_index_rank", "max_open"]
+    assert rows[0]["outcome"] == "pending"  # the rows read are not changed
+    per = entries.from_register(final)
+    assert per["a"]["pending"] == 1 and per["a"]["reasons"]["max_open"] == 1
+
+
+def test_the_session_is_over_at_the_close_not_before_it():
+    rows = [_row("a", "2026-12-04", "pending")]
+    assert entries.final(rows, today=date(2026, 12, 4), now_minute=15 * 60 + 59)[0]["outcome"] == "pending"
+    assert entries.final(rows, today=date(2026, 12, 4), now_minute=16 * 60)[0]["outcome"] == "missed"
+    half = [_row("a", "2026-11-27", "pending")]  # an early close, 13:00
+    assert entries.final(half, today=date(2026, 11, 27), now_minute=13 * 60)[0]["outcome"] == "missed"
+
+
+def _past_pending_ledger(tmp_path, refusal="gate:vix_level"):
+    path = str(tmp_path / "paper_trades.db")
+    conn = db.connect(path)
+    db.save_entry(
+        conn,
+        {
+            "arm": "a",
+            "symbol": "SPX",
+            "entry_session": "2026-11-17",
+            "outcome": "pending",
+            "refusal": refusal,
+        },
+    )
+    conn.close()
+    return path
+
+
+def test_the_cli_reads_a_pending_row_of_a_past_session_as_missed(tmp_path, capsys):
+    path = _past_pending_ledger(tmp_path)
+    assert cli.main(["--db", path, "entries", "--name", "a"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["paper"]["due"] == 1 and out["paper"]["pending"] == 0
+    assert out["days"][0]["outcome"] == "missed" and out["days"][0]["reason"] == "gate:vix_level"

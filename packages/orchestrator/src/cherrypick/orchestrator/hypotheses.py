@@ -59,7 +59,8 @@ from .util import CREATE_NO_WINDOW, acquire_pid_lock, release_pid_lock
 from .verdictdraft import PROVISIONAL, RECORDED
 
 #: `retired` (2026-10-30): declared and closed without a run, its reason in the plan section. It has
-#: no verdict and no result files, sits with the finished rows, and is never re-tested. `provisional`
+#: no verdict and no result files, sits with the finished rows, and is never re-tested. A closed row
+#: may name the item that replaced it (`superseded_by`, `supersede_problems`). `provisional`
 #: (#1771): a history pass under the yearly rule, recorded with its result and not a pass until the
 #: sessions after its declaration confirm it; never counted as judged or passed by `false_passes`, never
 #: re-tested, and apart from `is_provisional`, which reads the word in an older verdict's outcome.
@@ -80,7 +81,7 @@ CHAIN_FROM = 18
 #: From this item on the first script declares its pass rule as data (`RULE`, the study kit's `rule`).
 RULE_FROM = 78
 CHAIN_PATHS: dict[str, tuple[str, ...]] = {"scripts": SCRIPT_DIRS, "tests": ("packages/",)}
-PLAN_HEADING = re.compile(r"^### (\d+)\.", re.M)
+PLAN_HEADING = re.compile(r"^#{1,3} (\d+)\.", re.M)
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
@@ -107,6 +108,8 @@ def results_path(study: str) -> Path:
 
 
 PLAN = "research/edge-hypotheses-plan.md"
+#: One file per declared item, `itemN.md`, headed `# N. <title>`; the plan lists each by heading.
+ITEMS = "research/items"
 #: A plan section's register row: a fenced block with this info string, holding one JSON object.
 ROW_FENCE = re.compile(r"^```register-row[ \t]*\n(.*?)^```[ \t]*$", re.M | re.S)
 #: Recorded on this machine, never declared: a block carrying one is refused.
@@ -257,14 +260,59 @@ def plan_path() -> Path:
     return repo_root() / PLAN
 
 
-def plan_rows(md: str) -> tuple[list[dict], list[str]]:
+def item_files(plan: Path) -> list[Path]:
+    """The item files beside a plan (`ITEMS`), in item order."""
+    found = (plan.parent / "items").glob("item*.md")
+    return sorted((f for f in found if f.stem[4:].isdigit()), key=lambda f: int(f.stem[4:]))
+
+
+def declared_rows(plan: Path) -> tuple[list[dict], list[str]]:
+    """The rows `plan_rows` reads from the plan and from each item file beside it, and their
+    problems; an item file's row points at that file's heading."""
+    rows, problems = [], []
+    texts = [(plan, PLAN)] + [(f, f"{ITEMS}/{f.name}") for f in item_files(plan)]
+    for path, source in texts:
+        try:
+            got = plan_rows(path.read_text(encoding="utf-8"), source=source)
+        except OSError:
+            continue
+        rows += got[0]
+        problems += got[1]
+    return rows, problems
+
+
+def index_problems(plan: Path) -> list[str]:
+    """Each item file is listed in the plan under the same `### N. <title>` heading, and each
+    `### N.` heading in the plan that links an item file names one that exists."""
+    try:
+        md = plan.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    listed = {int(m.group(1)): m.group(0) for m in re.finditer(r"^### (\d+)\..*$", md, re.M)}
+    problems = []
+    files = item_files(plan)
+    for f in files:
+        first = f.read_text(encoding="utf-8").split("\n", 1)[0]
+        n = int(f.stem[4:])
+        if not first.startswith(f"# {n}."):
+            problems.append(f"{ITEMS}/{f.name}: its first line is `# {n}. <title>`")
+        elif listed.get(n) != f"##{first}":
+            problems.append(f"{ITEMS}/{f.name}: the plan lists it as `### {first[2:]}`")
+    held = {int(f.stem[4:]) for f in files}
+    for n in sorted(set(listed) - held):
+        if f"(items/item{n}.md)" in md:
+            problems.append(f"plan heading {n}: links items/item{n}.md, which does not exist")
+    return problems
+
+
+def plan_rows(md: str, *, source: str = PLAN) -> tuple[list[dict], list[str]]:
     """The register rows the plan declares, one per `### N.` section that carries a `register-row`
     block, and the problems with any block. A row's `id` is its section's number and its `study`
     `itemN`, filled where the block leaves them out; its `pointer` is the section's heading; its
     status is `declared`, its outcome none. A block that is not one JSON object, names another id or
     study, or carries a field only this machine records (`LOCAL_KEYS`) is a problem, never a row."""
     rows, problems = [], []
-    heads = list(re.finditer(r"^### ((\d+)\..*)$", md, re.M))
+    heads = list(re.finditer(r"^#{1,3} ((\d+)\..*)$", md, re.M))
     for i, h in enumerate(heads):
         end = heads[i + 1].start() if i + 1 < len(heads) else len(md)
         nxt = re.search(r"^#{1,2} ", md[h.end() : end], re.M)
@@ -272,7 +320,8 @@ def plan_rows(md: str) -> tuple[list[dict], list[str]]:
         blocks = ROW_FENCE.findall(section)
         if not blocks:
             continue
-        rid, tag = int(h.group(2)), f"plan section {h.group(2)}"
+        rid = int(h.group(2))
+        tag = f"plan section {rid}" if source == PLAN else f"{source}"
         if len(blocks) > 1:
             problems.append(f"{tag}: one register-row block per section")
             continue
@@ -302,7 +351,7 @@ def plan_rows(md: str) -> tuple[list[dict], list[str]]:
                 **row,
                 "status": "declared",
                 "outcome": None,
-                "pointer": row.get("pointer") or f"{PLAN}#{_anchor(h.group(1))}",
+                "pointer": row.get("pointer") or f"{source}#{_anchor(h.group(1))}",
             }
         )
     return rows, problems
@@ -325,7 +374,7 @@ def load(path: Path | None = None) -> dict:
     if path is not None:
         return reg
     try:
-        declared, _problems = plan_rows(plan_path().read_text(encoding="utf-8"))
+        declared, _problems = declared_rows(plan_path())
     except OSError:
         return reg
     ids = {r.get("id") for r in reg.get("hypotheses", [])}
@@ -360,7 +409,7 @@ def check(reg: dict, *, root: Path | None = None, plan: bool = True) -> list[str
     root = root or repo_root()
     problems, seen_ids, seen_studies = [], set(), set()
     try:
-        problems += plan_rows((root / PLAN).read_text(encoding="utf-8"))[1] if plan else []
+        problems += declared_rows(root / PLAN)[1] + index_problems(root / PLAN) if plan else []
     except OSError:
         pass
     owners: dict[str, int] = {}
@@ -459,11 +508,73 @@ def check(reg: dict, *, root: Path | None = None, plan: bool = True) -> list[str
             problems.append(f"{tag}: pointer {pointer} names no heading")
         elif not row.get("legacy"):
             problems += _result_problems(row, tag, result_state(_result_text(row)))
+    problems += supersede_problems(reg.get("hypotheses", []))
     for i, rc in enumerate(reg.get("rule_changes", [])):
         missing = [k for k in ("date", "module", "arm", "change", "evidence") if not rc.get(k)]
         if missing:
             problems.append(f"rule change {i}: must state {', '.join(missing)}")
     return problems
+
+
+#: A row closed without a run or judged may name the item that replaced it; an open one may not.
+SUPERSEDABLE = ("retired", "failed", "no_verdict")
+
+
+def successor(row: dict) -> int | None:
+    """The item a row's sound `superseded_by` names, or None."""
+    mark = row.get("superseded_by")
+    by = mark.get("by") if isinstance(mark, dict) else None
+    return by if isinstance(by, int) and not isinstance(by, bool) else None
+
+
+def supersede_problems(rows: list[dict]) -> list[str]:
+    """Each `superseded_by` mark, `{by, on, why}`: the item that replaced a closed study. It names
+    another row of the register, sits on a closed row (`SUPERSEDABLE`), and no chain of them returns
+    to where it started."""
+    out, ids = [], {r.get("id") for r in rows}
+    for row in rows:
+        mark = row.get("superseded_by")
+        if mark is None:
+            continue
+        tag = f"row {row.get('id')}"
+        by = successor(row)
+        if not (
+            by is not None
+            and set(mark) == {"by", "on", "why"}
+            and _is_day(mark.get("on"))
+            and isinstance(mark.get("why"), str)
+            and mark["why"].strip()
+            # Words only, as the tool refuses: the board shows the reason to every reader.
+            and not re.search(r"[\d$]", mark["why"])
+        ):
+            out.append(f"{tag}: superseded_by must be {{by: item number, on: YYYY-MM-DD, why: words}}")
+            continue
+        if by == row.get("id"):
+            out.append(f"{tag}: superseded_by names the row itself")
+        elif by not in ids:
+            out.append(f"{tag}: superseded_by names no register row ({by})")
+        if row.get("status") not in SUPERSEDABLE:
+            out.append(f"{tag}: superseded_by on a row still open ({row.get('status')})")
+    out += [f"row {rid}: superseded_by makes a cycle" for rid in chain_cycles(rows)]
+    return out
+
+
+def chain_cycles(rows: list[dict], extra: tuple[int, int] | None = None) -> list[int]:
+    """The rows whose `superseded_by` chain returns to them; `extra` adds one `(id, by)` link first,
+    so a new mark can be tried before it is written."""
+    links = {r.get("id"): successor(r) for r in rows if successor(r) is not None}
+    if extra is not None:
+        links[extra[0]] = extra[1]
+    out = []
+    for start in links:
+        seen, at = set(), start
+        while at in links and at not in seen:
+            seen.add(at)
+            at = links[at]
+            if at == start:
+                out.append(start)
+                break
+    return out
 
 
 def card_missing(reg: dict) -> list[int]:
@@ -728,12 +839,24 @@ def plans_md() -> str:
             creationflags=CREATE_NO_WINDOW,
         )
         main = res.stdout if res.returncode == 0 else ""
+        res = subprocess.run(
+            ["git", "ls-tree", "--name-only", f"origin/main:{ITEMS}"],
+            cwd=repo_root(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=20,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        names = res.stdout.split() if res.returncode == 0 else []
+        main += "".join(f"\n# {n[4:-3]}.\n" for n in names if re.fullmatch(r"item\d+\.md", n))
     except (OSError, subprocess.SubprocessError):
         main = ""
     try:
         here = plan_path().read_text(encoding="utf-8")
     except OSError:
         here = ""
+    here += "".join(f"\n# {f.stem[4:]}.\n" for f in item_files(plan_path()))
     return main + "\n" + here
 
 
@@ -824,8 +947,17 @@ TASK_FIELDS = ("id", "kind", "step", "status", "created_at", "started_at", "fini
 BOARD_FIELDS = (
     "id", "study", "title", "status", "legacy", "pointer", "outcome",
     "measure", "expected", "sample", "rule", "mechanism", "rivals", "scripts", "tests", "holdout_seen",
-    "card", "acted",
+    "card", "acted", "superseded_by",
 )  # fmt: skip
+
+
+def judged_on(row: dict) -> str:
+    """What a study is judged on: `forward` when its `forward` block is the whole test (no script),
+    `replay+forward` when it has both, `replay` otherwise. A yearly `retest_forward` re-read is not
+    a forward block."""
+    if not row.get("forward"):
+        return "replay"
+    return "replay+forward" if row.get("scripts") else "forward"
 
 
 def _word(v: str) -> str:
@@ -921,13 +1053,18 @@ def board(
     has_script=lambda row: True,
     today=None,
     unqueued: dict[str, str] | None = None,
+    chain_of=lambda row: (True, None),
+    sample_of=lambda row: None,
 ) -> dict:
     """The studies board: each register row joined with its result
     files' verdicts and its research-queue rows, with its card, what was done about its result, and
     the one line saying what it is waiting on (`studycard.waiting_on`; `forward` are the forward
     checks, None when they were not read; `has_script(row)` whether its first script is in this
-    checkout; `unqueued` why the auto-queue job could not queue a study). `awaiting_decision` lists
-    the results that name a consequence nobody has acted on.
+    checkout; `unqueued` why the auto-queue job could not queue a study; `chain_of(row)` whether its
+    first script declares a CHAIN and its `REREAD_DAYS`, None when it is read once; `sample_of(row)` its
+    script's declared paper sample as counted, or None).
+    A study read again whose results say only `no verdict` is waiting for its sample, not a person.
+    `awaiting_decision` lists the results that name a consequence nobody has acted on.
 
     `read(path)` returns `(data, modified)` for a
     `{home}/...` or absolute path, `(None, None)` when the file is absent or unreadable.
@@ -952,6 +1089,10 @@ def board(
     for c in forward or []:
         checks.setdefault(str(c.get("study")), []).append(c)
     rows = []
+    replaced: dict[int, list[int]] = {}
+    for r in reg.get("hypotheses", []):
+        if successor(r) is not None:
+            replaced.setdefault(successor(r), []).append(r.get("id"))
     for r in reg.get("hypotheses", []):
         tasks = sorted(by_study.get(r.get("study"), []), key=lambda q: q.get("id") or 0, reverse=True)
         listed = list(r.get("results") or [])
@@ -976,11 +1117,14 @@ def board(
             group = "observation"
         else:
             group = "in_progress" if active or status == "running" else "declared"
+        has_chain, reread = chain_of(r)
         stamps = [q.get(k) for q in tasks for k in ("finished_at", "started_at", "created_at") if q.get(k)]
         stamps += [x["modified"] for x in results if x["modified"]]
         rows.append({
             **{k: r.get(k) for k in BOARD_FIELDS},
             "group": group,
+            "judged_on": judged_on(r),
+            "supersedes": sorted(replaced.get(r.get("id"), [])),
             "provisional": is_provisional(r),
             "results": results,
             "queue": {
@@ -997,8 +1141,16 @@ def board(
                 forward=None if forward is None else checks.get(str(r.get("study")), []),
                 # A result with a verdict word in it and no verdict recorded: one to record. The
                 # board has read the files already; `awaiting_verdict` answers from the file names.
-                written=any(x["present"] and x["verdicts"] is not None for x in results),
+                written=any(
+                    x["present"]
+                    and x["verdicts"] is not None
+                    and not (reread and all(w["verdict"] == "no verdict" for w in x["verdicts"]))
+                    for x in results
+                ),
                 has_script=has_script(r),
+                has_chain=has_chain,
+                reread=reread,
+                sample=sample_of(r) if not has_chain else None,
                 today=today,
                 unqueued=(unqueued or {}).get(str(r.get("study"))),
             ),

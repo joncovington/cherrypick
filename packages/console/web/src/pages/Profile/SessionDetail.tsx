@@ -84,9 +84,6 @@ export function SessionDetail({
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
         <strong>{DAY.format(Date.parse(`${p.session}T12:00:00Z`))}</strong>
         {live && <span style={{ color: "var(--accent)" }}>live</span>}
-        <span className="muted" style={{ fontSize: "0.85em" }}>
-          hover a row for its letters, times and volume
-        </span>
         <button type="button" className="mode-btn" onClick={onClose} style={{ marginLeft: "auto" }} aria-label="Close the session detail">
           close
         </button>
@@ -182,6 +179,20 @@ export function SessionDetail({
               );
             })}
           </svg>
+          <div className="pf-legend pf-legend-small">
+            {[
+              ["var(--accent)", "A B, the first hour"],
+              ["var(--amber-line)", "POC and single prints"],
+              ["var(--neg, #ee6760)", "tail rows"],
+            ].map(([color, label]) => (
+              <span key={label}>
+                <span className="pf-swatch" style={{ background: color }} aria-hidden="true" />
+                {label}
+              </span>
+            ))}
+            <span>▸ open</span>
+            <span>◂ close</span>
+          </div>
         </div>
         <dl
           style={{
@@ -200,11 +211,6 @@ export function SessionDetail({
               <dd style={{ margin: 0, fontFamily: "var(--num-face)", fontVariantNumeric: "tabular-nums" }}>{v}</dd>
             </div>
           ))}
-          <dt className="muted">key</dt>
-          <dd style={{ margin: 0 }}>
-            <span style={{ color: "var(--accent)" }}>A B</span> the first hour · <span style={{ color: "var(--amber-line)" }}>amber</span>{" "}
-            POC and single prints · <span style={{ color: "var(--neg, #ee6760)" }}>red</span> tail rows · ▸ open · ◂ close
-          </dd>
         </dl>
       </div>
     </section>

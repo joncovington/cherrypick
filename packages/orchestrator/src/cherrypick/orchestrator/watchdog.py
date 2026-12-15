@@ -741,6 +741,21 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
 _EARNINGS_CALENDAR_MIN_DAYS = 7
 
 
+def _earnings_calendar_drop(raw: dict[str, Any]) -> str | None:
+    """Why the calendar is suspect when a pull deleted most of the announcements ahead of today and
+    they have not come back. `scripts/refresh_dolt_data.py` decides that and keeps the record until
+    they recover; this only reports it. None when there is no record."""
+    drop = raw.get("earnings_calendar_drop")
+    if not isinstance(drop, dict):
+        return None
+    return (
+        f"The pull on {drop.get('pulled_on')} cut the announcements dated after {drop.get('after')} from "
+        f"{drop.get('before_pull')} to {drop.get('after_pull')}, and they have not come back: upstream's "
+        "calendar update deleted future dates. The pull itself worked, so rerunning it will not "
+        "restore them; compare the earnings clone's last two earnings_calendar commits."
+    )
+
+
 def _check_earnings_calendar(cfg: dict[str, Any]) -> list[Finding]:
     """Warn while the earnings announcement calendar is RUNNING OUT, not after it has.
 
@@ -786,6 +801,7 @@ def _check_earnings_calendar(cfg: dict[str, Any]) -> list[Finding]:
         remaining = (datetime.fromisoformat(max_date).date() - timeutil.now_et().date()).days
     except ValueError:
         return []
+    drop = _earnings_calendar_drop(raw)
     if remaining < _EARNINGS_CALENDAR_MIN_DAYS:
         return [
             Finding(
@@ -794,8 +810,18 @@ def _check_earnings_calendar(cfg: dict[str, Any]) -> list[Finding]:
                 "Earnings calendar running out",
                 f"The announcement calendar reaches only {max_date} ({remaining} day(s) ahead). "
                 "Past it the scanner finds nothing and the module stops trading SILENTLY — no "
-                "error, no ledger row. Run scripts/refresh_dolt_data.py or check the "
-                "earnings-dolt-pull step.",
+                "error, no ledger row. "
+                + (drop or "Run scripts/refresh_dolt_data.py or check the earnings-dolt-pull step."),
+            )
+        ]
+    if drop:
+        return [
+            Finding(
+                "earnings.calendar",
+                WARN,
+                "Earnings calendar lost future announcements",
+                f"The calendar still reaches {max_date}, but the scanner has fewer earnings to "
+                f"look at. {drop}",
             )
         ]
     return [
@@ -981,16 +1007,81 @@ def _check_quarter_end_live(cfg: dict[str, Any], now: datetime) -> list[Finding]
 
 
 def live_armed_modules(now: datetime | None = None) -> list[str]:
-    """Modules whose live arm record is valid right now (dated today in ET, before its disarm time
-    plus grace) -- the same test the supervisor uses to enable a `<module>-live` job, read off the
-    `<module>-live-arm.json` files the modules' human-confirmed arm commands write."""
+    """Modules whose live arm record is valid right now (dated today in ET, or a standing arm, before
+    its disarm time plus grace) -- the same test the supervisor uses to enable a `<module>-live` job,
+    read off the `<module>-live-arm.json` files the modules' human-confirmed arm commands write."""
     now = now or timeutil.now_et()
     armed = []
     for path in sorted(cfgmod.STATE_DIR.glob("*-live-arm.json")):
         rec = util.read_json(path, default=None)
-        if isinstance(rec, dict) and jobspec.arm_record_valid(rec, {}, now)[0]:
-            armed.append(path.name[: -len("-live-arm.json")])
+        name = path.name[: -len("-live-arm.json")]
+        if isinstance(rec, dict) and jobspec.arm_record_valid(rec, {}, now, module=name)[0]:
+            armed.append(name)
     return armed
+
+
+# A live tick takes seconds (the ladder's lock gives one three minutes); one still running this long
+# past the cutoff under a standing arm is stuck, and the backstop halts as it does for a per-day arm.
+STANDING_STUCK_TICK_MINUTES = 5
+
+
+def _running_minutes(started: Any, now: datetime) -> float:
+    """Minutes since a job run started (`job_run_info`'s `last_run_time`), or infinity when unknown, so
+    a run whose start cannot be read counts as stuck rather than fine."""
+    try:
+        then = datetime.fromisoformat(str(started))
+    except ValueError:
+        return float("inf")
+    if then.tzinfo is None:
+        then = then.astimezone()
+    return (now.astimezone(then.tzinfo) - then).total_seconds() / 60
+
+
+def _standing_arms_of_disabled_modules(cfg: dict[str, Any]) -> list[Finding]:
+    """A standing arm (`jobspec.record_stands`) of a module switched off in the suite config. No live
+    job is derived for a disabled module, so no tick of its own sees the gate go off; the watchdog
+    ends the arm here, so switching the module back on needs a fresh YES. Journaled as the arm
+    command's own disarm is (`core.live`'s arm journal), with actor `watchdog`."""
+    from cherrypick.core import live as _live
+
+    from . import supervisor
+
+    enabled = cfgmod.enabled_modules(cfg)
+    findings: list[Finding] = []
+    for name in sorted(jobspec.ARM_PERSISTS):
+        if name in enabled:
+            continue
+        path = supervisor.arm_record_path(name)
+        rec = util.read_json(path, default=None)
+        if not jobspec.record_stands(name, rec):
+            continue
+        try:
+            path.unlink()
+        except OSError:
+            findings.append(
+                Finding(
+                    f"{name}.live_disarm",
+                    CRITICAL,
+                    f"{name.capitalize()} standing arm left while the module is off",
+                    "The module is switched off but its standing arm record could not be removed; "
+                    f"delete {path.name} by hand.",
+                )
+            )
+            continue
+        _live.record_event(
+            name, "disarm", record_date=rec.get("date"), actor="watchdog", reason="module_disabled"
+        )
+        findings.append(
+            Finding(
+                f"{name}.live_disarm",
+                OK,
+                f"{name.capitalize()} standing arm ended (module switched off)",
+                f"The module is off in the suite config, so its standing arm from {rec.get('date')} was "
+                "removed. Switching it back on needs a fresh arm. A resting buy at the broker stays "
+                "until its session ends: check it.",
+            )
+        )
+    return findings
 
 
 def _recycle_streamer_if_stale(label: str, root: Path, spec: dict[str, Any], settling: bool) -> Finding:
@@ -1072,7 +1163,7 @@ def _recycle_streamer_if_stale(label: str, root: Path, spec: dict[str, Any], set
     )
 
 
-def _check_producer(cfg: dict[str, Any], in_session: bool) -> list[Finding]:
+def _check_producer(cfg: dict[str, Any], in_session: bool, extended_hours: bool = False) -> list[Finding]:
     """Watchdog the standalone market-data streamer (the suite's sole producer) when it is configured as
     a top-level `streamer` block.
 
@@ -1085,16 +1176,109 @@ def _check_producer(cfg: dict[str, Any], in_session: bool) -> list[Finding]:
     it, "overall OK" on a weekend is indistinguishable from the streamer never being checked at all.
     Never WARN and never restart off-session: there is nothing to stream, staleness is meaningless, and
     the first in-session tick (from NEAR_OPEN, 9:15 ET) auto-starts it before the bell.
+
+    The one exception is `streamer.overnight_symbols`: in `extended_hours` (`timeutil.in_extended_hours`)
+    a producer configured with them is kept up for those symbols' quotes (`_check_streamer_overnight`).
     """
     findings: list[Finding] = []
     for label, spec in cfgmod.streamer_specs(cfg).items():
         # Each instance's checks read its own request folder (the growth recycle, the stamp).
         with _streamrequests.instance(spec.get("instance")):
-            findings += _check_one_producer(label, spec, in_session)
+            findings += _check_one_producer(label, spec, in_session, extended_hours)
     return findings
 
 
-def _check_one_producer(label: str, spec: dict[str, Any], in_session: bool) -> list[Finding]:
+def _overnight_symbols(spec: dict[str, Any]) -> list[str]:
+    raw = spec.get("overnight_symbols") or []
+    if not isinstance(raw, list):
+        return []
+    return [str(s).strip().upper() for s in raw if str(s).strip()]
+
+
+def _check_streamer_overnight(
+    label: str, root: Path, spec: dict[str, Any], symbols: list[str]
+) -> list[Finding]:
+    """Keep the producer up outside the session for `overnight_symbols`' quotes.
+
+    An ETF's bid/ask follow its overnight venue from Sunday 20:00 ET to Friday 20:00 ET, and a
+    position held overnight is marked against them, but the session gate left a dead producer down
+    until 09:15: on 2026-12-08 the machine rebooted at 01:44 ET and nothing restarted it. So here a
+    down producer is started, and a running one is restarted only when EVERY watched symbol's quote
+    has gone silent past `overnight_stale_seconds` (default 900). None of the session's signals
+    apply: the index and the option chains are quiet overnight by design, and judging them would
+    restart all night. A watched symbol with no quote row is one no module requests, which a restart
+    cannot fix, so it is named and nothing is restarted. Holds and the settling window are honored
+    as in session.
+    """
+    held = _holds.is_held(label)
+    if held:
+        return [Finding(label, OK, "Streamer", f"stopped on purpose: {_holds.describe(label, held)}")]
+    title = "Streamer" if label == "streamer" else f"Streamer ({label})"
+    watched = ", ".join(symbols)
+    running = None
+    status: dict[str, Any] = {}
+    try:
+        r = _run_module(root, spec["status_argv"], timeout=15)
+        if r.returncode == 0:
+            status = first_json(r.stdout) or {}
+            running = bool(status.get("running"))
+    except Exception:
+        running = None
+    if running is None:
+        return [Finding(label, WARN, f"{title}: status unreadable overnight", f"Watching {watched}.")]
+    if not running:
+        if not spec.get("auto_restart"):
+            return [
+                Finding(label, WARN, f"{title} down overnight", f"auto_restart off; {watched} quotes stale.")
+            ]
+        if _start_streamer(root, spec["start_argv"]):
+            return [
+                Finding(
+                    label, WARN, f"{title} was down overnight — started", f"Kept up for {watched} quotes."
+                )
+            ]
+        return [
+            Finding(label, WARN, f"{title} down overnight — start failed", f"{watched} quotes stay stale.")
+        ]
+    ages = status.get("underlying_quote_ages_s")
+    ages = ages if isinstance(ages, dict) else {}
+    seen = {s: float(ages[s]) for s in symbols if isinstance(ages.get(s), (int, float))}
+    missing = [s for s in symbols if s not in seen]
+    if not seen:
+        return [
+            Finding(
+                label,
+                WARN,
+                f"{title}: overnight symbols not streamed",
+                f"No quote for {', '.join(missing)}: no module requests it, so a restart cannot help.",
+            )
+        ]
+    freshest_sym = min(seen, key=seen.get)
+    freshest = seen[freshest_sym]
+    limit = int(spec.get("overnight_stale_seconds", 900))
+    connection_age = _streamer_connection_age(status)
+    settling = connection_age is not None and connection_age < int(spec.get("stale_restart_seconds", 240))
+    note = f" (no quote for {', '.join(missing)})" if missing else ""
+    if freshest > limit and not settling:
+        detail = f"Freshest watched quote {freshest_sym} is {freshest:.0f}s old (limit {limit}s){note}."
+        if not spec.get("auto_restart"):
+            return [Finding(label, WARN, f"{title} silent overnight (auto_restart off)", detail)]
+        _stop_streamer(root, spec)
+        outcome = "restarted" if _start_streamer(root, spec["start_argv"]) else "restart failed"
+        return [Finding(label, WARN, f"{title} silent overnight — {outcome}", detail)]
+    return [
+        Finding(
+            label,
+            WARN if missing else OK,
+            title,
+            f"running overnight; {freshest_sym} quote {freshest:.0f}s old{note}{_streamer_identity(status)}",
+        )
+    ]
+
+
+def _check_one_producer(
+    label: str, spec: dict[str, Any], in_session: bool, extended_hours: bool = False
+) -> list[Finding]:
     """One producer's check (`_check_producer`), its findings under its own label: `streamer` for
     main, `streamer.<login>` for an instance."""
     root = cfgmod.module_root(spec, "streamer")
@@ -1103,6 +1287,9 @@ def _check_one_producer(label: str, spec: dict[str, Any], in_session: bool) -> l
         if not in_session:
             return [Finding(label, OK, label, f"off-hours; checkout {msg}")]
         return [Finding(label, WARN, f"{label} checkout missing", msg)]
+    overnight = _overnight_symbols(spec)
+    if not in_session and extended_hours and overnight:
+        return _check_streamer_overnight(label, root, spec, overnight)
     if not in_session:
         running = None
         status: dict[str, Any] = {}
@@ -1849,13 +2036,22 @@ def _check_store_freshness(cfg: dict[str, Any], now_et: datetime, ask: bool = Tr
         ]  # fmt: skip
     names = sorted(behind)
     listed = "; ".join(f"{f} last {behind[f]['last']} ({behind[f]['behind']} behind)" for f in names)
+    from . import backtestgate, fullsetrefresh
+
+    refresh = util.read_json(cfgmod.state_file("fullset-refresh.json"))
+    no_key = refresh.get(fullsetrefresh.KEY_SKIP) if isinstance(refresh, dict) else None
+    why = (
+        "The fullset-refresh job queues their fetches each trading morning; a failed or held one is "
+        "on the research-queue list."
+    )
+    if no_key:  # the job alone reads the keyring and leaves the date; this tick reads only the file
+        why = f"The fullset-refresh job found {backtestgate.NO_KEY} on {no_key}, so it could not fetch them."
     return out + [
         Finding(
             "backtest.freshness",
             WARN,
             f"{len(behind)} store(s) behind {through}",
-            f"New studies read stores that are behind: {listed}{unjudged}. The fullset-refresh job queues "
-            "their fetches each trading morning; a failed or held one is on the research-queue list.",
+            f"New studies read stores that are behind: {listed}{unjudged}. {why}",
             members=tuple(names),
         )
     ]
@@ -2113,6 +2309,9 @@ def _check_live(
         armed_desc = f"task '{task_name}' registered"
     armed_for = (status or {}).get("armed_for")
     today = now_et.date().isoformat()
+    # A standing arm (ladder's `live.arm_persists`) is valid on every trading day: its record's date is
+    # the day it was given, never stale on its own, and it outlives each day's window by design.
+    standing = login is None and jobspec.record_stands(name, arm_rec)
 
     # A dead supervisor while live is armed is a SILENT live loop — no ticks are being fired, no
     # stops are being watched. Strictly stronger than any freshness read: raise it before anything
@@ -2143,6 +2342,15 @@ def _check_live(
     grace = int(live.get("disarm_grace_minutes", 30))
     now_minute = now_et.hour * 60 + now_et.minute
     past_disarm_window = now_minute >= disarm_minute + grace or (armed_for and armed_for != today)
+    if standing:
+        # Only a tick stuck past the cutoff is a failed stop; the record itself stays. A tick that began
+        # just before the cutoff and is still finishing as the watchdog passes is not stuck.
+        info = supersnap.job_run_info(job_id) or {}
+        past_disarm_window = (
+            now_minute >= disarm_minute + grace
+            and bool(info.get("still_running"))
+            and _running_minutes(info.get("last_run_time"), now_et) >= STANDING_STUCK_TICK_MINUTES
+        )
     # A record the supervisor no longer acts on (a past day's, or today's past the window) while no
     # live tick is running and no legacy task exists is INERT: the job that would read it is off. It
     # outlives the window only when the machine was off at disarm time -- the tick that deletes it
@@ -2920,14 +3128,15 @@ def _check_fixed_time_jobs(now: datetime) -> list[Finding]:
     return _fixed_time_job_findings(supersnap.all_job_states(), now)
 
 
-def _research_queue_findings(found: dict | None) -> list[Finding]:
+def _research_queue_findings(found: dict | None, quiet: list[tuple[dict, str]] = ()) -> list[Finding]:
     """The research queue's rows that need someone (`researchqueue.attention`): failures nothing has
     fixed, retried or dismissed, and rows held behind a prerequisite. One member per row, so it is
     posted again only when a new row joins and says all-clear once when the list empties. Nothing
     when there is no reading: `_check_research_queue` says so itself. A failed row carries the first
     line of its note, since the runner sends no notice of its own. Each row is named by its study's
     title (`hypotheses.shown`); a prerequisite named in why a row is held keeps its `study/step`,
-    the name `--after` takes."""
+    the name `--after` takes. A running row in `quiet` (`researchqueue.quiet`) has reported nothing
+    for the stall time: a long stretch its script does not count."""
     if found is None:
         return []
 
@@ -2937,7 +3146,7 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
 
     from . import hypotheses
 
-    known = hypotheses.names() if found["failed"] or found["held"] else {}
+    known = hypotheses.names() if found["failed"] or found["held"] or quiet else {}
     rows = [
         (f"failed:{r['id']}", f"{hypotheses.shown(r, known)} {r['status']} (task {r['id']}){why_failed(r)}")
         for r in found["failed"]
@@ -2945,6 +3154,14 @@ def _research_queue_findings(found: dict | None) -> list[Finding]:
     rows += [
         (f"held:{r['id']}", f"{hypotheses.shown(r, known)} held (task {r['id']}): {why}")
         for r, why in found["held"]
+    ]
+    rows += [
+        (
+            f"quiet:{r['id']}",
+            f"{hypotheses.shown(r, known)} running (task {r['id']}) but {why}: a stretch its script does "
+            "not report (core.progress)",
+        )
+        for r, why in quiet
     ]
     from . import studyautoqueue
 
@@ -2988,10 +3205,11 @@ def _check_research_queue(again: bool = True) -> list[Finding]:
     and does not wait: for a caller that reports what it sees now and is asked again soon (doctor)."""
     from . import researchqueue
 
-    found, fault = None, ""
+    found, fault, quiet = None, "", []
     try:
         if not researchqueue.db_path().exists():
             return []
+        quiet = researchqueue.quiet()
         found = researchqueue.attention()
         if found is None and again:
             # A table that did not open is read once more, a moment on, before saying so: a writer
@@ -3011,7 +3229,7 @@ def _check_research_queue(again: bool = True) -> list[Finding]:
             )
         ]
     return [
-        *_research_queue_findings(found),
+        *_research_queue_findings(found, quiet),
         Finding("research.queue.read", OK, "Research queue read", "the queue's table opens"),
     ]
 
@@ -3558,6 +3776,18 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
             )
 
     try:
+        findings += _standing_arms_of_disabled_modules(cfg)
+    except Exception as exc:
+        findings.append(
+            Finding(
+                "live_standing.error",
+                CRITICAL,
+                "Standing-arm check failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+        )
+
+    try:
         findings += _check_quarter_end_live(cfg, now)
     except Exception as exc:
         findings.append(
@@ -3685,7 +3915,11 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     # The streamer's own start (`streamer.session_start`, 2026-10-15): it may come up before the
     # 09:15 every other session check keys on, so quotes are warm well before the bell.
     streamer_start = timeutil.parse_hhmm((cfg.get("streamer") or {}).get("session_start"), timeutil.NEAR_OPEN)
-    findings += _check_producer(cfg, timeutil.is_session_window(now, holidays, start=streamer_start))
+    findings += _check_producer(
+        cfg,
+        timeutil.is_session_window(now, holidays, start=streamer_start),
+        extended_hours=timeutil.in_extended_hours(now, holidays),
+    )
 
     overall = OK
     for f in findings:

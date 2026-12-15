@@ -213,9 +213,17 @@ export function exitStart(schema: BuilderSchema, exit: Obj): "credit_rules" | "h
   return JSON.stringify(Object.entries(exit).sort()) === JSON.stringify(Object.entries(schema.credit_rules).sort()) ? "credit_rules" : null;
 }
 
-/** A part of an exit's type: the minutes before the close are whole, the rest any number. */
+/** A part of an exit's type: the minutes before the close and the roll's days are whole, the rest any number. */
 function partType(slot: string): BuilderFieldType {
-  return slot === "avoid_events.before_close_min" ? { type: "int", min: 0, max: 390, default: 60 } : { type: "number" };
+  if (slot === "avoid_events.before_close_min") return { type: "int", min: 0, max: 390, default: 60 };
+  if (slot === "roll.far_min_dte") return { type: "int", min: 0 };
+  return { type: "number" };
+}
+
+/** A roll's exit by the words of the exit it takes the place of (`roll_on`: dte is the days-left exit). */
+export function rollOnName(schema: BuilderSchema, W: BuilderWords, k: string): string {
+  const exit = schema.roll_on?.[k];
+  return (exit && W.exits[exit]?.label) ?? k;
 }
 
 /** One exit as its line, each slot a control: a value, a part of an object, the events, or a trigger. */
@@ -270,6 +278,46 @@ function ExitLine({
               .map((l) => (
                 <option key={l} value={l}>
                   {eventName(schema, l)}
+                </option>
+              ))}
+          </select>
+        </>
+      );
+    }
+    if (slot === "roll.on") {
+      const on = list(at(exit, slot)).map(String);
+      const choices = Object.keys(schema.roll_on ?? {});
+      return (
+        <>
+          {on.map((x) => (
+            <span key={x} className="b-tag">
+              {rollOnName(schema, W, x)}
+              <button
+                type="button"
+                aria-label={`Stop rolling on ${rollOnName(schema, W, x)}`}
+                onClick={() =>
+                  set(
+                    slot,
+                    on.filter((y) => y !== x),
+                  )
+                }
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <select
+            className="ctl b-add"
+            aria-label="Add an exit to roll on"
+            value=""
+            onChange={(e) => e.currentTarget.value && set(slot, [...on, e.currentTarget.value])}
+          >
+            <option value="">+ Add an exit</option>
+            {choices
+              .filter((x) => !on.includes(x))
+              .map((x) => (
+                <option key={x} value={x}>
+                  {rollOnName(schema, W, x)}
                 </option>
               ))}
           </select>

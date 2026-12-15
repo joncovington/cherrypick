@@ -77,7 +77,18 @@ function shows(d: SessionDay): { cls: string; text: string; title: string } {
     : { cls: `${base.cls} sc-partial`, text: base.text, title: `${base.title}; the loop was down ${partial.from}–${partial.to} ET` };
 }
 
-export function Cell({ d, maxAbs, onPick }: { d: SessionDay | undefined; maxAbs: number; onPick?: (date: string) => void }) {
+export function Cell({
+  d,
+  maxAbs,
+  onPick,
+  current = null,
+}: {
+  d: SessionDay | undefined;
+  maxAbs: number;
+  onPick?: (date: string) => void;
+  /** The session the page shows, ringed. */
+  current?: string | null;
+}) {
   if (d === undefined) return <div className="sc-c sc-none" />;
   const day = String(Number(d.date.slice(8, 10)));
   if (d.holiday === true) {
@@ -102,7 +113,8 @@ export function Cell({ d, maxAbs, onPick }: { d: SessionDay | undefined; maxAbs:
   const Tag = opens ? "button" : "div";
   return (
     <Tag
-      className={`sc-c${cls}${opens ? " sc-open" : ""}`}
+      className={`sc-c${cls}${opens ? " sc-open" : ""}${d.date === current ? " sc-current" : ""}`}
+      {...(d.date === current ? { "aria-current": "date" as const } : {})}
       style={style}
       title={`${d.date}: ${title}${opens ? " · open this session" : ""}`}
       {...(opens ? { type: "button" as const, onClick: () => onPick(d.date) } : {})}
@@ -116,6 +128,7 @@ export function Cell({ d, maxAbs, onPick }: { d: SessionDay | undefined; maxAbs:
         )}
       </span>
       <span className="sc-v">{text}</span>
+      {d.held !== undefined && d.held > 0 && <span className="sc-held">● {d.held} held</span>}
     </Tag>
   );
 }
@@ -135,6 +148,7 @@ export function SessionCalendar({
   loopLog = true,
   onPick,
   weeks: most = MAX_WEEKS,
+  current = null,
 }: {
   days: SessionDay[];
   until?: string | null;
@@ -142,6 +156,8 @@ export function SessionCalendar({
   onPick?: (date: string) => void;
   /** The newest weeks drawn: half a year unless the page asks for fewer (an arm's page beside its strip). */
   weeks?: number;
+  /** The session the page shows (the ladder's day stepper), ringed. */
+  current?: string | null;
 }) {
   // An arm no longer trading ends at its last day: the loop log is the module's, not the arm's.
   const days = until === null ? all : all.filter((d) => d.date <= until);
@@ -158,6 +174,7 @@ export function SessionCalendar({
   const closed = shown.filter((d) => (d.net !== undefined && d.quiet !== true) || d.unrecorded === true).length;
   const unrecorded = shown.filter((d) => d.unrecorded === true).length;
   const partial = shown.filter((d) => d.partial !== undefined).length;
+  const held = shown.some((d) => (d.held ?? 0) > 0);
   return (
     <>
       <div className="sc-wrap" ref={wrap}>
@@ -177,7 +194,7 @@ export function SessionCalendar({
             <div key={name} className="sc-wd">
               {name}
             </div>,
-            ...weeks.map((w) => <Cell key={`${w.monday}-${name}`} d={w.cells[i]} maxAbs={maxAbs} onPick={onPick} />),
+            ...weeks.map((w) => <Cell key={`${w.monday}-${name}`} d={w.cells[i]} maxAbs={maxAbs} onPick={onPick} current={current} />),
           ])}
           <div className="sc-wd">week</div>
           {weeks.map((w) => (
@@ -193,6 +210,7 @@ export function SessionCalendar({
         {loopLog ? "$0 ran and closed nothing" : "this module keeps no log of its loop's runs, so a session with no close reads —, not $0"};
         closed: no market; ½: closed early.
         {partial > 0 && ` Dashed: the loop was down for part of the session (${String(partial)}).`}
+        {held && " ● held: positions open at the close, so a $0 day there was carrying risk, not idle."}
         {unrecorded > 0 && ` n/r: a condor's fees are not recorded, so the session and its week have no net (${String(unrecorded)}).`}
       </p>
     </>

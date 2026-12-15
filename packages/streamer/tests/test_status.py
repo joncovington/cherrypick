@@ -304,3 +304,34 @@ def test_status_reads_a_cache_the_producer_has_not_migrated_yet(home):
     st = _daemon.status({"symbols": ["SPX"]})
     assert st["symbol_health"]["SPX"]["chain_expiration"] is None
     assert st["stale_chains"] == {}
+
+
+def test_status_reports_each_underlyings_quote_age(home):
+    """Overnight only the quote moves: a Trade print stays the regular close while SOXL's bid/ask
+    follow the overnight venue, and a reconnect's snapshot refreshes `stream_trades.updated_at`
+    without a new price. The watchdog's overnight silence check reads these quote ages, so each
+    served underlying with a quote row must carry its own; one without a row is simply absent."""
+    import time as _time
+
+    from cherrypick.core import streamcache
+
+    cache = _config.cache_path({})
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    conn = streamcache.connect(cache)
+    now = _time.time()
+    for sym, ts in (("SOXL", now - 5), ("TQQQ", now - 1800), ("NOTSERVED", now - 1)):
+        conn.execute(
+            "INSERT INTO stream_quotes(symbol, bid, ask, mid, updated_at) VALUES (?,?,?,?,?)",
+            (sym, 1.0, 1.1, 1.05, ts),
+        )
+    conn.commit()
+    conn.close()
+
+    st = _daemon.status({"symbols": ["SOXL", "TQQQ", "UPRO"]})
+    ages = st["underlying_quote_ages_s"]
+    assert set(ages) == {"SOXL", "TQQQ"}
+    assert ages["SOXL"] < 60 and ages["TQQQ"] >= 1700
+
+
+def test_status_quote_ages_empty_without_a_cache(home):
+    assert _daemon.status({})["underlying_quote_ages_s"] == {}

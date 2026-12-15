@@ -131,9 +131,11 @@ def test_a_late_trail_is_a_stretch_with_no_prices(tmp_path):
 def test_the_book_is_the_sum_of_its_automations(tmp_path):
     w = entered_world(tmp_path)
     doc = read(w, now=MIDDAY)
-    for key in ("realized", "settling", "change", "unrealized"):
+    for key in ("realized", "settling", "change", "unrealized", "realized_priced"):
         vals = [c[key] for c in doc["cards"] if c[key] is not None]
         assert doc["book"][key] == (round(sum(vals), 2) if vals else None)  # midday: a close may still come
+    for key in ("realized_floor", "settling_floor"):
+        assert doc["book"][key] == sum(c[key] for c in doc["cards"])
 
 
 def test_the_books_realized_net_is_zero_once_the_session_is_over(tmp_path):
@@ -159,3 +161,112 @@ def test_an_off_automation_is_counted_not_listed(tmp_path):
     names = {c["name"] for c in doc["cards"]} | {n["name"] for n in doc["not_due"]}
     off = [n for n, a in w.arms.items() if not a.get("enabled", True) and not a.get("retired")]
     assert off and not names & set(off) and doc["off"] == len(off)
+
+
+def test_a_pending_row_after_the_session_is_its_final_decision_not_still_to_decide(tmp_path):
+    """The loop's last tick is 15:59, so a window that ends on it left its row `pending` for good: the
+    page read 'still to decide' with the gate already said no. Read it as the session's decision."""
+    w = world(tmp_path)
+    db.save_entry(
+        w.conn,
+        {
+            "arm": "iron-fly-1000",
+            "symbol": "SPX",
+            "entry_session": DAY,
+            "outcome": "pending",
+            "refusal": "max_open",
+            "detail": '{"check": "max_open", "value": 1}',
+        },
+    )
+    over = read(w)
+    assert over["counts"]["pending"] == 0 and over["counts"]["passed"] == 1
+    d = card(over, "iron-fly-1000")["decision"]
+    assert d["state"] == "passed" and d["words"] == "It already holds the most positions it may (1)."
+    assert card(read(w, now=MIDDAY), "iron-fly-1000")["decision"]["state"] == "pending"  # before the close
+    assert (
+        card(read(w, today=date.fromisoformat(NEXT), now=MIDDAY), "iron-fly-1000")["decision"]["state"]
+        == "passed"
+    )
+
+
+def settled_world(tmp_path, *, floor, marks=()):
+    """A world whose one position settled the next morning; `floor` marks the ledger row floor-settled,
+    as the loop writes it when a far leg is held to the near expiry (#1686), and each of `marks` sets
+    that modeled-kind column too (`estimated`, `bounded`)."""
+    w = entered_world(tmp_path)
+    w.cache.summary("SPX", NEXT, prev_close=6003.0)
+    paper_loop.run_settlements(w.config, w.conn, cache_path=w.cache_path, when=at(9, 31, NEXT))
+    for column in (["floor_settled"] if floor else []) + list(marks):
+        w.conn.execute(
+            f"UPDATE automations_positions SET {column} = 1 WHERE position_id = ?",
+            (f"iron-fly-1000:{DAY}",),
+        )
+    w.conn.commit()
+    return w, read(w, today=date.fromisoformat(NEXT), now=MIDDAY)
+
+
+def test_a_close_at_a_floor_says_so_and_the_realized_net_counts_it(tmp_path):
+    w, doc = settled_world(tmp_path, floor=True)
+    c = card(doc, "iron-fly-1000")
+    assert c["positions"][0]["exit"]["floor_settled"] is True
+    # The headline stays the whole net; beside it the count, and no measured close is left.
+    assert c["realized"] is not None and c["realized_floor"] == 1 and c["realized_priced"] is None
+    assert doc["book"]["realized_floor"] == 1 and doc["book"]["realized_priced"] is None
+    assert doc["book"]["realized"] == c["realized"]
+
+
+def test_a_close_names_its_modeled_kinds_and_the_day_counts_each_and_moves_no_figure(tmp_path):
+    """A close on a stand-in quote and beyond the band names both kinds; the card and the book count
+    each, and every figure, the floor's included, is the measured close's."""
+    _, plain = settled_world(tmp_path, floor=False)
+    (tmp_path / "b").mkdir()
+    _, doc = settled_world(tmp_path / "b", floor=False, marks=("estimated", "bounded"))
+    c, p = card(doc, "iron-fly-1000"), card(plain, "iron-fly-1000")
+    assert c["positions"][0]["exit"]["modeled"] == ["estimated", "bounded"]
+    assert p["positions"][0]["exit"]["modeled"] == []
+    assert c["realized_modeled"] == {"estimated": 1, "bounded": 1} == doc["book"]["realized_modeled"]
+    assert p["realized_modeled"] == {} == plain["book"]["realized_modeled"]
+    keys = ("realized", "realized_floor", "realized_priced", "settling", "settling_floor")
+    assert {k: c[k] for k in keys} == {k: p[k] for k in keys}
+
+
+def test_a_settling_estimate_names_no_kind_but_its_floor(tmp_path):
+    """The settling dict's own `estimated: True` says it is an estimate, not a close on a stand-in quote:
+    the day never counts it as that kind."""
+    w = entered_world(tmp_path)
+    doc = read(w)  # after the close: the position is settling
+    c = card(doc, "iron-fly-1000")
+    assert c["positions"][0]["settling"]["estimated"] is True
+    assert c["realized_modeled"] == {} and doc["book"]["realized_modeled"] == {}
+    assert "modeled" not in c["positions"][0]["settling"]
+
+
+def test_a_measured_close_reads_no_floor_and_its_net_is_the_net_without_them(tmp_path):
+    w, doc = settled_world(tmp_path, floor=False)
+    c = card(doc, "iron-fly-1000")
+    assert c["positions"][0]["exit"]["floor_settled"] is False
+    assert c["realized_floor"] == 0 and c["realized_priced"] == c["realized"]
+    assert doc["book"]["realized_floor"] == 0 and doc["book"]["realized_priced"] == doc["book"]["realized"]
+
+
+def test_nothing_closed_counts_nothing(tmp_path):
+    w = entered_world(tmp_path)
+    doc = read(w, now=MIDDAY)
+    c = card(doc, "iron-fly-1000")
+    assert c["realized_floor"] == 0 and c["realized_priced"] is None and c["settling_floor"] == 0
+
+
+def test_the_helper_is_the_only_place_the_day_read_decides(tmp_path, monkeypatch):
+    """`floortotals.is_floor` decides every floor flag and count the day read gives: the exit's, the
+    realized count and the settling count (the estimate goes through the engine's own trade)."""
+    from cherrypick.core import floortotals
+
+    w = entered_world(tmp_path)
+    monkeypatch.setattr(floortotals, "is_floor", lambda row: True)
+    settling = read(w)  # after the close: the position is settling
+    assert card(settling, "iron-fly-1000")["settling_floor"] == 1 and settling["book"]["settling_floor"] == 1
+    assert card(settling, "iron-fly-1000")["positions"][0]["settling"]["floor_settled"] is True
+    (tmp_path / "b").mkdir()
+    _, doc = settled_world(tmp_path / "b", floor=False)
+    c = card(doc, "iron-fly-1000")
+    assert c["positions"][0]["exit"]["floor_settled"] is True and c["realized_floor"] == 1

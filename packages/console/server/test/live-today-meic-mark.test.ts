@@ -74,7 +74,7 @@ describe("the suite's unrealised total", () => {
       // a stale mark on a loop holding nothing is not open money
       loop("bwb", { open: 0, mark: { value: 999, at: "2030-01-02T10:00:00Z", basis: "" } }),
     ]);
-    expect(u).toEqual({ value: 29.75, at: "2030-01-02T17:44:10Z", summed: ["flies", "meic"], unmarked: [] });
+    expect(u).toEqual({ value: 29.75, at: "2030-01-02T17:44:10Z", summed: ["flies", "meic"], overnight: [], unmarked: [] });
   });
 
   it("is n/r, naming why, when a loop holds what it cannot mark or its ledger could not be read", () => {
@@ -91,6 +91,20 @@ describe("the suite's unrealised total", () => {
   });
 
   it("is zero, not n/r, when nothing is open anywhere, and leaves an absent ledger out", () => {
-    expect(unrealisedOf([loop("flies", {}), loop("bwb", { ledger: "absent" })])).toEqual({ value: 0, at: null, summed: [], unmarked: [] });
+    expect(unrealisedOf([loop("flies", {}), loop("bwb", { ledger: "absent" })])).toEqual({
+      value: 0,
+      at: null,
+      summed: [],
+      overnight: [],
+      unmarked: [],
+    });
+  });
+
+  it("sums an overnight-marked loop with the others' session marks and names it, so the page can say the times differ", () => {
+    const u = unrealisedOf([
+      loop("meic", { open: 2, mark: { value: 50.25, at: "2030-01-02T21:00:00Z", basis: "" } }),
+      loop("ladder", { open: 1, mark: { value: -5, at: "2030-01-03T04:40:00Z", basis: "", overnight: true } }),
+    ]);
+    expect(u).toMatchObject({ value: 45.25, summed: ["meic", "ladder"], overnight: ["ladder"] });
   });
 });

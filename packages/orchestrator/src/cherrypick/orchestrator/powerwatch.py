@@ -90,9 +90,13 @@ def decide(
 
 def _live_armed(cfg: dict[str, Any], today: str) -> bool:
     try:
+        from .jobspec import record_stands
         from .supervisor import read_arm_records
 
-        return any((rec or {}).get("date") == today for rec in read_arm_records(cfg).values())
+        return any(
+            (rec or {}).get("date") == today or record_stands(key.split(".")[0], rec)
+            for key, rec in read_arm_records(cfg).items()
+        )
     except Exception:  # noqa: BLE001 -- the alert goes out either way
         return False
 

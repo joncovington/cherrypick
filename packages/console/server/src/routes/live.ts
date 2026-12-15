@@ -5,7 +5,12 @@ import { meicLiveAccounts, readMeicLive } from "../readers/meicLive.js";
 import { readMeicLiveGap } from "../readers/meicLiveGap.js";
 import type { LiveDryRun } from "@console/shared";
 import { dryRunOfLadder, dryRunOfMeic, readLiveToday } from "../readers/liveToday.js";
+import fs from "node:fs";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
+import { readLadderLiveMarks } from "../services/ladderBridge.js";
+import { ladderDbPath } from "../readers/ladder.js";
+import { ladderLiveDbPath } from "../readers/ladderLive.js";
+import type { LadderLiveSummary } from "@console/shared";
 import { readExecution } from "../services/executionBridge.js";
 import { readMeicReadiness } from "../services/meicStatusBridge.js";
 
@@ -45,7 +50,18 @@ export function registerLiveRoutes(app: FastifyInstance, config: ConsoleConfig):
       ...meicLiveAccounts(config).map((l): [string, string | null] => [`meic.${l}`, l]),
     ];
     const dryRuns: Record<string, LiveDryRun> = {};
+    // The ladder's held lots at the paper loop's recorded bids (`summary --live`, memoised), asked only
+    // where a live ledger exists, so a machine that never ran the live loop spawns nothing.
+    let ladderMarks: LadderLiveSummary | undefined;
     await Promise.all([
+      fs.existsSync(ladderLiveDbPath(config))
+        ? readLadderLiveMarks(ladderDbPath(config), ladderLiveDbPath(config)).then(
+            (m) => {
+              ladderMarks = m;
+            },
+            () => undefined,
+          )
+        : Promise.resolve(),
       // A posture that cannot be read is `unknown` for that loop; it never fails the page's arm state.
       ...meics.map(async ([id, login]) => {
         dryRuns[id] = await readMeicReadiness(Date.now(), login).then(dryRunOfMeic, () => "unknown" as const);
@@ -59,7 +75,7 @@ export function registerLiveRoutes(app: FastifyInstance, config: ConsoleConfig):
         },
       ),
     ]);
-    return readLiveToday(config, new Date(), dryRuns);
+    return readLiveToday(config, new Date(), dryRuns, ladderMarks);
   });
   // B10: each live arm's execution record by week (orchestrator `execution --json`). Read-only.
   app.get("/api/live/execution", async () => readExecution());

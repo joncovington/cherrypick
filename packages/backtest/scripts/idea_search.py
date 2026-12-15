@@ -76,7 +76,9 @@ def cmd_run(args) -> int:
         for sess in sessions:
             flags.update(event_flags(calendar, [sess], symbol))
             rep.advance("features", key=symbol, current=sess)
-        feats = ideasearch.features(sessions, bars, vix, flags)
+        feats = ideasearch.features(
+            sessions, bars, vix, flags, reward_risk=ideasearch.session_reward_risk(trades)
+        )
         rep.split("draws", [symbol] * args.draws, unit="draws")
         searched = ideasearch.search(
             trades, feats, args.split, draws=args.draws, tick=lambda _done: rep.advance("draws", key=symbol)

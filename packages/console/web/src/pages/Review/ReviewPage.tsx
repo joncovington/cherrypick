@@ -9,6 +9,7 @@ import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { FilterGroup } from "../../components/FilterSort";
 import { Section } from "../../components/Section";
+import { WarnChip } from "../../components/WarnChip";
 import { useFilterPanel } from "../useFilterPanel";
 import { attention, collapsedArms, moduleAnchor, shownArms, splitModules, type Flag } from "./summary";
 import { fmtFrac, fmtGrouped } from "../../lib/format";
@@ -61,9 +62,9 @@ function rowNote(m: ReviewModule): ReactNode {
   }
   if (m.singleEvent && m.closed > 0) {
     parts.push(
-      <span key="ev" className="chip chip-warn" title="Trades sharing a symbol and session share one market event">
-        {count(m.events)} event
-      </span>,
+      <WarnChip key="ev" label={`${count(m.events)} event`} title="One market event">
+        Trades sharing a symbol and session share one market event.
+      </WarnChip>,
     );
   }
   if (m.carriedPositions > 0)
@@ -74,9 +75,9 @@ function rowNote(m: ReviewModule): ReactNode {
     );
   if (m.setApart.length > 0)
     parts.push(
-      <span key="sa" className="chip" title="Arms the row leaves out, each on a line of its own when the row is opened">
-        {m.setApart.map((g) => g.group).join(", ")} set apart
-      </span>,
+      <WarnChip key="sa" tone="plain" label={`${m.setApart.map((g) => g.group).join(", ")} set apart`} title="Set apart">
+        Arms the row leaves out, each on a line of its own when the row is opened.
+      </WarnChip>,
     );
   return parts.length === 0 ? <span className="muted">—</span> : <span className="rv-note-parts">{parts}</span>;
 }
@@ -132,6 +133,16 @@ function ModuleDetail({ m }: { m: ReviewModule }) {
   if (!m.ok) return <p className="muted">{m.reason}</p>;
   return (
     <div className="rv-detail">
+      {collapsedArms(m).length > 0 && (
+        <span className="card-warns">
+          {collapsedArms(m).map((c) => (
+            <WarnChip key={c} label={`${c} not independent`} title={`${c} is not independent this session`}>
+              {c} is not independent this session. A GEX-centred arm degrades to ATM when no open interest is cached, at which point it is
+              the control arm under another name.
+            </WarnChip>
+          ))}
+        </span>
+      )}
       {m.setApart.map((g) => (
         <p className="rv-line" key={g.group}>
           <span className="stat-label">{g.group} set apart</span>
@@ -143,12 +154,6 @@ function ModuleDetail({ m }: { m: ReviewModule }) {
       ))}
       {m.setApart.length > 0 && <p className="rv-line muted">The row is the arms alone; the groups above are set apart from it.</p>}
       {m.arms.length > 1 && <ArmsTable m={m} />}
-      {collapsedArms(m).map((c) => (
-        <p className="review-caveat" key={c}>
-          <span className="dot status-warn" /> {c} — not independent this session. A GEX-centred arm degrades to ATM when no open interest
-          is cached, at which point it is the control arm under another name.
-        </p>
-      ))}
       <p className="rv-line">
         <span className="stat-label">Expected vs observed</span>
         <span className="muted">

@@ -208,3 +208,135 @@ def test_a_missing_live_block_fails_without_raising():
     result = gates(cfg)
     assert not live_gates.ready(result)
     assert not by_name(result)["live.limits"].ok
+
+
+# --------------------------------------------------------------------------- the standing arm
+STAMPED = {"date": "2026-11-18", "persists": True, "dry_run": True}
+
+
+def persisting(**live) -> dict:
+    cfg = ready_config()
+    cfg["live"].update({"arm_persists": True, **live})
+    return cfg
+
+
+def test_the_example_ships_the_per_day_arm():
+    assert example()["live"]["arm_persists"] is False
+    assert live_gates.arm_persists(example()) is False
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(None, False), (False, False), ("true", False), (1, False), (True, True)],
+)
+def test_arm_persists_is_true_only_for_a_literal_true(value, expected):
+    cfg = ready_config()
+    if value is None:
+        cfg["live"].pop("arm_persists", None)
+    else:
+        cfg["live"]["arm_persists"] = value
+    assert live_gates.arm_persists(cfg) is expected
+
+
+@pytest.mark.parametrize(
+    ("record", "live", "reason"),
+    [
+        (None, {}, "not_armed"),
+        ({"date": "2026-11-18"}, {}, "not_stamped"),
+        (STAMPED, {"arm_persists": False}, "arm_persists_off"),
+        (STAMPED, {"dry_run": False}, "dry_run_went_live"),
+        ({**STAMPED, "dry_run": False}, {"dry_run": False}, "standing"),
+        (STAMPED, {}, "standing"),
+    ],
+)
+def test_an_arm_stands_only_when_stamped_and_the_key_is_on(record, live, reason):
+    cfg = persisting(**live)
+    assert live_gates.standing_reason(cfg, record) == reason
+    assert live_gates.standing_arm(cfg, record) is (reason == "standing")
+
+
+def test_a_standing_arm_holds_the_arm_gate_on_a_later_day_until_disarm_at():
+    cfg = persisting()
+    held = by_name(gates(cfg, armed_for="2026-11-18", today="2026-11-20", now_min=9 * 60, standing=True))
+    assert held["arm.record"].ok
+    ended = by_name(gates(cfg, armed_for="2026-11-18", today="2026-11-20", now_min=20 * 60, standing=True))
+    assert not ended["arm.record"].ok
+    per_day = by_name(gates(cfg, armed_for="2026-11-18", today="2026-11-20", now_min=9 * 60))
+    assert not per_day["arm.record"].ok
+
+
+def test_the_arm_gate_refuses_a_dry_run_stamp_once_live():
+    cfg = persisting(dry_run=False)
+    g = by_name(gates(cfg, armed_for="2026-11-20", went_live=True))["arm.record"]
+    assert not g.ok and "dry-run" in g.reason
+
+
+@pytest.mark.parametrize(
+    ("live", "suite_switch", "off"),
+    [
+        ({}, True, []),
+        ({}, None, []),  # the suite config could not be read: not a switch
+        ({}, False, ["modules.ladder.enabled"]),
+        ({"enabled": False}, True, ["live.enabled"]),
+        ({"gate0_confirmed": ""}, True, ["live.gate0_confirmed"]),
+        ({"lot_dollars": 0}, True, []),  # a bad limit blocks, but is no switch
+    ],
+)
+def test_only_deliberate_switches_end_a_standing_arm(live, suite_switch, off):
+    cfg = persisting(**live)
+    assert live_gates.switched_off(cfg, suite_switch=suite_switch) == off
+
+
+def test_live_arm_cannot_name_a_follower():
+    from cherrypick.ladder import paper_loop
+
+    cfg = ready_config()
+    cfg["arms"]["live-shadow"] = {"follows_live": True, "enabled": True}
+    assert "live-shadow" in paper_loop.arms(cfg)  # it resolves while live.arm is a rule arm
+    cfg["live"]["arm"] = "live-shadow"
+    names = list(paper_loop.arms(cfg))
+    assert "live-shadow" not in names
+    assert not by_name(gates(cfg, arm_names=names))["live.arm"].ok
+
+
+# --------------------------------------------------------------------------- an unreachable ceiling
+def _sized(**over):
+    live = {
+        "symbols": ["SOXL"], "lot_dollars": 300, "max_open_lots": 4, "max_open_lots_total": 4,
+        "max_open_lots_per_group": 4, "max_open_dollars": 1200,
+        "correlated_groups": {"nasdaq-semis": ["TQQQ", "SOXL"]},
+    }  # fmt: skip
+    live.update(over)
+    return live
+
+
+def test_a_ceiling_the_lot_caps_reach_is_not_reported():
+    assert live_gates.reachable_dollars(_sized()) == 1200
+    assert live_gates.unreachable_ceiling(_sized()) is None
+
+
+def test_a_ceiling_above_what_the_lot_caps_hold_is_reported_with_both_figures():
+    live = _sized(max_open_lots=2, max_open_lots_total=2, max_open_lots_per_group=2)  # the 12-10 shape
+    assert live_gates.reachable_dollars(live) == 600
+    assert "1200" in live_gates.unreachable_ceiling(live) and "600" in live_gates.unreachable_ceiling(live)
+
+
+def test_reachable_lots_follow_the_group_and_the_total():
+    two = _sized(symbols=["TQQQ", "SOXL"], max_open_lots=3, max_open_lots_per_group=4, max_open_lots_total=9)
+    assert live_gates.reachable_dollars(two) == 4 * 300  # one group: its cap, not 3 + 3
+    loose = _sized(
+        symbols=["TQQQ", "SOXL", "SPY"], correlated_groups={}, max_open_lots=2, max_open_lots_total=5
+    )
+    assert live_gates.reachable_dollars(loose) == 5 * 300  # three funds of 2, held to the total
+
+
+def test_the_limits_gate_stays_ok_and_says_when_the_ceiling_cannot_bind():
+    cfg = ready_config()
+    cfg["live"].update(_sized(max_open_lots=2, max_open_lots_total=2, max_open_lots_per_group=2))
+    g = by_name(gates(cfg))["live.limits"]
+    assert g.ok and g.blocks == "all" and "cannot bind" in g.reason
+
+
+def test_the_shipped_example_reports_its_unreachable_ceiling():
+    g = by_name(gates(ready_config()))["live.limits"]
+    assert g.ok and "1000" in g.reason and "2500" in g.reason

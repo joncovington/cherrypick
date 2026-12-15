@@ -174,6 +174,25 @@ export function SourceControl({
           />
         )
       )}
+      {!number &&
+        w &&
+        (schema.source_rules ?? [])
+          .filter((r) => W.source_rules?.[r])
+          .map((r) => (
+            <label key={r} className="b-src-rule">
+              {W.source_rules![r]!.label}{" "}
+              <Slot
+                id={`${id}-${r}`}
+                label={W.source_rules![r]!.label ?? r}
+                t={schema.types?.signals.source_rules?.[r]}
+                w={W.source_rules![r]}
+                wordKey={r}
+                value={src[r]}
+                width={44}
+                onChange={(v) => onChange(withKey(src, r, v))}
+              />
+            </label>
+          ))}
     </span>
   );
 }

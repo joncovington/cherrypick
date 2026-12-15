@@ -6,7 +6,7 @@ import { numberProblem } from "../src/pages/Builder/BuilderField";
 import { LegFields, parseValue, showValue, strikeTypes, withKey } from "../src/pages/Builder/BuilderFields";
 import { BuilderForm, type OpenSections, type Strategy } from "../src/pages/Builder/BuilderForm";
 import { at, cut, plain, rangeTemplate, say, setAt, valueWords, without } from "../src/pages/Builder/sentence";
-import { automationWords, blockWords } from "../src/pages/Builder/specWords";
+import { automationWords, blockWords, exitEntries } from "../src/pages/Builder/specWords";
 import { filterItems, keptOnKindChange } from "../src/pages/Builder/lines";
 import { legText, TodayView } from "../src/pages/Builder/BuilderToday";
 import { SECTION_HELP } from "../src/pages/Builder/BuilderHelp";
@@ -414,6 +414,64 @@ describe("the exits", () => {
     expect(debit).not.toContain(">Credit-trade rules</button>");
   });
 
+  it("offers a holding period in the time row and draws it as a whole number of sessions", () => {
+    // The fixture predates the exit: lay the module's own entry for it over a copy.
+    const schema = {
+      ...SCHEMA,
+      exits: [...SCHEMA.exits, "hold_sessions"],
+      types: { ...SCHEMA.types, exit: { ...SCHEMA.types.exit, hold_sessions: { type: "int", min: 1 } } },
+      words: {
+        ...W,
+        exits: {
+          ...W.exits,
+          hold_sessions: {
+            label: "Sessions held",
+            group: "Time",
+            about: "Close at the close of the Nth trading session after the entry session.",
+            sentence: "Close at the close {hold_sessions} sessions after entry",
+          },
+        },
+      },
+    } as unknown as BuilderSchema;
+    const offered = form({ open: { exits: true }, spec: { ...IC, exit: {} }, schema });
+    expect(offered).toMatch(/aria-label="Add a time exit">.*<option value="hold_sessions" title="[^"]*">Sessions held<\/option>/);
+    const set = form({ open: { exits: true }, spec: { ...IC, exit: { hold_sessions: 5 } }, schema });
+    expect(set).toMatch(
+      /<span class="word">Close at the close<\/span><input id="x-hold_sessions"[^>]*value="5"\/><span class="word">sessions after entry<\/span>/,
+    );
+  });
+
+  it("draws a roll's exits as tags by the words of the exits they replace, and its days as a whole number", () => {
+    // The fixture predates the roll (#1980): lay the module's own entry for it over a copy.
+    const schema = {
+      ...SCHEMA,
+      exits: [...SCHEMA.exits, "roll"],
+      roll_on: { dte: "close_at_dte", time: "close_before_expiry_min" },
+      types: { ...SCHEMA.types, exit: { ...SCHEMA.types.exit, roll: { type: "json" } } },
+      words: {
+        ...W,
+        exits: {
+          ...W.exits,
+          roll: {
+            label: "Roll the short",
+            group: "Time",
+            about: "Keep the far leg and sell the near legs again.",
+            sentence: "Roll the short on {roll.on}, keeping the long until {roll.far_min_dte} days are left",
+          },
+        },
+        exit_parts: { ...W.exit_parts, roll: { on: true, far_min_dte: true } },
+      },
+    } as unknown as BuilderSchema;
+    const spec = { ...IC, exit: { close_at_dte: 21, roll: { on: ["dte"], far_min_dte: 60 } } };
+    const out = form({ open: { exits: true }, spec, schema });
+    expect(out).toContain('<span class="b-tag">Days left<button type="button" aria-label="Stop rolling on Days left">');
+    expect(out).toMatch(/aria-label="Add an exit to roll on">.*<option value="time">Before the expiry&#x27;s close<\/option>/);
+    expect(out).not.toMatch(/aria-label="Add an exit to roll on">.*<option value="dte">/);
+    expect(out).toMatch(/<input id="x-roll-far_min_dte"[^>]*value="60"/);
+    const line = exitEntries(schema.words!, schema, spec.exit).find(([k]) => k === "roll")![1];
+    expect(line.map((x) => x.t).join("")).toBe("Roll the short on Days left, keeping the long until 60 days are left");
+  });
+
   it("draws an event exit's minutes and its events as tags", () => {
     const out = form({ open: { exits: true }, spec: { ...IC, exit: { avoid_events: { labels: ["FOMC"] } } } });
     expect(out).toMatch(/<span class="word">Close<\/span><input id="x-avoid_events-before_close_min"[^>]*placeholder="60"/);
@@ -487,6 +545,69 @@ describe("the exits", () => {
     let written: Record<string, unknown> | undefined;
     filterItems(schema.words!, schema, wide, (next) => (written = next))[0]!.set(30);
     expect(written).toEqual({ ...wide, bar_minutes: 30 });
+  });
+
+  it("reads an indicator some bars back, a run of lows and IBS, and says them", () => {
+    // The module's own words and types for the three (`words.py`, `fieldtypes.signal_types`).
+    const ago = {
+      label: "Bars ago",
+      sentence: "as it stood {ago}",
+      values: { ago: { "1": "a bar earlier", n: "{ago} bars earlier" } },
+    };
+    const run = {
+      label: "Bars in a row",
+      group: "Price",
+      sentence: "the {price} moves {direction} {n} bars in a row",
+      more: { seed: "{seed}" },
+      values: { ...W.signals["consecutive"]!.values, price: { close: "close", open: "open", high: "high", low: "low" } },
+      start: { seed: true },
+    };
+    const price = { type: "enum", options: ["close", "open", "high", "low"], required: false, default: "close" };
+    const schema = {
+      ...SCHEMA,
+      sources: { ...SCHEMA.sources, ibs: [] },
+      source_rules: ["ago"],
+      types: {
+        ...SCHEMA.types!,
+        signals: {
+          ...SCHEMA.types!.signals,
+          kinds: { ...SCHEMA.types!.signals.kinds, consecutive: { ...SCHEMA.types!.signals.kinds["consecutive"], price } },
+          source_rules: { ago: { type: "int", min: 1, required: false } },
+        },
+      },
+      words: {
+        ...W,
+        signals: { ...W.signals, consecutive: run },
+        sources: {
+          ...W.sources,
+          ibs: {
+            label: "Internal bar strength (IBS)",
+            group: "Oscillators",
+            sentence: "the bar's IBS (where it closed in its range, 0 to 1)",
+          },
+        },
+        source_rules: { ago },
+      },
+    } as BuilderSchema;
+    const sig = IC.entry.trigger.signal;
+    const lows = { kind: "consecutive", direction: "down", n: 3, price: "low", seed: true };
+    const signal = {
+      ...sig,
+      a: { name: "rsi", n: 2, ago: 1 },
+      only_when: [lows, { kind: "cross", a: { name: "ibs", ago: 3 }, b: 0.2, direction: "below", seed: true }],
+    };
+    const spec = { ...IC, entry: { ...IC.entry, trigger: { ...IC.entry.trigger, signal } } };
+    const said = plain(automationWords(schema.words!, schema, spec, STRATEGY).entry);
+    expect(said).toContain("RSI(2) as it stood a bar earlier crosses below 10");
+    expect(said).toContain("the low moves down 3 bars in a row");
+    expect(said).toContain("the bar's IBS (where it closed in its range, 0 to 1) as it stood 3 bars earlier crosses below 0.2");
+    const out = form({ schema, open: { entry: true }, spec });
+    expect(out).toMatch(/<label class="b-src-rule">Bars ago <input id="[^"]*-ago"[^>]*value="1"/);
+    expect(out).toMatch(/<option value="ibs"[^>]*>Internal bar strength \(IBS\)<\/option>/);
+    // Unset, a run reads the close and offers the close chosen; an older module offers no bars-ago box.
+    const closes = { ...spec, entry: { ...spec.entry, trigger: { ...spec.entry.trigger, signal: { ...lows, price: undefined } } } };
+    expect(plain(automationWords(schema.words!, schema, closes, STRATEGY).entry)).toContain("the close moves down 3 bars in a row");
+    expect(form({ open: { entry: true } })).not.toContain("b-src-rule");
   });
 
   it("draws a signal exit with the entry's own trigger lines", () => {

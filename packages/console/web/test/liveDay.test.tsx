@@ -60,9 +60,9 @@ describe("the live account line", () => {
 
   it("names the legs not streaming and dashes what would rest on them", () => {
     const out = text(renderToString(<LiveAccountLine a={account({ legsMarked: 3, dayPl: null, netLiqEstimate: null })} />));
-    expect(out).toContain("day P&L —");
-    expect(out).toContain("net liq ≈ —");
-    expect(out).toContain("1 of 4 legs not streaming: held at the evaluation's price");
+    // Both figures dashed: no chip for them, the red chip says why.
+    expect(out).not.toContain("day P&L —");
+    expect(out).toContain("1 of 4 legs not streaming: held at the evaluation's price, so the day P&L and net liq read a dash");
   });
 
   it("out of the session says the legs are at their closing marks, and never 'not streaming'", () => {
@@ -71,5 +71,14 @@ describe("the live account line", () => {
     expect(out).not.toContain("streaming");
     const gap = text(renderToString(<LiveAccountLine a={account({ legsMarked: 3, dayPl: null, netLiqEstimate: null })} closed />));
     expect(gap).toContain("1 of 4 legs with no quote in four days");
+  });
+
+  it("is chips: the day in a plain one, legs not streaming in a red one", () => {
+    const whole = renderToString(<LiveAccountLine a={account()} />);
+    expect(whole).toContain('class="chip warn-chip-btn"');
+    expect(whole).not.toContain("chip-bad");
+    const gap = renderToString(<LiveAccountLine a={account({ legsMarked: 3, dayPl: null, netLiqEstimate: null })} closed />);
+    expect(text(gap)).toContain("1 leg stale 4 days");
+    expect(gap).toContain('class="chip chip-bad warn-chip-btn"');
   });
 });

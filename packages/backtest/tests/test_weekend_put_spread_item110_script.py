@@ -166,3 +166,180 @@ def test_the_fingerprint_moves_with_a_settlement_close():
     a = m.fingerprint(sessions, {"2024-10-21": 5100.0}, entries)
     b = m.fingerprint(sessions, {"2024-10-21": 5101.0}, entries)
     assert a["sha256"] != b["sha256"]
+
+
+# --------------------------------------------------------------------------- the result's shape
+
+MARKET = ({}, {})  # no SPY or VIX closes: the long run's market words stay empty, nothing local is read
+
+
+def _days(start: str, n: int) -> list[str]:
+    from datetime import date
+
+    from cherrypick.core import calendar as cal
+
+    d, out = date.fromisoformat(start), []
+    while len(out) < n:
+        if cal.is_trading_day(d):
+            out.append(d.isoformat())
+        d = cal.next_trading_day(d)
+    return out
+
+
+DESIGN = _days("2023-01-03", 220)
+HOLDOUT = _days("2025-01-02", 90)
+
+
+def _rows(dates, net):
+    return [
+        {"date": d, "net": net(i), "cost": 3.0, "bp": 2000.0, "days": 3, "rate": 0.05, "financed": 1.0}
+        for i, d in enumerate(dates)
+    ]
+
+
+def _fills(net_design, net_holdout):
+    rows = _rows(DESIGN, net_design) + _rows(HOLDOUT, net_holdout)
+    return {f: {a: list(rows) for a in m.ARMS} for f in m.FILLS}
+
+
+def _failing():
+    """Both arms lose in design, so the bars leave the holdout unread; the holdout rows win."""
+    return _fills(lambda i: -40.0 + i % 7, lambda i: 90.0 + i % 5)
+
+
+def _passing():
+    return _fills(lambda i: 60.0 + (i % 9) - 4, lambda i: 60.0 + (i % 9) - 4)
+
+
+def _doc(by_fill):
+    weekends = [(d, None) for d in DESIGN + HOLDOUT]
+    other = {a: by_fill[m.VERDICT_FILL][a] for a in m.ARMS}
+    return m.document(
+        by_fill=by_fill, skips={}, neighbours={"delta=0.3": other}, placebo=other, placebo_skips={},
+        weekends=weekends, prior_vix={}, inputs={"sha256": "x"}, market=MARKET,
+    )  # fmt: skip
+
+
+def test_the_verdict_is_the_kits_on_the_verdict_fill():
+    by_fill = _failing()
+    doc = _doc(by_fill)
+    weekends = [(d, None) for d in DESIGN + HOLDOUT]
+    block = kit_rule.evaluate(m.RULE, by_fill[m.VERDICT_FILL], coverage=m.unpriced(weekends, {}))
+    assert doc["verdict"] == block["verdict"]
+    assert set(doc["verdict"].values()) == {"fail"}
+
+
+def test_every_arm_carries_its_why_beside_the_kits_word():
+    doc = _doc(_failing())
+    for a in m.ARMS:
+        assert doc["arms"][a]["why"] and "\n" not in doc["arms"][a]["why"]
+        assert doc["arms"][a]["verdict"] == doc["bars"]["arms"][a]["verdict"]
+
+
+def test_nothing_reported_shows_a_holdout_the_verdict_did_not_read():
+    doc = _doc(_failing())
+    rep = doc["reported"]
+    for a in m.ARMS:
+        assert set(rep["described"][a]["year"]) == {d[:4] for d in DESIGN}
+        assert rep["fills"]["mid"][a]["n"] == len(DESIGN)
+        assert rep["neighbours"]["delta=0.3"][a]["n"] == len(DESIGN)
+        assert rep["weeknight_placebo"][a]["n"] == len(DESIGN)
+        assert doc["long_run"]["arms"][a]["left_out"], "the long run names the part it left out"
+
+
+def test_a_holdout_the_verdict_read_is_reported_with_the_rest():
+    doc = _doc(_passing())
+    for a in m.ARMS:
+        assert "2025" in doc["reported"]["described"][a]["year"]
+        assert doc["long_run"]["arms"][a]["left_out"] == []
+        assert set(doc["long_run"]["arms"][a]) >= {"years", "all"}
+
+
+def test_the_rows_file_holds_the_judged_rows_of_every_fill_only():
+    by_fill = _failing()
+    doc = _doc(by_fill)
+    lines = m.trade_lines(doc, by_fill)
+    head, rest = lines[0], lines[1:]
+    assert head["inputs"] == doc["inputs"] and head["verdict_fill"] == m.VERDICT_FILL
+    assert head["fills"] == list(m.FILLS) and all(w["judged"] for w in head["windows"])
+    assert rest and all(r["date"] < m.RULE["splits"][0] for r in rest), "no unread holdout row"
+    assert {r["arm"] for r in rest} == set(m.ARMS) and {r["fill"] for r in rest} == set(m.FILLS)
+
+
+@pytest.mark.parametrize("make", [_failing, _passing])
+def test_compare_can_read_the_result_and_its_rows(make, tmp_path):
+    import json
+
+    from cherrypick.backtest.study import compare
+    from cherrypick.backtest.study import rows as kit_rows
+
+    by_fill = make()
+    doc = _doc(by_fill)
+    (tmp_path / "results.json").write_text(json.dumps(doc, default=str), encoding="utf-8")
+    kit_rows.write(tmp_path, m.trade_lines(doc, by_fill), smoke=False)
+    assert compare.load(tmp_path)["head"]["inputs"] == doc["inputs"]
+
+
+def test_the_correction_log_names_the_new_shape():
+    entry = m.REPLAY_CORRECTIONS[-1]
+    assert len(m.REPLAY_CORRECTIONS) == 3 and entry["before_read"] is False
+    for word in ("why", "long_run", "trades.jsonl"):
+        assert word in entry["what"]
+
+
+def test_the_studies_board_reads_the_correction_log():
+    studyversion = pytest.importorskip("cherrypick.orchestrator.studyversion")  # not in backtest's own CI
+    assert studyversion.corrections(Path(m.__file__)) == list(m.REPLAY_CORRECTIONS)
+
+
+def _store(folder):
+    """An invented time-warp store and closes store: two weekends and one weeknight."""
+    import sqlite3
+
+    entries = [("2024-10-18", "2024-10-21"), ("2024-10-25", "2024-10-28"), ("2024-10-16", "2024-10-17")]
+    tw = sqlite3.connect(folder / m.WINDOW["store"])
+    tw.execute("CREATE TABLE fetched (day TEXT, expiration TEXT)")
+    tw.execute(
+        "CREATE TABLE quotes (day TEXT, leg TEXT, ts TEXT, strike REAL, right TEXT, bid REAL, ask REAL,"
+        " delta REAL, underlying REAL)"
+    )
+    for day, exp in entries:
+        tw.execute("INSERT INTO fetched VALUES (?, ?)", (day, exp))
+        for (k, r), q_ in chain().items():
+            tw.execute(
+                "INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?,?)",
+                (day, "entry", f"{day} 15:50:00", k, r, q_["bid"], q_["ask"], q_["delta"], q_["underlying"]),
+            )
+    tw.commit()
+    tw.close()
+    spx = sqlite3.connect(folder / m.WINDOW["closes"])
+    spx.execute("CREATE TABLE daily_closes (symbol TEXT, trade_date TEXT, close REAL)")
+    for _day, exp in entries:
+        spx.execute("INSERT INTO daily_closes VALUES ('SPX', ?, 5100.0)", (exp,))
+    spx.commit()
+    spx.close()
+
+
+def test_a_smoke_writes_no_rows_file_and_a_study_does(tmp_path, monkeypatch):
+    import json
+
+    from cherrypick.core import volindex
+
+    from cherrypick.backtest import licensing, paths, settings
+    from cherrypick.backtest.study import longrun
+
+    _store(tmp_path)
+    monkeypatch.setattr(settings, "load", lambda _p: {})
+    monkeypatch.setattr(licensing, "status", lambda _s: {"active": True})
+    monkeypatch.setattr(paths, "vendor_dir", lambda _s: tmp_path)
+    monkeypatch.setattr(volindex, "closes", lambda _name: {})
+    monkeypatch.setattr(longrun, "market_closes", lambda *a: {})
+    monkeypatch.setattr(m, "_rate_reader", lambda: lambda _d: 0.05)
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    out = tmp_path / "smoke" / "smoke.json"
+    assert m.main(["study", "--smoke", "--out", str(out)]) == 0
+    assert not (out.parent / "trades.jsonl").exists()
+    out = tmp_path / "study" / "results.json"
+    assert m.main(["study", "--out", str(out)]) == 0
+    lines = (out.parent / "trades.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(lines[0])["inputs"] == json.loads(out.read_text(encoding="utf-8"))["inputs"]

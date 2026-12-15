@@ -13,7 +13,8 @@ and reads the file this writes. Read-only against the broker.
 **When.** 06:00 ET, ahead of the 06:15 landing, so the previous session's candle is final and today's
 partial one is simply not yet a bar (`streamcache.summary_backfill_rows` drops it, and any bar with
 no real close). A symbol the file has never held is fetched three years back, the depth the vendor's
-charts use; after that, the last `RESTATE_DAYS` are refetched so a corrected candle lands.
+charts use; after that, the last `RESTATE_DAYS` are refetched so a corrected candle lands. `--since`
+backfills further: item 130 reads SPX's daily lows from 2019-12 on.
 
 **Gaps.** The feed's daily series can skip finished sessions: on 2026-10-01 SPX had no daily candle
 for 09-28 or 09-29, though its hourly candles for both were there. A missing session is rebuilt from
@@ -21,7 +22,7 @@ its hourly candles (open of the first, highest high, lowest low, close of the la
 that aggregation reproduces the feed's own daily bar, to the cent, on every day both cover in the
 same request. Otherwise the gap stays, and is reported, never invented. `source` says which a bar is.
 
-    python scripts/fetch_index_bars.py [--full]
+    python scripts/fetch_index_bars.py [--full] [--since YYYY-MM-DD]
 """
 
 from __future__ import annotations
@@ -75,10 +76,13 @@ def latest(conn: sqlite3.Connection) -> dict[str, str]:
     return dict(conn.execute("SELECT symbol, MAX(date) FROM index_bars GROUP BY symbol").fetchall())
 
 
-def start_for(held: dict[str, str], wanted, today: date, full: bool = False) -> date:
+def start_for(
+    held: dict[str, str], wanted, today: date, full: bool = False, since: date | None = None
+) -> date:
     """The earliest date to ask for: three years for any symbol not yet held (or `full`), else the
-    restatement window behind the oldest of the newest bars held."""
-    starts = []
+    restatement window behind the oldest of the newest bars held; `since` reaches further back, never
+    less far."""
+    starts = [since] if since is not None else []
     for sym in wanted:
         if full or sym not in held:
             starts.append(today - timedelta(days=FIRST_DAYS))
@@ -225,6 +229,9 @@ async def collect(session, wanted: list[str], start: date, today: date, held: di
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--full", action="store_true", help="refetch three years for every symbol")
+    ap.add_argument(
+        "--since", type=date.fromisoformat, help="also fetch back to this date (YYYY-MM-DD), for a backfill"
+    )
     args = ap.parse_args(argv)
 
     store = CredentialStore(SHARED_SERVICE)
@@ -239,7 +246,7 @@ def main(argv=None) -> int:
     rep = progress.Reporter("fetch_index_bars")
     rep.split("symbols", wanted, unit="symbols")
     try:
-        start = start_for(latest(conn), wanted, today, args.full)
+        start = start_for(latest(conn), wanted, today, args.full, args.since)
         held_dates = {
             sym: {r[0] for r in conn.execute("SELECT date FROM index_bars WHERE symbol = ?", (sym,))}
             for sym in wanted

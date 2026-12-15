@@ -43,6 +43,17 @@ STORE_NAME = {"SPX": "SPXW", "SPY": "SPY", "QQQ": "QQQ", "IWM": "IWM"}
 #: Replay corrections to this study (docs/conventions/working-rules.md). None yet.
 REPLAY_CORRECTIONS: list[dict] = []
 
+#: The declared sample, counted on the studies board (orchestrator `studychain.read_sample`): every
+#: finished cycle of the unhedged arm from the module's first entry, read at 40.
+SAMPLE = {
+    "module": "weeklyput",
+    "schema": "weeklyput_put",
+    "arm": "unhedged",
+    "since": "2026-11-20",
+    "needed": 40,
+    "unit": "cycles",
+}
+
 
 def _mean(xs):
     xs = [x for x in xs if x is not None]

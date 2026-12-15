@@ -103,6 +103,10 @@ Subcommands:
                        why any other could not be (the research-auto-queue job runs it).
   fullset-refresh      Plan the full set through the last finished session and queue its chain again,
                        quietly (the fullset-refresh job runs it; says why when it queues nothing).
+  library-uncovered    Each library candidate refused because our data did not cover it, as it stands
+                       now, with possible fixes per uncovered need. Reads only; queues no fetch.
+  library-requeue      Screen again each refused library candidate our data covers now (the
+                       library-requeue job runs it). Adds queue rows only.
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
@@ -1992,6 +1996,22 @@ def cmd_fullset_refresh(cfg, args) -> None:
         sys.exit(1)
 
 
+def cmd_library_uncovered(cfg, args) -> None:
+    """Each library candidate refused because our data did not cover it, as it stands now, with each
+    uncovered need's possible fixes (orchestrator/libraryqueue.py `uncovered`). Reads only."""
+    from cherrypick.orchestrator import libraryqueue
+
+    _emit(libraryqueue.uncovered(cfg, {}))
+
+
+def cmd_library_requeue(cfg, args) -> None:
+    """The library-requeue job: screen again each refused candidate our data covers now
+    (orchestrator/libraryqueue.py `requeue`). Adds queue rows only."""
+    from cherrypick.orchestrator import libraryqueue
+
+    _emit(libraryqueue.requeue(cfg, {}))
+
+
 def cmd_queue_list(cfg, args) -> None:
     """The queue's rows, newest first, each queued one with why it waits now and its `position` in the
     order the runner would take them (`researchqueue.queue_order`)."""
@@ -2607,16 +2627,12 @@ def cmd_draft_verdict(args) -> None:
         sys.exit(1)
 
 
-def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
-    """Every forward check (`forwardcheck.run`): the module ledgers through core.ledgers and the local
-    result files. Writes nothing. `enrolled=False` reads the register's rows only and asks no module
-    for its status: what the studies board needs, at the cost of a few ledger reads."""
+def _paper_trades(cfg):
+    """`trades_for(module, schema)`: a module's closed paper trades through core.ledgers, read-only, or
+    [] when the module, its reader or its ledger is missing or cannot be read."""
     import sqlite3
 
-    from cherrypick.core import home as core_home
     from cherrypick.core import ledgers
-
-    from cherrypick.orchestrator import forwardcheck
 
     modules = cfg.get("modules") or {}
 
@@ -2636,6 +2652,36 @@ def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
         finally:
             conn.close()
 
+    return trades_for
+
+
+def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
+    """Every forward check (`forwardcheck.run`): the module ledgers through core.ledgers and the local
+    result files. Writes nothing. `enrolled=False` reads the register's rows only and asks no module
+    for its status: what the studies board needs, at the cost of a few ledger reads."""
+    import sqlite3
+
+    from cherrypick.core import home as core_home
+    from cherrypick.core import ledgers
+
+    from cherrypick.orchestrator import forwardcheck
+
+    modules = cfg.get("modules") or {}
+    trades_for = _paper_trades(cfg)
+
+    def marked_for(module: str, schema: str, arm: str, sessions: list[str]) -> dict:
+        mcfg = modules.get(module)
+        path = cfgmod.paper_db_path(mcfg, module) if mcfg else None
+        if path is None or not path.exists():
+            return {"series": {}, "books": {}}
+        conn = ledgers.connect_ro(path)
+        try:
+            return forwardcheck.marked_sides(conn, schema, arm, sessions)
+        except sqlite3.Error:
+            return {"series": {}, "books": {}}
+        finally:
+            conn.close()
+
     from cherrypick.orchestrator import reminders, vendorlicence
 
     ended = vendorlicence.ended(vendorlicence.status())
@@ -2649,6 +2695,7 @@ def _forward_check_rows(cfg, *, enrolled: bool = True) -> list[dict]:
         forwardcheck.read_result(core_home.home()),
         licence_ended=ended,
         enrolled_rows=forwardcheck.enrolled(statuses),
+        marked_for=marked_for,
     )
     return out
 
@@ -2766,7 +2813,82 @@ def cmd_study_report(args) -> None:
             if data is not None:
                 seen.add(p.name)
                 files.append({"name": p.name, "data": data})
+    obs = studyreport.observation_of(files)
+    if obs is not None and studyreport.replay_withheld(obs, *_replay_dates(folder.parent, folder, obs)):
+        _emit({"ok": False, "error": studyreport.OBS_WITHHELD})
+        sys.exit(1)
     _emit({"ok": True, "study": args.study, **studyreport.report(row, files)})
+
+
+def _replay_dates(research: Path, folder: Path, observation: dict) -> tuple[dict, dict | None]:
+    """For an observation's report: each replayed study's first split, read from its own result (None
+    when it has none or cannot be read), and each arm's last row date over every fill, from the
+    observation's rows file (None when that cannot be read)."""
+    firsts: dict = {}
+    for r in (observation.get("replays") or {}).values():
+        study = r.get("study") if isinstance(r, dict) else None
+        if not isinstance(study, str) or study in firsts:
+            continue
+        try:
+            splits = json.loads((research / study / "results.json").read_text(encoding="utf-8"))["rule"][
+                "splits"
+            ]
+        except (OSError, ValueError, KeyError, TypeError):
+            splits = None
+        firsts[study] = (
+            splits[0] if isinstance(splits, list) and splits and isinstance(splits[0], str) else None
+        )
+    try:
+        lines = (folder / "trades.jsonl").read_text(encoding="utf-8").splitlines()
+        rows = [json.loads(x) for x in lines[1:] if x.strip()]
+    except (OSError, ValueError):
+        return firsts, None
+    lasts: dict = {}
+    for x in rows:
+        if isinstance(x, dict) and isinstance(x.get("date"), str):
+            lasts[x.get("arm")] = max(lasts.get(x.get("arm")) or "", x["date"])
+    return firsts, lasts
+
+
+def cmd_study_compare(args) -> None:
+    """Studies side by side, window by window (`--studies item122,item123 [--fill mid]`), or every
+    study and whether it can be compared. The backtest's `read study-compare` gives the figures; this
+    adds the register's words (`studycompare`). While the results gate is closed, a pick with a
+    licensed result or result folder is withheld and the backtest is not asked."""
+    from cherrypick.core import home as core_home
+
+    from cherrypick.orchestrator import ideaqueue, studycompare
+
+    board, _read = _board()
+    is_licensed = _licensed_while_closed()
+    if not args.studies:
+        _emit(studycompare.listing(board["rows"], None if is_licensed is not None else ideaqueue._backtest))
+        return
+    folder = core_home.home() / "data" / "backtest" / "results" / "research"
+    licensed = None
+    if is_licensed is not None:
+
+        def licensed(row: dict) -> bool:
+            return (
+                any(is_licensed(r["path"]) for r in row.get("results") or [])
+                or (folder / row["study"]).is_dir()
+            )
+
+    picks = [x.strip() for x in args.studies.split(",") if x.strip()]
+    from cherrypick.orchestrator import researchqueue as rq
+
+    root = rq.repo_root()
+
+    def parent_of(row: dict) -> dict | None:
+        first = next(iter(row.get("scripts") or []), None)
+        return studycompare.read_parent(root / first) if isinstance(first, str) else None
+
+    out = studycompare.compare(
+        picks, args.fill, board["rows"], ideaqueue._backtest, licensed=licensed, parent_of=parent_of
+    )
+    _emit(out)
+    if not out.get("ok"):
+        sys.exit(1)
 
 
 def _board(cfg=None):
@@ -2838,6 +2960,37 @@ def _board(cfg=None):
         first = next(iter(row.get("scripts") or []), None)
         return not isinstance(first, str) or (root / first).is_file()
 
+    from cherrypick.orchestrator import studychain
+
+    def chain_of(row: dict) -> tuple[bool, int | None]:
+        """Whether its first script declares a CHAIN, and its REREAD_DAYS. One that cannot be read
+        says it has a chain, so the board asks for it as before."""
+        first = next(iter(row.get("scripts") or []), None)
+        if row.get("status") != "declared" or not isinstance(first, str) or not (root / first).is_file():
+            return True, None
+        try:
+            return bool(studychain.read_chain(root / first)), studychain.read_reread(root / first)
+        except (studychain.BadChain, OSError, SyntaxError):
+            return True, None
+
+    def sample_of(row: dict) -> dict | None:
+        """Its script's declared SAMPLE, counted from the module's ledger; None when it declares none
+        or it cannot be read (the line then says only that the script is run by hand)."""
+        from cherrypick.orchestrator import forwardcheck
+
+        first = next(iter(row.get("scripts") or []), None)
+        if cfg is None or row.get("status") != "declared" or not isinstance(first, str):
+            return None
+        try:
+            sample = studychain.read_sample(root / first)
+            return (
+                forwardcheck.sample_count(_paper_trades(cfg)(sample["module"], sample["schema"]), sample)
+                if sample
+                else None
+            )
+        except Exception:  # noqa: BLE001 - a sample that cannot be counted costs the line its count
+            return None
+
     try:
         forward = _forward_check_rows(cfg, enrolled=False) if cfg is not None else None
     except Exception:  # a ledger that cannot be read costs the line its count, never the board
@@ -2855,6 +3008,8 @@ def _board(cfg=None):
         forward=forward,
         has_script=has_script,
         unqueued={h["study"]: h["why"] for h in studyautoqueue.held()},
+        chain_of=chain_of,
+        sample_of=sample_of,
     )
     out["unregistered"] = hypotheses.unregistered(reg, set(out["unregistered"]) | _study_folders())
     return out, read
@@ -3148,6 +3303,7 @@ def build_parser() -> argparse.ArgumentParser:
             "forward-checks",
             "scorecard",
             "study-report",
+            "study-compare",
             "retests",
             "run-earnings-entry",
             "run-earnings-exit",
@@ -3184,6 +3340,8 @@ def build_parser() -> argparse.ArgumentParser:
             "queue-chain",
             "queue-auto",
             "fullset-refresh",
+            "library-uncovered",
+            "library-requeue",
             "queue-list",
             "queue-cancel",
             "queue-stop",
@@ -3505,6 +3663,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--step", default=None, help="For queue-add: what the task does there, a slug (default: the kind)"
     )
     parser.add_argument(
+        "--studies",
+        default=None,
+        help="For study-compare: the studies to set side by side, comma separated (item122,item123); "
+        "none lists every study and whether it can be compared",
+    )
+    parser.add_argument(
+        "--fill",
+        default="model",
+        help="For study-compare: model (the verdict's fill) or mid (a reading only)",
+    )
+    parser.add_argument(
         "--output", default=None, help="For queue-add: the file a script's conclusion is written to"
     )
     parser.add_argument(
@@ -3650,6 +3819,7 @@ def main() -> None:
         "forward-checks": lambda: cmd_forward_checks(cfg),
         "scorecard": lambda: cmd_scorecard(cfg),
         "study-report": lambda: cmd_study_report(args),
+        "study-compare": lambda: cmd_study_compare(args),
         "retests": lambda: cmd_retests(args),
         "notify-trades": lambda: cmd_notify_trades(cfg, dry_run=args.dry_run),
         "notify-status": lambda: cmd_notify_status(cfg, force=args.force, close=args.close),
@@ -3686,6 +3856,8 @@ def main() -> None:
         "queue-chain": lambda: cmd_queue_chain(args),
         "queue-auto": lambda: cmd_queue_auto(cfg, args),
         "fullset-refresh": lambda: cmd_fullset_refresh(cfg, args),
+        "library-uncovered": lambda: cmd_library_uncovered(cfg, args),
+        "library-requeue": lambda: cmd_library_requeue(cfg, args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
         "queue-stop": lambda: cmd_queue_stop(args),

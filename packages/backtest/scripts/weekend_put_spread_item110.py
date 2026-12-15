@@ -20,7 +20,10 @@ refuses fails, and its holdout is not read. Everything reported beside the verdi
 other fills, neighbours, the placebo, the MDE) covers only the parts each arm's verdict read, so a
 holdout the rule did not read stays unseen.
 
-- `study`: one run over the store, written to `{results}/results.json` with `verdict` per arm.
+- `study`: one run over the store, written to `{results}/results.json` with `verdict` per arm, each
+  arm's one-line `why` in `arms`, and `long_run` (each arm year by year over the parts its verdict
+  read). Then `trades.jsonl` beside it: the arms' rows in all three fills, in the judged parts each arm's
+  verdict read, never a neighbor's or the weeknight placebo's.
 - `study --smoke`: the first `SMOKE_SESSIONS` weekend entries, to `smoke.json`, never a verdict.
 
 Reads `SPX-time-warp.db` (entry and next-morning quotes), `SPX-60s.db`'s daily closes (E's settlement),
@@ -46,6 +49,7 @@ from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import checks as ck
+from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study.reported import only_read, read_parts
 
@@ -64,6 +68,16 @@ REPLAY_CORRECTIONS = (
         "with the same alpha, bars and share; the verdicts are unchanged",
         "why": "the script rewrote the kit's verdict block after it was judged (#1565)",
         "decided": "user",
+        "before_read": False,
+    },
+    {
+        "on": "2026-12-09",
+        "what": "The result gains each arm's one-line why and a long_run block, and a study writes "
+        "trades.jsonl beside it (the arms' rows in all three fills, in the parts each verdict read); "
+        "the verdicts and what is reported are unchanged",
+        "why": "The suite's current study shape: each arm's why, the long run and its per-trade rows for "
+        "Compare, before the study is rebuilt",
+        "decided": "owner, 2026-12-09: one entry, as item 90's",
         "before_read": False,
     },
 )
@@ -437,6 +451,80 @@ def fingerprint(sessions: dict[str, tuple[dict, dict]], closes: dict, entries: l
     }
 
 
+def document(
+    *,
+    by_fill: dict[str, dict[str, list[dict]]],
+    skips: dict,
+    neighbours: dict[str, dict[str, list[dict]]],
+    placebo: dict[str, list[dict]],
+    placebo_skips: dict,
+    weekends: list[tuple],
+    prior_vix: dict[str, float | None],
+    inputs: dict,
+    market=None,
+) -> dict:
+    """The result from the replayed rows: pure but for `market` (the long run's SPY and VIX closes),
+    read from this machine's stores when None. The verdict is the kit's on the verdict fill; everything
+    reported beside it, the long run included, reads only the parts each arm's verdict read."""
+    from cherrypick.backtest.study import run as study_run
+
+    splits = RULE["splits"]
+    rows = by_fill[VERDICT_FILL]
+    # An entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was.
+    block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS}, coverage=unpriced(weekends, skips))
+    parts = read_parts(block)
+
+    def seen(arm_rows: dict[str, list[dict]]) -> dict[str, list[dict]]:
+        return {a: only_read(arm_rows[a], parts[a], splits) for a in ARMS}
+
+    shown = seen(rows)
+    return {
+        "licence": "derived from licensed vendor data: never commit or publish",
+        "item": 110,
+        "rule": RULE,
+        "window": {
+            **WINDOW,
+            "splits": splits,
+            "entries": [weekends[0][0], weekends[-1][0]] if weekends else None,
+        },
+        "provisional": "item 22 read these sessions (a 10-delta condor, both sides): any pass is provisional",
+        "arms": study_run.with_reasons(block)["arms"],
+        "bars": block,
+        "verdict": block["verdict"],
+        "reported": {
+            "parts": {a: sorted(parts[a]) for a in ARMS},
+            "described": {a: described(shown[a], prior_vix) for a in ARMS},
+            "fills": {f: {a: summary(got) for a, got in seen(by_fill[f]).items()} for f in FILLS},
+            "neighbours": {
+                name: {a: summary(got) for a, got in seen(arm_rows).items()}
+                for name, arm_rows in neighbours.items()
+            },
+            "weeknight_placebo": {a: summary(got) for a, got in seen(placebo).items()},
+            "weeknight_skips": len(placebo_skips),
+            "skips": skips,
+            "planned_mde": {
+                a: robustness.planned_mde([r["net"] - r["financed"] for r in shown[a]], len(shown[a]))
+                for a in ARMS
+            },
+        },
+        "inputs": inputs,
+        "long_run": study_run.long_run(block, {a: rows[a] for a in ARMS}, splits, market=market),
+    }
+
+
+def trade_lines(doc: dict, by_fill: dict[str, dict[str, list[dict]]]) -> list[dict]:
+    """`trades.jsonl`'s lines: the arms' rows in every fill, in the judged parts each arm's verdict read,
+    under the result's `inputs`. Neighbors and the weeknight placebo are never written."""
+    return kit_rows.lines(
+        study="item110",
+        block=doc["bars"],
+        inputs=doc["inputs"],
+        by_fill={f: {a: by_fill[f][a] for a in ARMS} for f in FILLS},
+        verdict_fill=VERDICT_FILL,
+        judged={"from": WINDOW["from"], "through": WINDOW["through"]},
+    )
+
+
 def cmd_study(args) -> int:
     from cherrypick.core import volindex
 
@@ -490,51 +578,24 @@ def cmd_study(args) -> int:
         tw.close()
         spx.close()
 
-    splits = RULE["splits"]
-    # An entry is unpriced for an arm when the whole entry was skipped or only that arm's exit was.
-    block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS}, coverage=unpriced(weekends, skips))
-    parts = read_parts(block)
-
-    def seen(arm_rows: dict[str, list[dict]]) -> dict[str, list[dict]]:
-        return {a: only_read(arm_rows[a], parts[a], splits) for a in ARMS}
-
-    shown = seen(rows)
-    doc = {
-        "licence": "derived from licensed vendor data: never commit or publish",
-        "item": 110,
-        "rule": RULE,
-        "window": {
-            **WINDOW,
-            "splits": splits,
-            "entries": [weekends[0][0], weekends[-1][0]] if weekends else None,
-        },
-        "provisional": "item 22 read these sessions (a 10-delta condor, both sides): any pass is provisional",
-        "arms": block["arms"],
-        "bars": block,
-        "verdict": block["verdict"],
-        "reported": {
-            "parts": {a: sorted(parts[a]) for a in ARMS},
-            "described": {a: described(shown[a], prior_vix) for a in ARMS},
-            "fills": {f: {a: summary(got) for a, got in seen(by_fill[f][0]).items()} for f in FILLS},
-            "neighbours": {
-                name: {a: summary(got) for a, got in seen(arm_rows).items()}
-                for name, arm_rows in neighbours.items()
-            },
-            "weeknight_placebo": {a: summary(got) for a, got in seen(placebo).items()},
-            "weeknight_skips": len(placebo_skips),
-            "skips": skips,
-            "planned_mde": {
-                a: robustness.planned_mde([r["net"] - r["financed"] for r in shown[a]], len(shown[a]))
-                for a in ARMS
-            },
-        },
-        "inputs": read,
-    }
+    doc = document(
+        by_fill={f: got for f, (got, _) in by_fill.items()},
+        skips=skips,
+        neighbours=neighbours,
+        placebo=placebo,
+        placebo_skips=placebo_skips,
+        weekends=weekends,
+        prior_vix=prior_vix,
+        inputs=read,
+    )
     if args.smoke:
         doc = {**doc, "smoke": True, "verdict": "smoke"}
     name = "smoke.json" if args.smoke else "results.json"
     path = Path(args.out) if args.out else out_dir() / name
     write_text_atomic(path, json.dumps(doc, indent=1, default=str))
+    kit_rows.write(
+        path.parent, trade_lines(doc, {f: got for f, (got, _) in by_fill.items()}), smoke=args.smoke
+    )
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

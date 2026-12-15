@@ -51,3 +51,34 @@ def test_ours_is_replaced_whole_and_an_unchanged_one_left_alone():
 def test_stale_or_missing_lists_write_nothing():
     assert ssw.plan(DOC, {}, date(2026, 10, 21))["ok"] is False  # five days old
     assert ssw.plan(None, {}, date(2026, 10, 19))["ok"] is False
+
+
+def test_the_scheduled_run_writes_only_lists_built_today():
+    built = dict(DOC, built_at="2026-10-17T10:36:00+00:00")  # 06:36 ET on the 17th
+    assert ssw.plan(built, {}, date(2026, 10, 19), built_on=date(2026, 10, 17))["ok"] is True
+    assert ssw.plan(built, {}, date(2026, 10, 19), built_on=date(2026, 10, 19))["ok"] is False
+    assert ssw.plan(DOC, {}, date(2026, 10, 19), built_on=date(2026, 10, 19))["ok"] is False  # no stamp
+
+
+def test_every_configured_login_is_synced_and_one_failing_does_not_stop_the_rest():
+    seen = []
+
+    def one(login):
+        seen.append(login)
+        if login == "margin":
+            raise RuntimeError("token expired")
+        return {"ok": True, "session": "2026-10-16", "lists": []}
+
+    out = ssw.sync_logins(["main", "margin", "joint"], one)
+    assert seen == ["main", "margin", "joint"]
+    assert [r["login"] for r in out["logins"]] == ["main", "margin", "joint"]
+    assert [r["ok"] for r in out["logins"]] == [True, False, True]
+    assert "token expired" in out["logins"][1]["reason"]
+    assert out["ok"] is False
+    assert ssw.sync_logins(["main"], one)["ok"] is True
+
+
+def test_the_logins_come_from_the_suites_config_main_first():
+    cfg = {"broker": {"logins": [{"name": "margin"}, {"name": "Bad Name"}]}}
+    assert ssw.configured_logins(cfg) == ["main", "margin"]
+    assert ssw.configured_logins({}) == ["main"]

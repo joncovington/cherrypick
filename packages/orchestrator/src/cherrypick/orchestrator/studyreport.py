@@ -24,6 +24,10 @@ parts its verdict read, reported and never judged) comes through as written, sha
 `long_run`; a study whose holdout was seen keeps only its design files' tables. Under the yearly rule
 (#1771) each year and the whole run also come worded against bills (`against`: `words`, and `held`
 true, false, or null for a year under the floor), with the baseline arm and the floor beside them.
+
+An observation (a result echoing `observation`) that replays a study with a row on or after that
+study's first split, or with no first split or rows to judge by, is withheld whole (`replay_withheld`):
+a holdout, seen or not, is never shown through a replay. The command reads the dates it needs.
 """
 
 from __future__ import annotations
@@ -59,6 +63,8 @@ SKIP_DEEP = (
 PAIRED_PREFER = ("vs_base", "vs_live", "vs_control", "vs_w10", "vs_live-1400", "pair", "paired", "diff")
 NOT_BASELINE = ("vs_placebo", "vs_ungated_twin")
 MAX_ROWS = 120
+#: Why an observation's report is refused: it replays a study past that study's design part.
+OBS_WITHHELD = "withheld: it replays a study past that study's design part"
 T_BAR = 2.0
 WINDOW_ORDER = ("design", "holdout")
 
@@ -394,20 +400,16 @@ def _day(x) -> str | None:
     return x if isinstance(x, str) and _DAY.fullmatch(x) else None
 
 
-def sessions_words(cover: dict) -> str:
-    """A year's sessions in words from the study's coverage pieces: the weekdays it traded ("every
-    day" for all five), "from May" where its coverage began or widened, "to Dec 4" in the run's last
-    year. A last year traded every weekday from January says only where it stops."""
-    weekdays = [d for d in cover.get("weekdays") or [] if isinstance(d, str)]
-    every = all(d in weekdays for d in ("Mon", "Tue", "Wed", "Thu", "Fri"))
-    words = "every day" if every else " ".join(weekdays)
+def span_words(cover: dict) -> str:
+    """Where a partial year starts or stops, from the study's coverage pieces: "from May" where its
+    coverage began or widened, "to Dec 4" in the run's last year, empty for a whole year."""
     start, end = _day(cover.get("from")), _day(cover.get("to"))
+    words = []
     if start:
-        words += f" from {_MONTHS[int(start[5:7]) - 1]}"
-    if not end:
-        return words.strip()
-    to = f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}"
-    return to if every and not start else f"{words} {to}".strip()
+        words.append(f"from {_MONTHS[int(start[5:7]) - 1]}")
+    if end:
+        words.append(f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}")
+    return " ".join(words)
 
 
 def _flag(b: dict, key: str) -> bool | None:
@@ -450,13 +452,51 @@ def _long_run_year(y) -> dict | None:
         return None
     return {
         "year": y["year"],
-        "sessions": sessions_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
+        "span": span_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
         "n": _num_or(y, "n"),
         "net": y["net"],
         "drawdown": _num_or(y, "drawdown"),
         "market": _str(y.get("market")),
         "against": against_year(y.get("bills")),
     }
+
+
+def _band_row(r) -> dict | None:
+    if not isinstance(r, dict) or not _str(r.get("band")) or not _whole(r.get("n")):
+        return None
+    out = {"band": r["band"], "top": _num_or(r, "top"), "n": r["n"]}
+    if r["n"]:
+        out.update(net=_num_or(r, "net"), mean=_num_or(r, "mean"), t=_num_or(r, "t"))
+    return out
+
+
+def _bands_block(b) -> dict | None:
+    """An arm's trades by VIX band as the study wrote them, or its words; None for a block that is
+    neither."""
+    if not isinstance(b, dict) or not isinstance(b.get("rows"), list):
+        return None
+    rows = [_band_row(r) for r in b["rows"]]
+    if any(r is None for r in rows) or not (rows or _str(b.get("words"))):
+        return None
+    return {"rows": rows, "words": _str(b.get("words"))}
+
+
+def _tail_reference(t) -> dict | None:
+    """An arm's tail ratio, the multiple it was judged at and the market's over the same window."""
+    if not isinstance(t, dict) or not _num(t.get("bar")) or not isinstance(t.get("market"), dict):
+        return None
+    m = t["market"]
+    if not _str(m.get("symbol")):
+        return None
+    market = {
+        "symbol": m["symbol"],
+        "from": _day(m.get("from")),
+        "to": _day(m.get("to")),
+        "weeks": _num_or(m, "weeks"),
+        "ratio": _num_or(m, "ratio"),
+        "words": _str(m.get("words")),
+    }
+    return {"bar": t["bar"], "ratio": _num_or(t, "ratio"), "why": _str(t.get("why")), "market": market}
 
 
 def _long_run_arm(arm: str, t) -> dict | None:
@@ -466,7 +506,12 @@ def _long_run_arm(arm: str, t) -> dict | None:
     whole = t.get("all") if isinstance(t.get("all"), dict) else {}
     if not years or not _num(whole.get("net")):
         return None
+    extra = {
+        "bands": _bands_block(t.get("bands")),
+        "tail_reference": _tail_reference(t.get("tail_reference")),
+    }
     return {
+        **{k: v for k, v in extra.items() if v is not None},
         "arm": arm,
         "years": years,
         "all": {
@@ -495,8 +540,9 @@ def _bills(b) -> dict | None:
 
 def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
     """Each result file's year-by-year table (`long_run`), as `[{file, arms: [{arm, years, all,
-    left_out}]}]`, its figures as the study wrote them and each year's sessions in words. A study
-    whose holdout was seen keeps only its design files'."""
+    left_out}]}]` (an arm also carries `bands`, its trades by VIX band, and `tail_reference`, its tail
+    ratio beside the market's, when the study wrote them), its figures as the study wrote them and
+    where a partial year starts or stops. A study whose holdout was seen keeps only its design files'."""
     out = []
     for f in files:
         block = f["data"].get("long_run") if isinstance(f["data"], dict) else None
@@ -960,3 +1006,28 @@ def digest(board_rows: list[dict], since: str) -> dict:
     totals = {k: sum(s["tally"][k] for s in out) for k in ("pass", "fail", "no_verdict")}
     no_reading = [s["id"] for s in out if not any(s["tally"].values())]
     return {"since": since, "studies": out, "totals": totals, "no_reading": no_reading}
+
+
+def observation_of(files: list[dict]) -> dict | None:
+    """The `observation` block of a study's result files, or None when none echoes one."""
+    for f in files:
+        if isinstance(f["data"], dict) and isinstance(f["data"].get("observation"), dict):
+            return f["data"]["observation"]
+    return None
+
+
+def replay_withheld(observation: dict, first_splits: dict, lasts: dict | None) -> bool:
+    """Whether an observation is withheld: an arm replays a study with no first split (`first_splits`,
+    by study), or with the arm's last row (`lasts`, by arm; None when its rows cannot be read) on or
+    after that split."""
+    replays = observation.get("replays") or {}
+    if not replays:
+        return False
+    if lasts is None:
+        return True
+    for arm, r in replays.items():
+        first = first_splits.get(r.get("study") if isinstance(r, dict) else None)
+        last = lasts.get(arm)
+        if first is None or (last is not None and last >= first):
+            return True
+    return False

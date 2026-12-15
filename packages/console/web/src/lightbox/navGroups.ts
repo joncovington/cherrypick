@@ -412,6 +412,9 @@ export const COMPARE_SLIDES = [
   // 2026-10-30, from Backtest: an arm's in-sample slice report (B5). Fails closed on the backtest
   // feature (`FAIL_CLOSED_SLIDES`): a report may come from a licensed replay.
   { id: "slices", label: "slices" },
+  // Picked research studies side by side, window by window: each study's recorded verdict, readings
+  // elsewhere. Fails closed on the backtest feature: every figure is a licensed result.
+  { id: "studies", label: "studies" },
   // A signal studied on the underlying alone (packages/backtest signalstudy.py, #1179). Open to every
   // reader, so a study over public bars outlives a subscription; the server withholds a licensed one.
   { id: "signals", label: "signals" },
@@ -443,10 +446,11 @@ export const SCREENERS_SLIDES = [
   { id: "income", label: "puts & calls" },
   { id: "credit-spreads", label: "credit spreads" },
   { id: "time-spreads", label: "time spreads" },
+  { id: "jade-lizards", label: "jade lizards" },
   { id: "valuation", label: "fair value" },
 ] as const satisfies readonly NavSlide[];
 
-// 2026-10-30: the paper-only experiments and the flies record, one page.
+// 2026-10-30: the paper-only experiments, one page.
 export const EXPERIMENTS_SLIDES = [{ id: "experiments", label: "experiments" }] as const satisfies readonly NavSlide[];
 
 /**
@@ -666,12 +670,12 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
   charts: { slides: CHARTS_SLIDES },
   screeners: {
     slides: SCREENERS_SLIDES,
-    simple: ["earnings", "earnings-record", "board", "skate", "income", "credit-spreads", "time-spreads", "valuation"],
+    simple: ["earnings", "earnings-record", "board", "skate", "income", "credit-spreads", "time-spreads", "jade-lizards", "valuation"],
     groups: [
       { label: "screens", ids: ["earnings", "earnings-record", "board", "skate"] },
       // Named for what the lists hold, not their source: they were the vendor's until 2026-10-24 and
       // are our own since, under the same names.
-      { label: "income lists", ids: ["income", "credit-spreads", "time-spreads", "valuation"] },
+      { label: "income lists", ids: ["income", "credit-spreads", "time-spreads", "jade-lizards", "valuation"] },
     ],
     // Short puts and covered calls became one tab with a switch on 2026-10-30.
     legacy: { "short-puts": "income", "covered-calls": "income" },

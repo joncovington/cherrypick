@@ -1,10 +1,10 @@
 # Screeners
 
 Screeners is where the suite lists candidates: names and option trades that fit a rule, shown for you to
-judge. The page is `/screeners`, with eight tabs: `/screeners/earnings`, `/screeners/earnings-record`,
+judge. The page is `/screeners`, with nine tabs: `/screeners/earnings`, `/screeners/earnings-record`,
 `/screeners/board`, `/screeners/skate`, `/screeners/income`, `/screeners/credit-spreads`,
-`/screeners/time-spreads` and `/screeners/valuation`. The first four are screens of our own. The next four
-are lists of option trades, with fair value as the odd one out. (The older addresses
+`/screeners/time-spreads`, `/screeners/jade-lizards` and `/screeners/valuation`. The first four are screens
+of our own. The next five are lists of option trades, with fair value as the odd one out. (The older addresses
 `/screeners/short-puts` and `/screeners/covered-calls` open the income tab on its own list.)
 
 ## What you see
@@ -25,7 +25,9 @@ thresholds.
 
 - **earnings** (`/screeners/earnings`) is the earnings calendar: every announcement in the next 30 days,
   by day. Each row carries the report time, our own direction read and its strength, IV rank, the expected
-  move and a suggested spread with its legs. Windows `Today`, `Next 7 days` and `Next 30 days`.
+  move and a suggested spread with its legs. Windows `Today`, `Next 7 days` and `Next 30 days`. Open a row
+  to see the name's past reports under it (the last 8 or 12, or every one held): each report's straddle,
+  the reaction day's close, high and low, and a strip of totals.
 - **earnings record** (`/screeners/earnings-record`) is the same calendar checked against what happened: a
   **forward check** of tiles (how often the move stayed inside the expected move, how often the direction
   was right, net on the spread) and a **journal** of every past announcement, each row opening the
@@ -55,6 +57,14 @@ thresholds.
 - **time spreads** (`/screeners/time-spreads`): the day's calendars and diagonals on names whose front week
   is priced rich to the back month, ordered by the front over back IV ratio. Each card says whether your
   account's sizing fits it (`fits ×1`) or which cap stops it.
+- **jade lizards** (`/screeners/jade-lizards`): a short put near 0.25 delta and a call spread one strike
+  wide whose whole credit covers the call width, so nothing is lost above, on the 30 to 45 day monthly.
+  Each card leads with the form your account takes. A margin account always takes the **put spread**, which
+  adds a long put so the most it can lose is $350. A cash account or an IRA takes **cash-secured** when its
+  hold fits the buying power available: the put's cash less the credit, plus the call spread's width.
+  A card shows the credit, max loss, capital required, return on that capital and the breakeven; the other
+  form opens from the blue chip. With no account sizing for the session the card is marked `unmarked` and
+  shows both forms. A half-day session builds no rows.
 - **fair value** (`/screeners/valuation`): one DCF estimate per name from the company's own annual
   statements, in views `valued`, `pmcc` and `all`. Each row shows price, fair value, **reach** and
   **stretch**. Opening a name shows the whole model.
@@ -71,7 +81,8 @@ Dolt is the free local market-data store the installer can set up. **earnings**,
 **signal board**, **skate**, **credit spreads** and **fair value** are built from it. If the technicals
 engines are off because Dolt is not set up, those tabs say "The ... tab needs Dolt" and how to set it up:
 run the installer again and say yes to the Dolt step, then the tab fills after the next evening's technicals
-run. **puts & calls** and **time spreads** do not need Dolt (time spreads use broker reads only).
+run. **puts & calls**, **time spreads** and **jade lizards** do not need Dolt (time spreads use broker reads
+only; jade lizards use the afternoon income chains).
 
 ## How to read it
 
@@ -83,7 +94,7 @@ run. **puts & calls** and **time spreads** do not need Dolt (time spreads use br
 | signal board | `not a tested signal` |
 | skate | `not a tested edge` |
 | puts & calls | `no tested edge` (short puts), `not refuted, not an edge` (covered calls) |
-| credit spreads, time spreads | `no tested edge` |
+| credit spreads, time spreads, jade lizards | `no tested edge` |
 | fair value | `no edge` |
 
 The `?` behind each flag gives the study it rests on. For example, the earnings screen's suggested spread

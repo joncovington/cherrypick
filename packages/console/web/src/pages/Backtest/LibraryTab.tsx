@@ -5,7 +5,8 @@ import type { BuilderSchema, LibraryBoard, LibraryResult, LibraryRow } from "@co
 import { Card } from "../../components/DataTable";
 import { toneOf } from "../../lib/attribution";
 import { fmtCash } from "../../lib/format";
-import { libraryDeclare, librarySave, useBuilderSchema, useLibraryBoard } from "../../lib/api";
+import { libraryDeclare, librarySave, useBuilderSchema, useLibraryBoard, useLibraryUncovered } from "../../lib/api";
+import { UncoveredList } from "./LibraryUncovered";
 import { entrySegs, obj } from "../Builder/specWords";
 import { MAX_RUNS } from "../../lib/runRef";
 import {
@@ -22,6 +23,7 @@ import {
   saveName,
   selectionOf,
   settingLabel,
+  adaptedWords,
   shapeWords,
   shownIdeas,
   sourcesLabel,
@@ -41,6 +43,7 @@ import {
  * is the placebo's; nothing here recomputes one. Declare drafts a passing setting's register row (the
  * backtest decides whether it may); Save as automation saves the setting the library tested, off. A
  * licensed result is withheld by the server while licensed results are, and only its count arrives.
+ * Not covered lists the candidates our data could not screen, with possible fixes (`LibraryUncovered`).
  */
 
 const TABS: Array<{ id: LibraryTab; label: string }> = [
@@ -48,6 +51,9 @@ const TABS: Array<{ id: LibraryTab; label: string }> = [
   { id: "declared", label: "Declared" },
   { id: "out", label: "Screened out" },
 ];
+/** The tab of candidates our data did not cover: its own read, not a library result. */
+const UNCOVERED = "uncovered";
+type ShownTab = LibraryTab | typeof UNCOVERED;
 
 const SORTS: Array<{ id: LibrarySort; label: string }> = [
   { id: "rank", label: "rank, best first" },
@@ -257,7 +263,7 @@ function PickBox({ sel, result, row }: { sel: Selection; result: LibraryResult; 
         type="checkbox"
         checked={on}
         disabled={why !== null}
-        aria-label={`Select ${settingLabel(row)} to compare`}
+        aria-label={`Select ${settingLabel(row, result.candidate)} to compare`}
         onChange={() => sel.toggle(result, row)}
       />
     </label>
@@ -307,6 +313,7 @@ function IdeaToggle({ result, s }: { result: LibraryResult; s: IdeaState }) {
     <button type="button" className="lib-exp" aria-expanded={s.open} onClick={() => s.setOpen(!s.open)}>
       <span className="lib-car">{s.open ? "▾" : "▸"}</span>
       <b>{result.candidate.title}</b>
+      {result.candidate.adapted ? <span className="chip lib-adapted">{adaptedWords(result.candidate)}</span> : null}
     </button>
   );
 }
@@ -355,7 +362,7 @@ function IdeaRows({ sel, place, idea, schema }: IdeaProps) {
                 <PickBox sel={sel} result={result} row={row} />
               </td>
               <td className="lib-setting">
-                <b>{settingLabel(row)}</b>
+                <b>{settingLabel(row, result.candidate)}</b>
               </td>
               <td />
               <td>{result.symbol}</td>
@@ -424,7 +431,7 @@ function IdeaCard({ sel, place, idea, schema }: IdeaProps) {
             <div key={row.id} className="lib-card-pt">
               <div className="lib-card-set">
                 <PickBox sel={sel} result={result} row={row} />
-                <b>{settingLabel(row)}</b>
+                <b>{settingLabel(row, result.candidate)}</b>
               </div>
               <div className="lib-kv">
                 <span>trades</span>
@@ -580,12 +587,13 @@ function Filters({
 }
 
 function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSchema | null }) {
-  const [tab, setTab] = useState<LibraryTab>("worth");
+  const [tab, setTab] = useState<ShownTab>("worth");
+  const uncovered = useLibraryUncovered();
   const [f, setF] = useState<LibraryFilters>(NO_FILTERS);
   const [sort, setSort] = useState<LibrarySort>("rank");
   const [panel, setPanel] = useState(false);
   const counts = useMemo(() => tabCounts(board.results), [board]);
-  const ideas = useMemo(() => shownIdeas(board.results, tab, f, sort), [board, tab, f, sort]);
+  const ideas = useMemo(() => (tab === UNCOVERED ? [] : shownIdeas(board.results, tab, f, sort)), [board, tab, f, sort]);
   const place = useMemo(() => places(board.ranking), [board]);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const sel: Selection = {
@@ -620,68 +628,90 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
             {t.label} {counts[t.id]}
           </button>
         ))}
-      </div>
-      <div className="lib-bar">
-        <button type="button" className="btn btn-quiet" aria-expanded={panel} onClick={() => setPanel(!panel)}>
-          filter &amp; sort
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === UNCOVERED}
+          className={tab === UNCOVERED ? "study-tab is-on" : "study-tab"}
+          onClick={() => setTab(UNCOVERED)}
+        >
+          Not covered {uncovered.data?.candidates.length ?? ""}
         </button>
-        {set === 0 ? (
-          <span className="muted lib-sm">no filters set</span>
-        ) : (
-          <button type="button" className="lib-link" onClick={() => setF(NO_FILTERS)}>
-            {set} {set === 1 ? "filter" : "filters"} set · clear
-          </button>
-        )}
-        <span className="muted lib-sm">
-          {ideas.length} {ideas.length === 1 ? "candidate" : "candidates"} shown, {SORTS.find((s) => s.id === sort)!.label}
-        </span>
       </div>
-      {panel ? <Filters board={board} f={f} set={setF} sort={sort} setSort={setSort} /> : null}
-      {ideas.length === 0 ? (
-        <p className="muted">
-          {n === 0 ? "No candidate has been screened yet: queue a scout batch from the advisor." : "No candidate on this tab matches."}
-        </p>
-      ) : (
+      {tab === UNCOVERED ? (
+        uncovered.data !== undefined ? (
+          <UncoveredList board={uncovered.data} />
+        ) : uncovered.isLoading ? (
+          <p className="muted">Asking how each refused candidate stands now…</p>
+        ) : (
+          <p className="pnl-neg">{uncovered.error instanceof Error ? uncovered.error.message : "the review is unavailable"}</p>
+        )
+      ) : null}
+      {tab === UNCOVERED ? null : (
         <>
-          <div className="table-scroll lib-wide">
-            <table className="data-table lib-table">
-              <thead>
-                <tr>
-                  <th className="lib-pick-cell" aria-label="compare" />
-                  <th>Candidate and setting</th>
-                  <th>From</th>
-                  <th>Symbol</th>
-                  <th>Structure</th>
-                  <th>Entry</th>
-                  <th className="num">Trades</th>
-                  <th className="num">Net after fees and slippage</th>
-                  <th>Against random entry</th>
-                  <th className="num">Rank</th>
-                  <th>State</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
+          <div className="lib-bar">
+            <button type="button" className="btn btn-quiet" aria-expanded={panel} onClick={() => setPanel(!panel)}>
+              filter &amp; sort
+            </button>
+            {set === 0 ? (
+              <span className="muted lib-sm">no filters set</span>
+            ) : (
+              <button type="button" className="lib-link" onClick={() => setF(NO_FILTERS)}>
+                {set} {set === 1 ? "filter" : "filters"} set · clear
+              </button>
+            )}
+            <span className="muted lib-sm">
+              {ideas.length} {ideas.length === 1 ? "candidate" : "candidates"} shown, {SORTS.find((s) => s.id === sort)!.label}
+            </span>
+          </div>
+          {panel ? <Filters board={board} f={f} set={setF} sort={sort} setSort={setSort} /> : null}
+          {ideas.length === 0 ? (
+            <p className="muted">
+              {n === 0 ? "No candidate has been screened yet: queue a scout batch from the advisor." : "No candidate on this tab matches."}
+            </p>
+          ) : (
+            <>
+              <div className="table-scroll lib-wide">
+                <table className="data-table lib-table">
+                  <thead>
+                    <tr>
+                      <th className="lib-pick-cell" aria-label="compare" />
+                      <th>Candidate and setting</th>
+                      <th>From</th>
+                      <th>Symbol</th>
+                      <th>Structure</th>
+                      <th>Entry</th>
+                      <th className="num">Trades</th>
+                      <th className="num">Net after fees and slippage</th>
+                      <th>Against random entry</th>
+                      <th className="num">Rank</th>
+                      <th>State</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ideas.map((idea) => (
+                      <IdeaRows key={idea.result.name} sel={sel} place={place} idea={idea} schema={schema} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="lib-narrow">
                 {ideas.map((idea) => (
-                  <IdeaRows key={idea.result.name} sel={sel} place={place} idea={idea} schema={schema} />
+                  <IdeaCard key={idea.result.name} sel={sel} place={place} idea={idea} schema={schema} />
                 ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="lib-narrow">
-            {ideas.map((idea) => (
-              <IdeaCard key={idea.result.name} sel={sel} place={place} idea={idea} schema={schema} />
-            ))}
-          </div>
+              </div>
+            </>
+          )}
+          <SelectionBar board={board} picked={picked} clear={() => setPicked(new Set())} />
+          <p className="muted lib-sm lib-foot">
+            Net is after fees and slippage, over the design sessions only: the held-out sessions are never shown here. A random-entry answer
+            is run for the setting as published and each setting that passed. The rank is across every try in the library. Save as
+            automation saves it switched off, through the orchestrator’s editor; Declare writes a register row for a setting that passed,
+            with its sources and mechanism, and the studies board shows it by its item number.
+          </p>
         </>
       )}
-      <SelectionBar board={board} picked={picked} clear={() => setPicked(new Set())} />
-      <p className="muted lib-sm lib-foot">
-        Net is after fees and slippage, over the design sessions only: the held-out sessions are never shown here. A random-entry answer is
-        run for the setting as published and each setting that passed. The rank is across every try in the library. Save as automation saves
-        it switched off, through the orchestrator’s editor; Declare writes a register row for a setting that passed, with its sources and
-        mechanism, and the studies board shows it by its item number.
-      </p>
     </div>
   );
 }

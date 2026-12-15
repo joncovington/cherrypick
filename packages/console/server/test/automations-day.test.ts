@@ -63,6 +63,99 @@ describe("readAutomationsDay", () => {
     expect(d.book).not.toHaveProperty("unrealized");
   });
 
+  it("names the floor counts in the console's spelling, and reads a module without them as no floor trades (#1686)", async () => {
+    const floored = {
+      ...DOC,
+      cards: [
+        {
+          name: "put-spread-1300",
+          state: "settled",
+          realized: -900,
+          realized_floor: 1,
+          realized_priced: null,
+          settling_floor: 0,
+          positions: [{ position_id: "p1", settling: null, exit: { net: -900, floor_settled: true } }],
+        },
+      ],
+      book: { realized: -900, settling: null, change: null, unrealized: null, realized_floor: 1, realized_priced: null, settling_floor: 0 },
+    };
+    setAutomationsDayCaller(() => ({ ok: true, json: floored, error: null }));
+    const d = await readAutomationsDay("2026-12-01");
+    expect(d.cards[0]?.realisedFloor).toBe(1);
+    expect(d.cards[0]?.realisedPriced).toBeNull();
+    expect(d.cards[0]?.positions[0]?.exit?.floorSettled).toBe(true);
+    expect(d.book.realisedFloor).toBe(1);
+
+    // A module from before the counts: every one reads as none, never undefined.
+    setAutomationsDayCaller(() => ({
+      ok: true,
+      json: {
+        ...DOC,
+        cards: [{ ...DOC.cards[0], positions: [{ position_id: "p1", settling: { estimated: true, net: 1 }, exit: { net: 2 } }] }],
+      },
+      error: null,
+    }));
+    const old = await readAutomationsDay("2026-12-02");
+    expect(old.book.realisedFloor).toBe(0);
+    expect(old.book.settlingFloor).toBe(0);
+    expect(old.book.realisedPriced).toBeNull();
+    expect(old.cards[0]?.realisedFloor).toBe(0);
+    expect(old.cards[0]?.positions[0]?.settling?.floorSettled).toBe(false);
+    expect(old.cards[0]?.positions[0]?.exit?.floorSettled).toBe(false);
+  });
+
+  it("gives each exit's modelled kinds and the realised closes by kind, keys as core names them", async () => {
+    const kinds = {
+      ...DOC,
+      cards: [
+        {
+          name: "put-spread-1300",
+          state: "closed",
+          realized: 40,
+          realized_floor: 0,
+          realized_priced: 40,
+          realized_modeled: { estimated: 1, bounded: 1 },
+          settling_floor: 0,
+          positions: [{ position_id: "p1", settling: null, exit: { net: 40, floor_settled: false, modeled: ["estimated", "bounded"] } }],
+        },
+      ],
+      book: {
+        realized: 40,
+        settling: null,
+        change: null,
+        unrealized: null,
+        realized_floor: 0,
+        realized_priced: 40,
+        realized_modeled: { estimated: 1, bounded: 1 },
+        settling_floor: 0,
+      },
+    };
+    setAutomationsDayCaller(() => ({ ok: true, json: kinds, error: null }));
+    const d = await readAutomationsDay("2026-12-01");
+    expect(d.cards[0]?.positions[0]?.exit?.modelled).toEqual(["estimated", "bounded"]);
+    expect(d.cards[0]?.realisedModelled).toEqual({ estimated: 1, bounded: 1 });
+    expect(d.book.realisedModelled).toEqual({ estimated: 1, bounded: 1 });
+
+    // A module from before the kinds: the floor is still read from `floor_settled`.
+    const floored = {
+      ...DOC,
+      cards: [
+        {
+          ...kinds.cards[0],
+          realized_modeled: undefined,
+          realized_floor: 1,
+          positions: [{ position_id: "p1", settling: null, exit: { net: 40, floor_settled: true } }],
+        },
+      ],
+      book: { ...kinds.book, realized_modeled: undefined, realized_floor: 1 },
+    };
+    setAutomationsDayCaller(() => ({ ok: true, json: floored, error: null }));
+    const old = await readAutomationsDay("2026-12-02");
+    expect(old.cards[0]?.positions[0]?.exit?.modelled).toEqual(["floor_settled"]);
+    expect(old.cards[0]?.realisedModelled).toEqual({ floor_settled: 1 });
+    expect(old.book.realisedModelled).toEqual({ floor_settled: 1 });
+  });
+
   it("says why when the module could not be asked, and never draws an empty day", async () => {
     setAutomationsDayCaller(() => ({ ok: false, json: null, error: "the day read is unavailable" }));
     const d = await readAutomationsDay("2026-12-01");
@@ -182,8 +275,14 @@ describe.skipIf(theirs === null)("the reader reads what the module itself prints
       expect(v, k).toHaveProperty(k);
     }
     expect(v.settling?.estimated).toBe(true);
-    for (const k of ["spot", "time", "exitValue", "gross", "fees", "settlement", "slippage", "net"])
+    for (const k of ["spot", "time", "exitValue", "gross", "fees", "settlement", "slippage", "net", "floorSettled"])
       expect(v.settling, k).toHaveProperty(k);
+    // The floor counts (#1686), in the console's spelling, straight from the module.
+    for (const m of [card!, d.book]) {
+      expect(m.realisedFloor).toBe(0);
+      expect(m.settlingFloor).toBe(0);
+      expect(m).toHaveProperty("realisedPriced");
+    }
     expect(d.book.settling).toBe(v.settling!.net);
     const p = d.paths["SPX"];
     for (const k of ["openMinute", "closeMinute", "points", "first", "last", "low", "high", "gap"]) expect(p, k).toHaveProperty(k);

@@ -210,6 +210,10 @@ _KINDS = [
     ("split", "TQQQ", "restated lot x for the 2:1 split of TQQQ (ex 2026-11-23): 10 -> 20 shares",
      {"shares_after": 20}, ["restated", "live.splits", "10 -> 20 shares"]),
     ("blocked", "-", "drawdown_breaker", None, ["drawdown breaker tripped", "Sells already resting"]),
+    ("blocked", "-", "drawdown_breaker", {"tripped": True, "unrealized": -650.0, "limit": -600.0},
+     ["down $650.00 against the -$600.00 limit"]),
+    ("blocked", "-", "breaker_no_mark", {"tripped": True, "reason": "no_mark", "missing": ["SOXL"]},
+     ["no mark", "no bid for SOXL", "not a loss", "Sells already resting"]),
     ("blocked", "limits_invalid", "max_open_lots_total below max_open_lots", None,
      ["limits are invalid", "max_open_lots_total below max_open_lots"]),
     ("refused", "TQQQ", "place buy TQQQ ldr.b.TQQQ.20261123.1.10x9300 failed",
@@ -274,7 +278,7 @@ def test_routine_blocked_rows_and_other_modes_are_not_read_at_all():
         _journal(conn, "blocked", "-", reason)
     for why in ("name_cap_full", "no_reference_close", "ended_today", "lot_too_small"):
         _journal(conn, "blocked", "TQQQ", why)
-    for mode in ("dry_run", "order"):
+    for mode in ("dry_run", "order", "sell_check"):
         _journal(conn, mode, "TQQQ", "x")
     assert conn.execute(tn._LADDER_ALERT_SQL).fetchall() == []
     _journal(conn, "blocked", "-", "drawdown_breaker")

@@ -28,12 +28,29 @@ export type DatabaseHandle = Database.Database;
  */
 const handlePool = new Map<string, { db: Database.Database; stamp: string }>();
 
+/**
+ * Set-up run once on each new pooled handle, before any read on it: a reader that needs a per-handle
+ * object (`meicFeeFill`'s temporary view) registers it here. A hook that throws is recorded as a
+ * reader failure for its path and the handle is still served, unchanged.
+ */
+const openHooks: Array<(db: Database.Database, path: string) => void> = [];
+
+/** Register a set-up to run on every handle opened from now on (`openHooks`). */
+export function addOpenHook(hook: (db: Database.Database, path: string) => void): void {
+  openHooks.push(hook);
+}
+
 function closeQuietly(db: Database.Database): void {
   try {
     db.close();
   } catch {
     /* already gone */
   }
+}
+
+/** Drop a pooled handle so the next read reopens it (and reruns `openHooks`). */
+export function evictPooledDb(path: string): void {
+  evict(path);
 }
 
 /** Drop a pooled handle — used when a read throws, so a wedged handle is never reused. */
@@ -135,6 +152,13 @@ export function readOnlyDb<T>(path: string, fn: (db: Database.Database) => T): R
     if (held === undefined) {
       const db = new Database(path, { readonly: true, fileMustExist: true });
       db.pragma("busy_timeout = 2000");
+      for (const hook of openHooks) {
+        try {
+          hook(db, path);
+        } catch (err) {
+          recordReaderFailure(path, err);
+        }
+      }
       held = { db, stamp };
       handlePool.set(path, held);
     }

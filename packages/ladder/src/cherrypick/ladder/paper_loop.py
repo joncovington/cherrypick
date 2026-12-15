@@ -16,6 +16,17 @@ For each enabled arm and each fund, against one usable quote:
    most one lot a session. A lot sold this tick frees its slot now, as a live account's would.
 
 A fund with no usable quote, or no posted reference close, does nothing that tick and says so.
+
+**`close_reset`** (paper only) prices from the latest regular close instead (`close_window`): the
+session's own `day_close`, latched at the first tick at or after its close and held until the next
+close is latched; while the next is not posted, the old one stands. Its window, and so its count of
+levels and its lots' ids, runs from that close to the next. Every other arm keeps the reference close.
+
+**The follower.** An arm whose block is only `follows_live: true` has no settings of its own: each
+tick it takes the rule of the arm `live.arm` names and the live block's funds, lot size, caps and
+buy window (`follower_params`), so its book is paper's twin of what live trades. It refuses on live's
+group cap and dollar ceiling as well as paper's two caps. It cannot mirror settled cash, the drawdown
+breaker on the live mark, broker fills, the halt flag or whether live is armed: it trades every session.
 """
 
 from __future__ import annotations
@@ -32,10 +43,10 @@ from cherrypick.core import config as _cfg
 from cherrypick.core import home as _home
 from cherrypick.core import logs as _logs
 from cherrypick.core import looplock
-from cherrypick.core.clock import ET, hhmm_to_min, minute_of_day, now_et
+from cherrypick.core.clock import ET, close_min, hhmm_to_min, minute_of_day, now_et
 
 from cherrypick.ladder import cli as climod
-from cherrypick.ladder import db, provider, rules, stream_request
+from cherrypick.ladder import db, live_gates, provider, rules, stream_request
 
 DEFAULTS = {
     "lot_dollars": 1000.0,
@@ -84,18 +95,117 @@ def arm_params(config: dict, arm: str, block: dict) -> dict:
     return p
 
 
-def arms(config: dict) -> dict[str, dict]:
-    """{arm: params} for every enabled arm, each with its entry and target rule checked."""
+#: The keys a follower's block may hold; any other is a hand-kept value the follower would not read.
+FOLLOWER_KEYS = frozenset({"enabled", "follows_live"})
+
+
+def is_follower(block) -> bool:
+    """A block that follows the live block (`follows_live: true`) rather than holding a rule."""
+    return isinstance(block, dict) and block.get("follows_live") is True
+
+
+def _declared(config: dict) -> dict[str, dict]:
+    """Every enabled arm's block, in the registry's order."""
     out = {}
     for arm, block in _cfg.registry(config, label="ladder", log=_log).items():
         block = block or {}
         if str(arm).startswith("_") or block.get("enabled", True) is False:
+            continue
+        out[arm] = block
+    return out
+
+
+def _rule_arms(config: dict, declared: dict[str, dict]) -> dict[str, dict]:
+    out = {}
+    for arm, block in declared.items():
+        if is_follower(block):
             continue
         try:
             out[arm] = arm_params(config, arm, block)
         except ValueError as exc:
             _log(f"arm {arm}: {exc}; skipped")
     return out
+
+
+def follower_params(config: dict, arm: str, block: dict, rule_arms: dict[str, dict] | None = None) -> dict:
+    """A follower's params, from the live block as it reads now: the rule of the arm `live.arm` names
+    (entry, target, drop, gain, min_shares), the live funds, lot size, caps and buy window. Raises
+    ValueError, with why, when it cannot follow: no live block, invalid live limits, a `live.arm` that
+    is not an enabled rule arm, live funds outside `names`, or a value of its own in the block."""
+    own = sorted(k for k in block if not str(k).startswith("_") and k not in FOLLOWER_KEYS)
+    if own:
+        raise ValueError(
+            f"a follower takes its settings from the live block; it does not read {', '.join(own)}"
+        )
+    live = live_gates.live_block(config)
+    if not live:
+        raise ValueError("no live block to follow")
+    problems = live_gates.limit_problems(live)
+    if problems:
+        raise ValueError(f"the live limits are not valid: {problems[0]}")
+    if rule_arms is None:
+        rule_arms = _rule_arms(config, _declared(config))
+    live_arm = str(live.get("arm") or "").strip()
+    if not live_arm:
+        raise ValueError("live.arm is not set")
+    if live_arm not in rule_arms:
+        raise ValueError(f"live.arm {live_arm!r} is not an enabled arm with a rule of its own")
+    raw = live.get("symbols")
+    funds = (
+        [str(s).strip().upper() for s in raw if isinstance(s, str) and s.strip()]
+        if isinstance(raw, list)
+        else []
+    )
+    if not funds:
+        raise ValueError("live.symbols is empty")
+    names = stream_request.names(config)
+    outside = [f for f in funds if f not in names]
+    if outside:
+        raise ValueError(f"live.symbols {', '.join(outside)} not in names")
+    groups = {
+        str(g): [str(m).strip().upper() for m in members]
+        for g, members in (live.get("correlated_groups") or {}).items()
+        if not str(g).startswith("_")
+    }
+    return {
+        **rule_arms[live_arm],
+        "arm": arm,
+        "follows": live_arm,
+        "funds": funds,
+        "lot_dollars": float(live["lot_dollars"]),
+        "max_open_lots": int(live["max_open_lots"]),
+        "max_open_lots_total": int(live["max_open_lots_total"]),
+        "max_open_lots_per_group": int(live["max_open_lots_per_group"]),
+        "correlated_groups": groups,
+        "max_open_dollars": float(live["max_open_dollars"]),
+        "buy_start": str(live["session_start"]),
+        "buy_end": str(live["disarm_at"]),
+    }
+
+
+def arms(config: dict) -> dict[str, dict]:
+    """{arm: params} for every enabled arm, in the registry's order: each rule arm with its entry and
+    target rule checked, and each follower resolved from the live block (`follower_params`). An arm
+    that does not resolve is skipped and logged."""
+    declared = _declared(config)
+    rules_ = _rule_arms(config, declared)
+    out = {}
+    for arm, block in declared.items():
+        if not is_follower(block):
+            if arm in rules_:
+                out[arm] = rules_[arm]
+            continue
+        try:
+            out[arm] = follower_params(config, arm, block, rules_)
+        except ValueError as exc:
+            _log(f"arm {arm}: {exc}; skipped")
+    return out
+
+
+def twin_arm(config: dict) -> str | None:
+    """The follower that runs now (the first, in the registry's order), or None: the paper arm the
+    live readers pair against."""
+    return next((a for a, p in arms(config).items() if "follows" in p), None)
 
 
 def config_steps(config: dict) -> None:
@@ -116,14 +226,67 @@ FUND_KEYS = ("lot_dollars", "min_shares", "max_open_lots")
 
 
 def name_params(params: dict, spec: dict) -> dict:
-    """An arm's params with the fund's own overrides (lot size, cap) laid over them."""
+    """An arm's params with the fund's own overrides (lot size, cap) laid over them. A follower takes
+    none: its sizes are live's, which no fund overrides."""
+    if "follows" in params:
+        return dict(params)
     return {**params, **{k: v for k, v in spec.items() if k in FUND_KEYS}}
+
+
+def buys_here(params: dict, symbol: str, when: datetime) -> bool:
+    """Whether the arm may buy this fund now: a follower only its live funds, inside live's window."""
+    if "follows" not in params:
+        return True
+    window = {"session_start": params["buy_start"], "session_end": params["buy_end"]}
+    return symbol in params["funds"] and in_hours(when, window)
 
 
 def in_hours(when: datetime, params: dict) -> bool:
     m = minute_of_day(when)
     return (
         hhmm_to_min(params["session_start"], 8 * 60 + 15) <= m < hhmm_to_min(params["session_end"], 20 * 60)
+    )
+
+
+# --------------------------------------------------------------------------- close_reset's window
+def _latest_closed(when: datetime) -> date:
+    """The latest session whose regular close has passed at `when` (13:00 on an early close)."""
+    today = when.astimezone(ET).date()
+    if _cal.is_trading_day(today) and minute_of_day(when) >= close_min(today):
+        return today
+    return _cal.previous_trading_day(today)
+
+
+def close_window(conn, cache_path: str, symbol: str, when: datetime, *, latch: bool = True):
+    """`close_reset`'s reference and window at `when`: (close, session of that close), or (None, None).
+
+    The latest closed session's latch, else the one before it (an unposted close keeps the old levels).
+    A session without a latch is latched from the cache's own `day_close` when it has one: on its
+    own day that is the first read at or after the close, a running figure held as read; on a later
+    day the settled close. A latch on a session before today is compared with the cache's close as
+    it stands (`posted_close`). `latch=False` reads without writing, for the status and day views."""
+    today = when.astimezone(ET).date()
+    stamp = when.astimezone(ET).isoformat(timespec="seconds")
+    last = _latest_closed(when)
+    for session in (last, _cal.previous_trading_day(last)):
+        key = session.isoformat()
+        row = db.close_latch(conn, symbol, key) if _has_latches(conn) else None
+        cached = provider.day_close(cache_path, symbol, session)
+        if row is None and cached is not None:
+            if not latch:
+                return cached, key
+            db.save_close_latch(conn, symbol, key, cached, stamp)
+            row = db.close_latch(conn, symbol, key)
+        if row is not None:
+            if latch and session < today and cached is not None and row["posted_close"] != cached:
+                db.save_posted_close(conn, symbol, key, cached)
+            return float(row["close"]), key
+    return None, None
+
+
+def _has_latches(conn) -> bool:
+    return (
+        conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'ladder_close_latches'").fetchone() is not None
     )
 
 
@@ -236,15 +399,48 @@ def _refuse(conn, p: dict, symbol: str, today: date, reason: str, detail=None) -
     )
 
 
-def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: date, stamp: str) -> int:
+def _group_full(conn, p: dict, symbol: str) -> dict | None:
+    """The first correlated group holding `symbol` that is at the follower's group cap, or None.
+    Live's own count (`orders._Occupancy`): open lots across the group's funds."""
+    cap = int(p["max_open_lots_per_group"])
+    open_by_fund: dict[str, int] = {}
+    for lot in db.open_lots(conn, p["arm"]):
+        open_by_fund[str(lot["symbol"]).upper()] = open_by_fund.get(str(lot["symbol"]).upper(), 0) + 1
+    for name, members in p["correlated_groups"].items():
+        if symbol in members:
+            held = sum(open_by_fund.get(m, 0) for m in members)
+            if held >= cap:
+                return {"group": name, "held": held}
+    return None
+
+
+def run_buys(
+    conn,
+    p: dict,
+    symbol: str,
+    q: dict,
+    ref: float | None,
+    *,
+    today: date,
+    stamp: str,
+    window: str | None = None,
+) -> int:
+    """`window` is `close_reset`'s (the session of the close `ref` is): its count and its lots' ids."""
     session = today.isoformat()
+    reset = p["entry"] == "close_reset"
+    key = window if reset else session
     bought = 0
     while True:
         if p["entry"] == "once" and db.bought_in_session(conn, p["arm"], symbol, session):
             return bought
         lots = _all_lots(conn, p["arm"], symbol)
         anchor = chain_anchor(lots) if p["entry"] == "chain" else None
-        n = db.bought_in_session(conn, p["arm"], symbol, session) + 1
+        if reset and key is None:
+            n = 1
+        elif reset:
+            n = db.bought_in_window(conn, p["arm"], symbol, key) + 1
+        else:
+            n = db.bought_in_session(conn, p["arm"], symbol, session) + 1
         level = rules.buy_level(
             p["entry"], ref_close=ref, last_buy=anchor, drop=float(p["drop"]), bought_today=n - 1
         )
@@ -260,11 +456,28 @@ def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: d
         if db.open_count(conn, p["arm"]) >= int(p["max_open_lots_total"]):
             _refuse(conn, p, symbol, today, "arm_cap_full", {"level": level})
             return bought
+        if "follows" in p:
+            full = _group_full(conn, p, symbol)
+            if full is not None:
+                _refuse(conn, p, symbol, today, "group_cap_full", {"level": level, **full})
+                return bought
         shares = rules.lot_shares(float(p["lot_dollars"]), level)
         if shares < int(p["min_shares"]):
             _refuse(conn, p, symbol, today, "lot_too_small", {"level": level, "shares": shares})
             return bought
-        pid = f"{p['arm']}:{symbol}:{session}:{n}"
+        if "follows" in p:
+            held_cost = sum(int(x["quantity"]) * float(x["buy_price"]) for x in db.open_lots(conn, p["arm"]))
+            if held_cost + shares * level > float(p["max_open_dollars"]) + 1e-9:
+                _refuse(
+                    conn,
+                    p,
+                    symbol,
+                    today,
+                    "dollar_ceiling",
+                    {"level": level, "shares": shares, "open_cost": round(held_cost, 2)},
+                )
+                return bought
+        pid = f"{p['arm']}:{symbol}:{key}:{n}"
         now = stamp
         fill = rules.buy_fill(level, q["ask"], q.get("prev_ask"))
         tgt = rules.target(p["target"], cost=fill, shares=shares, age=0, gain=float(p["gain"]))
@@ -309,8 +522,10 @@ def run_buys(conn, p: dict, symbol: str, q: dict, ref: float | None, *, today: d
         )
         if anchor is not None:
             base = f"last lot {anchor:.2f}"
-        elif p["entry"] == "session" and n > 1:
-            base = f"prev close {ref:.2f}, step {n}"
+        elif p["entry"] in rules.STEP_RULES and n > 1:
+            base = f"{'close' if reset else 'prev close'} {ref:.2f}, step {n}"
+        elif reset:
+            base = f"close {ref:.2f} ({key})"
         else:
             base = f"prev close {ref:.2f}"
         _log(
@@ -335,6 +550,7 @@ def run_once(
 
     funds = stream_request.names(config)
     armset = arms(config)
+    _note_followers(conn, config, armset, today.isoformat())
     # One instant for the whole tick, the tick's own: its snapshot and every lot it buys or sells carry
     # it, so the chain anchor's event order is the order ticks happened in and a lot names its tick.
     stamp = when.astimezone(ET).isoformat(timespec="seconds")
@@ -345,6 +561,11 @@ def run_once(
         ref = provider.reference_close(cache_path, symbol, today)
         if q is not None:
             q = {**q, **_previous_quote(conn, symbol, today)}
+        reset_ref, window = (
+            close_window(conn, cache_path, symbol, when)
+            if any(p["entry"] == "close_reset" for p in armset.values())
+            else (None, None)
+        )
         db.record_snapshot(
             conn,
             ts=stamp,
@@ -364,11 +585,16 @@ def run_once(
                 continue
             marks += db.open_count(conn, arm)
             sold = run_sells(conn, p, symbol, q, today=today, stamp=stamp)
-            if not force and _cal.is_early_close(today):
+            if not buys_here(p, symbol, when):
+                # A follower buys only live's funds, inside live's window; what it holds still sells.
+                bought = 0
+            elif not force and _cal.is_early_close(today):
                 # Half days (an NYSE early close) are not tradeable, by rule: no new lot, all day,
                 # extended hours included. What the arm already holds is still marked and sold.
                 _refuse(conn, p, symbol, today, HALF_DAY_REASON)
                 bought = 0
+            elif p["entry"] == "close_reset":
+                bought = run_buys(conn, p, symbol, q, reset_ref, today=today, stamp=stamp, window=window)
             else:
                 bought = run_buys(conn, p, symbol, q, ref, today=today, stamp=stamp)
             actions += sold + bought
@@ -387,6 +613,44 @@ def run_once(
     return {"ok": True, "phase": "session", "actions": actions, "by_arm": out}
 
 
+def _note_followers(conn, config: dict, armset: dict[str, dict], day: str) -> None:
+    """Journal a follower, or a `close_reset` arm, joining: one `arms` row dated the first session it
+    ticks, the roster before it and with it (pmcc's `_note_arm_starts`). `arms` does not cut the other
+    arms' era. No second row while the latest `arms` row already lists it. Best-effort, as pmcc's is."""
+    try:
+        followers = [a for a, p in armset.items() if "follows" in p or p["entry"] == "close_reset"]
+        if not followers:
+            return
+        rows = [r for r in db.measurement_breaks(conn) if r["key"] == "arms"]
+        listed = set((rows[-1]["new_value"] or "").split(", ")) if rows else set()
+        for arm in followers:
+            if arm in listed:
+                continue
+            before = [a for a in armset if a != arm and (a not in followers or a in listed)]
+            p = armset[arm]
+            if "follows" in p:
+                note = (
+                    f"{arm} joins from {day}, following live.arm {p['follows']} on {', '.join(p['funds'])} "
+                    "with the live limits; the arms already running keep their rules"
+                )
+            else:
+                note = (
+                    f"{arm} joins from {day} on the close_reset rule: session's steps from the latest "
+                    "regular close, latched at the close; the arms already running keep their rules"
+                )
+            db.record_measurement_break(
+                conn,
+                break_date=day,
+                key="arms",
+                old_value=", ".join(before),
+                new_value=", ".join([*before, arm]),
+                note=note,
+            )
+            listed.add(arm)
+    except Exception as exc:  # noqa: BLE001 -- never let telemetry break the loop
+        _log(f"follower journaling failed (non-fatal): {type(exc).__name__}: {exc}")
+
+
 def run_status(config: dict, conn, *, cache_path: str) -> dict:
     """The watchdog's health object: files only, no broker, no network."""
     when = now_et()
@@ -398,14 +662,21 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         ref = provider.reference_close(cache_path, symbol, today)
         levels = {}
         for arm, params in arms(config).items():
+            if "follows" in params and symbol not in params["funds"]:
+                continue
             lots = _all_lots(conn, arm, symbol)
             anchor = chain_anchor(lots) if params["entry"] == "chain" else None
+            if params["entry"] == "close_reset":
+                arm_ref, window = close_window(conn, cache_path, symbol, when, latch=False)
+                count = db.bought_in_window(conn, arm, symbol, window) if window else 0
+            else:
+                arm_ref, count = ref, db.bought_in_session(conn, arm, symbol, today.isoformat())
             levels[arm] = rules.buy_level(
                 params["entry"],
-                ref_close=ref,
+                ref_close=arm_ref,
                 last_buy=anchor,
                 drop=float(params["drop"]),
-                bought_today=db.bought_in_session(conn, arm, symbol, today.isoformat()),
+                bought_today=count,
             )
         funds[symbol] = {
             "bid": q["bid"] if q else None,
@@ -438,6 +709,191 @@ def run_status(config: dict, conn, *, cache_path: str) -> dict:
         "stream_cache": cache_path,
         "stream_cache_present": os.path.exists(cache_path),
     }
+
+
+# --------------------------------------------------------------------------- backfill
+def _refusal(reason: str, why: str) -> dict:
+    return {"ok": False, "refused": reason, "why": why}
+
+
+def _backfill_check(conn, config: dict, *, arm: str, day: str, replace: bool) -> dict | tuple[dict, list]:
+    """The refusals, before anything is written: the arm's params and the session's ticks, or a refusal."""
+    declared = _declared(config)
+    if arm not in declared:
+        return _refusal("unknown_arm", f"{arm!r} is not an enabled arm")
+    if not is_follower(declared[arm]):
+        return _refusal("not_a_follower", f"{arm!r} is a rule arm: it ticked its sessions itself")
+    try:
+        params = follower_params(config, arm, declared[arm])
+    except ValueError as exc:
+        return _refusal("unresolved_arm", str(exc))
+    if not _cal.is_trading_day(date.fromisoformat(day)):
+        return _refusal("not_a_trading_day", f"{day} is not a trading day")
+    ticks = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT id, ts, symbol, status, bid, ask, ref_close FROM ladder_snapshots "
+            "WHERE trade_date = ? AND kind = 'tick' ORDER BY id",
+            (day,),
+        )
+    ]
+    if not ticks:
+        return _refusal("no_recorded_ticks", f"paper recorded no tick on {day}")
+    later = conn.execute(
+        "SELECT MAX(trade_date) FROM ladder_snapshots WHERE kind = 'tick' AND trade_date > ?", (day,)
+    ).fetchone()[0]
+    if later:
+        return _refusal(
+            "not_the_latest_session", f"paper has ticked {later} since: only the latest session replays"
+        )
+    joined = [
+        r
+        for r in db.measurement_breaks(conn)
+        if r["key"] == "arms" and r["break_date"] <= day and arm in (r["new_value"] or "").split(", ")
+    ]
+    if not joined:
+        return _refusal("not_joined", f"no `arms` break has {arm} joining on or before {day}")
+    held = conn.execute(
+        "SELECT COUNT(*) FROM ladder_positions WHERE arm = ? AND buy_session = ?", (arm, day)
+    ).fetchone()[0]
+    said = conn.execute(
+        "SELECT COUNT(*) FROM ladder_decisions WHERE arm = ? AND trade_date = ?", (arm, day)
+    ).fetchone()[0]
+    if (held or said) and not replace:
+        return _refusal("has_rows", f"{arm} has {held} lots and {said} decisions on {day}: pass --replace")
+    sold = conn.execute(
+        "SELECT COUNT(*) FROM ladder_positions WHERE arm = ? AND buy_session < ? AND sell_session = ?",
+        (arm, day, day),
+    ).fetchone()[0]
+    if sold:
+        return _refusal(
+            "sold_from_an_earlier_session",
+            f"{arm} sold {sold} lot(s) bought before {day} that day; a replay cannot redo it",
+        )
+    return params, ticks
+
+
+def _replay(conn, config: dict, params: dict, ticks: list[dict], *, day: str) -> dict:
+    """Run the arm through the ticks as `run_once` would, writing only its lots and decisions, each
+    stamped with its tick's own time. No snapshot, iteration, heartbeat or cache read."""
+    session = date.fromisoformat(day)
+    base = defaults(config)
+    names = stream_request.names(config)
+    half = _cal.is_early_close(session)
+    prev: dict[str, dict] = {}
+    bought = sold = replayed = 0
+    try:
+        for t in ticks:
+            when = datetime.fromisoformat(t["ts"])
+            if not in_hours(when, base):
+                continue
+            replayed += 1
+            db._store.now = lambda ts=t["ts"]: ts  # noqa: SLF001 -- every row the replay writes carries its tick's time
+            symbol = str(t["symbol"]).upper()
+            p = name_params(params, names.get(symbol, {}))
+            if t["status"] != "ok" or t["bid"] is None or t["ask"] is None:
+                _refuse(conn, p, symbol, session, "no_fresh_quote")
+                continue
+            q = {"bid": t["bid"], "ask": t["ask"], **prev.get(symbol, {"prev_bid": None, "prev_ask": None})}
+            prev[symbol] = {"prev_bid": t["bid"], "prev_ask": t["ask"]}
+            sold += run_sells(conn, p, symbol, q, today=session, stamp=t["ts"])
+            if not buys_here(p, symbol, when):
+                continue
+            if half:
+                _refuse(conn, p, symbol, session, HALF_DAY_REASON)
+                continue
+            bought += run_buys(conn, p, symbol, q, t["ref_close"], today=session, stamp=t["ts"])
+    finally:
+        db._store.__dict__.pop("now", None)  # noqa: SLF001 -- back to the store's own clock
+    lots = [r[0] for r in conn.execute(
+        "SELECT position_id FROM ladder_positions WHERE arm = ? AND buy_session = ? ORDER BY position_id",
+        (params["arm"], day),
+    )]  # fmt: skip
+    return {"ticks": replayed, "bought": bought, "sold": sold, "lots": lots}
+
+
+def _delete_session(conn, arm: str, day: str) -> dict:
+    lots = conn.execute("DELETE FROM ladder_positions WHERE arm = ? AND buy_session = ?", (arm, day)).rowcount
+    said = conn.execute("DELETE FROM ladder_decisions WHERE arm = ? AND trade_date = ?", (arm, day)).rowcount
+    conn.commit()
+    return {"lots": lots, "decisions": said}
+
+
+def replay_session(
+    config: dict, db_path: str, *, arm: str, day: str, replace: bool = False, dry_run: bool = False
+) -> dict:
+    """Backfill one session for a follower that joined late: replay it through paper's recorded ticks
+    of that session, as if it had ticked them. Only the latest session, only a follower that has joined
+    (its `arms` break), and only its own rows: with `replace`, its lots bought that session and its
+    decisions that session are deleted first. Holds the paper loop's lock, after a backup of the ledger
+    beside it (`.bak-backfill-<stamp>`). `dry_run` replays on an in-memory copy and writes nothing.
+    Returns the counts and the lots, or a refusal ({ok: false, refused, why})."""
+    import sqlite3
+
+    source = db.connect(db_path)
+    try:
+        checked = _backfill_check(source, config, arm=arm, day=day, replace=replace)
+        if isinstance(checked, dict):
+            return checked
+        params, ticks = checked
+        if dry_run:
+            mem = sqlite3.connect(":memory:")
+            mem.row_factory = source.row_factory
+            source.backup(mem)
+            deleted = _delete_session(mem, arm, day)
+            out = _replay(mem, config, params, ticks, day=day)
+            mem.close()
+            return {
+                "ok": True,
+                "dry_run": True,
+                "arm": arm,
+                "date": day,
+                "backup": None,
+                "deleted": deleted,
+                **out,
+            }
+        lock = os.path.join(os.path.dirname(os.path.abspath(db_path)), "paper_loop.lock")
+        if not looplock.acquire(lock, 180, alive=looplock.pid_alive):
+            return _refusal(
+                "loop_running", "the paper loop holds its lock: try again after its tick, or after hours"
+            )
+        try:
+            backup = f"{db_path}.bak-backfill-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+            with sqlite3.connect(backup) as out_conn:
+                source.backup(out_conn)
+            out_conn.close()
+            deleted = _delete_session(source, arm, day) if replace else {"lots": 0, "decisions": 0}
+            out = _replay(source, config, params, ticks, day=day)
+            db.record_decision(
+                source,
+                trade_date=day,
+                arm=arm,
+                symbol="-",
+                mode="backfill",
+                reason="replayed",
+                accepted=True,
+                detail=json.dumps(
+                    {"backup": backup, "deleted": deleted, **{k: out[k] for k in ("ticks", "bought", "sold")}}
+                ),
+            )
+            _log(
+                f"{arm}: backfilled {day} from {out['ticks']} ticks: bought {out['bought']}, "
+                f"sold {out['sold']}; backup {backup}"
+            )
+        finally:
+            looplock.release(lock)
+        return {
+            "ok": True,
+            "dry_run": False,
+            "arm": arm,
+            "date": day,
+            "backup": backup,
+            "deleted": deleted,
+            **out,
+            "recovery": "writes commit one by one: restore the backup file if this was wrong",
+        }
+    finally:
+        source.close()
 
 
 def main(argv=None) -> int:

@@ -62,6 +62,10 @@ def _no_groups(*_args, **_kwargs):
     return {}
 
 
+def _places_live(broker, spec):
+    return broker.place(spec, True)
+
+
 def _unguarded(_log, fn, *args, **kwargs):
     return fn(*args, **kwargs)
 
@@ -74,6 +78,11 @@ def _kill_never_blocks(*_args, **_kwargs):
     from cherrypick.core import killcriteria
 
     return {"state": killcriteria.NORMAL, "reasons": []}
+
+
+def _scores_estimated_fees(r):
+    """The kill check's `_scored` without its estimate check: a live net on a modeled fee is scored."""
+    return r.get("net_pnl") is not None
 
 
 def _never_tripped(*_args, **_kwargs):
@@ -449,13 +458,20 @@ def _dispersion_moves_together():
     return patched
 
 
+def _any_adapted_batch(_scout, derived, copy_id):
+    """Accepts any derived batch: its copy, unchecked against its parent."""
+    return dict(next(c for c in derived.get("candidates") or [] if c.get("id") == copy_id))
+
+
 REPLACEMENTS = {
+    "meic_bands_moved": lambda: (("low", 17.0), ("elevated", 24.0), ("high", 34.0), ("crisis", float("inf"))),
     "always_true": lambda: _always_true,
     "never_a_leftover": lambda: 10**12,
     "all_window_events": lambda: _all_window_events,
     "devnull_stderr": lambda: _devnull_stderr,
     "nothing": lambda: _nothing,
     "always_false": lambda: _always_false,
+    "places_live": lambda: _places_live,
     "gone_at_once": lambda: _gone_at_once,
     "no_groups": lambda: _no_groups,
     "unguarded": lambda: _unguarded,
@@ -492,8 +508,10 @@ REPLACEMENTS = {
     "em_reads_entry_close": _em_reads_entry_close,
     "no_blockers": lambda: _no_blockers,
     "no_orphans": lambda: lambda *_a, **_k: 0,
+    "every_blocker_a_switch": lambda: lambda *_a, **_k: ["live.enabled"],
     "kill_never_blocks": lambda: _kill_never_blocks,
     "never_tripped": lambda: _never_tripped,
+    "scores_estimated_fees": lambda: _scores_estimated_fees,
     "adapter_places_any_buy": lambda: _adapter_places_any_buy,
     "trading_account_first_listed": lambda: _trading_account_first_listed,
     "door_ignores_size": _door_ignores_size,
@@ -503,10 +521,21 @@ REPLACEMENTS = {
     "cancel_never_confirmed": lambda: _cancel_never_confirmed,
     "no_manage_snapshot": lambda: _no_manage_snapshot,
     "manage_unpriced_is_fine": _manage_unpriced_is_fine,
+    "no_words": lambda: "",
+    "any_adapted_batch": lambda: _any_adapted_batch,
 }
 
 
 MUTANTS: tuple[Mutant, ...] = (
+    Mutant(
+        id="kill-scores-estimated-fee",
+        breaks="the live kill check scores a net standing on an estimated fee",
+        package="core",
+        tests=("tests/test_killcriteria.py::test_live_nets_skip_a_row_on_an_estimated_fee",),
+        module="cherrypick.core.killcriteria",
+        attr="_scored",
+        replacement="scores_estimated_fees",
+    ),
     Mutant(
         id="gex-recorder-rth-gate",
         breaks="the GEX recorder writes regime rows outside RTH",
@@ -832,6 +861,42 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_false",
     ),
     Mutant(
+        id="jobspec-standing-arm-ladder-only",
+        breaks="a persists stamp makes any module's arm record stand across days, or an unstamped one stand",
+        package="orchestrator",
+        tests=(
+            "tests/test_jobspec.py::test_a_persists_stamp_on_another_modules_record_is_ignored",
+            "tests/test_watchdog_live_supervisor.py::test_a_previous_days_arm_record_is_removed_even_mid_morning",
+            "tests/test_watchdog_live_supervisor.py::test_a_standing_arm_stamp_on_another_module_is_not_honoured",
+        ),
+        module="cherrypick.orchestrator.jobspec",
+        attr="record_stands",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="watchdog-standing-arm-module-off",
+        breaks="a standing ladder arm outlives modules.ladder.enabled going false (no ladder tick sees it)",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::test_a_standing_ladder_arm_is_removed_when_ladder_is_disabled",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_standing_arms_of_disabled_modules",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="watchdog-standing-stuck-tick-halts",
+        breaks="a standing ladder arm's tick stuck past the cutoff never trips the halt",
+        package="orchestrator",
+        tests=(
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_standing_ladder_arm_with_a_tick_still_running_past_the_window_still_halts",
+        ),
+        module="cherrypick.orchestrator.watchdog",
+        attr="_running_minutes",
+        replacement="always_false",
+    ),
+    Mutant(
         id="jobspec-weekdays",
         breaks="a job's weekdays gate is never read, so the Sunday manage run fires every day",
         package="orchestrator",
@@ -984,6 +1049,18 @@ MUTANTS: tuple[Mutant, ...] = (
     ),
     # MEIC's live loop and its manual door: the guards between an armed account and a new order, and
     # the one that keeps a close getting through.
+    Mutant(
+        id="meic-vix-bands-default",
+        breaks="core's MEIC VIX bands move off MEIC's shipped config, so live strikes step elsewhere",
+        package="meic",
+        tests=(
+            "tests/test_paper_engine.py::test_the_delta_target_steps_at_each_band_top",
+            "tests/test_paper_engine.py::test_the_example_configs_band_tops_are_cores",
+        ),
+        module="cherrypick.core.volindex",
+        attr="MEIC_BANDS",
+        replacement="meic_bands_moved",
+    ),
     Mutant(
         id="meic-live-master-switch",
         breaks="tt reads live trading as enabled whatever enable_live_trading says",
@@ -1276,6 +1353,18 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="always_false",
     ),
     Mutant(
+        id="ladder-sell-check-dry",
+        breaks="the ladder's sell check or intent validation submits live instead of the broker's dry run",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_the_sell_check_places_nothing_and_writes_no_lot_or_order",
+            "tests/test_live_tick.py::test_a_dry_run_intent_carries_the_brokers_validation",
+        ),
+        module="cherrypick.ladder.live_tick",
+        attr="dry_run_place",
+        replacement="places_live",
+    ),
+    Mutant(
         id="ladder-adapter-gates",
         breaks="the ladder's adapter places a live order with dry_run on or an all-blocking gate unmet",
         package="ladder",
@@ -1323,6 +1412,67 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="nothing",
     ),
     Mutant(
+        id="ladder-arm-persists-literal",
+        breaks="an arm stands across days with live.arm_persists anything but a literal true",
+        package="ladder",
+        tests=(
+            "tests/test_live_gates.py::test_arm_persists_is_true_only_for_a_literal_true",
+            "tests/test_live_loop.py::test_arm_stamps_the_record_persists_only_while_arm_persists_is_true",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="arm_persists",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-standing-needs-stamp",
+        breaks="an arm record stands across days without its persists stamp or with arm_persists off",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_a_stale_arm_record_is_removed_before_any_broker_read",
+            "tests/test_live_tick.py::test_a_record_from_before_arm_persists_was_set_is_removed_as_stale",
+            "tests/test_live_tick.py::test_switching_arm_persists_off_removes_a_standing_record_dated_another_day",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="standing_arm",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="ladder-dry-run-stamp",
+        breaks="a standing arm given in dry-run stands once live.dry_run goes false, with no fresh YES",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_a_standing_arm_armed_in_dry_run_is_removed_when_dry_run_goes_live",
+            "tests/test_live_gates.py::test_an_arm_stands_only_when_stamped_and_the_key_is_on",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="dry_run_went_live",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-gate-off-ends-standing",
+        breaks="a standing arm survives live.enabled, the attestation or the module being switched off",
+        package="ladder",
+        tests=("tests/test_live_tick.py::test_a_blocking_gate_off_ends_a_standing_arm",),
+        module="cherrypick.ladder.live_tick",
+        attr="end_standing_arm_on_gate_off",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="ladder-standing-read-failure-keeps-arm",
+        breaks="a failed read (the keyring, a suite config caught mid-write) or a bad limit ends a "
+        "standing arm",
+        package="ladder",
+        tests=(
+            "tests/test_live_tick.py::test_an_unreadable_keyring_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_an_unreadable_suite_config_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_a_bad_limit_blocks_the_tick_but_keeps_a_standing_arm",
+            "tests/test_live_tick.py::test_a_failed_read_at_disarm_at_keeps_a_standing_arm",
+        ),
+        module="cherrypick.ladder.live_gates",
+        attr="switched_off",
+        replacement="every_blocker_a_switch",
+    ),
+    Mutant(
         id="ladder-half-day-no-buys",
         breaks="the ladder buys on an early-close session",
         package="ladder",
@@ -1341,6 +1491,7 @@ MUTANTS: tuple[Mutant, ...] = (
         tests=(
             "tests/test_orders.py::test_the_breaker_cancels_resting_buys_places_none_and_keeps_sells",
             "tests/test_orders.py::test_a_missing_mark_trips_the_breaker",
+            "tests/test_live_tick.py::test_a_held_lot_with_no_bid_inside_the_overnight_age_still_trips_the_breaker",
         ),
         module="cherrypick.ladder.orders",
         attr="breaker_state",
@@ -1371,6 +1522,24 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.live_tick",
         attr="sweep_orphans",
         replacement="no_orphans",
+    ),
+    Mutant(
+        id="library-requeue-any-failure",
+        breaks="the library requeue retries a screen that failed for any reason, not only coverage",
+        package="orchestrator",
+        tests=("tests/test_libraryqueue.py::test_only_a_coverage_refusal_is_ever_requeued",),
+        module="cherrypick.orchestrator.libraryqueue",
+        attr="NOT_COVERED_WORDS",
+        replacement="no_words",
+    ),
+    Mutant(
+        id="library-adapted-lineage",
+        breaks="the library screen plans a copy from any derived batch, not only its parent's named change",
+        package="backtest",
+        tests=("tests/test_library.py::test_an_edited_adapted_batch_plans_nothing_and_counts_nothing",),
+        module="cherrypick.backtest.library",
+        attr="adapted_candidate",
+        replacement="any_adapted_batch",
     ),
 )
 

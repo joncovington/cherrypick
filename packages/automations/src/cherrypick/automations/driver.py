@@ -146,6 +146,8 @@ def snapshot_at(
         else None,
         vol_closes=feed.vol_history(history.symbol, day, max(n["vol_closes"] for n in needs) if needs else 0),
         volumes={s: (volumes or {}).get(s, {}) for a in arms for s in arms_mod.volume_symbols(a)},
+        # Only an end-of-day source stands at the close, where the session's whole range is already known.
+        day_range=history.day_range(session) if getattr(history, "close_only", False) else None,
     )
 
 
@@ -178,7 +180,37 @@ def _manage(history, session, minute, book, arms, *, events, vix_daily, costs, v
         sig = engine.manage(pos, snap)
         if sig is None:
             continue
-        trade = engine.close_position(pos, sig[0], snap, costs=costs)
+        roll = pos.exit_rules.get("roll")
+        if roll and sig[0] in roll["on"]:
+            # The roll's new expiry, read as paper reads it: the held rule among what is listed now.
+            listed = history.listed(session, minute)
+            extra = feed.roll_expiries(pos.entry, pos.exit_rules, date.fromisoformat(session), listed)
+            if extra and extra[0] not in snap.chains:
+                snap = snapshot_at(
+                    [arm],
+                    history,
+                    session,
+                    minute,
+                    book,
+                    events=events,
+                    vix_daily=vix_daily,
+                    expiries=held_expiries(pos.entry) + extra,
+                    volumes=volumes,
+                )
+                if snap is None:
+                    continue
+        step = engine.exit_step(pos, sig, snap, costs=costs)
+        if step[0] == "wait":
+            continue
+        if step[0] == "roll":
+            book.open.remove(pos)
+            book.trades.append(step[1])
+            book.entries.setdefault(pos.arm, []).append(session)
+            book.open.append(
+                engine.Position(step[2], {"name": pos.arm, "symbol": pos.symbol, "exit": pos.exit_rules})
+            )
+            continue
+        trade = engine.close_position(pos, step[1], snap, costs=costs)
         if trade is not None:  # a close whose legs do not price waits for a minute that does, as paper's
             book.open.remove(pos)
             book.trades.append(trade)
@@ -192,7 +224,11 @@ def _settle(history, session, book) -> None:
             price = history.settle(pos.entry.expiry)
             if price is not None:
                 book.open.remove(pos)
-                book.trades.append(engine.settle_position(pos, price, pos.entry.expiry))
+                trade = engine.settle_position(pos, price, pos.entry.expiry)
+                # Only a store history can settle on a stand-in; the chain histories give no price instead.
+                if getattr(history, "settled_on_last_spot", lambda _: False)(pos.entry.expiry):
+                    trade["no_official_close"] = True
+                book.trades.append(trade)
 
 
 def run(

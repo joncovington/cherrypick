@@ -354,7 +354,7 @@ def live_blockers(
     from . import livepositions, watchdog
 
     if armed is None:
-        armed = watchdog.live_armed_modules(now)
+        armed = [m for m in watchdog.live_armed_modules(now) if not _standing_arm_at_rest(m, now)]
     if expected is None:
         expected = livepositions._expected(cfg)
     reasons = [f"{m} has a live loop armed for today" for m in sorted(armed)]
@@ -372,6 +372,20 @@ def live_blockers(
         if payload.get("armed_today") and f"{m} has a live loop armed for today" not in reasons:
             reasons.append(f"{m} has a live loop armed for today")
     return reasons
+
+
+def _standing_arm_at_rest(module: str, now: datetime) -> bool:
+    """A standing arm (ladder, `live.arm_persists`) outside the window its live job runs in: not a
+    trading day, or before `STANDING_WINDOW_START`. Its loop cannot tick then, and the record survives
+    the upgrade, so it does not refuse one. A per-day arm refuses at any hour, as before."""
+    rec = read_json(cfgmod.STATE_DIR / f"{module}-live-arm.json", default=None)
+    if not jobspec.record_stands(module, rec):
+        return False
+    if not timeutil.is_trading_day(now, timeutil.load_holidays()):
+        return True
+    if (now.hour, now.minute) < jobspec._hhmm(jobspec.STANDING_WINDOW_START):
+        return True
+    return not jobspec.arm_record_valid(rec, {}, now, module=module)[0]
 
 
 # --------------------------------------------------------------------------- the record

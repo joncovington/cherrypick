@@ -34,7 +34,9 @@ _SCHEMA = """
 -- the mid, exit_value what closing brought (+) or cost (-) at the mid or the settlement intrinsic,
 -- entry_value + exit_value = gross_pnl; gross_pnl - fees - settlement - slippage = net_pnl.
 -- `entry_json` is the engine's Entry, so a close is priced by the code that opened it; `exit_json` is the
--- arm's exit rules as they stood at entry, so a position is managed by the rules it was entered under.
+-- arm's exit rules as they stood at entry, so a position is managed by the rules it was entered under
+-- (with a roll, the expiry and leg rules it rolls by). A roll closes a row with exit_reason `roll` and
+-- opens its successor `<arm>:<roll session>`, `rolled_from` naming it: one row per short cycle.
 CREATE TABLE IF NOT EXISTS automations_positions (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     position_id         TEXT NOT NULL UNIQUE,
@@ -80,6 +82,8 @@ CREATE TABLE IF NOT EXISTS automations_positions (
     best_mark_time      TEXT,
     peak_pnl            REAL,
     floor_settled       INTEGER,
+    estimated           INTEGER,
+    bounded             INTEGER,
     created_at          TEXT,
     updated_at          TEXT
 );
@@ -214,6 +218,21 @@ _ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # 1 when the position settled with a far leg at its floor (`engine.settle_position`); null on a
         # measured close and on every row recorded before the column existed.
         "floor_settled": "INTEGER",
+        # The other modeled closes (`floortotals.KINDS`): a leg read at a stand-in quote, and a leg beyond
+        # the stored band closed at the costly end of its range. 1 when so; null otherwise and on every
+        # row recorded before the columns existed.
+        "estimated": "INTEGER",
+        "bounded": "INTEGER",
+        # The first usable paper mark at which a sold put on a symbol that does not settle in cash was in
+        # the money with under `paper_loop.ASSIGNMENT_EXTRINSIC` a share of time value left: early
+        # assignment measured, never booked. Null otherwise.
+        "assignment_exposed_at": "TEXT",
+        # The position a roll closed to open this one (`engine.roll_position`): the cycle before it, its
+        # long carried. Null on every position entered by a decision.
+        "rolled_from": "TEXT",
+        # When a person asked for the position to be closed (`cli close`): the next priced tick closes it
+        # whole as `manual`. Null when none; kept on the row after the close.
+        "close_requested_at": "TEXT",
     },
     # A leg's own expiry when it is not the position's (a calendar's far leg); null on every other leg.
     "automations_legs": {"expiration": "TEXT"},
@@ -337,6 +356,23 @@ def set_peak_pnl(conn, position_id: str, value: float) -> None:
     conn.commit()
 
 
+def set_close_request(conn, position_id: str, ts: str | None) -> int:
+    """Set (`ts`) or withdraw (None) a close request on an open position; the rows changed."""
+    if ts is None:
+        sql = (
+            "UPDATE automations_positions SET close_requested_at = NULL"
+            " WHERE position_id = ? AND status = 'open'"
+        )
+        args: tuple = (position_id,)
+    else:
+        sql = (
+            "UPDATE automations_positions SET close_requested_at = COALESCE(close_requested_at, ?)"
+            " WHERE position_id = ? AND status = 'open'"
+        )
+        args = (ts, position_id)
+    return conn.execute(sql, args).rowcount
+
+
 def open_legs(conn) -> dict[str, list]:
     """{position_id: [Leg]} of every open position's legs, in one read: what `feed.open_positions` leans
     each position by (`pricing.direction`)."""
@@ -403,6 +439,26 @@ def close_position(conn, position_id: str, row: dict) -> None:
             "UPDATE automations_legs SET status = 'closed', updated_at = ? WHERE position_id = ?",
             (_store.now(), position_id),
         )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def roll_position(conn, position_id: str, row: dict, *, position_row: dict, leg_rows: list[dict]) -> None:
+    """A roll in one transaction: the cycle `position_id` closed with `row` (exit reason `roll`), and its
+    successor with its legs opened. No session row: the roll is not an entry decision."""
+    try:
+        _store.upsert(
+            conn, "automations_positions", ("position_id",), {"position_id": position_id, **row}, commit=False
+        )
+        conn.execute(
+            "UPDATE automations_legs SET status = 'closed', updated_at = ? WHERE position_id = ?",
+            (_store.now(), position_id),
+        )
+        _store.upsert(conn, "automations_positions", ("position_id",), position_row, commit=False)
+        for leg in leg_rows:
+            _store.upsert(conn, "automations_legs", ("position_id", "leg_role"), leg, commit=False)
         conn.commit()
     except Exception:
         conn.rollback()

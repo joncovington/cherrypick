@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ManageLedger, ManageLedgerBucket, ManageLedgerLot, ManageLedgerWindow } from "@console/shared";
 import { LEDGER_WINDOWS } from "@console/shared";
@@ -17,6 +17,7 @@ import {
 } from "../../components/FilterSort";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
 import { GuideLink } from "../../components/GuideLink";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * Live → wheel's ledger (2026-11-04): what each name has earned over the account's whole history, read
@@ -91,28 +92,40 @@ function MonthBars({ months }: { months: ManageLedger["months"] }) {
   const slot = W / months.length;
   const bw = Math.min(56, slot * 0.6);
   return (
-    <svg className="ldg-months" viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label="Net by month">
-      <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="ldg-zero" />
-      {months.map((m, i) => {
-        const x = i * slot + (slot - bw) / 2;
-        const y0 = y(Math.max(0, m.net));
-        const h = Math.max(1, Math.abs(y(m.net) - y(0)));
-        return (
-          <g key={m.month}>
-            <title>
-              {`${m.month}: net ${fmtCash(m.net)} · puts ${fmtCash(m.puts)} · calls ${fmtCash(m.calls)} · shares ${fmtCash(m.shares)} · dividends ${fmtCash(m.dividends)} · fees ${fmtCash(m.fees)}`}
-            </title>
-            <rect x={x} y={y0} width={bw} height={h} rx={3} className={m.net < 0 ? "ldg-bar is-neg" : "ldg-bar"} />
-            <text x={x + bw / 2} y={m.net < 0 ? y(m.net) + 12 : y0 - 4} textAnchor="middle" className="ldg-bar-label">
-              {m.net === 0 ? "" : fmtCash(Math.round(m.net))}
-            </text>
-            <text x={x + bw / 2} y={H + 14} textAnchor="middle" className="ldg-axis">
-              {m.month.slice(2)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <>
+      <svg className="ldg-months" viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label="Net by month">
+        <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="ldg-zero" />
+        {months.map((m, i) => {
+          const x = i * slot + (slot - bw) / 2;
+          const y0 = y(Math.max(0, m.net));
+          const h = Math.max(1, Math.abs(y(m.net) - y(0)));
+          return (
+            <g key={m.month}>
+              <title>
+                {`${m.month}: net ${fmtCash(m.net)} · puts ${fmtCash(m.puts)} · calls ${fmtCash(m.calls)} · shares ${fmtCash(m.shares)} · dividends ${fmtCash(m.dividends)} · fees ${fmtCash(m.fees)}`}
+              </title>
+              <rect x={x} y={y0} width={bw} height={h} rx={3} className={m.net < 0 ? "ldg-bar is-neg" : "ldg-bar"} />
+              <text x={x + bw / 2} y={m.net < 0 ? y(m.net) + 12 : y0 - 4} textAnchor="middle" className="ldg-bar-label">
+                {m.net === 0 ? "" : fmtCash(Math.round(m.net))}
+              </text>
+              <text x={x + bw / 2} y={H + 14} textAnchor="middle" className="ldg-axis">
+                {m.month.slice(2)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="pf-legend ldg-legend">
+        <span>
+          <span className="pf-swatch ldg-swatch" aria-hidden="true" />
+          net gain in the month
+        </span>
+        <span>
+          <span className="pf-swatch ldg-swatch is-neg" aria-hidden="true" />
+          net loss in the month
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -262,6 +275,41 @@ export function ledgerHelp(ledger: Pick<ManageLedger, "scope" | "historyFrom" | 
   };
 }
 
+/** What the ledger leaves out, as chips at its head's top right: the same name's other trades, the
+ *  0DTE books, and spans the history entered mid-position. */
+export function ledgerWarnings(ledger: Pick<ManageLedger, "excluded">): ReactElement[] {
+  const z = ledger.excluded.zeroDte;
+  const ow = ledger.excluded.outsideWheel ?? null;
+  const u = ledger.excluded.unmatched;
+  const out: ReactElement[] = [];
+  if (ow && ow.legs > 0)
+    out.push(
+      <WarnChip key="ow" label={`${ow.legs} leg${ow.legs === 1 ? "" : "s"} left out`} title="Not the wheel's">
+        <p>
+          {ow.legs} option leg{ow.legs === 1 ? "" : "s"} on {ow.underlyings.join(", ")} from other trades on the same name (a PMCC, a
+          spread), net {fmtCash(ow.net)}, left out of these figures.
+        </p>
+      </WarnChip>,
+    );
+  if (z.legs > 0)
+    out.push(
+      <WarnChip key="z" label={`${z.legs} 0DTE left out`} title="0DTE legs left out">
+        <p>
+          {z.legs} 0DTE legs on {z.underlyings.join(", ")}, net {fmtCash(z.net)}: the live loops' and the hand's own books, on their pages.
+        </p>
+      </WarnChip>,
+    );
+  if (u.legs > 0)
+    out.push(
+      <WarnChip key="u" label={`${u.legs} mid-position`} title="Entered mid-position">
+        <p>
+          {u.legs} spans the history entered mid-position, net {fmtCash(u.net)}, left out: the history does not hold their opening.
+        </p>
+      </WarnChip>,
+    );
+  return out;
+}
+
 /** The ledger's head line. The row count and its start date are the account's whole history (manage's
  *  `ledger.rows` and `history_from` are read before the scope is applied), so they are said as the
  *  account's, never placed after the names as if they were theirs. */
@@ -300,8 +348,6 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
   const order = shown.map((r) => r.name);
   const first = ledger.historyFrom?.slice(0, 7) ?? "";
   const months = ledger.months.filter((m) => m.month >= first);
-  const z = ledger.excluded.zeroDte;
-  const ow = ledger.excluded.outsideWheel ?? null;
   const index = lightbox.open === null ? -1 : order.indexOf(lightbox.open);
   const changed = (win !== DEFAULT_WINDOW ? 1 : 0) + (sort.id !== "net" || sort.reversed ? 1 : 0);
   const reset = () => {
@@ -314,10 +360,10 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
       collapseKey="wheel-ledger"
       help={ledgerHelp(ledger)}
       controls={<FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />}
+      warnings={ledgerWarnings(ledger)}
     >
       <FilterSummary
         parts={[WINDOW_WORDS[win], `by ${option?.label ?? sort.id}${sort.reversed ? ", reversed" : ""}`]}
-        note={`counted by closing day · history from ${ledger.historyFrom ?? "?"}`}
         changed={changed}
         onOpen={() => setPanel(true)}
         onReset={reset}
@@ -332,22 +378,6 @@ export function LedgerDesk({ ledger }: { ledger: ManageLedger | null }) {
         </div>
       ) : null}
       <MonthBars months={months} />
-      {ow && ow.legs > 0 ? (
-        <p className="muted ldg-note">
-          not the wheel's: {ow.legs} option leg{ow.legs === 1 ? "" : "s"} on {ow.underlyings.join(", ")} from other trades on the same name
-          (a PMCC, a spread), net {fmtCash(ow.net)}, left out
-        </p>
-      ) : null}
-      {z.legs > 0 || ledger.excluded.unmatched.legs > 0 ? (
-        <p className="muted ldg-note">
-          {z.legs > 0
-            ? `left out: ${z.legs} 0DTE legs on ${z.underlyings.join(", ")}, net ${fmtCash(z.net)} (the live loops' and the hand's own books, on their pages)`
-            : ""}
-          {ledger.excluded.unmatched.legs > 0
-            ? `${z.legs > 0 ? " · " : ""}${ledger.excluded.unmatched.legs} spans the history entered mid-position, net ${fmtCash(ledger.excluded.unmatched.net)}`
-            : ""}
-        </p>
-      ) : null}
       {shown.length === 0 ? (
         <p className="muted">nothing closed in {win}</p>
       ) : (

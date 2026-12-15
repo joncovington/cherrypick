@@ -10,6 +10,7 @@ import type {
   SessionDay,
   Underwater,
   ArmMarked,
+  ModelledCounts,
 } from "@console/shared";
 import { spawnModuleCli, spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { AsyncMemo } from "./asyncMemo.js";
@@ -54,6 +55,8 @@ export interface ModuleMetricsGroup {
   loop_log?: boolean;
   /** The arm marked whole (`core.excursions.armmarked`). */
   marked?: ArmMarked;
+  /** Closes modelled rather than measured, by kind (`core.analysis.modeled_counts`); absent where none. */
+  modeled?: ModelledCounts;
   strip?: "marked" | "by_session";
 }
 
@@ -64,6 +67,8 @@ export interface ModuleMetrics {
   money: GroupMoney | null;
   /** Each session's market trend (`core.marketregime`); absent from an older core. */
   regime?: SessionRegime;
+  /** Arms holding positions that closed nothing in the read, marked at their holdings alone. */
+  held?: Record<string, ArmMarked>;
 }
 
 export interface ModuleMetricsResult {
@@ -279,12 +284,18 @@ async function spawnMaeNet(dbPath: string, schema: string, start: string | null,
   const res = await spawnModuleCliAsync(argv, UNAVAILABLE, [0], 30_000, input);
   const j = (res.json ?? {}) as Record<string, unknown>;
   if (!res.ok || j["ok"] !== true) return { ...MAE_FAILED, error: res.error ?? String(j["error"] ?? "mae-net failed") };
+  return normalizeMaeNet(j);
+}
+
+/** `core.metrics mae-net`'s answer as the page reads it, `arms_share_lots` included. Exported for its tests. */
+export function normalizeMaeNet(j: Record<string, unknown>): MaeNetResult {
   return {
     ok: true,
     pairs: (j["pairs"] as MaeNetResult["pairs"] | undefined) ?? [],
     unmatched: typeof j["unmatched"] === "number" ? j["unmatched"] : 0,
     quartiles: (j["quartiles"] as MaeNetResult["quartiles"] | undefined) ?? null,
     byTag: (j["by_tag"] as MaeNetResult["byTag"] | undefined) ?? {},
+    armsShareLots: j["arms_share_lots"] === true,
     error: null,
   };
 }

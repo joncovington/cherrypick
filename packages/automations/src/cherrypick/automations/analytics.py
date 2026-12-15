@@ -26,6 +26,9 @@ def _line(rows: list[dict]) -> dict:
     nets = [r["net_pnl"] for r in ordered]
     n = len(nets)
     whole = floortotals.totals(ordered, lambda r: r["net_pnl"])
+    # Each modeled kind counted (`floortotals.KINDS`), only the kinds with one; only the floor leaves
+    # `net_priced`, the others are counted beside it.
+    modeled = {k: c for k, c in whole["modeled"].items() if c}
     return {
         "trades": n,
         "net": whole["net"],
@@ -41,6 +44,7 @@ def _line(rows: list[dict]) -> dict:
         "mean": round(sum(nets) / n, 2) if n else None,
         "worst": min(nets) if nets else None,
         "drawdown": drawdown(nets),
+        **({"modeled": modeled} if modeled else {}),
     }
 
 

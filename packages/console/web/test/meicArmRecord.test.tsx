@@ -153,7 +153,7 @@ describe("the read-window line", () => {
 describe("the statistics line", () => {
   it("is the reading's tiles in one line, each figure once", () => {
     expect(statisticsLine(group().reading, "condor")).toBe(
-      "win rate 79.1% (break-even 77.3%) · expectancy $11.93 per condor · profit factor 1.12 · return on capital 1.9% · capture 7.3% · Sharpe 0.04 per trade, 0.05 per session · P(Sharpe > 0) 63.1% · worst session -$24,474.87 · max drawdown per trade -$45,890.94",
+      "win rate 79.1% (break-even 77.3%) · expectancy $11.93 per condor · profit factor 1.12 · return on capital traded 1.9% · capture 7.3% · Sharpe 0.04 per trade, 0.05 per session · P(Sharpe > 0) 63.1% · worst session -$24,474.87 · max drawdown per trade -$45,890.94",
     );
   });
 
@@ -333,11 +333,11 @@ const record = (
 describe("a MEIC arm's record", () => {
   const out = record("bp-25k", { perf: perf(group()), changes: changes([row()]), reading: noRun });
 
-  it("leads with the read window and the line against control, then the record", () => {
+  it("leads with the line against control, then the record with its read window as a chip on the first card", () => {
     const at = [
-      out.indexOf("read from 21 Aug"),
       out.indexOf("Against control:"),
       out.indexOf("How has bp-25k done?"),
+      out.indexOf("read from 21 Aug"),
       out.indexOf("Is it holding up, and where does it lose?"),
     ];
     expect(at.every((i) => i > -1)).toBe(true);

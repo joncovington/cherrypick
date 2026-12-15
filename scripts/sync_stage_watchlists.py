@@ -2,15 +2,18 @@
 
 **Why.** The vendor's stage watchlists (Early Breakout ... Early Breakdown) go with the subscription
 on 2026-10-24. `packages/technicals` `stage-lists` rebuilds them from our own stage rule, options-
-tradable names only; this puts them in the broker, one watchlist each: `cherrypick early breakout`,
-`cherrypick early breakdown`, and so on.
+tradable names only; this puts them in the broker, one watchlist each (`cherrypick early breakout`,
+`cherrypick early breakdown`, and so on), on every broker login the suite reads (`broker.logins`,
+`main` first): tastytrade keeps watchlists per login, not per account.
 
 A script rather than package code, because it reaches the broker. It is a write to the account -- a
 watchlist, never an order -- so it follows the universe watchlist's rules (scripts/
 build_stock_universe.py `watchlist`):
 
-- it shows its plan and writes nothing without `--apply`, and is run by hand: it is not scheduled
-  (2026-10-17), so nothing writes these lists unless a person runs it;
+- it shows its plan and writes nothing without `--apply`. It runs by hand, or as the orchestrator's
+  `technicals-stage-watchlists` job when `technicals.stage_watchlists` is on (off by default): a
+  morning-pipeline step right after the lists are built, with `--built-today`, so a morning whose
+  build failed writes nothing rather than mirroring the previous file;
 - it only ever replaces a list it created, marked by the `cherrypick` group: a same-named list
   without it is a person's, and a replace drops every entry left out, so it is refused;
 - a list our rule leaves empty today is left as it was, not emptied, and said so;
@@ -20,7 +23,7 @@ build_stock_universe.py `watchlist`):
 Unlike the universe's, there is no shrink guard: a stage list turning over most of its names in a
 day is the rule working, not a broken build.
 
-    python scripts/sync_stage_watchlists.py [--apply]
+    python scripts/sync_stage_watchlists.py [--apply] [--built-today]
 """
 
 from __future__ import annotations
@@ -30,8 +33,9 @@ import asyncio
 import json
 import sys
 import urllib.parse
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
@@ -72,10 +76,22 @@ def plan_one(name: str, symbols: list[str], existing: dict | None) -> dict:
     return {"name": name, "action": "replace", "add": add, "remove": remove, "entries": want}
 
 
-def plan(doc: dict | None, existing: dict[str, dict], today: date) -> dict:
-    """The whole sync: refused outright when there is no stage-lists file or it is stale."""
+ET = ZoneInfo("America/New_York")
+
+
+def built_day(doc: dict) -> date | None:
+    """The Eastern date the stage-lists file was built, from its `built_at` stamp."""
+    stamp = doc.get("built_at")
+    return datetime.fromisoformat(stamp).astimezone(ET).date() if stamp else None
+
+
+def plan(doc: dict | None, existing: dict[str, dict], today: date, built_on: date | None = None) -> dict:
+    """The whole sync: refused outright when there is no stage-lists file, it is stale, or (given
+    `built_on`) it was not built that day."""
     if not doc:
         return {"ok": False, "reason": "no stage-lists file; run python -m cherrypick.technicals stage-lists"}
+    if built_on is not None and built_day(doc) != built_on:
+        return {"ok": False, "reason": f"the stage lists for {doc['session']} were not built on {built_on}"}
     age = (today - date.fromisoformat(doc["session"])).days
     if age > MAX_AGE_DAYS:
         return {"ok": False, "reason": f"the stage lists are for {doc['session']}, {age} days old"}
@@ -94,22 +110,60 @@ def body(name: str, entries: list[str]) -> dict:
     }
 
 
+def configured_logins(cfg: dict) -> list[str]:
+    """Every broker login the suite reads, `main` first (`broker.logins`). Watchlists belong to a
+    login, not an account, so each login gets its own copy of the lists."""
+    from cherrypick.orchestrator.config import broker_login_names
+
+    return broker_login_names(cfg)
+
+
+def sync_logins(logins: list[str], sync_one) -> dict:
+    """Run `sync_one(login)` for each login in turn. A login that fails or refuses is reported and
+    the rest still sync; the whole run is ok only if every login was."""
+    out = []
+    for login in logins:
+        try:
+            r = sync_one(login)
+        except Exception as exc:  # noqa: BLE001 -- one login's failure must not stop the others
+            r = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+        refused = [i for i in r.get("lists") or [] if i.get("action") == "refuse"]
+        if refused and r.get("ok"):
+            r = {**r, "ok": False, "reason": "; ".join(i["reason"] for i in refused)}
+        out.append({"login": login, **r})
+    return {"ok": all(r["ok"] for r in out), "logins": out}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--apply", action="store_true", help="write to tastytrade (default: show the plan)")
+    ap.add_argument(
+        "--built-today",
+        action="store_true",
+        help="write nothing unless the stage-lists file was built today, Eastern (the scheduled run)",
+    )
+    ap.add_argument(
+        "--login",
+        action="append",
+        help="sync only this broker login (repeatable; default: every login in broker.logins, main first)",
+    )
     args = ap.parse_args(argv)
 
-    from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
+    from cherrypick.core.auth import SessionManager
+    from cherrypick.core.auth.credentials import SHARED_SERVICE, CredentialStore
+    from cherrypick.core.auth.logins import DEFAULT_LOGIN, login_store
+    from cherrypick.orchestrator import config as cfgmod
     from cherrypick.technicals import stagelists
     from tastytrade.watchlists import PrivateWatchlist
 
-    store = CredentialStore(SHARED_SERVICE)
-    if store.missing_secrets():
-        print(json.dumps({"ok": False, "reason": "credentials_missing"}))
-        return 1
     doc = stagelists.latest()
+    built_on = datetime.now(ET).date() if args.built_today else None
 
-    async def run() -> dict:
+    def store_for(login: str):
+        # `main` reads the shared service with its usual fallbacks; a further login only its own.
+        return CredentialStore(SHARED_SERVICE) if login == DEFAULT_LOGIN else login_store(login)
+
+    async def run(store) -> dict:
         session = SessionManager(store).get_session()
         existing = {
             w.name: {
@@ -119,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             for w in await PrivateWatchlist.get(session)
             if w.name.startswith(PREFIX)
         }
-        p = plan(doc, existing, date.today())
+        p = plan(doc, existing, date.today(), built_on)
         if not p["ok"]:
             return p
         for item in p["lists"]:
@@ -131,24 +185,23 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     await session._put(f"/watchlists/{urllib.parse.quote(item['name'])}", json=payload)
                 item["applied"] = True
+        for item in p["lists"]:
+            item.pop("entries", None)
         return p
 
-    try:
-        p = asyncio.run(run())
-    except Exception as exc:  # noqa: BLE001 -- a refused or failed write changes nothing more; say so
-        _common.warn(
-            "market_report.stage_watchlists", "Stage watchlist sync failed", f"{type(exc).__name__}: {exc}"
-        )
-        print(json.dumps({"ok": False, "reason": f"{type(exc).__name__}: {exc}"}))
-        return 1
-    for item in p.get("lists") or []:
-        item.pop("entries", None)
-    refused = [i for i in p.get("lists") or [] if i["action"] == "refuse"]
-    if not p["ok"] or refused:
-        why = p.get("reason") or "; ".join(i["reason"] for i in refused)
-        _common.warn("market_report.stage_watchlists", "Stage watchlists not synced", why)
-    print(json.dumps(p, indent=1))
-    return 0 if p["ok"] and not refused else 1
+    def sync_one(login: str) -> dict:
+        store = store_for(login)
+        if store.missing_secrets():
+            return {"ok": False, "reason": "credentials_missing"}
+        return asyncio.run(run(store))
+
+    logins = args.login or configured_logins(cfgmod.load_config())
+    out = sync_logins(logins, sync_one)
+    failed = [f"{r['login']}: {r['reason']}" for r in out["logins"] if not r["ok"]]
+    if failed:
+        _common.warn("market_report.stage_watchlists", "Stage watchlists not synced", "; ".join(failed))
+    print(json.dumps(out, indent=1))
+    return 0 if out["ok"] else 1
 
 
 if __name__ == "__main__":

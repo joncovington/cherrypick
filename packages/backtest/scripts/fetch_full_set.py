@@ -10,7 +10,8 @@ script writes that module's request files into the set's result folder
 (`results/research/fullset/` under the backtest data directory) and declares the chain the research
 queue runs over them: a ten-request probe first, then the same-day stores, the end-of-day paths, open
 interest, the near expiries at one minute, the middle expiries at five minutes, one underlying at
-a time, and last SPX's long monthlies at five minutes, after a probe of their own. Every fetch goes
+a time, SPX's and then XSP's long monthlies at five minutes, after a probe of their own, and last
+the stock minutes of `fullset.STOCK_SYMBOLS` from the stock tier's first session. Every fetch goes
 through the queue, so it keeps clear of the nightly fetch and of a held vendor session; nothing here
 calls the vendor.
 
@@ -44,9 +45,10 @@ STUDY = "fullset"
 SCRIPT_REL = "packages/backtest/scripts/fetch_full_set.py"
 
 #: The queue's rows, in order (`queue-chain --study fullset`). The probe runs first: a tier or
-#: entitlement the set cannot use fails it, and every row after it is held.
+#: entitlement the set cannot use fails it, and every row after it is held. The nightly refresh
+#: leaves it out (`once`): by then the set has passed it.
 CHAIN = (
-    {"step": "probe", "kind": "fetch-intraday-chains",
+    {"step": "probe", "kind": "fetch-intraday-chains", "once": True,
      "task_args": {"requests": "{results}/sample.json", "workers": 2}},
     {"step": "zero-spx", "kind": "fetch-sessions",
      "task_args": {"store_tag": "full", "dataset": "SPX", "cadence": 60, "from": "2020-01-01",
@@ -104,6 +106,11 @@ CHAIN = (
      "task_args": {"requests": "{results}/sample_long.json", "workers": 2}},
     {"step": "long-spx", "kind": "fetch-intraday-chains",
      "task_args": {"requests": "{results}/long_SPX.json", "workers": 2}, "repeat": 2},
+    {"step": "long-xsp", "kind": "fetch-intraday-chains",
+     "task_args": {"requests": "{results}/long_XSP.json", "workers": 2}, "repeat": 2},
+    {"step": "stock-minutes", "kind": "fetch-stock-minutes",
+     "task_args": {"symbols": ["TQQQ", "SOXL", "SPY", "QQQ", "IWM", "DIA", "SVXY", "SHV"],
+                   "from": "2021-01-04", "to": "{last_session}", "workers": 2}},
 )  # fmt: skip
 
 #: One added underlying's rows (`add`, then the orchestrator's `fullset_add`), `{symbol}` its symbol,

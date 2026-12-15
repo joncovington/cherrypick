@@ -58,6 +58,8 @@ class FakeBroker:
         self.positions_calls = 0
         self.refuse_validation: str | None = None  # the broker's dry run refuses with this reason
         self.validation_error: Exception | None = None  # the broker's dry run cannot be reached
+        self.refuse_sell_validation: str | None = None  # ... refuses a sell only, with this reason
+        self.sell_validation_error: Exception | None = None  # ... cannot be reached for a sell only
         # The account's cash read (`cash_funds`): margin unless a test makes it a cash account.
         self.funds: dict | None = {"margin_or_cash": "Margin", "cash_balance": 50_000.0,
                                    "cash_available_to_withdraw": 50_000.0, "equity_buying_power": 50_000.0,
@@ -83,6 +85,15 @@ class FakeBroker:
         self.calls.append(("place", eid, live))
         if not live:
             # The broker's dry run: it checks the order and states its effect, and books nothing.
+            sell = spec["legs"][0]["action"] == "sell to close"
+            if sell and self.sell_validation_error is not None:
+                raise self.sell_validation_error
+            if sell and self.refuse_sell_validation:
+                return {
+                    "ok": False,
+                    "error": "pre-flight validation failed",
+                    "problems": [self.refuse_sell_validation],
+                }
             if self.refuse_validation:
                 return {
                     "ok": False,
@@ -234,6 +245,7 @@ def decisions(w, mode):
 
 
 BUY1 = "ldr.b.TQQQ.20261123.1.10x9300"
+SELLCHK = orders.sell_id("session:TQQQ:2026-11-23:1", 10, 96.72)  # the sell BUY1 would lead to
 
 
 # --------------------------------------------------------------------------- reconcile before plan
@@ -348,6 +360,24 @@ def test_an_order_the_broker_ended_unfilled_is_not_re_placed_the_same_session(wo
     assert live_db.order(world.conn, BUY1)["ended_session"] == DAY
 
 
+def test_a_buy_the_ladder_cancelled_itself_is_placed_again_when_it_is_wanted_again(world):
+    # The ladder's own cancel (here the halt flag, then cleared) is not the broker ending the order.
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    assert world.broker.placed("buy") == [BUY1]
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    for hhmm in ("09:01", "09:02"):
+        tick(world, cfg, hhmm)
+    assert BUY1 in world.broker.cancelled()
+    flag.unlink()
+    for hhmm in ("09:03", "09:04"):
+        tick(world, cfg, hhmm)
+    assert world.broker.placed("buy").count(BUY1) == 2
+    assert not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
+
+
 def test_an_unreadable_order_status_stops_the_plan(world):
     cfg = live_config()
     tick(world, cfg, "09:00")
@@ -428,7 +458,9 @@ def test_dry_run_sends_nothing_and_journals_the_intended_orders(world):
     cfg = live_config(dry_run=True)
     out = tick(world, cfg, "09:00")
     # the one broker call is its own dry run of the intent: nothing goes out live, nothing is booked
-    assert world.broker.calls == [("place", BUY1, False)] and world.broker.book == {}
+    # ... and its dry run of the sell that intent would lead to
+    assert world.broker.calls == [("place", BUY1, False), ("place", SELLCHK, False)]
+    assert world.broker.book == {}
     assert out["dry_run"] is True and out["placed"] == 1
     [row] = decisions(world, "dry_run")
     assert BUY1 in row["reason"] and row["accepted"] == 1
@@ -441,7 +473,7 @@ def test_dry_run_sends_nothing_and_journals_the_intended_orders(world):
     assert [i["what"] for i in live_tick.read_checks()["intents"]] == [
         f"place buy TQQQ {BUY1}"
     ]  # ... and is listed
-    assert world.broker.calls == [("place", BUY1, False)]  # ... and not validated again
+    assert len(world.broker.calls) == 2  # ... and neither it nor its sell is validated again
 
 
 # --------------------------------------------------------------------------- validate-only (#1496)
@@ -462,7 +494,7 @@ def test_a_refused_intent_journals_the_brokers_reasons_and_is_not_asked_again(wo
     [row] = decisions(world, "dry_run")
     v = json.loads(row["detail"])["validation"]
     assert v["ok"] is False and v["problems"] == ["Extended hours orders are not allowed for this account"]
-    assert world.broker.calls == [("place", BUY1, False)]  # an answer is an answer: asked once
+    assert world.broker.calls == [("place", BUY1, False), ("place", SELLCHK, False)]  # asked once each
 
 
 def test_an_unreachable_broker_is_asked_again_and_its_answer_lands_on_the_same_row(world):
@@ -475,9 +507,10 @@ def test_an_unreachable_broker_is_asked_again_and_its_answer_lands_on_the_same_r
     tick(world, cfg, "09:01")
     [row] = decisions(world, "dry_run")  # still one row, now with the broker's answer
     assert json.loads(row["detail"])["validation"]["ok"] is True
-    assert world.broker.calls == [("place", BUY1, False), ("place", BUY1, False)]
+    # the broker was down for the buy, so its sell waited; both are asked now
+    assert world.broker.calls == [("place", BUY1, False), ("place", BUY1, False), ("place", SELLCHK, False)]
     tick(world, cfg, "09:02")
-    assert len(world.broker.calls) == 2  # answered: not asked a third time
+    assert len(world.broker.calls) == 3  # answered: not asked again
 
 
 def test_a_broker_that_gives_no_answer_is_asked_once_a_tick_not_once_an_intent(world):
@@ -487,13 +520,76 @@ def test_a_broker_that_gives_no_answer_is_asked_once_a_tick_not_once_an_intent(w
     world.broker.validation_error = TimeoutError("broker down")
     cfg = two_fund_config(dry_run=True)
     tick(world, cfg, "09:00")
-    assert len(world.broker.calls) == 1  # the second fund's intent waits for the next tick
+    assert (
+        len(world.broker.calls) == 1
+    )  # the first intent's sell and the second fund's wait for the next tick
     rows = decisions(world, "dry_run")
     assert len(rows) == 2 and all(json.loads(r["detail"])["validation"]["ok"] is False for r in rows)
     world.broker.validation_error = None
     tick(world, cfg, "09:01")
-    assert len(world.broker.calls) == 3  # both asked again once the broker answers
+    assert len(world.broker.calls) == 5  # both intents and both sells asked once the broker answers
     assert all(json.loads(r["detail"])["validation"]["ok"] is True for r in decisions(world, "dry_run"))
+
+
+def test_a_dry_run_buy_intent_gets_a_validated_hypothetical_sell(world):
+    tick(world, live_config(dry_run=True), "09:00")
+    [row] = decisions(world, "sell_check")
+    assert row["reason"] == f"sell check TQQQ {SELLCHK}" and row["accepted"] == 1
+    d = json.loads(row["detail"])
+    assert d["hypothetical"] is True and d["buy"] == BUY1 and d["lot"] == "session:TQQQ:2026-11-23:1"
+    assert d["shares"] == 10 and d["limit"] == 96.72 and d["tif"] == "GTC Ext"
+    assert d["validation"]["ok"] is True and d["validation"]["fees"] == {"total_fees": "0.01"}
+    assert "account" not in json.dumps(d["validation"])
+    # the sell check is not an intent: `--status` lists the buy alone
+    assert [i["what"] for i in live_tick.read_checks()["intents"]] == [f"place buy TQQQ {BUY1}"]
+
+
+def test_the_sell_check_places_nothing_and_writes_no_lot_or_order(world):
+    cfg = live_config(dry_run=True)
+    out = tick(world, cfg, "09:00")
+    tick(world, cfg, "09:01")
+    assert world.broker.book == {} and all(call[2] is False for call in world.broker.calls)
+    assert lots(world) == [] and live_db.orders(world.conn) == []
+    assert live_loop.book_counts() == (0, 0)
+    assert out["placed"] == 1  # the buy intent alone
+    assert [a["side"] for a in out["plan"]["actions"]] == ["buy"]  # and no sell is planned from it
+
+
+def test_a_refused_sell_check_is_asked_once_and_the_buys_answer_is_its_own(world):
+    world.broker.refuse_sell_validation = "GTC extended orders are not allowed"
+    cfg = live_config(dry_run=True)
+    tick(world, cfg, "09:00")
+    tick(world, cfg, "09:01")
+    [buy] = decisions(world, "dry_run")
+    assert json.loads(buy["detail"])["validation"]["ok"] is True
+    [row] = decisions(world, "sell_check")
+    v = json.loads(row["detail"])["validation"]
+    assert v["ok"] is False and v["problems"] == ["GTC extended orders are not allowed"]
+    assert world.broker.calls == [("place", BUY1, False), ("place", SELLCHK, False)]
+
+
+def test_a_sell_check_the_broker_could_not_answer_is_asked_again_on_the_same_row(world):
+    world.broker.sell_validation_error = TimeoutError("broker down")
+    cfg = live_config(dry_run=True)
+    tick(world, cfg, "09:00")
+    [row] = decisions(world, "sell_check")
+    assert json.loads(row["detail"])["validation"] == {"ok": False, "error": "TimeoutError: broker down"}
+    world.broker.sell_validation_error = None
+    tick(world, cfg, "09:01")
+    [row] = decisions(world, "sell_check")
+    assert json.loads(row["detail"])["validation"]["ok"] is True
+    assert world.broker.calls == [
+        ("place", BUY1, False),
+        ("place", SELLCHK, False),
+        ("place", SELLCHK, False),
+    ]
+
+
+def test_an_account_number_in_the_brokers_text_is_masked_on_a_sell_check_too(world):
+    world.broker.refuse_sell_validation = "not permitted for account_number=5WX12345"
+    tick(world, live_config(dry_run=True), "09:00")
+    [row] = decisions(world, "sell_check")
+    assert "5WX12345" not in row["detail"] and "2345" in row["detail"]
 
 
 def test_an_account_number_in_the_brokers_text_is_masked_in_the_journal_and_the_checks(world):
@@ -508,6 +604,7 @@ def test_validation_can_be_switched_off(world):
     tick(world, live_config(dry_run=True, validate_dry_run=False), "09:00")
     [row] = decisions(world, "dry_run")
     assert world.broker.calls == [] and "validation" not in json.loads(row["detail"])
+    assert decisions(world, "sell_check") == []  # no validation, so no sell check either
 
 
 @pytest.mark.parametrize("value", [True, None, "false", 0])
@@ -520,6 +617,7 @@ def test_validation_is_on_unless_exactly_false(value):
 def test_live_mode_does_not_validate_separately(world):
     tick(world, live_config(dry_run=False), "09:00")
     assert world.broker.calls == [("place", BUY1, True)]  # the live path's own preflight is core's
+    assert decisions(world, "sell_check") == []  # and a live buy builds no hypothetical sell
 
 
 @pytest.mark.parametrize("value", [True, "false", None, 0, "no"])
@@ -956,3 +1054,270 @@ def test_once_through_the_command_runs_the_tick(world, capsys, monkeypatch, tmp_
     assert live_loop.main(["--config", str(path), "--once"]) == 0
     assert seen["config"]["live"]["dry_run"] is True
     assert json.loads(capsys.readouterr().out)["order_path"] is True
+
+
+# --------------------------------------------------------------------------- the standing arm
+LATER = "2026-11-25"  # the Wednesday after DAY, a trading day
+BUY_LATER = "ldr.b.TQQQ.20261125.1.10x9300"
+
+
+def arm_standing(day: str = DAY, *, dry_run: bool = False) -> None:
+    _live.write_arm_record(
+        "ladder", date=day, at="t", armed_by="test", stamp={"persists": True, "dry_run": dry_run}
+    )
+
+
+@pytest.fixture
+def standing(world):
+    world.cache.summary("TQQQ", LATER, prev_day_close=100.0)
+    arm_standing(DAY)
+    return world
+
+
+def disarm_reasons() -> list:
+    return [r.get("reason") for r in _live.arm_events("ladder") if r.get("event") == "disarm"]
+
+
+def test_a_standing_arm_is_not_removed_on_a_later_trading_day_and_plans(standing):
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+    assert out["armed_today"] is True
+    assert standing.broker.placed("buy") == [BUY_LATER]
+
+
+def test_a_standing_arm_does_nothing_on_a_weekend(standing):
+    out = tick(standing, live_config(arm_persists=True), "09:00", day="2026-11-28")
+    assert out["skipped"] == "not_a_trading_day" and standing.broker.calls == []
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_at_disarm_at_a_standing_arm_cancels_the_buys_and_stays_armed(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    out = tick(standing, cfg, "20:00", day=LATER)
+    assert standing.broker.cancelled() == [BUY_LATER]
+    assert "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+def test_a_standing_arm_never_cancels_a_sell(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)
+    standing.broker.fill(standing.broker.order_id_of("ldr.b"), 93.0)
+    tick(standing, cfg, "09:01", day=LATER)
+    [sell] = standing.broker.placed("sell")
+    tick(standing, cfg, "20:00", day=LATER)
+    tick(standing, cfg, "20:10", day=LATER)
+    assert standing.broker.cancelled() == [] and sell not in standing.broker.cancelled()
+
+
+def test_a_standing_arm_after_disarm_at_places_no_buy(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "20:00", day=LATER)
+    tick(standing, cfg, "20:20", day=LATER)
+    assert standing.broker.placed("buy") == []
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_before_session_start_a_standing_arm_only_reconciles(standing):
+    out = tick(standing, live_config(arm_persists=True), "07:30", day=LATER)
+    assert standing.broker.calls == [] and out["planned"] is False
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_switching_arm_persists_off_removes_a_standing_record_dated_another_day(standing):
+    tick(standing, live_config(arm_persists=False), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["record_not_today"]
+    assert standing.broker.placed("buy") == []
+
+
+def test_a_record_from_before_arm_persists_was_set_is_removed_as_stale(world):
+    world.cache.summary("TQQQ", LATER, prev_day_close=100.0)
+    arm(DAY)  # unstamped: armed under the per-day wording
+    tick(world, live_config(arm_persists=True), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["record_not_today"]
+
+
+@pytest.mark.parametrize("armed_on", [DAY, "2026-11-20"])
+def test_a_standing_arm_armed_in_dry_run_is_removed_when_dry_run_goes_live(world, armed_on):
+    arm_standing(armed_on, dry_run=True)
+    out = tick(world, live_config(arm_persists=True, dry_run=False), "09:00")
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["dry_run_went_live"]
+    assert world.broker.calls == [] and out["disarmed"] is True
+
+
+def test_a_standing_arm_armed_live_stands_when_dry_run_comes_back_on(standing):
+    tick(standing, live_config(arm_persists=True, dry_run=True), "09:00", day=LATER)
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+def test_a_blocking_gate_off_ends_a_standing_arm(standing):
+    cfg = live_config(arm_persists=True)
+    tick(standing, cfg, "09:00", day=LATER)  # a buy rests
+    standing.broker.calls.clear()
+    out = tick(standing, live_config(arm_persists=True, enabled=False), "09:05", day=LATER)
+    assert live_loop.arm_stamp_date() is None and disarm_reasons() == ["gate_off"]
+    assert out["disarmed"] is True and out["unmet_gates"] == ["live.enabled"]
+    assert out["resting_buys_left"] is True and standing.broker.calls == []
+
+
+def test_an_unreadable_keyring_blocks_the_tick_but_keeps_a_standing_arm(standing, monkeypatch):
+    monkeypatch.setattr(live_loop, "_designated", lambda: None)  # the keyring could not be read
+    out = live_tick.run_once(
+        live_config(arm_persists=True), broker=standing.broker, conn=standing.conn,
+        cache_path=standing.cache.path, when=at("09:00", LATER), designated="",
+    )  # fmt: skip
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+    assert standing.broker.calls == []
+
+
+def test_an_unreadable_suite_config_blocks_the_tick_but_keeps_a_standing_arm(standing, managed_home):
+    (managed_home / "config.json").write_text('{"modules": {"ladder": {"enab', encoding="utf-8")  # mid-write
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+def test_the_module_switched_off_in_a_readable_suite_config_ends_a_standing_arm(standing, managed_home):
+    (managed_home / "config.json").write_text(
+        json.dumps({"modules": {"ladder": {"enabled": False}}}), encoding="utf-8"
+    )
+    out = tick(standing, live_config(arm_persists=True), "09:00", day=LATER)
+    assert out["disarmed"] is True and disarm_reasons() == ["gate_off"]
+
+
+def test_an_attestation_emptied_ends_a_standing_arm(standing):
+    out = tick(standing, live_config(arm_persists=True, gate0_confirmed=""), "09:00", day=LATER)
+    assert out["disarmed"] is True and disarm_reasons() == ["gate_off"]
+
+
+def test_a_bad_limit_blocks_the_tick_but_keeps_a_standing_arm(standing):
+    out = tick(standing, live_config(arm_persists=True, lot_dollars=0), "09:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY
+
+
+def test_a_failed_read_at_disarm_at_keeps_a_standing_arm(standing, managed_home):
+    """The per-day arm disarms past disarm_at with a gate unmet, so the watchdog does not read a record
+    that outlived its day as a failed stop. A standing record outlives every day by design."""
+    (managed_home / "config.json").write_text('{"modules": {"ladder": {"enab', encoding="utf-8")  # mid-write
+    out = tick(standing, live_config(arm_persists=True), "20:00", day=LATER)
+    assert out["skipped"] == "gates_unmet" and "disarmed" not in out
+    assert live_loop.arm_stamp_date() == DAY and disarm_reasons() == []
+
+
+# --------------------------------------------------------------------------- #2014: the reference close
+def test_the_reference_close_is_one_figure_a_session_so_a_resting_buy_is_not_moved(world):
+    # 12-08: the cache read 33.36, then 33.476 from 09:30, then 33.36 again. One level all day.
+    cfg = live_config()
+    tick(world, cfg, "08:20")
+    assert world.broker.placed("buy") == [BUY1]
+    world.cache.summary("TQQQ", DAY, prev_day_close=101.0)  # the cache's figure moves at 09:30
+    for hhmm in ("09:30", "09:31"):
+        tick(world, cfg, hhmm)
+    world.cache.summary("TQQQ", DAY, prev_day_close=100.0)  # and back at 16:00
+    for hhmm in ("16:00", "19:59"):
+        tick(world, cfg, hhmm)
+    assert world.broker.placed("buy") == [BUY1] and world.broker.cancelled() == []
+    assert not any(d["reason"] == "ended_today" for d in decisions(world, "blocked"))
+
+
+def test_each_session_latches_its_own_reference_close(world):
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    assert live_db.reference_latch(world.conn, "TQQQ", DAY) == 100.0
+    world.cache.summary("TQQQ", DAY, prev_day_close=90.0)  # moved later the same day: the latch stands
+    tick(world, cfg, "09:01")
+    assert live_db.reference_latch(world.conn, "TQQQ", DAY) == 100.0
+    nxt = "2026-11-24"
+    arm(nxt)
+    world.cache.summary("TQQQ", nxt, prev_day_close=90.0)
+    tick(world, cfg, "09:00", day=nxt)
+    assert live_db.reference_latch(world.conn, "TQQQ", nxt) == 90.0
+
+
+def test_a_figure_read_before_session_start_is_not_latched(world):
+    cfg = live_config()
+    tick(world, cfg, "07:30")
+    assert live_db.reference_latch(world.conn, "TQQQ", DAY) is None
+
+
+# --------------------------------------------------------------------------- #2014: the breaker's mark
+def _hold_a_lot(world, cfg):
+    tick(world, cfg, "09:00")
+    world.broker.fill(world.broker.order_id_of("ldr.b"), 93.0)
+    tick(world, cfg, "09:01")
+    assert len(lots(world)) == 1
+
+
+def _breaker_rows(world, reason="breaker_no_mark"):
+    return [d for d in decisions(world, "blocked") if d["reason"] == reason]
+
+
+def test_a_held_lot_is_marked_at_a_bid_a_few_minutes_old_not_tripped_on_no_quote(world):
+    cfg = live_config()
+    _hold_a_lot(world, cfg)
+    world.cache.quote("TQQQ", 95.0, 95.1, age=300)  # older than the 120 s gate, inside 900 s
+    tick(world, cfg, "09:02")
+    assert _breaker_rows(world) == []
+
+
+def test_a_held_lot_with_no_bid_inside_the_overnight_age_still_trips_the_breaker(world):
+    cfg = live_config()
+    _hold_a_lot(world, cfg)
+    world.cache.quote("TQQQ", 95.0, 95.1, age=1000)  # past 900 s: no mark, and it fails closed
+    tick(world, cfg, "09:02")
+    rows = _breaker_rows(world)
+    assert len(rows) == 1 and _breaker_rows(world, "drawdown_breaker") == []
+    detail = json.loads(rows[0]["detail"])
+    assert detail["reason"] == "no_mark" and detail["missing"] == ["TQQQ"]
+
+
+def test_a_breaker_tripped_on_figures_records_them(world):
+    cfg = live_config(drawdown_breaker_frac=0.01)
+    _hold_a_lot(world, cfg)
+    world.cache.quote("TQQQ", 60.0, 60.1)
+    tick(world, cfg, "09:02")
+    rows = _breaker_rows(world, "drawdown_breaker")
+    assert len(rows) == 1
+    detail = json.loads(rows[0]["detail"])
+    assert detail["tripped"] and detail["unrealized"] < detail["limit"] < 0
+
+
+# --------------------------------------------------------------------------- #2014: the sizing break
+def _break_rows(world):
+    return [
+        dict(r)
+        for r in world.conn.execute("SELECT * FROM measurement_breaks WHERE key = 'live_limits' ORDER BY id")
+    ]
+
+
+def test_a_sizing_edit_journals_one_live_limits_break(world):
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    [first] = _break_rows(world)
+    assert first["old_value"] is None and first["new_value"].startswith("lot_dollars 1000;")
+    tick(world, cfg, "09:01")
+    assert len(_break_rows(world)) == 1  # unchanged: no row
+    nxt = "2026-11-24"
+    arm(nxt)
+    world.cache.summary("TQQQ", nxt, prev_day_close=100.0)
+    tick(world, live_config(lot_dollars=300), "09:00", day=nxt)
+    rows = _break_rows(world)
+    assert len(rows) == 2 and rows[1]["old_value"] == first["new_value"]
+    assert rows[1]["break_date"] == nxt and rows[1]["new_value"].startswith("lot_dollars 300;")
+
+
+def test_the_limits_string_matches_the_one_already_in_a_ledger(world):
+    live = live_config(
+        lot_dollars=300,
+        max_open_lots=4,
+        max_open_lots_total=4,
+        max_open_lots_per_group=4,
+        max_open_dollars=1200,
+    )["live"]
+    assert live_tick._limits_value(live) == (
+        "lot_dollars 300; max_open_lots 4; max_open_lots_total 4; "
+        "max_open_lots_per_group 4; max_open_dollars 1200"
+    )

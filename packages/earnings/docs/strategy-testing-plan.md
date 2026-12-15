@@ -84,7 +84,7 @@ factor, expectancy, Sharpe, max drawdown, average IV crush, regime coverage) to 
 The console's Earnings page carries the charts.
 
 `--json` prints the **verdict model** (`verdict.py`) instead, and the console's Earnings →
-strategies page draws it rather than computing its own figures. It answers "is there an edge after
+performance tab draws it rather than computing its own figures. It answers "is there an edge after
 costs, and how sure are we" for each control arm: net ÷ capital at risk with a 90% interval from a
 fixed-seed bootstrap that resamples **earnings events**, not trades. Every strategy opens on the same
 name the same night, so ten trades on one report are one draw. The 30/100 sample targets above are

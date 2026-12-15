@@ -4,6 +4,7 @@ import { spawnModuleCliAsync } from "./moduleCli.js";
 import {
   PERFORMANCE_MODULE_SCHEMA,
   type PerformanceModuleId,
+  type ArmDistributions,
   type ExcursionPosition,
   type ExcursionsDistribution,
   type ExcursionsData,
@@ -46,12 +47,20 @@ export function normalize(json: Record<string, unknown>): ExcursionsData {
     }));
   const notPricedByTag: Record<string, Record<string, number>> = {};
   for (const [tag, raw] of Object.entries(obj(json["not_priced_by_tag"]))) notPricedByTag[tag] = counts(raw);
+  const distributionByTag: ArmDistributions = {};
+  for (const [tag, raw] of Object.entries(obj(json["distribution_by_tag"]))) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const both = raw as Record<string, unknown>;
+    distributionByTag[tag] = { mae: distribution(both["mae"]), mfe: distribution(both["mfe"]) };
+  }
   return {
     positions,
     maeDistribution: distribution(json["mae_distribution"]),
     mfeDistribution: distribution(json["mfe_distribution"]),
     notPriced: counts(json["not_priced"]),
     notPricedByTag,
+    distributionByTag,
+    armsShareLots: json["arms_share_lots"] === true,
   };
 }
 

@@ -64,6 +64,7 @@ export type BridgeRequest =
   | { op: "automation_idea_declare"; name: string; id: string; idea: string; mechanism?: string }
   | { op: "automation_idea_holdout"; name: string; id: string; idea: string }
   | { op: "library_results" }
+  | { op: "library_uncovered" }
   | { op: "library_declare"; id: string; point: string; mechanism?: string }
   | { op: "automation_grid"; name: string }
   | { op: "automation_grids"; name: string }

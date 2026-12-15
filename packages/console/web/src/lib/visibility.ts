@@ -45,16 +45,26 @@ export function isBacktestResultsOn(f: Features): boolean {
 /**
  * Tabs that show only the vendor's licensed data, each failing closed on `isBacktestResultsOn`:
  * Backtest's `runs` (every replay is over the vendor's store) and `data` (its stores and their
- * validation), and Compare's `slices` (a report may come from a licensed replay). Hidden, the tab
+ * validation), and Compare's `slices` (a report may come from a licensed replay) and `studies` (every
+ * figure is a study's licensed result). Hidden, the tab
  * leaves the rail and `j`/`k`, and its URL falls to the page's first tab, so nothing on the screen
  * names it. The server refuses their reads on its own.
  */
 export const FAIL_CLOSED_SLIDES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["backtest", new Set(["runs", "data"])],
-  ["compare", new Set(["slices"])],
+  ["compare", new Set(["slices", "studies"])],
 ]);
 
 /** A fail-closed page that is not shown: its route must behave as if it did not exist. */
+/** Whether a URL naming a fail-closed tab waits for the features answer rather than falling to the
+ *  page's first tab. Hidden while the answer is pending, the tab is not among the page's tabs, and the
+ *  frame used to rewrite the URL to the first one, so a deep link (the Report's link to Compare ›
+ *  studies, a bookmark) was lost even when the gate was open. Only while pending: an answer that
+ *  failed or says closed still falls to the first tab. */
+export function holdsForFeatures(module: string, slide: string, pending: boolean): boolean {
+  return pending && FAIL_CLOSED_SLIDES.get(module)?.has(slide) === true;
+}
+
 export function isHiddenAsUnknown(id: string, f: Features): boolean {
   return isFailClosed(id) && !isModuleVisible(id, f);
 }

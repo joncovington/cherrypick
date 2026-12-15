@@ -378,6 +378,7 @@ def test_derive_full_suite_job_table():
         "log-archive",
         "research-retests",
         "research-auto-queue",
+        "library-requeue",
         "fullset-refresh",
         "config-backup",
         "suite-backup",
@@ -427,10 +428,12 @@ def test_derive_full_suite_job_table():
         "technicals-income-lists",
         "technicals-earnings-calendar",
         "technicals-earnings-record",
+        "technicals-earnings-history",
         "technicals-screeners",
         "technicals-skate",
         "technicals-report",
         "technicals-stage-lists",
+        "technicals-stage-watchlists",
         "technicals-history",
         "technicals-fundamentals",
         "fundamentals-sec",
@@ -1372,9 +1375,9 @@ def test_the_security_list_runs_after_its_files_and_before_its_first_reader():
         assert minutes(job.at_et) < minutes(by_id[reader].at_et), reader
 
 
-def test_the_stage_lists_follow_the_landing_and_nothing_writes_them_to_the_broker():
-    """They read the close the morning landing adds; mirroring them to tastytrade is by hand, so no
-    scheduled job runs the sync script."""
+def test_the_stage_lists_follow_the_landing_and_only_an_opted_in_job_writes_them_to_the_broker():
+    """They read the close the morning landing adds; mirroring them to tastytrade runs on a schedule
+    only when `technicals.stage_watchlists` is on, so by default no enabled job runs the sync script."""
     jobs = derive(suite_cfg())[0]
     by_id = {j.id: j for j in jobs}
 
@@ -1385,7 +1388,7 @@ def test_the_stage_lists_follow_the_landing_and_nothing_writes_them_to_the_broke
     job = by_id["technicals-stage-lists"]
     assert job.argv[-1] == "stage-lists" and job.trading_days_only
     assert minutes(job.at_et) > minutes(by_id["technicals-land"].at_et)
-    assert not any("sync_stage_watchlists" in " ".join(map(str, j.argv)) for j in jobs)
+    assert not any(j.enabled and "sync_stage_watchlists" in " ".join(map(str, j.argv)) for j in jobs)
 
 
 def test_the_liquidity_verdict_runs_after_its_inputs_and_before_its_readers():
@@ -1920,3 +1923,68 @@ def test_symbol_events_run_daily_before_the_inventory_and_read_dolt_only_where_i
     cfg["capabilities"]["dolt"] = False
     no_dolt = {j.id: j for j in derive(cfg)[0]}["symbol-events"]
     assert no_dolt.enabled and no_dolt.argv[-1] == "--no-dolt"
+
+
+def test_income_chains_keeps_its_stdout():
+    by_id = {j.id: j for j in derive(suite_cfg())[0]}
+    assert by_id["report-income-chains"].keep_stdout
+
+
+# --------------------------------------------------------------------------- ladder's standing arm
+STANDING = {"date": "2026-11-18", "persists": True, "dry_run": False}
+
+
+def _ladder_live_with(cfg, now, record):
+    jobs, errors = derive(cfg, now=now, arm_records={"ladder": record})
+    assert errors == {}
+    return {j.id: j for j in jobs}.get("ladder-live")
+
+
+def test_record_stands_needs_the_stamp_and_a_persisting_module():
+    assert jobspec.ARM_PERSISTS == frozenset({"ladder"})
+    assert jobspec.record_stands("ladder", STANDING)
+    assert not jobspec.record_stands("ladder", {"date": "2026-11-18"})
+    assert not jobspec.record_stands("ladder", {**STANDING, "persists": "true"})
+    assert not jobspec.record_stands("meic", STANDING)
+    assert not jobspec.record_stands("ladder", None)
+
+
+def test_a_standing_ladder_arm_derives_the_job_on_later_trading_days_until_the_cutoff():
+    cfg = _shipped_ladder()
+    later = _ladder_live_with(cfg, et(2026, 11, 20, 10, 0), STANDING)  # two days after the arm
+    assert later.enabled and "standing" in later.enabled_reason
+    assert (later.window_start, later.window_end, later.trading_days_only) == ("08:00", "20:30", True)
+    assert jobspec.should_start(later, {}, et(2026, 11, 20, 10, 0))[0]
+    assert not jobspec.should_start(later, {}, et(2026, 11, 20, 7, 30))[0]
+    assert not _ladder_live_with(cfg, et(2026, 11, 20, 20, 31), STANDING).enabled
+    saturday = _ladder_live_with(cfg, et(2026, 11, 21, 10, 0), STANDING)
+    assert not jobspec.should_start(saturday, {}, et(2026, 11, 21, 10, 0))[0]
+    per_day = _ladder_live_with(cfg, et(2026, 11, 20, 10, 0), {"date": "2026-11-18"})
+    assert not per_day.enabled
+
+
+def test_a_persists_stamp_on_another_modules_record_is_ignored():
+    jobs, _ = derive(
+        _with_meic_live(suite_cfg()),
+        now=et(2026, 8, 10, 18, 0),
+        arm_records={"meic": {**STANDING, "date": "2026-08-07"}},
+    )
+    live = next(j for j in jobs if j.id == "meic-live")
+    assert "managing" in live.enabled_reason  # unarmed: MEIC's own unarmed schedule, not a standing arm
+    assert not jobspec.arm_record_valid(
+        {**STANDING, "date": "2026-08-07"}, {}, et(2026, 8, 10, 10, 0), module="meic"
+    )[0]
+    assert jobspec.arm_record_valid(STANDING, {}, et(2026, 11, 20, 10, 0), module="ladder")[0]
+
+
+def test_the_stage_watchlist_sync_is_off_until_asked_and_follows_the_lists():
+    off = {j.id: j for j in derive(suite_cfg())[0]}["technicals-stage-watchlists"]
+    assert not off.enabled
+    cfg = suite_cfg()
+    cfg["technicals"] = {"stage_watchlists": True}
+    on = {j.id: j for j in derive(cfg)[0]}["technicals-stage-watchlists"]
+    assert on.enabled and on.trading_days_only
+    assert on.argv[-3:] == (on.argv[-3], "--apply", "--built-today")
+    assert on.argv[-3].endswith("sync_stage_watchlists.py")
+    steps = [s[0] for s in jobspec.PIPELINES[jobspec.MORNING_PIPELINE]]
+    assert steps.index("technicals-stage-watchlists") == steps.index("technicals-stage-lists") + 1

@@ -21,6 +21,8 @@ import type { TechnicalsChart, TechnicalsSetup } from "@console/shared";
 import { useTechnicalsChart } from "../../lib/api";
 import { SERIES_COLORS } from "../../components/Charts";
 import { fmtIvr } from "../../lib/format";
+import { CardHelpButton, HelpSection, type CardHelpContent } from "../../components/CardHelp";
+import { WarnChip } from "../../components/WarnChip";
 import { canvasPalette as _pal, hexOf, resolveColor } from "../../components/chart/cssvars";
 
 const PAL = _pal();
@@ -383,6 +385,36 @@ function LevelsToggle({ c, mode, onChange }: { c: TechnicalsChart; mode: LevelsM
   );
 }
 
+/** Which series is which, in the chart's own colours: candles, levels, the setup's lines, arrows, RSI and trend. */
+function PriceLegend({ c, shown, levels }: { c: TechnicalsChart; shown: TechnicalsSetup[]; levels: LevelsMode }) {
+  const items: { color: string; label: string }[] = [
+    { color: UP, label: "up session" },
+    { color: DOWN, label: "down session" },
+  ];
+  if ((levels === "ours" || levels === "all") && c.ourLevels.length > 0) {
+    if (c.ourLevels.some((l) => l.kind === "support")) items.push({ color: UP, label: "support" });
+    if (c.ourLevels.some((l) => l.kind !== "support")) items.push({ color: DOWN, label: "resistance" });
+  }
+  if (levels === "all" && c.grid) items.push({ color: GRID_INK, label: "grid high / low" });
+  for (const key of shown[0]?.lines ?? []) {
+    const look = SETUP_LINE[key];
+    if (look !== undefined && c.setupLines[key] !== undefined) items.push({ color: look.color, label: look.title });
+  }
+  if (shown.some((st) => st.side === "long")) items.push({ color: ARROW, label: "long entry / exit" });
+  if (shown.some((st) => st.side === "short")) items.push({ color: SHORT_ARROW, label: "short entry / cover" });
+  items.push({ color: OURS, label: "RSI 14" }, { color: OURS, label: "trend score" });
+  return (
+    <div className="pf-legend pf-legend-small">
+      {items.map((it) => (
+        <span key={it.label}>
+          <span className="pf-swatch" style={{ background: it.color }} aria-hidden="true" />
+          {it.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function SetupBar({
   c,
   family,
@@ -406,7 +438,11 @@ function SetupBar({
     return (
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
         <LevelsToggle c={c} mode={levels} onChange={onLevels} />
-        <span className="muted">This chart file predates the entry/exit setups; the next report run writes them.</span>
+        <span className="card-warns">
+          <WarnChip label="no setups" title="Chart file predates the setups">
+            This chart file predates the entry/exit setups; the next report run writes them.
+          </WarnChip>
+        </span>
       </div>
     );
   }
@@ -445,10 +481,19 @@ function SetupBar({
           {entries} {entries === 1 ? "entry" : "entries"} in {c.bars.length} sessions
         </span>
         {open.map(({ st, tr }) => (
-          <span key={st.id} className="chip" title="The position this setup opened has not met its exit rule yet.">
-            {st.side === "short" ? "short" : "long"} open since {tr.entryDate} at {fmt(tr.entryPrice)}
-            {tr.target !== null ? `, target ${fmt(tr.target)}` : ""}
-          </span>
+          <WarnChip
+            key={st.id}
+            tone="plain"
+            label={
+              <>
+                {st.side === "short" ? "short" : "long"} open since {tr.entryDate} at {fmt(tr.entryPrice)}
+                {tr.target !== null ? `, target ${fmt(tr.target)}` : ""}
+              </>
+            }
+            title="Position still open"
+          >
+            The position this setup opened has not met its exit rule yet.
+          </WarnChip>
         ))}
       </div>
       {shown.map((st) => (
@@ -457,23 +502,30 @@ function SetupBar({
           {st.rule}
         </p>
       ))}
-      {c.volumeSource !== null && (
-        <p className="muted" style={{ marginTop: 4 }}>
-          <strong>Volume is {c.volumeSource}'s.</strong> {c.symbol} has no volume of its own: it is calculated from its member stocks, so
-          nothing trades as {c.symbol}. The breakout setup's volume test reads {c.volumeSource}'s volume for the same session, against{" "}
-          {c.volumeSource}'s own 50-session average.
-        </p>
-      )}
     </div>
   );
 }
 
-function Card({ title, children, asOf }: { title: string; children: ReactNode; asOf?: string }) {
+function Card({
+  title,
+  children,
+  asOf,
+  help,
+  warnings,
+}: {
+  title: string;
+  children: ReactNode;
+  asOf?: string;
+  help?: CardHelpContent;
+  warnings?: ReactNode;
+}) {
   return (
     <section className="card">
       <div className="card-head">
         <h2>{title}</h2>
+        {help ? <CardHelpButton cardTitle={title} help={help} /> : null}
         <span className="chip">record-only</span>
+        {warnings ? <span className="card-warns">{warnings}</span> : null}
         {asOf !== undefined && <span className="card-asof">{asOf}</span>}
       </div>
       {children}
@@ -484,7 +536,21 @@ function Card({ title, children, asOf }: { title: string; children: ReactNode; a
 function SignalsCard({ c }: { c: TechnicalsChart }) {
   const recent = [...c.signals].reverse().slice(0, 15);
   return (
-    <Card title="Scan-rule matches" asOf={`${c.signals.length} in ${c.bars.length} sessions`}>
+    <Card
+      title="Scan-rule matches"
+      asOf={`${c.signals.length} in ${c.bars.length} sessions`}
+      help={{
+        title: "Scan-rule matches",
+        body: (
+          <HelpSection title="What these are">
+            <p>
+              The vendor's scan rules as we reproduce them: a pattern, not a trade idea, so they are listed here and not drawn. The chart's
+              arrows are the selected setup's entries and exits.
+            </p>
+          </HelpSection>
+        ),
+      }}
+    >
       {recent.length === 0 ? (
         <p className="muted">No rule matched in the sessions drawn.</p>
       ) : (
@@ -507,10 +573,6 @@ function SignalsCard({ c }: { c: TechnicalsChart }) {
           </table>
         </div>
       )}
-      <p className="muted">
-        The vendor's scan rules as we reproduce them: a pattern, not a trade idea, so they are listed here and not drawn. The chart's arrows
-        are the selected setup's entries and exits.
-      </p>
     </Card>
   );
 }
@@ -595,7 +657,42 @@ export function TechnicalsView({ symbol }: { symbol: string }) {
               </span>
             )}
           </div>
-          <Card title="Price, RSI and trend" asOf={last ? `close ${fmt(last.close)}` : undefined}>
+          <Card
+            title="Price, RSI and trend"
+            asOf={last ? `close ${fmt(last.close)}` : undefined}
+            warnings={
+              c.volumeSource !== null ? (
+                <WarnChip label={`volume: ${c.volumeSource}`} title={`Volume is ${c.volumeSource}'s`}>
+                  {c.symbol} has no volume of its own: it is calculated from its member stocks, so nothing trades as {c.symbol}. The
+                  breakout setup's volume test reads {c.volumeSource}'s volume for the same session, against {c.volumeSource}'s own
+                  50-session average.
+                </WarnChip>
+              ) : undefined
+            }
+            help={{
+              title: "Price, RSI and trend",
+              body: (
+                <>
+                  <HelpSection title="Arrows">
+                    <p>
+                      Amber for a long (up where it opened, down where it closed), pale for a short (down labelled "short" where it opened,
+                      up labelled "cover" where it closed); each exit is labelled with what closed it.
+                    </p>
+                  </HelpSection>
+                  <HelpSection title="Panes">
+                    <p>Middle pane: RSI 14 with 30, 50 and 70. Bottom: our short-term trend score (−4 to +4).</p>
+                  </HelpSection>
+                  <HelpSection title="Grid">
+                    <p>
+                      {c.grid
+                        ? `Grid over ${c.grid.window ?? 250} sessions: low ${fmt(c.grid.low)} (${c.grid.lowDate ?? "—"}), high ${fmt(c.grid.high)} (${c.grid.highDate ?? "—"}), step ${fmt(c.grid.step)}.`
+                        : "Too few sessions for a grid."}
+                    </p>
+                  </HelpSection>
+                </>
+              ),
+            }}
+          >
             <SetupBar
               c={c}
               family={family}
@@ -607,14 +704,7 @@ export function TechnicalsView({ symbol }: { symbol: string }) {
               onLevels={setLevels}
             />
             <PriceChart c={c} shown={shown} levels={levels} />
-            <p className="muted">
-              {c.grid
-                ? `Grid over ${c.grid.window ?? 250} sessions: low ${fmt(c.grid.low)} (${c.grid.lowDate ?? "—"}), high ${fmt(c.grid.high)} (${c.grid.highDate ?? "—"}), step ${fmt(c.grid.step)}. `
-                : "Too few sessions for a grid. "}
-              Arrows: amber for a long (up where it opened, down where it closed), pale for a short (down labelled "short" where it opened,
-              up labelled "cover" where it closed); each exit is labelled with what closed it. Middle pane: RSI 14 with 30, 50 and 70.
-              Bottom: our short-term trend score (−4 to +4).
-            </p>
+            <PriceLegend c={c} shown={shown} levels={levels} />
           </Card>
           <SignalsCard c={c} />
         </>

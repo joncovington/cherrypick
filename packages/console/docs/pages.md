@@ -16,10 +16,11 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Charts | `/charts` | chart, setups | One chart for every symbol (live intraday candles with the recorded sessions' Market Profiles under them, or the technicals daily chart), and the setups the technicals package finds. |
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
-| Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
-| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, signals, settings | Every arm and automation scored, every arm side by side, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
+| Screeners | `/screeners` | two groups, nine tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, jade lizards, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
+| Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, studies, signals, settings | Every arm and automation scored, every arm side by side, research studies side by side window by window, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
+| Help | `/help` | guides, faq | The user guide from the checkout's `docs/guide/`, and its FAQ. |
 | Config | `/config` | live, arms, modules & symbols, timing & cadence, alerts, position rules, then prefs | The one place configuration is edited, through the orchestrator's config editor. Always lists every toggle. |
 
 **Module pages** (the rail's Modules section, then the Experiments page)
@@ -30,13 +31,13 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
-| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots and history for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
+| Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
-| Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, help | Retired; ships off. |
+| Calendars | `/calendars` | today, plan, positions, history, decisions, arms, policies, performance, analysis, changes, help | Retired; ships off. |
 | Curve | `/curve` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
-| Contango | `/contango` | today, regime, positions, history, decisions, arms, performance, analysis, costs, help | Retired; ships off. |
-| Weekly put | `/weeklyput` | today, cycles, positions, history, decisions, performance, costs, help (8 tabs) | Experimental; paper only. |
+| Contango | `/contango` | today, regime, positions, history, decisions, arms, performance, analysis, costs, changes, help | Retired; ships off. |
+| Weekly put | `/weeklyput` | today, cycles, positions, history, decisions, performance, costs, changes, help (9 tabs) | Experimental; paper only. |
 | Flies | `/flies` | session, summary, forest, timeline, positions, history, books, opening range, attempts, decisions, gates vs control, live vs paper, selector, regime cuts, intraday agent, completion, performance, analysis, costs, help | Retired; ships off. |
 
 The simple view shows a shorter tab list per page (`ModuleNavDecl.simple`); the detail view shows all.
@@ -53,7 +54,11 @@ with prices of 1,000 or more shown without cents), the rail and the content pane
 2's, the status bar (health chips, watchdog/session/morning phase, logs, and the suite version
 last) is row 3. The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
 checkout is at or past GitHub's latest release, and an amber link to the release notes, "vX · vY
-available", once a newer one is out — the one place a release is announced. The brand
+available", once a newer one is out — the one place a release is announced. The universe chip
+(`UniverseAgeChip`, `readers/universeAge.ts`, `/api/universe/age`, polled every five minutes) shows only
+when the stock universe's nightly build or its watchlist sync missed the night the liquidity verdict
+ran (four days at most), or the sync was refused or did not read back as sent; a switch that is off is
+never judged. The brand
 head's underline is the same grid track as the top bar's — one rule across the window in both
 rail widths — and the rail's vertical is the brand head's right border continued by the nav's,
 unbroken from the top of the window to the status bar. **The rail is the one nav** (mounted in
@@ -89,6 +94,7 @@ user's path. The rules that follow from them:
   the window "last traded" (MEIC's read-window line says that day is the latest session), never as
   today, and a live summary with no row says live has not traded.
   Flow says when a later capture was refused and which checks it failed.
+- **Warnings are chips, not caption lines.** A page or card puts its warnings at the top right of its head as `WarnChip`s (`components/WarnChip.tsx`, a card's `warnings` slot), each with a hover card holding the full text; amber is a caveat on a reading, red something that breaks a figure.
 - **Wide tables keep a short row in both views.** A column marked `secondary` (`components/columns.tsx`)
   moves to the row's expanded line; money columns (entry, exit, gross, each cost, net) are never split
   (`docs/conventions/money-layout.md`), so a wide history is trimmed on its descriptive columns.
@@ -161,7 +167,7 @@ working or held order, orphan, overdue settlement or attention item; `liveLoopsI
 turned off mid-session must not strand the one page showing what is still open, which Live Today
 links to (#422). An unread Live Today keeps it shown, and the account-wide tabs never leave. A direct URL to an off page renders `ModuleOffCard` (why, and a link to Config), never a 404
 and never the module. Config always lists every toggle. Calendars, pmcc, curve and contango carry
-an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`. Flies, bwb, pmcc and curve are retired and ship off, so a fresh install shows each as off until it is reinstated; Live → pmcc is the real account's view and stays.
+an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`. Flies, bwb, pmcc, curve, calendars and contango are retired and ship off, so a fresh install shows each as off until it is reinstated; Live → pmcc is the real account's view and stays.
 
 - **The Dolt-backed Screeners tabs are shown off, not hidden** (the user's choice):
   earnings, earnings record, signal board and skate (`SCREENERS_NEED_DOLT`). With `features.technicals`
@@ -172,12 +178,13 @@ an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`
 - **The one exception fails closed: what shows the vendor's licensed data** (`FAIL_CLOSED_SLIDES`,
   `isBacktestResultsOn` in `visibility.ts`). The Backtest page itself is always shown: its register
   rows, its queue and studies over our own data are not the vendor's. Its `runs` and `data` tabs and
-  Compare's `slices` show only results derived from licensed vendor history, whose licence forbids
+  Compare's `slices` and `studies` show only results derived from licensed vendor history, whose licence forbids
   redistribution. They are shown only when the reply was read and says
   `features.backtest_results === true`. That is true from setup until the licence's purge date, so
   through the keeping and final-review weeks after its end. They are hidden while loading, on
   `{ok: false}` and when false. Hidden, such a tab leaves the rail and `j`/`k`, and its URL falls to
-  the page's first tab. A panel that would show such figures elsewhere (a study tile's run, its run
+  the page's first tab once the answer is in; while it is still loading the frame draws nothing and
+  keeps the URL (`holdsForFeatures`), so a deep link to an open tab is not lost. A panel that would show such figures elsewhere (a study tile's run, its run
   figures, a queue task's log) asks nothing and says "Withheld" (`lib/backtestResults.tsx`).
   - The server refuses those routes on its own (`featuresBridge.backtestResultsOn`), so the browser
     hiding them is never what keeps the data in.
@@ -476,9 +483,16 @@ symbol, and the setups watchlist:
   (`names=all` is the way out). With no label it cuts nothing, because an unknown flag would empty
   it.
 
-**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — eight tabs in two
+**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — nine tabs in two
 groups, `screens` and `income lists`. Our own screens first: the earnings calendar, its forward record and the signal
 board. Then the income lists: short puts, covered calls and credit spreads, one tab each. 
+- **Jade lizards** (`JadeLizardTab.tsx`): technicals' `jade-lizards` list (income-lists version 4,
+  `jadelizards.py`) through `readJadeLizardList` in `readers/incomeLists.ts`
+  (`GET /api/screeners/own/jade-lizards[?day=]`), each row joined by put strike to manage's
+  `screen_fit[sym].jade_lizard` for the evaluation's first account. A card leads with that account's form
+  (`cash-secured` or `put spread`); its blue chip (`Put spread variant`, or `Cash-secured variant`) opens the lightbox on that form, drawn as the same card with its order as the chain, then its figures; a row with no judgement shows both,
+  `unmarked`. Filter by form, earnings and liquidity; sort by symbol, max loss, capital or expiry, never
+  by credit or return. Warnings are chips, no caption line. Not behind Dolt. **No tested edge**: item 140.
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
   calendars and diagonals on the names whose front week is priced rich to the back month, unsized,
   from `scripts/fetch_time_spreads.py`'s file through `readers/timeSpreads.ts`
@@ -554,6 +568,15 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
     14:30 ET, and judges them by the income tabs' leg bars. The cell then shows the listed strikes,
     the price, its share of the width, the max loss, and liquid or thin. A "Liquid trade" filter
     (default on) hides a thin spread; an unread one stays, with its targets.
+  - **The opened row's reaction chart** (`EarningsReaction.tsx`, `readers/earningsHistory.ts`,
+    `GET /api/screeners/earnings-history/:symbol`) reads the name's
+    `technicals/earnings-calendar/history/<SYM>.json`, written by the nightly
+    `technicals-earnings-history` job. The stats strip sums the reports shown (the toggle below)
+    that have a chain. Per past report: the
+    expected move as a whisker (the full ATM straddle over the prior close, as the broker shows it),
+    the reaction day's close as a bar, its high and low, and its open; the upcoming report's whisker is
+    the row's full straddle (the row's expected move over 0.85). The last 12 reports show by default,
+    with 8 and all one click away. A date only Yahoo had is marked `*`. With no file the chart says so.
 
   **The earnings record tab** (`EarningsRecordTab.tsx`, `readers/earningsRecord.ts`,
   `GET /api/screeners/earnings-record`) is the calendar's forward record. It reads
@@ -601,8 +624,11 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
     rows are not read.
 **The arms tab's risk columns** (#994; `pages/Compare/compareColumns.tsx::riskColumns` over
 `GET /api/analysis` → `readers/analysis.ts::readArmsRisk`) — each arm's `core.analysis` reading beside
-its paired comparison, under its own header ("risk, own window"): the window it reads (its era where
-its module's breaks name one, else the suite window, with its sessions), peak risk, net over the
+its paired comparison, under its own header ("risk, own window"): where it reads from (`read_from`:
+its first entry, marked, where that comes after its window opens, else its era where its module's
+breaks name one, else the suite window, with its sessions), peak risk (its header names the span,
+"at once" or "in one session", where every arm shown shares one, else neither; each figure's title
+gives its own), net over the
 largest peak, drawdown over peak, the block-reordered 95th percentile, net without the top 10%, the
 current session run and the slippage breakeven. Read from and peak risk sit in the row; the rest in
 the open arm's line. The two reads stay separate: `core.compare`'s scope and the risk reading's window
@@ -662,10 +688,9 @@ the `standing` the performance and analysis reads both carry (`readers/armStatus
 `retired`, automations' from each automation's `retired`, every other module's `enabled: false` with
 no date) and `history` (the registry no longer names it, folded until shown). History outranks retired; an unreadable registry or report makes an arm trading, never hidden.
 Each row gives sessions, trades, net, the deepest fall by session (`underwater.max`) and the worst
-session, all from the reading. On earnings' and pmcc's performance tabs (`armLink` given, no arm
-picked) it stands in for the per-arm cards and each row opens the arm's page (`/<module>/arm/<name>`,
-framed as performance); neither has an analysis tab, and `/earnings/analysis` and `/pmcc/analysis`
-reach performance. Earnings' list sits under the strategy verdict, every strategy's net ÷ capital at risk with its event-clustered interval in one chart (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out unless included), stated beside it because the list reads every row; each strategy there opens its page too, and `/earnings/strategies` (the old verdict board) reaches performance, its `?arm=` the arm's page. pmcc's list is its current era's arms, the era its performance read is scoped to. On every other module's analysis tab it is the picker: a row
+session, all from the reading. On pmcc's performance tab (`armLink` given, no arm picked) it stands
+in for the per-arm cards and each row opens the arm's page (`/<module>/arm/<name>`, framed as
+performance); pmcc has no analysis tab, and `/pmcc/analysis` reaches performance. pmcc's list is its current era's arms, the era its performance read is scoped to. On every other module's analysis tab it is the picker: a row
 picks the arm shown below (`?an-arm=`), and the tab opens on the first arm still trading
 (`openingArm`), never a history arm. At 768 the heads shorten and the name wraps after its last
 colon; on a phone the figures sit under the name, with net beside it.
@@ -679,13 +704,16 @@ performance.
 back (`StandingLine`): its chip and what it means for the arm. Its record leads with a strip of five
 (`ArmStrip`): closed net, open at its mark, the two together (marked net, before closing costs), the
 deepest the two fell below their high, and its sessions (every session the loop ran, and how many had
-a close). The marked figures come from one replay (`core.excursions.armmarked`, ladder so far: each
-held lot at the fund's minute bid), so they reconcile. `core.metrics read` names the strip each group
-gets (`strip`): `marked` where it marks the arm, `by_session` for a module that holds nothing past the
-close (`core.ledgers.holds_overnight`; MEIC and flies), where open reads none and the fall is closed,
-by session. A module that holds positions and does not yet mark its arms whole gets neither and draws
-no strip: a fall by session alone reads $0 for an arm that sank between
-closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
+a close). The marked figures come from one replay (`core.excursions.armmarked`), so they reconcile:
+ladder prices each held lot at the fund's minute bid; automations prices each held structure at its
+own recorded mark, at mid, the one its excursions read, and values each close as it lands. A
+position never marked while held adds nothing until it closes, and the fall's note counts it; one
+held now with no mark, or whose entry time cannot be read, leaves open and marked net as "—", never
+a partial sum. `core.metrics read` names the strip each group gets (`strip`): `marked` where it marks
+the arm, `by_session` for a module that holds nothing past the close (`core.ledgers.holds_overnight`;
+MEIC and flies), where open reads none and the fall is closed, by session. A module that holds
+positions and does not yet mark its arms whole gets neither and draws no strip: a fall by session
+alone reads $0 for an arm that sank between closes. Under the strip the reading's tiles leave out its sample and net, which the strip carries.
 Its cumulative chart stops an arm's line before the first session holding a trade with no recorded
 net (`first_unscored` from `core.metrics read`, `firstUnscored` on the group), and a line under the
 chart names the arm, that session and how many trades lack a net. The drawdown chart and the regime
@@ -704,7 +732,11 @@ carries ½, and a day with no record of a run reads a dash. A session the loop m
 half an hour of the regular session (`core.analysis.loop_gap`, from the loop log's `ran_at`: the host
 down, the loop stopped) has a dashed edge, reads partial where it closed nothing and never $0, and
 says the gap in its title. A module that keeps no loop log (MEIC; `loopLog` false) cannot tell a quiet
-session from an unknown one, and the note under the calendar says so. It is display only: the metrics still count the sessions with a close.
+session from an unknown one, and the note under the calendar says so. In earnings, which holds positions
+overnight, a cell also carries `● N held` where positions were open at that session's close
+(`ledgers.held_by_session`: one read of each position's entry and exit, by the as-of rule of
+`OPEN_AS_OF_READERS`), so a $0 day that was carrying
+risk reads so; the note explains the mark once. It is display only: the metrics still count the sessions with a close.
 
 MEIC's sessions tab draws the same calendar for the page's scope (`scopedSessionDays` in
 `lib/sessionDays.ts`): each cell the scope's own closed net from the deep read, so the symbol and arm
@@ -723,12 +755,37 @@ runs once, and the calendar's marks are read beside it, not after it.
 
 The analysis slide's first section on the page is "the run", so it does not repeat the reading's
 "the record".
-An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same two pieces from
-the automations module's performance read: `StandingLine` under its path back, and the drawdown
-(`DrawdownCard`, the same `UnderwaterCard`) in "what it did", a full-width card under the tiles. It
+An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same three pieces from
+the automations module's performance read: `StandingLine` under its path back, the arm strip
+(`ArmStrip`, marked) leading "what it did", and the drawdown (`DrawdownCard`, the same
+`UnderwaterCard`), a full-width card under the tiles. An automation that holds positions and closed
+nothing in the read window has no group; its strip comes from the read's `held` block instead
+(`heldGroup`): closed $0.00 ("nothing closed in this read"), its holdings at their marks and their deepest
+fall. `held` is the live book, whatever start the read was bounded to, and core sends it only for a
+read with no end date and no era scope, which is every read the console makes of automations. It
 reads the current measurement era by session; the drawdown tile reads the automations line by trade,
 so the two can differ. Neither shows until the performance read has the automation. Its drawdown
 chart stops where its net stops being recorded, as on an arm's page.
+
+**A modelled close is marked wherever it is counted** (`components/ModelledMark.tsx`, over
+`MODELLED_KINDS` in `@console/shared`, core's four kinds in its order): a chip on a row naming each
+kind it carries ("⚑ floor", "⚑ stand-in" for a near leg priced on a stand-in quote, "⚑ bounded" for a
+far leg beyond the stored band, "⚑ last-spot" for a replay settlement on the last stored spot; the ⚑
+alone on a phone), a flag on a card counting each kind (with a warning first in its ?), and a note in
+words under a table holding a marked row, since a touch screen has no hover. Only a floor settlement
+leaves a total: totals give the P&L without the floor closes beside the whole net, which stays the
+figure, and count the other kinds with no figure (beside other kinds the note says "without the N at
+a floor"; the history's totals chip counts the floor alone): the history footer (over the dates the URL names), the groups' "net,
+all" (each group's in the index note, the members' in the group's), the by-arm net and the group's
+net P&L tile (`floorFoot`). Drawdowns (the count in a tile's foot too, `modelledFoot`), costs, the
+premium card, the strip, drawdown by session and every analysis card give the flag and the count only. The strip and drawdown by session count from
+their own current-era read (`modelled` on the metrics group), the analysis cards from the arm's
+(`modeled`), the rest from the all-time automations line. The today tab and today's conditions card
+mark them too (below and under the automation's page).
+The paper-against-run reading counts them on both sides: an automation's "mean trade" tile keeps the
+whole means and gives each side's mean without the floor closes, and how many it leaves out, in its
+foot, with the flag; the vs backtest table chips a row whose paper or run has one and flags the card,
+its warning in the ? rather than a note, and its mean columns stay the whole means.
 
 **The slides fit the screen:** `.pf-layout` and `.pf-sec` are one `minmax(0, 1fr)` column, so
 a card is never wider than the page at 768 or 390; a wide table scrolls inside its own card.
@@ -736,7 +793,7 @@ a card is never wider than the page at 768 or 390; a wide table scrolls inside i
 **The performance slide's shape cards** (`components/performance/PerformanceViews.tsx`, from
 `GET /api/performance/:module`). Every figure comes from `core.metrics read`; the cards only draw it.
 They show on an arm's page, or on a module's performance tab once one arm is picked. With none
-picked, the tab says to pick one, except where it lists the arms (earnings): each row opens a page.
+picked, the tab says to pick one, except where it lists the arms (pmcc): each row opens a page.
 - **Rolling · 20 sessions:** mean net per session and Sharpe per session over the last 20 sessions.
   The window restarts at each era start, so the chart has one line per era. An era under 20 sessions
   draws no line and says how far it has got ("18 of 20 sessions"). Caveat breaks
@@ -838,7 +895,11 @@ task running now as a large tile first. A finished tile's big word is the regist
 "2 pass · 5 fail" when the newest result's arms disagree; an in-progress tile shows its step and one
 segment per queue step; a declared one what it expects; each carries stale (a replay correction since
 the result) and its window, read from the result, and provisional, read from the register's row (its
-outcome says so: an earlier study read the data, or the holdout was small). A tile whose newest result names a
+outcome says so: an earlier study read the data, or the holdout was small). Each also carries a blue `forward` (or
+`replay + forward`) chip when its register row's `forward` block judges it, a muted `replaced → #N`
+when another item replaced it, and a muted `replaces #M` on that successor (`StudyMarks`, from the
+board's `judged_on`, `superseded_by` and `supersedes`); on a tile or row the text is on hover, and in
+the lightbox each is a hover card (`WarnChip`) linking the other study. A tile whose newest result names a
 runner run (a study script's own label is passed over) also draws that run in brief,
 from one `GET /api/backtest/summaries?ids=` read for the board (`read summaries`): each arm's
 running net as a thin line, the arm with the highest mean drawn over the rest, and that arm's
@@ -856,7 +917,8 @@ that prompted it), the gates the study uses in plain words, every arm charted by
 measure picked (gain over baseline first, then gain where both entered, net per session, net per
 trade, return on buying power, entries a session) with its t-statistic, and the arm table. Every
 sentence and suggestion is the orchestrator's (`studyreport.py`, fixed rules, never a model); the
-tab draws and prints. The slug and date are checked before anything spawns. The others: overview (the decision, a
+tab draws and prints. While the results gate is open and the study can be compared, the tab and the
+lightbox's header link to Compare → `studies` with the study picked ("compare"). The slug and date are checked before anything spawns. The others: overview (the decision, a
 stale note, and the run's figures, fetched on open from the newest result file that names a run:
 each arm's net a session, sessions, trades a session and verdict, and each arm's running net, legend
 entries hiding a line so one wide arm cannot flatten the rest; control starts hidden, with a note, when
@@ -921,7 +983,15 @@ results`. Each idea with its settings: structure, days to expiry and entry (read
 automation, the entry in the Builder's own words), trades, net after fees and slippage on the design
 sessions only, the random-entry answer and the rank across every try. Tabs: worth a look (a setting
 passed and is not declared), declared, screened out; an idea with a declared setting and another to
-look at is on both. Filters and the sort are pure (`libraryView.ts`): an idea shows when any of its
+look at is on both. An adapted copy (`candidate.adapted`, a scout candidate with one named change,
+written by the screen script's `adapt`) is an idea of its own: its title is its parent's with a chip
+under it, "adapted from c4: monthly expiries only", its first setting reads the change rather than
+"as published" (`settingLabel`), and its save name carries the change. Not covered (`LibraryUncovered.tsx`, `GET /api/backtest/library/uncovered` →
+configcli `library_uncovered`) lists each candidate the screen refused because our data did not cover
+it, as it stands now: each uncovered need in the Builder's words with its possible fixes (a full-set
+addition with its request estimate, the nearest store, monthlies, no store), and "covered now: queued
+again at the next requeue" for one the `library-requeue` job will retry. Store names and spans only,
+never a figure; no button and no write. Filters and the sort are pure (`libraryView.ts`): an idea shows when any of its
 settings matches, with the settings that do. A licensed result is withheld by the server while
 `backtest_results` is not true: its rows and its place in the ranking never leave it, and only the
 count does. The library's count of tries and each shown setting's deflated Sharpe still count every
@@ -1023,6 +1093,12 @@ stepper's ‹ › step through the sessions the ledger holds.
   automations not due that weekday and counts those switched off and retired, with a link to Groups.
 - **What did the book make today?** One row per automation with money: realized net, settling
   estimated net, the open positions' marked change today and unrealized at the mid, and the book's row.
+- **Modelled closes.** A position that closed by a modelled kind (`modelled` on its exit), or whose
+  estimate settles with a far leg at its floor, carries the chip of each kind on its card and on its
+  automation's name in the net table. The realized tile's foot gives the floor closes' count and the
+  realized net without them (`realisedFloor`, `realisedPriced`); the note under the table counts the
+  realized closes by kind (`realisedModelled`) with that figure for the floor alone. The settling
+  tile's foot and a second note count the floor estimates only, with no figure without them.
   Each automation holds its own positions, so the rows add up. The book's realized net is $0.00 on a
   session where nothing closed (a true zero); an automation's own row with no close of its own reads —.
 - **What happens next session?** The module's list: what settles in the morning, what its exit closes
@@ -1037,6 +1113,39 @@ central summary page: a shared one was tried under Reports and withdrawn — the
 them to their common denominator or growing a registry of per-module exceptions.
 What is module-local is the content, not the mechanism: the simple/detail view is shared, and
 each module decides what its simple view lists.
+
+**Earnings' today and performance tabs** (#1744) read one scope: every pooled figure is the 7
+strategy arms' (`strat_test:<strategy>`), named on each tile ("7 arms"). The advised twins
+(`advised:<experiment>:<strategy>`, `isAdvisedArm` in `shared/src/setApart.ts`, the rule MEIC's
+advisor arms share, and its SQL twin `notAdvisedClause`) are set apart, as MEIC's are (#1738): never
+added in, shown on a line of their own on today and on cards of their own on performance. The readers
+split them once and hand the pages each side apart: the analytics' figures and held count
+(`kpis.held`) are the strategy arms', the closes come without the twins, and the performance reader
+marks a twin's group `setApart`.
+
+- **Today** (`pages/Earnings/EarningsSession.tsx`): under "Where do the strategy arms stand?" the
+  weekly net beside the strip (closed net, open at its mark, marked net, sessions with a close,
+  expectancy per trade), then the twins' line (arms, trades, net). Earnings has no reader that marks a
+  held position yet (#1737), so a position a strategy arm holds now reads open as "—" and the marked
+  net with it, never a partial figure. There is no pooled deepest fall: each arm's is on its card and
+  page. Below the window's numbers the summary draws the window's closes (`EarningsDayCloses`, through
+  `ModuleSummary`'s `windowDetail`, from `GET /api/earnings/closes`: the first 25 and the window's
+  count, the rest in the history) in place of its by-structure, by-exit and by-arm tables, which
+  repeated performance: each trade once, gross, fees, settlement, slippage and net, the twins left out.
+  Below 560 px of card each row stacks as a card of label and figure (`.tbl-stack`). The summary
+  reader's figures are the strategy arms' too, and its notes name the twins' trades and net in the window.
+- **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict
+  first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
+  (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out
+  unless included). Then one card per strategy arm (name and standing, net and trades, its running net
+  as a sparkline (`Spark`, one scale across the grid) stopped before a session with no recorded net, per trade, won, and its deepest fall
+  closed by session), the twins' cards under "set apart", and one waiting line for what is on each
+  arm's own page or waits on the earnings mark. Each card and each strategy in the chart opens the arm's
+  page; `/earnings/analysis` and `/earnings/strategies` (the old verdict board) reach performance, its
+  `?arm=` the arm's page.
+- **An arm's page** draws the shared arm page with its calendar marking the sessions that held a
+  position at the close. Its entry readings too thin to split into thirds are one waiting line, not a
+  row each.
 
 **MEIC's today tab** (`pages/Meic/SummarySlide.tsx`, #1739) reads one window: the range segments and
 day arrows, then one read-window line (mode, the arm or the arms, symbol, era, that the window is the
@@ -1152,7 +1261,7 @@ net per period, the intraday series and the broker account. Rules, stated on the
   gate's own figure, so a day that recycles its budget can exceed 100%. Never call it "max risk":
   that reads as the buying-power cap, which is a limit, not a use. One implementation,
   `readers/fliesPeakRisk.ts`, serves the Live page, the flies session tile ("daily peak risk") and
-  the flies performance slide (in place of return on capital, which flies cannot carry). The peak,
+  the flies performance slide (in place of return on capital traded, which flies cannot carry). The peak,
   in order (`peakSource`): `booked`, flies' own figure on the settled book (`fly_books.peak_risk`,
   actual fills, the one `core.analysis` reads, so this and the analysis slide agree); `recorded`,
   the live loop's `fly_live_marks.open_margin`, for a session not yet settled; `replayed` from the
@@ -1170,7 +1279,7 @@ net per period, the intraday series and the broker account. Rules, stated on the
   (`core.metrics` over `live_trades.db`, rendered by `MetricTiles`). Their two max drawdowns differ on
   purpose — daily against per trade — and the page labels which is which.
 
-**MEIC's live read** (`GET /api/live/meic`, behind `pages/Live/MeicLivePage.tsx`'s hook and tables; the page itself has no tab since the Live meic tab was removed, and Live Today's orders read it) →
+**MEIC's live read** (`GET /api/live/meic`, behind `pages/Live/MeicLivePage.tsx`'s hook and tables; the page itself has no tab, and Live Today's orders read it) →
 `readers/meicLive.ts`) is MEIC's live loop from files alone: the arm record (armed =
 dated today; past `live.disarm_time` is said), the halt flag, the orphan / hold / broker-health files
 beside `meic_trades.db` (read as `core.execution` reads them: an unreadable hold file is held), open
@@ -1190,50 +1299,80 @@ working, so it also counts the entries live missed; each card says which session
 
 **The ladder's `today` tab** tells one session as what happened (`pages/Ladder/LadderDay.tsx` and
 `ladderDayWords.ts` over `GET /api/ladder/day?date=` → `services/ladderDayBridge.ts` → the module's
-`cli day`, `day.py`). A day stepper (two links, `?day=`, the latest session when absent) moves between the
-sessions the ledger holds. Then four sections:
+`cli day`, `day.py`). It leads with one arm: the one picked in the header's arm picker (`ScopeSelect`,
+shared with the performance tab), else live's paper twin (`twin_arm`: the follower, which trades the live
+block's funds, lot size and caps by the live arm's rule, from the session its `arms` break dates), else the
+live arm (`live.arm`). At the top, one sentence for the session
+and a line under it (how close each fund came to its nearest buy on a quiet day, how far each fell on a
+buying day, which arms passed at a cap), beside the day stepper: two links (`?day=`, the latest session when
+absent) and the date, a button that opens the arm's session calendar (`SessionCalendar` over core's
+`calendar` from `GET /api/performance/ladder`, the arm page's own: closed net per session, $0 for a session
+that ran and closed nothing, ½ for a half day, dashed where the loop was down for part of it, closed for a
+holiday, the shown session ringed). A session picked there becomes `?day=`. Then four sections:
 
-- **What happened?** One sentence for the session, a line under it (how close each fund came to its nearest
-  buy on a quiet day, how far each fell on a buying day, which arms passed at a cap), and four tiles: lots
-  bought and sold, the closest approach or the skips, and whether quotes were read all day (`from 11:52`
-  where a stretch had none). One chart per fund: the mid by five minutes, the previous close, the levels
-  bought at and the nearest next level, every fill, the day's low on a day with none, and the stretches
-  with no quote shaded.
+- **How did live's paper twin do?** (the live arm before the twin joined, or the picked arm) A strip of five: the arm's net (lots sold this session,
+  after fees), its marked change (what its lots open at the close moved through the session), its open lots
+  by fund and cost, whether quotes were read all day (`from 11:52` where a stretch had none) and its next
+  buy (the next session's level once this session's close has posted, else this close's). Marks are gross
+  at the closing bid, before the cost of selling: the basis of the arm strip and the open lots. Under it,
+  one chart per fund: the mid by five minutes, the previous close, the levels bought at and the nearest next
+  level, every fill, the day's low on a day with none, and the stretches with no quote shaded. Under each
+  chart, its next-buy levels each once with every arm that rests there, then the next session's from this
+  session's posted close (the module's `next_session`), once that close is known; a half day says its
+  levels never rest, and until the close posts the line says so. The arms with no level (one lot a
+  session, a cap) are one line for every fund.
 - **What did it buy and sell?** One row per fill: the arms that bought or sold at the same minute, fund and
   price share a row, each with its own lot. A buy names its level and where it came from (the previous
   close, chain's last lot, the session's n-th step); a buy under its level or a sale above its target met a
   market already through it. Sales carry their net per lot. Levels an arm reached and did not buy (a cap,
   a half day) and the stretches with no quote are rows too.
-- **What did each arm make?** One row per arm, the live arm (`live.arm`) first: bought, sold, realized net
-  (gross − fees), lots open at the close, their marked change through the session and their unrealized
-  net at the close, as a sale at the closing bid would net. The arms share fills, so no row adds them.
-- **Where would each arm buy next?** Per fund, each arm's level at the session's close, arms at the same
-  level on one line, with why: chain's anchor on its last lot while it holds one, the session's step, or
-  the cap that leaves an arm none. Beneath them, the next session's levels the same way, from the book at
-  this close and this session's posted close (the module's `next_session`), once that close is known; a
-  half day says its levels never rest, and until the close posts the card says so.
+- **How did each arm do today?** One row per arm, live's twin (`LIVE TWIN`) first, then the live arm: bought, sold, realized net
+  (gross − fees), marked change and lots held at the close, on the strip's basis. The arms share fills, so
+  no row adds them. Below 480 px each arm is a card, each figure under its label.
+- **Is the live loop ready?** Where the module has a live block (its status lists gates): the live loop's
+  line (below), its latest session in a sentence, with an arm written before the loop's window explained
+  (the arm record, written by `live-ladder-start`, against the extended hours the loop trades), and the
+  gates. A standing arm after `disarm_at` reads as standing with the session over, not as a failure: the
+  module fails its arm record's gate outside the hours a standing arm keeps, and the page shows that gate
+  as `stands` (`standingSessionOver`). Read only.
 
 Every fold, figure and level is the module's; the page words them. A failed read says so and draws no
 day. Pinned by `server/test/ladder-day-bridge.test.ts` (the last test runs the module's own `cli day`) and
 `web/test/ladderDay.test.tsx`.
 
+**The ladder's `history` tab** lists sold lots one row per lot (`LadderLotsBody` over `readLadderHistory`'s
+`lots`): a fill (fund, shares, buy time and price) sold at one time and price, with a chip for each arm
+that sold it and that arm's net. The ledger keeps a position per arm and the arms share fills, so an arm
+that sold the same buy at another time is a row of its own. An arm dropdown (all arms first, as on the other modules) keeps one arm's lots;
+the totals chip gives that arm's totals, and across all arms only the lot and arm-lot counts with "pick an
+arm for its totals", never a sum that would count a lot once per arm. A sale on an early-close session
+wears a ½ day chip, from the performance read's session calendar. On a phone each lot stacks, fund first.
+Pinned by `server/test/ladder-history-lots.test.ts` and `web/test/ladder.test.tsx`.
+
 **The ladder's `performance` tab** opens with **realized and marked, by session**
 (`pages/Ladder/LadderEquityCard.tsx` over `GET /api/ladder/equity` → `services/ladderBridge.ts` →
 `ladder equity`), above the shared performance slide. One panel per arm on one shared scale: realized
 net dashed, marked (realized plus the open lots at what a sale at the session's last bid would net,
-fees included) solid, the gap between them shaded by sign. The shared slide's cumulative line is
+fees included) solid, the gap between them shaded by sign. The card says so in its legend ("net, sale
+cost estimated"): it is the one place the held lots are valued net, while the today tab, its strip, the
+open lots and the arms list mark gross at the bid, before the cost of selling (owner's call). The open
+lots and the arms list take each lot's mark from the module's `summary`, so the marked rows add up to
+the arms' figures (a paper lot with no bid shows a dash and its arm counts it at minus its cost); outside the loop's hours a fund the streamer quotes overnight is marked at that fresher bid,
+the cell saying "overnight bid" with its time (owner's call), and while the summary is loading or failed
+the rows keep the bid the loop recorded. The shared slide's cumulative line is
 closed lots only, which under a no-stop rule only climbs; this card is where the held lots show. The
 figures are the module's (`analytics.equity`); the page scales them and computes no money. A session
-with no bid for an open lot breaks the solid line, never carries a price forward. Paper only: the live
-ledger keeps no marks. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
-on this tab only since no other ladder tab takes an arm): a picked arm is drawn alone, wide, on its
+with no bid for an open lot breaks the solid line, never carries a price forward. Under Live the card
+draws the live book (`GET /api/ladder/live/equity` → `ladder equity --live`), its open lots marked at the
+paper loop's session bids on the same basis. The tab's header carries an arm picker (`ScopeSelect`, default all arms, shown
+on this tab and today, the only ladder tabs that take an arm): a picked arm is drawn alone, wide, on its
 own scale, and the shared slide is narrowed to it through its `arm` prop. With all arms, the shared
 slide lists the arms (`ArmList`, by standing, history folded), each row opening the arm's page
 (`armLink`), in place of a pointer to those pages. Pinned by
 `server/test/ladder-bridge.test.ts` and `web/test/ladderEquity.test.tsx`.
 
 **The ladder's Live mode** (the header's Paper/Live selector, `?mode=live`, as on MEIC, BWB and flies; paper
-is the default, and the old `/ladder/live` URL redirects to `/ladder/summary?mode=live`) shows the live
+is the default, and `/ladder/live` redirects to `/ladder/summary?mode=live`) shows the live
 path's readout and nothing else: `pages/Ladder/LadderLive.tsx` and `LadderLiveHistory.tsx` over
 `GET /api/ladder/live` -> `readers/ladderLive.ts` and `GET /api/ladder/live/status` ->
 `services/ladderLiveBridge.ts`. No control, no POST, no arm, disarm, halt or config: the one control the
@@ -1241,32 +1380,59 @@ frame gained is the selector, which changes what is shown and nothing else, and 
 page ("Arm it for today from the Live page. Nothing here arms."). The frame's badge is `LIVE` only when
 the module's status says `live.dry_run` is exactly false, `DRY-RUN` otherwise and `MODE ?` when the status
 cannot be read, whatever the selector says; paper wears `PAPER`. The loop pill follows the selector (the
-live loop's own last tick under Live). Three tabs have a live read, and a card with no data is left out
+live loop's own last tick under Live). Seven tabs have a live read, and a card with no data is left out
 rather than drawn empty:
 
 - **today**: a sentence naming the mode, then the session as what happened, with the same day stepper as
-  paper (`GET /api/ladder/live/day?date=` → `cli day --live`): one sentence (armed or not, the buys a
+  paper (`GET /api/ladder/live/day?date=` → `cli day --live`), its date opening the live arm's session
+  calendar from the live ledger's performance read (`DayCalendar` with `mode="live"`): one sentence (armed or not, the buys a
   dry-run loop would have rested and whether the price reached them, the lots bought and sold), the armed
-  span against the session's hours from the suite's arm journal, and four tiles (net today, the buys it
-  would rest or the orders, the broker's positions against the ledger, and paper's twin arm on the same
-  funds); the session's rows in plain words (the arm, each intent with its terms and the broker's own dry
-  run, each fill, each block, any alert, the disarm); live beside paper's twin; and readiness for the next
+  span against the session's hours from the suite's arm journal, and six tiles (net today, the buys it
+  would rest or the orders, the broker's positions against the ledger, paper's twin arm on the same
+  funds, the marked change and the open lots, the last two at the paper loop's recorded bids, gross, as
+  paper's strip; "n/r" where a held lot has no recorded bid, never a zero); each live fund through the
+  session (paper's chart, drawn from the paper loop's snapshots with the live fills on it); the session's rows in plain words (the arm, each intent with its terms and the broker's own dry
+  run, each fill, each block, any alert, the disarm); live beside paper's twin, each with its marked
+  change; and readiness for the next
   session, the gates in one line, where an arm record that ended with the loop's normal self-disarm reads
-  as the day ending, not as a failure. Below, for the detail: tiles (mode, ready, armed today, halt flag,
-  held submissions, orphans, the masked account, the last tick); the gates, each with its reason and what
-  a failure stops (all from `live_loop --status`, bridged and memoised 10 s: the page decides none of
+  as the day ending, and one not yet written, with every other gate holding, as waiting: neither is a
+  failure. The armed span says when an arm written before the loop's window was written, against the
+  extended hours the loop trades. Below, for the detail: the live loop in one line (the mode; armed, not
+  ready with the unmet gates named, or, when the day's arm record is all that is missing, "Session closed."
+  or "Not armed today." with when it arms, in neutral. Closed is the clock against the market's calendar,
+  whichever day is shown: a session day with the clock at or past the loop's window end, or a day that is
+  no session (the module's `today.session`, from core's trading calendar; an older module leaves the
+  weekday to decide). Before the window opens on a session day it reads "Not armed today.", and before the
+  day has loaded it reads "Not armed." with no word of closing. Then the masked account, the arm and funds, the halt
+  flag, held submissions, orphans and the last tick); the gates, each with its reason and what
+  a failure stops, a missing arm record reading `waits` (all from `live_loop --status`, bridged and memoised 10 s: the page decides none of
   them, and a status it cannot read is neither ready nor not ready); the last tick's checks (the positions
   cross-check against the ledger, what is stopping a fund's buys, the standing dry-run intents); then the
   decision journal and the orders (working first, then the 50 most recent ended) side by side.
 - **open lots**: the live book's held lots (arm, fund, bought, shares and price, cost, target, age and
-  the 18-day flag, the sell resting at the broker, the buy's fee). No bid or value column: the live
-  ledger keeps no mark on a held lot. With nothing held the tab is one line, "No live lot is held.".
+  the 18-day flag, the sell resting at the broker, the buy's fee), then the bid and the value at it,
+  gross, with that value less the cost in brackets. The live loop stores no bid, so the mark is the paper
+  loop's latest recorded bid for the fund (`GET /api/ladder/live/summary` → `cli summary --live`), its
+  time on the cell; outside the loop's hours a fund with a fresh overnight quote is marked at that bid
+  instead, the cell saying "overnight bid" with its time. A fund with no bid shows a dash in both,
+  never a zero. The visible words
+  say "recorded bid" and never "paper": the help says where it comes from. With nothing held the tab is
+  one line, "No live lot is held.".
+- **arms**: the live arm's declared row (`live.arm`, named by the module before its first lot) and its
+  reading in paper's by-arm columns over the live ledger, unrealised at the open lots' marks (the
+  recorded bid, or off-session the overnight bid), gross. Where a held lot has no bid the arm reads
+  "unmarked" and no total is drawn.
 - **history**: the sold live lots in the paper history's own columns and the same expandable trade card
   (entry + exit = gross, fees, settlement and slippage each their own column, net last; the footer's
   totals cover every sold lot, the rows the newest 200, and it counts the fees by source: `modeled` is
   the schedule's, `broker` the broker's own rows). Nothing sold is one line.
+- **decisions**: the live loop's own journal, full width (the same card today's detail draws), or one
+  line when it is empty. Paper's decisions are never shown under Live.
+- **performance** and **costs**: the shared slides over `live_trades.db` (`LIVE_LEDGER` in
+  `readers/performance.ts`, schema `ladder_lot` as paper), flagged "live ledger". Performance opens with
+  the live book realized and marked by session, as paper's card.
 
-Every other tab (arms, decisions, performance, costs, changes) shows one line, "No live read for this
+The changes tab shows one line, "No live read for this
 tab.", with a link to today, never the paper book's figures under a live label; help is the same in
 either mode. The ledger is absent on a machine that never ran the live loop, and then the tabs say "No
 live ledger on this machine yet."; a ledger that cannot be read says that. Accounts pass a masking step
@@ -1322,10 +1488,18 @@ submissions, a tripped breaker, overdue settlement, failing broker contact, an u
 (resolved today, gross − fees − settlement, broker fills): any loop's failed read makes it n/r, and
 the worst case and the mark are each loop's own measure, shown per loop, never added. **The ladder is a
 loop here** (arm file `state/ladder-live-arm.json`, ledger `live_trades.db`, its card links to its `live`
-tab) with three honest differences: shares have no stop, so its worst case is the whole cost of what is
-open; its breaker is a drawdown on the open lots' mark that stops new buys, not a daily-loss limit, so
-the card says "no limit" and the module's own gates sit on its tab; and its live ledger keeps no mark on
-a held lot, so its mark is n/r while it holds one and the suite's open-at-mark total is n/r with it.
+tab) with three honest differences: shares have no stop, so in the worst case's place its card and
+detail show **open cost** (what the open lots cost, which is what they can lose), its open count reads
+lots and shares ("2 (14 sh)"), and its mark is labelled **unrealized**; its breaker is a drawdown on the
+open lots' mark that stops new buys, not a daily-loss limit, so the card says "no limit" and the
+module's own gates sit on its tab; and the live loop stores no quote, so its held lots are marked at the
+paper loop's latest recorded bid for each fund (the module's `summary --live`, asked by the route only
+where a live ledger exists and memoised 20 s), or outside the loop's hours at the fund's overnight bid
+where the streamer has a fresh one, less each buy's fees, net to date as every loop's mark. Its basis
+says "overnight bid" and names any fund still at the recorded one, and its time is the newest mark's. A
+lot with no bid or fee makes the mark n/r, and the suite's open-at-mark total with it. While the ladder
+is at an overnight bid the total still sums every loop and says so beside it ("ladder at the overnight
+bid; meic at the close", owner's call).
 After the session its arm has ended, the card says so from the suite's arm journal (`endedArm`:
 "Armed today 02:11–20:00", self-disarmed or disarmed, never "Not armed today"), and it lists the lots
 bought and sold and each buy a dry-run loop would have rested (`ladderDayLines`, the journal's `dry_run`
@@ -1349,10 +1523,19 @@ a 0DTE session, and red there would teach the eye to pass over red. Pinned by `s
 (`readers/manage.ts`); `/live/manage` lands on
 `positions`. `positions` is a card per trade (`pages/Live/PositionCards.tsx`; action needed and
 holding are one card each), titled by manage's stable trade ID (`XYZ-260401-1`, kept through
-rolls; the dialog marks a provisional ID and any ID a join merged into it): the trade's action, its P&L net of fees, capture (manage's gross figure, the one take-profit judges, so labelled before fees) and short DTE,
+rolls; the dialog marks a provisional ID and any ID a join merged into it with chips whose hover cards say what each means): the trade's action, its P&L net of fees, capture (manage's gross figure, the one take-profit judges, so labelled before fees) and short DTE,
 and its broker order chain down the card (open, rolls, then "now, close at mid" with what the chain
 took in), from manage's own `chain`. A trade with no reconciled chain shows its opening alone and
-says so. A losing trade is red, edge included. Chips filter (all, needs action, rolled, and time
+wears an amber "no chain" chip (the dialog's says earlier rolls are not counted). The ladder's shares
+are one card and row a name, `SOXL · ladder` (an opened row shows the lots' table straight under it, the
+card's five columns on a tablet or phone), from manage's `ladder` block: a blue `ladder` chip in place
+of a verdict, the lots' mark P&L at the bid before fees (so labelled; at the last session's closing bid, named with its time, when there is no bid) where a trade shows its net, the
+next target and how far the bid is from it, and in place of the chain a table of the lots (cost, sell to
+close limit, to target, mark P&L) whose total row adds them up, with the broker's share count against the
+ladder's (amber when they differ, on the leftover shares' own row too). A minute re-mark of the cache's
+mids never moves it: its figures are the evaluation's, which manage's minute re-mark moves. The evaluation's
+closing order, proposed roll and "what it can still do" cards carry their basis as a chip at the
+card head ("at mid", "modelled", "modelled at <date>") with the caveat in its hover card. A losing trade is red, edge included. Chips filter (all, needs action, rolled, and time
 spreads: every trade manage shapes `calendar` or `diagonal`, `TIME_SPREAD_SHAPES`) and sort by
 P&L net either way (`?show=`, `?pnl=asc`), a trade with no net last; a card opens the shared
 lightbox (`?trade=`) with the whole chain, every leg, each order's fees and the chain's running total
@@ -1360,12 +1543,12 @@ lightbox (`?trade=`) with the whole chain, every leg, each order's fees and the 
 `portfolio` is
 the account as one book. Both open with the same evaluation
 header (its caveats qualify both) and the same six-tile account strip. **The portfolio
-tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): what needs my attention (the
-guidance), am I paid enough (an income card, theta's dial beside the premium pace's target, and where
+tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): am I paid enough (an income card, theta's dial beside the premium pace's target, and where
 the theta comes from), which way am I leaning (a direction card, delta's dial with what 1% is worth and,
 while delta is outside its band, the sized hedge's headline, with an ideas button, and where the delta
 comes from), what if
-it moves (the stress tiles with break-even and the small risk graph, then the risk matrix), do I have
+it moves (the stress tiles with break-even and the small risk graph with its legend under it, then the
+risk matrix), do I have
 room (a buying-power dial with your limits stacked under it, and what expires when), and what could I
 add (one card, a tab each for the income trades and the time spreads; it opens on income, whose premium floor starts at $50 until one is set). Its sort, premium floor and ex-earnings switch sit behind a filter & sort button (``components/FilterSort.tsx``) that counts what is not at its default, with a line under the head saying what is on; the positions board's sort moved behind the same button (``?sort=`` in the URL). Sorts are on size, timing and fit, never credit or yield. Adding trades and the positions board also switch between cards and rows (``components/ViewSwitch.tsx``, two icons, remembered per card): a row is one line a trade drawn from the same figures as its card, and opens that card in place. Cards in a row share its height
 and fold from two a row to one by the width the tab has (container queries). **What explains or
@@ -1380,7 +1563,7 @@ middle first (`deltaIdeasFirst`): the drivers with manage's reason line (a recog
 a stock substitute), the rolls summed under "together", each idea a trade card (`deltaIdeaModel`)
 whose order lists the closing legs first with their BTC / STC tags, and a line for each roll manage
 could not quote. A flag is an amber chip with its sentence on the card, except a PMCC roll's "width
-holds", which is green. Every figure is manage's; the console ranks, prices and filters nothing. Each card's explanation (where its figures come from, how they are made, what was left out, the caps) sits behind a ? beside its title (`components/CardHelp.tsx`, the card's `help`): a small lightbox, a sheet on a phone. A caveat that must not be missed keeps an amber flag beside the ? (no published evidence on the guidance and the matrix's ideas, no tested edge on adding trades); what changes what you would do (an error, a missing history row, the partial-reading line) stays on the card. The rest of the suite follows the same pattern as each page is next worked on. A trade not
+holds", which is green. Every figure is manage's; the console ranks, prices and filters nothing. Each card's explanation (where its figures come from, how they are made, what was left out, the caps) sits behind a ? beside its title (`components/CardHelp.tsx`, the card's `help`): a small lightbox, a sheet on a phone. A caveat that must not be missed keeps an amber flag beside the ? (no tested edge on adding trades). **Warnings are chips at the top right of a card's head** (`components/WarnChip.tsx`, the card's `warnings`), each with a hover card holding the full text: it shows on hover and keyboard focus, a press pins it (a touch screen), and Escape, a second press or a press outside closes it. Amber is a caveat on a reading, red something that breaks a figure. Each portfolio guidance item is such a chip on the card whose figure it judges (`guidanceHome`: theta and break-even on income, delta on direction, concentration on where the delta comes from, buying power on room to act, a crowded expiry on what expires when, and the rest, an unknown rule included, on if the market moves); two items of one rule share a chip. Its hover card holds the rule's evidence grade, its reason, its drivers and the ruleset's no-published-evidence caveat. "outside band" joins the warnings; "in band" stays beside the title. A missing history row and a book read in part are chips too. The matrix's ideas open from an ideas button in its head as a lightbox (`?pf=ideas`), the no-published-evidence flag beside its title. The rest of the suite follows the same pattern as each page is next worked on. A trade not
 held yet (a hedge, an income trade or a time spread that fits) is a position-style card
 (`pages/Live/TradeCard.tsx`): legs as the order that would open it, the cash, the loss the per-trade
 cap is applied to as its bar, and what it does to the book. The check against the
@@ -1415,10 +1598,12 @@ resting buy-to-close); a PMCC's spot and both legs' mid, intrinsic and extrinsic
 theta line under the portfolio's dials. Display only: no verdict is re-judged, `tested` and the levels
 stay manage's, and no in/out-of-band flag is drawn for a live figure (that stays the evaluation's). A
 trade or book figure with any quote over 120 s old reads the evaluation's, never part-marked. A past
-session shows none. Under the status line each account's day P&L (each leg's mark less the broker's
+session shows none. In the evaluation head's chips, each account's day P&L (each leg's mark less the broker's
 previous close, which manage now carries per leg) and an estimated net liq (the evaluation's, moved
-by the evaluated legs' marks; cash and the left-out 0DTE legs are the snapshot's), with the legs the
-stream is not carrying named in red: either figure is a dash while one is. While manage's evaluation
+by the evaluated legs' marks; cash and the left-out 0DTE legs are the snapshot's) in a plain chip, with the
+legs the stream is not carrying in a red one: either figure is a dash while one is, and with both dashed
+the plain chip is left out. The head's other caveats (closing marks, trades without a live mark, a late,
+stale or pre-open snapshot, an evaluation error, a default ruleset, a rule warning) are chips beside them. While manage's evaluation
 is `early` (marks from 09:30-10:00 ET) the page says so and every action chip reads "held until
 10:00", the action in its title (`VerdictsHeld`). `ScenarioCards.tsx` adds a
 buying-power dial (the cap is manage's: set by VIX on margin, a flat total on a cash account or IRA,
@@ -1427,9 +1612,9 @@ the risk graph and the risk matrix. Every figure is manage's repricing; the matr
 weighting manage used, and a card manage wrote no reading for is not drawn. The matrix has a horizon
 toggle (now, +7, +21 days: manage's `horizons`; it opens on +7, or the first when there is no 7-day
 horizon), a last row moving IV as history has (its cell titles
-say how many windows and what VIX did; when manage has no history the caption says why), and, inside the
-same card, manage's ideas for the matrix: header, subheader, explanation, and what the change does to
-the worst cell, the two end columns and theta, green where better than now and red where worse. `IncomeCard.tsx` lists
+say how many windows and what VIX did; when manage has no history a "no history row" chip says why), and,
+in a lightbox from its ideas button, manage's ideas for the matrix: header, subheader, explanation, and
+what the change does to the worst cell, the two end columns and theta, green where better than now and red where worse. `IncomeCard.tsx` lists
 manage's sized income trades in the package's own ranking (never re-sorted here), money in the suite's
 layout. Risk is the figure the per-trade cap was applied to: a short put's stress loss, never its
 strike. The card always says the prices are a day old and to re-quote before sending. Its "waiting
@@ -1467,25 +1652,10 @@ full card in place. A section's controls, rows and one-line notes span its whole
 name (a PMCC). Needs a look and expiring keep to the contracts a running cycle holds
 (`wheelHolding`: each open or unreconciled cycle's `openOptions`; a complete cycle, or one flat and
 waiting for a put, holds nothing), matched by contract symbol from manage's account-wide `attention`,
-which the alert post still reads whole. The payoff strip shows a name only while a running cycle holds
-something there; manage prices the whole name, so a payoff that also counts legs outside the wheel says
-which. The ledger arrives already kept to the wheel's own contracts (`ledger.scope`, named in its
+which the alert post still reads whole. The ledger arrives already kept to the wheel's own contracts (`ledger.scope`, named in its
 header), with another trade's closed legs stated apart (`excluded.outsideWheel`). A waiting cycle's
 card says when it went flat and that it holds nothing. An evaluation with no wheel view shows the
 whole account as it did.
-
-**Live -> wheel's payoff** (`pages/Live/PayoffCard.tsx`): a strip of held names, each
-with manage's P&L now and breakevens, opening its chart in the lightbox (`?payoff=`): the nearest
-expiry's curve always, a dated curve by chip, the evaluation's price and the stream's live price
-marked, the legs with their solved vols, and the model, rate and yield source stated. A curve manage
-could not draw (a leg no vol prices), or with an unreadable point, is not drawn, never zero-filled.
-
-The payoff lightbox's second tab, **model a trade**, takes up to six legs (side,
-contracts, expiry, strike, right, an optional price) and shows manage's model of them
-(`/api/manage/model`, bridged): the credit or debit, the worst case at expiry (or "unbounded"),
-delta and theta, implied against realised vol, the chart with the trade over the name's expiry curve
-without it, each leg's price and where it came from, and the candidate caps as bars, red past a cap.
-It prices a hypothesis; nothing is sent, and the console still has no order path.
 
 **Live -> wheel's needs a look** (`pages/Live/AttentionCard.tsx`) heads the tab: manage's
 `attention` items worst first, each with its level and why, a meter of its distance against the alert
@@ -1697,7 +1867,8 @@ over `GET /api/analysis/:module` (`routes/performance.ts` → `readers/analysis.
 `services/analysisBridge.ts` → `python -m cherrypick.core.analysis read`). Per arm: session and trade
 runs, drawdown episodes (high, low, new high; falling and recovering apart), the net without the top
 1/5/10% of winners, the reshuffle stress test, and capital: observed peak risk with the net over it
-("net / largest peak") and max drawdown over it, and the declared allocation (`<home>/config/arm_capital.json`, read by core:
+("net / largest peak") and max drawdown over it, the peak labelled "at once" or "in one session" from
+core's `span` (the rule is `core.analysis.capital.peak_risk`'s), and the declared allocation (`<home>/config/arm_capital.json`, read by core:
 the bridge passes `--module`, never the file). Bridged, never mirrored.
 
 - "net / largest peak" is the whole net over the single largest peak. It is never labelled "return on
@@ -1751,7 +1922,9 @@ the bridge passes `--module`, never the file). Bridged, never mirrored.
   module's `measurement_breaks` name arms (flies, MEIC), its latest break, else the module's latest
   book-wide one, by `core.regimecuts`' own rule, so this and the regime cuts agree. Modules whose
   breaks name no arm read the suite window, and say why. The suite epoch is always the floor. Every
-  arm card states its window (`WindowLine`). The performance slide still reads the suite window, so
+  arm card states its window (`WindowLine`). Where core says the arm's first entry set the read
+  (`window.read_from_set_by`, from `windows.read_from`), the line leads with that entry and names the
+  window as its bound. The performance slide still reads the suite window, so
   the two can differ, and the page says so: an arm can read positive over the suite window and
   negative over its own era.
 - A withheld stress test (under 20 sessions) says why and shows dashes. A drawdown is shown as the
@@ -1785,6 +1958,74 @@ come from a licensed replay: the tab fails closed (`FAIL_CLOSED_SLIDES`, `visibi
 or unread, it leaves the rail and its URL falls to Compare's first tab) and the server refuses
 `/api/backtest/slices` on its own. Greyed cells stay greyed and the page
 says a cell is never a gate. Both rename and render; every rule is the Python side's. An "In plain English" card heads each report: what the report is and what R means, the overall result against zero, one sentence a dimension (one group, too few groups with 30 trades, separated -- two groups' 95% intervals do not overlap -- or overlapping), the upshot, and how to use it. The reading is the reader's (`analysis`, `readDimension`); the card only words it. The weekday and event-day cuts show a Days column and "Random days as good" (`placebo.beaten_by`, the share of random sets of as many days that did at least as well), and the card adds that reading to a whole-day dimension's sentence, because a trade interval overstates days whose trades move together. Both columns appear only where the report carries them.
+
+**Compare → `studies`** (`pages/Compare/StudiesTab.tsx` over `GET /api/compare/studies?s=&fill=` →
+`services/studyCompareBridge.ts` → `cherrypick.cli study-compare`, the orchestrator's `studycompare.py`
+over the backtest's `read study-compare`) sets up to six research studies side by side, window by
+window. The picks ride in `?s=`, the fill in `?fill=` (model, the verdict's, or mid). The picker lists
+every study; one without rows beside its result (`trades.jsonl`, written by a run since this tab
+arrived) is listed with its reason and cannot be picked. Below it: a strip of the windows compared,
+each judged or only read and by whom; each study's recorded verdict per arm with its reason, its
+register status, and a provisional, stale or holdout-seen mark ("Everything else here is a reading,
+never a verdict"); a table of every arm in each window plus the whole span, each cell the mean net a
+trade on the fill read (labelled "at mid" on mid), capital t, delta t and the three bars; the readings
+under it (`pages/Compare/StudiesDetail.tsx`); and the definitions. Under the table, each card marked a
+reading and none showing VERDICT: three facts counted from the record and the table, each with its rule
+(arms passed on their verdict, readings that clear every applicable bar, verdicts missed on Δ alone);
+cumulative net per arm, each pick's baseline arm (hold, else its first) drawn to begin with and chips
+adding any other arm (44 px on a tablet, a phone or a coarse pointer), and under the chips each study's
+judged windows on a calendar-date strip with its own end dates (the chart spaces trading days evenly,
+so the strip is not aligned to it); the derived paired differences per window (each arm against its study's baseline, and
+the same arm across two picks, on the sessions both traded, with a t); when a picked study declares a
+picked parent (`PARENT` in its script), the parent's trades split by that filter over its whole span,
+kept against set aside with Welch's t; each arm in MEIC's VIX bands on the prior session's Cboe close;
+by year; and each arm's whole span (trades, trades a year, net a year, p99 yearly drawdown, worst
+trade, the tail figures the record's where the span is one judged part on the verdict's fill). Money is
+labelled by fill. A seen holdout's study stops at its design part in every card, and a pair in a column reaching its
+first split says so, as the table does. A study that recorded only the other fill says so in every card. A cell on a study's own judged window at its verdict fill is the recorded part, marked
+VERDICT; any other figure is a reading by the study's own rule with no split and no coverage floor,
+marked so; a cell with no figure says why in words (not replayed here, replayed for part of this
+window, not read by its verdict, the fill not recorded, past a seen holdout's design part). Bars take
+the Backtest page's verdict colours, never a P&L's. The tab fails closed like `slices`
+(`FAIL_CLOSED_SLIDES`), and the route answers the unknown-route 404 before any spawn while the results
+gate is not read as open, then checks each slug, the count and the fill. A three-study read runs each
+study's tail bootstrap per window and each arm's whole span where it is a reading, in parallel, and
+takes about ten seconds; the bridge memoises 30 s and allows
+two minutes. Every figure and word is the Python side's; the tab draws.
+
+An observation (the register status `observation`: a study declared and run, never judged) carries a
+dashed "observation" mark where a verdict would stand, on its chip, its table group and its entry in the
+verdict box, never "no verdict"; each add-a-study option ends with its register status, and one that
+cannot be compared with "not comparable: why". Its verdict-box entry lists no arms: it says "no rule, so
+no verdict", then either the studies it replays and that its figures fill those arms' "not replayed
+here" cells, marked "via N", or that it is a structure no study judged, read on its declared reading
+bars; its declared words on sessions already read follow. With no verdict among the picks the box
+closes "No pick here carries a verdict: every figure on this page is a reading." The strip names who
+read each window, observations included ("read by …"). A replay's arm the orchestrator placed under the
+arm it replays shows there as a reading marked "via N", its title naming the replay; an observation
+whose every arm moved has no table group of its own. Nothing of an observation shows VERDICT, even a
+cell a reply calls one. With no recorded verdict among the picks, the two verdict tiles show "no
+recorded verdict" and a dash in place of a count. An observation's lines and chip swatches are dashed
+(one optional `dashed` flag on `TimeLineChart` and on `LineChart`, off by default); its replays of a
+picked study's baseline arm are drawn to begin with; it has no row in the judged-window strip, and the
+strip is left off when every pick is an observation. On paper, with both kinds picked, one sentence
+under the verdicts names the observations: every figure of theirs is a reading. The picker's remove and
+add controls and the fill switch are 44 px on a tablet, a phone or a coarse pointer, as the chart's
+chips are. `tools/states/compare-studies-observations.json` is an invented scenario of all three
+states (a replay with its replayed studies picked, the replay alone, observations only) on both fills,
+for `ui-check --fixture`.
+
+A Print button beside the source chip (`pages/Compare/StudiesPrint.tsx`) opens the browser's own
+print of the page as it stands; the console writes no file, and a PDF is the browser's "Save as PDF".
+The paper is landscape Letter, white. It opens with a title naming the picks and the fill, then the
+picks, the verdicts, the windows and the counted facts; the table starts the second page and the chart
+the next, drawn as an SVG twin of the lines on at the time with a legend; the short cards share pages,
+no card or row is split, every card prints open, and Definitions come last. The rail, the top bar, the
+status strip, the picker's controls and the chart's chips are left off. While the tab is mounted it
+renders its own `@page` rule, so every printed page carries the licence line ("for the account
+holder's own use on this machine, not to be shared", one constant shared with the line on screen), the
+picks, the fill, the time printed in New York and "page n of N". The print rules are one `@media print`
+block scoped to the tab (`:root:has(.study-compare)`), so every other page prints as it did.
 
 **Compare → `signals`** (`pages/Compare/SignalsTab.tsx` over `GET /api/signals` and
 `GET /api/signals/:name` → `services/signalStudyBridge.ts` → `python -m cherrypick.backtest read

@@ -126,3 +126,42 @@ describe.skipIf(theirs === null)("the bridge passes on what the module itself pr
     expect(Object.keys(theirs!["sessions"] as object).sort()).toEqual(["all", "latest", "next", "prev"]);
   });
 });
+
+/** `cli day --live` from THIS checkout's source over empty ledgers, in a throwaway home. */
+function moduleLiveDay(): Record<string, unknown> | null {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ladder-live-day-"));
+  const script = [
+    "import os, sys",
+    "root, home = sys.argv[1], sys.argv[2]",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'core'))",
+    "sys.path.insert(0, os.path.join(root, 'packages', 'ladder', 'src'))",
+    "from cherrypick.ladder import cli, db, live_db",
+    "paper, live = os.path.join(home, 'paper_trades.db'), os.path.join(home, 'live_trades.db')",
+    "db.connect(paper).close()",
+    "live_db.connect(live).close()",
+    "raise SystemExit(cli.main(['--db', paper, 'day', '--live', '--live-db', live, '--date', '2026-12-01']))",
+  ].join("\n");
+  const out = spawnSync("python", ["-I", "-c", script, REPO, home], {
+    encoding: "utf-8",
+    timeout: 60_000,
+    env: { ...process.env, CHERRYPICK_HOME: home },
+  });
+  if (out.status !== 0 || typeof out.stdout !== "string") return null;
+  try {
+    return JSON.parse(out.stdout) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+const theirLive = moduleLiveDay();
+
+describe.skipIf(theirLive === null)("the live day bridge passes on what the module itself prints", () => {
+  it("has every key the page reads, the marks included", () => {
+    expect(theirLive).toMatchObject({ ok: true, mode: "live", date: "2026-12-01" });
+    for (const k of ["sessions", "net", "paper_twin", "fills", "open_lots", "fund_days"]) expect(theirLive).toHaveProperty(k);
+    expect(theirLive!["net"]).toHaveProperty("marked_change");
+    expect(theirLive!["net"]).toHaveProperty("unmarked");
+    expect(theirLive!["paper_twin"]).toHaveProperty("marked_change");
+  });
+});

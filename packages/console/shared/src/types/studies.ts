@@ -119,6 +119,15 @@ export interface StudyRival {
   check: string;
 }
 
+export interface StudySuccessor {
+  by: number;
+  /** YYYY-MM-DD. */
+  on: string;
+  why: string;
+}
+
+export type StudyJudgedOn = "forward" | "replay" | "replay+forward";
+
 export interface StudyRow {
   id: number;
   /** The research queue's study slug: item23. */
@@ -145,6 +154,14 @@ export interface StudyRow {
   scripts: string[];
   tests: string[];
   group: StudyGroup;
+  /** The item that replaced this closed study, when one did (`tools/supersede_study.py`). */
+  supersededBy: StudySuccessor | null;
+  /** The items whose `supersededBy` names this one. */
+  supersedes: number[];
+  /** What the study is judged on: its forward block alone, a replay with a forward block, or a replay. */
+  judgedOn: StudyJudgedOn;
+  /** What the study waits on, in the orchestrator's words (`studycard.waiting_on`'s line). */
+  waitingLine: string | null;
   results: StudyResult[];
   queueActive: boolean;
   tasks: StudyTask[];
@@ -272,8 +289,8 @@ export interface StudyAgainstBills {
 /** One year of an arm's long run, as the study wrote it (`cherrypick.backtest.study.longrun`). */
 export interface StudyLongRunYear {
   year: number;
-  /** The weekdays it traded, in the orchestrator's words: `Mon Wed Fri`, `every day from May`, `to Dec 4`. */
-  sessions: string;
+  /** Where a partial year starts or stops, in the orchestrator's words: `from May`, `to Dec 4`; empty for a whole year. */
+  span: string;
   n: number | null;
   net: number;
   /** The worst fall of the year's running net from its high, a negative dollar figure. */
@@ -284,9 +301,49 @@ export interface StudyLongRunYear {
   against: StudyAgainstBills | null;
 }
 
+/** One VIX band of an arm's trades (`cherrypick.backtest.study.longrun`), tagged by the close before each entry. */
+export interface StudyBandRow {
+  band: string;
+  /** The highest VIX close the band holds; null for the last band and for trades with no prior close. */
+  top: number | null;
+  n: number;
+  net: number | null;
+  /** Mean net a trade. */
+  mean: number | null;
+  /** The capital bar's t (net less the bill on its buying power); null under the study kit's floor of trades. */
+  t: number | null;
+}
+
+/** An arm's trades by VIX band, or the study's words when it could not read the VIX file. */
+export interface StudyLongRunBands {
+  rows: StudyBandRow[];
+  words: string | null;
+}
+
+/** An arm's tail ratio beside the market's over the same window; a reading, never judged. */
+export interface StudyTailReference {
+  /** The multiple of a year's mean net the tail bar was judged at. */
+  bar: number;
+  /** The arm's 99th-percentile year drawdown over a year of mean net; null with `why` when it has none. */
+  ratio: number | null;
+  why: string | null;
+  market: {
+    symbol: string;
+    from: string | null;
+    to: string | null;
+    weeks: number | null;
+    /** The same ratio for holding the market; null with `words` when the window cannot answer. */
+    ratio: number | null;
+    words: string | null;
+  };
+}
+
 /** One arm's long run, year by year over the parts its verdict read; reported, never judged. */
 export interface StudyLongRunArm {
   arm: string;
+  /** Null or absent for a result that carries no band split. */
+  bands?: StudyLongRunBands | null;
+  tailReference?: StudyTailReference | null;
   years: StudyLongRunYear[];
   all: { years: number; n: number | null; net: number; drawdown: number | null; against: StudyAgainstBills | null };
   /** The parts the verdict did not read, where the table stops. */
@@ -351,4 +408,243 @@ export function isStudySlug(v: string): boolean {
 /** A calendar date, YYYY-MM-DD. */
 export function isIsoDate(v: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+}
+
+/** Compare › studies: the fill a comparison reads. `model` is the verdict's; `mid` is a reading only. */
+export type StudyCompareFill = "model" | "mid";
+
+/** The most studies set side by side. */
+export const STUDY_COMPARE_MAX = 6;
+
+export function isStudyCompareFill(v: string): v is StudyCompareFill {
+  return v === "model" || v === "mid";
+}
+
+/** One column of the comparison: a picked study's judged part or reported window, or the whole span. */
+export interface StudyCompareColumn {
+  key: string;
+  from: string;
+  through: string;
+  /** The studies judged on exactly this span. */
+  judged: string[];
+  /** The studies that replayed and reported this span without judging it. */
+  reported: string[];
+  /** The picked observations with a reading in this column, a replay's by its own study. */
+  observed: string[];
+  whole: boolean;
+}
+
+/** One bar's word in a cell, and its reason when it could not judge. */
+export interface StudyCompareBar {
+  verdict: string | null;
+  why: string | null;
+}
+
+/**
+ * One arm's cell in one column. `verdict`: the recorded part, copied from the result. `reading`: the
+ * study's rule over a window it was not judged on, bars only. `empty`: words saying why there is none.
+ */
+export interface StudyCompareCell {
+  column: string;
+  kind: "verdict" | "reading" | "empty";
+  /** An empty cell's reason. */
+  words: string | null;
+  /** A verdict cell's recorded word for the part; null on any other. */
+  verdict: string | null;
+  n: number | null;
+  capitalT: number | null;
+  deltaT: number | null;
+  bars: Record<string, StudyCompareBar>;
+  /** Mean net per trade in whole-position dollars on the fill read; null on an empty cell. */
+  meanNet: number | null;
+  rows: number | null;
+  first: string | null;
+  last: string | null;
+  /** On a reading only: the observation whose replay this reading is, in a replayed arm's
+   *  "not replayed here" cell. Its own reading bars, never the replayed study's verdict. */
+  via: string | null;
+}
+
+export interface StudyCompareArm {
+  arm: string;
+  /** The arm's recorded verdict and its one-line reason, from the study's result. */
+  verdict: string | null;
+  why: string | null;
+  /** The arm the study's other arms are paired against and the chart shows by default (`hold`, else its first). */
+  baseline: boolean;
+  /** The bars the last part its verdict read failed, from the record. */
+  failed: string[];
+  cells: StudyCompareCell[];
+}
+
+export interface StudyCompareWindow {
+  key: string;
+  from: string;
+  through: string;
+  judged: boolean;
+}
+
+/** An observation's declaration as its result echoes it: each own arm's replayed `{study, arm}`
+ *  (none for a new structure), and its words on sessions already read. */
+export interface StudyCompareObservation {
+  replays: Record<string, StudyCompareArmRef>;
+  alreadyRead: string | null;
+}
+
+/** One picked study: the register's words, and its cells when it can be compared. */
+export interface StudyCompareStudy {
+  study: string;
+  id: number | null;
+  title: string | null;
+  hypothesis: string | null;
+  status: string | null;
+  outcome: string | null;
+  provisional: boolean;
+  holdoutSeen: boolean;
+  stale: boolean;
+  comparable: boolean;
+  /** Why it cannot be compared, in words. */
+  why: string | null;
+  verdictFill: string | null;
+  fills: string[];
+  windows: StudyCompareWindow[];
+  arms: StudyCompareArm[];
+  /** Set when the figures under the table stop before this date (a seen holdout's first split). */
+  cutBefore: string | null;
+  /** Set on an observation: a study declared and run, never judged. Every figure of it is a reading. */
+  observation: StudyCompareObservation | null;
+}
+
+export interface StudyCompareDefinition {
+  term: string;
+  text: string;
+}
+
+/** A fact counted from the record and the table, with the rule it was counted by. `count` and `of`
+ *  are null when there is nothing to count (no recorded verdict among the picks); `words` says so. */
+export interface StudyCompareFact {
+  key: string;
+  count: number | null;
+  of: number | null;
+  words: string;
+  rule: string;
+}
+
+export interface StudyCompareArmRef {
+  study: string;
+  arm: string;
+}
+
+/** One arm's running net, one point per trade: `[date, cents]`. Words in place of points when withheld. */
+export interface StudyCompareCurve extends StudyCompareArmRef {
+  points: [string, number][];
+  judged: { from: string; through: string }[];
+  words: string | null;
+}
+
+/** One column of a pair: sessions both traded, the mean difference and its t, or words. */
+export interface StudyComparePairCell {
+  column: string;
+  sessions: number | null;
+  meanDiff: number | null;
+  t: number | null;
+  words: string | null;
+}
+
+/** A derived pair: `a` less `b`, within one study (against its baseline) or the same arm across two. */
+export interface StudyComparePair {
+  kind: "within" | "across";
+  a: StudyCompareArmRef;
+  b: StudyCompareArmRef;
+  cells: StudyComparePairCell[];
+}
+
+export interface StudyCompareGroup {
+  band: string;
+  n: number;
+  meanNet: number | null;
+  words: string | null;
+}
+
+export interface StudyCompareBandArm extends StudyCompareArmRef {
+  groups: StudyCompareGroup[];
+  words: string | null;
+}
+
+/** MEIC's VIX bands on the prior session's close; `top` null is unbounded. */
+export interface StudyCompareBands {
+  bands: { name: string; top: number | null }[];
+  words: string | null;
+  arms: StudyCompareBandArm[];
+}
+
+export interface StudyCompareSide {
+  n: number;
+  meanNet: number | null;
+}
+
+export interface StudyCompareFilterArm {
+  arm: string;
+  kept: StudyCompareSide;
+  setAside: StudyCompareSide;
+  noPrior: number;
+  diff: number | null;
+  t: number | null;
+}
+
+/** A picked child's declared filter splitting its picked parent's trades. */
+export interface StudyCompareFilter {
+  child: string;
+  parent: string;
+  words: string;
+  note: string | null;
+  arms: StudyCompareFilterArm[];
+}
+
+export interface StudyCompareYearCell {
+  year: number;
+  n: number | null;
+  meanNet: number | null;
+  words: string | null;
+}
+
+export interface StudyCompareYears {
+  years: number[];
+  arms: (StudyCompareArmRef & { cells: StudyCompareYearCell[]; words: string | null })[];
+}
+
+/** One arm over its own span: the tail figures are the record's or a reading's, as `source` says. */
+export interface StudyCompareWhole extends StudyCompareArmRef {
+  trades: number | null;
+  from: string | null;
+  through: string | null;
+  perYear: number | null;
+  yearNet: number | null;
+  drawdownP99Year: number | null;
+  worst: number | null;
+  source: "record" | "reading" | null;
+  words: string | null;
+}
+
+/** The readings under the table. Never a verdict. */
+export interface StudyCompareDetail {
+  cumulative: StudyCompareCurve[];
+  pairs: StudyComparePair[];
+  bands: StudyCompareBands;
+  filters: StudyCompareFilter[];
+  years: StudyCompareYears;
+  whole: StudyCompareWhole[];
+}
+
+/** The comparison of the picks, or with none picked every study and whether it can be compared. */
+export interface StudyCompare {
+  fill: StudyCompareFill;
+  columns: StudyCompareColumn[];
+  studies: StudyCompareStudy[];
+  definitions: StudyCompareDefinition[];
+  facts: StudyCompareFact[];
+  /** Null on the list form. */
+  detail: StudyCompareDetail | null;
+  /** The list form while the results gate is closed: names and register words only. */
+  withheld: boolean;
 }

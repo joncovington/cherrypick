@@ -110,6 +110,15 @@ SIGNAL_RULES: dict[str, Words] = {
     "only_when": {"label": "Only when", "sentence": "only while {only_when} holds"},
 }
 
+#: What any indicator takes beyond its own keys (`core.signals.SOURCE_RULES`).
+SOURCE_RULES: dict[str, Words] = {
+    "ago": {
+        "label": "Bars ago",
+        "sentence": "as it stood {ago}",
+        "values": {"ago": {"1": "a bar earlier", "n": "{ago} bars earlier"}},
+    },
+}
+
 #: What an `only_when` filter takes beyond its signal (`core.signals.FILTER_RULES`).
 FILTER_RULES: dict[str, Words] = {
     "bar_minutes": {"label": "Its own bars", "sentence": "on {bar_minutes}-minute bars"},
@@ -151,12 +160,17 @@ SIGNALS: dict[str, Words] = {
         "start": {"seed": True},
     },
     "consecutive": {
-        "label": "Closes in a row",
+        "label": "Bars in a row",
         "group": "Price",
-        "about": "A run of bars that each close up, or each close down.",
-        "sentence": "the price closes {direction} {n} bars in a row",
+        "about": "A run of bars that each close up, or each close down; or each make a lower low, a higher "
+        "high, and so on.",
+        "sentence": "the {price} moves {direction} {n} bars in a row",
         "more": {"seed": "{seed}"},
-        "values": {"seed": _SEED, "direction": _DIR_UD},
+        "values": {
+            "seed": _SEED,
+            "direction": _DIR_UD,
+            "price": {"close": "close", "open": "open", "high": "high", "low": "low"},
+        },
         "start": {"seed": True},
     },
     "gap": {
@@ -304,6 +318,11 @@ SOURCES: dict[str, Words] = {
         "start": {"price": "close", "weight": "volume"},
     },
     "rsi": {"label": "RSI", "group": "Oscillators", "sentence": "RSI({n})"},
+    "ibs": {
+        "label": "Internal bar strength (IBS)",
+        "group": "Oscillators",
+        "sentence": "the bar's IBS (where it closed in its range, 0 to 1)",
+    },
     "stochastic": {
         "label": "Stochastic",
         "group": "Oscillators",
@@ -375,6 +394,12 @@ GATES: dict[str, Words] = {
         "group": "Price move",
         "about": "The price against today's open, in percent.",
         "sentence": "the move since the open is {range}%",
+    },
+    "opening_range_width_pct": {
+        "label": "Opening range width",
+        "group": "Price move",
+        "about": "The high less the low of the session's first minutes, in percent of the low.",
+        "sentence": "the first {minutes} minutes' range is {range}% wide",
     },
     "above_ma": {
         "label": "Above a moving average",
@@ -593,6 +618,15 @@ EXITS: dict[str, Words] = {
         "about": "Close once this many calendar days are left to expiry.",
         "sentence": "Close with {close_at_dte} days left",
     },
+    "hold_sessions": {
+        "label": "Sessions held",
+        "group": "Time",
+        "about": (
+            "Close at the close of the Nth trading session after the entry session (its last five "
+            "minutes; a half day counts as a session), whatever the position is worth."
+        ),
+        "sentence": "Close at the close {hold_sessions} sessions after entry",
+    },
     "close_before_expiry_min": {
         "label": "Before the expiry's close",
         "group": "Time",
@@ -606,6 +640,15 @@ EXITS: dict[str, Words] = {
         "sentence": (
             "Close {avoid_events.before_close_min} minutes before the close ahead of {avoid_events.labels}"
         ),
+    },
+    "roll": {
+        "label": "Roll the short",
+        "group": "Time",
+        "about": (
+            "When a listed time exit is due, keep the far leg and sell the near legs again on the next "
+            "expiry the expiry rule names; close the whole trade once the far leg is this close to expiry."
+        ),
+        "sentence": "Roll the short on {roll.on}, keeping the long until {roll.far_min_dte} days are left",
     },
     "max_spread": {
         "label": "Wide quotes",
@@ -621,6 +664,7 @@ EXIT_PARTS = {
     "touch": {"points": False, "pct": False},
     "signal": {"trigger": True, "bar_minutes": False, "volume": False},
     "avoid_events": {"labels": True, "before_close_min": False},
+    "roll": {"on": True, "far_min_dte": True},
 }
 
 # --------------------------------------------------------------------------- strikes
@@ -635,7 +679,13 @@ STRIKES: dict[str, Words] = {
             "money."
         ),
         "sentence": "at {target} delta",
-        "more": {"at_most": "never above {at_most} delta"},
+        "more": {"at_most": "never above {at_most} delta", "bracketed": "{bracketed}"},
+        "values": {
+            "bracketed": {
+                "true": "only when quoted deltas sit on both sides of it",
+                "false": "the nearest quoted, however far",
+            }
+        },
     },
     "premium": {
         "label": "Premium",
@@ -783,6 +833,13 @@ EXPIRY: dict[str, Words] = {
         "about": "The listed expiry a set number of trading days out (0 is today's).",
         "sentence": "Expiring {days} trading days out",
         "more": {"tolerance": "or up to {tolerance} days off"},
+    },
+    "weekly": {
+        "label": "Weekly cycle",
+        "about": "Item 57's cycle: the weekly expiry (never a monthly, nor a weekly whose trade overlaps "
+        "a monthly's), entered on the first session at least so many days before it. Other days are "
+        "not entry days.",
+        "sentence": "The weekly cycle, entered {days} days before its expiry",
     },
     "after_near": {
         "label": "After the near expiry",
@@ -1014,6 +1071,7 @@ def schema() -> dict:
         "filter_rules": FILTER_RULES,
         "signals": SIGNALS,
         "sources": SOURCES,
+        "source_rules": SOURCE_RULES,
         "gates": GATES,
         "range": RANGE_WORDS,
         "stages": STAGES,

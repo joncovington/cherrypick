@@ -51,7 +51,7 @@ they cannot disagree.
 
 A module's arms run against the same underlying on the same sessions: a paired comparison, and the
 reason they exist. A module-level total averages them and hides the finding (one arm can take no stops and return well while a sibling stops a quarter of its book). So `by_arm` rides on
-every module block and every trend (`by_profile` before fact set v8), grouped through
+every module block and every trend, grouped through
 `cherrypick.core.profiles.group_by_tag`
 (never a hand-rolled grouping). The render shows the table only when a module has more than one arm,
 because a one-row comparison table implies a comparison. An arm that degraded to the control's own

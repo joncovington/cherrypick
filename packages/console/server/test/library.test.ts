@@ -150,9 +150,31 @@ describe("Declare", () => {
     expect(seen.some((r) => r.op === "library_declare")).toBe(false);
   });
 
+  it("takes an adapted copy's result as it takes a scout candidate's", async () => {
+    const COPY = "library-2611010900-c1a1";
+    const board = { ...BOARD, results: [...(BOARD.results as object[]), { ...result(COPY, false, 120), name: COPY }] } as BridgeResult;
+    fakeBridge({
+      library_results: board,
+      features: features(false),
+      library_declare: { ok: true, id: COPY, point: "base", declared_at: "t" },
+      automation_save: { ok: true, added: true, backup: null },
+    });
+    expect((await post("/api/backtest/library/declare", { id: COPY, point: "base" })).statusCode).toBe(200);
+    expect(seen.at(-1)).toEqual({ op: "library_declare", id: COPY, point: "base" });
+    expect((await post("/api/backtest/library/save", { id: COPY, point: "base", name: "friday-monthly" })).statusCode).toBe(200);
+    expect(seen.at(-1)).toMatchObject({ op: "automation_save", name: "friday-monthly", create_only: true });
+  });
+
   it("refuses an id or a point that is not one by shape, asking nothing", async () => {
     fakeBridge({ library_results: BOARD, features: features(true) });
-    for (const body of [{ id: "library-x", point: "base" }, { id: OURS, point: "--id" }, { id: OURS }, {}]) {
+    const shapes = [
+      { id: "library-x", point: "base" },
+      { id: OURS, point: "--id" },
+      { id: OURS },
+      {},
+      { id: "library-2611010900-c1a", point: "base" },
+    ];
+    for (const body of shapes) {
       expect((await post("/api/backtest/library/declare", body)).statusCode).toBe(400);
     }
     expect(seen).toEqual([]);
@@ -278,5 +300,48 @@ describe("the kept read", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the review of candidates our data does not cover", () => {
+  const UNCOVERED = {
+    ok: true,
+    candidates: [
+      {
+        batch: "2612080306",
+        candidate: "c15",
+        task: 811,
+        failure: "open",
+        state: "not_covered",
+        title: "Weekly straddle",
+        symbol: "ZZZ",
+        window: ["2025-12-08", "2026-12-07"],
+        needs: [{ field: "chain", expiry: "all", cadence: "1m", why: null, nearest: null, monthly: null, fixes: [{ kind: "none_known" }] }],
+      },
+    ],
+    errors: [{ batch: "2612070101", error: "the backtest package could not be asked (is it installed?)" }],
+  } as BridgeResult;
+
+  it("passes the orchestrator's answer on and asks nothing else", async () => {
+    fakeBridge({ library_uncovered: UNCOVERED });
+    const res = await get("/api/backtest/library/uncovered");
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.candidates).toEqual((UNCOVERED as Record<string, unknown>)["candidates"]);
+    expect(body.errors).toEqual((UNCOVERED as Record<string, unknown>)["errors"]);
+    expect(seen.map((r) => r.op)).toEqual(["library_uncovered"]);
+  });
+
+  it("passes a failure on with its code", async () => {
+    fakeBridge({ library_uncovered: { ok: false, code: "unavailable", error: "the orchestrator could not be asked" } });
+    expect((await get("/api/backtest/library/uncovered")).statusCode).toBeGreaterThanOrEqual(500);
+  });
+
+  it("registers no write: there is nothing to post to from the review", async () => {
+    fakeBridge({ library_uncovered: UNCOVERED });
+    for (const url of ["/api/backtest/library/uncovered", "/api/backtest/library/requeue", "/api/backtest/library/fetch"]) {
+      expect((await post(url, {})).statusCode).toBe(404);
+    }
+    expect(seen).toEqual([]);
   });
 });

@@ -51,6 +51,11 @@ other data now, so its code is not what changed; the study kit's `Inputs`), `fai
 non-zero, with its last line), `held` (an older run's copy of its folder needs a person, below) or
 `skipped` (why).
 
+**A failed study's reason outlives the report.** The report is replaced by the next run's, so each
+start that fails a study also writes `reproduce/<stamp>/<study>/failed-<start>.json` (the step, its
+exit, its last line and the commit). A reproduce process that is itself killed writes none: its study
+only runs again.
+
 **A package's correction log.** A change to shared replay code that moves results (the automations
 engine's half-day rule, say) is logged once, in a `REPLAY_CORRECTIONS` in that package's
 `corrections.py` (`cherrypick/<package>/corrections.py`), in the same form as a script's log. A
@@ -71,8 +76,11 @@ The report goes under the backtest results directory, like every result here, an
 1 when any study differs, failed or is held, so a research-queue row notifies.
 
 **Before merging a change to shared code**, run it from the PR's worktree (its packages first on
-`PYTHONPATH`), so the studies run on the new code against results the old code wrote. As a queue row
-after the merge (`reproduce/run`) it confirms the live checkout.
+`PYTHONPATH`), so the studies run on the new code against results the old code wrote. After the merge,
+`queue` confirms the live checkout: one research-queue row per study (`reproduce/<study>`, running
+`run --studies <study>`), so each study has its own log, verdict and retry. The rows declare one
+output, the report, so the queue runs them one at a time. The last line a run prints names each
+study's status, which the queue's notice of a finished row carries.
 """
 
 from __future__ import annotations
@@ -646,7 +654,13 @@ def main(argv: list[str] | None = None) -> int:
         "--studies", nargs="*", default=None, help=f"default: the standing sample {', '.join(SAMPLE)}"
     )
     p.add_argument("--out", default=None)
+    q = sub.add_parser("queue", help="one research-queue row per study, run from the live checkout")
+    q.add_argument(
+        "--studies", nargs="*", default=None, help=f"default: the standing sample {', '.join(SAMPLE)}"
+    )
     args = ap.parse_args(argv)
+    if args.step == "queue":
+        return _queue(list(args.studies or SAMPLE))
     if not looplock.acquire(lock_path(), alive=looplock.pid_alive):
         print(f"refused: another reproduce run holds {lock_path()}", file=sys.stderr)
         return 2
@@ -654,6 +668,33 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     finally:
         looplock.release(lock_path())
+
+
+def _queue(studies: list[str]) -> int:
+    """Add one research-queue row per study, `reproduce/<study>`, each re-running that study alone, so
+    each has its own log, verdict, failure and retry, and one slow or held study holds up no other.
+    Every row declares the one report file as its output, which the queue reads as two rows writing
+    the same file: they run one after another, never into each other's lock. The rows run from the
+    live checkout, whatever checkout this is."""
+    queued, refused = [], {}
+    for s in studies:
+        task = {"path": "packages/backtest/scripts/reproduce_studies.py", "args": ["run", "--studies", s]}
+        done = subprocess.run(
+            [sys.executable, str(REPO / "packages" / "orchestrator" / "run.py"), "queue-add",
+             "--study", "reproduce", "--step", s, "--task", "script", "--task-args", json.dumps(task),
+             "--output", str(results_dir() / "reproduce" / "latest.json")],
+            cwd=str(REPO), capture_output=True, text=True,
+        )  # fmt: skip
+        try:
+            said = json.loads(done.stdout)
+        except ValueError:
+            said = {}
+        if done.returncode == 0 and said.get("ok"):
+            queued.append(s)
+        else:
+            refused[s] = said.get("error") or _last_line(done.stderr) or _last_line(done.stdout)
+    print(json.dumps({"queued": queued, "refused": refused}))
+    return 1 if refused else 0
 
 
 def _resume(studies: list[str]) -> dict | None:
@@ -671,6 +712,15 @@ def _resume(studies: list[str]) -> dict | None:
         doc["done"] = {s: e for s, e in doc["done"].items() if isinstance(e, dict) and e.get("code") == now}
         return doc
     return None
+
+
+def _keep_failure(dest: Path, start: int, entry: dict) -> None:
+    """Keep a failed study's reason beside the run, one file per start (`failed-<start>.json`), so the
+    next run's report, which replaces this one's, does not take it away. Only the step, its exit, its
+    last line and the commit: the whole stderr stays in the queue row's own log."""
+    dest.mkdir(parents=True, exist_ok=True)
+    keep = {k: entry.get(k) for k in ("step", "exit", "said", "commit")}
+    write_json_atomic(dest / f"failed-{start}.json", keep, indent=1)
 
 
 def _run(args) -> int:
@@ -707,6 +757,8 @@ def _run(args) -> int:
                 # before this one, which then reads the kill as the study's failure, and a held
                 # study is checked again once a person has read its copy.
                 failures[s] = entry
+                if entry["status"] == "failed":
+                    _keep_failure(out_root / s, state["starts"], entry)
             else:
                 state["done"][s] = entry
                 write_json_atomic(progress, state)
@@ -727,7 +779,8 @@ def _run(args) -> int:
     write_json_atomic(path, report, indent=1)
     if not failures:  # kept otherwise, so a retry runs only the studies that failed
         progress.unlink(missing_ok=True)
-    print(json.dumps({"written": str(path), "counts": counts}))
+    statuses = {s: r["status"] for s, r in report["studies"].items()}
+    print(json.dumps({"written": str(path), "counts": counts, "studies": statuses}))
     return 1 if counts.get("differs") or counts.get("failed") or counts.get("held") else 0
 
 
