@@ -112,6 +112,33 @@ def recent_span(n: int, today=None) -> tuple[str, str]:
     return start.isoformat(), end.isoformat()
 
 
+def _public_closes(symbol: str) -> dict[str, float]:
+    """The index's public daily closes the suite keeps; empty for a symbol with no such file."""
+    from cherrypick.core import volindex
+
+    return volindex.closes(symbol.upper())
+
+
+def cmd_official_closes(args) -> int:
+    """Settle a store's sessions on the official close (`officialcloses`): no vendor call. Counts
+    what it would change; `--apply` writes it."""
+    from . import officialcloses, store
+
+    s = store.tagged(settings.load(args.config), args.store_tag)
+    if not store.db_path(s, args.dataset, args.cadence).exists():
+        _emit({"symbol": args.dataset.upper(), "corrected": 0, "left": 0, "applied": False})
+        return 0
+    conn = store.connect(s, args.dataset, args.cadence)
+    conn.execute("PRAGMA busy_timeout = 60000")
+    try:
+        out = officialcloses.correct(conn, args.dataset, _public_closes(args.dataset), apply=args.apply)
+        conn.commit()
+    finally:
+        conn.close()
+    _emit(out)
+    return 0
+
+
 def cmd_fetch(args) -> int:
     from . import fetch, store
     from .vendor import VendorRefusal, client_for
@@ -144,6 +171,7 @@ def cmd_fetch(args) -> int:
         stop=_stop_by(args.stop_by),
         log=lambda m: print(m, file=sys.stderr),
         listing_only=args.listing_only,
+        public_closes=_public_closes(args.dataset),
     )
     if "vix" in report:
         from . import vixfetch
@@ -941,6 +969,12 @@ def main(argv: list[str] | None = None) -> int:
     cv = sub.add_parser("coverage", help="sessions in the store, complete and refused")
     cv.add_argument("--dataset", default="SPX")
     cv.set_defaults(fn=cmd_coverage)
+    oc = sub.add_parser(
+        "official-closes", help="settle stored sessions on the official close (no vendor call)"
+    )
+    oc.add_argument("--dataset", default="SPX")
+    oc.add_argument("--apply", action="store_true", help="write the closes (without it, only counts)")
+    oc.set_defaults(fn=cmd_official_closes)
     dr = sub.add_parser("derive-regimes", help="backfill regime rows from stored profiles (no vendor call)")
     dr.add_argument("--dataset", default="SPX")
     dr.set_defaults(fn=cmd_derive_regimes)
@@ -1082,7 +1116,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "inventory", help="count every store changed since its last count (the Data tab's numbers)"
     ).set_defaults(fn=cmd_inventory)
-    for sp in (f, fv, cv, dr, rn):
+    for sp in (f, fv, cv, oc, dr, rn):
         sp.add_argument(
             "--cadence",
             type=int,
@@ -1091,7 +1125,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     from .store import TAGS
 
-    for sp in (f, fv, cv, dr):
+    for sp in (f, fv, cv, oc, dr):
         sp.add_argument(
             "--store-tag",
             default=None,

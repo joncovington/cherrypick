@@ -376,3 +376,32 @@ def test_a_session_fetch_reports_its_progress_counting_sessions_already_held(tmp
     (phase,) = doc["phases"]
     assert (phase["name"], phase["done"], phase["total"]) == ("sessions", 2, 2)
     assert [c[0] for c in client.calls] == ["2026-10-15"] and phase["current"] == "2026-10-15"
+
+
+def test_a_session_the_index_tier_refuses_settles_on_the_public_close_when_the_file_holds_it():
+    """The last underlying price is not the print. Where the public daily file has the session, its
+    close is written under its own label, and the last price is never written for that day."""
+
+    class NoIndex(FakeClient):
+        def index_closes(self, symbol, start, end):
+            raise VendorRefusal("permission_denied", "index history requiring a STANDARD subscription")
+
+    s = _settings()
+    client = NoIndex({DAY: _rows(DAY)})
+    fetch.fetch(s, client, "SPX", DAY, DAY, log=lambda _m: None, public_closes={DAY: 6033.25})
+    conn = sqlite3.connect(store.db_path(s, "SPX"))
+    assert conn.execute("SELECT close, source FROM daily_closes").fetchall()[-1] == (
+        6033.25,
+        "cboe:index_close",
+    )
+
+
+def test_the_vendors_index_close_stands_over_the_public_file():
+    s = _settings()
+    client = FakeClient({DAY: _rows(DAY)})
+    fetch.fetch(s, client, "SPX", DAY, DAY, log=lambda _m: None, public_closes={DAY: 1.0})
+    conn = sqlite3.connect(store.db_path(s, "SPX"))
+    assert conn.execute("SELECT close, source FROM daily_closes").fetchall()[-1] == (
+        6020.0,
+        "thetadata:index_eod",
+    )

@@ -18,9 +18,11 @@ How each recorder field is rebuilt from the vendor (the declared rules):
 - **Regime rows** (`gex_regime_history`): derived from the stored profile by the recorder's own core
   functions (`regimes.py`), so flies' `wall-clear` gate reads walls on a vendor session too.
 - **Daily closes**: the index's end-of-day close, source `thetadata:index_eod`, where the account's
-  index tier allows it (a free index tier reaches only recent years). Elsewhere, the session's last
-  underlying price before the close, source `thetadata:last_underlying`: within a fraction of a
-  point of the print, and labelled so a reader can tell which it has.
+  index tier allows it (a free index tier reaches only recent years). Elsewhere, the close in the
+  index's public daily file (`officialcloses`, source `cboe:index_close`). Where neither holds the
+  session (an ETF or a stock, or a session the file has not reached), the session's last underlying
+  price before the close, source `thetadata:last_underlying`: not the print, and labelled so a
+  reader can tell which it has.
 
 A session is written whole or not at all: its rows and its `vendor_sessions` row commit together, and a
 re-fetch clears the session first. A refusal writes only the `vendor_sessions` row, with the reason.
@@ -39,7 +41,7 @@ from cherrypick.core import progress as core_progress
 from cherrypick.core.clock import ET
 from cherrypick.core.streamcache import usable_quote
 
-from . import greeks, regimes, store, vixfetch
+from . import greeks, officialcloses, regimes, store, vixfetch
 from . import settings as _settings
 from .vendor import FATAL, VendorRefusal
 
@@ -264,6 +266,7 @@ def fetch(
     log=print,
     progress=None,
     listing_only: bool = False,
+    public_closes: dict[str, float] | None = None,
 ) -> dict:
     """Fetch every 0DTE session of `symbol`'s dataset in [start, end] not already complete, at
     `cadence` (default the store's). `workers` sessions are pulled at a time, never more than
@@ -288,7 +291,12 @@ def fetch(
     the report's `unlisted`), so a count of the span's sessions can leave them out, and a day listed
     now that was recorded unlisted before is cleared. `listing_only` records them and pulls no
     session, a refused one included: one listing call, for a store fetched before those days were
-    recorded, reported without session counts or progress."""
+    recorded, reported without session counts or progress.
+
+    `public_closes` is the index's public daily file ({session: close}, `core.volindex.closes`): a
+    session the vendor's index tier gives no close for settles on it, and only a session neither
+    holds falls back to its last underlying price."""
+    public_closes = public_closes or {}
     ds = _dataset(settings, symbol)
     if int(ds.get("dte", 0)) != 0:
         raise ValueError("only 0DTE datasets are built so far")
@@ -373,9 +381,13 @@ def fetch(
                     )
                     if res["status"] == store.COMPLETE:
                         res["regimes"] = regimes.derive(conn, symbol, day)
-                    if day not in closes and built["spots"]:
-                        # No index close for the day: the session's last underlying price, under its
-                        # own source label so a reader can tell the two apart.
+                    official = officialcloses.usable(public_closes, day)
+                    if day not in closes and official is not None:
+                        # No index close from the vendor: the public file's close for the session.
+                        _write_closes(conn, symbol, {day: official}, officialcloses.SOURCE)
+                    elif day not in closes and built["spots"]:
+                        # Neither holds the day: the session's last underlying price, under its own
+                        # source label so a reader can tell it from a close.
                         _write_closes(conn, symbol, {day: built["spots"][-1][1]}, f"{vendor}:last_underlying")
                 except VendorRefusal as refusal:
                     if refusal.reason in FATAL:
@@ -422,6 +434,7 @@ def fetch_with_vix(
     stop=None,
     log=print,
     listing_only: bool = False,
+    public_closes: dict[str, float] | None = None,
 ) -> dict:
     """`fetch`, then the same sessions' VIX minute series (`vixfetch`) unless the fetch aborted or
     stopped: what the `fetch` verb runs. One progress file covers both: an outer `steps` phase of two,
@@ -435,7 +448,7 @@ def fetch_with_vix(
         rep.at("steps", "sessions")
         report = fetch(
             settings, client, symbol, start, end, refetch=refetch, cadence=cadence, workers=workers,
-            stop=stop, log=log, progress=rep,
+            stop=stop, log=log, progress=rep, public_closes=public_closes,
         )  # fmt: skip
         if report.get("aborted"):
             rep.finish("failed")

@@ -625,3 +625,25 @@ def test_reads_holdout_is_any_overlap_with_its_dates(world):
     assert runner.reads_holdout(s, "2020-01-01", lo) and runner.reads_holdout(s, hi, "2030-01-01")
     assert not runner.reads_holdout(s, "2020-01-01", "2020-12-31")
     assert not runner.reads_holdout(s, past, "2030-01-01")
+
+
+def test_the_run_stamp_moves_only_for_a_session_settled_on_a_corrected_close(world):
+    """A fetched close is written once. The official-close correction rewrites one, so a run over a
+    corrected session carries a new stamp and a run over none keeps the one it had."""
+    from cherrypick.backtest import officialcloses
+
+    s, _ = world
+    days = ["2026-10-14", "2026-10-15"]
+    conn = store.connect(s, "SPX")
+    try:
+        before, other = runner._fingerprint(conn, "SPX", days), runner._fingerprint(conn, "SPX", days[1:])
+        conn.execute("UPDATE daily_closes SET source = 'x:last_underlying' WHERE trade_date = ?", (days[0],))
+        assert runner._fingerprint(conn, "SPX", days) == before  # a label alone is not a correction
+        assert officialcloses.correct(conn, "SPX", {days[0]: 6001.5})["corrected"] == 1
+        after = runner._fingerprint(conn, "SPX", days)
+        assert after != before
+        assert runner._fingerprint(conn, "SPX", days[1:]) == other  # a run over no corrected session
+        officialcloses.correct(conn, "SPX", {days[0]: 6001.5})
+        assert runner._fingerprint(conn, "SPX", days) == after
+    finally:
+        conn.close()
