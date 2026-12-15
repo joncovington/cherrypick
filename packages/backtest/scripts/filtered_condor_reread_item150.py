@@ -23,7 +23,7 @@ against the skipped days', over the window and in each half of it).
   together) and `ic60`'s one-line `why` beside the bars' own word in `arms`, each arm's `reported`, the
   skipped days and `long_run`. Then `trades.jsonl` beside it: `ic60`'s rows at the verdict fill, never
   the every-day or held arm's.
-- `study --smoke`: the first `SMOKE_SESSIONS` sessions, to `smoke.json`, never a verdict.
+- `study --smoke`: the first `SMOKE_SESSIONS` sessions from `SMOKE_FROM`, to `smoke.json`, never a verdict.
 """
 
 from __future__ import annotations
@@ -98,6 +98,9 @@ def store_history(store: Path, vix_store: Path, symbol: str):
 
 
 SMOKE_SESSIONS = 10
+#: The smoke's first session: a stretch the arm trades in. The window's own first sessions are too
+#: calm for an entry, and a smoke with no trade shows nothing.
+SMOKE_FROM = "2022-05-16"
 JUDGED = "ic60"
 
 _EVERY_DAY = [0, 1, 2, 3, 4]
@@ -403,7 +406,7 @@ def cmd_study(args) -> int:
         if WINDOW["from"] <= d <= WINDOW["through"] and cal.is_trading_day(date.fromisoformat(d))
     ]
     if args.smoke:
-        sessions = sessions[:SMOKE_SESSIONS]
+        sessions = [d for d in sessions if d >= SMOKE_FROM][:SMOKE_SESSIONS]
     cfg = ens_config.load_config()
     vix = volindex.closes("VIX")
     rate = _rate_reader()

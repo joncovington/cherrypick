@@ -387,3 +387,9 @@ def test_a_session_the_vix_store_does_not_hold_is_one_the_engine_gates_on_the_pr
 
 def test_no_fix_is_logged_before_the_first_read():
     assert m.REPLAY_CORRECTIONS == ()
+
+
+def test_the_smoke_starts_inside_the_window_where_the_arm_trades():
+    """The window's first sessions are too calm for an entry, and a smoke with no trade shows nothing."""
+    assert m.WINDOW["from"] <= m.SMOKE_FROM <= m.WINDOW["through"]
+    assert m.SMOKE_FROM == "2022-05-16"
