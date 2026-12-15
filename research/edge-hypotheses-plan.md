@@ -793,6 +793,10 @@ file. The early items' provisional looks and pass tests are in
 
 [Declaration](items/item146.md)
 
+### 148. Item 144's out-of-the-money call diagonals, entered once both monthlies are listed and judged one month at a time
+
+[Declaration](items/item148.md)
+
 ### 149. MEIC's live rule from 2020 on the three bars: one condor, three, the wide wing when its floor allows, and the OTM floors put back
 
 [Declaration](items/item149.md)
