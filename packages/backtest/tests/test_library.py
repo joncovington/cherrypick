@@ -1360,7 +1360,9 @@ def test_a_point_the_replay_could_not_build_reads_not_tested_never_too_few():
     out = library.ranks(pts, 14)
     assert out["strike"]["read"] == out["never"]["read"] == library.NOT_TESTED
     assert "strike:short_put (structure), 100 sessions" in out["strike"]["why"]
-    assert "entry_not_due (trigger), 100 sessions" in out["never"]["why"]
+    assert out["never"]["why"] == (
+        "its own rule passed over every session; chiefly entry_not_due (trigger), 100 sessions"
+    )
     assert out["rare"]["read"] == library.TOO_FEW, "a rare signal that entered whenever it fired"
     assert out["unknown"]["read"] == library.TOO_FEW, "no reasons kept: as before"
     assert all(out[k]["dsr"] is None for k in pts)
@@ -1436,7 +1438,24 @@ def test_reasons_from_a_replay_that_differs_are_refused(world, monkeypatch, case
         path.write_text(json.dumps({**doc, "store": None}), encoding="utf-8")
     code, out = _main("reasons", "--result", path.stem)
     assert code != 0 and ("differ" in out["error"] or "records no store" in out["error"]), out
-    assert not library.reasons_file(path).exists()
+    if case == "no-store":
+        assert not library.reasons_file(path).exists()
+        return
+    # The refusal is kept and no point with it: the result reads as before, and nothing replays it again.
+    side = json.loads(library.reasons_file(path).read_text(encoding="utf-8"))
+    assert side["points"] == {} and "differ" in side["refused"]
+    row = library.results()["results"][0]["rows"][0]
+    assert "reasons" not in row and row["rank"]["read"] == library.TOO_FEW
+    code, retry = _main("screen", "--batch", str(_batch_path), "--candidate", "c1")
+    assert code == 0 and "reasons" not in retry, "a refused replay is never queued again"
+
+
+def test_reasons_for_a_result_whose_plan_is_gone_are_refused_in_words(world, monkeypatch):
+    _batch_path, _seen, path = _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    _forget_reasons(path)
+    library.plan_file(path.stem).unlink()
+    code, out = _main("reasons", "--result", path.stem)
+    assert code == 1 and "plan cannot be read" in out["error"], out
 
 
 def test_a_retried_screen_queues_the_reasons_still_due(world, monkeypatch):

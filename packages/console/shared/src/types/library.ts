@@ -36,6 +36,13 @@ export interface LibraryRow {
   /** Sessions entered, of those open to it. */
   entered?: number;
   available?: number;
+  /** Entered over available (null where none was open to it), and the floor it is read against. */
+  share?: number | null;
+  floor?: number;
+  /** The sessions it could have entered and did not, by the step that lost them, most first. */
+  lost?: { step: string; sessions: number; causes: { reason: string; sessions: number }[] }[];
+  /** Every reason a session did not enter, with its step, most first. */
+  skips?: { reason: string; step: string; sessions: number }[];
   rank: LibraryRank;
   placebo: LibraryPlacebo | null;
   /** "Beats a random entry time inside its filters?": set only where the point's signal keeps filters;

@@ -421,8 +421,10 @@ the same key (`entry_not_due`): the engine gives one. A result written before it
 them from `library_screen.py reasons --result`, which replays its sealed plan on the design sessions of
 the store the result records and writes `library-<stamp>-<id>.reasons.json` beside it, by point, once
 (`library.KIND_REASONS`, never read as a result). It plans and counts nothing, and writes nothing unless
-the replay reads the result's own store and sessions and gives its trades again (`library.same_trades`,
-mutant `library-reasons-other-trades`); a retried `screen` queues it for a result that has neither.
+the replay reads the result's own store and sessions. A replay that gives other trades than the result's
+(`library.same_trades`, mutant `library-reasons-other-trades`) is refused, and the sidecar then holds the
+refusal and no point, so the result reads as it did and is not replayed again. A retried `screen` queues
+`reasons` for a result that has neither reasons nor a sidecar.
 `library results` reads a row's own reasons, else the sidecar's. Return on drawdown, win rate and profit factor never rank alone. **The
 placebo** (`library_screen.py placebo --result`, queued by `screen` once its result is written, only for
 a candidate that enters on a signal, and again by a retried `screen` while no placebo file exists)

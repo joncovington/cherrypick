@@ -483,10 +483,13 @@ def untested(point: Mapping[str, Any]) -> str | None:
     top = next(iter(entry.get("skips") or []), None)
     if not top:
         return None
-    return (
-        f"entered {took} of the {entry.get('available')} sessions open to it; chiefly "
-        f"{top['reason']} ({top['step']}), {top['sessions']} sessions"
+    open_to_it = int(entry.get("available") or 0)
+    lead = (
+        f"entered {took} of the {open_to_it} sessions open to it"
+        if open_to_it
+        else "its own rule passed over every session"
     )
+    return f"{lead}; chiefly {top['reason']} ({top['step']}), {top['sessions']} sessions"
 
 
 def session_values(trades: list[Mapping[str, Any]], split: str) -> list[float]:
@@ -552,7 +555,8 @@ def reasons_kept(path: Path, doc: Mapping[str, Any]) -> bool:
 
 def same_trades(replayed: Mapping[str, Any], stored: Mapping[str, Any]) -> bool:
     """Whether a later replay gave a result's trades again, point by point, as the file holds them."""
-    return json.loads(json.dumps(replayed)) == json.loads(json.dumps(dict(stored)))
+    # `default=str` as the result's writer spells a value that is not JSON's own (`jsonio`).
+    return json.loads(json.dumps(replayed, default=str)) == json.loads(json.dumps(dict(stored), default=str))
 
 
 def plan_file(name: str) -> Path:

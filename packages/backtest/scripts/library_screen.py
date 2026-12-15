@@ -477,8 +477,9 @@ def run_placebo(name: str, filtered: bool = False) -> dict:
 def run_reasons(name: str) -> dict:
     """Replay result `name`'s sealed plan on the design sessions of the store it records and write why
     each point's sessions did not enter beside it, once: the answer `reasons` prints. For a result
-    written before its rows kept them. It plans nothing and counts nothing, and it is refused, writing
-    nothing, unless the replay reads the result's own store and sessions and gives its trades again."""
+    written before its rows kept them. It plans nothing and counts nothing. It is refused, writing
+    nothing, unless the replay reads the result's own store and sessions; one that gives other trades
+    than the result's is refused too, and the sidecar then holds that refusal and no point."""
     found = library.named(name)
     if found is None:
         raise exit_grid.Stop(f"no library result {name!r}")
@@ -490,7 +491,10 @@ def run_reasons(name: str) -> dict:
     out = library.reasons_file(path)
     if out.exists():
         raise exit_grid.Stop(f"{out.name} is written already: a result's reasons are write-once")
-    plan, base, grid = the_plan(library.plan_file(name))
+    try:
+        plan, base, grid = the_plan(library.plan_file(name))
+    except (OSError, ValueError) as exc:
+        raise exit_grid.Stop(f"{name}'s plan cannot be read: {exc}") from exc
 
     def its_own(_source, store, sessions) -> None:
         if ab.stored(store) != doc["store"]:
@@ -501,22 +505,27 @@ def run_reasons(name: str) -> dict:
     _points, _source, _store, _sessions, trades, told, rs = replay_points(
         {**plan, "source": doc.get("source")}, base, grid, settings.load(None), REASONS_JOB, its_own
     )
-    if not library.same_trades(trades, doc.get("trades") or {}):
-        rs.finish()
-        raise exit_grid.Stop(
-            f"the replay's trades differ from {name}'s: its reasons would be another run's", 2
-        )
+    # A replay that gives other trades is another run's: the sidecar then holds the refusal and no
+    # point, so the result keeps reading as it did and no retried screen replays it again.
+    differs = (
+        None
+        if library.same_trades(trades, doc.get("trades") or {})
+        else f"the replay's trades differ from {name}'s: its reasons would be another run's"
+    )
     written = {
         "name": name,
         "kind": library.KIND_REASONS,
         "result": ideafiles.home_path(path),
-        "points": told,
+        "points": {} if differs else told,
+        **({"refused": differs} if differs else {}),
         "generated_at": _now(),
     }
+    rs.finish()
     if out.exists():  # again: another replay of this result may have finished while this one ran
         raise exit_grid.Stop(f"{out.name} is written already: a result's reasons are write-once")
     jsonio.write_json_atomic(out, written)
-    rs.finish()
+    if differs:
+        raise exit_grid.Stop(differs, 2)
     return {"ok": True, "path": str(out), "points": len(told)}
 
 
