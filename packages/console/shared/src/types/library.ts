@@ -6,7 +6,8 @@
 
 /** One point's rank across every try in the library. */
 export interface LibraryRank {
-  read: "ranked" | "too few" | "no rank";
+  /** "not tested": under the floor because it could not enter, with the largest cause in `why`. */
+  read: "ranked" | "too few" | "no rank" | "not tested";
   why?: string;
   sharpe: number | null;
   /** The chance its true Sharpe beats the best the library's every try would show by luck. */
@@ -29,6 +30,12 @@ export interface LibraryRow {
   net: number;
   net_stressed: number;
   passes: boolean;
+  /** Sessions by the last reason each ended on (`entered` among them); absent on a result written
+   *  before reasons were kept and not yet replayed for them. */
+  reasons?: Record<string, number>;
+  /** Sessions entered, of those open to it. */
+  entered?: number;
+  available?: number;
   rank: LibraryRank;
   placebo: LibraryPlacebo | null;
   /** "Beats a random entry time inside its filters?": set only where the point's signal keeps filters;

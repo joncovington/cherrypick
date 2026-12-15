@@ -409,7 +409,21 @@ fees and slippage, the net at 1.5x those costs, and **a design pass** (`passes`:
 deflated Sharpe on its per-session net after fees and slippage (`stats.dsr`), at the ledger's trial
 count, the spread of luck taken from every point's own Sharpe; under 30 trades or 20 sessions a point
 reads "too few", never a rank, one whose sessions have no spread reads "no rank", and `ranking` lists the
-ranked points best first. Return on drawdown, win rate and profit factor never rank alone. **The
+ranked points best first. **Each row keeps why its sessions did not enter** (`library_screen.entered`,
+`library.ENTRY_KEYS`): the driver's count of sessions by their last reason, the sessions entered against
+those open to it (`entries.entry_share`, the Builder run's own reading), the sessions lost by step and
+every skip with its step. A point under the floor that entered no session, or under the entry floor's
+share of the sessions open to it, reads **"not tested"** with its largest skip by the engine's key and
+step (`library.untested`), and so does every point of a result that replayed no session; a signal that is
+only rare stays "too few". The reasons move no rank: a "not tested" point's Sharpe stays in the spread
+and it still counts as a try. A trigger that never fired and one that lacked the history to compute read
+the same key (`entry_not_due`): the engine gives one. A result written before its rows kept them gets
+them from `library_screen.py reasons --result`, which replays its sealed plan on the design sessions of
+the store the result records and writes `library-<stamp>-<id>.reasons.json` beside it, by point, once
+(`library.KIND_REASONS`, never read as a result). It plans and counts nothing, and writes nothing unless
+the replay reads the result's own store and sessions and gives its trades again (`library.same_trades`,
+mutant `library-reasons-other-trades`); a retried `screen` queues it for a result that has neither.
+`library results` reads a row's own reasons, else the sidecar's. Return on drawdown, win rate and profit factor never rank alone. **The
 placebo** (`library_screen.py placebo --result`, queued by `screen` once its result is written, only for
 a candidate that enters on a signal, and again by a retried `screen` while no placebo file exists)
 replays the candidate as published and each passing setting at random entry minutes on the same design

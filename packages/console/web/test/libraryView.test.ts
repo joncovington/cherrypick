@@ -186,6 +186,24 @@ describe("the tabs, the filters and the sort", () => {
     expect(shownIdeas([older, newer], "worth", NO_FILTERS, "newest").map((i) => i.result.name)).toEqual([newer.name, older.name]);
   });
 
+  it("treats a setting that was not tested as it does one with too few trades", () => {
+    const untested = { read: "not tested", why: "entered 0 of the 40 sessions open to it", sharpe: null, dsr: null } as const;
+    const mixed = result("library-2611010900-c6", [
+      row("base"),
+      row("width=x2", { trades: 0, rank: untested }),
+      row("stop_credit_multiple=2", { rank: { read: "ranked", sharpe: 0, dsr: 0.2 } }),
+    ]);
+    expect(shownIdeas([mixed], "worth", NO_FILTERS, "rank")[0]!.rows.map((r) => r.id)).toEqual([
+      "base",
+      "stop_credit_multiple=2",
+      "width=x2",
+    ]);
+    expect(shownIdeas([mixed], "worth", { ...NO_FILTERS, tradesMin: 30 }, "rank")[0]!.rows.map((r) => r.id)).toEqual([
+      "base",
+      "stop_credit_multiple=2",
+    ]);
+  });
+
   it("keeps the candidate as published first, then its settings best ranked first", () => {
     const three = result("library-2611010900-c6", [
       row("stop_credit_multiple=2", { rank: { read: "ranked", sharpe: 0, dsr: 0.2 } }),
