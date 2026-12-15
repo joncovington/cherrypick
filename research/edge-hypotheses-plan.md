@@ -792,3 +792,7 @@ file. The early items' provisional looks and pass tests are in
 ### 146. A video's SPX weekly super bull: a put spread at last week's low pays for a call spread ending at its high, held to settlement or stopped at half its max loss
 
 [Declaration](items/item146.md)
+
+### 149. MEIC's live rule from 2020 on the three bars: one condor, three, the wide wing when its floor allows, and the OTM floors put back
+
+[Declaration](items/item149.md)
