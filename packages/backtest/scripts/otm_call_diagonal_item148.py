@@ -58,9 +58,9 @@ SPEC = {
     "long_band": [0.30, 0.40],
     "short_band": [0.10, 0.20],
     "max_debit_of_width": 0.75,
-    # The tail bar's bootstrap needs 100 rows, more months than the window holds, so it reads the trades
-    # (at least 100), each name's trade dated its entry; capital and delta read the month rows.
-    "tail_min_trades": 100,
+    # The tail bar is not judged (owner's call 2026-12-14): the kit's bootstrap needs 100 rows, more
+    # months than the window holds, and read on the trades it is item 144's test again. It is reported
+    # beside on the trades (`per_trade`).
     "floor": {"min_two_sided": 0.60, "min_strikes": 15},
     "cost_stress": 1.5,
     "cost_reported": 2.0,
@@ -68,8 +68,10 @@ SPEC = {
 ARMS = tuple(SPEC["arms"])
 #: A chain the store does not hold for the session: unpriced.
 NOT_FETCHED = "not fetched"
-#: A session the vendor answered for the name whose expiries do not include this one: not listed yet.
+#: No chain this session on a path the vendor answered whole: the expiry was not listed yet.
 NOT_LISTED = "not listed"
+#: A path the vendor answered with no chain at all: the name had no such options. A rule skip.
+NO_OPTIONS = "no options"
 
 CHAIN = (
     {"step": "plan", "kind": "script", "args": ["plan"], "output": "{results}/path_requests.json"},
@@ -161,7 +163,7 @@ def meets_floor(chain) -> bool:
 
 def usable(chain) -> str | None:
     """Why `chain` cannot be traded on, or None."""
-    if chain in (NOT_FETCHED, NOT_LISTED):
+    if chain in (NOT_FETCHED, NOT_LISTED, NO_OPTIONS):
         return chain
     if chain is None:
         return NOT_FETCHED
@@ -198,7 +200,11 @@ def value(legs: list[dict]) -> float:
 
 def remark(lg: dict, chain) -> bool:
     """Move one leg to `chain`'s mid; False (kept its last) when unquoted."""
-    q = chain.by[lg["right"]].get(lg["strike"]) if chain not in (None, NOT_FETCHED, NOT_LISTED) else None
+    q = (
+        chain.by[lg["right"]].get(lg["strike"])
+        if chain not in (None, NOT_FETCHED, NOT_LISTED, NO_OPTIONS)
+        else None
+    )
     if q is not None and common.two_sided(q):
         lg["last"], lg["q"] = _mid(q), dict(q)
         return True
@@ -228,6 +234,8 @@ def entry_session(c: dict, chains) -> dict:
         f, n = front_on(s), next_on(s)
         if NOT_FETCHED in (f, n):
             return {"skip": NOT_FETCHED}
+        if NO_OPTIONS in (f, n):
+            return {"rule_skip": NO_OPTIONS}
         if NOT_LISTED not in (f, n):
             return {"day": s}
     return {"rule_skip": f"not listed within {SPEC['listing_wait']} sessions"}
@@ -247,6 +255,8 @@ def run_otm(c: dict, chains, arm: str) -> dict:
     _, next_on = chains(sym, c["next"])
     f0, n0 = front_on(day), next_on(day)
     why = usable(f0) or usable(n0)
+    if why == "below floor":
+        return {"rule_skip": why}
     if why:
         return {"skip": why}
     lq, sq = call_at_delta(n0, a["long_delta"]), f0.nearest("C", a["short_delta"])
@@ -274,7 +284,7 @@ def run_otm(c: dict, chains, arm: str) -> dict:
         "bp": debit,
         "delta": 100.0 * (ld - sd),
         "fwd0": n0.forward,
-        "fwd1": (n1.forward if n1 not in (None, NOT_FETCHED, NOT_LISTED) else None) or n0.forward,
+        "fwd1": (n1.forward if n1 not in (None, NOT_FETCHED, NOT_LISTED, NO_OPTIONS) else None) or n0.forward,
         "stale": stale,
         "waited": len(trading_days(c["entry"], day)) - 1,
         "days": max(calendars.days_between(day, c["close"]), 1),
@@ -499,20 +509,27 @@ def requests() -> list[dict]:
 
 
 def chain_reader(inputs, conn, tick=None):
-    """`chains(symbol, expiry)` → (sessions, chain_on). `chain_on(s)` is the chain, `NOT_LISTED` when
-    the vendor's answer for the name that session lists other expiries but not this one, or
-    `NOT_FETCHED` for anything the store does not answer."""
+    """`chains(symbol, expiry)` → (sessions, chain_on). `chain_on(s)` is the chain, or, when the store
+    holds none that session, read from the declared path's own record (part of the study's `inputs`):
+    `NOT_LISTED` on a path fetched whole (the vendor answered; this expiry was not in its answer yet),
+    `NO_OPTIONS` on a path the vendor answered with nothing at all, `NOT_FETCHED` on a path refused or
+    never fetched."""
     seen: dict[tuple, tuple] = {}
-    listed: dict[tuple, set | None] = {}
+    status: dict[tuple, str | None] = {}
 
-    def expiries(symbol: str, s: str) -> set | None:
-        key = (symbol, s)
-        if key not in listed:
+    def path_status(symbol: str, expiry: str, s: str) -> str | None:
+        win = next(((a, b) for a, b in inputs.windows.get((symbol, expiry), []) if a <= s <= b), None)
+        if win is None:
+            return None
+        key = (symbol, expiry, *win)
+        if key not in status:
             got = conn.execute(
-                "SELECT status, expirations FROM eod_chain_days WHERE symbol = ? AND session = ?", key
+                "SELECT status FROM eod_chain_paths WHERE symbol = ? AND expiration = ? AND start = ? "
+                "AND through = ?",
+                key,
             ).fetchone()
-            listed[key] = set(json.loads(got[1] or "[]")) if got and got[0] == "complete" else None
-        return listed[key]
+            status[key] = got[0] if got else None
+        return status[key]
 
     def chains(symbol: str, expiry: str):
         key = (symbol, expiry)
@@ -529,8 +546,8 @@ def chain_reader(inputs, conn, tick=None):
                     except KeyError:
                         ch = NOT_FETCHED
                     if ch is None:
-                        ex = expiries(symbol, s)
-                        ch = NOT_LISTED if ex is not None and expiry not in ex else NOT_FETCHED
+                        st = path_status(symbol, expiry, s)
+                        ch = {"complete": NOT_LISTED, "empty": NO_OPTIONS}.get(st, NOT_FETCHED)
                     cache[s] = ch
                 return cache[s]
 
@@ -617,11 +634,7 @@ def name_split(block: dict, per_name: dict[str, list[dict]]) -> dict:
             i: month_rows([r for r in rows if core_robustness.name_half(r.get("symbol") or "") == i])
             for i in (0, 1)
         }
-        trade_parts = {
-            f"half_{i}": [r for r in rows if core_robustness.name_half(r.get("symbol") or "") == i]
-            for i in (0, 1)
-        }
-        got = judge({f"half_{i}": p for i, p in parts.items()}, trade_parts, {})
+        got = judge({f"half_{i}": p for i, p in parts.items()}, {})
         halves[a] = {k: v["verdict"] for k, v in got["arms"].items()}
         arm = block["arms"].get(a)
         if arm and arm["verdict"] == "pass" and any(v != "pass" for v in halves[a].values()):
@@ -637,20 +650,19 @@ def _excess(rows: list[dict]) -> list[float]:
     return [r["net"] - checks.bill_on(r["bp"], r["rate"], r["days"]) for r in rows]
 
 
-def judge(arms: dict[str, list[dict]], per_name: dict[str, list[dict]], coverage: dict) -> dict:
-    """The kit's block by RULE on the month rows, its tail bar taken instead from the arm's trades (the
-    kit's bootstrap needs more rows than there are months), the arm's word made again from the three
-    bars and the coverage floor applied to it as the kit applies it: a fail stands, anything else with
-    too many eligible cycles unpriced is no verdict."""
+def judge(arms: dict[str, list[dict]], coverage: dict) -> dict:
+    """The kit's block by RULE on the month rows with the tail bar set aside, not judged (the owner's
+    call), and the arm's word made again from the capital and delta bars, the coverage floor applied as
+    the kit applies it: a fail stands, anything else with too many eligible cycles unpriced is no
+    verdict."""
     coverage = {a: coverage.get(a) or {"eligible": [], "skipped": []} for a in arms}
     block = kit_rule.evaluate(RULE, arms, coverage=coverage)
-    trades_rule = _reported_rule(SPEC["tail_min_trades"])
-    tails = kit_rule.evaluate(trades_rule, {a: per_name.get(a) or [] for a in arms})["arms"]
     share = RULE["coverage"]["max_skipped_share"]
     for a, arm in block["arms"].items():
         part = arm["parts"][0]
-        tail = {**tails[a]["parts"][0]["bars"]["tail"], "reads": "the trades"}
-        word = checks.verdict(part["bars"]["capital"], tail, part["bars"]["delta"])
+        bars = part["bars"]
+        word = checks.verdict(bars["capital"], {"verdict": checks.NOT_APPLICABLE}, bars["delta"])
+        word["bars"]["tail"] = {"verdict": checks.NOT_APPLICABLE, "why": "not judged: the owner's call"}
         eligible, skipped = len(coverage[a]["eligible"]), len(coverage[a]["skipped"])
         extra = {}
         if word["verdict"] != checks.FAIL and eligible and skipped / eligible > share:
@@ -674,7 +686,7 @@ def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
         a: {"eligible": [r["date"] for r in rows], "skipped": []} for a, rows in arms.items()
     }
     per_name = extra.get("per_name") or {}
-    block = study_run.with_reasons(judge(arms, per_name, coverage))
+    block = study_run.with_reasons(judge(arms, coverage))
     doc = {"licence": common.LICENSE, "item": 148, **block}
     doc["name_halves"] = name_split(block, per_name) if per_name else {}
     doc["verdict"], doc["arms"] = block["verdict"], block["arms"]

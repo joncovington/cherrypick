@@ -26,7 +26,7 @@ m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m)
 
 STRIKES = [float(k) for k in range(60, 141)]  # 60 to 140 by 1
-NL = "not listed"
+NL, NO = "not listed", "no options"
 
 
 def _rows(session: str, expiry: str, fwd: float, vol: float) -> list[tuple]:
@@ -54,7 +54,9 @@ def _paths(spec: dict):
         def on(s):
             if s not in days:
                 return m.NOT_FETCHED
-            return m.NOT_LISTED if days[s] == NL else _chain(s, expiry, *days[s])
+            if days[s] in (NL, NO):
+                return m.NOT_LISTED if days[s] == NL else m.NO_OPTIONS
+            return _chain(s, expiry, *days[s])
 
         return sorted(days), on
 
@@ -289,16 +291,42 @@ def _steady(n_months=84, names=20, net=50.0, crash=None):
     return out
 
 
-def test_the_tail_bar_reads_the_trades_and_the_coverage_floor_still_holds():
+def test_the_tail_bar_is_not_judged_and_the_coverage_floor_still_holds():
     good = _steady()
     cov = {a: {"eligible": [r["date"] for r in good], "skipped": []} for a in m.ARMS}
-    got = m.judge({a: m.month_rows(good) for a in m.ARMS}, {a: good for a in m.ARMS}, cov)
+    got = m.judge({a: m.month_rows(good) for a in m.ARMS}, cov)
     part = got["arms"]["otm_35_15"]["parts"][0]
-    assert part["bars"]["tail"]["reads"] == "the trades" and part["bars"]["tail"]["n"] == len(good)
+    assert part["bars"]["tail"]["verdict"] == "not applicable"
     assert got["verdict"]["otm_35_15"] == "pass"
-    bad = _steady(crash={30, 31, 32, 33})
-    got = m.judge({a: m.month_rows(bad) for a in m.ARMS}, {a: bad for a in m.ARMS}, cov)
-    assert "tail" in got["arms"]["otm_35_15"]["parts"][0]["failed"]
+    bad = _steady(crash={30, 31, 32, 33})  # a tail the kit's bar would fail, if it were judged
+    got = m.judge({a: m.month_rows(bad) for a in m.ARMS}, cov)
+    assert "tail" not in got["arms"]["otm_35_15"]["parts"][0]["failed"]
     thin = {a: {"eligible": cov[a]["eligible"], "skipped": cov[a]["eligible"][:400]} for a in m.ARMS}
-    got = m.judge({a: m.month_rows(good) for a in m.ARMS}, {a: good for a in m.ARMS}, thin)
+    got = m.judge({a: m.month_rows(good) for a in m.ARMS}, thin)
     assert got["verdict"]["otm_35_15"] == "no verdict"
+
+
+def test_no_options_and_a_chain_below_the_floor_are_rule_skips(monkeypatch):
+    p = _flat()
+    p[C["next"]][C["entry"]] = NO
+    assert m.run_otm(C, _paths(p), "otm_35_15") == {"rule_skip": "no options"}
+    monkeypatch.setitem(m.SPEC, "floor", {"min_two_sided": 0.60, "min_strikes": 500})
+    assert m.run_otm(C, _paths(_flat()), "otm_35_15") == {"rule_skip": "below floor"}
+
+
+def test_a_chain_missing_on_a_session_reads_the_declared_paths_record(tmp_path, monkeypatch):
+    inputs, db = _small_store(tmp_path, monkeypatch)
+    conn = sqlite3.connect(db)
+    sym, exp, start, through = inputs.keys[0]
+    conn.execute(
+        "DELETE FROM eod_chain_quotes WHERE symbol = ? AND expiration = ? AND session = ?", (sym, exp, start)
+    )
+    for st, want in (("complete", m.NOT_LISTED), ("empty", m.NO_OPTIONS), ("refused", m.NOT_FETCHED)):
+        conn.execute(
+            "UPDATE eod_chain_paths SET status = ? WHERE symbol = ? AND expiration = ? AND start = ? "
+            "AND through = ?",
+            (st, sym, exp, start, through),
+        )
+        _, on = m.chain_reader(inputs, conn)(sym, exp)
+        assert on(start) == want
+    conn.close()
