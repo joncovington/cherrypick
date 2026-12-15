@@ -5,14 +5,18 @@ diagonal cycles as unpriced. Reading the chain store showed why: a name on a qua
 not list the next monthly until the monthly before the front expires, so on item 144's fixed entry day
 the long leg often did not exist yet. Its bars also read each name-month as an independent trade,
 though names entered the same month move together. The owner's calls of the same day, before any
-price is read for this item: wait for the listing, and judge one row per month. After the advisor's
-review the same day, also before any read: a name with no options on its path and a chain below the
-liquidity floor are rule skips, not unpriced, and the tail bar is not judged.*
+price is read for this item: wait for the listing, and judge one row per month. Later the same day,
+also before any read: a name with no options on its path and a chain below the liquidity floor are
+rule skips, not unpriced, and the tail bar is not judged.*
 
 **What was seen first, said out loud.** Item 144 is recorded failed. Its two OTM arms each missed one
 bar there (`otm_35_15` the tail bar, `otm_40_10` the delta bar), on trades that this item re-reads in
-the same window. So this is a retest on read data, not a fresh sample, and a pass is provisional until
-its forward check is read. What changes is declared below and nothing else: the entry day, the unit
+the same window. So this is a retest on read data, not a fresh sample: a pass here is a pass on
+history already read once, and the paper arm it leads to carries the forward check (below).
+`otm_35_15` failed item 144 on the tail bar alone, and this item does not judge the tail bar, on
+nearly the same trades: its pass would say nothing about the tail that failed it there. Item 144 also
+counted names with no options and illiquid chains as unpriced, which put both arms over its coverage
+floor; here they are rule skips, so this item judges a narrower, tradable sample. What changes is declared below and nothing else: the entry day, the unit
 judged, which skips count against coverage, and the bars judged.
 
 **Look-alikes, said out loud.** `cherrypick hypotheses --similar` names item 144 itself, a failed

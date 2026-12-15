@@ -11,7 +11,7 @@ data and stay under the backtest results directory, never the repo.
   vendor lists both the front and the next monthly (up to `listing_wait` sessions), then buy the next
   monthly's call nearest the arm's long delta and sell the front's nearest its short delta, closed the
   session before the front expiry. Every name's trade in a cycle sums into one row for that month,
-  and the kit's bars judge those rows.
+  and the capital and delta bars judge those rows.
 """
 
 from __future__ import annotations
@@ -34,7 +34,8 @@ from cherrypick.backtest.study import run as study_run
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
 
-#: The kit's three bars on each arm's month rows. One run from 2020, no split: every month is read once.
+#: The kit's rule on each arm's month rows: capital and delta judged, the tail entry required by the kit
+#: but not judged (`judge`). One run from 2020, no split: every month is read once.
 RULE = {
     "t_bar": 2.0,
     "min_n": 60,
@@ -44,9 +45,9 @@ RULE = {
     "coverage": {"max_skipped_share": 0.10},
 }
 
-#: The trades, declared (research/items/item148.md states each in words). Item 144's OTM arms, with two
-#: changes the owner chose 2026-12-14 before any read: the entry waits for both monthlies to be listed,
-#: and the unit judged is the month.
+#: The trades, declared (research/items/item148.md states each in words). Item 144's OTM arms, with the
+#: owner's calls of 2026-12-14, before any read: the entry waits for both monthlies to be listed, the
+#: unit judged is the month, no options and illiquid chains are rule skips, the tail bar is not judged.
 SPEC = {
     "first_entry": "2020-01-02",
     "entry_days": 30,

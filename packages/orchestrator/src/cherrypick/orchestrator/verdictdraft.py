@@ -80,6 +80,11 @@ def _arm_words(arm: str, a: dict, yearly: bool = False) -> str:
     word = a.get("verdict")
     if word == PASS:
         read = "every part" if len(parts) > 1 else "the whole run"
+        unjudged = sorted({b for p in parts for b, v in (p.get("bars") or {}).items()
+                           if v.get("verdict") == "not applicable"})  # fmt: skip
+        if unjudged:
+            names = " and ".join(f"the {b} bar" for b in unjudged)
+            return f"`{arm}` passes every bar judged in {read} ({names} not judged)"
         return f"`{arm}` passes every bar in {read}"
     if word == NO_VERDICT:
         return f"`{arm}` is no verdict: too few trades for its declared floor"

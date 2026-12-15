@@ -94,3 +94,12 @@ def test_a_study_judged_once_on_its_whole_run_says_so_not_design():
     p = _draft(one)["paragraph"]
     assert "`hold` fails the capital bar" in p and "in the whole run" in p
     assert "design" not in p
+
+
+def test_a_pass_names_the_bars_it_was_not_judged_on():
+    part = {"from": None, "before": None, "n": 80, "verdict": "pass", "failed": [],
+            "bars": {"capital": {"verdict": "pass"}, "tail": {"verdict": "not applicable"},
+                     "delta": {"verdict": "pass"}}}  # fmt: skip
+    block = {"verdict": {"otm": "pass"}, "arms": {"otm": {"n": 80, "parts": [part], "verdict": "pass"}}}
+    p = _draft(block)["paragraph"]
+    assert "`otm` passes every bar judged in the whole run (the tail bar not judged)" in p
