@@ -7,7 +7,8 @@ and MEIC runners with their statistics, and the flow fetch (below). The flow tes
 from the plan file (`packages/backtest/scripts/flow_fetch_plan.py`, never recounted from the calendar) and spends the
 holdout once (a marker is written before the read).
 **Where a history is cut** (`splitrule.py`, pure) is the one rule the package's tools read a split
-by; an item's own script keeps its copy. A split date opens the part after it (`part`, `before`). Days
+by; an item's own script keeps its copy, and so does the study kit (`study.rule.part_of`, held to the
+same answers by the test, so no finished study's stamp moves). A split date opens the part after it (`part`, `before`). Days
 compare as `YYYY-MM-DD` text, a trade by its entry session (`session_of`; none counts as design). A split
 falls a share of a span's calendar days in, by Python's `round` (`split_at`; the Builder and the library
 take two thirds), and the design part ends the day before it (`day_before`). The runner's windows are

@@ -98,7 +98,6 @@ from pathlib import Path
 
 from cherrypick.core import stats as core_stats
 
-from .. import splitrule
 from . import checks as ck
 
 KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits"}
@@ -279,7 +278,7 @@ def part_of(day: str, splits: list[str]) -> int:
     """The index of the part `day` falls in: 0 before the first split, 1 from it, and so on."""
     if not isinstance(splits, list):
         raise TypeError("part_of: splits is a list of dates (a yearly block's are `cuts_of(block)`)")
-    return splitrule.part(day, splits)
+    return sum(1 for s in splits if day >= s)
 
 
 def cut(rows: list[dict], splits: list[str]) -> list[list[dict]]:
