@@ -589,3 +589,57 @@ def test_the_report_command_withholds_an_observation_past_a_split(
     else:
         cli.cmd_study_report(args)
         assert json.loads(capsys.readouterr().out)["ok"] is True
+
+
+BANDS = {
+    "rows": [
+        {"band": "low", "top": 18.0, "n": 40, "net": 120.5, "mean": 3.0125, "t": 2.4},
+        {"band": "elevated", "top": 25.0, "n": 12, "net": -30.0, "mean": -2.5, "t": None},
+        {"band": "high", "top": 35.0, "n": 0},
+        {"band": "crisis", "top": None, "n": 0},
+    ]
+}
+REFERENCE = {
+    "bar": 2.0,
+    "ratio": 1.4,
+    "market": {"symbol": "SPY", "from": "2022-01-03", "to": "2022-12-30", "weeks": 51, "ratio": 3.4},
+}
+
+
+def _arm_of(block: dict) -> dict:
+    rep = sr.report({"title": "t", "queue": {"tasks": []}}, [{"name": "r.json", "data": {"long_run": block}}])
+    return rep["long_run"][0]["arms"][0]
+
+
+def test_the_band_rows_and_the_tail_reference_come_through_as_written():
+    arm = _arm_of(_long_run(bands=BANDS, tail_reference=REFERENCE))
+    assert arm["bands"] == {"rows": BANDS["rows"], "words": None}
+    assert arm["tail_reference"] == {
+        "bar": 2.0, "ratio": 1.4, "why": None,
+        "market": {"symbol": "SPY", "from": "2022-01-03", "to": "2022-12-30", "weeks": 51, "ratio": 3.4,
+                   "words": None},
+    }  # fmt: skip
+
+
+def test_words_stand_in_for_a_figure_the_study_could_not_give():
+    words = {"words": "no Cboe VIX history in the market files", "rows": []}
+    market = {"symbol": "SPY", "from": "2022-01-03", "to": "2022-12-30", "words": "SPY lost"}
+    ref = {"bar": 1.0, "ratio": None, "why": "40 trades, under 100", "market": market}
+    arm = _arm_of(_long_run(bands=words, tail_reference=ref))
+    assert arm["bands"] == {"rows": [], "words": "no Cboe VIX history in the market files"}
+    assert arm["tail_reference"]["ratio"] is None and arm["tail_reference"]["why"] == "40 trades, under 100"
+    assert arm["tail_reference"]["market"]["ratio"] is None
+    assert arm["tail_reference"]["market"]["words"] == "SPY lost"
+
+
+@pytest.mark.parametrize(
+    "bands, reference",
+    [(["not", "a", "block"], "nor this"), ({"rows": [{"band": 3, "n": "x"}]}, {"bar": "two"}), (None, None)],
+)
+def test_a_block_it_cannot_read_is_dropped_and_the_arm_kept(bands, reference):
+    arm = _arm_of(_long_run(bands=bands, tail_reference=reference))
+    assert arm["arm"] == "wide" and "bands" not in arm and "tail_reference" not in arm
+
+
+def test_a_file_written_before_the_split_reads_as_it_did():
+    assert "bands" not in _arm_of(_long_run()) and "tail_reference" not in _arm_of(_long_run())

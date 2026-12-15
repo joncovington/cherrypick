@@ -73,7 +73,9 @@ re-judged. The arithmetic is `cherrypick.core.robustness`
   says the decision in words, and the Result paragraph is written to `data/research/results/itemNN.md`.
 - **Windows, one run:** the study replays its whole window once. By default that one read is the
   verdict: `RULE` has `splits: []` and no `holdout_min_n`, and a fail cannot be re-tuned against
-  the same sessions. Cuts not named are reported, never judged. Declarations already written keep
+  the same sessions. Cuts not named are reported, never judged: each arm's
+  trades by VIX band and its tail beside SPY's ride with every result, and a good band is a lead for a
+  new declared item. Declarations already written keep
   their own windows.
   - **A split, when the owner asks for one:** the declaration names the split dates its verdict
     reads (one design/holdout date, or several folds), each trade counted in the part holding its

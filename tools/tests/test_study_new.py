@@ -142,6 +142,9 @@ def test_every_result_carries_the_long_run_over_the_parts_its_verdict_read(repo)
     tree = ast.parse((repo / script).read_text(encoding="utf-8"))
     assert "common.result_doc(" in _returned(tree, "result_doc")
     assert "long_run" not in ast.unparse(_function(tree, "result_doc"))
+    # The VIX band split and the tail reference ride in that table: a scaffolded study writes neither.
+    said = (repo / script).read_text(encoding="utf-8")
+    assert "band_rows" not in said and "tail_reference" not in said
 
 
 def test_the_result_is_one_the_queue_can_record_and_the_generated_test_holds_it_there(repo):

@@ -420,10 +420,14 @@ small), and its window. **This week** lists studies with a result or a finished 
 Open a tile for five tabs:
 
 - **report:** what the figures say, what to do next with the figure behind each suggestion, the gates in
-  plain words, every arm charted by window, and each arm's long run year by year where the study wrote
-  one: net, worst drawdown and the market that year, a partial year marked where it starts or
-  stops, with a row for the whole run. A study under the yearly rule adds each year against bills:
-  held, fell short, or too few trades to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
+  plain words, every arm charted by window, and each arm's long run where the study wrote one. It is
+  drawn by VIX band: the trades entered with the prior close in each band, their net, mean and
+  t against bills (a dash under 30 trades), with a row for the whole run, and the arm's tail ratio
+  beside the same figure for holding SPY over the same window. A result with no bands is drawn year
+  by year: net, worst drawdown and the market that year, a partial year marked where it starts or
+  stops. A study under the yearly rule keeps its years above the bands and adds each year against
+  bills: held, fell short, or too few trades to count, with its hard years marked, and "held in N of
+  M" for the whole run. Every sentence comes
   from fixed rules in `study-report`, never from a model.
 - **overview:** the decision and the run's figures, each arm's net a session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the
@@ -442,8 +446,9 @@ Open a tile for five tabs:
   arm.
 - **"Stale" means re-read.** The result predates a correction to how the replay worked.
 - **Provisional is a hint, not a decision.** The outcome says why; a fresh read has to agree.
-- **The long run is reported, not judged.** It covers only the parts the verdict read, and a bad year in
-  it changes no verdict. "From May" in a year's sessions is where the arm's coverage began or widened,
+- **The long run is reported, not judged.** It covers only the parts the verdict read, and a bad year or
+  band in it changes no verdict. A band that looks good is a reason to declare a new study, nothing
+  more. The SPY figure beside the tail ratio says how the same bar reads on simply holding the market. "From May" in a year's sessions is where the arm's coverage began or widened,
   as when an index added expiries. Its "against bills" column is the one exception: it is the yearly
   verdict's own year bar, shown year by year, so it says nothing the verdict did not already judge.
 - **Money is net,** whole-position dollars, with fees shown as a cost already taken out, as everywhere. See

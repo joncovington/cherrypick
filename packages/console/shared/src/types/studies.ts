@@ -301,9 +301,49 @@ export interface StudyLongRunYear {
   against: StudyAgainstBills | null;
 }
 
+/** One VIX band of an arm's trades (`cherrypick.backtest.study.longrun`), tagged by the close before each entry. */
+export interface StudyBandRow {
+  band: string;
+  /** The highest VIX close the band holds; null for the last band and for trades with no prior close. */
+  top: number | null;
+  n: number;
+  net: number | null;
+  /** Mean net a trade. */
+  mean: number | null;
+  /** The capital bar's t (net less the bill on its buying power); null under the study kit's floor of trades. */
+  t: number | null;
+}
+
+/** An arm's trades by VIX band, or the study's words when it could not read the VIX file. */
+export interface StudyLongRunBands {
+  rows: StudyBandRow[];
+  words: string | null;
+}
+
+/** An arm's tail ratio beside the market's over the same window; a reading, never judged. */
+export interface StudyTailReference {
+  /** The multiple of a year's mean net the tail bar was judged at. */
+  bar: number;
+  /** The arm's 99th-percentile year drawdown over a year of mean net; null with `why` when it has none. */
+  ratio: number | null;
+  why: string | null;
+  market: {
+    symbol: string;
+    from: string | null;
+    to: string | null;
+    weeks: number | null;
+    /** The same ratio for holding the market; null with `words` when the window cannot answer. */
+    ratio: number | null;
+    words: string | null;
+  };
+}
+
 /** One arm's long run, year by year over the parts its verdict read; reported, never judged. */
 export interface StudyLongRunArm {
   arm: string;
+  /** Null or absent for a result that carries no band split. */
+  bands?: StudyLongRunBands | null;
+  tailReference?: StudyTailReference | null;
   years: StudyLongRunYear[];
   all: { years: number; n: number | null; net: number; drawdown: number | null; against: StudyAgainstBills | null };
   /** The parts the verdict did not read, where the table stops. */
