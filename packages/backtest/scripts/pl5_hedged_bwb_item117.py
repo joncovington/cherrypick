@@ -30,6 +30,7 @@ from pathlib import Path
 
 from cherrypick.core import bs, chaindelta, fees, progress
 from cherrypick.core import calendar as cal
+from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.stats import mean_sd
 
 from cherrypick.backtest.study import checks as ck
@@ -749,7 +750,7 @@ def result_doc(run: dict) -> dict:
 
 def write_requests(args, name: str, doc: dict) -> int:
     path = Path(args.out) if args.out else out_dir() / name
-    path.write_text(json.dumps(doc), encoding="utf-8")
+    write_text_atomic(path, json.dumps(doc))
     print(json.dumps({"written": str(path), "requests": len(doc["requests"])}))
     return 0
 
