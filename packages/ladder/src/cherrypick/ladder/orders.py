@@ -446,7 +446,15 @@ def _keep(w: dict, symbol: str, side: str, reason: str, lot: str | None = None) 
     return Action("keep", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot)
 
 
+#: Broker states in which a cancel was already asked for and the broker will take no other. An Ext
+#: order cancelled in the overnight session rests here until the broker ends it; a second cancel is
+#: refused (`cannot_update_order`), so the planner keeps it and waits.
+CANCEL_PENDING = frozenset({"cancel requested"})
+
+
 def _cancel(w: dict, symbol: str, side: str, reason: str, lot: str | None = None) -> Action:
+    if str(w.get("status") or "").strip().lower() in CANCEL_PENDING:
+        return _keep(w, symbol, side, "cancel_requested", lot)
     return Action(
         "cancel", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot
     )

@@ -507,6 +507,7 @@ def reconcile(conn, broker, config: dict, *, when: datetime, account: str | None
         if status.get("status") is None:
             out["complete"] = False
             out["unreadable"].append(row["client_id"])
+            log(f"no status for {row['client_id']}: {status.get('error') or 'the broker gave none'}")
             continue
         _apply_status(conn, row, status, rule, arm, when, out, log)
     if out["unreadable"]:
