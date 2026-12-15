@@ -73,8 +73,15 @@ export interface LibraryResult {
   symbol: string;
   licensed: boolean;
   generated_at: string | null;
-  /** What fixed its window: the module's last twelve months, or the longest span its stores cover. */
+  /** What fixed its window: the module's last twelve months, the earliest start a store kept current
+   * covers, or a person's own days. */
   window_rule?: "suggested" | "store_span" | "by_hand";
+  /** A re-screen only: the first result of this candidate, its window and the days it replayed. */
+  earlier?: {
+    name: string;
+    window: { first: string; design_last: string; split: string; last: string };
+    replayed: { first: string | null; last: string | null };
+  } | null;
   candidate: {
     id: string;
     name: string;
@@ -161,8 +168,8 @@ export interface LibraryUncoveredBoard {
 }
 
 /** A library result's name and one of its points, as the backtest package spells them: a scout
- * candidate's (`-c4`) or an adapted copy's (`-c4a1`). */
-export const LIBRARY_RESULT = /^library-\d{10}-c[1-9]\d*(a[1-9]\d*)?$/;
+ * candidate's (`-c4`) or an adapted copy's (`-c4a1`), a re-screen's with `w` after either. */
+export const LIBRARY_RESULT = /^library-\d{10}-c[1-9]\d*(a[1-9]\d*)?w?$/;
 /** The most a mechanism typed on Declare may run to (#1772): a sentence or two. The orchestrator's
  * `declarerow.MECHANISM_MAX` holds the same number and checks the words. */
 export const MECHANISM_MAX = 400;

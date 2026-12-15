@@ -4,7 +4,10 @@ its window only, every try counted in the library's ledger.
     python packages/backtest/scripts/library_screen.py plan --batch <scout batch> --candidate c1 \\
         --from 2024-01-02 --to 2026-12-03 [--source NAME]
     python packages/backtest/scripts/library_screen.py run --plan <plan path>
-    python packages/backtest/scripts/library_screen.py screen --batch <scout batch> --candidate c1
+    python packages/backtest/scripts/library_screen.py screen --batch <scout batch> --candidate c1 \\
+        [--rescreen]
+    python packages/backtest/scripts/library_screen.py rescreens --batch <scout batch> --candidate c1 \\
+        [--candidate c2 ..]
     python packages/backtest/scripts/library_screen.py placebo --result library-<stamp>-c1
     python packages/backtest/scripts/library_screen.py reasons --result library-<stamp>-c1
     python packages/backtest/scripts/library_screen.py coverage --batch <scout batch> --candidate c1 \\
@@ -37,6 +40,17 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   `run`. A retry
   keeps the plan an earlier attempt wrote, so it replays the same split and counts nothing twice.
   Once the result is written, and when the candidate enters on a signal, it queues the placebo.
+- **screen --rescreen** is a candidate's second result, on its long window, for one whose first
+  nobody could read: `library-<stamp>-<id>w`, its plan and result keeping `earlier` (the first result's
+  name, window and replayed days). It is refused, before anything is planned or counted, where the
+  candidate has no earlier result, where any point of that result reached the floor
+  (`library.readable`), or where the stores hold no longer window than the earlier one (`rescreenable`;
+  an event candidate and one first screened on its long window among them). Its points on the new
+  window are new rows of the ledger. The first result and plan are never touched, and a re-screen is
+  never screened again. Its placebo and reasons steps carry its own name.
+- **rescreens** answers whether each named candidate may be screened again and writes nothing:
+  `screened` (the re-screen exists), `planned`, `eligible` with its window, or `refused` with why. The
+  orchestrator's `library-rescreen` verb asks it.
 - **placebo** replays the candidate as published and each passing setting at random entry minutes on
   the same design sessions (`automation_backtest.replay_placebo`, `cherrypick.backtest.placebo`), and
   writes `library-<stamp>-<id>.placebo.json` beside the result, by point, once. It costs several
@@ -96,6 +110,8 @@ CANDIDATE_KEYS = ("id", "name", "title", "mechanism", "sources", "trade_sha256")
 NOT_COVERED_WORDS = "our data does not cover a backtest of it"
 #: A candidate's states as `coverage` answers them.
 SCREENED, PLANNED, COVERED, NOT_COVERED, REFUSED = "screened", "planned", "covered", "not_covered", "refused"
+#: A candidate `rescreens` answers may be screened again on its long window.
+ELIGIBLE = "eligible"
 
 
 def _now() -> str:
@@ -132,16 +148,24 @@ def the_batch(path: Path, cid: str) -> tuple[str, dict, dict, Path]:
         raise exit_grid.Stop(f"the batch cannot be used: {exc}") from exc
 
 
-def plan_path(stamp: str, cid: str) -> Path:
-    return library.plan_file(library.result_name(stamp, cid))
+def plan_path(stamp: str, cid: str, rescreen: bool = False) -> Path:
+    return library.plan_file(library.result_name(stamp, cid, rescreen))
 
 
 def plan_candidate(
-    batch_path: Path, cid: str, start: str, end: str, source: str | None, rule: str = library.SUGGESTED
+    batch_path: Path,
+    cid: str,
+    start: str,
+    end: str,
+    source: str | None,
+    rule: str = library.SUGGESTED,
+    earlier: dict | None = None,
 ) -> dict:
     """Check one candidate, fix its split and grid, count its points in the ledger, then write its plan:
     the answer `plan` prints. A plan is write-once. `rule` is what fixed the window, kept in the plan:
-    `screen` passes its own (`suggested`), and the `plan` verb, whose window a person names, `BY_HAND`."""
+    `screen` passes its own (`suggested`), and the `plan` verb, whose window a person names, `BY_HAND`.
+    With `earlier` (`library.earlier_look` of the first result) the plan is a re-screen's: it takes the
+    re-screen's name, keeps `earlier`, and its points on the new window are new rows of the ledger."""
     stamp, batch, cand, read_from = the_batch(batch_path, cid)
     try:
         win = library.window(start, end)
@@ -150,13 +174,13 @@ def plan_candidate(
             raise library.Refused(f"the module's check refuses candidate {cand['id']}: {why}")
     except library.Refused as exc:
         raise exit_grid.Stop(str(exc)) from exc
-    out = plan_path(stamp, cid)
+    out = plan_path(stamp, cid, earlier is not None)
     if out.exists():
         raise exit_grid.Stop(f"{out.name} is planned already: a plan is write-once")
     grid, refused = exit_grid.checked(exitgrid.variants(arm))
     points = library.trials(cand["trade_sha256"], grid)
     plan = {
-        "name": library.result_name(stamp, cid),
+        "name": library.result_name(stamp, cid, earlier is not None),
         "kind": library.KIND_PLAN,
         "batch": ideafiles.home_path(read_from),
         "batch_sha256": batch["sha256"],
@@ -168,6 +192,7 @@ def plan_candidate(
         "source": source,
         "window": win,
         "window_rule": rule,
+        **({"earlier": earlier} if earlier is not None else {}),
         "arm": arm,
         "grid": {vid: {k: row[k] for k in ("axis", "value", "words")} for vid, row in grid.items()},
         "refused": refused,
@@ -304,6 +329,58 @@ def suggested(cand: dict) -> tuple[str, str, str | None, str]:
     if got["state"] != COVERED:
         raise exit_grid.Stop(got["why"])
     return got["window"][0], got["window"][1], got["source"], got.get("window_rule", library.SUGGESTED)
+
+
+def rescreenable(batch_path: Path, cid: str) -> dict:
+    """The long window a candidate already screened may be screened again on, with what the re-screen
+    keeps of the first result (`library.earlier_look`): {"start", "end", "source", "earlier"}. Refused
+    where it has no earlier result, where any point of that result reached the floor
+    (`library.readable`: a candidate somebody could read is never screened again), or where the stores
+    hold no longer window than the earlier one (`assess`: an event candidate, and one first screened on
+    its long window, among them). It writes and counts nothing."""
+    stamp, _batch, cand, _at = the_batch(batch_path, cid)
+    found = library.named(library.result_name(stamp, cid))
+    if found is None:
+        raise exit_grid.Stop(f"candidate {cid} has no earlier result: it is screened, not re-screened")
+    doc = found[1]
+    if library.readable(doc):
+        raise exit_grid.Stop(
+            f"a point of {doc.get('name')} had enough trades to be read: a candidate somebody could read "
+            "is never screened again"
+        )
+    got = assess(cand)
+    if got["state"] != COVERED:
+        raise exit_grid.Stop(got["why"])
+    first = (doc.get("window") or {}).get("first")
+    if got.get("window_rule") != library.STORE_SPAN or not first or got["window"][0] >= first:
+        raise exit_grid.Stop(f"the stores hold no longer window for candidate {cid} than {doc.get('name')}'s")
+    return {
+        "start": got["window"][0],
+        "end": got["window"][1],
+        "source": got["source"],
+        "earlier": library.earlier_look(doc),
+    }
+
+
+def rescreens(batch_path: Path, cids: list[str]) -> dict:
+    """Whether each named candidate may be screened again, writing nothing: `screened` (its re-screen's
+    result exists), `planned` (its re-screen's plan exists, so a retry replays it), `eligible` with the
+    window (`rescreenable`), or `refused` with why. The answer `rescreens` prints."""
+    out = {}
+    for cid in cids:
+        try:
+            stamp, _batch, _cand, _at = the_batch(batch_path, cid)
+            name = library.result_name(stamp, cid, True)
+            if library.named(name) is not None:
+                out[cid] = {"state": SCREENED}
+            elif plan_path(stamp, cid, True).exists():
+                out[cid] = {"state": PLANNED}
+            else:
+                got = rescreenable(batch_path, cid)
+                out[cid] = {"state": ELIGIBLE, "window": [got["start"], got["end"]], "source": got["source"]}
+        except exit_grid.Stop as exc:
+            out[cid] = {"state": REFUSED, "why": str(exc)}
+    return {"ok": True, "candidates": out}
 
 
 def coverage(batch_path: Path, cids: list[str]) -> dict:
@@ -445,6 +522,7 @@ def run_plan(path: Path) -> dict:
         "licensed": source.licensed,
         "window": win,
         "window_rule": plan.get("window_rule") or library.SUGGESTED,
+        **({"earlier": plan["earlier"]} if plan.get("earlier") else {}),
         "replayed": _span(sessions),
         "rows": rows,
         "trades": trades,
@@ -480,21 +558,31 @@ def cmd_run(args) -> int:
     return _answer(lambda: run_plan(Path(args.plan)))
 
 
-def screen(batch_path: Path, cid: str) -> dict:
+def screen(batch_path: Path, cid: str, rescreen: bool = False) -> dict:
     """One candidate from batch to result, as the research queue runs it: its window (`suggested`: the
     earliest start a store kept current covers, else the module's suggestion), its plan (kept from an
     earlier attempt, so a retry replays the same plan), its run. A
     candidate already screened answers with its result and replays nothing. A signal candidate whose
-    placebo is not written yet has it queued, on a retry too: the queue refuses a second live row."""
+    placebo is not written yet has it queued, on a retry too: the queue refuses a second live row.
+    With `rescreen`, the candidate's second result (`library.RESCREEN` after its name and its steps), on
+    the long window `rescreenable` allows it; every refusal comes before anything is planned or
+    counted, and the first result and plan are left as they are."""
     stamp, _batch, cand, _at = the_batch(batch_path, cid)
-    name = library.result_name(stamp, cid)
+    name = library.result_name(stamp, cid, rescreen)
+    tag = f"{cid}{library.RESCREEN if rescreen else ''}"
     done = next((p for lic in (True, False) if (p := paths.library_dir(lic) / f"{name}.json").exists()), None)
     if done is not None:
         out = {"ok": True, "path": str(done), "already": True}
     else:
-        path = plan_path(stamp, cid)
+        path = plan_path(stamp, cid, rescreen)
         planned = None
-        if not path.exists():
+        if not path.exists() and rescreen:
+            again = rescreenable(batch_path, cid)
+            planned = plan_candidate(
+                batch_path, cid, again["start"], again["end"], again["source"], library.STORE_SPAN,
+                again["earlier"],
+            )  # fmt: skip
+        elif not path.exists():
             planned = plan_candidate(batch_path, cid, *suggested(cand))
         out = {**run_plan(path), "planned": planned is not None}
     written = library.named(name)
@@ -502,7 +590,7 @@ def screen(batch_path: Path, cid: str) -> dict:
     if not store:
         return out
     if not library.reasons_kept(*written):  # a result written before reasons were kept
-        out["reasons"] = ab.queue_step(STUDY, DRIVER, ["reasons", "--result", name], f"{stamp}-{cid}-reasons")
+        out["reasons"] = ab.queue_step(STUDY, DRIVER, ["reasons", "--result", name], f"{stamp}-{tag}-reasons")
     due = {f: not placebo.file_for(written[0], filtered=f).exists() for f in placebo.CONTROLS}
     if not any(due.values()):
         return out
@@ -511,7 +599,7 @@ def screen(batch_path: Path, cid: str) -> dict:
         if due[False]:
             out["placebo"] = {"queued": False, "error": refused}
         return out
-    step = f"{stamp}-{cid}-placebo"
+    step = f"{stamp}-{tag}-placebo"
     if signal and due[False]:
         out["placebo"] = ab.queue_step(STUDY, DRIVER, ["placebo", "--result", name], step)
     if due[True] and placebo.filters_of(plan.get("arm") or {}):
@@ -671,7 +759,11 @@ def cmd_adapt(args) -> int:
 
 
 def cmd_screen(args) -> int:
-    return _answer(lambda: screen(Path(args.batch), args.candidate))
+    return _answer(lambda: screen(Path(args.batch), args.candidate, args.rescreen))
+
+
+def cmd_rescreens(args) -> int:
+    return _answer(lambda: rescreens(Path(args.batch), args.candidate))
 
 
 def cmd_coverage(args) -> int:
@@ -710,7 +802,19 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="the candidate's id in the batch: c1, c2, .., or a copy's: c1a1, ..",
     )
+    sc.add_argument(
+        "--rescreen",
+        action="store_true",
+        help="screen it again on its long window, as a second result: only where no point of the "
+        "first had enough trades to be read",
+    )
     sc.set_defaults(fn=cmd_screen)
+    rr = sub.add_parser(
+        "rescreens", help="whether each candidate may be screened again on its long window; writes nothing"
+    )
+    rr.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
+    rr.add_argument("--candidate", required=True, action="append", help="a candidate's id; once or more")
+    rr.set_defaults(fn=cmd_rescreens)
     cv = sub.add_parser(
         "coverage", help="each candidate's state and, where not covered, its fixes; writes nothing"
     )
@@ -728,7 +832,9 @@ def main(argv: list[str] | None = None) -> int:
         "placebo", help="replay a result's passing points at random entry minutes (the queue's)"
     )
     pb.add_argument(
-        "--result", required=True, help="the result's name, library-YYMMDDHHMM-cN (a copy's -cNaM)"
+        "--result",
+        required=True,
+        help="the result's name, library-YYMMDDHHMM-cN (a copy's -cNaM, a re-screen's with w after)",
     )
     pb.add_argument(
         "--filtered", action="store_true", help="the filtered control: inside the signal's filters"

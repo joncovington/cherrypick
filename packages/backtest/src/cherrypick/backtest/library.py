@@ -78,6 +78,9 @@ KIND_RESULT = "library"
 SUGGESTED, STORE_SPAN = "suggested", "store_span"
 #: A window a person named to the `plan` verb: neither rule's, so its points share neither's spread.
 BY_HAND = "by_hand"
+#: What a re-screen's name ends in: a second result of a candidate whose first nobody could read, on
+#: its `STORE_SPAN` window (`library_screen.rescreenable`). Its plan and result carry `earlier`.
+RESCREEN = "w"
 #: Why each point's sessions did not enter, replayed afterwards for a result written before its rows
 #: kept them (`reasons_file`). Never a result: `_docs` reads `KIND_RESULT` only.
 KIND_REASONS = "library-reasons"
@@ -265,14 +268,15 @@ def adapted_candidate(scout: Mapping[str, Any], derived: Mapping[str, Any], copy
     return copy.deepcopy(dict(cand))
 
 
-def result_name(stamp: str, cid: str) -> str:
-    """`library-<batch stamp>-<candidate id>`: never a Builder run's, idea search's, grid's or variant
-    batch's name, so none of their readers takes a design-only run for a whole one."""
+def result_name(stamp: str, cid: str, rescreen: bool = False) -> str:
+    """`library-<batch stamp>-<candidate id>`, a re-screen's with `RESCREEN` after it: never a Builder
+    run's, idea search's, grid's or variant batch's name, so none of their readers takes a design-only
+    run for a whole one."""
     if not (isinstance(stamp, str) and STAMP.match(stamp)) or not (
         isinstance(cid, str) and CANDIDATE_ID.match(cid)
     ):
         raise Refused("a batch stamp is YYMMDDHHMM and a candidate id c1, c2, .. (a copy's c1a1, ..)")
-    return f"{PREFIX}{stamp}-{cid}"
+    return f"{PREFIX}{stamp}-{cid}{RESCREEN if rescreen else ''}"
 
 
 def window(first: str, last: str) -> dict[str, str]:
@@ -357,6 +361,45 @@ def enough(trades: int, sessions: int) -> bool:
     return trades >= MIN_TRADES and sessions >= MIN_SESSIONS
 
 
+def readable(doc: Mapping[str, Any]) -> bool:
+    """Whether any point of a result reached the floor (`enough`): somebody could read it, so its
+    candidate is never screened again on another window."""
+    return any(enough(int(r.get("trades") or 0), int(r.get("sessions") or 0)) for r in doc.get("rows") or [])
+
+
+def earlier_look(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """What a re-screen keeps of the first result: its name, its window and the sessions it replayed
+    (its design part's days, for a result written before the span was kept; none, for one that
+    replayed no session)."""
+    w = doc.get("window") or {}
+    span = {"first": w.get("first"), "last": w.get("design_last")}
+    if "replayed" in doc:
+        span = doc["replayed"] or {}
+    return {
+        "name": doc.get("name"),
+        "window": dict(w),
+        "replayed": {k: span.get(k) for k in ("first", "last")},
+    }
+
+
+def earlier_read(result: Mapping[str, Any]) -> str | None:
+    """The days of a re-screen's held-out part its earlier screen replayed, as words for the draft, or
+    None where the result is no re-screen or the earlier screen read none of them."""
+    before = result.get("earlier")
+    if not isinstance(before, Mapping):
+        return None
+    w, span = result.get("window") or {}, before.get("replayed") or {}
+    if not all((span.get("first"), span.get("last"), w.get("split"), w.get("last"))):
+        return None
+    first, last = max(str(span["first"]), str(w["split"])), min(str(span["last"]), str(w["last"]))
+    if first > last:
+        return None
+    return (
+        f"an earlier screen of this candidate ({before.get('name')}) replayed {first}..{last} of it, "
+        "and no point of that screen had enough trades to be read"
+    )
+
+
 def read(trades: list[Mapping[str, Any]], split: str) -> dict[str, Any]:
     """One point's design read: trades and sessions entered before the split, the net after fees and
     slippage, the net at `STRESS` times those costs, and the provisional pass."""
@@ -422,6 +465,8 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
     w = result.get("window") or {}
     setting = "" if point == BASE else f", {row.get('words') or point}"
     adapted_from = c.get("adapted") if isinstance(c.get("adapted"), Mapping) else None
+    held = f"the held-out part {w.get('split')}..{w.get('last')}"
+    seen = earlier_read(result)
     return {
         "id": None,
         "study": None,
@@ -441,7 +486,8 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
         "expected": "positive: the strategy pays after costs",
         "sample": (
             f"design {w.get('first')}..{w.get('design_last')}, split fixed at {w.get('split')} when the "
-            f"candidate was planned; the held-out part {w.get('split')}..{w.get('last')} was never replayed"
+            f"candidate was planned; "
+            + (f"{held} was not replayed by this screen; {seen}" if seen else f"{held} was never replayed")
         ),
         "rule": (
             "one replay of the held-out sessions: the net after fees and slippage is positive, and still "
@@ -758,6 +804,7 @@ def results() -> dict[str, Any]:
             **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
                                        "library_trials", "generated_at")},
             "window_rule": doc.get("window_rule") or SUGGESTED,
+            "earlier": doc.get("earlier"),
             "licensed": licensed,
             "candidate": {k: (doc.get("candidate") or {}).get(k)
                           for k in ("id", "name", "title", "mechanism", "sources", "adapted")},
@@ -786,7 +833,7 @@ def results() -> dict[str, Any]:
     return {"ok": True, "results": rows, "library_trials": trials, "ranking": ranking}
 
 
-RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*(?:a[1-9][0-9]*)?$")
+RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*(?:a[1-9][0-9]*)?{RESCREEN}?$")
 
 
 def named(rid: str) -> tuple[Path, dict[str, Any]] | None:

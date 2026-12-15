@@ -107,6 +107,9 @@ Subcommands:
                        now, with possible fixes per uncovered need. Reads only; queues no fetch.
   library-requeue      Screen again each refused library candidate our data covers now (the
                        library-requeue job runs it). Adds queue rows only.
+  library-rescreen     Screen once more, on its long window, each library candidate whose first
+                       result had no point with enough trades to be read. Dry run unless --apply;
+                       adds queue rows only.
   queue-list           The research queue's rows, newest first (--study narrows), why a queued one
                        waits, and where a finished one's result is.
   queue-cancel         Cancel a queued task (--task-id).
@@ -2012,6 +2015,17 @@ def cmd_library_requeue(cfg, args) -> None:
     _emit(libraryqueue.requeue(cfg, {}))
 
 
+def cmd_library_rescreen(cfg, args) -> None:
+    """Queue the second screen, on its long window, of each candidate whose first result nobody could
+    read (orchestrator/libraryqueue.py `rescreen`). Dry run unless --apply; adds queue rows only."""
+    from cherrypick.orchestrator import libraryqueue
+
+    out = libraryqueue.rescreen(cfg, {"apply": bool(args.apply)})
+    _emit(out)
+    if not out.get("ok"):
+        sys.exit(1)
+
+
 def cmd_queue_list(cfg, args) -> None:
     """The queue's rows, newest first, each queued one with why it waits now and its `position` in the
     order the runner would take them (`researchqueue.queue_order`)."""
@@ -3342,6 +3356,7 @@ def build_parser() -> argparse.ArgumentParser:
             "fullset-refresh",
             "library-uncovered",
             "library-requeue",
+            "library-rescreen",
             "queue-list",
             "queue-cancel",
             "queue-stop",
@@ -3529,7 +3544,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--apply",
         action="store_true",
         help="For migrate-home: perform the move; for retests: queue the rows (default is a dry run); "
-        "for automations-legs-convert: write the converted legs; "
+        "for automations-legs-convert: write the converted legs; for library-rescreen: queue the rows; "
         "for migrations: run the pending migrations",
     )
     parser.add_argument(
@@ -3858,6 +3873,7 @@ def main() -> None:
         "fullset-refresh": lambda: cmd_fullset_refresh(cfg, args),
         "library-uncovered": lambda: cmd_library_uncovered(cfg, args),
         "library-requeue": lambda: cmd_library_requeue(cfg, args),
+        "library-rescreen": lambda: cmd_library_rescreen(cfg, args),
         "queue-list": lambda: cmd_queue_list(cfg, args),
         "queue-cancel": lambda: cmd_queue_cancel(args),
         "queue-stop": lambda: cmd_queue_stop(args),

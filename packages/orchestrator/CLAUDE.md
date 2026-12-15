@@ -235,7 +235,10 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   each uncovered need with its fixes, and a full-set addition with `fullset_plan`'s estimate. It queues
   no fetch. The `library-requeue` job (`run.py library-requeue`, hourly, on with the queue) retries the
   failed row of each one now covered (`researchqueue.retry`), and never a row that failed for another
-  reason. The `research-auto-queue` job (`run.py queue-auto`, every 5 minutes, on with the queue;
+  reason. `library_rescreen` (`run.py library-rescreen`, run by hand, a dry run unless `--apply`) queues
+  one `screen --rescreen` row, step `<stamp>-<id>w`, for each library result that has no re-screen and
+  that the script's `rescreens` verb reads as eligible (no point of it had enough trades to be read, and
+  the stores now hold a longer window); the script decides, and refuses again when the row runs. The `research-auto-queue` job (`run.py queue-auto`, every 5 minutes, on with the queue;
   `studyautoqueue.py`) queues the chain of each declared study whose script is committed. `library_results` and `library_declare` (#1733) ask
   the backtest's own `library results|declare` by subprocess, a result's name and a point checked by
   shape first; the backtest decides whether a point may be declared, and the drafted row is written
