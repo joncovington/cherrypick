@@ -223,3 +223,20 @@ def test_the_next_monthly_expiry_is_never_more_than_its_reach_away():
         d += timedelta(days=1)
     assert worst <= cal.MONTHLY_REACH
     assert worst >= cal.MONTHLY_REACH - 1  # the bound is tight, not a guess left loose
+
+
+def test_fomc_is_bundled_from_2000_from_the_feds_own_pages():
+    """Shown to fail: FOMC was unknown before 2025, so a gate on it passed every earlier session."""
+    assert all(cal.fomc_year_known(y) for y in range(2000, 2028))
+    assert not cal.fomc_year_known(1999)
+    for y in range(2000, 2025):
+        days = cal.fomc_dates(y)
+        assert len(days) == (7 if y == 2020 else 8), y
+        assert all(d.year == y and d.weekday() in (cal.TUE, cal.WED, cal.THU) for d in days), y
+        assert all(cal.is_trading_day(d) for d in days), y
+    # A few the Fed's pages give, checked by hand: the last day of each scheduled meeting.
+    assert date(2008, 12, 16) in cal.fomc_dates(2008) and date(2008, 1, 22) not in cal.fomc_dates(2008)
+    assert date(2003, 9, 16) in cal.fomc_dates(2003) and date(2003, 9, 15) not in cal.fomc_dates(2003)
+    assert date(2018, 11, 8) in cal.fomc_dates(2018)
+    assert date(2024, 11, 7) in cal.fomc_dates(2024)
+    assert date(2020, 3, 15) not in cal.fomc_dates(2020) and date(2020, 3, 3) not in cal.fomc_dates(2020)
