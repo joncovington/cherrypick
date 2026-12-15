@@ -1495,6 +1495,7 @@ def _offering(monkeypatch, *windows):
         for a, name, thin in windows
     ]
     monkeypatch.setattr(ls, "offered", lambda arm: offered)
+    monkeypatch.setattr(ls, "kept_current", lambda source: source != "stale")
 
 
 def test_screen_plans_on_the_longest_window_its_stores_all_cover(world, monkeypatch):
@@ -1516,6 +1517,25 @@ def test_screen_plans_on_the_longest_window_its_stores_all_cover(world, monkeypa
     assert got["results"][0]["window_rule"] == library.STORE_SPAN
     assert all(r["window_rule"] == library.STORE_SPAN for r in got["results"][0]["rows"])
     assert all(p["window_rule"] == library.STORE_SPAN for p in got["ranking"])
+
+
+def test_the_long_window_comes_from_a_store_kept_current(world, monkeypatch):
+    """Shown to fail: the earliest start won whichever store held it, one nothing refreshes included."""
+    batch, _seen = world
+    _offering(monkeypatch, (FIRST, "own", False), ("2015-01-02", "stale", False), (LONG_FIRST, "deep", False))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0, out
+    plan = json.loads(ls.plan_path(STAMP, "c1").read_text(encoding="utf-8"))
+    assert plan["window"] == library.window(LONG_FIRST, LAST) and plan["source"] == "deep"
+
+
+def test_a_vendor_store_is_kept_current_only_when_refreshed():
+    from cherrypick.backtest import stores
+
+    assert "SPX-60s-full.db" in stores.REFRESHED and "QQQ-60s-wide.db" not in stores.REFRESHED
+    assert ls.kept_current("vendor-0dte-spx-60s-full") is True
+    assert ls.kept_current("vendor-0dte-qqq-60s-wide") is False
+    assert ls.kept_current("no-such-source") is False
 
 
 def test_a_candidate_no_store_holds_longer_keeps_the_suggested_window(world, monkeypatch):

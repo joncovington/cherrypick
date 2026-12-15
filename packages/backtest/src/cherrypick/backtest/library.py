@@ -72,8 +72,8 @@ KIND_PLAN = "library-plan"
 #: A copy of one scout candidate with one named change (`adapt`), sealed and written once.
 KIND_ADAPTED = "library-adapted-batch"
 KIND_RESULT = "library"
-#: What fixed a plan's window: the module's suggestion (its last twelve months), or the longest span
-#: the candidate's stores cover whole (`library_screen.long_window`). A plan or result written before
+#: What fixed a plan's window: the module's suggestion (its last twelve months), or the earliest
+#: start a store kept current covers whole (`library_screen.long_window`). A plan or result written before
 #: the rule was kept reads `SUGGESTED`.
 SUGGESTED, STORE_SPAN = "suggested", "store_span"
 #: A window a person named to the `plan` verb: neither rule's, so its points share neither's spread.

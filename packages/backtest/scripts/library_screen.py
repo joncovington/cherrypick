@@ -29,8 +29,9 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
 - **screen** is the two as the research queue runs them for one candidate (the orchestrator's
   `library_queue`): whether our data covers it from the automations module's own suggestion
   (`drafts.draft` from shipped defaults only, which writes nothing; a candidate our data does not cover,
-  or whose chains need different stores, is refused and never counted), its window the longest its
-  stores cover whole (`long_window`: the earliest-starting window the module offers that is not thin,
+  or whose chains need different stores, is refused and never counted), its window the earliest
+  start a store kept current covers whole (`long_window`: of the windows the module offers from a
+  store kept current, the earliest-starting that is not thin,
   else the suggestion's twelve months, and the suggestion's too for a candidate reading an event the
   calendar does not hold over the long one; `window_rule` in the plan says which), then `plan`, then
   `run`. A retry
@@ -194,6 +195,21 @@ def offered(arm: dict) -> list[dict]:
     )
 
 
+def kept_current(source: str) -> bool:
+    """Whether a store is one a new screen may plan a long window on: one of our own, or a vendor store
+    kept current (`stores.REFRESHED`). A vendor store nothing refreshes stays for reproducing finished
+    results and takes no new reader; a source the registry does not name is not kept current."""
+    from cherrypick.core import sources
+
+    from cherrypick.backtest import stores
+
+    try:
+        probe = sources.by_name(source).probe
+    except KeyError:
+        return False
+    return probe.backend != "store_cache" or probe.where in stores.REFRESHED
+
+
 def named_events(arm: dict) -> set[str]:
     """Every event label the automation reads: the ones it skips entries on, the ones its exit closes
     ahead of (`exit.avoid_events`) and the ones its signals name."""
@@ -205,8 +221,9 @@ def named_events(arm: dict) -> set[str]:
 
 def long_window(cand: dict, window: list[str]) -> dict | None:
     """The window a new screen takes in place of the suggestion's twelve months: of the windows the
-    stores offer whole (`offered`), the one that starts earliest and is not thin, the first offered on
-    a tie; None where none starts before the suggestion's. None too where the candidate reads an event
+    stores offer whole (`offered`), among those from a store kept current (`kept_current`) the one
+    that starts earliest and is not thin, the first offered on a tie; None where none starts before
+    the suggestion's. None too where the candidate reads an event
     whose dates the calendar does not hold over all of it: an unknown date passes its gate, so the
     candidate would trade through events its rule skips. Never chosen by a person."""
     try:
@@ -215,7 +232,9 @@ def long_window(cand: dict, window: list[str]) -> dict | None:
         return None
     best = None
     for w in offered(arm):
-        if not w.get("thin") and (best is None or w["start"] < best["start"]):
+        if w.get("thin") or not kept_current(str(w.get("source") or "")):
+            continue
+        if best is None or w["start"] < best["start"]:
             best = w
     if best is None or not window or best["start"] >= window[0]:
         return None
@@ -463,8 +482,8 @@ def cmd_run(args) -> int:
 
 def screen(batch_path: Path, cid: str) -> dict:
     """One candidate from batch to result, as the research queue runs it: its window (`suggested`: the
-    longest its stores cover, else the module's suggestion), its plan (kept from an earlier attempt,
-    so a retry replays the same plan), its run. A
+    earliest start a store kept current covers, else the module's suggestion), its plan (kept from an
+    earlier attempt, so a retry replays the same plan), its run. A
     candidate already screened answers with its result and replays nothing. A signal candidate whose
     placebo is not written yet has it queued, on a retry too: the queue refuses a second live row."""
     stamp, _batch, cand, _at = the_batch(batch_path, cid)

@@ -457,10 +457,11 @@ not cover, or whose chains need different stores, is refused and never counted),
 then `plan`, then `run`,
 keeping an earlier attempt's plan on a retry; a candidate already screened answers with its result.
 **The window a new screen plans on** (`library_screen.long_window`, `window_rule` in the plan and the
-result) is the longest the candidate's stores cover whole: of the windows the automations module offers
+result) starts as early as a store kept current covers whole: of the windows the automations module offers
 a run from what the stores hold (`enrollment.windows`, the Builder's own list, the vendor's while the
-licence allows new work), the one that starts earliest and is not thin, the first offered on a tie
-(`store_span`). Where none starts before the suggestion's twelve months, the suggestion's window and
+licence allows new work), among those from a store kept current (one of our own, or a vendor store in `stores.REFRESHED`) the
+one that starts earliest and is not thin, the first offered on a tie (`store_span`). A vendor store
+nothing refreshes is never taken, however far back it reaches. Where none starts before the suggestion's twelve months, the suggestion's window and
 store (`suggested`). No person chooses it. A candidate that reads an event whose dates the calendar does
 not hold over all of the long window (one it skips entries on, one its exit closes ahead of, or one a signal names) keeps the suggested window,
 since an unknown date passes its gate and it would trade through events its rule skips. Whether our data
