@@ -806,3 +806,7 @@ file. The early items' provisional looks and pass tests are in
 ### 150. Item 98's published 10:30 SPX condor, read once over every stored session from 2020
 
 [Declaration](items/item150.md)
+
+### 151. Item 58's 15:55 SPX condor, read once from 2020 and settled at the official close
+
+[Declaration](items/item151.md)
