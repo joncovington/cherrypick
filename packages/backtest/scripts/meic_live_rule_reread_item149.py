@@ -39,6 +39,7 @@ from pathlib import Path
 
 from cherrypick.core import calendar as cal
 from cherrypick.core import home, robustness
+from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import cli, common
@@ -155,7 +156,7 @@ def run_settings() -> dict:
 
 
 # --------------------------------------------------------------------------- the replay
-def replay(smoke: bool, rep) -> dict:
+def replay(smoke: bool, rep: core_progress.Reporter) -> dict:
     """One runner run over the window (its first weeks on a smoke): each replayed arm's session rows,
     every entry's ledger row, the sessions the store held and the ones the replay refused."""
     sys.path.insert(0, str(Path(__file__).parent))
@@ -299,7 +300,7 @@ def fallback_rows(run: dict, held: dict, wide_arm: str, rate) -> tuple[list[dict
     return rows, split
 
 
-def trades(inputs: RunInputs, conn, rep) -> common.Fills:
+def trades(inputs: RunInputs, conn, rep: core_progress.Reporter) -> common.Fills:
     """Each judged arm's observations from one run, and what is reported beside them."""
     if inputs.run is None:
         inputs.run = replay(inputs.smoke, rep)
