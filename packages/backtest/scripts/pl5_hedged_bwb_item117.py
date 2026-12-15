@@ -1,7 +1,7 @@
 """Item 117: a video's hedged put broken-wing butterfly on SPX: does it earn its keep after costs, on
 the capital it ties up?
 
-The declaration is research/edge-hypotheses-plan.md section 117; this script runs it. Results are
+The declaration is research/items/item117.md; this script runs it. Results are
 derived from licensed data and stay under the backtest results directory, never the repo.
 
 - `plan`: write the intraday requests this study reads (`{results}/intraday_requests.json`): the full

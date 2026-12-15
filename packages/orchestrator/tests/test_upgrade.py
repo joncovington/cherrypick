@@ -279,6 +279,39 @@ def test_an_armed_live_loop_refuses_and_nothing_happens(world):
     assert not world.acted()
 
 
+def _standing_ladder_arm(world, *, persists=True, date="2026-12-01"):
+    world.armed = ["ladder"]
+    rec = {"date": date, "persists": persists, "disarm_time": "16:30"}
+    (world.home / "state" / "ladder-live-arm.json").write_text(json.dumps(rec), encoding="utf-8")
+
+
+def test_a_standing_arm_outside_its_trading_window_does_not_refuse(world):
+    _standing_ladder_arm(world)
+    for now in (SAT_NOON, TUE_EVENING, datetime(2026, 11, 10, 7, 0, tzinfo=ET)):
+        world.now = now
+        assert world.upgrade(dry_run=True, force_window=True).ok, now
+
+
+def test_a_standing_arm_inside_its_trading_window_refuses(world):
+    _standing_ladder_arm(world)
+    world.now = TUE_NOON
+    assert any("ladder has a live loop armed" in r for r in refusal(world, force_window=True))
+    assert not world.acted()
+
+
+def test_a_standing_arm_on_a_holiday_does_not_refuse(world, monkeypatch):
+    _standing_ladder_arm(world)
+    world.now = TUE_NOON
+    monkeypatch.setattr(upgrade.timeutil, "load_holidays", lambda: {"2026-11-10"})
+    assert world.upgrade(dry_run=True, force_window=True).ok
+
+
+def test_a_per_day_arm_refuses_at_any_hour(world):
+    _standing_ladder_arm(world, persists=False, date="2026-11-10")
+    world.now = datetime(2026, 11, 10, 7, 0, tzinfo=ET)
+    assert any("ladder has a live loop armed" in r for r in refusal(world, force_window=True))
+
+
 def test_an_open_live_position_refuses_and_nothing_happens(world):
     world.expected = {"meic": {"ok": True, "armed_today": False, "legs": [{"x": 1}, {"x": 2}], "pending": 0}}
     assert any("meic holds 2 open live leg(s)" in r for r in refusal(world))

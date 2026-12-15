@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 
-from cherrypick.automations import cli, groupread
+from cherrypick.automations import cli, db, groupread
 
 ARMS = {"a": {"group": "g"}, "b": {"group": "g"}, "c": {"group": None}}
 SPEC = {"g": {"enabled": True, "allocation": 10000, "max_risk": 2000, "shares": {"a": 60, "b": 40}}}
@@ -185,3 +185,27 @@ def test_the_cli_reads_no_ledger_as_no_trades(tmp_path, capsys, monkeypatch):
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and all(g["line"]["trades"] == 0 for g in out["groups"])
     assert not (tmp_path / "none.db").exists()
+
+
+def test_the_cli_hands_groups_a_past_sessions_pending_row_as_missed(tmp_path, capsys, monkeypatch):
+    cfg = tmp_path / "automations.json"
+    cfg.write_text(json.dumps({}), encoding="utf-8")
+    path = str(tmp_path / "paper_trades.db")
+    conn = db.connect(path)
+    db.save_entry(
+        conn,
+        {
+            "arm": "a",
+            "symbol": "SPX",
+            "entry_session": "2026-11-17",
+            "outcome": "pending",
+            "refusal": "max_open",
+        },
+    )
+    conn.close()
+    seen = []
+    monkeypatch.setattr(
+        groupread, "read", lambda arms, groups, positions, register: seen.append(register) or {}
+    )
+    assert cli.main(["--config", str(cfg), "--db", path, "groups-read"]) == 0
+    assert [r["outcome"] for r in seen[0]] == ["missed"]

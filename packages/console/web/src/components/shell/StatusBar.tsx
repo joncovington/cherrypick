@@ -1,5 +1,5 @@
 import { useWsState } from "../../lib/useQuote";
-import { useMorningReport, useOverview, useStatus } from "../../lib/api";
+import { useMorningReport, useOverview, useStatus, useUniverseAge } from "../../lib/api";
 import { LivenessChips } from "./LivenessChips";
 import { VersionChip } from "./VersionChip";
 import { useFeaturesFailure } from "../../lib/useFeatures";
@@ -42,6 +42,19 @@ function MorningChip() {
       {phase.gatesMeasured !== null &&
         phase.gatesTotal !== null &&
         ` · ${String(phase.gatesMet ?? 0)} of ${String(phase.gatesTotal)} measured gates met`}
+    </span>
+  );
+}
+
+/** The stock universe's nightly build and its watchlist sync: shown only when one of them missed a
+ *  night or the sync was refused or did not read back as sent. Quiet otherwise. */
+export function UniverseAgeChip() {
+  const problems = useUniverseAge().data?.problems ?? [];
+  if (problems.length === 0) return null;
+  return (
+    <span className="chip chip-warn" title={problems.join(" · ")}>
+      {problems[0]}
+      {problems.length > 1 && ` +${String(problems.length - 1)}`} ⚠
     </span>
   );
 }
@@ -100,6 +113,7 @@ export function StatusBar() {
           </span>
         )}
         <MorningChip />
+        <UniverseAgeChip />
         <VersionChip />
       </div>
     </div>

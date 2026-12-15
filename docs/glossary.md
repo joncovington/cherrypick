@@ -72,7 +72,8 @@ and what all automation runs.
 **Research item** — One numbered question in the suite's research queue (for example item 57, the weekly
 index put). Each is declared with a pass test before it is run, then recorded as pass, fail or open, and
 the verdicts decide which arms a module carries. They are tracked in
-[edge-hypotheses-plan.md](../research/edge-hypotheses-plan.md) (each declaration) and the register on your machine,
+[research/items/](../research/items/) (each declaration, listed in
+[edge-hypotheses-plan.md](../research/edge-hypotheses-plan.md)) and the register on your machine,
 `data/research/hypotheses.json` under the home (each status and verdict).
 
 **Shield arms** — PMCC's arms (`shield`, `shield_hold`, `shield_guard`): a deep-in-the-money long call held

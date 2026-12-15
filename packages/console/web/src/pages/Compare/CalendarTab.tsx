@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import type { PnlCalendarResult, PnlDay, PnlExcursion, PnlTrade, TradingMode } from "@console/shared";
 import { Link } from "react-router-dom";
 import { Card } from "../../components/DataTable";
+import { WarnChip } from "../../components/WarnChip";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { FilterGroup } from "../../components/FilterSort";
 import { Section } from "../../components/Section";
@@ -205,14 +206,28 @@ export function ExcursionView({ x }: { x: PnlExcursion }) {
           exit {fmtMoney(x.endpoint)}
           {x.reconciles === true && <span className="muted"> · equals the recorded gross</span>}
           {x.reconciles === false && (
-            <span className="chip chip-warn" style={{ marginLeft: 6 }}>
-              does not reconcile with the recorded gross {fmtMoney(x.gross ?? null)}
+            <span className="card-warns" style={{ marginLeft: 6 }}>
+              <WarnChip tone="bad" label="does not reconcile" title="Excursion exit differs from the recorded gross">
+                The excursion's exit {fmtMoney(x.endpoint)} does not reconcile with the recorded gross {fmtMoney(x.gross ?? null)}.
+              </WarnChip>
             </span>
           )}
         </span>
       )}
-      <span style={{ width: 160, height: 26, display: "inline-block" }}>
-        <Spark values={values} domain={domain} title="mark P&L from entry to exit" />
+      <span style={{ display: "inline-block" }}>
+        <span style={{ width: 160, height: 26, display: "block" }}>
+          <Spark values={values} domain={domain} title="mark P&L from entry to exit" />
+        </span>
+        <div className="pf-legend pf-legend-small">
+          <span>
+            <span
+              className="pf-swatch"
+              style={{ background: (values[values.length - 1] ?? 0) >= 0 ? "var(--pos)" : "var(--neg)" }}
+              aria-hidden="true"
+            />
+            mark P&amp;L from entry to exit
+          </span>
+        </div>
       </span>
       <span className="muted">
         {EXCURSION_BASIS[x.basis ?? ""] ?? x.basis} · {String(x.ticks ?? 0)} ticks
@@ -339,12 +354,11 @@ export function TradesTable({
         </table>
       </div>
       {!reconciles && (
-        <p style={{ fontSize: 11 }}>
-          <span className="chip chip-warn" style={{ marginRight: 6 }}>
-            does not reconcile
-          </span>
-          these trades sum to {fmtMoney(sum)}, the cell says {fmtMoney(cellNet)}
-        </p>
+        <span className="card-warns">
+          <WarnChip tone="bad" label="does not reconcile" title="Trades do not sum to the cell">
+            These trades sum to {fmtMoney(sum)}, the cell says {fmtMoney(cellNet)}.
+          </WarnChip>
+        </span>
       )}
     </>
   );
@@ -426,6 +440,45 @@ export function windowNote(data: PnlCalendarResult): string {
   return `${data.mode} · settled net per session, from ${data.from ?? "the first session"} — the suite window, not each arm's era`;
 }
 
+/** The days a calendar view sums: history arms (#1579) count only when picked, never pooled into a total. */
+function calendarScope(data: PnlCalendarResult, visible: (module: string) => boolean, module: string | null, arm: string | null) {
+  const shown = data.days.filter((d) => visible(d.module));
+  const inModule = shown.filter((d) => module === null || d.module === module);
+  const rows = inModule.filter((d) => (arm === null ? !d.history : d.tag === arm));
+  const leftOut = arm === null ? inModule.filter((d) => d.history).length : 0;
+  return { rows, leftOut };
+}
+
+/** The calendar card's warning chips: modules whose read failed, and the history sessions left out of the totals. */
+export function CalendarWarnings({
+  data,
+  visible,
+  module = null,
+  arm = null,
+}: {
+  data: PnlCalendarResult;
+  visible: (module: string) => boolean;
+  module?: string | null;
+  arm?: string | null;
+}) {
+  const { leftOut } = calendarScope(data, visible, module, arm);
+  const failures = data.failures.filter((f) => visible(f.module));
+  return (
+    <>
+      {failures.map((f) => (
+        <WarnChip key={f.module} tone="bad" label={`${f.module} unread`} title={`${f.module} could not be read`}>
+          {f.module} could not be read: {f.error}
+        </WarnChip>
+      ))}
+      {leftOut > 0 && (
+        <WarnChip label={`left out (${String(leftOut)})`} title="History arms left out of the totals">
+          {leftOut} {leftOut === 1 ? "session" : "sessions"} of history arms left out of these totals; pick a module and the arm to see one.
+        </WarnChip>
+      )}
+    </>
+  );
+}
+
 /** The module and arm the calendar is narrowed to, behind filter & sort; `button` is for the card head, `body` for its top. */
 function useCalendarFilter(data: PnlCalendarResult | undefined, visible: (module: string) => boolean) {
   const [module, setModule] = useState<string | null>(null);
@@ -499,35 +552,16 @@ export function CalendarView({
   arm?: string | null;
 }) {
   const [picked, setPicked] = useState<string | null>(null);
-  const shown = data.days.filter((d) => visible(d.module));
-  // A history arm (#1579) counts only when it is the arm picked: never pooled into a total, and the
-  // days it leaves out are said, so the totals are not read as the whole suite.
-  const inModule = shown.filter((d) => module === null || d.module === module);
-  const rows = inModule.filter((d) => (arm === null ? !d.history : d.tag === arm));
-  const leftOut = arm === null ? inModule.filter((d) => d.history).length : 0;
+  const { rows } = calendarScope(data, visible, module, arm);
   const totals = totalsBySession(rows);
   const months = [...new Set(rows.map((d) => d.session.slice(0, 7)))].sort().reverse();
-  const failures = data.failures.filter((f) => visible(f.module));
   const pickedTotal = picked === null ? undefined : totals.get(picked);
   return (
     <>
-      {failures.map((f) => (
-        <p key={f.module} className="muted" style={{ fontSize: 12 }}>
-          <span className="chip chip-warn" style={{ marginRight: 6 }}>
-            {f.module}
-          </span>
-          could not be read — {f.error}
-        </p>
-      ))}
       {months.length === 0 ? (
         <p className="muted">nothing settled in this window</p>
       ) : (
         months.map((m) => <MonthGrid key={m} month={m} totals={totals} picked={picked} onPick={setPicked} />)
-      )}
-      {leftOut > 0 && (
-        <p className="muted" style={{ fontSize: 12 }}>
-          {leftOut} {leftOut === 1 ? "session" : "sessions"} of history arms left out of these totals; pick a module and the arm to see one
-        </p>
       )}
       {picked !== null && pickedTotal !== undefined && <DayDetail key={picked} session={picked} total={pickedTotal} mode={data.mode} />}
     </>
@@ -562,6 +596,7 @@ export function CalendarTab() {
           updatedAt={dataUpdatedAt}
           isError={isError}
           controls={data === undefined ? null : filter.button}
+          warnings={data === undefined ? null : <CalendarWarnings data={data} visible={visible} module={filter.module} arm={filter.arm} />}
           help={CALENDAR_HELP}
         >
           {isLoading || data === undefined ? (

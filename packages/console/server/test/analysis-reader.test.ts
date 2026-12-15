@@ -101,6 +101,14 @@ describe("readModuleAnalysis", () => {
     expect(out.groups).toEqual([{ tag: "control", analysis: ARM, standing: { kind: "trading", since: null } }]);
   });
 
+  it("passes core's count of modelled closes through as core spells it, and leaves an arm without one bare (#1742)", async () => {
+    const floored = { ...ARM, modeled: { floor_settled: 1 } } as ArmAnalysis;
+    setAnalysisCaller(() => ({ ...OK, analysis: { ...OK.analysis, groups: { control: floored, other: ARM } } }));
+    const out = await readModuleAnalysis(fakeConfig(null), "flies", "ALL");
+    expect(out.groups.find((g) => g.tag === "control")?.analysis.modeled).toEqual({ floor_settled: 1 });
+    expect(out.groups.find((g) => g.tag === "other")?.analysis).not.toHaveProperty("modeled");
+  });
+
   it("bounds era='current' to the suite epoch and pmcc to its stamped era, as performance does", async () => {
     const seen: Array<[string, string | null, string | null]> = [];
     setAnalysisCaller((_db, schema, start, _end, era) => {
@@ -177,7 +185,7 @@ const FULL = {
     ],
   },
   session_streaks: { current: { kind: "loss", length: 3 } },
-  capital: { peak_risk: { peak: 2162.85 }, return_on_peak_risk: -1.3365, max_drawdown_over_peak_risk: 1.5625 },
+  capital: { peak_risk: { peak: 2162.85, span: "one_session" }, return_on_peak_risk: -1.3365, max_drawdown_over_peak_risk: 1.5625 },
   execution: { breakeven_multiple: null },
   window: { scope: "arm_era", start: "2026-10-05", break: null, reason: "the module's latest book-wide break" },
 } as unknown as ArmAnalysis;
@@ -211,6 +219,7 @@ describe("the Compare risk tab's rows", () => {
       sessions: 9,
       net: -2890.62,
       peakRisk: 2162.85,
+      peakSpan: "one_session",
       netOverLargestPeak: -1.3365,
       maxDrawdown: 3379.47,
       drawdownOverPeak: 1.5625,
@@ -230,6 +239,6 @@ describe("the Compare risk tab's rows", () => {
     expect(paper.failures).toEqual([{ module: "meic", error: "cannot read" }]);
     expect(paper.rows.filter((r) => r.module === "flies")).toHaveLength(1);
     const live = await readArmsRisk(fakeConfig(null), "live");
-    expect(new Set(live.rows.map((r) => r.module))).toEqual(new Set(["flies", "earnings", "bwb"]));
+    expect(new Set(live.rows.map((r) => r.module))).toEqual(new Set(["flies", "earnings", "bwb", "ladder"]));
   });
 });

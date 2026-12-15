@@ -153,11 +153,11 @@ def test_marks_held_lots_from_the_previous_close_and_new_ones_from_cost(ledger, 
     _lot(ledger, "chain:TQQQ:old", "chain", qty=20, level=48.0, buy=48.0, bought="2026-11-19")
     _lot(ledger, "chain:TQQQ:new", "chain", qty=22, level=44.64, buy=44.64, bought=TUE, anchor=48.0)
     row = next(a for a in day.paper_day(cfg, ledger, TUE)["arms"] if a["arm"] == "chain")
-    old_now, old_before = rules.money(20, 48.0, 46.0)["net_pnl"], rules.money(20, 48.0, 44.0)["net_pnl"]
-    new_now = rules.money(22, 44.64, 46.0)["net_pnl"]
+    # Gross at the bid, before the cost of selling: the basis the arm strip and the open lots use (#1741).
+    old_now, old_before = 20 * (46.0 - 48.0), 20 * (44.0 - 48.0)
+    new_now = 22 * (46.0 - 44.64)
     assert row["open_at_close"] == 2
     assert row["marked_change"] == round(old_now - old_before + new_now, 2)
-    assert row["unrealized"] == round(old_now + new_now, 2)
 
 
 def test_a_lot_sold_after_the_session_was_still_open_at_its_close(ledger, cfg):
@@ -442,6 +442,14 @@ def test_a_live_lot_held_through_a_past_session_is_open_at_its_close(live, ledge
     assert out["hours"] == {"start": "08:15", "end": "20:00"}
 
 
+def test_the_live_day_says_whether_today_is_a_session(live, ledger, cfg, monkeypatch):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    # Tuesday, a Saturday, and Thanksgiving: by the trading calendar, whatever the ledger holds for the day
+    for today, session in [("2026-12-01", True), ("2026-12-05", False), ("2026-11-26", False)]:
+        monkeypatch.setattr(day._et, "today_iso", lambda today=today: today)
+        assert day.live_day(cfg, live, ledger, TUE)["today"] == {"date": today, "session": session}
+
+
 def test_the_live_day_counts_paper_twin_lots_on_the_pilot_funds_only(live, ledger, cfg):
     _journal(live, TUE, "blocked", "name_cap_full")
     _lot(ledger, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE, sold=TUE, sell=48.36)
@@ -459,3 +467,146 @@ def test_the_cli_says_when_there_is_no_live_ledger(ledger, tmp_path, capsys, mon
     rc = cli.main(["--db", paper, "day", "--live", "--live-db", str(tmp_path / "none.db")])
     out = json.loads(capsys.readouterr().out)
     assert rc == 0 and out["ok"] is False and "no live ledger" in out["error"]
+
+
+FOLLOW_LIVE = {
+    "arm": "session",
+    "symbols": ["SOXL"],
+    "lot_dollars": 250,
+    "max_open_lots": 2,
+    "max_open_lots_total": 2,
+    "max_open_lots_per_group": 2,
+    "correlated_groups": {"semis": ["TQQQ", "SOXL"]},
+    "max_open_dollars": 600,
+    "drawdown_breaker_frac": 0.5,
+    "hospital_alert_days": 18,
+    "session_start": "08:15",
+    "disarm_at": "20:00",
+}
+
+
+@pytest.fixture
+def follow(config):
+    return {
+        **config,
+        "names": {"TQQQ": {}, "SOXL": {}},
+        "arms": {**config["arms"], "live-shadow": {"follows_live": True}},
+        "live": FOLLOW_LIVE,
+    }
+
+
+def test_a_follower_has_next_levels_only_on_its_funds(ledger, follow):
+    _full_day(ledger, TUE, [49.0] * 12)
+    for i in range(12):
+        _tick(ledger, TUE, f"{8 + i:02d}:15", 49.0, symbol="SOXL")
+    nxt = day.paper_day(follow, ledger, TUE)["next_buys"]
+    assert not any("live-shadow" in r["arms"] for r in nxt["TQQQ"])
+    assert any("live-shadow" in r["arms"] for r in nxt["SOXL"])
+
+
+def test_the_live_days_twin_is_the_follower(live, ledger, follow, managed_home):
+    out = day.live_day(follow, live, ledger, TUE)
+    assert out["arm"] == "session" and out["paper_twin"]["arm"] == "live-shadow"
+    off = {**follow, "arms": {**follow["arms"], "live-shadow": {"follows_live": True, "enabled": False}}}
+    assert day.live_day(off, live, ledger, TUE)["paper_twin"]["arm"] == "session"
+
+
+SKIP_LIVE = {
+    "arm": "session",
+    "symbols": ["TQQQ"],
+    "lot_dollars": 250,
+    "max_open_lots": 2,
+    "max_open_lots_total": 2,
+    "max_open_lots_per_group": 1,
+    "correlated_groups": {"nasdaq-semis": ["TQQQ", "SOXL"]},
+    "max_open_dollars": 600,
+    "drawdown_breaker_frac": 0.5,
+    "hospital_alert_days": 18,
+    "session_start": "08:15",
+    "disarm_at": "20:00",
+}
+
+
+def test_a_followers_group_cap_and_dollar_ceiling_are_skips_with_their_cap(ledger, config):
+    cfg = {**config, "arms": {**config["arms"], "live-shadow": {"follows_live": True}}, "live": SKIP_LIVE}
+    _full_day(ledger, TUE, [47.0] * 12)
+    _refusal(
+        ledger,
+        TUE,
+        "live-shadow",
+        "group_cap_full",
+        detail={"level": 46.5, "group": "nasdaq-semis", "held": 1},
+    )
+    _refusal(ledger, TUE, "live-shadow", "dollar_ceiling", first="10:00", last="10:04",
+             detail={"level": 43.24, "shares": 5, "open_cost": 470.47})  # fmt: skip
+    skips = {s["reason"]: s for s in day.paper_day(cfg, ledger, TUE)["skipped"]}
+    group, dollars = skips["group_cap_full"], skips["dollar_ceiling"]
+    assert (group["held"], group["cap"], group["group"], group["arms"]) == (
+        1,
+        1,
+        "nasdaq-semis",
+        ["live-shadow"],
+    )
+    assert (dollars["cap"], dollars["open_cost"], dollars["level"]) == (600, 470.47, 43.24)
+    # The other skips carry the new keys empty.
+    _refusal(ledger, TUE, "session", "name_cap_full", detail={"level": 46.5, "held": 3})
+    name = next(s for s in day.paper_day(cfg, ledger, TUE)["skipped"] if s["reason"] == "name_cap_full")
+    assert (name["group"], name["open_cost"]) == (None, None)
+
+
+def _joins(conn, arm, d):
+    from cherrypick.ladder import db
+
+    db.record_measurement_break(
+        conn, break_date=d, key="arms", old_value="chain", new_value=f"chain, {arm}", note=f"{arm} joins"
+    )
+
+
+def test_the_day_leads_with_lives_twin_from_the_session_it_joined(ledger, follow):
+    _joins(ledger, "live-shadow", TUE)
+    _full_day(ledger, MON, [49.0] * 12)
+    _full_day(ledger, TUE, [49.0] * 12)
+    out = day.paper_day(follow, ledger, TUE)
+    assert out["twin_arm"] == "live-shadow"
+    assert [a["arm"] for a in out["arms"]][:2] == ["live-shadow", "session"]
+    rows = {a["arm"]: a for a in out["arms"]}
+    assert rows["live-shadow"]["twin"] is True and rows["session"]["twin"] is False
+    assert rows["session"]["live"] is True
+    # Before it joined it had no session to lead: the live arm leads, as it did.
+    before = day.paper_day(follow, ledger, MON)
+    assert before["twin_arm"] is None and before["arms"][0]["arm"] == "session"
+    assert not any(a["twin"] for a in before["arms"])
+
+
+def test_no_follower_or_no_join_row_leaves_no_twin(ledger, cfg, follow):
+    _full_day(ledger, TUE, [49.0] * 12)
+    assert day.paper_day(cfg, ledger, TUE)["twin_arm"] is None
+    assert day.paper_day(follow, ledger, TUE)["twin_arm"] is None
+
+
+def test_the_live_day_marks_its_lots_at_papers_recorded_bids_on_papers_basis(live, ledger, cfg):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    # Held over from Monday, and bought Tuesday: marked as paper_day marks them.
+    _lot(live, "session:TQQQ:1", "session", qty=20, level=48.0, buy=48.0, bought=MON)
+    _lot(live, "session:TQQQ:2", "session", qty=21, level=46.5, buy=46.5, bought=TUE)
+    _tick(ledger, MON, "19:59", 47.0)
+    _tick(ledger, TUE, "10:00", 46.0)
+    _tick(ledger, TUE, "19:59", 46.8)
+    out = day.live_day(cfg, live, ledger, TUE)
+    held = rules.money(20, 48.0, 46.8)["gross_pnl"] - rules.money(20, 48.0, 47.0)["gross_pnl"]
+    new = rules.money(21, 46.5, 46.8)["gross_pnl"]
+    assert out["net"]["marked_change"] == round(held + new, 2) and out["net"]["unmarked"] == 0
+    assert [lot["position_id"] for lot in out["open_lots"]] == ["session:TQQQ:1", "session:TQQQ:2"]
+    assert out["open_lots"][0]["bid"] == 46.8
+    # Each live fund's day from paper's snapshots: the chart's path and previous close.
+    assert set(out["fund_days"]) == {"TQQQ"} and out["fund_days"]["TQQQ"]["ref_close"] == 50.0
+    assert out["fund_days"]["TQQQ"]["last_bid"] == 46.8
+    assert "marked_change" in out["paper_twin"]
+
+
+def test_a_live_day_with_no_recorded_bid_is_unmarked(live, ledger, cfg):
+    _journal(live, TUE, "blocked", "name_cap_full")
+    _lot(live, "session:TQQQ:1", "session", qty=21, level=46.5, buy=46.5, bought=TUE)
+    out = day.live_day(cfg, live, ledger, TUE)
+    assert out["net"]["marked_change"] is None and out["net"]["unmarked"] == 1
+    assert out["open_lots"][0]["bid"] is None

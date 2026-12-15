@@ -184,6 +184,18 @@ def test_a_time_exit_closes_before_the_bell(tmp_path):
     assert db.position(w.conn, f"iron-fly-1000:{DAY}")["exit_reason"] == "time"
 
 
+def test_a_holding_period_closes_a_paper_position_at_its_sessions_close(tmp_path):
+    held_a_day = {"expiry": {"kind": "market_days", "days": 1}, "exit": {"hold_sessions": 1}}
+    w = world(tmp_path, overrides={"iron-fly-1000": held_a_day})
+    w.cache.listed("SPX", [DAY, NEXT]).chain("SPX", NEXT, "SPXW", 6000.0, 1.0 / 365)
+    assert tick(w, at(10, 0))["entries"] == {"iron-fly-1000": "entered"}
+    pid = f"iron-fly-1000:{DAY}"
+    assert tick(w, at(15, 59))["managed"]["closed"] == 0  # the entry session never counts
+    assert tick(w, at(15, 54, NEXT))["managed"]["closed"] == 0
+    assert tick(w, at(15, 55, NEXT))["managed"]["closed"] == 1
+    assert db.position(w.conn, pid)["exit_reason"] == "hold"
+
+
 def test_an_open_position_is_marked_and_the_marks_are_kept(tmp_path):
     w = world(tmp_path)
     tick(w, at(10, 0))
@@ -240,11 +252,17 @@ def test_the_spot_is_recorded_a_minute_at_a_time(tmp_path):
 
 
 def test_the_shipped_config_resolves_to_the_eight_arms_with_the_four_item_75_failed_off():
+    """The example ships item 75's eight, the four it failed off, and the weekly-put group's seven, the
+    group off (#1896): none of them enters and the stream request asks for none of their symbols."""
     config = config_mod.load_config(
         str(__import__("pathlib").Path(__file__).resolve().parents[1] / "config.example.json")
     )
     arms = config_mod.load_arms(config)
-    assert len(arms) == 8
+    assert len(arms) == 15
+    assert {n for n, a in arms.items() if a.get("group") == "weekly-put"} == {
+        "weekly-put-spx", "weekly-put-spy", "weekly-put-qqq", "weekly-put-iwm",
+        "weekly-put-spread-spy", "weekly-put-spread-qqq", "weekly-put-spread-iwm",
+    }  # fmt: skip
     assert set(config_mod.enabled(arms)) == {
         "iron-condor-1345",
         "put-spread-1300",
@@ -381,3 +399,24 @@ def test_a_declared_volume_symbol_is_recorded_and_asked_for_and_read_as_minute_d
     assert db.trail(w.conn, "SPY", DAY)[0] == (600, 600.0)
     need = stream_request.wanted(w.config, w.arms, w.conn, w.cache_path, at(10, 5))
     assert "SPY" in need["symbols"] and "SPY" not in need["expirations"]
+
+
+def test_a_window_that_ends_on_the_last_tick_is_closed_by_it(tmp_path):
+    """The loop's last tick is 15:59, so a window ending there is never 'after its end' on any tick, and
+    a refusal on it stayed `pending` for good. The last tick closes it, with the reason it gave."""
+    entry = {"kind": "time", "at": "15:55", "window": 5}  # 15:55 to 15:59
+    w = world(tmp_path, spot=6100.0, overrides={"iron-fly-1000": {"entry": entry}})  # past its gate
+    out = tick(w, at(15, 59))
+    assert out["missed"] == {"iron-fly-1000": "missed"}
+    row = db.entry(w.conn, "iron-fly-1000", "SPX", DAY)
+    assert row["outcome"] == "missed" and row["refusal"] is not None
+    (tmp_path / "b").mkdir()
+    w = world(tmp_path / "b", spot=6100.0, overrides={"iron-fly-1000": {"entry": entry}})
+    assert tick(w, at(15, 57))["missed"] == {}  # earlier in the window it is still pending
+    assert db.entry(w.conn, "iron-fly-1000", "SPX", DAY)["outcome"] == "pending"
+
+
+def test_a_window_running_past_the_last_tick_is_closed_by_it_too(tmp_path):
+    entry = {"kind": "time", "at": "15:58", "window": 5}  # 15:58 to 16:02, past the loop's last tick
+    w = world(tmp_path, spot=6100.0, overrides={"iron-fly-1000": {"entry": entry}})
+    assert tick(w, at(15, 59))["missed"] == {"iron-fly-1000": "missed"}

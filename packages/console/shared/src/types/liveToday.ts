@@ -19,8 +19,11 @@ export interface LiveTodayArm {
   stale: boolean;
   /** `live.disarm_time`, else the loop's own default (17:00 ET). */
   disarmTime: string;
-  /** Past the disarm time today: an armed record is one the next tick deletes. */
+  /** Past the disarm time today: an armed record is one the next tick deletes. Never true while the arm stands. */
   pastDisarm: boolean;
+  /** The ladder's standing arm (`live_gates.standing_arm`): armed every trading day until a person
+   *  switches it off. The disarm time then ends each session's buys, not the arm. Absent on the other loops. */
+  standing?: boolean;
   /** The module's live master switch (`enable_live_trading` or `live.enabled`); null = unreadable, never "off". */
   liveEnabled: boolean | null;
   /** The configured live arm (`live.arm`), where the module has one. */
@@ -95,6 +98,9 @@ export interface LiveTodayLoop {
   /** Worst case over the open positions, whole-position dollars, negative = a loss; null where the reader does not provide one. */
   worstCase: number | null;
   worstCaseBasis: string;
+  /** What the loop holds, where that says more than a worst case (the ladder: lots, their shares and what
+   *  they cost, a positive dollar figure). The page shows it in the worst case's place. Absent elsewhere. */
+  holding?: { lots: number; shares: number; cost: number };
   /** Entries filled today (positions dated today that held risk). */
   entriesToday: number;
   /** null when the ledger could not be read. */
@@ -107,7 +113,13 @@ export interface LiveTodayLoop {
   pairs: LiveTodayPair[];
   /** The loop's mark over what it holds, unrealised NET of fees to date on every loop (flies' `mark_pnl`,
    *  bwb's unrealised net, MEIC's condors at mid less fees), so the suite totals them (`suite.unrealised`). */
-  mark: { value: number | null; at: string | null; basis: string } | null;
+  mark: {
+    value: number | null;
+    at: string | null;
+    basis: string;
+    /** Marked, in whole or part, at an off-session quote (the ladder's overnight bid), not a session mark. */
+    overnight?: boolean;
+  } | null;
   /** The loop's daily-loss breaker, mirrored from its own `daily_loss_tripped`. `figureKind` says
    *  whether that rule sums net or gross P&L: MEIC's sums the ledger's `pnl`, which is gross. */
   breaker: { limit: number | null; figure: number | null; figureKind: "net" | "gross"; tripped: boolean | null; basis: string };
@@ -166,6 +178,8 @@ export interface LiveTodaySuite {
     at: string | null;
     /** Loops holding something, marked and summed. */
     summed: LiveLoopId[];
+    /** Summed loops marked at an overnight bid while the others stand at their session's last mark. */
+    overnight: LiveLoopId[];
     /** Loops holding something they could not mark, or whose ledger was unread: why the total is n/r. */
     unmarked: Array<{ loop: LiveLoopId; reason: string }>;
   };

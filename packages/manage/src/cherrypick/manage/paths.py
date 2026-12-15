@@ -39,6 +39,11 @@ def trade_ids_path() -> Path:
     return data_dir() / "trade-ids.json"
 
 
+def trade_records_path() -> Path:
+    """Each real-account trade's entry facts and outcome (traderecord.py); added to, never rewritten."""
+    return data_dir() / "trade-records.json"
+
+
 def marks_path(session: str) -> Path:
     """The newest quotes the session's snapshot was moved to (`remark`), while that snapshot stands."""
     return data_dir() / f"marks-{session}.json"

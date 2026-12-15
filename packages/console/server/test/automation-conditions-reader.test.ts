@@ -79,6 +79,22 @@ describe("readAutomationConditionsFor", () => {
     expect(out.labels["QQQ"]?.reason).toBe("needs 60 bars, has 39");
   });
 
+  it("passes the count of modelled closes through, and none where the module counted none (#1686)", async () => {
+    setAutomationConditionsCaller(() => ({ ok: true, error: null, json: { ...DOC, modeled: { floor_settled: 2 } } }));
+    expect((await readAutomationConditionsFor("floored")).modelled).toEqual({ floor_settled: 2 });
+    setAutomationConditionsCaller(() => ({ ok: true, error: null, json: DOC }));
+    expect(await readAutomationConditionsFor("plain")).not.toHaveProperty("modelled");
+  });
+
+  it("passes a close on a stand-in quote or beyond the band through beside the floor", async () => {
+    setAutomationConditionsCaller(() => ({
+      ok: true,
+      error: null,
+      json: { ...DOC, modeled: { floor_settled: 1, estimated: 2, bounded: 1 } },
+    }));
+    expect((await readAutomationConditionsFor("kinds")).modelled).toEqual({ floor_settled: 1, estimated: 2, bounded: 1 });
+  });
+
   it("names the module's refusal and a failed spawn, with no cut", async () => {
     setAutomationConditionsCaller(() => ({ ok: true, error: null, json: { ok: false, error: "no automation named 'x'" } }));
     expect(await readAutomationConditionsFor("x")).toEqual({ name: "x", error: "no automation named 'x'", cuts: null, labels: {} });

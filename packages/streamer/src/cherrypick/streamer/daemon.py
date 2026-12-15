@@ -271,6 +271,7 @@ def status(cfg: dict) -> dict:
     u_age: float | None = None
     symbol_health: dict[str, dict] = {}
     dead_underlyings: dict[str, float] = {}
+    quote_ages: dict[str, float] = {}
     if cache.exists():
         conn = sqlite3.connect(f"file:{cache}?mode=ro", uri=True)
         conn.row_factory = sqlite3.Row
@@ -305,6 +306,18 @@ def status(cfg: dict) -> dict:
                 }
                 if spot_ages:
                     u_newest = now - min(spot_ages.values())
+                # Each served underlying's QUOTE age. Outside regular hours the quote is the only
+                # thing that moves: a Trade print stays the regular close while an ETF's bid/ask
+                # follow the overnight venue, and a reconnect's snapshot refreshes the trade row's
+                # `updated_at` without a new price. The watchdog's overnight check reads this.
+                quote_ages = {
+                    r["symbol"]: round(now - r["updated_at"], 1)
+                    for r in conn.execute(
+                        f"SELECT symbol, updated_at FROM stream_quotes WHERE symbol IN ({placeholders})",
+                        underlyings,
+                    )
+                    if r["updated_at"] is not None
+                }
                 # Per-symbol dead-spot detection (see _DEAD_UNDERLYING_S). Only symbols WITH a row
                 # can report dead: a union symbol that has never written is the recycle-on-union-
                 # growth path's job, and flagging it here would loop the watchdog's restart against
@@ -354,6 +367,7 @@ def status(cfg: dict) -> dict:
         s: h["chain_fetch_error"] for s, h in symbol_health.items() if h["chain_fetch_error"]
     }
     info["dead_underlyings"] = dead_underlyings
+    info["underlying_quote_ages_s"] = quote_ages
     # Base windows whose loaded chain is dated BEFORE the ET session date (2026-09-10: the nightly
     # reconnect at 23:58 ET reloaded the 9th's chain and the process survived the night, so the
     # base SPX window served an expired chain all session while every aggregate stayed fresh). The

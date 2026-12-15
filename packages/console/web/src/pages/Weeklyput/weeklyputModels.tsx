@@ -1,6 +1,7 @@
 import type { WeeklyputCycle, WeeklyputEntryRow, WeeklyputPosition, WeeklyputStatus } from "@console/shared";
 import { fmtCash, fmtPctSigned } from "../../lib/format";
 import { fmtStrike } from "../../lib/optionFormat";
+import { WarnChip } from "../../components/WarnChip";
 import type { TradeCardModel } from "../Live/TradeCard";
 
 /**
@@ -143,18 +144,19 @@ export function putModel(p: WeeklyputPosition): TradeCardModel {
     <>
       <span className="chip">open</span>
       {exposed ? (
-        <span
-          className="chip chip-warn"
-          title="in the money with little time value left: early assignment is measured here, never modelled"
-        >
-          assignment-exposed
-        </span>
+        <WarnChip label="assignment-exposed" title="Assignment-exposed">
+          In the money with little time value left: early assignment is measured here, never modelled.
+        </WarnChip>
       ) : null}
     </>
   ) : (
     <>
       <span className={`chip ${p.exitReason === "expired" ? "chip-ok" : "chip-warn"}`}>{p.exitReason ?? "closed"}</span>
-      {exposed ? <span className="chip chip-warn">was assignment-exposed</span> : null}
+      {exposed ? (
+        <WarnChip label="was assignment-exposed" title="Was assignment-exposed">
+          In the money with little time value left at some point: early assignment is measured here, never modelled.
+        </WarnChip>
+      ) : null}
     </>
   );
   return {

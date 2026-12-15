@@ -257,6 +257,10 @@ def position_view(conn, pos: dict, session: str, arm: dict | None, *, session_ov
             "settlement": pos.get("settlement"),
             "slippage": pos.get("slippage"),
             "net": pos.get("net_pnl"),
+            # Settled with a far leg at its floor: its net is that floor, not a measured close (#1686).
+            "floor_settled": floortotals.is_floor(pos),
+            # Every way this close was modeled rather than measured, the floor among them (`KINDS`).
+            "modeled": floortotals.kinds(pos),
         }
         view["state"] = "settled" if pos.get("exit_reason") == "settlement" else "closed"
         return view
@@ -343,7 +347,14 @@ def _window_words(arm: dict | None) -> str | None:
 
 
 def _money(views: list[dict]) -> dict:
-    """Realized, settling, change today and unrealized over `views`; None where none has the figure."""
+    """Realized, settling, change today and unrealized over `views`; None where none has the figure.
+
+    Beside them, the closes and settling estimates at a floor (`floortotals`), counted, and the realized
+    net without the floor closes (`realized_priced`: None when no measured close is among them), and
+    the realized closes by modeled kind (`realized_modeled`, only the kinds with one). The whole realized
+    net stays the figure; a settling estimate is counted only, and only as a floor: its own `estimated`
+    says it is an estimate, not a close on a stand-in quote.
+    """
 
     def total(pick):
         vals = [x for x in map(pick, views) if x is not None]
@@ -352,11 +363,20 @@ def _money(views: list[dict]) -> dict:
     def held(v):
         return v["state"] in ("entered", "held")
 
+    exits = [v["exit"] for v in views if v["exit"] is not None and v["exit"].get("net") is not None]
+    # The exit's own kinds, as the ledger row named them, decide the counts.
+    closed = floortotals.totals([dict.fromkeys(e["modeled"], True) | e for e in exits], lambda e: e["net"])
     return {
         "realized": total(lambda v: (v["exit"] or {}).get("net")),
         "settling": total(lambda v: (v["settling"] or {}).get("net")),
         "change": total(lambda v: v["change_today"] if held(v) else None),
         "unrealized": total(lambda v: v["unrealized"] if held(v) else None),
+        "realized_floor": closed["floor_settled"],
+        "realized_priced": None if closed["net_priced"] is None else round(closed["net_priced"], 2),
+        "realized_modeled": {k: c for k, c in closed["modeled"].items() if c},
+        "settling_floor": sum(
+            1 for v in views if v["settling"] is not None and floortotals.is_floor(v["settling"])
+        ),
     }
 
 
@@ -453,8 +473,8 @@ def read(arms: dict[str, dict], conn, *, session: str | None, today: date, now_m
     session_over = day < today or (is_today and now_minute >= _close_minute(day))
 
     register = {
-        r["arm"]: dict(r)
-        for r in conn.execute("SELECT * FROM automations_entries WHERE entry_session = ?", (session,))
+        r["arm"]: r
+        for r in entries.final(db.entries(conn, session=session), today=today, now_minute=now_minute)
     }
     checks = _checks(conn, session)
     due = dict(register)

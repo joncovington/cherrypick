@@ -15,6 +15,7 @@ caller records it against every arm that was due.
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 
 from cherrypick.core import calendar as _cal
@@ -24,12 +25,13 @@ from . import arms as arms_mod
 from . import db, pricing, provider
 from . import indicators as ind
 from . import strikes as strikes_mod
+from . import weekly as _weekly
 from .model import Chain, OpenPosition, Snapshot, hhmm
 from .snapshot import build
 
 OPEN_MINUTE = ind.OPEN_MINUTE
 VIX_GATES = ("sd_change", "vix_level", "vix_change_pct")
-TRAIL_GATES = ("rsi", "stoch")
+TRAIL_GATES = ("rsi", "stoch", "opening_range_width_pct")
 #: Gates that read the underlying's vol index closes, and how many closes each needs.
 IV_GATES = ("vol_index_rank", "vol_index_percentile", "vol_index_minus_rv")
 
@@ -98,6 +100,9 @@ def target_dates(arm: dict, today: date) -> list[date]:
     expirations yet (the stream request still has to ask for them). An open-ended `at_least` asks for
     the week from its first day."""
     rule = arm["expiry"]
+    if rule["kind"] == "weekly":
+        cycle = _weekly.cycle_entering(today, rule["days"])
+        return [] if cycle is None else [cycle]
     if rule["kind"] in ("at_least", "between"):
         lo = rule["days"] if rule["kind"] == "at_least" else rule["min"]
         if rule.get("monthly"):  # the next monthly from its first day, however far
@@ -124,10 +129,20 @@ def expiries_for(arm: dict, today: date, listed: list[str]) -> list[str]:
         if not has_far_legs(arm) or not arm.get("far_expiry"):
             return [d.isoformat() for d in near]
         return sorted({d.isoformat() for d in near + far_target_dates(arm, today, near)})
-    skeleton = Snapshot(
+    bare = skeleton(arm["symbol"], today, listed)
+    e = resolve_expiry(arm, bare)
+    if not e:
+        return []
+    far = resolve_far_expiry(arm, bare, e) if has_far_legs(arm) else None
+    return [e, far] if far else [e]
+
+
+def skeleton(symbol: str, today: date, listed: list[str]) -> Snapshot:
+    """A snapshot holding only the `listed` expiries, empty, for resolving an expiry rule against them."""
+    return Snapshot(
         session=today.isoformat(),
         minute=0,
-        symbol=arm["symbol"],
+        symbol=symbol,
         spot=0.0,
         prev_close=0.0,
         day_open=0.0,
@@ -135,11 +150,20 @@ def expiries_for(arm: dict, today: date, listed: list[str]) -> list[str]:
         trail=[],
         closes=[],
     )
-    e = resolve_expiry(arm, skeleton)
-    if not e:
+
+
+def roll_expiries(entry, exit_rules: dict, today: date, listed: list[str]) -> list[str]:
+    """The expiry a held position's roll would move its near legs to today (`engine.roll_expiry`), among
+    the `listed` ones: [] when the position does not roll or none qualifies."""
+    from .engine import roll_expiry
+
+    roll = (exit_rules or {}).get("roll")
+    far = [g.expiry for g in entry.legs if getattr(g, "expiry", None)]
+    if not roll or not far or "expiry" not in roll:
         return []
-    far = resolve_far_expiry(arm, skeleton, e) if has_far_legs(arm) else None
-    return [e, far] if far else [e]
+    exits = {k: v for k, v in exit_rules.items() if k != "roll"}
+    e = roll_expiry({**roll, "exits": exits}, skeleton("", today, listed), entry.expiry, min(far))
+    return [e] if e else []
 
 
 def far_target_dates(arm: dict, today: date, near: list[date]) -> list[date]:
@@ -302,7 +326,8 @@ def prior_trails(conn, symbol: str, today: date) -> dict[str, list[tuple[int, fl
 
 def open_positions(conn, today: date) -> list[OpenPosition]:
     """What the engine counts as open: a position expiring today stops counting toward an arm's limit at
-    that day's open, as the backtest counts it (item 75's declared reading). Its symbol and lean are read
+    that day's open (item 75's declared reading), unless it rolls: its long stays held through the near
+    expiry's session, as the backtest's book holds it. Its symbol and lean are read
     from its own row and legs, as `engine.held` reads them from the entry."""
     legs = db.open_legs(conn)
     return [
@@ -316,8 +341,16 @@ def open_positions(conn, today: date) -> list[OpenPosition]:
             pricing.direction(legs[p["position_id"]]) if legs.get(p["position_id"]) else "",
         )
         for p in db.open_positions(conn)
-        if p["expiration"] > today.isoformat()
+        if p["expiration"] > today.isoformat() or (p["expiration"] == today.isoformat() and _rolls(p))
     ]
+
+
+def _rolls(pos: dict) -> bool:
+    """Whether a held position rolls (`exit.roll` in the rules it was entered under)."""
+    try:
+        return bool(json.loads(pos.get("exit_json") or "{}").get("roll"))
+    except ValueError:
+        return False
 
 
 def _cal_close_minute(today: date) -> int:

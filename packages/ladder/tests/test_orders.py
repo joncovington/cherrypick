@@ -248,6 +248,47 @@ def test_a_missing_mark_trips_the_breaker():
     p, _ = run(lots=[lot()], marks={})
     assert p.breaker["tripped"] and p.breaker["reason"] == "no_mark"
     assert [a for a in p.places if a.side == "buy"] == []
+    assert p.buys_blocked == ["breaker_no_mark"]
+
+
+def test_a_missing_mark_keeps_the_resting_buys_and_places_no_new_one():
+    live = live_block(max_open_lots=2)
+    b = FakeBroker()
+    run(broker=b, live=live, lots=[lot()])  # the lot's sell and one buy rest
+    assert len(b.working) == 2
+    p, _ = run(broker=b, live=live, lots=[lot()], marks={})  # the quote drops out
+    assert p.buys_blocked == ["breaker_no_mark"] and p.places == [] and p.cancels == []
+    assert sorted(k.side for k in p.keeps) == ["buy", "sell"]
+    p, _ = run(broker=b, live=live, lots=[lot()])  # it comes back: nothing to re-place
+    assert p.places == [] and p.cancels == [] and len(b.working) == 2
+
+
+def test_a_missing_mark_still_lets_disarm_at_cancel_the_resting_buys():
+    live = live_block(max_open_lots=2)
+    b = FakeBroker()
+    run(broker=b, live=live, lots=[lot()])
+    p, _ = run(broker=b, live=live, lots=[lot()], marks={}, when=at("20:00"))
+    assert p.buys_blocked == ["after_disarm_at"] and [c.side for c in p.cancels] == ["buy"]
+
+
+def test_a_buy_already_cancel_requested_is_kept_not_cancelled_again():
+    # An Ext buy cancelled at disarm_at rested at the broker as "Cancel Requested", not cancellable;
+    # cancelling it again every tick was refused and alerted each time (2026-12-14).
+    live = live_block(max_open_lots=2)
+    b = FakeBroker()
+    run(broker=b, live=live, lots=[lot()])
+    for w in b.working:
+        w["status"] = "Cancel Requested"
+    p, _ = run(broker=b, live=live, lots=[lot()], when=at("20:00"))
+    assert p.buys_blocked == ["after_disarm_at"] and p.cancels == []
+    assert not [c for c in b.calls if c[0] == "cancel"]
+    assert [a.reason for a in p.actions if a.side == "buy"] == ["cancel_requested"]
+
+
+def test_a_breaker_tripped_on_figures_is_blocked_as_a_drawdown():
+    live = live_block(max_open_dollars=1000, drawdown_breaker_frac=0.3, lot_dollars=500)
+    p, _ = run(live=live, lots=[lot(shares=10, cost=50.0)], marks={"TQQQ": 19.0})
+    assert p.buys_blocked == ["drawdown_breaker"]
 
 
 def test_halt_blocks_buys_cancels_resting_buys_and_still_places_sells():
@@ -333,6 +374,24 @@ def test_a_sell_is_placed_on_the_fill_at_the_target():
     assert sell.spec["price"] == rules.ceil_cent(93.0 * 1.04) == 96.72
     assert sell.spec["time_in_force"] == "GTC Ext" and sell.spec["price_effect"] == "credit"
     assert sell.spec["legs"][0]["quantity"] == 10 and sell.spec["legs"][0]["action"] == "sell to close"
+
+
+@pytest.mark.parametrize("target", ["fixed", "decay"])
+def test_the_hypothetical_sell_is_the_one_the_planner_places(target):
+    """The dry-run sell check prices the sell a buy intent would lead to; it must be the planner's own."""
+    rule = {**RULE, "target": target}
+    buy = "ldr.b.TQQQ.20261123.1.10x9300"
+    held = {"id": "session:TQQQ:2026-11-23:1", "symbol": "TQQQ", "shares": 10, "cost": 93.0, "buy_date": DAY}
+    p, _ = run(rule=rule, lots=[held], marks={"TQQQ": 93.0})
+    placed = next(a for a in p.places if a.side == "sell")
+    assert orders.hypothetical_sell(buy, 10, 93.0, "session", rule) == placed
+    assert orders.hypothetical_sell("ldr.b.TQQQ.20261123.1.10x9301", 10, 93.01, "session", rule) != placed
+
+
+def test_a_hypothetical_sell_needs_one_of_our_buys_and_a_whole_share():
+    assert orders.hypothetical_sell("hand-order", 10, 93.0, "session", RULE) is None
+    assert orders.hypothetical_sell("ldr.s.lot-1.10x9672", 10, 93.0, "session", RULE) is None
+    assert orders.hypothetical_sell("ldr.b.TQQQ.20261123.1.0x9300", 0, 93.0, "session", RULE) is None
 
 
 def test_a_sell_is_placed_even_before_the_session_window():
@@ -543,3 +602,32 @@ def test_nothing_in_the_live_path_imports_the_order_layer():
             for n in imports_of(SRC / name)
             if n.endswith("ladder.orders") or n.endswith("ladder import orders")
         ]
+
+
+def test_arm_rule_ignores_a_follower():
+    from cherrypick.ladder import orders as _orders
+
+    base = {
+        "defaults": {"lot_dollars": 1000, "min_shares": 3},
+        "names": {"SOXL": {}},
+        "arms": {"session": {"entry": "session", "target": "fixed"}},
+        "live": {
+            "arm": "session",
+            "symbols": ["SOXL"],
+            "lot_dollars": 250,
+            "max_open_lots": 2,
+            "max_open_lots_total": 2,
+            "max_open_lots_per_group": 2,
+            "correlated_groups": {},
+            "max_open_dollars": 600,
+            "drawdown_breaker_frac": 0.5,
+            "hospital_alert_days": 18,
+            "session_start": "08:15",
+            "disarm_at": "20:00",
+        },
+    }
+    with_follower = {**base, "arms": {**base["arms"], "live-shadow": {"follows_live": True}}}
+    from cherrypick.ladder import paper_loop
+
+    assert paper_loop.twin_arm(with_follower) == "live-shadow"  # the follower runs beside live's arm
+    assert _orders.arm_rule(with_follower) == _orders.arm_rule(base)

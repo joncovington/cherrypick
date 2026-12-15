@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { LiveMeicPayload, LiveTodayHand, LiveTodayLoop, LiveTodayPayload } from "@console/shared";
-import { LiveTodayView, LoopDetail, openAtMark, suiteBadgeText, unrealisedTitle } from "../src/pages/Live/LiveTodayPage";
+import { LiveTodayView, LoopDetail, openAtMark, overnightNote, suiteBadgeText, unrealisedTitle } from "../src/pages/Live/LiveTodayPage";
 import { DayChains, bwbChains, meicChains } from "../src/pages/Live/LiveTodayOrders";
 import { expiredWords, handHasContent, handModel } from "../src/pages/Live/HandToday";
 import { inView } from "./viewTables";
 import { DryRunChip, DryRunTip } from "../src/pages/Live/DryRunChip";
+import { fmtMoney } from "../src/lib/format";
 
 /**
  * The Live page's `today` tab. Pinned: a quiet day says plainly that nothing needs attention; an
@@ -82,7 +83,7 @@ function payload(over: Partial<LiveTodayPayload> = {}): LiveTodayPayload {
       summed: ["flies", "meic", "bwb"],
       excluded: [],
       feesUnrecorded: [],
-      unrealised: { value: 0, at: null, summed: [], unmarked: [] },
+      unrealised: { value: 0, at: null, summed: [], overnight: [], unmarked: [] },
     },
     hand: hand({ status: "none", reason: "no position evaluation today yet (newest 2026-10-14)" }),
     ...over,
@@ -368,6 +369,31 @@ describe("the loop cards and their detail", () => {
     );
     for (const h of ["gate · symbol", "entries", "resolved", "gross", "fees", "settlement", "working", "net", "arm"])
       expect(detail).toContain(h);
+  });
+
+  it("the ladder's card and detail show what it holds and what it cost, in place of a worst case, and its unrealized", () => {
+    const ladder = loop("ladder", {
+      open: 2,
+      worstCase: -470.47,
+      holding: { lots: 2, shares: 14, cost: 470.47 },
+      mark: { value: -5.84, at: "2026-10-15T15:59:00Z", basis: "at the recorded bid" },
+    });
+    const html = render(payload({ loops: [ladder], hand: undefined }));
+    expect(tileLabels(html)).toEqual(["open", "open cost", "unrealized"]);
+    expect(html).toContain("2 (14 sh)");
+    expect(html).toContain(fmtMoney(470.47));
+    expect(html).toContain(fmtMoney(-5.84));
+    expect(html).not.toContain(fmtMoney(-470.47));
+    const detail = renderToString(
+      <MemoryRouter>
+        <LoopDetail l={ladder} attention={[]} />
+      </MemoryRouter>,
+    );
+    expect(labels(detail)).toEqual(expect.arrayContaining(["open", "open cost", "unrealized"]));
+    expect(labels(detail)).not.toContain("worst case");
+    expect(detail).toContain("2 (14 sh)");
+    // Every other loop keeps its worst case and mark.
+    expect(tileLabels(render(payload({ loops: [loop("meic")], hand: undefined })))).toEqual(["open", "worst case", "mark"]);
   });
 
   it("shows `working` on the cards whenever a loop has an order working", () => {
@@ -708,6 +734,25 @@ describe("the hand row", () => {
     expect(handHasContent(hand({ expiredHeld: [{ symbol: "SPXW  261014P04950000", expiry: "2026-10-14", quantity: -1 }] }))).toBe(true);
   });
 
+  it("says beside the total when the ladder is at the overnight bid and the other loops at the close, and only then", () => {
+    const d = payload({
+      loops: [
+        loop("meic", { open: 2, mark: { value: 50, at: "2030-01-02T21:00:00.000Z", basis: "net of fees to date" } }),
+        loop("ladder", {
+          open: 1,
+          mark: { value: -5, at: "2030-01-03T04:40:00.000Z", basis: "each held lot at its fund's overnight bid", overnight: true },
+        }),
+      ],
+    });
+    d.suite.unrealised = { value: 45, at: "2030-01-02T21:00:00.000Z", summed: ["meic", "ladder"], overnight: ["ladder"], unmarked: [] };
+    const html = render(d).replace(/<!-- -->/g, "");
+    expect(html).toContain("ladder at the overnight bid; meic at the close");
+    expect(overnightNote({ ...d.suite.unrealised, summed: ["ladder"] })).toBe("ladder at the overnight bid");
+    d.suite.unrealised = { ...d.suite.unrealised, overnight: [] };
+    expect(render(d)).not.toContain("overnight bid;");
+    expect(overnightNote({ ...d.suite.unrealised, value: null, overnight: ["ladder"] })).toBeNull();
+  });
+
   it("leads the open line with the loops' unrealised total, then each loop's part; the hand trades beside it, never in it", () => {
     const d = payload({
       loops: [
@@ -717,7 +762,7 @@ describe("the hand row", () => {
       ],
       hand: hand(HAND_IC),
     });
-    d.suite.unrealised = { value: 30, at: "2030-01-02T17:44:10.000Z", summed: ["flies", "meic"], unmarked: [] };
+    d.suite.unrealised = { value: 30, at: "2030-01-02T17:44:10.000Z", summed: ["flies", "meic"], overnight: [], unmarked: [] };
     const items = openAtMark(d);
     expect(items.map((i) => [i.label, i.value])).toEqual([
       ["flies", -20],

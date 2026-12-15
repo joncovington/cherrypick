@@ -356,7 +356,8 @@ def streamer_specs(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
         return {}
     out = {"streamer": spec}
     for name in streamer_instances(cfg):
-        inst = {k: v for k, v in spec.items() if k != "instances"}
+        # `overnight_symbols` is main's: an instance has no default underlyings to keep fresh.
+        inst = {k: v for k, v in spec.items() if k not in ("instances", "overnight_symbols")}
         for key in ("status_argv", "start_argv", "stop_argv"):
             if isinstance(spec.get(key), list):
                 inst[key] = [*spec[key], "--instance", name]
@@ -756,6 +757,12 @@ def technicals_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         # names only (`python -m cherrypick.technicals stage-lists`), scored against the vendor's
         # where one is filed for the session (none after 2026-10-23).
         "stage_lists_at": tc.get("stage_lists_at", "06:35"),
+        # `stage_watchlists`: scripts/sync_stage_watchlists.py --apply, which mirrors those lists to
+        # the broker's `cherrypick ...` watchlists. A write to the account (a watchlist, never an
+        # order), so OFF by default. A morning-pipeline step after the lists; `stage_watchlists_at`
+        # is its time when the pipeline is off.
+        "stage_watchlists": bool(tc.get("stage_watchlists", False)),
+        "stage_watchlists_at": tc.get("stage_watchlists_at", "06:40"),
         # `history_at` / `fundamentals_at`: the history store's daily top-up from the local Dolt clones
         # (`history land`, every listed name's bars, ~20 s; `history fundamentals`, the weekly estimate
         # snapshots and quarterly statements, ~10 s), which the board's fundamentals score reads.
@@ -825,6 +832,11 @@ def technicals_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         # the same session replaces that session's file.
         "earnings_calendar_at": tc.get("earnings_calendar_at", "19:10"),
         "earnings_calendar_late_at": tc.get("earnings_calendar_late_at", "23:40"),
+        # `earnings_history_at`: scripts/fetch_earnings_history.py, each calendar name's past reports
+        # (Dolt's dates with Yahoo filling the gaps; Dolt's prices and straddles) for the console's
+        # earnings rows. After the 19:10 calendar it reads. Network (Yahoo), no credential, paced.
+        "earnings_history": bool(tc.get("earnings_history", True)),
+        "earnings_history_at": tc.get("earnings_history_at", "19:20"),
         # `earnings_record_at`: the calendar's forward record (`python -m cherrypick.technicals
         # earnings-record`, local files and Dolt): what each past announcement did against what the
         # calendar showed. Morning, once the 05:30 Dolt pull has landed the reaction day's close.
@@ -964,6 +976,7 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     fr = q.get("forward_retests", {}) or {}
     aq = q.get("auto_queue", {}) or {}
     fs = q.get("fullset_refresh", {}) or {}
+    lr = q.get("library_requeue", {}) or {}
     return {
         "enabled": bool(q.get("enabled", True)),
         "interval_seconds": int(q.get("interval_seconds", 60)),
@@ -977,6 +990,13 @@ def research_queue_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "auto_queue": {
             "enabled": bool(q.get("enabled", True)) and bool(aq.get("enabled", True)),
             "interval_minutes": max(1, int(aq.get("interval_minutes", 5))),
+        },
+        # A library candidate refused because our data did not cover it is screened again once it
+        # does (`libraryqueue.requeue`): on with the queue, every `interval_minutes`; it only retries
+        # those failed rows, and a refusal counted nothing.
+        "library_requeue": {
+            "enabled": bool(q.get("enabled", True)) and bool(lr.get("enabled", True)),
+            "interval_minutes": max(1, int(lr.get("interval_minutes", 60))),
         },
         # The full set kept current (#1769, `fullsetrefresh`): on with the queue, each trading day at
         # `at` ET. The vendor gate and whether a set exists are read when it runs.
@@ -1030,16 +1050,24 @@ def backtest_settings(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 def advisor_settings(cfg: dict[str, Any]) -> dict[str, Any]:
-    """The advisor's one setting: `deep_model`, the model a batch of variants asks (#1548), which
-    travels on the variants script's argv. No model id appears in this suite's code, so changing the
-    model is a config edit.
+    """The advisor's models: `deep_model`, the model a batch of variants asks (#1548), which travels on
+    the variants script's argv, and `scout_model`, the scout's own (`scripts/advisor_scout.py`), which
+    falls back to `deep_model` when unset. No model id appears in this suite's code, so changing a model
+    is a config edit. `structures` is the scout's: per strategy, the settings each structure a signal
+    published on shares becomes is built with (#1919), or None when unset or not an object, and then
+    every such signal is refused; no structure has a default in code.
 
     The paper-experiment loop's keys (`enabled`, `paused`, `checkpoints`, `deep_at`, `light_model`,
     `timeout_seconds`, `modules`, the experiment counts) were retired with the loop and are ignored
     where an older config still carries them: a config is a file a person keeps across upgrades.
     """
     av = cfg.get("advisor", {}) or {}
-    return {"deep_model": av.get("deep_model", "opus")}
+    structures = av.get("structures")
+    return {
+        "deep_model": av.get("deep_model", "opus"),
+        "scout_model": av.get("scout_model"),
+        "structures": structures if isinstance(structures, dict) else None,
+    }
 
 
 def archive_settings(cfg: dict[str, Any]) -> dict[str, Any]:

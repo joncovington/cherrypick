@@ -11,7 +11,7 @@ internals.
 | Module | Structure | Default | Live path |
 |---|---|---|---|
 | MEIC | 0DTE iron condors, multiple entries | on | per-day armed loop (`/live-meic-start`, the `meic-live` job) behind `enable_live_trading`; also an agent session |
-| Earnings | defined-risk earnings plays, held overnight | on with the `dolt` capability | none: paper-only since v0.12.0 |
+| Earnings | defined-risk earnings plays, held overnight | on with the `dolt` capability | none: paper-only |
 | Flies | 0DTE net-credit butterflies | **off** (retired 2026-10-19) | per-day armed pilot (refuses while the module is off) |
 | BWB | ~7 DTE SPX put broken-wing butterflies, laddered daily | **off** (retired 2026-11-08) | per-day armed pilot (refuses while the module is off) |
 | Calendars | weekly SPY double calendars | **off** (retired 2026-11-21) | none |
@@ -19,10 +19,10 @@ internals.
 | Curve | VXX call credit spreads, regime-gated | **off** (retired 2026-11-01) | none |
 | Contango | SVXY/SHV switch on VIX/VIX3M | **off** (retired 2026-11-21) | none |
 | Weeklyput | index 10-delta put, 7 days, weekly expiries | **off** (experimental) | none |
-| Automations | eight short-dated SPX and GLD option arms | **off** (experimental) | none |
-| Ladder | dip-bought lots of a leveraged index fund, each sold at +4% | **off** (experimental) | none |
+| Automations | item 75's eight short-dated SPX and GLD option arms, and the weekly-put group (off) | **off** (experimental) | none |
+| Ladder | dip-bought lots of a leveraged index fund, each sold at +4% | **off** (experimental) | an order path that ships in dry-run and off: per-day arm, or a standing arm when the guarded `live.arm_persists` is true |
 
-Every shipped example config runs `control` alone except contango's (`control` and `flipexit`), weeklyput's (`unhedged`), automations' (its eight), ladder's (`chain`, `once`, `decay`, `session`) and the four retired modules', which ship with every arm off (PMCC's examples name `shield`, `shield_hold` and `shield_guard`; its `control` is retired too). Any other arm named below is added in a machine's own
+Every shipped example config runs `control` alone except contango's (`control` and `flipexit`), weeklyput's (`unhedged`), automations' (its eight), ladder's (`chain`, `once`, `decay`, `session`; `close-reset` and `live-shadow` ship off) and the four retired modules', which ship with every arm off (PMCC's examples name `shield`, `shield_hold` and `shield_guard`; its `control` is retired too). Any other arm named below is added in a machine's own
 config. BWB, calendars and curve build their comparison books into the module and run them unless the
 config sets that book's `enabled` to `false`, as their examples do.
 
@@ -198,10 +198,14 @@ position is a ledger row, never an order.
 
 A lot of a leveraged index fund (TQQQ first) is bought when its ask reaches 7% under the previous
 close, and each lot is sold on its own when the bid reaches +4% of its cost, with no stop and no time
-limit. Three arms: `chain` (each further lot 7% under the last, the Discord group's rule), `once` (one
-lot a session, research item 26) and `decay` (item 27's target, which falls to breakeven after a
-month). Item 26 failed its history test; this runs the rule at real quotes to watch it, and says
-nothing about an edge. Paper-only and credential-free: a lot is a ledger row, never an order.
+limit. Arms: `chain` (each further lot 7% under the last), `once` (one
+lot a session, research item 26), `decay` (item 27's target, which falls to breakeven after a
+month), `session` (each session steps down 7% from the previous close, the Discord group's rule),
+`close-reset` (`session`'s steps, re-based on each regular close) and `live-shadow` (paper's twin of
+the live loop); the last two ship off. Item 26 failed its history test; this runs the rule at real quotes to watch it, and says
+nothing about an edge. Paper is credential-free: a lot is a ledger row. The live path ships in dry-run and off: with
+`live.dry_run` true it journals the orders it would send and places none, and an arm stands every
+trading day until disarmed only when the guarded `live.arm_persists` is true.
 
 → Depth: [`ladder/README.md`](../packages/ladder/README.md), [`ladder/CLAUDE.md`](../packages/ladder/CLAUDE.md).
 
@@ -223,9 +227,8 @@ effect in isolation. Two tiers of profiles:
   `$MEIC_RISK_CONFIG` if set, else `~/.cherrypick/config/meic.risk.json`, else the shipped control-only
   `packages/meic/config.risk.example.json`; arms are a machine's configuration, not the repo's.
 
-Names from earlier eras (the `conservative` → `very-aggressive` risk ladder, retired 2026-08-07; the
-`large-spx-*` / `small-xsp` cells, removed 2026-07-18) still appear in historical reports; if you find
-one named in an old note, that is what it was. Keep a retired arm in your registry with
+Names from earlier eras (the `conservative` → `very-aggressive` risk ladder; the
+`large-spx-*` / `small-xsp` cells) still appear in historical reports. Keep a retired arm in your registry with
 `enabled: false` if you want its book to stay readable under its name.
 
 Read outcomes two ways: **gross** P&L (did the entry select good setups?) vs **net** (did it survive

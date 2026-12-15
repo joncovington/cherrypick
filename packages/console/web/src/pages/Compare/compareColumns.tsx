@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { ArmRiskRow, CompareArm } from "@console/shared";
 import { signTone } from "../../lib/bridged";
 import { fmtCash, fmtCount, fmtFrac, fmtMoney, fmtNum, fmtRun } from "../../lib/format";
+import { NO_SPAN, SPAN_WORDS } from "../../lib/peakSpan";
 
 /**
  * The arm table's columns, declared once: header, the definition its title states, the sort key,
@@ -44,7 +45,7 @@ export function fmtInterval(ci: [number, number] | null | undefined): string {
 
 const dash = (v: number | null | undefined, f: (n: number) => string): string => (v === null || v === undefined ? "—" : f(v));
 
-export function compareColumns(costsNote: string, levelPct: string): CompareColumn[] {
+export function compareColumns(costsNote: string, levelPct: string, riskRows: readonly ArmRiskRow[] = []): CompareColumn[] {
   const own: CompareColumn[] = [
     {
       id: "control",
@@ -283,7 +284,7 @@ export function compareColumns(costsNote: string, levelPct: string): CompareColu
     },
   ];
   // An arm with no risk row shows a dash in every risk column, never a zero.
-  const risk = riskColumns().map(({ sort: by, render, ...c }): CompareColumn => ({
+  const risk = riskColumns(riskRows).map(({ sort: by, render, ...c }): CompareColumn => ({
     ...c,
     group: "risk",
     sort: by === undefined ? undefined : (a) => (a.risk === null ? null : by(a.risk)),
@@ -312,31 +313,53 @@ export interface RiskColumn {
  * states that window, so a figure here is never read as the row's own. In the arms table they sit
  * under "risk, own window" (`compareColumns`), and no net, sessions or drawdown column repeats the
  * row's; the live table (`RiskTable.tsx`) shows them beside the arm's own net.
+ *
+ * `rows` are the arms the columns will hold: the peak column's header names their span where every
+ * peak shown shares one, and otherwise says "at once or in one session", each row's title its own.
  */
-export function riskColumns(): RiskColumn[] {
+export function riskColumns(rows: readonly ArmRiskRow[] = []): RiskColumn[] {
+  const spans = new Set(rows.filter((r) => r.peakRisk !== null).map((r) => r.peakSpan));
+  const [only] = spans;
+  const columnSpan = spans.size === 1 && only !== undefined && only !== null ? SPAN_WORDS[only] : null;
+  /** Where the figures start (`windows.read_from`); a reply from before it reads the window's start. */
+  const readFrom = (r: ArmRiskRow) => r.window?.read_from ?? r.window?.start ?? null;
   return [
     {
       id: "risk_from",
       header: "read from",
       title:
-        "the window core.analysis reads this arm over: its era where its module's breaks name one, else the suite window; beneath, its sessions there",
-      sort: (r) => r.window?.start ?? null,
-      render: (r) => (
-        <>
-          <span title={r.window?.reason}>
-            {r.window?.start ?? "—"}
-            {r.window?.scope === "arm_era" && <span className="muted"> · era</span>}
-          </span>
-          <div className="muted cmp-sub">{fmtCount(r.sessions)} sessions</div>
-        </>
-      ),
+        "where core.analysis reads this arm from: its first entry where that comes after its window opens, else the window (its era where its module's breaks name one, else the suite window); beneath, its sessions there",
+      sort: readFrom,
+      render: (r) => {
+        const byEntry = r.window?.read_from_set_by === "first_entry";
+        return (
+          <>
+            <span
+              title={
+                byEntry
+                  ? `its first entry${r.window?.start ? `; the window opens ${r.window.start}` : ""}: ${r.window?.reason ?? ""}`
+                  : r.window?.reason
+              }
+            >
+              {readFrom(r) ?? "—"}
+              {byEntry && <span className="muted"> · first entry</span>}
+              {r.window?.scope === "arm_era" && <span className="muted"> · era</span>}
+            </span>
+            <div className="muted cmp-sub">{fmtCount(r.sessions)} sessions</div>
+          </>
+        );
+      },
     },
     {
       id: "risk_peak",
-      header: "peak risk",
-      title: "the most the arm had at risk at once, over the risk window",
+      header: columnSpan === null ? "peak risk" : `peak risk ${columnSpan}`,
+      title: `the most the arm had at risk ${columnSpan ?? NO_SPAN}, over the risk window`,
       sort: (r) => r.peakRisk,
-      render: (r) => <span className="muted">{fmtMoney(r.peakRisk)}</span>,
+      render: (r) => (
+        <span className="muted" title={r.peakSpan ? `the most this arm had at risk ${SPAN_WORDS[r.peakSpan]}` : undefined}>
+          {fmtMoney(r.peakRisk)}
+        </span>
+      ),
       num: true,
     },
     {

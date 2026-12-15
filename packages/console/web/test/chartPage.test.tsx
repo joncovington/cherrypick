@@ -104,7 +104,8 @@ describe("the technicals chart page", () => {
     const first = render("/charts/chart?tf=1d&symbol=SPX", chart());
     expect(first).toContain("first close under the 21 EMA");
     expect(first).toContain("Price, RSI and trend");
-    expect(first).toContain("RSI 14 with 30, 50 and 70");
+    expect(first).toContain("pf-legend");
+    expect(first).toContain("RSI 14");
     expect(first).not.toContain("CCI 14");
     const html = render("/charts/chart?tf=1d&symbol=SPX&setup=breakout", chart());
     expect(html).toContain("Supertrend(10, 3)");

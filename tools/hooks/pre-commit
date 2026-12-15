@@ -5,11 +5,11 @@
 # (git config core.hooksPath tools/hooks), which covers every worktree of the clone.
 #
 # Also refuse the research register in the repo (check_docs rule 13): it lives under the home, and a
-# new study's row is declared in its plan section's `register-row` block.
+# new study's row is declared in its item file's `register-row` block.
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 if printf '%s\n' "$staged" | grep -qx 'research/hypotheses.json'; then
     echo "pre-commit: research/hypotheses.json is not kept in the repo. Declare the study's row in its" >&2
-    echo "plan section's register-row block (research/edge-hypotheses-plan.md); the register under the" >&2
+    echo "item file's register-row block (research/items/itemN.md); the register under the" >&2
     echo "home imports it. Unstage it with: git rm --cached research/hypotheses.json" >&2
     exit 1
 fi

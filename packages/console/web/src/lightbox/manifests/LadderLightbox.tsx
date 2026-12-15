@@ -5,13 +5,29 @@ import { ModeToggle } from "../../components/ModeToggle";
 import { useMode } from "../../lib/useMode";
 import { SharedCosts } from "../../components/costs/SharedCosts";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
-import { useLadder, useLadderEquity, useLadderLive, useLadderLiveStatus, useLadderStatus, useLadderSummary } from "../../lib/api";
+import {
+  useLadder,
+  useLadderEquity,
+  useLadderLive,
+  useLadderLiveStatus,
+  useLadderLiveEquity,
+  useLadderLiveSummary,
+  useLadderStatus,
+  useLadderSummary,
+} from "../../lib/api";
 import { LadderEquityCard, equityOrder } from "../../pages/Ladder/LadderEquityCard";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { useEffect, useState } from "react";
 import { LoopPill, ScopeSelect } from "../../components/ScopeBar";
 import { LadderLiveHistory } from "../../pages/Ladder/LadderLiveHistory";
-import { LadderLiveLots, LadderLiveToday, LadderNoLiveRead, LiveModeBadge } from "../../pages/Ladder/LadderLive";
+import {
+  LadderLiveArms,
+  LadderLiveDecisions,
+  LadderLiveLots,
+  LadderLiveToday,
+  LadderNoLiveRead,
+  LiveModeBadge,
+} from "../../pages/Ladder/LadderLive";
 import { LadderArms, LadderDecisions, LadderHelp, LadderHistory, LadderPositions, LadderToday } from "../../pages/Ladder/LadderPages";
 import { ModuleFrame } from "../ModuleFrame";
 import { LADDER_SLIDES, type LadderSlideId } from "../navGroups";
@@ -29,8 +45,8 @@ const LIVE_WITHIN_SECONDS = 300;
  * loop pill overnight is the design.
  *
  * Paper by default, with the live path behind the page's paper/live selector (`?mode=live`), as on the
- * other modules that have one. Live swaps the today, open lots and history tabs for the live loop's own
- * cards and ledger, and the tabs with no live read for one line; the selector changes what is shown
+ * other modules that have one. Live swaps the today, open lots, history, arms, decisions, performance and costs
+ * tabs for the live loop's own cards and ledger, and the tabs with no live read for one line; the selector changes what is shown
  * and nothing else. The old `live` tab is today in live mode.
  */
 export function LadderLightbox({ slide }: { slide: string }) {
@@ -39,7 +55,7 @@ export function LadderLightbox({ slide }: { slide: string }) {
 }
 
 /** The tabs that have a live read (help is the same page in either mode); every other tab says it has none. */
-const LIVE_TABS = new Set<string>(["summary", "positions", "history", "guide"]);
+const LIVE_TABS = new Set<string>(["summary", "positions", "history", "arms", "decisions", "performance", "costs", "guide"]);
 
 /** Under Live, a tab with no live read is one line, never the paper book's figures under a live label. */
 export function liveModeSlides<T extends SlideDef>(slides: T[]): T[] {
@@ -54,8 +70,9 @@ function LadderFrame({ slide }: { slide: string }) {
   const status = useLadderStatus();
   const summary = useLadderSummary();
   const equity = useLadderEquity();
-  // The performance tab's arm picker: null (the default) is every arm. It narrows the realized-and-marked
-  // card and the shared slide beneath it; no other ladder tab takes an arm, so it shows on this tab only.
+  // The arm picker on today and performance: null (the default) is every arm. On performance it narrows
+  // the realized-and-marked card and the shared slide beneath it; on today it picks the arm the strip and
+  // the session calendar lead with (the live arm when none is picked). No other ladder tab takes an arm.
   const [arm, setArm] = useState<string | null>(null);
   const armOptions = equityOrder(data?.arms, equity.data);
   useEffect(() => {
@@ -63,6 +80,8 @@ function LadderFrame({ slide }: { slide: string }) {
   }, [arm, armOptions, data, equity.data]);
   const live = useLadderLive();
   const liveStatus = useLadderLiveStatus();
+  const liveSummary = useLadderLiveSummary();
+  const liveEquity = useLadderLiveEquity();
   // The pill follows the selector: live shows the LIVE loop's last tick (its own ledger), never the paper loop's.
   const onLive = mode === "live";
   const pillSource = onLive ? live.data : data;
@@ -73,12 +92,22 @@ function LadderFrame({ slide }: { slide: string }) {
     {
       id: "summary",
       label: LABEL.summary,
-      render: () => (onLive ? <LadderLiveToday live={live.data} status={liveStatus.data} /> : <LadderToday data={data} />),
+      render: () =>
+        onLive ? (
+          <LadderLiveToday live={live.data} status={liveStatus.data} />
+        ) : (
+          <LadderToday data={data} arm={arm} live={live.data} liveStatus={liveStatus.data} />
+        ),
     },
     {
       id: "positions",
       label: LABEL.positions,
-      render: () => (onLive ? <LadderLiveLots live={live.data} status={liveStatus.data} /> : <LadderPositions data={data} />),
+      render: () =>
+        onLive ? (
+          <LadderLiveLots live={live.data} status={liveStatus.data} marks={liveSummary.data} />
+        ) : (
+          <LadderPositions data={data} summary={summary.data} />
+        ),
     },
     {
       id: "history",
@@ -91,24 +120,43 @@ function LadderFrame({ slide }: { slide: string }) {
       render: () =>
         armPage !== null ? (
           <ModuleArmPage module="ladder" name={armPage} />
+        ) : onLive ? (
+          <LadderLiveArms summary={liveSummary.data} decl={data?.arms} />
         ) : (
           <LadderArms summary={summary.data} status={status.data} decl={data?.arms} />
         ),
     },
-    { id: "decisions", label: LABEL.decisions, render: () => <LadderDecisions /> },
+    {
+      id: "decisions",
+      label: LABEL.decisions,
+      render: () => (onLive ? <LadderLiveDecisions live={live.data} status={liveStatus.data} /> : <LadderDecisions />),
+    },
     {
       id: "performance",
       label: LABEL.performance,
-      render: () => (
-        <>
-          <div className="pf-layout">
-            <LadderEquityCard equity={equity.data} order={armOptions} arm={arm} />
-          </div>
-          <PerformanceSlide module="ladder" armCards={false} arm={arm} armLink={(a) => armHref("ladder", a)} />
-        </>
-      ),
+      render: () =>
+        onLive ? (
+          // The live ledger's book by session, marked at the recorded bids, over its own reading.
+          <>
+            <div className="pf-layout">
+              <LadderEquityCard
+                equity={liveEquity.data}
+                order={equityOrder(liveSummary.data?.liveArm ? [{ arm: liveSummary.data.liveArm }] : [], liveEquity.data)}
+                live
+              />
+            </div>
+            <PerformanceSlide module="ladder" mode="live" armCards={false} />
+          </>
+        ) : (
+          <>
+            <div className="pf-layout">
+              <LadderEquityCard equity={equity.data} order={armOptions} arm={arm} />
+            </div>
+            <PerformanceSlide module="ladder" armCards={false} arm={arm} armLink={(a) => armHref("ladder", a)} />
+          </>
+        ),
     },
-    { id: "costs", label: LABEL.costs, render: () => <SharedCosts module="ladder" /> },
+    { id: "costs", label: LABEL.costs, render: () => <SharedCosts module="ladder" mode={mode} /> },
     { id: "changes", label: LABEL.changes, render: () => <ChangesSlide module="ladder" /> },
     { id: "guide", label: LABEL.guide, render: () => <LadderHelp status={status.data} /> },
   ];
@@ -122,7 +170,7 @@ function LadderFrame({ slide }: { slide: string }) {
       slides={shown}
       headerControls={
         <>
-          {!onLive && slide === "performance" && armPage === null && (
+          {!onLive && (slide === "performance" || slide === "summary") && armPage === null && (
             <ScopeSelect label="arm" value={arm} options={armOptions} onChange={setArm} allLabel="all arms" />
           )}
           <ModeToggle mode={mode} onChange={setMode} />

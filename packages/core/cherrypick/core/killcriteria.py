@@ -36,7 +36,6 @@ from pathlib import Path
 
 from cherrypick.core import home as _home
 from cherrypick.core import ledgers
-from cherrypick.core.stats import stationary_indices
 
 MIN_EVIDENCE = 100
 BLOCK_SESSIONS = 5
@@ -79,6 +78,42 @@ def _percentile(sorted_values: list[float], q: float) -> float:
     return sorted_values[min(len(sorted_values) - 1, int(q * len(sorted_values)))]
 
 
+def _resampled(
+    nets: list[float], mean_block: float, horizon: int, resamples: int, seed: int
+) -> tuple[list[float], list[int]]:
+    """Each resample's drawdown and longest losing run: `stationary_indices` and
+    `drawdown_and_streak` fused into one loop, drawing the same numbers from the same generator in
+    the same order, so the thresholds are the ones the two would give. Fused because the tail bar
+    runs it for every arm of every study, and the two calls cost twice the time."""
+    n = len(nets)
+    p = 1.0 / mean_block
+    rng = random.Random(seed)
+    rand, below = rng.random, rng._randbelow  # what rng.random() and rng.randrange(n) call
+    dds: list[float] = []
+    streaks: list[int] = []
+    for _ in range(resamples):
+        j = below(n)
+        equity = peak = dd = 0.0
+        run = longest = 0
+        for _step in range(horizon):
+            x = nets[j]
+            equity += x
+            if equity > peak:
+                peak = equity
+            elif peak - equity > dd:
+                dd = peak - equity
+            if x < 0:
+                run += 1
+                if run > longest:
+                    longest = run
+            else:
+                run = 0
+            j = below(n) if rand() < p else (j + 1) % n
+        dds.append(round(dd, 2))
+        streaks.append(longest)
+    return dds, streaks
+
+
 def derive(
     nets: list[float],
     *,
@@ -94,13 +129,7 @@ def derive(
     if n < MIN_EVIDENCE:
         return {"insufficient": True, "evidence_trades": n, "min_evidence": MIN_EVIDENCE}
     mean_block = BLOCK_SESSIONS * max(1.0, n / sessions) if sessions else 1.0
-    rng = random.Random(seed)
-    dds, streaks = [], []
-    for _ in range(resamples):
-        idx = stationary_indices(n, mean_block, rng, length=horizon)
-        dd, st = drawdown_and_streak([nets[i] for i in idx])
-        dds.append(dd)
-        streaks.append(st)
+    dds, streaks = _resampled(nets, mean_block, horizon, resamples, seed)
     dds.sort()
     streaks.sort()
     return {
@@ -182,17 +211,21 @@ def _since_written(records: list[dict], arm: str, criteria) -> list[dict]:
 
 def live_nets(records: list[dict], arm: str, criteria) -> list[float]:
     """An arm's closed live nets (`core.ledgers` records) since its criteria were written, in session
-    order. A row with no net is skipped: n/r is not a zero (`unrecorded` names the skipped rows)."""
-    return [
-        float(r["net_pnl"]) for r in _since_written(records, arm, criteria) if r.get("net_pnl") is not None
-    ]
+    order. A row with no net, or one standing on an estimated fee (`fee_estimated`), is skipped: the
+    kill check reads only the broker's figures (`unrecorded` names the skipped rows)."""
+    return [float(r["net_pnl"]) for r in _since_written(records, arm, criteria) if _scored(r)]
 
 
 def unrecorded(records: list[dict], arm: str, criteria) -> list[dict]:
     """The closed rows `live_nets` skips: the arm's trades since its criteria were written that carry
     no net. The verdict cannot see them, so it cannot show the arm is inside its criteria while any
     remain; an entry path that can produce them refuses on them (MEIC's live loop does)."""
-    return [r for r in _since_written(records, arm, criteria) if r.get("net_pnl") is None]
+    return [r for r in _since_written(records, arm, criteria) if not _scored(r)]
+
+
+def _scored(r: dict) -> bool:
+    """A row the kill check can score: a net recorded with the broker's fee, not an estimate."""
+    return r.get("net_pnl") is not None and not r.get("fee_estimated")
 
 
 # --------------------------------------------------------------------------- the latch

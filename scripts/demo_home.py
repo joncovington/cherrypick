@@ -262,7 +262,7 @@ def _absolutise(node: object) -> object:
 def write_configs(ctx: Ctx) -> None:
     cfg = _absolutise(read_json(PACKAGES / "orchestrator" / "config.example.json"))
     assert isinstance(cfg, dict)
-    shipped_on = {"meic", "earnings", "weeklyput"}
+    shipped_on = {"meic", "earnings", "weeklyput", "automations"}
     for name, mod in cfg["modules"].items():
         mod["enabled"] = name in shipped_on
     cfg["capabilities"] = {"claude": False, "dolt": True}
@@ -304,6 +304,7 @@ def write_configs(ctx: Ctx) -> None:
     weeklyput = example("weeklyput")
     weeklyput["names"] = {k: v for k, v in weeklyput["names"].items() if k != "QQQ"}
     write_json(ctx.p("config", "weeklyput.json"), weeklyput)
+    write_json(ctx.p("config", "automations.json"), example("automations"))
     gex = example("gex")
     gex["symbols"] = ["SPX", "XSP", "QQQ"]
     write_json(ctx.p("config", "gex.json"), gex)

@@ -94,6 +94,24 @@ def arm_windows(
     return out
 
 
+def first_entry(records: Iterable[dict]) -> str | None:
+    """The arm's first session among `records`: its earliest entry, else its earliest close. The
+    session calendar starts here (`core.metrics read`), and the analysis names it beside the window,
+    which can open well before an arm's first trade."""
+    days = [d for r in records if (d := r.get("entry_session") or r.get("session"))]
+    return min(days) if days else None
+
+
+def read_from(start: str | None, first: str | None) -> dict:
+    """Where an arm's figures start: the later of its window's `start` and its `first_entry`, and
+    which of the two set it ("first_entry" only where the entry is strictly later; "window" on a tie,
+    or with no entry). An entry before the window opens (a lot bought before it, sold inside) leaves
+    the window as the start."""
+    if first is not None and (start is None or first > start):
+        return {"read_from": first, "read_from_set_by": "first_entry"}
+    return {"read_from": start, "read_from_set_by": "window"}
+
+
 def era_starts(breaks: list[dict], schema: str, arm: str, as_of: str | None, floor: str | None) -> list[str]:
     """Every date an era started for `arm`, oldest first, by the rule `arm_windows` reads its latest:
     a book-wide break, or one of the arm's own, that binds by `as_of` and is not a caveat

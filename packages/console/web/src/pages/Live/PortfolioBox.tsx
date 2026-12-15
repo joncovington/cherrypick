@@ -7,7 +7,7 @@ import { LimitsBody } from "./LimitsCard";
 import { BrokerCheckBody, ContributionBars, DeltaIdeasBody, HedgeBody, deltaIdeasFirst } from "./PortfolioCards";
 import { PositionItem } from "./PositionCards";
 import { PremiumPaceBody } from "./PremiumPace";
-import { RiskGraphBody } from "./ScenarioCards";
+import { MatrixIdeas, RiskGraphBody } from "./ScenarioCards";
 import { dayMonth } from "./TradeCard";
 import { PortfolioBoxContext, expiryBoxId } from "./portfolioBoxContext";
 
@@ -22,6 +22,8 @@ export interface Box {
   id: string;
   kicker: string;
   title: string;
+  /** Flags beside the title, such as a caveat on everything the box holds. */
+  chips?: ReactNode;
   tabs: LightboxTab[];
   body: (tab: string) => ReactNode;
 }
@@ -105,6 +107,16 @@ function boxesFor(a: ManageAccount, rules: Record<string, unknown> | null | unde
       body: () => <RiskGraphBody p={p} />,
     });
   }
+  if (p.ideas.length > 0) {
+    out.push({
+      id: "ideas",
+      kicker: "risk matrix ›",
+      title: "Ideas for the matrix",
+      chips: <span className="chip chip-warn">no published evidence</span>,
+      tabs: one("ideas", `${p.ideas.length} idea${p.ideas.length === 1 ? "" : "s"}`),
+      body: () => <MatrixIdeas ideas={p.ideas} benchmark={p.benchmark ?? "SPY"} />,
+    });
+  }
   if (a.limits) {
     out.push({
       id: "limits",
@@ -169,6 +181,7 @@ export function BoxDialog({
         <LightboxFrame
           kicker={box.kicker}
           title={box.title}
+          chips={box.chips}
           tabs={box.tabs}
           tab={tab}
           onTab={(t) => setTab({ id: box.id, tab: t })}

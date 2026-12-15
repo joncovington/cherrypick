@@ -44,6 +44,8 @@ export interface MeicTradeRow {
   settlementFees: number | null;
   slippage: number | null;
   net: number | null;
+  /** True on a live row whose fee is the schedule's until the broker's is recorded (#1858). */
+  feeEstimated: boolean;
   exitReason: string | null;
   ivRankAtEntry: number | null;
 }
@@ -196,6 +198,13 @@ export interface FliesPayload {
 }
 
 // ---- Earnings ----
+
+/** The strategy arms' paper closes in the summary's window (`GET /api/earnings/closes`): the first
+ *  `limit`, newest first, and how many the window holds. The advised twins are not in it. */
+export interface EarningsCloses {
+  rows: EarningsTradeRow[];
+  total: number;
+}
 
 export interface EarningsTradeRow {
   mode: TradingMode;

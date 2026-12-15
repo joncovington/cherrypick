@@ -8,7 +8,12 @@ path or outcome was read). The paths are item 46's, so nothing new is fetched.
 
 - `plan`: write the chain-path requests this study needs (`{results}/path_requests.json`).
 - `study`: one run over the whole history, judged by the declared RULE (the study kit's three bars,
-  cut at its splits), written to `{results}/results.json` as the kit's verdict block.
+  cut at its splits) and FILTER_RULE, written to `{results}/results.json` as the kit's verdict block,
+  each judged arm's one-line `why` beside its bars' word in `arms`, and `long_run`, year by year.
+  Everything reported beside the verdict reads only the parts a verdict read: a judged arm's `beside`
+  the parts its bars read, a reported name's the parts its own `reported.rule` block read, so a design
+  that did not pass shows no holdout. Then `trades.jsonl` beside it: the judged arms' cycle rows at the
+  verdict fill in those same parts, never a reported name's.
 """
 
 from __future__ import annotations
@@ -28,11 +33,26 @@ from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import checks as ck
+from cherrypick.backtest.study import rows as kit_rows
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study.inputs import Inputs
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {
+        "on": "2026-12-09",
+        "what": "The result gains each judged arm's one-line why and a long_run block, a study writes "
+        "trades.jsonl beside it, and every summary reported beside the verdict (design, holdout, funds, "
+        "years, without the 2020 crash) reads only the parts a verdict read: a judged arm's bars, a "
+        "reported name's own reported.rule block, so a design that did not pass no longer reports its "
+        "holdout entries.",
+        "why": "The suite's current study shape: a study reports only what its verdict read, and gives "
+        "each judged arm's why, the long run and its per-cycle rows for Compare, before the study is "
+        "rebuilt.",
+        "decided": "owner, 2026-12-09: one entry, as item 90's; each reported name cut by its own block",
+        "before_read": False,
+    },
+)
 
 #: The pass rule as data, filled by the declaration before any run. Every None must become a value:
 #: the kit refuses a rule with one, so nothing is judged until the declaration says how.
@@ -425,6 +445,26 @@ def filter_verdict(design: dict, holdout: dict, rule_design_passed: bool) -> dic
     return out
 
 
+def explain(kit_why: str, bars: str, filt: dict) -> str:
+    """One line on how a judged arm got its combined word: the kit's own line when the bars decided it,
+    else FILTER_RULE's."""
+    if bars == ck.FAIL or (bars == ck.NO_VERDICT and filt["verdict"] != ck.FAIL):
+        return kit_why
+    lead = "the bars passed" if bars == ck.PASS else "the bars gave no verdict"
+    held = filt["holdout"]["verdict"]
+    if filt["verdict"] == ck.FAIL:
+        if held == ck.FAIL:
+            return f"{lead}; in the holdout the kept entries did not beat the skipped ones"
+        return f"{lead}; the kept entries did not beat the skipped ones by t {FILTER_RULE['t_bar']}"
+    if filt["verdict"] == ck.NO_VERDICT:
+        if held == ck.NO_VERDICT:
+            return (
+                f"{lead}; the filter's holdout has under {FILTER_RULE['holdout_min_entries']} entries a side"
+            )
+        return f"{lead}; the filter's design has under {FILTER_RULE['min_entries']} entries a side"
+    return "the bars and the filter both passed"
+
+
 # ------------------------------------------------------------------------------------------------
 # The run.
 
@@ -537,21 +577,44 @@ def summary(ts: list[dict]) -> dict:
     }
 
 
-def study(inputs: Inputs, conn, rate, vols: dict, closes: dict, rep=None) -> dict:
-    entries, skips = collect(inputs, conn, vols, closes, rep)
-    split = RULE["splits"][0]
-    names = [*ARMS, *REPORTED, "put-ivr_lt30", "spread-ivr_lt30"]
-    by_arm = {}
-    for a in names:
+NAMES = (*ARMS, *REPORTED, "put-ivr_lt30", "spread-ivr_lt30")
+
+
+def arm_sets(entries: list[dict]) -> dict[str, list[dict]]:
+    """Each judged and reported name's entries."""
+    out = {}
+    for a in NAMES:
         if a.endswith("ivr_lt30"):
-            by_arm[a] = [
-                t for t in entries if t["structure"] == a.split("-")[0] and not t["filters"]["ivr30"]
-            ]
+            out[a] = [t for t in entries if t["structure"] == a.split("-")[0] and not t["filters"]["ivr30"]]
         else:
-            by_arm[a] = arm_entries(entries, a)
-    rows = {a: cycle_rows(ts, rate) for a, ts in by_arm.items()}
+            out[a] = arm_entries(entries, a)
+    return out
+
+
+def arm_rows(entries: list[dict], rate) -> dict[str, list[dict]]:
+    """Each name's kit rows, one per cycle."""
+    return {a: cycle_rows(ts, rate) for a, ts in arm_sets(entries).items()}
+
+
+def study(inputs: Inputs, conn, rate, vols: dict, closes: dict, rep=None) -> tuple[dict, dict]:
+    """The run: the document, and each name's cycle rows."""
+    entries, skips = collect(inputs, conn, vols, closes, rep)
+    rows = arm_rows(entries, rate)
+    return document(entries=entries, rows=rows, skips=skips), rows
+
+
+def document(*, entries: list[dict], rows: dict[str, list[dict]], skips: dict, market=None) -> dict:
+    """The verdict block and everything beside it, from the entries and each name's cycle rows: pure but
+    for `market` (the long run's SPY and VIX closes), read from this machine's stores when None. Each
+    `beside` summary reads only the parts its name's verdict read (`reported.read_parts`); `skips` is a
+    whole-run count."""
+    from cherrypick.backtest.study import reported as kit_reported
+    from cherrypick.backtest.study import run as study_run
+
+    split = RULE["splits"][0]
+    by_arm = arm_sets(entries)
     block = kit_rule.evaluate(RULE, {a: rows[a] for a in ARMS})
-    reported = kit_rule.evaluate(RULE, {a: rows[a] for a in names if a not in ARMS})
+    reported = kit_rule.evaluate(RULE, {a: rows[a] for a in NAMES if a not in ARMS})
 
     filter_rule = {}
     for a in ARMS:
@@ -575,9 +638,11 @@ def study(inputs: Inputs, conn, rate, vols: dict, closes: dict, rep=None) -> dic
         verdicts[a] = (
             ck.PASS if words == (ck.PASS, ck.PASS) else ck.FAIL if ck.FAIL in words else ck.NO_VERDICT
         )
+    kit_why = study_run.with_reasons(block)["arms"]
+    read = {**kit_reported.read_parts(reported), **kit_reported.read_parts(block)}
 
     def beside(a: str) -> dict:
-        ts = by_arm[a]
+        ts = [t for t in by_arm[a] if kit_rule.part_of(t["entry"], RULE["splits"]) in read[a]]
         return {
             "design": summary([t for t in ts if t["entry"] < split]),
             "holdout": summary([t for t in ts if t["entry"] >= split]),
@@ -591,13 +656,33 @@ def study(inputs: Inputs, conn, rate, vols: dict, closes: dict, rep=None) -> dic
 
     return {
         **block,
+        "arms": {
+            a: {**block["arms"][a], "why": explain(kit_why[a]["why"], block["verdict"][a], filter_rule[a])}
+            for a in ARMS
+        },
         "filter_rule": filter_rule,
         "verdict_rule_only": block["verdict"],
         "verdict": verdicts,
-        "reported": {"rule": reported, "beside": {a: beside(a) for a in names}},
+        "reported": {"rule": reported, "beside": {a: beside(a) for a in NAMES}},
         "skips": skips,
         "corrections": list(REPLAY_CORRECTIONS),
+        "long_run": study_run.long_run(block, {a: rows[a] for a in ARMS}, RULE["splits"], market=market),
     }
+
+
+def trade_lines(doc: dict, rows: dict[str, list[dict]]) -> list[dict]:
+    """`trades.jsonl`'s lines: the judged arms' cycle rows at the verdict fill, in the parts their bars
+    read, from the run's first entry to its last, under the result's `inputs`. Reported names are never
+    written."""
+    dates = [r["date"] for rs in rows.values() for r in rs] or [SPEC["first_expiry"], SPEC["last_expiry"]]
+    return kit_rows.lines(
+        study="item92",
+        block=doc,
+        inputs=doc["inputs"],
+        by_fill={"verdict": {a: rows[a] for a in ARMS}},
+        verdict_fill="verdict",
+        judged={"from": min(dates), "through": max(dates)},
+    )
 
 
 def cmd_plan(args) -> int:
@@ -614,26 +699,33 @@ def cmd_study(args) -> int:
     closes = {f: fund_closes(f) for f in SPEC["funds"]}
     try:
         with core_progress.Reporter("premium_filters_item92-study") as rep:
-            block = study(inputs, conn, rate_reader(), vols, closes, rep)
-        read = inputs.fingerprint(conn)
+            block, rows = study(inputs, conn, rate_reader(), vols, closes, rep)
+            read = inputs.fingerprint(conn)
+            doc = {
+                "licence": "derived from licensed vendor data: never commit or publish",
+                "item": 92,
+                **block,
+            }
+            doc["inputs"] = {
+                **read,
+                "vol_indexes": {
+                    ix: [len(v), v[0][0] if v else None, v[-1][0] if v else None] for ix, v in vols.items()
+                },
+                "fund_closes": {
+                    f: [len(v), v[0][0] if v else None, v[-1][0] if v else None] for f, v in closes.items()
+                },
+            }
+            lines = trade_lines(doc, rows)
+            if args.smoke:
+                # A look at the sample, never a verdict: the queue fails it on an arm with no trades.
+                doc = {**doc, "smoke": True, "verdict": "smoke"}
+            name = "smoke.json" if args.smoke else "results.json"
+            path = Path(args.out) if args.out else out_dir() / name
+            rep.at("write", path.name)
+            write_text_atomic(path, json.dumps(doc, indent=1, default=str))
+            kit_rows.write(path.parent, lines, smoke=args.smoke)
     finally:
         conn.close()
-    doc = {"licence": "derived from licensed vendor data: never commit or publish", "item": 92, **block}
-    doc["inputs"] = {
-        **read,
-        "vol_indexes": {
-            ix: [len(v), v[0][0] if v else None, v[-1][0] if v else None] for ix, v in vols.items()
-        },
-        "fund_closes": {
-            f: [len(v), v[0][0] if v else None, v[-1][0] if v else None] for f, v in closes.items()
-        },
-    }
-    if args.smoke:
-        # A look at the sample, never a verdict: the queue fails it on an arm with no trades.
-        doc = {**doc, "smoke": True, "verdict": "smoke"}
-    name = "smoke.json" if args.smoke else "results.json"
-    path = Path(args.out) if args.out else out_dir() / name
-    write_text_atomic(path, json.dumps(doc, indent=1, default=str))
     print(json.dumps({"written": str(path), "verdict": doc["verdict"]}))
     return 0
 

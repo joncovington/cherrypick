@@ -705,7 +705,7 @@ def check(paths: list[Path]) -> list[str]:
 REGISTER_IN_REPO = "research/hypotheses.json"
 REGISTER_FINDING = (
     f"{REGISTER_IN_REPO}:0: the research register is not kept in the repo -- declare a new study's row "
-    "in its plan section's `register-row` block (research/edge-hypotheses-plan.md); the register on "
+    "in its item file's `register-row` block (research/items/itemN.md); the register on "
     "the machine that runs the studies imports it"
 )
 

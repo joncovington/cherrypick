@@ -32,7 +32,7 @@ P&L beside the gross one.
 **Every trade has a stable ID** (`tradeids.py`), `<NAME>-<YYMMDD>-<n>`: its name, the day its chain
 opened, and `n` for trades opened on the name that day (`XYZ-260401-1`). It is assigned once and kept
 in `trade-ids.json` with every order the chain has held, so a roll keeps it and a new trade on the name
-never renumbers it (the old `XYZ#2` labels did). A trade whose chain can no longer be rebuilt (its
+never renumbers it. A trade whose chain can no longer be rebuilt (its
 opening has left the 400 days of history read a name) keeps its ID by its exact legs. A join that makes
 one trade of two keeps the older ID and the card says the other was merged into it. A trade with
 neither a chain nor a match gets a provisional `<NAME>-open-<hash>` until its orders are known. Each
@@ -401,7 +401,7 @@ verdict itself changes.
 
 `wheel.intent_candidates` above is the put's part of this, with the display fields the wheel tab lists.
 
-**Rolls are priced on the snapshot's quoted chains.** Since snapshot v14 the orchestrator reads, for
+**Rolls are priced on the snapshot's quoted chains.** The orchestrator reads, for
 each short a roll out in time starts from (a covered call, a PMCC's short, and a short put on a name
 holding no long put, each within 60 days of expiry), the next five listed expiries after it: before
 the long's expiry for a PMCC, within 60 days of the short's otherwise. Each is quoted that session
@@ -701,7 +701,13 @@ Priced at mid from a day-old reading: re-quote before sending.
 each list trade (`candidates.screen_fit`, written into the evaluation as `screen_fit`) and the console
 looks the row up. A short put's buying power is worked out at every strike within the lists' delta
 tolerance, cash-secured or Reg T, against the buying power available now; a covered call fits the
-shares the account holds and has not already written against. An unjudged row stays shown. The same
+shares the account holds and has not already written against. The jade lizard list's form is judged on
+its own 30-45 day chain (`candidates.lizard_fit`, written as `screen_fit[sym].jade_lizard`): for each
+put within the delta tolerance of 0.25, a margin account always takes `defined` (the put-spread form:
+the broker's hold on a naked put is stricter than Reg T); a cash account or an IRA takes `classic` when
+the cash-secured hold, (strike - credit + call width) x 100 on the call spread the list picks
+(`cherrypick.core.jadelizard`), is within the buying power available, else `defined`. An
+unjudged row stays shown. The same
 reading marks a candidate `leveraged`, `inverse` or `volatility` when the name is on the declared fund
 list the skate screen leaves out (`technicals/leveraged_funds.json`): a badge, not an exclusion, since
 a daily-reset fund decays and gaps in ways its delta does not price. A candidate on a name that already
@@ -871,6 +877,26 @@ a diagonal, a spread) is not the wheel's. Its closed legs are stated apart under
 `open`. Shares and dividends on the name still count. With no cycle the ledger is empty, never the
 account's.
 
+## The trade record
+
+`python -m cherrypick.manage trades --year 2026` reads the newest stored snapshot's whole account history
+as one record per trade (`traderecord.py`) and totals the closed ones by origin and by shape, with their
+return on risk. `--apply` starts the store (`trade-records.json`); from then on every full evaluation adds
+to it. A record's entry facts are written once and its outcome once, when it closes; a later derivation
+that differs is counted in `differs`, never written over.
+
+- **Origin** is the loops' own ledgers (snapshot v22 `live_ledger_positions`): a fill whose order a loop
+  placed is that loop's, and a loop's trade is the loop's own position. Every other fill is `hand`.
+- **A hand trade is its order chain**, first in, first out per contract; a roll stays on the trade it
+  closed. An assignment joins the shares it moves to the option's trade.
+- **Risk at entry** is the most the entry legs can lose at expiry at the entry cash. A naked short put is
+  cash-secured in an IRA and its Reg T requirement in a margin account (the name's close that day:
+  snapshot `entry_closes`); a multi-expiry debit risks its debit.
+- **Net is the broker's cash**, `gross − fees − settlement` (`net_basis: "broker cash"`); a loop's own
+  ledger net stays on `report --live`. Return on risk is pooled: a group's net over its risk.
+- **Nothing is dropped.** Futures, money movements and rows the history cannot place (`unreconciled`)
+  are buckets per account, and `unaccounted` states what the records and buckets miss of the history.
+
 ## The premium pace
 
 `premium.py` reads three figures side by side for the broker tool's designated account (the
@@ -912,6 +938,9 @@ are the comparison. A book that keeps far less than it collects is paying for it
   so only a merge after the day's last run leaves a stale one, and only until 10:00. The watchdog's
   `manage.snapshot_version` WARNs while the newest snapshot is older than the installed
   `SNAPSHOT_VERSION`, and the console's manage tabs show that finding as it states it.
+- **Some trades have no risk figure.** A naked short call, a short-shares entry, a multi-expiry credit and
+  a naked put in a margin account with no close on its entry day carry `risk: null` and a `risk_reason`;
+  futures are counted aside, not recorded. Risk is the entry's and is never restated after a roll.
 - **Fees are known only for a reconciled chain.** A trade priced from its open legs shows gross P&L only, and its basis misses any earlier roll.
 - **Ex-dividend dates are the last declared ones.** The rule fires once the next ex-date is announced.
 - **Earnings dates are the broker's expected dates**, which can move.

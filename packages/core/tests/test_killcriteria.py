@@ -106,3 +106,72 @@ def test_a_block_latches_until_cleared():
 def test_unwritten_criteria_refuse_without_latching():
     assert kc.gate("meic", "pm-200", [], None)["reasons"] == [kc.UNWRITTEN]
     assert kc.latched("meic") is None
+
+
+def _reference_derive(nets, *, sessions=None, horizon=kc.DEFAULT_HORIZON, resamples=kc.DEFAULT_RESAMPLES,
+                      seed=kc.DEFAULT_SEED):  # fmt: skip
+    """`derive` written out from its parts: each resample drawn by `stationary_indices` and read by
+    `drawdown_and_streak`. The fast loop must give the same thresholds from the same draws."""
+    import random
+
+    from cherrypick.core.stats import stationary_indices
+
+    n = len(nets)
+    mean_block = kc.BLOCK_SESSIONS * max(1.0, n / sessions) if sessions else 1.0
+    rng = random.Random(seed)
+    dds, streaks = [], []
+    for _ in range(resamples):
+        idx = stationary_indices(n, mean_block, rng, length=horizon)
+        dd, st = kc.drawdown_and_streak([nets[i] for i in idx])
+        dds.append(dd)
+        streaks.append(st)
+    dds.sort()
+    streaks.sort()
+    return {
+        "drawdown_reduce": kc._percentile(dds, 0.95),
+        "drawdown_block": kc._percentile(dds, 0.99),
+        "streak_reduce": int(kc._percentile(streaks, 0.95)),
+        "streak_block": int(kc._percentile(streaks, 0.99)),
+    }
+
+
+def test_derive_gives_the_same_thresholds_as_its_parts_from_the_same_draws():
+    import random
+
+    r = random.Random(11)
+    for case in range(25):
+        n = r.randint(kc.MIN_EVIDENCE, 300)
+        nets = [round(r.gauss(5.0, 80.0), 2) for _ in range(n)]
+        sessions = r.choice([None, n, n // 2 + 1, 3 * n])
+        horizon = r.randint(1, 260)
+        got = kc.derive(nets, sessions=sessions, horizon=horizon, resamples=300, seed=case)
+        want = _reference_derive(nets, sessions=sessions, horizon=horizon, resamples=300, seed=case)
+        assert {k: got[k] for k in want} == want, case
+
+
+def test_each_resamples_drawdown_and_streak_are_the_parts_own():
+    import random
+
+    from cherrypick.core.stats import stationary_indices
+
+    r = random.Random(12)
+    for case in range(25):
+        n = r.randint(2, 200)
+        nets = [round(r.gauss(0.0, 50.0), 2) for _ in range(n)]
+        mean_block, horizon = r.choice([1.0, 2.5, 7.3]), r.randint(1, 200)
+        rng = random.Random(case)
+        draws = [stationary_indices(n, mean_block, rng, length=horizon) for _ in range(100)]
+        want = [kc.drawdown_and_streak([nets[i] for i in idx]) for idx in draws]
+        dds, streaks = kc._resampled(nets, mean_block, horizon, 100, case)
+        assert list(zip(dds, streaks, strict=True)) == want, case
+
+
+def test_live_nets_skip_a_row_on_an_estimated_fee():
+    # A live net standing on the modeled fee is not the broker's figure: the kill check leaves it
+    # out and names it, until reconciliation writes the real fee.
+    recs = [
+        {"arm": "control", "session": "2026-10-24", "net_pnl": -400.0, "fee_estimated": True},
+        {"arm": "control", "session": "2026-10-25", "net_pnl": 12.0, "fee_estimated": False},
+    ]
+    assert kc.live_nets(recs, "control", CRITERIA) == [12.0]
+    assert kc.unrecorded(recs, "control", CRITERIA) == [recs[0]]

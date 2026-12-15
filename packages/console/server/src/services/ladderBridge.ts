@@ -4,10 +4,14 @@ import type {
   LadderEquity,
   LadderEquityPoint,
   LadderFund,
+  LadderLiveSummary,
+  LadderLotMark,
+  LadderMarkSource,
   LadderStatus,
   LadderSummary,
 } from "@console/shared";
 import { spawnModuleCliAsync } from "./moduleCli.js";
+import { AsyncMemo } from "./asyncMemo.js";
 
 /**
  * The three ladder answers this package must not compute for itself, asked of the module's own
@@ -75,8 +79,38 @@ function armSummary(a: Json): LadderArmSummary {
   };
 }
 
+/** `open_lots` by position id. A mark without `source` (an older module) reads as `session`; no bid, no source. */
+function lotMarks(j: Json): Record<string, LadderLotMark> {
+  return Object.fromEntries(
+    (Array.isArray(j["open_lots"]) ? j["open_lots"] : []).flatMap((raw) => {
+      const l = obj(raw);
+      const id = str(l["position_id"]);
+      const bid = num(l["bid"]);
+      const source: LadderMarkSource | null = bid === null ? null : l["source"] === "overnight" ? "overnight" : "session";
+      return id === null
+        ? []
+        : [
+            [
+              id,
+              {
+                symbol: str(l["symbol"]),
+                bid,
+                at: str(l["at"]),
+                source,
+                valueAtBid: num(l["value_at_bid"]),
+                changeAtBid: num(l["change_at_bid"]),
+              },
+            ],
+          ];
+    }),
+  );
+}
+
 export function normaliseSummary(j: Json): Omit<LadderSummary, "ok" | "error"> {
-  return { arms: Object.fromEntries(Object.entries(obj(j["arms"])).map(([arm, a]) => [arm, armSummary(obj(a))])) };
+  return {
+    arms: Object.fromEntries(Object.entries(obj(j["arms"])).map(([arm, a]) => [arm, armSummary(obj(a))])),
+    openLots: lotMarks(j),
+  };
 }
 
 function equityPoint(p: Json): LadderEquityPoint {
@@ -102,9 +136,10 @@ export function normaliseEquity(j: Json): Omit<LadderEquity, "ok" | "error"> {
 }
 
 type Verb = "status" | "summary" | "equity";
-type Caller = (dbPath: string, verb: Verb) => Promise<{ ok: boolean; json: Json | null; error: string | null }>;
+type Caller = (dbPath: string, verb: Verb, extra?: string[]) => Promise<{ ok: boolean; json: Json | null; error: string | null }>;
 
-const realCaller: Caller = (dbPath, verb) => spawnModuleCliAsync(["-m", "cherrypick.ladder.cli", "--db", dbPath, verb], UNAVAILABLE);
+const realCaller: Caller = (dbPath, verb, extra = []) =>
+  spawnModuleCliAsync(["-m", "cherrypick.ladder.cli", "--db", dbPath, verb, ...extra], UNAVAILABLE);
 
 let caller: Caller = realCaller;
 
@@ -133,9 +168,65 @@ export function readLadderStatus(dbPath: string): Promise<LadderStatus> {
 }
 
 export function readLadderSummary(dbPath: string): Promise<LadderSummary> {
-  return ask<LadderSummary>(dbPath, "summary", normaliseSummary, { arms: {} });
+  return ask<LadderSummary>(dbPath, "summary", normaliseSummary, { arms: {}, openLots: {} });
 }
 
 export function readLadderEquity(dbPath: string): Promise<LadderEquity> {
   return ask<LadderEquity>(dbPath, "equity", normaliseEquity, { arms: {} });
+}
+
+/** `equity --live`: the live ledger's book by session, its open lots marked at paper's session bids (the
+ *  live loop stores none). A refusal the module prints (`ok: false`, no live ledger) is passed on. */
+export async function readLadderLiveEquity(paperDb: string, liveDb: string): Promise<LadderEquity> {
+  const res = await caller(paperDb, "equity", ["--live", "--live-db", liveDb]);
+  if (!res.ok || res.json === null) return { ok: false, error: res.error, arms: {} };
+  if (res.json["ok"] === false) return { ok: false, error: str(res.json["error"]) ?? UNAVAILABLE, arms: {} };
+  try {
+    return { ok: true, error: null, ...normaliseEquity(res.json) };
+  } catch (err) {
+    return { ok: false, error: `${UNAVAILABLE} — ${(err as Error).message}`, arms: {} };
+  }
+}
+
+/** `summary --live`: the live ledger's arms, marked at paper's latest recorded bid, or off-session at the
+ *  fund's overnight bid when fresher (`source`). A null mark stays null. */
+export function normaliseLiveSummary(j: Json): Omit<LadderLiveSummary, "ok" | "error"> {
+  return {
+    liveArm: str(j["live_arm"]),
+    arms: Object.fromEntries(
+      Object.entries(obj(j["arms"])).map(([arm, raw]) => {
+        const a = obj(raw);
+        return [arm, { ...armSummary(a), unrealisedAtBid: num(a["unrealised_at_bid"]), unmarked: num(a["unmarked"]) ?? 0 }];
+      }),
+    ),
+    openLots: lotMarks(j),
+  };
+}
+
+// Live › today polls every few seconds; the marks move once a minute, with the paper loop's tick.
+const MARKS_TTL_MS = 20_000;
+const marksMemo = new AsyncMemo<LadderLiveSummary>();
+
+/** `readLadderLiveSummary`, memoised for a page that polls (Live › today's ladder mark). */
+export function readLadderLiveMarks(paperDb: string, liveDb: string, now = Date.now()): Promise<LadderLiveSummary> {
+  return marksMemo.get(`${paperDb}|${liveDb}`, MARKS_TTL_MS, now, () => readLadderLiveSummary(paperDb, liveDb));
+}
+
+/** Drop the memoised marks. Tests only. */
+export function resetLadderLiveMarksCache(): void {
+  marksMemo.clear();
+}
+
+/** The live ledger's summary, over the paper ledger for its marks (both read only, by the module). A
+ *  refusal the module prints (`ok: false`, no live ledger) is passed on with its reason. */
+export async function readLadderLiveSummary(paperDb: string, liveDb: string): Promise<LadderLiveSummary> {
+  const empty = { liveArm: null, arms: {}, openLots: {} };
+  const res = await caller(paperDb, "summary", ["--live", "--live-db", liveDb]);
+  if (!res.ok || res.json === null) return { ok: false, error: res.error, ...empty };
+  if (res.json["ok"] === false) return { ok: false, error: str(res.json["error"]) ?? UNAVAILABLE, ...empty };
+  try {
+    return { ok: true, error: null, ...normaliseLiveSummary(res.json) };
+  } catch (err) {
+    return { ok: false, error: `${UNAVAILABLE} — ${(err as Error).message}`, ...empty };
+  }
 }

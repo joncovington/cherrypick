@@ -47,6 +47,12 @@ against what is held. It judges nothing; the console's Live → today hand row r
 expired on an earlier day (the broker lists them until it processes the expiry) are set aside in
 `expired_held`, outside the reconciliation and not as a caveat.
 
+- `trade-records.json` — the real account's trade records (`traderecord.py`): origin by the loops'
+  ledger copy (snapshot v22), shape and risk at entry, broker-cash gross, fees, settlement, net and
+  return on risk. Started by `trades --apply`, then added to by each full evaluation; entry facts once,
+  outcome once at close, never rewritten. A loop's ledger error or an account's history error records
+  nothing for that account.
+
 The evaluation embeds the **effective ruleset** it was judged by, so a page read later shows the rules
 of that day, not today's.
 
@@ -67,6 +73,13 @@ of that day, not today's.
   link does not reach (no reconciled link), a lone short call and the one lone long call covering it (later or equal expiry,
   lower or equal strike, its quantity), both reconciled chains and no shares on the name, are one
   trade too (`grouped_by: "covered call"`), its basis the two chains.
+- **The ladder's shares are its own lots** (`ladderlots.py`). The broker's shares on a name, up to the
+  ladder's open live lots there (snapshot v21 `ladder_lots`, the orchestrator's read-only copy of its
+  live ledger, main login's account by mask), are one trade, `<NAME>-ladder`, built lot by lot and never
+  from trade history: the broker cannot say which lot a sale closed. Each lot is marked at the bid, before
+  fees (with no bid on the leg, a weekend or holiday, at the last session's closing bid: `ladder_closing_bids`,
+  the paper loop's last good bid at or before 16:00 ET, named `closing bid` with its time); `to_target` is (target − bid) ÷ bid. No rule judges it: its action is `LADDER`. Shares beyond
+  the ladder's count stay an ordinary shares trade, and both carry the mismatch (`broker N ≠ ladder M`).
 - **A short call the shares cover is never judged as naked.** A trade of short calls alone, on a name
   whose shares cover every one of them, is a `covered call` (`_share_cover`): the rules in
   `COVERED_SKIPS` and the expiry close never judge it, and `covered_call.assigned` judges its
@@ -128,4 +141,5 @@ Package guardrails, on top of the root's:
 | `python -m cherrypick.manage reevaluate [--session YYYY-MM-DD] [--rules PATH]` | Re-run a stored snapshot (latest by default), moved to its stored overlay, under the current or a trial ruleset. |
 | `python -m cherrypick.manage check-roll --trade ID --close LEG ... --open LEG ... [--session YYYY-MM-DD] [--rules PATH]` | Judge a proposed roll of one trade against the latest snapshot before sending it: credit, shape change, shorts moving into the long's expiry, net-short coverage (shares held on the name cover its calls), breakeven, max loss and earnings. Verdict reject / risky / ok. |
 | `python -m cherrypick.manage model --underlying NAME --leg LEG ... [--session YYYY-MM-DD] [--rules PATH]` | Model proposed legs on a held name against the latest snapshot (`model.py`): the payoff before and after, the legs' price (given, or at the IV index), vol, delta and theta, their worst case (unbounded for a naked call) and the candidate caps it would use. Prices a hypothesis; sends nothing. |
+| `python -m cherrypick.manage trades [--session YYYY-MM-DD] [--year YYYY] [--apply]` | The stored snapshot's history as trade records, totalled by origin and shape with return on risk; `--apply` starts or adds to `trade-records.json`. |
 | `python -m cherrypick.manage rules [--rules PATH]` | Print the effective ruleset and any override that could not be applied. |

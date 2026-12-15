@@ -68,7 +68,7 @@ describe("earnings' per-strategy figures", () => {
   it("count the books the registry holds, never a past twin (history, #1579)", async () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.kpis.closedTrades).toBe(2);
-    expect(a.strategies).toEqual([expect.objectContaining({ strategy: "iron_fly", trades: 2, net: -200 })]);
+    expect([a.kpis.strategiesActive, a.kpis.totalNet]).toEqual([1, -200]);
     expect(registryArms(config, "earnings")).toEqual(new Set(["strat_test:iron_fly"]));
   });
 

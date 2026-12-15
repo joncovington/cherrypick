@@ -285,6 +285,12 @@ def divergence(
     return state(_pivots(osc, k, True), highs, True), state(_pivots(osc, k, False), lows, False)
 
 
+def ibs(highs: list[float], lows: list[float], closes: list[float]) -> list[float | None]:
+    """Internal bar strength: where each bar's close sits in its own range, (close - low) / (high - low),
+    0 at the low and 1 at the high. A bar whose high equals its low has no range, so no reading."""
+    return [None if h == lo else (c - lo) / (h - lo) for h, lo, c in zip(highs, lows, closes, strict=True)]
+
+
 def cci(highs: list[float], lows: list[float], closes: list[float], n: int = 14) -> list[float | None]:
     """Lambert's CCI: (typical price - its SMA) / (0.015 x mean absolute deviation). Period 14 is the
     vendor's scanner period (its trade-ideas list names it)."""

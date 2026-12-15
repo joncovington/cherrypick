@@ -11,15 +11,16 @@ declared -- the Data tab shows that last kind as a fault, so a new store is decl
 A test drives the same check off the directory, so an undeclared writer is caught where it lands.
 
 **Refreshed stores** (`REFRESHED`, #1769): the ones a new study reads and that are kept current, the
-nightly store and everything the full set writes (its stores, its additions', and its end-of-day
-chains and open interest). `freshness` says how far each has been answered against the latest closed
-session (`latest_closed`): each symbol's last complete session in its request ledger, a same-day
-store's days with no same-day expiry counting as answered, a shared store judged on the full set's
-symbols and its additions only. Two or more sessions behind is `behind`; anything it cannot tell
-(missing, unreadable, no ledger, a symbol not fetched yet, a count overtaken by a write) is
-`unknown`, never fresh. It is computed when read, from the cached counts and the calendar. Every
-other store stays for reproducing a finished result and takes no new reader: `unrefreshed_reads`
-names one in a script's source, and a test holds new studies' scripts to it.
+nightly store and everything the full set writes (its stores, its additions', its end-of-day chains and
+open interest, and the stock minutes of the stocks it keeps, `fullset.STOCK_SYMBOLS`). `freshness` says
+how far each has been answered against the latest closed session (`latest_closed`): each symbol's last
+complete session in its request ledger, a same-day store's days with no same-day expiry counting as
+answered, a shared store judged on the full set's symbols and its additions only, the stock store on the
+stocks the set keeps. Two or more sessions behind is `behind`; anything it cannot tell (missing,
+unreadable, no ledger, a symbol not fetched yet, a count overtaken by a write) is `unknown`, never
+fresh. It is computed when read, from the cached counts and the calendar. Every other store stays for
+reproducing a finished result and takes no new reader: `unrefreshed_reads` names one in a script's
+source, and a test holds new studies' scripts to it.
 """
 
 from __future__ import annotations
@@ -131,6 +132,16 @@ STORES: list[dict[str, Any]] = [
         "used_by": "item 30, monthly-expiry GEX walls (packages/backtest/scripts/gex_walls_item30.py); "
         "item 75, the plan symbol SPXW-1D keeps the session's and the next session's SPXW expiries "
         "(packages/backtest/scripts/ensemble_item75.py)",
+    },
+    {
+        "file": "stock_minutes.db",
+        "refreshed": True,
+        "holds": "stock quotes each minute, 04:00 to 20:00 ET, and each session's end-of-day close, as "
+        "served (not split-adjusted), from 2021-01-04",
+        "built_by": "python -m cherrypick.backtest fetch-stock-minutes --symbols A,B --from D --to D "
+        "(the full set's stock-minutes step, nightly for fullset.STOCK_SYMBOLS)",
+        "used_by": "item 129, the ladder's paper rules at real stock quotes "
+        "(packages/backtest/scripts/share_ladder_quotes_item129.py)",
     },
     {
         "file": "addon_weeklies.db",
@@ -279,24 +290,34 @@ COMPLETE = "complete"
 
 #: A same-day store's days with no same-day expiry (no status: each row is a day the vendor answered).
 UNLISTED = "vendor_unlisted_days"
+#: Part of each cached shape's key: a shape counted by an older `_shape` is counted again. 2 added a
+#: ledger symbol's sessions per year.
+SHAPE_VERSION = 2
 
 
 def _symbol_spans(
     conn: sqlite3.Connection, table: str, day: str = "session", complete: bool = True
 ) -> dict[str, dict[str, Any]]:
-    """{symbol: {"first", "last", "sessions"}} over a request ledger's complete rows (every row of one
-    without a status, `complete=False`). Counts only."""
+    """{symbol: {"first", "last", "sessions", "years"}} over a request ledger's complete rows (every
+    row of one without a status, `complete=False`); `years` is the sessions in each calendar year, so a
+    store thin in its early years is not read as thin in a recent window. Counts only."""
     where, args = ("WHERE status = ? ", (COMPLETE,)) if complete else ("", ())
     rows = conn.execute(
-        f'SELECT symbol, MIN("{day}"), MAX("{day}"), COUNT(DISTINCT "{day}") FROM "{table}" '
-        f"{where}GROUP BY symbol",
+        f'SELECT symbol, SUBSTR("{day}", 1, 4), MIN("{day}"), MAX("{day}"), COUNT(DISTINCT "{day}") '
+        f'FROM "{table}" {where}GROUP BY symbol, SUBSTR("{day}", 1, 4)',
         args,
     ).fetchall()
-    return {
-        str(sym): {"first": str(lo)[:10], "last": str(hi)[:10], "sessions": int(n)}
-        for sym, lo, hi, n in rows
-        if sym is not None and lo is not None
-    }
+    out: dict[str, dict[str, Any]] = {}
+    for sym, year, lo, hi, n in rows:
+        if sym is None or lo is None:
+            continue
+        span = out.setdefault(
+            str(sym), {"first": str(lo)[:10], "last": str(hi)[:10], "sessions": 0, "years": {}}
+        )
+        span["first"], span["last"] = min(span["first"], str(lo)[:10]), max(span["last"], str(hi)[:10])
+        span["sessions"] += int(n)
+        span["years"][str(year)] = int(n)
+    return out
 
 
 def _shape(path: Path) -> dict[str, Any]:
@@ -332,7 +353,7 @@ def _cached_shape(p: Path, cache: dict, recount: bool, on_miss=None) -> dict[str
     only with `recount`; without it, the last count comes back marked `pending` (no tables when
     there was none). `on_miss` runs after a recount, so a caller can persist the cache store by store."""
     st = p.stat()
-    key = f"{st.st_size}:{int(st.st_mtime)}"
+    key = f"{SHAPE_VERSION}:{st.st_size}:{int(st.st_mtime)}"
     hit = cache.get(p.name)
     if hit and hit.get("key") == key:
         return hit["shape"]
@@ -409,7 +430,7 @@ def inventory(
 # --- freshness (#1769) ---------------------------------------------------------------------------------
 
 #: The tables that say which sessions a store has been answered for, per symbol.
-ANSWERED = ("vendor_sessions", UNLISTED, "intraday_chain_requests", "eod_chain_days", "oi_days")
+ANSWERED = ("vendor_sessions", UNLISTED, "intraday_chain_requests", "eod_chain_days", "oi_days", "stock_days")
 #: Sessions behind the latest closed one that are still fresh: the full set's refresh plans through
 #: the day before the night it runs (`fetch_full_set.last_session`), never a session the vendor may not
 #: have published, so a store it keeps is one session behind until the next night.
@@ -441,6 +462,7 @@ OWN: dict[str, tuple[str, ...]] = {
         for f in (fullset.near_store, fullset.mid_store)
     },
     **{fullset.long_store(s): (fullset.SPEC[s]["long_root"],) for s in fullset.LONG_SYMBOLS},
+    "stock_minutes.db": fullset.STOCK_SYMBOLS,
 }
 
 

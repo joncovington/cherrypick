@@ -25,11 +25,18 @@ OCC_CASES = [
 ]
 
 
+# Keys the SDK no longer converts (tastytrade 13.3 returns "" for a root with a slash), as the
+# streamer recorded them while it did.
+KNOWN_KEYS = {"BRK/B 260918C00500000": ".BRK/B260918C500"}
+
+
 def test_occ_conversion_matches_the_sdk_exactly():
-    """Pinned to `Option.occ_to_streamer_symbol`, because the cache keys came from the SDK."""
+    """Pinned to `Option.occ_to_streamer_symbol`, because the cache keys came from the SDK. Where the
+    SDK returns nothing for a case, the recorded key stands in for it."""
     Option = pytest.importorskip("tastytrade.instruments").Option
     for occ in OCC_CASES:
-        assert streamcache.occ_to_streamer_symbol(occ) == Option.occ_to_streamer_symbol(occ), occ
+        want = Option.occ_to_streamer_symbol(occ) or KNOWN_KEYS[occ]
+        assert streamcache.occ_to_streamer_symbol(occ) == want, occ
 
 
 # (streamer, OCC) pairs exactly as the streamer recorded them in `stream_chain` (the SDK's

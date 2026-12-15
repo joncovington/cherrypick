@@ -15,9 +15,10 @@ broker object it was given, or logs them in dry-run and sends nothing.
   the old order is cancelled and the new one placed on the next run, once the broker no longer lists
   the old one, so two sells never rest on the same shares.
 - Caps hold before every new buy and a resting buy counts as if filled: lots per fund, lots in all,
-  lots per correlated group, and open plus resting dollars. The drawdown breaker (open lots' mark
-  against the budget, `max_open_dollars`), the halt flag and `disarm_at` cancel resting buys and place
-  none. They never touch a sell.
+  lots per correlated group, and open plus resting dollars. The drawdown breaker (open lots' mark,
+  a bid up to 900 s old when none is fresher, against the budget, `max_open_dollars`), the halt flag
+  and `disarm_at` cancel resting buys and place none; none of them touches a sell. A held fund with no
+  such bid (`breaker_no_mark`) places no buy and keeps the resting ones.
 - Unarmed, the plan is empty. A lot past `hospital_alert_days` is an alert, never an action. A working
   order whose client id is not ours (a hand order) is never touched.
 
@@ -317,7 +318,7 @@ def plan(
     elif _cal.is_early_close(today):
         # Half days are not tradeable: no new buy, and the resting ones are cancelled, as for the halt.
         stop = "half_day_no_entries"
-    elif out.breaker["tripped"]:
+    elif out.breaker["tripped"] and out.breaker.get("reason") != "no_mark":
         stop = "drawdown_breaker"
     elif now_min >= end_min:
         stop = "after_disarm_at"
@@ -325,6 +326,13 @@ def plan(
         out.buys_blocked.append(stop)
         for w, p in resting:
             out.actions.append(_cancel(w, p["symbol"], "buy", stop))
+        return out
+    if out.breaker["tripped"]:
+        # A held fund with no mark is a missing quote, not a loss: no new buy, and the resting ones stay,
+        # so a quote that comes and goes does not cancel and re-place them every few minutes.
+        out.buys_blocked.append("breaker_no_mark")
+        for w, p in resting:
+            out.actions.append(_keep(w, p["symbol"], "buy", "breaker_no_mark"))
         return out
     if now_min < start_min:
         out.buys_blocked.append("before_session_start")
@@ -438,7 +446,15 @@ def _keep(w: dict, symbol: str, side: str, reason: str, lot: str | None = None) 
     return Action("keep", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot)
 
 
+#: Broker states in which a cancel was already asked for and the broker will take no other. An Ext
+#: order cancelled in the overnight session rests here until the broker ends it; a second cancel is
+#: refused (`cannot_update_order`), so the planner keeps it and waits.
+CANCEL_PENDING = frozenset({"cancel requested"})
+
+
 def _cancel(w: dict, symbol: str, side: str, reason: str, lot: str | None = None) -> Action:
+    if str(w.get("status") or "").strip().lower() in CANCEL_PENDING:
+        return _keep(w, symbol, side, "cancel_requested", lot)
     return Action(
         "cancel", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot
     )
@@ -465,9 +481,7 @@ def _plan_sells(
                 {"kind": "no_whole_shares_after_split", "lot": lot["id"], "symbol": lot["symbol"]}
             )
             continue
-        tgt = rules.target(
-            rule["target"], cost=lot["cost"], shares=lot["shares"], age=age, gain=float(rule["gain"])
-        )
+        tgt = sell_target(lot, rule, age)
         terms = _terms(lot["shares"], tgt)
         orders = by_lot.get(_slug(lot["id"]), [])
         right = [o for o in orders if o[1]["terms"] == terms]
@@ -485,18 +499,57 @@ def _plan_sells(
         if tries >= MAX_SELL_ATTEMPTS:
             out.alerts.append({"kind": "sell_ended_repeatedly", "lot": lot["id"], "symbol": lot["symbol"]})
             continue
-        eid = base if tries == 0 else f"{base}.r{tries}"
-        out.actions.append(
-            Action(
-                "place",
-                "sell",
-                lot["symbol"],
-                f"target {tgt:.2f}",
-                eid,
-                spec=sell_spec(lot["symbol"], lot["shares"], tgt, eid),
-                lot=lot["id"],
-            )  # fmt: skip
-        )
+        out.actions.append(sell_action(lot, tgt, tries))
+
+
+def sell_target(lot: dict, rule: dict, age: int) -> float:
+    """The price a lot's sell rests at: the arm's target rule on the lot's cost, shares and age."""
+    return rules.target(
+        rule["target"], cost=lot["cost"], shares=lot["shares"], age=age, gain=float(rule["gain"])
+    )
+
+
+def sell_action(lot: dict, tgt: float, tries: int = 0) -> Action:
+    """The place action for a lot's sell at `tgt`: the client id (with a retry suffix after `tries` ended
+    attempts) and the `GTC Ext` limit spec. The planner's sells and the dry-run sell check both come here."""
+    base = sell_id(lot["id"], lot["shares"], tgt)
+    eid = base if tries == 0 else f"{base}.r{tries}"
+    return Action(
+        "place",
+        "sell",
+        lot["symbol"],
+        f"target {tgt:.2f}",
+        eid,
+        spec=sell_spec(lot["symbol"], lot["shares"], tgt, eid),
+        lot=lot["id"],
+    )  # fmt: skip
+
+
+def buy_session(parsed: dict) -> str:
+    """The session date (YYYY-MM-DD) a parsed buy client id was placed for."""
+    s = parsed["session"]
+    return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+
+
+def buy_lot_id(arm: str, parsed: dict) -> str:
+    """The id of the lot a parsed buy client id becomes: `<arm>:<fund>:<session>:<n>`, the id paper uses."""
+    return f"{arm}:{parsed['symbol']}:{buy_session(parsed)}:{parsed['n']}"
+
+
+def hypothetical_sell(buy_client_id: str, shares: int, level: float, arm: str, rule: dict) -> Action | None:
+    """The sell a buy intent would lead to once it filled at its level: a lot made from the intent
+    (id as the tick makes it from a buy, cost the level, age 0) and the planner's own sell for it.
+    None for a client id that is not one of our buys. The lot exists only to price this one order."""
+    parsed = parse_id(buy_client_id)
+    if parsed is None or parsed["side"] != "buy" or shares < 1:
+        return None
+    lot = {
+        "id": buy_lot_id(arm, parsed),
+        "symbol": parsed["symbol"],
+        "shares": int(shares),
+        "cost": float(level),
+    }
+    return sell_action(lot, sell_target(lot, rule, 0))
 
 
 def _as_date(value):

@@ -35,7 +35,7 @@ wholesale with **`$CHERRYPICK_HOME`**. Nothing runtime lands in a source checkou
   data/meic/paper_trades.db       # MEIC paper ledger (ic_trades)   ← orchestrator reads this
   data/meic/meic_trades.db        # MEIC live ledger (read only by `report --live`)
   data/earnings/paper_trades.db   # Earnings paper ledger (trades)  ← orchestrator reads this
-  data/earnings/earnings_trades.db# Earnings historic live ledger (orders before v0.12.0)
+  data/earnings/earnings_trades.db# Earnings historic live ledger (the earlier live orders)
   data/earnings/{earnings,options,stocks}/  # the optional Dolt clones (the `dolt` capability)
   data/flies/paper_trades.db      # Flies paper ledger (fly_positions / fly_books)
   data/flies/live_trades.db       # Flies live ledger (the live pilot writes here; armed per day)
@@ -49,6 +49,9 @@ wholesale with **`$CHERRYPICK_HOME`**. Nothing runtime lands in a source checkou
   data/automations/paper_trades.db   # Automations paper ledger (automations_positions / automations_legs / automations_entries)
   data/automations/replay/           # Automations replay record: one JSON line per decision tick, with its snapshot
   data/ladder/paper_trades.db     # Ladder paper ledger (ladder_positions: one row per lot)
+  data/ladder/live_trades.db      # Ladder live ledger (the live path writes here; dry-run until `live.dry_run` is false)
+  data/excursions/store.db        # MEIC condors priced along their quote path (the performance tab's MAE/MFE card)
+  data/attribution/store.db       # MEIC condors split into theta, vega, delta, gamma and a residual (the arm page's attribution)
   data/manage/                    # eval-<day>.json evaluations of the real account
   data/backtest/                  # the licensed vendor store and its results (purgeable; the backup skips it)
   data/console/                   # the console's own store
@@ -92,13 +95,13 @@ configure their own engine and nothing else:
 | `~/.cherrypick/config/earnings.json` | Earnings | `available_capital_paper_mode`, position caps, entry/close windows, correlation block list, liquidity gates, per-strategy tuning, named profiles. |
 | `~/.cherrypick/config/flies.json` | Flies | `symbols`, wing/increment scaling, entry gates and floors, the experiment `arms`, and the `live` block for the narrow live pilot (armed per day via `/live-flies-start`, one arm / one symbol, sized by the `live.max_open_margin_dollars` cap, self-disarming at `live.disarm_time`). |
 | `~/.cherrypick/config/bwb.json` | BWB | The ladder's structure and strikes, the books and their add-on triggers, the opt-in call-wall book, and the `live` block for the narrow live path (armed per day via `/live-bwb-start`). |
-| `~/.cherrypick/config/calendars.json` | Calendars | Symbols (`SPY` since 2026-08-15), OCC roots, settlement style per symbol, the declared ex-dividend calendar, books. Retired; the module is off in the orchestrator config by default. |
+| `~/.cherrypick/config/calendars.json` | Calendars | Symbols (`SPY`), OCC roots, settlement style per symbol, the declared ex-dividend calendar, books. Retired; the module is off in the orchestrator config by default. |
 | `~/.cherrypick/config/pmcc.json` | PMCC | Symbols, the long/short delta and DTE windows, the declared ex-dividend spans, books. Retired; off by default. |
 | `~/.cherrypick/config/curve.json` | Curve | The VXX spread construction, the VIX/VIX3M regime thresholds, books. Retired; off by default. |
 | `~/.cherrypick/config/contango.json` | Contango | The arms and their two thresholds, the decision time. Retired; off by default. |
 | `~/.cherrypick/config/weeklyput.json` | Weeklyput | The names, the entry window, the put band, the marking cadence. EXPERIMENTAL; off by default. |
 | `~/.cherrypick/config/automations.json` | Automations | The arms (the shipped eight with your changes over them, or new ones), each underlying's OCC root and stream window, the loop's knobs. EXPERIMENTAL; off by default. |
-| `~/.cherrypick/config/ladder.json` | Ladder | The funds, lot size and caps, the drop and gain, the hours, and the arms (`chain`, `once`, `decay`, `session`). EXPERIMENTAL; off by default. |
+| `~/.cherrypick/config/ladder.json` | Ladder | The funds, lot size and caps, the drop and gain, the hours, the arms (`chain`, `once`, `decay`, `session`, `close-reset`, `live-shadow`) and the `live` block (guarded gates, the arm, `dry_run`, `arm_persists`; armed via `/live-ladder-start`). EXPERIMENTAL; off by default. |
 | `~/.cherrypick/config/manage.json` | Manage | The ruleset each trade is judged by and the portfolio bands; read by `run.py manage`. Keep only what you change. |
 | `~/.cherrypick/config/backtest.json` | Backtest | The vendor store and the runs; the vendor key lives in the keyring (`python -m cherrypick.backtest key set`), never here. |
 | `~/.cherrypick/config/gex.json` | GEX | `symbols`, the shared stream-cache source path, serve host/port, history DB path. |
@@ -111,8 +114,9 @@ configure their own engine and nothing else:
   the source anchor (e.g. `../meic`) — never hardcode absolute paths.
 - A module's config is resolved **home-first** by its `paths.py` (`~/.cherrypick/config/<engine>.json`),
   falling back to the in-repo `config.json` until an explicit `migrate-home`.
-- A module without a home config runs from its shipped `config.example.json`; every example runs
-  `control` alone except PMCC's (the shield arms) and contango's (two arms).
+- A module without a home config runs from its shipped `config.example.json`; each example ships only the arms
+  its package's README names (`control` alone for most; the exceptions are listed in
+  [strategy-engines.md](strategy-engines.md)).
 - Env overrides (mainly for tests / a machine escape hatch): `CHERRYPICK_HOME` relocates everything;
   `MEIC_DATA_DIR` / `EARNINGS_DATA_DIR` and `MEIC_LOGS_DIR` / `EARNINGS_LOGS_DIR` relocate a single
   module's data/logs; `MEIC_DB_PATH` points db.py at a specific DB (used by the paper engine);
@@ -165,14 +169,14 @@ effect on the next pass, with no `install` step and no scheduled task to registe
 | module `paper` (kind `self_healing`) | on, every `tick_interval_seconds` | `<module>-paper` (earnings uses this) |
 | `paper.dolt_service` | on with the `dolt` capability | `<module>-dolt` (keep-alive), plus `earnings-dolt-pull` (05:30 ET, refreshes the clones) |
 | module `live` | **off** until armed | `<module>-live` |
-| module `paper.regime_cuts_at` | on (flies, MEIC) | `<module>-regime-cuts` 16:40 ET |
+| module `paper.regime_cuts_at` | on (MEIC; flies is retired) | `<module>-regime-cuts` 16:40 ET |
 | `console` | **on** | `console` (resident) |
 | `review` | **on** | `review-provisional` 16:30 ET, `review-final` 10:15 next morning, trading days only; `review-narrative` **off** (needs `claude`) |
 | `morning` | **on** | `morning-factpack` 08:30 ET, the market files (`market-files`, `earnings-moves`, `fetch-headlines`); `morning-narrative` **off** (needs `claude`) |
 | `technicals` | on in config; the jobs reading the Dolt clones need `dolt` (not the earnings module), and `technicals-dollar-volume`, `-securities`, `-liquidity` and `-iv-rank` need only the block's switch | `technicals-land`, `technicals-report`, `technicals-dividends`, `technicals-index-bars`, `technicals-iv-rank`, `technicals-dollar-volume` |
-| `external_reports` | **empty** (a list of entries: `id`, `script`, `at_et`, `trading_days_only`, `post`, `enabled`, and for a script that does its own work `args`, `timeout_minutes`, `writes_report`, `retries`, `retry_delay_minutes`) | one `external-<id>` job per entry, at its `at_et`; a script outside the suite home is refused (the job is listed off, with the reason). See [the guide](guide/external-reports.md). A `quikoptions` block left in config.json is ignored (removed in v0.12.0; `doctor` warns) |
+| `external_reports` | **empty** (a list of entries: `id`, `script`, `at_et`, `trading_days_only`, `post`, `enabled`, and for a script that does its own work `args`, `timeout_minutes`, `writes_report`, `retries`, `retry_delay_minutes`) | one `external-<id>` job per entry, at its `at_et`; a script outside the suite home is refused (the job is listed off, with the reason). See [the guide](guide/external-reports.md). |
 | `market_report` | **off** (`collector`, `universe`) | `report-edition`, `report-edition-retry`, `report-charts`, `universe-*` |
-| `advisor` | `deep_model` only: the model the Builder's Suggest variants asks (a name or an exact id); variants need `claude`. Its other old keys, and a module's old `advice` block, are ignored | none (variants run on demand from the research queue) |
+| `advisor` | `deep_model`: the model the Builder's Suggest variants asks (a name or an exact id); `scout_model`: the scout's, falling back to `deep_model` when unset. Both need `claude`. `structures`: per strategy (`vertical`, `butterfly`), the Builder settings and `size` each structure a signal published on shares becomes is built with; unset, such candidates are refused. Its other old keys, and a module's old `advice` block, are ignored | none (variants run on demand from the research queue) |
 | `status_digest` | **off** | `status-digest` (hourly), `status-digest-close` 16:35 ET |
 | `flies_payoff_post` | **off**; its `intraday` block is off separately | `flies-payoff-post`, `flies-payoff-intraday` (hourly, 10:01–15:30 ET) |
 | `backup` | **on**, daily 01:30 | `suite-backup` |
@@ -187,6 +191,11 @@ effect on the next pass, with no `install` step and no scheduled task to registe
 | `live_fill_alerts` | **on**, while `account_alerts` runs | `live-fill-alerts` |
 | `live_settle_overdue` | **on**, hourly | `settle-overdue-live` |
 | `power_watch` | **on** | `power-watch` |
+| `research_queue` | **on**, every 300 s | `research-queue-vendor`, `research-queue-local` (one per `local_slots`), `research-auto-queue` (every 5 min), `library-requeue` (hourly), `fullset-refresh` (06:00 ET, trading days); `research-retests` (monthly) **off** |
+| `reminders` | **on**, every 900 s | `reminders` |
+| module `paper.fee_reconcile_at` | on (MEIC; flies and bwb are retired) | `<module>-fee-reconcile` 09:25 ET |
+| MEIC's closed condors | on with the meic module | `excursions-meic` 18:30 ET, `attribution-meic` 18:45 ET |
+| `technicals.stage_watchlists`, `technicals.earnings_history` | stage watchlists **off**; earnings history on | `technicals-stage-watchlists` (06:40 ET step of `morning-data`), `technicals-earnings-history` (19:20 ET step of `evening-data`) |
 
 Cadences are deliberately not restated here — each job's interval is the value of its own config key
 (`watchdog.interval_minutes`, `trade_notify.interval_seconds`, a module's `paper.tick_interval_seconds`,
@@ -234,10 +243,10 @@ are conservative by design:
   tmp-then-`os.replace`).
 - **Guarded fields are read-only, in both directions.** `enable_live_trading` (meic),
   flies' and bwb's `live.enabled` and `live.gate0_confirmed` (a human attestation string), bwb's
-  `live.arm`, floor, caps and breakers, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps
+  `live.arm`, floor, caps and breakers, the ladder's `live.enabled`, `live.gate0_confirmed`, `live.dry_run` and `live.arm_persists`, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps
   and breakers, and every live loss/deploy-limit field cannot be changed from this surface — arming or
   de-risking live trading stays on its existing deliberate path (`/live-meic-start`,
-  `/live-flies-start`, `/live-bwb-start`, hand-editing the live gates with the plan doc open). The UI shows each locked field with a pointer to where it's actually changed; a direct API
+  `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, hand-editing the live gates with the plan doc open). The UI shows each locked field with a pointer to where it's actually changed; a direct API
   call to the same pointer is refused server-side too.
 - **`--organize [target] [--apply]`** reorders a live config's top-level keys to match its
   `config.example.json`'s section order — inserting the example's `*_header` markers, appending any
@@ -261,7 +270,7 @@ because the rest are decided once and a page that offers everything equally make
 easy to reach as the routine one. And it surfaces the **suite halt flag** as its headline control,
 with asymmetric friction: setting it is one click, clearing it takes a typed `RESUME LIVE`
 confirmation. Clearing it arms nothing on its own — every per-module gate still applies, and MEIC,
-flies and bwb still need their per-day arm records. Setting it blocks new entries on every live loop;
+flies, bwb and the ladder still need their arm records. Setting it blocks new entries on every live loop;
 fills already sent are still confirmed, and open positions are still managed and settled.
 
 ### The Builder's save
@@ -295,6 +304,3 @@ keyring entry, every login's included, is re-entered by hand after a restore on 
 `connect --login <name>`). Slack/Discord webhooks and Telegram's bot token and chat ID live under the orchestrator's
 `cherrypick-notify` service (`secrets-set`). See [guardrails-and-modes.md](guardrails-and-modes.md).
 
-> **Not part of this suite:** the tastylive Follow Feed and Lossdog VIP feed notifiers live in a
-> separate repository and are not part of this suite. Nothing here polls either feed;
-> their keyring entries happen to share the `cherrypick-notify` service name.

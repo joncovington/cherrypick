@@ -12,8 +12,11 @@ network, no MCP, no model call, and no order: a paper position is a ledger row. 
 2. **Record the spot**, in session: one sample a minute per symbol, the day's path that the opening range
    and the intraday RSI and stochastic read (the cache keeps only the last print).
 3. **Manage**, in session: each open position is asked `engine.manage` (touch stop, profit target, minutes
-   before expiry) and closed at the quotes when one is due; otherwise marked every
-   `mark_interval_minutes`. A close whose legs do not price is retried on the next tick.
+   before expiry) and closed at the quotes when one is due, or, for an arm that rolls, its near legs
+   rolled (`engine.exit_step`: the cycle closed as `roll`, a successor opened `rolled_from` it); otherwise
+   marked every `mark_interval_minutes`. A position a person asked to close (`cli close`,
+   `close_requested_at`) closes whole as `manual` instead, before any exit of its own and never rolled.
+   A close whose legs do not price, or a roll that cannot be made, is retried on the next tick.
 4. **Enter**: each arm of the day whose entry is due is decided by `paper.decide_all` on a snapshot of its
    symbol, once its window opens. A tick that cannot act (a stale feed, a trail that began late) leaves the
    arm pending for the next tick; an arm still pending when its window closes is `missed`, with the last
@@ -35,10 +38,11 @@ from cherrypick.core import floortotals
 from cherrypick.core import paperloop as _paperloop
 from cherrypick.core.clock import minute_of_day, now_et, now_iso
 from cherrypick.core.clock import minutes_since as _minutes_since
+from cherrypick.core.fees import INDEX_EXCHANGE_FEE_PER_CONTRACT
 
 from . import config as config_mod
 from . import db, engine, enrollment, events, feed, paper, provider, record, stream_request
-from .model import Entry
+from .model import Chain, Entry
 
 RTH_OPEN_MIN = 9 * 60 + 30
 MULT = 100
@@ -96,6 +100,7 @@ def _position(pos: dict) -> engine.Position:
 def _close_fields(pos: dict, trade: dict, *, spot, when: datetime, source: str, settle_price=None) -> dict:
     """The ledger columns of a finished trade. `exit_value` is derived from the trade's gross and the
     entry value, so the identity `entry_value + exit_value = gross_pnl` holds to the cent."""
+    modeled = floortotals.kinds(trade)
     return {
         "status": "closed",
         "exit_reason": trade["exit_kind"],
@@ -116,6 +121,9 @@ def _close_fields(pos: dict, trade: dict, *, spot, when: datetime, source: str, 
         "net_stress": trade["net"]["stress"],
         "net_mid": trade["net"]["mid"],
         "floor_settled": 1 if floortotals.is_floor(trade) else None,
+        # The other modeled kinds paper can carry (`floortotals.KINDS`); `no_official_close` is replay's.
+        "estimated": 1 if "estimated" in modeled else None,
+        "bounded": 1 if "bounded" in modeled else None,
     }
 
 
@@ -219,6 +227,27 @@ def record_spots(config: dict, arms: dict, conn, *, cache_path: str, when: datet
 
 
 # --------------------------------------------------------------------------- manage and mark
+#: A sold put in the money with under this much time value a share is open to early assignment.
+ASSIGNMENT_EXTRINSIC = 0.05
+#: The underlyings whose options settle in cash, never by assignment: the index products core prices.
+CASH_SETTLED = frozenset(INDEX_EXCHANGE_FEE_PER_CONTRACT)
+
+
+def assignment_exposed(symbol: str, legs: list[dict], rows: list[dict], spot: float) -> bool:
+    """Whether a sold put among `legs` (quoted by `rows`, in the same order) is in the money at `spot`
+    with under `ASSIGNMENT_EXTRINSIC` a share of time value at its mid, on a symbol that does not settle
+    in cash. Measured, never booked: the net does not change."""
+    if symbol.upper() in CASH_SETTLED:
+        return False
+    for g, q in zip(legs, rows, strict=True):
+        if g["side"] != -1 or g["right"] != "P" or q.get("bid") is None or not q.get("ask"):
+            continue
+        intrinsic = float(g["strike"]) - spot
+        if intrinsic > 0 and (q["bid"] + q["ask"]) / 2.0 - intrinsic < ASSIGNMENT_EXTRINSIC:
+            return True
+    return False
+
+
 def mark_value(pos: dict, rows: list[dict]) -> float:
     """What closing would bring at the mid, whole-position dollars: the legs held long sell, the legs
     held short buy back. `rows` are the legs' quotes in the ledger's leg order."""
@@ -233,7 +262,7 @@ def run_positions(
     """Ask `engine.manage` of every open position; close what is due, mark the rest."""
     params = config_mod.defaults(config)
     age = float(params["max_quote_age_seconds"])
-    out = {"closed": 0, "marks": 0, "pending_close": 0}
+    out = {"closed": 0, "rolled": 0, "marks": 0, "pending_close": 0}
     for pos in db.open_positions(conn):
         if date.fromisoformat(pos["expiration"]) < when.date():
             continue  # expired, waiting on its posted close
@@ -259,23 +288,40 @@ def run_positions(
             if rows is None:
                 snap.chains.clear()
             held = _position(pos)
-            sig = engine.manage(held, snap)
-            if held.peak_pnl is not None and held.peak_pnl != pos.get("peak_pnl"):
-                db.set_peak_pnl(conn, pos["position_id"], held.peak_pnl)
+            if pos.get("close_requested_at"):
+                # A person's close request: closes whole, before any exit of the arm's own.
+                sig, step = ("manual", None), ("close", "manual")
+            else:
+                sig, step = engine.manage(held, snap), None
+                if held.peak_pnl is not None and held.peak_pnl != pos.get("peak_pnl"):
+                    db.set_peak_pnl(conn, pos["position_id"], held.peak_pnl)
             if sig is not None:
-                trade = engine.close_position(held, sig[0], snap, costs=config)
-                if trade is None:
-                    out["pending_close"] += 1
-                    _log(f"{pos['position_id']}: {sig[0]} is due but the legs do not price yet; retrying")
-                else:
-                    _record_close(
-                        conn,
-                        pos,
-                        _close_fields(pos, trade, spot=spot, when=when, source="quotes"),
-                        today=when.date(),
-                    )
-                    out["closed"] += 1
+                roll = exit_rules.get("roll")
+                if step is None and roll and sig[0] in roll["on"]:
+                    _add_roll_chain(snap, held, pos, cache_path=cache_path, when=when, age=age)
+                step = step or engine.exit_step(held, sig, snap, costs=config)
+                if step[0] == "roll":
+                    _record_roll(conn, pos, step[1], step[2], snap, spot=spot, when=when)
+                    out["rolled"] += 1
                     continue
+                if step[0] == "wait":
+                    _note_roll_wait(conn, pos, step[1], today=when.date())
+                else:  # "close"
+                    trade = engine.close_position(held, step[1], snap, costs=config)
+                    if trade is None:
+                        out["pending_close"] += 1
+                        _log(
+                            f"{pos['position_id']}: {step[1]} is due but the legs do not price yet; retrying"
+                        )
+                    else:
+                        _record_close(
+                            conn,
+                            pos,
+                            _close_fields(pos, trade, spot=spot, when=when, source="quotes"),
+                            today=when.date(),
+                        )
+                        out["closed"] += 1
+                        continue
         since = _minutes_since(db.last_mark_ts(conn, pos["position_id"]), when)
         if not force_mark and since is not None and since < float(params["mark_interval_minutes"]):
             continue
@@ -306,10 +352,91 @@ def run_positions(
                 update.update(worst_mark_value=value, worst_mark_time=ts)
             if pos["best_mark_value"] is None or value > pos["best_mark_value"]:
                 update.update(best_mark_value=value, best_mark_time=ts)
+            if pos.get("assignment_exposed_at") is None and assignment_exposed(
+                pos["symbol"], legs, rows, spot
+            ):
+                update.update(assignment_exposed_at=ts)
             if update:
                 db.save_position(conn, {"position_id": pos["position_id"], **update})
         out["marks"] += 1
     return out
+
+
+# --------------------------------------------------------------------------- the roll
+def _add_roll_chain(snap, held: engine.Position, pos: dict, *, cache_path: str, when: datetime, age: float):
+    """Add to `snap` the chain a due roll moves the near legs to (`feed.roll_expiries`), read from the
+    cache with the Greeks its strike rules need: the position's own snapshot holds only its legs."""
+    listed = provider.listed_expirations(cache_path, pos["symbol"])
+    roll = held.exit_rules["roll"]
+    greeks = feed.reads({"entry": {"kind": "time"}, "legs": roll["legs"]})["greeks"]
+    for e in feed.roll_expiries(held.entry, held.exit_rules, when.date(), listed):
+        got = provider.chain_rows(
+            cache_path,
+            pos["symbol"],
+            e,
+            root=pos.get("root") or pos["symbol"],
+            max_age_seconds=age,
+            greeks=greeks,
+        )
+        if got["ok"]:
+            snap.chains[e] = Chain(e, got["rows"])
+
+
+def _note_roll_wait(conn, pos: dict, reason: str, *, today: date) -> None:
+    """A due roll that cannot be made yet: a `roll` decision, one row a session and reason (a repeat adds
+    to its `occurrences`)."""
+    db.record_decision(
+        conn,
+        trade_date=today.isoformat(),
+        arm=pos["arm"],
+        symbol=pos["symbol"],
+        mode="roll",
+        reason=reason,
+        accepted=False,
+        detail=pos["position_id"],
+    )
+    seen = conn.execute(
+        "SELECT occurrences FROM automations_decisions WHERE trade_date = ? AND arm = ? AND mode = 'roll'"
+        " AND reason = ? ORDER BY id DESC LIMIT 1",
+        (today.isoformat(), pos["arm"], reason),
+    ).fetchone()
+    if seen is None or seen["occurrences"] == 1:  # said once a session, not every tick it waits
+        _log(f"{pos['position_id']}: a roll is due but cannot be made yet ({reason}); retrying")
+
+
+def _record_roll(conn, pos: dict, trade: dict, e: Entry, snap, *, spot, when: datetime) -> None:
+    """The cycle closed as `roll` and its successor opened in one write, the successor `rolled_from` it."""
+    fields = _close_fields(pos, trade, spot=spot, when=when, source="quotes")
+    pid = f"{pos['arm']}:{snap.session}"
+    now = when.isoformat(timespec="seconds")
+    root = pos.get("root") or pos["symbol"]
+    rules = json.loads(pos.get("exit_json") or "{}")
+    row, legs = _rows(pid, pos["arm"], pos["symbol"], root, e, snap, rules, now)
+    # A carried leg's quote is read off its own row, which holds no stream symbols: they are the old row's.
+    before = {(g["leg_role"], g["strike"], g["expiration"]): g for g in db.legs(conn, pos["position_id"])}
+    for g in legs:
+        kept = before.get((g["leg_role"], g["strike"], g["expiration"])) if g["expiration"] else None
+        if kept is not None:
+            g.update(streamer_symbol=kept["streamer_symbol"], occ_symbol=kept["occ_symbol"])
+    row["rolled_from"] = pos["position_id"]
+    db.roll_position(conn, pos["position_id"], fields, position_row=row, leg_rows=legs)
+    near = [g for g in e.legs if not g.expiry]
+    short = " ".join(f"{'+' if g.side > 0 else '-'}{_count(g.side)}{g.strike:g}{g.right}" for g in near)
+    detail = {"from": pos["position_id"], "to": pid, "net": fields["net_pnl"], "expiry": e.expiry}
+    db.record_decision(
+        conn,
+        trade_date=snap.session,
+        arm=pos["arm"],
+        symbol=pos["symbol"],
+        mode="roll",
+        reason="roll",
+        accepted=True,
+        detail=json.dumps({**detail, "legs": short, "mid": e.prices["mid"]}),
+    )
+    _log(
+        f"{pos['position_id']}: rolled to {pid}, {e.expiry} {short}; cycle net {fields['net_pnl']:.2f}, "
+        f"new mid {e.prices['mid']:.2f}"
+    )
 
 
 # --------------------------------------------------------------------------- enter
@@ -352,11 +479,10 @@ def _refuse(conn, arm: dict, day: date, reason: str, detail=None) -> None:
     )
 
 
-def _enter(conn, arm: dict, spec: dict, snap, decision, *, when: datetime) -> str:
-    e = decision.entry
+def _rows(pid: str, name: str, symbol: str, root: str, e: Entry, snap, exit_rules: dict, now: str):
+    """The ledger rows of a position held as `e`: its row and its legs', each leg with the stream symbols
+    its quote on `snap` carries."""
     mult = MULT * e.quantity
-    pid = f"{arm['name']}:{snap.session}"
-    now = when.isoformat(timespec="seconds")
     chain = engine.held_chain(e, snap)
     leg_rows = []
     for g in e.legs:
@@ -375,30 +501,59 @@ def _enter(conn, arm: dict, spec: dict, snap, decision, *, when: datetime) -> st
                 "status": "open",
             }
         )
+    position_row = {
+        "position_id": pid,
+        "arm": name,
+        "symbol": symbol,
+        "root": root,
+        "entry_session": snap.session,
+        "entry_minute": snap.minute,
+        "entry_time": now,
+        "expiration": e.expiry,
+        "quantity": e.quantity,
+        "entry_spot": e.spot,
+        "entry_mid": e.prices["mid"],
+        "max_loss": e.max_loss,
+        "max_profit": e.max_profit,
+        "capital": round(e.max_loss * mult, 2),
+        "entry_value": round(e.prices["mid"] * mult, 2),
+        "entry_fees": e.fees_open,
+        "entry_slippage": e.slippage["verdict"],
+        "entry_json": json.dumps(e.to_dict()),
+        "exit_json": json.dumps(exit_rules),
+        "status": "open",
+    }
+    return position_row, leg_rows
+
+
+def roll_break(conn, arm: dict, session: str) -> None:
+    """The measurement boundary of an arm that rolls (`exit.roll`), journaled once: on its first paper
+    entry under the rule, keyed `short_leg_roll:<arm>`."""
+    if not (arm.get("exit") or {}).get("roll"):
+        return
+    key = f"short_leg_roll:{arm['name']}"
+    if any(r["key"] == key for r in db.measurement_breaks(conn)):
+        return
+    db.record_measurement_break(
+        conn,
+        break_date=session,
+        key=key,
+        new_value=json.dumps(arm["exit"]["roll"], sort_keys=True),
+        note="short-leg roll: the long is kept and only the near legs are bought back and sold again",
+    )
+
+
+def _enter(conn, arm: dict, spec: dict, snap, decision, *, when: datetime) -> str:
+    e = decision.entry
+    pid = f"{arm['name']}:{snap.session}"
+    now = when.isoformat(timespec="seconds")
+    position_row, leg_rows = _rows(
+        pid, arm["name"], arm["symbol"], spec["root"], e, snap, engine.held_rules(arm), now
+    )
+    roll_break(conn, arm, snap.session)
     db.open_new_position(
         conn,
-        position_row={
-            "position_id": pid,
-            "arm": arm["name"],
-            "symbol": arm["symbol"],
-            "root": spec["root"],
-            "entry_session": snap.session,
-            "entry_minute": snap.minute,
-            "entry_time": now,
-            "expiration": e.expiry,
-            "quantity": e.quantity,
-            "entry_spot": e.spot,
-            "entry_mid": e.prices["mid"],
-            "max_loss": e.max_loss,
-            "max_profit": e.max_profit,
-            "capital": round(e.max_loss * mult, 2),
-            "entry_value": round(e.prices["mid"] * mult, 2),
-            "entry_fees": e.fees_open,
-            "entry_slippage": e.slippage["verdict"],
-            "entry_json": json.dumps(e.to_dict()),
-            "exit_json": json.dumps(arm.get("exit") or {}),
-            "status": "open",
-        },
+        position_row=position_row,
         leg_rows=leg_rows,
         entry_row={
             "arm": arm["name"],
@@ -510,9 +665,11 @@ def record_misses(
         row = db.entry(conn, arm["name"], arm["symbol"], day.isoformat())
         if not row or row["outcome"] != "pending":
             continue
-        # The loop's last tick is the minute before the close: a window not over by then never ends.
-        never_runs = day_over is not None and feed.entry_window(arm)[1] >= close_minute(day) - 1
-        if not never_runs and minute <= feed.entry_window(arm)[1]:
+        # The loop's last tick is the minute before the close: a window not over by then never ends, and
+        # every window still open on it is closed by it (this runs after the tick's own entry attempt).
+        last = close_minute(day) - 1
+        never_runs = day_over is not None and feed.entry_window(arm)[1] >= last
+        if not never_runs and minute < last and minute <= feed.entry_window(arm)[1]:
             continue
         reason = (
             day_over

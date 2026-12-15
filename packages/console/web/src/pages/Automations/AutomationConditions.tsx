@@ -3,6 +3,7 @@ import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { TodayConditionsCard } from "../../components/RegimeCutsTab";
+import { modelledFlag, withModelledHelp } from "../../components/ModelledMark";
 import { useAutomationConditions } from "../../lib/api";
 
 /**
@@ -71,7 +72,9 @@ export function ConditionsBody({ name, data }: { name: string; data: AutomationC
       cuts={data.cuts}
       arm={name}
       lead={conditionsLead(name, data)}
-      help={HELP}
+      // The modelled closes among the trades its own read covers (#1686): a flag and a count, no figure.
+      help={withModelledHelp(HELP, data.modelled, "Today's conditions")}
+      flag={modelledFlag(data.modelled)}
       dimWords={DIM_WORDS}
       none="No underlying has a label today, so there is no bucket to read its record in."
     />

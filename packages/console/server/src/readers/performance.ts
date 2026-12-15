@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  isAdvisedArm,
   PERFORMANCE_MODULE_SCHEMA,
   type ExitReasonRow,
   type HeldBackRow,
@@ -75,6 +76,8 @@ export const LIVE_LEDGER = {
   // The narrow live pilot (2026-09-18): the same `bwb_positions` schema in its own file, which
   // `core.metrics read --schema bwb_132` reads as it reads paper.
   bwb: "live_trades.db",
+  // The ladder's live path (#1337): the paper schema in its own file, read with `ladder_lot` as paper is.
+  ladder: "live_trades.db",
 } as const satisfies Partial<Record<PerformanceModuleId, string>>;
 
 function hasLiveLedger(module: PerformanceModuleId): module is keyof typeof LIVE_LEDGER {
@@ -191,8 +194,10 @@ export async function readModulePerformance(
     ...(g.calendar ? { calendar: g.calendar } : {}),
     ...(g.loop_log !== undefined ? { loopLog: g.loop_log } : {}),
     ...(g.marked ? { marked: g.marked } : {}),
+    ...(g.modeled ? { modelled: g.modeled } : {}),
     ...(g.strip ? { strip: g.strip } : {}),
     standing: standings.get(tag)!,
+    ...(isAdvisedArm(tag) ? { setApart: "advised" as const } : {}),
   }));
   // Flies has no per-trade capital, so `return_on_capital` is always empty for it; return on peak
   // risk stands in, per group, over the same window the reading covers.
@@ -217,6 +222,7 @@ export async function readModulePerformance(
     excursions,
     ...(maeNet ? { maeNet } : {}),
     ...(res.metrics.regime ? { regime: res.metrics.regime } : {}),
+    ...(res.metrics.held ? { held: res.metrics.held } : {}),
     error: null,
   };
 }

@@ -6,6 +6,10 @@ its window only, every try counted in the library's ledger.
     python packages/backtest/scripts/library_screen.py run --plan <plan path>
     python packages/backtest/scripts/library_screen.py screen --batch <scout batch> --candidate c1
     python packages/backtest/scripts/library_screen.py placebo --result library-<stamp>-c1
+    python packages/backtest/scripts/library_screen.py coverage --batch <scout batch> --candidate c1 \\
+        [--candidate c2 ..]
+    python packages/backtest/scripts/library_screen.py adapt --batch <scout batch> --candidate c1 \\
+        --change monthly|daily
 
 The rules are `cherrypick.backtest.library`; this script checks, replays and writes:
 
@@ -31,6 +35,17 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   times the run, so it is a queue row of its own. `placebo --filtered` is the filtered control
   (#1792), for a candidate whose signal keeps `only_when` filters: the same draws entered only where
   they hold, into `library-<stamp>-<id>.filtered-placebo.json`. `screen` queues each that is due.
+- **coverage** answers each named candidate's state and writes nothing: `screened`, `planned`,
+  `covered` (its window and store), `not_covered` (each uncovered need as the suggestion gave it, with
+  its fixes, `library.fixes`) or `refused`. `screen` refuses on the same answer (`assess`). The
+  orchestrator's `library-uncovered` review and `library-requeue` job (`libraryqueue`) ask it.
+- **adapt** writes a copy of one candidate our data does not cover with one named change
+  (`library.CHANGES`: `monthly` or `daily`), only where the copy reads covered, the module's check
+  accepts it, and no copy of the same trade exists: `adapted-<stamp>-<id>a<n>.json` in
+  `paths.library_adapted_dir`, sealed, naming its parent batch and candidate. It counts nothing and
+  queues nothing. Every other verb takes the copy by its id under the parent's scout batch
+  (`--candidate c4a1`) and checks it as its parent's named change (`library.adapted_candidate`); it
+  is counted when it is planned, as any candidate is.
 
 Progress is reported overall and per symbol by the replay itself (`automation_backtest.replay_resumed`).
 """
@@ -48,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import automation_backtest as ab  # noqa: E402
 import exit_grid  # noqa: E402
 from cherrypick.automations import config as ens_config  # noqa: E402
-from cherrypick.core import jsonio, progress  # noqa: E402
+from cherrypick.core import automationkey, jsonio, progress  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
 from cherrypick.backtest import exitgrid, ideafiles, library, paths, placebo, settings  # noqa: E402
@@ -60,6 +75,11 @@ STUDY = "library"
 REPLAY_CODE = (*ab.REPLAY_CODE, "packages/backtest/scripts/library_screen.py")
 BATCH_FILE = re.compile(r"^scout-(\d{10})\.json$")
 CANDIDATE_KEYS = ("id", "name", "title", "mechanism", "sources", "trade_sha256")
+#: The coverage refusal's opening words. The orchestrator's review and requeue (`libraryqueue`) find
+#: these refusals by them in a failed row's note, so they are held equal to its copy by its test.
+NOT_COVERED_WORDS = "our data does not cover a backtest of it"
+#: A candidate's states as `coverage` answers them.
+SCREENED, PLANNED, COVERED, NOT_COVERED, REFUSED = "screened", "planned", "covered", "not_covered", "refused"
 
 
 def _now() -> str:
@@ -76,15 +96,22 @@ def resolved(cand: dict) -> dict:
         raise library.Refused(f"the module cannot load candidate {cand['id']}: {exc}") from exc
 
 
-def the_batch(path: Path, cid: str) -> tuple[str, dict, dict]:
-    """(the batch's stamp, the batch, the candidate), refused where the file is not a scout batch or the
-    candidate is not in it as admitted."""
+def the_batch(path: Path, cid: str) -> tuple[str, dict, dict, Path]:
+    """(the batch's stamp, the batch the candidate is read from, the candidate, that batch's path),
+    refused where the file is not a scout batch or the candidate is not in it as admitted. A copy's id
+    (`c4a1`) reads the copy's derived batch, checked as its parent's named change."""
     m = BATCH_FILE.match(path.name)
     if not m:
         raise exit_grid.Stop("the batch is a scout batch file, scout-YYMMDDHHMM.json")
     try:
         batch = json.loads(path.read_text(encoding="utf-8"))
-        return m.group(1), batch, library.candidate(batch, cid)
+        if not (isinstance(cid, str) and library.COPY_ID.match(cid)):
+            return m.group(1), batch, library.candidate(batch, cid), path
+        where = library.adapted_file(m.group(1), cid)
+        if not where.exists():
+            raise library.Refused(f"no copy {cid!r} of this batch")
+        derived = json.loads(where.read_text(encoding="utf-8"))
+        return m.group(1), derived, library.adapted_candidate(batch, derived, cid), where
     except (OSError, ValueError) as exc:  # library.Refused is a ValueError
         raise exit_grid.Stop(f"the batch cannot be used: {exc}") from exc
 
@@ -96,7 +123,7 @@ def plan_path(stamp: str, cid: str) -> Path:
 def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str | None) -> dict:
     """Check one candidate, fix its split and grid, count its points in the ledger, then write its plan:
     the answer `plan` prints. A plan is write-once."""
-    stamp, batch, cand = the_batch(batch_path, cid)
+    stamp, batch, cand, read_from = the_batch(batch_path, cid)
     try:
         win = library.window(start, end)
         arm = resolved(cand)
@@ -112,9 +139,12 @@ def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str
     plan = {
         "name": library.result_name(stamp, cid),
         "kind": library.KIND_PLAN,
-        "batch": ideafiles.home_path(batch_path),
+        "batch": ideafiles.home_path(read_from),
         "batch_sha256": batch["sha256"],
-        "candidate": {k: cand.get(k) for k in CANDIDATE_KEYS},
+        "candidate": {
+            **{k: cand.get(k) for k in CANDIDATE_KEYS},
+            **({"adapted": cand["adapted"]} if "adapted" in cand else {}),  # a copy says what it changed
+        },
         "symbol": str(arm["symbol"]).upper(),
         "source": source,
         "window": win,
@@ -132,27 +162,73 @@ def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str
             "library_trials": library.count()}  # fmt: skip
 
 
-def suggested(cand: dict) -> tuple[str, str, str | None]:
-    """The candidate's window and its chain's store, as the automations module suggests a backtest of
-    it (`drafts.draft`, which writes nothing), refused where our data does not cover one."""
+def assess(cand: dict) -> dict:
+    """Whether our data covers a backtest of the candidate, as the automations module suggests one
+    (`drafts.draft`, which writes nothing): `covered` with its window and chain store, `not_covered`
+    with each uncovered need and its fixes (`library.fixes`), or `refused` with why. `screen` and
+    `coverage` both answer from here, so the two cannot disagree."""
     from cherrypick.automations import drafts
     from cherrypick.core.clock import now_et
 
     # Shipped defaults only, as `resolved` loads the arm the plan replays: no config of this machine's.
     check = drafts.draft({}, f"scout-{cand['name']}", cand["automation"], now_et().date())
     if check.get("problems"):
-        raise exit_grid.Stop(f"the module's check refuses candidate {cand['id']}: {check['problems'][0]}")
+        return {
+            "state": REFUSED,
+            "why": f"the module's check refuses candidate {cand['id']}: {check['problems'][0]}",
+        }
     sug = (check.get("view") or {}).get("suggestion")
     if not sug:
-        raise exit_grid.Stop("the module suggests no backtest of it")
+        return {"state": REFUSED, "why": "the module suggests no backtest of it"}
+    window = list(sug.get("window") or [])
     if not sug.get("possible"):
+        symbol = str((cand.get("automation") or {}).get("symbol") or "").upper()
         short = [str(n.get("field")) for n in sug.get("needs") or [] if not n.get("covered")]
-        raise exit_grid.Stop(f"our data does not cover a backtest of it ({', '.join(short) or 'a need'})")
+        return {
+            "state": NOT_COVERED,
+            "why": f"{NOT_COVERED_WORDS} ({', '.join(short) or 'a need'})",
+            "symbol": symbol,
+            "window": window,
+            "full_set": bool(sug.get("full_set")),
+            "needs": library.fixes(sug, symbol),
+        }
     stores = {n["source"] for n in sug.get("needs") or [] if n.get("field") == "chain" and n.get("source")}
     if len(stores) > 1:
-        raise exit_grid.Stop(f"its chains are covered by different stores ({', '.join(sorted(stores))})")
-    source = next(iter(stores), None)
-    return sug["window"][0], sug["window"][1], source
+        return {
+            "state": REFUSED,
+            "why": f"its chains are covered by different stores ({', '.join(sorted(stores))})",
+        }
+    return {"state": COVERED, "window": window, "source": next(iter(stores), None)}
+
+
+def suggested(cand: dict) -> tuple[str, str, str | None]:
+    """The candidate's window and its chain's store (`assess`), refused where our data does not cover
+    a backtest of it or the module will not suggest one."""
+    got = assess(cand)
+    if got["state"] != COVERED:
+        raise exit_grid.Stop(got["why"])
+    return got["window"][0], got["window"][1], got["source"]
+
+
+def coverage(batch_path: Path, cids: list[str]) -> dict:
+    """Each named candidate's state, writing nothing: `screened` (a result exists), `planned` (a plan
+    exists), or `assess`'s answer. The answer `coverage` prints."""
+    out = {}
+    for cid in cids:
+        try:
+            stamp, _batch, cand, _at = the_batch(batch_path, cid)
+        except exit_grid.Stop as exc:
+            out[cid] = {"state": REFUSED, "why": str(exc)}
+            continue
+        name = library.result_name(stamp, cid)
+        if any((paths.library_dir(lic) / f"{name}.json").exists() for lic in (True, False)):
+            out[cid] = {"state": SCREENED}
+        elif plan_path(stamp, cid).exists():
+            out[cid] = {"state": PLANNED}
+        else:
+            out[cid] = assess(cand)
+        out[cid]["title"] = cand.get("title")
+    return {"ok": True, "candidates": out}
 
 
 def the_plan(path: Path) -> tuple[dict, dict, dict]:
@@ -185,7 +261,9 @@ def run_plan(path: Path) -> dict:
     plan, base, grid = the_plan(path)
     win, symbol, name = plan["window"], plan["symbol"], plan["name"]
     # Each point once: its id, its automation and its words, the candidate as written first.
-    points = [(library.BASE, base, "as published")]
+    adapted_from = (plan.get("candidate") or {}).get("adapted") or {}
+    as_written = library.change_words(adapted_from["change"]) if adapted_from else "as published"
+    points = [(library.BASE, base, as_written)]
     points += [(vid, row["arm"], plan["grid"][vid]["words"]) for vid, row in grid.items()]
     chosen = {arm["name"]: {**arm, "enabled": True} for _pid, arm, _words in points}
     with progress.Reporter(JOB) as rep:
@@ -272,7 +350,7 @@ def screen(batch_path: Path, cid: str) -> dict:
     suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run. A
     candidate already screened answers with its result and replays nothing. A signal candidate whose
     placebo is not written yet has it queued, on a retry too: the queue refuses a second live row."""
-    stamp, _batch, cand = the_batch(batch_path, cid)
+    stamp, _batch, cand, _at = the_batch(batch_path, cid)
     name = library.result_name(stamp, cid)
     done = next((p for lic in (True, False) if (p := paths.library_dir(lic) / f"{name}.json").exists()), None)
     if done is not None:
@@ -348,8 +426,63 @@ def run_placebo(name: str, filtered: bool = False) -> dict:
     return {"ok": True, "path": str(out), "answers": {pid: a["answer"] for pid, a in written["arms"].items()}}
 
 
+def adapt(batch_path: Path, cid: str, change: str) -> dict:
+    """Write one copy of candidate `cid` with the named change, once: the answer `adapt` prints.
+    Refused, writing nothing, unless the parent reads not covered, the copy reads covered and the
+    module's check accepts it, and no copy of the same trade exists. It counts and queues nothing."""
+    if isinstance(cid, str) and library.COPY_ID.match(cid):
+        raise exit_grid.Stop(f"{cid} is a copy already: only a scout candidate is adapted")
+    if change not in library.CHANGES:
+        raise exit_grid.Stop(f"a copy's change is one of {', '.join(library.CHANGES)}, never {change!r}")
+    stamp, scout, parent, _at = the_batch(batch_path, cid)
+    try:
+        automation = library.adapted(parent["automation"], change)
+    except library.Refused as exc:
+        raise exit_grid.Stop(str(exc)) from exc
+    sha = automationkey.spec_sha(automation)
+    if sha == parent["trade_sha256"]:
+        raise exit_grid.Stop(f"the change {change!r} leaves candidate {cid}'s trade as it is")
+    taken = library.copies(stamp, cid)
+    for other, path in taken.items():
+        try:
+            held = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if any(c.get("trade_sha256") == sha for c in held.get("candidates") or [] if isinstance(c, dict)):
+            raise exit_grid.Stop(f"copy {other} is this trade already")
+    n = 1 + max((int(library.COPY_ID.match(k).group(2)) for k in taken), default=0)
+    copy_id = f"{cid}a{n}"
+    doc = library.adapted_batch(scout, ideafiles.home_path(batch_path), parent, change, copy_id, now=_now())
+    cand = doc["candidates"][0]
+    try:
+        if why := exit_grid.refusal(resolved(cand)):
+            raise library.Refused(f"the module's check refuses copy {copy_id}: {why}")
+    except library.Refused as exc:
+        raise exit_grid.Stop(str(exc)) from exc
+    if (was := assess(parent))["state"] != NOT_COVERED:
+        raise exit_grid.Stop(
+            f"candidate {cid} reads {was['state']}: only one our data does not cover is adapted"
+        )
+    if (now := assess(cand))["state"] != COVERED:
+        raise exit_grid.Stop(f"copy {copy_id} reads {now['state']}: {now.get('why') or 'not covered'}")
+    out = library.adapted_file(stamp, copy_id)
+    try:
+        library.write_adapted(out, doc)
+    except library.Refused as exc:
+        raise exit_grid.Stop(str(exc)) from exc
+    return {"ok": True, "path": str(out), "candidate": copy_id, "change": change}
+
+
+def cmd_adapt(args) -> int:
+    return _answer(lambda: adapt(Path(args.batch), args.candidate, args.change))
+
+
 def cmd_screen(args) -> int:
     return _answer(lambda: screen(Path(args.batch), args.candidate))
+
+
+def cmd_coverage(args) -> int:
+    return _answer(lambda: coverage(Path(args.batch), args.candidate))
 
 
 def cmd_placebo(args) -> int:
@@ -361,7 +494,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("plan", help="check a candidate, fix its split and grid, count its points")
     pl.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
-    pl.add_argument("--candidate", required=True, help="the candidate's id in the batch: c1, c2, ..")
+    pl.add_argument(
+        "--candidate",
+        required=True,
+        help="the candidate's id in the batch: c1, c2, .., or a copy's: c1a1, ..",
+    )
     pl.add_argument("--from", dest="start", required=True, help="the window's first day")
     pl.add_argument("--to", dest="end", required=True, help="the window's last day")
     pl.add_argument("--source", default=None, help="the store the suggestion found covering it")
@@ -371,12 +508,31 @@ def main(argv: list[str] | None = None) -> int:
     rn.set_defaults(fn=cmd_run)
     sc = sub.add_parser("screen", help="one candidate from batch to result: window, plan, run (the queue's)")
     sc.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
-    sc.add_argument("--candidate", required=True, help="the candidate's id in the batch: c1, c2, ..")
+    sc.add_argument(
+        "--candidate",
+        required=True,
+        help="the candidate's id in the batch: c1, c2, .., or a copy's: c1a1, ..",
+    )
     sc.set_defaults(fn=cmd_screen)
+    cv = sub.add_parser(
+        "coverage", help="each candidate's state and, where not covered, its fixes; writes nothing"
+    )
+    cv.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
+    cv.add_argument("--candidate", required=True, action="append", help="a candidate's id; once or more")
+    cv.set_defaults(fn=cmd_coverage)
+    ad = sub.add_parser(
+        "adapt", help="write a copy of a candidate our data does not cover, with one named change"
+    )
+    ad.add_argument("--batch", required=True, help="the scout batch file, scout-YYMMDDHHMM.json")
+    ad.add_argument("--candidate", required=True, help="the scout candidate's id: c1, c2, ..")
+    ad.add_argument("--change", required=True, help="the change: monthly or daily")
+    ad.set_defaults(fn=cmd_adapt)
     pb = sub.add_parser(
         "placebo", help="replay a result's passing points at random entry minutes (the queue's)"
     )
-    pb.add_argument("--result", required=True, help="the result's name, library-YYMMDDHHMM-cN")
+    pb.add_argument(
+        "--result", required=True, help="the result's name, library-YYMMDDHHMM-cN (a copy's -cNaM)"
+    )
     pb.add_argument(
         "--filtered", action="store_true", help="the filtered control: inside the signal's filters"
     )

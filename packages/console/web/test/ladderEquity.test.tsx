@@ -75,6 +75,13 @@ describe("ladder equity panels", () => {
     expect(out).toContain("open lots under water");
   });
 
+  it("names its basis: net, the sale cost estimated, and keeps the aria-label on net", () => {
+    const eq: LadderEquity = { ok: true, error: null, arms: { chain: [pt("2026-11-20", 300.19, -279.14)] } };
+    const out = html(<LadderEquityCard equity={eq} order={["chain"]} />);
+    expect(out).toContain("net, sale cost estimated");
+    expect(out).toContain('aria-label="chain: realized and marked net by session"');
+  });
+
   it("says when sessions have no mark, and when the read failed", () => {
     const gap: LadderEquity = { ok: true, error: null, arms: { chain: [pt("2026-11-19", 0, 10), pt("2026-11-20", 0, null)] } };
     expect(html(<LadderEquityCard equity={gap} order={["chain"]} />)).toContain("One session has no mark");
@@ -100,5 +107,15 @@ describe("ladder equity panels", () => {
     expect(one).toContain('viewBox="0 0 760 220"');
     expect(one).not.toContain("−$200"); // chain's loss no longer sets the scale
     expect(html(<LadderEquityCard equity={eq} order={["chain", "once", "new"]} arm="new" />)).toContain("new has not bought a lot yet");
+  });
+
+  it("draws the live book under Live, and says so when the live arm holds nothing yet", () => {
+    const eq: LadderEquity = { ok: true, error: null, arms: { session: [pt("2026-12-07", 0, -5.85)] } };
+    const out = html(<LadderEquityCard equity={eq} order={["session"]} live />);
+    expect(out).toContain('aria-label="session: realized and marked net by session"');
+    expect(out).toContain("the live book, realized and marked");
+    expect(out).not.toMatch(/paper/i);
+    const none: LadderEquity = { ok: true, error: null, arms: {} };
+    expect(html(<LadderEquityCard equity={none} order={["session"]} live />)).toContain("the live arm has not bought a lot yet");
   });
 });

@@ -116,6 +116,19 @@ describe("readModulePerformance", () => {
     expect(out.money).toEqual(money);
   });
 
+  it("marks an advisor arm set apart, once, so no page needs a rule of its own", async () => {
+    const control = READING.metrics.groups.control;
+    setMetricsCaller(() => ({
+      ...READING,
+      metrics: { ...READING.metrics, groups: { "strat_test:iron_fly": control, "advised:x:iron_fly": control } },
+    }));
+    const out = await readModulePerformance(fakeConfig(null), "earnings", "ALL");
+    expect(out.groups.map((g) => [g.tag, g.setApart])).toEqual([
+      ["strat_test:iron_fly", undefined],
+      ["advised:x:iron_fly", "advised"],
+    ]);
+  });
+
   it("passes the reading through, tagged by profile", async () => {
     setMetricsCaller(() => READING);
     const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
@@ -153,6 +166,42 @@ describe("readModulePerformance", () => {
     expect(out.groups[0]?.firstUnscored).toEqual({ session: "2026-08-20", records: 2 });
     // The series it stops is passed through whole.
     expect(out.groups[0]?.sessionNets).toEqual([["2026-08-20", 12.5]]);
+  });
+
+  it("passes core's modelled-close counts through as `modelled`, and none where core sends none (#1742)", async () => {
+    setMetricsCaller(() => ({
+      ...READING,
+      metrics: { ...READING.metrics, groups: { control: { ...READING.metrics.groups.control, modeled: { floor_settled: 1 } } } },
+    }));
+    const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
+    expect(out.groups[0]?.modelled).toEqual({ floor_settled: 1 });
+    resetMetricsCache();
+    setMetricsCaller(() => READING);
+    expect((await readModulePerformance(fakeConfig(null), "curve", "ALL")).groups[0]).not.toHaveProperty("modelled");
+  });
+
+  it("passes core's held arms through apart from the groups, and none where core has none (#1737)", async () => {
+    const held = {
+      "demo-arm-a": {
+        basis: "gross_at_mid",
+        at: "mid",
+        closed: 0,
+        open: -500,
+        open_n: 2,
+        marked: -500,
+        as_of: "2026-10-14T15:30:00-04:00",
+        ticks: 10,
+        deepest: { depth: -800, at: "2026-10-14T15:00:00-04:00", high: 0, high_at: null },
+        unmarked: 0,
+      },
+    };
+    setMetricsCaller(() => ({ ...READING, metrics: { ...READING.metrics, held } }));
+    const out = await readModulePerformance(fakeConfig(null), "curve", "ALL");
+    expect(out.held).toEqual(held);
+    expect(out.groups.map((g) => g.tag)).toEqual(["control"]);
+    resetMetricsCache();
+    setMetricsCaller(() => READING);
+    expect((await readModulePerformance(fakeConfig(null), "curve", "ALL")).held).toBeUndefined();
   });
 
   it("era='current' bounds start to the suite's own data_epoch date", async () => {
@@ -243,6 +292,19 @@ describe("readModulePerformance", () => {
     expect(seen).toEqual(["paper_trades.db", "live_trades.db", "meic_trades.db", "earnings_trades.db"]);
     const live = await readModulePerformance(config, "flies", "ALL", "live");
     expect(live.mode).toBe("live");
+  });
+
+  it("mode='live' on the ladder reads its live ledger with the ladder_lot schema, never paper's", async () => {
+    const seen: Array<[string, string]> = [];
+    const config = fakeConfig(null);
+    setMetricsCaller((db, schema) => {
+      seen.push([path.relative(config.paths.ladderDir, db), schema]);
+      return READING;
+    });
+    const out = await readModulePerformance(config, "ladder", "ALL", "live");
+    expect(out.ok).toBe(true);
+    expect(out.mode).toBe("live");
+    expect(seen).toEqual([["live_trades.db", "ladder_lot"]]);
   });
 
   it("mode='live' on a module with no live book refuses, rather than reading paper", async () => {

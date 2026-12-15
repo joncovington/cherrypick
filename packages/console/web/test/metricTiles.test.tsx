@@ -31,6 +31,13 @@ describe("MetricTiles", () => {
     expect(html).toContain("5.7%"); // capture_rate.value 0.0567 -> 5.7%, not 0.1%
   });
 
+  it("calls return on capital what it divides by: the capital of every trade, summed (#1722)", () => {
+    const html = text(<MetricTiles reading={READING} />);
+    expect(html).toContain("return on capital traded");
+    expect(html).toContain("summed over every trade");
+    expect(html).toContain("net / largest peak");
+  });
+
   it("renders max_drawdown as a negative dollar figure", () => {
     const html = text(<MetricTiles reading={READING} />);
     expect(html).toContain("-$8.00");

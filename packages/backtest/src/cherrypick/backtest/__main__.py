@@ -14,6 +14,8 @@ python -m cherrypick.backtest fetch-intraday-chains --requests FILE [--workers 1
 python -m cherrypick.backtest intraday-status      # what the intraday chain store holds
 python -m cherrypick.backtest fetch-addon-weeklies --requests FILE [--workers 1] [--limit N]   # item 35
 python -m cherrypick.backtest addon-weeklies-status   # what the add-on weeklies store holds
+python -m cherrypick.backtest fetch-stock-minutes --symbols TQQQ,SOXL --from 2021-01-04 --to 2026-12-08
+python -m cherrypick.backtest stock-minutes-status   # what the stock minute store holds
 python -m cherrypick.backtest coverage [--dataset SPX]
 python -m cherrypick.backtest derive-regimes [--dataset SPX]   # regime rows from stored profiles
 python -m cherrypick.backtest run flies --arms range-high --window design|holdout|all [--cadence 60]
@@ -421,6 +423,56 @@ def cmd_fetch_oi(args) -> int:
     return 0
 
 
+def cmd_fetch_stock_minutes(args) -> int:
+    """The stock minute fetch (stockfetch.py): a network verb, refused on the same terms as `fetch`,
+    and before any client is built when its span starts before the tier's first stock session."""
+    from . import stockfetch
+    from .vendor import VendorRefusal, client_for
+
+    s = settings.load(args.config)
+    refusal = _fetch_refusal(s)
+    if refusal:
+        print(f"fetch-stock-minutes refused: {refusal}", file=sys.stderr)
+        return 2
+    if args.start < stockfetch.HISTORY_FROM:
+        print(
+            f"fetch-stock-minutes: --from {args.start} is before {stockfetch.HISTORY_FROM}, "
+            "the first session the stock tier serves",
+            file=sys.stderr,
+        )
+        return 2
+    symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
+    stop = _stop_by(args.stop_by)
+    try:
+        client = client_for(s)
+    except VendorRefusal as exc:
+        print(f"fetch-stock-minutes refused: {exc}", file=sys.stderr)
+        return 2
+    try:
+        report = stockfetch.fetch_plan(
+            s,
+            client,
+            stockfetch.plan(symbols, args.start, args.end),
+            workers=args.workers,
+            refetch=args.refetch,
+            stop=stop,
+            log=lambda m: print(m, file=sys.stderr),
+        )
+    except VendorRefusal as exc:
+        _emit({"aborted": str(exc)})
+        return 1
+    _emit(report)
+    return 0
+
+
+def cmd_stock_minutes_status(args) -> int:
+    """What the stock minute store holds: counts only, never a price."""
+    from . import stockfetch
+
+    _emit(stockfetch.status_report(settings.load(args.config)))
+    return 0
+
+
 def cmd_flow_coverage(args) -> int:
     from . import flowfetch
 
@@ -517,6 +569,33 @@ def cmd_read(args) -> int:
     if args.what == "overview":
         _emit(readout.overview(settings.load(args.config)))
         return 0
+    if args.what == "study-compare":
+        from . import paths
+        from .study import compare
+
+        root = paths.results_dir() / "research"
+        if not args.ids:
+            _emit({"ok": True, "studies": compare.listing(root) if root.is_dir() else []})
+            return 0
+        from cherrypick.core import volindex
+
+        try:
+            parents = json.loads(args.parents) if args.parents else {}
+        except ValueError:
+            parents = None
+        if not isinstance(parents, dict):
+            _emit({"ok": False, "error": "--parents is a JSON object of each child study's parent"})
+            return 1
+        out = compare.compare(
+            root,
+            [x.strip() for x in args.ids.split(",") if x.strip()],
+            args.fill,
+            design_only=[x.strip() for x in (args.design_only or "").split(",") if x.strip()],
+            parents=parents,
+            vix=volindex.closes("VIX"),
+        )
+        _emit(out)
+        return 0 if out.get("ok") else 1
     if args.what == "stores":
         _emit(readout.store_locations(settings.load(args.config)))
         return 0
@@ -846,6 +925,19 @@ def main(argv: list[str] | None = None) -> int:
     fo.add_argument("--stop-by", help="ET wall clock, YYYY-MM-DDTHH:MM: start no request after it")
     fo.add_argument("--refetch", action="store_true", help="re-fetch days already complete")
     fo.set_defaults(fn=cmd_fetch_oi)
+    fs = sub.add_parser(
+        "fetch-stock-minutes", help="stock quotes each minute, 04:00-20:00 ET, and the close (a network verb)"
+    )
+    fs.add_argument("--symbols", required=True, help="comma-separated stock symbols")
+    fs.add_argument("--from", dest="start", required=True)
+    fs.add_argument("--to", dest="end", required=True)
+    fs.add_argument("--workers", type=int, default=2, help="concurrent requests on the one session")
+    fs.add_argument("--stop-by", help="ET wall clock, YYYY-MM-DDTHH:MM: start no request after it")
+    fs.add_argument("--refetch", action="store_true", help="re-fetch days already complete")
+    fs.set_defaults(fn=cmd_fetch_stock_minutes)
+    sub.add_parser("stock-minutes-status", help="what the stock minute store holds").set_defaults(
+        fn=cmd_stock_minutes_status
+    )
     cv = sub.add_parser("coverage", help="sessions in the store, complete and refused")
     cv.add_argument("--dataset", default="SPX")
     cv.set_defaults(fn=cmd_coverage)
@@ -859,7 +951,12 @@ def main(argv: list[str] | None = None) -> int:
     rn.add_argument("--dataset", default="SPX")
     rn.add_argument("--from", dest="start", default=None, help="a sub-span of the window")
     rn.add_argument("--to", dest="end", default=None)
-    rn.add_argument("--spend-holdout", dest="spend_holdout", action="store_true")
+    rn.add_argument(
+        "--spend-holdout",
+        dest="spend_holdout",
+        action="store_true",
+        help="accepted so older commands still run; does nothing",
+    )
     rn.add_argument(
         "--provisional",
         action="store_true",
@@ -869,7 +966,7 @@ def main(argv: list[str] | None = None) -> int:
         "--unvalidated-holdout",
         dest="unvalidated_holdout",
         action="store_true",
-        help="accepted so older commands still run; does nothing (--spend-holdout spends it)",
+        help="accepted so older commands still run; does nothing",
     )
     rn.add_argument("--workers", type=int, default=4)
     rn.set_defaults(fn=cmd_run)
@@ -881,13 +978,14 @@ def main(argv: list[str] | None = None) -> int:
             "automation-runs", "automation-run", "automation-reference", "automation-reading", "fullset",
             "freshness", "portfolio-sources", "idea-searches", "idea-search", "settings-grids",
             "settings-grid", "declared", "arm-reading", "group-budget", "automation-readings",
-            "variant-batches", "variant-batch",
+            "variant-batches", "variant-batch", "study-compare",
         ),
     )  # fmt: skip
     rd.add_argument(
         "--ids",
         default=None,
-        help="with `summaries`: run ids, comma separated; with `group-budget`: automation=run pairs, "
+        help="with `summaries`: run ids, comma separated; with `study-compare`: study folders (item122,...), "
+        "none to list every study and whether it can be compared; with `group-budget`: automation=run pairs, "
         "comma separated; with `automation-readings`: automation=run or automation=run:declared pairs, "
         "comma separated",
     )
@@ -906,6 +1004,24 @@ def main(argv: list[str] | None = None) -> int:
         "`automation-reading`, `idea-search`, `settings-grid` or `variant-batch`: the result's name",
     )
     rd.add_argument("--arm", default=None, help="with `trades` or `path`: the arm")
+    rd.add_argument(
+        "--fill",
+        default="model",
+        choices=("model", "mid"),
+        help="with `study-compare`: the fill read (model, the verdict's; mid is a reading only)",
+    )
+    rd.add_argument(
+        "--design-only",
+        dest="design_only",
+        default=None,
+        help="with `study-compare`: studies read only before their first split (a seen holdout), "
+        "comma separated",
+    )
+    rd.add_argument(
+        "--parents",
+        default=None,
+        help="with `study-compare`: a JSON object, each child study's declared parent and filter",
+    )
     rd.add_argument(
         "--declared",
         type=int,

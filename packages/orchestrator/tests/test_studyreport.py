@@ -328,7 +328,7 @@ def test_each_files_long_run_comes_through_as_the_study_wrote_it():
                     "years": [
                         {
                             "year": 2022,
-                            "sessions": "every day from May",
+                            "span": "from May",
                             "n": 120,
                             "net": -310.5,
                             "drawdown": -900.0,
@@ -420,19 +420,19 @@ def test_a_yearly_studys_long_run_carries_its_words_and_its_baseline():
 @pytest.mark.parametrize(
     "cover, words",
     [
-        ({"weekdays": ["Mon", "Wed", "Fri"]}, "Mon Wed Fri"),
-        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03"}, "every day from May"),
-        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]}, "every day"),
+        ({"weekdays": ["Mon", "Wed", "Fri"]}, ""),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2022-05-03"}, "from May"),
+        ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"]}, ""),
         ({"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "to": "2026-12-04"}, "to Dec 4"),
-        ({"weekdays": ["Mon", "Wed", "Fri"], "to": "2026-12-04"}, "Mon Wed Fri to Dec 4"),
+        ({"weekdays": ["Mon", "Wed", "Fri"], "to": "2026-12-04"}, "to Dec 4"),
         (
             {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": "2026-03-02", "to": "2026-12-04"},
-            "every day from Mar to Dec 4",
+            "from Mar to Dec 4",
         ),
     ],
 )
-def test_each_years_sessions_are_worded_as_the_mockup_has_them(cover, words):
-    assert sr.sessions_words(cover) == words
+def test_a_year_says_only_where_its_coverage_starts_or_stops(cover, words):
+    assert sr.span_words(cover) == words
 
 
 def test_a_file_without_a_long_run_or_with_one_it_cannot_read_gives_none():
@@ -476,9 +476,9 @@ def test_the_long_run_keeps_only_what_it_can_read():
         left_out=[{"from": "2024-01-01", "before": "2025-01-01"}, "not a part"],
     )
     table = sr.long_run([{"name": "results.json", "data": {"long_run": block}}])[0]["arms"][0]
-    assert [(y["year"], y["sessions"], y["market"]) for y in table["years"]] == [
+    assert [(y["year"], y["span"], y["market"]) for y in table["years"]] == [
         (2022, "", None),
-        (2023, "Mon Tue Wed Thu", None),
+        (2023, "", None),
     ]
     assert table["all"] == {"years": 2, "n": None, "net": 6.0, "drawdown": None, "against": None}
     assert table["left_out"] == [{"from": "2024-01-01", "before": "2025-01-01"}]
@@ -488,17 +488,16 @@ def test_the_long_run_keeps_only_what_it_can_read():
 @pytest.mark.parametrize("bad", ["2024", "2024-13-01", "May", 20240501, None])
 def test_a_coverage_date_it_cannot_read_is_left_out_of_the_words_not_a_crash(bad):
     cover = {"weekdays": ["Mon", "Tue", "Wed", "Thu", "Fri"], "from": bad, "to": bad}
-    assert sr.sessions_words(cover) == "every day"
+    assert sr.span_words(cover) == ""
     block = _long_run(years=[{"year": 2022, "net": 1.0, "sessions": cover}], all={"net": 1.0})
     assert (
-        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["sessions"]
-        == "every day"
+        sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]["years"][0]["span"] == ""
     )
 
 
 def test_a_year_with_no_weekdays_and_a_start_reads_cleanly():
-    assert sr.sessions_words({"weekdays": [], "from": "2022-05-03"}) == "from May"
-    assert sr.sessions_words({"weekdays": [], "to": "2022-12-30"}) == "to Dec 30"
+    assert sr.span_words({"weekdays": [], "from": "2022-05-03"}) == "from May"
+    assert sr.span_words({"weekdays": [], "to": "2022-12-30"}) == "to Dec 30"
 
 
 def test_a_year_that_is_true_or_false_is_not_a_year_and_an_empty_left_out_part_is_dropped():
@@ -509,3 +508,84 @@ def test_a_year_that_is_true_or_false_is_not_a_year_and_an_empty_left_out_part_i
     table = sr.long_run([{"name": "r.json", "data": {"long_run": block}}])[0]["arms"][0]
     assert [y["year"] for y in table["years"]] == [2022]
     assert table["left_out"] == [{"from": None, "before": "2020-01-01"}]
+
+
+# --------------------------------------------------------------------------- observations
+OBS = {"replays": {"r_hold": {"study": "item9220", "arm": "hold"}}, "already_read": "item9220's design part"}
+
+
+@pytest.mark.parametrize(
+    "first,lasts,withheld",
+    [
+        ("2021-06-01", {"r_hold": "2020-11-20"}, False),
+        ("2020-06-01", {"r_hold": "2020-11-20"}, True),
+        ("2020-11-20", {"r_hold": "2020-11-20"}, True),
+        (None, {"r_hold": "2020-11-20"}, True),
+        ("2021-06-01", None, True),
+        ("2021-06-01", {}, False),
+    ],
+)
+def test_guard_an_observation_past_its_replayed_studys_split_is_withheld(first, lasts, withheld):
+    # Guard 11c. Mutant: never withhold; the replay's rows past item9220's first split then report.
+    assert sr.replay_withheld(OBS, {"item9220": first}, lasts) is withheld
+
+
+def test_an_observation_without_replays_is_never_withheld():
+    assert sr.observation_of([{"name": "results.json", "data": {"observation": {"replays": {}}}}]) == {
+        "replays": {}
+    }
+    assert sr.replay_withheld({"replays": {}}, {}, None) is False
+    assert sr.observation_of([{"name": "results.json", "data": {"arms": {}}}]) is None
+
+
+def _obs_home(tmp_path, first_split, last):
+    import json
+
+    research = tmp_path / "data" / "backtest" / "results" / "research"
+    (research / "item9220").mkdir(parents=True)
+    (research / "item9220" / "results.json").write_text(
+        json.dumps({"rule": {"splits": [first_split] if first_split else []}}), encoding="utf-8"
+    )
+    obs = research / "item9221"
+    obs.mkdir()
+    (obs / "results.json").write_text(
+        json.dumps({"rule": {"splits": []}, "observation": OBS, "arms": {"r_hold": {"n": 1}}}),
+        encoding="utf-8",
+    )
+    rows = [{"windows": []}, {"date": last, "arm": "r_hold", "fill": "model", "window": "read"}]
+    (obs / "trades.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    return obs / "results.json"
+
+
+@pytest.mark.parametrize("first_split,withheld", [("2020-06-01", True), ("2021-06-01", False), (None, True)])
+def test_the_report_command_withholds_an_observation_past_a_split(
+    monkeypatch, capsys, tmp_path, first_split, withheld
+):
+    import json
+    from types import SimpleNamespace
+
+    from cherrypick.core import home as core_home
+
+    from cherrypick import cli
+
+    result = _obs_home(tmp_path, first_split, "2020-11-20")
+    row = {
+        "study": "item9221",
+        "status": "observation",
+        "results": [{"name": "results.json", "path": str(result)}],
+    }
+
+    def read(path):
+        return json.loads(open(path, encoding="utf-8").read()), None
+
+    monkeypatch.setattr(core_home, "home", lambda: tmp_path)
+    monkeypatch.setattr(cli, "_board", lambda cfg=None: ({"rows": [row]}, read))
+    monkeypatch.setattr(cli, "_licensed_while_closed", lambda: None)
+    args = SimpleNamespace(study="item9221", since=None)
+    if withheld:
+        with pytest.raises(SystemExit):
+            cli.cmd_study_report(args)
+        assert json.loads(capsys.readouterr().out) == {"ok": False, "error": sr.OBS_WITHHELD}
+    else:
+        cli.cmd_study_report(args)
+        assert json.loads(capsys.readouterr().out)["ok"] is True

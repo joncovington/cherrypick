@@ -16,7 +16,8 @@ part of history the search never read, then a paper experiment arm beside its co
   result says how many were tried, and which survive Holm and BH over that count.
 - **A short menu fixed here** (`DIMS`, `EVENT_LABELS`), before any result is read: each condition is a
   bin or a tail of bins of an entry-time feature known before the session's entry (the prior close's
-  VIX, RSI, trend and move, VIX over realised volatility, the opening gap, the weekday, an event day).
+  VIX, RSI, ADX, trend and move, VIX over realised volatility, the opening gap, the weekday, an event
+  day, and the session's first entry's reward over risk as the engine recorded it).
   At most two conditions, each a single bin, and the second must add to the first on its own.
 - **Plateau and stability.** An ordered condition's neighbours must agree (`robustness.neighbourhood`;
   a lone peak fails), and the skipped mean must be negative in both halves of the design part and in
@@ -94,6 +95,13 @@ DIMS: dict[str, tuple[str, tuple[float, ...], tuple[str, ...], str]] = {
     ),
     "rsi": ("RSI(14) at the prior close", (30, 50, 70), ("under 30", "30-50", "50-70", "70 and over"), ""),
     "trend": ("the prior close", (0,), ("below its 200-day average", "above its 200-day average"), ""),
+    "adx": ("ADX(14) at the prior close", (20, 25, 40), ("under 20", "20-25", "25-40", "40 and over"), ""),
+    "reward_risk": (
+        "the entry's reward over its risk",
+        (0.25, 0.5, 1.0),
+        ("under 0.25", "0.25-0.5", "0.5-1", "1 and over"),
+        "",
+    ),
 }
 #: The event days a filter may skip (`automations.events` labels), each a day dimension of one bin.
 EVENT_LABELS = (
@@ -144,21 +152,43 @@ def _band(value: float | None, edges: Sequence[float]) -> int | None:
     return sum(1 for e in edges if value >= e)
 
 
+def _is_real(v: Any) -> bool:
+    """A finite number that is not a bool."""
+    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+
+
 def features(
     sessions: Sequence[str],
     bars: Sequence[Mapping],
     vix: Mapping[str, float],
     events: Mapping[str, Mapping[str, bool | None]] | None = None,
+    reward_risk: Mapping[str, float | None] | None = None,
 ) -> dict[str, dict[str, int | None]]:
     """Each session's bin in every dimension, from what was known before its entry: the bars up to the
     prior close (the session's own open for the gap), the VIX close before the session, the event
-    calendar. `bars` are the symbol's daily `{session, open, close}`, oldest first; `events` maps a
-    session to `{label: on}` (None where the calendar does not know). A value that cannot be read is
-    None, and a filter never fires on it."""
+    calendar. `bars` are the symbol's daily `{session, open, close}` (with `high` and `low` for ADX),
+    oldest first; `events` maps a session to `{label: on}` (None where the calendar does not know).
+    ADX(14) reads the prior close and needs a high and a low on each bar: a bar that lacks either
+    leaves ADX None until 14 good bars have followed it. `reward_risk` maps a session to its entry's
+    reward over risk (`session_reward_risk`); a session it lacks reads None.
+    A value that cannot be read is None, and a filter never fires on it."""
     days = [str(b["session"])[:10] for b in bars]
     closes = [_num(b.get("close")) for b in bars]
     sma = indicators.sma(closes, TREND_WINDOW)
     rsi = indicators.rsi(closes, 14)
+    highs = [b.get("high") for b in bars]
+    lows = [b.get("low") for b in bars]
+    # ADX restarts after the last bar that lacks a high or low, so one bad bar costs the warm-up only
+    start = max(
+        (
+            i + 1
+            for i, (h, lo) in enumerate(zip(highs, lows, strict=True))
+            if not (_is_real(h) and _is_real(lo))
+        ),
+        default=0,
+    )
+    adx = [None] * start + indicators.adx(highs[start:], lows[start:], closes[start:], 14)
+    reward_risk = reward_risk or {}
     rets = [None] + [
         math.log(closes[i] / closes[i - 1]) if closes[i] > 0 and closes[i - 1] > 0 else None
         for i in range(1, len(closes))
@@ -183,11 +213,14 @@ def features(
                 row["trend"] = _band(c - sma[p], DIMS["trend"][1])
             if rsi[p] is not None:
                 row["rsi"] = _band(rsi[p], DIMS["rsi"][1])
+            if adx[p] is not None:
+                row["adx"] = _band(adx[p], DIMS["adx"][1])
             window = rets[max(1, p - REALISED_WINDOW + 1) : p + 1]
             if v is not None and len(window) == REALISED_WINDOW and all(r is not None for r in window):
                 rv = statistics.stdev(window) * math.sqrt(252) * 100
                 if rv > 0:
                     row["vix_vs_realised"] = _band(v / rv, DIMS["vix_vs_realised"][1])
+        row["reward_risk"] = _band(reward_risk.get(s), DIMS["reward_risk"][1])
         wd = date.fromisoformat(s).weekday()
         row["weekday"] = wd if wd < 5 else None
         flags = (events or {}).get(s) or {}
@@ -195,6 +228,28 @@ def features(
             on = flags.get(label)
             row[f"event:{label}"] = None if on is None else int(bool(on))
         out[s] = row
+    return out
+
+
+def session_reward_risk(trades: Iterable[dict]) -> dict[str, float | None]:
+    """Each entry session's reward over risk: its first entry's recorded ceiling (`max_profit`) over its
+    max loss (`risk`), both whole-position dollars. The first entry is the earliest `entry_minute`, the
+    first listed on a tie. A session whose first entry lacks either, or whose risk is not above zero
+    (runs made before the ceiling was recorded, a structure with an unbounded profit), reads None;
+    a session with no trade is absent."""
+
+    def minute(t: dict) -> float:
+        m = t.get("entry_minute")
+        return m if _is_real(m) else math.inf
+
+    first: dict[str, dict] = {}
+    for t in sorted(trades, key=minute):  # stable: the first listed wins a tie
+        first.setdefault(str(t.get("session") or "")[:10], t)
+    first.pop("", None)
+    out: dict[str, float | None] = {}
+    for s, t in sorted(first.items()):
+        profit, risk = t.get("max_profit"), t.get("risk")
+        out[s] = profit / risk if _is_real(profit) and _is_real(risk) and risk > 0 else None
     return out
 
 

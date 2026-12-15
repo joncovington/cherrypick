@@ -144,6 +144,10 @@ class Snapshot:
     #: Each arm's closed trades' net P&L (verdict fill), in the order they closed: what a size
     #: `progression` reads (`sizing.progressed`).
     results: dict[str, list[float]] = field(default_factory=dict)
+    #: The session's own (high, low), where the source holds today's daily bar but no trail through the day
+    #: (`history.DailyChainHistory`): what today's developing daily bar reads beside the open and the spot.
+    #: None on every intraday source, whose trail carries the day's range.
+    day_range: tuple[float, float] | None = None
 
     @property
     def session_date(self) -> date:
@@ -173,6 +177,8 @@ class Snapshot:
             for s, days in (d.get("volumes") or {}).items()
         }
         d["open_positions"] = [OpenPosition(**p) for p in d.get("open_positions", [])]
+        if d.get("day_range") is not None:
+            d["day_range"] = (float(d["day_range"][0]), float(d["day_range"][1]))
         d["events"] = events
         return cls(**d)
 

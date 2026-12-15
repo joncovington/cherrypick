@@ -234,6 +234,35 @@ def test_a_store_with_per_symbol_spans_confirms_the_symbol_and_refuses_one_it_la
     assert "holds nothing for XLE" in next(x["why"] for x in other["sources"] if x["source"] == s.name)
 
 
+def test_a_store_thin_in_early_years_keeps_its_years_and_covers_a_full_recent_window(tmp_path):
+    # SPY's 0DTE store: expiries three days a week until 2022, every day since. Spread evenly, its
+    # sessions read the last year at about 84%; year by year it is whole.
+    cache = tmp_path / "backtest" / "results" / "store_inventory.json"
+    cache.parent.mkdir(parents=True)
+    years = {"2020": 150, "2021": 152, "2022": 200, "2023": 250, "2024": 252, "2025": 250, "2026": 233}
+    spy = {"first": "2020-01-03", "last": "2026-12-04", "sessions": sum(years.values()), "years": years}
+    shape = {"tables": {"vendor_sessions": {"rows": 1487, "span": ["2020-01-03", "2026-12-04"],
+                                            "symbols": {"SPY": spy}}}}  # fmt: skip
+    cache.write_text(json.dumps({"SPY-60s-full.db": {"key": "k", "shape": shape}}), encoding="utf-8")
+    s = src.by_name("vendor-0dte-spy-60s-full")
+    entry = inv.probe_store_cache(tmp_path, s)
+    assert entry["symbols"]["SPY"]["years"] == years
+    got = src.coverage({"sources": {s.name: entry}}, "spot", "SPY", "2025-12-04", "2026-12-04",
+                       cadence="1m", licensed=True)  # fmt: skip
+    assert got["covered"], got
+
+
+def test_a_dense_store_drops_its_years(tmp_path):
+    cache = tmp_path / "backtest" / "results" / "store_inventory.json"
+    cache.parent.mkdir(parents=True)
+    spy = {"first": "2026-01-02", "last": "2026-01-06", "sessions": 3, "years": {"2026": 3}}
+    shape = {"tables": {"vendor_sessions": {"rows": 3, "span": ["2026-01-02", "2026-01-06"],
+                                            "symbols": {"SPY": spy}}}}  # fmt: skip
+    cache.write_text(json.dumps({"SPY-60s-full.db": {"key": "k", "shape": shape}}), encoding="utf-8")
+    entry = inv.probe_store_cache(tmp_path, src.by_name("vendor-0dte-spy-60s-full"))
+    assert entry["symbols"]["SPY"] == {"first": "2026-01-02", "last": "2026-01-06", "sessions": 3}
+
+
 class _FakeDolt:
     """A date-keyed table: answers the two queries the probe asks, and counts them."""
 

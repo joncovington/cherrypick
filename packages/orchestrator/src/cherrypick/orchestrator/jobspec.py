@@ -95,6 +95,8 @@ CATCHUP_MINUTES = {
     "technicals-report": 12 * 60,
     # A rerun rebuilds the same close's lists from the same store.
     "technicals-stage-lists": 6 * 60,
+    # Mirrors the lists built that morning; it refuses any other file itself (--built-today).
+    "technicals-stage-watchlists": 6 * 60,
     # Incremental top-ups from the local Dolt clones: a late one is the same landing.
     "technicals-history": 12 * 60,
     "technicals-fundamentals": 12 * 60,
@@ -146,6 +148,8 @@ CATCHUP_MINUTES = {
     "technicals-earnings-calendar-late": 120,
     # Rebuilt whole from its inputs, so any time that day is the same record.
     "technicals-earnings-record": 12 * 60,
+    # A night's history is good any time before the next evening's.
+    "technicals-earnings-history": 240,
     # Local files only and idempotent (an already-scored session is skipped), so any time that day.
     "technicals-screeners": 12 * 60,
     # Rebuilt whole from the history store, so any time that day is the same file; the measure run
@@ -307,6 +311,7 @@ RETRY_ON_FAILURE = {
     "technicals-iv-rank": 2,
     "technicals-dollar-volume": 2,
     "technicals-dividends": 2,
+    "technicals-stage-watchlists": 1,
     "earnings-moves": 2,
     "futures-contracts": 2,
     "report-screener-greeks": 1,
@@ -351,6 +356,8 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
         # Readers of the store. None of their outputs is read by a later step.
         ("technicals-report", True, None),
         ("technicals-stage-lists", True, None),
+        # Reads the lists just built; refuses (and writes nothing) if that build failed.
+        ("technicals-stage-watchlists", True, None),
         ("fundamentals-valuation", True, None),
         ("technicals-screeners", True, None),
         ("technicals-board", True, None),
@@ -371,6 +378,8 @@ PIPELINES: dict[str, tuple[tuple[str, bool, str | None], ...]] = {
         ("technicals-liquidity", True, None),
         ("technicals-earnings-calendar", False, "first"),
         ("report-earnings-strikes", True, None),
+        # The calendar names' past reports for the console's earnings rows: reads the calendar just built.
+        ("technicals-earnings-history", True, None),
         # Fetches the next morning reads; nothing later in the evening does.
         ("technicals-dividends", True, None),
         ("technicals-yahoo-adjusted", True, None),
@@ -499,6 +508,7 @@ def needs_network(spec: JobSpec) -> bool:
 DOLT_SCRIPTS = frozenset(
     {
         "emfly_history.py",
+        "fetch_earnings_history.py",
         "fetch_earnings_moves.py",
         "impliedvar_validate.py",
         "pmcc_earnings_refresh.py",
@@ -605,6 +615,11 @@ class JobSpec:
     # config exposes the port it will bind.
     port: int | None = None
     reclaim_stuck_port: bool = True
+    # Send the child's stdout to its stderr file too (`logs/jobs/<id>.stderr.log`), for a script that
+    # reports a failure as a JSON line on stdout and exits 1 with nothing on stderr: without it the
+    # run's reason is lost and the registry's `last_error` is empty. Off by default, since most jobs
+    # print a summary on every healthy run.
+    keep_stdout: bool = False
     # A slower cadence for an interval job's quiet hours: a non-trading day, or a trading day outside
     # `active_start`-`active_end` ET (the whole trading day when no active window is given). None
     # keeps one cadence around the clock. Unlike a window this never stops a job, it only spaces it
@@ -1049,6 +1064,19 @@ MANAGES_WHILE_DISARMED = frozenset({"meic"})
 MANAGE_WINDOW_START = "09:30"
 
 
+# Live loops whose arm may stand across days (ladder, `live.arm_persists`): a record the module's arm
+# command stamped `persists` enables the job every trading day from STANDING_WINDOW_START to the disarm
+# cutoff until a person disarms. The module decides whether its record stands (its own config, which
+# the orchestrator never reads); a stamp on any other module's record is ignored.
+ARM_PERSISTS = frozenset({"ladder"})
+STANDING_WINDOW_START = "08:00"
+
+
+def record_stands(module: str, record: dict[str, Any] | None) -> bool:
+    """A standing arm record: the module is in `ARM_PERSISTS` and its record is stamped `persists`."""
+    return module in ARM_PERSISTS and isinstance(record, dict) and record.get("persists") is True
+
+
 def _disarm_cutoff(live_cfg: dict[str, Any]) -> str:
     """`disarm_time` plus `disarm_grace_minutes`, as "HH:MM" ET: the end of the managing window."""
     h, m = _hhmm(str(live_cfg.get("disarm_time") or "17:00"))
@@ -1095,14 +1123,18 @@ def account_alerts_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def arm_record_valid(arm: dict[str, Any] | None, live_cfg: dict[str, Any], now: datetime) -> tuple[bool, str]:
-    """Is the flies live arm record live RIGHT NOW? Valid = dated today (ET) and before
-    disarm_time + grace. The supervisor only ever READS the record — arming authority stays with
-    the module's human-confirmed command; a stale/absent record simply disables the job."""
+def arm_record_valid(
+    arm: dict[str, Any] | None, live_cfg: dict[str, Any], now: datetime, *, module: str | None = None
+) -> tuple[bool, str]:
+    """Is a live arm record live RIGHT NOW? Valid = dated today (ET), or standing (`record_stands`
+    for `module`), and before disarm_time + grace. The supervisor only ever READS the record —
+    arming authority stays with the module's human-confirmed command; a stale/absent record simply
+    disables the job."""
     if not arm:
         return False, "not armed (no arm record)"
     today = now.strftime("%Y-%m-%d")
-    if str(arm.get("date")) != today:
+    standing = module is not None and record_stands(module, arm)
+    if not standing and str(arm.get("date")) != today:
         return False, f"arm record is for {arm.get('date')}, not today"
     disarm = str(arm.get("disarm_time") or live_cfg.get("disarm_time") or "17:00")
     grace = int(live_cfg.get("disarm_grace_minutes", 30))
@@ -1110,6 +1142,8 @@ def arm_record_valid(arm: dict[str, Any] | None, live_cfg: dict[str, Any], now: 
     cutoff = now.replace(hour=h, minute=m, second=0, microsecond=0) + timedelta(minutes=grace)
     if now >= cutoff:
         return False, f"past disarm {disarm} (+{grace}m grace)"
+    if standing:
+        return True, f"standing arm since {arm.get('date')}"
     return True, f"armed for {today}"
 
 
@@ -1602,7 +1636,8 @@ def derive_jobs(
             key = name if login is None else f"{name}.{login}"
             suffix = "" if login is None else f".{login}"
             login_args = () if login is None else ("--login", login)
-            armed, why = arm_record_valid(arm_records.get(key), live, now)
+            armed, why = arm_record_valid(arm_records.get(key), live, now, module=name)
+            standing = armed and record_stands(name, arm_records.get(key))
             tick_argv = [
                 *(live.get("tick_argv") or ["-m", f"cherrypick.{name}.live_loop", "--once", "--live"]),
                 *login_args,
@@ -1614,18 +1649,21 @@ def derive_jobs(
                 "id": f"{name}-live{suffix}",
                 "enabled": armed or manages,
                 "enabled_reason": f"{why}; managing what the live book holds" if manages else why,
-                "trading_days_only": manages,
+                "trading_days_only": manages or standing,
             }
+            # Managing unarmed, or a standing arm: a session window, so no tick reads the broker overnight.
+            window_start = MANAGE_WINDOW_START if manages else STANDING_WINDOW_START if standing else None
+            window = (window_start, _disarm_cutoff(live) if window_start else None)
             add(
                 f"{name}-live{suffix}",
-                lambda live=live, tick_argv=tick_argv, root=root, gate=gate, manages=manages: JobSpec(
+                lambda live=live, tick_argv=tick_argv, root=root, gate=gate, window=window: JobSpec(
                     **gate,
                     argv=(pythonw, *tick_argv),
                     kind=KIND_INTERVAL,
                     cwd=root,
                     interval_seconds=int(live.get("tick_interval_seconds", 60)),
-                    window_start=MANAGE_WINDOW_START if manages else None,
-                    window_end=_disarm_cutoff(live) if manages else None,
+                    window_start=window[0],
+                    window_end=window[1],
                     tags=("live",),
                     # A failing live tick retries at its own cadence, never on the crash ladder: the
                     # tick is what manages open positions. On 2026-11-02 a quote outage failed every
@@ -1880,6 +1918,22 @@ def derive_jobs(
             else "disabled in config (research_queue.enabled or research_queue.auto_queue.enabled)",
         ),
     )
+    lrq = rqs["library_requeue"]
+    add(
+        "library-requeue",
+        lambda: JobSpec(
+            id="library-requeue",
+            # A library candidate refused because our data did not cover it, screened again once it
+            # does (orchestrator/libraryqueue.py `requeue`). Adds queue rows only; runs nothing itself.
+            argv=_run_py(pythonw, launcher, "library-requeue"),
+            kind=KIND_INTERVAL,
+            interval_seconds=lrq["interval_minutes"] * 60,
+            enabled=lrq["enabled"],
+            enabled_reason=""
+            if lrq["enabled"]
+            else "disabled in config (research_queue.enabled or research_queue.library_requeue.enabled)",
+        ),
+    )
     fsr = rqs["fullset_refresh"]
     add(
         "fullset-refresh",
@@ -2132,6 +2186,34 @@ def derive_jobs(
             enabled_reason="" if yahoo_adj_on else "disabled in config (technicals.adjust_check)",
         ),
     )
+    ssw_on = tc_on and tc["stage_watchlists"]
+    add(
+        "technicals-stage-watchlists",
+        lambda: JobSpec(
+            id="technicals-stage-watchlists",
+            # A script, not package code: it writes the broker's `cherrypick ...` watchlists (never
+            # an order) with the shared credential, and only lists it made. --built-today: a morning
+            # whose stage-lists build failed writes nothing.
+            argv=(
+                pythonw,
+                _suite_script(launcher, "sync_stage_watchlists.py"),
+                "--apply",
+                "--built-today",
+            ),
+            kind=KIND_DAILY,
+            at_et=tc["stage_watchlists_at"],
+            catchup_minutes=CATCHUP_MINUTES["technicals-stage-watchlists"],
+            trading_days_only=True,
+            enabled=ssw_on,
+            enabled_reason=""
+            if ssw_on
+            else (
+                "disabled in config (technicals.stage_watchlists)"
+                if tc_on
+                else "disabled with technicals-land (it reads what the landing writes)"
+            ),
+        ),
+    )
     div_on = tc["enabled"] and tc["dividends"]
     add(
         "technicals-dividends",
@@ -2372,6 +2454,25 @@ def derive_jobs(
             trading_days_only=True,
             enabled=tc_on,
             enabled_reason="" if tc_on else "disabled in config (technicals), or no dolt sql-server to read",
+        ),
+    )
+    history_on = tc_on and tc["earnings_history"]
+    add(
+        "technicals-earnings-history",
+        lambda: JobSpec(
+            id="technicals-earnings-history",
+            # A script, not package code: Yahoo's earnings dates fill the reports Dolt's calendar
+            # lacks (no credential, one request per name, paced); prices and straddles are the local
+            # Dolt's. One file per calendar name for the console's earnings rows; prunes the rest.
+            argv=(pythonw, _suite_script(launcher, "fetch_earnings_history.py")),
+            kind=KIND_DAILY,
+            at_et=tc["earnings_history_at"],
+            catchup_minutes=CATCHUP_MINUTES["technicals-earnings-history"],
+            trading_days_only=True,
+            enabled=history_on,
+            enabled_reason=""
+            if history_on
+            else "disabled in config (technicals, or technicals.earnings_history), or no dolt sql-server",
         ),
     )
     add(
@@ -2943,6 +3044,7 @@ def derive_jobs(
             trading_days_only=True,
             enabled=mr["income"],
             enabled_reason="" if mr["income"] else "disabled in config (market_report.income)",
+            keep_stdout=True,  # it reports a failure on stdout
         ),
     )
     skate_q_on = mr["screener_greeks"] and skate_on

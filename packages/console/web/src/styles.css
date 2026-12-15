@@ -50,6 +50,42 @@
    prototype's border (#e5e7eb) — sunken/raised/hover/grid each a step from it. Canvas charts
    read these at construction (chart/cssvars.ts), so a switch lands on them at the next full
    page load; everything CSS-derived flips immediately. */
+/* Compare › studies on paper (slice 3): the paper's colours, a light set with white for the page
+   and cards and neutral greys a shade darker than the light theme's, so rules and borders survive a
+   printer. A token block like the themes', so no colour is named outside these blocks;
+   `html:root` outranks the light theme's selector, so the paper is the same from either theme. */
+@media print {
+  html:root:has(.study-compare) {
+    --canvas: #fff;
+    --surface: #fff;
+    --surface-sunken: #f2f2f2;
+    --surface-raised: #f7f7f7;
+    --surface-hover: #f2f2f2;
+    --border: #cfcfcf;
+    --border-strong: #b5b5b5;
+    --track: #e5e7eb;
+    --chart-grid: #e6e6e6;
+    --chart-grid-strong: #8a8a8a;
+    --chart-grid-mid: #d4d4d4;
+    --accent: #3761e1;
+    --pos: #208a56;
+    --neg: #c2372c;
+    --warn: #92610a;
+    --amber-line: #b45309;
+    --chart-neutral: #94a3b8;
+    --chart-special: #7c5cd6;
+    --chart-special-2: #3b6fc4;
+    --chart-orange: #c2560f;
+    --verdict-pass: #1f63ad;
+    --verdict-fail: #a8500f;
+    --text: #111827;
+    --text-muted: #4b5563;
+    --text-dim: #6b7280;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 :root[data-theme="light"] {
   --canvas: #f6f8f9;
   --surface: #ffffff;
@@ -304,6 +340,43 @@ a.chip:hover {
   border-color: color-mix(in srgb, var(--warn) 40%, transparent);
 }
 
+/* A close modelled rather than measured (`components/ModelledMark.tsx`): the chip on the row,
+   the note under the table in words, since a touch screen has no hover. */
+.modelled-chip {
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.modelled-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--warn) 80%, var(--text));
+}
+/* A row that counts one, tinted so it reads at a glance however the table scrolls. */
+.modelled-row > td {
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+.modelled-total {
+  white-space: nowrap;
+}
+/* In a card's footer the note takes its own line under the totals, as wide as the card. */
+.card-footer:has(> .modelled-note) {
+  flex-wrap: wrap;
+}
+.card-footer > .modelled-note {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.modelled-flag-sep {
+  margin: 0 6px;
+  opacity: 0.6;
+}
+@media (max-width: 480px) {
+  .modelled-chip-word {
+    display: none;
+  }
+}
+
 .chip-live {
   color: var(--live);
   border-color: color-mix(in srgb, var(--pos) 40%, transparent);
@@ -525,6 +598,116 @@ a.chip:hover {
   font-family: var(--num-face);
   white-space: nowrap;
   opacity: 0.75;
+}
+
+/* A card's warning chips (WarnChip): together at the head's top right, the "as of" after them. */
+.card-warns {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.card-warns + .card-asof {
+  margin-left: 0;
+}
+
+/* A head whose every warning is absent today draws no slot, so the "as of" keeps its own place. */
+.card-warns:empty {
+  display: none;
+}
+
+.card-warns:empty + .card-asof {
+  margin-left: auto;
+}
+
+.warn-chip {
+  position: relative;
+  display: inline-flex;
+}
+
+.warn-chip-btn {
+  cursor: default;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+}
+
+.warn-chip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The hover card opens under the chip, its right edge on the chip's. Fixed, placed by WarnChip from the
+   chip's position, so no scroll box (a table's included) clips it. */
+.warn-card {
+  display: none;
+  position: fixed;
+  z-index: 1000;
+  width: 22rem;
+  max-width: calc(100vw - 16px);
+  padding: 0.75rem 0.9rem;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  color: var(--text);
+  white-space: normal;
+}
+
+/* A bridge over the gap, so the pointer can travel from the chip into the card. */
+.warn-card::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+
+.warn-chip:not(.is-hushed):hover .warn-card,
+.warn-chip:not(.is-hushed):focus-within .warn-card,
+.warn-chip.is-pinned .warn-card {
+  display: block;
+}
+
+
+.warn-card-title {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+.warn-card-warn .warn-card-title {
+  color: var(--warn);
+}
+
+.warn-card-bad .warn-card-title {
+  color: var(--neg);
+}
+
+.warn-card p {
+  margin: 0 0 0.5rem;
+}
+
+.warn-card p:last-child {
+  margin-bottom: 0;
+}
+
+.warn-card .warn-card-note {
+  display: block;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.4rem;
+  color: var(--warn);
+  font-size: 12px;
 }
 
 h1 {
@@ -4628,7 +4811,7 @@ select.text-input {
   font-size: 12px;
   white-space: normal;
 }
-/* Portfolio guidance: one small card per item, two or three to a row, its topic as a chip top-left. */
+/* The matrix ideas: one small card per idea, two or three to a row. */
 .pf-guide-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
@@ -6986,6 +7169,95 @@ select.text-input {
   box-sizing: border-box;
 }
 
+/* The ladder's card (2026-12-12): the card frame, its lots in a table under the summary button. */
+.pos-card.pos-card-ladder {
+  cursor: default;
+}
+.pos-card-ladder-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  min-width: 0;
+}
+.ladder-lots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ladder-lots-scroll {
+  overflow-x: auto;
+}
+.ladder-lots-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--num-face);
+  font-size: 13px;
+}
+.ladder-lots-table th,
+.ladder-lots-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.ladder-lots-table thead th {
+  color: var(--text-muted);
+}
+.ladder-lots-table.is-compact {
+  min-width: 0;
+  font-size: 12px;
+}
+.ladder-lots-table.is-compact th,
+.ladder-lots-table.is-compact td {
+  padding: 4px 5px;
+}
+.ladder-lots-table .num {
+  text-align: right;
+}
+.ladder-lots-table tfoot th,
+.ladder-lots-table tfoot td {
+  border-bottom: 0;
+  border-top: 1px solid var(--border-strong, var(--border));
+}
+.ladder-lots-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* A phone's card: the lots' cost is in the summary line above, so its column goes. */
+@media (max-width: 480px) {
+  .ladder-lots-table.is-compact .c-cost {
+    display: none;
+  }
+  .ladder-lots-table.is-compact th,
+  .ladder-lots-table.is-compact td {
+    padding: 4px 3px;
+    font-size: 11px;
+  }
+}
+.ladder-lots-chips a.chip {
+  text-decoration: none;
+}
+@media (pointer: coarse), (max-width: 820px) {
+  .ladder-lots-chips a.chip {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 .pos-card:hover {
   border-color: var(--chart-grid-strong);
 }
@@ -7275,12 +7547,6 @@ select.text-input {
 
 .pos-num {
   font-family: var(--num-face);
-}
-
-.pos-chain-note {
-  margin-top: 8px;
-  font-size: 11.5px;
-  color: var(--text-muted);
 }
 
 .pos-card-foot {
@@ -8130,6 +8396,22 @@ select.text-input {
   fill: var(--neg);
 }
 
+/* The month bars' legend, under the chart in the bars' own colours. */
+.ldg-legend {
+  justify-content: center;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.ldg-swatch {
+  height: 10px;
+  width: 10px;
+  background: var(--pos);
+}
+
+.ldg-swatch.is-neg {
+  background: var(--neg);
+}
+
 .ldg-bar-label,
 .ldg-axis {
   fill: var(--text-dim);
@@ -8346,45 +8628,6 @@ select.text-input {
   background: var(--surface-sunken);
 }
 
-.pay-names {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 8px;
-}
-
-.pay-name {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  min-height: 44px;
-  padding: 10px 12px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--text);
-  text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.pay-name:hover {
-  border-color: var(--chart-grid-strong);
-}
-
-.pay-name:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.pay-dates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
 .pay-figure {
   margin: 0 0 12px;
 }
@@ -8411,86 +8654,12 @@ select.text-input {
   stroke-width: 2;
 }
 
-.pay-line.is-expiry {
-  stroke: var(--accent);
-}
-
-.pay-line.is-date {
-  stroke: var(--verdict-fail);
-  stroke-dasharray: 6 4;
-}
-
-.pay-be {
-  stroke: var(--text-dim);
-  stroke-width: 1;
-  stroke-dasharray: 2 3;
-}
-
 .pay-spot {
   stroke: var(--text);
   stroke-width: 1;
   stroke-dasharray: 3 3;
 }
 
-.pay-live {
-  stroke: var(--pos);
-  stroke-width: 1.5;
-}
-
-.pay-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  font-size: 12px;
-  color: var(--text-dim);
-  padding-top: 6px;
-}
-
-.pay-key::before {
-  content: "";
-  display: inline-block;
-  width: 16px;
-  height: 0;
-  margin-right: 6px;
-  vertical-align: middle;
-  border-top: 2px solid currentColor;
-}
-
-.pay-key.is-expiry::before {
-  border-top-color: var(--accent);
-}
-
-.pay-key.is-date::before {
-  border-top: 2px dashed var(--verdict-fail);
-}
-
-.pay-key.is-spot::before {
-  border-top: 1px dashed var(--text);
-}
-
-.pay-key.is-live::before {
-  border-top: 2px solid var(--pos);
-}
-
-.pay-key.is-be::before {
-  border-top: 1px dotted var(--text-dim);
-}
-
-.pay-note {
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* Model a trade (2026-11-04, PayoffCard.tsx's second tab): legs to add, manage's model of them. */
-.pay-line.is-before {
-  stroke: var(--text-dim);
-  stroke-width: 1.5;
-  opacity: 0.6;
-}
-
-.pay-key.is-before::before {
-  border-top: 2px solid var(--text-dim);
-}
 
 /* The Builder's trade shape (pages/Builder/TradeShape.tsx): the module's placed structure as its
    payoff at expiry beside the chain it was placed on, under the legs and on the automation page. */
@@ -9238,6 +9407,32 @@ select.text-input {
 .pf-graph-small {
   width: 100%;
   max-height: 240px;
+}
+/* The small graph and its legend, one cell of the stress card's grid. */
+.pf-graph-wrap {
+  min-width: 0;
+}
+.pf-legend-small {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin: 0.25rem 0 0;
+}
+/* A guidance item inside its chip's hover card. */
+.pf-guide-item {
+  display: block;
+  padding-bottom: 0.5rem;
+}
+.pf-guide-item + .pf-guide-item {
+  border-top: 1px dashed var(--border);
+  padding-top: 0.5rem;
+}
+.pf-guide-top {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.pf-guide-item .pf-guide-reason {
+  display: block;
 }
 /* The stress card: its tiles beside the small graph where the card is wide, above it where not. */
 .pf-stress {
@@ -10020,6 +10215,18 @@ button.chip[aria-pressed][data-hue="special"],
   border-top: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface-sunken) 55%, var(--surface));
 }
+/* An opened ladder row: the lots' full table, or on a tablet or phone the card's five columns. */
+.tr-open-ladder .lots-narrow {
+  display: none;
+}
+@media (max-width: 820px) {
+  .tr-open-ladder .lots-wide {
+    display: none;
+  }
+  .tr-open-ladder .lots-narrow {
+    display: block;
+  }
+}
 .tr-open > .pos-card-wrap {
   max-width: 560px;
 }
@@ -10550,10 +10757,6 @@ button.chip[aria-pressed][data-hue="special"],
   margin-left: auto;
 }
 
-/* The payoff names: a name, its P&L now and its breakevens, as lightbox buttons. */
-.pay-name-btn {
-  gap: 0.5rem;
-}
 .action-block .pos-leg {
   flex-wrap: wrap;
 }
@@ -14387,6 +14590,10 @@ select.ctl {
     grid-column: 2 / -1;
     white-space: normal;
   }
+  /* Wrapped, the hidden line would hold its height: an open section drops it. */
+  .b-sec[open] > summary .b-sec-line {
+    display: none;
+  }
 }
 .b-sec-body {
   padding: 0 1rem 1rem;
@@ -14543,6 +14750,13 @@ select.ctl {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-radius: 6px;
   padding: 0.15rem 0.35rem;
+}
+.b-src-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
 .b-day {
   font: 0.85rem var(--num-face);
@@ -15386,8 +15600,96 @@ span.b-start {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.6rem;
 }
-.ld-tiles-3 {
+/* The today strip: five across, three then two as the page narrows. */
+.ld-tiles-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+/* The live session's strip: three across in two rows, two across on a phone. */
+.ld-tiles-6 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* The session's sentence beside the day stepper, whose date opens the arm's calendar. */
+.ld-dayhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+.ld-dayhead-story {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1 1 28rem;
+}
+.ld-stepper-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.ld-step-pick {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 8px;
+  padding: 0.3rem 0.9rem;
+  min-height: 44px;
+}
+.ld-step-pick:hover,
+.ld-step-pick:focus-visible {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  outline: none;
+}
+.ld-cal-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(46rem, calc(100vw - 6rem));
+  padding: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 50%);
+}
+.ld-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+.ld-cal-close {
+  margin-left: auto;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 18px;
+}
+.sc-current {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Each fund's next-buy levels under its chart, each level once with its arms. */
+.ld-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-top: 0.35rem;
+}
+/* The live loop's one line: waiting (no arm record yet) is neutral, never red. */
+.ld-livestatus {
+  margin: 0;
+  line-height: 1.6;
+}
+.ld-livestatus-bad strong {
+  color: var(--neg);
+}
+.ld-livestatus-ok strong {
+  color: var(--pos);
 }
 .ld-tile {
   display: flex;
@@ -15413,14 +15715,12 @@ span.b-start {
   font-size: 12px;
   color: var(--text-muted);
 }
-.ld-funds,
-.ld-next {
+.ld-funds {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
   gap: 0.75rem;
 }
-.ld-fund,
-.ld-next-fund {
+.ld-fund {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -15494,11 +15794,7 @@ span.b-start {
 }
 .ld-axis > span {
   position: absolute;
-  transform: translateX(-50%);
   white-space: nowrap;
-}
-.ld-axis > span:first-child {
-  transform: none;
 }
 .ld-legend {
   display: flex;
@@ -15664,27 +15960,6 @@ span.b-start {
   border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
   color: var(--accent);
 }
-.ld-next-when {
-  padding-top: 0.35rem;
-  letter-spacing: 0.04em;
-}
-.ld-next-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.8rem;
-  padding-top: 0.45rem;
-  border-top: 1px solid var(--border);
-}
-.ld-next-price {
-  min-width: 4.6rem;
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--accent);
-}
-.ld-next-why {
-  flex-basis: 100%;
-}
 .ld-strip-wrap {
   display: flex;
   flex-direction: column;
@@ -15738,14 +16013,33 @@ span.b-start {
   color: var(--pos);
   border-color: color-mix(in srgb, var(--pos) 40%, transparent);
 }
+.ld-gate-wait {
+  color: var(--text-muted);
+}
 .ld-gate-bad {
   color: var(--neg);
   border-color: color-mix(in srgb, var(--neg) 40%, transparent);
 }
+@container pf (max-width: 64rem) {
+  .ld-tiles-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @container pf (max-width: 40rem) {
   .ld-tiles,
-  .ld-tiles-3 {
+  .ld-tiles-5,
+  .ld-tiles-6 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ld-stepper-wrap {
+    align-items: stretch;
+    flex: 1 1 100%;
+  }
+  .ld-cal-pop {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
   }
   .ld-headline {
     font-size: 1.1rem;
@@ -15757,6 +16051,39 @@ span.b-start {
   .ld-stepper {
     justify-self: stretch;
     justify-content: space-between;
+  }
+}
+/* The per-arm table below 480 px: a card per arm, each figure under its own label. */
+@container pf (max-width: 30rem) {
+  .ld-table.ld-stack {
+    min-width: 0;
+  }
+  .ld-stack thead {
+    display: none;
+  }
+  .ld-stack tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.2rem 0.8rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .ld-stack td {
+    border: 0;
+    padding: 0.1rem 0;
+    text-align: left;
+  }
+  .ld-stack td:first-child {
+    grid-column: 1 / -1;
+  }
+  .ld-stack td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
 }
 /* A loop card's session beside its money (the ladder: bought, sold, the buys a dry-run loop would rest). */
@@ -16426,6 +16753,8 @@ a.ga-over-row:focus-visible {
 .sc-off .sc-v { color: var(--text-dim); font-size: 11px; font-family: inherit; }
 .sc-none { background: transparent; border-color: transparent; }
 .sc-half { color: var(--warn); margin-left: 4px; }
+/* A session that held positions at its close: a $0 day there was carrying risk. */
+.sc-held { font-family: var(--num-face); font-size: 10px; color: var(--warn); white-space: nowrap; }
 .sc-partial { border: 1px dashed var(--warn); }
 /* A session that opens on a click (`onPick`): a button that keeps the cell's look. */
 button.sc-c { font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -16495,6 +16824,12 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .lib-foot { margin: 0.7rem 0 0; }
 .lib-narrow { display: none; flex-direction: column; gap: 0.6rem; }
 .lib-card { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+/* Library › Not covered: one card per refused candidate at every width, each need with its fixes. */
+.lib-uncovered { display: flex; flex-direction: column; gap: 0.6rem; }
+.lib-uncovered .chip { align-self: flex-start; max-width: 100%; white-space: normal; height: auto; }
+/* An adapted copy's chip under its idea's title: its own line, wrapping on a phone. */
+.lib-exp .lib-adapted { display: block; width: fit-content; max-width: 100%; margin-top: 0.25rem; font-weight: normal; white-space: normal; height: auto; }
+.lib-fixes { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 4px; }
 .lib-card-head { padding: 0.6rem 0.75rem; background: var(--surface-sunken); display: flex; flex-direction: column; gap: 6px; }
 .lib-card-pt { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .lib-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
@@ -16561,4 +16896,350 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 @media (max-width: 560px) {
   .cs-wide { display: none; }
   .cs-narrow { display: flex; }
+}
+
+/* A table that stacks below 560 px of its card: each row a card of label and figure, the
+   first cell its heading. `data-l` on a cell names it. */
+.tbl-stack-host {
+  container: tblstack / inline-size;
+}
+@container tblstack (max-width: 560px) {
+  .tbl-stack thead {
+    display: none;
+  }
+  .tbl-stack tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .tbl-stack td {
+    border: 0;
+    padding: 2px 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .tbl-stack td:first-child {
+    grid-column: 1 / -1;
+  }
+  .tbl-stack td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+}
+
+/* earnings' performance tab: one concise card per arm, in a grid that fits four at 1440,
+   two at 768 and one at 390. */
+.ea-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.75rem;
+}
+.ea-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+}
+.ea-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.ea-name {
+  font-family: var(--num-face, ui-monospace, monospace);
+  font-size: 0.82rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ea-chip-on {
+  color: var(--pos);
+  border-color: var(--pos);
+}
+.ea-chip-twin {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.ea-net {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-family: var(--num-face, ui-monospace, monospace);
+  font-size: 1.3rem;
+}
+.ea-small {
+  font-size: 0.75rem;
+}
+.ea-figs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  font-family: var(--num-face, ui-monospace, monospace);
+  font-size: 0.78rem;
+}
+.ea-figs .stat-label {
+  display: block;
+  font-size: 0.62rem;
+}
+
+/* Compare › studies (orchestrator study-compare): studies side by side, window by window. A study's
+   verdicts in the Backtest page's blue (pass) and orange (fail), never a P&L's green or red; a reading
+   is marked so and carries no verdict colour of its own beyond its bars. The table scrolls inside its
+   card, never the page. */
+.study-compare .verdict-pass {
+  color: var(--verdict-pass);
+  border-color: var(--verdict-pass);
+  background: color-mix(in srgb, var(--verdict-pass) 12%, transparent);
+}
+.study-compare .verdict-fail {
+  color: var(--verdict-fail);
+  border-color: var(--verdict-fail);
+  background: color-mix(in srgb, var(--verdict-fail) 12%, transparent);
+}
+.study-compare .verdict-none { color: var(--text-muted); border-color: var(--border-strong); }
+.scs-sm { font-size: 0.85em; }
+.scs-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 0.6rem; }
+.scs-pick {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 6px 10px;
+  border: 1px solid var(--accent); border-radius: 10px; font-size: 0.9em; max-width: 100%;
+}
+.scs-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scs-x { background: none; border: 0; color: var(--text-muted); cursor: pointer; font-size: 1.1em; padding: 0 2px; }
+/* A block that fills the row, so the select's max-width has a width to hold to: unbounded, it took
+   the width of its longest study title and ran past the card. */
+.scs-add { display: block; flex: 1 1 100%; min-width: 0; }
+.scs-add select {
+  background: transparent; color: var(--text); border: 1px dashed var(--border-strong); border-radius: 10px;
+  padding: 6px 8px; max-width: 100%;
+}
+.scs-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 0.6rem; }
+.scs-fill button {
+  background: transparent; color: var(--text-muted); border: 1px solid var(--border); border-radius: 8px;
+  padding: 4px 10px; cursor: pointer;
+}
+.scs-fill button.scs-on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.scs-strip { display: flex; flex-wrap: wrap; gap: 3px; }
+.scs-window {
+  flex-basis: 12rem; min-width: 0; border-radius: 6px; padding: 7px 9px; font-size: 0.85em;
+  background: var(--surface-hover); display: flex; flex-direction: column; gap: 2px;
+}
+.scs-window.scs-judged { background: color-mix(in srgb, var(--chart-special) 18%, transparent); }
+.scs-window.scs-judged .scs-who { color: var(--chart-special); }
+.scs-dates { font-size: 0.9em; }
+.scs-verdicts {
+  margin: 0.6rem 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; font-size: 0.92em;
+}
+.scs-verdict-line ul { margin: 4px 0 8px; padding-left: 1.1rem; }
+.scs-reading-note { margin: 0; font-weight: 600; }
+.scs-tag {
+  display: inline-block; font-family: var(--font-mono, "Cascadia Code", Consolas, monospace); font-size: 0.75em;
+  padding: 0 5px; border: 1px solid; border-radius: 9px; margin-left: 2px; white-space: nowrap;
+}
+.scs-table-wrap { overflow-x: auto; max-width: 100%; }
+.scs-table { border-collapse: collapse; font-size: 0.88em; min-width: 100%; }
+.scs-table th, .scs-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.scs-table th { color: var(--text-muted); font-weight: 600; text-align: left; }
+.scs-table .num { text-align: right; font-family: var(--font-mono, "Cascadia Code", Consolas, monospace); }
+.scs-colhead { border-left: 1px solid var(--border-strong); }
+.scs-study td { background: var(--surface-sunken); }
+.scs-words { white-space: normal !important; font-style: italic; min-width: 10rem; }
+.scs-barcell { display: flex; align-items: center; gap: 4px; }
+.scs-mark { font-size: 0.72em; letter-spacing: 0.04em; }
+.scs-verdict { color: var(--chart-special); }
+.scs-reading { color: var(--text-muted); text-transform: lowercase; }
+.scs-defs { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 8px 16px; margin: 0; }
+.scs-defs dt { font-weight: 600; }
+.scs-defs dd { margin: 2px 0 0; color: var(--text-muted); }
+.scs-verdict-line .chip { margin-left: 6px; }
+.scs-detail-head { margin: 0.4rem 0 0; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.scs-reading-chip {
+  font-size: 0.75em; color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: 9px; padding: 0 7px;
+  font-weight: 400;
+}
+.scs-words-inline { font-style: italic; color: var(--text-muted); }
+.scs-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 8px; }
+.scs-fact { display: flex; flex-direction: column; gap: 2px; background: var(--surface-sunken); border-radius: 8px; padding: 8px 10px; }
+.scs-fact-count { font-family: var(--font-mono, "Cascadia Code", Consolas, monospace); font-size: 1.3em; }
+.scs-fact-rule { font-size: 0.8em; }
+.scs-bands { display: flex; flex-direction: column; gap: 3px; margin: 10px 0 2px; }
+.scs-band-ends { flex: 1; display: flex; justify-content: space-between; }
+.scs-band-row { display: flex; align-items: center; gap: 8px; font-size: 0.8em; }
+.scs-band-label { flex: 0 0 6.5rem; color: var(--text-muted); white-space: nowrap; }
+.scs-band-track { position: relative; flex: 1; height: 10px; }
+.scs-band {
+  position: absolute; top: 0; bottom: 0; border-radius: 3px;
+  background: color-mix(in srgb, var(--chart-special) 40%, transparent);
+}
+.scs-lines { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.scs-line-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scs-line-study { flex: 0 0 4.5rem; color: var(--text-muted); font-size: 0.85em; }
+.scs-line {
+  display: inline-flex; align-items: center; gap: 6px; background: none; color: var(--text-muted);
+  border: 1px solid var(--border-strong); border-radius: 16px; padding: 4px 11px; cursor: pointer; font: inherit;
+}
+.scs-line.scs-on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.scs-swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+/* An observation: a dashed swatch and line, and the dashed mark where a verdict would stand. */
+.scs-swatch.scs-dashed { height: 0; border-top: 3px dashed currentColor; border-radius: 0; }
+.scs-tag.scs-obs { border-style: dashed; color: var(--text); border-color: var(--text-muted); }
+.scs-via { font-size: 0.72em; color: var(--text-muted); text-decoration: underline dotted; cursor: help; white-space: nowrap; }
+.scs-obs-line { margin: 4px 0; }
+/* On a tablet or a phone (and under any coarse pointer) the chart's line chips, the picker's controls and the
+   fill switch are 44px. */
+@media (max-width: 820px), (pointer: coarse) {
+  .scs-line,
+  .scs-print,
+  .scs-x,
+  .scs-add select,
+  .scs-fill button { min-height: 44px; }
+  .scs-x { min-width: 44px; }
+}
+
+/* Compare › studies on paper (slice 3). Hidden on screen: the paper's head, the chart's paper twin,
+   the page-1 copy of the counted facts, and a collapsed card's body kept for print. */
+.scs-print { display: inline-flex; align-items: center; gap: 6px; }
+.scs-print-only,
+.card-print-body { display: none; }
+
+/* The print itself, only while the studies tab is on the page (`:root:has(...)`); every other page
+   prints as it did. The paper rule (`@page`: landscape Letter, the footer on every page) is the tab's
+   own <style> (StudiesPrint.tsx). The paper's colours are a token block at the top of this file, so
+   nothing below names a colour. */
+@media print {
+  /* The app around the page: the rail, the top bar, the status strip, toasts, the frame's header. */
+  :root:has(.study-compare) .mf-nav,
+  :root:has(.study-compare) .brand-block,
+  :root:has(.study-compare) .status-header,
+  :root:has(.study-compare) .statusbar-wrap,
+  :root:has(.study-compare) .toast-stack,
+  :root:has(.study-compare) .mf-sub,
+  :root:has(.study-compare) .mf-warn,
+  :root:has(.study-compare) .mf-integrity-drawer,
+  /* The page's controls, and what the paper carries another way. */
+  :root:has(.study-compare) .cs-q,
+  :root:has(.study-compare) .scs-x,
+  :root:has(.study-compare) .scs-add,
+  :root:has(.study-compare) .scs-fill,
+  :root:has(.study-compare) .collapse-toggle,
+  :root:has(.study-compare) .scs-line,
+  :root:has(.study-compare) .scs-line-group:not(:has(.scs-words-inline)),
+  :root:has(.study-compare) .scs-screen-chart,
+  :root:has(.study-compare) .scs-licence,
+  :root:has(.study-compare) .scs-screen-only { display: none; }
+  :root:has(.study-compare) .scs-print-only,
+  :root:has(.study-compare) .card-print-body { display: block; }
+  /* The frame scrolls inside the window on screen; on paper it runs its whole length. */
+  :root:has(.study-compare) body,
+  :root:has(.study-compare) .shell,
+  :root:has(.study-compare) .shell-content,
+  :root:has(.study-compare) .shell-content-flush,
+  :root:has(.study-compare) .view-fill,
+  :root:has(.study-compare) .mf-layout,
+  :root:has(.study-compare) .mf-body,
+  :root:has(.study-compare) .mf-slide {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0;
+    background: var(--canvas);
+  }
+  :root:has(.study-compare) .study-compare { font-size: 10.5px; }
+  :root:has(.study-compare) .study-compare .card { box-shadow: none; border-color: var(--border); background: var(--surface); }
+  /* Pages: the table starts one, and the reading line above the chart starts the next, held to the
+     chart; a card is never split, nor a row, and a heading never ends a page. The short cards after
+     the chart share pages; Definitions come last. */
+  :root:has(.study-compare) .scs-table-card,
+  :root:has(.study-compare) .scs-detail-head { break-before: page; }
+  :root:has(.study-compare) .scs-detail-head { break-after: avoid; }
+  /* Cards printed open would otherwise sit at the fade's first frame, invisible. */
+  :root:has(.study-compare) .study-compare .view-fade { animation: none; opacity: 1; }
+  :root:has(.study-compare) .study-compare .card { break-inside: avoid; }
+  :root:has(.study-compare) .study-compare tr { break-inside: avoid; }
+  :root:has(.study-compare) .study-compare .card-head { break-after: avoid; }
+  /* The 17-column table across the page's width, at a smaller size: never cut, never scrolled. */
+  :root:has(.study-compare) .scs-table-wrap { overflow: visible; }
+  :root:has(.study-compare) .scs-table { font-size: 7.5px; min-width: 0; width: 100%; }
+  :root:has(.study-compare) .scs-table th,
+  :root:has(.study-compare) .scs-table td { padding: 2px 3px; }
+  :root:has(.study-compare) .scs-table .scs-tag { font-size: 7px; padding: 0 3px; }
+  :root:has(.study-compare) .scs-print-head h1 { font-size: 20px; margin: 0 0 4px; }
+  :root:has(.study-compare) .scs-print-head p { margin: 0 0 8px; color: var(--text-muted); }
+  :root:has(.study-compare) .scs-print-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+  :root:has(.study-compare) .scs-print-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+}
+
+/* The earnings tab's opened row: a name's past reports (EarningsReaction.tsx). The chart keeps its
+   own width and scrolls inside the row on a narrow screen, as a wide table does. */
+.er { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 4px; min-width: 0; }
+.er-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.er-title { font-size: 12.5px; letter-spacing: 0.06em; font-weight: 600; text-transform: uppercase; }
+.er-head .mode-toggle { margin-left: auto; }
+.er-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 560px) { .er-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.er-stat { background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; min-width: 0; }
+.er-stat-label { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+.er-stat-value { font-family: var(--num-face); font-size: 17px; font-weight: 700; margin-top: 2px; }
+.er-stat-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.er-scroll { overflow-x: auto; }
+.er-chart { display: block; }
+.er-axis { font-size: 10.5px; fill: var(--text-dim); font-family: var(--num-face); }
+.er-label { font-size: 11px; fill: var(--text-muted); }
+.er-upcoming { font-size: 11px; font-weight: 700; fill: var(--chart-special); }
+.er-slot { cursor: pointer; outline: none; }
+.er-slot-bg { fill: transparent; }
+.er-slot:hover .er-slot-bg, .er-slot:focus-visible .er-slot-bg { fill: var(--surface-hover); }
+.er-slot-bg.is-selected { fill: var(--accent); fill-opacity: 0.12; }
+.er-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-muted); }
+.er-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.er-selected { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 10px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px; color: var(--text-muted); }
+.er-selected b { color: var(--text); }
+.er-note { font-size: 12px; line-height: 1.5; margin: 0; }
+
+/* Ladder history (issue 1740): one row per lot, a chip per arm holding it with its net. */
+.lh-holders {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lh-holder {
+  white-space: nowrap;
+}
+/* On a phone each lot stacks, fund first, its cells labelled in two columns (the approved mockup). */
+@media (max-width: 560px) {
+  .lh-lots .table-scroll { overflow-x: visible; }
+  .lh-lots .data-table thead { display: none; }
+  .lh-lots .data-table tr:not(.cal-detail-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .lh-lots .data-table td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; }
+  .lh-lots .data-table td.lh-c-lot,
+  .lh-lots .data-table td.lh-c-arms { grid-column: 1 / -1; }
+  .lh-lots .data-table td.lh-c-lot { font-weight: 600; }
+  .lh-lots .data-table td.lh-c-bought::before { content: "bought · fill"; }
+  .lh-lots .data-table td.lh-c-sold::before { content: "sold · fill"; }
+  .lh-lots .data-table td.lh-c-held::before { content: "held"; }
+  .lh-lots .data-table td.lh-c-arms::before { content: "arms holding it · net each"; }
+  .lh-lots .data-table td[class*="lh-c-"]:not(.lh-c-lot)::before {
+    display: block;
+    color: var(--text-muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
 }

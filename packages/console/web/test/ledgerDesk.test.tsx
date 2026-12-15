@@ -116,7 +116,9 @@ describe("the ledger", () => {
   });
 
   it("says what it left out with its count and net", () => {
-    expect(render(ledger())).toContain("left out: 300 0DTE legs on SPX, net -$2,500.00");
+    // A chip at the head's top right, the count and net in its hover card.
+    expect(render(ledger())).toContain("300 0DTE left out");
+    expect(render(ledger())).toContain("300 0DTE legs on SPX, net -$2,500.00");
     const none = { legs: 0, net: 0, underlyings: [] };
     expect(
       render(
@@ -130,10 +132,9 @@ describe("the ledger", () => {
     const out = render(
       ledger({ excluded: { zeroDte: { legs: 0, net: 0, underlyings: [] }, unmatched: { legs: 0, net: 0 }, outsideWheel: pmcc } }),
     );
-    expect(out).toContain(
-      "not the wheel's: 2 option legs on XYZ from other trades on the same name (a PMCC, a spread), net -$351.00, left out",
-    );
-    expect(render(ledger())).not.toContain("not the wheel's");
+    expect(out).toContain("2 legs left out");
+    expect(out).toContain("2 option legs on XYZ from other trades on the same name (a PMCC, a spread), net -$351.00, left out");
+    expect(render(ledger())).not.toContain("Not the wheel's");
   });
 
   it("draws a payload from a server older than the page (no outsideWheel) without failing", () => {

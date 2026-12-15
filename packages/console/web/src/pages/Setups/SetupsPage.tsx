@@ -4,6 +4,8 @@ import type { SetupRead, SetupReadLevel, TechnicalsWatchlistRow } from "@console
 import { useSetupsWatchlist } from "../../lib/api";
 import { chartHref } from "../Chart/chartRoute";
 import { fmtGrouped } from "../../lib/format";
+import { CardHelpButton, HelpSection, type CardHelpContent } from "../../components/CardHelp";
+import { WarnChip } from "../../components/WarnChip";
 
 /**
  * The setups watchlist: every entry and exit the technicals chart setups made lately, long and
@@ -103,12 +105,29 @@ function LevelCell({ near }: { near: TechnicalsWatchlistRow["support"] }) {
 
 /* ------------------------------------------------------------------ the expanded row: the read */
 
-function Card({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+function Card({
+  title,
+  aside,
+  warnings,
+  help,
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  /** Warning chips (`WarnChip`), at the head's top right. */
+  warnings?: ReactNode;
+  help?: CardHelpContent;
+  children: ReactNode;
+}) {
   return (
     <section className="md-card">
       <header>
-        <h4>{title}</h4>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+          <h4>{title}</h4>
+          {help ? <CardHelpButton cardTitle={title} help={help} /> : null}
+        </span>
         {aside}
+        {warnings ? <span className="card-warns">{warnings}</span> : null}
       </header>
       {children}
     </section>
@@ -155,6 +174,49 @@ function levelText(l: SetupReadLevel | null): ReactNode {
   );
 }
 
+const RECORD_HELP: CardHelpContent = {
+  title: "Its record",
+  body: (
+    <HelpSection title="What the record measures">
+      <p>2011–2026, R per ATR(14) net of costs, stock fills at the next open — not options.</p>
+    </HelpSection>
+  ),
+};
+
+const LEVELS_HELP: CardHelpContent = {
+  title: "Levels",
+  body: (
+    <HelpSection title="Reading σ">
+      <p>σ is the expected move to the cycle monthly: a level past 1σ is outside the likely range.</p>
+    </HelpSection>
+  ),
+};
+
+const SETUPS_HELP: CardHelpContent = {
+  title: "Reading the setup signals",
+  body: (
+    <>
+      <HelpSection title="The columns">
+        <p>
+          Signals from the four chart setups and their short mirrors, judged on daily closes; each symbol opens its chart with the setup and
+          side selected. Move is close to close in the trade's direction, not P&amp;L. 1M and 6M are our trend scores and labels; RS is our
+          1–10 relative-strength rank across the whole market, which is not a comparison with SPY — the 1M vs SPY column is. $ Vol is the
+          50-session median dollar volume before the entry. Support and resistance are our own swing levels. None of it is vendor data: the
+          vendor only checks our trend scores and rank. Options-tradable means the name lists weekly options and its stock trades at least
+          $100M a day.
+        </p>
+      </HelpSection>
+      <HelpSection title="Tested edge">
+        <p>
+          Mean reversion (long), taken only when the name trades at least $300M a day — the 50-session median of close × volume, to the
+          session before the entry. The one change to a setup the historical study confirmed on names it had not seen (2011–2026, stock
+          fills at the next open, not options). Each symbol opens the mean-reversion chart, whose arrows include these.
+        </p>
+      </HelpSection>
+    </>
+  ),
+};
+
 /**
  * The read behind a row, as a lead line and a row of cards: the setup's rule, its record in the
  * historical study, the direction, the volatility, the levels and the structure lean. Every word and
@@ -193,6 +255,7 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
         </Card>
         <Card
           title="its record"
+          help={RECORD_HELP}
           aside={rec ? <span className={rec.edgeR !== null && rec.edgeR > 0 ? "chip" : "chip pf-out"}>{rec.verdict}</span> : undefined}
         >
           {rec === null ? (
@@ -207,9 +270,6 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
               ]}
             />
           )}
-          <p className="muted" style={{ margin: "4px 0 0" }}>
-            2011–2026, R per ATR(14) net of costs, stock fills at the next open — not options.
-          </p>
         </Card>
         <Card title="direction" aside={<span className={`chip ${VERDICT_TONE[d.verdict]}`}>{d.verdict}</span>}>
           <Kv
@@ -265,18 +325,42 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
             ]}
           />
         </Card>
-        <Card title="levels" aside={<span className="muted">ATR {rd.levels.atr14 === null ? "—" : fmtGrouped(rd.levels.atr14)}</span>}>
+        <Card
+          title="levels"
+          help={LEVELS_HELP}
+          aside={<span className="muted">ATR {rd.levels.atr14 === null ? "—" : fmtGrouped(rd.levels.atr14)}</span>}
+        >
           <Kv
             rows={[
               ["resistance", levelText(rd.levels.resistance)],
               ["support", levelText(rd.levels.support)],
             ]}
           />
-          <p className="muted" style={{ margin: "4px 0 0" }}>
-            σ is the expected move to the cycle monthly: a level past 1σ is outside the likely range.
-          </p>
         </Card>
-        <Card title="structure lean" aside={<span className="chip">a lean, not a trade</span>}>
+        <Card
+          title="structure lean"
+          warnings={
+            <>
+              <WarnChip label="a lean, not a trade" title="A lean, not a trade">
+                This is a lean on the structure. No contract is chosen here.
+              </WarnChip>
+              <WarnChip label="re-quote" title="Re-quote before acting">
+                {rd.lean.expiry
+                  ? `Strikes listed for ${rd.lean.expiry}, from end-of-day data: re-quote before acting.`
+                  : "From end-of-day data: re-quote before acting. No contract is chosen here."}
+              </WarnChip>
+              {rd.lean.cautions.length > 0 && (
+                <WarnChip label={`cautions (${String(rd.lean.cautions.length)})`} title="Cautions on this lean">
+                  <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
+                    {rd.lean.cautions.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                </WarnChip>
+              )}
+            </>
+          }
+        >
           <p style={{ margin: 0 }}>
             <strong>{rd.lean.structure ?? "undecided"}</strong> — {rd.lean.why}
           </p>
@@ -287,18 +371,6 @@ export function ReadDetail({ r }: { r: TechnicalsWatchlistRow }) {
               ))}
             </ul>
           )}
-          {rd.lean.cautions.length > 0 && (
-            <ul className="pnl-neg" style={{ margin: "4px 0 0", paddingLeft: "1.1rem" }}>
-              {rd.lean.cautions.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
-          )}
-          <p className="muted" style={{ margin: "4px 0 0" }}>
-            {rd.lean.expiry
-              ? `Strikes listed for ${rd.lean.expiry}, from end-of-day data: re-quote before acting.`
-              : "From end-of-day data: re-quote before acting. No contract is chosen here."}
-          </p>
         </Card>
       </div>
     </div>
@@ -500,7 +572,15 @@ export function SetupsPage() {
     <section className="card">
       <div className="card-head">
         <h2>Setup signals</h2>
+        <CardHelpButton cardTitle="Setup signals" help={SETUPS_HELP} />
         <span className="chip">record-only</span>
+        {agreeHidesReversion && (
+          <span className="card-warns">
+            <WarnChip label="hides reversion" title="Trend agrees hides mean reversion">
+              Trend agrees hides every long mean-reversion signal: an oversold entry never has a positive 1-month trend score.
+            </WarnChip>
+          </span>
+        )}
         {data?.session && <span className="card-asof">close of {data.session}</span>}
       </div>
 
@@ -571,9 +651,9 @@ export function SetupsPage() {
             Options-tradable
           </Flag>
         ) : (
-          <span className="chip muted" title="The watchlist carries no options-tradable label, so every name is shown">
-            all names · no options label
-          </span>
+          <WarnChip tone="plain" label="all names · no options label" title="No options-tradable label">
+            The watchlist carries no options-tradable label, so every name is shown.
+          </WarnChip>
         )}
         <Flag
           on={strong}
@@ -594,18 +674,6 @@ export function SetupsPage() {
         </span>
       </div>
 
-      {tested && (
-        <p className="muted" style={{ margin: "0 0 8px" }}>
-          Mean reversion (long), taken only when the name trades at least $300M a day — the 50-session median of close × volume, to the
-          session before the entry. The one change to a setup the historical study confirmed on names it had not seen (2011–2026, stock
-          fills at the next open, not options). Each symbol opens the mean-reversion chart, whose arrows include these.
-        </p>
-      )}
-      {agreeHidesReversion && (
-        <p className="muted" style={{ margin: "0 0 8px" }}>
-          Trend agrees hides every long mean-reversion signal: an oversold entry never has a positive 1-month trend score.
-        </p>
-      )}
       {isError && <p className="muted">Could not read the setups watchlist.</p>}
       {isLoading && <p className="muted">Reading the watchlist…</p>}
       {data && data.rows.length === 0 && (
@@ -765,15 +833,6 @@ export function SetupsPage() {
           </table>
         </div>
       )}
-
-      <p className="muted" style={{ marginTop: 8 }}>
-        Signals from the four chart setups and their short mirrors, judged on daily closes; each symbol opens its chart with the setup and
-        side selected. Move is close to close in the trade's direction, not P&amp;L. 1M and 6M are our trend scores and labels; RS is our
-        1–10 relative-strength rank across the whole market, which is not a comparison with SPY — the 1M vs SPY column is. $ Vol is the
-        50-session median dollar volume before the entry. Support and resistance are our own swing levels. None of it is vendor data: the
-        vendor only checks our trend scores and rank. Options-tradable means the name lists weekly options and its stock trades at least
-        $100M a day.
-      </p>
     </section>
   );
 }

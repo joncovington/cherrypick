@@ -282,6 +282,15 @@ def test_ladder_guards_the_dry_run_switch_with_the_rest_of_its_live_block():
     assert guard_violations("ladder", base, base) == []
 
 
+def test_ladder_guards_arm_persists():
+    """`live.arm_persists` makes the next arm stand every trading day: a surface that cannot arm the
+    loop must not be able to make an arm outlive its day either."""
+    from cherrypick.orchestrator.configedit import guard_violations
+
+    base = {"live": {"arm_persists": False}}
+    assert guard_violations("ladder", base, {"live": {"arm_persists": True}}) == ["/live/arm_persists"]
+
+
 def test_the_retired_modules_switches_are_guarded_in_the_orchestrator_config():
     """flies and bwb refuse to arm while their module switch is off, so the Config page must not be able
     to turn either on (or off) from here."""

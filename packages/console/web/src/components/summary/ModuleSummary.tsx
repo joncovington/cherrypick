@@ -420,6 +420,7 @@ export function ModuleSummary({
   day,
   onDay,
   today,
+  windowDetail,
 }: {
   module: string;
   mode: TradingMode;
@@ -434,6 +435,9 @@ export function ModuleSummary({
   /** Step the page's session to `day` (absolute, the reader's own neighbour). When given, the
    *  arrows move the header's day; when absent, they write this component's own `?day=`. */
   onDay?: (day: string | null) => void;
+  /** What the window holds, drawn in place of its breakdowns and by-arm table: earnings lists the
+   *  window's closes, whose shares by structure, exit and arm its performance tab already gives. */
+  windowDetail?: (window: ModuleSummarySlice["window"], label: string) => ReactNode; // label: the toolbar's, "Fri 4 Dec" or "week"
 }) {
   const [range, setRange] = useSummaryRange();
   const [params, setParams] = useSearchParams();
@@ -530,22 +534,26 @@ export function ModuleSummary({
                 })()}
                 <Tiles tiles={s.tiles} />
               </Section>
-              {s.breakdowns.length > 0 && (
-                <Section concept="edge" tag="breakdowns" question="Where did the result come from?">
-                  {s.breakdowns.map((b) => (
-                    <BreakdownCard
-                      key={b.title}
-                      title={b.title}
-                      column={b.column}
-                      rows={asRows(b)}
-                      className={s.breakdowns.length >= 3 ? "fl-w4" : "fl-w6"}
-                    />
-                  ))}
-                </Section>
+              {windowDetail?.(s.window, label) ?? (
+                <>
+                  {s.breakdowns.length > 0 && (
+                    <Section concept="edge" tag="breakdowns" question="Where did the result come from?">
+                      {s.breakdowns.map((b) => (
+                        <BreakdownCard
+                          key={b.title}
+                          title={b.title}
+                          column={b.column}
+                          rows={asRows(b)}
+                          className={s.breakdowns.length >= 3 ? "fl-w4" : "fl-w6"}
+                        />
+                      ))}
+                    </Section>
+                  )}
+                  <Section concept="dir" tag="by arm" question="Which arm made it?">
+                    <BreakdownCard title="by arm" column="arm" rows={armRows(s)} note={armNote} className="lv-12" />
+                  </Section>
+                </>
               )}
-              <Section concept="dir" tag="by arm" question="Which arm made it?">
-                <BreakdownCard title="by arm" column="arm" rows={armRows(s)} note={armNote} className="lv-12" />
-              </Section>
             </div>
           )}
           {s.notes.length > 0 && (

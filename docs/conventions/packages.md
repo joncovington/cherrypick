@@ -4,7 +4,10 @@ Moved from the root CLAUDE.md. Each entry keeps the package's posture: live or p
 what it may write. The package's own CLAUDE.md holds the detail.
 
 - **packages/orchestrator** — watchdog, OS scheduler, notifications, and the read side (report /
-  reconcile / calibrate / review). Drives modules **by subprocess**, never by import.
+  reconcile / calibrate / review). Drives modules **by subprocess**, never by import. One scheduled job
+  writes to the broker account, and never an order: `technicals-stage-watchlists` (off by default,
+  `technicals.stage_watchlists`) replaces the `cherrypick ...` stage watchlists that
+  `scripts/sync_stage_watchlists.py` created, on every login in `broker.logins`, and no other list.
 - **packages/meic** — MEIC 0DTE multiple-entry iron-condor trading module. Paper by default; its live
   loop is armed per day by `/live-meic-start` or, from a terminal, `live_loop --arm --confirm YES`
   (the supervisor's `meic-live` job while that day's arm
@@ -24,8 +27,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   commands refuse while the module is off. Floors are
   measured after fees, and a book-level floor always carries the price band over which it holds.
 - **packages/calendars** — weekly SPY double calendars. **Retired 2026-11-21; off by default; may be
-  reinstated** (`modules.calendars.enabled`, the books' `enabled` and `friday_entry.enabled`) after
-  research item 38 failed every arm at real quotes: both books and the Friday entry ship
+  reinstated** (`modules.calendars.enabled`, the arms' `enabled` and `friday_entry.enabled`) after
+  research item 38 failed every arm at real quotes: both arms and the Friday entry ship
   off, nothing new opens, and the positions already open run to their own exits; the module goes off
   once flat. Was **paper-only, credential-free**, a pure
   stream-cache consumer (chains via the streamer's `expirations` field). An exit-parameter experiment:
@@ -40,7 +43,7 @@ what it may write. The package's own CLAUDE.md holds the detail.
   false). PMCC deep-ITM calls with a short call against them, on XSP, QQQ, GLD, IWM, SLV,
   SMH and the stocks AMZN, TSLA, AMD, NVDA and PLTR (one a market day, 2026-10-12 to 10-19);
   **paper-only, credential-free**, the calendars posture (chains via `expirations`/`window_hints`,
-  year-long dates from the streamer's listing). The base trade since 2026-10-06 is `shield`/
+  year-long dates from the streamer's listing). The base trade is `shield`/
   `shield_hold` (a ~1-year long held while a weekly short rolls against it, closed-only readers seeing
   them late), with `shield_guard` from 2026-10-26 (rolls an assignment-exposed in-the-money short); `control` (a 21-DTE long re-bought each cycle) is retired and runs
   off. A short spanning an earnings announcement is refused, as one spanning
@@ -80,38 +83,41 @@ what it may write. The package's own CLAUDE.md holds the detail.
   (`packages/backtest/scripts/ensemble_item75.py`) and by its paper loop, which takes any arm
   `arms.load_arms` returns. **Paper-only, credential-free, no live path**: a position is a row in
   `~/.cherrypick/data/automations/paper_trades.db` (trade schema `automations_trade`), never an order; it reads
-  the stream cache and never writes it, and writes a local replay record of every decision tick. Off by
-  default in the example. Reads the
-  technicals package's pure indicator functions (`sma`, `ema`, `rsi`) and nothing else of it:
-  the second package, after fundamentals, to declare that dependency.
+  the stream cache and never writes it, and writes a local replay record of every decision tick. The
+  paper loop writes the ledger; the one other writer is `cli close`, a person's request that the loop
+  close a paper position at its next priced tick (`close_requested_at`). Off by
+  default in the example, as is its `weekly-put` group (weeklyput's experiment as seven automations, the
+  same paper-only posture). 
 - **packages/ladder** — ⚠️ EXPERIMENTAL. The share dip ladder in paper on leveraged index funds
   (TQQQ first): a lot bought 7% down, each lot sold on its own at +4%, no stop. Arms `chain`,
-  `once` (item 26, which failed) and `decay` (item 27's passing target). **Paper is credential-free**,
+  `once` (item 26, which failed), `decay` (item 27's passing target), `session`, `close-reset` (paper only) and `live-shadow` (paper's twin of the live loop; both off in the example). **Paper is credential-free**,
   a stream-cache consumer: fills are resting limits tested against one quote a
   minute, the reference close is a posted close (`stream_summary`), never a last trade. Paper writes
   only its own ledger (trade schema `ladder_lot`) and its stream request. Off by default in the example: the
   orchestrator runs it as `ladder-paper` once `modules.ladder.enabled` is set. **Live: an order path
   that ships in dry-run and off (#1337).** Its `live` block ships off (`live.enabled`,
   `live.gate0_confirmed`, both guarded) and in dry-run (`live.dry_run` true, guarded), with no
-  `live.task_name`. `live_loop --arm --confirm YES`, `--install-task` and `--disarm` write the day's
-  arm record, `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
+  `live.task_name`. `live_loop --arm --confirm YES`, `--install-task` and `--disarm` write and remove
+  the arm record: per-day, or standing every trading day until a person disarms it when the guarded
+  `live.arm_persists` is true (switching off `live.enabled`, the attestation or the module, or `dry_run` going false on an arm given in dry-run,
+  ends a standing arm). `--status` reads the gates, and `--once` runs one tick through the ladder's own broker
   adapter (designated account only): it reads the broker (orders, fills, fees and the account's
   positions, which it compares with its own ledger's shares and never adopts), reconciles a separate live ledger
   (`~/.cherrypick/data/ladder/live_trades.db`), and while armed plans orders for the live arm. In
   dry-run it journals what it would send and sends nothing. Real orders need `live.dry_run: false`
   and every gate, re-checked on each placement. Its live lots and alarms are announced by the
   orchestrator's trade notifier, never by the package; its orders by `live-fill-alerts`. Only `ldr.` client ids are its own: it never touches
-  another module's or a hand order. The console shows it under the ladder page's Live selector and on the suite-wide Live
-  page, read only: `--status` and `live_trades.db`, with no way to arm, halt or place from there. Reads the keyring for the designated account and the broker
+  another module's or a hand order. The console shows it under the ladder page's Paper/Live selector and on the suite-wide Live
+  page, read from `--status` and `live_trades.db`; its one write is the arm switch behind `live_arming` (below), and it never halts or places from there. Reads the keyring for the designated account and the broker
   session; the account is shown masked.
 - **packages/bwb** — **Retired 2026-11-08; off by default; may be reinstated** (the owner switched
   entries off; the module goes off once flat; reinstating means `modules.bwb.enabled` and the arms'
   `enabled`). Daily-laddered SPX put broken-wing butterflies, ~7 DTE, held to expiry; was paper by
-  default and credential-free. Four books differ only in whether/when a reversal-triggered put credit
+  default and credential-free. Four arms (`control`, `delta`, `bounce`, `flip`) differ only in whether/when a reversal-triggered put credit
   spread add-on fires; trigger latches persist on the position row. **A narrow live path exists** in
   the flies posture: one arm, armed per day by `/live-bwb-start` or `live_loop --arm --confirm YES` (both refuse while the module is off), a worst-case margin cap, a
   cost-derived credit floor, and a mark-drawdown breaker that blocks entries only. Every fill is the
-  broker's word; settlement lands on an official print or not at all. Paper books are untouched by it.
+  broker's word; settlement lands on an official print or not at all. Paper arms are untouched by it.
 - **packages/overview** — the pre-open market overview: one deterministic fact pack per session with a
   GREEN/YELLOW/RED phase from five declared gates — **missing data can never produce RED and always
   blocks GREEN**. Credential-free, network-free, read-only. The narrative is written outside the
@@ -174,13 +180,15 @@ what it may write. The package's own CLAUDE.md holds the detail.
   book (beta-weighted delta and theta against bands, an XSP hedge sized when delta leaves its band,
   income candidates sized to the account). **Advice only** — no order path, no credentials, no
   network; read on the console's Live → positions and Live → portfolio tabs. Off until
-  `manage.enabled`.
+  `manage.enabled`. The snapshot also carries a read-only copy of every live loop's ledger positions and
+  order ids, from which manage keeps the real account's trade records (`trade-records.json`, in its own
+  home) for return on risk.
 - **packages/advisor** — the deterministic half of the AI advisor: variants of one saved automation,
   and the scout's candidate automations found on the web. Each is a brief built by whitelist (no run
   figure reaches the model, and the scout's brief holds no suite data at all) and the admission of the
   model's reply into a write-once batch. **It contains no AI**, opens no socket and holds no key: the
   model is invoked by `scripts/advisor_variants.py` (no tools) and `scripts/advisor_scout.py` (web
-  search and web fetch only), outside every package. It imports only core, writes only under
+  search and web fetch; its verifier call web fetch only), outside every package. It imports only core, writes only under
   `data/advisor/variants/` and `data/advisor/scout/`, reaches no broker, writes no config, has no
   output toward any loop and tests nothing itself: the backtest replays and judges each batch.
 - **packages/backtest** — the suite's own rules replayed over **licensed vendor history** (ThetaData).
@@ -192,8 +200,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   from the technicals stock history and the Cboe VIX file. The VIX pass also reads the gex recorder's
   `gex_history.db`, read-only through `cherrypick.core`, to copy its VIX rows into a vendor store's session
   the vendor left without one. No AI, no broker. The
-  library screen's trial ledger and plans (`data/library/trials.db`, `data/library/plans/`) hold
-  hashes and names only; its results over our own recording sit beside them, with their trades. One
+  library screen's trial ledger, plans and adapted copies (`data/library/trials.db`,
+  `data/library/plans/`, `data/library/adapted/`) hold hashes, names and, for a copy, its automation,
+  never a figure; its results over our own recording sit beside them, with their trades. One
   write outside its own folders: a Builder run of a signal-entered automation that traded queues its random-entry
   placebo step (`automation_backtest.py run --queue-placebo`), one row on the research queue, and a
   second for its filtered control when a traded arm's signal keeps filters, once its result is written.

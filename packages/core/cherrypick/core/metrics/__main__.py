@@ -46,7 +46,7 @@ import time
 from collections import defaultdict
 from datetime import date, timedelta
 
-from cherrypick.core import ledgers
+from cherrypick.core import clock, ledgers
 from cherrypick.core.db import connect_ro
 from cherrypick.core.excursions import armmarked
 from cherrypick.core.profiles import group_by_tag
@@ -100,10 +100,30 @@ def _marked(db: str, schema: str, groups: dict[str, list]) -> dict[str, dict]:
         conn.close()
 
 
-def _first_entry(group: list) -> str | None:
-    """The arm's first session: its earliest entry, else its earliest close."""
-    days = [d for r in group if (d := r.get("entry_session") or r.get("session"))]
-    return min(days) if days else None
+def _held(db: str, schema: str, read_arms: set[str]) -> dict[str, dict]:
+    """Each arm holding a position now that closed nothing in the read, marked at its holdings alone,
+    where `schema` marks its arms. Its `closed` is the read window's, which is zero by construction:
+    an arm that closed positions before `--start` and holds one now is here with closed 0, not its
+    lifetime figure. Kept apart from the groups, which are the closed
+    records' readings: an arm here has no reading to give. It reads the live book, whatever `--start`
+    bounded the groups to, so `cmd_read` emits it only for a read with no end date and no era scope."""
+    if schema not in armmarked.ARM_MARKED:
+        return {}
+    try:
+        conn = connect_ro(db, row_factory=None)
+    except sqlite3.Error:
+        return {}
+    cache: dict = {}
+    try:
+        return {
+            arm: m
+            for arm in armmarked.held_arms(conn, schema)
+            if arm not in read_arms and (m := armmarked.arm_marked(conn, schema, arm, [], cache))
+        }
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
 
 
 def _breaks(db: str) -> tuple[list[dict], str]:
@@ -144,10 +164,11 @@ def cmd_read(args) -> dict:
     if refusal is not None:
         return refusal
     era = getattr(args, "era", None)
-    from cherrypick.core.analysis import session_calendar, underwater, windows
+    from cherrypick.core.analysis import modeled_counts, session_calendar, underwater, windows
 
     breaks, break_schema = _breaks(args.db)
     ran = ledgers.sessions_run(args.db, args.schema)
+    held_sessions = ledgers.held_by_session(args.db, args.schema, clock.today_iso())
     read_at = time.time()  # a session still running is not one cut short
     by_arm: dict[str, list] = {}
     for r in records:
@@ -185,8 +206,12 @@ def cmd_read(args) -> dict:
             # Each weekday from the arm's first entry: its net, 0 where the loop ran and closed nothing,
             # partial where it was down for part of the session; `loop_log` false where the module
             # keeps no log of its runs, so a day with no close is unknown rather than quiet.
-            "calendar": session_calendar(dated, _first_entry(group), ran, now=read_at),
+            "calendar": session_calendar(
+                dated, windows.first_entry(group), ran, now=read_at, held=held_sessions.get(arm)
+            ),
             "loop_log": ran is not None,
+            # Closes modeled rather than measured, by kind (`analysis.modeled_counts`); only where one is.
+            **({"modeled": m} if (m := modeled_counts(group)) else {}),
             # Closed net, open at its mark, the two together and the deepest fall below their high,
             # where the schema marks its arms whole (`core.excursions.armmarked`).
             **({"marked": marked[arm], "strip": "marked"} if arm in marked else {}),
@@ -213,6 +238,15 @@ def cmd_read(args) -> dict:
         "groups": groups,
         # Every group together, so a costs tab totals nothing itself.
         "money": money(records),
+        # Arms holding positions that closed nothing in the read: their marked strip alone (#1737). The
+        # live book, so only for a read with no end date and no era scope (`_held`).
+        **(
+            {"held": held}
+            if args.end is None
+            and getattr(args, "era", None) in (None, "", "ALL")
+            and (held := _held(args.db, args.schema, set(groups)))
+            else {}
+        ),
         # Each session's market trend, for the ribbon (#996); its labels are what `by_regime` split by.
         **({"regime": regime} if regime is not None else {}),
     }
@@ -258,7 +292,8 @@ def cmd_mae_net(args) -> dict:
     """Each position's MAE (from `core.excursions list`, on stdin as {positions: [{id, tag,
     mae}]}) beside its net from this ledger, joined on the position id (#996). A position with no
     trade of that id is counted in `unmatched`, never dropped quietly or given a net. Quartiles
-    overall and per tag (`mae_quartiles`)."""
+    overall and per tag (`mae_quartiles`), and whether the schema's arms hold the same lots
+    (`ledgers.arms_share_lots`), where only the per-tag quartiles mean anything."""
     records, refusal = _records(args)
     if refusal is not None:
         return refusal
@@ -289,6 +324,7 @@ def cmd_mae_net(args) -> dict:
         "unmatched": unmatched,
         "quartiles": mae_quartiles([pair for side in per_tag.values() for pair in side]),
         "by_tag": {t: mae_quartiles(per_tag[t]) for t in sorted(per_tag)},
+        "arms_share_lots": ledgers.arms_share_lots(args.schema),
     }
 
 

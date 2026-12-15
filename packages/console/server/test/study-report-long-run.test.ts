@@ -5,7 +5,7 @@ import { shapeReport } from "../src/services/studyReportBridge.js";
 
 const year = (extra: Record<string, unknown> = {}) => ({
   year: 2022,
-  sessions: "every day from May",
+  span: "from May",
   n: 120,
   net: -310.5,
   drawdown: -900,
@@ -33,7 +33,7 @@ describe("study report long run", () => {
             years: [
               {
                 year: 2022,
-                sessions: "every day from May",
+                span: "from May",
                 n: 120,
                 net: -310.5,
                 drawdown: -900,

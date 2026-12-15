@@ -71,7 +71,12 @@ export interface LadderDaySkip {
   to: string | null;
   level: number | null;
   held: number | null;
+  /** The cap that was full: lots, or dollars for `dollar_ceiling`. */
   cap: number | null;
+  /** `group_cap_full`: the correlated group that was full. */
+  group?: string | null;
+  /** `dollar_ceiling`: what the open lots had cost. */
+  open_cost?: number | null;
   arms: string[];
   occurrences: number;
 }
@@ -88,6 +93,8 @@ export interface LadderDayOpenLot {
 export interface LadderDayArm {
   arm: string;
   live: boolean;
+  /** Live's paper twin (the follower), from the session it joined; absent from an older module. */
+  twin?: boolean;
   enabled: boolean;
   bought: number;
   sold: number;
@@ -97,7 +104,6 @@ export interface LadderDayArm {
   open_at_close: number;
   /** Null when an open lot has no mark at this close or the previous one. */
   marked_change: number | null;
-  unrealized: number | null;
   unmarked: number;
   open_lots: LadderDayOpenLot[];
 }
@@ -122,6 +128,8 @@ export interface LadderDay {
   sessions: LadderDaySessions;
   hours: { start: string; end: string };
   live_arm: string | null;
+  /** The follower the page leads with, from the session it joined; null before it or with none. */
+  twin_arm?: string | null;
   loop: { ticks: number; first_at: string | null; last_at: string | null };
   funds: Record<string, LadderDayFund>;
   fills: LadderDayFill[];
@@ -170,6 +178,9 @@ export interface LadderLiveDay {
   dry_run: boolean;
   /** The live loop's window: its session start and its own disarm time. Absent from an older module. */
   hours?: { start: string; end: string };
+  /** Today by the market's calendar (a weekday that is not an NYSE holiday), whatever the ledger holds for it
+   *  yet. Absent from an older module: the page then goes by the weekday. */
+  today?: { date: string; session: boolean };
   armed: {
     armed_at: string | null;
     armed_by: string | null;
@@ -182,9 +193,24 @@ export interface LadderLiveDay {
   alerts: { mode: string; symbol: string; reason: string; from: string | null; occurrences: number }[];
   orders: Record<string, unknown>[];
   fills: LadderDayFill[];
-  net: { bought: number; sold: number; gross_pnl: number; fees: number; net_pnl: number; open_at_close: number };
+  net: {
+    bought: number;
+    sold: number;
+    gross_pnl: number;
+    fees: number;
+    net_pnl: number;
+    open_at_close: number;
+    /** The held lots' move through the session, gross, at the paper loop's recorded bids (the live loop
+     *  stores none); null with `unmarked` where a held lot has none. Absent from an older module. */
+    marked_change?: number | null;
+    unmarked?: number;
+  };
+  /** The lots held at the close, each with its recorded bid. Absent from an older module. */
+  open_lots?: LadderDayOpenLot[];
+  /** Each live fund through the session, from the paper loop's snapshots: the chart's path. */
+  fund_days?: Record<string, LadderDayFund>;
   paper_lows: Record<string, { low_ask: number | null; low_at: string | null }>;
-  paper_twin: { arm: string; bought: number; sold: number; net_pnl: number };
+  paper_twin: { arm: string; bought: number; sold: number; net_pnl: number; marked_change?: number | null };
   checks: {
     positions?: { readable?: boolean; funds?: Record<string, { ledger: number; broker: number; status: string }> };
   } | null;

@@ -26,24 +26,26 @@ no screenshot of it.
 
 ## The research register
 
-`research/edge-hypotheses-plan.md` holds each research item's declaration: the idea stated as the edge it
-would need, what would show it wrong, and the test. Each item is a numbered heading. Many concern the
-retired modules.
+Each research item's declaration is its own file, `research/items/itemN.md`: the idea stated as the
+edge it would need, what would show it wrong, and the test. `research/edge-hypotheses-plan.md` holds the
+rule every study is judged by, the declaration template, a short summary of what the items have found,
+and the list of items, one `### N. <title>` heading per item linking to its file. Many items concern
+the retired modules.
 
 The register and the results live on your machine only, never in the repo, under the home's
 `data/research/`:
 
 - `hypotheses.json`, the register: one row per item with its declared parts, its rule, its status, its
-  outcome in words and a pointer to its plan section. Every reader (the `hypotheses` command, the Studies
+  outcome in words and a pointer to its declaration. Every reader (the `hypotheses` command, the Studies
   board, the scorecard, the retests) reads it there; a home without one reads as an empty register.
 - `results/itemNN.md`, each item's Result paragraph: what the study found and what that decides.
 
-A new study is declared in one PR: its plan section, with its register row in a fenced `register-row`
-block inside it (`tools/study_new.py` prints one to fill). The register imports that row the first time
+A new study is declared in one PR: its item file, with its register row in a fenced `register-row`
+block inside it, and its heading in the plan's list (`tools/study_new.py` prints one to fill). The register imports that row the first time
 it is read after the PR lands, and never changes a row it already holds. An idea, a setting or a
 variant the Builder found, or a library setting, is declared from its result instead: Declare writes
 its register row on this machine, the next free item number, with the mechanism the person typed (the
-library's scout gives its own) and a pointer back to the result in place of a plan section. Its one
+library's scout gives its own) and a pointer back to the result in place of a declaration. Its one
 held-out test is run from that tool, never by a script of the chain, and it is never re-run by year. A commit that puts
 `research/hypotheses.json` back in the repo is refused, by CI and by the pre-commit hook.
 
@@ -54,6 +56,24 @@ never been queued; a chain you cancel stays cancelled. A study it cannot queue i
 of research tasks that need someone and on the study's waiting-on line, with why. While the live
 checkout is off main, nothing queues itself, and the list says so once. A study declared before item 117 is queued by hand with
 `run.py queue-chain`.
+A running task that has reported no progress for ten minutes is on the same list, with how long it has
+been quiet: its script has a stretch it does not count, which is a fix to the script.
+
+A forward-only study reads rows that arrive after its declaration, so it is read more than once. Its
+script declares `REREAD_DAYS = N` beside its `CHAIN` (1 to 90), and once it has been read the same job
+queues its chain again N days after its last row finished, while its register row is `declared` and its
+newest result says only `no verdict`. A pass or a fail stops it for a person to record, since a later
+read could move it, and so does a newest row that failed or was cancelled. Below item 117 the first read
+is queued by hand; from 117 on the job queues it too. The queue, which records a result from 117 on by
+itself, leaves such a study's `no verdict` unrecorded, so it stays `declared` and is read again; a pass
+or a fail it records as ever. Between reads its
+waiting-on line says when it is read again, and a result that says only `no verdict` is not a
+verdict to record. A study whose script has no `CHAIN` (a tracker run by hand at its declared sample)
+waits on its sample, not on a queue. Its script may declare that sample as `SAMPLE`: the module, its
+`core.ledgers` reader (`schema`), the arm, the first session counted (`since`), the count declared
+(`needed`) and its `unit` (`cycles` or `sessions`). The board then counts the sessions in which that arm
+closed a trade, for example "Paper cycles: 2 of 40", and once the count is in, asks you to run the script
+and record the verdict. It only counts; it judges nothing.
 
 The block carries the study's **card**: its purpose, its hypothesis, what we hope to find, and what
 changes if it passes and if it fails, each a sentence or two in plain words with no decimal or dollar figure. A block
@@ -83,7 +103,8 @@ when the echoed rule is the RULE (or FORECAST_RULE) its script declares on main,
 and a Result paragraph giving each arm's why. Its smoke is held to the same shape against the same rule,
 so a study whose result could not be recorded fails in minutes rather than after its whole run. A study
 from the scaffold writes the kit's block with each arm's why, which is in the shape, and its test file
-checks it.
+checks it. Its `plan` and `study` steps are the study kit's (`study.common.step`): the script holds only
+what its declaration decides.
 
 A study the queue could not record (an older result without the kit's block, one that finished before the
 queue recorded verdicts, or one it refused, with why in the finish notice) is recorded by hand:
@@ -99,7 +120,7 @@ The last form is for a result without the kit's block: read the declared rule, a
 **What a study reports beside its verdict covers only what that verdict read.** When the design fails,
 the holdout is not read, and nothing in the result file may show it: no holdout report, no table by
 year that runs past the split, no trade dump of its dates. A new study cuts every such figure with the
-study kit's `reported` (`tools/study_new.py` writes the cut in). A recorded study whose files do show
+study kit's `reported` (a study from `tools/study_new.py` gets the cut from `study.common`). A recorded study whose files do show
 a holdout its verdict left unread is marked on its register row, by hand:
 
 ```
@@ -111,6 +132,23 @@ A marked study's holdout is spent: a re-test of the idea has no clean holdout. T
 shows a marked study's design window only and says why; the Studies tab shows its verdict words but
 not its result notes or settings grid, which can carry the holdout too; and `hypotheses --similar`
 names the mark on any look-alike it lists.
+
+**A study another item replaced names it.** A closed study (retired, failed or no verdict) whose
+question a later item now answers carries `superseded_by` on its register row, by hand; `--retire`
+closes a declared row as retired in the same write, and `--undo` takes the mark off:
+
+```
+python tools/supersede_study.py item69 --by 121 --why "the weekly-put automations carry it" --retire --dry-run
+python tools/supersede_study.py item69 --by 121 --why "the weekly-put automations carry it" --retire
+python tools/supersede_study.py item69 --undo
+```
+
+On the Studies tab a replaced study carries a muted `replaced → #N` chip and its successor a
+`replaces #M` chip; in a study's dialog each is a hover card with the reason and a link to the other
+study. A study its `forward` block judges carries a blue `forward` chip (a paper arm with no script) or
+`replay + forward` (both), with what it waits on in its hover card. A retired row is never read
+forward. The chip follows the `forward` block alone: a study whose script waits on paper data it reads
+by hand (item 69) or on forward rows of its own (item 107) has none.
 
 Check the register with:
 
@@ -143,9 +181,10 @@ A test is **declared before it is run.** The declaration fixes four things, and 
 the data is read, because a rule changed after the fact is no longer a test:
 
 1. **The rule:** what is measured, and how a trade is built.
-2. **The windows:** the data it may use, and the split dates that divide it. The study runs **once over
-   the whole history**, and the result is cut afterwards at the declared dates: a design part, where
-   the rule is set and looked at, and a holdout part, read **once** to check that the result was not
+2. **The windows:** the data it may use, and any split dates that divide it. The study runs **once
+   over the whole history**. By default that one read is the verdict (no split). When the owner asks
+   for a split, the result is cut afterwards at the declared dates: a design part, where the rule is
+   set and looked at, and a holdout part, read after a design pass to check that the result was not
    fitted to the design part. A declaration may name several splits (walk-forward folds, say). Each
    trade belongs to the part holding its entry session. Only the declared splits decide the verdict;
    any other cut of the same run (years, regimes) is reported beside it, never judged.
@@ -249,9 +288,8 @@ python -m cherrypick.backtest run meic --arms control --window design --cadence 
   against another source before a run.
 - `run` replays a module's arms. `control` always runs beside the arms you name, and each arm is paired
   with it. The windows are `design`, `holdout` and `all`: `all` is one run over the whole
-  history that a study cuts at its declared split dates afterwards. The holdout needs `--spend-holdout`
-  and is spent once per spec, and so does an `all` run that reaches the holdout's dates (a forward run
-  wholly after them spends nothing). A design or `all` run is recorded as a trial, so a result is
+  history that a study cuts at its declared split dates afterwards. Any window runs as often as
+  asked. A design or `all` run is recorded as a trial, so a result is
   judged against how many things were tried.
 
 ### Fetching the full set
@@ -356,7 +394,7 @@ plan.
 ## Reading a study's report
 
 The console's Backtest page (`/backtest`) draws all of this. It is read-only: rows are added from the
-command line, never from the page. Its tabs are `studies`, `queue`, `runs` and `data`.
+command line, never from the page. Its tabs are `studies`, `library`, `queue`, `sources`, `runs` and `data`.
 
 The page is always there, but **anything that shows the vendor's licensed data is shown only while
 those results may be**:
@@ -382,9 +420,9 @@ Open a tile for five tabs:
 
 - **report:** what the figures say, what to do next with the figure behind each suggestion, the gates in
   plain words, every arm charted by window, and each arm's long run year by year where the study wrote
-  one: the sessions it traded, net, worst drawdown and the market that year, with a row for the whole
-  run. A study under the yearly rule adds each year against bills: held, fell short, or too few trades
-  to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
+  one: net, worst drawdown and the market that year, a partial year marked where it starts or
+  stops, with a row for the whole run. A study under the yearly rule adds each year against bills:
+  held, fell short, or too few trades to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
   from fixed rules in `study-report`, never from a model.
 - **overview:** the decision and the run's figures, each arm's net a session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the
@@ -403,7 +441,6 @@ Open a tile for five tabs:
   arm.
 - **"Stale" means re-read.** The result predates a correction to how the replay worked.
 - **Provisional is a hint, not a decision.** The outcome says why; a fresh read has to agree.
-- **A holdout is spent once.** Do not read a second look at it as a second test.
 - **The long run is reported, not judged.** It covers only the parts the verdict read, and a bad year in
   it changes no verdict. "From May" in a year's sessions is where the arm's coverage began or widened,
   as when an index added expiries. Its "against bills" column is the one exception: it is the yearly

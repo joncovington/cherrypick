@@ -8,6 +8,9 @@ that sets one is told its value is not read.
 A fund may size its own lots (`lot_dollars`, `min_shares`, `max_open_lots` under `names`), laid over
 every arm alike (`paper_loop.name_params`). Those rows read the arm's value, then each fund's own:
 `$1000 · SOXL: $500`. The arm stays the one identity; there is no row per arm and fund.
+
+A follower (`follows_live: true`, `paper_loop.follower_params`) reads the live block: its funds,
+lot size, caps, dollar ceiling and buy window are live's, with no fund's own size after them.
 """
 
 from __future__ import annotations
@@ -37,12 +40,20 @@ TABLE = (
     Setting("min_shares", "SIZE", "Fewest shares in a lot", "text"),
     Setting("max_open_lots", "SIZE", "Open lots per fund", "text"),
     Setting("max_open_lots_total", "SIZE", "Open lots across funds"),
+    # A follower's own rows: what it follows and the live limits paper has no other arm for.
+    Setting("follows", "ENTRY", "Follows the live arm", "text"),
+    Setting("buy_start", "ENTRY", "Buys from (live's window)", "time"),
+    Setting("buy_end", "ENTRY", "Buys to (live's window)", "time"),
+    Setting("max_open_lots_per_group", "SIZE", "Open lots per correlated group"),
+    Setting("max_open_dollars", "SIZE", "Dollar ceiling", "usd"),
 )
 
 # Not settings: whether the arm runs (its state says so) and its own name, both in its params. The
 # live block, the funds and the source are top-level, never in an arm's params; one set on an arm is
 # not read, so it shows as that arm's own.
-SKIP = frozenset({"enabled", "arm"})
+# A follower's marker (`follows_live`, said by its `follows` row), its funds (its `symbol` row) and the
+# correlated groups (the live block's own, read on the Config page) are not rows of their own.
+SKIP = frozenset({"enabled", "arm", "follows_live", "funds", "correlated_groups"})
 
 
 def _by_fund(params: Mapping, funds: Mapping[str, Mapping]) -> dict:
@@ -59,11 +70,18 @@ def shared(funds: Mapping[str, Mapping], params: Mapping) -> tuple[dict, list[di
     """The settings an automation also has: the trading days in the automation format, and the funds,
     legs, expiry and hours on the automation's own rows. Lots are shares, so no size in contracts:
     the lot's own rows say it."""
+    follower = "follows" in params
+    symbols = params["funds"] if follower else list(funds)
+    start, end = (
+        (params["buy_start"], params["buy_end"])
+        if follower
+        else (params["session_start"], params["session_end"])
+    )
     rows = [
-        automation_row("symbol", ", ".join(funds) or "none"),
+        automation_row("symbol", ", ".join(symbols) or "none"),
         automation_row("legs", "buy shares of the fund in lots, each lot sold on its own"),
         automation_row("expiry", "none: held until its target"),
-        automation_row("when", f"{params['session_start']} to {params['session_end']} ET"),
+        automation_row("when", f"{start} to {end} ET"),
     ]
     return {"weekdays": [0, 1, 2, 3, 4]}, rows
 
@@ -80,7 +98,10 @@ def settings(config: Mapping) -> dict:
             continue
         try:
             own = dict(block or {})
-            params = _by_fund(paper_loop.arm_params(config, arm, own), funds)
+            if paper_loop.is_follower(own):
+                params = _by_fund(paper_loop.follower_params(config, arm, own), {})  # no fund overrides
+            else:
+                params = _by_fund(paper_loop.arm_params(config, arm, own), funds)
         except Exception as exc:  # noqa: BLE001 - any shape of block; the arm reads off, the rest read
             own, params = {}, {"arm": arm}  # nothing of its own read; the module's rows still are
             states[arm] = ("off", why(exc))

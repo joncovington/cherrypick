@@ -1,3 +1,4 @@
+import type { ModelledCounts } from "../modelled.js";
 // ------------------------------------------------------------------- strategy analysis (shared)
 // One analysis per arm tag, from `python -m cherrypick.core.analysis read` via
 // `server/src/readers/analysis.ts::readModuleAnalysis` / `GET /api/analysis/:module`
@@ -20,6 +21,12 @@ export interface ArmWindow {
   start: string | null;
   break: { break_date: string | null; scope: string | null; kind: string | null; reason: string | null } | null;
   reason: string;
+  /** The arm's earliest entry among the records read (`windows.first_entry`). */
+  first_entry?: string | null;
+  /** Where the arm's figures start, the later of `start` and `first_entry`, and which set it
+   *  (`windows.read_from`). Absent in replies from before them. */
+  read_from?: string | null;
+  read_from_set_by?: "first_entry" | "window";
 }
 
 export interface AnalysisStreaks {
@@ -68,7 +75,8 @@ export interface StressReading {
   withheld: string | null;
 }
 
-/** `core.analysis.capital.peak_risk`: the most the arm had at risk at once. */
+/** `core.analysis.capital.peak_risk`: the most the arm had at risk; `span` says whether at once or in
+ *  one session (the rule is `peak_risk`'s docstring). */
 export interface PeakRiskReading {
   peak: number | null;
   session: string | null;
@@ -76,7 +84,9 @@ export interface PeakRiskReading {
   trades: number;
   capital_known: number;
   untimed: number;
-  basis: "session" | "intraday" | "mixed" | null;
+  basis: "session" | "intraday" | "mixed" | "book" | null;
+  /** Absent in replies from before it. */
+  span?: "at_once" | "one_session" | null;
   withheld: string | null;
 }
 
@@ -185,6 +195,8 @@ export interface ArmAnalysis {
    *  apart from `buckets`, which hold only what was known at entry: the exit sets how long a trade
    *  is held. null for a book that never holds overnight; absent in replies from before it. */
   held?: (BucketTable & { min_sessions: number }) | null;
+  /** Closes modelled rather than measured, by kind, as core spells it; absent where none. */
+  modeled?: ModelledCounts;
   /** The window this arm was read over (version 2). */
   window?: ArmWindow;
   coverage: { trades: number; entry_time: number; exit_time: number; entry_spot: number; exit_spot: number };
@@ -224,6 +236,8 @@ export interface ArmRiskRow {
   sessions: number;
   net: number | null;
   peakRisk: number | null;
+  /** Whether `peakRisk` is the most held at once or the most used in one session (`PeakRiskReading.span`). */
+  peakSpan: "at_once" | "one_session" | null;
   /** The arm's whole net over its largest peak -- never "return on peak risk" (the performance
    *  slide's Σ net / Σ session peaks). */
   netOverLargestPeak: number | null;

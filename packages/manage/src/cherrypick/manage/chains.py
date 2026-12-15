@@ -5,10 +5,11 @@ one order and wrong for one that has been rolled: the credit a roll took in live
 closed now, and vanishes from the basis. GLD on 2026-10-13 was opened for 8.33 db and rolled twice
 for 6.40 cr -- 1.93 db in all -- while its open legs alone said 11.04 db.
 
-A chain is found the way the broker groups it. Start from an open leg; take the orders that built its
-current position (since the symbol was last flat); and for every order taken, follow what it touched --
-a leg it closed leads back to the orders that opened that leg, a leg it opened leads forward to the
-orders that closed it. Open legs whose chains share an order are one trade.
+A chain is found by matching lots first in, first out: a fill that reduces a position closes its
+oldest lots, which links its order to the orders that opened them. Start from the orders holding an
+open leg's lots and follow those links both ways. Open legs whose chains share an order are one trade.
+Two trades that hold one contract at the same time stay two: META's new condor sold a second 600P a
+minute before the old 590/600P vertical was closed, and that close took the older short.
 
 A chain is only used when it RECONCILES: replaying its own orders (and any expiry or assignment
 deliveries on its symbols) must leave exactly the quantities held today. History that starts after
@@ -131,42 +132,38 @@ def build(legs: list[dict[str, Any]], history: list[dict[str, Any]]) -> dict[str
     trades = [r for r in history if r.get("transaction_type") == "Trade" and r.get("order_id") is not None]
     deliveries = [r for r in history if r.get("transaction_type") == "Receive Deliver"]
     trades.sort(key=lambda r: (str(r.get("executed_at")), str(r.get("id"))))
-    by_sym: dict[str, list[dict]] = defaultdict(list)
     by_order: dict[Any, list[dict]] = defaultdict(list)
     for r in trades:
-        by_sym[_sym(r)].append(r)
         by_order[r["order_id"]].append(r)
-    moves: dict[str, list[dict]] = defaultdict(list)  # trades and deliveries, for "last flat"
+    # Lots, first in first out: a fill that reduces a position closes its oldest lots and links its
+    # order to the orders that opened them. Two trades holding the same contract at once stay two.
+    links: dict[Any, set] = defaultdict(set)
+    open_lots: dict[str, list[list]] = {}  # symbol -> [[opening order or None, signed qty], ...]
     for r in sorted(trades + deliveries, key=lambda r: (str(r.get("executed_at")), str(r.get("id")))):
-        moves[_sym(r)].append(r)
-
-    def openers_before(symbol: str, before: str | None) -> list[Any]:
-        pos, orders = 0.0, []
-        for r in moves.get(symbol, []):
-            if before is not None and str(r.get("executed_at")) >= before:
-                break
-            pos += _signed(r)
-            if r.get("order_id") is not None and r.get("transaction_type") == "Trade":
-                orders.append(r["order_id"])
-            if abs(pos) < 1e-9:
-                orders = []
-        return orders
-
-    def closers_after(symbol: str, after: str) -> list[Any]:
-        return [
-            r["order_id"] for r in by_sym.get(symbol, []) if str(r.get("executed_at")) > after and _closes(r)
-        ]
+        order = r.get("order_id") if r.get("transaction_type") == "Trade" else None
+        lots = open_lots.setdefault(_sym(r), [])
+        change = _signed(r)
+        while lots and abs(change) > 1e-9 and (lots[0][1] > 0) != (change > 0):
+            take = min(abs(change), abs(lots[0][1]))
+            if order is not None and lots[0][0] is not None:
+                links[order].add(lots[0][0])
+                links[lots[0][0]].add(order)
+            lots[0][1] += take if lots[0][1] < 0 else -take
+            change += take if change < 0 else -take
+            if abs(lots[0][1]) < 1e-9:
+                lots.pop(0)
+        if abs(change) > 1e-9:
+            lots.append([order, change])
 
     def closure(symbol: str) -> set:
-        queue, seen = openers_before(symbol, None), set()
+        queue = [o for o, _ in open_lots.get(symbol, []) if o is not None]
+        seen: set = set()
         while queue:
             order = queue.pop()
             if order in seen:
                 continue
             seen.add(order)
-            for r in by_order[order]:
-                when = str(r.get("executed_at"))
-                queue += openers_before(_sym(r), when) if _closes(r) else closers_after(_sym(r), when)
+            queue += links[order]
         return seen
 
     held = {" ".join(str(leg.get("symbol") or "").split()): _f(leg.get("quantity")) for leg in legs}

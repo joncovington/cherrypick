@@ -24,6 +24,10 @@ parts its verdict read, reported and never judged) comes through as written, sha
 `long_run`; a study whose holdout was seen keeps only its design files' tables. Under the yearly rule
 (#1771) each year and the whole run also come worded against bills (`against`: `words`, and `held`
 true, false, or null for a year under the floor), with the baseline arm and the floor beside them.
+
+An observation (a result echoing `observation`) that replays a study with a row on or after that
+study's first split, or with no first split or rows to judge by, is withheld whole (`replay_withheld`):
+a holdout, seen or not, is never shown through a replay. The command reads the dates it needs.
 """
 
 from __future__ import annotations
@@ -59,6 +63,8 @@ SKIP_DEEP = (
 PAIRED_PREFER = ("vs_base", "vs_live", "vs_control", "vs_w10", "vs_live-1400", "pair", "paired", "diff")
 NOT_BASELINE = ("vs_placebo", "vs_ungated_twin")
 MAX_ROWS = 120
+#: Why an observation's report is refused: it replays a study past that study's design part.
+OBS_WITHHELD = "withheld: it replays a study past that study's design part"
 T_BAR = 2.0
 WINDOW_ORDER = ("design", "holdout")
 
@@ -394,20 +400,16 @@ def _day(x) -> str | None:
     return x if isinstance(x, str) and _DAY.fullmatch(x) else None
 
 
-def sessions_words(cover: dict) -> str:
-    """A year's sessions in words from the study's coverage pieces: the weekdays it traded ("every
-    day" for all five), "from May" where its coverage began or widened, "to Dec 4" in the run's last
-    year. A last year traded every weekday from January says only where it stops."""
-    weekdays = [d for d in cover.get("weekdays") or [] if isinstance(d, str)]
-    every = all(d in weekdays for d in ("Mon", "Tue", "Wed", "Thu", "Fri"))
-    words = "every day" if every else " ".join(weekdays)
+def span_words(cover: dict) -> str:
+    """Where a partial year starts or stops, from the study's coverage pieces: "from May" where its
+    coverage began or widened, "to Dec 4" in the run's last year, empty for a whole year."""
     start, end = _day(cover.get("from")), _day(cover.get("to"))
+    words = []
     if start:
-        words += f" from {_MONTHS[int(start[5:7]) - 1]}"
-    if not end:
-        return words.strip()
-    to = f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}"
-    return to if every and not start else f"{words} {to}".strip()
+        words.append(f"from {_MONTHS[int(start[5:7]) - 1]}")
+    if end:
+        words.append(f"to {_MONTHS[int(end[5:7]) - 1]} {int(end[8:10])}")
+    return " ".join(words)
 
 
 def _flag(b: dict, key: str) -> bool | None:
@@ -450,7 +452,7 @@ def _long_run_year(y) -> dict | None:
         return None
     return {
         "year": y["year"],
-        "sessions": sessions_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
+        "span": span_words(y["sessions"] if isinstance(y.get("sessions"), dict) else {}),
         "n": _num_or(y, "n"),
         "net": y["net"],
         "drawdown": _num_or(y, "drawdown"),
@@ -495,7 +497,7 @@ def _bills(b) -> dict | None:
 
 def long_run(files: list[dict], holdout_seen: bool = False) -> list[dict]:
     """Each result file's year-by-year table (`long_run`), as `[{file, arms: [{arm, years, all,
-    left_out}]}]`, its figures as the study wrote them and each year's sessions in words. A study
+    left_out}]}]`, its figures as the study wrote them and where a partial year starts or stops. A study
     whose holdout was seen keeps only its design files'."""
     out = []
     for f in files:
@@ -960,3 +962,28 @@ def digest(board_rows: list[dict], since: str) -> dict:
     totals = {k: sum(s["tally"][k] for s in out) for k in ("pass", "fail", "no_verdict")}
     no_reading = [s["id"] for s in out if not any(s["tally"].values())]
     return {"since": since, "studies": out, "totals": totals, "no_reading": no_reading}
+
+
+def observation_of(files: list[dict]) -> dict | None:
+    """The `observation` block of a study's result files, or None when none echoes one."""
+    for f in files:
+        if isinstance(f["data"], dict) and isinstance(f["data"].get("observation"), dict):
+            return f["data"]["observation"]
+    return None
+
+
+def replay_withheld(observation: dict, first_splits: dict, lasts: dict | None) -> bool:
+    """Whether an observation is withheld: an arm replays a study with no first split (`first_splits`,
+    by study), or with the arm's last row (`lasts`, by arm; None when its rows cannot be read) on or
+    after that split."""
+    replays = observation.get("replays") or {}
+    if not replays:
+        return False
+    if lasts is None:
+        return True
+    for arm, r in replays.items():
+        first = first_splits.get(r.get("study") if isinstance(r, dict) else None)
+        last = lasts.get(arm)
+        if first is None or (last is not None and last >= first):
+            return True
+    return False

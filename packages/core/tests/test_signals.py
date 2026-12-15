@@ -180,6 +180,50 @@ def test_consecutive_closes():
     assert fired(spec, mirror(bs)) == []
 
 
+def test_a_run_of_lower_lows_reads_the_lows_not_the_closes():
+    # Closes rise bar on bar while each low falls below the one before.
+    bs = [
+        Bar(DAY1, 570 + i * 5, 575 + i * 5, 100.0 + i, 101.0 + i, lo, 100.5 + i)
+        for i, lo in enumerate([99.0, 99.5, 98.0, 97.0, 96.0])
+    ]
+    lows = {"kind": "consecutive", "n": 3, "direction": "down", "price": "low", "seed": True}
+    assert fired(lows, bs) == [4]  # the first run of three lower lows, after one that was not
+    assert fired({k: v for k, v in lows.items() if k != "price"}, bs) == []  # the closes never fall
+    assert fired({**lows, "price": "high"}, bs) == []  # nor do the highs
+
+
+def test_a_source_read_bars_ago_is_its_own_value_that_many_bars_earlier():
+    bs = bars([100, 102, 101, 104, 103, 106, 105, 108, 107, 110])
+    rsi = {"name": "rsi", "n": 2}
+    now = sg.source(rsi, bs, seed=True)
+    back = sg.source({**rsi, "ago": 3}, bs, seed=True)
+    assert back == [None, None, None, *now[:-3]]
+    # Without seed each session starts cold: the lag never reaches into the session before.
+    two = bs + bars([110, 111, 112, 113], session=DAY2)
+    cold = sg.source({**rsi, "ago": 1}, two, seed=False)
+    assert cold[len(bs)] is None
+
+
+def test_a_lagged_source_feeds_a_cross_and_a_range():
+    bs = bars([100, 99, 98, 101, 103, 104, 102])
+    lagged = {"name": "close", "ago": 2}
+    assert fired({**cross(100), "a": lagged}, bs) == [5]
+    inside = {"kind": "range", "a": lagged, "low": 98.5, "high": 99.5, "direction": "enters", "seed": True}
+    assert fired(inside, bs) == [3]
+
+
+def test_ibs_is_where_the_close_sits_in_the_bars_range_and_a_flat_bar_has_none():
+    bs = [
+        Bar(DAY1, 570, 575, 100.0, 104.0, 100.0, 101.0),  # IBS 0.25
+        Bar(DAY1, 575, 580, 101.0, 102.0, 98.0, 101.0),  # 0.75
+        Bar(DAY1, 580, 585, 101.0, 101.0, 101.0, 101.0),  # flat: undefined
+        Bar(DAY1, 585, 590, 101.0, 105.0, 101.0, 101.4),  # 0.1
+    ]
+    assert sg.source({"name": "ibs"}, bs, seed=True) == [0.25, 0.75, None, pytest.approx(0.1)]
+    below = {"kind": "cross", "a": {"name": "ibs"}, "b": 0.2, "direction": "below", "seed": True}
+    assert fired(below, bs) == [3]  # armed at 0.75, not re-armed by the flat bar, fired at 0.1
+
+
 # --- firing rules ------------------------------------------------------------------------------------
 
 
@@ -288,6 +332,12 @@ def test_seed_false_starts_every_session_cold():
         ({**cross(105), "latest": "25:00"}, "signal.latest"),
         ({**cross(105), "confirm": 0}, "signal.confirm"),
         ({**cross(105), "bar_minutes": 15}, "unknown key 'bar_minutes'"),
+        ({**cross(105), "a": {"name": "rsi", "n": 2, "ago": 0}}, "signal.a.ago"),
+        ({**cross(105), "a": {"name": "rsi", "n": 2, "ago": -1}}, "signal.a.ago"),
+        ({**cross(105), "a": {"name": "rsi", "n": 2, "ago": 1.5}}, "signal.a.ago"),
+        ({**cross(105), "a": {"name": "rsi", "n": 2, "ago": True}}, "signal.a.ago"),
+        ({**cross(105), "a": {"name": "ibs", "n": 2}}, "unknown key 'n' for ibs"),
+        ({"kind": "consecutive", "n": 3, "direction": "up", "seed": True, "price": "hlc3"}, "signal.price"),
         ({**cross(105), "only_when": [{**cross(1), "bar_minutes": 0}]}, "signal.only_when[0].bar_minutes"),
         ({**cross(105), "only_when": [{**cross(1), "bar_minutes": 15, "x": 1}]}, "only_when[0]: unknown"),
     ],
@@ -357,6 +407,16 @@ SPECS = [
         "seed": True,
     },
     {"kind": "cross", "a": {"name": "adxr", "n": 3}, "b": 30, "direction": "above", "seed": False},
+    {"kind": "cross", "a": {"name": "rsi", "n": 3, "ago": 2}, "b": 50, "direction": "above", "seed": True},
+    {
+        "kind": "cross",
+        "a": CLOSE,
+        "b": {"name": "ema", "n": 3, "ago": 1},
+        "direction": "below",
+        "seed": False,
+    },
+    {"kind": "cross", "a": {"name": "ibs"}, "b": 0.3, "direction": "below", "seed": True},
+    {"kind": "consecutive", "n": 2, "direction": "up", "price": "high", "seed": True},
     {
         "kind": "cross",
         "a": CLOSE,

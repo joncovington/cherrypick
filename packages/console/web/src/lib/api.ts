@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type {
+  EarningsHistoryPayload,
+  UniverseAgePayload,
   ArmSettingsResult,
   ProfileBarsPayload,
   ArmCostsPayload,
@@ -18,6 +20,7 @@ import type {
   LadderPayload,
   LadderStatus,
   LadderSummary,
+  LadderLiveSummary,
   WeeklyputCycles,
   WeeklyputHistory,
   WeeklyputPayload,
@@ -72,6 +75,7 @@ import type {
   MeicPayload,
   MeicSummarySlice,
   FliesPayload,
+  EarningsCloses,
   EarningsPayload,
   GexPayload,
   Paged,
@@ -91,6 +95,7 @@ import type {
   IncomeList,
   IncomeListPayload,
   CreditSpreadPayload,
+  JadeLizardPayload,
   ValuationPayload,
   TimeSpreadsPayload,
   PmccPayload,
@@ -188,6 +193,15 @@ export function useStatus() {
 
 /** The installed version and the cached release check. Polling asks only the console: the server
  *  asks GitHub at most every six hours, in the background, so the first answer lands a poll later. */
+/** The stock universe's build and watchlist sync, judged; a daily job, so a slow poll. */
+export function useUniverseAge() {
+  return useQuery<UniverseAgePayload>({
+    queryKey: ["universe-age"],
+    queryFn: () => getJson<UniverseAgePayload>("/api/universe/age"),
+    refetchInterval: 300_000,
+  });
+}
+
 export function useVersion() {
   return useQuery<VersionPayload>({
     queryKey: ["version"],
@@ -404,6 +418,15 @@ export function useEarningsCalendar(day: string | null) {
     queryFn: () => getJson<EarningsCalendarPayload>(`/api/screeners/earnings${day ? `?day=${day}` : ""}`),
     // Written twice an evening (19:10 and a late pass); nothing changes in between.
     refetchInterval: 600_000,
+  });
+}
+
+/** One calendar name's past reports, fetched when its row's chart is shown. Rebuilt once an evening. */
+export function useEarningsHistory(symbol: string) {
+  return useQuery<EarningsHistoryPayload>({
+    queryKey: ["earnings-history", symbol],
+    queryFn: () => getJson<EarningsHistoryPayload>(`/api/screeners/earnings-history/${encodeURIComponent(symbol)}`),
+    staleTime: 900_000,
   });
 }
 
@@ -952,6 +975,18 @@ export function useCalendarsPolicies() {
   });
 }
 
+/** The strategy arms' closes in a window, the first `limit` (`readEarningsCloses`). */
+export function useEarningsCloses(mode: TradingMode, range: DateRangeQuery, limit: number) {
+  const params = new URLSearchParams({ mode, limit: String(limit) });
+  rangeParams(params, range);
+  return useQuery<EarningsCloses>({
+    queryKey: ["earnings-closes", mode, range.from, range.to, limit],
+    queryFn: () => getJson<EarningsCloses>(`/api/earnings/closes?${params.toString()}`),
+    refetchInterval: 30_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useEarnings(trades: PageState, reviews: PageState, era: string | null = null, range: DateRangeQuery = NO_DATE_RANGE) {
   const params = new URLSearchParams();
   pageParams(params, "trades", trades);
@@ -1123,7 +1158,7 @@ export type {
   ModulePerformanceResult,
 } from "@console/shared";
 import type { ModulePerformanceResult, PerformanceModuleId } from "@console/shared";
-import type { LibraryBoard } from "@console/shared";
+import type { LibraryBoard, LibraryUncoveredBoard } from "@console/shared";
 import type {
   ArmsRiskResult,
   AttributionArmResult,
@@ -1416,6 +1451,26 @@ export function useLadderStatus() {
 }
 
 /** The forward read per arm (`ladder summary`). */
+/** The live ledger's arms, held lots marked at paper's recorded bids (`summary --live`). */
+export function useLadderLiveSummary() {
+  return useQuery<LadderLiveSummary>({
+    queryKey: ["ladder-live-summary"],
+    queryFn: () => getJson<LadderLiveSummary>("/api/ladder/live/summary"),
+    staleTime: 20_000,
+    refetchInterval: 30_000,
+  });
+}
+
+/** The live book by session (`equity --live`): realised, and open lots at paper's session bids. */
+export function useLadderLiveEquity() {
+  return useQuery<LadderEquity>({
+    queryKey: ["ladder-live-equity"],
+    queryFn: () => getJson<LadderEquity>("/api/ladder/live/equity"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
 export function useLadderSummary() {
   return useQuery<LadderSummary>({
     queryKey: ["ladder-summary"],
@@ -1584,6 +1639,15 @@ export function useLibraryBoard() {
     queryKey: ["backtest-library"],
     queryFn: () => getJson<LibraryBoard>("/api/backtest/library"),
     refetchInterval: 120_000,
+  });
+}
+
+/** The library's candidates our data did not cover, each need with its possible fixes. Read only. */
+export function useLibraryUncovered() {
+  return useQuery<LibraryUncoveredBoard>({
+    queryKey: ["backtest-library-uncovered"],
+    queryFn: () => getJson<LibraryUncoveredBoard>("/api/backtest/library/uncovered"),
+    refetchInterval: 300_000,
   });
 }
 
@@ -2007,5 +2071,14 @@ export function useModuleCosts(module: "meic" | "flies", mode: TradingMode, era:
     queryKey: [`${module}-costs`, mode, era],
     queryFn: () => getJson<ArmCostsPayload>(`/api/${module}/costs?${params.toString()}`),
     staleTime: 60_000,
+  });
+}
+
+/** The jade lizard list (income-lists version 4), joined to manage's form for the account. */
+export function useJadeLizardList(day: string | null) {
+  return useQuery<JadeLizardPayload>({
+    queryKey: ["income-list", "jade-lizards", day],
+    queryFn: () => getJson<JadeLizardPayload>(`/api/screeners/own/jade-lizards${day ? `?day=${encodeURIComponent(day)}` : ""}`),
+    refetchInterval: 300_000,
   });
 }

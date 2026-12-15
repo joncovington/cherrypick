@@ -149,9 +149,9 @@ export const SECTION_HELP: Record<string, CardHelpContent> = {
         <HelpSection title="Exits, in the order checked">
           <p>
             The touch first, then avoid-events (a forced close the session before a listed event), the stops (a multiple of the credit, a
-            percent of the debit, dollars), the trailing stop, the profit targets, the delta limit, the signal exit, days to expiry, and
-            minutes before expiry. Dollar rules read the open P&amp;L at mid, whole-position dollars. Max spread holds every exit while the
-            structure is wider than that a share.
+            percent of the debit, dollars), the trailing stop, the profit targets, the delta limit, the signal exit, days to expiry, minutes
+            before expiry, and sessions held (the close of the Nth trading session after the entry). Dollar rules read the open P&amp;L at
+            mid, whole-position dollars. Max spread holds every exit while the structure is wider than that a share.
           </p>
         </HelpSection>
         <HelpSection title="Size and limits">

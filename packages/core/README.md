@@ -1,8 +1,8 @@
 # cherrypick-core
 
 Shared core library for the **cherrypick** trading suite. Every other Python package in this monorepo
-depends on it — the strategy modules (meic, earnings, calendars, contango, weeklyput, and the retired
-flies, bwb, pmcc and curve), the streamer, gex, the orchestrator, review, advisor, overview,
+depends on it — the strategy modules (meic, earnings, weeklyput, ladder, automations, and the retired
+flies, bwb, pmcc, curve, calendars and contango), the streamer, gex, the orchestrator, review, advisor, overview,
 technicals, fundamentals, manage and backtest — so the auth,
 market-data, fee, risk, calendar, GEX, ledger and reporting concerns are implemented **once**.
 
@@ -24,7 +24,6 @@ market-data, fee, risk, calendar, GEX, ledger and reporting concerns are impleme
 ## Layout (native namespace: `cherrypick/` has no `__init__.py`; the package is `cherrypick/core/`)
 ```
 cherrypick/core/
-  advice/          bounded, expiring, deterministically validated paper advice
   analysis/        per-arm strategy analysis (streaks, drawdowns, stress, capital)
   attribution/     Greek P&L attribution along a recorded quote path, on a trading-time clock
   auth/            keyring credentials (CredentialStore) + lazy OAuth session (SessionManager)
@@ -62,7 +61,7 @@ cherrypick/core/
   settlement/      American physical-settlement arithmetic
   signals/         entry signals over bars: event and state forms, firing rules
   sources/         every data source declared (fields, cadence, licence) and which covers a request
-  volindex/        each underlying's Cboe vol index (VIX, VXN, RVX, GVZ, ...) and its daily closes
+  volindex/        each underlying's Cboe vol index (VIX, VXN, RVX, GVZ, ...) and its daily closes; MEIC's VIX bands
   spreadbook/      ledger writes calendars, pmcc and curve share
   stats/           arm-vs-control statistics, sessions as the unit
   streamcache/     the shared stream-cache schema + SQLite helpers
@@ -73,13 +72,19 @@ cherrypick/core/
   viz/             money formatting and the section contract
   progress/        how far a long job has got, written by the job and read by anyone
   schemas/         JSON Schema files shared with the console (data, not code)
+  advisorfiles.py  where the advisor's variant and scout batches live, for the producer and its readers
+  automationkey.py one automation's trade as a hash, so two names for one trade are recognized
   american.py      an American option's value (Bjerksund-Stensland), a model never a price
   chaindelta.py    a chain's deltas computed from its own mids
   chainmeasures.py what an entry gate reads off a chain: IV rank, realized vol, skew, term, net greeks
   entrychecks.py   when an entry is due, and the staged checks every module's entry runs
+  feefill.py       a closed live MEIC row's fee filled from the schedule (`python -m cherrypick.core.feefill`)
+  floortotals.py   a net total whole and without floor-settled trades; the modeled-close kinds (`fee_estimated`)
+  observationresult.py  the one result shape an observation writes
   environment.py   the suite's one market-environment label
   external_report.py  the external-reports contract (one JSON file per report)
   incomerules.py   the income screens' strike rule
+  jadelizard.py    the jade lizard's pick and figures
   indicators.py    the textbook indicators (SMA, EMA, RSI, ATR, ADX, stochastic, MACD, ...)
   killcriteria.py  a live arm's written, frozen condition for being wrong
   legbars.py       liquidity bars for a leg or a spread

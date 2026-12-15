@@ -84,7 +84,7 @@ negative — net P&L instead of an optimistic flat-average estimate.
 [0DTESPX.com](https://www.0dtespx.com/)'s API (`api.0dtespx.com`), so statistical significance
 is reached in days instead of weeks and the dashboard's timeframe charts are backfilled
 immediately. **SPX only** — the API doesn't cover XSP/NDX/RUT; those stay forward-paper-only
-until a paid provider (ORATS 1-minute, or Databento OPRA) is justified.
+until a paid provider is justified.
 
 **Setup:** register at 0DTESPX.com, then store a bearer token in the OS keyring (Windows
 Credential Manager on Windows; same `keyring` mechanism as tastytrade credentials, distinct
