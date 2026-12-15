@@ -162,12 +162,14 @@ out. Its records are OPEN_READERS' records; the 0DTE schemas answer empty.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 from cherrypick.core import db as core_db
+from cherrypick.core import fees as core_fees
 from cherrypick.core.clock import ET as _ET
 
 # Read-only connection, shared suite-wide. core.db.connect_ro percent-escapes the path, so
@@ -216,6 +218,85 @@ def _less(a: float | None, b: float | None) -> float | None:
 
 def _round2(v: float | None) -> float | None:
     return None if v is None else round(v, 2)
+
+
+def meic_fee_fill(conn, ic_order_id) -> float | None:
+    """The fee a MEIC row with no recorded fee would have paid (`core.fees.ic_row_fee`), from its
+    `ic_trades` row and its per-side endings in `ic_spread_legs`. None when the row cannot be
+    priced: no legs record, a side with no ending, or a missing strike, width, settlement price,
+    symbol or quantity. The broker's figure replaces it once reconciled (`fees` is written)."""
+    if ic_order_id is None:
+        return None
+    try:
+        cols = _table_cols(conn, "ic_trades")
+        extra = "".join(_opt(cols, c) for c in ("put_wing", "call_wing", "settle_underlying"))
+        row = conn.execute(
+            f"SELECT symbol, quantity, put_strike, call_strike, wing_width{extra} FROM ic_trades"
+            " WHERE ic_order_id = ?",
+            (ic_order_id,),
+        ).fetchone()
+        legs = conn.execute(
+            "SELECT side, status, exit_time FROM ic_spread_legs WHERE ic_order_id = ?", (ic_order_id,)
+        ).fetchall()
+    except sqlite3.Error:
+        return None
+    if row is None:
+        return None
+    rec = {k: row[k] for k in row.keys()}
+    ends = {lg["side"]: {"status": lg["status"], "exit_time": lg["exit_time"]} for lg in legs}
+    if any(e["status"] == "open" for e in ends.values()):
+        return None
+    fee = core_fees.ic_row_fee(rec, ends, ndigits=4)
+    return None if fee is None else round(fee, 2)
+
+
+def meic_is_live(r) -> bool:
+    """A MEIC row the live account traded: `execution_mode` 'live', or the account tag `live`."""
+    mode = _get(r, "execution_mode")
+    return mode == "live" if mode else _get(r, "arm") == "live"
+
+
+def _meic_fee(r):
+    """A raw MEIC row's fee: the recorded `fees`, else the fill a reader attached as `fee_fill`."""
+    return r["fees"] if r["fees"] is not None else _get(r, "fee_fill")
+
+
+#: Earnings exit reasons where the position ended at expiry rather than by a closing order.
+EARNINGS_EXPIRY_EXITS = frozenset({"expired", "front_expiry"})
+
+
+def earnings_costs(r) -> tuple[float | None, float | None]:
+    """An earnings row's (entry_cost, exit_cost), each the recorded figure or, when missing, the
+    fee schedule's charge for that side (`core.fees.apply_entry_costs`/`apply_exit_costs` over the
+    row's `legs_json` and `quantity`, no slippage: a fill has no quotes to cross). Paper fees are
+    modeled anyway, so a filled side carries no marker. A side stays None when the row cannot be
+    priced (no legs or no quantity), and so does the exit of a position that ended at expiry
+    (`EARNINGS_EXPIRY_EXITS`): it paid settlement per ITM leg, not the close schedule."""
+    entry, exit_ = r["entry_cost"], r["exit_cost"]
+    if entry is not None and exit_ is not None:
+        return entry, exit_
+    try:
+        legs = json.loads(_get(r, "legs_json") or "[]")
+    except (TypeError, ValueError):
+        legs = []
+    qty = _get(r, "quantity")
+    if not legs or not qty:
+        return entry, exit_
+    order = {"order": {"legs": legs}}
+    flat = [{"bid": 0.0, "ask": 0.0}] * len(legs)
+    if entry is None:
+        entry = core_fees.apply_entry_costs(order, flat, qty, {}, symbol=r["symbol"])["total_cost"]
+    if exit_ is None and _get(r, "exit_reason") not in EARNINGS_EXPIRY_EXITS:
+        exit_ = core_fees.apply_exit_costs(order, flat, qty, {}, symbol=r["symbol"])["total_cost"]
+    return entry, exit_
+
+
+def row_kinds(schema: str, r) -> list[str]:
+    """The modeled kinds one raw ledger row carries beside its `ROW_NET` figure: `fee_estimated` on a
+    live MEIC row whose net stands on the filled fee, else none."""
+    if schema == "meic_ic" and r["fees"] is None and _get(r, "fee_fill") is not None and meic_is_live(r):
+        return ["fee_estimated"]
+    return []
 
 
 MEIC_UNTAGGED = "unassigned"
@@ -356,8 +437,8 @@ def _net(gross, *costs) -> float | None:
 #: MEIC and earnings follow their closed readers' stricter rule (2026-10-12): a missing cost
 #: column there is n/r too, never a costless trade.
 ROW_NET = {
-    "meic_ic": lambda r: _less(r["pnl"], r["fees"]),
-    "earnings": lambda r: _less(r["pnl"], _plus(r["entry_cost"], r["exit_cost"])),
+    "meic_ic": lambda r: _less(r["pnl"], _meic_fee(r)),
+    "earnings": lambda r: _less(r["pnl"], _plus(*earnings_costs(r))),
     "fly_book": lambda r: _net(r["gross_pnl"], r["fees"]),
     "dc_week": lambda r: _net(r["gross_pnl"], r["fees"]),
     "pmcc": lambda r: _net(r["gross_pnl"], r["fees"]),
@@ -415,13 +496,18 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
     has_capital = {"wing_width", "net_credit", "quantity"} <= cols
     cap_cols = ", wing_width, net_credit, quantity" if has_capital else ""
     mult_col = ", dollar_multiplier" if "dollar_multiplier" in cols else ""
-    where, params = _session_where("substr(exit_time, 1, 10)", start, end)
+    # A condor's session is the day it traded (`trade_date`), not its exit's date: a settlement
+    # written after midnight (live trade 14, 2026-11-02, settled at 00:39) is still that day's.
+    exit_day = "substr(exit_time, 1, 10)"
+    session_col = f"COALESCE(trade_date, {exit_day})" if "trade_date" in cols else exit_day
+    where, params = _session_where(session_col, start, end)
     exp_col, has_exp = _experiment_select(conn, "ic_trades")
     arm = core_db.arm_column(conn, "ic_trades")  # `risk_profile` until meic's column moves
     rows = conn.execute(
-        f"SELECT symbol, {arm} AS arm, pnl, fees, exit_time{slip_col}{cap_cols}{mult_col}{exp_col}"
+        f"SELECT symbol, {arm} AS arm, pnl, fees, exit_time, {session_col} AS session_date"
+        f"{slip_col}{cap_cols}{mult_col}{exp_col}"
         f"{_opt(cols, 'settlement_fees')}{_opt(cols, 'entry_time')}{_opt(cols, 'ic_order_id')}"
-        f"{_opt(cols, 'exit_reason')}{_opt(cols, 'live_arm')}"
+        f"{_opt(cols, 'exit_reason')}{_opt(cols, 'live_arm')}{_opt(cols, 'execution_mode')}"
         f" FROM ic_trades WHERE exit_time IS NOT NULL{where}",
         params,
     ).fetchall()
@@ -446,6 +532,15 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
         mp = float(r["net_credit"]) * mult * (r["quantity"] or 1)
         return round(mp, 2) if mp > 0 else None
 
+    def _fee(r):
+        # A row with a gross and no recorded fee is filled with what it would have paid (#1858);
+        # paper fees are all modeled anyway, so only a live row says so (`fee_estimated`).
+        if r["fees"] is not None or r["pnl"] is None:
+            return r["fees"], False
+        fill = meic_fee_fill(conn, _get(r, "ic_order_id"))
+        return fill, fill is not None and meic_is_live(r)
+
+    fees = [_fee(r) for r in rows]
     return [
         {
             "arm": r["arm"] or MEIC_UNTAGGED,
@@ -460,20 +555,21 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
             # A closed row can carry neither: the live book's 2026-06-29 stop has an exit_time and
             # NULL pnl and fees. That is n/r (None), never a flat, costless trade.
             "gross_pnl": r["pnl"],
-            "cost": r["fees"],
-            "net_pnl": _less(r["pnl"], r["fees"]),
+            "cost": fee,
+            "net_pnl": _less(r["pnl"], fee),
+            "fee_estimated": estimated,
             "slippage": (r["slippage_dollars"] if has_slip else None),
             **_cost_split(
                 "meic_ic",
-                r["fees"],
+                fee,
                 _get(r, "settlement_fees"),
                 r["slippage_dollars"] if has_slip else None,
             ),
             "entry_credit": _max_profit(r),
             "capital": _capital(r),
             "max_profit": _max_profit(r),
-            # Session date for calibration (distinct-days count); ISO date prefix of exit_time.
-            "session": (r["exit_time"] or "")[:10],
+            # Session date for calibration (distinct-days count): the day the condor traded.
+            "session": r["session_date"] or "",
             # The trade fields (module docstring). MEIC enters many condors a session, so their
             # times are what tell overlapping positions from sequential ones. No spot here yet.
             "entry_time": _get(r, "entry_time"),
@@ -482,7 +578,7 @@ def _meic_closed(conn, start: str | None = None, end: str | None = None) -> list
             "position_id": _get(r, "ic_order_id"),
             "outcome": _get(r, "exit_reason"),
         }
-        for r in rows
+        for r, (fee, estimated) in zip(rows, fees, strict=True)
     ]
 
 
@@ -505,7 +601,9 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
     rows = conn.execute(
         f"SELECT symbol, {arm} AS arm, strategy, pnl, entry_cost, exit_cost, closed_at"
         f"{slip_cols}{cap_col}{exp_col}{open_col}{_opt(cols, 'settlement_fees')}{_opt(cols, 'order_id')}"
-        f"{_opt(cols, 'entry_credit')} FROM trades WHERE closed_at IS NOT NULL"
+        f"{_opt(cols, 'entry_credit')}{_opt(cols, 'legs_json')}{_opt(cols, 'quantity')}"
+        f"{_opt(cols, 'exit_reason')}"
+        " FROM trades WHERE closed_at IS NOT NULL"
     ).fetchall()
 
     def _slip(r):
@@ -523,13 +621,14 @@ def _earnings_closed(conn, start: str | None = None, end: str | None = None) -> 
             # `save-close` writes pnl and exit_cost from whatever the caller passed, so a closed
             # row can lack either: n/r (None), never zero.
             "gross_pnl": r["pnl"],
-            "cost": _plus(r["entry_cost"], r["exit_cost"]),
-            "net_pnl": _less(r["pnl"], _plus(r["entry_cost"], r["exit_cost"])),
+            # A missing cost side is filled from the fee schedule (`earnings_costs`, #1858).
+            "cost": _plus(*earnings_costs(r)),
+            "net_pnl": _less(r["pnl"], _plus(*earnings_costs(r))),
             "slippage": _slip(r),
             # entry_cost + exit_cost carry the slippage charge and (exit_cost) any settlement fee.
             **_cost_split(
                 "earnings",
-                _plus(r["entry_cost"], r["exit_cost"]),
+                _plus(*earnings_costs(r)),
                 _get(r, "settlement_fees"),
                 _slip(r),
             ),

@@ -249,6 +249,83 @@ def ic_expire_fee(itm_legs: int = 0) -> float:
     return round(itm_legs * ASSIGNMENT_FEE_PER_SETTLEMENT, 2)
 
 
+def settlement_itm_strikes(
+    put_strike,
+    call_strike,
+    wing_width,
+    underlying,
+    *,
+    put_open: bool,
+    call_open: bool,
+    put_wing: float | None = None,
+    call_wing: float | None = None,
+) -> int | None:
+    """How many of an IC's option symbols settle IN THE MONEY at `underlying`, counting only the
+    sides still held to settlement. None when the count cannot be known (a strike, the width or the
+    price is missing) -- never a guessed 0.
+
+    One per ITM strike, however many contracts rest on it (`ASSIGNMENT_FEE_PER_SETTLEMENT`). A put
+    side's short (K) and long (K - wing) are ITM below each strike, a call side's short (K) and long
+    (K + wing) above; at exactly the strike a leg settles for nothing. `put_wing`/`call_wing`
+    override the scalar width for one side."""
+    put_wing = wing_width if put_wing is None else put_wing
+    call_wing = wing_width if call_wing is None else call_wing
+    if underlying is None or wing_width is None:
+        return None
+    count = 0
+    if put_open:
+        if put_strike is None:
+            return None
+        count += int(underlying < put_strike) + int(underlying < put_strike - put_wing)
+    if call_open:
+        if call_strike is None:
+            return None
+        count += int(underlying > call_strike) + int(underlying > call_strike + call_wing)
+    return count
+
+
+def ic_row_fee(row: dict, legs: dict, *, ndigits: int = 4) -> float | None:
+    """The whole fee an iron condor row pays, from what the row records: the open fee, a close fee
+    per close event (both sides closed at the same time are one full-IC close, otherwise one side
+    each) and the settlement fee per ITM strike for the sides held to expiry. The same charges MEIC's
+    paper engine books, so a row with no recorded fee is filled with what it would have paid.
+
+    `row` carries symbol, quantity, put_strike, call_strike, wing_width (put_wing/call_wing
+    optional) and settle_underlying; `legs` maps "put"/"call" to {"status", "exit_time"}, status
+    "expired" for a side held to settlement. None when the row cannot be priced: no symbol or
+    quantity, a side with no ending, or a settlement that cannot be counted -- never a guessed 0."""
+    symbol, qty = row.get("symbol"), row.get("quantity")
+    put, call = legs.get("put"), legs.get("call")
+    if not symbol or not qty or not put or not call or not put.get("status") or not call.get("status"):
+        return None
+    fee = ic_open_fee(symbol, qty, ndigits=ndigits)
+    closed = [s for s in (put, call) if s["status"] != "expired"]
+    if (
+        len(closed) == 2
+        and closed[0].get("exit_time")
+        and closed[0].get("exit_time") == closed[1].get("exit_time")
+    ):
+        fee += ic_close_fee(symbol, qty, ndigits=ndigits)
+    else:
+        fee += len(closed) * ic_close_fee(symbol, qty, legs=2, sell_legs=1, ndigits=ndigits)
+    held_put, held_call = put["status"] == "expired", call["status"] == "expired"
+    if held_put or held_call:
+        n = settlement_itm_strikes(
+            row.get("put_strike"),
+            row.get("call_strike"),
+            row.get("wing_width"),
+            row.get("settle_underlying"),
+            put_open=held_put,
+            call_open=held_call,
+            put_wing=row.get("put_wing"),
+            call_wing=row.get("call_wing"),
+        )
+        if n is None:
+            return None
+        fee += ic_expire_fee(n)
+    return round(fee, ndigits)
+
+
 # --------------------------------------------------------------------------- 3. the SHARE side
 # What a stock or ETF fill costs at tastytrade (tastytrade.com/commissions-and-fees, updated
 # 2026-10-28), and what an American-style option that finishes ITM costs once it delivers stock:

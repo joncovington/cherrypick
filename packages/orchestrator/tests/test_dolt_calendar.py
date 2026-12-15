@@ -151,6 +151,15 @@ def test_a_pull_the_server_refuses_is_recorded_not_retried_by_the_cli(tmp_path, 
     assert got["ok"] is False and got["via"] == "server" and "merge conflict" in got["reason"]
 
 
+def test_a_pull_the_server_answers_with_a_conflict_is_not_ok(tmp_path, monkeypatch):
+    """2026-12-13 (#2066): DOLT_PULL answered with this message, nothing merged, and the pull was
+    recorded ok, so the clone sat on a stale stopgap and the watchdog said nothing."""
+    monkeypatch.setattr(rdd, "_pull_cli", lambda repo: (_ for _ in ()).throw(AssertionError("cli ran")))
+    message = "merge has unresolved conflicts or constraint violations"
+    got = rdd._pull(_bare_clone(tmp_path), via_server=lambda name: message)
+    assert got["ok"] is False and got["via"] == "server" and got["reason"] == message
+
+
 # ----------------------------------------------------------------- future announcements lost upstream
 #
 # 2026-12-05: upstream's weekly calendar update deleted every announcement after 12-04 and added

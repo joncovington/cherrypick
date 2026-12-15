@@ -2,9 +2,7 @@
 
 How the suite runs day to day: what is installed, what starts when, what "healthy" looks like at
 09:00 ET, and which warnings are noise. Each table cites its source so it can be re-verified rather
-than trusted; `tools/check_docs.py` checks the job and port tables against the code. The record of the
-2026-07-29 cutover, the old rollback note and the gaps that have since been fixed are in
-[history/operations-2026-07-29-cutover.md](https://github.com/joncovington/cherrypick/blob/archive/docs-2026-11/docs/history/operations-2026-07-29-cutover.md).
+than trusted; `tools/check_docs.py` checks the job and port tables against the code.
 
 ## The model, in one paragraph
 
@@ -31,7 +29,7 @@ normal install — and every job below runs under it.
 Everything below is a **supervisor job**, derived from `~/.cherrypick/config.json` on every daemon
 pass (`orchestrator/jobspec.py::derive_jobs` — the job table is a projection of config, no separate
 registration step) and recorded per-run in `state/supervisor-jobs.json`. Cadences are ET wall-clock,
-DST-correct, and no longer bound by the OS scheduler's 1-minute floor. A job whose module or feature is
+DST-correct, and not bound by the OS scheduler's 1-minute floor. A job whose module or feature is
 switched off, or needs a capability the machine lacks (`dolt` for earnings and technicals, `claude` for
 the narratives), is still derived but **disabled, with the reason** — which `status`
 shows and which is healthy. "Default" means what `config.example.json` ships.
@@ -56,6 +54,7 @@ shows and which is healthy. "Default" means what `config.example.json` ships.
 |---|---|---|---|---|
 | `meic-paper` | every **60 s** | `-m cherrypick.meic.paper_loop --once` | on | cadence is `modules.meic.paper.tick_interval_seconds` |
 | `meic-regime-cuts` | daily **16:40**, trading days | `-m cherrypick.meic.regime_cuts --write` | on | the nightly regime-cuts artifact the console reads |
+| `meic-fee-reconcile` | daily **09:25**, trading days (`modules.meic.paper.fee_reconcile_at`) | `-m cherrypick.meic.fee_reconcile --apply` | on | replaces the modeled fees and settlement fees of settled live condors with the broker's; runs whether or not anyone armed. Until it does, a settled live condor carries the fee schedule's figure, marked est. fee |
 | `meic-live-smoke` | daily **09:45** (`modules.meic.paper.live_smoke.at`, 09:35 to before 12:45), trading days | `-m cherrypick.meic.live_smoke --symbol S [--wing_width W] [--deploy_limit_pct P] --yes` | **off** (`live_smoke.enabled`; no job without the block) | the dry-run broker smoke, unattended: a real 0DTE condor scan and `execute_trade` without `--live` against the designated account, placing nothing. The orchestrator builds the command from the block's four values. A failure retries once 15 minutes later, then is a `jobs.failed` notice quoting the smoke's reason; catch-up ends at 12:45 so a half day's close is never run into. Nobody checks the broker UI after it |
 | `flies-paper` | **resident** `--interval 15`, 09:30–16:00, trading days | `-m cherrypick.flies.paper_loop --interval 15` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | supervised for death and for 120 s of log silence. 15 s ticks are a journaled measurement break (completion rates are not comparable across 2026-08-09) |
 | `flies-paper-offsession` | every 60 s **outside** 09:30–16:00 | `…flies.paper_loop --once` | off (retired 2026-10-19; derived only while `modules.flies.enabled`) | keeps 16:20 settlement, retry-until-settled and the hourly idle heartbeat |
@@ -68,20 +67,20 @@ shows and which is healthy. "Default" means what `config.example.json` ships.
 | `earnings-paper` | every **60 s** | `-m cherrypick.earnings.paper_loop once` | on with `dolt` | the managed loop: the phase comes from the clock (forward scan ~06:30, marking from the open, management in the execution window, the forced-sampling entry scan from 15:35, the EOD write) |
 | `earnings-dolt` | every **5 min** | `run.py ensure-dolt` | on with `dolt` | keep-alive: starts `dolt sql-server` only when 3306 is down and `dolt-server` is not held |
 | `earnings-dolt-pull` | daily **05:30** | `scripts/refresh_dolt_data.py` | on with `dolt` | pulls the `earnings`/`options`/`stocks` clones up to date |
-| `calendars-paper` | **resident** `--interval 30`, 09:30–16:00, trading days | `-m cherrypick.calendars.paper_loop --interval 30` | **off** (retired) | weekly SPY double calendars: entry self-gates to the entry day (Monday, or Tuesday after a Monday holiday) and every open leg is marked each tick — the exit study's substrate, so a cadence change is a journaled measurement break |
-| `calendars-paper-offsession` | every 60 s **outside** 09:30–16:00 | `…calendars.paper_loop --once` | **off** (retired) | owns the 16:20 settlement of expiring legs: cash for SPX-style underlyings, **physical** for SPY (an ITM short delivers shares, held to the next session's disposal), retry-until-settled off a staleness-gated spot read |
+| `calendars-paper` | **resident** `--interval 30`, 09:30–16:00, trading days | `-m cherrypick.calendars.paper_loop --interval 30` | **off** (retired 2026-11-21; derived only while `modules.calendars.enabled`) | weekly SPY double calendars: entry self-gates to the entry day (Monday, or Tuesday after a Monday holiday) and every open leg is marked each tick — the exit study's substrate, so a cadence change is a journaled measurement break |
+| `calendars-paper-offsession` | every 60 s **outside** 09:30–16:00 | `…calendars.paper_loop --once` | **off** (retired 2026-11-21; derived only while `modules.calendars.enabled`) | owns the 16:20 settlement of expiring legs: cash for SPX-style underlyings, **physical** for SPY (an ITM short delivers shares, held to the next session's disposal), retry-until-settled off a staleness-gated spot read |
 | `pmcc-paper` | every **60 s** | `-m cherrypick.pmcc.paper_loop --once` | **off** (retired 2026-11-08) | enters whenever the (symbol, book) slot is free, marks every open leg (the assignment-exposure telemetry reads that path), holds to the short's expiry, and settles expiring legs (an ITM short delivers shares covered the next session) |
 | `curve-paper` | every **60 s** | `-m cherrypick.curve.paper_loop --once` | **off** (retired 2026-11-01) | VXX call credit spreads; records the daily VIX/VIX3M regime classification every session, traded or not |
-| `contango-paper` | every **60 s** | `-m cherrypick.contango.paper_loop --once` | **off** (retired) | the SVXY/SHV switch: one decision per arm ten minutes before the close |
+| `contango-paper` | every **60 s** | `-m cherrypick.contango.paper_loop --once` | **off** (retired 2026-11-21; derived only while `modules.contango.enabled`) | the SVXY/SHV switch: one decision per arm ten minutes before the close |
 | `automations-paper` | every **60 s** | `-m cherrypick.automations.paper_loop --once` | **off** (experimental) | research item 75's eight arms in paper: settles at the expiry's posted close, records the minute's spot, manages open positions (touch, profit target, minutes before expiry), and decides each arm inside its own entry window; every decision is a journal row and a line of the replay record |
 | `ladder-paper` | every **60 s** on trading days | `-m cherrypick.ladder.paper_loop --once` | **off** (experimental) | the share dip ladder in paper: sells each lot whose target the bid reached, buys a lot where the ask reached a level, inside 08:15 to 20:00 ET (the loop gates its own hours); every decision is a journal row |
 | `weeklyput-paper` | every **60 s** | `-m cherrypick.weeklyput.paper_loop --once` | **off** (experimental) | item 57's unhedged index put: sells the 10-delta put in the last quarter hour seven days before each non-monthly weekly expiry; settles it at the expiry's posted close, often the next morning |
 | `meic-live` | every 60 s — **armed: all day; unarmed: trading days 09:30 to the disarm cutoff, to manage what the book holds** | `-m cherrypick.meic.live_loop --once --live` | manage-only (unarmed) | armed by `/live-meic-start` (or the loop's `--arm --confirm YES`) writing `state/meic-live-arm.json`; the arm gates new ICs only. Unarmed, a tick with a flat book ends without a broker call, and one holding an IC confirms fills, stops and settles it. The same self-disarm at `live.disarm_time` (17:00 ET) and watchdog backstop as flies, through `cherrypick.core.live` |
+| `ladder-live` | every 60 s — **enabled only while the arm record is valid**: a per-day arm until the cutoff, a standing arm every trading day from 08:00 ET to the cutoff | `-m cherrypick.ladder.live_loop --once` | **off** (derived only while `modules.ladder.enabled`; ships in dry-run) | armed by `/live-ladder-start` (or the loop's `--arm --confirm YES`) writing `state/ladder-live-arm.json`. With the guarded `live.arm_persists` true the record stands every trading day until `--disarm`. The cutoff is `live.disarm_time` (20:00 ET) plus `live.disarm_grace_minutes` (30); the watchdog halts a tick still running past it. While `live.dry_run` is true it places nothing |
 
 The flies, bwb, pmcc and curve jobs above are derived only while that module is switched back on
 (`modules.<name>.enabled`); with the module off they do not appear in `status` at all, and a retired
-live module refuses to arm. Earnings has no live job: it is paper-only. The QuikOptions jobs were
-removed in v0.12.0; your own scheduled reports are the `external-<id>` jobs below.
+live module refuses to arm. Earnings has no live job: it is paper-only. Your own scheduled reports are the `external-<id>` jobs below.
 
 **Reports, data and the AI**
 
@@ -91,7 +90,7 @@ removed in v0.12.0; your own scheduled reports are the `external-<id>` jobs belo
 | `review-final` | daily **10:15**, trading days | `run.py review --final` | on | finalises the prior session and re-runs reconciliation, rebuilding any final set a ledger correction left disagreeing |
 | `review-narrative` | daily **10:45**, trading days | `scripts/eod_narrative.py` | off, needs `claude` | the agent-written note, beside the facts, never inside them |
 | `market-files` | daily **07:45**, trading days (the retry before the pack; the evening fetch is a step of `evening-data`) | `scripts/fetch_market_files.py fetch` | on | the files the morning pack reads, OCC's option volume included |
-| `morning-data` | daily at its first step (**05:30**), every day; each step keeps its own trading-day gate; catches up for its longest step (720 min); retried from the failed step, twice | `run.py pipeline morning-data` | on with `dolt` (a step that is off is skipped) | the morning's fetches and landings in order: the Dolt pull, index bars, the SEC and Damodaran fetches, then `technicals-land`, `-history`, `-fundamentals`, `fundamentals-land` (a failure of these stops the run), then the readers of the store: `technicals-report`, `-stage-lists`, `fundamentals-valuation`, `technicals-screeners`, `-board`, `-skate`, `-earnings-record`, `-adjust-check`. See [Pipelines](#pipelines) |
+| `morning-data` | daily at its first step (**05:30**), every day; each step keeps its own trading-day gate; catches up for its longest step (720 min); retried from the failed step, twice | `run.py pipeline morning-data` | on with `dolt` (a step that is off is skipped) | the morning's fetches and landings in order: the Dolt pull, index bars, the SEC and Damodaran fetches, then `technicals-land`, `-history`, `-fundamentals`, `fundamentals-land` (a failure of these stops the run), then the readers of the store: `technicals-report`, `-stage-lists`, `-stage-watchlists`, `fundamentals-valuation`, `technicals-screeners`, `-board`, `-skate`, `-earnings-record`, `-adjust-check`. See [Pipelines](#pipelines) |
 | `evening-data` | daily at its first step (**18:35**); steps on trading days; catches up for its longest step (600 min); retried from the failed step, twice | `run.py pipeline evening-data` | on | the security list's inputs (`technicals-dollar-volume`, `-sectors`, `-earnings-times`, the evening `market-files` fetch), then `technicals-securities`, `-iv-rank` (a failure of these, or of the calendar, stops the run), `-liquidity`, the `technicals-earnings-calendar` first pass, `report-earnings-strikes`, `technicals-earnings-history` (each calendar name's past reports, `scripts/fetch_earnings_history.py`), and the fetches the next morning reads: `technicals-dividends`, `-yahoo-adjusted`, `-revisions`. See [Pipelines](#pipelines) |
 | `earnings-moves` | daily **18:40**, trading days | `scripts/fetch_earnings_moves.py` | on | |
 | `fetch-headlines` | daily **08:45**, trading days | `scripts/fetch_headlines.py` | on | |
@@ -113,15 +112,18 @@ removed in v0.12.0; your own scheduled reports are the `external-<id>` jobs belo
 | `reconcile` | daily **16:30** | `run.py reconcile --scheduled` | off | worth turning on once anything trades live |
 | `manage-eval` | daily **10:00** (`manage.at`) and at each `manage.also_at` time, trading days | `run.py manage` | off (`manage.enabled`) | the read-only snapshot of the real account and its evaluation, for Live → positions and Live → portfolio; posts the trades needing action |
 | `manage-eval-sunday` | Sundays **18:15** (`manage.sunday_at`), after the futures open | `run.py manage` | follows `manage.enabled` (`sunday_at: null` turns it off alone) | the same run once a week, so Monday's list is read the night before; equity and option quotes are still Friday's |
-| `manage-marks` | every **60 s** within 10:01-16:10 (`manage.marks`), trading days | `run.py manage-marks` | follows `manage.enabled` (`manage.marks.enabled` turns it off alone) | between the full runs: the day's stored snapshot moved to the stream cache's quotes and evaluated again, no post. With `manage.on_change` (on) it takes a full snapshot instead after a settled fill or when the broker's held legs differ from the snapshot's (read every 5 minutes, read-only), never within 2 minutes of the last one; otherwise no broker call. Stands down until the day's first snapshot is stored |
+| `manage-marks` | every **60 s** within 09:36-16:10 (`manage.marks.start`/`end`), trading days | `run.py manage-marks` | follows `manage.enabled` (`manage.marks.enabled` turns it off alone) | between the full runs: the day's stored snapshot moved to the stream cache's quotes and evaluated again, no post. With `manage.on_change` (on) it takes a full snapshot instead after a settled fill or when the broker's held legs differ from the snapshot's (read every 5 minutes, read-only), never within 2 minutes of the last one; otherwise no broker call. Stands down until the day's first snapshot is stored |
+| `manage-time-spreads` | daily **10:30** (`manage.time_spreads.at`), trading days | `run.py time-spreads` | follows `manage.enabled` (`manage.time_spreads.enabled` turns it off alone) | the read-only time-spread scan, then one full manage snapshot so Live → portfolio sizes the calendars and diagonals |
 | `backtest-fetch` | daily **18:45** (`backtest.fetch_at`), trading days | `-m cherrypick.backtest fetch` | off (`backtest.fetch`) | the licensed vendor's recent sessions into the backtest store; holds the vendor account's one session while it runs |
 | `backtest-inventory` | every **10 min** (`backtest.inventory_interval_minutes`) | `-m cherrypick.backtest inventory` | follows `backtest.fetch` (`backtest.inventory` overrides) | counts each vendor store that changed, for the Backtest page's Data tab; local files only. The console's read never counts (a cold count outlasts its 30 s), so a changed store shows "count pending" until this runs |
-| `research-queue-local`, `research-queue-local-2` | every **60 s** (`research_queue.interval_seconds`) | `run.py queue-run --lane local` | on (`research_queue.enabled`) | the queue's local lane, one job per slot (`research_queue.local_slots`, 2): each runs ready `script` rows one after another, so two run at once, beside whatever the vendor lane runs; the queue's lock keeps two jobs off one row, and a row waits while another that declares the same output runs; a chain's `after` order holds across the lanes |
-| `research-queue-vendor` | every **60 s** (`research_queue.interval_seconds`) | `run.py queue-run --lane vendor` | on (`research_queue.enabled`) | the queue's vendor lane: runs ready research tasks (rows added with `run.py queue-add`) one after another, each to its end, until none is ready: allow-listed kinds only (`fetch-chains`, `fetch-intraday-chains`, `fetch-addon-weeklies`, `fetch-flow`, `fetch-oi`, a committed `scripts/` file); a ThetaData task waits for a free session and keeps clear of 18:30-20:30 ET on trading days (around `backtest.fetch_at`), stopping there and resuming after; notifies on finish; a failure is on the watchdog's `research.queue` finding |
+| `research-queue-local`, `research-queue-local-2` | every **300 s** (`research_queue.interval_seconds`) | `run.py queue-run --lane local` | on (`research_queue.enabled`) | the queue's local lane, one job per slot (`research_queue.local_slots`, 2): each runs ready `script` rows one after another, so two run at once, beside whatever the vendor lane runs; the queue's lock keeps two jobs off one row, and a row waits while another that declares the same output runs; a chain's `after` order holds across the lanes |
+| `research-queue-vendor` | every **300 s** (`research_queue.interval_seconds`) | `run.py queue-run --lane vendor` | on (`research_queue.enabled`) | the queue's vendor lane: runs ready research tasks (rows added with `run.py queue-add`) one after another, each to its end, until none is ready: allow-listed kinds only (`fetch-chains`, `fetch-intraday-chains`, `fetch-addon-weeklies`, `fetch-flow`, `fetch-oi`, a committed `scripts/` file); a ThetaData task waits for a free session and keeps clear of 18:30-20:30 ET on trading days (around `backtest.fetch_at`), stopping there and resuming after; notifies on finish; a failure is on the watchdog's `research.queue` finding |
 | `fullset-refresh` | **06:00** ET, trading days (`research_queue.fullset_refresh.at`) | `run.py fullset-refresh` | on with the queue (`research_queue.fullset_refresh.enabled`) | keeps the full set current: plans it through the last finished session and queues its chain and each addition's at priority 10, quietly (a failed or held row is on the watchdog's list). Queues nothing while new work may not use the vendor, before a set exists, or while a full-set row is at work. It adds queue rows only. |
 | `library-requeue` | every **60 min** (`research_queue.library_requeue.interval_minutes`) | `run.py library-requeue` | on with the queue (`research_queue.library_requeue.enabled`) | screens again each library candidate the screen refused because our data did not cover it, once the screen script's `coverage` reads it covered: retries that failed row, same name and priority. A row that failed for any other reason is never retried. It adds queue rows only. |
 | `research-auto-queue` | every **5 min** (`research_queue.auto_queue.interval_minutes`) | `run.py queue-auto` | on with the queue (`research_queue.auto_queue.enabled`) | queues the chain of each declared study, from item 117 on, whose card is whole and whose script is committed on main in this checkout and has never been queued (a cancelled chain stays cancelled), and queues again the chain of a declared study whose script declares `REREAD_DAYS` once its last read is that many days old and said only `no verdict`; one it cannot queue joins the watchdog's list of research tasks that need someone, with why, and a checkout off main is said there once. It adds queue rows only. |
+| `research-retests` | monthly, day `research_queue.forward_retests.day` at `.at` (05:00) | `run.py retests --forward --apply` | **off** (`research_queue.forward_retests.enabled`) | queues the chain of each passed register row that declares `retest_forward`, over the sessions since it was declared; each run queues vendor fetches |
 | `live-positions` | every **300 s**, 09:31–16:10, trading days | `run.py live-positions` | on | broker positions against the live ledgers; asks the broker only while a live module is armed or holds a leg |
+| `reminders` | every **900 s** (`reminders.interval_seconds`) | `run.py remind-run` | on (`reminders.enabled`) | pushes each due dated reminder whose conditions are unmet and closes the met ones; see [orchestrator-cli.md](orchestrator-cli.md#reminders-orchestratorreminderspy) |
 | `account-alerts` | resident, trading days **09:00–18:00**, armed or not | `-m cherrypick.core.live.account_alerts --keyring-service <svc>` | on (a live module configured) | the designated account's order events: the alert stream in 30 s slices, a REST read of today's orders after each; read-only, records into `data/live/account_alerts.db` |
 | `live-fill-alerts` | every **15 s** while `account-alerts` runs | `run.py live-fill-alerts` | on | one LIVE notice per order and kind: placed, filled, ended unfilled; ahead of the ledger's own confirmation |
 | `settle-overdue-live` | **hourly** | `run.py settle-overdue-live` | on | settles a past live session at that session's official close, through each module's own `live_loop --settle-overdue` |
@@ -132,6 +134,7 @@ removed in v0.12.0; your own scheduled reports are the `external-<id>` jobs belo
 | `log-archive` | monthly, day 1 @ **03:30** | `run.py archive` | on | catchup 7 days (idempotent, finished months only) |
 | `technicals-income-lists` | daily **15:10**, trading days | `-m cherrypick.technicals income-lists` | on (no `dolt` needed; off with `market_report.income`) | our own short-put, covered-call and credit-spread lists for the Screeners page (credit spreads need the history store) |
 | `technicals-board` | a step of `morning-data`, every day | `-m cherrypick.technicals board` | on (off with `technicals.board` or without `technicals-land`) | reads only the technicals store, the sector maps and the revisions table; writes `board/<session>.json` |
+| `technicals-stage-watchlists` | a step of `morning-data`, after `technicals-stage-lists`, trading days (`technicals.stage_watchlists_at`, 06:40) | `scripts/sync_stage_watchlists.py --apply --built-today` | **off** (`technicals.stage_watchlists`) | mirrors the stage lists to the broker's cherrypick watchlists: a write to the account, never an order, and only lists it made. Writes nothing if that morning's build failed |
 | `technicals-adjust-check` | a step of `morning-data`, trading days | `-m cherrypick.technicals check-adjust` | on (off with `technicals.adjust_check`) | our adjusted closes against the file the evening fetch wrote; exits 1 on an unexplained step (a split, spin-off or dividend one side lacks), which the watchdog reports as a failed job |
 | `technicals-liquidity` | a step of `evening-data`, trading days | `-m cherrypick.technicals liquidity` | on with technicals | judges every stored and listed screener name liquid or not from local data (the IV-rank file and the candle file's dollar volume); the broker-spending scripts skip by these verdicts and the listed views hide by them |
 | `technicals-yahoo-adjusted` | a step of `evening-data`, trading days | `scripts/fetch_yahoo_adjusted.py` | on (off with `technicals.adjust_check`) | a year of adjusted closes per name from Yahoo's public chart endpoint (no credential, one paced request per name) for the morning check to compare |
@@ -142,9 +145,8 @@ Research and screener collectors (the other `technicals-*` jobs, `report-screene
 `report-skate-quotes`, `report-earnings-strikes`, `pmcc-earnings-refresh`,
 `flies-intraday-agent`) are derived the same way; `run.py status` lists them with their schedules.
 The ones fed only by the vendor -- `report-screener-greeks` / `-late` and `technicals-screeners` --
-are off with `market_report.collector`, as the collector is (the subscription ended 2026-10-24).
-`report-screener-measure` stays on for the earnings calendar's spreads and quote the
-vendor's list rows only while the collector is on.
+are off with `market_report.collector`, as the collector is.
+`report-screener-measure` and `report-skate-quotes` are off with `market_report.screener_greeks`.
 
 A job that runs several times a day is one row: `manage-eval`, `report-screener-measure`,
 `report-skate-quotes` and `universe-measure` list every time in their
@@ -194,8 +196,7 @@ policed by the watchdog:
 
 **Both are also recycled when their config changes.** A daemon reads config once, at launch, so
 an edit afterwards reaches the file and never the process — and no liveness check can see it, because
-nothing is wrong with the process. (A `gex-recorder` up since 07-19 kept writing a frozen spot into
-the trail for days after `source.stream_cache_db` moved off the retired meic cache.) `install` stamps
+nothing is wrong with the process. `install` stamps
 a hash of each service's effective config — its own config file *and* its `services[]` entry — into
 `state/service-<id>.launch.json`, and every watchdog tick compares. A moved hash means stop-then-start
 so the process re-reads; the stamp only advances if the restart actually succeeded, so a failed
@@ -231,14 +232,12 @@ directions).
 | 8804 | **Settings editor** — `run.py settings` (`settings_serve.py`); the suite's only config-writing surface, foreground-only and never scheduled |
 | 3306 | Dolt SQL server (earnings data; the `earnings-dolt` supervisor job keeps it alive) |
 
-Two servers, one read and one write. The old per-module dashboards, the suite dashboard, scout and
-the iframe embed ports are gone: the console covers them, and anything still wanted from them is in
-the `pre-console-only` tag.
+Two servers, one read and one write: the console reads, the settings editor writes.
 
 ## Pipelines
 
 The morning and evening data runs are two jobs, `morning-data` and `evening-data`, each running its
-steps one after another as their own subprocesses, with the commands the steps have always had
+steps one after another as their own subprocesses, each with its own command
 (`run.py pipeline <name>`). A step starts only after the one before it has ended, and never before its
 own configured time (`technicals.land_at` and the other `*_at` keys still say when), so an early step
 that runs long delays the later ones instead of leaving them to read yesterday's file.
@@ -246,7 +245,7 @@ that runs long delays the later ones instead of leaving them to read yesterday's
 - **A failed step stops the run**, the steps after it recorded as not run, unless it is *independent*:
   then the failure is recorded and the run carries on. A step is independent when nothing later reads
   what it writes, or when it is a fetch that keeps the file it already had on failure and the step after
-  it reads that file, as it did when the two were separate jobs (the Dolt pull, the broker, Yahoo, SEC
+  it reads that file (the Dolt pull, the broker, Yahoo, SEC
   and Damodaran fetches). The landings and the evening's security list, IV ranks and earnings
   calendar are not independent. Which is which is `jobspec.PIPELINES`.
 - **A step that is off in config, or whose trading-day gate fails today, is skipped, not failed.**
@@ -379,7 +378,7 @@ Each open gap below is tracked as an issue — the entry here is the operator-fa
 - **Underlyings bind at streamer start.** ([#62](https://github.com/joncovington/cherrypick/issues/62)) The per-module stream-request writers keep the files
   current, but a *new* underlying only reaches the wire on one streamer restart
   (`streamer/src/cherrypick/streamer/daemon.py`). A symbols change = one restart, stated here so it isn't rediscovered.
-- **MEIC's gates fail open when the streamer is down** — now *visible*
+- **MEIC's gates fail open when the streamer is down** — *visible*
   ([#63](https://github.com/joncovington/cherrypick/issues/63)). The paper loop does not crash: GEX, ATR
   and intraday-range return unavailable and their gates silently deactivate (`meic/GATES.md`;
   `meic/src/cherrypick/meic/tt.py`). It keeps trading with safety gates off, and the ATR gate needs **5

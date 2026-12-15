@@ -57,8 +57,8 @@ These are the constraints the module exists to enforce. Breaking one makes the n
 3. **A per-position floor and a book-level floor are different claims** (`book_floor` reports
    `unbounded_below` and a `band`).
 4. **The uncompleted branch is reported separately**; `completion_rate` decides whether the strategy is real.
-5. **No adjustments after establishment**: hold to cash settlement. The pre-close ITM exit was tried and
-   removed; keep the negative result. **Exclude paper rows with `closed_before_expiry = 1` when reading
+5. **No adjustments after establishment**: hold to cash settlement. There is no pre-close ITM exit; keep its
+   negative result. **Exclude paper rows with `closed_before_expiry = 1` when reading
    paper P&L** (they are deliberately not voided).
 6. **A floor is judged against the alternative, and "negative after fees" is still the finding.** It
    governs completing a position already open, never an entry, and is re-derived per symbol, never

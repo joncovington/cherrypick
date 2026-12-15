@@ -209,9 +209,10 @@ describe("the ladder's sold lots", () => {
     expect(r.holdDays).toBe(2);
   });
 
-  it("total every matching lot through the same arithmetic", () => {
-    const t = history().totals;
-    expect(t).toEqual({ positions: 2, gross: 51, fees: 0.09, settlementFees: 0, slippage: 0, net: 50.91 });
+  it("total one arm's lots through the same arithmetic, and never total across arms (#1740)", () => {
+    expect(history().totals).toBeNull();
+    const t = history(null, null, "session").totals!;
+    expect(t).toEqual({ positions: 1, gross: 32, fees: 0.05, settlementFees: 0, slippage: 0, net: 31.95 });
     expect(t.gross - t.fees - t.settlementFees - t.slippage).toBeCloseTo(t.net, 2);
   });
 

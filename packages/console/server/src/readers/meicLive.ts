@@ -245,7 +245,8 @@ function readLedger(db: Database.Database, session: string): Ledger {
                  ${col(db, "settlement_fees")} AS settlement_fees,
                  ${col(db, "slippage_dollars")} AS slippage_dollars,
                  ${col(db, "put_settle_value")} AS put_settle_value,
-                 ${col(db, "call_settle_value")} AS call_settle_value`;
+                 ${col(db, "call_settle_value")} AS call_settle_value,
+                 ${col(db, "fee_estimated")} AS fee_estimated`;
 
   const open = db
     .prepare<[], Record<string, unknown>>(

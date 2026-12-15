@@ -42,7 +42,7 @@ today (SPXW root, never nearest-matched from the chain). A missing straddle refu
 
 ## The experiment design — four books, one variable each
 
-- Four books, one variable each: `control` (never adds), `delta` (retired 2026-10-15), `bounce`,
+- Four arms, one variable each: `control` (never adds), `delta` (retired 2026-10-15), `bounce`,
   `flip`. The add-on is a put credit spread bracketing the far wing that must price as a credit;
   **one add-on per position**, then hold everything to expiry on every book.
 - **A missed add-on is skipped for good** (`bwb addon-missed`), never reconstructed.

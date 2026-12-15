@@ -77,7 +77,7 @@ describe("the modelled-close marker", () => {
   });
 
   it("names every kind core names, in its order, each with words whose why says what its net is", () => {
-    expect([...MODELLED_KINDS]).toEqual(["floor_settled", "estimated", "bounded", "no_official_close"]);
+    expect([...MODELLED_KINDS]).toEqual(["floor_settled", "estimated", "bounded", "no_official_close", "fee_estimated"]);
     for (const k of MODELLED_KINDS) {
       const w = MODELLED_WORDS[k];
       expect([w.chip, w.one, w.many].every((x) => x.length > 0)).toBe(true);

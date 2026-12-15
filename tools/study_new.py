@@ -76,7 +76,7 @@ RULE = {{
     "t_bar": None,
     "min_n": None,
     "holdout_min_n": None,
-    "tail": {{"per_year": None, "resamples": None, "seed": {n}}},
+    "tail": {{"per_year": None, "resamples": None, "seed": {n}, "max_ratio": 2.0}},
     "delta": None,
     "splits": [],
 }}
@@ -244,7 +244,7 @@ RULE = {{
     "t_bar": None,
     "min_n": None,
     "holdout_min_n": None,
-    "tail": {{"per_year": None, "resamples": None, "seed": {n}}},
+    "tail": {{"per_year": None, "resamples": None, "seed": {n}, "max_ratio": 2.0}},
     "delta": None,
     "splits": [],
 }}

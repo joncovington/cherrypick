@@ -14,7 +14,7 @@ last one bought, across sessions), `once` (item 26's base: one lot a session, 7%
 close) and `decay` (item 27's fix for long holds: the target falls to breakeven after a month). A fifth,
 `close-reset`, ships off: `session`'s steps from the latest regular close, so its levels move at the
 close and its count starts again (paper only). Item 26 failed its history test; this runs it in paper
-to watch it at real quotes.
+to watch it at real quotes. A sixth, `live-shadow`, ships off: paper's twin of the live arm (see CLAUDE.md, The follower).
 
 See [CLAUDE.md](CLAUDE.md) for the rule, what paper adds to it, the money layout and the stream needs.
 

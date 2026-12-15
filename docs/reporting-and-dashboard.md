@@ -29,9 +29,6 @@ The arrangement this replaced had six report families and two normalisation laye
 already drifted — the orchestrator read flies from `fly_positions` while the console's hand-copied
 TypeScript port read `fly_books`.
 
-**Retired 2026-08-13**, all replaced by the above: each module's `paper-eod-<day>.md` and
-`eod-analysis-<day>.md`, the suite `eod-digest`, the opt-in `eod-insight` AI synthesis, and `advise`.
-
 `calibrate` sits alongside `report`, reading the same paper DBs to produce per-profile qualification
 readings — sample, sessions, win rate, net of cost, and the threshold checks against a declared rule.
 Every tag is reported on its own.

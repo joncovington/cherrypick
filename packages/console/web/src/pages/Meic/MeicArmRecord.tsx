@@ -23,6 +23,7 @@ import { TradeNetHistogram } from "../../components/performance/TradeNetHistogra
 import { CumulativeCard, colourSlot } from "../../components/performance/CumulativeCard";
 import { ARM_COLORS } from "../../components/chart/tokens";
 import { WarnChip } from "../../components/WarnChip";
+import { modelledFlag, withModelledHelp } from "../../components/ModelledMark";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { ExcursionsCard } from "../../components/performance/ExcursionsCard";
 import { SessionCalendar, calendarUntil, calendarWeeks, dayMonth } from "../../components/performance/SessionCalendar";
@@ -227,8 +228,8 @@ function RecordCards({
         className="lv-12"
         collapseKey="meic-arm-cumulative"
         updatedAt={updatedAt}
-        help={cumulativeHelp(data.mode === "live", data.era, name, referenceNote)}
-        flag={data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined}
+        help={withModelledHelp(cumulativeHelp(data.mode === "live", data.era, name, referenceNote), g.modelled, "Cumulative net P&L")}
+        flag={modelledFlag(g.modelled, data.mode === "live" ? "live ledger" : data.era.note !== null ? "evidence window" : undefined)}
         warnings={
           ref.leftOff !== null ? (
             <WarnChip label="reference left off" title="Reference left off the chart">

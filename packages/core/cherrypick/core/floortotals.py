@@ -14,7 +14,8 @@ Pure functions over rows the caller already holds.
 A floor settlement is one of several ways a close can be modeled instead of read from quotes. `KINDS`
 names them: `floor_settled`, `estimated` (a leg priced from a stand-in quote), `bounded` (a leg beyond
 the stored band, priced at the end of its range that costs most) and `no_official_close` (a replay
-settlement on the last stored spot because the store held no close). `kinds` names the ones a row
+settlement on the last stored spot because the store held no close) and `fee_estimated` (a live
+row whose fee is the modeled schedule until the broker's figure is reconciled). `kinds` names the ones a row
 carries and `totals` counts each beside the headline. Only `floor_settled` leaves `net_priced`: the
 other kinds are counted, not taken out, so `net` and `net_priced` keep their definitions.
 """
@@ -29,7 +30,7 @@ KEY = "floor_settled"
 
 #: Every way a close is modeled, as the truthy key a trade or ledger row carries. New kinds are added
 #: here, at the end.
-KINDS = ("floor_settled", "estimated", "bounded", "no_official_close")
+KINDS = ("floor_settled", "estimated", "bounded", "no_official_close", "fee_estimated")
 
 
 def is_floor(row: Mapping[str, Any]) -> bool:

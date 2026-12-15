@@ -25,7 +25,9 @@ thresholds.
 
 - **earnings** (`/screeners/earnings`) is the earnings calendar: every announcement in the next 30 days,
   by day. Each row carries the report time, our own direction read and its strength, IV rank, the expected
-  move and a suggested spread with its legs. Windows `Today`, `Next 7 days` and `Next 30 days`.
+  move and a suggested spread with its legs. Windows `Today`, `Next 7 days` and `Next 30 days`. Open a row
+  to see the name's past reports under it (the last 8 or 12, or every one held): each report's straddle,
+  the reaction day's close, high and low, and a strip of totals.
 - **earnings record** (`/screeners/earnings-record`) is the same calendar checked against what happened: a
   **forward check** of tiles (how often the move stayed inside the expected move, how often the direction
   was right, net on the spread) and a **journal** of every past announcement, each row opening the

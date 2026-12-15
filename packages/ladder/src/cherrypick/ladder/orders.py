@@ -17,7 +17,8 @@ broker object it was given, or logs them in dry-run and sends nothing.
 - Caps hold before every new buy and a resting buy counts as if filled: lots per fund, lots in all,
   lots per correlated group, and open plus resting dollars. The drawdown breaker (open lots' mark,
   a bid up to 900 s old when none is fresher, against the budget, `max_open_dollars`), the halt flag
-  and `disarm_at` cancel resting buys and place none. They never touch a sell.
+  and `disarm_at` cancel resting buys and place none; none of them touches a sell. A held fund with no
+  such bid (`breaker_no_mark`) places no buy and keeps the resting ones.
 - Unarmed, the plan is empty. A lot past `hospital_alert_days` is an alert, never an action. A working
   order whose client id is not ours (a hand order) is never touched.
 
@@ -317,7 +318,7 @@ def plan(
     elif _cal.is_early_close(today):
         # Half days are not tradeable: no new buy, and the resting ones are cancelled, as for the halt.
         stop = "half_day_no_entries"
-    elif out.breaker["tripped"]:
+    elif out.breaker["tripped"] and out.breaker.get("reason") != "no_mark":
         stop = "drawdown_breaker"
     elif now_min >= end_min:
         stop = "after_disarm_at"
@@ -325,6 +326,13 @@ def plan(
         out.buys_blocked.append(stop)
         for w, p in resting:
             out.actions.append(_cancel(w, p["symbol"], "buy", stop))
+        return out
+    if out.breaker["tripped"]:
+        # A held fund with no mark is a missing quote, not a loss: no new buy, and the resting ones stay,
+        # so a quote that comes and goes does not cancel and re-place them every few minutes.
+        out.buys_blocked.append("breaker_no_mark")
+        for w, p in resting:
+            out.actions.append(_keep(w, p["symbol"], "buy", "breaker_no_mark"))
         return out
     if now_min < start_min:
         out.buys_blocked.append("before_session_start")
@@ -438,7 +446,15 @@ def _keep(w: dict, symbol: str, side: str, reason: str, lot: str | None = None) 
     return Action("keep", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot)
 
 
+#: Broker states in which a cancel was already asked for and the broker will take no other. An Ext
+#: order cancelled in the overnight session rests here until the broker ends it; a second cancel is
+#: refused (`cannot_update_order`), so the planner keeps it and waits.
+CANCEL_PENDING = frozenset({"cancel requested"})
+
+
 def _cancel(w: dict, symbol: str, side: str, reason: str, lot: str | None = None) -> Action:
+    if str(w.get("status") or "").strip().lower() in CANCEL_PENDING:
+        return _keep(w, symbol, side, "cancel_requested", lot)
     return Action(
         "cancel", side, symbol, reason, str(w.get("external_identifier")), w.get("order_id"), lot=lot
     )

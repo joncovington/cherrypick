@@ -533,6 +533,16 @@ def _store_freshness_checks(cfg: dict[str, Any]) -> list[Check]:
     ]
 
 
+def _producer_due(producer: dict[str, Any]) -> bool:
+    """Should this producer be up now, by the watchdog's rule: inside the session window, or in extended
+    hours when it watches `overnight_symbols`."""
+    holidays = timeutil.load_holidays()
+    start = timeutil.parse_hhmm(producer.get("session_start"), timeutil.NEAR_OPEN)
+    if timeutil.is_session_window(timeutil.now_et(), holidays, start=start):
+        return True
+    return bool(producer.get("overnight_symbols")) and timeutil.in_extended_hours(timeutil.now_et(), holidays)
+
+
 def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
     """Run the readiness checks. `fast=True` skips the broker/keyring check — the only one that makes
     an authenticated broker round-trip (a 35s-timeout subprocess) — so it's safe to poll on a short
@@ -891,7 +901,13 @@ def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
                     ),
                     None,
                 )
-                if not running:
+                if not running and not _producer_due(producer):
+                    # The watchdog's own rule: off-hours a producer is down by design and starts at the
+                    # first in-session tick; only one kept up overnight for its symbols is due then.
+                    checks.append(
+                        Check(label, OK, "not running (off-hours; the watchdog starts it in session)")
+                    )
+                elif not running:
                     checks.append(Check(label, WARN, "not running (start with: cherrypick install)"))
                 else:
                     fresh = f"last event {age:.0f}s ago" if age is not None else "running"

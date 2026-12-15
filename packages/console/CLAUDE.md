@@ -1,7 +1,7 @@
 # console (unified web UI)
 
 The suite's one web surface: one app over every module's read models — the Live page, the eleven
-trading modules (MEIC, earnings, calendars, contango, weeklyput, ladder, automations, and the retired flies, bwb, PMCC and curve, which ship off by default), GEX,
+trading modules (MEIC, earnings, calendars, contango, weeklyput, ladder, automations, and the retired flies, bwb, PMCC, curve, calendars and contango, which ship off by default), GEX,
 Charts, Screeners, Compare, Backtest and System — plus the reports. Every module
 remains a producer this package reads; it touches none of their code. The dashboards it replaced
 survive only at the `pre-console-only` tag, so **no path here touches an order** —
@@ -221,8 +221,8 @@ alone):
     (`stream_instances`, `instanceCachePath`), never another login's.
   - **Hand trades:** the 0DTE hand view is one card per account.
   - **MEIC's live accounts** (`meicLiveAccounts`: ledger, arm record, `live_accounts` block,
-    readiness via `--login`, job `meic-live.<login>`) are the `?login=` of Live → meic and their own
-    `meic.<login>` rows on Live → today.
+    readiness via `--login`, job `meic-live.<login>`) are the `?login=` of Live → today and their own
+    `meic.<login>` rows there.
   - **System page:** shows each live account's arm, each producer instance's daemon and log.
   - **Model a trade:** models against the account it was opened from.
 - **Single source of broker auth.** The console reads THE suite credential (`production:client_secret`

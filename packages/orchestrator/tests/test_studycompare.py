@@ -598,3 +598,8 @@ def test_with_only_observations_picked_the_verdict_facts_say_there_is_none():
             and facts[k]["words"] == "no recorded verdict"
         )
     assert facts["cleared"]["of"] == 4
+
+
+def test_the_glossary_says_which_declarations_read_the_tail_bar_at_two_years():
+    text = next(d["text"] for d in studycompare.DEFINITIONS if d["term"] == "Tail bar")
+    assert "two years" in text and "one year" in text and "item 147" in text

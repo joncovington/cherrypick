@@ -94,3 +94,12 @@ def test_a_study_judged_once_on_its_whole_run_says_so_not_design():
     p = _draft(one)["paragraph"]
     assert "`hold` fails the capital bar" in p and "in the whole run" in p
     assert "design" not in p
+
+
+def test_the_tail_bar_is_worded_at_the_bar_the_rule_declares():
+    assert "a bad year earned back within a year" in _draft()["paragraph"]
+    two = {**BLOCK, "rule": {**BLOCK["rule"], "tail": {"max_ratio": 2.0}}}
+    d = _draft(two)
+    assert "a bad year earned back within two years" in d["paragraph"]
+    assert "a bad year earned back within two years" in d["outcome"]
+    assert "within a year" not in d["paragraph"] and d["figures"] == []

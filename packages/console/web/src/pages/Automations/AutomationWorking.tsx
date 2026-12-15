@@ -7,6 +7,7 @@ import { FliesTile } from "../Flies/FliesSession";
 import { useAutomationReading } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { runLabel } from "../Builder/BuilderRunCard";
+import { modelledFlagText, withModelledHelp } from "../../components/ModelledMark";
 
 /**
  * "Is it working?" on one automation's page: its paper record set against its pinned Builder run. Every
@@ -56,6 +57,17 @@ const HELP: CardHelpContent = {
     </>
   ),
 };
+
+/**
+ * The mean tile's foot. With a floor close on either side (#1686), each side's mean without them and how
+ * many it leaves out, beside the whole means the tile's value keeps.
+ */
+export function meanFoot(paperN: number, paperMean: number | null | undefined, runN: number, runMean: number | null | undefined): string {
+  const base = "paper's net per trade beside the run's, both after fees and slippage";
+  if (paperN === 0 && runN === 0) return base;
+  const side = (m: number | null | undefined, n: number) => `${m === null || m === undefined ? "—" : fmtMoney(m)} (${String(n)} left out)`;
+  return `${base}; without floor closes: paper ${side(paperMean, paperN)} vs the run's ${side(runMean, runN)}`;
+}
 
 /** The sample tile's note when the run's own trades could not tell its mean from zero (`basis: "beyond_run"`). */
 export function beyondRun(runTrades: number, unit: "sessions" | "trades"): string {
@@ -269,7 +281,9 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
         title="mean trade"
         value={`${paper.mean === null || paper.mean === undefined ? "—" : fmtMoney(paper.mean)} vs ${fmtMoney(ref.mean ?? null)}`}
         tone="dim"
-        foot="paper's net per trade beside the run's, both after fees and slippage"
+        foot={meanFoot(paper.floor_settled ?? 0, paper.mean_priced, ref.floor_settled ?? 0, ref.mean_priced)}
+        help={withModelledHelp(undefined, { floor_settled: (paper.floor_settled ?? 0) + (ref.floor_settled ?? 0) }, "mean trade")}
+        flag={modelledFlagText({ floor_settled: (paper.floor_settled ?? 0) + (ref.floor_settled ?? 0) })}
       />
       {ref.percentiles && (
         <Card title="each trade on the usual range" collapseKey="automations-automation-strip" className="lv-12" help={HELP}>

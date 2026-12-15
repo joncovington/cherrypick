@@ -79,7 +79,17 @@ def _pull_via_server(name: str) -> str:
     finally:
         cn.close()
     row = dict(zip(cols, rows[0], strict=False)) if rows else {}
-    return str(row.get("message") or "pulled")
+    message = str(row.get("message") or "pulled")
+    if int(row.get("conflicts") or 0) > 0 and not _conflicted(message):
+        message = f"merge has conflicts: {message}"
+    return message
+
+
+def _conflicted(message: str) -> bool:
+    """True when the server's pull message says the merge did not land. On 2026-12-13 DOLT_PULL
+    answered "merge has unresolved conflicts or constraint violations", merged nothing, and raised
+    nothing, so the pull was recorded ok while the clone stayed where it was (#2066)."""
+    return "conflict" in message.lower() or "constraint violation" in message.lower()
 
 
 def _server_unreachable(exc: Exception) -> bool:
@@ -98,6 +108,8 @@ def _pull(repo: Path, via_server=_pull_via_server) -> dict:
         return {"ok": False, "reason": "not_a_dolt_clone"}
     try:
         message = via_server(repo.name)
+        if _conflicted(message):
+            return {"ok": False, "via": "server", "reason": message[:300]}
         return {"ok": True, "via": "server", "tail": [message]}
     except Exception as exc:  # noqa: BLE001 -- recorded below; a failed pull leaves the data where it was
         if not _server_unreachable(exc):

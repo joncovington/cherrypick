@@ -234,6 +234,8 @@ attempt (`entry_attempts.ic_order_id`, outcome `filled`). `python -m cherrypick.
 beside itself first, only NULL rows are written, a row with no filled attempt stays NULL, a second run
 changes nothing). Run it with the live loop stopped.
 
+**A closed row with no recorded fee reads the fee schedule's.** `core.ledgers.meic_fee_fill` prices a closed row that has a gross and no `fees`, and `python -m cherrypick.core.feefill --db <ledger>` prints each one as `{fee, estimated}` (read-only). On a live row the fee is marked `est. fee` (`fee_estimated`) until `fee_reconcile --apply` writes the broker's figure; a paper fee is modeled either way. A row the schedule cannot price stays n/r. The kill criteria score only the broker's figures. Readers date a condor's session by `trade_date`, falling back to the exit day, so a settlement written after midnight counts in the session it traded.
+
 **Paper portfolio model**: one portfolio per **(arm × symbol)**, each with its own
 `max_concurrent_ics` and daily budget (a shared budget starved whichever symbol ran last — IWM once
 went 1,313 iterations without a fill). `daily_ic_trade_target` is soft: past it the credit floor scales
@@ -253,6 +255,8 @@ preserve: [risk-profiles.md](risk-profiles.md#design-rationale).
 | `delta_source` / `delta_source_since` | `"stream"` / unset | Which delta picks the short strikes (and the call-delta ceiling): `"stream"`, the data feed's (it lags its quotes by about a minute), or `"computed"`, `core.chaindelta` from the chain's own mids at that instant. Loop-level, read from the top level by the paper loop and through the merged params by live, so every arm's menu shares one source. `delta_source_since` is the declared boundary: a validation replay uses `"stream"` for sessions before it, so it reproduces what they did, while a history run evaluates the rule as configured now. |
 | `max_wing_width` | `10` | Upper bound (points); the agent picks the width per entry |
 | `wing_widths_by_symbol` | per-symbol lists | Candidate widths per instrument, scanned widest-first (10 points is ~0.13% of SPX but ~3.4% of IWM). `DEFAULT` covers unlisted symbols |
+| `wing_selection_by_symbol` | `SPY`/`XSP`/`IWM` `narrowest`, `DEFAULT` `widest` | How to pick among clearing wing widths, per symbol: `widest`, `narrowest` or `fixed`. Outranks the arm-wide `wing_selection` for that symbol |
+| `stabilization_bars` | `2` | Completed 5-minute bars the stabilization gate reads, `2` or `3`, when `stabilization_entry` is on |
 | `equalize_credit` | `false` | Opt-in (per arm): also build put-wing/call-wing width-pair candidates and enter the most credit-balanced one that clears every gate, instead of widest-first. Hidden from every arm without the key, so existing books are untouched. `wing_width` records the wider wing; `put_wing`/`call_wing` on the row hold each side's own |
 | `quantity` | `1` | Contracts per IC |
 | `daily_ic_trade_target` | `200` | Guidance, never a cap — a never-binding backstop under independent sampling. `0` disables IC entries (ORB-only) |
@@ -341,7 +345,7 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
 - **The live loop is armed one day at a time (the flies/bwb posture).** `/live-meic-start`
   writes the arm record (`--install-task`, the agent path that prompts for nothing because the
   slash command already asked; a person arms with `--arm --confirm YES`, which prints `DISCLAIMER.md`
-  and refuses on any other word; `--disarm` is the old `--uninstall-task`; all in
+  and refuses on any other word; `--disarm` (alias `--uninstall-task`) disarms now; all in
   `cherrypick.core.live`), and each `--live` tick deletes
   it once stale or past `live.disarm_time`, before any broker read. **The arm gates new ICs only.** Unarmed, a tick whose book holds nothing today ends there without a broker call;
   one that holds an IC or a pending entry runs management only (fill confirmation, resting stops,
@@ -363,8 +367,9 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   through `core.killcriteria.gate`: reduced halves the order's quantity (at least one), blocked
   refuses new ICs and latches (`state/kill/meic.json`, a watchdog CRITICAL) until a person clears it;
   missing or malformed criteria refuse. A closed live IC since the criteria's `written` date with
-  **no net** (`pnl` or `fees` NULL) also refuses new ICs: the verdict skips a row with no net, so its loss would pass the drawdown and streak
-  check. The refusal names the ICs, does not latch (recording their `pnl` and `fees` is the fix) and,
+  **no net** (`pnl` or `fees` NULL), or a net that stands on the fee schedule's estimate (`fee_estimated`), also refuses new ICs: the verdict
+  reads only the broker's figures and skips such a row, so its loss would pass the drawdown and streak
+  check. The refusal names the ICs, does not latch (recording their `pnl` and the broker's `fees` is the fix) and,
   like every kill verdict, never holds back a fill confirmation, stop or force-close; earnings
   refuses on the same rows. Derived from the arm's replay with
   `python -m cherrypick.core.killcriteria derive --db <run dir> --schema meic_ic --arm <arm>`.

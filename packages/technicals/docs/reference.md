@@ -1,7 +1,7 @@
 # technicals reference
 
-Moved from the technicals CLAUDE.md. The store and adjustment, Dolt-reading, unsolved and scheduling
-sections at the end are the full text behind CLAUDE.md's condensed rules, under the same headings.
+The store and adjustment, Dolt-reading, unsolved and scheduling sections at the end are the full text
+behind CLAUDE.md's condensed rules, under the same headings.
 
 ## Solved rules (keep the numbers; re-score, do not re-litigate)
 
@@ -152,8 +152,7 @@ sections at the end are the full text behind CLAUDE.md's condensed rules, under 
   shared with manage. An early-close session builds no rows (`half-day
   session`). Which form an account takes is manage's (`candidates.lizard_fit`). **No tested edge**:
   item 140 failed.
-- **Our credit-spread list** (`creditspreads.py`, in the same `income-lists` file from version 2,
-  2026-10-24): the four chart setups' open positions entered on one of the last 5 closes, walked over
+- **Our credit-spread list** (`creditspreads.py`, in the same `income-lists` file from version 2): the four chart setups' open positions entered on one of the last 5 closes, walked over
   the history store as item 17's study walks them, a long setup a put spread and its mirror a call
   spread, on the income chains' `cs` block (the 30-45 day monthly, both sides, unthinned). The short
   is nearest 0.40 delta within 0.05; the pick is the user's rule, the widest long giving 30-40% of the
@@ -212,6 +211,9 @@ sections at the end are the full text behind CLAUDE.md's condensed rules, under 
     so each row carries `event_expiry_days` and the tabs flag one past `EARNINGS_WEEK_DAYS` (7) as a
     fortnight's or month's move; the record states its inside-the-move share over those within a week
     too. Which expiry to use is the user's call, unchanged.
+  - **History:** each name's past reports (the report dates, the reaction day's bar, the full ATM
+    straddle on the first expiry after it) are written to `earnings-calendar/history/<SYMBOL>.json`
+    by `scripts/fetch_earnings_history.py`, for the console's earnings rows.
   - **Spread:** the navigator spread, as target strikes.
   - **Sector:** Yahoo's (`scripts/fetch_sectors.py`, `paths.yahoo_sectors`), relabelled to the
     vendor's eleven sector names so the spelling never changed, else the vendor's frozen map
@@ -548,7 +550,7 @@ of trades from two days; every cell carries its `sessions`.
 
 ## The store holds raw; adjusted is computed
 
-`bars`, `splits`, `dividends` and `iv` hold what Dolt now states, upserted wholesale so an upstream
+`bars`, `splits`, `dividends` and `iv` hold what Dolt states, upserted wholesale so an upstream
 correction replaces the old row. Adjusted is `adjust.adjust` on read, so it rebuilds from raw and a
 restated dividend changes every reading at once.
 
@@ -688,8 +690,8 @@ stages, ranks or scoring though the universe lists SPX as a candidate; its chart
 
 Every job named below except `technicals-income-lists` and the late `-earnings-calendar` pass runs as a
 step of the orchestrator's `morning-data` or `evening-data` pipeline (`orchestrator/jobspec.PIPELINES`):
-in order, each no earlier than its time here, a failed landing stopping the steps that read it. The times
-and the `*_at` keys are unchanged; they are the earliest a step may start. See
+in order, each no earlier than its time here, a failed landing stopping the steps that read it. The
+`*_at` keys are the earliest a step may start. See
 `docs/operations.md#pipelines`.
 
 `technicals-land` (06:15 ET daily, after the 05:30 Dolt pull; config block `technicals`), enabled
@@ -709,10 +711,10 @@ is reported and never fails the bands).
 The rest run daily under the same `technicals` block (times ET, each overridable by its `*_at` key):
 `technicals-index-bars` 06:00, `-history` 06:20, `-fundamentals` 06:25 (the fair-value file is
 packages/fundamentals', read here by path), `-report` 06:30,
-`-stage-lists` 06:35, `-board` 06:45, `-earnings-record` 06:50, `-adjust-check` 06:55 (with the
+`-stage-lists` 06:35, `-stage-watchlists` 06:40 (off unless `technicals.stage_watchlists`; writes the broker's `cherrypick ...` watchlists), `-board` 06:45, `-earnings-record` 06:50, `-adjust-check` 06:55 (with the
 landing; exit 1 is the watchdog's failed-job warning); in the evening `-sectors` 18:40,
 `-yahoo-adjusted` 19:45 (Yahoo, no credential; both follow `technicals.adjust_check`),
 `-dollar-volume` 18:35 (the one that needs no Dolt: it follows the block's own switch),
 `-income-lists` 15:10 (after the 14:45 income chains, no Dolt; off with `market_report.income`),
 `-earnings-times` 18:45, `-securities` 18:48, `-iv-rank` 18:50, `-liquidity` 18:57,
-`-earnings-calendar` 19:10 (and a late pass at 23:40), `-dividends` 19:30, `-revisions` 20:15.
+`-earnings-calendar` 19:10 (and a late pass at 23:40), `-earnings-history` 19:20 (`technicals.earnings_history`, on by default), `-dividends` 19:30, `-revisions` 20:15.

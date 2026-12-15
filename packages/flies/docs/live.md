@@ -30,7 +30,7 @@ store, account numbers are always masked (`****1234`), and only strictly defined
 - **Entry window:** the live loop starts at `live.no_entry_before` (10:15), later than paper's 10:00,
   because under a one-at-a-time rule an early entry blocks the better slots.
 - **Completion:** the completing order rests as a Day limit at `live_orders.max_safe_completion_debit` the
-  moment the entry fills, and lives to `live.completion_cutoff` (the 16:00 close). Changing the cutoff is a
+  moment the entry fills, and lives to `live.completion_cutoff` (15:30 ET by default). Changing the cutoff is a
   live `completion_rule` break.
 - **Outright entries are not traded live.** They are off in paper too (`entry_modes` is `["legged"]`).
   Any live version would need a real buying-power check and a run through paper first.

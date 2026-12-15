@@ -61,7 +61,7 @@ python -m cherrypick.backtest run meic --arms <arm> --window all --from 2026-10-
 
 MEIC is the second module. A store is taken as recorded: nothing is checked against the recorder
 before a run. Every design evaluation is recorded as a trial; any window runs as often as asked. Reports go to `~/.cherrypick/data/backtest/results/` and nowhere else.
-`--provisional`, `--unvalidated-holdout` and `--spend-holdout` are still accepted so older commands run; they do nothing.
+`--provisional`, `--unvalidated-holdout` and `--spend-holdout` are accepted and do nothing.
 
 ## Signal studies
 

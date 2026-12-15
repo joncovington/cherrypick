@@ -193,8 +193,9 @@ the data is read, because a rule changed after the fact is no longer a test:
    judged on three bars, which suit a book run for capital efficiency, a small delta and no tail risk:
    - **capital:** each trade's net, less the T-bill rate on its buying power over the days it was
      held, is above zero with a one-sided t at the declared bar;
-   - **tail:** a bad year is earned back within a year: the 99th-percentile drawdown over one year of
-     trades (a bootstrap of the study's own trades) is smaller than a year of mean net;
+   - **tail:** a bad year is earned back within two years: the 99th-percentile drawdown over one
+     year of trades (a bootstrap of the study's own trades) is smaller than two years of mean net. A
+     study declared before item 147 is read at one year, the bar it was declared on;
    - **delta**, for a structure with net delta: its net less the same delta financed on the same
      capital is above zero, so the result is not just the market's direction.
    Holding the same delta in shares is not a rival. Same-capital rivals (a long call or put at the
@@ -394,7 +395,7 @@ plan.
 ## Reading a study's report
 
 The console's Backtest page (`/backtest`) draws all of this. It is read-only: rows are added from the
-command line, never from the page. Its tabs are `studies`, `queue`, `runs` and `data`.
+command line, never from the page. Its tabs are `studies`, `library`, `queue`, `sources`, `runs` and `data`.
 
 The page is always there, but **anything that shows the vendor's licensed data is shown only while
 those results may be**:
@@ -420,9 +421,9 @@ Open a tile for five tabs:
 
 - **report:** what the figures say, what to do next with the figure behind each suggestion, the gates in
   plain words, every arm charted by window, and each arm's long run year by year where the study wrote
-  one: the sessions it traded, net, worst drawdown and the market that year, with a row for the whole
-  run. A study under the yearly rule adds each year against bills: held, fell short, or too few trades
-  to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
+  one: net, worst drawdown and the market that year, a partial year marked where it starts or
+  stops, with a row for the whole run. A study under the yearly rule adds each year against bills:
+  held, fell short, or too few trades to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
   from fixed rules in `study-report`, never from a model.
 - **overview:** the decision and the run's figures, each arm's net a session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the

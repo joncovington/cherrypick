@@ -228,11 +228,13 @@ running net's place in the band at its own count (the band drawn 20 trades past 
 sample (`--declared`, the forward rule's `min_obs`, else computed), both entry rates, paper's exits
 by the engine's exit kind (trades, share, net) beside the run's share of each kind (`exits`), and
 the road ahead (`ahead`): the run's band of the next 20 trades started from paper's running net now,
-empty before the first trade. Its state
+empty before the first trade. Paper's floor closes are counted (`floor_settled`, also on each row)
+with the net and mean without them (`net_priced`, `mean_priced`) beside the whole figures, which
+every place, band and state reads. Its state
 is `no_reference`, `no_trades`, `too_few` (under 5 trades) or the running net's place.
 `read automation-readings --ids a=run[:declared],...` is every pinned automation's reading in one
 read, each cut to a row (state, licensed, paper's trades, place counts, net, mean and entry rate, the
-sample, the run's trades, mean and entry rate); a pair that cannot be read carries its own `error`.
+sample, the run's trades, mean and entry rate, and each side's `floor_settled` and `mean_priced`); a pair that cannot be read carries its own `error`.
 `read group-budget --ids a=run,b=run` reads a group's budget from its members' pinned Builder runs
 (`groupbudget.py`, pure): over the sessions every run covers, the most the members held at once
 (each trade's `risk` from its entry session through its exit session) rounded up to $50 as a max
@@ -310,8 +312,8 @@ automation that run stored, as the base, and every setting of the grid beside it
 automation driver over that run's span and store (`automation_backtest.prepare`, the Builder run's own
 choice); `base_matches_run` says whether the base gave the run's trades again, and `base_mismatch`
 (`exitgrid.base_mismatch`) where it did not: each session once, the run's only, the replay's only or
-both with other trades, and the half days among them, where the engine now makes no entry, so a run
-made before that rule differs there alone. A variant batch records both the same way. The grid is fixed in
+both with other trades, and the half days among them, where the engine makes no entry, so an
+older run differs there alone. A variant batch records both the same way. The grid is fixed in
 code (`AXES`), one setting changed at a time: credit stops at 1, 1.5, 2 and 3x, debit stops at 25, 50
 and 75%, profit targets at 25, 50 and 75%, a close 15, 60 or 120 minutes before a same-day expiry or 7,
 14 or 21 days before a later one, the width (legs placed by points from another leg) at 0.5, 1.5 and

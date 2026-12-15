@@ -1,8 +1,7 @@
 # Which levels the vendor's chart draws
 
 The vendor's data for a name carries every level it has computed: support, resistance, gap support
-and gap resistance, often 10–20 in all. Its chart page draws only a few of them. Our chart used to
-draw them all, which is why CSCO showed 18 lines where the vendor's chart showed four.
+and gap resistance, often 10–20 in all. Its chart page draws only a few of them. Ours draws the same few, so CSCO shows four lines, not 18.
 
 This is a **display rule**. It is not the unsolved question of how the vendor computes its levels
 in the first place (`level_selection.py`, the package CLAUDE.md's "Unsolved" section).

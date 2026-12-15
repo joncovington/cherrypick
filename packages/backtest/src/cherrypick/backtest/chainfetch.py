@@ -18,10 +18,11 @@ skips complete and empty requests and retries refused ones, so it is resumable a
 cheap; `refetch` replaces everything asked for. A fatal refusal (`vendor.FATAL`: the session was
 taken by another login) stops the run instead of marking every remaining request refused.
 
-**Settled refusals.** Some refusals are the vendor's fixed answer, the same on every retry
-(`SETTLED`: `stream_removed`, which it gives every time for history it does not serve, and
-`permission_denied`, the account's tier, and `corrupt_data`, a window it holds but serves cut off or
-the wrong width: a `vendor_error` whose text says so reads as it). A request refused again with the
+**Settled refusals.** Some refusals are the vendor's fixed answer, the same on every retry (`SETTLED`:
+`stream_removed`, which it gives every time for history it does not serve, and `permission_denied`, the
+account's tier, and `corrupt_data`, a window it holds but serves cut off or the wrong width: a
+`vendor_error` whose text says so reads as it; and `path_gap`, a path whose middle session the vendor
+answers with no data, a day-level answer and never a passing error). A request refused again with the
 same settled reason it was refused with before is counted `settled` in the report, so the research
 queue can tell a pass with nothing left the vendor will serve from one that fetched nothing it could
 have.
@@ -52,7 +53,7 @@ DB_NAME = "eod_chains.db"
 NO_DATA = "no_data"
 COMPLETE, EMPTY, REFUSED = "complete", "empty", "refused"
 #: Refusals the vendor repeats on every retry (see the module docstring): retrying cannot change them.
-SETTLED = frozenset({"stream_removed", "permission_denied", "corrupt_data"})
+SETTLED = frozenset({"stream_removed", "permission_denied", "corrupt_data", "path_gap"})
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS eod_chain_quotes (

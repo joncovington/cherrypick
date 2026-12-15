@@ -16,18 +16,29 @@ the same way, so modules can be compared. Flies is the reference implementation;
 - **Costs are separate.** Trading fees (commissions, exchange) and settlement (exercise, assignment,
   delivery) are different columns. Where a fee total includes settlement, it is subtracted once; where
   the split was never recorded, the total stays in fees and settlement reads `n/r` — never a zero.
-- **No fees recorded, no net.** A settled row whose fees were never recorded has no net: it reads
-  `n/r`, and so does every total, average and win rate built over it, never gross less $0. A row
-  with no net is neither a win nor a loss. The console's MEIC day series stop before the first day
-  holding such a row: that day reads `n/r`, and so does every cumulative, drawdown and ratio from it
-  on. The cumulative net card on a module's performance tab and on an arm's page stops each arm's
-  line before the first session holding a trade with no net, and says so under the chart; the
-  drawdown chart under it and the regime card's running net stop there too, each with its own line.
-  The drawdown's figures (current, deepest, typical, days to a new high) still read every session.
-  The rule is enforced where a ledger can close a row before its fees are known: MEIC and earnings
-  (`core.ledgers.ROW_NET`). Flies and bwb write their fees in the statement that closes the row, so
-  core and the console's flies and bwb readers subtract a missing fee as nothing; no settled row in
-  either ledger lacks one.
+- **No fees recorded: the schedule's fee, reconciled later.** The fees a trade pays are known
+  before it is placed, so a settled row whose fee was never recorded takes the fee schedule's figure
+  until the broker's is written over it. MEIC's whole-row fee (`core.fees.ic_row_fee`) is the open
+  fee, a close fee per close event and the settlement fee per in-the-money strike, the same charges
+  the paper engine books; earnings fills a missing cost side from `core.fees`' schedule, with no
+  slippage, except the exit of a position that ended at expiry, which paid settlement instead. Paper fees are modeled either way, so a filled paper row carries no marker. A filled
+  live MEIC row carries `fee_estimated` (`core.floortotals.KINDS`): it counts in every total,
+  comparison and forward reading, and only the live kill check leaves it out (`killcriteria`
+  names it beside the rows with no net). A row the schedule cannot price (no per-side endings, a
+  missing strike, width, settlement price, symbol or quantity) has no net: it reads `n/r`, and so
+  does every total, average and win rate over it, never gross less $0. A row with no net is
+  neither a win nor a loss. `core.ledgers` and `ROW_NET` apply the fill; `python -m
+  cherrypick.core.feefill --db <ledger>` prints it for a reader outside Python, and the console's
+  MEIC readers take it (`readers/meicFeeFill.ts`): a filled live row carries the `⚑ est. fee` chip in
+  its fees cell and the arm's cumulative card its flag. The console's MEIC day series stop before the
+  first day holding a row core cannot price: that day reads `n/r`, and so does every cumulative,
+  drawdown and ratio from it on. The cumulative net
+  card on a module's performance tab and on an arm's page stops each arm's line before the first
+  session holding a trade with no net, and says so under the chart; the drawdown chart under it and
+  the regime card's running net stop there too, each with its own line. The drawdown's figures
+  (current, deepest, typical, days to a new high) still read every session. Flies and bwb write
+  their fees in the statement that closes the row, so core and the console's flies and bwb readers
+  subtract a missing fee as nothing; no settled row in either ledger lacks one.
 - **Slippage is its own column and says which model it is.** Where the modelled fill already concedes
   it (flies, meic) it is inside gross — shown as a measure, never subtracted again. Where fills are at
   mid and slippage is charged as a cost (bwb, calendars, pmcc, curve, earnings) it is its own cost

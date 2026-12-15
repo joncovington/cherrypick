@@ -17,8 +17,7 @@ doubly so here because a zero credit floor cannot screen out an illusory opening
   so Mon–Thu enter that week's Friday, Friday enters the next: a 1-7 DTE ladder. The third Friday
   trades on its PM weekly; the AM-settled monthly is kept out by the root filter, never by the
   calendar. Computed from the calendar, asserted against the cache, never nearest-matched from the
-  chain. Plans flag `am_monthly_date`. **Deferred (backlog, not a break yet):** nearest-to-
-  `dte_target` with a minimum-DTE floor; `dte_target` stays in `defaults`, reserved and unused.
+  chain. Plans flag `am_monthly_date`. `dte_target` stays in `defaults`, reserved and unused.
 - **Cadence**: a new BWB every session per enabled book, ~5-7 concurrent per book. Position
   identity is `(symbol, book, entry_session)`.
 
@@ -200,10 +199,10 @@ refuses to arm while `modules.bwb.enabled` is false.
 | `entry_regime.py` | VIX9D / VIX / VIX3M read from the cache (read-only) at entry and stored on the position row (`entry_vix*`, `entry_regime_reason`). Recording only; ratios are derived on read. `split` cuts each arm's closed results by the VIX9D/VIX gate (`bwb regime-split`). |
 | `iv_premium.py` | read-side: implied at entry against realised to expiry from the position's own spot marks (5-min samples, ending on the settlement print), one row per (entry session, expiration) window, arms counted once. A path that starts late, ends early or has an in-session hole over 15 min is refused, never estimated (`bwb iv-premium`). |
 | `analytics.py` | the one query layer: nets, fire counts, trigger-tick coverage. |
-| `replay.py` | read-side threshold replay over `bwb_trigger_ticks` — a stubbed fast-follow. |
+| `replay.py` | read-side threshold replay over `bwb_trigger_ticks` (`replay_thresholds`, and `validate_against_real` against a real position). |
 | `addon_replay.py` | the add-on scored as its own trade (`bwb addon-replay`). |
 | `db.py`, `stream_request.py`, `cli.py` | the standard trio (`status`/`worksheet`/`fires`/`addon-missed`/`triggers`/`headline`/`replay`/`addon-replay`/`iv-premium`/`regime-split`/`live-gap`/`entry-context`). `db.live_db_path()` is the live ledger; `stream_request.register(live=True)` writes `bwb-live`'s request file. |
 | `live_loop.py` | the LIVE tick: dead-man's switch, orphan sweep, fill confirmation, the walk-down, official-print settlement, ONE gated entry attempt, then the paper pass over the live ledger with the fire seam swapped for order placement. |
 | `live_orders.py` | pure: order specs, the live floor, the walk-down's next limit, worst-case payoffs, margin caps with the add-on reserve. |
 | `broker_cli.py`, `credentials.py` | keyring service `bwbagent` (falling back to the shared login) and `live_gates`. Serializer, tick rounding, settlement price and arm record come from `cherrypick.core`, not copies. |
-| `fee_reconcile.py` | replaces a settled live row's estimated costs with the broker's cash flow; run daily by the supervisor's `bwb-fee-reconcile` job, whether or not live was armed, and by hand. |
+| `fee_reconcile.py` | replaces a settled live row's estimated costs with the broker's cash flow; run daily, while the module is enabled, by the supervisor's `bwb-fee-reconcile` job, whether or not live was armed, and by hand. |

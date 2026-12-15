@@ -10,8 +10,8 @@ cherrypick-gex is the GEX (gamma-exposure) engine and market recorder: it comput
 
 Commands to run the package, its tests and its lint are in [README.md](README.md#commands).
 
-Config: copy `config.example.json` → `config.json` (git-ignored); paths resolve relative to the config
-file's directory.
+Config: the machine's copy is `~/.cherrypick/config/gex.json` (see README Config); with none, the module
+reads `config.example.json`. Paths resolve relative to the config file's directory.
 
 ## Architecture
 

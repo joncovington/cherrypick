@@ -62,7 +62,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (`orchestrator/studychain.py`; item 76's script is the example).
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
   script and its test file, whose rule test fails until the declaration fills `RULE`. The script holds
-  only what the declaration decides: the correction log, an unfilled `RULE`, the `CHAIN`, `requests`,
+  only what the declaration decides: the correction log, an unfilled `RULE` (its tail bar already at
+  two years of mean net, `tail.max_ratio`: a script from item 147 on declares it and an earlier one
+  never does, which `rule.tail_boundary_problems` holds), the `CHAIN`, `requests`,
   `trades`, `report` and a `result_doc`, and a `main` that parses its command line with `study.cli`
   and hands its `plan` and `study` steps to `study.common.step` on its source,
   `chainsource.source(requests)` (the progress file, the study's own requested paths, their
@@ -375,7 +377,7 @@ is paper's arithmetic. Control always runs beside the named arms; every arm is p
 Runs made while history waited on a check against the recorder recorded no trial and carry a
 `provisional` mark in their stored report; the readout leaves that mark out (`readout.OLD_MARKS`),
 and the trial count covers only the runs since. `--provisional`, `--unvalidated-holdout` and
-`--spend-holdout` are still accepted, so older commands run, and do nothing.
+`--spend-holdout` are accepted and do nothing.
 
 Statistics (`stats.py`) are per session, never annualised: PSR, DSR at the trial count, minimum track
 record, and a stationary-bootstrap interval. The fill model is flies paper's own (`FILL_MODEL`).

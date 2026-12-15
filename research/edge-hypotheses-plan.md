@@ -82,7 +82,9 @@ re-judged. The arithmetic is `cherrypick.core.robustness`
     session. Data that starts in 2020 or later has no design part, so it takes no split.
 - **The three bars** (`cherrypick.backtest.study.checks`), each with its declared t bar, sample
   floor, trades per year, resamples and seed: capital (net less the bill on the buying power held),
-  tail (the 99th-percentile one-year drawdown under a year of mean net), and delta for a structure
+  tail (the 99th-percentile one-year drawdown under two years of mean net, written in `RULE` as
+  `tail.max_ratio` 2.0, from item 147 on by the owner's call of 2026-12-14; the register row's `rule`
+  words say it), and delta for a structure
   with net delta (net less the financed delta on the same capital). A pass needs every applicable
   bar. Holding the same delta in shares is not a rival; the same-capital rivals the user would pick
   are reported beside the verdict. Declarations already written keep their own rules, and one
@@ -678,6 +680,10 @@ file. The early items' provisional looks and pass tests are in
 ### 116. Does an SLV collar entered only when the call's implied vol is above the put's do better than shares, a put alone, a covered call and the collar entered otherwise?
 
 [Declaration](items/item116.md)
+
+### 117. A video's hedged put broken-wing butterfly on SPX: does it earn its keep after costs, on the capital it ties up?
+
+[Declaration](items/item117.md)
 
 ### 118. The flyagonal: a call broken-wing butterfly above SPX and a put diagonal below it across a weekend, out at a quarter of its risk
 

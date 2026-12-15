@@ -133,13 +133,15 @@ def test_a_run_with_too_few_trades_gives_no_reading():
     assert r["state"] == "no_reference" and "rows" not in r["paper"]
 
 
-def _ledger(path) -> None:
+def _ledger(path, floor: bool = False) -> None:
+    """The paper ledger; with `floor`, the `floor_settled` column, set on trade `a` alone."""
     conn = sqlite3.connect(path)
     conn.execute(
         "CREATE TABLE automations_positions (position_id TEXT, arm TEXT, symbol TEXT, quantity INTEGER, "
         "entry_value REAL, max_profit REAL, capital REAL, gross_pnl REAL, fees REAL, settlement REAL, "
         "slippage REAL, net_pnl REAL, exit_reason TEXT, exit_session TEXT, entry_session TEXT, status TEXT, "
-        "entry_time TEXT, exit_time TEXT, entry_spot REAL, exit_spot REAL)"
+        "entry_time TEXT, exit_time TEXT, entry_spot REAL, exit_spot REAL"
+        + (", floor_settled INTEGER)" if floor else ")")
     )
     for pid, arm, net, day, status, reason in [
         ("a", NAME, 12.0, "2026-11-11", "closed", "settlement"),
@@ -162,6 +164,8 @@ def _ledger(path) -> None:
         ("other", "missed"),
     ]:
         conn.execute("INSERT INTO automations_entries VALUES (?, 'SPX', '2026-11-10', ?)", (arm, outcome))
+    if floor:
+        conn.execute("UPDATE automations_positions SET floor_settled = 1 WHERE position_id = 'a'")
     conn.commit()
     conn.close()
 
@@ -171,8 +175,8 @@ def test_the_paper_record_is_this_automations_closed_trades_in_close_order(tmp_p
     _ledger(db)
     paper, entries = automationref.paper_record(str(db), NAME)
     assert paper == [
-        {"session": "2026-11-10", "net": -30.0, "exit": "stop"},
-        {"session": "2026-11-11", "net": 12.0, "exit": "settlement"},
+        {"session": "2026-11-10", "net": -30.0, "exit": "stop", "floor_settled": False},
+        {"session": "2026-11-11", "net": 12.0, "exit": "settlement", "floor_settled": False},
     ]
     assert entries == {"entered": 2, "missed": 1, "pending": 1}
     assert automationref.paper_record(str(tmp_path / "none.db"), NAME) == ([], {})
@@ -227,3 +231,76 @@ def test_a_computed_sample_larger_than_the_run_is_out_of_reach():
     assert r["sample"]["basis"] == "computed" and r["sample"]["needed"] <= len(wide)
     r = automationref.reading(_doc(thin), NAME, _paper(1, 2, 3, 4, 5), resamples=50, declared=5000)
     assert r["sample"] == {"needed": 5000, "basis": "declared", "have": 5}
+
+
+# Floor-settled paper trades (#1686): a figure without them beside the whole one, decided by
+# `core.floortotals` alone, and nothing the reading already gives moves.
+
+
+def test_the_paper_record_keeps_the_floor_marker(tmp_path):
+    db = tmp_path / "paper_trades.db"
+    _ledger(db, floor=True)
+    paper, _ = automationref.paper_record(str(db), NAME)
+    assert [t["floor_settled"] for t in paper] == [False, True]
+
+
+def _floor_paper() -> list[dict]:
+    paper = _paper(-45, 0, 45, 10, -5)
+    paper[0]["floor_settled"] = True
+    paper[3]["floor_settled"] = True
+    return paper
+
+
+def test_the_reading_sets_papers_figure_without_floor_closes_beside_the_whole():
+    p = automationref.reading(_doc(RUN_NETS), NAME, _floor_paper(), resamples=300)["paper"]
+    assert p["floor_settled"] == 2
+    assert p["net_priced"] == 40.0 and p["mean_priced"] == round(40 / 3, 2)
+    assert p["net"] == 5.0 and p["net"] == p["net_priced"] + (-45 + 10)
+    assert [r["floor_settled"] for r in p["rows"]] == [True, False, False, True, False]
+
+
+def test_every_paper_trade_a_floor_close_has_no_priced_figure():
+    paper = [dict(t, floor_settled=True) for t in _paper(1, 2, 3)]
+    p = automationref.reading(_doc(RUN_NETS), NAME, paper, resamples=300)["paper"]
+    assert p["floor_settled"] == 3 and p["net_priced"] is None and p["mean_priced"] is None
+
+
+def test_floor_closes_move_nothing_the_reading_already_gives():
+    marked = automationref.reading(_doc(RUN_NETS), NAME, _floor_paper(), resamples=300, seed=1)
+    plain = automationref.reading(_doc(RUN_NETS), NAME, _paper(-45, 0, 45, 10, -5), resamples=300, seed=1)
+    assert marked["state"] == plain["state"] and marked["sample"] == plain["sample"]
+    for k in ("counts", "net", "mean", "band_at", "ahead", "exits", "running_place"):
+        assert marked["paper"][k] == plain["paper"][k], k
+    strip = [{k: v for k, v in r.items() if k != "floor_settled"} for r in marked["paper"]["rows"]]
+    assert strip == [{k: v for k, v in r.items() if k != "floor_settled"} for r in plain["paper"]["rows"]]
+
+
+def test_the_floor_helper_is_the_only_place_that_decides(monkeypatch):
+    from cherrypick.core import floortotals
+
+    monkeypatch.setattr(floortotals, "is_floor", lambda row: True)
+    p = automationref.reading(_doc(RUN_NETS), NAME, _paper(1, 2, 3), resamples=300)["paper"]
+    assert p["floor_settled"] == 3 and p["mean_priced"] is None
+    assert all(r["floor_settled"] for r in p["rows"])
+
+
+def test_the_readings_row_carries_both_sides_floor_figures(tmp_path, monkeypatch):
+    own = tmp_path / "own"
+    own.mkdir()
+    monkeypatch.setattr(paths, "automations_dir", lambda licensed: tmp_path / "lic" if licensed else own)
+    doc = _doc(RUN_NETS)
+    doc["trades"][0]["floor_settled"] = True
+    (own / f"{RUN}.json").write_text(json.dumps(doc), encoding="utf-8")
+    db = tmp_path / "paper_trades.db"
+    _ledger(db, floor=True)
+    monkeypatch.setenv("AUTOMATIONS_DB_PATH", str(db))
+    mine = readout.automation_readings(f"{NAME}={RUN}:40")["readings"][NAME]
+    assert mine["paper"]["floor_settled"] == 1 and mine["paper"]["mean_priced"] == -30.0
+    assert mine["reference"]["floor_settled"] == 1
+    assert mine["reference"]["mean_priced"] == round((sum(RUN_NETS) + 50) / 99, 2)
+
+
+def test_the_tests_read_this_checkouts_reading():
+    from pathlib import Path
+
+    assert Path(__file__).resolve().parents[1] in Path(automationref.__file__).resolve().parents

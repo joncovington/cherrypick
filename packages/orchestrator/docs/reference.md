@@ -200,7 +200,7 @@ calls, with the suite stopped.
 **`upgrade`** (`orchestrator/upgrade.py`, the root `upgrade.*` wrappers) moves an install to a newer
 release and back, and is the one orchestrator command that stops the whole suite and changes the code
 on disk. Its refusals are the load-bearing part: a live loop armed today, an open live leg or pending
-order, or a live book it cannot read refuses and no flag overrides it; `--force-window` waives the
+order, or a live book it cannot read refuses and no flag overrides it. A standing arm (ladder, `live.arm_persists`) refuses only inside its trading window, a trading day from 08:00 ET to its disarm time plus grace; outside it the record survives the upgrade and is kept. A per-day arm refuses at any hour. `--force-window` waives the
 quiet window (derived from the job table by `quiet_window`, never written down) and nothing else.
 Everything outside goes through `Ports`, so the tests run the flow on fakes. A ZIP install unzips into
 a NEW sibling folder, never over the old; a rollback restores the pre-upgrade backup because ledgers

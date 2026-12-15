@@ -383,7 +383,7 @@ function Against({ against }: { against: StudyAgainstBills | null }) {
   return <td className={tone}>{against.words}</td>;
 }
 
-/** One arm's years and its whole-run row; the figures, sessions and market words are the study's.
+/** One arm's years and its whole-run row; the figures, partial-year words and market words are the study's.
  *  A yearly study adds each year against bills, its last column. */
 function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
   const yearly = arm.all.against !== null || arm.years.some((y) => y.against !== null);
@@ -392,7 +392,6 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
       <thead>
         <tr>
           <th>year</th>
-          <th>sessions</th>
           <th>net</th>
           <th>worst drawdown</th>
           <th>market</th>
@@ -402,8 +401,10 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
       <tbody>
         {arm.years.map((y) => (
           <tr key={y.year}>
-            <td>{y.year}</td>
-            <td>{y.sessions}</td>
+            <td>
+              {y.year}
+              {y.span ? <span className="muted">{` ${y.span}`}</span> : null}
+            </td>
             <td className={signTone(y.net)}>{fmtCash(y.net)}</td>
             <td className={signTone(y.drawdown)}>{fmtCash(y.drawdown)}</td>
             <td>{y.market ?? "—"}</td>
@@ -412,9 +413,8 @@ function LongRunTable({ arm }: { arm: StudyLongRunArm }) {
         ))}
         <tr className="study-long-run-all">
           <td>
-            <b>ALL</b>
+            <b>ALL</b> {plural(arm.all.years, "year")}
           </td>
-          <td>{plural(arm.all.years, "year")}</td>
           <td className={signTone(arm.all.net)}>{fmtCash(arm.all.net)}</td>
           <td className={signTone(arm.all.drawdown)}>{fmtCash(arm.all.drawdown)}</td>
           <td>every market above</td>
@@ -464,8 +464,8 @@ export function LongRun({ tables }: { tables: StudyLongRun[] }) {
         )),
       )}
       <p className="muted study-report-note">
-        Reported beside the verdict, never judged. A year&apos;s sessions are the weekdays the arm traded; &ldquo;from&rdquo; is the month
-        its coverage began or widened.
+        Reported beside the verdict, never judged. A partial year says where it starts or stops: &ldquo;from&rdquo; is the month its
+        coverage began or widened, &ldquo;to&rdquo; the run&apos;s last day.
       </p>
       <BillsNote tables={tables} />
     </section>
