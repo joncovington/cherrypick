@@ -82,7 +82,9 @@ re-judged. The arithmetic is `cherrypick.core.robustness`
     session. Data that starts in 2020 or later has no design part, so it takes no split.
 - **The three bars** (`cherrypick.backtest.study.checks`), each with its declared t bar, sample
   floor, trades per year, resamples and seed: capital (net less the bill on the buying power held),
-  tail (the 99th-percentile one-year drawdown under a year of mean net), and delta for a structure
+  tail (the 99th-percentile one-year drawdown under two years of mean net, written in `RULE` as
+  `tail.max_ratio` 2.0, from item 147 on by the owner's call of 2026-12-14; the register row's `rule`
+  words say it), and delta for a structure
   with net delta (net less the financed delta on the same capital). A pass needs every applicable
   bar. Holding the same delta in shares is not a rival; the same-capital rivals the user would pick
   are reported beside the verdict. Declarations already written keep their own rules, and one

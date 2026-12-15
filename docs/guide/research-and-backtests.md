@@ -193,8 +193,9 @@ the data is read, because a rule changed after the fact is no longer a test:
    judged on three bars, which suit a book run for capital efficiency, a small delta and no tail risk:
    - **capital:** each trade's net, less the T-bill rate on its buying power over the days it was
      held, is above zero with a one-sided t at the declared bar;
-   - **tail:** a bad year is earned back within a year: the 99th-percentile drawdown over one year of
-     trades (a bootstrap of the study's own trades) is smaller than a year of mean net;
+   - **tail:** a bad year is earned back within two years: the 99th-percentile drawdown over one
+     year of trades (a bootstrap of the study's own trades) is smaller than two years of mean net. A
+     study declared before item 147 is read at one year, the bar it was declared on;
    - **delta**, for a structure with net delta: its net less the same delta financed on the same
      capital is above zero, so the result is not just the market's direction.
    Holding the same delta in shares is not a rival. Same-capital rivals (a long call or put at the

@@ -62,7 +62,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   (`orchestrator/studychain.py`; item 76's script is the example).
 - **A new study starts from the scaffold:** `python tools/study_new.py itemNN <name>` writes its
   script and its test file, whose rule test fails until the declaration fills `RULE`. The script holds
-  only what the declaration decides: the correction log, an unfilled `RULE`, the `CHAIN`, `requests`,
+  only what the declaration decides: the correction log, an unfilled `RULE` (its tail bar already at
+  two years of mean net, `tail.max_ratio`: a script from item 147 on declares it and an earlier one
+  never does, which `rule.tail_boundary_problems` holds), the `CHAIN`, `requests`,
   `trades`, `report` and a `result_doc`, and a `main` that parses its command line with `study.cli`
   and hands its `plan` and `study` steps to `study.common.step` on its source,
   `chainsource.source(requests)` (the progress file, the study's own requested paths, their
