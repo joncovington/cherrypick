@@ -341,7 +341,7 @@ export interface StudyTailReference {
 /** One arm's long run, year by year over the parts its verdict read; reported, never judged. */
 export interface StudyLongRunArm {
   arm: string;
-  /** Null or absent for a result written before the study kit split by band. */
+  /** Null or absent for a result that carries no band split. */
   bands?: StudyLongRunBands | null;
   tailReference?: StudyTailReference | null;
   years: StudyLongRunYear[];

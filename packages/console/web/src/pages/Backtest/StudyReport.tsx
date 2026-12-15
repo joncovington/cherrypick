@@ -509,7 +509,7 @@ function judgedByYear(arm: StudyLongRunArm): boolean {
 }
 
 /** An arm's long run: by VIX band where the study wrote one, year by year under the yearly rule
- *  and for a result written before the band split, then its tail beside the market's. */
+ *  and for a result with no bands, then its tail beside the market's. */
 function ArmLongRun({ arm }: { arm: StudyLongRunArm }) {
   const rows = arm.bands?.rows ?? [];
   const years = rows.length === 0 || judgedByYear(arm);

@@ -423,10 +423,11 @@ Open a tile for five tabs:
   plain words, every arm charted by window, and each arm's long run where the study wrote one. It is
   drawn by VIX band: the trades entered with the prior close in each band, their net, mean and
   t against bills (a dash under 30 trades), with a row for the whole run, and the arm's tail ratio
-  beside the same figure for holding SPY over the same window. A result written before the band
-  split is drawn year by year: net, worst drawdown and the market that year, a partial year marked
-  where it starts or stops. A study under the yearly rule keeps its years above the bands and adds each year against bills:
-  held, fell short, or too few trades to count, with its hard years marked, and "held in N of M" for the whole run. Every sentence comes
+  beside the same figure for holding SPY over the same window. A result with no bands is drawn year
+  by year: net, worst drawdown and the market that year, a partial year marked where it starts or
+  stops. A study under the yearly rule keeps its years above the bands and adds each year against
+  bills: held, fell short, or too few trades to count, with its hard years marked, and "held in N of
+  M" for the whole run. Every sentence comes
   from fixed rules in `study-report`, never from a model.
 - **overview:** the decision and the run's figures, each arm's net a session and its running net.
 - **declaration:** the measure, the sample, the pass test and the rival explanations, as written before the
