@@ -92,8 +92,39 @@ def test_a_same_day_ledger_gives_each_symbols_span_from_its_complete_sessions(tm
     conn.commit()
     conn.close()
     spans = stores._shape(db)["tables"]["vendor_sessions"]["symbols"]
-    assert spans == {"ABC": {"first": "2026-11-13", "last": "2026-11-16", "sessions": 2},
-                     "XYZ": {"first": "2026-11-16", "last": "2026-11-16", "sessions": 1}}  # fmt: skip
+    assert spans == {"ABC": {"first": "2026-11-13", "last": "2026-11-16", "sessions": 2,
+                             "years": {"2026": 2}},
+                     "XYZ": {"first": "2026-11-16", "last": "2026-11-16", "sessions": 1,
+                             "years": {"2026": 1}}}  # fmt: skip
+
+
+def test_a_ledger_span_counts_each_years_complete_sessions(tmp_path):
+    # A store whose early years are thin (SPY's 0DTE before daily expiries) must say so year by year:
+    # spread evenly, its whole-span count reads a full recent year as short of it.
+    db = tmp_path / "SPY-60s-full.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE vendor_sessions (symbol TEXT, trade_date TEXT, status TEXT, reason TEXT)")
+    conn.executemany("INSERT INTO vendor_sessions VALUES ('SPY', ?, ?, NULL)", [
+        ("2020-01-03", "complete"), ("2020-01-03", "complete"), ("2025-12-04", "complete"),
+        ("2026-01-02", "complete"), ("2026-01-05", "complete"), ("2026-01-06", "refused")])  # fmt: skip
+    conn.commit()
+    conn.close()
+    spy = stores._shape(db)["tables"]["vendor_sessions"]["symbols"]["SPY"]
+    assert spy["years"] == {"2020": 1, "2025": 1, "2026": 2}
+
+
+def test_a_cached_shape_from_before_the_yearly_counts_is_counted_again(tmp_path):
+    db = tmp_path / "SPY-60s-full.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE vendor_sessions (symbol TEXT, trade_date TEXT, status TEXT, reason TEXT)")
+    conn.execute("INSERT INTO vendor_sessions VALUES ('SPY', '2026-01-02', 'complete', NULL)")
+    conn.commit()
+    conn.close()
+    st = db.stat()
+    old = {"key": f"{st.st_size}:{int(st.st_mtime)}", "shape": {"tables": {}}}
+    cache = {db.name: old}
+    shape = stores._cached_shape(db, cache, recount=True)
+    assert shape["tables"]["vendor_sessions"]["symbols"]["SPY"]["years"] == {"2026": 1}
 
 
 def test_progress_counts_an_addition_from_its_own_plan_and_its_rows_in_the_shared_store(tmp_path):

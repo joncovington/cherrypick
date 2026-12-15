@@ -181,9 +181,10 @@ def kill_verdict(config: dict, db_path: str, *, latch: bool = True) -> dict:
 
     A closed live IC since the criteria were written with no net (`pnl` or `fees` NULL -- the
     2026-06-29 stop was recorded that way) also blocks, from 2026-10-25: the verdict skips a row with
-    no net (n/r is not a zero), so its loss would be invisible to the drawdown and the streak. It
-    does not latch -- recording the row's `pnl` and `fees` is the fix -- and, like every kill verdict,
-    it stops new entries only."""
+    no net (n/r is not a zero), so its loss would be invisible to the drawdown and the streak. A row
+    whose net stands on the schedule's estimated fee (`fee_estimated`, #1858) blocks the same way:
+    the verdict reads only the broker's figures. It does not latch -- recording the row's `pnl` and
+    the broker's `fees` is the fix -- and, like every kill verdict, it stops new entries only."""
     import sqlite3
 
     try:
@@ -207,7 +208,8 @@ def kill_verdict(config: dict, db_path: str, *, latch: bool = True) -> dict:
             "state": _kill.BLOCKED,
             "reasons": [
                 f"{len(blind)} closed live IC(s) since the criteria were written have no net (pnl or"
-                f" fees unrecorded: {ids}); record their pnl and fees in the live ledger before another entry"
+                f" fees unrecorded, or the fee only estimated: {ids}); record their pnl and fees in the"
+                " live ledger before another entry"
             ],
         }
     return verdict

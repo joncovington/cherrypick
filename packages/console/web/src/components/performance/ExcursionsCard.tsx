@@ -1,5 +1,6 @@
 import { fmtMoney } from "../../lib/format";
 import type { ExcursionsResult } from "../../lib/api";
+import type { ArmDistributions } from "@console/shared";
 import { Card } from "../DataTable";
 import { HelpSection, type CardHelpContent } from "../CardHelp";
 import { Tile } from "./Tile";
@@ -19,11 +20,65 @@ const EXCURSIONS_HELP: CardHelpContent = {
       </p>
       <p>
         On an arm&apos;s page that arm is drawn in colour, over every other arm&apos;s positions in one faint layer, so it reads against the
-        whole tab. Hover gives the picked arm&apos;s positions; the tiles stay the whole tab&apos;s.
+        whole tab. Hover gives the picked arm&apos;s positions, and the tiles are the arm&apos;s own medians.
+      </p>
+      <p>
+        Where a module&apos;s arms hold the same lots (ladder), a median over every arm would count one lot once per arm holding it, so the
+        tab gives one row per arm in place of the two tiles.
       </p>
     </HelpSection>
   ),
 };
+
+/** Positions left out, each count with its reason: `12 — no usable mark …; 1 — no position 'x'`. */
+const leftOutWords = (counts: [string, number][]): string => counts.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ");
+
+/** One row per arm: its priced positions, its own MAE and MFE medians, and how many it left out. */
+function ByArmTable({ byTag, notPricedByTag }: { byTag: ArmDistributions; notPricedByTag: Record<string, Record<string, number>> }) {
+  const tags = [...new Set([...Object.keys(byTag), ...Object.keys(notPricedByTag)])].sort();
+  if (tags.length === 0) return <p className="muted">no positions in this window</p>;
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>arm</th>
+            <th className="num">priced</th>
+            <th className="num">MAE median</th>
+            <th className="num">MFE median</th>
+            <th className="num">left out</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tags.map((tag) => {
+            const d = byTag[tag];
+            const out = Object.entries(notPricedByTag[tag] ?? {});
+            const left = out.reduce((n, [, k]) => n + k, 0);
+            return (
+              <tr key={tag}>
+                <td>{tag === "" ? "(no arm)" : tag}</td>
+                <td className="num">{String(d?.mae.n ?? 0)}</td>
+                {d === undefined || d.mae.n === 0 ? (
+                  <td className="num muted" colSpan={2}>
+                    none priced
+                  </td>
+                ) : (
+                  <>
+                    <td className="num pnl-neg">{fmtMoney(d.mae.median)}</td>
+                    <td className="num pnl-pos">{fmtMoney(d.mfe.median)}</td>
+                  </>
+                )}
+                <td className="num muted" title={leftOutWords(out) || undefined}>
+                  {left === 0 ? "none" : `${String(left)} not priced`}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 /**
  * MAE/MFE (packages/core/docs/module-map.md) -- the deepest a position went against its entry and the
@@ -42,7 +97,7 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
     );
   }
 
-  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag } = excursions.data;
+  const { positions, maeDistribution, mfeDistribution, notPriced, notPricedByTag, distributionByTag, armsShareLots } = excursions.data;
   // An arm's page counts its own positions left out, never the whole module's. A reading from a server
   // older than the split has no per-arm counts: it says none rather than the module's as the arm's.
   const unpriced = Object.entries(arm === null ? notPriced : (notPricedByTag?.[arm] ?? {})).sort((a, b) => b[1] - a[1]);
@@ -54,6 +109,16 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
   const shown = picked === null ? positions : positions.filter((p) => p.tag === picked);
   const others = picked === null ? [] : positions.filter((p) => p.tag !== picked && Number.isFinite(p.mae) && Number.isFinite(p.mfe));
   const absent = arm !== null && picked === null;
+  // An arm's page reads that arm's own medians where core splits them by arm, and says "none priced"
+  // for an arm with none: never the module's. Only an older server's reading falls back to the tab's.
+  const split = arm !== null && distributionByTag !== undefined;
+  const own = split ? distributionByTag[arm] : undefined;
+  const nonePriced = split && (own === undefined || own.mae.n === 0);
+  const mae = own?.mae ?? maeDistribution;
+  const mfe = own?.mfe ?? mfeDistribution;
+  const pooledOnArm = arm !== null && !split;
+  // Arms that hold the same lots (ladder) read per arm on the tab: a pooled median counts a lot per arm.
+  const perArm = armsShareLots === true && arm === null && distributionByTag !== undefined;
 
   const width = 1150;
   const height = 320;
@@ -131,23 +196,27 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
 
   return (
     <Card title="excursions (MAE / MFE)" collapseKey="performance-excursions" help={EXCURSIONS_HELP}>
-      <div className="stats-grid">
-        <Tile
-          label={picked === null ? "MAE median" : "MAE median · all arms"}
-          value={fmtMoney(maeDistribution.median)}
-          tone={maeDistribution.median === null ? "dim" : "neg"}
-          n={maeDistribution.n}
-        />
-        <Tile
-          label={picked === null ? "MFE median" : "MFE median · all arms"}
-          value={fmtMoney(mfeDistribution.median)}
-          tone={mfeDistribution.median === null ? "dim" : "pos"}
-          n={mfeDistribution.n}
-        />
-      </div>
-      {unpriced.length > 0 && (
+      {perArm ? (
+        <ByArmTable byTag={distributionByTag} notPricedByTag={notPricedByTag ?? {}} />
+      ) : (
+        <div className="stats-grid">
+          <Tile
+            label={pooledOnArm ? "MAE median · all arms" : "MAE median"}
+            value={nonePriced ? "none priced" : fmtMoney(mae.median)}
+            tone={nonePriced || mae.median === null ? "dim" : "neg"}
+            n={nonePriced ? 0 : mae.n}
+          />
+          <Tile
+            label={pooledOnArm ? "MFE median · all arms" : "MFE median"}
+            value={nonePriced ? "none priced" : fmtMoney(mfe.median)}
+            tone={nonePriced || mfe.median === null ? "dim" : "pos"}
+            n={nonePriced ? 0 : mfe.n}
+          />
+        </div>
+      )}
+      {!perArm && unpriced.length > 0 && (
         <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
-          not priced, so left out: {unpriced.map(([reason, n]) => `${String(n)} — ${reason}`).join("; ")}
+          not priced, so left out: {leftOutWords(unpriced)}
         </p>
       )}
       {absent && positions.length > 0 && (
@@ -180,6 +249,11 @@ export function ExcursionsCard({ excursions, arm = null }: { excursions: Excursi
               </>
             )}
           </div>
+          {perArm && (
+            <p className="muted" style={{ marginTop: "0.4rem", fontSize: 12 }}>
+              A lot several arms hold is one dot per arm, drawn on top of each other.
+            </p>
+          )}
         </>
       )}
     </Card>

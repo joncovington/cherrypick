@@ -82,6 +82,30 @@ def test_the_verdict_needs_every_applicable_bar():
     assert ck.verdict(f, nv, None)["verdict"] == ck.FAIL
 
 
+def between_the_bars():
+    """A steady earner whose 99th-percentile year drawdown is between one and two years of its net."""
+    return steady(500, 10.0, 300.0, seed=4)
+
+
+def test_the_tail_bar_passes_at_the_declared_multiple_of_a_years_net():
+    nets = between_the_bars()
+    old = ck.tail_check(nets, per_year=250, min_n=200, **BOOT)
+    assert old["year_net"] < old["drawdown_p99_year"] < 2 * old["year_net"] and old["verdict"] == ck.FAIL
+    new = ck.tail_check(nets, per_year=250, min_n=200, max_ratio=2.0, **BOOT)
+    assert new["verdict"] == ck.PASS
+    assert {k: v for k, v in new.items() if k != "verdict"} == {
+        k: v for k, v in old.items() if k != "verdict"
+    }
+    assert set(old) == {"n", "per_year", "mean", "year_net", "drawdown_p99_year", "mean_block", "verdict"}
+
+
+def test_a_loser_fails_the_tail_bar_at_any_multiple():
+    assert (
+        ck.tail_check(steady(300, -1.0, 5.0), per_year=250, min_n=200, max_ratio=2.0, **BOOT)["verdict"]
+        == ck.FAIL
+    )
+
+
 def test_no_bar_has_a_default_a_declaration_must_fix():
     import inspect
 
@@ -92,6 +116,8 @@ def test_no_bar_has_a_default_a_declaration_must_fix():
     ):
         params = inspect.signature(fn).parameters
         assert {k for k in required if params[k].default is inspect.Parameter.empty} == required
+    # The tail bar's multiple is the one default: a rule written before it was declarable reads at one year.
+    assert inspect.signature(ck.tail_check).parameters["max_ratio"].default == 1.0
 
 
 def test_the_tail_bar_keeps_its_precision_on_returns_as_well_as_dollars():

@@ -4,11 +4,13 @@ import type {
   StudyAdvice,
   StudyAdviceKind,
   StudyAgainstBills,
+  StudyBandRow,
   StudyDigest,
   StudyDigestRow,
   StudyGate,
   StudyLongRun,
   StudyLongRunArm,
+  StudyLongRunBands,
   StudyLongRunYear,
   StudyMeasure,
   StudyMeasureKey,
@@ -17,6 +19,7 @@ import type {
   StudyReportArm,
   StudyReportVerdict,
   StudyStat,
+  StudyTailReference,
   StudyTally,
 } from "@console/shared";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
@@ -195,12 +198,41 @@ function toYear(v: unknown): StudyLongRunYear | null {
   if (year === null || net === null) return null;
   return {
     year,
-    sessions: s(r["sessions"]) ?? "",
+    span: s(r["span"]) ?? "",
     n: n(r["n"]),
     net,
     drawdown: n(r["drawdown"]),
     market: s(r["market"]),
     against: toAgainst(r["against"]),
+  };
+}
+
+function toBands(v: unknown): StudyLongRunBands | null {
+  const r = rec(v);
+  if (!Array.isArray(r["rows"])) return null;
+  const rows = list(r["rows"]).map((x): StudyBandRow | null => {
+    const b = rec(x);
+    const band = s(b["band"]);
+    const count = n(b["n"]);
+    if (band === null || count === null) return null;
+    return { band, top: n(b["top"]), n: count, net: n(b["net"]), mean: n(b["mean"]), t: n(b["t"]) };
+  });
+  const words = s(r["words"]);
+  if (rows.some((x) => x === null) || (rows.length === 0 && words === null)) return null;
+  return { rows: rows.filter(nonNull), words };
+}
+
+function toTailReference(v: unknown): StudyTailReference | null {
+  const r = rec(v);
+  const bar = n(r["bar"]);
+  const m = rec(r["market"]);
+  const symbol = s(m["symbol"]);
+  if (bar === null || symbol === null) return null;
+  return {
+    bar,
+    ratio: n(r["ratio"]),
+    why: s(r["why"]),
+    market: { symbol, from: s(m["from"]), to: s(m["to"]), weeks: n(m["weeks"]), ratio: n(m["ratio"]), words: s(m["words"]) },
   };
 }
 
@@ -213,6 +245,8 @@ function toLongRunArm(v: unknown): StudyLongRunArm | null {
   if (arm === null || years.length === 0 || net === null) return null;
   return {
     arm,
+    bands: toBands(r["bands"]),
+    tailReference: toTailReference(r["tail_reference"]),
     years,
     all: {
       years: n(all["years"]) ?? years.length,

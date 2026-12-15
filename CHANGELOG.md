@@ -11,7 +11,215 @@ beyond the latest release.
 
 ## [Unreleased]
 
+### In detail
+
+- **A path fetch whose sample the vendor leaves with the same hole twice is done, not failed.** A path
+  missing a middle session the vendor answers with no data (`path_gap`) is now one of the settled
+  refusals, so a repeat pass that finds only those holes again ends done with a warning instead of
+  holding its study's chain.
+- **`doctor` no longer warns about a streamer that is down off-hours.** Outside the session a producer
+  is down by design and the watchdog starts it at the first in-session tick, so `doctor` now reads it
+  OK, as the watchdog does. One that watches `overnight_symbols` still warns when down in extended
+  hours, since it is meant to be up then.
+
+## v0.17.1 — 2026-12-14 — the docs catch up
+A documentation release: nothing that runs changed. Every page was read against v0.17.0's code and
+corrected, and the automation Builder has a guide page of its own, with size and budget in depth.
+
+### Upgrading
+
+- **From v0.17.0:** `python packages/orchestrator/run.py upgrade`. No restart of the supervisor is needed
+  and there is no data migration; restart the console if you want its Help pages to show the new guide.
+
 ### What's new
+
+- **A guide page for the automation Builder.** [Building an automation](docs/guide/automation-builder.md)
+  walks through the Builder from a preset to a saved arm: each part of the form, size and budget in
+  depth (the four size modes, where an allocation comes from, group allocation and limits,
+  compounding, a budget too small for one contract, how a backtest sizes), the backtest and its
+  result, declaring a change as research, and switching it on in its group.
+
+### In detail
+
+- **The docs match v0.17.0.** A review of every page against the code: the ladder's live path and
+  arms, MEIC's estimated fee and session dating, the console's current tabs, the jobs the
+  operations table missed, the retired modules marked as such, and dated notes removed.
+
+## v0.17.0 — 2026-12-14 — the ladder goes live
+The ladder trades live. Its order path, shipped dry-run in v0.16.0, can now hold a standing arm
+that runs every trading day until a person disarms it, with a paper twin beside it that copies its
+decisions, a 4pm close-reset arm, and its lots, history and today tab behind the ladder page's
+Paper/Live selector. MEIC's live record reads as it should: a condor's fee comes from the broker's fills (or the
+fee schedule, marked est. fee, until they arrive), each session is dated by the day it traded, and
+pooled figures count arms only. The console's warnings became chips with hover cards, and a run of
+tabs was folded or removed with redirects. Research gained a lot: studies queue themselves, read
+again, write their own register rows, and share one copy of their plumbing. An ordinary upgrade
+from v0.16.0, with no data migration; the new jobs need `supervise --restart`.
+
+### Upgrading
+
+- **From v0.16.x:** `python packages/orchestrator/run.py upgrade` (or `upgrade.cmd` / `./upgrade.sh`).
+  It refuses while a live loop can run or holds a position, as every upgrade does; a standing ladder
+  arm refuses only inside its trading window (a trading day, 08:00 ET to its disarm time plus
+  grace), so run it in the evening or at a weekend and the arm is kept. Afterwards run
+  `python run.py supervise --restart` (it loads the new `attribution-meic`, `research-auto-queue`,
+  `library-requeue`, `fullset-refresh`, `technicals-stage-watchlists` and
+  `technicals-earnings-history` jobs) and restart the console. No data migration: each module
+  updates its own tables on first open.
+- **Nothing new trades on its own.** The ladder's `live.arm_persists` ships false and its live path
+  ships in dry-run; arming stays a typed `YES`. The weekly-put group in automations and the stage
+  watchlists sync (which writes watchlists at the broker) ship off.
+- **Return on risk on past trades:** run `python run.py manage`, then
+  `python -m cherrypick.manage trades --year <year> --apply` for each year you want filled.
+- **The first stock-minute fetch is large.** The backtest's stock minute store (#1999) fills on its
+  first scheduled fetch; expect it to run for hours the first night.
+- **MEIC live figures move**, not because anything traded differently: a condor with no recorded fee
+  now carries the schedule's fee, marked est. fee, until the broker's fill replaces it, and a
+  condor that settled after midnight counts in the session it traded.
+- **Measurement boundaries** fall at the ladder's standing arm, its live-shadow twin and the
+  close-reset arm (from 2026-12-09), the automations' `-roll` arms (from 2026-12-10), and MEIC's fee
+  fill. Compare across them with that in mind.
+
+### What's new
+
+- **The ladder's arm can stand** (#1924, #1925, #1940). With `live.arm_persists` true, the arm command
+  writes a standing record: the live job runs every trading day from 08:00 ET to the disarm cutoff
+  until a person disarms it. The watchdog halts a tick still running past the cutoff.
+- **A paper twin shadows the live ladder** (#1926–#1929). The `live-shadow` arm copies the live
+  loop's decisions on paper, so the two can be compared lot for lot; `run.py backfill` fills its
+  history from the live record.
+- **A close-reset ladder arm** (#1992). It latches at the first tick at or after 16:00 and starts the
+  next session's ladder from that close.
+- **The ladder's live book is in the console** (#1951, #1954, #1958, #1961, #1965, #2034), under the
+  ladder page's Paper/Live selector, with a today
+  tab that says what happened (#1617, #1894, #1622), its lots on the positions page at the bid
+  before fees (#2032, #2035, #2030), and its history (#2069). A live tick that cannot read a mark
+  keeps its resting buys (#2071, #2072).
+- **MEIC's live record is complete.** A condor's fee comes from the broker's fills, or from the fee
+  schedule marked est. fee until they arrive; an estimated fee is never scored by the kill criteria
+  (#2070, #2073). The live arm reads through `live_arm` (#1809, #1825, #1862), pooled figures count
+  arms only (#1761, #1777, #1783), and the session bands live in core (#1948).
+- **Warnings are chips** (#2021–#2026). Each page's warnings sit at the top right as chips with hover
+  cards; extras open from a blue chip. A universe chip (#2017), an earnings reaction read (#2019,
+  #2020) and a jade lizards screener tab (#2060, #2062, #2063) are new; several tabs were folded or
+  removed, and their old addresses redirect.
+- **Automations can roll the short leg** (#1983), close a position from the command line
+  (`run.py close`, #1993), and run the weekly put as a group (#1917, shipped off).
+- **The streamer can watch symbols overnight** (#1962): `streamer.overnight_symbols`, empty by
+  default.
+- **The technicals module can sync stage watchlists** to the broker each morning (#2056, #2057, off by
+  default) and records each name's earnings history each evening (#2018).
+- **The backtest has stock minutes** (#1999), a long XSP store (#2043) and index bars
+  (`fetch_index_bars`, #2009); the queue waits for Dolt (#1638) and can be stopped (#1844).
+- **Every closed trade records its return on risk** (#2053).
+
+- **A replaced study says what replaced it.** `tools/supersede_study.py` marks a closed study's
+  register row with the item that now answers its question (`superseded_by`); the register check
+  refuses a mark on an open row, one naming no row or itself, and a cycle. The studies board carries
+  the mark, what each item replaces, and what each study is judged on (`forward`, `replay+forward`
+  or `replay`). The Studies tab shows them as chips: `replaced → #N`, `replaces #M`, and a blue
+  `forward` on a study its forward block judges.
+- **A forward-only study's chain no longer reads "missing".** A study its forward block judges alone,
+  with no script by design, shows its script step as forward only and a Forward read step, with what
+  it waits on, in place of "nothing queued yet".
+- **A study is one read over its window unless a split is asked for.** A new declaration judges
+  its whole window once (`splits: []`); a design/holdout split at 2020-01-01 is the owner's request,
+  not the default. The backtest runner no longer spends a holdout: any window runs as often as
+  asked, and `--spend-holdout` is accepted and does nothing. A study with a declared split still
+  reads its holdout part only after a design pass.
+- **A new study on a minute store starts from the scaffold.** `python tools/study_new.py itemNN <name>
+  --minute` writes a study that reads the full sessions of a declared window from one minute store, as
+  items 122-124 do, with no plan or fetch step: the shared kit opens the store read-only, refuses while
+  the vendor's licence allows no new work, runs its smoke on the window's first sessions, and writes a
+  fingerprint of what the study read.
+- **A new study can record its mid fill beside the verdict's.** A study on the shared kit whose
+  replay also prices each trade at mid returns both fills, and its rows file carries the mid fill
+  beside the one its verdict read, cut to the same parts, so Compare › studies shows it under the mid
+  toggle. The verdict still reads the verdict's fill only.
+- **New studies share one copy of their plumbing** (#2000). `cherrypick.backtest.study.common` holds the
+  results folder, the Treasury rate reader, the read-only chain store, the zero-bid two-sided quote test
+  and the licence note, each pinned by test to the recorded script it came from. No finished script
+  imports it, and a test keeps it so, because an edit to a module a script imports marks its recorded
+  result stale; a rebuilt study moves onto it in its own pull request. Its `step` runs a script's `plan`
+  and `study` steps, so a study from `tools/study_new.py` now holds only what its declaration decides
+  (`RULE`, `CHAIN`, `requests`, `trades`, `report`, `result_doc`) and hands the rest to the kit. The
+  kit is split by shape (a base, a chain or minute-store source, an observation's writer, and the
+  command line), and a script is stamped with its own shape's modules and what they import, so a
+  change to one shape marks only that shape's results stale, and a change to the command line none.
+- **A library candidate our data does not cover can be screened as an adapted copy.** `library_screen.py
+  adapt` writes a copy with one named change, monthly expiries only or a daily entry at the close, only
+  where the copy is covered and the original is not. The copy names the candidate it came from, is
+  checked against it every time it is read, counts as new tries in the library once it is planned, and
+  shows on the library tab as adapted. `library_queue` takes `candidate` to queue one copy.
+- **A library candidate our data did not cover is screened once it is.** The library tab's Not covered
+  lists each candidate the screen refused for coverage, with each missing input and what could cover
+  it (adding the underlying to the full set, with its request estimate; the nearest store; monthlies).
+  It starts no fetch. The hourly `library-requeue` job runs such a screen again once our data covers
+  it; a screen that failed for any other reason is left alone.
+- **A signal can read an indicator some bars back, a run of lows or highs, and IBS.** Any indicator
+  takes `ago: n` ("yesterday's RSI"), `consecutive` takes `price` (three lower lows), and the internal
+  bar strength is a new indicator. The Builder offers each, and the scout is told which keys write them.
+  A backtest over end-of-day chains now gives today's forming daily bar the session's own high and low.
+- **An automation can close after a set number of sessions.** The exit `hold_sessions: n` closes in
+  the last five minutes of the nth trading session after the entry session, in paper and the backtest
+  alike, and the scout may give it to a share signal it found.
+- **A forward-only study from item 117 on is read again too** (#1956). The queue no longer records a
+  `no verdict` from a study whose script declares `REREAD_DAYS`: the study stays declared and the
+  auto-queue reads it again. A pass or a fail is recorded as before.
+- **The scout's verifier excuses only what the schema forces.** The one-a-day limits, a window of at
+  most 10 minutes ending at the close (for "at the close", or a daily rule that names no time) or
+  starting at the open, and an index traded through its fund (the S&P 500 as SPY) are not
+  differences; anything else still is. The scout itself quotes each passage exactly, leaves out a rule
+  behind a paywall or one its page leaves open, writes a daily rule that names no time at the close,
+  and gives a share signal the weekdays and limits every automation needs.
+- **The studies board counts a tracker's paper sample** (#1953). A study script with no chain may declare
+  its paper `SAMPLE`, and the board counts it: item 69 reads "Paper cycles: 2 of 40" until its 40 cycles
+  are in, then asks for its script to be run and the verdict recorded.
+- **A forward-only study is read again** (#1946). A study script may declare `REREAD_DAYS`; once the
+  study has been read and its newest result says only `no verdict`, the `research-auto-queue` job
+  queues its chain again that many days later. Item 107 is read weekly. The studies board says when
+  such a study is read again instead of asking for a verdict, and a study whose script has no chain
+  (item 69's tracker) no longer asks to have one queued.
+- **The scout no longer invents option structures** (#1919). Each candidate names what its source
+  traded. A rule traded in options keeps the source's structure. A rule traded in shares comes back as
+  its signal and direction alone, and becomes one candidate per structure set in `advisor.structures`
+  (the example config: a long vertical bought at 0.50 delta, 5 wide, and a long butterfly with its
+  body at 0.30 delta, wings 5, the nearest expiry 30 days out, each risking at most $300), on calls
+  for a long signal and puts for a short one, each screened and counted on its own. The verifier
+  judges the instrument with the rule. A share rule's exits are only those read on the underlying
+  (a touch, a signal, an event), and every structure setting must be given: none is filled from a
+  default. Unset, share-sourced candidates are refused. The automations module gains a strategy-type
+  table and `cli scout-structures`.
+- **The scout checks its own sources** (#1907). After the module's check, a second call to the same
+  model, with web fetch alone, opens each candidate's cited pages and says whether the passage is on
+  the page and whether the automation matches the published rule completely. A candidate is admitted
+  only with an opened source whose passage is on its page, a rule it matches, and a rule complete; the verdict is kept in the batch either way, with the verifier's
+  model id and cost. If the verifier fails, the batch is still written and every candidate is refused
+  as not verified.
+- **The scout has a model of its own and shows what each run cost** (#1905). `advisor.scout_model`
+  names the scout's model (the example config sets `sonnet`); unset, it falls back to
+  `advisor.deep_model`, and `--model` still overrides both. A config that names neither is an error that
+  asks no model. Each run's output and its batch keep what the call reported it used: its cost at list
+  prices, turns, web searches, and tokens, searches and cost per model. The batch's model id is the
+  model asked, not whichever model cost the most.
+
+- **A model call loads none of your own Claude Code settings.** Every fenced call (the scout, the
+  variants, the narratives) now passes `--setting-sources=`, so it inherits no advisor model, hook or
+  plugin from your settings. An advisor model named there was being asked on every scout run and cost
+  more than the answer.
+
+- **A gate on the opening range's width** (#1906). `opening_range_width_pct` takes the session's first
+  `minutes` and passes when its high less its low, in percent of the low, is within `min` and `max`. It
+  fails until the range is done. A published breakout that states a minimum range width can now be
+  written as it was published.
+
+- **The ladder's dry run checks the sell too (#1496).** With the live loop armed in dry-run, each buy it
+  would place is now followed by the broker's own dry run of the `GTC Ext` sell that buy would lead to, on
+  a hypothetical lot priced by the planner's own rule. The broker's answer (order type, fee lines,
+  buying-power effect) is journaled as a `sell_check` row beside the intent; nothing is placed and no lot,
+  order or position is written. It rides on `live.validate_dry_run`.
+
+- **The idea search tries ADX and reward over risk** (#1641). Two more entry-time features join its menu: ADX(14) at the prior close, and the session's first entry's reward over risk. A backtest trade now records its structure's maximum profit beside its risk, so runs made from now on carry the ratio; an older run reads none for it, and a filter never fires on a session it cannot read. The wider menu raises the bar every later search must beat, and no recorded result moves.
 
 - **Declare writes the register row itself** (#1772). Declaring an idea, a setting or a variant the
   Builder found asks for its mechanism, one sentence on why it might hold, and writes its register
@@ -163,7 +371,23 @@ beyond the latest release.
   Its "as a unit" card counts every rule's refusals and says what bound each (the count, or the lean
   already held on that symbol). Nothing to do unless you set one.
 
-### Fixes
+### In detail
+
+- **A MEIC condor settled after midnight stays in the session it traded.** Core dated a condor's
+  session by its exit timestamp, so live trade 14 (2 Nov), whose settlement was written at 00:39 on
+  3 Nov, counted as a 3 Nov trade: pm-200's performance tab read 7 sessions and a worst session of
+  -$756.64, two days' losses as one. A condor's session is now its `trade_date`. No paper row moves.
+
+- **A backtest suggestion names monthlies a licensed store holds.** Where a rule on any expiry was not
+  covered, the suggestion asked only our own stores whether monthlies would cover it, so a licensed
+  monthlies store went unnamed and the library's Not covered tab showed no fix for SPY's month-end
+  candidates. Monthlies are now asked as the need is, and a licensed store's answer is marked licensed.
+- **`ladder shadow` judges the decision, not the share count (#1496).** A live dry-run buy and a paper
+  lot at the same level now read `agree` whatever size each was bought at; a sizing gap was reading as a
+  mismatch (live sizes from its own `lot_dollars`, paper from the arm's). Each side's lot size and the
+  shares it implies are shown beside the verdict, with a `sizing` note on a paired row and the
+  `sizing_gaps` and `live_off_config` counts in the summary. `differs` is gone. The sizes are read from
+  the config as it stands, since neither ledger stores them.
 
 - **A session cut short is not a quiet one (#1736).** An arm's calendar read the 2 Dec outage (the
   host down 09:45–20:37 ET) as a session its loop ran and closed nothing in. A session the loop made

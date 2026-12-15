@@ -119,6 +119,14 @@
       "card": null,
       "viewport": "1500x1000",
       "sources": ["packages/console/web/src/pages/System/SystemTabs.tsx", "packages/console/web/src/lightbox/manifests/SystemLightbox.tsx"]
+    },
+    {
+      "file": "automations-builder.png",
+      "route": "automations/builder",
+      "clicks": ["New"],
+      "card": null,
+      "viewport": "1500x1000",
+      "sources": ["packages/console/web/src/pages/Builder/BuilderPage.tsx", "packages/console/web/src/pages/Builder/BuilderForm.tsx", "packages/console/web/src/pages/Builder/BuilderFields.tsx"]
     }
   ],
   "manual": [

@@ -55,7 +55,7 @@ does anything to your account.
 | --- | --- |
 | `dxlink` | The console's own live-quote connection. `idle` is normal when no page is watching live quotes: the console then reads the shared stream cache. `error` is amber and worth a look. |
 | `read-only credential` | Amber. The saved broker credential cannot place orders, so the broker dry-run check is off. Nothing else is affected. |
-| One chip per producer | `streamer`, `meic`, `earnings`, `calendars`, `gex` and so on, each with the age of its last event, for example `streamer 13s`. Green is on time against that producer's own schedule; red with a warning mark is over its limit. Click one to open its page. |
+| One chip per producer | `streamer`, `meic`, `earnings`, `ladder`, `gex` and so on, each with the age of its last event, for example `streamer 13s`. Green is on time against that producer's own schedule; red with a warning mark is over its limit. Click one to open its page. |
 | `module switches unknown` | Amber. The console could not read which modules are on, so it shows every page, including any that are off. |
 | `watchdog OK` | The watchdog's verdict and how many minutes since it last ran. Anything other than OK is amber. |
 | `morning GREEN`, `YELLOW` or `RED` | The morning report's phase, with how many of its measured gates were met. |
@@ -77,6 +77,11 @@ you are standing on is always listed, so a link someone sent you still works.
 Every tab has its own address: the page, a slash, then the tab. For example, the Live page's positions
 tab is `/live/positions`. A tab stays open when you reload, and you can bookmark or share it. The page's
 bare address opens its first tab.
+
+### Warning chips
+
+A page's warnings sit at its top right as chips. Hover a chip, or tab to it, for its card. Extra detail opens
+from a blue chip.
 
 ### The experimental chip
 

@@ -239,6 +239,49 @@ def test_a_need_no_store_holds_says_so_and_names_monthlies_when_they_would_cover
     assert "monthly" not in enrollment.suggestion(arm, {}, TODAY, _sources())["needs"][0]
 
 
+def _licensed_monthlies(own=None):
+    """Our own stores hold no monthlies at five minutes, or `own` where given; a licensed store holds
+    them. Every expiry is held by nobody."""
+    calls = []
+    vendor = {"source": "vendor-mid-spy", "first": "2020-01-02", "through": "2026-11-13"}
+
+    def coverage(
+        inventory, field, symbol, start, end, *, cadence=None, expiry=None, licensed=False, only=None, **_
+    ):
+        calls.append((field, expiry, licensed))
+        hit = (vendor if licensed else own) if expiry == "monthly" else None
+        if hit is None:
+            return {"covered": False, "best": None, "sources": []}
+        return {"covered": True, "best": hit["source"], "sources": [hit]}
+
+    coverage.calls = calls
+    return coverage
+
+
+def test_monthlies_a_licensed_store_covers_are_named_only_where_the_licence_allows_new_work():
+    arm = fresh(symbol="SPY", expiry={"kind": "at_least", "days": 14},
+                entry={"kind": "time", "at": "15:30", "window": 5})  # fmt: skip
+    s = enrollment.suggestion(arm, {}, TODAY, _licensed_monthlies(), licensed_ok=True)
+    chain = s["needs"][0]
+    assert chain["expiry"] == "all" and not chain["covered"]
+    assert chain["monthly"] == {
+        "source": "vendor-mid-spy",
+        "first": "2020-01-02",
+        "through": "2026-11-13",
+        "licensed": True,
+    }
+    shut = _licensed_monthlies()
+    s = enrollment.suggestion(arm, {}, TODAY, shut)
+    assert "monthly" not in s["needs"][0]
+    assert not any(licensed for _f, expiry, licensed in shut.calls if expiry == "monthly")
+    # Our own store is preferred, and the licensed one not asked, when it holds the monthlies.
+    dolt = {"source": "dolt-chains", "first": "2019-02-09", "through": "2026-11-13"}
+    own = _licensed_monthlies(dolt)
+    s = enrollment.suggestion(arm, {}, TODAY, own, licensed_ok=True)
+    assert s["needs"][0]["monthly"] == dolt
+    assert not any(licensed for _f, expiry, licensed in own.calls if expiry == "monthly")
+
+
 def test_the_driver_replays_a_chain_only_from_a_store_it_can_read():
     """A same-day chain from a recorder-schema store, a later expiry at the close from end-of-day chains,
     and one inside the session from the full set's 1- and 5-minute stores; never a study's own intraday

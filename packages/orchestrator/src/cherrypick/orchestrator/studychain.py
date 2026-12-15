@@ -27,6 +27,11 @@ before the ET date the chain is queued (a fetch that runs through the last finis
   `step-2`, ...), each after the one before, so a later pass retries what an earlier one could
   not get, and a pass with nothing left to do is done. A plan that must plan again from what was
   fetched declares its second plan and fetch steps explicitly.
+- A step may declare `"once": true`: a setup step (the full set's probe) that `queue-chain` queues and the
+  nightly refresh (`fullsetrefresh`) leaves out. No later step should read its `output`.
+- A forward-only study, whose rows arrive after its declaration, may declare `REREAD_DAYS = N` beside its
+  CHAIN (1 to `MAX_REREAD_DAYS`): once it has been read, the auto-queue job (`studyautoqueue`) queues
+  the chain again N days after its last row finished, while its newest result says only `no verdict`.
 - Every step is checked before any row is added: one live row per name, and each kind's arguments. A
   chain is queued whole or not at all.
 
@@ -38,16 +43,21 @@ from __future__ import annotations
 import ast
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core import calendar as _cal
+from cherrypick.core import clock as _clock
 from cherrypick.core import home as _home
 
 from . import researchqueue as rq
 
-STEP_KEYS = frozenset({"step", "kind", "args", "task_args", "output", "priority", "repeat"})
+STEP_KEYS = frozenset({"step", "kind", "args", "task_args", "output", "priority", "repeat", "once"})
 #: The most passes a repeated fetch unrolls to.
 MAX_REPEAT = 10
+#: The longest a forward-only study may wait between reads (`REREAD_DAYS`).
+MAX_REREAD_DAYS = 90
 
 
 def step_names(step: str, repeat: int = 1) -> list[str]:
@@ -80,6 +90,62 @@ def read_chain(script: Path, name: str = "CHAIN", subs: dict[str, str] | None = 
     return []
 
 
+def read_reread(script: Path) -> int | None:
+    """The script's `REREAD_DAYS`, a whole number of days from 1 to `MAX_REREAD_DAYS`, or None when it
+    declares none. Read by parsing, as the CHAIN is; any other value is a `BadChain`."""
+    tree = ast.parse(Path(script).read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "REREAD_DAYS" for t in node.targets
+        ):
+            try:
+                days = ast.literal_eval(node.value)
+            except ValueError as exc:
+                raise BadChain(f"{Path(script).name}: REREAD_DAYS must be a literal") from exc
+            if type(days) is not int or not 1 <= days <= MAX_REREAD_DAYS:
+                raise BadChain(f"{Path(script).name}: REREAD_DAYS is a whole number, 1 to {MAX_REREAD_DAYS}")
+            return days
+    return None
+
+
+#: A `SAMPLE`'s keys, and the units it may count.
+SAMPLE_KEYS = frozenset({"module", "schema", "arm", "since", "needed", "unit"})
+SAMPLE_UNITS = ("cycles", "sessions")
+#: The largest sample a script may declare.
+MAX_SAMPLE = 1000
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}$")
+
+
+def read_sample(script: Path) -> dict | None:
+    """The script's `SAMPLE`, or None when it declares none: the paper sample a study with no CHAIN
+    waits for before its script is run by hand, counted on the board (`forwardcheck.sample_count`)
+    and never judged. `module`, `schema` (a `core.ledgers` reader) and `arm` name the closed paper
+    trades, `since` the first session counted, `needed` the count declared, and `unit` what one
+    session of them is called. Read by parsing; anything else is a `BadChain`."""
+    tree = ast.parse(Path(script).read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "SAMPLE" for t in node.targets
+        ):
+            name = Path(script).name
+            try:
+                s = ast.literal_eval(node.value)
+            except ValueError as exc:
+                raise BadChain(f"{name}: SAMPLE must be a literal") from exc
+            if not isinstance(s, dict) or set(s) != SAMPLE_KEYS:
+                raise BadChain(f"{name}: SAMPLE has exactly {', '.join(sorted(SAMPLE_KEYS))}")
+            if not all(isinstance(s[k], str) and s[k] for k in ("module", "schema", "arm", "since")):
+                raise BadChain(f"{name}: SAMPLE's module, schema, arm and since are non-empty text")
+            if not _ISO_DAY.match(s["since"]):
+                raise BadChain(f"{name}: SAMPLE's since is a day, YYYY-MM-DD")
+            if type(s["needed"]) is not int or not 1 <= s["needed"] <= MAX_SAMPLE:
+                raise BadChain(f"{name}: SAMPLE's needed is a whole number, 1 to {MAX_SAMPLE}")
+            if s["unit"] not in SAMPLE_UNITS:
+                raise BadChain(f"{name}: SAMPLE's unit is one of {', '.join(SAMPLE_UNITS)}")
+            return s
+    return None
+
+
 def check(chain, name: str = "CHAIN") -> list[dict]:
     if not isinstance(chain, (tuple, list)) or not chain:
         raise BadChain(f"{name}: CHAIN must be a non-empty tuple of steps")
@@ -99,6 +165,8 @@ def check(chain, name: str = "CHAIN") -> list[dict]:
                 )
             if type(repeat) is not int or not 1 <= repeat <= MAX_REPEAT:
                 raise BadChain(f"{name}: step {s['step']!r}: repeat is a whole number, 1 to {MAX_REPEAT}")
+        if "once" in s and type(s["once"]) is not bool:
+            raise BadChain(f"{name}: step {s['step']!r}: once is true or false")
         for n in step_names(s["step"], repeat):
             if n in seen:
                 raise BadChain(f"{name}: step {n!r} appears twice")
@@ -136,6 +204,12 @@ def _fill(value: Any, subs: dict[str, str]) -> Any:
     return value
 
 
+def previous_session(today: date | None = None) -> str:
+    """The last finished session: the trading day before `today` (the ET date now, unless given). The
+    one source of the chain's `{last_session}` and of the night a refresh runs through."""
+    return _cal.previous_trading_day(today or _clock.now_et().date()).isoformat()
+
+
 def plan_rows(
     chain: list[dict],
     study: str,
@@ -147,10 +221,7 @@ def plan_rows(
     """The rows a chain queues, in order: each one's study, step, kind, task args, output and after.
     `last_session` fills `{last_session}` (the trading day before today ET, unless a caller fixes it)."""
     if last_session is None:
-        from cherrypick.core import calendar as _cal
-        from cherrypick.core import clock as _clock
-
-        last_session = _cal.previous_trading_day(_clock.now_et().date()).isoformat()
+        last_session = previous_session()
     subs = {"results": results.as_posix(), "home": _home.home().as_posix(), "last_session": last_session}
     rows, prev = [], after
     for s in chain:

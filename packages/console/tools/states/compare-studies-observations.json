@@ -1,0 +1,5091 @@
+{
+  "route": "/compare/studies?s=item9001,item9002,item9300,item9301",
+  "note": "Compare \u203a studies with observations, all invented: two verdict studies, a replay of both whose readings fill their \u201cnot replayed here\u201d cells, and a new structure. The same file answers the replay alone (?s=item9300) and observations only (?s=item9300,item9301), on both fills.",
+  "widths": [
+    1440,
+    768,
+    390
+  ],
+  "expect": [
+    "observation",
+    "via 9300",
+    "no rule, so no verdict",
+    "read by item 9300, item 9301"
+  ],
+  "api": {
+    "/api/compare/studies": {
+      "ok": true,
+      "data": {
+        "fill": "model",
+        "columns": [],
+        "definitions": [],
+        "facts": [],
+        "detail": null,
+        "withheld": false,
+        "studies": [
+          {
+            "study": "item9001",
+            "id": 9001,
+            "title": "An invented put spread held to the close",
+            "hypothesis": null,
+            "status": "rejected",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9002",
+            "id": 9002,
+            "title": "An invented put spread stopped at one credit",
+            "hypothesis": null,
+            "status": "rejected",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9300",
+            "id": 9300,
+            "title": "Items 9001 and 9002 replayed over each other's sessions: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9301",
+            "id": 9301,
+            "title": "An invented iron condor beside them: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9302",
+            "id": 9302,
+            "title": "An invented intraday map",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": false,
+            "why": "no rows file",
+            "verdictFill": null,
+            "fills": [],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9303",
+            "id": 9303,
+            "title": "An invented skate",
+            "hypothesis": null,
+            "status": "declared",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": false,
+            "why": "no result",
+            "verdictFill": null,
+            "fills": [],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": null
+          }
+        ]
+      },
+      "error": null
+    },
+    "/api/compare/studies?s=item9001%2Citem9002%2Citem9300%2Citem9301&fill=model": {
+      "ok": true,
+      "data": {
+        "fill": "model",
+        "columns": [
+          {
+            "key": "c0",
+            "from": "2020-01-02",
+            "through": "2021-12-31",
+            "whole": false,
+            "judged": [
+              "item9001"
+            ],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c1",
+            "from": "2022-01-03",
+            "through": "2023-12-29",
+            "whole": false,
+            "judged": [
+              "item9002"
+            ],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c2",
+            "from": "2020-01-02",
+            "through": "2023-12-29",
+            "whole": true,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9301"
+            ]
+          }
+        ],
+        "studies": [
+          {
+            "study": "item9001",
+            "id": 9001,
+            "title": "An invented put spread held to the close",
+            "hypothesis": null,
+            "status": "rejected",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": "model",
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [
+              {
+                "key": "judged",
+                "from": "2020-01-02",
+                "through": "2021-12-31",
+                "judged": true
+              }
+            ],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": "fail",
+                "why": "the design part failed on capital",
+                "baseline": true,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "verdict",
+                    "words": null,
+                    "verdict": "fail",
+                    "n": 240,
+                    "capitalT": 0.21,
+                    "deltaT": 0.11,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 4.2,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.38,
+                    "deltaT": 0.19,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 7.5,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": "item9300"
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.26,
+                    "deltaT": 0.13,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 5.1,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "stop1",
+                "verdict": "fail",
+                "why": "the design part failed on capital",
+                "baseline": false,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "verdict",
+                    "words": null,
+                    "verdict": "fail",
+                    "n": 240,
+                    "capitalT": -0.17,
+                    "deltaT": -0.08,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -3.4,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "empty",
+                    "words": "replayed for part of this window",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9002",
+            "id": 9002,
+            "title": "An invented put spread stopped at one credit",
+            "hypothesis": null,
+            "status": "rejected",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": "model",
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [
+              {
+                "key": "judged",
+                "from": "2022-01-03",
+                "through": "2023-12-29",
+                "judged": true
+              }
+            ],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": "fail",
+                "why": "the design part failed on capital",
+                "baseline": true,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": -0.09,
+                    "deltaT": -0.04,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -1.8,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": "item9300"
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "verdict",
+                    "words": null,
+                    "verdict": "fail",
+                    "n": 240,
+                    "capitalT": 0.13,
+                    "deltaT": 0.07,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 2.6,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.04,
+                    "deltaT": 0.02,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 0.9,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "stop1",
+                "verdict": "fail",
+                "why": "the design part failed on delta",
+                "baseline": false,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "verdict",
+                    "words": null,
+                    "verdict": "fail",
+                    "n": 240,
+                    "capitalT": 0.47,
+                    "deltaT": 0.23,
+                    "bars": {
+                      "capital": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "pass",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 9.3,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "empty",
+                    "words": "replayed for part of this window",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9300",
+            "id": 9300,
+            "title": "Items 9001 and 9002 replayed over each other's sessions: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": {
+              "replays": {
+                "r_hold": {
+                  "study": "item9001",
+                  "arm": "hold"
+                },
+                "q_hold": {
+                  "study": "item9002",
+                  "arm": "hold"
+                }
+              },
+              "alreadyRead": "Those sessions were already read by items 9001 and 9002, in an invented scenario."
+            }
+          },
+          {
+            "study": "item9301",
+            "id": 9301,
+            "title": "An invented iron condor beside them: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": -0.3,
+                    "deltaT": -0.15,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -6.0,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.16,
+                    "deltaT": 0.08,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 3.3,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": -0.07,
+                    "deltaT": -0.03,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -1.4,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {},
+              "alreadyRead": null
+            }
+          }
+        ],
+        "definitions": [
+          {
+            "term": "Capital bar",
+            "text": "Net return on the buying power held beats the bill rate."
+          }
+        ],
+        "facts": [
+          {
+            "key": "passed",
+            "count": 0,
+            "of": 4,
+            "words": "arms passed on their recorded verdict",
+            "rule": "recorded verdicts over every arm of the comparable picks; observations have none and are left out"
+          },
+          {
+            "key": "cleared",
+            "count": 1,
+            "of": 9,
+            "words": "readings clear all three bars",
+            "rule": "reading cells where every bar passes and Holm did not refuse; observations' cells included"
+          },
+          {
+            "key": "delta_only",
+            "count": 1,
+            "of": 4,
+            "words": "verdicts missed on the delta bar alone",
+            "rule": "recorded fails whose only failing bar is delta"
+          }
+        ],
+        "detail": {
+          "cumulative": [
+            {
+              "study": "item9001",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  300
+                ],
+                [
+                  "2020-03-15",
+                  600
+                ],
+                [
+                  "2020-04-15",
+                  900
+                ],
+                [
+                  "2020-05-15",
+                  1200
+                ],
+                [
+                  "2020-06-15",
+                  1500
+                ],
+                [
+                  "2020-07-15",
+                  1800
+                ],
+                [
+                  "2020-08-15",
+                  2100
+                ],
+                [
+                  "2020-09-15",
+                  2400
+                ],
+                [
+                  "2020-10-15",
+                  2700
+                ],
+                [
+                  "2020-11-15",
+                  3000
+                ],
+                [
+                  "2020-12-15",
+                  3300
+                ],
+                [
+                  "2022-01-15",
+                  3600
+                ],
+                [
+                  "2022-02-15",
+                  3900
+                ],
+                [
+                  "2022-03-15",
+                  4200
+                ],
+                [
+                  "2022-04-15",
+                  4500
+                ],
+                [
+                  "2022-05-15",
+                  4800
+                ],
+                [
+                  "2022-06-15",
+                  5100
+                ],
+                [
+                  "2022-07-15",
+                  5400
+                ],
+                [
+                  "2022-08-15",
+                  5700
+                ],
+                [
+                  "2022-09-15",
+                  6000
+                ],
+                [
+                  "2022-10-15",
+                  6300
+                ],
+                [
+                  "2022-11-15",
+                  6600
+                ],
+                [
+                  "2022-12-15",
+                  6900
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2020-01-02",
+                  "through": "2021-12-31"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9001",
+              "arm": "stop1",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -120
+                ],
+                [
+                  "2020-03-15",
+                  -240
+                ],
+                [
+                  "2020-04-15",
+                  -360
+                ],
+                [
+                  "2020-05-15",
+                  -480
+                ],
+                [
+                  "2020-06-15",
+                  -600
+                ],
+                [
+                  "2020-07-15",
+                  -720
+                ],
+                [
+                  "2020-08-15",
+                  -840
+                ],
+                [
+                  "2020-09-15",
+                  -960
+                ],
+                [
+                  "2020-10-15",
+                  -1080
+                ],
+                [
+                  "2020-11-15",
+                  -1200
+                ],
+                [
+                  "2020-12-15",
+                  -1320
+                ],
+                [
+                  "2022-01-15",
+                  -1440
+                ],
+                [
+                  "2022-02-15",
+                  -1560
+                ],
+                [
+                  "2022-03-15",
+                  -1680
+                ],
+                [
+                  "2022-04-15",
+                  -1800
+                ],
+                [
+                  "2022-05-15",
+                  -1920
+                ],
+                [
+                  "2022-06-15",
+                  -2040
+                ],
+                [
+                  "2022-07-15",
+                  -2160
+                ],
+                [
+                  "2022-08-15",
+                  -2280
+                ],
+                [
+                  "2022-09-15",
+                  -2400
+                ],
+                [
+                  "2022-10-15",
+                  -2520
+                ],
+                [
+                  "2022-11-15",
+                  -2640
+                ],
+                [
+                  "2022-12-15",
+                  -2760
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2020-01-02",
+                  "through": "2021-12-31"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9002",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  90
+                ],
+                [
+                  "2020-03-15",
+                  180
+                ],
+                [
+                  "2020-04-15",
+                  270
+                ],
+                [
+                  "2020-05-15",
+                  360
+                ],
+                [
+                  "2020-06-15",
+                  450
+                ],
+                [
+                  "2020-07-15",
+                  540
+                ],
+                [
+                  "2020-08-15",
+                  630
+                ],
+                [
+                  "2020-09-15",
+                  720
+                ],
+                [
+                  "2020-10-15",
+                  810
+                ],
+                [
+                  "2020-11-15",
+                  900
+                ],
+                [
+                  "2020-12-15",
+                  990
+                ],
+                [
+                  "2022-01-15",
+                  1080
+                ],
+                [
+                  "2022-02-15",
+                  1170
+                ],
+                [
+                  "2022-03-15",
+                  1260
+                ],
+                [
+                  "2022-04-15",
+                  1350
+                ],
+                [
+                  "2022-05-15",
+                  1440
+                ],
+                [
+                  "2022-06-15",
+                  1530
+                ],
+                [
+                  "2022-07-15",
+                  1620
+                ],
+                [
+                  "2022-08-15",
+                  1710
+                ],
+                [
+                  "2022-09-15",
+                  1800
+                ],
+                [
+                  "2022-10-15",
+                  1890
+                ],
+                [
+                  "2022-11-15",
+                  1980
+                ],
+                [
+                  "2022-12-15",
+                  2070
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2022-01-03",
+                  "through": "2023-12-29"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9002",
+              "arm": "stop1",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  210
+                ],
+                [
+                  "2020-03-15",
+                  420
+                ],
+                [
+                  "2020-04-15",
+                  630
+                ],
+                [
+                  "2020-05-15",
+                  840
+                ],
+                [
+                  "2020-06-15",
+                  1050
+                ],
+                [
+                  "2020-07-15",
+                  1260
+                ],
+                [
+                  "2020-08-15",
+                  1470
+                ],
+                [
+                  "2020-09-15",
+                  1680
+                ],
+                [
+                  "2020-10-15",
+                  1890
+                ],
+                [
+                  "2020-11-15",
+                  2100
+                ],
+                [
+                  "2020-12-15",
+                  2310
+                ],
+                [
+                  "2022-01-15",
+                  2520
+                ],
+                [
+                  "2022-02-15",
+                  2730
+                ],
+                [
+                  "2022-03-15",
+                  2940
+                ],
+                [
+                  "2022-04-15",
+                  3150
+                ],
+                [
+                  "2022-05-15",
+                  3360
+                ],
+                [
+                  "2022-06-15",
+                  3570
+                ],
+                [
+                  "2022-07-15",
+                  3780
+                ],
+                [
+                  "2022-08-15",
+                  3990
+                ],
+                [
+                  "2022-09-15",
+                  4200
+                ],
+                [
+                  "2022-10-15",
+                  4410
+                ],
+                [
+                  "2022-11-15",
+                  4620
+                ],
+                [
+                  "2022-12-15",
+                  4830
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2022-01-03",
+                  "through": "2023-12-29"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "r_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  260
+                ],
+                [
+                  "2020-03-15",
+                  520
+                ],
+                [
+                  "2020-04-15",
+                  780
+                ],
+                [
+                  "2020-05-15",
+                  1040
+                ],
+                [
+                  "2020-06-15",
+                  1300
+                ],
+                [
+                  "2020-07-15",
+                  1560
+                ],
+                [
+                  "2020-08-15",
+                  1820
+                ],
+                [
+                  "2020-09-15",
+                  2080
+                ],
+                [
+                  "2020-10-15",
+                  2340
+                ],
+                [
+                  "2020-11-15",
+                  2600
+                ],
+                [
+                  "2020-12-15",
+                  2860
+                ],
+                [
+                  "2022-01-15",
+                  3120
+                ],
+                [
+                  "2022-02-15",
+                  3380
+                ],
+                [
+                  "2022-03-15",
+                  3640
+                ],
+                [
+                  "2022-04-15",
+                  3900
+                ],
+                [
+                  "2022-05-15",
+                  4160
+                ],
+                [
+                  "2022-06-15",
+                  4420
+                ],
+                [
+                  "2022-07-15",
+                  4680
+                ],
+                [
+                  "2022-08-15",
+                  4940
+                ],
+                [
+                  "2022-09-15",
+                  5200
+                ],
+                [
+                  "2022-10-15",
+                  5460
+                ],
+                [
+                  "2022-11-15",
+                  5720
+                ],
+                [
+                  "2022-12-15",
+                  5980
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "q_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -60
+                ],
+                [
+                  "2020-03-15",
+                  -120
+                ],
+                [
+                  "2020-04-15",
+                  -180
+                ],
+                [
+                  "2020-05-15",
+                  -240
+                ],
+                [
+                  "2020-06-15",
+                  -300
+                ],
+                [
+                  "2020-07-15",
+                  -360
+                ],
+                [
+                  "2020-08-15",
+                  -420
+                ],
+                [
+                  "2020-09-15",
+                  -480
+                ],
+                [
+                  "2020-10-15",
+                  -540
+                ],
+                [
+                  "2020-11-15",
+                  -600
+                ],
+                [
+                  "2020-12-15",
+                  -660
+                ],
+                [
+                  "2022-01-15",
+                  -720
+                ],
+                [
+                  "2022-02-15",
+                  -780
+                ],
+                [
+                  "2022-03-15",
+                  -840
+                ],
+                [
+                  "2022-04-15",
+                  -900
+                ],
+                [
+                  "2022-05-15",
+                  -960
+                ],
+                [
+                  "2022-06-15",
+                  -1020
+                ],
+                [
+                  "2022-07-15",
+                  -1080
+                ],
+                [
+                  "2022-08-15",
+                  -1140
+                ],
+                [
+                  "2022-09-15",
+                  -1200
+                ],
+                [
+                  "2022-10-15",
+                  -1260
+                ],
+                [
+                  "2022-11-15",
+                  -1320
+                ],
+                [
+                  "2022-12-15",
+                  -1380
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9301",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -150
+                ],
+                [
+                  "2020-03-15",
+                  -300
+                ],
+                [
+                  "2020-04-15",
+                  -450
+                ],
+                [
+                  "2020-05-15",
+                  -600
+                ],
+                [
+                  "2020-06-15",
+                  -750
+                ],
+                [
+                  "2020-07-15",
+                  -900
+                ],
+                [
+                  "2020-08-15",
+                  -1050
+                ],
+                [
+                  "2020-09-15",
+                  -1200
+                ],
+                [
+                  "2020-10-15",
+                  -1350
+                ],
+                [
+                  "2020-11-15",
+                  -1500
+                ],
+                [
+                  "2020-12-15",
+                  -1650
+                ],
+                [
+                  "2022-01-15",
+                  -1800
+                ],
+                [
+                  "2022-02-15",
+                  -1950
+                ],
+                [
+                  "2022-03-15",
+                  -2100
+                ],
+                [
+                  "2022-04-15",
+                  -2250
+                ],
+                [
+                  "2022-05-15",
+                  -2400
+                ],
+                [
+                  "2022-06-15",
+                  -2550
+                ],
+                [
+                  "2022-07-15",
+                  -2700
+                ],
+                [
+                  "2022-08-15",
+                  -2850
+                ],
+                [
+                  "2022-09-15",
+                  -3000
+                ],
+                [
+                  "2022-10-15",
+                  -3150
+                ],
+                [
+                  "2022-11-15",
+                  -3300
+                ],
+                [
+                  "2022-12-15",
+                  -3450
+                ]
+              ],
+              "judged": [],
+              "words": null
+            }
+          ],
+          "pairs": [],
+          "bands": {
+            "bands": [],
+            "words": "invented scenario: no VIX bands",
+            "arms": []
+          },
+          "filters": [],
+          "years": {
+            "years": [],
+            "arms": []
+          },
+          "whole": []
+        },
+        "withheld": false
+      },
+      "error": null
+    },
+    "/api/compare/studies?s=item9300&fill=model": {
+      "ok": true,
+      "data": {
+        "fill": "model",
+        "columns": [
+          {
+            "key": "c0",
+            "from": "2020-01-02",
+            "through": "2021-12-31",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300"
+            ]
+          },
+          {
+            "key": "c1",
+            "from": "2022-01-03",
+            "through": "2023-12-29",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300"
+            ]
+          }
+        ],
+        "studies": [
+          {
+            "study": "item9300",
+            "id": 9300,
+            "title": "Items 9001 and 9002 replayed over each other's sessions: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "r_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.38,
+                    "deltaT": 0.19,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 7.5,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "q_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": false,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": -0.09,
+                    "deltaT": -0.04,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -1.8,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {
+                "r_hold": {
+                  "study": "item9001",
+                  "arm": "hold"
+                },
+                "q_hold": {
+                  "study": "item9002",
+                  "arm": "hold"
+                }
+              },
+              "alreadyRead": "Those sessions were already read by items 9001 and 9002, in an invented scenario."
+            }
+          }
+        ],
+        "definitions": [
+          {
+            "term": "Capital bar",
+            "text": "Net return on the buying power held beats the bill rate."
+          }
+        ],
+        "facts": [
+          {
+            "key": "passed",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded verdicts over every arm of the comparable picks; observations have none and are left out"
+          },
+          {
+            "key": "cleared",
+            "count": 0,
+            "of": 2,
+            "words": "readings clear all three bars",
+            "rule": "reading cells where every bar passes and Holm did not refuse; observations' cells included"
+          },
+          {
+            "key": "delta_only",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded fails whose only failing bar is delta"
+          }
+        ],
+        "detail": {
+          "cumulative": [
+            {
+              "study": "item9300",
+              "arm": "r_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  260
+                ],
+                [
+                  "2020-03-15",
+                  520
+                ],
+                [
+                  "2020-04-15",
+                  780
+                ],
+                [
+                  "2020-05-15",
+                  1040
+                ],
+                [
+                  "2020-06-15",
+                  1300
+                ],
+                [
+                  "2020-07-15",
+                  1560
+                ],
+                [
+                  "2020-08-15",
+                  1820
+                ],
+                [
+                  "2020-09-15",
+                  2080
+                ],
+                [
+                  "2020-10-15",
+                  2340
+                ],
+                [
+                  "2020-11-15",
+                  2600
+                ],
+                [
+                  "2020-12-15",
+                  2860
+                ],
+                [
+                  "2022-01-15",
+                  3120
+                ],
+                [
+                  "2022-02-15",
+                  3380
+                ],
+                [
+                  "2022-03-15",
+                  3640
+                ],
+                [
+                  "2022-04-15",
+                  3900
+                ],
+                [
+                  "2022-05-15",
+                  4160
+                ],
+                [
+                  "2022-06-15",
+                  4420
+                ],
+                [
+                  "2022-07-15",
+                  4680
+                ],
+                [
+                  "2022-08-15",
+                  4940
+                ],
+                [
+                  "2022-09-15",
+                  5200
+                ],
+                [
+                  "2022-10-15",
+                  5460
+                ],
+                [
+                  "2022-11-15",
+                  5720
+                ],
+                [
+                  "2022-12-15",
+                  5980
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "q_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -60
+                ],
+                [
+                  "2020-03-15",
+                  -120
+                ],
+                [
+                  "2020-04-15",
+                  -180
+                ],
+                [
+                  "2020-05-15",
+                  -240
+                ],
+                [
+                  "2020-06-15",
+                  -300
+                ],
+                [
+                  "2020-07-15",
+                  -360
+                ],
+                [
+                  "2020-08-15",
+                  -420
+                ],
+                [
+                  "2020-09-15",
+                  -480
+                ],
+                [
+                  "2020-10-15",
+                  -540
+                ],
+                [
+                  "2020-11-15",
+                  -600
+                ],
+                [
+                  "2020-12-15",
+                  -660
+                ],
+                [
+                  "2022-01-15",
+                  -720
+                ],
+                [
+                  "2022-02-15",
+                  -780
+                ],
+                [
+                  "2022-03-15",
+                  -840
+                ],
+                [
+                  "2022-04-15",
+                  -900
+                ],
+                [
+                  "2022-05-15",
+                  -960
+                ],
+                [
+                  "2022-06-15",
+                  -1020
+                ],
+                [
+                  "2022-07-15",
+                  -1080
+                ],
+                [
+                  "2022-08-15",
+                  -1140
+                ],
+                [
+                  "2022-09-15",
+                  -1200
+                ],
+                [
+                  "2022-10-15",
+                  -1260
+                ],
+                [
+                  "2022-11-15",
+                  -1320
+                ],
+                [
+                  "2022-12-15",
+                  -1380
+                ]
+              ],
+              "judged": [],
+              "words": null
+            }
+          ],
+          "pairs": [],
+          "bands": {
+            "bands": [],
+            "words": "invented scenario: no VIX bands",
+            "arms": []
+          },
+          "filters": [],
+          "years": {
+            "years": [],
+            "arms": []
+          },
+          "whole": []
+        },
+        "withheld": false
+      },
+      "error": null
+    },
+    "/api/compare/studies?s=item9300%2Citem9301&fill=model": {
+      "ok": true,
+      "data": {
+        "fill": "model",
+        "columns": [
+          {
+            "key": "c0",
+            "from": "2020-01-02",
+            "through": "2021-12-31",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c1",
+            "from": "2022-01-03",
+            "through": "2023-12-29",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c2",
+            "from": "2020-01-02",
+            "through": "2023-12-29",
+            "whole": true,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9301"
+            ]
+          }
+        ],
+        "studies": [
+          {
+            "study": "item9300",
+            "id": 9300,
+            "title": "Items 9001 and 9002 replayed over each other's sessions: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "r_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.38,
+                    "deltaT": 0.19,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 7.5,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "q_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": false,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": -0.09,
+                    "deltaT": -0.04,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -1.8,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {
+                "r_hold": {
+                  "study": "item9001",
+                  "arm": "hold"
+                },
+                "q_hold": {
+                  "study": "item9002",
+                  "arm": "hold"
+                }
+              },
+              "alreadyRead": "Those sessions were already read by items 9001 and 9002, in an invented scenario."
+            }
+          },
+          {
+            "study": "item9301",
+            "id": 9301,
+            "title": "An invented iron condor beside them: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": -0.3,
+                    "deltaT": -0.15,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -6.0,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.16,
+                    "deltaT": 0.08,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 3.3,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": -0.07,
+                    "deltaT": -0.03,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": -1.4,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {},
+              "alreadyRead": null
+            }
+          }
+        ],
+        "definitions": [
+          {
+            "term": "Capital bar",
+            "text": "Net return on the buying power held beats the bill rate."
+          }
+        ],
+        "facts": [
+          {
+            "key": "passed",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded verdicts over every arm of the comparable picks; observations have none and are left out"
+          },
+          {
+            "key": "cleared",
+            "count": 0,
+            "of": 5,
+            "words": "readings clear all three bars",
+            "rule": "reading cells where every bar passes and Holm did not refuse; observations' cells included"
+          },
+          {
+            "key": "delta_only",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded fails whose only failing bar is delta"
+          }
+        ],
+        "detail": {
+          "cumulative": [
+            {
+              "study": "item9300",
+              "arm": "r_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  260
+                ],
+                [
+                  "2020-03-15",
+                  520
+                ],
+                [
+                  "2020-04-15",
+                  780
+                ],
+                [
+                  "2020-05-15",
+                  1040
+                ],
+                [
+                  "2020-06-15",
+                  1300
+                ],
+                [
+                  "2020-07-15",
+                  1560
+                ],
+                [
+                  "2020-08-15",
+                  1820
+                ],
+                [
+                  "2020-09-15",
+                  2080
+                ],
+                [
+                  "2020-10-15",
+                  2340
+                ],
+                [
+                  "2020-11-15",
+                  2600
+                ],
+                [
+                  "2020-12-15",
+                  2860
+                ],
+                [
+                  "2022-01-15",
+                  3120
+                ],
+                [
+                  "2022-02-15",
+                  3380
+                ],
+                [
+                  "2022-03-15",
+                  3640
+                ],
+                [
+                  "2022-04-15",
+                  3900
+                ],
+                [
+                  "2022-05-15",
+                  4160
+                ],
+                [
+                  "2022-06-15",
+                  4420
+                ],
+                [
+                  "2022-07-15",
+                  4680
+                ],
+                [
+                  "2022-08-15",
+                  4940
+                ],
+                [
+                  "2022-09-15",
+                  5200
+                ],
+                [
+                  "2022-10-15",
+                  5460
+                ],
+                [
+                  "2022-11-15",
+                  5720
+                ],
+                [
+                  "2022-12-15",
+                  5980
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "q_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -60
+                ],
+                [
+                  "2020-03-15",
+                  -120
+                ],
+                [
+                  "2020-04-15",
+                  -180
+                ],
+                [
+                  "2020-05-15",
+                  -240
+                ],
+                [
+                  "2020-06-15",
+                  -300
+                ],
+                [
+                  "2020-07-15",
+                  -360
+                ],
+                [
+                  "2020-08-15",
+                  -420
+                ],
+                [
+                  "2020-09-15",
+                  -480
+                ],
+                [
+                  "2020-10-15",
+                  -540
+                ],
+                [
+                  "2020-11-15",
+                  -600
+                ],
+                [
+                  "2020-12-15",
+                  -660
+                ],
+                [
+                  "2022-01-15",
+                  -720
+                ],
+                [
+                  "2022-02-15",
+                  -780
+                ],
+                [
+                  "2022-03-15",
+                  -840
+                ],
+                [
+                  "2022-04-15",
+                  -900
+                ],
+                [
+                  "2022-05-15",
+                  -960
+                ],
+                [
+                  "2022-06-15",
+                  -1020
+                ],
+                [
+                  "2022-07-15",
+                  -1080
+                ],
+                [
+                  "2022-08-15",
+                  -1140
+                ],
+                [
+                  "2022-09-15",
+                  -1200
+                ],
+                [
+                  "2022-10-15",
+                  -1260
+                ],
+                [
+                  "2022-11-15",
+                  -1320
+                ],
+                [
+                  "2022-12-15",
+                  -1380
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9301",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -150
+                ],
+                [
+                  "2020-03-15",
+                  -300
+                ],
+                [
+                  "2020-04-15",
+                  -450
+                ],
+                [
+                  "2020-05-15",
+                  -600
+                ],
+                [
+                  "2020-06-15",
+                  -750
+                ],
+                [
+                  "2020-07-15",
+                  -900
+                ],
+                [
+                  "2020-08-15",
+                  -1050
+                ],
+                [
+                  "2020-09-15",
+                  -1200
+                ],
+                [
+                  "2020-10-15",
+                  -1350
+                ],
+                [
+                  "2020-11-15",
+                  -1500
+                ],
+                [
+                  "2020-12-15",
+                  -1650
+                ],
+                [
+                  "2022-01-15",
+                  -1800
+                ],
+                [
+                  "2022-02-15",
+                  -1950
+                ],
+                [
+                  "2022-03-15",
+                  -2100
+                ],
+                [
+                  "2022-04-15",
+                  -2250
+                ],
+                [
+                  "2022-05-15",
+                  -2400
+                ],
+                [
+                  "2022-06-15",
+                  -2550
+                ],
+                [
+                  "2022-07-15",
+                  -2700
+                ],
+                [
+                  "2022-08-15",
+                  -2850
+                ],
+                [
+                  "2022-09-15",
+                  -3000
+                ],
+                [
+                  "2022-10-15",
+                  -3150
+                ],
+                [
+                  "2022-11-15",
+                  -3300
+                ],
+                [
+                  "2022-12-15",
+                  -3450
+                ]
+              ],
+              "judged": [],
+              "words": null
+            }
+          ],
+          "pairs": [],
+          "bands": {
+            "bands": [],
+            "words": "invented scenario: no VIX bands",
+            "arms": []
+          },
+          "filters": [],
+          "years": {
+            "years": [],
+            "arms": []
+          },
+          "whole": []
+        },
+        "withheld": false
+      },
+      "error": null
+    },
+    "/api/compare/studies?s=item9001%2Citem9002%2Citem9300%2Citem9301&fill=mid": {
+      "ok": true,
+      "data": {
+        "fill": "mid",
+        "columns": [
+          {
+            "key": "c0",
+            "from": "2020-01-02",
+            "through": "2021-12-31",
+            "whole": false,
+            "judged": [
+              "item9001"
+            ],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c1",
+            "from": "2022-01-03",
+            "through": "2023-12-29",
+            "whole": false,
+            "judged": [
+              "item9002"
+            ],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c2",
+            "from": "2020-01-02",
+            "through": "2023-12-29",
+            "whole": true,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9301"
+            ]
+          }
+        ],
+        "studies": [
+          {
+            "study": "item9001",
+            "id": 9001,
+            "title": "An invented put spread held to the close",
+            "hypothesis": null,
+            "status": "rejected",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": "model",
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [
+              {
+                "key": "judged",
+                "from": "2020-01-02",
+                "through": "2021-12-31",
+                "judged": true
+              }
+            ],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": "fail",
+                "why": "the design part failed on capital",
+                "baseline": true,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.53,
+                    "deltaT": 0.27,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 10.7,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.7,
+                    "deltaT": 0.35,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 14.0,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": "item9300"
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.58,
+                    "deltaT": 0.29,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 11.6,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "stop1",
+                "verdict": "fail",
+                "why": "the design part failed on capital",
+                "baseline": false,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.15,
+                    "deltaT": 0.08,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 3.1,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "empty",
+                    "words": "replayed for part of this window",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9002",
+            "id": 9002,
+            "title": "An invented put spread stopped at one credit",
+            "hypothesis": null,
+            "status": "rejected",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": "model",
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [
+              {
+                "key": "judged",
+                "from": "2022-01-03",
+                "through": "2023-12-29",
+                "judged": true
+              }
+            ],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": "fail",
+                "why": "the design part failed on capital",
+                "baseline": true,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.24,
+                    "deltaT": 0.12,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 4.7,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": "item9300"
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.45,
+                    "deltaT": 0.23,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 9.1,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.37,
+                    "deltaT": 0.18,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 7.4,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "stop1",
+                "verdict": "fail",
+                "why": "the design part failed on delta",
+                "baseline": false,
+                "failed": [
+                  "capital"
+                ],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.79,
+                    "deltaT": 0.4,
+                    "bars": {
+                      "capital": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "pass",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 15.8,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "empty",
+                    "words": "replayed for part of this window",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": null
+          },
+          {
+            "study": "item9300",
+            "id": 9300,
+            "title": "Items 9001 and 9002 replayed over each other's sessions: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [],
+            "cutBefore": null,
+            "observation": {
+              "replays": {
+                "r_hold": {
+                  "study": "item9001",
+                  "arm": "hold"
+                },
+                "q_hold": {
+                  "study": "item9002",
+                  "arm": "hold"
+                }
+              },
+              "alreadyRead": "Those sessions were already read by items 9001 and 9002, in an invented scenario."
+            }
+          },
+          {
+            "study": "item9301",
+            "id": 9301,
+            "title": "An invented iron condor beside them: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.03,
+                    "deltaT": 0.01,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 0.5,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.49,
+                    "deltaT": 0.25,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 9.8,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.26,
+                    "deltaT": 0.13,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 5.1,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {},
+              "alreadyRead": null
+            }
+          }
+        ],
+        "definitions": [
+          {
+            "term": "Capital bar",
+            "text": "Net return on the buying power held beats the bill rate."
+          }
+        ],
+        "facts": [
+          {
+            "key": "passed",
+            "count": 0,
+            "of": 4,
+            "words": "arms passed on their recorded verdict",
+            "rule": "recorded verdicts over every arm of the comparable picks; observations have none and are left out"
+          },
+          {
+            "key": "cleared",
+            "count": 2,
+            "of": 9,
+            "words": "readings clear all three bars",
+            "rule": "reading cells where every bar passes and Holm did not refuse; observations' cells included"
+          },
+          {
+            "key": "delta_only",
+            "count": 1,
+            "of": 4,
+            "words": "verdicts missed on the delta bar alone",
+            "rule": "recorded fails whose only failing bar is delta"
+          }
+        ],
+        "detail": {
+          "cumulative": [
+            {
+              "study": "item9001",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  300
+                ],
+                [
+                  "2020-03-15",
+                  600
+                ],
+                [
+                  "2020-04-15",
+                  900
+                ],
+                [
+                  "2020-05-15",
+                  1200
+                ],
+                [
+                  "2020-06-15",
+                  1500
+                ],
+                [
+                  "2020-07-15",
+                  1800
+                ],
+                [
+                  "2020-08-15",
+                  2100
+                ],
+                [
+                  "2020-09-15",
+                  2400
+                ],
+                [
+                  "2020-10-15",
+                  2700
+                ],
+                [
+                  "2020-11-15",
+                  3000
+                ],
+                [
+                  "2020-12-15",
+                  3300
+                ],
+                [
+                  "2022-01-15",
+                  3600
+                ],
+                [
+                  "2022-02-15",
+                  3900
+                ],
+                [
+                  "2022-03-15",
+                  4200
+                ],
+                [
+                  "2022-04-15",
+                  4500
+                ],
+                [
+                  "2022-05-15",
+                  4800
+                ],
+                [
+                  "2022-06-15",
+                  5100
+                ],
+                [
+                  "2022-07-15",
+                  5400
+                ],
+                [
+                  "2022-08-15",
+                  5700
+                ],
+                [
+                  "2022-09-15",
+                  6000
+                ],
+                [
+                  "2022-10-15",
+                  6300
+                ],
+                [
+                  "2022-11-15",
+                  6600
+                ],
+                [
+                  "2022-12-15",
+                  6900
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2020-01-02",
+                  "through": "2021-12-31"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9001",
+              "arm": "stop1",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -120
+                ],
+                [
+                  "2020-03-15",
+                  -240
+                ],
+                [
+                  "2020-04-15",
+                  -360
+                ],
+                [
+                  "2020-05-15",
+                  -480
+                ],
+                [
+                  "2020-06-15",
+                  -600
+                ],
+                [
+                  "2020-07-15",
+                  -720
+                ],
+                [
+                  "2020-08-15",
+                  -840
+                ],
+                [
+                  "2020-09-15",
+                  -960
+                ],
+                [
+                  "2020-10-15",
+                  -1080
+                ],
+                [
+                  "2020-11-15",
+                  -1200
+                ],
+                [
+                  "2020-12-15",
+                  -1320
+                ],
+                [
+                  "2022-01-15",
+                  -1440
+                ],
+                [
+                  "2022-02-15",
+                  -1560
+                ],
+                [
+                  "2022-03-15",
+                  -1680
+                ],
+                [
+                  "2022-04-15",
+                  -1800
+                ],
+                [
+                  "2022-05-15",
+                  -1920
+                ],
+                [
+                  "2022-06-15",
+                  -2040
+                ],
+                [
+                  "2022-07-15",
+                  -2160
+                ],
+                [
+                  "2022-08-15",
+                  -2280
+                ],
+                [
+                  "2022-09-15",
+                  -2400
+                ],
+                [
+                  "2022-10-15",
+                  -2520
+                ],
+                [
+                  "2022-11-15",
+                  -2640
+                ],
+                [
+                  "2022-12-15",
+                  -2760
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2020-01-02",
+                  "through": "2021-12-31"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9002",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  90
+                ],
+                [
+                  "2020-03-15",
+                  180
+                ],
+                [
+                  "2020-04-15",
+                  270
+                ],
+                [
+                  "2020-05-15",
+                  360
+                ],
+                [
+                  "2020-06-15",
+                  450
+                ],
+                [
+                  "2020-07-15",
+                  540
+                ],
+                [
+                  "2020-08-15",
+                  630
+                ],
+                [
+                  "2020-09-15",
+                  720
+                ],
+                [
+                  "2020-10-15",
+                  810
+                ],
+                [
+                  "2020-11-15",
+                  900
+                ],
+                [
+                  "2020-12-15",
+                  990
+                ],
+                [
+                  "2022-01-15",
+                  1080
+                ],
+                [
+                  "2022-02-15",
+                  1170
+                ],
+                [
+                  "2022-03-15",
+                  1260
+                ],
+                [
+                  "2022-04-15",
+                  1350
+                ],
+                [
+                  "2022-05-15",
+                  1440
+                ],
+                [
+                  "2022-06-15",
+                  1530
+                ],
+                [
+                  "2022-07-15",
+                  1620
+                ],
+                [
+                  "2022-08-15",
+                  1710
+                ],
+                [
+                  "2022-09-15",
+                  1800
+                ],
+                [
+                  "2022-10-15",
+                  1890
+                ],
+                [
+                  "2022-11-15",
+                  1980
+                ],
+                [
+                  "2022-12-15",
+                  2070
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2022-01-03",
+                  "through": "2023-12-29"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9002",
+              "arm": "stop1",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  210
+                ],
+                [
+                  "2020-03-15",
+                  420
+                ],
+                [
+                  "2020-04-15",
+                  630
+                ],
+                [
+                  "2020-05-15",
+                  840
+                ],
+                [
+                  "2020-06-15",
+                  1050
+                ],
+                [
+                  "2020-07-15",
+                  1260
+                ],
+                [
+                  "2020-08-15",
+                  1470
+                ],
+                [
+                  "2020-09-15",
+                  1680
+                ],
+                [
+                  "2020-10-15",
+                  1890
+                ],
+                [
+                  "2020-11-15",
+                  2100
+                ],
+                [
+                  "2020-12-15",
+                  2310
+                ],
+                [
+                  "2022-01-15",
+                  2520
+                ],
+                [
+                  "2022-02-15",
+                  2730
+                ],
+                [
+                  "2022-03-15",
+                  2940
+                ],
+                [
+                  "2022-04-15",
+                  3150
+                ],
+                [
+                  "2022-05-15",
+                  3360
+                ],
+                [
+                  "2022-06-15",
+                  3570
+                ],
+                [
+                  "2022-07-15",
+                  3780
+                ],
+                [
+                  "2022-08-15",
+                  3990
+                ],
+                [
+                  "2022-09-15",
+                  4200
+                ],
+                [
+                  "2022-10-15",
+                  4410
+                ],
+                [
+                  "2022-11-15",
+                  4620
+                ],
+                [
+                  "2022-12-15",
+                  4830
+                ]
+              ],
+              "judged": [
+                {
+                  "from": "2022-01-03",
+                  "through": "2023-12-29"
+                }
+              ],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "r_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  260
+                ],
+                [
+                  "2020-03-15",
+                  520
+                ],
+                [
+                  "2020-04-15",
+                  780
+                ],
+                [
+                  "2020-05-15",
+                  1040
+                ],
+                [
+                  "2020-06-15",
+                  1300
+                ],
+                [
+                  "2020-07-15",
+                  1560
+                ],
+                [
+                  "2020-08-15",
+                  1820
+                ],
+                [
+                  "2020-09-15",
+                  2080
+                ],
+                [
+                  "2020-10-15",
+                  2340
+                ],
+                [
+                  "2020-11-15",
+                  2600
+                ],
+                [
+                  "2020-12-15",
+                  2860
+                ],
+                [
+                  "2022-01-15",
+                  3120
+                ],
+                [
+                  "2022-02-15",
+                  3380
+                ],
+                [
+                  "2022-03-15",
+                  3640
+                ],
+                [
+                  "2022-04-15",
+                  3900
+                ],
+                [
+                  "2022-05-15",
+                  4160
+                ],
+                [
+                  "2022-06-15",
+                  4420
+                ],
+                [
+                  "2022-07-15",
+                  4680
+                ],
+                [
+                  "2022-08-15",
+                  4940
+                ],
+                [
+                  "2022-09-15",
+                  5200
+                ],
+                [
+                  "2022-10-15",
+                  5460
+                ],
+                [
+                  "2022-11-15",
+                  5720
+                ],
+                [
+                  "2022-12-15",
+                  5980
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "q_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -60
+                ],
+                [
+                  "2020-03-15",
+                  -120
+                ],
+                [
+                  "2020-04-15",
+                  -180
+                ],
+                [
+                  "2020-05-15",
+                  -240
+                ],
+                [
+                  "2020-06-15",
+                  -300
+                ],
+                [
+                  "2020-07-15",
+                  -360
+                ],
+                [
+                  "2020-08-15",
+                  -420
+                ],
+                [
+                  "2020-09-15",
+                  -480
+                ],
+                [
+                  "2020-10-15",
+                  -540
+                ],
+                [
+                  "2020-11-15",
+                  -600
+                ],
+                [
+                  "2020-12-15",
+                  -660
+                ],
+                [
+                  "2022-01-15",
+                  -720
+                ],
+                [
+                  "2022-02-15",
+                  -780
+                ],
+                [
+                  "2022-03-15",
+                  -840
+                ],
+                [
+                  "2022-04-15",
+                  -900
+                ],
+                [
+                  "2022-05-15",
+                  -960
+                ],
+                [
+                  "2022-06-15",
+                  -1020
+                ],
+                [
+                  "2022-07-15",
+                  -1080
+                ],
+                [
+                  "2022-08-15",
+                  -1140
+                ],
+                [
+                  "2022-09-15",
+                  -1200
+                ],
+                [
+                  "2022-10-15",
+                  -1260
+                ],
+                [
+                  "2022-11-15",
+                  -1320
+                ],
+                [
+                  "2022-12-15",
+                  -1380
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9301",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -150
+                ],
+                [
+                  "2020-03-15",
+                  -300
+                ],
+                [
+                  "2020-04-15",
+                  -450
+                ],
+                [
+                  "2020-05-15",
+                  -600
+                ],
+                [
+                  "2020-06-15",
+                  -750
+                ],
+                [
+                  "2020-07-15",
+                  -900
+                ],
+                [
+                  "2020-08-15",
+                  -1050
+                ],
+                [
+                  "2020-09-15",
+                  -1200
+                ],
+                [
+                  "2020-10-15",
+                  -1350
+                ],
+                [
+                  "2020-11-15",
+                  -1500
+                ],
+                [
+                  "2020-12-15",
+                  -1650
+                ],
+                [
+                  "2022-01-15",
+                  -1800
+                ],
+                [
+                  "2022-02-15",
+                  -1950
+                ],
+                [
+                  "2022-03-15",
+                  -2100
+                ],
+                [
+                  "2022-04-15",
+                  -2250
+                ],
+                [
+                  "2022-05-15",
+                  -2400
+                ],
+                [
+                  "2022-06-15",
+                  -2550
+                ],
+                [
+                  "2022-07-15",
+                  -2700
+                ],
+                [
+                  "2022-08-15",
+                  -2850
+                ],
+                [
+                  "2022-09-15",
+                  -3000
+                ],
+                [
+                  "2022-10-15",
+                  -3150
+                ],
+                [
+                  "2022-11-15",
+                  -3300
+                ],
+                [
+                  "2022-12-15",
+                  -3450
+                ]
+              ],
+              "judged": [],
+              "words": null
+            }
+          ],
+          "pairs": [],
+          "bands": {
+            "bands": [],
+            "words": "invented scenario: no VIX bands",
+            "arms": []
+          },
+          "filters": [],
+          "years": {
+            "years": [],
+            "arms": []
+          },
+          "whole": []
+        },
+        "withheld": false
+      },
+      "error": null
+    },
+    "/api/compare/studies?s=item9300&fill=mid": {
+      "ok": true,
+      "data": {
+        "fill": "mid",
+        "columns": [
+          {
+            "key": "c0",
+            "from": "2020-01-02",
+            "through": "2021-12-31",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300"
+            ]
+          },
+          {
+            "key": "c1",
+            "from": "2022-01-03",
+            "through": "2023-12-29",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300"
+            ]
+          }
+        ],
+        "studies": [
+          {
+            "study": "item9300",
+            "id": 9300,
+            "title": "Items 9001 and 9002 replayed over each other's sessions: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "r_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.7,
+                    "deltaT": 0.35,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 14.0,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "q_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": false,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.24,
+                    "deltaT": 0.12,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 4.7,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {
+                "r_hold": {
+                  "study": "item9001",
+                  "arm": "hold"
+                },
+                "q_hold": {
+                  "study": "item9002",
+                  "arm": "hold"
+                }
+              },
+              "alreadyRead": "Those sessions were already read by items 9001 and 9002, in an invented scenario."
+            }
+          }
+        ],
+        "definitions": [
+          {
+            "term": "Capital bar",
+            "text": "Net return on the buying power held beats the bill rate."
+          }
+        ],
+        "facts": [
+          {
+            "key": "passed",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded verdicts over every arm of the comparable picks; observations have none and are left out"
+          },
+          {
+            "key": "cleared",
+            "count": 0,
+            "of": 2,
+            "words": "readings clear all three bars",
+            "rule": "reading cells where every bar passes and Holm did not refuse; observations' cells included"
+          },
+          {
+            "key": "delta_only",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded fails whose only failing bar is delta"
+          }
+        ],
+        "detail": {
+          "cumulative": [
+            {
+              "study": "item9300",
+              "arm": "r_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  260
+                ],
+                [
+                  "2020-03-15",
+                  520
+                ],
+                [
+                  "2020-04-15",
+                  780
+                ],
+                [
+                  "2020-05-15",
+                  1040
+                ],
+                [
+                  "2020-06-15",
+                  1300
+                ],
+                [
+                  "2020-07-15",
+                  1560
+                ],
+                [
+                  "2020-08-15",
+                  1820
+                ],
+                [
+                  "2020-09-15",
+                  2080
+                ],
+                [
+                  "2020-10-15",
+                  2340
+                ],
+                [
+                  "2020-11-15",
+                  2600
+                ],
+                [
+                  "2020-12-15",
+                  2860
+                ],
+                [
+                  "2022-01-15",
+                  3120
+                ],
+                [
+                  "2022-02-15",
+                  3380
+                ],
+                [
+                  "2022-03-15",
+                  3640
+                ],
+                [
+                  "2022-04-15",
+                  3900
+                ],
+                [
+                  "2022-05-15",
+                  4160
+                ],
+                [
+                  "2022-06-15",
+                  4420
+                ],
+                [
+                  "2022-07-15",
+                  4680
+                ],
+                [
+                  "2022-08-15",
+                  4940
+                ],
+                [
+                  "2022-09-15",
+                  5200
+                ],
+                [
+                  "2022-10-15",
+                  5460
+                ],
+                [
+                  "2022-11-15",
+                  5720
+                ],
+                [
+                  "2022-12-15",
+                  5980
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "q_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -60
+                ],
+                [
+                  "2020-03-15",
+                  -120
+                ],
+                [
+                  "2020-04-15",
+                  -180
+                ],
+                [
+                  "2020-05-15",
+                  -240
+                ],
+                [
+                  "2020-06-15",
+                  -300
+                ],
+                [
+                  "2020-07-15",
+                  -360
+                ],
+                [
+                  "2020-08-15",
+                  -420
+                ],
+                [
+                  "2020-09-15",
+                  -480
+                ],
+                [
+                  "2020-10-15",
+                  -540
+                ],
+                [
+                  "2020-11-15",
+                  -600
+                ],
+                [
+                  "2020-12-15",
+                  -660
+                ],
+                [
+                  "2022-01-15",
+                  -720
+                ],
+                [
+                  "2022-02-15",
+                  -780
+                ],
+                [
+                  "2022-03-15",
+                  -840
+                ],
+                [
+                  "2022-04-15",
+                  -900
+                ],
+                [
+                  "2022-05-15",
+                  -960
+                ],
+                [
+                  "2022-06-15",
+                  -1020
+                ],
+                [
+                  "2022-07-15",
+                  -1080
+                ],
+                [
+                  "2022-08-15",
+                  -1140
+                ],
+                [
+                  "2022-09-15",
+                  -1200
+                ],
+                [
+                  "2022-10-15",
+                  -1260
+                ],
+                [
+                  "2022-11-15",
+                  -1320
+                ],
+                [
+                  "2022-12-15",
+                  -1380
+                ]
+              ],
+              "judged": [],
+              "words": null
+            }
+          ],
+          "pairs": [],
+          "bands": {
+            "bands": [],
+            "words": "invented scenario: no VIX bands",
+            "arms": []
+          },
+          "filters": [],
+          "years": {
+            "years": [],
+            "arms": []
+          },
+          "whole": []
+        },
+        "withheld": false
+      },
+      "error": null
+    },
+    "/api/compare/studies?s=item9300%2Citem9301&fill=mid": {
+      "ok": true,
+      "data": {
+        "fill": "mid",
+        "columns": [
+          {
+            "key": "c0",
+            "from": "2020-01-02",
+            "through": "2021-12-31",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c1",
+            "from": "2022-01-03",
+            "through": "2023-12-29",
+            "whole": false,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9300",
+              "item9301"
+            ]
+          },
+          {
+            "key": "c2",
+            "from": "2020-01-02",
+            "through": "2023-12-29",
+            "whole": true,
+            "judged": [],
+            "reported": [],
+            "observed": [
+              "item9301"
+            ]
+          }
+        ],
+        "studies": [
+          {
+            "study": "item9300",
+            "id": 9300,
+            "title": "Items 9001 and 9002 replayed over each other's sessions: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "r_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.7,
+                    "deltaT": 0.35,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 14.0,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              },
+              {
+                "arm": "q_hold",
+                "verdict": null,
+                "why": null,
+                "baseline": false,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.24,
+                    "deltaT": 0.12,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 4.7,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "empty",
+                    "words": "not replayed here",
+                    "verdict": null,
+                    "n": null,
+                    "capitalT": null,
+                    "deltaT": null,
+                    "bars": {},
+                    "meanNet": null,
+                    "rows": null,
+                    "first": null,
+                    "last": null,
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {
+                "r_hold": {
+                  "study": "item9001",
+                  "arm": "hold"
+                },
+                "q_hold": {
+                  "study": "item9002",
+                  "arm": "hold"
+                }
+              },
+              "alreadyRead": "Those sessions were already read by items 9001 and 9002, in an invented scenario."
+            }
+          },
+          {
+            "study": "item9301",
+            "id": 9301,
+            "title": "An invented iron condor beside them: comparison only",
+            "hypothesis": null,
+            "status": "observation",
+            "outcome": null,
+            "provisional": false,
+            "holdoutSeen": false,
+            "stale": false,
+            "comparable": true,
+            "why": null,
+            "verdictFill": null,
+            "fills": [
+              "model",
+              "mid"
+            ],
+            "windows": [],
+            "arms": [
+              {
+                "arm": "hold",
+                "verdict": null,
+                "why": null,
+                "baseline": true,
+                "failed": [],
+                "cells": [
+                  {
+                    "column": "c0",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.03,
+                    "deltaT": 0.01,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 0.5,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2021-12-31",
+                    "via": null
+                  },
+                  {
+                    "column": "c1",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.49,
+                    "deltaT": 0.25,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 9.8,
+                    "rows": 240,
+                    "first": "2022-01-03",
+                    "last": "2023-12-29",
+                    "via": null
+                  },
+                  {
+                    "column": "c2",
+                    "kind": "reading",
+                    "words": null,
+                    "verdict": null,
+                    "n": 240,
+                    "capitalT": 0.26,
+                    "deltaT": 0.13,
+                    "bars": {
+                      "capital": {
+                        "verdict": "fail",
+                        "why": null
+                      },
+                      "tail": {
+                        "verdict": "pass",
+                        "why": null
+                      },
+                      "delta": {
+                        "verdict": "fail",
+                        "why": null
+                      }
+                    },
+                    "meanNet": 5.1,
+                    "rows": 240,
+                    "first": "2020-01-02",
+                    "last": "2023-12-29",
+                    "via": null
+                  }
+                ]
+              }
+            ],
+            "cutBefore": null,
+            "observation": {
+              "replays": {},
+              "alreadyRead": null
+            }
+          }
+        ],
+        "definitions": [
+          {
+            "term": "Capital bar",
+            "text": "Net return on the buying power held beats the bill rate."
+          }
+        ],
+        "facts": [
+          {
+            "key": "passed",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded verdicts over every arm of the comparable picks; observations have none and are left out"
+          },
+          {
+            "key": "cleared",
+            "count": 0,
+            "of": 5,
+            "words": "readings clear all three bars",
+            "rule": "reading cells where every bar passes and Holm did not refuse; observations' cells included"
+          },
+          {
+            "key": "delta_only",
+            "count": null,
+            "of": null,
+            "words": "no recorded verdict",
+            "rule": "recorded fails whose only failing bar is delta"
+          }
+        ],
+        "detail": {
+          "cumulative": [
+            {
+              "study": "item9300",
+              "arm": "r_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  260
+                ],
+                [
+                  "2020-03-15",
+                  520
+                ],
+                [
+                  "2020-04-15",
+                  780
+                ],
+                [
+                  "2020-05-15",
+                  1040
+                ],
+                [
+                  "2020-06-15",
+                  1300
+                ],
+                [
+                  "2020-07-15",
+                  1560
+                ],
+                [
+                  "2020-08-15",
+                  1820
+                ],
+                [
+                  "2020-09-15",
+                  2080
+                ],
+                [
+                  "2020-10-15",
+                  2340
+                ],
+                [
+                  "2020-11-15",
+                  2600
+                ],
+                [
+                  "2020-12-15",
+                  2860
+                ],
+                [
+                  "2022-01-15",
+                  3120
+                ],
+                [
+                  "2022-02-15",
+                  3380
+                ],
+                [
+                  "2022-03-15",
+                  3640
+                ],
+                [
+                  "2022-04-15",
+                  3900
+                ],
+                [
+                  "2022-05-15",
+                  4160
+                ],
+                [
+                  "2022-06-15",
+                  4420
+                ],
+                [
+                  "2022-07-15",
+                  4680
+                ],
+                [
+                  "2022-08-15",
+                  4940
+                ],
+                [
+                  "2022-09-15",
+                  5200
+                ],
+                [
+                  "2022-10-15",
+                  5460
+                ],
+                [
+                  "2022-11-15",
+                  5720
+                ],
+                [
+                  "2022-12-15",
+                  5980
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9300",
+              "arm": "q_hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -60
+                ],
+                [
+                  "2020-03-15",
+                  -120
+                ],
+                [
+                  "2020-04-15",
+                  -180
+                ],
+                [
+                  "2020-05-15",
+                  -240
+                ],
+                [
+                  "2020-06-15",
+                  -300
+                ],
+                [
+                  "2020-07-15",
+                  -360
+                ],
+                [
+                  "2020-08-15",
+                  -420
+                ],
+                [
+                  "2020-09-15",
+                  -480
+                ],
+                [
+                  "2020-10-15",
+                  -540
+                ],
+                [
+                  "2020-11-15",
+                  -600
+                ],
+                [
+                  "2020-12-15",
+                  -660
+                ],
+                [
+                  "2022-01-15",
+                  -720
+                ],
+                [
+                  "2022-02-15",
+                  -780
+                ],
+                [
+                  "2022-03-15",
+                  -840
+                ],
+                [
+                  "2022-04-15",
+                  -900
+                ],
+                [
+                  "2022-05-15",
+                  -960
+                ],
+                [
+                  "2022-06-15",
+                  -1020
+                ],
+                [
+                  "2022-07-15",
+                  -1080
+                ],
+                [
+                  "2022-08-15",
+                  -1140
+                ],
+                [
+                  "2022-09-15",
+                  -1200
+                ],
+                [
+                  "2022-10-15",
+                  -1260
+                ],
+                [
+                  "2022-11-15",
+                  -1320
+                ],
+                [
+                  "2022-12-15",
+                  -1380
+                ]
+              ],
+              "judged": [],
+              "words": null
+            },
+            {
+              "study": "item9301",
+              "arm": "hold",
+              "points": [
+                [
+                  "2020-01-15",
+                  0
+                ],
+                [
+                  "2020-02-15",
+                  -150
+                ],
+                [
+                  "2020-03-15",
+                  -300
+                ],
+                [
+                  "2020-04-15",
+                  -450
+                ],
+                [
+                  "2020-05-15",
+                  -600
+                ],
+                [
+                  "2020-06-15",
+                  -750
+                ],
+                [
+                  "2020-07-15",
+                  -900
+                ],
+                [
+                  "2020-08-15",
+                  -1050
+                ],
+                [
+                  "2020-09-15",
+                  -1200
+                ],
+                [
+                  "2020-10-15",
+                  -1350
+                ],
+                [
+                  "2020-11-15",
+                  -1500
+                ],
+                [
+                  "2020-12-15",
+                  -1650
+                ],
+                [
+                  "2022-01-15",
+                  -1800
+                ],
+                [
+                  "2022-02-15",
+                  -1950
+                ],
+                [
+                  "2022-03-15",
+                  -2100
+                ],
+                [
+                  "2022-04-15",
+                  -2250
+                ],
+                [
+                  "2022-05-15",
+                  -2400
+                ],
+                [
+                  "2022-06-15",
+                  -2550
+                ],
+                [
+                  "2022-07-15",
+                  -2700
+                ],
+                [
+                  "2022-08-15",
+                  -2850
+                ],
+                [
+                  "2022-09-15",
+                  -3000
+                ],
+                [
+                  "2022-10-15",
+                  -3150
+                ],
+                [
+                  "2022-11-15",
+                  -3300
+                ],
+                [
+                  "2022-12-15",
+                  -3450
+                ]
+              ],
+              "judged": [],
+              "words": null
+            }
+          ],
+          "pairs": [],
+          "bands": {
+            "bands": [],
+            "words": "invented scenario: no VIX bands",
+            "arms": []
+          },
+          "filters": [],
+          "years": {
+            "years": [],
+            "arms": []
+          },
+          "whole": []
+        },
+        "withheld": false
+      },
+      "error": null
+    }
+  }
+}

@@ -66,7 +66,7 @@ from datetime import date
 from typing import Any
 
 from cherrypick.core import fees as _fees
-from cherrypick.core import legbars
+from cherrypick.core import jadelizard, legbars
 
 from cherrypick.manage import portfolio as _portfolio
 from cherrypick.manage import pricing
@@ -607,7 +607,8 @@ def screen_fit(
       map keeps the two from disagreeing over which. `bp` is one contract's buying power on this
       account (cash-secured, or Reg T), `fits` whether it is within the buying power available now.
       Neither earnings nor liquidity is judged here: the lists show those themselves.
-    - `covered_call`: the calls the held shares still cover (shares not already written against)."""
+    - `covered_call`: the calls the held shares still cover (shares not already written against).
+    - `jade_lizard` is added by the caller from the `cs` chain (`lizard_fit`)."""
     target, tol = float(cfg["short_put_delta"]), float(cfg.get("delta_tolerance", 1.0))
     spot = _f(entry.get("spot")) or 0.0
     puts: dict[str, dict[str, Any]] = {}
@@ -621,6 +622,43 @@ def screen_fit(
             "fits": None if bp is None or available is None else bp <= available,
         }
     return {"short_put": puts, "covered_call": int(uncovered_shares(held, written) // 100)}
+
+
+def lizard_fit(
+    entry: dict[str, Any], options: list[dict], tol: float, basis: str, available: float | None
+) -> dict[str, dict[str, Any]]:
+    """The jade lizard list's form for this account, by put strike on the `cs` chain (the list's
+    30-45 day monthly): {strike: {cash_required, bp, form}} for every out-of-the-money put within
+    `tol` of the lizard's put delta (`cherrypick.core.jadelizard`).
+
+    - A margin or portfolio-margin account always takes `defined`, the put-spread form (user
+      2026-12-13): the broker's margin hold on the naked put is stricter than Reg T, so no estimate.
+    - A cash account or an IRA takes `classic` when the cash-secured hold, (strike - credit + call
+      width) x 100 on the call spread the list picks (`jadelizard.best_call`), is within the buying
+      power available, else `defined`. No call spread clears the width: no entry. Unknown buying
+      power: `form` None. `bp` is that hold."""
+    spot = _f(entry.get("spot")) or 0.0
+    calls = jadelizard.calls_above(options, spot)
+    out: dict[str, dict[str, Any]] = {}
+    for o in options:
+        if (
+            o["right"] != "P"
+            or o["strike"] >= spot
+            or abs(abs(o["delta"]) - jadelizard.PUT_DELTA) > tol + 1e-9
+        ):
+            continue
+        classic = jadelizard.best_call(o, None, calls, None)
+        if classic is None:
+            continue
+        need = classic["cash_required"]
+        if basis in ("margin", "portfolio_margin"):
+            form = "defined"
+        elif available is None:
+            form = None
+        else:
+            form = "classic" if need <= available else "defined"
+        out[f"{o['strike']:g}"] = {"cash_required": need, "bp": need, "form": form}
+    return out
 
 
 def earnings_bp(trades: list[dict[str, Any]]) -> dict[str, Any]:
@@ -762,6 +800,21 @@ def suggest(
             options = priced_options(view, session, rate)
             if view is entry:  # the cycle monthly, where the Screeners short put is picked
                 fit[sym] = screen_fit(entry, options, cfg, basis, available_bp, held, written)
+                cs = entry.get("cs")
+                if cs:
+                    cs_view = {
+                        **entry,
+                        "expiry": cs.get("expiry"),
+                        "dte": cs.get("dte"),
+                        "options": cs.get("options") or [],
+                    }
+                    fit[sym]["jade_lizard"] = lizard_fit(
+                        cs_view,
+                        priced_options(cs_view, session, rate),
+                        float(cfg.get("delta_tolerance", 1.0)),
+                        basis,
+                        available_bp,
+                    )
             exp, er = view.get("expiry"), view.get("earnings_date")
             if er and exp and session.isoformat() <= er <= exp:
                 drop("earnings inside the trade")

@@ -5,6 +5,7 @@ import { useFuturesTicker, useProfileBars } from "../../lib/api";
 import { useCandles } from "../../lib/useCandles";
 import { useMeasure } from "../../lib/useMeasure";
 import { CardHelpButton, HelpSection, type CardHelpContent } from "../../components/CardHelp";
+import { WarnChip } from "../../components/WarnChip";
 import type { MarketComposite, MarketProfile } from "../../lib/marketProfile";
 import { buildView, partialPeriods, valueRelation, type ProfileView } from "./profileView";
 import { SessionDetail } from "./SessionDetail";
@@ -214,6 +215,30 @@ function ProfilePlot({
           <CompositeColumn c={composite} x={compX} w={compositeW} y={y} rowH={rowH} plotH={TOP_PAD + plotH} measure={measure} />
         )}
       </svg>
+    </div>
+  );
+}
+
+/** Which mark is which in the plot, in its own colours; the composite's lines only when it is drawn. */
+function ProfileLegend({ measure, composite }: { measure: Measure; composite: boolean }) {
+  const items: { color: string; label: string }[] = [
+    measure === "volume" ? { color: "var(--accent)", label: "volume at price" } : { color: "var(--text-muted)", label: "time at price" },
+    { color: "var(--accent)", label: "value area" },
+    { color: "var(--amber-line)", label: measure === "volume" ? "volume POC" : "POC" },
+  ];
+  if (composite)
+    items.push(
+      { color: "var(--amber-line)", label: "composite POC line" },
+      { color: "var(--accent)", label: "composite value area lines" },
+    );
+  return (
+    <div className="pf-legend pf-legend-small">
+      {items.map((it) => (
+        <span key={it.label}>
+          <span className="pf-swatch" style={{ background: it.color }} aria-hidden="true" />
+          {it.label}
+        </span>
+      ))}
     </div>
   );
 }
@@ -434,16 +459,20 @@ function LevelsTable({
                     {dayLabel(p.session)} {monthDay(p.session).split(" ")[0]}
                   </button>
                   {partialPeriods(p) !== null && (
-                    <span className="muted" title="The session's bars cover only these 30-minute periods (A is 09:30, M is 15:30).">
+                    <>
                       {" "}
-                      · periods {partialPeriods(p)} only
-                    </span>
+                      <WarnChip label={`periods ${partialPeriods(p)} only`} title="Partial session">
+                        The session's bars cover only these 30-minute periods (A is 09:30, M is 15:30).
+                      </WarnChip>
+                    </>
                   )}
                   {view.live.includes(p.session) && (
-                    <span style={{ color: "var(--accent)" }} title="From the live candles; the profile-bars job records it at 17:15 ET.">
+                    <>
                       {" "}
-                      · live
-                    </span>
+                      <WarnChip tone="plain" label="live" title="From the live candles">
+                        From the live candles; the profile-bars job records it at 17:15 ET.
+                      </WarnChip>
+                    </>
                   )}
                 </td>
                 {future && <td className="muted">{view.live.includes(p.session) ? liveContract : (contracts[p.session] ?? "—")}</td>}
@@ -513,6 +542,20 @@ export function SessionsPanel({ symbol }: { symbol: ProfileSymbol }) {
         <h2>{symbol} · sessions side by side</h2>
         <CardHelpButton cardTitle="Sessions side by side" help={PROFILE_HELP} />
         <span className="chip">chart only</span>
+        {view !== null && (!hasVolume || (data !== undefined && !data.available)) && (
+          <span className="card-warns">
+            {!hasVolume && (
+              <WarnChip label="no volume" title={`No volume for ${symbol}`}>
+                Volume view is off for {symbol}: it is an index and has no traded volume. Pick SPY, QQQ, /ES or /NQ to see volume at price.
+              </WarnChip>
+            )}
+            {data !== undefined && !data.available && (
+              <WarnChip label="live candles only" title="Recorded bars unavailable">
+                {data.reason} Showing the live candles only.
+              </WarnChip>
+            )}
+          </span>
+        )}
         <div style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", gap: 8, minWidth: 0 }}>
           <Toggle
             value={sessions}
@@ -554,7 +597,6 @@ export function SessionsPanel({ symbol }: { symbol: ProfileSymbol }) {
         <p className="muted">{data.reason ?? "No regular-session bars to profile."}</p>
       ) : (
         <>
-          {!data.available && <p className="muted">{data.reason} Showing the live candles only.</p>}
           <div className="intraday-status muted">
             {monthDay(view.profiles[0]!.session)} – {monthDay(view.profiles.at(-1)!.session)} · {view.profiles.length} sessions · rows of{" "}
             {view.rowSize}
@@ -582,12 +624,8 @@ export function SessionsPanel({ symbol }: { symbol: ProfileSymbol }) {
               </>
             )}
           </div>
-          {!hasVolume && (
-            <p className="muted" style={{ fontSize: "0.85em", margin: "4px 0 0" }}>
-              Volume view is off for {symbol}: it is an index and has no traded volume. Pick SPY, QQQ, /ES or /NQ to see volume at price.
-            </p>
-          )}
           <ProfilePlot view={view} precision={precision} measure={measure} selected={selected?.session ?? null} onSelect={select} />
+          <ProfileLegend measure={measure} composite={view.composite !== null} />
           {selected !== undefined && (
             <SessionDetail
               p={selected}

@@ -3,12 +3,15 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   AutomationState,
+  AutomationsOpenMark,
   GroupSpec,
   GroupsChange,
   GroupsCheckResult,
   GroupsEditGroup,
   GroupsEditMember,
   GroupsEditView,
+  ModelledCounts,
+  ModelledKind,
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
@@ -25,8 +28,9 @@ import {
 } from "../../lib/api";
 import { ReadingChip } from "./AutomationsVsBacktest";
 import { fmtMoney } from "../../lib/format";
+import { ModelledChip, ModelledNote, lineCounts, lineKinds } from "../../components/ModelledMark";
 import { AutomationRecordPage } from "./AutomationRecord";
-import { automationHref } from "./automationsModels";
+import { automationHref, netOrOpen, sumOpen } from "./automationsModels";
 import { GroupUnitSection } from "./GroupUnit";
 import { ShapeIcon } from "./ShapeIcon";
 import { LockedSwitch, Toggle } from "./Toggle";
@@ -474,20 +478,92 @@ function OwnSwitch({ m, on, staged, onChange }: { m: GroupsEditMember; on: boole
   return <Toggle on={on} label={`${m.name}: its own switch`} pending={staged} onChange={onChange} />;
 }
 
-type Paper = { trades: Record<string, number>; net: Record<string, number | null>; open: Record<string, number> };
+type Paper = {
+  trades: Record<string, number>;
+  net: Record<string, number | null>;
+  open: Record<string, number>;
+  /** What each automation holds open, at its mark: stands where a net would while nothing has closed. */
+  marked: Record<string, AutomationsOpenMark>;
+  /** Its closed trades settled at a floor, and its net without them (null when none is measured). */
+  floor: Record<string, number>;
+  priced: Record<string, number | null>;
+  /** Its closed trades by modelled kind, the floor among them. */
+  kinds: Record<string, ModelledCounts>;
+};
+
+/**
+ * Over a set of automations: the floor count and the net without those trades (`priced` null when none
+ * is measured), and the closed trades by modelled kind (`counts`), with `any` how many carry a kind.
+ */
+function floorOf(paper: Paper, names: readonly string[]): { n: number; priced: number | null; counts: ModelledCounts; any: number } {
+  let n = 0;
+  let priced: number | null = null;
+  const counts: ModelledCounts = {};
+  for (const a of names) {
+    n += paper.floor[a] ?? 0;
+    const p = paper.priced[a];
+    if (typeof p === "number") priced = (priced ?? 0) + p;
+    for (const [k, c] of Object.entries(paper.kinds[a] ?? {}) as Array<[ModelledKind, number]>) counts[k] = (counts[k] ?? 0) + c;
+  }
+  const any = Object.values(counts).reduce((t, c) => t + c, 0);
+  return { n, priced: priced === null ? null : Math.round(priced * 100) / 100, counts, any };
+}
 
 function usePaper(): Paper {
   const perf = useAutomationsPerformance();
   const book = useAutomations();
   const trades: Record<string, number> = {};
   const net: Record<string, number | null> = {};
+  const floor: Record<string, number> = {};
+  const priced: Record<string, number | null> = {};
+  const kinds: Record<string, ModelledCounts> = {};
   for (const [arm, line] of Object.entries(perf.data?.arms ?? {})) {
     trades[arm] = line.trades;
     net[arm] = line.net;
+    floor[arm] = line.floorSettled ?? 0;
+    priced[arm] = line.netPriced ?? null;
+    kinds[arm] = lineCounts(line);
   }
   const open: Record<string, number> = {};
   for (const p of book.data?.positions ?? []) if (p.status === "open") open[p.arm] = (open[p.arm] ?? 0) + 1;
-  return { trades, net, open };
+  return { trades, net, open, marked: perf.data?.open ?? {}, floor, priced, kinds };
+}
+
+/**
+ * The index's note: how many closed trades across the groups were modelled, by kind, and each group's
+ * net without its floor closes, since the table has no total row and a touch screen has no hover.
+ */
+function IndexFloorNote({ view, draft, paper }: { view: GroupsEditView; draft: GroupsChange; paper: Paper }) {
+  const rows = placement(view, draft);
+  const byGroup = [...Object.keys(draft.groups).sort(), null]
+    .map((g) => ({
+      g,
+      f: floorOf(
+        paper,
+        rows.filter((r) => r.now === g).map((r) => r.m.name),
+      ),
+    }))
+    .filter(({ f }) => f.any > 0);
+  if (byGroup.length === 0) return null;
+  const counts: ModelledCounts = {};
+  for (const { f } of byGroup)
+    for (const [k, c] of Object.entries(f.counts) as Array<[ModelledKind, number]>) counts[k] = (counts[k] ?? 0) + c;
+  const detail = byGroup
+    .filter(({ f }) => f.n > 0)
+    .map(({ g, f }) => {
+      const it = f.n === 1 ? "it" : "them";
+      return `${g ?? "In no group"}: ${f.priced === null ? `no measured trade without ${it}` : `${fmtMoney(f.priced)} without ${it}`}.`;
+    })
+    .join(" ");
+  return <ModelledNote counts={counts} noun="trade" detail={detail || undefined} />;
+}
+
+/** A group's members table note: the count, and the members' net without them. */
+function MembersFloorNote({ names, paper }: { names: readonly string[]; paper: Paper }) {
+  const f = floorOf(paper, names);
+  if (f.any === 0) return null;
+  const who = names.filter((a) => lineKinds({ modelled: paper.kinds[a] }).length > 0);
+  return <ModelledNote counts={f.counts} noun="trade" scope={`of ${who.join(", ")}`} withoutFloor={f.priced} />;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -517,11 +593,22 @@ function GroupsIndex({
     for (const r of members) if (r.m.verdict !== null) verdicts[r.m.verdict] = (verdicts[r.m.verdict] ?? 0) + 1;
     const open = members.reduce((s, r) => s + (paper.open[r.m.name] ?? 0), 0);
     const nets = members.map((r) => paper.net[r.m.name]).filter((v): v is number => typeof v === "number");
+    const closedTrades = members.reduce((s, r) => s + (paper.trades[r.m.name] ?? 0), 0);
+    const floor = floorOf(
+      paper,
+      members.map((r) => r.m.name),
+    );
     const key = name ?? NONE;
     return (
       <tr key={key}>
         <td>
           <Link to={`/automations/groups?group=${encodeURIComponent(key)}`}>{name ?? "in no group"}</Link>
+          {floor.any > 0 && (
+            <>
+              {" "}
+              <ModelledChip kinds={lineKinds({ modelled: floor.counts })} />
+            </>
+          )}
         </td>
         <td>
           {spec === undefined ? (
@@ -559,7 +646,13 @@ function GroupsIndex({
           </span>
         </td>
         <td className="num">{open}</td>
-        <td className="num">{nets.length ? fmtMoney(nets.reduce((a, b) => a + b, 0)) : "—"}</td>
+        <td className="num">
+          {netOrOpen(
+            closedTrades,
+            nets.length ? fmtMoney(nets.reduce((a, b) => a + b, 0)) : "—",
+            sumOpen(members.map((r) => paper.marked[r.m.name])),
+          )}
+        </td>
         <td className="grp-actions">
           {spec !== undefined && members.length === 0 && (
             <button
@@ -616,6 +709,7 @@ function GroupsIndex({
               </tbody>
             </table>
           </div>
+          <IndexFloorNote view={view} draft={draft} paper={paper} />
           <div className="grp-new">
             <label className="builder-lbl" htmlFor="grp-new-name">
               new group
@@ -1218,6 +1312,12 @@ function GroupPage({
                           <Link to={automationHref(r.m.name)} className="num">
                             {r.m.name}
                           </Link>
+                          {lineKinds({ modelled: paper.kinds[r.m.name] }).length > 0 && (
+                            <>
+                              {" "}
+                              <ModelledChip kinds={lineKinds({ modelled: paper.kinds[r.m.name] })} />
+                            </>
+                          )}
                           {leaving(r) ? (
                             <span className="chip chip-warn grp-moved">leaving</span>
                           ) : (
@@ -1267,7 +1367,9 @@ function GroupPage({
                           </td>
                         )}
                         <td className="num">{paper.open[r.m.name] ?? 0}</td>
-                        <td className="num">{fmtMoney(paper.net[r.m.name] ?? null)}</td>
+                        <td className="num">
+                          {netOrOpen(paper.trades[r.m.name] ?? 0, fmtMoney(paper.net[r.m.name] ?? null), paper.marked[r.m.name])}
+                        </td>
                         <td className="grp-actions">
                           <Link
                             className="btn"
@@ -1309,6 +1411,7 @@ function GroupPage({
               </table>
             </div>
           )}
+          <MembersFloorNote names={inGroup.map((r) => r.m.name)} paper={paper} />
           {!none && (
             <div className="grp-add-bar">
               <button type="button" className="btn" aria-expanded={adding} onClick={() => setAdding(!adding)}>

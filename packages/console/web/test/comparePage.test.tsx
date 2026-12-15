@@ -40,6 +40,7 @@ function riskRow(over: Partial<ArmRiskRow>): ArmRiskRow {
     sessions: 12,
     net: -1500,
     peakRisk: 2162.85,
+    peakSpan: "one_session",
     netOverLargestPeak: -0.6935,
     maxDrawdown: 3379.47,
     drawdownOverPeak: 1.5625,
@@ -63,7 +64,7 @@ let risk: { data: ArmsRiskResult | undefined; isError: boolean } = {
       riskRow({ module: "curve", tag: "advised:short-delta-nearer-money", peakRisk: 88.25 }),
       // A tag from before the risk read grouped by arm alone names no arm, so it joins nothing.
       riskRow({ tag: "miss-stop-90@exp-2026-09-24-flies-1", peakRisk: 98.5 }),
-      riskRow({ module: "meic", tag: "live", peakRisk: 4321 }),
+      riskRow({ module: "meic", tag: "live", peakRisk: 4321, peakSpan: "at_once" }),
     ],
     failures: [{ module: "pmcc", error: "cannot read the ledger" }],
   },
@@ -313,6 +314,52 @@ describe("the risk columns (#994)", () => {
     const c = cells("flies", "range-high");
     for (const id of ["risk_from", "risk_peak", "risk_top10", "risk_breakeven"]) expect(c[id], id).toContain("—");
     expect(c["risk_peak"]).not.toContain("$0.00");
+  });
+
+  it("words the peak column from each arm's span: one header where all agree, each row its own (#1722)", () => {
+    // flies' rows are in one session and meic's live arm at once: the paper table holds both spans.
+    const mixed = render("/compare");
+    expect(mixed).not.toContain("peak risk at once");
+    expect(mixed).not.toContain("peak risk in one session");
+    expect(mixed).toContain("the most the arm had at risk at once or in one session");
+    expect(cells("flies", "control")["risk_peak"]).toContain('title="the most this arm had at risk in one session"');
+    const saved = risk;
+    risk = { data: { ...saved.data!, rows: saved.data!.rows.filter((r) => r.module !== "meic") }, isError: false };
+    try {
+      expect(render("/compare")).toContain("peak risk in one session");
+    } finally {
+      risk = saved;
+    }
+  });
+
+  it("reads from where core says the arm's figures start, marking a first entry, and sorts on it (#1722)", () => {
+    const saved = risk;
+    const window = { scope: "suite" as const, start: "2026-08-21", break: null, reason: "r" };
+    risk = {
+      data: {
+        ...saved.data!,
+        rows: [
+          riskRow({ window: { ...window, first_entry: "2026-11-16", read_from: "2026-11-16", read_from_set_by: "first_entry" } }),
+          riskRow({ tag: "debit-first-up", window: { ...window, read_from: "2026-08-21", read_from_set_by: "window" } }),
+          riskRow({ tag: "debit-first-down", window: { ...window, read_from: "2026-10-01", read_from_set_by: "first_entry" } }),
+        ],
+      },
+      isError: false,
+    };
+    try {
+      const c = cells("flies", "control");
+      expect(c["risk_from"]).toContain("2026-11-16");
+      expect(c["risk_from"]).toContain("first entry");
+      expect(c["risk_from"]).not.toContain("2026-08-21<");
+      expect(cells("flies", "debit-first-up")["risk_from"]).not.toContain("first entry");
+      expect(armOrder(render("/compare?sort=risk_from&dir=asc"), "flies").slice(0, 3)).toEqual([
+        "debit-first-up",
+        "debit-first-down",
+        "control",
+      ]);
+    } finally {
+      risk = saved;
+    }
   });
 
   it("names a module whose risk read failed, in its own section", () => {

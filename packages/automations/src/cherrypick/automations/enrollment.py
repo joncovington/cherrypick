@@ -241,11 +241,16 @@ def _whole(value) -> bool:
 
 def span(rule: dict) -> tuple[int, int] | None:
     """The fewest and most calendar days out an expiry rule can land, or None where it has no bound
-    (`at_least`, `after_near`, `market_days`, or a rule whose days are not whole numbers)."""
+    (`at_least`, `after_near`, `market_days`, or a rule whose days are not whole numbers). A `weekly`
+    rule lands within four days short of its `days`."""
     kind = rule.get("kind")
     if kind in ("dte", "calendar") and _whole(rule.get("days")):
         tol = rule.get("tolerance", 0)
         return (rule["days"] - tol, rule["days"] + tol) if _whole(tol) else None
+    if kind == "weekly" and _whole(rule.get("days")):
+        # The entry is the first session on or after the expiry less `days`: up to three days late
+        # (a holiday Friday and the weekend), and the expiry up to a day early (a holiday Friday).
+        return (max(rule["days"] - 4, 0), rule["days"])
     if kind == "between" and _whole(rule.get("max")):
         low = rule.get("min", 0)
         return (low, rule["max"]) if _whole(low) else None
@@ -454,7 +459,8 @@ def suggestion(
     "source", "licensed"}], "possible", "licensed"}. `coverage` is `core.sources.coverage` (passed in,
     so this stays pure). The window ends at the last finished session, or where the covering stores
     stop when one is a few sessions behind (`sources.LAG`). A need for every expiry that our own stores
-    miss but would cover for monthlies only says so (`monthly`). Our own stores are asked first for
+    miss but would cover for monthlies only says so (`monthly`, asked as the need is, `licensed` where a
+    licensed store covers them). Our own stores are asked first for
     each need; only when they fall short and `licensed_ok` (the licence allows new work) is a licensed
     store asked, and a need it covers is marked `licensed`. The suggestion is `licensed` when any need
     is, so its result will be too."""
@@ -527,15 +533,23 @@ def suggestion(
                 # Every expiry is asked for since the rule can land on a weekly; monthlies may be held.
                 # A rule held within the near store's reach lands no further out than a week, so
                 # monthlies are no alternative to it.
-                alt = coverage(inventory, need["field"], arm["symbol"], start, end, cadence=need["cadence"],
-                               expiry="monthly", licensed=False,
-                               only=_reader({**need, "expiry": "monthly"}))  # fmt: skip
+                # Asked as the need itself is: our own stores first, a licensed one only where they
+                # fall short and the licence allows new work.
+                def monthlies(licensed: bool, need=need) -> dict:
+                    return coverage(inventory, need["field"], arm["symbol"], start, end,
+                                    cadence=need["cadence"], expiry="monthly", licensed=licensed,
+                                    only=_reader({**need, "expiry": "monthly"}))  # fmt: skip
+
+                alt, alt_licensed = monthlies(False), False
+                if not alt.get("covered") and licensed_ok:
+                    alt, alt_licensed = monthlies(True), True
                 if alt.get("covered"):
                     held = next((s for s in alt.get("sources") or [] if s.get("source") == alt["best"]), {})
                     row["monthly"] = {
                         "source": alt["best"],
                         "first": held.get("first"),
                         "through": held.get("through"),
+                        **({"licensed": True} if alt_licensed else {}),
                     }
         rows.append(row)
     possible = all(r["covered"] for r in rows)

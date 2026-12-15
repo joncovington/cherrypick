@@ -1,3 +1,4 @@
+import type { ModelledCounts } from "../modelled.js";
 // ------------------------------------------------------------------- module performance (shared)
 // The suite-wide performance read every module shares: one calibration reading per arm tag,
 // via `server/src/readers/performance.ts::readModulePerformance` / `GET /api/performance/:module`.
@@ -83,12 +84,17 @@ export interface ModulePerformanceGroup {
   loopLog?: boolean;
   /** The arm marked whole (`core.excursions.armmarked`), where its module marks its arms. */
   marked?: ArmMarked;
+  /** Closes modelled rather than measured, by kind (`core.analysis.modeled_counts`); absent where none. */
+  modelled?: ModelledCounts;
   /** Which strip leads the arm's page (`core.metrics read`): marked where the arm is marked whole, by
    *  session where its module holds nothing past the close; absent where it holds positions it does
    *  not yet mark whole, which draws none. */
   strip?: "marked" | "by_session";
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
+  /** Set on an advisor arm (`isAdvisedArm`), a twin of a strategy's own book that no pooled figure
+   *  adds in: the reader splits it once, so a page shows the twins apart without its own rule. */
+  setApart?: "advised";
 }
 
 /** An arm marked whole: closed net, each held position at its mark (`basis`), the two together, and
@@ -104,6 +110,9 @@ export interface ArmMarked {
   as_of: string | null;
   ticks: number;
   deepest: { depth: number; at: string; high: number; high_at: string | null } | null;
+  /** Positions with no usable mark while held, which add nothing to the fall until they close
+   *  (modules that record each position's own mark); absent for ladder. */
+  unmarked?: number;
 }
 
 /** Where a MEIC day series stops for unrecorded fees: how many settled condors in its window lack
@@ -124,6 +133,9 @@ export interface SessionDay {
   partial?: { from: string; to: string };
   holiday?: boolean;
   early_close?: boolean;
+  /** Positions held at the session's close (`ledgers.held_by_session`), where any were: a day that
+   *  closed nothing but carried risk. Absent from an older core and in a module that holds nothing overnight. */
+  held?: number;
   /** The console's own: a session that closed a condor whose fees are not recorded, so it has no net (n/r). */
   unrecorded?: boolean;
 }
@@ -193,6 +205,9 @@ export interface MaeNetResult {
   unmatched: number;
   quartiles: MaeQuartiles | null;
   byTag: Record<string, MaeQuartiles | null>;
+  /** The module's arms hold the same lots (`core.ledgers.arms_share_lots`): only `byTag` means anything
+   *  then. Absent from an older server and from a failed read. */
+  armsShareLots?: boolean;
   error: string | null;
 }
 
@@ -249,6 +264,9 @@ export interface ExcursionsDistribution {
   n: number;
 }
 
+/** Each arm's MAE and MFE medians over its own positions, by arm. */
+export type ArmDistributions = Record<string, { mae: ExcursionsDistribution; mfe: ExcursionsDistribution }>;
+
 export interface ExcursionsData {
   positions: ExcursionPosition[];
   maeDistribution: ExcursionsDistribution;
@@ -258,6 +276,12 @@ export interface ExcursionsData {
   /** The same counts by arm, so an arm's page states its own and not the module's. Absent from a
    *  server older than the split. */
   notPricedByTag?: Record<string, Record<string, number>>;
+  /** Each arm's MAE and MFE medians over its own positions, so an arm's page and a module whose arms
+   *  hold the same lots (ladder) never read a median pooled across arms. Absent from an older server. */
+  distributionByTag?: ArmDistributions;
+  /** The module's arms hold the same lots (`core.ledgers.arms_share_lots`: ladder): a figure pooled across
+   *  arms counts such a lot once per arm, so the tab reads its excursions per arm. Absent from an older server. */
+  armsShareLots?: boolean;
 }
 
 export interface ExcursionsResult {
@@ -298,5 +322,9 @@ export interface ModulePerformanceResult {
   maeNet?: MaeNetResult;
   /** Each session's market trend, the labels `byRegime` splits by; absent from an older core. */
   regime?: SessionRegime;
+  /** Arms holding positions that closed nothing in the read, each marked at its holdings alone
+   *  (`core.metrics read`'s `held`), kept apart from `groups`, which are closed records' readings.
+   *  Absent where none is held or the module does not mark its arms. */
+  held?: Record<string, ArmMarked>;
   error: string | null;
 }

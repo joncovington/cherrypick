@@ -11,7 +11,9 @@ import { pairsOf, readLiveToday } from "../src/readers/liveToday.js";
 import { closePooledDbs } from "../src/readers/db.js";
 import { resetMeicStatusCache, setMeicStatusCaller } from "../src/services/meicStatusBridge.js";
 import { resetLadderLiveStatusCache, setLadderLiveCaller } from "../src/services/ladderLiveBridge.js";
+import { resetLadderLiveMarksCache, setLadderCaller } from "../src/services/ladderBridge.js";
 import { populatedLiveLedger } from "./ladderLiveFixture.js";
+import type { LadderLiveSummary } from "@console/shared";
 
 /**
  * The Live page's `today` tab composes the per-loop readers into one payload. What is pinned: each
@@ -204,14 +206,17 @@ afterEach(() => {
   closePooledDbs();
   setMeicStatusCaller();
   setLadderLiveCaller();
+  setLadderCaller();
 });
 
 // The route asks each loop's own status; no test here may spawn the module's real command.
 beforeEach(() => {
   setMeicStatusCaller(() => ({ ok: false, json: null, error: "stubbed" }));
   setLadderLiveCaller(() => ({ ok: false, json: null, error: "stubbed" }));
+  setLadderCaller(async () => ({ ok: false, json: null, error: "stubbed" }));
   resetMeicStatusCache();
   resetLadderLiveStatusCache();
+  resetLadderLiveMarksCache();
 });
 
 describe("readLiveToday", () => {
@@ -397,6 +402,107 @@ describe("readLiveToday", () => {
     expect(p.suite.trades).toBe(4);
   });
 
+  it("reads a standing ladder arm from an earlier day as armed, as live_gates.standing_arm does", () => {
+    writeJson("config/ladder.json", {
+      live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false },
+    });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", at: "2026-10-12T08:10:00-04:00", persists: true, dry_run: false });
+    const arm = () => readLiveToday(config, NOON).loops.find((l) => l.loop === "ladder")!.arm;
+    expect(arm()).toMatchObject({ armed: true, stale: false, date: "2026-10-12" });
+    // arm_persists off, or a stamp given in dry-run with the loop now live: per-day again, so stale.
+    writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", dry_run: false } });
+    expect(arm()).toMatchObject({ armed: false, stale: true });
+    writeJson("config/ladder.json", {
+      live: { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false },
+    });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", persists: true, dry_run: true });
+    expect(arm()).toMatchObject({ armed: false, stale: true });
+  });
+
+  it("a standing ladder arm is never past disarm: disarm_at ends the session's buys, not the arm", () => {
+    const LATE = new Date("2026-10-16T00:30:00Z"); // 20:30 ET on DAY
+    const cfg = { enabled: true, arm: "session", symbols: ["SOXL"], disarm_at: "20:00", arm_persists: true, dry_run: false };
+    writeJson("config/ladder.json", { live: cfg });
+    writeJson("state/ladder-live-arm.json", { date: "2026-10-12", persists: true, dry_run: false });
+    const read = () => readLiveToday(config, LATE);
+    expect(read().loops.find((l) => l.loop === "ladder")!.arm).toMatchObject({ armed: true, pastDisarm: false, standing: true });
+    expect(read().suite.armed).toContain("ladder");
+    // A per-day record for today is past its disarm time, and does not stand.
+    writeJson("state/ladder-live-arm.json", { date: DAY });
+    expect(read().loops.find((l) => l.loop === "ladder")!.arm).toMatchObject({ armed: true, pastDisarm: true, standing: false });
+    expect(read().suite.armed).not.toContain("ladder");
+  });
+
+  it("marks the ladder's held lots at the recorded bids, net of the buy fees, and n/r while any lot has none", () => {
+    writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
+    populatedLiveLedger(path.join(root, "ladder")).close();
+    const lot = (changeAtBid: number | null, at: string | null) => ({
+      symbol: null,
+      bid: null,
+      at,
+      source: null,
+      valueAtBid: null,
+      changeAtBid,
+    });
+    const marks = (soxl: number | null): LadderLiveSummary => ({
+      ok: true,
+      error: null,
+      liveArm: "session",
+      arms: {},
+      openLots: {
+        "session:TQQQ:2026-10-15:1": lot(-10, `${DAY}T11:58:00-04:00`),
+        "session:SOXL:2026-09-20:1": lot(soxl, soxl === null ? null : `${DAY}T11:59:00-04:00`),
+      },
+    });
+    const ladder = (m?: LadderLiveSummary) => readLiveToday(config, NOON, {}, m).loops.find((l) => l.loop === "ladder")!;
+    // -10 + 5 at the bid, gross, less the two buys' fees (0.02 + 0.01): net of fees to date, as every loop's mark.
+    expect(ladder(marks(5)).mark).toMatchObject({ value: -5.03, at: `${DAY}T11:59:00-04:00` });
+    const p = readLiveToday(config, NOON, {}, marks(5));
+    expect(p.suite.unrealised.unmarked).toEqual([]);
+    expect(p.suite.unrealised.summed).toContain("ladder");
+    expect(ladder(marks(null)).mark).toMatchObject({ value: null });
+    // No read of the marks (the module could not be asked): unmarked, never zero.
+    expect(ladder().mark).toMatchObject({ value: null });
+  });
+
+  it("says when a held ladder lot is at its fund's overnight bid, names the funds still at the recorded one, and flags the suite", () => {
+    writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
+    populatedLiveLedger(path.join(root, "ladder")).close();
+    const night = `${DAY}T23:40:05-04:00`;
+    const lot = (symbol: string, changeAtBid: number, source: "session" | "overnight", at: string) => ({
+      symbol,
+      bid: 1,
+      at,
+      source,
+      valueAtBid: 1,
+      changeAtBid,
+    });
+    const marks = (soxl: "session" | "overnight", tqqq: "session" | "overnight"): LadderLiveSummary => ({
+      ok: true,
+      error: null,
+      liveArm: "session",
+      arms: {},
+      openLots: {
+        "session:TQQQ:2026-10-15:1": lot("TQQQ", -10, tqqq, tqqq === "overnight" ? night : `${DAY}T19:59:00-04:00`),
+        "session:SOXL:2026-09-20:1": lot("SOXL", 5, soxl, soxl === "overnight" ? night : `${DAY}T19:59:00-04:00`),
+      },
+    });
+    const ladder = (m: LadderLiveSummary) => readLiveToday(config, NOON, {}, m).loops.find((l) => l.loop === "ladder")!;
+    const mixed = ladder(marks("overnight", "session")).mark!;
+    expect(mixed).toMatchObject({ value: -5.03, at: night, overnight: true });
+    expect(mixed.basis).toContain("overnight bid");
+    expect(mixed.basis).toContain("(SOXL)");
+    expect(mixed.basis).toContain("TQQQ at the latest bid the paper loop recorded");
+    const all = ladder(marks("overnight", "overnight")).mark!;
+    expect(all.basis).toContain("(SOXL, TQQQ)");
+    expect(all.basis).not.toContain("paper loop recorded");
+    const none = ladder(marks("session", "session")).mark!;
+    expect(none).toMatchObject({ value: -5.03, overnight: false });
+    expect(none.basis).not.toContain("overnight");
+    expect(readLiveToday(config, NOON, {}, marks("overnight", "session")).suite.unrealised.overnight).toEqual(["ladder"]);
+    expect(readLiveToday(config, NOON, {}, marks("session", "session")).suite.unrealised.overnight).toEqual([]);
+  });
+
   it("composes the ladder's live day: its own arm file, its lots as shares, and no mark it does not have", () => {
     writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
     writeJson("state/ladder-live-arm.json", { date: DAY, at: `${DAY}T08:10:00-04:00` });
@@ -424,6 +530,8 @@ describe("readLiveToday", () => {
     expect(ladder.mark).toMatchObject({ value: null });
     expect(p.suite.unrealised.value).toBeNull();
     expect(p.suite.unrealised.unmarked).toContainEqual({ loop: "ladder", reason: "2 open, not all marked" });
+    // What it holds, in place of a worst case: the lots, their shares and what they cost.
+    expect(ladder.holding).toEqual({ lots: 2, shares: 30, cost: 1400 });
     // No daily-loss limit exists for it: the breaker says so rather than reading as clear.
     expect(ladder.breaker).toMatchObject({ limit: null, tripped: null });
     expect(ladder.orphans).toEqual({ at: `${DAY}T11:00:00-04:00`, count: 1 });
@@ -580,6 +688,41 @@ describe("readLiveToday", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().loops.map((l: { loop: string }) => l.loop)).toEqual(["flies", "meic", "bwb", "ladder"]);
     await app.close();
+  });
+
+  it("marks the ladder on the page's poll from the module's summary --live, asked once over both ledgers", async () => {
+    writeJson("config/ladder.json", { live: { enabled: true, arm: "session", symbols: ["TQQQ"], disarm_at: "20:00" } });
+    populatedLiveLedger(path.join(root, "ladder")).close();
+    const seen: string[][] = [];
+    setLadderCaller(async (db, verb, extra = []) => {
+      seen.push([verb, ...extra]);
+      const lot = (c: number) => ({ position_id: "", bid: 1, at: `${DAY}T11:59:00-04:00`, value_at_bid: 1, change_at_bid: c });
+      return {
+        ok: true,
+        json: {
+          ok: true,
+          live_arm: "session",
+          arms: {},
+          open_lots: [
+            { ...lot(-10), position_id: "session:TQQQ:2026-10-15:1" },
+            { ...lot(5), position_id: "session:SOXL:2026-09-20:1" },
+          ],
+        },
+        error: null,
+      };
+    });
+    const app = Fastify();
+    registerSecurity(app);
+    registerLiveRoutes(app, config);
+    await app.ready();
+    const get = async () =>
+      (await app.inject({ method: "GET", url: "/api/live/today", headers: { host: "127.0.0.1:5070" } }))
+        .json()
+        .loops.find((l: { loop: string }) => l.loop === "ladder");
+    expect((await get()).mark).toMatchObject({ value: -5.03 });
+    expect((await get()).holding).toEqual({ lots: 2, shares: 30, cost: 1400 });
+    await app.close();
+    expect(seen).toEqual([["summary", "--live", "--live-db", path.join(root, "ladder", "live_trades.db")]]);
   });
 
   describe("each loop's dry-run posture", () => {

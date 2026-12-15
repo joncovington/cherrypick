@@ -126,7 +126,8 @@ _SPIN = (
     "drops on the day (a split_history row would fix it)"
 )
 
-# Dated known steps, (symbol, step date) -> reason. Each was looked at on the first run, 2026-10-27.
+# Dated known steps, (symbol, step date) -> reason. Each was looked at on the first run, 2026-10-27,
+# unless its reason gives a later date.
 KNOWN_STEPS: dict[tuple[str, str], str] = {
     ("BDX", "2026-02-10"): _SPIN,
     ("CMCSA", "2026-01-05"): _SPIN,
@@ -140,6 +141,12 @@ KNOWN_STEPS: dict[tuple[str, str], str] = {
         "carries the new owner's history back"
     ),
     ("AZN", "2026-02-19"): "the dividend on the AZN share basis after the 2026-02-02 ratio change",
+    ("PDBC", "2026-12-03"): (
+        "the fund's annual distribution, 4.48708 in the store's dividends table; Yahoo's raw close "
+        "fell 17.95 -> 13.38, the 0.08 beyond the distribution being the day's move. Yahoo lists "
+        "neither the event nor the adjustment, and the step (0.750) is beyond DIVIDEND_MAX, so it "
+        "is not read as a Yahoo gap (looked at 2026-12-07)"
+    ),
 }
 
 

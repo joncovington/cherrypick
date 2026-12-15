@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { FirstUnscored, GroupsEditMember, GroupsEditView, Underwater } from "@console/shared";
+import type { FirstUnscored, GroupsEditMember, GroupsEditView, ModelledCounts, Underwater } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { DecisionsCard } from "../../components/DecisionsCard";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
@@ -18,6 +18,7 @@ import {
 import { fmtMoney } from "../../lib/format";
 import { blockWords } from "../Builder/specWords";
 import { floorFoot } from "./automationsModels";
+import { lineCounts, modelledFlag, modelledFlagText, modelledFoot, withModelledHelp } from "../../components/ModelledMark";
 import { TradeShape } from "../Builder/TradeShape";
 import { ClosedStructures, OpenTable } from "./AutomationsPages";
 import { WorkingSection } from "./AutomationWorking";
@@ -30,6 +31,7 @@ import { RetiredSection } from "./RetiredSection";
 import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
+import { ArmStrip, heldGroup } from "../../components/performance/ArmStrip";
 
 /**
  * One automation's page (`/automations/automation/<name>`): everything about one automation in one
@@ -175,10 +177,25 @@ const DRAWDOWN_HELP: CardHelpContent = {
 };
 
 /** The automation's drawdown by session, from its group of the performance read; nothing before it has a session. */
-export function DrawdownCard({ u, firstUnscored }: { u: Underwater | undefined; firstUnscored: FirstUnscored | undefined }) {
+export function DrawdownCard({
+  u,
+  firstUnscored,
+  modelled,
+}: {
+  u: Underwater | undefined;
+  firstUnscored: FirstUnscored | undefined;
+  /** The modelled closes its own read counts (the current era's, not the all-time line's). */
+  modelled?: ModelledCounts;
+}) {
   if (u === undefined || u.series.length === 0) return null;
   return (
-    <Card title="drawdown by session" collapseKey="automations-automation-underwater" className="lv-12" help={DRAWDOWN_HELP}>
+    <Card
+      title="drawdown by session"
+      collapseKey="automations-automation-underwater"
+      className="lv-12"
+      help={withModelledHelp(DRAWDOWN_HELP, modelled, "Drawdown by session")}
+      flag={modelledFlag(modelled)}
+    >
       <UnderwaterCard u={u} firstUnscored={firstUnscored} />
     </Card>
   );
@@ -189,7 +206,11 @@ export function AutomationRecordPage({ name }: { name: string }) {
   const perf = useAutomationsPerformance();
   const book = useAutomations();
   // Where it stands and its fall below its highs come with the shared performance read (`armStatus.ts`).
-  const reading = useModulePerformance("automations", "current", "paper").data?.groups.find((g) => g.tag === name);
+  const perfRead = useModulePerformance("automations", "current", "paper").data;
+  const reading = perfRead?.groups.find((g) => g.tag === name);
+  // An automation that holds positions and closed nothing has no group, only its holdings (`held`).
+  const heldMarked = reading === undefined ? perfRead?.held?.[name] : undefined;
+  const stripGroup = reading?.strip !== undefined ? reading : heldMarked !== undefined ? heldGroup(name, heldMarked) : undefined;
   if (view.isLoading) return <div className="muted">Reading the automation…</div>;
   if (view.error || !view.data)
     return <div className="error">Could not read the automations{view.error ? `: ${String(view.error)}` : "."}</div>;
@@ -255,6 +276,18 @@ export function AutomationRecordPage({ name }: { name: string }) {
       </Section>
       <WorkingSection name={name} />
       <Section id="automation-record" concept="hist" tag="what it did" question="What has it done on paper?">
+        {/* Closed, open at its mark and the two together, where core marks the automation whole (#1737). */}
+        {stripGroup !== undefined && (
+          <Card
+            title="closed, open and marked"
+            collapseKey="automations-automation-strip"
+            className="lv-12"
+            help={withModelledHelp(undefined, reading?.modelled, "Closed, open and marked")}
+            flag={modelledFlag(reading?.modelled)}
+          >
+            <ArmStrip module="automations" g={stripGroup} ruled={false} />
+          </Card>
+        )}
         <FliesTile
           title="net P&L"
           value={line === undefined ? (perf.data === undefined ? null : "—") : fmtMoney(line.net)}
@@ -265,7 +298,9 @@ export function AutomationRecordPage({ name }: { name: string }) {
           title="drawdown"
           value={line === undefined || line.trades === 0 ? "—" : fmtMoney(-line.drawdown)}
           tone={line !== undefined && line.drawdown > 0 ? "neg" : "dim"}
-          foot="largest peak-to-trough fall of the running net"
+          foot={modelledFoot(lineCounts(line), "largest peak-to-trough fall of the running net")}
+          help={withModelledHelp(undefined, lineCounts(line), "Drawdown")}
+          flag={modelledFlagText(lineCounts(line))}
         />
         <FliesTile
           title="closed trades"
@@ -274,7 +309,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
           foot={line === undefined || line.trades === 0 ? "none closed yet" : `${String(line.wins)} with a net above zero`}
         />
         <FliesTile title="open now" value={String(open)} tone="dim" foot="held to the posted close or to its exit" />
-        <DrawdownCard u={reading?.underwater} firstUnscored={reading?.firstUnscored} />
+        <DrawdownCard u={reading?.underwater} firstUnscored={reading?.firstUnscored} modelled={reading?.modelled} />
         <DidCards name={name} line={line} />
         <OpenTable positions={positions} loading={book.isLoading} />
         <ClosedStructures arm={name} />

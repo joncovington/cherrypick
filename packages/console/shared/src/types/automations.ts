@@ -1,3 +1,4 @@
+import type { ModelledCounts, ModelledKind } from "../modelled.js";
 import type { MeasurementBreak, TradeMoney, TradeTotals } from "./modules.js";
 import type { RegimeCuts } from "./regimeCuts.js";
 
@@ -117,15 +118,24 @@ export interface AutomationsHistoryRow extends TradeMoney {
   expiration: string;
   entrySession: string;
   exitSession: string | null;
+  /** The ET date the close was booked (`exit_time`). It differs from `exitSession` for a settlement, which books the morning after its expiry; null on a row with no recorded time. */
+  bookedOn: string | null;
   exitReason: string | null;
   netStress: number | null;
   netMid: number | null;
   legs: AutomationsLeg[];
+  /** The ways this close was modelled rather than measured (`MODELLED_KINDS`); empty on a measured close. */
+  modelled: ModelledKind[];
 }
 
 export interface AutomationsHistory {
   rows: AutomationsHistoryRow[];
   totals: TradeTotals;
+  /** Of the rows, how many settled at a floor, and the net of the others (null when none is measured). */
+  floorSettled: number;
+  netPriced: number | null;
+  /** Of the rows, how many carry each modelled kind, the floor among them; only the kinds with one. */
+  modelled: ModelledCounts;
 }
 
 /** One arm's (or all arms') closed trades, net and drawdown. Dollars, whole position. */
@@ -151,11 +161,23 @@ export interface AutomationsLine {
   floorSettled: number;
   /** Net without them: null when every closed trade is one. */
   netPriced: number | null;
+  /** Closed trades by modelled kind, the floor among them, only the kinds with one: counted, inside `net`
+   *  and (but for the floor) inside `netPriced`. */
+  modelled: ModelledCounts;
+}
+
+/** What an automation holds open now, at each position's latest usable mark (`entry_value + mark_value`, gross, before closing costs). */
+export interface AutomationsOpenMark {
+  positions: number;
+  /** Null when a held position has no usable mark yet: never a partial sum. */
+  marked: number | null;
 }
 
 export interface AutomationsPerformance {
   dbPresent: boolean;
   arms: Record<string, AutomationsLine>;
+  /** Each automation with a position open: how many, and their mark. Absent for one with none. */
+  open: Record<string, AutomationsOpenMark>;
   /** Every arm stacked as sized. */
   combined: AutomationsLine;
 }
@@ -1056,6 +1078,9 @@ export interface AutomationReference {
   insufficient: boolean;
   min_trades?: number;
   mean?: number;
+  /** Trades that settled with a far leg at its floor (`core.floortotals`), and the mean without them (null when all are). */
+  floor_settled?: number;
+  mean_priced?: number | null;
   sd?: number;
   /** p10, p25, p50, p75, p90 of a trade's net: the usual range is p10 to p90. */
   percentiles?: Record<string, number>;
@@ -1086,6 +1111,8 @@ export interface ReadingRow {
   /** Where the trade falls among the run's trades, 0 to 100. */
   percentile: number;
   running: number;
+  /** Settled with a far leg at its floor: a floor, not a measured close. */
+  floor_settled?: boolean;
 }
 
 /**
@@ -1108,6 +1135,10 @@ export interface AutomationReading {
       counts?: Record<ReadingPlace, number>;
       net?: number;
       mean?: number | null;
+      /** Paper's floor closes, and its net and mean without them (null when every trade is one). */
+      floor_settled?: number;
+      net_priced?: number | null;
+      mean_priced?: number | null;
       running_place?: ReadingPlace | null;
       band_at?: ReferenceBandPoint | null;
       entry: { entered: number; missed: number; rate: number | null };
@@ -1135,10 +1166,20 @@ export interface AutomationReadingRow {
     counts: Record<ReadingPlace, number> | null;
     net: number | null;
     mean: number | null;
+    /** Floor closes, and the mean without them; absent from an older backtest package: none. */
+    floor_settled?: number | null;
+    mean_priced?: number | null;
     entry_rate: number | null;
   } | null;
   sample: { needed: number | null; basis: "declared" | "computed" | "beyond_run" | null; have: number } | null;
-  reference: { trades: number; mean: number | null; entry_rate: number | null; min_trades: number | null } | null;
+  reference: {
+    trades: number;
+    mean: number | null;
+    floor_settled?: number | null;
+    mean_priced?: number | null;
+    entry_rate: number | null;
+    min_trades: number | null;
+  } | null;
 }
 
 /** `GET /api/automations/readings`: every automation with its reading against its pinned run, in the Builder's order. */
@@ -1349,4 +1390,6 @@ export interface AutomationConditions {
   error: string | null;
   cuts: RegimeCuts | null;
   labels: Record<string, ConditionsLabel>;
+  /** Closes modelled rather than measured among the trades it reads, by kind (#1686); absent where none. */
+  modelled?: ModelledCounts;
 }

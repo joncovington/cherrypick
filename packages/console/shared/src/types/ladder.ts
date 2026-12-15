@@ -30,6 +30,9 @@ export interface LadderOpenLot {
   targetStage: string | null;
   lastBid: number | null;
   lastMarkTime: string | null;
+  /** `session` for the bid the loop recorded; the page swaps in the module's `summary` mark, which off the
+   *  loop's session may be the fund's `overnight` bid. Null before the first mark. */
+  markSource: LadderMarkSource | null;
   /** quantity x last bid, whole position; null before the first mark. */
   valueAtBid: number | null;
   /** Value at the bid less the cost, before fees on the sale; null before the first mark. */
@@ -62,9 +65,32 @@ export interface LadderHistoryRow extends TradeMoney {
   netPct: number | null;
 }
 
+/** One arm's part in a sold lot: its own position and net. */
+export interface LadderLotHolder {
+  arm: string;
+  positionId: string;
+  netPnl: number | null;
+}
+
+/**
+ * One sold lot (#1740): a fill (fund, buy time, price, shares) sold at one time and price. The arms
+ * share fills and the ledger keeps a position per arm, so the arms that sold it together are its
+ * holders, each with its own net; an arm that sold the same buy at another time is a lot of its own.
+ */
+export interface LadderLot {
+  key: string;
+  /** The first holder's row, for the lot's fund, times, prices and its trade card ("each"). */
+  row: LadderHistoryRow;
+  holders: LadderLotHolder[];
+}
+
 export interface LadderHistory {
   rows: LadderHistoryRow[];
-  totals: TradeTotals;
+  /** The rows folded into lots, newest sale first. */
+  lots: LadderLot[];
+  counts: { lots: number; armLots: number };
+  /** One arm's totals when an arm is picked; null across arms, where a lot would count once per arm. */
+  totals: TradeTotals | null;
 }
 
 /** One arm as the ladder's config declares it (or the ledger names it), with its own `_summary`. */
@@ -139,6 +165,43 @@ export interface LadderSummary {
   ok: boolean;
   error: string | null;
   arms: Record<string, LadderArmSummary>;
+  /** Each held lot's mark, by position id; the arm's `unrealisedAtBid` is their sum. */
+  openLots: Record<string, LadderLotMark>;
+}
+
+/** The live arm in `ladder summary --live`: held lots marked at paper's latest recorded bid (the live
+ *  loop stores none). Null where a held lot's fund has no recorded bid: unmarked, never zero. */
+export interface LadderLiveArmSummary extends Omit<LadderArmSummary, "unrealisedAtBid"> {
+  unrealisedAtBid: number | null;
+  /** Held lots with no recorded bid for their fund. */
+  unmarked: number;
+}
+
+/** Where a held lot's bid comes from: the paper loop's record (`session`), or off the loop's session the
+ *  stream cache's overnight bid when it is fresher (`overnight`). Display only: nothing trades on it. */
+export type LadderMarkSource = "session" | "overnight";
+
+/** One held lot's mark, gross: shares times its bid; null with none. */
+export interface LadderLotMark {
+  symbol: string | null;
+  bid: number | null;
+  /** When the paper loop recorded that bid, or the overnight quote's time. */
+  at: string | null;
+  /** Null with no mark. */
+  source: LadderMarkSource | null;
+  valueAtBid: number | null;
+  /** Value at the bid less the cost. */
+  changeAtBid: number | null;
+}
+
+export interface LadderLiveSummary {
+  ok: boolean;
+  error: string | null;
+  /** `live.arm`: the arm the live block runs, named before its first lot. */
+  liveArm: string | null;
+  arms: Record<string, LadderLiveArmSummary>;
+  /** By position id. */
+  openLots: Record<string, LadderLotMark>;
 }
 
 /** One session of one arm in `ladder equity`. */

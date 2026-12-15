@@ -34,6 +34,26 @@ def fake_notifier():
 
 
 @pytest.fixture(autouse=True)
+def restore_process_zone():
+    """Give the process back the zone it started with. `cli.main()` puts a POSIX process on the market
+    clock (`TZ=America/New_York` and `tzset`), and a test that runs it for real would leave every
+    later test on Eastern time: a date taken at import then disagrees with one taken at call time
+    between 00:00 UTC and midnight Eastern, which broke the account-alert tests on a UTC runner."""
+    import os
+    import time
+
+    before = os.environ.get("TZ")
+    yield
+    if os.environ.get("TZ") != before:
+        if before is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = before
+        if hasattr(time, "tzset"):
+            time.tzset()
+
+
+@pytest.fixture(autouse=True)
 def isolated_register(tmp_path, monkeypatch):
     """Point the register and its Result files at an empty temp folder, so no test reads this machine's
     register (it lives in the home, not the repo) and no queue test records a verdict into it. A test

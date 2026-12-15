@@ -3,6 +3,7 @@ import type { LiveArmChoice, LiveArmLoop, LiveArmSetting } from "@console/shared
 import { Card } from "../../components/DataTable";
 import { HelpSection, HelpWarn } from "../../components/CardHelp";
 import { GuideLink } from "../../components/GuideLink";
+import { WarnChip } from "../../components/WarnChip";
 import { StateLine } from "../Live/liveParts";
 import { ConfigError, useLiveArm, useSetLiveArm } from "./useConfigModel";
 
@@ -126,20 +127,23 @@ export function LoopRow({ loop, initialPicked = null }: { loop: LiveArmLoop; ini
             </select>
           </>
         ) : null}
-        {loop.note !== null && <span className="muted la-note">{loop.note}</span>}
+        {loop.note !== null && (
+          <WarnChip label="note" title={loop.label}>
+            {loop.note}
+          </WarnChip>
+        )}
       </div>
 
       <div className="la-state">
         {loop.editable && loop.blockers.length > 0 && (
           <>
-            <span className="chip chip-warn">locked right now</span>
-            <ul className="la-blockers">
-              {loop.blockers.map((b) => (
-                <li key={b} className="muted">
-                  {b}
-                </li>
-              ))}
-            </ul>
+            <WarnChip label="locked right now" title="Why it is locked">
+              <ul className="la-blockers">
+                {loop.blockers.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            </WarnChip>
           </>
         )}
         {loop.editable && loop.blockers.length === 0 && loop.canChange && <span className="chip">flat and settled</span>}

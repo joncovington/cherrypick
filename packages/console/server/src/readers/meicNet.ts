@@ -1,12 +1,17 @@
 /**
- * A MEIC condor's net, as SQL over `ic_trades`, and the one rule for a figure built from it: a settled
- * row whose fees were never recorded has no net (`docs/conventions/money-layout.md`), so it is NULL
- * here, never gross less $0. SQL's SUM, AVG and `> 0` pass a NULL over silently, which would turn
+ * A MEIC condor's net, as SQL over `ic_trades`, and the one rule for a figure built from it. A settled
+ * row whose fee was never recorded reads the fee schedule's (`meicFeeFill`: `ic_trades` is a view on
+ * every MEIC handle); one core cannot price has no net (`docs/conventions/money-layout.md`), so it is
+ * NULL here, never gross less $0. SQL's SUM, AVG and `> 0` pass a NULL over silently, which would turn
  * that into a part-sum read as the whole; so every figure built on `MEIC_NET` selects `FEES_MISSING`
  * beside it, over the same rows, and goes n/r through `feesRecorded` when any row lacks its fees.
  */
 
 import type { FeesUnrecorded } from "@console/shared";
+import "./meicFeeFill.js";
+
+/** Rows on an estimated (live) fee, selected as `fee_estimated` beside a figure that counts them. */
+export const FEE_ESTIMATED = "SUM(fee_estimated) AS fee_estimated";
 
 /** A row's net: `pnl - fees`, NULL while it is unsettled or its fees are unrecorded. */
 export const MEIC_NET = "(pnl - fees)";

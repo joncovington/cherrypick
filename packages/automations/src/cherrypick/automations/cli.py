@@ -1,4 +1,5 @@
-"""Command-line surface for cherrypick-automations. Every subcommand is read-only and prints JSON.
+"""Command-line surface for cherrypick-automations. Every subcommand prints JSON, and every one but `close`
+is read-only.
 
     status     today's arms and their windows, open positions, today's session rows
     positions  every position with its money laid out to add up
@@ -51,6 +52,9 @@
                shipped automations, each entry preset's entry). Reads no config
     scout-known     the trade hash of every automation saved on this machine, so the scout refuses a
                candidate already saved. Hashes only
+    scout-structures  the members a signal published on shares becomes (JSON on stdin: automation,
+               direction, structures): one per structure of its strategy type, with the settings given.
+               Reads no config, writes nothing
     builder-strategy  a strategy's legs and expiry from its settings (JSON on stdin: strategy, settings),
                and a whole automation from it for the Builder. Writes nothing
     builder-entry   an entry preset's entry and the gates of the filters stacked on it (JSON on stdin:
@@ -61,6 +65,12 @@
     builder-payoff  the structure one automation (JSON on stdin as builder-today) would take and its
                P&L at expiry, on live quotes or else the last session our own recorder holds. Writes
                nothing
+    close      ask for open paper positions to be closed by hand (ids as `positions` gives them): the
+               loop's next priced tick in the session closes each whole, never rolling, as `manual`,
+               before any exit of its automation's own. `--cancel` withdraws a request. All or nothing:
+               an id refused `unknown`, `not_open`, `expired` (past its expiry, settle it with
+               `paper_loop --settle`) or, on a cancel, `no_request` writes nothing and exits 1. The only
+               subcommand that writes, to the ledger's `close_requested_at`
     replay-day the nightly check: a session's recorded ticks through the backtest's decision path, each
                decision or fill that differs listed; exit 1 when any does (a record-less day is 0)
 
@@ -96,6 +106,49 @@ def cmd_positions(args) -> int:
 
     conn = db.connect_ro(args.db)
     return _print({"ok": True, "positions": db.positions(conn, args.arm, limit=args.limit)})
+
+
+def _now_et():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("America/New_York"))
+
+
+def cmd_close(args) -> int:
+    from . import db
+
+    conn = db.connect(args.db)
+    now = _now_et()
+    today = now.date().isoformat()
+    refused = []
+    for pid in args.position_ids:
+        row = conn.execute(
+            "SELECT status, expiration, close_requested_at FROM automations_positions WHERE position_id = ?",
+            (pid,),
+        ).fetchone()
+        if row is None:
+            refused.append({"position_id": pid, "reason": "unknown"})
+        elif row[0] != "open":
+            refused.append({"position_id": pid, "reason": "not_open"})
+        elif args.cancel and row[2] is None:
+            refused.append({"position_id": pid, "reason": "no_request"})
+        elif not args.cancel and row[1] < today:
+            refused.append(
+                {
+                    "position_id": pid,
+                    "reason": "expired",
+                    "message": "past its expiry: it waits on its posted close (paper_loop --settle)",
+                }
+            )
+    if refused:
+        print(json.dumps({"ok": False, "refused": refused}, indent=2))
+        return 1
+    ts = None if args.cancel else now.isoformat(timespec="seconds")
+    with conn:
+        for pid in args.position_ids:
+            db.set_close_request(conn, pid, ts)
+    return _print({"ok": True, ("cancelled" if args.cancel else "requested"): list(args.position_ids)})
 
 
 def cmd_decisions(args) -> int:
@@ -145,7 +198,7 @@ def cmd_groups_read(args) -> int:
     if Path(db.resolve_path(args.db)).exists():
         conn = db.connect_ro(args.db)
         positions = [dict(r) for r in conn.execute("SELECT * FROM automations_positions")]
-        register = db.entries(conn)
+        register = _final(db.entries(conn))
     else:
         positions, register = [], []
     return _print({"ok": True, **groupread.read(arms, config_mod.groups(config), positions, register)})
@@ -198,13 +251,23 @@ def cmd_reference_check(args) -> int:
     return _print(references.check(config_mod.load_config(args.config), req))
 
 
+def _final(rows: list[dict]) -> list[dict]:
+    """The register as it stands now: a finished session's `pending` row reads as `missed`."""
+    from cherrypick.core.clock import minute_of_day, now_et
+
+    from . import entries
+
+    now = now_et()
+    return entries.final(rows, today=now.date(), now_minute=minute_of_day(now))
+
+
 def _register(db_path: str | None) -> list[dict]:
     """Every register row, or none when the ledger does not exist yet. Read-only."""
     from . import db
 
     if not Path(db.resolve_path(db_path)).exists():
         return []
-    return db.entries(db.connect_ro(db_path))
+    return _final(db.entries(db.connect_ro(db_path)))
 
 
 def cmd_entries(args) -> int:
@@ -393,6 +456,18 @@ def cmd_scout_known(args) -> int:
     return _print(scoutcatalog.known(config_mod.load_config(args.config)))
 
 
+def cmd_scout_structures(args) -> int:
+    import sys
+
+    from . import strategytypes
+
+    try:
+        req = json.loads(sys.stdin.read() or "{}")
+    except json.JSONDecodeError as exc:
+        return _print({"ok": False, "error": f"request is not valid JSON: {exc}"})
+    return _print(strategytypes.answer(req))
+
+
 def cmd_legs_convert(args) -> int:
     from . import drafts
 
@@ -563,11 +638,16 @@ def main(argv=None) -> int:
     sub.add_parser("builder-schema").set_defaults(fn=cmd_builder_schema)
     sub.add_parser("scout-catalog").set_defaults(fn=cmd_scout_catalog)
     sub.add_parser("scout-known").set_defaults(fn=cmd_scout_known)
+    sub.add_parser("scout-structures").set_defaults(fn=cmd_scout_structures)
     sub.add_parser("builder-strategy").set_defaults(fn=cmd_builder_strategy)
     sub.add_parser("builder-entry").set_defaults(fn=cmd_builder_entry)
     sub.add_parser("legs-convert").set_defaults(fn=cmd_legs_convert)
     sub.add_parser("builder-today").set_defaults(fn=cmd_builder_today)
     sub.add_parser("builder-payoff").set_defaults(fn=cmd_builder_payoff)
+    p = sub.add_parser("close")
+    p.add_argument("position_ids", nargs="+", metavar="position_id")
+    p.add_argument("--cancel", action="store_true", help="withdraw the close request")
+    p.set_defaults(fn=cmd_close)
     p = sub.add_parser("replay-day")
     p.add_argument("--date", help="YYYY-MM-DD; default today, or the last trading day")
     p.set_defaults(fn=cmd_replay_day)

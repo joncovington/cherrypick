@@ -76,7 +76,9 @@ def cmd_run(args) -> int:
         for sess in sessions:
             flags.update(event_flags(calendar, [sess], symbol))
             rep.advance("features", key=symbol, current=sess)
-        feats = ideasearch.features(sessions, bars, vix, flags)
+        feats = ideasearch.features(
+            sessions, bars, vix, flags, reward_risk=ideasearch.session_reward_risk(trades)
+        )
         # Counted before the search: a result on disk is in the suite's ledger, and a failure costs no search.
         points = ledger.idea_points(
             (doc.get("arms") or {}).get(args.name), args.run, trades, feats, args.split

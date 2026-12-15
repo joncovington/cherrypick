@@ -18,10 +18,16 @@ import type {
   IncomeList,
   IncomeListPayload,
   IncomeListRow,
+  JadeLizardForm,
+  JadeLizardFormName,
+  JadeLizardLeg,
+  JadeLizardPayload,
+  JadeLizardRow,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { num, str, obj as rec, readJsonObject as readJson } from "./db.js";
 import { readEvalDoc } from "./evalDoc.js";
+import { accountName } from "./accountName.js";
 
 export const INCOME_LISTS: readonly IncomeList[] = ["short-puts", "covered-calls"];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -333,5 +339,124 @@ export function readCreditSpreadList(config: ConsoleConfig, dayParam: string | n
       })),
     },
     rows: (Array.isArray(raw) ? raw : []).map(toSpread).filter((r): r is CreditSpreadRow => r !== null),
+  };
+}
+
+export const JADE_LIZARDS = "jade-lizards";
+
+function toLeg(v: unknown): JadeLizardLeg | null {
+  const r = rec(v);
+  const strike = num(r["strike"]);
+  const right = str(r["right"]);
+  const qty = num(r["qty"]);
+  if (strike === null || (right !== "P" && right !== "C") || qty === null) return null;
+  return { option: str(r["option"]), strike, right, qty, bid: num(r["bid"]), ask: num(r["ask"]) };
+}
+
+function toForm(v: unknown): JadeLizardForm | null {
+  const r = rec(v);
+  const callShort = num(r["call_short"]);
+  const callLong = num(r["call_long"]);
+  const credit = num(r["credit"]);
+  const maxLoss = num(r["max_loss"]);
+  const low = num(r["breakeven_low"]);
+  if (callShort === null || callLong === null || credit === null || maxLoss === null || low === null) return null;
+  return {
+    putLong: num(r["put_long"]),
+    putWidth: num(r["put_width"]),
+    callShort,
+    callLong,
+    callWidth: num(r["call_width"]) ?? callLong - callShort,
+    credit,
+    creditMid: num(r["credit_mid"]),
+    creditNatural: num(r["credit_natural"]),
+    maxLoss,
+    cashSecured: num(r["cash_secured"]),
+    cashRequired: num(r["cash_required"]),
+    breakevenLow: low,
+    breakevenHigh: num(r["breakeven_high"]),
+    passes: bool(r["passes"]),
+    legs: (Array.isArray(r["legs"]) ? r["legs"] : []).map(toLeg).filter((l): l is JadeLizardLeg => l !== null),
+  };
+}
+
+function toLizard(v: unknown, fit: Record<string, unknown> | null): JadeLizardRow | null {
+  const r = rec(v);
+  const symbol = str(r["symbol"]);
+  const spot = num(r["spot"]);
+  const sp = rec(r["short_put"]);
+  const strike = num(sp["strike"]);
+  const classic = toForm(r["classic"]);
+  if (symbol === null || spot === null || strike === null || classic === null) return null;
+  const earnings = str(r["earnings"]) as IncomeEarnings | null;
+  // Keyed as manage writes a strike (`f"{strike:g}"`).
+  const judged = fit ? rec(rec(rec(fit[symbol])["jade_lizard"])[String(strike)]) : {};
+  const form = str(judged["form"]);
+  return {
+    symbol,
+    type: str(r["type"]),
+    spot,
+    expiry: str(r["expiry"]) ?? "",
+    dte: num(r["dte"]) ?? 0,
+    window: str(r["window"]),
+    shortPut: { strike, option: str(sp["option"]), delta: num(sp["delta"]) ?? 0, bid: num(sp["bid"]), ask: num(sp["ask"]) },
+    classic,
+    defined: toForm(r["defined"]),
+    earnings: earnings !== null && EARNINGS.includes(earnings) ? earnings : "unknown",
+    earningsDate: str(r["earnings_date"]),
+    leveraged: str(r["leveraged"]),
+    accountForm: form === "classic" || form === "defined" ? (form as JadeLizardFormName) : null,
+    accountBp: num(judged["bp"]),
+  };
+}
+
+/** The jade lizard list for `dayParam` (else the newest session), each row joined to manage's form
+ *  for the account (`candidates.lizard_fit`). A session built before the list has no key: `built`
+ *  false. With no evaluation, or one from before the entry, every row is unjudged (both forms). */
+export function readJadeLizardList(config: ConsoleConfig, dayParam: string | null): JadeLizardPayload {
+  const dir = path.join(config.paths.technicalsDir, "income-lists");
+  const all = days(dir);
+  const day = dayParam !== null && DAY.test(dayParam) && all.includes(dayParam) ? dayParam : (all[0] ?? null);
+  const empty: JadeLizardPayload = {
+    day: null,
+    days: all,
+    builtAt: null,
+    chainTakenAt: null,
+    chainComplete: null,
+    chainProblem: null,
+    names: 0,
+    dropped: {},
+    built: false,
+    account: null,
+    rule: { putDelta: null, maxLoss: null, tested: null },
+    rows: [],
+  };
+  if (day === null) return empty;
+  const doc = readJson(path.join(dir, `${day}.json`));
+  if (doc === null) return { ...empty, day };
+  const rule = rec(rec(doc["rule"])["jade_lizards"]);
+  const dropped: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rec(rec(doc["dropped"])[JADE_LIZARDS]))) {
+    const n = num(v);
+    if (n !== null) dropped[k] = n;
+  }
+  const judged = screenFit(config, day);
+  const evalDir = config.paths.manageDir;
+  const evalDoc = judged && evalDir ? readEvalDoc(evalDir, day) : null;
+  const acct = rec(Array.isArray(evalDoc?.["accounts"]) ? (evalDoc!["accounts"] as unknown[])[0] : null);
+  const raw = rec(doc["lists"])[JADE_LIZARDS];
+  return {
+    day,
+    days: all,
+    builtAt: str(doc["built_at"]),
+    chainTakenAt: str(doc["chain_taken_at"]),
+    chainComplete: bool(doc["chain_complete"]),
+    chainProblem: str(doc["chain_problem"]),
+    names: num(doc["names"]) ?? 0,
+    dropped,
+    built: Array.isArray(raw),
+    account: judged ? { name: accountName(acct), basis: judged.basis.basis, availableBp: judged.basis.availableBp } : null,
+    rule: { putDelta: num(rule["put_delta"]), maxLoss: num(rule["max_loss"]), tested: str(rule["tested"]) },
+    rows: (Array.isArray(raw) ? raw : []).map((r) => toLizard(r, judged ? judged.fit : null)).filter((r): r is JadeLizardRow => r !== null),
   };
 }

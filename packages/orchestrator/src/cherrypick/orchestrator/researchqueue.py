@@ -36,8 +36,9 @@ orders within each group. A script with no `after` is not one: nothing says its 
 service with the broker credentials in reach, so a row that could name any command would be
 unreviewed code run by it. A kind builds its own argv from the row's arguments:
 - `fetch-chains` / `fetch-chain-paths` / `fetch-intraday-chains` / `fetch-addon-weeklies` /
-  `fetch-flow` / `fetch-oi`: the backtest package's resumable ThetaData fetches, given a request or
-  plan file. Each is bounded by `--stop-by`, and a fetch that stops is queued again to resume.
+  `fetch-flow` / `fetch-oi` / `fetch-stock-minutes`: the backtest package's resumable ThetaData
+  fetches, given a request or plan file (the stock minute fetch: a list of symbols and a date span).
+  Each is bounded by `--stop-by`, and a fetch that stops is queued again to resume.
   `fetch-sessions` is the 0DTE store's own `fetch` over a date span, into a declared store variant
   (`store_tag`, e.g. items 42 and 44's wide store), of SPX or another declared `dataset` (QQQ, NDX
   for item 68); the nightly job stays the plain SPX store's writer.
@@ -289,6 +290,8 @@ KINDS: dict[str, tuple[tuple[str, ...], bool]] = {
     "fetch-flow": ((THETADATA,), True),
     # Open interest per contract per name-day (backtest `fetch-oi`, item 30): the same session.
     "fetch-oi": ((THETADATA,), True),
+    # Stock quotes each minute and each session's close (backtest `fetch-stock-minutes`): the same session.
+    "fetch-stock-minutes": ((THETADATA,), True),
     # 0DTE sessions over a span into a declared store variant (backtest `fetch --store-tag`, item 42).
     "fetch-sessions": ((THETADATA,), True),
     "script": ((), False),
@@ -302,6 +305,7 @@ FETCH_STORES = {
     "fetch-addon-weeklies": "addon_weeklies.db",
     "fetch-flow": "flow store",
     "fetch-oi": "open_interest.db",
+    "fetch-stock-minutes": "stock_minutes.db",
     "fetch-sessions": "0DTE store variant",
 }
 
@@ -359,6 +363,22 @@ def _sessions_argv(args: dict, python: str) -> list[str]:
     return argv if dataset == "SPX" else [*argv, "--dataset", dataset]
 
 
+def _stock_minutes_argv(args: dict, python: str) -> list[str]:
+    symbols = args.get("symbols")
+    if (
+        not isinstance(symbols, list)
+        or not symbols
+        or not all(isinstance(x, str) and ADDED_SYMBOL.match(x) for x in symbols)
+    ):
+        raise Refused("fetch-stock-minutes needs 'symbols', a list of stock symbols such as [\"TQQQ\"]")
+    lo, hi = _day_arg(args, "from"), _day_arg(args, "to")
+    if lo > hi:
+        raise Refused("fetch-stock-minutes' 'from' is after its 'to'")
+    # The stock tier serves two requests at a time (backtest settings, Value).
+    return [python, "-m", "cherrypick.backtest", "fetch-stock-minutes", "--symbols", ",".join(symbols),
+            "--from", lo, "--to", hi, "--workers", _workers(args, 2, most=2)]  # fmt: skip
+
+
 def build_argv(
     kind: str,
     args: dict,
@@ -384,6 +404,8 @@ def build_argv(
         argv += ["--plan", _file_arg(args, "plan"), "--workers", _workers(args, 3)]
     elif kind == "fetch-sessions":
         argv = _sessions_argv(args, python)
+    elif kind == "fetch-stock-minutes":
+        argv = _stock_minutes_argv(args, python)
     elif kind == "script":
         return [python, *_tracked_script(args, root or repo_root(), tracked or git_tracked)]
     else:
@@ -799,12 +821,33 @@ def _read_forward(row: dict, doc: dict | None) -> str:
     return said if rec.get("result_line") is not False else f"{said}; its Result line could not be written"
 
 
+def _reread_short(row: dict, doc: dict | None) -> int | None:
+    """The row's script's `REREAD_DAYS` when its result says only `no verdict`, else None. A script
+    that cannot be read, or declares a bad value, is None: the result is recorded as it would be."""
+    from . import hypotheses, studychain
+
+    words = hypotheses.verdicts(doc)
+    if not words or any(w["verdict"] != "no verdict" for w in words):
+        return None
+    rel = _row_args(row).get("path")
+    if not isinstance(rel, str):
+        return None
+    try:
+        return studychain.read_reread(repo_root() / rel)
+    except (studychain.BadChain, OSError, SyntaxError):
+        return None
+
+
 def record_verdict(row: dict, doc: dict | None) -> str:
     """Record a finished study row's verdict in the register on this machine (`verdictstore`), with its
     Result paragraph, and say what happened in words for the finish notice. Only a `study*` step of an
     `itemNN` study records (a smoke, plan or context row writes a verdict block too, and is not the
     result); where the register lists a result file, only that file. Never raises: a study left
-    unrecorded is named, and the queue goes on."""
+    unrecorded is named, and the queue goes on.
+
+    A study whose script declares `REREAD_DAYS` and whose result says only `no verdict` is short of its
+    sample, not finished: it is left `declared`, so the auto-queue reads it again (`studyautoqueue`).
+    Recording that `no verdict` would close it after one read. A pass or a fail is recorded as ever."""
     from . import hypotheses, verdictdraft, verdictstore
 
     study, step = str(row.get("study") or ""), str(row.get("step") or "")
@@ -828,6 +871,8 @@ def record_verdict(row: dict, doc: dict | None) -> str:
         ]
         if listed and out.resolve() not in {p.resolve() for p in listed}:
             return f"{out.name} is not the result {study}'s row names: not recorded"
+        if (days := _reread_short(row, doc)) is not None:
+            return f"short of its sample: its no verdict is not recorded; it is read again in {days} days"
         rec = verdictstore.record_finished(
             study,
             out,
@@ -848,8 +893,9 @@ def unrecordable(row: dict, doc: dict | None) -> str | None:
     study the queue records by itself (`studyautoqueue.records_itself`) is held to `core.studyresult`'s
     shape, against the rule its script declares in this checkout (the record itself also needs that
     script unchanged on main), so a study that would end unrecorded fails in minutes, not after its
-    whole run."""
-    from cherrypick.core import studyresult
+    whole run. An observation's smoke (its script declares `OBSERVATION`) is held to
+    `core.observationresult`'s shape instead."""
+    from cherrypick.core import observationresult, studyresult
 
     from . import studyautoqueue
 
@@ -862,6 +908,12 @@ def unrecordable(row: dict, doc: dict | None) -> str | None:
     rel = _row_args(row).get("path")
     try:
         source = (repo_root() / str(rel)).read_text(encoding="utf-8")
+        if observationresult.declares_observation(source):
+            # An observation's smoke is held to its own shape: no verdict, its literals echoed.
+            found = observationresult.problems(doc, *observationresult.declared(source))
+            if found:
+                raise studyresult.Unrecordable("; ".join(found))
+            return None
         studyresult.verdicts(doc, studyresult.declared_rule(source))
     except studyresult.Unrecordable as exc:
         return f"its result could not be recorded when the study finishes: {exc}"
@@ -1161,6 +1213,9 @@ def result_of(row: dict, report: dict, log: Path) -> dict:
     if row["kind"] == "fetch-sessions":
         out["input"] = f"{args.get('from')}..{args.get('to')}"
         out["store"] = f"backtest {args.get('dataset', 'SPX')} {args.get('store_tag')} 0DTE store"
+    elif row["kind"] == "fetch-stock-minutes":
+        out["input"] = f"{','.join(args.get('symbols') or [])} {args.get('from')}..{args.get('to')}"
+        out["store"] = "backtest " + FETCH_STORES[row["kind"]]
     elif row["kind"] in FETCH_STORES:
         out["input"] = args.get("requests") or args.get("plan")
         out["store"] = "backtest " + FETCH_STORES[row["kind"]]
@@ -1313,6 +1368,19 @@ def wait_or_stop(
                 stop(proc.pid)
                 since = 0
             since += 1
+
+
+def prune_done(study: str, before: str, path: Path | None = None) -> int:
+    """Delete `study`'s `done` rows finished before the date `before` (ISO), and say how many. A name's
+    newest `done` row stays whatever its age: it is what resolves an older failure of the name
+    (`failure_state`), and when the name's newest row is done it is the one an `after` link reads.
+    A failed, stopped or cancelled row is never deleted."""
+    with connect(path) as conn:
+        return conn.execute(
+            "DELETE FROM tasks WHERE study = ? AND status = 'done' AND finished_at < ?"
+            " AND id NOT IN (SELECT MAX(id) FROM tasks WHERE study = ? AND status = 'done' GROUP BY step)",
+            (study, before, study),
+        ).rowcount
 
 
 def cancel(task_id: int, path: Path | None = None) -> dict:
@@ -1504,6 +1572,21 @@ def held_why(conn: sqlite3.Connection, row: dict) -> str | None:
     return why.removeprefix(HELD).strip() if why and why.startswith(HELD) else None
 
 
+def held_behind_dead(rows: list[dict]) -> list[dict]:
+    """The queued rows whose prerequisite is dead: the newest row by their `after` name (study/step,
+    among `rows`) failed, stopped or was cancelled, so they can never run."""
+    newest: dict[str, dict] = {}
+    for r in rows:
+        key = f"{r.get('study')}/{r['step']}"
+        if key not in newest or r["id"] > newest[key]["id"]:
+            newest[key] = r
+    return [
+        r
+        for r in rows
+        if r["status"] == "queued" and r.get("after") in newest and newest[r["after"]]["status"] in DEAD
+    ]
+
+
 def attention(path: Path | None = None) -> dict | None:
     """The rows that need someone, read without writing: `failed`, each job's newest failed or stopped
     row that nothing has fixed, retried or set aside (`failure_state` open), newest first; and `held`,
@@ -1531,6 +1614,45 @@ def attention(path: Path | None = None) -> dict | None:
     finally:
         if conn is not None:
             conn.close()
+
+
+def quiet(
+    path: Path | None = None, *, now: float | None = None, directory: Path | None = None
+) -> list[tuple[dict, str]]:
+    """Each running row whose job has reported nothing for `core.progress`'s `STALL_SECONDS`, with
+    why: its progress file unwritten that long, or none written since the row started. Every long
+    stretch of a study, fetch or reproduce run must report (packages/backtest/CLAUDE.md); the stall
+    guard sees that only in tests, so this is what sees it in a real run. Read-only, like
+    `attention`; an empty list when the table cannot be read."""
+    import time
+
+    now = time.time() if now is None else now
+    conn = None
+    try:
+        uri = f"{(path or db_path()).resolve().as_uri()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=1)
+        conn.row_factory = sqlite3.Row
+        running = [dict(r) for r in conn.execute("SELECT * FROM tasks WHERE status = 'running' ORDER BY id")]
+    except sqlite3.Error:
+        return []
+    finally:
+        if conn is not None:
+            conn.close()
+    if not running:
+        return []
+    views = {v.get("file"): v for v in _progress.read_all(directory, now=now)}
+    out = []
+    for r in running:
+        v = views.get(f"q{r['id']}")
+        if v is not None:
+            if v.get("state") == "stalled":
+                out.append((r, f"no progress report for {int(v['age_s'] // 60)} min"))
+            continue
+        if r.get("started_at"):
+            since = now - datetime.fromisoformat(r["started_at"]).replace(tzinfo=ET).timestamp()
+            if since > _progress.STALL_SECONDS:
+                out.append((r, f"no progress file in the {int(since // 60)} min since it started"))
+    return out
 
 
 def log_dir() -> Path:

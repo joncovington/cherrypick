@@ -162,6 +162,8 @@ def schema(today: date | None = None) -> dict:
         "filter_rules": sorted(signals.FILTER_RULES),
         # The indicators a signal's `a` or `b` can be, and each one's keys (`core.signals`).
         "sources": {k: list(v) for k, v in signals._SOURCES.items()},
+        # What any indicator takes beyond its own keys: the bars back it is read (`ago`).
+        "source_rules": sorted(signals.SOURCE_RULES),
         "weekdays": [0, 1, 2, 3, 4],
         "event_labels": t["event_labels"],
         "event_about": _event_about(today),
@@ -169,6 +171,8 @@ def schema(today: date | None = None) -> dict:
         "expiry": t["expiry"],
         "far_expiry": t["far_expiry"],
         "leg_expiries": list(arms_mod.LEG_EXPIRIES),
+        # The exits a roll can take the place of, each with the exit key it needs (`arms.ROLL_ON`).
+        "roll_on": dict(arms_mod.ROLL_ON),
         "expiry_flags": list(arms_mod.EXPIRY_FLAGS),
         "strike_rules": t["strike_rules"],
         "gates": t["gates"],

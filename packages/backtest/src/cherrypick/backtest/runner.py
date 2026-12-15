@@ -9,11 +9,11 @@ trial is keyed on, the replay command) is one `Module` entry in `MODULES`.
 
 What may run, and when:
 
-- **`design`**: always. Every (spec, arm) evaluated here is a trial (`results.trials`).
-- **`holdout`**: only with `spend_holdout`, once per spec, ever. `control` is the exception: it runs
-  beside every arm and is never judged, so it spends nothing.
-- **`all`**: one run over the whole history, a trial as design is, spending the holdout when its span
-  reaches the holdout's dates.
+- **`design`**, **`holdout`** and **`all`** (one run over the whole history) are named spans, and any
+  of them runs as often as asked. Every (spec, arm) evaluated is a trial (`results.trials`). A study
+  that declares a design/holdout split reads its holdout part only after its design passed, by its
+  own rule (`study.holdout_arms`); the runner itself refuses nothing. `spend_holdout` and the CLI's
+  `--spend-holdout` are accepted so older scripts and commands still run, and do nothing.
 
 The data is not checked against the recorder first: a store recorded by our own recorders or fetched
 from a subscribed vendor is taken as recorded. Runs made while that check existed recorded no trial, so
@@ -586,7 +586,7 @@ def run(
     cadence: int | None = None,
     start: str | None = None,
     end: str | None = None,
-    spend_holdout: bool = False,
+    spend_holdout: bool = False,  # accepted for older callers; does nothing
     workers: int | None = None,
     module: str = MODULE,
     replay=None,
@@ -615,16 +615,6 @@ def run(
     w_lo, w_hi = _window(settings, window)
     lo, hi = max(w_lo, start or w_lo), min(w_hi, end or w_hi)
     rconn = results.connect()
-    # A run over all of history reads the holdout's dates when its span reaches them, so it spends
-    # the holdout as a holdout run does; a forward run wholly after the holdout reads none of them.
-    spends = window == "holdout" or (window == ALL and reads_holdout(settings, lo, hi))
-    if spends:
-        if not spend_holdout:
-            raise RunRefused("the holdout is spent once per spec: pass --spend-holdout to spend it")
-        # control is never judged, only paired with, so it never spends the holdout (2026-10-29)
-        spent = [a for a in arms if a != "control" and results.holdout_spent(rconn, mod.name, hashes[a])]
-        if spent:
-            raise RunRefused(f"the holdout is already spent for {spent}")
     history_db = store.db_path(settings, symbol, cadence)
     vconn = store.connect(settings, symbol, cadence)
     try:
@@ -852,8 +842,6 @@ def run(
                 "VALUES (?,?,?,?,?,?,?,?)",
                 (run_id, arm, hashes[arm], day, v["net"], v["gross"], v["fees"], v["trades"]),
             )
-        if spends and arm != "control":
-            results.spend_holdout(rconn, module=mod.name, spec_hash=hashes[arm], arm=arm, run_id=run_id)
     rconn.commit()
     rconn.close()
     out_path = paths.results_dir() / "runs" / f"{run_id}.json"

@@ -194,3 +194,76 @@ export interface CreditSpreadPayload {
   };
   rows: CreditSpreadRow[];
 }
+
+/** One jade lizard form (technicals `jadelizards.py`): per share at the working price unless noted;
+ *  max loss and cash secured are whole-position dollars for one contract. */
+export interface JadeLizardLeg {
+  option: string | null;
+  strike: number;
+  right: "P" | "C";
+  /** Signed quantity per unit: -1 sold, +1 bought. */
+  qty: number;
+  bid: number | null;
+  ask: number | null;
+}
+
+export interface JadeLizardForm {
+  /** Null for the cash-secured form. */
+  putLong: number | null;
+  putWidth: number | null;
+  callShort: number;
+  callLong: number;
+  callWidth: number;
+  credit: number;
+  creditMid: number | null;
+  creditNatural: number | null;
+  maxLoss: number;
+  /** The put's strike x 100; null for the put-spread form. */
+  cashSecured: number | null;
+  /** The cash-secured form's hold: (strike - credit + call width) x 100, as the broker holds it in
+   *  an IRA; null for the put-spread form, whose hold is its max loss. */
+  cashRequired: number | null;
+  breakevenLow: number;
+  /** Always null: the credit covers the call width, so there is no upside loss. */
+  breakevenHigh: number | null;
+  passes: boolean | null;
+  legs: JadeLizardLeg[];
+}
+
+export type JadeLizardFormName = "classic" | "defined";
+
+export interface JadeLizardRow {
+  symbol: string;
+  type: string | null;
+  spot: number;
+  expiry: string;
+  dte: number;
+  window: string | null;
+  shortPut: { strike: number; option: string | null; delta: number; bid: number | null; ask: number | null };
+  classic: JadeLizardForm;
+  defined: JadeLizardForm | null;
+  earnings: IncomeEarnings;
+  earningsDate: string | null;
+  leveraged: string | null;
+  /** manage's choice for the sized account; null when no evaluation judged the row. */
+  accountForm: JadeLizardFormName | null;
+  /** The cash-secured hold manage judged the account against; null unjudged or on margin. */
+  accountBp: number | null;
+}
+
+export interface JadeLizardPayload {
+  day: string | null;
+  days: string[];
+  builtAt: string | null;
+  chainTakenAt: string | null;
+  chainComplete: boolean | null;
+  chainProblem: string | null;
+  names: number;
+  dropped: Record<string, number>;
+  /** False for a session built before the list existed (before version 4). */
+  built: boolean;
+  /** The account the rows are sized to: its masked name, basis and available buying power. */
+  account: { name: string | null; basis: string | null; availableBp: number | null } | null;
+  rule: { putDelta: number | null; maxLoss: number | null; tested: string | null };
+  rows: JadeLizardRow[];
+}

@@ -32,6 +32,8 @@ interface LineSeries {
   points: Array<{ x: string; y: number }>;
   /** Fill down to zero (equity/underwater style). */
   fill?: string;
+  /** Draw the line dashed. Off by default. */
+  dashed?: boolean;
 }
 
 /**
@@ -84,7 +86,7 @@ export function LineChart({
                 fill={s.fill}
               />
             )}
-            <polyline points={pts} fill="none" stroke={color} strokeWidth={1.6} />
+            <polyline points={pts} fill="none" stroke={color} strokeWidth={1.6} strokeDasharray={s.dashed === true ? "6 4" : undefined} />
           </g>
         );
       })}

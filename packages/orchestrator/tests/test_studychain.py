@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -234,3 +235,75 @@ def test_every_committed_chain_reads():
     for p in scripts:
         if "CHAIN" in p.read_text(encoding="utf-8"):
             sc.read_chain(p)
+
+
+def test_the_last_session_is_the_trading_day_before_the_date_given_or_today(monkeypatch):
+    assert sc.previous_session(date(2026, 12, 7)) == "2026-12-04", "a Monday looks back to Friday"
+    assert sc.previous_session(date(2026, 12, 8)) == "2026-12-07"
+    monkeypatch.setattr(sc._clock, "now_et", lambda: datetime(2026, 12, 8, 9, 0))
+    assert sc.previous_session() == "2026-12-07"
+
+
+def test_a_once_step_is_a_boolean_marker_a_chain_still_queues():
+    step = {"step": "probe", "kind": "fetch-chains", "task_args": {"requests": "{results}/r.json"}}
+    assert sc.check([{**step, "once": True}])[0]["once"] is True
+    with pytest.raises(sc.BadChain, match="once"):
+        sc.check([{**step, "once": "yes"}])
+    rows = sc.plan_rows([{**step, "once": True}], "item1", "scripts/x_item1.py", Path("r"))
+    assert [r["step"] for r in rows] == ["probe"], "queue-chain keeps it"
+    assert "once" not in rows[0], "a row carries no marker: only the refresh reads it"
+
+
+def test_the_full_sets_setup_steps_are_the_ones_marked_once():
+    root = Path(__file__).resolve().parents[3]
+    chain = sc.read_chain(root / "packages/backtest/scripts/fetch_full_set.py")
+    assert {s["step"] for s in chain if s.get("once")} == {"probe"}
+
+
+@pytest.mark.parametrize(
+    "body, days",
+    [("x = 1\n", None), ("REREAD_DAYS = 7\n", 7), ("REREAD_DAYS = 1\n", 1), ("REREAD_DAYS = 90\n", 90)],
+)
+def test_reread_days_is_read_without_importing(tmp_path, body, days):
+    script = tmp_path / "s.py"
+    script.write_text('raise SystemExit("never imported")\n' + body, encoding="utf-8")
+    assert sc.read_reread(script) == days
+
+
+@pytest.mark.parametrize("value", ["0", "91", "7.0", "True", '"7"', "int('7')"])
+def test_a_reread_days_out_of_range_or_not_a_whole_number_is_refused(tmp_path, value):
+    script = tmp_path / "s.py"
+    script.write_text(f"REREAD_DAYS = {value}\n", encoding="utf-8")
+    with pytest.raises(sc.BadChain, match="REREAD_DAYS"):
+        sc.read_reread(script)
+
+
+SAMPLE_OK = {"module": "weeklyput", "schema": "weeklyput_put", "arm": "unhedged", "since": "2026-11-20",
+             "needed": 40, "unit": "cycles"}  # fmt: skip
+
+
+def test_a_sample_is_read_without_importing(tmp_path):
+    script = tmp_path / "s.py"
+    script.write_text(f'raise SystemExit("never imported")\nSAMPLE = {SAMPLE_OK!r}\n', encoding="utf-8")
+    assert sc.read_sample(script) == SAMPLE_OK
+    script.write_text("x = 1\n", encoding="utf-8")
+    assert sc.read_sample(script) is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"needed": 0},
+        {"needed": True},
+        {"needed": "40"},
+        {"unit": "trades"},
+        {"since": "20 Nov"},
+        {"arm": ""},
+        {"extra": 1},
+    ],
+)
+def test_a_sample_that_is_not_well_formed_is_refused(tmp_path, change):
+    script = tmp_path / "s.py"
+    script.write_text(f"SAMPLE = { ({**SAMPLE_OK, **change})!r}\n", encoding="utf-8")
+    with pytest.raises(sc.BadChain, match="SAMPLE"):
+        sc.read_sample(script)

@@ -226,12 +226,34 @@ def _meic_new_entries(conn, last_entry_id: int) -> list:
 
 def _meic_new_exits(conn, notified_ids: set, floor: int = 0) -> list:
     arm = _db.arm_column(conn, "ic_trades")
+    cols = {c[1] for c in conn.execute("PRAGMA table_info(ic_trades)")}
+    extra = "".join(f", {c}" for c in ("ic_order_id", "execution_mode") if c in cols)
     rows = conn.execute(
-        f"SELECT id, symbol, {arm} AS arm, exit_reason, pnl, fees, entry_time, exit_time FROM ic_trades "
+        f"SELECT id, symbol, {arm} AS arm, exit_reason, pnl, fees, entry_time, exit_time{extra}"
+        " FROM ic_trades "
         "WHERE exit_time IS NOT NULL AND id > ? ORDER BY id",
         (floor,),
     ).fetchall()
-    return [r for r in rows if r["id"] not in notified_ids]
+    out = []
+    for r in rows:
+        if r["id"] in notified_ids:
+            continue
+        d = dict(r)
+        # A row with no recorded fee carries what it would have paid (`core.ledgers`, #1858).
+        if d["fees"] is None and d["pnl"] is not None:
+            d["fee_fill"] = _ledgers.meic_fee_fill(conn, d.get("ic_order_id"))
+        out.append(d)
+    return out
+
+
+def _meic_fee_text(r) -> str:
+    """The fee a MEIC exit card prints: the recorded one, else the filled one, as "est. fee" on a
+    live row until the broker's figure is reconciled (a paper fee is modeled either way)."""
+    fill = r["fee_fill"] if "fee_fill" in r.keys() else None
+    if r["fees"] is not None or fill is None:
+        return f"fees ${r['fees'] or 0:.2f}"
+    word = "est. fee" if _ledgers.row_kinds("meic_ic", r) else "fees"
+    return f"{word} ${fill:.2f}"
 
 
 def _meic_new_stops(conn, floor: int = 0) -> list:
@@ -345,7 +367,7 @@ def _embed_meic_entry(r) -> dict:
 def _embed_meic_exit(r) -> dict:
     details = (
         f"{r['exit_reason'] or 'closed'} · P&L {_signed(_net('meic_ic', r))} "
-        f"(gross {_signed(r['pnl'])}, fees ${r['fees'] or 0:.2f})"
+        f"(gross {_signed(r['pnl'])}, {_meic_fee_text(r)})"
     )
     entered, exited = _hhmm_et(r["entry_time"]), _hhmm_et(r["exit_time"])
     if entered or exited:
@@ -393,7 +415,8 @@ def _fmt_meic_entry(r) -> str:
 def _fmt_meic_exit(r) -> str:
     return (
         f"\U0001f534 MEIC paper EXIT — {r['symbol']} [{_arm(r)}] "
-        f"{r['exit_reason'] or 'closed'}, P&L {_signed(_net('meic_ic', r))} (gross {_signed(r['pnl'])})"
+        f"{r['exit_reason'] or 'closed'}, P&L {_signed(_net('meic_ic', r))} (gross {_signed(r['pnl'])}"
+        f"{', est. fee' if _ledgers.row_kinds('meic_ic', r) else ''})"
     )
 
 
@@ -659,9 +682,12 @@ def _earnings_new_entries(conn, notified_ids: set) -> list:
 
 def _earnings_new_exits(conn, notified_ids: set) -> list:
     arm = _db.arm_column(conn, "trades")
+    cols = {c[1] for c in conn.execute("PRAGMA table_info(trades)")}
+    # What `core.ledgers.earnings_costs` reads to fill a missing cost side (#1858).
+    extra = "".join(f", {c}" for c in ("legs_json", "quantity", "exit_reason") if c in cols)
     rows = conn.execute(
-        f"SELECT order_id, strategy, symbol, pnl, entry_cost, exit_cost, {arm} AS arm, opened_at, closed_at "
-        "FROM trades "
+        f"SELECT order_id, strategy, symbol, pnl, entry_cost, exit_cost, {arm} AS arm, opened_at, closed_at"
+        f"{extra} FROM trades "
         "WHERE closed_at IS NOT NULL ORDER BY closed_at"
     ).fetchall()
     return [r for r in rows if r["order_id"] not in notified_ids]
@@ -691,7 +717,9 @@ def _fmt_earnings_entry(r) -> str:
 
 
 def _earnings_costs(r) -> float:
-    return (r["entry_cost"] or 0.0) + (r["exit_cost"] or 0.0)
+    """Both cost sides, a missing one filled from the fee schedule where it can be (`core.ledgers`)."""
+    entry, exit_ = _ledgers.earnings_costs(r)
+    return (entry or 0.0) + (exit_ or 0.0)
 
 
 def _fmt_earnings_exit(r) -> str:
@@ -1886,13 +1914,16 @@ def _ladder_process(conn, st: dict, notifier: Notifier, name: str) -> dict:
 # `positions` (a surplus of the account's shares over the ledger's) and `refused` (a live submission
 # or cancel the executor could not send: a gate that flipped mid-tick, a broker error, a held
 # placement), plus the two `blocked` reasons that stop every buy and mean a person should look: the
-# drawdown breaker and invalid limits. `dry_run` and `order` rows are the order path's own record (the
-# account's order notices announce the orders, `livefills`), and every other `blocked` row (unarmed,
-# before the session, a cap full) is the planner working as designed. A refused row's reason names
+# drawdown breaker (on figures or on a held fund with no mark) and invalid limits. `dry_run` and
+# `order` rows are the order path's own record (the account's order notices announce the orders,
+# `livefills`), and every other `blocked` row (unarmed, before the session, a cap full) is the planner
+# working as designed. A refused row's reason names
 # the client id, which is stable for the session, so a refusal repeated every tick is one notice.
 _LADDER_ALERT_SQL = (
     "SELECT * FROM ladder_decisions WHERE mode IN ('alert', 'split', 'positions', 'refused') "
-    "OR (mode = 'blocked' AND (reason = 'drawdown_breaker' OR symbol = 'limits_invalid')) ORDER BY id"
+    "OR (mode = 'blocked' AND (reason IN ('drawdown_breaker', 'breaker_no_mark') "
+    "OR symbol = 'limits_invalid')) "
+    "ORDER BY id"
 )
 
 
@@ -1947,11 +1978,24 @@ def _ladder_alert_text(r) -> tuple[str, str]:
             f"{symbol} order not sent",
             f"{symbol}: {what} was not sent ({why}). Nothing else was done; it is planned again next tick.",
         )
+    if mode == "blocked" and reason == "breaker_no_mark":
+        funds = ", ".join(str(f) for f in detail.get("missing") or []) or "a held fund"
+        return (
+            "breaker: no mark",
+            f"There is no bid for {funds} within 15 minutes, so the breaker stopped new buys until a quote "
+            "arrives. This is a missing quote, not a loss. Sells already resting are untouched.",
+        )
     if mode == "blocked" and reason == "drawdown_breaker":
+        down, limit = detail.get("unrealized"), detail.get("limit")
+        figures = (
+            f" (down ${-down:,.2f} against the -${-limit:,.2f} limit)"
+            if isinstance(down, int | float) and isinstance(limit, int | float)
+            else ""
+        )
         return (
             "drawdown breaker",
-            "The drawdown breaker tripped: open lots are down past the limit, so new buys are stopped "
-            "until they recover. Sells already resting are untouched.",
+            f"The drawdown breaker tripped: open lots are down past the limit{figures}, so new buys are "
+            "stopped until they recover. Sells already resting are untouched.",
         )
     if mode == "blocked":  # limits_invalid
         return "limits invalid", f"The live limits are invalid, so no fund buys: {reason}."

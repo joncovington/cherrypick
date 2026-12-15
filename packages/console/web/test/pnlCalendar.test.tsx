@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { PnlCalendarResult, PnlDay, PnlExcursion, PnlTrade } from "@console/shared";
 import {
   CalendarView,
+  CalendarWarnings,
   DayDetail,
   ExcursionView,
   MonthGrid,
@@ -65,6 +66,16 @@ describe("DayDetail", () => {
   });
 });
 
+// The card carries the warning chips in its head and the view in its body; a test reads both.
+function View(p: { data: PnlCalendarResult; visible: (m: string) => boolean; module?: string | null; arm?: string | null }) {
+  return (
+    <>
+      <CalendarWarnings {...p} />
+      <CalendarView {...p} />
+    </>
+  );
+}
+
 describe("CalendarView", () => {
   const data: PnlCalendarResult = {
     mode: "paper",
@@ -75,43 +86,43 @@ describe("CalendarView", () => {
   };
 
   it("says which window it shows, and names a module that failed", () => {
-    const html = text(<CalendarView data={data} visible={() => true} />);
+    const html = text(<View data={data} visible={() => true} />);
     expect(windowNote(data)).toContain("from 2026-08-21 — the suite window, not each arm");
     expect(html).toContain("could not be read");
   });
 
   it("narrows to the module and arm the card's filter names", () => {
-    const html = text(<CalendarView data={data} visible={() => true} module="flies" />);
+    const html = text(<View data={data} visible={() => true} module="flies" />);
     expect(html).toContain("-$300.00");
     expect(html).not.toContain("$500.00");
   });
 
   it("leaves a history arm out of every total, and shows it only when it is the arm picked", () => {
     const withHistory: PnlCalendarResult = { ...data, days: [...rows, { ...day("flies", "advised:x", "2026-10-15", 777), history: true }] };
-    const all = text(<CalendarView data={withHistory} visible={() => true} />);
+    const all = text(<View data={withHistory} visible={() => true} />);
     // The week of 10-12 is the registry arms' 240 alone, and the page says one session was left out.
     expect(all).toContain("$240.00");
     expect(all).not.toContain("777");
     expect(all).toContain("1 session of history arms left out");
-    const flies = text(<CalendarView data={withHistory} visible={() => true} module="flies" />);
+    const flies = text(<View data={withHistory} visible={() => true} module="flies" />);
     expect(flies).not.toContain("777");
     expect(flies).toContain("-$300.00");
-    const picked = text(<CalendarView data={withHistory} visible={() => true} module="flies" arm="advised:x" />);
+    const picked = text(<View data={withHistory} visible={() => true} module="flies" arm="advised:x" />);
     expect(picked).toContain("$777.00");
     expect(picked).not.toContain("left out");
     // Where the server marks nothing history (the registry unknown), every arm counts as before.
-    expect(text(<CalendarView data={data} visible={() => true} />)).not.toContain("left out");
+    expect(text(<View data={data} visible={() => true} />)).not.toContain("left out");
   });
 
   it("says so when every day a module settled was a history arm's", () => {
     const onlyHistory: PnlCalendarResult = { ...data, days: [{ ...day("pmcc", "keltner", "2026-10-13", 50), history: true }] };
-    const html = text(<CalendarView data={onlyHistory} visible={() => true} module="pmcc" />);
+    const html = text(<View data={onlyHistory} visible={() => true} module="pmcc" />);
     expect(html).toContain("nothing settled in this window");
     expect(html).toContain("1 session of history arms left out");
   });
 
   it("leaves out a module that is switched off", () => {
-    const html = text(<CalendarView data={data} visible={(m) => m !== "meic" && m !== "curve"} />);
+    const html = text(<View data={data} visible={(m) => m !== "meic" && m !== "curve"} />);
     // Without meic the 10-13 session is flies' -300 alone.
     expect(html).toContain("-$300.00");
     expect(html).not.toContain("could not be read");

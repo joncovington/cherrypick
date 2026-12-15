@@ -42,6 +42,14 @@ a mirror with a test against the module itself. These are the current ones.
   orchestrator's `config.LIVE_PATH_MODULES`, read from this checkout. The orchestrator's
   `tests/test_live_path_modules.py` keeps that set equal to the packages that ship a `live_loop.py`.
   Mirrored rather than bridged because the lock is polled.
+- **Compare › studies is bridged** (`services/studyCompareBridge.ts`, memoised 30 s per argument):
+  `cherrypick.cli study-compare`, renamed to camelCase; a cell's `verdict` is kept only on a cell of
+  kind `verdict`, and the `detail` block under the table is rebuilt field by field, so no verdict word
+  in it reaches the page. An observation's `observation` block comes through as `replays` and
+  `alreadyRead`; its cells are never shaped as `verdict` and its arms carry no verdict word, whatever
+  the reply says. A cell's `via` survives on a reading only, a column's `observed` as names, and a fact
+  with no count (both `count` and `of` null) with its words. Pinned by `server/test/study-compare-routes.test.ts`, with the route's gate and
+  argument checks.
 - **Model a trade is bridged** (`services/manageModelBridge.ts`): `/api/manage/model`
   runs `python -m cherrypick.manage model` with the name and the leg text, refused here before any
   process starts unless both read as manage reads them (`LEG`, `server/test/manage-model-bridge.test.ts`).
@@ -76,6 +84,20 @@ a mirror with a test against the module itself. These are the current ones.
   is refused before a process starts. `server/test/ladder-day-bridge.test.ts` pins the argv and the folds
   and, last, runs the module's own `cli day` (this checkout's source, an empty home), skipping visibly when
   Python cannot.
+- **The ladder's live summary is bridged** (`services/ladderBridge.ts`, `readLadderLiveSummary`): `cli
+  summary --live --live-db <live_trades.db>` (`analytics.live_summary`) gives the live ledger's arms with
+  their held lots marked at the paper ledger's latest recorded bid (`latest_marks`), or outside the
+  loop's hours at the fund's overnight bid when fresher (`source`), gross, and `live_arm`; a lot with no
+  bid stays null and its arm counts it `unmarked`, never zero. Paper `cli summary` gives the same
+  per-lot marks (`openLots`), which the paper open lots take so their rows add up to the arms. The
+  module opens both ledgers read only; the console's live reader still never opens the paper ledger
+  itself. A module refusal (`ok: false`, no live ledger) passes on with its reason.
+  `server/test/ladder-bridge.test.ts` pins the argv and the nulls and, last, runs the module's own verb
+  (this checkout's source, an empty home), skipping visibly when Python cannot. `readLadderLiveEquity`
+  does the same for `cli equity --live --live-db <live_trades.db>` (`analytics.equity` over the live
+  ledger with `bids_from` the paper one): the live book by session, its open lots at paper's session
+  bids, in paper's equity shape. `cli day --live` adds `net.marked_change`/`unmarked`, `open_lots`,
+  `fund_days` (paper's snapshots for the live funds) and `paper_twin.marked_change`, on paper's basis.
 - **Flies evidence** (`services/fliesEvidenceBridge.ts`, memoised 2 min): `run.py live-gap`
   (live vs paper paired per session, split at the `completion_rule` break; each unmatched entry
   carries the other book's reason and category, each pair its largest gap, and a "why the books

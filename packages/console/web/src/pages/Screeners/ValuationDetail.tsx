@@ -334,6 +334,12 @@ export function ForecastBars({ r }: { r: ValuationRow }) {
           );
         })}
       </svg>
+      <div className="pf-legend pf-legend-small">
+        <span>
+          <span className="pf-swatch" style={{ background: "var(--accent)" }} aria-hidden="true" />
+          free cash flow to the firm, by year
+        </span>
+      </div>
     </div>
   );
 }
@@ -417,6 +423,16 @@ export function ValuationDetail({ r, rule, section }: { r: ValuationRow; rule?: 
                 ]}
                 label={`stretch ${stretchText(s)}`}
               />
+              <div className="pf-legend pf-legend-small">
+                <span>
+                  <span className="pf-swatch" style={{ background: "var(--pos)" }} aria-hidden="true" />
+                  inside its record
+                </span>
+                <span>
+                  <span className="pf-swatch" style={{ background: "var(--warn)" }} aria-hidden="true" />
+                  beyond its record
+                </span>
+              </div>
               <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "var(--num-face)" }}>{stretchText(s)}</div>
               <div className="muted" style={{ fontSize: 12 }}>
                 {s === null

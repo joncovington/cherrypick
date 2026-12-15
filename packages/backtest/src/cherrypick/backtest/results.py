@@ -1,5 +1,5 @@
-"""The results store (`results/backtest.db`): runs, the trial ledger, per-session results and spent
-holdouts. Derived from licensed data, so it stays under the home like everything else here.
+"""The results store (`results/backtest.db`): runs, the trial ledger and per-session results.
+Derived from licensed data, so it stays under the home like everything else here.
 
 **The trial ledger is complete by construction.** Every run goes through `runner.run`, which writes a
 trial row for every (spec, arm) it evaluates on the design window. A spec is identified by a hash of
@@ -7,8 +7,8 @@ what decides its trades (the arm's resolved parameters, the cadence and the fill
 name or the window, so re-running the same spec adds nothing and changing one parameter adds one.
 DSR deflates by this count; it cannot be argued down after the fact because nothing else writes it.
 
-**A holdout is spent once per spec**, recorded in `holdout_spent`, and refused after. `control` is
-never recorded there: it is paired with, never judged.
+Older stores also hold a `holdout_spent` table from when a holdout could be read once per spec;
+nothing reads or writes it now.
 """
 
 from __future__ import annotations
@@ -32,9 +32,6 @@ DDL = (
     "CREATE TABLE IF NOT EXISTS session_results ("
     "run_id TEXT NOT NULL, arm TEXT NOT NULL, spec_hash TEXT NOT NULL, session TEXT NOT NULL, "
     "net REAL, gross REAL, fees REAL, trades INTEGER, PRIMARY KEY (run_id, arm, session))",
-    "CREATE TABLE IF NOT EXISTS holdout_spent ("
-    "module TEXT NOT NULL, spec_hash TEXT NOT NULL, arm TEXT NOT NULL, run_id TEXT NOT NULL, "
-    "spent_at REAL NOT NULL, PRIMARY KEY (module, spec_hash))",
 )
 
 
@@ -70,19 +67,3 @@ def trial_sharpes(conn, module: str) -> list[float]:
         r[0]
         for r in conn.execute("SELECT sharpe FROM trials WHERE module = ? AND sharpe IS NOT NULL", (module,))
     ]
-
-
-def holdout_spent(conn, module: str, spec_hash: str) -> bool:
-    return (
-        conn.execute(
-            "SELECT 1 FROM holdout_spent WHERE module = ? AND spec_hash = ?", (module, spec_hash)
-        ).fetchone()
-        is not None
-    )
-
-
-def spend_holdout(conn, *, module: str, spec_hash: str, arm: str, run_id: str) -> None:
-    conn.execute(
-        "INSERT INTO holdout_spent (module, spec_hash, arm, run_id, spent_at) VALUES (?,?,?,?,?)",
-        (module, spec_hash, arm, run_id, time.time()),
-    )

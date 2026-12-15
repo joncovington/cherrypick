@@ -12,6 +12,7 @@ import type {
   ExternalTone,
 } from "@console/shared";
 import { GridCard } from "../../components/grid/GridCard";
+import { WarnChip } from "../../components/WarnChip";
 import { cellParts, cellText, cellTone, columnSpec, rowCells, type ColumnSpec } from "../../lib/externalFormat";
 import { useExternalReports } from "../../lib/api";
 
@@ -173,9 +174,9 @@ function StackBar({ values, labels }: { values: (number | null)[]; labels: strin
 
 function Freshness({ report }: { report: ExternalReport }) {
   return report.stale ? (
-    <span className="chip chip-warn" title={`Older than ${String(report.staleAfterHours)} hours`}>
-      stale
-    </span>
+    <WarnChip label="stale" title="Stale report">
+      Older than {String(report.staleAfterHours)} hours.
+    </WarnChip>
   ) : (
     <span className="chip chip-ok">fresh</span>
   );

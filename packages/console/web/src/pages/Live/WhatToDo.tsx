@@ -21,7 +21,7 @@ export const EXPIRING_DAYS = 7;
 /** How many of the trades to act on the card names; the rest are a click away on Positions. */
 export const URGENT_SHOWN = 3;
 
-const QUIET = new Set(["HOLD", "SETTLES"]);
+const QUIET = new Set(["HOLD", "SETTLES", "LADDER"]);
 
 const words = (s: string) => s.replace(/_/g, " ").toLowerCase();
 

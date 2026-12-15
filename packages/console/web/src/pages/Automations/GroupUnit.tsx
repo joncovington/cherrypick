@@ -6,7 +6,8 @@ import { Section } from "../../components/Section";
 import { FliesTile } from "../Flies/FliesSession";
 import { useGroupUnits } from "../../lib/api";
 import { fmtMoney, fmtFrac } from "../../lib/format";
-import { automationHref } from "./automationsModels";
+import { automationHref, floorFoot } from "./automationsModels";
+import { lineCounts, modelledFlagText, modelledFoot, withModelledHelp } from "../../components/ModelledMark";
 import { refusedFoot, refusedRow, refusedTotal, useGroupWords } from "./groupLimits";
 
 /**
@@ -62,14 +63,22 @@ export function GroupUnitBody({ g, refusedWords }: { g: AutomationsGroupUnit; re
         title="net P&L"
         value={l.trades === 0 ? "—" : fmtMoney(l.net)}
         tone={l.net > 0 ? "pos" : l.net < 0 ? "neg" : "dim"}
-        foot={g.allocation ? `${fmtFrac(g.against_allocation?.net, 1)} of its ${fmtMoney(g.allocation)} allocation` : "no allocation set"}
+        foot={floorFoot(
+          l,
+          g.allocation ? `${fmtFrac(g.against_allocation?.net, 1)} of its ${fmtMoney(g.allocation)} allocation` : "no allocation set",
+        )}
         help={HELP}
       />
       <FliesTile
         title="drawdown"
         value={l.trades === 0 ? "—" : fmtMoney(-l.drawdown)}
         tone={l.drawdown > 0 ? "neg" : "dim"}
-        foot={g.allocation ? `${fmtFrac(g.against_allocation?.drawdown, 1)} of its allocation` : "largest fall of the members' running net"}
+        foot={modelledFoot(
+          lineCounts(l),
+          g.allocation ? `${fmtFrac(g.against_allocation?.drawdown, 1)} of its allocation` : "largest fall of the members' running net",
+        )}
+        help={withModelledHelp(undefined, lineCounts(l), "Drawdown")}
+        flag={modelledFlagText(lineCounts(l))}
       />
       <FliesTile
         title="most risk at once"
@@ -249,11 +258,11 @@ export function ByToggle({ by, onChange }: { by: By; onChange: (b: By) => void }
 
 export const NO_GROUP_LABEL = "no group";
 
-/** Each group's line and the automations in none, as the pages' rows (the module's lines, unchanged). */
-export function groupRows(read: AutomationsGroupsRead | undefined): Array<[string, AutomationsLine]> {
+/** Each group's line (the module's, unchanged) and its members, and the automations in none, as the pages' rows. */
+export function groupRows(read: AutomationsGroupsRead | undefined): Array<[string, AutomationsLine, string[]]> {
   if (read === undefined) return [];
-  const rows: Array<[string, AutomationsLine]> = read.groups.map((g) => [g.name, g.line]);
-  if (read.ungrouped.members.length > 0) rows.push([NO_GROUP_LABEL, read.ungrouped.line]);
+  const rows: Array<[string, AutomationsLine, string[]]> = read.groups.map((g) => [g.name, g.line, g.members]);
+  if (read.ungrouped.members.length > 0) rows.push([NO_GROUP_LABEL, read.ungrouped.line, read.ungrouped.members]);
   return rows;
 }
 

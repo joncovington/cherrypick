@@ -21,11 +21,16 @@ that defaulted silently would change what is measured):
                   {"kind": "between", "min": N, "max": M, "prefer": "first"|"last"}: a listed expiry N
                   to M calendar days out, the nearest (`first`, the default) or the farthest
                   either with "monthly": true takes only standard monthlies (`calendar.monthly_expiry`)
+                  {"kind": "weekly", "days": N}: item 57's cycle (`weekly`), the non-monthly weekly
+                  entered N calendar days before it; a session that enters no cycle is not due
     far_expiry    a calendar's or a diagonal's second expiry, for the legs with "expiry": "far": any
                   `expiry` rule (a listed expiry after the near one), or {"kind": "after_near", "days":
                   N, "monthly": bool}: the first listed expiry N or more calendar days after the near
                   one. With a far leg: at least one leg stays near, every far leg is bought, and
-                  `exit.close_before_expiry_min` is required (`_far_problems`)
+                  `exit.close_before_expiry_min` is required (`_far_problems`);
+                  `exit.roll` ({"on": ["dte", "time"], "far_min_dte": N}) keeps the far legs and
+                  rolls the near ones when a named exit is due, with `max_open` 1 and each near leg
+                  placed by a rule in `ROLL_STRIKES` (`_roll_problems`)
     entry         {"kind": "time", "at": "HH:MM", "window": minutes}
                   {"kind": "orb", "minutes": 60, "direction": "above", "latest": "HH:MM", "single_shot": bool}
                   {"kind": "trigger", "trigger": <core.entrychecks trigger>, "bar_minutes": N}
@@ -64,7 +69,9 @@ that defaulted silently would change what is measured):
                   session before a listed event),
                   "max_spread": x (no exit while the structure's bid/ask is wider than $x a share),
                   "delta_limit": x (the structure's delta per unit, either way),
-                  "close_at_dte": n (calendar days to expiry)
+                  "close_at_dte": n (calendar days to expiry),
+                  "hold_sessions": n (closes in the last five minutes of the nth trading session
+                  after the entry session; `engine.manage`)
 """
 
 from __future__ import annotations
@@ -169,11 +176,22 @@ EXIT_KEYS = {
     "max_spread",
     "delta_limit",
     "close_at_dte",
+    "hold_sessions",
+    "roll",
 }
+#: `exit.roll`'s keys: the exits that roll (`ROLL_ON`) and the far leg's floor in calendar days.
+ROLL_KEYS = {"on", "far_min_dte"}
+#: The exits a roll can take the place of, each with the exit key it needs: the two that read the near
+#: expiry.
+ROLL_ON = {"dte": "close_at_dte", "time": "close_before_expiry_min"}
+#: The strike rules a rolled near leg may be placed by: the ones that read only the chain, the spot and
+#: the legs placed before it. A held position's snapshot carries no trail, open, previous close, VIX or
+#: GEX, and the roll has no entry minute, so a rule reading those could not be placed alike in paper.
+ROLL_STRIKES = frozenset({"delta", "premium", "spot", "same_as", "from_leg", "match_width"})
 #: Each strike rule's keys beyond `rule`, `match` and `round` ({key: required}).
 _SHIFT = {"points": False, "pct": False}
 STRIKE_KEYS = {
-    "delta": {"target": True, "at_most": False},
+    "delta": {"target": True, "at_most": False, "bracketed": False},
     "premium": {"target": True, "price": True},
     "spot": _SHIFT,
     "prev_close": _SHIFT,
@@ -195,6 +213,7 @@ EXPIRY_KEYS = {
     "calendar": {"days": True, "tolerance": False},
     "at_least": {"days": True, "monthly": False},
     "between": {"min": True, "max": True, "prefer": False, "monthly": False},
+    "weekly": {"days": True},
 }
 #: The expiry keys that are true or false.
 EXPIRY_FLAGS = ("monthly",)
@@ -273,6 +292,40 @@ def _far_problems(name: str, arm: dict) -> list[str]:
     return p
 
 
+def _roll_problems(name: str, arm: dict) -> list[str]:
+    """`exit.roll`: `on` lists the exits that roll (`ROLL_ON`), each set in the arm's own exits;
+    `far_min_dte` is the far leg's floor, a whole number of calendar days, never defaulted. A roll keeps
+    a far leg, so the arm needs one, and holds one position at a time: two chains rolling on one
+    session would share a position id."""
+    ex = arm.get("exit") or {}
+    if "roll" not in ex:
+        return []
+    roll, where = ex["roll"], f"{name}.exit.roll"
+    if not isinstance(roll, dict):
+        return [f"{where}: {{'on': [...], 'far_min_dte': days}}"]
+    p = [f"{where}: unknown key {k!r}" for k in sorted(set(roll) - ROLL_KEYS)]
+    on = roll.get("on")
+    if not isinstance(on, list) or not on or any(k not in ROLL_ON for k in on):
+        p.append(f"{where}.on: a list of {', '.join(sorted(ROLL_ON))}")
+    else:
+        p += [f"{where}.on: {k!r} needs exit.{ROLL_ON[k]}" for k in on if ex.get(ROLL_ON[k]) is None]
+    if not _whole(roll.get("far_min_dte")):
+        p.append(f"{where}.far_min_dte: required, a whole number of days, 0 or more")
+    legs = [g for g in (internal_leg(raw)[0] for raw in arm.get("legs") or []) if g is not None]
+    if not any(g.get("expiry") == "far" for g in legs):
+        p.append(f"{where}: needs a leg on the far expiry, the leg a roll keeps")
+    for g in legs:
+        rule = (g.get("strike") or {}).get("rule") if isinstance(g.get("strike"), dict) else None
+        if g.get("expiry") != "far" and rule is not None and rule not in ROLL_STRIKES:
+            p.append(
+                f"{where}: {g.get('name')!r} is placed by {rule!r}; a rolled leg is placed by one of "
+                f"{', '.join(sorted(ROLL_STRIKES))}"
+            )
+    if (arm.get("limits") or {}).get("max_open") != 1:
+        p.append(f"{where}: needs limits.max_open 1")
+    return p
+
+
 def _strike_problems(where: str, rule, daily_entry: bool) -> list[str]:
     """A strike rule's problems: its kind, its keys, the match mode it takes, and its values' types."""
 
@@ -309,6 +362,8 @@ def _strike_problems(where: str, rule, daily_entry: bool) -> list[str]:
         # An absolute delta is never above 1, so `nearest` would take the deepest listed strike: 30 is
         # almost always someone meaning 0.30.
         p.append(f"{where}.target: an absolute delta, at most 1 (0.30, not 30)")
+    if "bracketed" in rule and not isinstance(rule["bracketed"], bool):
+        p.append(f"{where}.bracketed: true or false")
     if kind == "premium" and "price" in rule and rule["price"] not in st.PRICES:
         p.append(f"{where}.price: {', '.join(st.PRICES)}")
     if kind == "opening_range":
@@ -723,6 +778,7 @@ def validate(arm: dict) -> list[str]:
         return p + [f"{name}: missing {k!r}" for k in missing]
     p.extend(_expiry_problems(f"{name}.expiry", arm["expiry"]))
     p.extend(_far_problems(name, arm))
+    p.extend(_roll_problems(name, arm))
     # A name, or null for no group: a change laid over a shipped automation takes it out of its group.
     g = arm.get("group")
     if g is not None and not (isinstance(g, str) and g.strip() == g != ""):
@@ -808,6 +864,7 @@ def validate(arm: dict) -> list[str]:
         ("avoid_events", _avoid_ok),
         ("delta_limit", lambda v: _num(v) and 0 < v <= 4),
         ("close_at_dte", lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0),
+        ("hold_sessions", lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1),
     ):
         if key in ex and not ok(ex[key]):
             p.append(f"{name}.exit.{key}: {ex[key]!r}")

@@ -1,12 +1,13 @@
 """Draft a study's Result paragraph and register outcome from its verdict block (#1074).
 
 A study on the kit writes one verdict block (`cherrypick.backtest.study.rule.evaluate`): per arm its
-verdict, its parts (the design part, then each holdout, read only after a pass) and each part's
-bars. This turns that block into the study's `- **Result (...)**` paragraph and the register row's
-`status` and `outcome`, in words only: which arms passed, which bars failed, how far the holdouts
-were read. It writes nothing itself. The research queue writes the paragraph as the study's Result
-(`data/research/results/itemNN.md`) when it records the study (`verdictstore`); `draft-verdict`
-prints it for a person to check against the declared rule (`register-read-declared-rule`).
+verdict, its parts (the design part, then each holdout, read only after a pass; or one part, the
+whole run, for a study judged once) and each part's bars. This turns that block into the study's
+`- **Result (...)**` paragraph and the register row's `status` and `outcome`, in words only: which arms
+passed, which bars failed, how far the holdouts were read. It writes nothing itself. The research
+queue writes the paragraph as the study's Result (`data/research/results/itemNN.md`) when it records
+the study (`verdictstore`); `draft-verdict` prints it for a person to check against the declared
+rule (`register-read-declared-rule`).
 
 The licence forbids figures from a study in the repo, so the draft is built from words and the
 block's verdicts alone, and `figures` refuses any number in it other than the item's own, the
@@ -47,15 +48,25 @@ def status_for(word: str, rule) -> str:
     return PROVISIONAL if word == PASS and is_yearly(rule) else STATUS[word]
 
 
-def _bars(failed: list) -> str:
-    return " and ".join(BAR_WORDS.get(b, b) for b in failed) or "its bars"
+#: The tail bar's words for a rule that declares it at two years of mean net (`tail.max_ratio`).
+TAIL_TWO_YEARS = "the tail bar (a bad year earned back within two years)"
 
 
-def _yearly_words(arm: str, a: dict) -> str:
+def _two_years(rule) -> bool:
+    tail = rule.get("tail") if isinstance(rule, dict) else None
+    return isinstance(tail, dict) and tail.get("max_ratio") == 2.0
+
+
+def _bars(failed: list, two_years: bool = False) -> str:
+    words = {**BAR_WORDS, "tail": TAIL_TWO_YEARS} if two_years else BAR_WORDS
+    return " and ".join(words.get(b, b) for b in failed) or "its bars"
+
+
+def _yearly_words(arm: str, a: dict, two_years: bool = False) -> str:
     """A yearly arm in words: its history's bars, then its years (`rule._evaluate_yearly`)."""
     hist, years = a.get("history") or {}, a.get("years") or {}
     if hist.get("verdict") == FAIL:
-        return f"`{arm}` fails {_bars(hist.get('failed') or [])} over the history"
+        return f"`{arm}` fails {_bars(hist.get('failed') or [], two_years)} over the history"
     if hist.get("verdict") != PASS:
         why = UNJUDGED_WHY.get(hist.get("why"), "too few trades for its declared floor")
         return f"`{arm}` is no verdict: {why}"
@@ -72,20 +83,28 @@ def _yearly_words(arm: str, a: dict) -> str:
     return f"{head} and beats bills in most of its years{hard}"
 
 
-def _arm_words(arm: str, a: dict, yearly: bool = False) -> str:
+def _arm_words(arm: str, a: dict, yearly: bool = False, two_years: bool = False) -> str:
     if yearly:
-        return _yearly_words(arm, a)
+        return _yearly_words(arm, a, two_years)
     parts = a.get("parts") or []
     word = a.get("verdict")
     if word == PASS:
         read = "every part" if len(parts) > 1 else "the whole run"
+        unjudged = sorted({b for p in parts for b, v in (p.get("bars") or {}).items()
+                           if v.get("verdict") == "not applicable"})  # fmt: skip
+        if unjudged:
+            names = " and ".join(f"the {b} bar" for b in unjudged)
+            return f"`{arm}` passes every bar judged in {read} ({names} not judged)"
         return f"`{arm}` passes every bar in {read}"
     if word == NO_VERDICT:
         return f"`{arm}` is no verdict: too few trades for its declared floor"
     for i, p in enumerate(parts):
         if p.get("verdict") == FAIL:
-            where = "the design part" if i == 0 else f"the {ORDINALS.get(i, 'later')} holdout"
-            return f"`{arm}` fails {_bars(p.get('failed', []))} in {where}"
+            if len(parts) == 1:  # one part (`splits: []`): judged once on the whole run
+                where = "the whole run"
+            else:
+                where = "the design part" if i == 0 else f"the {ORDINALS.get(i, 'later')} holdout"
+            return f"`{arm}` fails {_bars(p.get('failed', []), two_years)} in {where}"
     return f"`{arm}` is {word}"
 
 
@@ -105,6 +124,7 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
     arms = block.get("arms") or {}
     word = study_word(block)
     yearly = is_yearly(block.get("rule"))
+    two = _two_years(block.get("rule"))
     passed = sorted(a for a, b in arms.items() if b.get("verdict") == PASS)
     head = {
         PASS: f"{'history pass' if yearly else 'pass'}, {', '.join(f'`{a}`' for a in passed)}",
@@ -119,10 +139,10 @@ def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: s
             tail = "; the sessions after its declaration are read forward" if a.get("verdict") == PASS else ""
         else:
             tail = "; the holdouts after it are not read" if unread else ""
-        lines.append(f"  {_arm_words(arm, a, yearly)}{tail}.")
+        lines.append(f"  {_arm_words(arm, a, yearly, two)}{tail}.")
     lines.append(f"  Every figure is in the local result (`{results_dir}`).")
     paragraph = "\n".join(lines)
-    outcome = "; ".join(_arm_words(arm, a, yearly) for arm, a in sorted(arms.items()))
+    outcome = "; ".join(_arm_words(arm, a, yearly, two) for arm, a in sorted(arms.items()))
     if provisional and not yearly:  # a yearly pass is the `provisional` status, never this older word
         outcome = f"provisional: {outcome}"
     allowed = allowed_words(item, block, day)

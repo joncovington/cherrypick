@@ -9,16 +9,19 @@ reported beside it and never judged:
 
 1. **Capital** (`capital_check`): each trade's net less the T-bill rate earned on its buying power
    over the days it was held. Passes on a mean above zero with a one-sided t at or above the bar.
-2. **Tail** (`tail_check`): a bad year is earned back within a year. The 99th-percentile drawdown
-   over one year of trades, a stationary bootstrap of the study's own trades in time order
-   (`core.killcriteria.derive`), is smaller than one year's mean net.
+2. **Tail** (`tail_check`): a bad year is earned back within the declared time. The 99th-percentile
+   drawdown over one year of trades, a stationary bootstrap of the study's own trades in time order
+   (`core.killcriteria.derive`), is smaller than the declared multiple of one year's mean net: two
+   years for a rule that declares `tail.max_ratio`, one year for a rule that does not.
 3. **Delta** (`delta_check`, for a structure with net delta): each trade's net less its entry delta
    financed on the same capital (`financed_delta`: the forward's move on that delta, plus the bill on
    the capital), the edge beyond direction. Passes as the capital bar does. A neutral structure
    declares it not applicable.
 
 Every bar, sample floor, resample count and seed is a required argument: a declaration fixes them,
-so the kit never chooses one. Costs are already in each net (`core.fees`, core's slippage).
+so the kit never chooses one. The tail bar's multiple alone has a default, one year, which is what a
+rule written before it could be declared reads at. Costs are already in each net (`core.fees`,
+core's slippage).
 """
 
 from __future__ import annotations
@@ -86,10 +89,12 @@ def tail_check(
     resamples: int,
     seed: int,
     sessions: int | None = None,
+    max_ratio: float = 1.0,
 ) -> dict:
     """Bar 2: the 99th-percentile drawdown over `per_year` trades (the bootstrap of `nets` in time
-    order) is smaller than `per_year` trades of mean net. `sessions` (how many sessions the trades
-    span) sets the bootstrap's mean block, as `killcriteria.derive` reads it."""
+    order) is smaller than `max_ratio` times `per_year` trades of mean net. `max_ratio` is the rule's
+    declared `tail.max_ratio`; a rule that declares none reads at one year. `sessions` (how many
+    sessions the trades span) sets the bootstrap's mean block, as `killcriteria.derive` reads it."""
     n = len(nets)
     if n < min_n:
         return {"n": n, "verdict": NO_VERDICT, "why": f"{n} trades, under {min_n}"}
@@ -104,7 +109,7 @@ def tail_check(
         return {"n": n, "verdict": NO_VERDICT, "why": f"under {dd['min_evidence']} trades for the bootstrap"}
     year = mean * per_year
     p99 = dd["drawdown_block"] / TAIL_SCALE
-    ok = mean > 0 and p99 < year
+    ok = mean > 0 and p99 < max_ratio * year
     return {
         "n": n,
         "per_year": per_year,

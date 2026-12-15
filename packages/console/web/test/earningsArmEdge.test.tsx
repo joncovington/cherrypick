@@ -112,10 +112,13 @@ describe("earnings' verdict on an arm's page", () => {
   it("lists its trades worst first and its entry readings by tercile", () => {
     const out = html(<EarningsArmEdge name="strat_test:iron_fly" era={null} />);
     expect(out.indexOf("ZZA")).toBeGreaterThan(-1);
-    const table = out.slice(out.indexOf("trades, worst first"));
-    expect(table.indexOf("ZZA")).toBeLessThan(table.indexOf("ZZC"));
+    const worst = out.slice(out.indexOf("trades, worst first"));
+    expect(worst.indexOf("ZZA")).toBeLessThan(worst.indexOf("ZZC"));
     expect(out).toContain("IV / RV");
-    expect(out).toContain("too few readings to split");
+    // A reading too thin to split is on the one waiting line, not a row of its own (#1744).
+    const table = out.slice(out.indexOf("by tercile"), out.indexOf("Waiting on data"));
+    expect(table).not.toContain("historical winrate");
+    expect(out).toContain("historical winrate thirds · too few readings to split");
     expect(out).toContain("not a test");
   });
 
@@ -146,7 +149,7 @@ describe("earnings' verdict on an arm's page", () => {
 
   it("says so for an arm the verdict does not read", () => {
     const out = html(<EarningsArmEdge name="strat_test:iron_fly:twin" era={null} />);
-    expect(out).toContain("reads each strategy&#x27;s control");
+    expect(out).toContain("no closed trades for this arm in the verdict&#x27;s scope");
     expect(out).not.toContain("trades, worst first");
     // Its trades may all be flagged rows: the scope switch stays, so they can be shown.
     expect(out).toContain("4 flagged rows left out");

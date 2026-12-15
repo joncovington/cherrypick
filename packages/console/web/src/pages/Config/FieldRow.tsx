@@ -1,4 +1,5 @@
 import type { ConfigTargetId } from "@console/shared";
+import { WarnChip } from "../../components/WarnChip";
 import type { ResolvedField } from "./fieldMeta";
 import { getStaged, sameValue, stageEdit, unstageEdit, useStagedVersion } from "./stagedStore";
 
@@ -61,10 +62,9 @@ export function FieldRow({ target, field }: { target: ConfigTargetId; field: Res
       <div className="cfg-row-control">
         {field.guardedHint !== null ? (
           <div className="cfg-locked">
-            <span className="chip chip-warn" title={field.guardedHint}>
-              🔒 {String(field.value)}
-            </span>
-            <span className="cfg-help">{field.guardedHint}</span>
+            <WarnChip label={`🔒 ${String(field.value)}`} title="Locked here">
+              {field.guardedHint}
+            </WarnChip>
           </div>
         ) : type === "boolean" ? (
           <div className="mode-toggle" role="group" aria-label={field.label}>

@@ -591,6 +591,32 @@ describe("the gate is open", () => {
     expect(studiesSpawns).toBe(1);
   });
 
+  it("serves a replaced study's successor, what it replaces and what it is judged on", async () => {
+    setBridgeCaller(() => features({ backtest_results: true }));
+    const base = STUDIES.rows[0]!;
+    const rows = [
+      {
+        ...base,
+        status: "retired",
+        superseded_by: { by: 121, on: "2026-12-13", why: "automations carry it" },
+        supersedes: [],
+        judged_on: "forward",
+        waiting_on: { on: "nothing", line: "Replaced by item 121." },
+      },
+      // A malformed mark, a stray judged_on and no waiting line are dropped to their empty forms.
+      { ...base, id: 24, study: "item24", superseded_by: { by: "121" }, supersedes: [69, "x"], judged_on: "maybe" },
+    ];
+    stubStudies({ ok: true, json: { ...STUDIES, rows }, error: null });
+    const body = (await app.inject({ method: "GET", url: "/api/backtest/studies" })).json();
+    expect(body.data.rows[0]).toMatchObject({
+      supersededBy: { by: 121, on: "2026-12-13", why: "automations carry it" },
+      supersedes: [],
+      judgedOn: "forward",
+      waitingLine: "Replaced by item 121.",
+    });
+    expect(body.data.rows[1]).toMatchObject({ supersededBy: null, supersedes: [69], judgedOn: "replay", waitingLine: null });
+  });
+
   it("a failed subprocess is an error, never an empty overview", async () => {
     setBridgeCaller(() => features({ backtest_results: true }));
     stubBacktest(() => ({ ok: false, json: null, error: "backtest read unavailable — exit 2" }));

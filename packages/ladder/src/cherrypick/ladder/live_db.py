@@ -82,6 +82,16 @@ CREATE TABLE IF NOT EXISTS ladder_lot_splits (
     applied_at    TEXT,
     UNIQUE (position_id, ex_date)
 );
+
+-- One reference close per fund and session, latched at the first in-window tick that has one: the live
+-- planner's levels come from it all session, whatever the cache's figure does afterwards.
+CREATE TABLE IF NOT EXISTS ladder_reference_latches (
+    symbol     TEXT NOT NULL,
+    session    TEXT NOT NULL,
+    close      REAL NOT NULL,
+    latched_at TEXT NOT NULL,
+    PRIMARY KEY (symbol, session)
+);
 """
 
 LIVE_SCHEMA = _paper._SCHEMA + _ORDERS_SCHEMA
@@ -157,15 +167,34 @@ def orders(conn, *, side: str | None = None) -> list[dict]:
 
 
 def ended_unfilled(conn, session: str) -> list[str]:
-    """Client ids the broker ended without a fill on `session`: what the planner will not re-place."""
+    """Client ids the broker ended without a fill on `session`: what the planner will not re-place.
+    An order the ladder asked to cancel is not one of them: its own cancel (a moved level, the breaker)
+    must not keep that level off the book for the rest of the session."""
     return [
         r[0]
         for r in conn.execute(
             "SELECT client_id FROM ladder_orders WHERE final = 1 AND ended_session = ? "
-            "AND COALESCE(filled_shares, 0) = 0",
+            "AND COALESCE(filled_shares, 0) = 0 AND cancel_requested_at IS NULL",
             (session,),
         )
     ]
+
+
+def reference_latch(conn, symbol: str, session: str) -> float | None:
+    row = conn.execute(
+        "SELECT close FROM ladder_reference_latches WHERE symbol = ? AND session = ?", (symbol, session)
+    ).fetchone()
+    return float(row[0]) if row else None
+
+
+def save_reference_latch(conn, symbol: str, session: str, close: float, at: str) -> None:
+    """The first latch stands: a later one for the same fund and session is ignored."""
+    conn.execute(
+        "INSERT OR IGNORE INTO ladder_reference_latches (symbol, session, close, latched_at) "
+        "VALUES (?, ?, ?, ?)",
+        (symbol, session, close, at),
+    )
+    conn.commit()
 
 
 def known_order_ids(conn) -> list[str]:
@@ -214,12 +243,13 @@ def apply_lot_split(conn, position_id: str, update: dict, record: dict) -> bool:
     return True
 
 
-def last_dry_run(conn, arm: str, symbol: str, reason: str) -> dict | None:
-    """The newest dry-run journal row for this intended order (any day), or None."""
+def last_dry_run(conn, arm: str, symbol: str, reason: str, mode: str = "dry_run") -> dict | None:
+    """The newest dry-run journal row for this intended order (any day), or None. `mode` is `dry_run`
+    for an intent and `sell_check` for the would-be sell of a buy intent."""
     r = conn.execute(
-        "SELECT * FROM ladder_decisions WHERE mode = 'dry_run' AND arm = ? AND symbol = ? AND reason = ? "
+        "SELECT * FROM ladder_decisions WHERE mode = ? AND arm = ? AND symbol = ? AND reason = ? "
         "ORDER BY id DESC LIMIT 1",
-        (arm, symbol, reason),
+        (mode, arm, symbol, reason),
     ).fetchone()
     return dict(r) if r else None
 

@@ -7,14 +7,18 @@ import type {
   AutomationsLeg,
   AutomationsLine,
   AutomationsMark,
+  AutomationsOpenMark,
   AutomationsPayload,
   AutomationsPerformance,
   AutomationsPosition,
+  ModelledKind,
 } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { rangeClauses, type DateRange } from "./dateRange.js";
 import { hasTable, num, str, type DatabaseHandle, withReadOnlyDb } from "./db.js";
 import { EMPTY_TRADE_TOTALS, tradeTotals } from "./positionCash.js";
+import { sessionDate } from "../services/report.js";
+import { modelledCounts, modelledKinds } from "@console/shared";
 
 /**
  * automations' read layer (packages/automations): research item 75's arms in paper, one store and no
@@ -80,14 +84,16 @@ function legsByPosition(db: DatabaseHandle): Map<string, AutomationsLeg[]> {
 
 // --------------------------------------------------------------------------------------- marks
 
-/** The latest usable mark of each open position. */
-function latestMarks(db: DatabaseHandle): Map<string, AutomationsMark> {
+/** The latest usable mark of each position, or of each open one (`openOnly`: the performance read needs no more). */
+function latestMarks(db: DatabaseHandle, openOnly = false): Map<string, AutomationsMark> {
   const out = new Map<string, AutomationsMark>();
   if (!hasTable(db, "automations_marks")) return out;
   for (const r of rows(
     db,
     `SELECT m.* FROM automations_marks m
-       JOIN (SELECT position_id, MAX(ts) AS ts FROM automations_marks WHERE usable = 1 GROUP BY position_id) last
+       JOIN (SELECT position_id, MAX(ts) AS ts FROM automations_marks
+              WHERE usable = 1${openOnly ? " AND position_id IN (SELECT position_id FROM automations_positions WHERE status = 'open')" : ""}
+              GROUP BY position_id) last
          ON last.position_id = m.position_id AND last.ts = m.ts
       WHERE m.usable = 1`,
   )) {
@@ -327,6 +333,8 @@ export function automationsTradeCash(r: Record<string, unknown>, legs: Automatio
     expiration: str(r["expiration"]) ?? "",
     entrySession: str(r["entry_session"]) ?? "",
     exitSession: str(r["exit_session"]),
+    // `exit_time` is an ET timestamp, so its date part is the ET date.
+    bookedOn: sessionDate(r["exit_time"]),
     exitReason: str(r["exit_reason"]),
     quantity: num(r["quantity"]) ?? 1,
     // The one per-share figure: the structure's net price at the mid.
@@ -342,6 +350,7 @@ export function automationsTradeCash(r: Record<string, unknown>, legs: Automatio
     netStress: num(r["net_stress"]),
     netMid: num(r["net_mid"]),
     legs,
+    modelled: modelledKinds(r),
   };
 }
 
@@ -362,15 +371,25 @@ export function readAutomationsHistory(config: ConsoleConfig, filter: Automation
   const range = rangeClauses("COALESCE(exit_session, expiration)", filter.range);
   clauses.push(...range.clauses);
   params.push(...range.params);
-  return withReadOnlyDb<AutomationsHistory>(dbPath(config), { rows: [], totals: EMPTY_TRADE_TOTALS }, (db) => {
-    if (!hasTable(db, "automations_positions")) return { rows: [], totals: EMPTY_TRADE_TOTALS };
+  const none: AutomationsHistory = { rows: [], totals: EMPTY_TRADE_TOTALS, floorSettled: 0, netPriced: null, modelled: {} };
+  return withReadOnlyDb<AutomationsHistory>(dbPath(config), none, (db) => {
+    if (!hasTable(db, "automations_positions")) return none;
     const legs = legsByPosition(db);
     const out = rows(
       db,
       `SELECT * FROM automations_positions WHERE ${clauses.join(" AND ")} ORDER BY COALESCE(exit_session, expiration) DESC, entry_session DESC, arm`,
       ...params,
     ).map((r) => automationsTradeCash(r, legs.get(str(r["position_id"]) ?? "") ?? entryLegs(str(r["entry_json"]))));
-    return { rows: out, totals: tradeTotals(out) };
+    // The floor-settled rows of the same filter, and the net of the rest: the footer's "P&L without them".
+    const measured = out.filter((r) => !r.modelled.includes("floor_settled"));
+    const priced = measured.filter((r) => r.netPnl !== null);
+    return {
+      rows: out,
+      totals: tradeTotals(out),
+      floorSettled: out.length - measured.length,
+      netPriced: priced.length === 0 ? null : round2(priced.reduce((t, r) => t + (r.netPnl ?? 0), 0)),
+      modelled: modelledCounts(out.map((r) => r.modelled)),
+    };
   });
 }
 
@@ -402,6 +421,8 @@ interface ClosedRow {
   netMid: number;
   /** The ledger's `floor_settled` column: null or 0 on a measured close and on a ledger from before it. */
   floorSettled: boolean;
+  /** Every modelled kind the row's columns name, the floor among them (`modelledKinds`). */
+  modelled?: readonly ModelledKind[];
 }
 
 const byExit = (a: ClosedRow, b: ClosedRow): number =>
@@ -429,6 +450,7 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
     drawdown: drawdown(nets),
     floorSettled: ordered.length - measured.length,
     netPriced: measured.length === 0 ? null : round2(measured.reduce((t, r) => t + r.net, 0)),
+    modelled: modelledCounts(ordered.map((r) => r.modelled ?? (r.floorSettled ? ["floor_settled"] : []))),
     curve: ordered.map((r) => {
       run += r.net;
       return { x: r.exitSession, y: round2(run) };
@@ -437,7 +459,7 @@ export function lineOf(closed: readonly ClosedRow[]): AutomationsLine {
 }
 
 export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPerformance {
-  const empty: AutomationsPerformance = { dbPresent: false, arms: {}, combined: lineOf([]) };
+  const empty: AutomationsPerformance = { dbPresent: false, arms: {}, open: {}, combined: lineOf([]) };
   return withReadOnlyDb<AutomationsPerformance>(dbPath(config), empty, (db) => {
     if (!hasTable(db, "automations_positions")) return { ...empty, dbPresent: true };
     const closed: ClosedRow[] = rows(db, "SELECT * FROM automations_positions WHERE status = 'closed' AND net_pnl IS NOT NULL").map(
@@ -453,6 +475,7 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
         netStress: num(r["net_stress"]) ?? 0,
         netMid: num(r["net_mid"]) ?? 0,
         floorSettled: (num(r["floor_settled"]) ?? 0) > 0,
+        modelled: modelledKinds(r),
       }),
     );
     const byArm = new Map<string, ClosedRow[]>();
@@ -462,7 +485,25 @@ export function readAutomationsPerformance(config: ConsoleConfig): AutomationsPe
     return {
       dbPresent: true,
       arms: Object.fromEntries([...byArm.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([a, rs]) => [a, lineOf(rs)])),
+      open: openMarks(db),
       combined: lineOf(closed),
     };
   });
+}
+
+/** Each automation's open positions and their mark, on the basis the positions page's `unrealised` reads. */
+function openMarks(db: DatabaseHandle): Record<string, AutomationsOpenMark> {
+  const marks = latestMarks(db, true);
+  const out: Record<string, AutomationsOpenMark> = {};
+  for (const r of rows(db, "SELECT position_id, arm, entry_value FROM automations_positions WHERE status = 'open'")) {
+    const arm = str(r["arm"]) ?? "";
+    const entry = num(r["entry_value"]) ?? 0; // as `position()` reads it
+    const mark = marks.get(str(r["position_id"]) ?? "")?.value ?? null;
+    const held = out[arm] ?? { positions: 0, marked: 0 };
+    held.positions += 1;
+    // Once a position has no mark the arm's figure stays unknown: never a partial sum.
+    held.marked = held.marked === null || mark === null ? null : round2(held.marked + entry + mark);
+    out[arm] = held;
+  }
+  return out;
 }

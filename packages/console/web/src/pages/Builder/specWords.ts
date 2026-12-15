@@ -45,7 +45,11 @@ export function sourceSegs(W: BuilderWords, v: unknown): Seg[] {
   if (typeof v === "number") return [{ t: String(v), v: true }];
   const src = obj(v);
   const w = W.sources[String(src["name"] ?? "")];
-  return w ? say(w.sentence, src, w) : [{ t: "…", v: true }];
+  if (!w) return [{ t: "…", v: true }];
+  const out = say(w.sentence, src, w);
+  // Any indicator's own reading some bars back ("RSI(14) as it stood a bar earlier").
+  for (const [r, rw] of Object.entries(W.source_rules ?? {})) if (src[r] !== undefined) out.push(t(" "), ...say(rw.sentence, src, rw));
+  return out;
 }
 
 /** A signal: its kind's sentence, its indicators in theirs. */
@@ -161,6 +165,18 @@ export function exitEntries(W: BuilderWords, schema: BuilderSchema, exit: Obj): 
           nested: (slot, v) => {
             if (slot === "signal.trigger") return triggerSegs(W, schema, obj(v));
             if (slot === "avoid_events.labels") return [{ t: eventNames(schema, v).join(", "), v: true }];
+            if (slot === "roll.on")
+              return [
+                {
+                  t: (Array.isArray(v) ? v : [])
+                    .map((x) => {
+                      const e = schema.roll_on?.[String(x)];
+                      return (e && W.exits[e]?.label) ?? String(x);
+                    })
+                    .join(" or "),
+                  v: true,
+                },
+              ];
             return null;
           },
           dflt: (slot) => (slot === "avoid_events.before_close_min" ? 60 : undefined),

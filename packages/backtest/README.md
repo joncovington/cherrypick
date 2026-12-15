@@ -10,6 +10,8 @@ the vendor's licence decides where data and results may go.
    in the config names it. Options Value serves intraday quotes and open interest from 2020, two
    requests at a time; the fetch computes delta and IV from the quotes. Options Standard adds the
    vendor's own greeks and IV, option prints and history from 2016, four at a time.
+   The stock Value tier serves stock quotes each minute, 04:00 to 20:00 ET, and end-of-day closes
+   from 2021-01-04 (`fetch-stock-minutes`).
 2. **Store it in the keyring** (never in a file):
 
    ```
@@ -58,9 +60,8 @@ python -m cherrypick.backtest run meic --arms <arm> --window all --from 2026-10-
 ```
 
 MEIC is the second module. A store is taken as recorded: nothing is checked against the recorder
-before a run. Every design evaluation is recorded as a trial, and the holdout is spent once per spec
-(`--spend-holdout`). Reports go to `~/.cherrypick/data/backtest/results/` and nowhere else.
-`--provisional` and `--unvalidated-holdout` are still accepted so older commands run; they do nothing.
+before a run. Every design evaluation is recorded as a trial; any window runs as often as asked. Reports go to `~/.cherrypick/data/backtest/results/` and nowhere else.
+`--provisional`, `--unvalidated-holdout` and `--spend-holdout` are accepted and do nothing.
 
 ## Signal studies
 

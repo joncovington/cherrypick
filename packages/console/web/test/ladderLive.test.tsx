@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { LadderLiveClosedLot, LadderLiveOpenLot, LadderLivePayload, LadderLiveStatus } from "@console/shared";
+import type { LadderLiveClosedLot, LadderLiveOpenLot, LadderLivePayload, LadderLiveStatus, LadderLiveSummary } from "@console/shared";
 
 vi.mock("../src/lib/prefs", () => ({
   useBoolPref: () => false,
@@ -12,7 +12,8 @@ vi.mock("../src/lib/prefs", () => ({
   getPref: () => undefined,
 }));
 
-const { LadderLiveToday, LadderLiveLots, LadderNoLiveRead, LiveModeBadge, modeWords } = await import("../src/pages/Ladder/LadderLive");
+const { LadderLiveArms, LadderLiveDecisions, LadderLiveToday, LadderLiveLots, LadderNoLiveRead, LiveModeBadge, modeWords } =
+  await import("../src/pages/Ladder/LadderLive");
 const { LadderLiveHistory } = await import("../src/pages/Ladder/LadderLiveHistory");
 const { LadderLightbox, liveModeSlides } = await import("../src/lightbox/manifests/LadderLightbox");
 const { Navigate } = await import("react-router-dom");
@@ -140,6 +141,42 @@ const sold: LadderLiveClosedLot = {
   feesSource: "broker",
 };
 
+const liveSummary = (over: Partial<LadderLiveSummary> = {}): LadderLiveSummary => ({
+  ok: true,
+  error: null,
+  liveArm: "session",
+  arms: {
+    session: {
+      lots: 3,
+      closed: 1,
+      open: 2,
+      netPnl: 9.42,
+      grossPnl: 9.5,
+      fees: 0.08,
+      unrealisedAtBid: null,
+      unmarked: 1,
+      soldWithin18d: 1,
+      inHospital: 1,
+      medianHoldDays: 1,
+      longestClosedHoldDays: 1,
+      oldestOpenDays: 31,
+      symbols: ["SOXL", "TQQQ"],
+    },
+  },
+  openLots: {
+    "session:TQQQ:2026-11-20:1": {
+      symbol: "TQQQ",
+      bid: 51.1,
+      at: "2026-11-20T19:59:20-05:00",
+      source: "session",
+      valueAtBid: 1022,
+      changeAtBid: 22,
+    },
+    "session:SOXL:2026-10-20:1": { symbol: "SOXL", bid: null, at: null, source: null, valueAtBid: null, changeAtBid: null },
+  },
+  ...over,
+});
+
 const payload = (over: Partial<LadderLivePayload> = {}): LadderLivePayload => ({
   ledger: "ok",
   ledgerError: null,
@@ -221,9 +258,16 @@ describe("LIVE and dry-run are told apart", () => {
 
   it("says where arming is done, and carries no control", () => {
     const out = html(<LadderLive live={payload()} status={status()} />);
-    expect(out).toContain("Arm it for today from the Live page. Nothing here arms.");
+    expect(out).toContain("Arm it from the Live page. Nothing here arms.");
     // The only buttons are the page chrome every card has: collapse, the help "?", the columns menu, a sort header.
-    const chrome = ["btn btn-quiet collapse-toggle collapse-toggle-open", "btn btn-quiet collapse-toggle", "help-q", "mode-btn", "th-sort"];
+    const chrome = [
+      "btn btn-quiet collapse-toggle collapse-toggle-open",
+      "btn btn-quiet collapse-toggle",
+      "help-q",
+      "mode-btn",
+      "th-sort",
+      "chip chip-warn warn-chip-btn",
+    ];
     const classes = [...out.matchAll(/<button[^>]*class="([^"]*)"/g)].map((m) => m[1]!.trim());
     expect(classes.length).toBeGreaterThan(0);
     for (const c of classes)
@@ -242,8 +286,12 @@ describe("the state, the gates and the checks", () => {
     for (const g of GATE_NAMES) expect(out).toContain(g);
     expect(out).toContain("arm stamp is None, today is 2026-11-20 -- arming is per-day");
     expect(out).toContain("stops new buys only");
-    expect(out).toContain("not ready");
-    expect(out).toContain("unmet: arm.record");
+    // the day's missing arm record is the ordinary state, told in one neutral line (#1741)
+    expect(out).toContain("Not armed."); // the day has not loaded: the clock is unknown, so no "Session closed."
+    expect(out).not.toContain("Session closed.");
+    expect(out).toContain("arms when a record is written");
+    expect(out).toContain(">waits<");
+    expect(out).not.toContain("not ready");
   });
 
   it("shows the cross-check, the standing intents and the masked account", () => {
@@ -283,8 +331,8 @@ describe("the state, the gates and the checks", () => {
         status={status({ held: { unresolved: ["ldr.b.TQQQ.20261120.1"], unrecorded: 1 } })}
       />,
     );
-    expect(out).toContain("an uncertain submit is held");
-    expect(out).toContain("last sweep 2026-11-20T11:00:00-05:00");
+    expect(out).toContain("2 submissions held");
+    expect(out).toContain("2 orphans");
   });
 });
 
@@ -327,9 +375,39 @@ describe("the live ledger", () => {
     expect(out).toContain("past 18 d");
     expect(out).toContain("working · 52.00 · GTC_EXT");
     expect(out).toContain("modeled (the schedule)");
-    // The live ledger keeps no mark on a held lot: no bid, no value.
-    expect(out).not.toContain("value at the bid");
-    expect(out).not.toMatch(/<th[^>]*>bid/);
+    // With no mark read yet, the columns are there and each cell is a dash, never a zero.
+    expect(out).toContain("value at the bid, gross");
+    expect(out).not.toContain("$0.00 (");
+  });
+
+  it("marks each held lot at paper's recorded bid, and leaves an unmarked one a dash", () => {
+    const out = html(<LadderLiveLots live={payload()} status={status()} marks={liveSummary()} />);
+    expect(out).toMatch(/<th[^>]*>bid/);
+    expect(out).toContain("51.10");
+    expect(out).toContain("$1,022.00");
+    expect(out).toContain("(+$22.00)");
+    expect(out).toContain("the recorded bid, 11-20 19:59 ET");
+    expect(out.toLowerCase()).not.toContain("paper");
+    // the SOXL lot has no recorded bid
+    expect(out.match(/<td>—<\/td>/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+  it("says on the cell when a held lot is at its fund's overnight bid, with the quote's time", () => {
+    const night = {
+      symbol: "TQQQ",
+      bid: 51.4,
+      at: "2026-11-20T23:40:05-05:00",
+      source: "overnight" as const,
+      valueAtBid: 1028,
+      changeAtBid: 28,
+    };
+    const marks = liveSummary({ openLots: { ...liveSummary().openLots, "session:TQQQ:2026-11-20:1": night } });
+    const out = html(<LadderLiveLots live={payload()} status={status()} marks={marks} />);
+    expect(out).toContain("51.40");
+    expect(out).toContain("overnight bid · 11-20 23:40 ET");
+    expect(out).toContain("$1,028.00");
+    expect(out).toContain("(+$28.00)");
+    expect(out).not.toContain("the recorded bid, 11-20");
   });
 
   it("shows a sold lot adding up, with its fees' source in their own column", () => {
@@ -388,7 +466,7 @@ describe("the tabs with no live read", () => {
 
   it("shows one line and a link to today, never the paper figures", () => {
     const shown = liveModeSlides(slides);
-    for (const id of ["arms", "decisions", "performance", "costs", "changes"]) {
+    for (const id of ["changes"]) {
       const out = html(shown.find((s) => s.id === id)!.render());
       expect(out, id).toContain("No live read for this tab.");
       expect(out, id).toContain('href="/ladder/summary?mode=live"');
@@ -398,7 +476,7 @@ describe("the tabs with no live read", () => {
 
   it("leaves the tabs that have a live read, and help, as they are", () => {
     const shown = liveModeSlides(slides);
-    for (const id of ["summary", "positions", "history", "guide"])
+    for (const id of ["summary", "positions", "history", "arms", "decisions", "performance", "costs", "guide"])
       expect(html(shown.find((s) => s.id === id)!.render()), id).toContain("PAPER FIGURES");
   });
 
@@ -409,12 +487,44 @@ describe("the tabs with no live read", () => {
   });
 });
 
+describe("the arms tab under Live", () => {
+  it("shows the live arm's declared row and its reading in paper's columns, unmarked as such", () => {
+    const decl = [{ arm: "session", summary: "a fixed step under the previous close", entry: "session", target: "fixed", enabled: true }];
+    const out = html(<LadderLiveArms summary={liveSummary()} decl={decl} />);
+    expect(out).toContain("a fixed step under the previous close");
+    expect(out).toContain("unrealised at the bid");
+    expect(out).toContain("unmarked");
+    expect(out).toContain("$9.42");
+    expect(out).not.toContain("No live read for this tab.");
+    const marked = liveSummary({ arms: { session: { ...liveSummary().arms["session"]!, unrealisedAtBid: -5.81, unmarked: 0 } } });
+    const m = html(<LadderLiveArms summary={marked} decl={decl} />);
+    expect(m).toContain("-$5.81");
+    expect(m).toContain("$3.61"); // total: 9.42 realised + -5.81 unrealised
+    expect(html(<LadderLiveArms summary={liveSummary({ ok: false, error: "no live ledger at x", arms: {} })} decl={decl} />)).toContain(
+      "no live ledger at x",
+    );
+  });
+});
+
+describe("the decisions tab under Live", () => {
+  it("is the live loop's journal, full width, and one line when it is empty", () => {
+    const out = html(<LadderLiveDecisions live={payload()} status={status()} />);
+    expect(out).toContain("What did the live loop decide, and why?");
+    expect(out).toContain("lv-12");
+    expect(out).not.toContain("No live read for this tab.");
+    const empty = html(<LadderLiveDecisions live={payload({ journal: [] })} status={status()} />);
+    expect(empty).toContain("The live loop has journaled nothing.");
+    const absent = html(<LadderLiveDecisions live={payload({ ledger: "absent", journal: [] })} status={status()} />);
+    expect(absent).toContain("No live ledger on this machine yet.");
+  });
+});
+
 describe("before the live loop's first tick", () => {
   it("still shows every gate and the loop's state when there is no live ledger yet", () => {
     const out = html(<LadderLiveToday live={payload({ ledger: "absent", journal: [], orders: [] })} status={status()} />);
     expect(out).toContain("No live ledger on this machine yet.");
     expect(out).toContain("the live gates");
-    expect(out).toContain("held submissions");
+    expect(out).toContain("nothing held");
   });
 });
 
@@ -427,9 +537,9 @@ describe("a card with no data is left out", () => {
     expect(out).not.toContain("standing dry-run intents");
     expect(out).not.toContain("<h2>journal</h2>");
     expect(out).not.toContain("<h2>orders</h2>");
-    // the loop's own state tiles still stand in the detail section
+    // the loop's own state line still stands in the detail section
     expect(out).toContain("Every gate, check and journal row");
-    expect(out).toContain("held submissions");
+    expect(out).toContain("nothing held");
   });
 
   it("puts the journal and the orders side by side when both have rows", () => {

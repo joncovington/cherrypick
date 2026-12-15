@@ -1,5 +1,5 @@
 """The runner's rules, with the replay and the ledger read faked: what may run when, that every design
-evaluation is a trial counted once per spec, and that a holdout is spent once."""
+evaluation is a trial counted once per spec, and that any span runs as often as asked."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from test_fetch import FakeClient, _rows
 from cherrypick.backtest import fetch, ledger, paths, results, runner, settings, store, vixfetch
 
 DAYS = ["2025-03-04", "2025-03-05", "2026-10-14", "2026-10-15"]
-#: After the holdout window: a run from here reads only the fixture's last two sessions and spends nothing.
+#: After the holdout window: a run from here reads only the fixture's last two sessions.
 FORWARD = "2026-10-13"
 
 
@@ -147,31 +147,23 @@ def test_a_holdout_run_is_not_a_trial_and_a_failed_ledger_write_does_not_fail_a_
     assert ledger.count() == 0
 
 
-def test_the_holdout_needs_asking_for_and_is_spent_once(world):
+def test_a_holdout_run_needs_no_asking_and_runs_again(world):
+    # No span is spent: a holdout or whole-history run of the same spec runs as often as asked.
     s, _ = world
-    with pytest.raises(runner.RunRefused, match="spend-holdout"):
-        _run(s, "holdout")
-    # The fixture's sessions sit before the holdout window, so it spends on an empty span; the rule
-    # under test is the spending, not the span.
-    _run(s, "holdout", spend_holdout=True)
-    with pytest.raises(runner.RunRefused, match="already spent"):
-        _run(s, "holdout", spend_holdout=True)
+    _run(s, "holdout")
+    _run(s, "holdout")
+    first = _run(s, "all")
+    again = _run(s, "all")
+    assert again["arms"]["range-high"]["spec_hash"] == first["arms"]["range-high"]["spec_hash"]
+    assert again["arms"]["range-high"]["summary"]["sessions"] > 0
 
 
-def test_control_never_spends_the_holdout(world):
-    """Control runs beside every arm and is never judged, so a later study's holdout is not refused
-    because an earlier one ran control there (item 24, 2026-10-29). The judged arm still is."""
-    s, home = world
-    report = _run(s, "holdout", spend_holdout=True)
-    conn = results.connect()
-    assert not results.holdout_spent(conn, "flies", report["arms"]["control"]["spec_hash"])
-    cfg = json.loads((home / "config" / "flies.json").read_text())
-    cfg["arms"]["range-high"]["gate"] = "y"
-    (home / "config" / "flies.json").write_text(json.dumps(cfg), encoding="utf-8")
-    again = _run(s, "holdout", spend_holdout=True)
-    assert again["arms"]["control"]["spec_hash"] == report["arms"]["control"]["spec_hash"]
-    with pytest.raises(runner.RunRefused, match=r"already spent for \['range-high'\]"):
-        _run(s, "holdout", spend_holdout=True)
+def test_spend_holdout_is_accepted_and_changes_nothing(world):
+    # Older scripts and commands pass it; it neither refuses nor records anything.
+    s, _ = world
+    plain = _run(s, "all")
+    flagged = _run(s, "all", spend_holdout=True)
+    assert flagged["arms"]["range-high"]["summary"] == plain["arms"]["range-high"]["summary"]
 
 
 def test_an_unknown_arm_or_a_missing_config_is_refused(world):
@@ -618,30 +610,12 @@ def test_a_dirty_checkout_or_a_live_owner_is_never_resumed(world, clean_commit, 
     assert "resumed" not in report and len(replayed) == 2
 
 
-def test_a_run_over_all_of_history_spends_the_holdout_its_span_reaches_and_counts_a_trial(world):
+def test_a_run_over_all_of_history_counts_a_trial(world):
     # #1077: one run over the whole history, cut at a study's declared splits afterwards.
     s, _ = world
-    with pytest.raises(runner.RunRefused, match="spend-holdout"):
-        _run(s, "all")
-    report = _run(s, "all", spend_holdout=True)
+    report = _run(s, "all")
     assert report["arms"]["range-high"]["summary"]["sessions"] > 0
-    conn = results.connect()
-    assert results.trial_count(conn, "flies") >= 1
-    assert results.holdout_spent(conn, "flies", report["arms"]["range-high"]["spec_hash"])
-    assert not results.holdout_spent(conn, "flies", report["arms"]["control"]["spec_hash"])
-    with pytest.raises(runner.RunRefused, match="already spent"):
-        _run(s, "all", spend_holdout=True)
-
-
-def test_a_forward_run_wholly_after_the_holdout_spends_nothing(world):
-    # A forward retest reads only sessions after the holdout window: it needs no spend, and a later
-    # run over all of history can still spend it.
-    s, _ = world
-    after = date.fromisoformat(s["windows"]["holdout"][1]) + timedelta(days=1)
-    report = _run(s, "all", start=after.isoformat())
-    conn = results.connect()
-    assert not results.holdout_spent(conn, "flies", report["arms"]["range-high"]["spec_hash"])
-    _run(s, "all", spend_holdout=True)
+    assert results.trial_count(results.connect(), "flies") >= 1
 
 
 def test_reads_holdout_is_any_overlap_with_its_dates(world):

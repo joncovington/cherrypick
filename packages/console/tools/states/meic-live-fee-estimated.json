@@ -1,0 +1,122 @@
+{
+  "route": "/meic/history?mode=live",
+  "note": "Made-up data. A live condor settled with no broker fee yet: its fee is the fee schedule's, its fees cell carries the est. fee chip (the flag alone on a phone), and every total counts it.",
+  "widths": [
+    1440,
+    768,
+    390
+  ],
+  "expect": [
+    "6.89"
+  ],
+  "api": {
+    "/api/meic": {
+      "mode": "live",
+      "trades": {
+        "rows": [
+          {
+            "mode": "live",
+            "id": 3,
+            "icOrderId": "made-up-3",
+            "tradeDate": "2030-01-04",
+            "entryTime": "2030-01-04T10:30:00-05:00",
+            "symbol": "XYZ",
+            "putStrike": 5900,
+            "callStrike": 6100,
+            "wingWidth": 10,
+            "netCredit": 1.85,
+            "quantity": 1,
+            "status": "expired",
+            "entryCash": 185,
+            "exitCash": 0.0,
+            "exitKind": "expired",
+            "gross": 185.0,
+            "fees": 6.89,
+            "settlementFees": 0,
+            "slippage": null,
+            "net": 178.11,
+            "feeEstimated": true,
+            "exitReason": "expired",
+            "ivRankAtEntry": null
+          },
+          {
+            "mode": "live",
+            "id": 2,
+            "icOrderId": "made-up-2",
+            "tradeDate": "2030-01-03",
+            "entryTime": "2030-01-03T10:30:00-05:00",
+            "symbol": "XYZ",
+            "putStrike": 5880,
+            "callStrike": 6080,
+            "wingWidth": 10,
+            "netCredit": 1.85,
+            "quantity": 1,
+            "status": "stopped",
+            "entryCash": 185,
+            "exitCash": -305.0,
+            "exitKind": "closed",
+            "gross": -120.0,
+            "fees": 8.43,
+            "settlementFees": 0,
+            "slippage": null,
+            "net": -128.43,
+            "feeEstimated": false,
+            "exitReason": "call_stop",
+            "ivRankAtEntry": null
+          },
+          {
+            "mode": "live",
+            "id": 1,
+            "icOrderId": "made-up-1",
+            "tradeDate": "2030-01-02",
+            "entryTime": "2030-01-02T10:30:00-05:00",
+            "symbol": "XYZ",
+            "putStrike": 5870,
+            "callStrike": 6070,
+            "wingWidth": 10,
+            "netCredit": 1.85,
+            "quantity": 1,
+            "status": "expired",
+            "entryCash": 185,
+            "exitCash": -15.0,
+            "exitKind": "expired",
+            "gross": 170.0,
+            "fees": 6.89,
+            "settlementFees": 0,
+            "slippage": null,
+            "net": 163.11,
+            "feeEstimated": false,
+            "exitReason": "expired",
+            "ivRankAtEntry": null
+          }
+        ],
+        "total": 3,
+        "offset": 0,
+        "limit": 50
+      },
+      "totals": {
+        "trades": 3,
+        "sessions": 3,
+        "gross": 235.0,
+        "fees": 22.21,
+        "settlementFees": 0,
+        "settlementRecorded": 0,
+        "settlementTrades": 3,
+        "slippage": 0,
+        "slippageTrades": 0,
+        "net": 212.79,
+        "feesTrades": 3,
+        "feesRecorded": 22.21,
+        "netRecorded": 212.79,
+        "credit": 555,
+        "byArm": []
+      },
+      "summaries": [],
+      "integrity": {
+        "measurementBreaks": [],
+        "schemaDrift": []
+      },
+      "session": null
+    }
+  }
+}

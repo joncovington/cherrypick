@@ -705,9 +705,76 @@ def test_a_report_with_a_failed_study_keeps_the_progress_for_the_retry(world, mo
     assert not m.progress_path(studies).exists(), "and with none failed the progress goes"
 
 
+def test_a_failed_study_keeps_its_reason_beside_the_run_whatever_runs_next(world):
+    # The report is overwritten by the next run, so each start's failure is kept in the run's folder.
+    _queue(world, "crash")
+    assert m.main(["run", "--studies", "item90"]) == 1
+    assert m.main(["run", "--studies", "item90"]) == 1, "the retry fails the same way"
+    _queue(world, "same", rid=2)
+    assert m.main(["run", "--studies", "item90"]) == 0
+    assert _report(world)["studies"]["item90"]["status"] == "identical", "the report moved on"
+    kept = sorted((world["folder"].parent / "reproduce").glob("*/item90/failed-*.json"))
+    assert [p.name for p in kept] == ["failed-1.json", "failed-2.json"], "one per start, in the run's folder"
+    for p in kept:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        assert doc["step"] == "study" and doc["exit"] == 1 and "no forward" in doc["said"]
+        assert doc["commit"] == "c0ffee"
+
+
 def test_diff_paths_reads_lists_missing_keys_and_exact_floats():
     assert m.diff_paths({"a": [1, 2], "b": 0.1}, {"a": [1, 3], "b": 0.1}) == ["a[1]"]
     assert m.diff_paths({"a": 1}, {"a": 1, "c": 2}) == ["c"]
     assert m.diff_paths({"x": 0.30000000000000004}, {"x": 0.3}) == ["x"]
     assert m.diff_paths({"at": 1, "y": [1]}, {"at": 2, "y": [1, 1]}) == ["y[len]"]
     assert m.diff_paths({"written_at": "then", "y": 1}, {"written_at": "now", "y": 1}) == []
+
+
+def _queued(world, monkeypatch, refuse=()):
+    """Run the `queue` verb with `run.py queue-add` faked: the argv of each call, in order."""
+    calls = []
+
+    def fake(argv, **kw):
+        calls.append(argv)
+        step = argv[argv.index("--step") + 1]
+        refused = step in refuse
+        out = json.dumps({"ok": False, "error": "already queued"} if refused else {"ok": True, "id": 1})
+        return type("Done", (), {"returncode": 1 if refused else 0, "stdout": out, "stderr": ""})()
+
+    monkeypatch.setattr(m.subprocess, "run", fake)
+    return calls
+
+
+def test_queue_adds_one_row_per_study_each_running_that_study_alone(world, monkeypatch):
+    calls = _queued(world, monkeypatch)
+    assert m.main(["queue", "--studies", "item75", "item90"]) == 0
+    assert [c[c.index("--step") + 1] for c in calls] == ["item75", "item90"]
+    for c, s in zip(calls, ("item75", "item90"), strict=True):
+        assert c[1] == str(world["repo"] / "packages" / "orchestrator" / "run.py")
+        assert c[c.index("--study") + 1] == "reproduce" and c[c.index("--task") + 1] == "script"
+        task = json.loads(c[c.index("--task-args") + 1])
+        assert task == {
+            "path": "packages/backtest/scripts/reproduce_studies.py",
+            "args": ["run", "--studies", s],
+        }
+
+
+def test_queued_rows_declare_one_output_so_the_queue_never_runs_two_at_once(world, monkeypatch):
+    calls = _queued(world, monkeypatch)
+    assert m.main(["queue", "--studies", "item75", "item90"]) == 0
+    outputs = {c[c.index("--output") + 1] for c in calls}
+    assert outputs == {str(m.results_dir() / "reproduce" / "latest.json")}
+
+
+def test_queue_defaults_to_the_sample_and_says_which_rows_it_could_not_add(world, monkeypatch, capsys):
+    calls = _queued(world, monkeypatch, refuse={"item59"})
+    assert m.main(["queue"]) == 1
+    assert [c[c.index("--step") + 1] for c in calls] == list(m.SAMPLE)
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert said["refused"] == {"item59": "already queued"} and "item57" in said["queued"]
+
+
+def test_the_last_line_names_each_study_with_its_status(world, monkeypatch, capsys):
+    _queue(world, "same")
+    assert m.main(["run", "--studies", "item90"]) == 0
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert said["studies"] == {"item90": "identical"}

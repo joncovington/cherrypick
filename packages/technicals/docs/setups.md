@@ -3,7 +3,7 @@
 The arrows on the console's technicals chart (`/charts/chart`, at `1d`) are four textbook setups and
 their short mirrors. Each one opens a simulated position when its entry rule fires and closes it when its own
 exit rule fires. The engine is `src/cherrypick/technicals/setups.py`, the indicators it reads are in
-`indicators.py`, and `chart.py` writes the results into each name's chart file (`chart_version` 3 when written; 6 now).
+`indicators.py`, and `chart.py` writes the results into each name's chart file (`chart_version` 6).
 The console only draws what the file says.
 
 This page records what each indicator is for, why the four setups are paired the way they are, and
@@ -91,7 +91,7 @@ to reduce.
   and three years (SPY, QQQ, IWM, AAPL, MSFT, NVDA, AMZN, JPM, XOM, TSLA, META), there were 553
   bars where the EMAs were stacked and the 21 held, and RSI(14) on them was never under 50.5
   (median 54.0). A close back above a rising 21 EMA lifts RSI above 50 by construction.
-  - The dip and the hold are a sequence, so the RSI condition now looks back over the last 5
+  - The dip and the hold are a sequence, so the RSI condition looks back over the last 5
     sessions for the dip, and the hold is read on the entry bar.
   - That reading gave 228 qualifying bars on the same eleven names. The alternatives measured were
     dropping the 9 > 21 condition (4 bars) and both changes together (307 bars).
@@ -118,7 +118,7 @@ to reduce.
   happened on 33 of 45 such entries; the breakdown mirror, 47 of 57. Those were one-day round trips,
   two fills for nothing, not breakouts failing. With the condition, next-bar exits fell from 13.3%
   to 1.6% (breakdowns 17.8% to 0.5%), the median hold is 25 sessions, and about 12% of breakouts
-  and 18% of breakdowns are no longer taken.
+  and 18% of breakdowns are not taken.
 - **Missing volume:** a missing volume never confirms. An unmeasured day is not a quiet day.
 - **What to expect:** this is the rarest setup by far. It needs three things in one week:
   compression, expansion and participation.

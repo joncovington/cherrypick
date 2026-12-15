@@ -8,6 +8,7 @@ import type {
   CapitalReading,
   DrawdownEpisode,
   ExecutionReading,
+  PeakRiskReading,
   TradingMode,
 } from "@console/shared";
 import type { ReactNode } from "react";
@@ -15,9 +16,11 @@ import { useSearchParams } from "react-router-dom";
 import { Card } from "../DataTable";
 import { Section } from "../Section";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../CardHelp";
+import { ModelledNote, modelledFlag, withModelledHelp } from "../ModelledMark";
 import { useOpenParam } from "../../pages/Backtest/CardLightbox";
 import { BoxOpen, FliesBoxHost, type FliesBox } from "../../pages/Flies/FliesBoxes";
 import { ArmRegime } from "./ArmRegime";
+import { NO_SPAN, SPAN_WORDS } from "../../lib/peakSpan";
 import { fmtRun, fmtMoney, fmtNum, fmtFrac } from "../../lib/format";
 import { useModuleAnalysis, type PerformanceModuleId } from "../../lib/api";
 import { ArmList, openingArm, type ArmListRow } from "../performance/ArmList";
@@ -58,48 +61,69 @@ function span(sessions: number | null, days: number | null): string {
   return `${String(sessions)} ses${days === null ? "" : ` · ${String(days)}d`}`;
 }
 
-/** Which window this arm was read over, and why (core.analysis.windows). */
+/**
+ * Which window this arm was read over, and why (core.analysis.windows). Where core says the arm's first
+ * entry set the read (`read_from_set_by`), the line leads with that entry and names the window as its
+ * bound, so the date shown is where the figures start. A reply from before `read_from` reads the start.
+ */
 export function WindowLine({ w }: { w: ArmWindow }) {
   const b = w.break;
   const what = b === null ? null : [b.kind, b.scope !== null && b.scope !== "*" ? b.scope : null].filter(Boolean).join(" · ");
+  const why = `${w.reason}${w.scope === "arm_era" && what ? ` (${what})` : ""}`;
+  const bound = w.scope === "arm_era" ? "its era" : "the suite window";
+  const byEntry = w.read_from_set_by === "first_entry";
   return (
     <p className="muted" style={{ fontSize: 11, marginTop: 0 }} title={b?.reason ?? undefined}>
-      read from <strong>{w.start ?? "the first trade"}</strong>
-      {w.scope === "arm_era" ? ` — its era: ${w.reason}${what ? ` (${what})` : ""}` : ` — the suite window: ${w.reason}`}
+      read from <strong>{w.read_from ?? w.start ?? "the first trade"}</strong>
+      {byEntry
+        ? `, its first entry — ${w.start === null ? "no window start bounds it" : `within ${bound} from ${w.start}`}: ${why}`
+        : ` — ${bound}: ${why}`}
     </p>
   );
 }
 
-/** A fraction from core (0.31) as a percent (31.0%). */
+/** How each basis made the peak, for its tile's title. */
+const BASIS_HOW: Record<NonNullable<PeakRiskReading["basis"]>, string> = {
+  intraday: "summed where positions' entry and exit times overlap",
+  mixed: "positions open across sessions, plus same-session positions where their times overlap",
+  book: "each book's recorded session peak, summed over that session's books",
+  session: "positions summed over every session they were open",
+};
+
 /**
- * Capital, two ways (core.analysis.capital): the risk the arm was observed to carry at once, and the
- * allocation a person declared for it. Six tiles, so the row never comes out ragged.
+ * Capital, two ways (core.analysis.capital): the most risk the arm was observed to carry, at once or
+ * in one session as core's `span` says, and the allocation a person declared for it. Six tiles, so the
+ * row never comes out ragged.
  */
 export function CapitalTiles({ c }: { c: CapitalReading }) {
   const p = c.peak_risk;
   const a = c.allocation;
+  const peakSpan = p.withheld === null && p.span ? SPAN_WORDS[p.span] : null;
+  const atRisk = peakSpan ?? NO_SPAN;
   const peakTitle =
     p.withheld !== null
       ? p.withheld
       : `on ${p.session ?? "—"}${p.at !== null ? ` at ${p.at.slice(11, 16)}` : ""}; ` +
-        (p.basis === "intraday"
-          ? "summed where positions' entry and exit times overlap"
-          : p.basis === "mixed"
-            ? "positions open across sessions, plus same-session positions where their times overlap"
-            : "positions summed over every session they were open") +
+        BASIS_HOW[p.basis ?? "session"] +
         (p.untimed > 0 ? `; ${String(p.untimed)} without times counted as open all session` : "");
   const declared = a.current !== null;
   return (
     <>
       <TileGrid count={6}>
-        <Tile label="peak risk" value={fmtMoney(p.peak)} tone="dim" n={p.capital_known} title={peakTitle} />
+        <Tile
+          label={peakSpan === null ? "peak risk" : `peak risk ${peakSpan}`}
+          value={fmtMoney(p.peak)}
+          tone="dim"
+          n={p.capital_known}
+          title={peakTitle}
+        />
         <Tile
           label="net / largest peak"
           value={fmtFrac(c.return_on_peak_risk, 1)}
           tone={tone(c.return_on_peak_risk)}
           afterFees
           title={
-            "the arm's whole net over the most it ever had at risk at once. Not the performance slide's " +
+            `the arm's whole net over the most it ever had at risk ${atRisk}. Not the performance slide's ` +
             '"return on peak risk", which divides by every session\'s peak summed and so reads per day of risk'
           }
         />
@@ -107,7 +131,7 @@ export function CapitalTiles({ c }: { c: CapitalReading }) {
           label="max drawdown / peak risk"
           value={fmtFrac(c.max_drawdown_over_peak_risk, 1)}
           tone={lossTone(c.max_drawdown_over_peak_risk)}
-          title="the session max drawdown as a share of the most the arm had at risk at once"
+          title={`the session max drawdown as a share of the most the arm had at risk ${atRisk}`}
         />
         <Tile
           label="allocation"
@@ -504,8 +528,8 @@ const CAPITAL_HELP: CardHelpContent = {
   body: (
     <HelpSection title="Two ways">
       <p>
-        The risk the arm was observed to carry at once, and the allocation a person declared for it in arm_capital.json. Hover a tile for
-        how it was made.
+        The most risk the arm was observed to carry, and the allocation a person declared for it in arm_capital.json. The peak&apos;s tile
+        says whether it is the most held at once or the most used in one session. Hover a tile for how it was made.
       </p>
     </HelpSection>
   ),
@@ -575,6 +599,8 @@ export function ArmCard({
   const deepest = dd.deepest[0]?.depth ?? null;
   const cov = a.coverage;
   const key = (part: string) => `analysis-${module}-${tag}-${part}`;
+  // Closes counted here that were modelled, not measured (#1742): every card's flag, and a line under the head.
+  const md = a.modeled;
   const stressTitle =
     s.withheld !== null
       ? `withheld: ${s.withheld}`
@@ -623,10 +649,17 @@ export function ArmCard({
       <div className="an-arm-head">
         <h2 className="an-arm-name">{tag}</h2>
         {a.window !== undefined && <WindowLine w={a.window} />}
+        <ModelledNote counts={md} noun="trade" scope="in this read" />
       </div>
 
       <Section concept="hist" tag="the run" question="How has it run?">
-        <Card title="runs and extremes" collapseKey={key("runs")} updatedAt={updatedAt} help={RUNS_HELP}>
+        <Card
+          title="runs and extremes"
+          collapseKey={key("runs")}
+          updatedAt={updatedAt}
+          flag={modelledFlag(md)}
+          help={withModelledHelp(RUNS_HELP, md, "")}
+        >
           <TileGrid count={6}>
             <Tile label="longest up run" value={String(a.session_streaks.longest_win)} tone="dim" nUnit="sessions" n={s.sessions} />
             <Tile label="longest down run" value={String(a.session_streaks.longest_loss)} tone="dim" nUnit="sessions" n={s.sessions} />
@@ -661,7 +694,13 @@ export function ArmCard({
           )}
         </Card>
         {a.held !== undefined && a.held !== null && (
-          <Card title="by days held" collapseKey={key("held")} updatedAt={updatedAt} help={HELD_HELP} flag="set by the exits">
+          <Card
+            title="by days held"
+            collapseKey={key("held")}
+            updatedAt={updatedAt}
+            help={withModelledHelp(HELD_HELP, md, "")}
+            flag={modelledFlag(md, "set by the exits")}
+          >
             <HeldRows t={a.held} />
             {a.held.skipped > 0 && (
               <p className="muted" style={{ fontSize: 11 }}>
@@ -673,7 +712,13 @@ export function ArmCard({
       </Section>
 
       <Section concept="risk" tag="how bad" question="How deep did it fall, and how much did it risk?">
-        <Card title="drawdowns and the stress test" collapseKey={key("drawdowns")} updatedAt={updatedAt} help={DRAWDOWN_HELP}>
+        <Card
+          title="drawdowns and the stress test"
+          collapseKey={key("drawdowns")}
+          updatedAt={updatedAt}
+          flag={modelledFlag(md)}
+          help={withModelledHelp(DRAWDOWN_HELP, md, "")}
+        >
           <TileGrid count={6}>
             <Tile label="drawdowns" value={String(dd.count)} tone="dim" title="falls below a previous high, by session" />
             <Tile label="deepest (session)" value={fmtMoney(loss(deepest))} tone={lossTone(deepest)} afterFees />
@@ -715,7 +760,13 @@ export function ArmCard({
         </Card>
 
         {a.capital !== undefined && (
-          <Card title="capital" collapseKey={key("capital")} updatedAt={updatedAt} help={CAPITAL_HELP}>
+          <Card
+            title="capital"
+            collapseKey={key("capital")}
+            updatedAt={updatedAt}
+            flag={modelledFlag(md)}
+            help={withModelledHelp(CAPITAL_HELP, md, "")}
+          >
             <CapitalTiles c={a.capital} />
           </Card>
         )}
@@ -726,14 +777,20 @@ export function ArmCard({
           title="without the biggest winners"
           collapseKey={key("durability")}
           updatedAt={updatedAt}
-          help={DURABILITY_HELP}
-          flag="not re-run"
+          help={withModelledHelp(DURABILITY_HELP, md, "")}
+          flag={modelledFlag(md, "not re-run")}
         >
           <DurabilityTable d={a.durability} />
         </Card>
 
         {a.execution !== undefined && (
-          <Card title="worse fills" collapseKey={key("execution")} updatedAt={updatedAt} help={EXECUTION_HELP}>
+          <Card
+            title="worse fills"
+            collapseKey={key("execution")}
+            updatedAt={updatedAt}
+            flag={modelledFlag(md)}
+            help={withModelledHelp(EXECUTION_HELP, md, "")}
+          >
             <ExecutionTable e={a.execution} />
           </Card>
         )}
@@ -742,7 +799,13 @@ export function ArmCard({
       {(cuts !== undefined || regime !== undefined) && (
         <Section concept="dir" tag="what shaped it" question="What was known at entry when it made or lost money?">
           {cuts !== undefined && (
-            <Card title="breakdowns" collapseKey={key("breakdowns")} updatedAt={updatedAt} help={BREAKDOWN_HELP} flag="not predictions">
+            <Card
+              title="breakdowns"
+              collapseKey={key("breakdowns")}
+              updatedAt={updatedAt}
+              help={withModelledHelp(BREAKDOWN_HELP, md, "")}
+              flag={modelledFlag(md, "not predictions")}
+            >
               <BreakdownSummary b={cuts} />
               <div className="pf-mores pf-push">
                 {cutTabs.map((t, i) => (

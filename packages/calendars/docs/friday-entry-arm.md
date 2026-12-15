@@ -101,7 +101,7 @@ keyed to a different base in each regime, and the Friday entrant is exposed to s
 weekend that the Monday entrant is not in the trade for.
 
 `dc_paired_debits` has rows only from 2026-10-19, and past weeks cannot be backfilled (the cache keeps no
-Monday-morning history). The retirement bar below counts from that date.
+Monday-morning history).
 
 ## Measurement rules this regime inherits
 
@@ -133,26 +133,3 @@ switched off journals nothing. Rows exist only from 2026-10-12; two earlier skip
 A successful Friday leaves four `dc_positions` rows (two arms x two sides) with `entry_session` on the
 Friday, `week_of` on the following Monday and a `dc_7_*` structure tag. Confirm the ordering held by
 checking that the expiring Monday-regime positions' `closed_at` precedes those rows' `entry_time`.
-
-## The retirement bar
-
-A **floor for opening the question**, declared before either regime had a result. Nothing retires itself:
-a human decides, reading the per-structure comparison (`dc_4_7` against `dc_7_10`: net, return on risk,
-sessions, effective n, and the exit grid per regime) side by side.
-
-The question may be opened once all three hold:
-
-1. **20 completed weeks in both regimes.** Weeks, not positions: a week is one market event however many
-   arms it wrote. At one per week that is roughly two quarters, long enough to span more than one vol
-   regime.
-2. **At least 15 of those weeks paired**, both regimes entered the same week. The paired count, not the
-   total, is the comparison's effective n. Paired weeks count from 2026-10-19.
-3. **A paired-debit difference whose sign is consistent** across at least 70% of paired weeks. The
-   headline number is `monday_debit - friday_debit`; a mean that is positive only because two weeks
-   dominate it is not an edge.
-
-The decision is then still a human one, journaled as a measurement break, with the losing regime's rows
-kept as history. If the bar is met and the difference is not material, the honest outcome is to retire the
-Friday regime and keep the simpler design. Only a mechanical discovery (the ordering proving unsafe, or
-the weekend gap producing an assignment path the module does not model) moves the bar earlier; that is a
-correctness question and does not wait for a sample.

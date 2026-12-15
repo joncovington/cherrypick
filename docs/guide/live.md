@@ -62,7 +62,8 @@ shows your own 0DTE trades, stated beside the total and never in it, and only on
 
 **The arm switch** is on a loop's card only while `live_arming` is `true` in `console.json`; it ships
 off and the cards are then as described above. With it on, MEIC's main account and the ladder show an
-"Armed for today / Not armed today" strip with a switch. Switching on opens a dialog that shows the
+"Armed for today / Not armed today" strip with a switch; a standing ladder arm reads "Armed until switched
+off" and switching it off ends the standing arm. Switching on opens a dialog that shows the
 loop's own readiness, then the disclaimer in full, then asks you to type `YES`; arming then runs on the
 server and you can leave the page (an amber dot on Live in the rail and a notice tell you when it is
 done). Switching off asks a plain question and stops new entries without placing an order. While the
@@ -111,14 +112,28 @@ the first time.
 
 ### portfolio
 
-![Live portfolio: the account tiles, portfolio guidance, and the income dial](../images/live-portfolio.png)
+![Live portfolio: the account tiles and the income dial](../images/live-portfolio.png)
 
-The same evaluation read as one book, in six questions: what needs my attention (portfolio guidance
-and the account tiles), am I being paid enough (the income dial and where the theta comes from), which
-way am I leaning (the direction dial and where the delta comes from), what happens if it moves (a
-stress table and graph), do I have room to act (buying power against a limit that rises with VIX on
-margin; on a cash account or IRA a flat total, with its stock, spread and stress parts listed), and
-what could I add. A card compares the suite's greeks with the broker's own.
+The same evaluation read as one book, in five questions: am I being paid enough (the income dial and
+where the theta comes from), which way am I leaning (the direction dial and where the delta comes
+from), what happens if it moves (a stress table, a graph with its legend under it, and the risk
+matrix), do I have room to act (buying power against a limit that rises with VIX on margin; on a cash
+account or IRA a flat total, with its stock, spread and stress parts listed, and what expires when),
+and what could I add. A card compares the suite's greeks with the broker's own.
+
+What needs attention sits on the cards themselves, as chips at the top right of a card's head. Each
+portfolio rule the book is outside of today is an amber chip on the card whose figure it judges:
+theta and break-even on income, delta on direction, concentration on where the delta comes from,
+buying power on room to act, a crowded expiry on what expires when, and stress, volatility expansion,
+names moved apart and earnings on if the market moves. "outside band" joins them. Hover a chip, tab to
+it, or tap it for its hover card: the rule's reason, its evidence grade, the names driving it, and the
+caveat that no published evidence stands behind these bands. The evaluation card's head does the same
+for what qualifies the reading: closing marks, trades without a live mark, legs with no quote (red,
+since they dash the day's P&L and net liq), a late or pre-open snapshot, a default ruleset or a rule
+warning.
+
+The risk matrix's **ideas** button opens the ideas for the matrix in a lightbox, flagged there as
+having no published evidence.
 
 The direction card's **ideas** button answers "how do I move delta without closing anything?". It
 opens on two tabs, add delta and cut delta, with the one that moves you toward the middle of your band
@@ -147,7 +162,7 @@ Each wheel cycle on the account (puts sold, shares assigned, calls sold against 
 are what needs a look (shorts near their strike, anything expiring within 7 days, the call at the cost strike where assigned shares have none written, and any short put
 whose name has no intent yet, each a link to the trade's `intent` tab on positions where it is answered), how much the
 wheel has made (a ledger of puts, calls, shares and dividends), how each cycle stands (a card per name
-with its net, breakeven, days, shares and the short it holds now) and what a trade would do. In the
+with its net, breakeven, days, shares and the short it holds now). In the
 demo the ledger reads `$0.00` because no cycle has closed; the three cards below show the open ones.
 
 The cycles open on `active`: what is running now (open, waiting for the next put, and any that does
@@ -156,14 +171,20 @@ plus an amber `unreconciled` while one exists. The two icons beside them switch 
 cycle and one row per cycle; a row opens its card in place. The state is kept in the page's address,
 so a link opens on it, and the view is remembered.
 
+What a figure leaves out is an amber chip at the top right of the card it concerns, with the detail
+on hover or tap: on the ledger, the same name's legs from other trades (a PMCC, a spread), 0DTE legs and
+spans entered mid-position; beside the cycle choices, cash-settled names such as XSP. The month bars have a legend under them.
+
 ### pmcc
 
 Each poor man's covered call on the account: which needs action, then a card per position with the
 long leg's state, a width check, the money and the rules that fired. A position counts once its long
 call was bought deep enough (the entry delta in your ruleset, 0.70 by default); one whose entry delta
 is not known yet is listed as `PMCC? not yet decided` until it is. A call calendar or diagonal that is
-not a PMCC is judged as a time spread, not by the PMCC rules, so it is not drawn here: a line names it
-and opens the positions tab's `time spreads` filter. The two icons switch the PMCCs between cards and
+not a PMCC is judged as a time spread, not by the PMCC rules, so it is not drawn here: a blue
+`not PMCCs (n)` chip in the header names them and opens the positions tab's `time spreads` filter. A
+PMCC that needs action carries the action as an amber chip at its card's top right; hover or tap it
+for the rule, why and its evidence grade. The two icons switch the PMCCs between cards and
 rows. Above them, a `needs a look` section lists each call diagonal still asked whether it is a PMCC,
 with the evaluation's suggestion and a link to the trade's `intent` tab on positions, where it is
 answered. A PMCC's own card has the same choice in its `recognised` tab, on the `intent` row, while the
@@ -187,6 +208,9 @@ the rail once its module's live switch is off and nothing is open, working or ow
   Fees and settlement are separate columns. Where a cost was never recorded the cell reads `n/r`,
   never zero, and the total reads `n/r` rather than a number that looks complete. Where a figure is
   gross it says so: the `mark P&L (gross, before fees)` tile is gross, and each card's P&L is net.
+- **An estimated fee is marked.** A MEIC live condor whose broker fee has not arrived yet carries the fee
+  schedule's figure and an `est. fee` chip. It counts in every total, and the broker's figure replaces it
+  when it posts. Only the live kill check leaves it out.
 - **A mark is a mid, not a fill.** Open positions are valued at the middle of bid and ask. A closing
   order listed on a card is what you would enter, not what will fill.
 - **After a trade the page updates by itself.** Prices move every minute. A fill starts a new

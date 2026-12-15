@@ -61,8 +61,10 @@ from . import paths, securities
 
 LISTS = ("short-puts", "covered-calls")
 CREDIT_SPREADS = "credit-spreads"
+JADE_LIZARDS = "jade-lizards"
 # 2: the credit-spread list (2026-10-24). 3: the fair-value fields on every row (2026-10-27).
-LIST_VERSION = 3
+# 4: the jade lizard list.
+LIST_VERSION = 4
 FAIR_FIELDS = ("fair_value", "fair_low", "fair_high", "fair_gap", "fair_state", "fair_flags")
 
 
@@ -254,7 +256,9 @@ def build_lists(
 
     A row whose own option fails the leg bars (`passes` false) is no row, counted: the user never
     trades it (2026-10-27). A reading from before the bars carries no verdict and keeps its rows."""
-    from . import creditspreads
+    from cherrypick.core import calendar
+
+    from . import creditspreads, jadelizards
 
     session = str(doc.get("session") or "")
     kinds = kinds or {}
@@ -266,13 +270,17 @@ def build_lists(
         return fair.get(sym) or fair.get(sym.replace(".", "/")) or {"state": "unlisted"}
 
     names = (*LISTS, CREDIT_SPREADS) if signals is not None else LISTS
+    symbols = doc.get("symbols") or {}
+    if any(e.get("cs") for e in symbols.values()):
+        names = (*names, JADE_LIZARDS)
+    half_day = bool(session) and calendar.is_early_close(date.fromisoformat(session))
     lists: dict[str, list] = {name: [] for name in names}
     dropped: dict[str, dict[str, int]] = {name: {} for name in names}
 
     def drop(name: str, why: str) -> None:
         dropped[name][why] = dropped[name].get(why, 0) + 1
 
-    for sym, entry in sorted((doc.get("symbols") or {}).items()):
+    for sym, entry in sorted(symbols.items()):
         spot = entry.get("spot")
         if allowed is not None and sym not in allowed:
             for name in names:
@@ -284,6 +292,27 @@ def build_lists(
             continue
         kind = kinds.get(sym)
         lev = leveraged.get(sym) or leveraged.get(sym.replace(".", "/"))
+        if JADE_LIZARDS in names:
+            cs = entry.get("cs")
+            if half_day:
+                drop(JADE_LIZARDS, jadelizards.HALF_DAY)
+            elif not cs:
+                drop(JADE_LIZARDS, "no 30-45 or 45-60 day monthly")
+            else:
+                jrow, why = jadelizards.build_row(
+                    sym,
+                    entry,
+                    priced(cs.get("options") or [], spot, cs.get("dte")),
+                    session,
+                    kind,
+                    doc.get("bars"),
+                    lev,
+                    fair_of(sym),
+                )
+                if jrow is not None:
+                    lists[JADE_LIZARDS].append(jrow)
+                else:
+                    drop(JADE_LIZARDS, str(why))
         if signals is not None:
             fresh = signals.get(sym) or []
             cs = entry.get("cs")
@@ -395,7 +424,7 @@ def build(day: str | None = None, source: Path | None = None) -> dict[str, Any]:
     from .skate import leveraged_funds
 
     lev = {s: str(f.get("kind") or "leveraged") for s, f in leveraged_funds().items()}
-    from . import creditspreads, liquidity
+    from . import creditspreads, jadelizards, liquidity
 
     signals = setup_signals(sorted(doc.get("symbols") or {}), session)
     fair_doc = fair_value_file(session)
@@ -424,6 +453,7 @@ def build(day: str | None = None, source: Path | None = None) -> dict[str, Any]:
             "chains": doc.get("rule"),
             "bars": doc.get("bars"),
             "credit_spreads": creditspreads.rule(),
+            "jade_lizards": jadelizards.rule(),
             "fair_value": None if fair_doc is None else fair_doc.get("rule"),
         },
         "fair_value_session": None if fair_doc is None else fair_doc.get("session"),

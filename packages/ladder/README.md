@@ -11,8 +11,10 @@ ladder buys a leveraged index fund in lots when it falls 7% and sells each lot o
 what it paid. It starts with TQQQ and four arms: `session` (the Discord group's rule: each session
 steps down 7% at a time from the previous close), `chain` (item 26's: each further lot 7% under the
 last one bought, across sessions), `once` (item 26's base: one lot a session, 7% under the previous
-close) and `decay` (item 27's fix for long holds: the target falls to breakeven after a month). Item 26 failed
-its history test; this runs it in paper to watch it at real quotes.
+close) and `decay` (item 27's fix for long holds: the target falls to breakeven after a month). A fifth,
+`close-reset`, ships off: `session`'s steps from the latest regular close, so its levels move at the
+close and its count starts again (paper only). Item 26 failed its history test; this runs it in paper
+to watch it at real quotes. A sixth, `live-shadow`, ships off: paper's twin of the live arm (see CLAUDE.md, The follower).
 
 See [CLAUDE.md](CLAUDE.md) for the rule, what paper adds to it, the money layout and the stream needs.
 
@@ -32,10 +34,15 @@ Off until you set `live.enabled` and write the `live.gate0_confirmed` attestatio
 nothing until you also set `live.dry_run` to `false`. `live_loop --status` lists every gate with its
 verdict (no broker call). Arming is one day at a time: `live_loop --arm --confirm YES`, the
 `/live-ladder-start` command, or, with `live_arming` on in `console.json`, the switch on the Live page.
+Set `live.arm_persists` to `true` by hand and the next arm stands every trading day until you disarm it
+instead; switching off `live.enabled`, the attestation or the module, or `live.dry_run` going false on
+an arm given in dry-run, ends it.
 The supervisor's `ladder-live` job (from the suite config's `modules.ladder.live`) runs `live_loop --once`
-every minute while today's arm record is valid, and not otherwise. The ladder buys only
-with settled cash in a cash account. The Config page cannot change `live.enabled`, `live.dry_run`, the
-attestation, the arm or any limit. [CLAUDE.md](CLAUDE.md) has the gates, limits, tick order and ledger.
+every minute while the arm record is valid, and not otherwise. In dry-run each buy it would place
+is also checked at the broker, with the sell that buy would lead to (a `sell_check` row in the journal; nothing
+is placed). The ladder buys only
+with settled cash in a cash account. The Config page cannot change `live.enabled`, `live.dry_run`,
+`live.arm_persists`, the attestation, the arm or any limit. [CLAUDE.md](CLAUDE.md) has the gates, limits, tick order and ledger.
 
 ## Commands
 
@@ -43,9 +50,10 @@ attestation, the arm or any limit. [CLAUDE.md](CLAUDE.md) has the gates, limits,
 python -m cherrypick.ladder.paper_loop --once          # one tick
 python -m cherrypick.ladder.paper_loop --interval 60   # the resident loop, until session_end
 python -m cherrypick.ladder.paper_loop --status        # one JSON health object
-python run.py status | lots [--arm A] [--open|--closed] | summary [--arm A] | equity [--arm A]
-python run.py shadow [--arm A] [--since YYYY-MM-DD]     # each armed day's live dry-run buys against paper's arm
+python run.py status | lots [--arm A] [--open|--closed] | summary [--arm A] [--live] | equity [--arm A] [--live]
+python run.py shadow [--arm A] [--since YYYY-MM-DD]     # each armed day's live buys (dry-run or placed) against paper's twin (the follower, else live.arm)
 python run.py day [--date YYYY-MM-DD] [--live]          # one session as what happened: fills, each arm's money, next buys
+python run.py backfill --arm A --date YYYY-MM-DD [--replace] [--dry-run]  # replay a late follower's latest session (writes)
 python -m cherrypick.ladder.live_loop --status         # the live gates, the arm, dry-run or live
 python -m cherrypick.ladder.live_loop --once           # one live tick; sends nothing while live.dry_run is true
 python -m pytest

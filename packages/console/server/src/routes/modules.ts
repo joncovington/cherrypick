@@ -54,8 +54,14 @@ import { readContangoMetrics, readCurveEquity, readPmccEquity } from "../service
 import { readContango, readContangoHistory } from "../readers/contango.js";
 import { readWeeklyput, readWeeklyputHistory, weeklyputDbPath } from "../readers/weeklyput.js";
 import { ladderDbPath, readLadder, readLadderHistory } from "../readers/ladder.js";
-import { readLadderEquity, readLadderStatus, readLadderSummary } from "../services/ladderBridge.js";
-import { readLadderLive } from "../readers/ladderLive.js";
+import {
+  readLadderEquity,
+  readLadderLiveEquity,
+  readLadderLiveSummary,
+  readLadderStatus,
+  readLadderSummary,
+} from "../services/ladderBridge.js";
+import { ladderLiveDbPath, readLadderLive } from "../readers/ladderLive.js";
 import { readLadderLiveStatus } from "../services/ladderLiveBridge.js";
 import { ladderDayDate, readLadderDay, readLadderLiveDay } from "../services/ladderDayBridge.js";
 import { readAutomations, readAutomationsHistory, readAutomationsPerformance } from "../readers/automations.js";
@@ -69,7 +75,7 @@ import { readRegimeCuts } from "../readers/regimeCuts.js";
 import { isAgentSession, readFliesAgent, readFliesAgentPack } from "../readers/fliesAgent.js";
 import { readOpeningRange } from "../readers/openingRange.js";
 import { readCalendarsPolicies } from "../services/calendarsBridge.js";
-import { readEarnings, readSymbolWatch, readEarningsAnalytics } from "../readers/earnings.js";
+import { readEarnings, readEarningsCloses, readSymbolWatch, readEarningsAnalytics } from "../readers/earnings.js";
 import { readVerdict } from "../services/verdictBridge.js";
 import { readEarningsLive } from "../readers/earningsLive.js";
 import { readScreenMetrics } from "../services/screenBridge.js";
@@ -503,6 +509,10 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
   // --status`. Two GETs and no verb: arming is `/live-ladder-start`, never a route here.
   app.get("/api/ladder/live", async () => readLadderLive(config));
   app.get("/api/ladder/live/status", async () => readLadderLiveStatus());
+  // The live arm's summary, its held lots marked at paper's recorded bids (`cli summary --live`, read only).
+  app.get("/api/ladder/live/summary", async () => readLadderLiveSummary(ladderDbPath(config), ladderLiveDbPath(config)));
+  // The live book by session, marked at paper's session bids (`cli equity --live`, read only).
+  app.get("/api/ladder/live/equity", async () => readLadderLiveEquity(ladderDbPath(config), ladderLiveDbPath(config)));
   // One session as what happened (`cli day`, `day.py`): the fills folded across arms, each arm's money,
   // the gaps and the next buys; live adds the arm, the dry-run intents and paper's twin. Read only.
   app.get<{ Querystring: { date?: string } }>("/api/ladder/day", async (req, reply) => {
@@ -634,6 +644,16 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     ),
   );
   app.get("/api/earnings/upcoming", async () => readSymbolWatch(config));
+  // The summary window's closes, the strategy arms' alone (#1744); `limit` is the rows the card draws, `mode` the ledger.
+  app.get("/api/earnings/closes", async (req) => {
+    const limit = Number(((req.query ?? {}) as Record<string, unknown>)["limit"]);
+    return readEarningsCloses(
+      config,
+      parseDateRange(req.query),
+      Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 25,
+      parseMode(req.query),
+    );
+  });
   app.get("/api/earnings/analytics", async (req) => readEarningsAnalytics(config, parseMode(req.query), parseEarningsEra(req.query)));
   // The strategy verdict, from the module's own derivation (verdictBridge.ts). Era-default like
   // every other earnings surface; `flagged=1` keeps the rows the verdict's rule list excludes.

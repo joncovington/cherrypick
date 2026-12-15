@@ -1,4 +1,4 @@
-import type { AutomationsGroupsRead, AutomationsGroupUnit, AutomationsLine } from "@console/shared";
+import { readModelledCounts, type AutomationsGroupsRead, type AutomationsGroupUnit, type AutomationsLine } from "@console/shared";
 import { AsyncMemo } from "../services/asyncMemo.js";
 import { spawnModuleCliAsync, type SpawnedJson } from "../services/moduleCli.js";
 
@@ -48,6 +48,8 @@ export function lineFrom(raw: unknown): AutomationsLine {
     floorSettled: num(r["floor_settled"]) ?? 0,
     // A line from a package before the split has no `net_priced`: nothing was marked, so it is the whole net.
     netPriced: "net_priced" in r ? num(r["net_priced"]) : (num(r["net"]) ?? 0),
+    // A line from a package before the counts by kind has the floor's count alone.
+    modelled: "modeled" in r ? readModelledCounts(r["modeled"]) : readModelledCounts({ floor_settled: num(r["floor_settled"]) }),
     curve: curve.map((p) => ({ x: String(p["x"] ?? ""), y: num(p["y"]) ?? 0 })),
   };
 }

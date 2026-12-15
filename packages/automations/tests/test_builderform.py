@@ -44,6 +44,12 @@ def test_the_schema_is_the_engines_own_tables():
     assert s["filter_rules"] == ["bar_minutes"] and "bar_minutes" not in s["signal_rules"]
     assert set(s["words"]["filter_rules"]) == set(s["filter_rules"])
     assert s["types"]["signals"]["filter_rules"]["bar_minutes"]["type"] == "int"
+    # Any indicator may be read some bars back; a run may compare a price other than the close.
+    assert s["source_rules"] == ["ago"] and set(s["words"]["source_rules"]) == {"ago"}
+    assert s["types"]["signals"]["source_rules"]["ago"] == {"type": "int", "min": 1, "required": False}
+    assert s["sources"]["ibs"] == [] and "ibs" in s["words"]["sources"]
+    price = s["types"]["signals"]["kinds"]["consecutive"]["price"]
+    assert (price["options"], price["default"]) == (["close", "open", "high", "low"], "close")
 
 
 def test_each_event_label_is_named_with_when_it_falls_and_its_next_rule_day():

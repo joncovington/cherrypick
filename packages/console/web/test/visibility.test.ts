@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { LiveAttentionItem, LiveTodayLoop, LiveTodayPayload, SuiteFeatures, SuiteFeaturesOk } from "@console/shared";
 import {
+  holdsForFeatures,
   isBacktestResultsOn,
   isFeatureOn,
   isHiddenAsUnknown,
@@ -227,11 +228,16 @@ describe("backtest's licensed tabs fail closed; the page does not", () => {
     });
   }
 
+  it("hides Compare › studies, every figure a study's licensed result, whenever the gate is not read as open", () => {
+    for (const [, f] of closed) expect(isSlideVisible("compare", "studies", f)).toBe(false);
+  });
+
   it("shows the licensed tabs only for an explicit backtest_results: true, licence ended or not", () => {
     for (const f of [keeping, withOff({ features: { ...ALL_ON.features, backtest: true, backtest_results: true } })]) {
       expect(isBacktestResultsOn(f)).toBe(true);
       for (const slide of ["runs", "data"]) expect(isSlideVisible("backtest", slide, f)).toBe(true);
       expect(isSlideVisible("compare", "slices", f)).toBe(true);
+      expect(isSlideVisible("compare", "studies", f)).toBe(true);
     }
     expect(offReason("backtest", off)).toBeNull();
   });
@@ -279,5 +285,15 @@ describe("asking a model for variants", () => {
     expect(variantsOffReason(ALL_ON)).toBeNull();
     expect(variantsOffReason(undefined)).toBeNull();
     expect(variantsOffReason({ ok: false, error: "bridge down" } as SuiteFeatures)).toBeNull();
+  });
+});
+
+describe("a deep link into a fail-closed tab", () => {
+  it("waits only while the features answer is pending, and only for a fail-closed tab", () => {
+    expect(holdsForFeatures("compare", "studies", true)).toBe(true);
+    expect(holdsForFeatures("backtest", "runs", true)).toBe(true);
+    expect(holdsForFeatures("compare", "studies", false)).toBe(false);
+    expect(holdsForFeatures("compare", "scorecard", true)).toBe(false);
+    expect(holdsForFeatures("compare", "nonsense", true)).toBe(false);
   });
 });

@@ -1,5 +1,12 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { LIBRARY_POINT, LIBRARY_RESULT, type LibraryBoard, type LibraryResult, type LibraryRow } from "@console/shared";
+import {
+  LIBRARY_POINT,
+  LIBRARY_RESULT,
+  type LibraryBoard,
+  type LibraryResult,
+  type LibraryRow,
+  type LibraryUncoveredBoard,
+} from "@console/shared";
 import { callConfigCli, statusForCode, type BridgeResult } from "../services/configBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
@@ -23,6 +30,11 @@ import { ARM_NAME, WITHHELD, mechanismOf, sendBridgeFailure } from "./configOps.
  * the orchestrator's editor (`automation_save` with `create_only`, the Builder's own write): the
  * module checks it, and a name already taken is refused in the same step as the write. Neither turns
  * anything on.
+ *
+ * `GET /api/backtest/library/uncovered` is the review of candidates refused because our data did not
+ * cover them (`library_uncovered`): each uncovered need with its possible fixes, store names and spans
+ * only, never a figure. Read only: there is no route that queues a fetch or a requeue from here; the
+ * orchestrator's `library-requeue` job requeues a candidate once it is covered.
  */
 
 export const TTL_MS = 30_000;
@@ -88,6 +100,16 @@ export function registerLibraryRoutes(app: FastifyInstance): void {
     const raw = lib.raw as Record<string, unknown>;
     const ranking = ((raw["ranking"] ?? []) as LibraryBoard["ranking"]).filter((p) => names.has(p.result));
     return { results: shown, library_trials: Number(raw["library_trials"] ?? 0), ranking, withheld: lib.all.length - shown.length };
+  });
+
+  app.get("/api/backtest/library/uncovered", async (_req, reply): Promise<LibraryUncoveredBoard | FastifyReply> => {
+    const raw = sendBridgeFailure(reply, await callConfigCli({ op: "library_uncovered" }));
+    if (raw === null) return reply;
+    const r = raw as Record<string, unknown>;
+    return {
+      candidates: (r["candidates"] ?? []) as LibraryUncoveredBoard["candidates"],
+      errors: (r["errors"] ?? []) as LibraryUncoveredBoard["errors"],
+    };
   });
 
   app.post("/api/backtest/library/declare", async (req, reply) => {

@@ -1,4 +1,4 @@
-import type { LadderHistoryRow, LadderOpenLot } from "@console/shared";
+import type { LadderHistoryRow, LadderLotMark, LadderMarkSource, LadderOpenLot, LadderSummary } from "@console/shared";
 import type { TradeCardModel } from "../Live/TradeCard";
 import { etClock } from "../../lib/etTime";
 import { fmtCash, fmtMoney } from "../../lib/format";
@@ -35,6 +35,79 @@ export function targetText(lot: Pick<LadderOpenLot, "targetPrice" | "targetStage
   if (lot.targetPrice === null) return "—";
   const stage = lot.targetStage === null ? null : (STAGE[lot.targetStage] ?? lot.targetStage);
   return stage === null ? price(lot.targetPrice) : `${price(lot.targetPrice)} · ${stage}`;
+}
+
+/** One lot as it was bought, with every arm that holds it: the arms replay their rules on the same
+ *  quotes, so one fill is often held by several. A row's figures are its first holding's, so a row holds
+ *  only lots that are the same fill marked at the same bid and time, and each arm once; each arm keeps
+ *  its own target. `key` is the first holding's position id. */
+export interface HeldLot {
+  key: string;
+  lot: LadderOpenLot;
+  holders: Pick<LadderOpenLot, "arm" | "positionId" | "targetPrice" | "targetStage">[];
+}
+
+/** The holders' targets: one where they agree, else each with its arm (`decay 40.86 · breakeven`). */
+export function targetsText(holders: HeldLot["holders"]): string {
+  const each = holders.map((h) => ({ arm: h.arm, text: targetText(h) }));
+  return new Set(each.map((e) => e.text)).size <= 1 ? (each[0]?.text ?? "—") : each.map((e) => `${e.arm} ${e.text}`).join("; ");
+}
+
+/** Each held lot at the mark the module's `summary` gives it (`openLots`), so the rows add up to the arms'
+ *  figures beside them: off the loop's session that may be the fund's overnight bid. While the summary is
+ *  loading or failed, or names no mark for a lot, the lot keeps the bid the ledger recorded. */
+export function markedLots(open: LadderOpenLot[], summary: LadderSummary | undefined): LadderOpenLot[] {
+  if (summary === undefined || !summary.ok) return open;
+  return open.map((l) => {
+    const m = summary.openLots[l.positionId];
+    if (m === undefined || m.bid === null || m.valueAtBid === null) return l;
+    return {
+      ...l,
+      lastBid: m.bid,
+      lastMarkTime: m.at,
+      markSource: m.source,
+      valueAtBid: m.valueAtBid,
+      unrealisedAtBid: m.changeAtBid,
+    };
+  });
+}
+
+/** A held lot's bid cell. An overnight bid says so on the cell, with its time, since a phone has no hover;
+ *  the paper loop's recorded bid keeps its time in the title. */
+export function BidCell({ mark }: { mark: Pick<LadderLotMark, "bid" | "at"> & { source: LadderMarkSource | null } }) {
+  if (mark.bid === null) return <td title="not marked yet">—</td>;
+  const when = mark.at === null ? null : `${whenEt(mark.at.slice(0, 10), mark.at)} ET`;
+  if (mark.source === "overnight")
+    return (
+      <td title={`the overnight bid from the stream cache${when === null ? "" : `, ${when}`}: shown only, nothing trades on it`}>
+        {price(mark.bid)}
+        <div className="muted">overnight bid{when === null ? "" : ` · ${when}`}</div>
+      </td>
+    );
+  return <td title={when === null ? "the recorded bid" : `the recorded bid, ${when}`}>{price(mark.bid)}</td>;
+}
+
+/** The open lots, one row per fill (fund, time, price and shares) and mark, in the order first seen. A
+ *  second lot of an arm already in a row, or a lot marked at another bid or time, starts a row of its own. */
+export function heldLots(open: LadderOpenLot[]): HeldLot[] {
+  const rows: HeldLot[] = [];
+  const byFill = new Map<string, HeldLot[]>();
+  for (const l of open) {
+    // ladder_positions carries no fill or order id shared across arms (position_id is per arm), so a fill is its fund, time, price and shares.
+    const fill = `${l.symbol}|${l.buyTime}|${String(l.buyPrice)}|${String(l.quantity)}`;
+    const same = byFill.get(fill) ?? [];
+    let row = same.find(
+      (r) => r.lot.lastBid === l.lastBid && r.lot.lastMarkTime === l.lastMarkTime && !r.holders.some((h) => h.arm === l.arm),
+    );
+    if (row === undefined) {
+      row = { key: l.positionId, lot: l, holders: [] };
+      same.push(row);
+      rows.push(row);
+      byFill.set(fill, same);
+    }
+    row.holders.push({ arm: l.arm, positionId: l.positionId, targetPrice: l.targetPrice, targetStage: l.targetStage });
+  }
+  return rows;
 }
 
 const EXIT_WORDS: Record<string, string> = {

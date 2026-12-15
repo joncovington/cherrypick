@@ -19,12 +19,15 @@ export const ACTION_LABEL: Record<string, string> = {
   REVIEW: "review",
   SETTLES: "settles",
   HOLD: "hold",
+  LADDER: "ladder",
 };
 
 // An action's chip colour: hold is blue, review amber, anything that exits or changes the trade red.
 // SETTLES stays plain: nothing to do but let it expire.
 const ACTION_CHIP: Record<string, string> = {
   HOLD: "chip-hold",
+  // The ladder's own lots: blue like hold, as nothing here judges them.
+  LADDER: "chip-hold",
   REVIEW: "chip-warn",
   CLOSE: "chip-bad",
   TAKE_PROFIT: "chip-bad",

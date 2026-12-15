@@ -121,44 +121,7 @@ def close_fees_one_side(symbol: str, quantity: int = 1) -> float:
     return _fees.ic_close_fee(symbol, quantity, legs=2, sell_legs=1, ndigits=4)
 
 
-def settlement_itm_strikes(
-    put_strike,
-    call_strike,
-    wing_width,
-    underlying,
-    *,
-    put_open: bool,
-    call_open: bool,
-    put_wing: float | None = None,
-    call_wing: float | None = None,
-) -> int | None:
-    """How many of an IC's option symbols settle IN THE MONEY at `underlying`, counting only the
-    sides still held to settlement. None when the count cannot be known (a strike, the width or the
-    price is missing) -- never a guessed 0, which would be the free settlement this fixes.
-
-    One per ITM strike, however many contracts rest on it: the broker settles a symbol as one
-    event (`cherrypick.core.fees.ASSIGNMENT_FEE_PER_SETTLEMENT`, confirmed against real
-    transactions). A put side's short (K) and long (K - wing) are ITM below each strike, a call
-    side's short (K) and long (K + wing) above; at exactly the strike a leg has no intrinsic value
-    and settles for nothing.
-
-    `put_wing`/`call_wing` override the scalar width for one side -- an `equalize_credit` row
-    sized its two wings independently, and each side's long settles against ITS OWN width.
-    """
-    put_wing = wing_width if put_wing is None else put_wing
-    call_wing = wing_width if call_wing is None else call_wing
-    if underlying is None or wing_width is None:
-        return None
-    count = 0
-    if put_open:
-        if put_strike is None:
-            return None
-        count += int(underlying < put_strike) + int(underlying < put_strike - put_wing)
-    if call_open:
-        if call_strike is None:
-            return None
-        count += int(underlying > call_strike) + int(underlying > call_strike + call_wing)
-    return count
+settlement_itm_strikes = _fees.settlement_itm_strikes  # moved to core; meic callers keep this name
 
 
 def expire_fees(itm_strikes: int = 0) -> float:

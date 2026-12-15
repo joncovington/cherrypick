@@ -26,6 +26,12 @@ export function useFeatures(): SuiteFeatures | undefined {
   return useFeaturesQuery().data;
 }
 
+/** True while the first features answer is still on its way: no data yet and no error. */
+export function useFeaturesPending(): boolean {
+  const q = useFeaturesQuery();
+  return q.data === undefined && !q.isError;
+}
+
 /**
  * Why the console could not learn what is on, or null when it could (or is still asking). The
  * status bar shows this as a warning chip: everything is being shown because nothing could be hidden
