@@ -423,9 +423,10 @@ fees and slippage, the net at 1.5x those costs, and **a design pass** (`passes`:
 (`library.ranks`, read by `library results`, never stored since the count only grows) is each point's
 deflated Sharpe on its per-session net after fees and slippage (`stats.dsr`), at the library's trial
 count (`library.tried`: the ledger's rows less each point whose written result shows it entering no
-design session, which tried nothing on the data; a point planned and not yet replayed still counts, and
-the ledger itself keeps every planned row; from 2026-12-15, #2098, before which every planned point
-counted), the spread of luck taken from the Sharpes of every point under the same window rule (a Sharpe
+design session, which tried nothing on the data, with points that gave the same design trades on the
+same window counted once, whichever candidate or setting they are (`traded_alike`, the trades without
+the name they ran under); a point planned and not yet replayed counts alone, and the ledger itself
+keeps every planned row; from 2026-12-15, #2098, before which every planned point counted), the spread of luck taken from the Sharpes of every point under the same window rule (a Sharpe
 over a few months and one over years are not draws from one spread; the count is the whole library's); under 30 trades or 20 sessions a point
 reads "too few", never a rank, one whose sessions have no spread reads "no rank", and `ranking` lists the
 ranked points best first. **Each row keeps why its sessions did not enter** (`library_screen.entered`,

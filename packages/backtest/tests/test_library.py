@@ -1788,6 +1788,30 @@ def test_a_point_that_entered_no_session_is_no_trial():
     assert library.count() == 7, "the ledger keeps every planned row"
 
 
+def test_points_that_gave_the_same_trades_on_a_window_are_one_trial():
+    """Shown to fail: a setting trading exactly as the candidate did counted as a trial of its own."""
+    w, long = library.window(FIRST, LAST), library.window(LONG_FIRST, LAST)
+    library.record(STAMP, "c1", {"base": "a", "x=1": "b", "x=2": "c"}, w)
+    library.record(STAMP, "c2", {"base": "d"}, w)
+    library.record(STAMP, "c1", {"base": "a"}, long)
+    one = [{"arm": "scout-a", "session": FIRST, "net": 3.0}, {"arm": "scout-a", "session": LAST, "net": -1.0}]
+    other = [{**one[0], "net": 4.0}]
+
+    def named(trades, arm):
+        return [{**t, "arm": arm} for t in trades]
+
+    first = _doc("c1", [{"id": "base", "trades": 2}, {"id": "x=1", "trades": 2}, {"id": "x=2", "trades": 1}])
+    first[1]["trades"] = {"base": one, "x=1": named(one, "scout-a-x=1"), "x=2": other}
+    second = _doc("c2", [{"id": "base", "trades": 2}])
+    second[1]["trades"] = {"base": named(list(reversed(one)), "scout-b")}
+    longer = _doc("c1", [{"id": "base", "trades": 2}], first=LONG_FIRST, rescreen=True)
+    longer[1]["trades"] = {"base": one}
+    # base, x=1 and c2's base gave the same trades on one window: one trial; x=2 another; the long
+    # window's the same trades on other data: a third.
+    assert library.count() == 5 and library.tried([first, second, longer]) == 3
+    assert library.tried([first]) == 4, "a point not yet replayed counts alone"
+
+
 def test_results_rank_at_the_count_of_points_that_entered(world, monkeypatch):
     batch, _seen = world
     run = eg.ab.driver.run
