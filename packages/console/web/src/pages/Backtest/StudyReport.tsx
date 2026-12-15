@@ -433,7 +433,7 @@ function bandLabel(b: StudyBandRow) {
   return (
     <>
       {b.band}
-      {b.top !== null ? <span className="muted">{` VIX to ${fmtNum(b.top, 0)}`}</span> : null}
+      {b.top !== null ? <span className="muted">{` to ${fmtNum(b.top, 0)}`}</span> : null}
     </>
   );
 }

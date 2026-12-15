@@ -329,7 +329,7 @@ describe("the long run, year by year", () => {
     expect(html).toContain("The long run, by VIX band");
     expect(html).not.toContain("rising, calm");
     expect(html).toContain("<th>VIX band</th><th>trades</th><th>net</th><th>mean</th><th>capital t</th>");
-    expect(html).toMatch(/low<span class="muted"> VIX to 18<\/span><\/td><td>120<\/td>/);
+    expect(html).toMatch(/low<span class="muted"> to 18<\/span><\/td><td>120<\/td>/);
     expect(html).toContain("<td>1.42</td>");
     // Under the kit's floor of trades the band's t is a dash, and an empty band is its count alone.
     expect(html).toMatch(/<td>22<\/td><td class="[^"]*">[^<]*310\.00<\/td><td class="[^"]*">[^<]*14\.09<\/td><td>—<\/td>/);
