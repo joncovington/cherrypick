@@ -73,6 +73,9 @@ def test_a_changed_pm200_is_refused(change):
 # --------------------------------------------------------------------------- the composer
 @pytest.fixture
 def meic(monkeypatch):
+    # The composer walks MEIC's own evaluator. Backtest's CI job installs no strategy package, so these
+    # tests run where MEIC is installed (every machine the study runs on) and skip where it is not.
+    pytest.importorskip("cherrypick.meic.paper")
     monkeypatch.setenv("MEIC_CONFIG", str(MEIC_EXAMPLE))
     return m.Meic(registry=m.study_registry({"profiles": {"pm-200": dict(PM200)}}))
 
