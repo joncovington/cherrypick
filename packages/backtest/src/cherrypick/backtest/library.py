@@ -58,13 +58,12 @@ import re
 import time
 from collections.abc import Iterable, Mapping
 from contextlib import closing
-from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from cherrypick.core import automationkey, db, jsonio
 
-from . import exitgrid, ideasearch, paths, placebo, stats, variantgrid
+from . import exitgrid, ideasearch, paths, placebo, splitrule, stats, variantgrid
 
 #: The scout's batch kind (`advisor.scout.KIND_BATCH`), held to its source by `tests/test_library.py`.
 KIND_BATCH = "advisor-scout-batch"
@@ -278,13 +277,12 @@ def window(first: str, last: str) -> dict[str, str]:
         raise Refused(f"a window's days are YYYY-MM-DD: {exc}") from exc
     if not first < split <= last:
         raise Refused(f"the window {first}..{last} is too short to split")
-    design_last = (date.fromisoformat(split) - timedelta(days=1)).isoformat()
-    return {"first": first, "design_last": design_last, "split": split, "last": last}
+    return {"first": first, "design_last": splitrule.day_before(split), "split": split, "last": last}
 
 
 def design_only(sessions: Iterable[str], split: str) -> list[str]:
     """The sessions before the split: the only ones a library replay may read."""
-    return [d for d in sessions if d < split]
+    return splitrule.design_days(sessions, split)
 
 
 def trials(base_sha: str, grid: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
@@ -340,7 +338,7 @@ def count() -> int:
 # --------------------------------------------------------------------------- the read
 def design_trades(trades: Iterable[Mapping[str, Any]], split: str) -> list[Mapping[str, Any]]:
     """The trades entered on a design session: before the split, never the held-out sessions."""
-    return [t for t in trades if str(t.get("session") or "")[:10] < split]
+    return splitrule.design_trades(trades, split)
 
 
 def enough(trades: int, sessions: int) -> bool:

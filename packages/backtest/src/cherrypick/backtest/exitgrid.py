@@ -39,7 +39,7 @@ from typing import Any
 
 from cherrypick.core import calendar, robustness, stats, structures
 
-from . import ideasearch
+from . import ideasearch, splitrule
 
 KIND = "verdict"
 SEP = "~"
@@ -228,7 +228,7 @@ def session_nets(trades: Iterable[Mapping], *, stress: float = 1.0) -> dict[str,
     """Net by entry session, each trade's fees and slippage at `stress` times."""
     out: dict[str, float] = {}
     for t in trades:
-        s = str(t.get("session") or "")[:10]
+        s = splitrule.session_of(t)
         if s:
             out[s] = out.get(s, 0.0) + _net(t) - (stress - 1.0) * _cost(t)
     return out
@@ -237,7 +237,7 @@ def session_nets(trades: Iterable[Mapping], *, stress: float = 1.0) -> dict[str,
 def _by_session(trades: Iterable[Mapping]) -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     for t in trades:
-        out.setdefault(str(t.get("session") or "")[:10], []).append(round(_net(t), 2))
+        out.setdefault(splitrule.session_of(t), []).append(round(_net(t), 2))
     return {s: sorted(v) for s, v in out.items()}
 
 
@@ -372,8 +372,8 @@ def score(
     the same sign flips, and the Holm and BH count, so a later menu must beat every earlier try as
     well as its own; only the menu gets rows. The result then carries `family`, how many of them
     were scored."""
-    design = [s for s in sessions if s < split]
-    held = [s for s in sessions if s >= split]
+    design = splitrule.design_days(sessions, split)
+    held = splitrule.held_days(sessions, split)
     diffs = {k: changes(base, settings.get(k) or [], design) for k in menu}
     if family is not None and set(family) & set(menu):
         raise ValueError("a family member shares an id with the menu")
@@ -472,8 +472,8 @@ def score(
         "split": split,
         "base": {
             "sessions": n,
-            "trades": sum(1 for t in base if str(t.get("session") or "")[:10] < split),
-            "net": round(sum(v for s, v in base_nets.items() if s < split), 2),
+            "trades": sum(1 for t in base if splitrule.before(splitrule.session_of(t), split)),
+            "net": round(sum(v for s, v in base_nets.items() if splitrule.before(s, split)), 2),
             "held_out_sessions": len(held),
         },
         "tried": placebo["tried"],
@@ -520,7 +520,7 @@ def holdout(
     """A declared setting's one test on the sessions from `split`: the mean change's interval (90%
     two-sided, so its lower bound is one-sided 95%) must sit above zero. Fewer than `HELD_MIN` changed
     sessions gives no verdict."""
-    held = [s for s in sessions if s >= split]
+    held = splitrule.held_days(sessions, split)
     d = changes(base, setting, held)
     vals = [d[s] for s in held]
     moved = sum(1 for v in vals if v)
