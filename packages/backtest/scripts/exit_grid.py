@@ -119,6 +119,30 @@ def the_store(name: str, base: dict, doc: dict, s: dict, rep=None):
     return source, store, h, [d for d in h.sessions if start <= d <= end], vix_daily, volumes
 
 
+def replay_book(
+    chosen: dict[str, dict],
+    h,
+    sessions: list[str],
+    vix_daily,
+    volumes,
+    symbol: str,
+    rep,
+    *,
+    source,
+    store,
+    job: str = JOB,
+    code: tuple[str, ...] = REPLAY_CODE,
+):
+    """`replay`'s pass as the driver leaves it: the whole book (its trades, and `why`, each automation's
+    count of sessions by their last reason) and the resume. The library screen keeps the reasons."""
+    cfg = ens_config.load_config()
+    calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
+    return ab.replay_resumed(
+        job, code, chosen, h, sessions, symbol=symbol, source=source.name, store=store, cfg=cfg,
+        calendar=calendar, vix_daily=vix_daily, volumes=volumes, rep=rep,
+    )  # fmt: skip
+
+
 def replay(
     chosen: dict[str, dict],
     h,
@@ -136,12 +160,9 @@ def replay(
     """Every automation of `chosen` in one pass of the driver over `sessions`: its trades by name, and
     the resume to `finish` once the result is written. A stopped replay of the same inputs under the same
     `job` and `code` carries on from where it stopped (`automation_backtest.replay_resumed`)."""
-    cfg = ens_config.load_config()
-    calendar = events.load_calendar((cfg.get("events") or {}).get("path"))
-    book, rs = ab.replay_resumed(
-        job, code, chosen, h, sessions, symbol=symbol, source=source.name, store=store, cfg=cfg,
-        calendar=calendar, vix_daily=vix_daily, volumes=volumes, rep=rep,
-    )  # fmt: skip
+    book, rs = replay_book(
+        chosen, h, sessions, vix_daily, volumes, symbol, rep, source=source, store=store, job=job, code=code
+    )
     by_arm: dict[str, list[dict]] = {n: [] for n in chosen}
     for t in book.trades:
         by_arm.setdefault(t["arm"], []).append(t)
