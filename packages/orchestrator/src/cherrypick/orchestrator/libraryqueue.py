@@ -325,7 +325,7 @@ def rescreen(
             try:
                 row = add(STUDY, "script", {"path": DRIVER, "args": args}, step=entry["step"])
             except researchqueue.Refused as exc:
-                left.append({"candidate": name, "state": "live", "why": str(exc)})
+                left.append({"candidate": name, "state": "not_queued", "why": str(exc)})
                 continue
             queued.append({**entry, "task": row.get("id")})
     return {

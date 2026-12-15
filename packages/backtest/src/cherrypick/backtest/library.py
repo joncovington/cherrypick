@@ -369,9 +369,12 @@ def readable(doc: Mapping[str, Any]) -> bool:
 
 def earlier_look(doc: Mapping[str, Any]) -> dict[str, Any]:
     """What a re-screen keeps of the first result: its name, its window and the sessions it replayed
-    (its design part's days, for a result written before the span was kept)."""
+    (its design part's days, for a result written before the span was kept; none, for one that
+    replayed no session)."""
     w = doc.get("window") or {}
-    span = doc.get("replayed") or {"first": w.get("first"), "last": w.get("design_last")}
+    span = {"first": w.get("first"), "last": w.get("design_last")}
+    if "replayed" in doc:
+        span = doc["replayed"] or {}
     return {
         "name": doc.get("name"),
         "window": dict(w),
@@ -386,10 +389,9 @@ def earlier_read(result: Mapping[str, Any]) -> str | None:
     if not isinstance(before, Mapping):
         return None
     w, span = result.get("window") or {}, before.get("replayed") or {}
-    try:
-        first, last = max(str(span["first"]), str(w["split"])), min(str(span["last"]), str(w["last"]))
-    except KeyError:
+    if not all((span.get("first"), span.get("last"), w.get("split"), w.get("last"))):
         return None
+    first, last = max(str(span["first"]), str(w["split"])), min(str(span["last"]), str(w["last"]))
     if first > last:
         return None
     return (

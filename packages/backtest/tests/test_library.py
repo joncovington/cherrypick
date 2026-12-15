@@ -1731,6 +1731,13 @@ def test_a_rescreens_draft_names_the_sessions_an_earlier_screen_read(world, monk
         "earlier": {**doc["earlier"], "replayed": {"first": LONG_FIRST, "last": w["design_last"]}},
     }
     assert "was never replayed" in library.declaration(apart, doc["rows"][0], result_path="x")["sample"]
+    # One that replayed no session read none of it either; one from before the span was kept read its
+    # design days.
+    assert library.earlier_look({**was, "replayed": None})["replayed"] == {"first": None, "last": None}
+    none = {**doc, "earlier": library.earlier_look({**was, "replayed": None})}
+    assert "was never replayed" in library.declaration(none, doc["rows"][0], result_path="x")["sample"]
+    old = library.earlier_look({k: v for k, v in was.items() if k != "replayed"})["replayed"]
+    assert old == {"first": was["window"]["first"], "last": was["window"]["design_last"]}
 
 
 def test_a_signal_rescreens_placebo_runs_by_its_own_name(world, monkeypatch):

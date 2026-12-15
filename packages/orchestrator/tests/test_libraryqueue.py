@@ -418,7 +418,7 @@ def test_rescreen_queues_only_results_nobody_could_read():
     live = _Queue(refuse={f"{STAMP}-c1w", f"{STAMP}-c4a1w"})
     again = lq.rescreen({}, {"apply": True}, backtest=_results(*names), run=run, add=live.add)
     assert again["queued"] == [] and live.added == []
-    assert {x["candidate"]: x["state"] for x in again["left"]}[f"{STAMP}-c1"] == "live"
+    assert {x["candidate"]: x["state"] for x in again["left"]}[f"{STAMP}-c1"] == "not_queued"
     # And once the re-screens are written, nothing is asked at all.
     done = [*names, f"{STAMP}-c1w", f"{STAMP}-c2w", f"{STAMP}-c4a1w"]
     run, asked = _rescreens(states)
