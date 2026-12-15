@@ -25,7 +25,9 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
   slippage (`stats.dsr`): the chance its true Sharpe beats the best the library's every try
   (`count`) would show by luck, the spread of luck taken from every point's own Sharpe. Read when the
   results are read, never stored, since the count only grows. Under `MIN_TRADES` trades or
-  `MIN_SESSIONS` sessions a point reads "too few", never a rank. Never return on drawdown, win rate
+  `MIN_SESSIONS` sessions a point reads "too few", never a rank, or "not tested" with why where its
+  kept reasons say it could not enter (`untested`; the reasons are its row's, else its result's
+  `.reasons.json` sidecar's, and they move no rank). Never return on drawdown, win rate
   or profit factor alone: a tiny drawdown makes the first meaningless, and the others hide the size
   of the losses.
 - **The placebo** (`placebo.py`): the candidate as published and each passing setting, replayed at
@@ -70,6 +72,12 @@ KIND_PLAN = "library-plan"
 #: A copy of one scout candidate with one named change (`adapt`), sealed and written once.
 KIND_ADAPTED = "library-adapted-batch"
 KIND_RESULT = "library"
+#: Why each point's sessions did not enter, replayed afterwards for a result written before its rows
+#: kept them (`reasons_file`). Never a result: `_docs` reads `KIND_RESULT` only.
+KIND_REASONS = "library-reasons"
+REASONS_SUFFIX = ".reasons.json"
+#: What a row keeps of why its sessions did not enter, as `library_screen.entered` writes it.
+ENTRY_KEYS = ("reasons", "entered", "available", "share", "floor", "lost", "skips")
 PREFIX = "library-"
 #: The candidate as written, beside the grid's settings.
 BASE = "base"
@@ -455,7 +463,33 @@ def declaration(result: Mapping[str, Any], row: Mapping[str, Any], *, result_pat
 
 
 # --------------------------------------------------------------------------- the rank
-RANKED, TOO_FEW, NO_RANK = "ranked", "too few", "no rank"
+RANKED, TOO_FEW, NO_RANK, NOT_TESTED = "ranked", "too few", "no rank", "not tested"
+
+
+def untested(point: Mapping[str, Any]) -> str | None:
+    """Why a point under the floor was never tested, or None where it only traded seldom. It was not
+    tested when no session was replayed (`unreplayed`), or when its kept reasons (`entry`, a row's
+    `ENTRY_KEYS`) say it entered no session, or entered under the floor's share of the sessions open
+    to it. The words name its largest skip by the engine's own key and step. A point with no reasons
+    kept is never read this way."""
+    if point.get("unreplayed"):
+        return "no session replayed"
+    entry = point.get("entry")
+    if not isinstance(entry, Mapping) or not entry.get("reasons"):
+        return None
+    took, share, floor = int(entry.get("entered") or 0), entry.get("share"), entry.get("floor")
+    if took and (share is None or floor is None or share >= floor):
+        return None
+    top = next(iter(entry.get("skips") or []), None)
+    if not top:
+        return None
+    open_to_it = int(entry.get("available") or 0)
+    lead = (
+        f"entered {took} of the {open_to_it} sessions open to it"
+        if open_to_it
+        else "its own rule passed over every session"
+    )
+    return f"{lead}; chiefly {top['reason']} ({top['step']}), {top['sessions']} sessions"
 
 
 def session_values(trades: list[Mapping[str, Any]], split: str) -> list[float]:
@@ -469,7 +503,8 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
     A point is `{"trades": n, "values": [...]}`: its row's design trade count and `session_values`. A
     point that trades seldom is read over the sessions it traded, never padded with idle ones; the floor
     is what keeps a thin one out. The spread of luck is every point's own Sharpe, thin ones included:
-    each was a try."""
+    each was a try. A point under the floor that could not enter reads "not tested" with why
+    (`untested`), never "too few"; its Sharpe stays in the spread, so the reasons move no rank."""
     sharpes = {k: (stats.moments(p["values"]) or {}).get("sharpe") for k, p in points.items()}
     out: dict[Any, dict[str, Any]] = {}
     for k, p in points.items():
@@ -477,7 +512,8 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
         if not enough(p["trades"], len(p["values"])):
             floor = f"{MIN_TRADES} over {MIN_SESSIONS}"
             why = f"{p['trades']} trades over {len(p['values'])} sessions, under {floor}"
-            out[k] = {"read": TOO_FEW, "why": why, "sharpe": sr, "dsr": None}
+            told = untested(p)
+            out[k] = {"read": NOT_TESTED if told else TOO_FEW, "why": told or why, "sharpe": sr, "dsr": None}
             continue
         d = stats.dsr(p["values"], trials, list(sharpes.values()))
         if d is None:
@@ -490,6 +526,37 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
             continue
         out[k] = {"read": RANKED, "sharpe": sr, "dsr": d}
     return out
+
+
+def reasons_file(path: Path) -> Path:
+    """A result's reasons sidecar, beside it."""
+    return path.with_name(f"{path.stem}{REASONS_SUFFIX}")
+
+
+def entries_of(path: Path, doc: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each point's kept reasons (`ENTRY_KEYS`): its row's own, else its result's sidecar's, else none."""
+    try:
+        side = json.loads(reasons_file(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        side = None
+    later = (side.get("points") or {}) if isinstance(side, dict) and side.get("kind") == KIND_REASONS else {}
+    out = {}
+    for r in doc.get("rows") or []:
+        kept = r if "reasons" in r else later.get(r.get("id"))
+        if isinstance(kept, Mapping) and "reasons" in kept:
+            out[r["id"]] = {k: kept[k] for k in ENTRY_KEYS if k in kept}
+    return out
+
+
+def reasons_kept(path: Path, doc: Mapping[str, Any]) -> bool:
+    """Whether a result's reasons are on disk: in every row, or in its sidecar."""
+    return all("reasons" in r for r in doc.get("rows") or []) or reasons_file(path).exists()
+
+
+def same_trades(replayed: Mapping[str, Any], stored: Mapping[str, Any]) -> bool:
+    """Whether a later replay gave a result's trades again, point by point, as the file holds them."""
+    # `default=str` as the result's writer spells a value that is not JSON's own (`jsonio`).
+    return json.loads(json.dumps(replayed, default=str)) == json.loads(json.dumps(dict(stored), default=str))
 
 
 def plan_file(name: str) -> Path:
@@ -646,12 +713,15 @@ def results() -> dict[str, Any]:
     ranked point, best first."""
     docs = _docs()
     trials = count()
+    kept = {doc.get("name"): entries_of(path, doc) for path, doc, _lic in docs}
     points = {
         (doc.get("name"), r["id"]): {
             "trades": r.get("trades", 0),
             "values": session_values(
                 (doc.get("trades") or {}).get(r["id"]) or [], (doc.get("window") or {}).get("split", "")
             ),
+            "entry": kept[doc.get("name")].get(r["id"]),
+            "unreplayed": "replayed" in doc and doc["replayed"] is None,
         }
         for _path, doc, _lic in docs
         for r in doc.get("rows") or []
@@ -677,7 +747,8 @@ def results() -> dict[str, Any]:
             "signal": signal,
             "automations_refused": unsaved,
             "rows": [
-                {**r, "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"]),
+                {**r, **(kept[doc.get("name")].get(r["id"]) or {}),
+                 "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"]),
                  "placebo_filtered": None if inside is None else inside.get(r["id"]),
                  "automation": saved.get(r["id"]),
                  "why_not": why_not_declared(doc, r, beats, signal, refused, inside)}

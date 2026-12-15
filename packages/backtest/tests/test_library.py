@@ -10,6 +10,7 @@ import io
 import json
 import sys
 import types
+from collections import Counter
 from contextlib import redirect_stdout
 from datetime import date, timedelta
 from pathlib import Path
@@ -1296,3 +1297,180 @@ def test_a_signal_copys_placebo_runs_by_its_name(world, monkeypatch):
     )
     code, done = _main("placebo", "--result", name)
     assert code == 0 and done["path"], done
+
+
+# --------------------------------------------------------------------------- why a session did not enter
+def _why(monkeypatch, reasons, net=3.0):
+    """The driver's own count of each session's last reason, per automation, beside the fixture's trade
+    on the window's first three sessions only: every point stays under the floor."""
+    run = eg.ab.driver.run
+
+    def counted(chosen, history, days, *, book, **kw):
+        book = run(chosen, history, days, book=book, **kw)
+        book.trades[:] = [t for t in book.trades if t["session"] <= "2025-01-06"]
+        for t in book.trades:
+            t["net"] = {"verdict": net}
+        for name in chosen:
+            book.why[name] = Counter(reasons)
+        return book
+
+    monkeypatch.setattr(eg.ab.driver, "run", counted)
+
+
+def _screened(world, monkeypatch, reasons):
+    batch, seen = world
+    _why(monkeypatch, reasons)
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0, out
+    return batch, seen, Path(out["path"])
+
+
+def _forget_reasons(path):
+    """The result as one written before reasons were kept."""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    for row in doc["rows"]:
+        for key in library.ENTRY_KEYS:
+            row.pop(key, None)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def test_each_points_row_carries_why_its_sessions_did_not_enter(world, monkeypatch):
+    _batch_path, _seen, path = _screened(world, monkeypatch, {"entered": 1, "strike:short_put": 3})
+    rows = json.loads(path.read_text(encoding="utf-8"))["rows"]
+    assert rows and all(r["reasons"] == {"entered": 1, "strike:short_put": 3} for r in rows)
+    assert all((r["entered"], r["available"]) == (1, 4) for r in rows)
+    assert rows[0]["lost"][0]["step"] == "structure" and rows[0]["lost"][0]["sessions"] == 3
+    read = library.results()["results"][0]["rows"][0]["rank"]
+    assert read["read"] == library.NOT_TESTED and "strike:short_put" in read["why"], read
+
+
+def test_a_point_the_replay_could_not_build_reads_not_tested_never_too_few():
+    """Shown to fail: every point under the floor read "too few" whatever its reasons."""
+    pts = {
+        "strike": {"trades": 0, "values": [], "entry": ls.entered({"strike:short_put": 100})},
+        "never": {"trades": 0, "values": [], "entry": ls.entered({"entry_not_due": 100})},
+        "rare": {
+            "trades": 5,
+            "values": _values(5, 4.0),
+            "entry": ls.entered({"entered": 5, "entry_not_due": 95}),
+        },
+        "unknown": {"trades": 5, "values": _values(5, 4.0)},
+    }
+    out = library.ranks(pts, 14)
+    assert out["strike"]["read"] == out["never"]["read"] == library.NOT_TESTED
+    assert "strike:short_put (structure), 100 sessions" in out["strike"]["why"]
+    assert out["never"]["why"] == (
+        "its own rule passed over every session; chiefly entry_not_due (trigger), 100 sessions"
+    )
+    assert out["rare"]["read"] == library.TOO_FEW, "a rare signal that entered whenever it fired"
+    assert out["unknown"]["read"] == library.TOO_FEW, "no reasons kept: as before"
+    assert all(out[k]["dsr"] is None for k in pts)
+
+
+def test_a_result_that_replayed_no_session_says_so(monkeypatch):
+    body = {"name": "library-1-c1", "window": {"split": SPLIT}, "replayed": None, "trades": {},
+            "rows": [{"id": library.BASE, "trades": 0}]}  # fmt: skip
+    monkeypatch.setattr(library, "_docs", lambda: [(Path("library-1-c1.json"), body, False)])
+    monkeypatch.setattr(library, "count", lambda: 3)
+    rank = library.results()["results"][0]["rows"][0]["rank"]
+    assert rank["read"] == library.NOT_TESTED and rank["why"] == "no session replayed"
+
+
+def test_reasons_never_move_a_rank():
+    """Shown to fail: a "not tested" point left out of the spread of luck."""
+    pts = {f"p{i}": {"trades": 60, "values": _values(60, 1.0 + i, 15.0)} for i in range(3)}
+    pts["thin"] = {"trades": 5, "values": _values(5, 400.0, 1.0)}
+    plain = library.ranks(pts, 14)
+    told = {k: {**p, "entry": ls.entered({"entered": len(p["values"]), "strike:short_put": 500})}
+            for k, p in pts.items()}  # fmt: skip
+    with_reasons = library.ranks(told, 14)
+    assert with_reasons["thin"]["read"] == library.NOT_TESTED and plain["thin"]["read"] == library.TOO_FEW
+    assert {k: v["dsr"] for k, v in with_reasons.items()} == {k: v["dsr"] for k, v in plain.items()}
+    assert {k: v["sharpe"] for k, v in with_reasons.items()} == {k: v["sharpe"] for k, v in plain.items()}
+    assert all(with_reasons[k]["read"] == library.RANKED for k in ("p0", "p1", "p2")), "never above the floor"
+
+
+def test_reasons_for_an_existing_result_are_written_once_and_count_nothing(world, monkeypatch):
+    _batch_path, seen, path = _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    _forget_reasons(path)
+    name, counted = path.stem, library.count()
+    assert library.results()["results"][0]["rows"][0]["rank"]["read"] == library.TOO_FEW
+    seen["days"] = []
+    code, out = _main("reasons", "--result", name)
+    assert code == 0, out
+    split = library.window(FIRST, LAST)["split"]
+    assert seen["days"] and max(seen["days"]) < split
+    side = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+    assert Path(out["path"]) == library.reasons_file(path) and side["kind"] == library.KIND_REASONS
+    assert set(side["points"]) == {r["id"] for r in json.loads(path.read_text(encoding="utf-8"))["rows"]}
+    assert library.count() == counted and len(library._docs()) == 1, "counted nowhere, no result of its own"
+    row = library.results()["results"][0]["rows"][0]
+    assert row["reasons"] == {"entered": 1, "no_chain": 9} and row["rank"]["read"] == library.NOT_TESTED
+    code, again = _main("reasons", "--result", name)
+    assert code == 1 and "write-once" in again["error"]
+
+
+def test_results_read_a_rows_reasons_or_its_sidecars(world, monkeypatch):
+    _batch_path, _seen, path = _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    library.reasons_file(path).write_text(
+        json.dumps({"kind": library.KIND_REASONS, "points": {library.BASE: ls.entered({"no_spot": 4})}}),
+        encoding="utf-8",
+    )
+    row = library.results()["results"][0]["rows"][0]
+    assert row["reasons"] == {"entered": 1, "no_chain": 9}, "the row's own reasons first"
+    _forget_reasons(path)
+    assert library.results()["results"][0]["rows"][0]["reasons"] == {"no_spot": 4}
+    library.reasons_file(path).unlink()
+    row = library.results()["results"][0]["rows"][0]
+    assert "reasons" not in row and row["rank"]["read"] == library.TOO_FEW
+
+
+@pytest.mark.parametrize("case", ["other-trades", "no-store"])
+def test_reasons_from_a_replay_that_differs_are_refused(world, monkeypatch, case):
+    """Shown to fail: mutant `library-reasons-other-trades` (the comparison removed)."""
+    _batch_path, _seen, path = _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    _forget_reasons(path)
+    if case == "other-trades":
+        _why(monkeypatch, {"entered": 1, "no_chain": 9}, net=4.0)
+    else:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**doc, "store": None}), encoding="utf-8")
+    code, out = _main("reasons", "--result", path.stem)
+    assert code != 0 and ("differ" in out["error"] or "records no store" in out["error"]), out
+    if case == "no-store":
+        assert not library.reasons_file(path).exists()
+        return
+    # The refusal is kept and no point with it: the result reads as before, and nothing replays it again.
+    side = json.loads(library.reasons_file(path).read_text(encoding="utf-8"))
+    assert side["points"] == {} and "differ" in side["refused"]
+    row = library.results()["results"][0]["rows"][0]
+    assert "reasons" not in row and row["rank"]["read"] == library.TOO_FEW
+    code, retry = _main("screen", "--batch", str(_batch_path), "--candidate", "c1")
+    assert code == 0 and "reasons" not in retry, "a refused replay is never queued again"
+
+
+def test_reasons_for_a_result_whose_plan_is_gone_are_refused_in_words(world, monkeypatch):
+    _batch_path, _seen, path = _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    _forget_reasons(path)
+    library.plan_file(path.stem).unlink()
+    code, out = _main("reasons", "--result", path.stem)
+    assert code == 1 and "plan cannot be read" in out["error"], out
+
+
+def test_a_retried_screen_queues_the_reasons_still_due(world, monkeypatch):
+    batch, seen, path = _screened(world, monkeypatch, {"entered": 1, "no_chain": 9})
+    assert not seen.get("queued"), "a new result carries its reasons: nothing is due"
+    _forget_reasons(path)
+    code, retry = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and retry["already"] and retry["reasons"] == {"queued": True, "task": 9}, retry
+    (study, _kind, spec), kw = seen["queued"][0]
+    assert (study, kw["step"], spec["args"]) == (
+        "library",
+        f"{STAMP}-c1-reasons",
+        ["reasons", "--result", path.stem],
+    )
+    code, done = _main("reasons", "--result", path.stem)
+    assert code == 0, done
+    code, after = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and "reasons" not in after, "a written sidecar is never queued again"

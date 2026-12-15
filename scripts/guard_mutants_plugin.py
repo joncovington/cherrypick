@@ -976,6 +976,15 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="plan_reads_fixed_time",
     ),
     Mutant(
+        id="library-reasons-other-trades",
+        breaks="a result takes its reasons from a replay that gave other trades than its own",
+        package="backtest",
+        tests=("tests/test_library.py::test_reasons_from_a_replay_that_differs_are_refused[other-trades]",),
+        module="cherrypick.backtest.library",
+        attr="same_trades",
+        replacement="always_true",
+    ),
+    Mutant(
         id="signals-confirm-ignored",
         breaks="a signal fires on the first bar of a run whatever its confirmation",
         package="core",
