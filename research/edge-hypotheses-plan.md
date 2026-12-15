@@ -800,3 +800,7 @@ file. The early items' provisional looks and pass tests are in
 ### 149. MEIC's live rule from 2020 on the three bars: one condor, three, the wide wing when its floor allows, and the OTM floors put back
 
 [Declaration](items/item149.md)
+
+### 150. Item 98's published 10:30 SPX condor, read once over every stored session from 2020
+
+[Declaration](items/item150.md)
