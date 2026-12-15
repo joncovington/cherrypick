@@ -345,3 +345,114 @@ def test_a_study_under_dated_splits_has_no_bills():
     assert "bills" not in doc and "bills" not in doc["arms"]["a"]["all"]
     assert all("bills" not in y for y in doc["arms"]["a"]["years"])
     assert doc == longrun.long_run(block, arms, ["2023-01-01"], market=({}, {}))
+
+
+# --------------------------------------------------------------------------- bands and the reference
+def _trade(day: str, net: float) -> dict:
+    return {"date": day, "net": net, "bp": 100.0, "days": 1, "rate": 0.0}
+
+
+def _sessions(start: str, n: int) -> list[str]:
+    d0 = date.fromisoformat(start)
+    return [(d0 + timedelta(days=i)).isoformat() for i in range(n)]
+
+
+def _keys(obj) -> set[str]:
+    if isinstance(obj, dict):
+        return set(obj) | {k for v in obj.values() for k in _keys(v)}
+    if isinstance(obj, list):
+        return {k for v in obj for k in _keys(v)}
+    return set()
+
+
+def test_each_arm_is_split_by_the_vix_band_of_the_close_before_its_entry():
+    # VIX closes 12 through 2024-01-30, then 30: 29 trades tagged low, 30 high, and the first has no prior.
+    days = _sessions("2024-01-01", 61)
+    vix = {d: (12.0 if d < "2024-01-30" else 30.0) for d in days[:-1]}
+    rows = [_trade(d, 1.0 + (i % 3)) for i, d in enumerate(days[:60])]
+    table = longrun.long_run(_block("pass"), {"a": rows}, [], market=({}, vix))["arms"]["a"]
+    by = {r["band"]: r for r in table["bands"]["rows"]}
+    assert [r["band"] for r in table["bands"]["rows"]] == ["low", "elevated", "high", "crisis", "no prior close"]
+    assert (by["no prior close"]["n"], by["low"]["n"], by["high"]["n"]) == (1, 29, 30)
+    assert by["elevated"] == {"band": "elevated", "top": 25.0, "n": 0} and by["crisis"]["top"] is None
+    assert sum(r["n"] for r in by.values()) == 60
+    assert round(sum(r.get("net", 0.0) for r in by.values()), 2) == table["all"]["net"]
+    assert by["low"]["t"] is None and by["high"]["t"] is not None  # a t only from 30 trades
+    assert "verdict" not in _keys(table["bands"])
+
+
+def test_a_trade_in_an_unread_holdout_is_in_no_band():
+    vix = {"2022-05-31": 12.0, "2023-05-31": 12.0}
+    rows = [_trade("2022-06-01", 10), _trade("2023-06-01", 999)]
+    table = longrun.long_run(_block("fail", NOT_READ), {"a": rows}, ["2023-01-01"], market=({}, vix))
+    assert sum(r["n"] for r in table["arms"]["a"]["bands"]["rows"]) == 1
+
+
+def test_without_a_vix_file_the_bands_say_so():
+    table = longrun.long_run(_block("pass"), {"a": [_trade("2024-01-02", 1.0)]}, [], market=({}, {}))
+    assert table["arms"]["a"]["bands"] == {"words": longrun.kit_bands.NO_VIX, "rows": []}
+
+
+def _spy(start: str, weeks: int, step: float = 1.004, wobble: float = 0.02) -> dict[str, float]:
+    d0, out, px = date.fromisoformat(start), {}, 100.0
+    for i in range(weeks):
+        px *= step * (1 + wobble * (1 if i % 2 else -1))
+        out[(d0 + timedelta(days=7 * i)).isoformat()] = px
+    return out
+
+
+def _tail_block(tail: dict | None, rule_tail: dict) -> dict:
+    part = {"from": None, "before": None, "verdict": "fail", "bars": {"tail": tail} if tail else {}}
+    return {"rule": {"tail": rule_tail, "splits": []}, "arms": {"a": {"parts": [part]}}}
+
+
+RULE_TAIL = {"per_year": "sample", "resamples": 500, "seed": 3}
+OWN_TAIL = {"n": 300, "year_net": 4.0, "drawdown_p99_year": 6.0, "verdict": "fail"}
+
+
+def test_the_reference_sets_the_arms_tail_ratio_beside_holding_the_market():
+    closes = _spy("2020-01-03", 160)
+    days = sorted(closes)
+    rows = [_trade(days[0], 1.0), _trade(days[-1], 1.0)]
+    ref = longrun.long_run(_tail_block(OWN_TAIL, RULE_TAIL), {"a": rows}, [], market=(closes, {}))
+    ref = ref["arms"]["a"]["tail_reference"]
+    assert ref["ratio"] == 1.5 and ref["bar"] == 1.0
+    market = ref["market"]
+    assert market["symbol"] == "SPY" and (market["from"], market["to"]) == (days[0], days[-1])
+    assert market["ratio"] > 0 and market["weeks"] == 159
+    again = longrun.long_run(_tail_block(OWN_TAIL, RULE_TAIL), {"a": rows}, [], market=(closes, {}))
+    assert again["arms"]["a"]["tail_reference"] == ref
+    assert "verdict" not in _keys(ref)
+    two = _tail_block(OWN_TAIL, {**RULE_TAIL, "max_ratio": 2.0})
+    assert longrun.long_run(two, {"a": rows}, [], market=(closes, {}))["arms"]["a"]["tail_reference"]["bar"] == 2.0
+
+
+@pytest.mark.parametrize(
+    "closes, first, last",
+    [
+        ({}, "2020-01-03", "2023-01-20"),  # no stock history
+        (_spy("2020-06-05", 160), "2020-01-03", "2023-01-20"),  # it starts after the window
+        (_spy("2020-01-03", 100), "2020-01-03", "2023-01-20"),  # it stops before the window ends
+        (_spy("2020-01-03", 60), "2020-01-03", "2021-02-19"),  # too few weeks to bootstrap
+        (_spy("2020-01-03", 160, step=0.996), "2020-01-03", "2023-01-20"),  # the market lost
+    ],
+)
+def test_a_window_the_market_cannot_answer_for_gives_words_never_a_figure(closes, first, last):
+    rows = [_trade(first, 1.0), _trade(last, 1.0)]
+    # The long run trims the market to the run's last trade, so a history that runs on is still cut there.
+    ref = longrun.long_run(_tail_block(OWN_TAIL, RULE_TAIL), {"a": rows}, [], market=(closes, {}))
+    market = ref["arms"]["a"]["tail_reference"]["market"]
+    assert "ratio" not in market and market["words"]
+
+
+def test_an_arm_whose_tail_bar_has_no_figure_says_why():
+    closes = _spy("2020-01-03", 160)
+    days = sorted(closes)
+    rows = [_trade(days[0], 1.0), _trade(days[-1], 1.0)]
+    short = {"n": 40, "verdict": "no verdict", "why": "40 trades, under 100"}
+    ref = longrun.long_run(_tail_block(short, RULE_TAIL), {"a": rows}, [], market=(closes, {}))
+    ref = ref["arms"]["a"]["tail_reference"]
+    assert ref["ratio"] is None and ref["why"] == "40 trades, under 100"
+    lost = {"n": 300, "year_net": -4.0, "drawdown_p99_year": 6.0, "verdict": "fail"}
+    ref = longrun.long_run(_tail_block(lost, RULE_TAIL), {"a": rows}, [], market=(closes, {}))
+    assert ref["arms"]["a"]["tail_reference"]["ratio"] is None
