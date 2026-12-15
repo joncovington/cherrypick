@@ -244,6 +244,15 @@ queue's `fetch-sessions`, never by the nightly job. A tag may carry its own firs
 which overrides the dataset's: `full`, the full set's, starts at 2020-01-01. A study points the runner at it with
 `store.tagged(settings, tag)`.
 
+**A session settles on the official close** (`officialcloses.py`). `daily_closes` holds the vendor's
+index close where the account's index tier reaches the session, else the close in the index's public
+daily file (`core.volindex.closes`, source `cboe:index_close`). Only a session neither holds (an ETF
+or a stock, or a day the file has not reached) carries the session's last underlying price, labelled
+`last_underlying`: not the print, and a study that needs the print refuses it by its label. The
+`official-closes` verb counts a store's last prices the public file can replace, and writes them with
+`--apply`; the runner folds corrected sessions into a run's data stamp. Every reader settles on what
+the table holds, so a close is corrected there and never in a reader.
+
 **History is 1-minute; the recorder era is 15 s.** The vendor drops every sub-minute
 history request at 60 s before 2026 (15 s, 30 s and tick alike, even ten minutes of two strikes, by
 the library and by the terminal's REST API). That is a vendor behaviour, not a finding from its data.

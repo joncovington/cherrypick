@@ -79,7 +79,7 @@ from cherrypick.core import progress as core_progress
 from cherrypick.core.db import connect_ro
 from cherrypick.core.jsonio import write_text_atomic
 
-from . import ledger, paths, results, splitrule, stats, store
+from . import ledger, officialcloses, paths, results, splitrule, stats, store
 
 MODULE = "flies"
 SCHEMA = "fly_book"
@@ -333,7 +333,10 @@ def _fingerprint(conn, symbol: str, days: list[str], extra: dict | None = None) 
     """A hash of every input the replay reads that the store or the home can change under a run.
     The `vendor_sessions` rows always; `extra` is what a module reads beyond them (MEIC: its VIX rows
     and Cboe files, `_meic_inputs`). Flies reads nothing else, so `extra` is None for it and its
-    fingerprint is the one every stored flies report already carries."""
+    fingerprint is the one every stored flies report already carries. A fetched close is written
+    once; the one thing that rewrites a close is the official-close correction (`officialcloses`),
+    so the sessions it corrected are folded in with their closes, and a run over none of them keeps
+    the stamp it had."""
     h = hashlib.sha256()
     for d in days:
         row = conn.execute(
@@ -342,6 +345,9 @@ def _fingerprint(conn, symbol: str, days: list[str], extra: dict | None = None) 
             (symbol.upper(), d),
         ).fetchone()
         h.update(json.dumps(list(row)).encode())
+    settled = officialcloses.corrected(conn, symbol, days)
+    if settled:
+        h.update(json.dumps({"official_closes": settled}).encode())
     if extra is not None:
         h.update(json.dumps(extra, sort_keys=True, default=str).encode())
     return h.hexdigest()[:16]
