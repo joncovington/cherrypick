@@ -113,10 +113,13 @@ def recent_span(n: int, today=None) -> tuple[str, str]:
 
 
 def _public_closes(symbol: str) -> dict[str, float]:
-    """The index's public daily closes the suite keeps; empty for a symbol with no such file."""
+    """The index's public daily closes the suite keeps (`officialcloses.public_for`); empty for a
+    symbol with no such file."""
     from cherrypick.core import volindex
 
-    return volindex.closes(symbol.upper())
+    from . import officialcloses
+
+    return officialcloses.public_for(symbol, volindex.closes)
 
 
 def cmd_official_closes(args) -> int:

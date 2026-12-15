@@ -4,8 +4,9 @@ An index option settles on the index's official close. The fetch writes that clo
 index tier where the account reaches it; for a session it does not reach, the fetch has only the
 session's last underlying price before the bell, which is not the print and can sit points from it.
 The suite keeps the index's public daily file (`core.volindex.closes`), so a session that file holds
-is settled on its close instead: the fetch writes it at fetch time, and `correct` replaces the last
-prices an older fetch left. A session the file does not hold keeps its last price and its label.
+(or, for XSP, a tenth of SPX's: `FOLLOWS`) is settled on its close instead: the fetch writes it at
+fetch time, and `correct` replaces the last prices an older fetch left. A session the file does not
+hold keeps its last price and its label.
 
 Every reader of `daily_closes` settles on what is written there (the replay runner, the automation
 engine's history, the studies), so the correction is made in the store, once, and no reader changes.
@@ -22,6 +23,19 @@ import time
 SOURCE = "cboe:index_close"
 #: How a source label ends when the close is the session's last underlying price.
 LAST_PRICE = ":last_underlying"
+#: An index with no public file of its own that settles on a fixed share of another's close: the
+#: index it follows and the divisor. XSP is a tenth of SPX, to the cent.
+FOLLOWS: dict[str, tuple[str, float]] = {"XSP": ("SPX", 10.0)}
+
+
+def public_for(symbol: str, read) -> dict[str, float]:
+    """`symbol`'s official closes from the public files: its own (`read(symbol)`), or for an index in
+    `FOLLOWS` the followed index's close over the divisor, rounded to the cent."""
+    symbol = symbol.upper()
+    if symbol not in FOLLOWS:
+        return read(symbol)
+    parent, divisor = FOLLOWS[symbol]
+    return {day: round(close / divisor, 2) for day, close in read(parent).items() if close > 0}
 
 
 def usable(public: dict[str, float], day: str) -> float | None:

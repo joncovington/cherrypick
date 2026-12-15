@@ -136,3 +136,33 @@ def test_the_verb_on_a_store_that_does_not_exist_reports_nothing_and_makes_no_fi
     assert cli.main(["official-closes", "--dataset", "XSP"]) == 0
     assert json.loads(capsys.readouterr().out)["corrected"] == 0
     assert not store.db_path(settings.load(None), "XSP").exists()
+
+
+def test_xsp_settles_on_a_tenth_of_spx_to_the_cent_and_other_symbols_read_their_own_file():
+    files = {
+        "SPX": {"2021-03-01": 3901.82, "2021-03-02": 3870.29, "2021-03-03": 0.0},
+        "VIX": {"2021-03-01": 23.35},
+    }
+    read = lambda s: files.get(s, {})  # noqa: E731
+    assert officialcloses.public_for("xsp", read) == {"2021-03-01": 390.18, "2021-03-02": 387.03}
+    assert officialcloses.public_for("SPX", read) == files["SPX"]
+    assert officialcloses.public_for("SPY", read) == {}
+
+
+def test_the_verb_corrects_an_xsp_store_from_the_spx_file(capsys):
+    s = settings.load(None)
+    conn = store.connect(s, "XSP")
+    conn.execute(
+        "INSERT INTO daily_closes (symbol, trade_date, close, recorded_at, source) VALUES (?,?,?,?,?)",
+        ("XSP", "2021-03-01", 389.9, 1.0, LAST),
+    )
+    conn.commit()
+    conn.close()
+    file = volindex.path("SPX")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("DATE,OPEN,HIGH,LOW,CLOSE\n03/01/2021,3842.5,3914.5,3842.5,3901.82\n", encoding="utf-8")
+    assert cli.main(["official-closes", "--dataset", "XSP", "--apply"]) == 0
+    assert json.loads(capsys.readouterr().out)["corrected"] == 1
+    c = sqlite3.connect(store.db_path(s, "XSP"))
+    assert c.execute("SELECT close, source FROM daily_closes").fetchall() == [(390.18, officialcloses.SOURCE)]
+    c.close()
