@@ -635,12 +635,17 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const v = ((q ?? {}) as Record<string, unknown>)["era"];
     return v === "ALL" ? "ALL" : null;
   };
+  const parseEarningsStrategy = (q: unknown): string | null => {
+    const v = ((q ?? {}) as Record<string, unknown>)["strategy"];
+    return typeof v === "string" && v !== "" ? v : null;
+  };
   app.get("/api/earnings", async (req) =>
     readEarnings(
       config,
       { trades: parsePage(req.query, "trades"), reviews: parsePage(req.query, "reviews") },
       parseEarningsEra(req.query),
       parseDateRange(req.query),
+      parseEarningsStrategy(req.query),
     ),
   );
   app.get("/api/earnings/upcoming", async () => readSymbolWatch(config));

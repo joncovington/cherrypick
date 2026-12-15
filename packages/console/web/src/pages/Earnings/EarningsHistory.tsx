@@ -1,6 +1,6 @@
 import type { EarningsPayload, EarningsTradeRow } from "@console/shared";
 import { PnlCell, fmtMoney, fmtNum } from "../../components/DataTable";
-import { Pager } from "../../components/ScopeBar";
+import { Pager, ScopeSelect } from "../../components/ScopeBar";
 import { PaperLiveBadge } from "../../components/shell/PaperLiveBadge";
 import { HistoryTable } from "../../components/table/HistoryTable";
 import type { ColumnDef } from "../../components/table/columns";
@@ -107,6 +107,8 @@ export function EarningsHistory({
   isError,
   busy,
   ranged,
+  strategy,
+  onStrategy,
   page,
 }: {
   data: EarningsPayload | undefined;
@@ -115,6 +117,9 @@ export function EarningsHistory({
   busy: boolean;
   /** A date range is set, so an empty table means "nothing closed then", not "nothing yet". */
   ranged: boolean;
+  /** The strategy the history is narrowed to (server-side), or null for every strategy. */
+  strategy: string | null;
+  onStrategy: (strategy: string | null) => void;
   page: {
     offset: number;
     limit: number;
@@ -131,7 +136,8 @@ export function EarningsHistory({
   return (
     <HistoryTable
       table="earnings-history"
-      title={`History — ${total.toLocaleString()} closed across both books`}
+      title={`History — ${total.toLocaleString()} closed ${strategy === null ? "across both books" : `as ${strategy}`}`}
+      filters={<ScopeSelect label="strategy" value={strategy} options={data?.strategies} onChange={onStrategy} allLabel="all strategies" />}
       defs={COLUMNS}
       sort={page}
       onSort={page.toggleSort}
@@ -141,7 +147,13 @@ export function EarningsHistory({
       loading={loading}
       isError={isError}
       busy={busy}
-      empty={ranged ? "nothing closed in this date range" : "nothing closed in this era yet"}
+      empty={
+        strategy !== null
+          ? `nothing closed as ${strategy} in this scope`
+          : ranged
+            ? "nothing closed in this date range"
+            : "nothing closed in this era yet"
+      }
       dateBasis="closed"
       allTitle="every close in the era picked in the header"
       footer={

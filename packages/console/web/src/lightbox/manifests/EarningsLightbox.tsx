@@ -102,12 +102,19 @@ export function EarningsLightbox({ slide }: { slide: string }) {
   const [era, setEra] = useState<string | null>(null);
   // The history's date range, in the page address; it bounds the history table and its totals only.
   const range = useUrlDateRange();
-  const tradesPage = usePage([era, range.from, range.to]);
+  const [historyStrategy, setHistoryStrategy] = useState<string | null>(null);
+  const tradesPage = usePage([era, range.from, range.to, historyStrategy]);
   const reviewsPage = usePage();
-  const { data, isLoading, isError, isPlaceholderData, dataUpdatedAt } = useEarnings(tradesPage.page, reviewsPage.page, era, {
-    from: range.from,
-    to: range.to,
-  });
+  const { data, isLoading, isError, isPlaceholderData, dataUpdatedAt } = useEarnings(
+    tradesPage.page,
+    reviewsPage.page,
+    era,
+    {
+      from: range.from,
+      to: range.to,
+    },
+    historyStrategy,
+  );
   const upcoming = useUpcoming();
   const analytics = useEarningsAnalytics(mode, era);
   const a = analytics.data;
@@ -275,6 +282,8 @@ export function EarningsLightbox({ slide }: { slide: string }) {
           isError={isError}
           busy={isPlaceholderData}
           ranged={range.from !== null || range.to !== null}
+          strategy={historyStrategy}
+          onStrategy={setHistoryStrategy}
           page={{ ...tradesPage.page, setOffset: tradesPage.setOffset, setLimit: tradesPage.setLimit, toggleSort: tradesPage.toggleSort }}
         />
       ),
