@@ -46,7 +46,7 @@ from cherrypick.automations import events  # noqa: E402
 from cherrypick.core import jsonio, progress  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
-from cherrypick.backtest import exitgrid, ideafiles, licensing, paths, settings  # noqa: E402
+from cherrypick.backtest import exitgrid, ideafiles, ledger, licensing, paths, settings  # noqa: E402
 
 JOB = "exit_grid-run"
 #: The code a grid's replay rests on, for resuming it: the Builder backtest's, and this script.
@@ -190,6 +190,10 @@ def cmd_run(args) -> int:
         return 1
     chosen = {args.name: {**base, "enabled": True}}
     chosen.update({row["arm"]["name"]: {**row["arm"], "enabled": True} for row in grid.values()})
+    # Counted before the replay: a result on disk is in the suite's ledger, and a failure costs no replay.
+    ledger.record(
+        "settings_grid", args.out, ledger.arm_points({v: row["arm"] for v, row in grid.items()}), start, end
+    )
     with progress.Reporter(JOB) as rep:
         try:
             source, store, h, sessions, vix_daily, volumes = the_store(args.name, base, doc, s, rep)

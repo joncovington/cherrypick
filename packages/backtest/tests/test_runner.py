@@ -4,12 +4,13 @@ evaluation is a trial counted once per spec, and that any span runs as often as 
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import date, timedelta
 
 import pytest
 from test_fetch import FakeClient, _rows
 
-from cherrypick.backtest import fetch, paths, results, runner, settings, store, vixfetch
+from cherrypick.backtest import fetch, ledger, paths, results, runner, settings, store, vixfetch
 
 DAYS = ["2025-03-04", "2025-03-05", "2026-10-14", "2026-10-15"]
 #: After the holdout window: a run from here reads only the fixture's last two sessions.
@@ -115,6 +116,35 @@ def test_design_runs_are_trials_counted_once_per_spec(world):
     cfg["arms"]["range-high"]["gate"] = "y"
     (home / "config" / "flies.json").write_text(json.dumps(cfg), encoding="utf-8")
     assert _run(s, "design")["trials_for_module"] == 3, "a changed parameter is a new trial"
+
+
+def test_design_and_whole_history_runs_are_in_the_suites_ledger_too_and_a_holdout_run_is_not(world):
+    s, _ = world
+    _run(s, "design")
+    assert ledger.count() == 2, "control and range-high on the design window"
+    _run(s, "design")
+    assert ledger.count() == 2, "the same trial again adds nothing"
+    _run(s, "all", start=FORWARD)
+    assert ledger.count() == 4, "the same specs on another window are other trials there"
+    assert results.trial_count(results.connect(), "flies") == 2, "the count the run shows is its own store's"
+    with sqlite3.connect(ledger.ledger_path()) as conn:
+        got = {tuple(r) for r in conn.execute("SELECT first, last FROM trials")}
+    assert got == {runner._window(s, "design"), (FORWARD, runner._window(s, runner.ALL)[1])}, (
+        "each trial carries the window its run read, first to last"
+    )
+
+
+def test_a_holdout_run_is_not_a_trial_and_a_failed_ledger_write_does_not_fail_a_run(world, monkeypatch):
+    s, _ = world
+    _run(s, "holdout", spend_holdout=True)
+    assert ledger.count() == 0
+
+    def broken(*a, **k):
+        raise sqlite3.OperationalError("disk full")
+
+    monkeypatch.setattr(ledger, "record", broken)
+    assert _run(s, "design")["trials_for_module"] == 2, "the old store still counts"
+    assert ledger.count() == 0
 
 
 def test_a_holdout_run_needs_no_asking_and_runs_again(world):

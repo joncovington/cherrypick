@@ -34,7 +34,7 @@ from cherrypick.automations import events  # noqa: E402
 from cherrypick.core import jsonio, progress, volindex  # noqa: E402
 from cherrypick.core.clock import ET  # noqa: E402
 
-from cherrypick.backtest import ideafiles, ideasearch, licensing, paths, settings  # noqa: E402
+from cherrypick.backtest import ideafiles, ideasearch, ledger, licensing, paths, settings  # noqa: E402
 
 JOB = "idea_search-run"
 
@@ -79,6 +79,11 @@ def cmd_run(args) -> int:
         feats = ideasearch.features(
             sessions, bars, vix, flags, reward_risk=ideasearch.session_reward_risk(trades)
         )
+        # Counted before the search: a result on disk is in the suite's ledger, and a failure costs no search.
+        points = ledger.idea_points(
+            (doc.get("arms") or {}).get(args.name), args.run, trades, feats, args.split
+        )
+        ledger.record("idea_search", args.out, points, sessions[0], sessions[-1])
         rep.split("draws", [symbol] * args.draws, unit="draws")
         searched = ideasearch.search(
             trades, feats, args.split, draws=args.draws, tick=lambda _done: rep.advance("draws", key=symbol)

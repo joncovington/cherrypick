@@ -14,6 +14,13 @@ falls a share of a span's calendar days in, by Python's `round` (`split_at`; the
 take two thirds), and the design part ends the day before it (`day_before`). The runner's windows are
 closed intervals (`overlaps`); a whole-history run ends at `OPEN_END`. `tests/test_window_rule.py` pins
 every reader to it.
+**The suite's trial ledger** (`ledger.py`, `ledger/trials.db` in the data home) is built and not yet read.
+A trial is one trade, by its hash, on one window; the runner's design and whole-history runs, a library
+plan, an idea search's menu, a settings grid and a variant batch each write theirs there beside their own
+store, the batches before their result is written. It holds hashes, windows, the tool and a name, no
+figure, so it sits outside `results/` and a purge leaves it. Every count a result shows (`trials_for_module`,
+the library's trial count, `p_menu`) still comes from the old stores; `ledger.READ_FROM` names the day
+that changes, none yet.
 **The end-of-day chain fetch** (`chainfetch.py`, `fetch-chains`, `chains-status`):
 - **Event-driven:** a study writes the (name, session, expiry) requests it needs, and this fetches
   exactly those, one session-chain a request, into `vendor/<name>/eod_chains.db` beside the marker.
