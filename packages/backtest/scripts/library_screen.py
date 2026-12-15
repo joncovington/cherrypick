@@ -204,7 +204,7 @@ def plan_candidate(
     plan["sha256"] = library.sealed(plan)
     jsonio.write_json_atomic(out, plan)
     return {"ok": True, "plan": str(out), "name": plan["name"], "points": len(points), "added": added,
-            "library_trials": library.count()}  # fmt: skip
+            "library_trials": library.tried()}  # fmt: skip
 
 
 def offered(arm: dict) -> list[dict]:
@@ -526,7 +526,7 @@ def run_plan(path: Path) -> dict:
         "replayed": _span(sessions),
         "rows": rows,
         "trades": trades,
-        "library_trials": library.count(),
+        "library_trials": library.tried(),
         "declared": [],
         "generated_at": _now(),
     }

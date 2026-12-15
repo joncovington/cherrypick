@@ -343,11 +343,42 @@ def record(batch: str, cid: str, points: Mapping[str, str], win: Mapping[str, st
 
 
 def count() -> int:
-    """Every distinct trade the library has planned: the trial count a ranking corrects for."""
+    """Every distinct trade the library has planned, on each window: the ledger's rows, counted when a
+    plan is written and never taken back."""
     if not ledger_path().exists():
         return 0
     with _ledger() as conn:
         return conn.execute("SELECT COUNT(*) FROM trials").fetchone()[0]
+
+
+def _never_entered(
+    docs: Iterable[tuple[Path, Mapping[str, Any], bool]],
+) -> set[tuple[str, str, str, str, str]]:
+    """(batch, candidate, point, first, last) of each point a written result shows entering no design
+    session: the ledger's key for it. A result's name gives its batch and candidate (a re-screen's mark
+    dropped: its window tells it apart)."""
+    out = set()
+    for _path, doc, _lic in docs:
+        m = RESULT_PARTS.match(str(doc.get("name") or ""))
+        w = doc.get("window") or {}
+        if not m:
+            continue
+        for r in doc.get("rows") or []:
+            if not int(r.get("trades") or 0):
+                out.add((m.group(1), m.group(2), str(r.get("id")), str(w.get("first")), str(w.get("last"))))
+    return out
+
+
+def tried(docs: Iterable[tuple[Path, Mapping[str, Any], bool]] | None = None) -> int:
+    """The trial count a ranking corrects for (#2098): the ledger's rows (`count`) less each point whose
+    written result shows it entering no design session, which tried nothing on the data. A point planned
+    and not yet replayed still counts, so a run that dies is never a free look."""
+    if not ledger_path().exists():
+        return 0
+    idle = _never_entered(_docs() if docs is None else docs)
+    with _ledger() as conn:
+        rows = conn.execute("SELECT batch, candidate, point, first, last FROM trials").fetchall()
+    return sum(1 for row in rows if tuple(row) not in idle)
 
 
 # --------------------------------------------------------------------------- the read
@@ -773,7 +804,7 @@ def results() -> dict[str, Any]:
     read with its rank and its placebo, never the trades; the library's trial count now; and every
     ranked point, best first."""
     docs = _docs()
-    trials = count()
+    trials = tried(docs)
     kept = {doc.get("name"): entries_of(path, doc) for path, doc, _lic in docs}
     points = {
         (doc.get("name"), r["id"]): {
@@ -834,6 +865,8 @@ def results() -> dict[str, Any]:
 
 
 RESULT_NAME = re.compile(rf"^{PREFIX}\d{{10}}-c[1-9][0-9]*(?:a[1-9][0-9]*)?{RESCREEN}?$")
+#: A result's name in parts: its batch's stamp and its candidate's id, a re-screen's mark apart.
+RESULT_PARTS = re.compile(rf"^{PREFIX}(\d{{10}})-(c[1-9][0-9]*(?:a[1-9][0-9]*)?){RESCREEN}?$")
 
 
 def named(rid: str) -> tuple[Path, dict[str, Any]] | None:
