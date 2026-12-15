@@ -54,6 +54,7 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import time
@@ -351,34 +352,55 @@ def count() -> int:
         return conn.execute("SELECT COUNT(*) FROM trials").fetchone()[0]
 
 
-def _never_entered(
+def traded_alike(trades: Iterable[Mapping[str, Any]]) -> str:
+    """A hash of a point's design trades without the name it ran under (`arm`): two points whose
+    replays gave the same trades share it, whatever setting they are."""
+    plain = sorted(
+        json.dumps({k: v for k, v in t.items() if k != "arm"}, sort_keys=True, default=str) for t in trades
+    )
+    return hashlib.sha256("\n".join(plain).encode("utf-8")).hexdigest()
+
+
+def _written_points(
     docs: Iterable[tuple[Path, Mapping[str, Any], bool]],
-) -> set[tuple[str, str, str, str, str]]:
-    """(batch, candidate, point, first, last) of each point a written result shows entering no design
-    session: the ledger's key for it. A result's name gives its batch and candidate (a re-screen's mark
-    dropped: its window tells it apart)."""
-    out = set()
+) -> dict[tuple[str, str, str, str, str], str | None]:
+    """Each point a written result holds, by the ledger's key for it (batch, candidate, point, first,
+    last): None where it entered no design session, else `traded_alike` of its trades on that window. A
+    result's name gives its batch and candidate (a re-screen's mark dropped: its window tells it apart)."""
+    out: dict[tuple[str, str, str, str, str], str | None] = {}
     for _path, doc, _lic in docs:
         m = RESULT_PARTS.match(str(doc.get("name") or ""))
         w = doc.get("window") or {}
         if not m:
             continue
+        trades = doc.get("trades") or {}
         for r in doc.get("rows") or []:
-            if not int(r.get("trades") or 0):
-                out.add((m.group(1), m.group(2), str(r.get("id")), str(w.get("first")), str(w.get("last"))))
+            key = (m.group(1), m.group(2), str(r.get("id")), str(w.get("first")), str(w.get("last")))
+            mine = trades.get(r.get("id")) or []
+            out[key] = traded_alike(mine) if int(r.get("trades") or 0) and mine else None
+            if int(r.get("trades") or 0) and not mine:
+                out[key] = f"unkept:{'/'.join(key)}"  # trades not kept: counted alone
     return out
 
 
 def tried(docs: Iterable[tuple[Path, Mapping[str, Any], bool]] | None = None) -> int:
     """The trial count a ranking corrects for (#2098): the ledger's rows (`count`) less each point whose
-    written result shows it entering no design session, which tried nothing on the data. A point planned
-    and not yet replayed still counts, so a run that dies is never a free look."""
+    written result shows it entering no design session, which tried nothing on the data, with points
+    that gave the same trades on the same window counted once, whichever candidate or setting they are.
+    A point planned and not yet replayed counts alone, so a run that dies is never a free look."""
     if not ledger_path().exists():
         return 0
-    idle = _never_entered(_docs() if docs is None else docs)
+    written = _written_points(_docs() if docs is None else docs)
     with _ledger() as conn:
         rows = conn.execute("SELECT batch, candidate, point, first, last FROM trials").fetchall()
-    return sum(1 for row in rows if tuple(row) not in idle)
+    seen: set[tuple[str, ...]] = set()
+    for row in rows:
+        key = tuple(row)
+        if key not in written:
+            seen.add(("planned", *key))
+        elif (alike := written[key]) is not None:
+            seen.add((key[3], key[4], alike))
+    return len(seen)
 
 
 # --------------------------------------------------------------------------- the read
