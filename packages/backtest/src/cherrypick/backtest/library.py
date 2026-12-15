@@ -23,7 +23,8 @@ cheaply and drafts a register row only for a survivor, which then gets one held-
   library's luck": the rank and the placebo read that.
 - **The rank** (`ranks`, #1730) is the deflated Sharpe of each point's per-session net after fees and
   slippage (`stats.dsr`): the chance its true Sharpe beats the best the library's every try
-  (`count`) would show by luck, the spread of luck taken from every point's own Sharpe. Read when the
+  (`count`) would show by luck, the spread of luck taken from the Sharpes of every point under the
+  same window rule (`SUGGESTED`, `STORE_SPAN`). Read when the
   results are read, never stored, since the count only grows. Under `MIN_TRADES` trades or
   `MIN_SESSIONS` sessions a point reads "too few", never a rank, or "not tested" with why where its
   kept reasons say it could not enter (`untested`; the reasons are its row's, else its result's
@@ -71,6 +72,12 @@ KIND_PLAN = "library-plan"
 #: A copy of one scout candidate with one named change (`adapt`), sealed and written once.
 KIND_ADAPTED = "library-adapted-batch"
 KIND_RESULT = "library"
+#: What fixed a plan's window: the module's suggestion (its last twelve months), or the earliest
+#: start a store kept current covers whole (`library_screen.long_window`). A plan or result written before
+#: the rule was kept reads `SUGGESTED`.
+SUGGESTED, STORE_SPAN = "suggested", "store_span"
+#: A window a person named to the `plan` verb: neither rule's, so its points share neither's spread.
+BY_HAND = "by_hand"
 #: Why each point's sessions did not enter, replayed afterwards for a result written before its rows
 #: kept them (`reasons_file`). Never a result: `_docs` reads `KIND_RESULT` only.
 KIND_REASONS = "library-reasons"
@@ -505,9 +512,15 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
     A point is `{"trades": n, "values": [...]}`: its row's design trade count and `session_values`. A
     point that trades seldom is read over the sessions it traded, never padded with idle ones; the floor
     is what keeps a thin one out. The spread of luck is every point's own Sharpe, thin ones included:
-    each was a try. A point under the floor that could not enter reads "not tested" with why
+    each was a try, among the points of its own window rule (`rule`, `SUGGESTED` where none is kept);
+    `trials` is the whole library's. A point under the floor that could not enter reads "not tested" with why
     (`untested`), never "too few"; its Sharpe stays in the spread, so the reasons move no rank."""
     sharpes = {k: (stats.moments(p["values"]) or {}).get("sharpe") for k, p in points.items()}
+    # The spread of luck is read among points of the same window rule: a Sharpe over a few months and
+    # one over years are not draws from one spread. The trial count stays the whole library's.
+    pool: dict[str, list] = {}
+    for k, p in points.items():
+        pool.setdefault(p.get("rule") or SUGGESTED, []).append(sharpes[k])
     out: dict[Any, dict[str, Any]] = {}
     for k, p in points.items():
         sr = sharpes[k]
@@ -517,7 +530,7 @@ def ranks(points: Mapping[Any, Mapping[str, Any]], trials: int) -> dict[Any, dic
             told = untested(p)
             out[k] = {"read": NOT_TESTED if told else TOO_FEW, "why": told or why, "sharpe": sr, "dsr": None}
             continue
-        d = stats.dsr(p["values"], trials, list(sharpes.values()))
+        d = stats.dsr(p["values"], trials, pool[p.get("rule") or SUGGESTED])
         if d is None:
             out[k] = {
                 "read": NO_RANK,
@@ -724,6 +737,7 @@ def results() -> dict[str, Any]:
             ),
             "entry": kept[doc.get("name")].get(r["id"]),
             "unreplayed": "replayed" in doc and doc["replayed"] is None,
+            "rule": doc.get("window_rule") or SUGGESTED,
         }
         for _path, doc, _lic in docs
         for r in doc.get("rows") or []
@@ -743,6 +757,7 @@ def results() -> dict[str, Any]:
         rows.append({
             **{k: doc.get(k) for k in ("name", "batch", "symbol", "source", "window", "replayed",
                                        "library_trials", "generated_at")},
+            "window_rule": doc.get("window_rule") or SUGGESTED,
             "licensed": licensed,
             "candidate": {k: (doc.get("candidate") or {}).get(k)
                           for k in ("id", "name", "title", "mechanism", "sources", "adapted")},
@@ -750,6 +765,7 @@ def results() -> dict[str, Any]:
             "automations_refused": unsaved,
             "rows": [
                 {**r, **(kept[doc.get("name")].get(r["id"]) or {}),
+                 "window_rule": doc.get("window_rule") or SUGGESTED,
                  "rank": ranked[(doc.get("name"), r["id"])], "placebo": beats.get(r["id"]),
                  "placebo_filtered": None if inside is None else inside.get(r["id"]),
                  "automation": saved.get(r["id"]),
@@ -759,7 +775,11 @@ def results() -> dict[str, Any]:
             "declared": [d.get("point") for d in doc.get("declared") or []],
         })  # fmt: skip
     ranking = sorted(
-        ({"result": k[0], "point": k[1], "dsr": v["dsr"]} for k, v in ranked.items() if v["dsr"] is not None),
+        (
+            {"result": k[0], "point": k[1], "dsr": v["dsr"], "window_rule": points[k]["rule"]}
+            for k, v in ranked.items()
+            if v["dsr"] is not None
+        ),
         key=lambda r: r["dsr"],
         reverse=True,
     )

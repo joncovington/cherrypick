@@ -27,9 +27,14 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   sessions did not enter (`entered`: the driver's reasons and `entries.entry_share`), which
   `library.ranks` reads to tell a point that could not enter ("not tested") from one that traded seldom.
 - **screen** is the two as the research queue runs them for one candidate (the orchestrator's
-  `library_queue`): its window and chain store from the automations module's own suggestion
+  `library_queue`): whether our data covers it from the automations module's own suggestion
   (`drafts.draft` from shipped defaults only, which writes nothing; a candidate our data does not cover,
-  or whose chains need different stores, is refused and never counted), then `plan`, then `run`. A retry
+  or whose chains need different stores, is refused and never counted), its window the earliest
+  start a store kept current covers whole (`long_window`: of the windows the module offers from a
+  store kept current, the earliest-starting that is not thin,
+  else the suggestion's twelve months, and the suggestion's too for a candidate reading an event the
+  calendar does not hold over the long one; `window_rule` in the plan says which), then `plan`, then
+  `run`. A retry
   keeps the plan an earlier attempt wrote, so it replays the same split and counts nothing twice.
   Once the result is written, and when the candidate enters on a signal, it queues the placebo.
 - **placebo** replays the candidate as published and each passing setting at random entry minutes on
@@ -44,7 +49,8 @@ The rules are `cherrypick.backtest.library`; this script checks, replays and wri
   refused unless the replay reads the result's own store and sessions and gives its trades again.
   A retried `screen` queues it for a result that has neither.
 - **coverage** answers each named candidate's state and writes nothing: `screened`, `planned`,
-  `covered` (its window and store), `not_covered` (each uncovered need as the suggestion gave it, with
+  `covered` (the window a screen would plan on and its store), `not_covered` (each uncovered need as
+  the suggestion gave it, with
   its fixes, `library.fixes`) or `refused`. `screen` refuses on the same answer (`assess`). The
   orchestrator's `library-uncovered` review and `library-requeue` job (`libraryqueue`) ask it.
 - **adapt** writes a copy of one candidate our data does not cover with one named change
@@ -64,7 +70,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -130,9 +136,12 @@ def plan_path(stamp: str, cid: str) -> Path:
     return library.plan_file(library.result_name(stamp, cid))
 
 
-def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str | None) -> dict:
+def plan_candidate(
+    batch_path: Path, cid: str, start: str, end: str, source: str | None, rule: str = library.SUGGESTED
+) -> dict:
     """Check one candidate, fix its split and grid, count its points in the ledger, then write its plan:
-    the answer `plan` prints. A plan is write-once."""
+    the answer `plan` prints. A plan is write-once. `rule` is what fixed the window, kept in the plan:
+    `screen` passes its own (`suggested`), and the `plan` verb, whose window a person names, `BY_HAND`."""
     stamp, batch, cand, read_from = the_batch(batch_path, cid)
     try:
         win = library.window(start, end)
@@ -158,6 +167,7 @@ def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str
         "symbol": str(arm["symbol"]).upper(),
         "source": source,
         "window": win,
+        "window_rule": rule,
         "arm": arm,
         "grid": {vid: {k: row[k] for k in ("axis", "value", "words")} for vid, row in grid.items()},
         "refused": refused,
@@ -172,11 +182,79 @@ def plan_candidate(batch_path: Path, cid: str, start: str, end: str, source: str
             "library_trials": library.count()}  # fmt: skip
 
 
+def offered(arm: dict) -> list[dict]:
+    """The windows the automations module offers a run of `arm` from what the stores hold
+    (`enrollment.windows`, the Builder's own list), the vendor's while the licence allows new work."""
+    from cherrypick.automations import enrollment, licence
+    from cherrypick.core import sources
+    from cherrypick.core.clock import now_et
+    from cherrypick.core.sources import inventory
+
+    return enrollment.windows(
+        arm, inventory.load(), now_et().date(), sources.coverage, licensed_ok=licence.allows_new_work()
+    )
+
+
+def kept_current(source: str) -> bool:
+    """Whether a store is one a new screen may plan a long window on: one of our own, or a vendor store
+    kept current (`stores.REFRESHED`). A vendor store nothing refreshes stays for reproducing finished
+    results and takes no new reader; a source the registry does not name is not kept current."""
+    from cherrypick.core import sources
+
+    from cherrypick.backtest import stores
+
+    try:
+        probe = sources.by_name(source).probe
+    except KeyError:
+        return False
+    return probe.backend != "store_cache" or probe.where in stores.REFRESHED
+
+
+def named_events(arm: dict) -> set[str]:
+    """Every event label the automation reads: the ones it skips entries on, the ones its exit closes
+    ahead of (`exit.avoid_events`) and the ones its signals name."""
+    from cherrypick.automations import engine
+
+    listed = [arm.get("skip_events"), (arm.get("exit") or {}).get("avoid_events")]
+    return {x for part in listed for x in (part or {}).get("labels") or []} | engine.event_labels(arm)
+
+
+def long_window(cand: dict, window: list[str]) -> dict | None:
+    """The window a new screen takes in place of the suggestion's twelve months: of the windows the
+    stores offer whole (`offered`), among those from a store kept current (`kept_current`) the one
+    that starts earliest and is not thin, the first offered on a tie; None where none starts before
+    the suggestion's. None too where the candidate reads an event
+    whose dates the calendar does not hold over all of it: an unknown date passes its gate, so the
+    candidate would trade through events its rule skips. Never chosen by a person."""
+    try:
+        arm = resolved(cand)
+    except library.Refused:
+        return None
+    best = None
+    for w in offered(arm):
+        if w.get("thin") or not kept_current(str(w.get("source") or "")):
+            continue
+        if best is None or w["start"] < best["start"]:
+            best = w
+    if best is None or not window or best["start"] >= window[0]:
+        return None
+    cfg = ens_config.load_config()
+    calendar = exit_grid.events.load_calendar((cfg.get("events") or {}).get("path"))
+    calendar = calendar or exit_grid.events.EventCalendar()
+    first, last = date.fromisoformat(best["start"]), date.fromisoformat(best["end"])
+    for label in sorted(named_events(arm)):
+        if calendar.dates(label, first, last, str(arm.get("symbol") or "")) is None:
+            return None
+    return best
+
+
 def assess(cand: dict) -> dict:
     """Whether our data covers a backtest of the candidate, as the automations module suggests one
-    (`drafts.draft`, which writes nothing): `covered` with its window and chain store, `not_covered`
-    with each uncovered need and its fixes (`library.fixes`), or `refused` with why. `screen` and
-    `coverage` both answer from here, so the two cannot disagree."""
+    (`drafts.draft`, which writes nothing): `covered` with its window and chain store (`long_window`'s,
+    marked `window_rule`, where the stores hold a longer span than the suggestion's; else the
+    suggestion's own), `not_covered` with each uncovered need and its fixes (`library.fixes`), or
+    `refused` with why. The state is the suggestion's alone. `screen` and `coverage` both answer from
+    here, so the two cannot disagree."""
     from cherrypick.automations import drafts
     from cherrypick.core.clock import now_et
 
@@ -208,16 +286,24 @@ def assess(cand: dict) -> dict:
             "state": REFUSED,
             "why": f"its chains are covered by different stores ({', '.join(sorted(stores))})",
         }
+    if longer := long_window(cand, window):
+        return {
+            "state": COVERED,
+            "window": [longer["start"], longer["end"]],
+            "source": longer["source"],
+            "window_rule": library.STORE_SPAN,
+        }
     return {"state": COVERED, "window": window, "source": next(iter(stores), None)}
 
 
-def suggested(cand: dict) -> tuple[str, str, str | None]:
-    """The candidate's window and its chain's store (`assess`), refused where our data does not cover
-    a backtest of it or the module will not suggest one."""
+def suggested(cand: dict) -> tuple[str, str, str | None, str]:
+    """The window a screen plans the candidate on, its chain's store and what fixed the window
+    (`assess`), refused where our data does not cover a backtest of it or the module will not suggest
+    one."""
     got = assess(cand)
     if got["state"] != COVERED:
         raise exit_grid.Stop(got["why"])
-    return got["window"][0], got["window"][1], got["source"]
+    return got["window"][0], got["window"][1], got["source"], got.get("window_rule", library.SUGGESTED)
 
 
 def coverage(batch_path: Path, cids: list[str]) -> dict:
@@ -358,6 +444,7 @@ def run_plan(path: Path) -> dict:
         "store": ab.stored(store),
         "licensed": source.licensed,
         "window": win,
+        "window_rule": plan.get("window_rule") or library.SUGGESTED,
         "replayed": _span(sessions),
         "rows": rows,
         "trades": trades,
@@ -383,7 +470,9 @@ def _answer(work) -> int:
 
 def cmd_plan(args) -> int:
     return _answer(
-        lambda: plan_candidate(Path(args.batch), args.candidate, args.start, args.end, args.source)
+        lambda: plan_candidate(
+            Path(args.batch), args.candidate, args.start, args.end, args.source, library.BY_HAND
+        )
     )
 
 
@@ -392,8 +481,9 @@ def cmd_run(args) -> int:
 
 
 def screen(batch_path: Path, cid: str) -> dict:
-    """One candidate from batch to result, as the research queue runs it: its window from the module's
-    suggestion, its plan (kept from an earlier attempt, so a retry replays the same plan), its run. A
+    """One candidate from batch to result, as the research queue runs it: its window (`suggested`: the
+    earliest start a store kept current covers, else the module's suggestion), its plan (kept from an
+    earlier attempt, so a retry replays the same plan), its run. A
     candidate already screened answers with its result and replays nothing. A signal candidate whose
     placebo is not written yet has it queued, on a retry too: the queue refuses a second live row."""
     stamp, _batch, cand, _at = the_batch(batch_path, cid)
