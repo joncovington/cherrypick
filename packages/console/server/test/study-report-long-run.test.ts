@@ -30,6 +30,8 @@ describe("study report long run", () => {
         arms: [
           {
             arm: "wide",
+            bands: null,
+            tailReference: null,
             years: [
               {
                 year: 2022,
@@ -113,5 +115,58 @@ describe("study report long run", () => {
     const arm = r.data!.longRun[0]!.arms[0]!;
     expect(arm.all).toEqual({ years: 1, n: null, net: 5, drawdown: null, against: null });
     expect(arm.leftOut).toEqual([{ from: "2023-01-01", before: "2024-01-01" }]);
+  });
+  it("carries an arm's trades by VIX band and its tail beside the market's", () => {
+    const bands = {
+      rows: [
+        { band: "low", top: 18, n: 40, net: 120.5, mean: 3.0125, t: 2.4 },
+        { band: "elevated", top: 25, n: 12, net: -30, mean: -2.5, t: null },
+        { band: "crisis", top: null, n: 0 },
+      ],
+      words: null,
+    };
+    const reference = {
+      bar: 2,
+      ratio: 1.4,
+      why: null,
+      market: { symbol: "SPY", from: "2022-01-03", to: "2022-12-30", weeks: 51, ratio: 3.4, words: null },
+    };
+    const r = shapeReport({
+      ok: true,
+      error: null,
+      json: { ok: true, long_run: [{ file: "r.json", arms: [table({ bands, tail_reference: reference })] }] },
+    });
+    const arm = r.data!.longRun[0]!.arms[0]!;
+    expect(arm.bands).toEqual({
+      rows: [
+        { band: "low", top: 18, n: 40, net: 120.5, mean: 3.0125, t: 2.4 },
+        { band: "elevated", top: 25, n: 12, net: -30, mean: -2.5, t: null },
+        { band: "crisis", top: null, n: 0, net: null, mean: null, t: null },
+      ],
+      words: null,
+    });
+    expect(arm.tailReference).toEqual(reference);
+  });
+
+  it("keeps the study's words where it gave no figure, and drops a block it cannot read", () => {
+    const words = { rows: [], words: "no Cboe VIX history in the market files" };
+    const lost = { bar: 1, ratio: null, why: "40 trades, under 100", market: { symbol: "SPY", words: "SPY lost over the window" } };
+    const shaped = (extra: Record<string, unknown>) =>
+      shapeReport({ ok: true, error: null, json: { ok: true, long_run: [{ file: "r.json", arms: [table(extra)] }] } }).data!.longRun[0]!
+        .arms[0]!;
+    const arm = shaped({ bands: words, tail_reference: lost });
+    expect(arm.bands).toEqual(words);
+    expect(arm.tailReference!.market).toEqual({
+      symbol: "SPY",
+      from: null,
+      to: null,
+      weeks: null,
+      ratio: null,
+      words: "SPY lost over the window",
+    });
+    const odd = shaped({ bands: { rows: [{ band: 3 }] }, tail_reference: { bar: "two" } });
+    expect(odd.arm).toBe("wide");
+    expect(odd.bands).toBeNull();
+    expect(odd.tailReference).toBeNull();
   });
 });

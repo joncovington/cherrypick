@@ -232,6 +232,10 @@ def test_what_is_reported_beside_the_verdict_covers_only_the_parts_it_read(study
     assert doc["reported"] == {"a": {"n": len(DESIGN)}}
     assert set(doc["long_run"]["arms"]) == {"a"}
     assert doc["long_run"]["arms"]["a"]["left_out"] == [{"from": "2024-06-01", "before": None}]
+    # Its trades by VIX band and its tail beside the market's ride in the same table, cut the same way.
+    run = doc["long_run"]["arms"]["a"]
+    assert sum(b["n"] for b in run["bands"]["rows"]) == len(DESIGN) or run["bands"]["words"]
+    assert set(run["tail_reference"]) >= {"bar", "ratio", "market"}
     lines = (study_home / "trades.jsonl").read_text(encoding="utf-8").splitlines()[1:]
     assert len(lines) == len(DESIGN) and all(json.loads(x)["date"] in DESIGN for x in lines)
 

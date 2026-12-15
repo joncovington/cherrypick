@@ -32,7 +32,6 @@ window held out.
 
 from __future__ import annotations
 
-import bisect
 import math
 from datetime import date, timedelta
 
@@ -40,10 +39,8 @@ from cherrypick.core.stats import mean_sd, paired_diffs, session_values
 from cherrypick.core.stats.welch import welch_t
 
 from . import rule as kit_rule
-from .bands import MEIC_BANDS
+from .bands import MEIC_BANDS, NO_PRIOR, NO_VIX, band_of, prior_closes
 
-NO_PRIOR = "no prior close"
-NO_VIX = "no Cboe VIX history in the market files"
 PAST = "past its design part"
 NOT_HERE = "not replayed here"
 NO_SESSIONS = "no sessions"
@@ -151,24 +148,6 @@ def _empty_words(study: dict, cut: str | None, start: str, end: str, fill: str) 
 
 
 # --------------------------------------------------------------------------- VIX
-def prior_closes(series: dict[str, float], sessions: set[str]) -> dict[str, float | None]:
-    """Each session's last VIX close strictly before it (`volindex.before(series, s, 1)`), by bisection
-    over the sorted dates: what was known at an entry that day."""
-    days = sorted(series)
-    out: dict[str, float | None] = {}
-    for s in sessions:
-        i = bisect.bisect_left(days, s)
-        out[s] = series[days[i - 1]] if i > 0 else None
-    return out
-
-
-def band_of(v: float) -> str:
-    for name, top in MEIC_BANDS:
-        if v <= top:
-            return name
-    return MEIC_BANDS[-1][0]
-
-
 def _excluded_bands(parent: dict | None) -> set[str]:
     """Bands a study's own filter keeps none of: every band whose top is at or below `above`."""
     f = (parent or {}).get("filter") or {}

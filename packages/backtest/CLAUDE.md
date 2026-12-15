@@ -149,7 +149,11 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   its worst drawdown, the market that year in words (SPY's return beyond ±5% rising or falling, else
   flat; the year's mean VIX under 16 calm, over 22 volatile, both read only to the run's last trade)
   and a whole-run row. The sessions are stored as pieces (weekdays, the day coverage began, the run's
-  last day) for the console to word. It is reported beside
+  last day) for the console to word. An arm with trades also carries `bands`, its trades by VIX
+  band (the prior session's close at entry, on `core.volindex.MEIC_BANDS`: count, net, mean and the
+  capital bar's t from 30 trades up, or words when the VIX file is not there), and `tail_reference`,
+  its tail ratio and the bar it was judged at beside the same ratio for holding SPY over the arm's
+  window, on weekly closes. A good band is a lead for a new declared item, never a verdict. It is reported beside
   the verdict and never judged; `left_out` names the parts the verdict did not read. Under the yearly
   rule each year also carries `bills`, its own part of the verdict (held: its net beat bills; counted;
   hard), the whole-run row the arm's year counts and whether they are a majority, and the block the
