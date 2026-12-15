@@ -427,3 +427,9 @@ def test_every_session_settles_at_the_official_close(tmp_path):
 
 def test_no_fix_is_logged_before_the_first_read():
     assert m.REPLAY_CORRECTIONS == ()
+
+
+def test_the_smoke_starts_inside_the_window_where_the_arm_trades():
+    """The window's first sessions are too calm for the signal, and a smoke with no trade shows nothing."""
+    assert m.WINDOW["from"] <= m.SMOKE_FROM <= m.WINDOW["through"]
+    assert m.SMOKE_FROM == "2020-02-20"

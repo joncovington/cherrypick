@@ -25,7 +25,8 @@ against its placebo's per-session mean, over the window and in each half of it).
   together) and the arm's one-line `why` beside the bars' own word in `arms`, what is reported beside
   it and `long_run`. Then `trades.jsonl` beside it: the arm's rows at the verdict fill, never a
   placebo draw.
-- `study --smoke`: the first `SMOKE_SESSIONS` sessions with two draws, to `smoke.json`, never a verdict.
+- `study --smoke`: the first `SMOKE_SESSIONS` sessions from `SMOKE_FROM` with two draws, to `smoke.json`,
+  never a verdict.
 """
 
 from __future__ import annotations
@@ -85,6 +86,9 @@ SIGNAL = {
 }
 
 SMOKE_SESSIONS = 10
+#: The smoke's first session: a stretch the arm trades in. The window's own first sessions are too
+#: calm for an entry, and a smoke with no trade shows nothing.
+SMOKE_FROM = "2020-02-20"
 SMOKE_DRAWS = 2
 
 ARM = "breakdown-call-spread"
@@ -482,7 +486,7 @@ def cmd_study(args) -> int:
     ]
     draws = CONTROL_RULE["draws"]
     if args.smoke:
-        sessions, draws = sessions[:SMOKE_SESSIONS], SMOKE_DRAWS
+        sessions, draws = [d for d in sessions if d >= SMOKE_FROM][:SMOKE_SESSIONS], SMOKE_DRAWS
     cfg = ens_config.load_config()
     vix = volindex.closes("VIX")
     rate = _rate_reader()
