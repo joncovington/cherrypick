@@ -591,3 +591,24 @@ def test_an_observations_pairs_and_baselines_are_per_study_it_replays(root):
         if p["kind"] == "within" and p["a"]["study"] == "item9107"
     }
     assert within == {("r_stop1", "r_hold")}
+
+
+def test_a_reading_judges_the_tail_bar_at_the_studys_own_multiple():
+    import random
+    from datetime import date, timedelta
+
+    rng, d0 = random.Random(1), date(2010, 1, 1)
+    rows = [
+        {"date": (d0 + timedelta(days=7 * i)).isoformat(), "net": rng.gauss(0.004, 0.03), "bp": 1.0,
+         "days": 7, "rate": 0.0}
+        for i in range(600)
+    ]  # fmt: skip
+    base = {"t_bar": 2.0, "min_n": 80, "holdout_min_n": 30, "delta": False, "splits": ["2015-01-01"]}
+    tail = {"per_year": "sample", "resamples": 2000, "seed": 7}
+
+    def word(rule):
+        block = kit_rule.evaluate(compare.reading_rule(rule), {"A": rows})
+        return block["arms"]["A"]["parts"][0]["bars"]["tail"]["verdict"]
+
+    assert word({**base, "tail": tail}) == "fail"
+    assert word({**base, "tail": {**tail, "max_ratio": 2.0}}) == "pass"

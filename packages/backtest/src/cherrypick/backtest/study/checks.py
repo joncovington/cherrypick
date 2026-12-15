@@ -9,16 +9,19 @@ reported beside it and never judged:
 
 1. **Capital** (`capital_check`): each trade's net less the T-bill rate earned on its buying power
    over the days it was held. Passes on a mean above zero with a one-sided t at or above the bar.
-2. **Tail** (`tail_check`): a bad year is earned back within a year. The 99th-percentile drawdown
-   over one year of trades, a stationary bootstrap of the study's own trades in time order
-   (`core.killcriteria.derive`), is smaller than one year's mean net.
+2. **Tail** (`tail_check`): a bad year is earned back within the declared time. The 99th-percentile
+   drawdown over one year of trades, a stationary bootstrap of the study's own trades in time order
+   (`core.killcriteria.derive`), is smaller than the declared multiple of one year's mean net: two
+   years for a rule that declares `tail.max_ratio`, one year for a rule that does not.
 3. **Delta** (`delta_check`, for a structure with net delta): each trade's net less its entry delta
    financed on the same capital (`financed_delta`: the forward's move on that delta, plus the bill on
    the capital), the edge beyond direction. Passes as the capital bar does. A neutral structure
    declares it not applicable.
 
 Every bar, sample floor, resample count and seed is a required argument: a declaration fixes them,
-so the kit never chooses one. Costs are already in each net (`core.fees`, core's slippage).
+so the kit never chooses one. The tail bar's multiple alone has a default, one year, which is what a
+rule written before it could be declared reads at. Costs are already in each net (`core.fees`,
+core's slippage).
 """
 
 from __future__ import annotations

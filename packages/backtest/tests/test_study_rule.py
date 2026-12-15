@@ -288,3 +288,42 @@ def test_the_multiple_has_one_spelling(value):
     with pytest.raises(ru.BadRule):
         ru.check_rule({**RULE, "tail": {**RULE["tail"], "max_ratio": value}})
     ru.check_rule(at_two_years())
+
+
+# --------------------------------------------------------------------------- the boundary guard
+REPO = __import__("pathlib").Path(__file__).resolve().parents[3]
+
+
+def _script(folder, item, tail, extra=""):
+    path = folder / f"some_study_item{item}.py"
+    path.write_text(f'RULE = {{"t_bar": 2.0, "tail": {tail!r}}}\n{extra}', encoding="utf-8")
+    return path
+
+
+def test_every_script_declares_the_tail_bar_its_item_number_calls_for():
+    folders = [REPO / "packages" / "backtest" / "scripts", REPO / "scripts"]
+    scripts = [p for f in folders for p in sorted(f.glob("*_item*.py"))]
+    assert len(scripts) > 100
+    assert ru.tail_boundary_problems(scripts) == []
+
+
+def test_the_boundary_guard_refuses_a_new_script_at_one_year_and_an_old_one_at_two(tmp_path):
+    old, new = (
+        {"per_year": 52, "resamples": 10, "seed": 1},
+        {"per_year": 52, "resamples": 10, "seed": 1, "max_ratio": 2.0},
+    )
+    at, before = ru.TAIL_MAX_RATIO_FROM, ru.TAIL_MAX_RATIO_FROM - 1
+    assert ru.tail_boundary_problems([_script(tmp_path, at, new), _script(tmp_path, before, old)]) == []
+    late = ru.tail_boundary_problems([_script(tmp_path, at, old)])
+    assert len(late) == 1 and f"item{at}" in late[0]
+    early = ru.tail_boundary_problems([_script(tmp_path, before, new)])
+    assert len(early) == 1 and f"item{before}" in early[0]
+
+
+def test_the_boundary_guard_leaves_observations_and_forecasts_alone(tmp_path):
+    old = {"per_year": 52, "resamples": 10, "seed": 1}
+    at = ru.TAIL_MAX_RATIO_FROM
+    assert ru.tail_boundary_problems([_script(tmp_path, at, old, "OBSERVATION = {}\n")]) == []
+    forecast = tmp_path / f"a_forecast_item{at + 1}.py"
+    forecast.write_text("FORECAST_RULE = {}\n", encoding="utf-8")
+    assert ru.tail_boundary_problems([forecast]) == []

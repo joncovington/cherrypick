@@ -90,6 +90,7 @@ from __future__ import annotations
 
 import ast
 import math
+import re
 from bisect import bisect_right
 from collections import Counter
 from datetime import date
@@ -106,6 +107,10 @@ TAIL_KEYS = {"per_year", "resamples", "seed"}
 #: rule without the key reads at one year, so each bar has one spelling and an older rule's echo
 #: never changes.
 TAIL_MAX_RATIO = 2.0
+#: The first item declared at that multiple (the owner's call of 2026-12-14). Its own number, never
+#: derived: a script from it on declares `tail.max_ratio`, and one before it never does, so no
+#: declaration already written changes its bar (`tail_boundary_problems`).
+TAIL_MAX_RATIO_FROM = 147
 HOLM_KEYS = {"alpha", "bars"}
 HOLM_BARS = {"capital", "delta"}
 COVERAGE_KEYS = {"max_skipped_share"}
@@ -210,6 +215,47 @@ def _check_years(years) -> None:
 
 def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+_ITEM = re.compile(r"_item(\d+)\.py$")
+
+
+def _assigned(tree: ast.Module, name: str) -> ast.expr | None:
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == name for t in node.targets
+        ):
+            return node.value
+    return None
+
+
+def tail_boundary_problems(scripts) -> list[str]:
+    """What is wrong with each item script's tail bar for its item number: one from
+    `TAIL_MAX_RATIO_FROM` on that declares a `RULE` must declare `tail.max_ratio`, and one before it
+    must not. Parsed, never imported. An observation reads at the bars of the study it replays and a
+    forecast declares no `RULE`, so neither is held to the boundary."""
+    out = []
+    for path in scripts:
+        found = _ITEM.search(Path(path).name)
+        if not found:
+            continue
+        item = int(found.group(1))
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+        value = _assigned(tree, "RULE")
+        if value is None or _assigned(tree, "OBSERVATION") is not None:
+            continue
+        try:
+            tail = ast.literal_eval(value).get("tail")
+        except (ValueError, AttributeError):
+            tail = None
+        declared = isinstance(tail, dict) and "max_ratio" in tail
+        if item >= TAIL_MAX_RATIO_FROM and not declared:
+            out.append(f"item{item} ({Path(path).name}): RULE must declare tail.max_ratio {TAIL_MAX_RATIO}")
+        elif item < TAIL_MAX_RATIO_FROM and declared:
+            out.append(
+                f"item{item} ({Path(path).name}): declared before {TAIL_MAX_RATIO_FROM}, so no tail.max_ratio"
+            )
+    return out
 
 
 def read_rule(script: Path) -> dict | None:
