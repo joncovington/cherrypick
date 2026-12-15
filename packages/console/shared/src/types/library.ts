@@ -73,6 +73,8 @@ export interface LibraryResult {
   symbol: string;
   licensed: boolean;
   generated_at: string | null;
+  /** What fixed its window: the module's last twelve months, or the longest span its stores cover. */
+  window_rule?: "suggested" | "store_span";
   candidate: {
     id: string;
     name: string;

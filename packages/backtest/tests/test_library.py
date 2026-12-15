@@ -143,6 +143,12 @@ def test_the_provisional_pass_needs_trades_sessions_and_a_net_that_survives_stre
     assert library.read(late, SPLIT)["trades"] == 0, "a held-out trade is never read"
 
 
+@pytest.fixture(autouse=True)
+def no_offered_windows(monkeypatch):
+    """No test reads this machine's stores for a longer window: each that wants one offers its own."""
+    monkeypatch.setattr(ls, "offered", lambda arm: [])
+
+
 # --------------------------------------------------------------------------- the driver
 @pytest.fixture
 def world(tmp_path, monkeypatch):
@@ -388,7 +394,7 @@ def test_the_suggested_window_and_store_are_the_modules(monkeypatch):
                                                                     "needs": needs}}}  # fmt: skip
 
     monkeypatch.setattr(drafts, "draft", covered)
-    assert ls.suggested(_batch()["candidates"][0]) == (FIRST, LAST, "vendor-0dte")
+    assert ls.suggested(_batch()["candidates"][0]) == (FIRST, LAST, "vendor-0dte", library.SUGGESTED)
 
 
 def test_chains_covered_by_different_stores_are_refused(monkeypatch):
@@ -1474,3 +1480,94 @@ def test_a_retried_screen_queues_the_reasons_still_due(world, monkeypatch):
     assert code == 0, done
     code, after = _main("screen", "--batch", str(batch), "--candidate", "c1")
     assert code == 0 and "reasons" not in after, "a written sidecar is never queued again"
+
+
+# --------------------------------------------------------------------------- the long window
+LONG_FIRST = "2024-01-02"
+
+
+def _offering(monkeypatch, *windows):
+    """The suggestion covers FIRST..LAST from `own`; the stores offer `windows` (start, source, thin)."""
+    needs = [{"field": "chain", "covered": True, "source": "own"}]
+    _drafting(monkeypatch, {"window": [FIRST, LAST], "possible": True, "needs": needs})
+    offered = [
+        {"start": a, "end": LAST, "source": name, "thin": thin, "licensed": False}
+        for a, name, thin in windows
+    ]
+    monkeypatch.setattr(ls, "offered", lambda arm: offered)
+
+
+def test_screen_plans_on_the_longest_window_its_stores_all_cover(world, monkeypatch):
+    """Shown to fail: the suggestion's twelve months planned whatever the stores hold."""
+    batch, seen = world
+    _offering(monkeypatch, (FIRST, "own", False), (LONG_FIRST, "deep", False), ("2015-01-02", "sparse", True))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0 and out["planned"] is True, out
+    plan = json.loads(ls.plan_path(STAMP, "c1").read_text(encoding="utf-8"))
+    assert plan["window"] == library.window(LONG_FIRST, LAST) and plan["source"] == "deep"
+    assert plan["window_rule"] == library.STORE_SPAN
+    assert seen["load"] == (LONG_FIRST, plan["window"]["design_last"])
+    assert seen["days"] and max(seen["days"]) < plan["window"]["split"], (
+        "no held-out session on the long window"
+    )
+    result = json.loads(Path(out["path"]).read_text(encoding="utf-8"))
+    assert result["window_rule"] == library.STORE_SPAN
+    got = library.results()
+    assert got["results"][0]["window_rule"] == library.STORE_SPAN
+    assert all(r["window_rule"] == library.STORE_SPAN for r in got["results"][0]["rows"])
+    assert all(p["window_rule"] == library.STORE_SPAN for p in got["ranking"])
+
+
+def test_a_candidate_no_store_holds_longer_keeps_the_suggested_window(world, monkeypatch):
+    batch, _seen = world
+    _offering(monkeypatch, (FIRST, "own", False), ("2015-01-02", "sparse", True))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0, out
+    plan = json.loads(ls.plan_path(STAMP, "c1").read_text(encoding="utf-8"))
+    assert plan["window"] == library.window(FIRST, LAST) and plan["source"] == "own"
+    assert plan["window_rule"] == library.SUGGESTED
+
+
+@pytest.mark.parametrize(("label", "rule"), [("FOMC", library.SUGGESTED), ("MonthEnd", library.STORE_SPAN)])
+def test_an_event_candidate_keeps_the_suggested_window(world, monkeypatch, label, rule):
+    """An event whose dates the calendar does not hold over the long window (FOMC before 2025) would be
+    traded through there; one the calendar computes (a month's end) is known everywhere."""
+    batch, _seen = world
+    doc = json.loads(batch.read_text(encoding="utf-8"))
+    cand = doc["candidates"][0]
+    cand["automation"]["skip_events"] = {"labels": [label], "through_expiry": False}
+    cand["trade_sha256"] = automationkey.spec_sha(
+        {k: v for k, v in cand["automation"].items() if k != "enabled"}
+    )
+    doc["sha256"] = library.sealed({k: v for k, v in doc.items() if k != "sha256"})
+    batch.write_text(json.dumps(doc), encoding="utf-8")
+    _offering(monkeypatch, (LONG_FIRST, "deep", False))
+    got = ls.assess(ls.the_batch(batch, "c1")[2])
+    assert got["state"] == ls.COVERED and got.get("window_rule", library.SUGGESTED) == rule, got
+    assert got["window"][0] == (LONG_FIRST if rule == library.STORE_SPAN else FIRST)
+
+
+def test_a_plan_written_before_window_rules_reads_suggested(world, monkeypatch):
+    batch, _seen = world
+    monkeypatch.setattr(ls, "suggested", lambda cand: (FIRST, LAST, None))
+    code, out = _main("screen", "--batch", str(batch), "--candidate", "c1")
+    assert code == 0, out
+    path = Path(out["path"])
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    assert doc.pop("window_rule") == library.SUGGESTED
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert library.results()["results"][0]["window_rule"] == library.SUGGESTED
+
+
+def test_the_spread_of_luck_is_read_among_points_of_the_same_window_rule():
+    """Shown to fail: one spread for every point, so thin short-window tries move a long-window rank."""
+    long = {f"l{i}": {"trades": 60, "values": _values(60, 1.0 + i, 15.0), "rule": library.STORE_SPAN}
+            for i in range(3)}  # fmt: skip
+    alone = library.ranks(long, 14)["l2"]["dsr"]
+    short = {"thin": {"trades": 5, "values": _values(5, 400.0, 1.0), "rule": library.SUGGESTED}}
+    assert library.ranks({**long, **short}, 14)["l2"]["dsr"] == alone
+    same = {"thin": {**short["thin"], "rule": library.STORE_SPAN}}
+    assert library.ranks({**long, **same}, 14)["l2"]["dsr"] != alone, "a try under its own rule still counts"
+    unmarked = {k: {a: b for a, b in p.items() if a != "rule"} for k, p in {**long, **short}.items()}
+    marked = {k: {**p, "rule": library.SUGGESTED} for k, p in unmarked.items()}
+    assert library.ranks(unmarked, 14) == library.ranks(marked, 14), "no rule kept reads suggested"

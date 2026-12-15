@@ -422,7 +422,8 @@ fees and slippage, the net at 1.5x those costs, and **a design pass** (`passes`:
 20 sessions, both nets positive): worth a look, not a survivor of the library's luck. **The rank**
 (`library.ranks`, read by `library results`, never stored since the count only grows) is each point's
 deflated Sharpe on its per-session net after fees and slippage (`stats.dsr`), at the ledger's trial
-count, the spread of luck taken from every point's own Sharpe; under 30 trades or 20 sessions a point
+count, the spread of luck taken from the Sharpes of every point under the same window rule (a Sharpe
+over a few months and one over years are not draws from one spread; the count is the whole library's); under 30 trades or 20 sessions a point
 reads "too few", never a rank, one whose sessions have no spread reads "no rank", and `ranking` lists the
 ranked points best first. **Each row keeps why its sessions did not enter** (`library_screen.entered`,
 `library.ENTRY_KEYS`): the driver's count of sessions by their last reason, the sessions entered against
@@ -454,6 +455,17 @@ until then. A candidate whose signal keeps filters is also queued its filtered c
 suggestion (`drafts.draft` from shipped defaults only, as the plan loads it; a candidate our data does
 not cover, or whose chains need different stores, is refused and never counted), then `plan`, then `run`,
 keeping an earlier attempt's plan on a retry; a candidate already screened answers with its result.
+**The window a new screen plans on** (`library_screen.long_window`, `window_rule` in the plan and the
+result) is the longest the candidate's stores cover whole: of the windows the automations module offers
+a run from what the stores hold (`enrollment.windows`, the Builder's own list, the vendor's while the
+licence allows new work), the one that starts earliest and is not thin, the first offered on a tie
+(`store_span`). Where none starts before the suggestion's twelve months, the suggestion's window and
+store (`suggested`). No person chooses it. A candidate that reads an event whose dates the calendar does
+not hold over all of the long window (an event it skips or a signal names) keeps the suggested window,
+since an unknown date passes its gate and it would trade through events its rule skips. Whether our data
+covers a candidate is still the suggestion's answer alone. The split is two thirds of the way through
+whichever window is taken. **The boundary is 2026-12-15:** a plan written before it carries no rule and
+reads `suggested`, and a candidate planned before it keeps its plan and its window.
 `library_screen.py coverage --batch --candidate [--candidate ..]` answers each named candidate's state and
 writes nothing: `screened`, `planned`, `covered` (window and store), `not_covered` or `refused`, from the
 same check `screen` refuses on (`assess`). A `not_covered` candidate carries each uncovered need as the
