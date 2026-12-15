@@ -5,7 +5,8 @@ index tier where the account reaches it; for a session it does not reach, the fe
 session's last underlying price before the bell, which is not the print and can sit points from it.
 The suite keeps the index's public daily file (`core.volindex.closes`), so a session that file holds
 (or, for XSP, a tenth of SPX's: `FOLLOWS`) is settled on its close instead: the fetch writes it at
-fetch time, and `correct` replaces the last prices an older fetch left. A session the file does not hold keeps its last price and its label.
+fetch time, and `correct` replaces the last prices an older fetch left. A session the file does not
+hold keeps its last price and its label.
 
 Every reader of `daily_closes` settles on what is written there (the replay runner, the automation
 engine's history, the studies), so the correction is made in the store, once, and no reader changes.
