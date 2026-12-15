@@ -47,6 +47,10 @@ def test_the_script_declares_its_log_an_unfilled_rule_and_its_chain(repo):
     lit = _literals(repo / script)
     assert lit["REPLAY_CORRECTIONS"] == ()
     assert lit["RULE"]["t_bar"] is None and lit["RULE"]["tail"]["seed"] == 78
+    # A new study is declared at the tail bar's current multiple; an observation copies its study's bars.
+    assert lit["RULE"]["tail"]["max_ratio"] == 2.0
+    minute, _ = sn.write("item79", "minute_study", repo=repo, minute=True)
+    assert _literals(repo / minute)["RULE"]["tail"]["max_ratio"] == 2.0
     assert [s["step"] for s in lit["CHAIN"]] == ["plan", "fetch-sample", "smoke", "fetch-chains", "study"]
     assert lit["CHAIN"][1]["task_args"]["limit"] == 20 and lit["CHAIN"][2]["args"] == ["study", "--smoke"]
     assert lit["CHAIN"][3]["task_args"] == {"requests": "{results}/path_requests.json"}

@@ -58,8 +58,9 @@ DEFINITIONS = (
      "text": "Net return on the buying power held beats the bill rate, by a one-sided t of at least the "
              "study's bar."},
     {"term": "Tail bar",
-     "text": "A bad year is earned back within a year: the 99th-percentile yearly drawdown of resampled "
-             "years is smaller than a year's mean net."},
+     "text": "A bad year is earned back within the declared time: the 99th-percentile yearly drawdown of "
+             "resampled years is smaller than two years of mean net for a study declared from item 147 on, "
+             "and one year for a study declared before it."},
     {"term": "Delta bar",
      "text": "The trade earns more than its entry delta financed on the same capital would have: edge "
              "beyond direction."},

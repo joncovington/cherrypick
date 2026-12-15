@@ -55,8 +55,10 @@ look-alike. This item retests its two OTM arms; the PMCC-style diagonal and the 
 - **Pass-or-fail rule** (`RULE` in the script), per arm: the kit's capital and delta bars on the month
   rows, t bar 2, at least 60 months; the arm's word from those two as the kit makes it. The tail bar is
   not judged: the kit's bootstrap needs 100 rows and the window holds fewer months, and read on the
-  trades it would be item 144's test again. `RULE` keeps the kit's tail entry (seed 148) because the
-  kit requires it; its reading on the months is set aside. More than 10% of eligible cycles unpriced is
+  trades it would be item 144's test again. `RULE` keeps the kit's tail entry (seed 148, at two years
+  of mean net, the bar for declarations from item 147 on) because the kit requires it; its reading on
+  the months is set aside, and the per-trade tail reported beside reads at two years where item 144's
+  read at one. More than 10% of eligible cycles unpriced is
   no verdict, unless a bar fails (the kit's order). A pass must also hold in both name halves. Two
   arms, each answering its own question; no Holm.
 - **Sizing:** one contract per name and cycle, read on its debit; the account's $350 limit is not a

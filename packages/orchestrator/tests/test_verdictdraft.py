@@ -96,6 +96,7 @@ def test_a_study_judged_once_on_its_whole_run_says_so_not_design():
     assert "design" not in p
 
 
+<<<<<<< HEAD
 def test_a_pass_names_the_bars_it_was_not_judged_on():
     part = {"from": None, "before": None, "n": 80, "verdict": "pass", "failed": [],
             "bars": {"capital": {"verdict": "pass"}, "tail": {"verdict": "not applicable"},
@@ -103,3 +104,12 @@ def test_a_pass_names_the_bars_it_was_not_judged_on():
     block = {"verdict": {"otm": "pass"}, "arms": {"otm": {"n": 80, "parts": [part], "verdict": "pass"}}}
     p = _draft(block)["paragraph"]
     assert "`otm` passes every bar judged in the whole run (the tail bar not judged)" in p
+=======
+def test_the_tail_bar_is_worded_at_the_bar_the_rule_declares():
+    assert "a bad year earned back within a year" in _draft()["paragraph"]
+    two = {**BLOCK, "rule": {**BLOCK["rule"], "tail": {"max_ratio": 2.0}}}
+    d = _draft(two)
+    assert "a bad year earned back within two years" in d["paragraph"]
+    assert "a bad year earned back within two years" in d["outcome"]
+    assert "within a year" not in d["paragraph"] and d["figures"] == []
+>>>>>>> origin/main

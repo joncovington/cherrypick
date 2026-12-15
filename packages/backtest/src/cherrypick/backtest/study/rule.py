@@ -90,6 +90,7 @@ from __future__ import annotations
 
 import ast
 import math
+import re
 from bisect import bisect_right
 from collections import Counter
 from datetime import date
@@ -102,6 +103,14 @@ from . import checks as ck
 KEYS = {"t_bar", "min_n", "holdout_min_n", "tail", "delta", "splits"}
 OPTIONAL = {"holm", "coverage", "years"}
 TAIL_KEYS = {"per_year", "resamples", "seed"}
+#: The tail bar's multiple of a year's net, the one value a rule may declare as `tail.max_ratio`. A
+#: rule without the key reads at one year, so each bar has one spelling and an older rule's echo
+#: never changes.
+TAIL_MAX_RATIO = 2.0
+#: The first item declared at that multiple (the owner's call of 2026-12-14). Its own number, never
+#: derived: a script from it on declares `tail.max_ratio`, and one before it never does, so no
+#: declaration already written changes its bar (`tail_boundary_problems`).
+TAIL_MAX_RATIO_FROM = 147
 HOLM_KEYS = {"alpha", "bars"}
 HOLM_BARS = {"capital", "delta"}
 COVERAGE_KEYS = {"max_skipped_share"}
@@ -137,8 +146,10 @@ def check_rule(rule) -> dict:
         if k in rule and (not isinstance(rule[k], int) or rule[k] < 1):
             raise BadRule(f"RULE: {k} must be a whole number of trades, 1 or more")
     tail = rule["tail"]
-    if not isinstance(tail, dict) or set(tail) != TAIL_KEYS:
-        raise BadRule(f"RULE: tail needs exactly {sorted(TAIL_KEYS)}")
+    if not isinstance(tail, dict) or set(tail) - {"max_ratio"} != TAIL_KEYS:
+        raise BadRule(f"RULE: tail needs exactly {sorted(TAIL_KEYS)}, and max_ratio when it declares one")
+    if "max_ratio" in tail and (isinstance(tail["max_ratio"], bool) or tail["max_ratio"] != TAIL_MAX_RATIO):
+        raise BadRule(f"RULE: tail.max_ratio is {TAIL_MAX_RATIO}, or absent for one year")
     if tail["per_year"] != "sample" and (not isinstance(tail["per_year"], int) or tail["per_year"] < 1):
         raise BadRule("RULE: tail.per_year is a whole number or 'sample'")
     if not isinstance(rule["delta"], bool):
@@ -204,6 +215,47 @@ def _check_years(years) -> None:
 
 def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+_ITEM = re.compile(r"_item(\d+)\.py$")
+
+
+def _assigned(tree: ast.Module, name: str) -> ast.expr | None:
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == name for t in node.targets
+        ):
+            return node.value
+    return None
+
+
+def tail_boundary_problems(scripts) -> list[str]:
+    """What is wrong with each item script's tail bar for its item number: one from
+    `TAIL_MAX_RATIO_FROM` on that declares a `RULE` must declare `tail.max_ratio`, and one before it
+    must not. Parsed, never imported. An observation reads at the bars of the study it replays and a
+    forecast declares no `RULE`, so neither is held to the boundary."""
+    out = []
+    for path in scripts:
+        found = _ITEM.search(Path(path).name)
+        if not found:
+            continue
+        item = int(found.group(1))
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+        value = _assigned(tree, "RULE")
+        if value is None or _assigned(tree, "OBSERVATION") is not None:
+            continue
+        try:
+            tail = ast.literal_eval(value).get("tail")
+        except (ValueError, AttributeError):
+            tail = None
+        declared = isinstance(tail, dict) and "max_ratio" in tail
+        if item >= TAIL_MAX_RATIO_FROM and not declared:
+            out.append(f"item{item} ({Path(path).name}): RULE must declare tail.max_ratio {TAIL_MAX_RATIO}")
+        elif item < TAIL_MAX_RATIO_FROM and declared:
+            out.append(
+                f"item{item} ({Path(path).name}): declared before {TAIL_MAX_RATIO_FROM}, so no tail.max_ratio"
+            )
+    return out
 
 
 def read_rule(script: Path) -> dict | None:
@@ -294,7 +346,7 @@ def judge_part(rule: dict, rows: list[dict], min_n: int, so_far: list[dict] | No
     per_year = per_year_of(tail_rows) if tail["per_year"] == "sample" else tail["per_year"]
     tail_out = ck.tail_check(
         [r["net"] for r in tail_rows], per_year=per_year, min_n=min_n, resamples=tail["resamples"],
-        seed=tail["seed"],
+        seed=tail["seed"], max_ratio=tail.get("max_ratio", 1.0),
     )  # fmt: skip
     tail_out["reads"] = "so far" if so_far is not None else "this part"
     delta = (
