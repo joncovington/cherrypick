@@ -830,3 +830,7 @@ file. The early items' provisional looks and pass tests are in
 ### 156. A video's laddered SPX iron condor: one opened each Tuesday 45 days out with its shorts at the expected move, at most four open, held to settlement
 
 [Declaration](items/item156.md)
+
+### 157. Credit-spread selectors on the owner's 2:1 structure, from 2020, on the names the chain store holds
+
+[Declaration](items/item157.md)
