@@ -250,7 +250,7 @@ class Meic:
             meic_replay.LEG_ROOTS,
         )
         self.cfg = paper.load_base_config()
-        registry = registry or study_registry(paper.load_profiles())
+        registry = registry or study_registry({"profiles": paper.load_profiles()})
         self.params = paper._merged_params(self.cfg, (registry.get("profiles") or registry)[LIVE])
 
     def leg_quotes(self, sample: dict) -> dict:

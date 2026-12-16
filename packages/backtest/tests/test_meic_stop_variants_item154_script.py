@@ -251,3 +251,12 @@ def test_the_study_does_not_go_quiet(tmp_path, flat_rate, meic):
     with StallGuard(limit=5 * STEP) as guard:
         _fills(run, tmp_path, meic)
     guard.assert_quiet()
+
+
+def test_meic_reads_the_machine_registry_it_is_not_handed(monkeypatch):
+    # The study run builds `Meic()` with no registry: it reads `paper.load_profiles()`, which returns
+    # the arms themselves, not a document with a `profiles` key.
+    paper = pytest.importorskip("cherrypick.meic.paper")
+    monkeypatch.setenv("MEIC_CONFIG", str(MEIC_EXAMPLE))
+    monkeypatch.setattr(paper, "load_profiles", lambda: {"pm-200": dict(PM200)})
+    assert m.Meic().params["stop_trigger_ratio"] == 2.0
