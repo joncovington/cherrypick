@@ -838,3 +838,7 @@ file. The early items' provisional looks and pass tests are in
 ### 158. Item 42's break-even condor alone, read once from 2020 on the three bars
 
 [Declaration](items/item158.md)
+
+### 160. MEIC's live rule with no credit floor at 10, 15, 20, 25 and 30 wide, by VIX band and by premium band, against live, from 2020
+
+[Declaration](items/item160.md)
