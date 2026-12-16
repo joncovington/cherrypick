@@ -29,6 +29,7 @@ import { MeicSummary } from "../../pages/Meic/SummarySlide";
 import { MeicHistoryTable, MeicPositionsTable, type MeicScope } from "../../pages/Meic/MeicTables";
 import { PerformanceSlide } from "../../components/performance/PerformanceSlide";
 import { RegimeCutsTab } from "../../components/RegimeCutsTab";
+import { MeicTradeReportTab } from "../../pages/Meic/MeicTradeReport";
 import { ModuleFrame } from "../ModuleFrame";
 import { MEIC_SLIDES, type MeicSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -371,6 +372,7 @@ export function MeicLightbox({ slide }: { slide: string }) {
         </>
       ),
     },
+    { id: "report", label: MEIC_LABEL.report, render: () => <MeicTradeReportTab mode={mode} arm={profile} symbol={symbol} /> },
     { id: "costs", label: MEIC_LABEL.costs, render: () => <ModuleCosts module="meic" mode={mode} era={era} arm={profile} /> },
     { id: "changes", label: MEIC_LABEL.changes, render: () => <ChangesSlide module="meic" /> },
     { id: "positions", label: MEIC_LABEL.positions, render: () => <MeicPositionsTable mode={mode} scope={scopeArgs} /> },

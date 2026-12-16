@@ -63,7 +63,7 @@ decisions per symbol, one shared account-wide risk budget.
   by extending `cherrypick.core.fees`, never by hardcoding here.
 - **The orchestrator boundary is strict.** It runs this module by subprocess for paper collection, fires
   `meic-paper`, watchdogs it and the streamer, and runs the `meic-live` tick (entries from a
-  human's arm record only); it also runs `meic-fee-reconcile`, `meic-regime-cuts`, the suite's
+  human's arm record only); it also runs `meic-fee-reconcile`, `meic-regime-cuts`, `meic-trade-report`, the suite's
   `settle-overdue-live` and, while `paper.live_smoke.enabled`, `meic-live-smoke` (`live_smoke --yes`,
   the dry run that places nothing, its argv built by the orchestrator), and reads `paper_trades.db`
   for reporting. It **never

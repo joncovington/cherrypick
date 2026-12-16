@@ -41,6 +41,7 @@ export * from "./types/meicLiveGap.js";
 export * from "./types/liveToday.js";
 export * from "./types/liveArming.js";
 export * from "./types/regimeCuts.js";
+export * from "./types/tradeReport.js";
 export * from "./types/fliesAgent.js";
 export * from "./types/fliesEvidence.js";
 export * from "./types/openingRange.js";

@@ -177,6 +177,7 @@ CATCHUP_MINUTES = {
     # The nightly regime-cuts artifact (flies, meic; 2026-09-19). One caught up at 20:00 still serves
     # the console; past that the next session rewrites it.
     "regime-cuts": 240,
+    "trade-report": 240,
     # The vendor-edition collector (the market-report fixture feed). An edition fetched late is
     # still the same edition, so the morning pair catches up to mid-morning; the retry is the
     # second chance, not a second request (a day already saved is skipped). The evening chart
@@ -1702,6 +1703,24 @@ def derive_jobs(
                     cwd=root,
                     at_et=str(cuts_at),
                     catchup_minutes=CATCHUP_MINUTES["regime-cuts"],
+                    trading_days_only=True,
+                ),
+            )
+
+        # The nightly trade-analysis report (meic first): declared in the module's paper block like the
+        # cuts, `trade_report_at` and `trade_report_argv`; a module that declares neither gets no job.
+        report_at = paper.get("trade_report_at")
+        report_argv = paper.get("trade_report_argv")
+        if report_at and report_argv:
+            add(
+                f"{name}-trade-report",
+                lambda name=name, root=root, report_at=report_at, report_argv=report_argv: JobSpec(
+                    id=f"{name}-trade-report",
+                    argv=(pythonw, *report_argv),
+                    kind=KIND_DAILY,
+                    cwd=root,
+                    at_et=str(report_at),
+                    catchup_minutes=CATCHUP_MINUTES["trade-report"],
                     trading_days_only=True,
                 ),
             )
