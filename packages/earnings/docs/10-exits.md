@@ -183,6 +183,33 @@ and the target, grouped by measurement-break interval.
 Any close decided on **cached** quotes is re-priced through the broker before it is recorded. The
 decision is the cache's; the price on the ledger should be one we could actually have traded.
 
+### Replaying an exit rule
+
+`python -m cherrypick.earnings.exit_replay derive --strategy <name> --policy <policy>` replays a
+named exit policy over a strat_test book's recorded marks and compares it with what the book did.
+The policies are a table in `exit_replay.POLICIES`: `control`; `protect-breakeven` and
+`protect-half`, which arm once an executable mark reaches half the strategy's profit target and then
+close at breakeven, or at half the best share of credit seen since arming; and `hold-1` and
+`hold-2`, which close at the first executable mark of the first or second session after entry,
+whatever its P&L.
+
+- **What is replayed:** executable marks only (usable, after the entry session, at or after
+  `exec_window_start`). The first mark where the policy triggers before the recorded close closes the
+  trade there; otherwise the recorded exit stands.
+- **Tick cadence:** a trigger between two loop ticks lands on the next one, as it would have live.
+- **Cost basis of `derived_net`:** the mark's `exit_debit` at mid, less the trade's recorded
+  `entry_cost` and `exit_cost`. Exit slippage is not recomputed (no per-leg quotes on a mark), so
+  `derived_net` is its own figure, shown beside `recorded_net` and on no console surface.
+- **Not derivable:** a trade entered before `scanner.MID_EXIT_FROM` (natural exit basis), or with a
+  session the policy must read and no executable mark in it. Both are excluded and counted.
+- **Validation:** every result re-derives the control's own profit target and stop from the same
+  marks and lists, by order id, the trades whose recorded exit it cannot reproduce (most are exits
+  the execution gate held, or exits other rules took first).
+
+Totals are grouped by measurement-break interval, with a clustered interval on the per-trade
+difference. The replay writes nothing, and a policy that does well here is a proposal for its own
+declared boundary, not a change.
+
 ### The exit_reason taxonomy
 
 Every close records one, on the trade itself (`trades.exit_reason`), since a position held across
