@@ -834,3 +834,7 @@ file. The early items' provisional looks and pass tests are in
 ### 157. Credit-spread selectors on the owner's 2:1 structure, from 2020, on the names the chain store holds
 
 [Declaration](items/item157.md)
+
+### 158. Item 42's break-even condor alone, read once from 2020 on the three bars
+
+[Declaration](items/item158.md)
