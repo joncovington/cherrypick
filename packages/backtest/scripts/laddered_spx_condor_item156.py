@@ -40,7 +40,7 @@ REPLAY_CORRECTIONS = ()
 RULE = {
     "t_bar": 2.0,
     "min_n": 100,
-    "tail": {"per_year": "sample", "resamples": 10_000, "seed": 156},
+    "tail": {"per_year": "sample", "resamples": 10_000, "seed": 156, "max_ratio": 2.0},
     "delta": True,
     "splits": [],
     # More than this share of the eligible entries unpriced is no verdict.

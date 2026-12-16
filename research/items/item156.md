@@ -56,7 +56,7 @@ claim that holding beats taking half can be read.
 - **Window:** one run from 2020-01-07 to the last Tuesday whose expiry has settled. The end-of-day
   chains start in 2020, so `RULE` splits `[]`: judged once, no design part.
 - **Pass-or-fail rule** (`RULE`): the kit's capital, tail and delta bars on `ladder`'s trades. t bar 2,
-  at least 100 trades, the tail at the sample's own trades a year with 10,000 resamples, seed 156.
+  at least 100 trades, the tail at the sample's own trades a year with 10,000 resamples, seed 156; the 99th-percentile one-year drawdown under two years of mean net.
   More than 10% of eligible entries unpriced is no verdict.
 - **Coverage floor:** an entry chain below `storequality.meets`' floor (60% of quotes two-sided, 15
   strikes a side) is not entered and counts as unpriced.
@@ -100,7 +100,7 @@ claim that holding beats taking half can be read.
   "measure": "each Tuesday from 2020 that is a full session, an SPXW condor at the close expiring on the Friday 45 days out: shorts nearest the forward less and plus the expected move from the at-the-money IV, a $20 put spread and a $10 call spread, taken only while fewer than four are open; a side bought back at the first close its vertical costs $0.20 or less at mid, the rest settled at SPX's official close; read on net after core's fees and slippage over the put width less the credit",
   "expected": "strikes at the expected move are crossed less often than priced and the wider put spread leans into SPX's drift, so the laddered condor earns over the bill on its risk, over its financed delta, without a tail a year cannot earn back",
   "sample": "one run from 2020-01-07 to the last Tuesday whose expiry has settled, no split, judged once; < 100 trades = no verdict; > 10% of eligible entries unpriced = no verdict; item 59's exits on the same entries reported beside, never judged",
-  "rule": "RULE: splits [], the kit's capital, tail and delta bars on ladder, t bar 2, min 100 trades, tail a year at the sample's rate, 10,000 resamples, seed 156; coverage max skipped share 0.10",
+  "rule": "RULE: splits [], the kit's capital, tail and delta bars on ladder, t bar 2, min 100 trades, tail a year at the sample's rate, 10,000 resamples, seed 156, drawdown under two years of mean net; coverage max skipped share 0.10",
   "mechanism": "implied volatility above realized pays a seller whose shorts sit at the one-standard-deviation move; weekly entries spread the timing, the cap bounds the book, and holding to settlement keeps the whole credit on the trades that never come close",
   "card": {
     "purpose": "Test a condor routine shown on a live options show: a new SPX condor every Tuesday about six weeks out at the expected move, at most four open, held to the end.",
