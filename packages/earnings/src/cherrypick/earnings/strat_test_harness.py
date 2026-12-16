@@ -58,6 +58,7 @@ from datetime import datetime as _dt
 from cherrypick.earnings import (
     costs,
     db_paper,
+    filtered_arm,
     management,
     rank_strategies,
     scanner,
@@ -351,10 +352,52 @@ def _book_tag(config: dict, strategy_name: str) -> str:
     return TEST_PROFILE
 
 
+def _open_filtered_twin(
+    scan_date: str, symbol: str, strategy_name: str, save_spec: dict, scaled_legs
+) -> dict:
+    """Open the filtered arm's twin of a saved control entry, or record why not (#2110).
+
+    Called only after the control's save succeeded. Writes only under the arm's own tag: a skip is an
+    execution-stage `filter_skip` drop, a failed save a `save_trade_failed` drop, and nothing here
+    touches the control's rows or result lists, nor raises into the control's path."""
+    arm = filtered_arm.tag(strategy_name)
+    try:
+        names = filtered_arm.skips(strategy_name, save_spec)
+        if names:
+            reason = f"filter_skip: {', '.join(names)}"
+            _log_scan_row(
+                scan_date, symbol, strategy_name, arm, stage="execution", outcome="dropped", reason=reason
+            )
+            return {"symbol": symbol, "strategy": strategy_name, "opened": False, "reason": reason}
+        twin = filtered_arm.twin_spec(save_spec, strategy_name)
+        saved = db_paper.cmd_save_trade(argparse.Namespace(data=json.dumps(twin)))
+        if not saved.get("ok"):
+            reason = f"save_trade_failed: {saved.get('error')}"
+            _log_scan_row(
+                scan_date, symbol, strategy_name, arm, stage="execution", outcome="dropped", reason=reason
+            )
+            return {"symbol": symbol, "strategy": strategy_name, "opened": False, "reason": reason}
+        _register_open_legs(twin["order_id"], scaled_legs)
+        _log_scan_row(scan_date, symbol, strategy_name, arm, stage="execution", outcome="opened", reason=None)
+        return {"symbol": symbol, "strategy": strategy_name, "opened": True, "order_id": twin["order_id"]}
+    except Exception as exc:
+        return {
+            "symbol": symbol,
+            "strategy": strategy_name,
+            "opened": False,
+            "reason": f"unexpected_error: {exc}",
+        }
+
+
 def _is_strat_test_book(profile: str | None) -> bool:
     """True for any strat_test book tag -- the single combined tag or a
     per-strategy strat_test:<name> tag -- so run_closes sweeps them all."""
     return bool(profile) and (profile == TEST_PROFILE or profile.startswith(TEST_PROFILE + ":"))
+
+
+def _is_managed_book(profile: str | None) -> bool:
+    """A book this module manages: a strat_test book or the filtered arm (#2110), never `advised:`."""
+    return _is_strat_test_book(profile) or filtered_arm.is_arm(profile)
 
 
 def _summarize_skips(reasons: list[str]) -> str:
@@ -653,6 +696,7 @@ def cmd_run_entries(args) -> dict:
 
     opened: list[dict] = []
     skipped: list[dict] = []
+    filtered: list[dict] = []  # the filtered arm's own outcomes, apart from the control's lists
 
     verdict = universe.load()  # read once: every refusal this run names the same file
 
@@ -837,6 +881,10 @@ def cmd_run_entries(args) -> dict:
                         "entry_cost": entry_costs["total_cost"],
                     }
                 )
+                if filtered_arm.applies(strategy_name, scan_date):
+                    filtered.append(
+                        _open_filtered_twin(scan_date, symbol, strategy_name, save_spec, scaled_legs)
+                    )
             except Exception as exc:
                 # One candidate's unexpected failure (e.g. an order-building edge case)
                 # must not lose every other candidate's already-accumulated results for
@@ -872,6 +920,7 @@ def cmd_run_entries(args) -> dict:
         "portfolio_mode": portfolio_mode,
         "opened": opened,
         "skipped": skipped,
+        "filtered": filtered,
         # The verdict this run gated on (universe.py): its date, or why it could not gate.
         "universe": {
             "updated_on": verdict.get("updated_on"),
@@ -954,7 +1003,7 @@ def cmd_run_closes(args) -> dict:
     config = scanner._load_config()
     _capture_market_context(scanner.et_today().isoformat())  # close-session morning VIX for the analysis
     positions = db_paper.cmd_get_open_positions(argparse.Namespace())["positions"]
-    positions = [p for p in positions if _is_strat_test_book(p.get("arm"))]
+    positions = [p for p in positions if _is_managed_book(p.get("arm"))]
 
     closed: list[dict] = []
     skipped: list[dict] = []

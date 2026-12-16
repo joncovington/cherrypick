@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Earnings runs the season review's entry filters as a paper arm.** From 2026-12-21,
+  `filtered:iron_condor` and `filtered:iron_fly` open a copy of each control entry the filters keep
+  (dispersion at or above 0.10 skips both; cheap options also skip the condor). The control books are
+  unchanged, and the arm is shown apart from them on the console and in review.
 - **A path fetch whose sample the vendor leaves with the same hole twice is done, not failed.** A path
   missing a middle session the vendor answers with no data (`path_gap`) is now one of the settled
   refusals, so a repeat pass that finds only those holes again ends done with a warning instead of

@@ -58,12 +58,19 @@ to late 2024. Small/mid-caps with only monthlies may legitimately fail the front
   entry scan runs tradable names first; a missing or stale verdict refuses everything.
 Full text: [docs/reference.md](docs/reference.md), same heading.
 
+## The filtered arm
+
+`filtered:<strategy>` (`filtered_arm.py`, #2110) twins each `iron_condor` and `iron_fly` control entry
+the season review's filters keep, from 2026-12-21. The twin is saved after the control and never
+changes it; the arm is set apart from every pooled figure. Rules and timeline:
+[docs/measurement-boundaries.md](docs/measurement-boundaries.md).
+
 ## Past advised twins
 
 Rows tagged `advised:<experiment name>:<strategy>` (and the older `advised:strat_test:<strategy>`)
 came from the advisor's paper experiments, which are gone (none was open when they went). They are
 history: each keeps its own arm and `trades.advice_params`, never pools into strat_test or is paired
-against it (the verdict reads strat_test books alone), and the loop no longer manages or opens one (`paper_loop.managed_book` answers strat_test books alone). A row's
+against it (the verdict reads strat_test books alone), and the loop no longer manages or opens one (`paper_loop.managed_book` answers strat_test books and the filtered arm). A row's
 `advice_params` no longer reaches management, and a config's leftover `advice` block is ignored.
 
 ## Orchestrator & shared core

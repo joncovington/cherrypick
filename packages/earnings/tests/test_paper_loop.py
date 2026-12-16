@@ -165,8 +165,8 @@ def test_a_management_tick_records_its_vital_signs(priced):
     assert row["open_capital"] == 500.0
 
 
-def test_only_strat_test_books_are_managed():
-    """A past `advised:` twin is history: the loop manages strat_test books alone."""
+def test_only_strat_test_books_and_the_filtered_arm_are_managed():
+    """A past `advised:` twin is history: the loop manages strat_test books and the filtered arm."""
     assert paper_loop.managed_book("strat_test:iron_fly") is True
     assert paper_loop.managed_book("advised:fly-target-early:iron_fly") is False
     assert paper_loop.managed_book("advised:strat_test:iron_fly") is False
@@ -343,6 +343,17 @@ def test_the_tick_execution_cap_defers_the_rest_to_the_next_tick(priced):
 
     assert len(db_paper.cmd_get_open_positions(_ns())["positions"]) == 2
     paper_loop.run_iteration(CONFIG, at("10:01"))
+    assert db_paper.cmd_get_open_positions(_ns())["positions"] == []
+
+
+def test_the_filtered_arm_closes_on_its_own_cap_and_leaves_the_control_s_unchanged(priced):
+    """Three control and three filtered positions all due to close: the cap is 3 a tick, each family
+    its own (#2110), so the control closes exactly the three it would without the arm."""
+    for i in range(3):
+        open_trade(order_id=f"C{i}")
+        open_trade(order_id=f"F{i}", profile="filtered:iron_fly")
+    priced(quotes_pricing(3.00))
+    paper_loop.run_iteration(CONFIG, at("10:00"))
     assert db_paper.cmd_get_open_positions(_ns())["positions"] == []
 
 

@@ -49,6 +49,7 @@ from cherrypick.earnings import (
     costs,
     db_paper,
     dividends,
+    filtered_arm,
     management,
     provider,
     scanner,
@@ -261,9 +262,15 @@ def _ns(**kwargs):
 
 
 def managed_book(profile: str | None) -> bool:
-    """Whether this loop manages the book: a strat_test book. A past `advised:` twin is history
-    (the advisor's experiment loop is gone, and none is open), so it is not managed here."""
-    return harness._is_strat_test_book(profile or "")
+    """Whether this loop manages the book: a strat_test book or the filtered arm (#2110). A past
+    `advised:` twin is history (the advisor's experiment loop is gone, and none is open), so it is not
+    managed here."""
+    return harness._is_managed_book(profile or "")
+
+
+def _family(trade: dict) -> str:
+    """The cap family a position's executions count in: the filtered arm, or the control books."""
+    return "filtered" if filtered_arm.is_arm(trade.get("arm")) else "control"
 
 
 def open_positions() -> list[dict]:
@@ -445,6 +452,8 @@ def manage(config: dict, now: datetime, *, phase: str, execute: bool) -> dict:
     max_executions = int(policy.get("max_executions_per_tick", 3) or 3)
 
     marked = actions = fresh = stale = 0
+    # Each family's actions against its own cap: the filtered arm's closes never take the control's (#2110).
+    acted: dict[str, int] = {}
     open_capital = 0.0
     closed: list[dict] = []
 
@@ -511,6 +520,7 @@ def manage(config: dict, now: datetime, *, phase: str, execute: bool) -> dict:
                 )
                 continue
             actions += 1
+            acted[_family(trade)] = acted.get(_family(trade), 0) + 1
             closed.append({"order_id": trade["order_id"], "symbol": trade["symbol"], "reason": settle_reason})
             _record_event(
                 trade,
@@ -571,7 +581,7 @@ def manage(config: dict, now: datetime, *, phase: str, execute: bool) -> dict:
         # past the bell behind it.
         if (
             decision.closes
-            and actions >= max_executions
+            and acted.get(_family(trade), 0) >= max_executions
             and decision.reason not in management.MUST_EXIT
             and not urgent
         ):
@@ -614,6 +624,7 @@ def manage(config: dict, now: datetime, *, phase: str, execute: bool) -> dict:
             continue
 
         actions += 1
+        acted[_family(trade)] = acted.get(_family(trade), 0) + 1
         closed.append({"order_id": trade["order_id"], "symbol": trade["symbol"], "reason": decision.reason})
         _record_event(
             trade,
