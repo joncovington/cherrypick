@@ -172,6 +172,14 @@ assignment-risk closes wait on the gate and its patience.
 contract quotes a zero bid against a stale ask, which is a 200% spread against a 0.35 policy, so a
 settlement routed through `spread_too_wide` would be refused on every tick forever.
 
+**A trade's `max_unrealized_pnl` is not an exit it could have taken.** It moves on every usable
+mark, the entry session's and those before the execution window included, and usable means priced,
+not executable. `python -m cherrypick.earnings.exit_replay missed-targets --strategy <name>` lists
+the strat_test trades that crossed their profit target and closed some other way, gives each first
+crossing one class (`entry_session`, `before_exec_window`, the gate on its `profit_target` event,
+`outranked` or `no_event`), and bands every loser's highest executable mark against half the target
+and the target, grouped by measurement-break interval.
+
 Any close decided on **cached** quotes is re-priced through the broker before it is recorded. The
 decision is the cache's; the price on the ledger should be one we could actually have traded.
 
