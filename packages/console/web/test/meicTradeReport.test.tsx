@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
-import type { TradeReport, TradeReportPayload } from "@console/shared";
-import { TradeReportView, defaultScope } from "../src/pages/Meic/MeicTradeReport";
+import type { TradeReport } from "@console/shared";
+import { SortedBars, TradeLine, TradeReportView } from "../src/pages/Meic/MeicTradeReport";
 import fixture from "./fixtures/meic-trade-report.json";
 
-const payload = fixture as unknown as TradeReportPayload;
+/** The writer's document (`trade_report-paper.json` shape): the server hands the tab one of its scopes. */
+const payload = fixture as unknown as { scopes: TradeReport[] };
 const text = (node: React.ReactElement) => renderToString(node).replace(/<!--\s*-->/g, "");
 
 const TITLES = [
@@ -48,9 +49,20 @@ describe("MEIC trade report", () => {
     expect(text(<TradeReportView report={r} />)).toContain("n/r");
   });
 
-  it("opens on the picked arm, else the pooled scope", () => {
-    expect(defaultScope(payload, null, null)).toBe(0);
-    expect(defaultScope(payload, "arm-a", null)).toBe(1);
-    expect(defaultScope(payload, "nope", null)).toBe(0);
+  it("labels the outliers on the running net and sorts the bars worst to best", () => {
+    const r = payload.scopes[0] as TradeReport;
+    const line = text(<TradeLine points={r.cumulative.points} />);
+    for (const p of r.cumulative.points.filter((p) => p.label)) expect(line).toContain(p.label as string);
+    const bars = text(<SortedBars trades={r.trades_sorted} />);
+    expect(bars.match(/<rect/g)?.length).toBe(r.trades_sorted.length);
+  });
+
+  it("shows the newest hundred trades of a long history, with a way to the rest", () => {
+    const r = structuredClone(payload.scopes[0]) as TradeReport;
+    r.history = Array.from({ length: 150 }, (_, i) => ({ ...(r.history[0] as TradeReport["history"][number]), label: `T${i}` }));
+    const html = text(<TradeReportView report={r} />);
+    expect(html).toContain("T149");
+    expect(html).not.toContain(">T0<");
+    expect(html).toContain("show all 150");
   });
 });

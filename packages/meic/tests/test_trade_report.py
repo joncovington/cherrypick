@@ -164,3 +164,28 @@ def test_set_apart_matches_review():
         "x-advised:",
     ):
         assert trade_report.set_apart_group(arm) == facts.meic_set_apart_group(arm), arm
+
+
+def test_both_writes_paper_and_skips_a_missing_live_ledger(paper, tmp_path, monkeypatch):
+    """The nightly job's own argv on a paper-only install: paper written, live skipped, exit 0."""
+    from pathlib import Path
+
+    from cherrypick.meic import paths
+
+    home = tmp_path / "home2"
+    monkeypatch.setenv("MEIC_DATA_DIR", str(home))
+    monkeypatch.setattr(paths, "paper_db_path", lambda: Path(paper))
+    monkeypatch.setattr(paths, "live_db_path", lambda: home / "absent" / "meic_trades.db")
+    assert trade_report.main(["--write", "--both"]) == 0
+    assert (home / trade_report.PAPER_FILE).exists()
+    assert not (home / trade_report.LIVE_FILE).exists()
+
+
+def test_live_reads_the_current_era_and_its_own_fill_text(live):
+    conn = sqlite3.connect(live)
+    _insert(conn, 9, arm="live", live_arm="bp-10k", era="sample")
+    conn.commit()
+    conn.close()
+    doc = trade_report.build(_ro(live), live=True, vix=_VIX)
+    assert sum(s["footnote"]["trades"] for s in doc["scopes"]) == 3
+    assert all(s["fill_and_cost"] == trade_report.FILL_AND_COST["live"] for s in doc["scopes"])

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import type { Nr, TradeReport, TradeReportIdea, TradeReportPayload, TradeReportWithheld, TradingMode } from "@console/shared";
+import type { Nr, TradeReport, TradeReportIdea, TradeReportWithheld, TradingMode } from "@console/shared";
 import { useMeicTradeReport } from "../../lib/api";
 import { Card, DataCard, PnlCell, fmtMoney } from "../../components/DataTable";
-import { BarChart, LineChart } from "../../components/Charts";
+import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG } from "../../components/Charts";
+import { niceTicks } from "../../components/chart/scales";
 import { SessionCalendar } from "../../components/performance/SessionCalendar";
 import { Tile } from "../../components/performance/Tile";
 import { TileGrid } from "../../components/performance/TileGrid";
@@ -21,8 +22,8 @@ function money(v: Nr): string {
   return v === NR ? NR : fmtMoney(v);
 }
 
-function pct(v: Nr): string {
-  return v === NR ? NR : v === null ? "—" : `${(v * 100).toFixed(0)}%`;
+function pct(v: Nr, digits = 0): string {
+  return v === NR ? NR : v === null ? "—" : `${(v * 100).toFixed(digits)}%`;
 }
 
 function ratio(v: Nr): string {
@@ -33,13 +34,119 @@ function isWithheld(s: unknown): s is TradeReportWithheld {
   return typeof s === "object" && s !== null && (s as { withheld?: unknown }).withheld === true;
 }
 
-/** The scope to open on: the picked arm (paper) or arm and symbol (live), else the first. */
-export function defaultScope(data: TradeReportPayload, arm: string | null, symbol: string | null): number {
-  const i = data.scopes.findIndex(
-    (s) => (arm === null || s.scope.arm === arm) && (symbol === null || data.mode === "paper" || s.scope.symbol === symbol),
+/** The running net, a point a trade in close order, its outliers labelled on the line. */
+export function TradeLine({ points }: { points: TradeReport["cumulative"]["points"] }) {
+  if (points.length < 2) return <p className="muted">not enough trades yet</p>;
+  const width = 1150;
+  const height = 280;
+  const m = { l: 62, r: 12, t: 50, b: 50 };
+  const ys = points.map((p) => p.running);
+  const lo0 = Math.min(0, ...ys);
+  const hi0 = Math.max(0, ...ys);
+  const pad = (hi0 - lo0 || 1) * 0.1;
+  const lo = lo0 - pad;
+  const hi = hi0 + pad;
+  const X = (i: number) => m.l + (i / (points.length - 1)) * (width - m.l - m.r);
+  const Y = (v: number) => m.t + ((hi - v) / (hi - lo || 1)) * (height - m.t - m.b);
+  const line = points.map((p, i) => `${X(i).toFixed(1)},${Y(p.running).toFixed(1)}`).join(" ");
+  // Labels that sit close along the line are stepped apart, so a cluster of losses stays readable.
+  const labelled = points.map((p, i) => ({ p, i })).filter(({ p }) => p.label);
+  const step = new Map<number, number>();
+  labelled.forEach(({ i }, k) => {
+    const prev = labelled[k - 1];
+    const near = prev !== undefined && X(i) - X(prev.i) < 260;
+    step.set(i, near ? (step.get(prev.i) ?? 0) + 1 : 0);
+  });
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="running net by trade" className="tr-chart">
+      {niceTicks(lo, hi, 4).map((v) => (
+        <g key={v}>
+          <line x1={m.l} y1={Y(v)} x2={width - m.r} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
+          <text x={4} y={Y(v) + 3} {...AXIS_FONT}>
+            {fmtMoney(v)}
+          </text>
+        </g>
+      ))}
+      <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth={1.6} />
+      {points.map((p, i) =>
+        p.label ? (
+          <g key={`${p.label}-${i}`}>
+            {(step.get(i) ?? 0) > 0 && (
+              <line
+                x1={X(i)}
+                y1={Y(p.running)}
+                x2={X(i)}
+                y2={(p.net < 0 ? Y(p.running) + 6 : Y(p.running) - 6) + (p.net < 0 ? 1 : -1) * 14 * (step.get(i) ?? 0)}
+                stroke={CHART_GRID_STRONG}
+              />
+            )}
+            <circle cx={X(i)} cy={Y(p.running)} r={4} fill={p.net < 0 ? "var(--neg)" : "var(--pos)"} />
+            <text
+              x={X(i)}
+              y={(p.net < 0 ? Y(p.running) + 16 : Y(p.running) - 8) + (p.net < 0 ? 1 : -1) * 14 * (step.get(i) ?? 0)}
+              textAnchor={i > points.length * 0.8 ? "end" : i < points.length * 0.2 ? "start" : "middle"}
+              {...AXIS_FONT}
+              fontSize={11}
+            >
+              {`${p.label} ${fmtCash(p.net)}`}
+            </text>
+          </g>
+        ) : null,
+      )}
+      <text x={m.l} y={height - 6} {...AXIS_FONT}>
+        {points[0]?.session ?? ""}
+      </text>
+      <text x={width - m.r} y={height - 6} textAnchor="end" {...AXIS_FONT}>
+        {`${points[points.length - 1]?.session ?? ""} · ${points.length} trades`}
+      </text>
+    </svg>
   );
-  return i < 0 ? 0 : i;
 }
+
+/** Every trade's net, worst to best, one bar a trade. */
+export function SortedBars({ trades }: { trades: TradeReport["trades_sorted"] }) {
+  if (trades.length === 0) return <p className="muted">no trades yet</p>;
+  const width = 1150;
+  const height = 200;
+  const m = { l: 62, r: 12, t: 10, b: 20 };
+  const ys = trades.map((t) => t.net);
+  const lo = Math.min(0, ...ys);
+  const hi = Math.max(0, ...ys);
+  const Y = (v: number) => m.t + ((hi - v) / (hi - lo || 1)) * (height - m.t - m.b);
+  const w = (width - m.l - m.r) / trades.length;
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="every trade's net, sorted" className="tr-chart">
+      {niceTicks(lo, hi, 4).map((v) => (
+        <g key={v}>
+          <line x1={m.l} y1={Y(v)} x2={width - m.r} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
+          <text x={4} y={Y(v) + 3} {...AXIS_FONT}>
+            {fmtMoney(v)}
+          </text>
+        </g>
+      ))}
+      {trades.map((t, i) => (
+        <rect
+          key={i}
+          x={m.l + i * w}
+          width={Math.max(w - (w > 3 ? 1 : 0), 0.5)}
+          y={Math.min(Y(t.net), Y(0))}
+          height={Math.max(Math.abs(Y(t.net) - Y(0)), 0.5)}
+          fill={t.net < 0 ? "var(--neg)" : "var(--pos)"}
+        >
+          <title>{`${t.label ?? ""} ${fmtCash(t.net)}`}</title>
+        </rect>
+      ))}
+      <text x={m.l} y={height - 6} {...AXIS_FONT}>
+        worst
+      </text>
+      <text x={width - m.r} y={height - 6} textAnchor="end" {...AXIS_FONT}>
+        {`best · ${trades.length} trades`}
+      </text>
+    </svg>
+  );
+}
+
+const HISTORY_PAGE = 100;
 
 function Withheld({ w }: { w: TradeReportWithheld }) {
   return (
@@ -90,10 +197,10 @@ function Ideas({ ideas }: { ideas: TradeReportIdea[] }) {
 
 export function TradeReportView({ report }: { report: TradeReport }) {
   const h = report.headline;
-  const cum = report.cumulative.points.map((p, i) => ({ x: String(i).padStart(6, "0"), y: p.running }));
-  const outliers = report.cumulative.points.filter((p) => p.label);
-  const sorted = report.trades_sorted.map((t, i) => ({ x: String(i).padStart(6, "0"), y: t.net }));
+  const [allHistory, setAllHistory] = useState(false);
   const bands = report.bands;
+  const newest = [...report.history].reverse();
+  const history = allHistory ? newest : newest.slice(0, HISTORY_PAGE);
   const s = report.scope;
   return (
     <div className="pf-layout trade-report">
@@ -134,7 +241,7 @@ export function TradeReportView({ report }: { report: TradeReport }) {
           <Tile label="net P&L" value={money(h.net)} />
           <Tile label="avg win / avg loss" value={`${money(h.avg_win)} / ${money(h.avg_loss)}`} />
           <Tile label="profit factor" value={ratio(h.profit_factor)} />
-          <Tile label="top-3 losses' share" value={pct(h.top3_loss_share)} title="the three largest losses ÷ all losses" />
+          <Tile label="top-3 losses' share" value={pct(h.top3_loss_share, 1)} title="the three largest losses ÷ all losses" />
           <Tile label="max drawdown" value={money(h.max_drawdown)} title="over session nets" />
           <Tile
             label={h.counterfactual_label}
@@ -144,8 +251,7 @@ export function TradeReportView({ report }: { report: TradeReport }) {
         </TileGrid>
       </Card>
       <Card title="Cumulative net P&L, by trade" className="lv-12">
-        <LineChart series={[{ label: "running net", points: cum }]} />
-        {outliers.length > 0 && <p className="muted">{outliers.map((p) => `${p.label ?? "?"} ${fmtCash(p.net)}`).join(" · ")}</p>}
+        <TradeLine points={report.cumulative.points} />
         {report.cumulative.stops_before && (
           <p className="muted">stops before {report.cumulative.stops_before}: a trade there has no net (n/r)</p>
         )}
@@ -154,7 +260,7 @@ export function TradeReportView({ report }: { report: TradeReport }) {
         <SessionCalendar days={report.calendar} loopLog={false} />
       </Card>
       <Card title="Every trade, sorted" className="lv-12">
-        <BarChart bars={sorted} />
+        <SortedBars trades={report.trades_sorted} />
       </Card>
       <Card
         title="Bands"
@@ -168,7 +274,7 @@ export function TradeReportView({ report }: { report: TradeReport }) {
           <Withheld w={bands} />
         ) : (
           bands.tables.map((t) => (
-            <div key={t.name} className="table-scroll">
+            <div key={t.name} className="table-scroll tr-band">
               <table className="data-table num-from-1">
                 <thead>
                   <tr>
@@ -264,8 +370,15 @@ export function TradeReportView({ report }: { report: TradeReport }) {
         numFrom={1}
         loading={false}
         rowCount={report.history.length}
+        footer={
+          report.history.length > HISTORY_PAGE ? (
+            <button type="button" className="link-button" onClick={() => setAllHistory((v) => !v)}>
+              {allHistory ? `newest ${HISTORY_PAGE} only` : `show all ${report.history.length} (newest ${HISTORY_PAGE} shown)`}
+            </button>
+          ) : undefined
+        }
       >
-        {report.history.map((r, i) => (
+        {history.map((r, i) => (
           <tr key={`${r.label ?? ""}-${i}`}>
             <td>{r.label}</td>
             <td>{fmtCash(r.entry)}</td>
@@ -293,28 +406,28 @@ export function TradeReportView({ report }: { report: TradeReport }) {
   );
 }
 
+/** The tab: the scope the header picks (paper: the arm, else the pooled `arms`; live: the arm and
+ *  symbol), chosen by the server from the mode's file. The scopes the file holds are listed above it. */
 export function MeicTradeReportTab({ mode, arm, symbol }: { mode: TradingMode; arm: string | null; symbol: string | null }) {
-  const q = useMeicTradeReport(mode);
-  const [picked, setPicked] = useState<number | null>(null);
+  const q = useMeicTradeReport(mode, arm, mode === "live" ? symbol : null);
   const data = q.data;
   if (q.isLoading || data === undefined) return <p className="muted">loading the {mode} report…</p>;
-  if (data.reason !== null || data.scopes.length === 0) return <p className="muted">{data.reason ?? `no ${mode} trades yet`}</p>;
-  const index = Math.min(picked ?? defaultScope(data, arm, symbol), data.scopes.length - 1);
-  const report = data.scopes[index];
-  if (report === undefined) return null;
+  if (data.report === null) return <p className="muted">{data.reason ?? `no ${mode} trades yet`}</p>;
+  const shown = data.report.scope.name;
   return (
     <>
-      <label className="muted">
-        scope{" "}
-        <select value={index} onChange={(e) => setPicked(Number(e.target.value))}>
-          {data.scopes.map((s, i) => (
-            <option key={s.scope.name} value={i}>
-              {s.scope.name} ({s.footnote.trades})
-            </option>
-          ))}
-        </select>
-      </label>
-      <TradeReportView report={report} />
+      <p className="muted tr-scopes">
+        {data.scopes.map((s) => (
+          <span
+            key={s.name}
+            className={`chip ${s.name === shown ? "chip-ok" : ""}`}
+            title={s.name === shown ? "shown: pick another in the header's arm select" : "pick it in the header's arm select"}
+          >
+            {s.name} · {s.trades}
+          </span>
+        ))}
+      </p>
+      <TradeReportView report={data.report} />
     </>
   );
 }

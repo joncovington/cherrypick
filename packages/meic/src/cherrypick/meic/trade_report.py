@@ -22,6 +22,7 @@ import json
 import sqlite3
 import sys
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from cherrypick.core import tradereport as _tr
 
@@ -42,17 +43,6 @@ SPEC: dict = {
         "Sides not stopped expire at the close, or are closed before the bell where the product settles "
         "physically.",
     ],
-    "fill_and_cost": {
-        "text": [
-            "Paper fills at mid less slippage_frac_of_spread (0.125) of each vertical's bid-ask on every open "
-            "and close; the slippage is inside the gross, shown as a measure.",
-            "Fees are the broker schedule's per-contract open and close fees; a live close missing its "
-            "recorded fee is filled with the schedule's and counted in the footnote.",
-            "Live fills are the broker's own.",
-        ],
-        "caveat": "Paper fills are optimistic by an unknown amount: a resting stop can fill worse than the "
-        "modelled slippage in a fast market, and no paper fill is ever refused.",
-    },
     "bands": [
         {
             "name": "Entry time (ET)",
@@ -86,6 +76,28 @@ SPEC: dict = {
     "exit_reasons": {},
     "counterfactual_multiple": 1.0,
     "idea_status": [],
+}
+
+#: The fill and cost model, per mode: paper's fills are modelled, live's are the broker's.
+FILL_AND_COST: dict[str, dict] = {
+    "paper": {
+        "text": [
+            "Fills at mid less slippage_frac_of_spread (0.125) of each vertical's bid-ask on every open and "
+            "close; the slippage is inside the gross, shown as a measure.",
+            "Fees are the broker schedule's per-contract open and close fees, modelled.",
+        ],
+        "caveat": "Paper fills are optimistic by an unknown amount: a stop can fill worse than the modelled "
+        "slippage in a fast market, and no paper fill is ever refused.",
+    },
+    "live": {
+        "text": [
+            "Fills are the broker's own; the gross is the ledger's from those fills.",
+            "Fees are the broker's once the nightly fee reconcile has run; until then a close missing its "
+            "recorded fee carries the schedule's, flagged est. fee and counted in the footnote.",
+        ],
+        "caveat": "Live is one arm on one symbol at a time: a small sample, and a fee filled from the schedule "
+        "is an estimate until the broker's lines replace it.",
+    },
 }
 
 _WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -252,15 +264,27 @@ def paper_scopes(conn, recs: Sequence[Mapping], era: str) -> list[tuple[dict, li
     return out
 
 
-def live_scopes(recs: Sequence[Mapping]) -> list[tuple[dict, list]]:
+def live_scopes(recs: Sequence[Mapping], era: str) -> list[tuple[dict, list]]:
     groups: dict[tuple[str, str], list] = {}
     for r in recs:
+        if r.get("era") != era:
+            continue
         groups.setdefault((r["arm"], str(r.get("symbol"))), []).append(r)
     out = []
     for (arm, symbol), rs in sorted(groups.items()):
         as_of = max((str(r.get("session")) for r in rs), default=None)
         out.append(
-            ({"mode": "live", "name": f"{arm} · {symbol}", "arm": arm, "symbol": symbol, "as_of": as_of}, rs)
+            (
+                {
+                    "mode": "live",
+                    "name": f"{arm} · {symbol}",
+                    "arm": arm,
+                    "symbol": symbol,
+                    "era": era,
+                    "as_of": as_of,
+                },
+                rs,
+            )
         )
     return out
 
@@ -271,13 +295,11 @@ def build(conn, *, live: bool, era: str | None = None, vix: Mapping[str, float] 
 
     conn.row_factory = sqlite3.Row
     recs = records(conn, vix)
-    if live:
-        scoped = live_scopes(recs)
-    else:
-        scoped = paper_scopes(conn, recs, era or analytics.CURRENT_ERA)
+    era = era or analytics.CURRENT_ERA
+    scoped = live_scopes(recs, era) if live else paper_scopes(conn, recs, era)
     reports = []
     for scope, rs in scoped:
-        spec = dict(SPEC)
+        spec = dict(SPEC, fill_and_cost=FILL_AND_COST["live" if live else "paper"])
         notes = []
         if scope.get("set_apart"):
             notes.append("Set apart from this pooled scope: " + ", ".join(scope["set_apart"]) + ".")
@@ -286,7 +308,7 @@ def build(conn, *, live: bool, era: str | None = None, vix: Mapping[str, float] 
                 f"Paper, era {scope['era']}; a measurement break inside it is listed in the Arms tab."
             )
         else:
-            notes.append("Live, one arm and one symbol; never pooled with paper or another arm.")
+            notes.append(f"Live, era {era}, one arm and one symbol; never pooled with paper or another arm.")
         spec["footnote"] = notes
         reports.append(_tr.build(rs, spec, scope=scope))
     as_of = max((s.get("as_of") or "" for s, _ in scoped), default="") or None
@@ -314,6 +336,9 @@ def _one(live: bool, db: str | None, era: str | None, write: bool) -> tuple[int,
     from cherrypick.meic import paths
 
     path = db or str(paths.live_db_path() if live else paths.paper_db_path())
+    if db is None and not Path(path).exists():
+        # A paper-only install has no live ledger: nothing to report, and nothing failed.
+        return 0, {"ok": True, "mode": "live" if live else "paper", "skipped": f"no ledger at {path}"}
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:

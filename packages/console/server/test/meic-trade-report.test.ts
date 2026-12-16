@@ -23,34 +23,53 @@ function write(mode: string, doc: unknown) {
   fs.writeFileSync(path.join(tmp, "meic", `trade_report-${mode}.json`), JSON.stringify(doc));
 }
 
-const scope = (mode: string, name: string) => ({ scope: { mode, name }, headline: { trades: 3, net: 12.5 } });
+const scope = (mode: string, name: string, arm?: string, symbol?: string) => ({
+  scope: { mode, name, arm, symbol },
+  headline: { trades: 3, net: 12.5 },
+  footnote: { trades: 3 },
+});
 
 describe("readTradeReport", () => {
   it("paper and live never cross", () => {
     write("paper", { mode: "paper", as_of: "2026-12-15", scopes: [scope("paper", "arms")] });
-    write("live", { mode: "live", as_of: "2026-12-14", scopes: [scope("live", "bp-10k · XSP")] });
+    write("live", { mode: "live", as_of: "2026-12-14", scopes: [scope("live", "bp-10k · XSP", "bp-10k", "XSP")] });
     const paper = readTradeReport(config, "paper");
     const live = readTradeReport(config, "live");
     expect(paper.mode).toBe("paper");
-    expect(paper.scopes.map((s) => s.scope.name)).toEqual(["arms"]);
+    expect(paper.report?.scope.name).toBe("arms");
     expect(live.mode).toBe("live");
-    expect(live.scopes.map((s) => s.scope.name)).toEqual(["bp-10k · XSP"]);
-    expect(live.scopes[0]?.headline).toEqual({ trades: 3, net: 12.5 });
+    expect(live.report?.scope.name).toBe("bp-10k · XSP");
+    expect(live.report?.headline).toEqual({ trades: 3, net: 12.5 });
   });
 
   it("refuses a file whose scopes are the other mode's", () => {
     write("live", { mode: "live", as_of: null, scopes: [scope("paper", "arms")] });
     const live = readTradeReport(config, "live");
-    expect(live.scopes).toEqual([]);
+    expect(live.report).toBeNull();
     expect(live.reason).toMatch(/not live/);
   });
 
   it("absent file says so", () => {
     write("paper", { mode: "paper", as_of: "2026-12-15", scopes: [scope("paper", "arms")] });
     const live = readTradeReport(config, "live");
-    expect(live.scopes).toEqual([]);
+    expect(live.report).toBeNull();
     expect(live.reason).toMatch(/no live report yet/);
-    fs.writeFileSync(path.join(tmp, "meic", "trade_report-paper.json"), "{not json");
+    fs.writeFileSync(path.join(tmp, "meic", "trade_report-paper.json"), "{not json, and longer");
     expect(readTradeReport(config, "paper").reason).toMatch(/cannot be read/);
+  });
+
+  it("returns one scope, picked by the header, and lists every scope", () => {
+    write("paper", { mode: "paper", as_of: "2026-12-15", scopes: [scope("paper", "arms"), scope("paper", "bp-10k", "bp-10k")] });
+    expect(readTradeReport(config, "paper", "bp-10k").report?.scope.name).toBe("bp-10k");
+    expect(readTradeReport(config, "paper", "gone").report?.scope.name).toBe("arms");
+    expect(readTradeReport(config, "paper").scopes.map((s) => s.name)).toEqual(["arms", "bp-10k"]);
+    write("live", {
+      mode: "live",
+      as_of: null,
+      scopes: [scope("live", "a · SPX", "a", "SPX"), scope("live", "b · SPX", "b", "SPX"), scope("live", "b · XSP", "b", "XSP")],
+    });
+    expect(readTradeReport(config, "live", "b", "XSP").report?.scope.name).toBe("b · XSP");
+    expect(readTradeReport(config, "live", "b", "QQQ").report?.scope.name).toBe("b · SPX");
+    expect(readTradeReport(config, "live", null, null).report?.scope.name).toBe("a · SPX");
   });
 });

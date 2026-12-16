@@ -115,11 +115,20 @@ export interface TradeReport {
   history: TradeReportHistoryRow[];
 }
 
-/** `GET /api/meic/trade-report?mode=`: the mode's file as written, or why there is none. */
+/** One scope the mode's file holds: its name, arm and symbol (live), and its trade count. */
+export interface TradeReportScopeEntry {
+  name: string;
+  arm: string | null;
+  symbol: string | null;
+  trades: number;
+}
+
+/** `GET /api/meic/trade-report?mode=&arm=&symbol=`: the scope the header picks, as written, and the
+ *  list of every scope in the mode's file. `report` null, with `reason`, when there is none to show. */
 export interface TradeReportPayload {
   mode: TradeReportMode;
   as_of: string | null;
-  scopes: TradeReport[];
-  /** Set when there is no report to show: the file is absent or unreadable. */
+  scopes: TradeReportScopeEntry[];
+  report: TradeReport | null;
   reason: string | null;
 }

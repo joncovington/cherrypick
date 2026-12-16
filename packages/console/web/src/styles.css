@@ -17257,3 +17257,8 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
     letter-spacing: 0.06em;
   }
 }
+
+/* MEIC report tab (pages/Meic/MeicTradeReport.tsx) */
+.tr-chart { width: 100%; height: auto; display: block; }
+.tr-band + .tr-band { margin-top: 18px; }
+.tr-scopes { display: flex; flex-wrap: wrap; gap: 6px; }

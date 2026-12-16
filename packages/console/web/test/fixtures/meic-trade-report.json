@@ -20,11 +20,10 @@
       ],
       "fill_and_cost": {
         "text": [
-          "Paper fills at mid less slippage_frac_of_spread (0.125) of each vertical's bid-ask on every open and close; the slippage is inside the gross, shown as a measure.",
-          "Fees are the broker schedule's per-contract open and close fees; a live close missing its recorded fee is filled with the schedule's and counted in the footnote.",
-          "Live fills are the broker's own."
+          "Fills at mid less slippage_frac_of_spread (0.125) of each vertical's bid-ask on every open and close; the slippage is inside the gross, shown as a measure.",
+          "Fees are the broker schedule's per-contract open and close fees, modelled."
         ],
-        "caveat": "Paper fills are optimistic by an unknown amount: a resting stop can fill worse than the modelled slippage in a fast market, and no paper fill is ever refused."
+        "caveat": "Paper fills are optimistic by an unknown amount: a stop can fill worse than the modelled slippage in a fast market, and no paper fill is ever refused."
       },
       "headline": {
         "trades": 80,
@@ -2764,11 +2763,10 @@
       ],
       "fill_and_cost": {
         "text": [
-          "Paper fills at mid less slippage_frac_of_spread (0.125) of each vertical's bid-ask on every open and close; the slippage is inside the gross, shown as a measure.",
-          "Fees are the broker schedule's per-contract open and close fees; a live close missing its recorded fee is filled with the schedule's and counted in the footnote.",
-          "Live fills are the broker's own."
+          "Fills at mid less slippage_frac_of_spread (0.125) of each vertical's bid-ask on every open and close; the slippage is inside the gross, shown as a measure.",
+          "Fees are the broker schedule's per-contract open and close fees, modelled."
         ],
-        "caveat": "Paper fills are optimistic by an unknown amount: a resting stop can fill worse than the modelled slippage in a fast market, and no paper fill is ever refused."
+        "caveat": "Paper fills are optimistic by an unknown amount: a stop can fill worse than the modelled slippage in a fast market, and no paper fill is ever refused."
       },
       "headline": {
         "trades": 20,
@@ -3481,6 +3479,5 @@
         }
       ]
     }
-  ],
-  "reason": null
+  ]
 }
