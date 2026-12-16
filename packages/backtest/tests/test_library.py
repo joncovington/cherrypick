@@ -1549,7 +1549,10 @@ def test_a_candidate_no_store_holds_longer_keeps_the_suggested_window(world, mon
 
 
 @pytest.mark.parametrize("where", ["skip_events", "avoid_events"])
-@pytest.mark.parametrize(("label", "rule"), [("CPI", library.SUGGESTED), ("FOMC", library.STORE_SPAN), ("MonthEnd", library.STORE_SPAN)])
+@pytest.mark.parametrize(
+    ("label", "rule"),
+    [("CPI", library.SUGGESTED), ("FOMC", library.STORE_SPAN), ("MonthEnd", library.STORE_SPAN)],
+)
 def test_an_event_candidate_keeps_the_suggested_window(world, monkeypatch, label, rule, where):
     """An event whose dates the calendar does not hold over the long window (CPI before 2025) would be
     traded through there; one the calendar holds (FOMC from 2000) or computes (a month's end) is known."""
