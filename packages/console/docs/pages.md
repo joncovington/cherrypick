@@ -1854,8 +1854,8 @@ as GEX is.
 (`cherrypick.meic.trade_report`, contract `cherrypick.core.tradereport`). The reader returns the asked
 mode's file as written and refuses one whose scopes name the other mode, so live never shows paper. A
 missing or unreadable file comes back empty with the reason the tab shows. The tab follows the header's
-Paper/Live toggle and opens on the picked arm (and symbol, live), else the first scope, with a scope
-select beside it. Sections appear in the writer's order. Each avoid or improve row carries its status as a chip,
+Paper/Live toggle and opens on the picked arm (and symbol, live), else the first scope; the scopes the file holds
+are listed above it as chips. Sections appear in the writer's order. Each avoid or improve row carries its status as a chip,
 and a withheld scope says how many of 50 trades it has. The page computes nothing. Made-up states:
 `tools/states/meic-trade-report-paper.json` and `-live.json`.
 

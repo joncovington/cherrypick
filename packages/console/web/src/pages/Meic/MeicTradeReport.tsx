@@ -384,9 +384,11 @@ export function TradeReportView({ report }: { report: TradeReport }) {
             <td>{fmtCash(r.entry)}</td>
             <td>{fmtCash(r.exit)}</td>
             <td>{fmtCash(r.gross)}</td>
-            <td>{fmtMoney(r.fees)}</td>
-            <td>{fmtMoney(r.settlement)}</td>
-            <td title={r.slippage_basis === "in_gross" ? "inside the gross; shown as a measure" : undefined}>{fmtMoney(r.slippage)}</td>
+            <td>{r.fees === null ? NR : fmtMoney(r.fees)}</td>
+            <td>{r.settlement === null ? NR : fmtMoney(r.settlement)}</td>
+            <td title={r.slippage_basis === "in_gross" ? "inside the gross; shown as a measure" : undefined}>
+              {r.slippage === null ? NR : fmtMoney(r.slippage)}
+            </td>
             <td>
               <PnlCell v={r.net} />
             </td>
