@@ -12,7 +12,9 @@ Usage:
 
 `--json` prints the verdict model (verdict.py) the console's strategies page renders -- every
 strategy's book, flagged rows excluded unless asked for. It ignores --profile and
---strategy: the verdict is the whole book or it is not comparable across arms.
+--strategy: the verdict is the whole book or it is not comparable across arms. The filtered arm
+(`filtered:<strategy>`) is not a strat_test book and is read against its control by
+`python -m cherrypick.earnings.filtered_arm`.
 """
 
 import argparse

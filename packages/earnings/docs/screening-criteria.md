@@ -151,6 +151,8 @@ Cheapest/fastest checks run first (price, then expiration date, both simple look
 A gate the screen already passes but proposes to tighten (a threshold on a recorded covariate) is scored
 forward instead, by `python -m cherrypick.earnings.entry_hypotheses`: the declared hypotheses, their
 design and forward rows, and a verdict once the sample is reached (`docs/measurement-boundaries.md`).
+Two of them also run as a paper arm, `filtered:<strategy>`, read against its control by
+`python -m cherrypick.earnings.filtered_arm`.
 
 Entry screening is judged on the read side. A paired forward book cannot express an entry-side change: a looser
 screen produces a position the control does not hold, so nothing pairs. So the forced-sampling harness
