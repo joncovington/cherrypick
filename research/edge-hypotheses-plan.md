@@ -839,6 +839,10 @@ file. The early items' provisional looks and pass tests are in
 
 [Declaration](items/item158.md)
 
+### 159. Item 81's first-hour persistence, with the 10:30 implied move as a control
+
+[Declaration](items/item159.md)
+
 ### 160. MEIC's live rule with no credit floor at 10, 15, 20, 25 and 30 wide, by VIX band and by premium band, against live, from 2020
 
 [Declaration](items/item160.md)
