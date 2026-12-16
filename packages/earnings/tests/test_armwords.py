@@ -71,7 +71,9 @@ def test_the_same_session_backstop_applies_where_the_strategy_s_close_reads_it(n
 
 def test_the_arms_are_the_registry_s_names_for_the_config():
     names = {a["name"] for a in _doc()["arms"]}
-    assert names == arms_in("earnings", EXAMPLE) == {f"strat_test:{n}" for n in NAMES}
+    # The filtered arm (#2110) is worded once it opens (PR 2); until then the explainer names the strategy arms.
+    strategy_arms = {a for a in arms_in("earnings", EXAMPLE) if a.startswith("strat_test:")}
+    assert names == strategy_arms == {f"strat_test:{n}" for n in NAMES}
 
 
 def test_a_strategy_reads_its_block_over_the_shared_defaults_over_the_code():
