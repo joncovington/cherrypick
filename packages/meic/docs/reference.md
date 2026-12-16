@@ -83,7 +83,7 @@ python run.py ahead --arm control            # the next sessions: what its dated
   writes `data/meic/trade_report-paper.json` or `trade_report-live.json`. Paper and live are never
   in one file. Paper scopes are `arms` (the current era without `control` and `advised:*`, named in
   the footnote) and one scope per arm from its own window. Live scopes are one per arm that took the
-  trade (`live_arm`) and symbol, with no pooled scope; the stored `arm` is never relabelled. Bands:
+  trade (`live_arm`) and symbol, with no pooled scope; a close with no `live_arm` reads under `arm not recorded`. The stored `arm` is never relabelled. Bands:
   entry half-hour (ET), VIX band (`volindex.MEIC_BANDS` on the prior session's Cboe close), net
   credit, wing width, credit ÷ width, short delta at entry, GEX sign, weekday, and two outcome bands
   (side stopped, ending via `analytics.expired_detail`) that are shown and never candidates. Losses

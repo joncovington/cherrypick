@@ -189,3 +189,13 @@ def test_live_reads_the_current_era_and_its_own_fill_text(live):
     doc = trade_report.build(_ro(live), live=True, vix=_VIX)
     assert sum(s["footnote"]["trades"] for s in doc["scopes"]) == 3
     assert all(s["fill_and_cost"] == trade_report.FILL_AND_COST["live"] for s in doc["scopes"])
+
+
+def test_live_close_with_no_recorded_arm_reads_as_such(live):
+    conn = sqlite3.connect(live)
+    _insert(conn, 9, arm="live", live_arm=None)
+    conn.commit()
+    conn.close()
+    names = [s["scope"]["name"] for s in trade_report.build(_ro(live), live=True, vix=_VIX)["scopes"]]
+    assert f"{trade_report.NO_ARM} · XSP" in names
+    assert not [n for n in names if n.startswith("live ")]

@@ -32,6 +32,8 @@ ADVISED_PREFIX = "advised:"
 PAPER_FILE = "trade_report-paper.json"
 LIVE_FILE = "trade_report-live.json"
 POOLED = "arms"
+#: A live close whose arm was never recorded (no `live_arm`): its own scope under this name, never the account's.
+NO_ARM = "arm not recorded"
 
 SPEC: dict = {
     "rules": [
@@ -269,7 +271,8 @@ def live_scopes(recs: Sequence[Mapping], era: str) -> list[tuple[dict, list]]:
     for r in recs:
         if r.get("era") != era:
             continue
-        groups.setdefault((r["arm"], str(r.get("symbol"))), []).append(r)
+        arm = r["arm"] if r.get("live_arm") else NO_ARM
+        groups.setdefault((arm, str(r.get("symbol"))), []).append(r)
     out = []
     for (arm, symbol), rs in sorted(groups.items()):
         as_of = max((str(r.get("session")) for r in rs), default=None)
