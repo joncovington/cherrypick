@@ -101,13 +101,28 @@ def meic_set_apart_group(arm: str) -> str | None:
     return None
 
 
+EARNINGS_SET_APART_PREFIXES = {"advised:": "advised", "filtered:": "filtered"}
+
+
+def earnings_set_apart_group(arm: str) -> str | None:
+    """The group an earnings arm is set apart in, or None for a strategy arm a pooled figure adds up.
+
+    The past advisor twins (`advised:<strategy>`) and the filtered arm (`filtered:<strategy>`, #2110)
+    trade the same events as the strategy arms, so pooling them would count those events twice. The
+    console's `earningsSetApartGroup` is the same rule."""
+    for prefix, group in EARNINGS_SET_APART_PREFIXES.items():
+        if (arm or "").startswith(prefix):
+            return group
+    return None
+
+
 # Module -> (ledger schema, does it settle within the session?, optionally the rule that sets arms apart
 # from its pooled figures). The 0DTE modules are complete at the close; earnings carries overnight,
 # which is the whole reason a session has two passes.
 MODULES = {
     "meic": {"schema": "meic_ic", "settles_intraday": True, "set_apart": meic_set_apart_group},
     "flies": {"schema": "fly_book", "settles_intraday": True},
-    "earnings": {"schema": "earnings", "settles_intraday": False},
+    "earnings": {"schema": "earnings", "settles_intraday": False, "set_apart": earnings_set_apart_group},
     # calendars carries a position Monday-to-Monday: a Friday short settlement leaves the long
     # riding the weekend, so a session's book is only fully attributable after the next pass.
     "calendars": {"schema": "dc_week", "settles_intraday": False},

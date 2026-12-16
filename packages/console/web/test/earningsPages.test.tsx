@@ -142,6 +142,13 @@ describe("earnings today: one scope, the twins set apart", () => {
     expect(html(<SetApartLine s={{ arms: 0, trades: 0, net: 0 }} />)).toBe("");
   });
 
+  it("puts the filtered arm on a line of its own, below the twins' (#2110)", () => {
+    const out = text(html(<EarningsSession analytics={{ ...A, filtered: { arms: 2, trades: 5, net: 310 } }} loading={false} />));
+    expect(out).toContain("Set apart · filtered arm, 2 arms");
+    expect(out).toContain("5 trades · in no figure above");
+    expect(out.indexOf("advised twins")).toBeLessThan(out.indexOf("filtered arm"));
+  });
+
   it("draws the weekly chart and the strip side by side under the era's question", () => {
     const out = html(<EarningsSession analytics={A} loading={false} />);
     expect(out).toContain("Where do the strategy arms stand?");
@@ -395,6 +402,26 @@ describe("earnings performance: one card per arm, the twins apart", () => {
     const out = html(<ArmCard g={group("advised:pead-gate-off:iron_fly", 798.34, twin)} />);
     expect(out).toContain("advised twin");
     expect(out).toContain("twin of iron_fly");
+  });
+
+  const filtered = { setApart: "filtered" as const };
+
+  it("puts the filtered arm in a group of its own, apart from the arms and the twins (#2110)", () => {
+    const { arms, twins, filteredArms } = splitArms([
+      group("strat_test:iron_fly", 1),
+      group("advised:x:iron_fly", 1, twin),
+      group("filtered:iron_fly", 1, filtered),
+    ]);
+    expect(arms.map((g) => g.tag)).toEqual(["strat_test:iron_fly"]);
+    expect(twins.map((g) => g.tag)).toEqual(["advised:x:iron_fly"]);
+    expect(filteredArms.map((g) => g.tag)).toEqual(["filtered:iron_fly"]);
+  });
+
+  it("labels the filtered arm as the filtered arm of its strategy, never an advised twin", () => {
+    const out = text(html(<ArmCard g={group("filtered:iron_condor", 120, filtered)} />));
+    expect(out).toContain("filtered arm");
+    expect(out).toContain("filters on iron_condor");
+    expect(out).not.toContain("advised twin");
   });
 });
 

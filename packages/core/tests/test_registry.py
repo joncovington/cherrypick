@@ -23,7 +23,12 @@ def test_each_module_shape_is_read(tmp_path, monkeypatch):
     # An arm switched off is still in the registry: not history. A `_` note is no arm.
     assert got["bwb"] == {"control", "delta"}
     assert got["meic"] == {"control", "width-5"}  # its registry file, not meic.json
-    assert got["earnings"] == {"strat_test:iron_fly", "strat_test:iron_condor"}
+    assert got["earnings"] == {
+        "strat_test:iron_fly",
+        "strat_test:iron_condor",
+        "filtered:iron_fly",
+        "filtered:iron_condor",
+    }
     assert got["calendars"] == {"control", "path", "friday:control", "friday:path"}
     assert got["automations"] == {"iron-fly-1000"}
 
@@ -49,3 +54,13 @@ def test_history_is_an_arm_the_registry_does_not_hold():
     assert registry.is_history("roll", reg)  # deleted from the config
     assert registry.is_history("advised:tv-exit", reg)  # a past advisor book, no prefix needed
     assert not registry.is_history("shield", reg)
+
+
+def test_the_filtered_arm_is_a_registry_arm_of_its_two_strategies():
+    doc = {"strategies": {"iron_fly": {}, "directional_credit_spread": {}}}
+    arms = registry.arms_in("earnings", doc)
+    assert "filtered:iron_fly" in arms
+    assert not registry.is_history("filtered:iron_fly", arms)
+    assert "filtered:directional_credit_spread" not in arms
+    assert "filtered:iron_condor" not in arms  # its strategy is not configured
+    assert registry.is_history("advised:x:iron_fly", arms)

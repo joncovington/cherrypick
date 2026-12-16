@@ -46,6 +46,7 @@ const available = python(DOCS, ["[]"]) !== undefined;
 
 const DOC_CASES: Array<[string, string, unknown]> = [
   ["earnings, two strategies", "earnings", { strategies: { iron_fly: {}, iron_condor: {} } }],
+  ["earnings, a strategy with no filtered arm", "earnings", { strategies: { directional_credit_spread: {} } }],
   ["earnings, a note beside them", "earnings", { strategies: { iron_fly: {}, _why: "a note" } }],
   ["earnings, only a note", "earnings", { strategies: { _why: "a note" } }],
   ["earnings, an empty block", "earnings", { strategies: {} }],

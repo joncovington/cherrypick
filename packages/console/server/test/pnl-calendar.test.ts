@@ -106,6 +106,32 @@ describe("readPnlCalendar", () => {
     expect(flag("flies")).toEqual({ shield: false, keltner: false });
   });
 
+  it("leaves earnings' set-apart arms out of the totals, as the earnings pages do (#2110)", async () => {
+    setMetricsCaller((db) =>
+      db.includes(`${path.sep}earnings${path.sep}`)
+        ? {
+            ok: true,
+            error: null,
+            metrics: {
+              schema: "x",
+              n_records: 3,
+              groups: {
+                "strat_test:iron_fly": { reading: {}, session_nets: [["2026-10-13", 5]], trade_nets: [] },
+                "filtered:iron_fly": { reading: {}, session_nets: [["2026-10-13", 7]], trade_nets: [] },
+                "advised:iron_fly": { reading: {}, session_nets: [["2026-10-13", 9]], trade_nets: [] },
+              },
+            },
+          }
+        : { ok: false, metrics: null, error: "skip" },
+    );
+    const config = fakeConfig(null);
+    config.paths.fliesConfig = path.join(config.paths.cherrypick, "flies.json");
+    fs.writeFileSync(path.join(config.paths.cherrypick, "earnings.json"), JSON.stringify({ strategies: { iron_fly: {} } }));
+    const out = await readPnlCalendar(config, "paper");
+    const flag = Object.fromEntries(out.days.filter((d) => d.module === "earnings").map((d) => [d.tag, d.history]));
+    expect(flag).toEqual({ "strat_test:iron_fly": false, "filtered:iron_fly": true, "advised:iron_fly": true });
+  });
+
   it("drills to one arm's trades over the calendar's own ledger, schema and era", async () => {
     const calls: unknown[][] = [];
     setTradesCaller((...args) => {

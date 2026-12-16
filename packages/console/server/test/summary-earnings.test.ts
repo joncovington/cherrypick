@@ -159,6 +159,27 @@ function seed(db: Database.Database): void {
     1,
     "advised:pead-gate-off:iron_fly",
   );
+  // The filtered arm (#2110), in the week but not on DAY: gross 20, costs 2+2 -> net 16.
+  ins.run(
+    "f1",
+    "iron_fly",
+    "FL1",
+    1,
+    0.5,
+    20,
+    at("2026-10-13"),
+    at("2026-10-15"),
+    2,
+    2,
+    0.1,
+    0.1,
+    0,
+    "closed",
+    "profit_target",
+    300,
+    1,
+    "filtered:iron_fly",
+  );
   // Still open: no money anywhere.
   ins.run(
     "e",
@@ -239,6 +260,13 @@ describe("earnings summary money", () => {
     // Paper only: the live ledger's same-day trade is not in the paper hero. The history browses every row.
     const paperOnly = (await readEarnings(config, undefined, null, { from: DAY, to: DAY })).totals;
     expect(paperOnly.net).toBe(115 - 205 + 86);
+  });
+
+  it("sets the filtered arm apart on its own note, in no figure (#2110)", async () => {
+    const week = await readEarningsSummary(config, { mode: "paper", range: "week", day: DAY });
+    expect(week.notes.find((n) => n.startsWith("The filtered arm is set apart"))).toContain("1 trade in this window, $16.00 net");
+    const day = await readEarningsSummary(config, { mode: "paper", range: "day", day: DAY });
+    expect(day.notes.some((n) => n.includes("filtered arm"))).toBe(false);
   });
 
   it("sets the advised twins apart, naming them in a note", async () => {

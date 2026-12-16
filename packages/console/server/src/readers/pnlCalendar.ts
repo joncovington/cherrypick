@@ -1,3 +1,4 @@
+import { earningsSetApartGroup } from "@console/shared";
 import type { PerformanceModuleId, PnlCalendarResult, PnlDay, PnlExcursion, PnlTrace, PnlTradesResult, TradingMode } from "@console/shared";
 import { readExcursionAsync } from "../services/excursionBridge.js";
 import { readTraceAsync } from "../services/traceBridge.js";
@@ -39,7 +40,8 @@ export async function readPnlCalendar(config: ConsoleConfig, mode: TradingMode =
     }
     const registry = registryArms(config, module);
     for (const [tag, group] of Object.entries(res.metrics.groups)) {
-      const history = isHistory(tag, registry);
+      // Earnings' twins and filtered arm (#2110) stay out of a total, as on the earnings pages.
+      const history = isHistory(tag, registry) || (module === "earnings" && earningsSetApartGroup(tag) !== null);
       for (const [session, net] of group.session_nets) days.push({ module, tag, session, net, history });
     }
   });

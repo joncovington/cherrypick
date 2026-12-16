@@ -39,8 +39,10 @@ export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [nu
   const per = net !== null && trades !== null && trades > 0 ? net / trades : null;
   const fall = g.underwater?.max ?? null;
   const standing = g.standing;
-  const chip =
-    twinOf !== null
+  const isFiltered = g.setApart === "filtered";
+  const chip = isFiltered
+    ? { text: "filtered arm", cls: "ea-chip-twin" }
+    : twinOf !== null
       ? { text: "advised twin", cls: "ea-chip-twin" }
       : standing === undefined || standing.kind === "trading"
         ? { text: "trading", cls: "ea-chip-on" }
@@ -53,7 +55,7 @@ export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [nu
         </Link>
         <span className={`chip ${chip.cls}`}>{chip.text}</span>
       </div>
-      {twinOf !== null && <span className="muted ea-small">twin of {twinOf}</span>}
+      {twinOf !== null && <span className="muted ea-small">{isFiltered ? `filters on ${twinOf}` : `twin of ${twinOf}`}</span>}
       <div className="ea-net">
         <span className={tone(net)}>{fmtCash(net)}</span>
         <span className="muted ea-small">{trades === null ? "" : plural(trades, "trade")}</span>
@@ -96,15 +98,22 @@ export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [nu
 }
 
 /** The groups as the reader split them: the strategy arms, less any the registry no longer lists
- *  (history), and the advised twins (`setApart`), every one kept: a twin is never in the registry. */
-export function splitArms(groups: ModulePerformanceGroup[]): { arms: ModulePerformanceGroup[]; twins: ModulePerformanceGroup[] } {
+ *  (history); the advised twins (`setApart: "advised"`), every one kept, since a twin is never in
+ *  the registry; and the filtered arm (`setApart: "filtered"`, #2110). */
+export function splitArms(groups: ModulePerformanceGroup[]): {
+  arms: ModulePerformanceGroup[];
+  twins: ModulePerformanceGroup[];
+  filteredArms: ModulePerformanceGroup[];
+} {
   const arms: ModulePerformanceGroup[] = [];
   const twins: ModulePerformanceGroup[] = [];
+  const filteredArms: ModulePerformanceGroup[] = [];
   for (const g of groups) {
-    if (g.setApart !== undefined) twins.push(g);
+    if (g.setApart === "filtered") filteredArms.push(g);
+    else if (g.setApart !== undefined) twins.push(g);
     else if (g.standing?.kind !== "history") arms.push(g);
   }
-  return { arms, twins };
+  return { arms, twins, filteredArms };
 }
 
 /**
@@ -128,7 +137,10 @@ export function EarningsArmCards() {
       </Section>
     );
   }
-  const { arms, twins } = splitArms(data.groups);
+  const { arms, twins, filteredArms } = splitArms(data.groups);
+  const filteredScale = sharedDomain(filteredArms);
+  const filteredNet = filteredArms.reduce((s, g) => s + (num(g, "net_pnl") ?? 0), 0);
+  const filteredTrades = filteredArms.reduce((s, g) => s + (num(g, "sample") ?? 0), 0);
   const armScale = sharedDomain(arms);
   const twinScale = sharedDomain(twins);
   const twinNet = twins.reduce((s, g) => s + (num(g, "net_pnl") ?? 0), 0);
@@ -167,6 +179,26 @@ export function EarningsArmCards() {
             <div className="ea-grid">
               {twins.map((g) => (
                 <ArmCard key={g.tag} g={g} domain={twinScale} />
+              ))}
+            </div>
+          </Card>
+        </Section>
+      )}
+      {filteredArms.length > 0 && (
+        <Section
+          concept="dir"
+          tag="set apart"
+          question="The filtered arm: the season review's entry filters, never in the strategy arms' figures"
+        >
+          <Card
+            title={`filtered arm · ${plural(filteredArms.length, "arm")} · ${plural(filteredTrades, "trade")} · ${fmtMoney(Math.round(filteredNet * 100) / 100)} together`}
+            className="lv-12"
+            collapseKey="earnings-filtered-cards"
+            updatedAt={dataUpdatedAt}
+          >
+            <div className="ea-grid">
+              {filteredArms.map((g) => (
+                <ArmCard key={g.tag} g={g} domain={filteredScale} />
               ))}
             </div>
           </Card>
