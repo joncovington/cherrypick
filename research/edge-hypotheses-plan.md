@@ -846,3 +846,7 @@ file. The early items' provisional looks and pass tests are in
 ### 160. MEIC's live rule with no credit floor at 10, 15, 20, 25 and 30 wide, by VIX band and by premium band, against live, from 2020
 
 [Declaration](items/item160.md)
+
+### 161. Contango's rule at real fund quotes: the prior close's ratio filled at 15:50, from 2021
+
+[Declaration](items/item161.md)
