@@ -69,3 +69,12 @@ windows need a filter:
   risk). Scored once on the first 70 events entered from 2026-10-26 by `iron_fly`, `iron_condor` and
   `directional_credit_spread`. Pass: rho at or below -0.20 and the most-inverted third beats the least.
   A pass proposes a `symbol_screen` gate, which is its own boundary.
+- **Five entry gates from the 2026 Q3 season review are hypotheses.** Declared 2026-12-16 in
+  `entry_hypotheses.HYPOTHESES`; each skips: historical move dispersion at or above 0.10 (`iron_condor`,
+  `iron_fly`); IV/RV below 1.3 with the implied move below 0.9 of the average actual move
+  (`iron_condor`); capital at risk at or above 2,500 (`iron_condor`); capital at risk below 500
+  (`iron_condor`) or below 1,500 (`iron_fly`). The review chose these thresholds on its own trades, so
+  rows before the declaration are design rows and never count. Each is scored once its strategy has 70
+  events entered from the declaration date. Pass: the skipped group's net is negative and the kept
+  group's net over capital at risk beats the whole arm's. A pass proposes the gate, which is its own
+  boundary. The front-expiry question stays a cross-tab with no pass rule.
