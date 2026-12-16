@@ -72,6 +72,7 @@ import path from "node:path";
 import { readBwb, readBwbHistory, readBwbMeta } from "../readers/bwb.js";
 import { readCalendars, readCalendarsWeek, readCalendarsWeeks } from "../readers/calendars.js";
 import { readRegimeCuts } from "../readers/regimeCuts.js";
+import { readTradeReport } from "../readers/tradeReport.js";
 import { isAgentSession, readFliesAgent, readFliesAgentPack } from "../readers/fliesAgent.js";
 import { readOpeningRange } from "../readers/openingRange.js";
 import { readCalendarsPolicies } from "../services/calendarsBridge.js";
@@ -419,6 +420,14 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const session = parseRegimeSession(req.query);
     if (session === false) return reply.code(400).send(BAD_SESSION);
     return readRegimeCuts(config, "meic", session);
+  });
+  // MEIC's trade-analysis report: one scope of the asked mode's file as written (paper unless
+  // `mode=live`), picked by the header's `arm` and `symbol`, and the list of scopes it holds.
+  app.get("/api/meic/trade-report", async (req) => {
+    const q = (req.query as Record<string, unknown> | undefined) ?? {};
+    const mode = q["mode"] === "live" ? "live" : "paper";
+    const word = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9:._-]{1,80}$/.test(v) ? v : null);
+    return readTradeReport(config, mode, word(q["arm"]), word(q["symbol"]));
   });
   // PMCC. No `mode` on any of these: the module has no live loop and no live store, so a mode
   // parameter could only ever name a book that does not exist.

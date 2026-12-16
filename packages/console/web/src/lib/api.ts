@@ -1294,7 +1294,7 @@ export function useArmsRisk(mode: TradingMode = "paper") {
     placeholderData: (prev) => prev,
   });
 }
-import type { OpeningRangePayload, RegimeCutsModule, RegimeCutsPayload } from "@console/shared";
+import type { OpeningRangePayload, RegimeCutsModule, RegimeCutsPayload, TradeReportPayload } from "@console/shared";
 
 /** One module's strategy analysis per arm (`GET /api/analysis/:module`), over the same ledger and
  * window as `useModulePerformance`. Polled slower: it moves only when a trade closes. */
@@ -1332,6 +1332,20 @@ export function useOpeningRange(session: string | null = null) {
     queryFn: () => getJson<OpeningRangePayload>(`/api/flies/opening-range${qs}`),
     refetchInterval: 60_000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** MEIC's trade-analysis report for one mode (`GET /api/meic/trade-report?mode=`). Polled slowly: the
+ *  file is rewritten once a day. */
+export function useMeicTradeReport(mode: TradingMode, arm: string | null, symbol: string | null) {
+  const p = new URLSearchParams({ mode });
+  if (arm !== null) p.set("arm", arm);
+  if (symbol !== null) p.set("symbol", symbol);
+  return useQuery<TradeReportPayload>({
+    queryKey: ["meic-trade-report", mode, arm, symbol],
+    queryFn: () => getJson<TradeReportPayload>(`/api/meic/trade-report?${p.toString()}`),
+    refetchInterval: 300_000,
+    placeholderData: (prev) => (prev?.mode === mode ? prev : undefined),
   });
 }
 

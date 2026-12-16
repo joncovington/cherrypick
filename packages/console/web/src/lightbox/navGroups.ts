@@ -119,6 +119,8 @@ export const MEIC_SLIDES = [
   // `calibration` folded into `performance` 2026-10-30; the old id lands there (legacy below).
   // No analysis tab: each arm's page holds its analysis, and the old `analysis` id reaches performance.
   { id: "performance", label: "performance" },
+  // The trade-analysis report (`cherrypick.core.tradereport`), paper or live after the header's toggle.
+  { id: "report", label: "report" },
   { id: "costs", label: "costs" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
@@ -536,7 +538,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary", "arms", "forest", "attempts"] },
       { label: "tables", ids: ["positions", "history", "sessions"] },
       { label: "evidence", ids: ["exits", "regime"] },
-      { label: "study", ids: ["performance", "costs", "changes"] },
+      { label: "study", ids: ["performance", "report", "costs", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: { session: "summary", now: "summary", trades: "history", calibration: "performance", analysis: "performance" },

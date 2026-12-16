@@ -1118,6 +1118,26 @@ def test_regime_cuts_job_is_derived_from_the_module_own_declaration():
     assert by_id["meic-regime-cuts"].at_et == "16:45"
 
 
+def test_trade_report_job_is_derived_from_the_module_own_declaration():
+    """The nightly trade-analysis report (meic first): a job only where the paper block names a time and
+    an argv. Shown to fail before the jobspec change."""
+    cfg = suite_cfg()
+    cfg["modules"]["meic"]["paper"]["trade_report_at"] = "16:50"
+    cfg["modules"]["meic"]["paper"]["trade_report_argv"] = [
+        "-m",
+        "cherrypick.meic.trade_report",
+        "--write",
+        "--both",
+    ]
+    jobs, errors = derive(cfg)
+    assert errors == {}
+    job = {j.id: j for j in jobs}["meic-trade-report"]
+    assert job.argv == ("pythonw", "-m", "cherrypick.meic.trade_report", "--write", "--both")
+    assert job.kind == jobspec.KIND_DAILY and job.at_et == "16:50" and job.trading_days_only
+    assert job.catchup_minutes == jobspec.CATCHUP_MINUTES["trade-report"]
+    assert not [j.id for j in derive(suite_cfg())[0] if j.id.endswith("-trade-report")]
+
+
 def test_regime_cuts_job_is_absent_when_a_module_does_not_declare_it():
     jobs, _ = derive(suite_cfg())
     assert not [j.id for j in jobs if j.id.endswith("-regime-cuts")]

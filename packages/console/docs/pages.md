@@ -27,7 +27,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 
 | Module | Route | Tabs | Status |
 |---|---|---|---|
-| MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, costs, changes, help | Active; live behind its own gate. |
+| MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, report, costs, changes, help | Active; live behind its own gate. |
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
@@ -1848,6 +1848,16 @@ and the wall-clear arm read are still `netWalls`. The recorder already keeps eve
 with IV every ~15 s, the per-strike profile, spot), so any level can be rebuilt for a past minute. The
 copied panel's order-flow rows are left out (no tape or depth feed). Shown while the GEX recorder is on,
 as GEX is.
+
+**MEIC report tab** — `pages/Meic/MeicTradeReport.tsx` over `GET /api/meic/trade-report?mode=paper|live`
+(`routes/modules.ts` → `readers/tradeReport.ts`). MEIC writes one file a mode nightly
+(`cherrypick.meic.trade_report`, contract `cherrypick.core.tradereport`). The reader returns the asked
+mode's file as written and refuses one whose scopes name the other mode, so live never shows paper. A
+missing or unreadable file comes back empty with the reason the tab shows. The tab follows the header's
+Paper/Live toggle and opens on the picked arm (and symbol, live), else the first scope; the scopes the file holds
+are listed above it as chips. Sections appear in the writer's order. Each avoid or improve row carries its status as a chip,
+and a withheld scope says how many of 50 trades it has. The page computes nothing. Made-up states:
+`tools/states/meic-trade-report-paper.json` and `-live.json`.
 
 **Regime-cuts slide** (flies and MEIC) — `components/RegimeCutsTab.tsx` over
 `GET /api/<module>/regime-cuts[?session=YYYY-MM-DD]` (`routes/modules.ts` → `readers/regimeCuts.ts`).

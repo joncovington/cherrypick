@@ -78,6 +78,17 @@ python run.py ahead --arm control            # the next sessions: what its dated
   conditions (`core.regimecuts.stamp_today`): the last `iteration_regime` tick of the session per
   symbol (`analytics.regime_reading`, market dimensions only, gex re-derived from its sign flag as
   an entry's is), and each arm's cell in those buckets.
+- **Trade-analysis report:** `python -m cherrypick.meic.trade_report [--live] [--write [--both]]` (its
+  own entry point because it writes a file) builds `cherrypick.core.tradereport` for one mode and
+  writes `data/meic/trade_report-paper.json` or `trade_report-live.json`. Paper and live are never
+  in one file. Paper scopes are `arms` (the current era without `control` and `advised:*`, named in
+  the footnote) and one scope per arm from its own window. Live scopes are one per arm that took the
+  trade (`live_arm`) and symbol, with no pooled scope; a close with no `live_arm` reads under `arm not recorded`. The stored `arm` is never relabelled. Bands:
+  entry half-hour (ET), VIX band (`volindex.MEIC_BANDS` on the prior session's Cboe close), net
+  credit, wing width, credit ÷ width, short delta at entry, GEX sign, weekday, and two outcome bands
+  (side stopped, ending via `analytics.expired_detail`) that are shown and never candidates. Losses
+  are floored at 1.0× credit in the counterfactual. Nightly at `paper.trade_report_at` with `--both`;
+  the console's `report` tab reads it.
 - **Quote-history replay:** `python -m cherrypick.meic.replay run --date D --out LEDGER --arms a,b
   [--history-db H] [--settle-price P]` (its own entry point because it writes a scratch ledger) runs
   `paper.process_symbol` tick by tick over a recorded SPX session, the recorder's or any file in its
