@@ -332,6 +332,6 @@ def test_results_json_carries_a_verdict_per_arm_a_window_and_the_splits():
     assert "Item 67" in e67.report(e31.clean(out)) and out["declared_limits"]
 
 
-def test_no_replay_correction_is_declared_yet():
-    assert e67.REPLAY_CORRECTIONS == ()
+def test_the_only_replay_correction_is_the_fomc_calendar():
+    assert [e["on"] for e in e67.REPLAY_CORRECTIONS] == ["2026-12-15"]
     assert math.isinf(e67.study_config()["strategies"]["iron_fly"]["max_bid_ask_spread_pct"])
