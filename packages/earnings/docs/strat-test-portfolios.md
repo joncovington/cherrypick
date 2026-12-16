@@ -90,6 +90,14 @@ an **estimate**.
 
 ---
 
+## The filtered arm
+
+Beside `strat_test:iron_condor` and `strat_test:iron_fly`, the filtered arm `filtered:<strategy>`
+(`filtered_arm.py`) holds a copy of each control entry the season review's entry filters keep,
+from 2026-12-21. A twin is the control's position with its own order id (`filtered-<control id>`),
+managed by the same loop under its own per-tick close cap. It is not a strat_test book: the readers
+here and the verdict leave it out, and it is read against its own control.
+
 ## Reading the books side by side
 
 Compare strategies by running `python -m cherrypick.earnings.strategy_report` and reading the

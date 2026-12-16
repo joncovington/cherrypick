@@ -25,6 +25,7 @@ from the boundary date, or end it before. The same dates are journalled in the p
 | 2026-11-05 | Early-close days: every exit clock is the same offset from the day's close and **no entry scan runs**. Leg quotes (`entry_bid`/`entry_ask`, `exit_legs_json`) and the term-structure inputs on `entry_reviews` are recorded. The winrate backtest scores the expected move, not the full straddle. | Early-close entries are absent by rule (`half_day_no_entries`), not by a quiet screen: never read them as a zero-entry sample. The new columns are NULL before this date and never backfilled. A winrate recorded before this date is on the old definition. |
 | 2026-11-06 | The PEAD gate fires at the first executable check of the first morning; the scan screens tradable names first; the expected move is the report's own move (`expected_move_method`); `assignment_risk` closes a short at assignment risk; the expiry close is at 15:20. | Read results by `expected_move_method`. A paired twin, `advised:pead-gate-off:<strategy>`, opens beside each overnight control from this date with the first-morning loser gate off: compare a control with its own twin only. |
 | 2026-11-30 | No advised twin opens, and a row's `advice_params` no longer reaches management: the advisor's experiment loop is gone. | `advised:` rows before this date are history. Read each as its own arm, never pooled with strat_test. |
+| 2026-12-21 | The filtered arm opens (`filtered_arm.py`, #2110): a twin of each `iron_condor` and `iron_fly` control entry the season review's filters keep, tagged `filtered:<strategy>`. | The control is unchanged. Read the arm against its own control, event by event, never pooled with strat_test. A skipped entry is a `filter_skip` drop under the arm's tag. |
 | v0.12.0 | Earnings is paper-only. | `earnings_trades.db` holds the orders placed before the change; nothing writes it. |
 
 ## Recording fixes that rewrote old rows
@@ -78,3 +79,8 @@ windows need a filter:
   events entered from the declaration date. Pass: the skipped group's net is negative and the kept
   group's net over capital at risk beats the whole arm's. A pass proposes the gate, which is its own
   boundary. The front-expiry question stays a cross-tab with no pass rule.
+- **The filtered arm runs two of those gates forward.** From 2026-12-21, `filtered:iron_condor` skips
+  on `dispersion_ge_0.10` or `cheap_options` and `filtered:iron_fly` on `dispersion_ge_0.10`
+  (`filtered_arm.RULES`); a missing covariate enters. Its closes count against their own per-tick cap,
+  so the control's exits are the same with the arm open. It is scored once at 70 control events per
+  strategy from its start, with no early kill; a pass proposes the gate, a fail retires the arm.
