@@ -1,5 +1,5 @@
 import path from "node:path";
-import { isAdvisedArm } from "@console/shared";
+import { earningsSetApartGroup } from "@console/shared";
 import type { EarningsTradeRow, ModuleSummarySlice, SummaryGauge, SummaryTile } from "@console/shared";
 import type { ConsoleConfig } from "../../config.js";
 import { readRetiredArms, registryArms } from "../armStatus.js";
@@ -67,7 +67,8 @@ async function historyRows(config: ConsoleConfig): Promise<EarningsTradeRow[]> {
  * `strat_test:<strategy>` or an advised twin -- while `strategy` is the structure type. The by-arm
  * card is the arm; the structure table is the strategy. Earnings has a live ledger, so `q.mode` is
  * honoured. Every figure is the strategy arms' alone: the advised twins are set apart
- * (`isAdvisedArm`, owner's call 2026-12-06), named in a note with their own count and net.
+ * and the filtered arm (#2110) are set apart (`earningsSetApartGroup`, owner's calls 2026-12-06 and
+ * #2110), each named in a note with its own count and net.
  */
 export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery): Promise<ModuleSummarySlice> {
   const mode = q.mode;
@@ -106,10 +107,15 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
   }
 
   const rows = (await historyRows(config)).filter((r) => r.mode === mode && isSettledClose(r));
-  // The set-apart split, once: the twins on one side, the strategy arms' rows on the other.
+  // The set-apart split, once: the twins and the filtered arm each on a side, the strategy arms' rows
+  // on the other.
   const twins: EarningsTradeRow[] = [];
+  const filtered: EarningsTradeRow[] = [];
   const arms: EarningsTradeRow[] = [];
-  for (const r of rows) (isAdvisedArm(r.arm ?? "") ? twins : arms).push(r);
+  for (const r of rows) {
+    const group = earningsSetApartGroup(r.arm ?? "");
+    (group === "advised" ? twins : group === "filtered" ? filtered : arms).push(r);
+  }
   const settled: EarningsSummaryTrade[] = arms.flatMap((r) => {
     const session = sessionDate(r.closedAt);
     if (session === null) return [];
@@ -221,23 +227,28 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
   const retired = (readRetiredArms(config).retired as Record<string, string[] | undefined>)["earnings"] ?? [];
 
   const era = suiteEra(config.paths.orchestratorConfig).from;
-  const armCount = registryArms(config, "earnings")?.size ?? new Set(settled.map((t) => t.arm)).size;
+  const registry = registryArms(config, "earnings");
+  const armCount =
+    registry === null ? new Set(settled.map((t) => t.arm)).size : [...registry].filter((a) => earningsSetApartGroup(a) === null).length;
   const notes = [
     "A trade here is one defined-risk structure (iron fly, iron condor, calendar, butterfly or credit spread) opened on one name around its earnings report, booked to the session it closed in.",
     "Gross is the structure's price change; fees, settlement and slippage come off it separately to reach net. Paper fills are at mid, so slippage is charged as a cost.",
     `The arms are the ${armCount} strategy books a trade belongs to (strat_test for each structure); the structure table groups the same trades by their shape.`,
     `Counted from the suite's data epoch${era !== null ? ` (${era})` : ""} by entry date, as the earnings history page is.`,
   ];
-  const twinsHere = twins.filter((r) => {
-    const s = sessionDate(r.closedAt);
-    return s !== null && inWindow(s, window);
-  });
-  if (twinsHere.length > 0) {
-    const net = round2(twinsHere.reduce((s, r) => s + (r.net ?? 0), 0));
+  const apartNote = (group: EarningsTradeRow[], label: string) => {
+    const here = group.filter((r) => {
+      const s = sessionDate(r.closedAt);
+      return s !== null && inWindow(s, window);
+    });
+    if (here.length === 0) return;
+    const net = round2(here.reduce((s, r) => s + (r.net ?? 0), 0));
     notes.push(
-      `The advised twins are set apart: ${String(twinsHere.length)} trade${twinsHere.length === 1 ? "" : "s"} in this window, ${net < 0 ? "−" : ""}$${Math.abs(net).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net, in no figure above. Each has its own card in performance.`,
+      `${label}: ${String(here.length)} trade${here.length === 1 ? "" : "s"} in this window, ${net < 0 ? "−" : ""}$${Math.abs(net).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net, in no figure above. Each has its own card in performance.`,
     );
-  }
+  };
+  apartNote(twins, "The advised twins are set apart");
+  apartNote(filtered, "The filtered arm is set apart");
   if (mode === "live")
     notes.push("The live ledger records less than paper: exit reason, slippage, settlement and sessions held read n/r there.");
 

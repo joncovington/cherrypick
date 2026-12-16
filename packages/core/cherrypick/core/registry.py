@@ -9,7 +9,8 @@ Each module names its arms in its own config under the suite's accepted spelling
 (`config.ARM_REGISTRY_KEYS`), with three shapes of its own:
 
 - **meic** keeps its registry in `meic.risk.json` (`$MEIC_RISK_CONFIG` when set), not `meic.json`.
-- **earnings** books each strategy as `strat_test:<strategy>`, from its `strategies` block.
+- **earnings** books each strategy as `strat_test:<strategy>`, from its `strategies` block, plus
+  `filtered:<strategy>` for the iron condor and iron fly (#2110), set apart from every pooled figure.
 - **calendars** runs the same books again under a `friday:` prefix (its Friday entry regime).
 - **automations** names each automation in its `automations` block; that name is the arm.
 
@@ -32,6 +33,10 @@ from cherrypick.core import home as _home
 REGISTRY_FILES: dict[str, tuple[str, str | None]] = {"meic": ("meic.risk.json", "MEIC_RISK_CONFIG")}
 
 EARNINGS_BOOK = "strat_test:"
+#: Earnings' filtered arm (#2110): a paper twin of the control that opens only the entries the season
+#: review's declared filters keep. A registry arm, set apart from every pooled earnings figure.
+EARNINGS_FILTERED = "filtered:"
+EARNINGS_FILTERED_STRATEGIES = ("iron_condor", "iron_fly")
 FRIDAY_PREFIX = "friday:"
 
 
@@ -55,7 +60,10 @@ def arms_in(module: str, doc: object) -> frozenset[str] | None:
         return None
     if module == "earnings":
         names = _names(doc.get("strategies"))
-        return frozenset(f"{EARNINGS_BOOK}{s}" for s in names) if names else None
+        if not names:
+            return None
+        filtered = (f"{EARNINGS_FILTERED}{s}" for s in names if s in EARNINGS_FILTERED_STRATEGIES)
+        return frozenset(f"{EARNINGS_BOOK}{s}" for s in names) | frozenset(filtered)
     if module == "automations":
         names = _names(doc.get("automations"))
         return frozenset(names) if names else None
@@ -88,6 +96,8 @@ def is_history(arm: str | None, registry: frozenset[str] | set[str] | None) -> b
 
 
 __all__ = [
+    "EARNINGS_FILTERED",
+    "EARNINGS_FILTERED_STRATEGIES",
     "REGISTRY_FILES",
     "arms_in",
     "is_history",

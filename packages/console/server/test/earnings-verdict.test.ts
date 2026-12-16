@@ -69,7 +69,7 @@ describe("earnings' per-strategy figures", () => {
     const a = readEarningsAnalytics(config, "paper", "ALL");
     expect(a.kpis.closedTrades).toBe(2);
     expect([a.kpis.strategiesActive, a.kpis.totalNet]).toEqual([1, -200]);
-    expect(registryArms(config, "earnings")).toEqual(new Set(["strat_test:iron_fly"]));
+    expect(registryArms(config, "earnings")).toEqual(new Set(["strat_test:iron_fly", "filtered:iron_fly"]));
   });
 
   it("keep the books earnings manages when the config cannot say, never pooling a twin back in", async () => {

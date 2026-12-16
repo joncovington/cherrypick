@@ -7,7 +7,8 @@ import { TileGrid } from "../../components/performance/TileGrid";
 import { fmtCash, fmtMoney, plural } from "../../lib/format";
 
 export interface EarningsAnalytics {
-  /** The strategy arms' alone, split by the server: the advised twins are in `setApart`. */
+  /** The strategy arms' alone, split by the server: the advised twins are in `setApart`, the
+   *  filtered arm (#2110) in `filtered`. */
   kpis: {
     totalNet: number;
     closedTrades: number;
@@ -30,6 +31,7 @@ export interface EarningsAnalytics {
   }>;
   weekly: Array<{ week: string; net: number }>;
   setApart: { arms: number; trades: number; net: number };
+  filtered?: { arms: number; trades: number; net: number };
 }
 
 /** The weeks the weekly-net chart draws. */
@@ -83,12 +85,15 @@ export function EarningsStrip({ a }: { a: EarningsAnalytics }) {
   );
 }
 
-/** The advised twins on a line of their own: in no figure above, each with its card in performance. */
-export function SetApartLine({ s }: { s: EarningsAnalytics["setApart"] }) {
+/** A set-apart group on a line of its own (the advised twins, or the filtered arm): in no figure
+ *  above, each with its card in performance. */
+export function SetApartLine({ s, label = "advised twins" }: { s: EarningsAnalytics["setApart"]; label?: string }) {
   if (s.trades === 0) return null;
   return (
     <section className="card lv-12 ar-waiting" aria-label="set apart">
-      <span>Set apart · advised twins, {plural(s.arms, "arm")}</span>
+      <span>
+        Set apart · {label}, {plural(s.arms, "arm")}
+      </span>
       <span className={s.net >= 0 ? "pnl-pos" : "pnl-neg"}>{fmtMoney(s.net)}</span>
       <span className="muted">
         {plural(s.trades, "trade")} · in no figure above · each on its own card in <Link to="/earnings/performance">performance</Link>
@@ -99,8 +104,8 @@ export function SetApartLine({ s }: { s: EarningsAnalytics["setApart"] }) {
 
 /**
  * earnings' today, above the day's numbers: where the strategy arms stand over the era, the weekly
- * net beside the strip, and the advised twins set apart on a line of their own (owner's call,
- * 2026-12-06, as #1738 for MEIC). earnings holds positions across sessions (a winner up to three, a
+ * net beside the strip, and the advised twins and the filtered arm each set apart on a line of
+ * their own (owner's calls, 2026-12-06 and #2110, as #1738 for MEIC). earnings holds positions across sessions (a winner up to three, a
  * loser closes on the first morning), so the era's figures lead and the day follows. Tones are
  * signs, never verdicts.
  */
@@ -134,6 +139,7 @@ export function EarningsSession({ analytics, loading }: { analytics: EarningsAna
           {a === undefined ? <p className="muted">{loading ? "reading…" : "—"}</p> : <EarningsStrip a={a} />}
         </Card>
         {a !== undefined && <SetApartLine s={a.setApart} />}
+        {a?.filtered !== undefined && <SetApartLine s={a.filtered} label="filtered arm" />}
       </Section>
     </div>
   );

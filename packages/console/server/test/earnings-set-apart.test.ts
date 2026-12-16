@@ -8,8 +8,10 @@ import {
   earningsArmName,
   earningsSetApartGroup,
   isAdvisedArm,
+  isFilteredArm,
   meicSetApartGroup,
   notAdvisedClause,
+  notEarningsSetApartClause,
 } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { NO_RANGE } from "../src/readers/dateRange.js";
@@ -138,5 +140,77 @@ describe("the advised rule, edge by edge", () => {
     expect(earningsArmName("advised:x")).toEqual({ name: "advised:x", twinOf: null });
     // Any other tag reads as itself.
     expect(earningsArmName("default")).toEqual({ name: "default", twinOf: null });
+  });
+});
+
+describe("earnings: the filtered arm set apart (#2110)", () => {
+  let fcfg: ConsoleConfig;
+  beforeAll(() => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "console-earnings-filtered-"));
+    const dir = path.join(tmp, "earnings");
+    fs.mkdirSync(dir);
+    const db = new Database(path.join(dir, "paper_trades.db"));
+    db.exec(SCHEMA);
+    const ins = db.prepare(
+      `INSERT INTO trades (order_id, strategy, symbol, expiration, entry_credit, pnl, opened_at, closed_at, quantity,
+         entry_cost, exit_cost, status, arm)
+       VALUES (?, ?, 'ZM', '2026-12-25', 1, ?, ?, ?, 1, 1, 1, ?, ?)`,
+    );
+    ins.run("a", "iron_fly", 100, at("2026-12-21"), at("2026-12-22"), "closed", "strat_test:iron_fly"); // net 98
+    ins.run("fa", "iron_fly", 100, at("2026-12-21"), at("2026-12-22"), "closed", "filtered:iron_fly"); // net 98
+    ins.run("fb", "iron_condor", -40, at("2026-12-21"), at("2026-12-22"), "closed", "filtered:iron_condor"); // net -42
+    ins.run("t", "iron_fly", -300, at("2026-12-21"), at("2026-12-22"), "closed", "advised:x:iron_fly"); // net -302
+    ins.run("fo", "iron_fly", null, at("2026-12-22"), null, "open", "filtered:iron_fly");
+    ins.run("o", "iron_fly", null, at("2026-12-22"), null, "open", "strat_test:iron_fly");
+    db.close();
+    const configDir = path.join(tmp, "config");
+    fs.mkdirSync(configDir);
+    fs.writeFileSync(path.join(configDir, "earnings.json"), JSON.stringify({ strategies: { iron_fly: {}, iron_condor: {} } }));
+    fcfg = {
+      paths: { earningsDir: dir, orchestratorConfig: path.join(tmp, "none.json"), fliesConfig: path.join(configDir, "flies.json") },
+    } as unknown as ConsoleConfig;
+  });
+
+  it("pools the strategy arms alone, with the filtered arm and the twins each on a line of their own", () => {
+    const a = readEarningsAnalytics(fcfg, "paper", "ALL");
+    expect([a.kpis.closedTrades, a.kpis.totalNet]).toEqual([1, 98]);
+    expect(a.setApart).toEqual({ arms: 1, trades: 1, net: -302 });
+    expect(a.filtered).toEqual({ arms: 2, trades: 2, net: 56 });
+  });
+
+  it("keeps the arm count and the held count the strategy arms'", () => {
+    const a = readEarningsAnalytics(fcfg, "paper", "ALL");
+    expect(a.kpis.arms).toBe(2);
+    expect(a.kpis.held).toBe(1);
+  });
+
+  it("never lists a filtered close among the strategy arms' closes", () => {
+    const c = readEarningsCloses(fcfg, NO_RANGE, 25);
+    expect(c.rows.map((r) => r.orderId)).toEqual(["a"]);
+  });
+
+  it("agrees with the shared rule: the SQL keeps exactly the arms earningsSetApartGroup pools", () => {
+    const db = new Database(":memory:");
+    const arms = [
+      "strat_test:iron_fly",
+      "filtered:iron_fly",
+      "FILTERED:iron_fly",
+      "filteredx:iron_fly",
+      "advised:x:iron_fly",
+      "",
+      "default",
+    ];
+    const [clause, params] = notEarningsSetApartClause("arm");
+    // The clause's `?`s come first in the text, so they bind first.
+    const pooled = arms.filter(
+      (arm) => (db.prepare(`SELECT (${clause}) AS k FROM (SELECT ? AS arm)`).get(...params, arm) as { k: number }).k === 1,
+    );
+    expect(pooled).toEqual(arms.filter((a) => earningsSetApartGroup(a) === null));
+  });
+
+  it("names the filtered arm for a page, with its strategy", () => {
+    expect(earningsArmName("filtered:iron_condor")).toEqual({ name: "filtered", twinOf: "iron_condor" });
+    expect(earningsSetApartGroup("filtered:iron_fly")).toBe("filtered");
+    expect(isFilteredArm("filteredx:iron_fly")).toBe(false);
   });
 });

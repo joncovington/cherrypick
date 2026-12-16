@@ -20,18 +20,41 @@ export function notAdvisedClause(arm: string): [clause: string, param: string] {
   return [`${arm} NOT GLOB ?`, `${ADVISED_ARM_PREFIX}*`];
 }
 
+/**
+ * The prefix of earnings' filtered arm (#2110): `filtered:<strategy>`, a paper twin of a strategy's
+ * own book that opens only the entries the season review's declared filters keep. Like an advised
+ * twin it holds the strategy's trades again, so no pooled figure adds it in. MIRRORS
+ * `core.registry.EARNINGS_FILTERED`.
+ */
+export const FILTERED_ARM_PREFIX = "filtered:";
+
+/** Whether `arm` is earnings' filtered arm (`FILTERED_ARM_PREFIX`). */
+export function isFilteredArm(arm: string): boolean {
+  return arm.startsWith(FILTERED_ARM_PREFIX);
+}
+
 /** The groups an earnings arm is set apart in. */
-export type EarningsSetApartGroup = "advised";
+export type EarningsSetApartGroup = "advised" | "filtered";
 
 /**
  * The group an earnings arm is set apart in, or null for one of the 7 strategy arms
  * (`strat_test:<strategy>`) a pooled figure adds up. With no arm picked, every pooled earnings
- * figure is the strategy arms' alone; the advised twins are shown on their own line and their own
- * cards, never added in (owner's call, 2026-12-06, as #1738 for MEIC). The server applies it once,
- * in the earnings readers (`notAdvisedClause`); a test pins that the two agree.
+ * figure is the strategy arms' alone; the advised twins and the filtered arm are each shown on a
+ * line and cards of their own, never added in (owner's calls, 2026-12-06 and #2110, as #1738 for
+ * MEIC). The server applies it once, in the earnings readers (`notEarningsSetApartClause`); a test
+ * pins that the two agree.
  */
 export function earningsSetApartGroup(arm: string): EarningsSetApartGroup | null {
-  return isAdvisedArm(arm) ? "advised" : null;
+  if (isAdvisedArm(arm)) return "advised";
+  return isFilteredArm(arm) ? "filtered" : null;
+}
+
+/**
+ * `earningsSetApartGroup(arm) === null` in SQL: `arm` (an SQL expression, never NULL) is a pooled
+ * earnings arm. GLOB, case-sensitive, as `startsWith` is.
+ */
+export function notEarningsSetApartClause(arm: string): [clause: string, params: string[]] {
+  return [`${arm} NOT GLOB ? AND ${arm} NOT GLOB ?`, [`${ADVISED_ARM_PREFIX}*`, `${FILTERED_ARM_PREFIX}*`]];
 }
 
 /** How earnings names a strategy's own book: `strat_test:<strategy>`. */
@@ -39,11 +62,12 @@ export const EARNINGS_STRATEGY_PREFIX = "strat_test:";
 
 /**
  * An earnings arm's name as a page shows it: the strategy for a `strat_test:` book; for an advised
- * twin (`advised:<experiment>:<strategy>`) the experiment, with the strategy it twins. Any other
- * tag reads as itself.
+ * twin (`advised:<experiment>:<strategy>`) the experiment, with the strategy it twins; for the
+ * filtered arm (`filtered:<strategy>`) "filtered", with its strategy. Any other tag reads as itself.
  */
 export function earningsArmName(tag: string): { name: string; twinOf: string | null } {
   if (tag.startsWith(EARNINGS_STRATEGY_PREFIX)) return { name: tag.slice(EARNINGS_STRATEGY_PREFIX.length), twinOf: null };
+  if (isFilteredArm(tag)) return { name: "filtered", twinOf: tag.slice(FILTERED_ARM_PREFIX.length) || null };
   if (isAdvisedArm(tag)) {
     const parts = tag.split(":");
     return { name: parts.slice(1, -1).join(":") || tag, twinOf: parts.length > 2 ? parts.at(-1)! : null };

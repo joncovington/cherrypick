@@ -1121,7 +1121,10 @@ advisor arms share, and its SQL twin `notAdvisedClause`) are set apart, as MEIC'
 added in, shown on a line of their own on today and on cards of their own on performance. The readers
 split them once and hand the pages each side apart: the analytics' figures and held count
 (`kpis.held`) are the strategy arms', the closes come without the twins, and the performance reader
-marks a twin's group `setApart`.
+marks a twin's group `setApart`. The filtered arm (`filtered:<strategy>`, #2110: the season review's two
+entry filters on the iron condor and iron fly) is set apart the same way, as its own group
+(`isFilteredArm`; `notEarningsSetApartClause` leaves out both groups): a line of its own on today and
+cards of their own on performance. Review sets both groups apart from earnings' return by the same rule.
 
 - **Today** (`pages/Earnings/EarningsSession.tsx`): under "Where do the strategy arms stand?" the
   weekly net beside the strip (closed net, open at its mark, marked net, sessions with a close,

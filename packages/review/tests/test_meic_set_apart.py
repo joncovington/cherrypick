@@ -83,8 +83,8 @@ def test_a_session_nothing_was_set_apart_in_has_no_set_apart_line(tmp_path):
     assert got["return"]["net"] == got["results"]["net"]
 
 
-def test_only_meic_sets_arms_apart():
-    assert [m for m, spec in facts.MODULES.items() if spec.get("set_apart")] == ["meic"]
+def test_only_meic_and_earnings_set_arms_apart():
+    assert [m for m, spec in facts.MODULES.items() if spec.get("set_apart")] == ["meic", "earnings"]
 
 
 @pytest.mark.parametrize(

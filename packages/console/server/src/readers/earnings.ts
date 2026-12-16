@@ -1,7 +1,13 @@
 import { inRange, NO_RANGE, type DateRange } from "./dateRange.js";
 import fs from "node:fs";
 import path from "node:path";
-import { EARNINGS_STRATEGY_PREFIX, isAdvisedArm, notAdvisedClause } from "@console/shared";
+import {
+  ADVISED_ARM_PREFIX,
+  EARNINGS_STRATEGY_PREFIX,
+  FILTERED_ARM_PREFIX,
+  earningsSetApartGroup,
+  notEarningsSetApartClause,
+} from "@console/shared";
 import type { EarningsCloses, EarningsPayload, EarningsTradeRow, EarningsTradeTotals, EntryReviewRow, TradingMode } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 import { registryArms } from "./armStatus.js";
@@ -484,6 +490,8 @@ export interface EarningsAnalytics {
   /** The advised twins, set apart from every figure above (`earningsSetApartGroup`): how many arms
    *  closed a trade in the era, their trades and their net together, on a line of its own. */
   setApart: { arms: number; trades: number; net: number };
+  /** The filtered arm (#2110), set apart in the same way: its arms, trades and net together. */
+  filtered: { arms: number; trades: number; net: number };
 }
 
 export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, era: string | null = null): EarningsAnalytics {
@@ -496,26 +504,28 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
     openPositions: [],
     weekly: [],
     setApart: { arms: 0, trades: 0, net: 0 },
+    filtered: { arms: 0, trades: 0, net: 0 },
   };
   return withReadOnlyDb<EarningsAnalytics>(dbPath, empty, (db) => {
     const arm = `COALESCE(${armColumnOf(db, "trades")}, '')`;
     // The set-apart split, applied once here: the console gets the strategy arms and the twins apart.
-    const [pooledClause, pooledParam] = notAdvisedClause(arm);
+    const [pooledClause, pooledParams] = notEarningsSetApartClause(arm);
     // Era-bounded on the ENTRY stamp; open positions below stay unbounded because "open" is
     // current by definition.
-    const closedRows = (where: string, param: string) =>
+    const closedRows = (where: string, params: string[]) =>
       db
-        .prepare<[string], Record<string, unknown>>(
+        .prepare<string[], Record<string, unknown>>(
           `SELECT opened_at, closed_at, strategy, ${arm} AS arm,
                   pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
              FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${where}`,
         )
-        .all(param)
+        .all(...params)
         .filter((r) => onOrAfter(r["opened_at"], since));
     // The pooled figures are the strategy arms' alone (owner's call, 2026-12-06): an advised twin is
     // left out even where the registry still holds it.
-    const closed = closedRows(`${registryBooksOnly(db, config)} AND ${pooledClause}`, pooledParam);
-    const twins = closedRows(`${arm} GLOB ?`, pooledParam);
+    const closed = closedRows(`${registryBooksOnly(db, config)} AND ${pooledClause}`, pooledParams);
+    const twins = closedRows(`${arm} GLOB ?`, [`${ADVISED_ARM_PREFIX}*`]);
+    const filtered = closedRows(`${arm} GLOB ?`, [`${FILTERED_ARM_PREFIX}*`]);
     const totalNet = closed.reduce((s, r) => s + Number(r["net"]), 0);
     const strategies = new Set(closed.map((r) => String(r["strategy"])));
 
@@ -544,10 +554,10 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
     // The strategy arms' held: the books the registry holds, as `closed` is, and no twin.
     const held = Number(
       db
-        .prepare<[string], Record<string, unknown>>(
+        .prepare<string[], Record<string, unknown>>(
           `SELECT COUNT(*) AS n FROM trades WHERE closed_at IS NULL AND ${registryBooksOnly(db, config)} AND ${pooledClause}`,
         )
-        .get(pooledParam)?.["n"] ?? 0,
+        .get(...pooledParams)?.["n"] ?? 0,
     );
     const openPositions = openRows.map((r) => {
       const credit = num(r["entry_credit"]);
@@ -578,14 +588,23 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         strategiesActive: strategies.size,
         sessions: new Set(closed.map((r) => sessionDate(r["closed_at"])).filter((d) => d !== null)).size,
         held,
-        // The arms the registry runs (the twins are not among them); where it cannot say, the arms that closed.
-        arms: registryArms(config, "earnings")?.size ?? strategies.size,
+        // The strategy arms the registry runs (no twin, and not the filtered arm it also holds); where
+        // it cannot say, the arms that closed.
+        arms: (() => {
+          const reg = registryArms(config, "earnings");
+          return reg === null ? strategies.size : [...reg].filter((a) => earningsSetApartGroup(a) === null).length;
+        })(),
       },
       openPositions,
       setApart: {
         arms: new Set(twins.map((r) => String(r["arm"]))).size,
         trades: twins.length,
         net: round2(twins.reduce((s, r) => s + Number(r["net"]), 0)),
+      },
+      filtered: {
+        arms: new Set(filtered.map((r) => String(r["arm"]))).size,
+        trades: filtered.length,
+        net: round2(filtered.reduce((s, r) => s + Number(r["net"]), 0)),
       },
       weekly: [...weeklyMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, net]) => ({ week, net })),
     };
@@ -710,7 +729,7 @@ export function readEarningsCloses(config: ConsoleConfig, range: DateRange, limi
   const file = mode === "live" ? "earnings_trades.db" : "paper_trades.db";
   // The summary's scope: the suite era (`readEarnings` with no era), and the rows it tiles.
   const closed = readTrades(path.join(config.paths.earningsDir, file), mode, eraSince(config, null))
-    .filter((t) => isSettledClose(t) && inRange(t.closedAt, range) && !isAdvisedArm(t.arm ?? ""))
+    .filter((t) => isSettledClose(t) && inRange(t.closedAt, range) && earningsSetApartGroup(t.arm ?? "") === null)
     .sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
   return { rows: closed.slice(0, limit), total: closed.length };
 }
