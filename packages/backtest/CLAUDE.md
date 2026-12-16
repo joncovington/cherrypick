@@ -407,9 +407,9 @@ none. The fence
 forbids importing any strategy module (`STRATEGY` in `test_fence.py`): everything is replayed by
 subprocess, and MEIC's import would also pull the broker in where the AST scan cannot see it.
 
-**Declared gaps:** the suite's events calendar does not reach the history (2022–2024 read unknown on
-BEA, FRED and FOMC; 2025 on FRED), so an event-conditioned arm cannot be backtested until it is
-backfilled; and the vendor store carries no volume, so the regime rows' flow columns are NULL.
+**Declared gaps:** the suite's events calendar does not reach the history on BEA and FRED (2022–2024
+read unknown on both; 2025 on FRED), so an arm conditioned on those releases cannot be backtested until
+they are backfilled (FOMC is held from 2000, `core.calendar`); and the vendor store carries no volume, so the regime rows' flow columns are NULL.
 
 ## What the package holds
 

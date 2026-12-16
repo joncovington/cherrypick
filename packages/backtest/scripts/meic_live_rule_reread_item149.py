@@ -49,7 +49,13 @@ from cherrypick.backtest.study import run as study_run
 ITEM = 149
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {"on": "2026-12-15", "what": "core's calendar holds scheduled FOMC decision days from 2000, so "
+     "MEIC's FOMC blackout and post-blackout gate fire on decision days before 2025 that read as "
+     "unknown, and the replay's entries on those days change", "why": "a reproduce run moved the "
+     "f15 and f20 counts and bars; MEIC's paper.py gate is the only FOMC read in the replay",
+     "decided": "user", "before_read": False},
+)  # fmt: skip
 
 #: The pass rule as data, fixed by the declaration before any run. No delta bar: a condor is entered
 #: near delta-neutral, so financing its delta is the bill the capital bar already charges.

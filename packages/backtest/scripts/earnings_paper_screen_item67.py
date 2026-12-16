@@ -55,7 +55,12 @@ e31 = importlib.util.module_from_spec(_spec)
 sys.modules.setdefault("earnings_item31", e31)
 _spec.loader.exec_module(e31)
 
-REPLAY_CORRECTIONS = ()
+REPLAY_CORRECTIONS = (
+    {"on": "2026-12-15", "what": "core's calendar holds scheduled FOMC decision days from 2000, so the "
+     "macro-week split reads FOMC weeks before 2025 that it read as unknown", "why": "a reproduce run "
+     "moved only the split's fomc counts and means; trades and verdict unchanged",
+     "decided": "user", "before_read": False},
+)  # fmt: skip
 STRATEGIES = e31.STRATEGIES
 ARMS = STRATEGIES  # ungated only: G1 and G2 are item 31's and failed
 SPREAD_REASONS = ("pit_spread", "bid_ask_spread_too_wide")

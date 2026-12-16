@@ -87,6 +87,10 @@ REPLAY_CORRECTIONS = (
      "nearest paper's entry time; the close's build is reported (#788)", "why": "the close's build "
      "missed 100 of 104, every miss on paper's expiry and structure: 15:40 against the close",
      "decided": "user", "before_read": True},
+    {"on": "2026-12-15", "what": "core's calendar holds scheduled FOMC decision days from 2000, so the "
+     "macro-week split reads FOMC weeks before 2025 that it read as unknown", "why": "a reproduce run "
+     "moved only the split's fomc counts and means; trades and verdict unchanged",
+     "decided": "user", "before_read": False},
 )  # fmt: skip
 ENTRY_WINDOW = ("15:35", "15:50")
 ENTRY_BARS = ("15:35", "15:40", "15:50")
