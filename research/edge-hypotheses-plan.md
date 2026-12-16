@@ -826,3 +826,7 @@ file. The early items' provisional looks and pass tests are in
 ### 155. SPX's close against its largest-exposure strike on each side, read against the mirror point, from 2020
 
 [Declaration](items/item155.md)
+
+### 156. A video's laddered SPX iron condor: one opened each Tuesday 45 days out with its shorts at the expected move, at most four open, held to settlement
+
+[Declaration](items/item156.md)
