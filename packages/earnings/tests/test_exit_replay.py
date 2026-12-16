@@ -18,7 +18,10 @@ from cherrypick.earnings import exit_replay as xr
 
 ET = ZoneInfo("America/New_York")
 CONFIG = {
-    "strategies": {"iron_condor": {"profit_target_pct": 0.5}, "iron_fly": {"profit_target_pct": 0.5}},
+    "strategies": {
+        "iron_condor": {"profit_target_pct": 0.5, "stop_loss_credit_multiple": 1.5},
+        "iron_fly": {"profit_target_pct": 0.5, "stop_loss_credit_multiple": 1.5},
+    },
     "management": {"hold_winners_max_days": 3, "exec_window_start": "09:40"},
 }
 
@@ -55,6 +58,8 @@ def _trade(
     strategy="iron_condor",
     arm=None,
     peak=None,
+    closed=None,
+    pnl=-100.0,
 ):
     conn.execute(
         "INSERT INTO trades VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -65,13 +70,13 @@ def _trade(
             arm or f"strat_test:{strategy}",
             "closed",
             _ts(day, "15:45"),
-            _ts(day, "15:50"),
+            _ts(*(closed or (day, "15:50"))),
             credit,
             1,
             hold,
             reason,
             peak,
-            -100.0,
+            pnl,
             5.0,
             1.0,
         ),
@@ -191,3 +196,94 @@ def test_the_verb_creates_no_ledger(tmp_path):
     with pytest.raises(sqlite3.OperationalError):
         xr.main(["missed-targets", "--strategy", "iron_condor", "--db", str(missing)])
     assert not missing.exists()
+
+
+# --- derive: replaying an exit policy over the control's recorded marks ---------------------------
+# Credit 4.00, target 50% (debit <= 2.00), stop 1.5x (debit >= 6.00), trailing arms at 25% (<= 3.00).
+
+
+def _stopped(conn, oid="S", **kw):
+    """Opened 11-02, peaked at 30% on 11-03 10:00, back to breakeven at 11:00, stopped 11-04 10:00."""
+    _trade(conn, oid, reason="stop_loss", closed=("2026-11-04", "10:00"), pnl=-200.0, **kw)
+    _mark(conn, oid, "2026-11-03", "10:00", 2.8)
+    _mark(conn, oid, "2026-11-03", "11:00", 4.0)
+    _mark(conn, oid, "2026-11-04", "10:00", 6.0)
+
+
+def _derived(out, oid):
+    return {r["order_id"]: r for r in out["trades"]}[oid]
+
+
+def test_a_trailing_policy_closes_at_the_first_trigger_mark(conn):
+    _stopped(conn)
+    out = xr.derive(conn, "iron_condor", "protect-breakeven", CONFIG)
+    row = _derived(out, "S")
+    assert row["derived_exit"]["session"] == "2026-11-03"
+    assert row["derived_exit"]["reason"] == "protect-breakeven"
+    assert row["derived_net"] == pytest.approx(0.0 - 5.0 - 1.0)
+    assert row["recorded_net"] == pytest.approx(-200.0 - 5.0 - 1.0)
+
+
+def test_a_policy_that_never_triggers_keeps_the_recorded_exit(conn):
+    _trade(conn, "Q", reason="stop_loss", closed=("2026-11-03", "11:00"), pnl=-200.0)
+    _mark(conn, "Q", "2026-11-03", "10:00", 3.6)  # 10%: never arms
+    _mark(conn, "Q", "2026-11-03", "11:00", 6.0)
+    row = _derived(xr.derive(conn, "iron_condor", "protect-breakeven", CONFIG), "Q")
+    assert row["derived_exit"] is None
+    assert row["derived_net"] == row["recorded_net"]
+
+
+def test_a_mark_before_the_window_does_not_arm_a_policy(conn):
+    _trade(conn, "E", reason="stop_loss", closed=("2026-11-03", "11:00"), pnl=-200.0)
+    _mark(conn, "E", "2026-11-03", "09:35", 2.8)
+    _mark(conn, "E", "2026-11-03", "10:00", 4.0)
+    _mark(conn, "E", "2026-11-03", "11:00", 6.0)
+    assert _derived(xr.derive(conn, "iron_condor", "protect-breakeven", CONFIG), "E")["derived_exit"] is None
+
+
+def test_a_hold_cap_closes_on_its_session(conn):
+    _stopped(conn)
+    row = _derived(xr.derive(conn, "iron_condor", "hold-1", CONFIG), "S")
+    assert row["derived_exit"] == {"session": "2026-11-03", "reason": "hold-1", "share_of_credit": 0.3}
+
+
+def test_a_hole_in_the_path_is_not_derivable(conn):
+    _trade(conn, "H", reason="stop_loss", closed=("2026-11-05", "10:00"))
+    _mark(conn, "H", "2026-11-03", "10:00", 3.6)
+    _mark(conn, "H", "2026-11-05", "10:00", 6.0)
+    _trade(conn, "OTHER", reason="stop_loss", closed=("2026-11-04", "10:00"))
+    _mark(conn, "OTHER", "2026-11-03", "10:00", 3.6)
+    _mark(conn, "OTHER", "2026-11-04", "10:00", 6.0)  # 11-04 was a session; H has no mark in it
+    out = xr.derive(conn, "iron_condor", "protect-breakeven", CONFIG)
+    assert "H" not in {r["order_id"] for r in out["trades"]}
+    assert out["not_derivable"]["hole_in_path"] == 1
+
+
+def test_a_natural_basis_trade_is_not_derivable(conn):
+    _stopped(conn, day="2026-10-20")
+    out = xr.derive(conn, "iron_condor", "protect-breakeven", CONFIG)
+    assert out["trades"] == []
+    assert out["not_derivable"]["natural_exit_basis"] == 1
+
+
+def test_every_derivation_carries_its_validation(conn):
+    _stopped(conn)
+    v = xr.derive(conn, "iron_condor", "protect-half", CONFIG)["validation"]
+    assert v == {"checked": 1, "agree": 1, "disagree": []}
+
+
+def test_validation_names_a_trade_it_cannot_reproduce(conn):
+    _stopped(conn)
+    conn.execute("UPDATE trades SET exit_reason = 'profit_target' WHERE order_id = 'S'")
+    v = xr.derive(conn, "iron_condor", "protect-half", CONFIG)["validation"]
+    assert [d["order_id"] for d in v["disagree"]] == ["S"]
+
+
+def test_recorded_and_derived_cover_the_same_trades(conn):
+    _stopped(conn)
+    _stopped(conn, oid="OLD", day="2026-10-20")
+    out = xr.derive(conn, "iron_condor", "protect-breakeven", CONFIG)
+    total = out["by_interval"]["all"]
+    assert total["trades"] == 1
+    assert total["recorded_net"] == pytest.approx(-206.0)
+    assert total["derived_net"] == pytest.approx(-6.0)
