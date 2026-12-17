@@ -51,6 +51,7 @@ from zoneinfo import ZoneInfo
 
 from cherrypick.core import fees, home
 from cherrypick.core import progress as core_progress
+from cherrypick.core import robustness as core_robustness
 from cherrypick.core.jsonio import write_text_atomic
 from cherrypick.core.structures import expected_move
 
@@ -431,7 +432,7 @@ def two_sided(q: dict | None) -> bool:
 def buy_fly(sample: dict, side: str, short: float, placement: dict, cap: float | None) -> dict:
     """One fly bought from `sample`'s quotes at mid plus core's slippage, with core's fee (four
     contracts, two sold), or {"skip": why}. `cap`: the fill per share must be under it (None: no cap)."""
-    book = sample.get("puts" if side == "put" else "calls") or {}
+    book = {float(k): q for k, q in (sample.get("puts" if side == "put" else "calls") or {}).items()}
     near, body, far = fly_strikes(side, short, placement)
     legs = [(near, 1), (body, -2), (far, 1)]
     qs = [book.get(float(k)) for k, _ in legs]
@@ -683,9 +684,14 @@ def paired(arm: list[dict], base: list[dict], lo: str | None = None, hi: str | N
         if r["date"] in theirs and (lo is None or r["date"] >= lo) and (hi is None or r["date"] < hi)
     ]
     if len(diffs) < 2:
-        return {"n": len(diffs), "mean": statistics.fmean(diffs) if diffs else None, "t": None}
+        return {"n": len(diffs), "mean": statistics.fmean(diffs) if diffs else None, "t": None, "mde": None}
     mean, sd = statistics.fmean(diffs), statistics.stdev(diffs)
-    return {"n": len(diffs), "mean": mean, "t": mean / (sd / math.sqrt(len(diffs))) if sd > 0 else None}
+    return {
+        "n": len(diffs),
+        "mean": mean,
+        "t": mean / (sd / math.sqrt(len(diffs))) if sd > 0 else None,
+        "mde": core_robustness.planned_mde(diffs, len(diffs)),
+    }
 
 
 def judge_paired(arm: list[dict], base: list[dict], rule: dict) -> dict:
@@ -738,6 +744,14 @@ def untested(counts: dict, mismatch: list[str]) -> str | None:
     return None
 
 
+def refuse_a_smoke_with_no_fly(counts: dict) -> None:
+    """A smoke whose uncapped judged fly was triggered but never priced refuses: every fly unpriced
+    means the walk cannot read the store's quotes, and the full run would only say "no verdict"."""
+    c = counts.get(overlay_name(JUDGED_PLACEMENT, False)) or {}
+    if c.get("unpriced", 0) and not c.get("defended", 0):
+        raise SystemExit(f"smoke: {c['unpriced']} sessions triggered and no fly could be priced")
+
+
 # --------------------------------------------------------------------------- the study
 def trades(inputs: RunInputs, conn, rep: core_progress.Reporter, meic: Meic | None = None) -> common.Fills:
     """The judged arm's observations from one run, every arm beside them, and what is reported."""
@@ -748,6 +762,8 @@ def trades(inputs: RunInputs, conn, rep: core_progress.Reporter, meic: Meic | No
     held = by_arm_day(run["ledger"])
     base = {a: arm_rows(run["sessions"].get(a, {}), held.get(a, {}), rate) for a in REPLAYED}
     got = overlay(run, held, meic or Meic(), rep, rate)
+    if inputs.smoke:
+        refuse_a_smoke_with_no_fly(got["counts"])
     eligible, skipped = list(run["stored"]), sorted({*run["refused"], *got["unsettled"]})
     side = {**base, **{k: v for k, v in got["arms"].items() if k not in JUDGED}}
     extra = {

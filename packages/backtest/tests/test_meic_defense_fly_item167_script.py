@@ -204,7 +204,7 @@ def test_a_side_that_stops_in_the_trigger_minute_is_not_defended(meic):
 
 def test_hold_is_walked_without_stops(meic):
     got = m.walk(dict(TRADE), DROP, 4980.0, "hold", meic)
-    assert got["stops"] == 0 and got["trigger"]["side"] == "put"
+    assert got["stops"] == 0 and got["trigger"]["side"] == "put" and got["trigger"]["at"] == "14:30"
 
 
 def test_the_defense_is_kept_through_the_stop_to_the_close(meic):
@@ -308,6 +308,30 @@ def test_too_few_flies_is_no_verdict():
         doc["verdict"]["chris"] == m.NO_VERDICT
         and "99 sessions defended, under 100" in doc["arms"]["chris"]["why"]
     )
+
+
+def test_too_many_unpriced_flies_is_no_verdict():
+    extra = _extra(150)
+    extra["counts"]["chris"].update(unpriced=20)  # 20 of 170 triggered: over a tenth
+    doc = m.result_doc({"chris": _rows(DAYS, lambda i: 30.0 + 5 * (i % 3))}, extra=extra)
+    assert doc["verdict"]["chris"] == m.NO_VERDICT and "could not be priced" in doc["arms"]["chris"]["why"]
+    extra["counts"]["chris"].update(unpriced=10)
+    assert (
+        m.result_doc({"chris": _rows(DAYS, lambda i: 30.0 + 5 * (i % 3))}, extra=extra)["verdict"]["chris"]
+        == m.PASS
+    )
+
+
+def test_a_smoke_with_triggers_and_no_priced_fly_refuses():
+    with pytest.raises(SystemExit):
+        m.refuse_a_smoke_with_no_fly({"chris-uncapped": {"defended": 0, "unpriced": 3}})
+    m.refuse_a_smoke_with_no_fly({"chris-uncapped": {"defended": 1, "unpriced": 3}})
+    m.refuse_a_smoke_with_no_fly({"chris-uncapped": {"defended": 0, "unpriced": 0}})
+
+
+def test_the_paired_read_carries_its_detectable_effect():
+    got = m.paired(_rows(DAYS, lambda i: 1.0 + (i % 3)), _rows(DAYS, lambda i: 0.0))
+    assert isinstance(got["mde"], dict) and got["mde"]
 
 
 def test_a_session_the_walk_does_not_reproduce_leaves_the_overlay_no_verdict():
