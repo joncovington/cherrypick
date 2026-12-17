@@ -11,7 +11,7 @@
   "expect": [
     "hold · judged",
     "credit not recorded",
-    "Weekday"
+    "VIX band (prior close)"
   ],
   "api": {
     "/api/backtest/studies": {
@@ -1041,59 +1041,6 @@
                   }
                 ],
                 "no_value": 0
-              },
-              {
-                "name": "Weekday",
-                "feature": "weekday",
-                "outcome": false,
-                "rows": [
-                  {
-                    "bucket": "Mon",
-                    "trades": 16,
-                    "sessions": 3,
-                    "avg_net": -442.5,
-                    "win_rate": 0.0,
-                    "net": -7080.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "Tue",
-                    "trades": 16,
-                    "sessions": 3,
-                    "avg_net": 47.56,
-                    "win_rate": 1.0,
-                    "net": 761.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "Wed",
-                    "trades": 16,
-                    "sessions": 3,
-                    "avg_net": 47.19,
-                    "win_rate": 1.0,
-                    "net": 755.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "Thu",
-                    "trades": 16,
-                    "sessions": 3,
-                    "avg_net": 46.81,
-                    "win_rate": 1.0,
-                    "net": 749.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "Fri",
-                    "trades": 16,
-                    "sessions": 3,
-                    "avg_net": 46.44,
-                    "win_rate": 1.0,
-                    "net": 743.0,
-                    "thin": true
-                  }
-                ],
-                "no_value": 0
               }
             ]
           },
@@ -1106,8 +1053,7 @@
               "loss_over_credit": 5.88,
               "bands": {
                 "VIX band (prior close)": "low",
-                "Ending": "stopped",
-                "Weekday": "Mon"
+                "Ending": "stopped"
               }
             },
             {
@@ -1118,8 +1064,7 @@
               "loss_over_credit": 6.09,
               "bands": {
                 "VIX band (prior close)": "elevated",
-                "Ending": "stopped",
-                "Weekday": "Mon"
+                "Ending": "stopped"
               }
             },
             {
@@ -1130,8 +1075,7 @@
               "loss_over_credit": 6.35,
               "bands": {
                 "VIX band (prior close)": "high",
-                "Ending": "stopped",
-                "Weekday": "Mon"
+                "Ending": "stopped"
               }
             },
             {
@@ -1142,8 +1086,7 @@
               "loss_over_credit": 6.67,
               "bands": {
                 "VIX band (prior close)": "low",
-                "Ending": "stopped",
-                "Weekday": "Mon"
+                "Ending": "stopped"
               }
             },
             {
@@ -1154,8 +1097,7 @@
               "loss_over_credit": 4.71,
               "bands": {
                 "VIX band (prior close)": "elevated",
-                "Ending": "stopped",
-                "Weekday": "Mon"
+                "Ending": "stopped"
               }
             }
           ],

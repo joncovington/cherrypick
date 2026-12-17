@@ -9,7 +9,7 @@ with `bp` 1 is a return on buying power, refused.
 The rows are thinner than a ledger record, so the mapping is narrow: the row's `cost` is the study's
 lump under fees (gross is net plus cost), settlement and slippage are not recorded, `credit` is not
 mapped (its unit differs by script), and each trade counts on its entry date. The counterfactual tile
-reads n/r. The bands are weekday, MEIC's VIX band by the prior session's Cboe close, and how the trade
+reads n/r. The bands are MEIC's VIX band by the prior session's Cboe close, and how the trade
 ended (an outcome, never a candidate). Every avoid and improve row reads `not adopted`: a band is a lead
 for a new declared item, never a rule change.
 """
@@ -17,7 +17,6 @@ for a new declared item, never a rule change.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date
 from pathlib import Path
 
 from cherrypick.core import tradereport as _tr
@@ -27,7 +26,6 @@ from . import compare as _compare
 
 MODE = "backtest"
 NOT_RECORDED = "not recorded"
-_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _VIX = [name for name, _top in _bands.MEIC_BANDS] + [_bands.NO_PRIOR]
 
 FILL_CAVEAT = (
@@ -44,13 +42,6 @@ FOOTNOTE = [
     "Costs are the study's own lump, shown under fees; the split into fees, settlement and slippage is "
     "not recorded.",
 ]
-
-
-def _weekday(day: str) -> str | None:
-    try:
-        return _WEEKDAYS[date.fromisoformat(day[:10]).weekday()]
-    except ValueError:
-        return None
 
 
 def _record(i: int, row: Mapping, vix_prior: float | None) -> dict:
@@ -74,7 +65,6 @@ def _record(i: int, row: Mapping, vix_prior: float | None) -> dict:
         "outcome": how,
         "fee_estimated": False,
         "features": {
-            "weekday": _weekday(row["date"]),
             "vix_band": _bands.NO_PRIOR if vix_prior is None else _bands.band_of(vix_prior),
             "ending": how,
         },
@@ -82,7 +72,7 @@ def _record(i: int, row: Mapping, vix_prior: float | None) -> dict:
 
 
 def spec(study: str, arm: str, window: Mapping, verdict_fill: str, endings: list[str]) -> dict:
-    """The report's spec for one arm and window: constant text with the study's names, three bands."""
+    """The report's spec for one arm and window: constant text with the study's names, two bands."""
     return {
         "rules": [
             f"Study {study}, arm {arm}, its judged window {window['from']} to {window['through']}.",
@@ -97,7 +87,6 @@ def spec(study: str, arm: str, window: Mapping, verdict_fill: str, endings: list
         },
         "method": METHOD,
         "bands": [
-            {"name": "Weekday", "feature": "weekday", "categories": ["Mon", "Tue", "Wed", "Thu", "Fri"]},
             {"name": "VIX band (prior close)", "feature": "vix_band", "categories": _VIX},
             {"name": "Ending", "feature": "ending", "outcome": True, "categories": endings},
         ],
