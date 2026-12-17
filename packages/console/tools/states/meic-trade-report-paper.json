@@ -1244,59 +1244,6 @@
                 }
               ],
               "no_value": 0
-            },
-            {
-              "name": "Weekday",
-              "feature": "weekday",
-              "outcome": false,
-              "rows": [
-                {
-                  "bucket": "Mon",
-                  "trades": 16,
-                  "sessions": 3,
-                  "avg_net": -442.5,
-                  "win_rate": 0.0,
-                  "net": -7080.0,
-                  "thin": true
-                },
-                {
-                  "bucket": "Tue",
-                  "trades": 16,
-                  "sessions": 3,
-                  "avg_net": 47.56,
-                  "win_rate": 1.0,
-                  "net": 761.0,
-                  "thin": true
-                },
-                {
-                  "bucket": "Wed",
-                  "trades": 16,
-                  "sessions": 3,
-                  "avg_net": 47.19,
-                  "win_rate": 1.0,
-                  "net": 755.0,
-                  "thin": true
-                },
-                {
-                  "bucket": "Thu",
-                  "trades": 16,
-                  "sessions": 3,
-                  "avg_net": 46.81,
-                  "win_rate": 1.0,
-                  "net": 749.0,
-                  "thin": true
-                },
-                {
-                  "bucket": "Fri",
-                  "trades": 16,
-                  "sessions": 3,
-                  "avg_net": 46.44,
-                  "win_rate": 1.0,
-                  "net": 743.0,
-                  "thin": true
-                }
-              ],
-              "no_value": 0
             }
           ]
         },
@@ -1316,8 +1263,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "positive",
-              "Weekday": "Mon"
+              "GEX at entry": "positive"
             }
           },
           {
@@ -1335,8 +1281,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "negative",
-              "Weekday": "Mon"
+              "GEX at entry": "negative"
             }
           },
           {
@@ -1354,8 +1299,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "positive",
-              "Weekday": "Mon"
+              "GEX at entry": "positive"
             }
           },
           {
@@ -1373,8 +1317,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "negative",
-              "Weekday": "Mon"
+              "GEX at entry": "negative"
             }
           },
           {
@@ -1392,8 +1335,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "positive",
-              "Weekday": "Mon"
+              "GEX at entry": "positive"
             }
           }
         ],

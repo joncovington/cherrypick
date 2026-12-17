@@ -138,7 +138,6 @@ def test_meic_features_from_ledger_rows(paper):
         "ending": "expired_otm",
         "short_delta": 0.11,
         "gex_sign": "positive",
-        "weekday": "Mon",
     }
     f1 = recs["IC-1"]["features"]
     assert (f1["vix_band"], f1["side_stopped"], f1["ending"], f1["entry_slot"]) == (

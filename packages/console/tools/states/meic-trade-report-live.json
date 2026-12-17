@@ -256,8 +256,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "negative",
-              "Weekday": "Mon"
+              "GEX at entry": "negative"
             }
           },
           {
@@ -275,8 +274,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "positive",
-              "Weekday": "Mon"
+              "GEX at entry": "positive"
             }
           },
           {
@@ -294,8 +292,7 @@
               "Side stopped": "put",
               "Ending": "stopped",
               "Short delta at entry": "0.05–0.1",
-              "GEX at entry": "negative",
-              "Weekday": "Mon"
+              "GEX at entry": "negative"
             }
           }
         ],

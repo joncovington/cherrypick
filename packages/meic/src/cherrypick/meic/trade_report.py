@@ -73,7 +73,6 @@ SPEC: dict = {
         },
         {"name": "Short delta at entry", "feature": "short_delta", "edges": [0.05, 0.1, 0.15, 0.2]},
         {"name": "GEX at entry", "feature": "gex_sign", "categories": ["positive", "negative"]},
-        {"name": "Weekday", "feature": "weekday", "categories": ["Mon", "Tue", "Wed", "Thu", "Fri"]},
     ],
     "exit_reasons": {},
     "counterfactual_multiple": 1.0,
@@ -101,8 +100,6 @@ FILL_AND_COST: dict[str, dict] = {
         "is an estimate until the broker's lines replace it.",
     },
 }
-
-_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
 def set_apart_group(arm: str) -> str | None:
@@ -147,7 +144,6 @@ def _side_stopped(put_stop, call_stop) -> str:
 
 def features(row: Mapping, vix_prior: float | None) -> dict:
     """One condor's band features from its `ic_trades` row and the prior session's VIX close."""
-    from datetime import date
 
     from cherrypick.meic import analytics
 
@@ -158,10 +154,6 @@ def features(row: Mapping, vix_prior: float | None) -> dict:
         abs(d) for d in (row.get("put_delta_at_entry"), row.get("call_delta_at_entry")) if d is not None
     ]
     gex = row.get("gex_positive_at_entry")
-    try:
-        weekday = _WEEKDAYS[date.fromisoformat(str(row.get("trade_date"))[:10]).weekday()]
-    except ValueError:
-        weekday = None
     return {
         "entry_slot": _slot(row.get("entry_time")),
         "vix_band": _vix_band(vix_prior),
@@ -172,7 +164,6 @@ def features(row: Mapping, vix_prior: float | None) -> dict:
         "ending": analytics.expired_detail(dict(row)),
         "short_delta": round(max(deltas), 4) if deltas else None,
         "gex_sign": None if gex is None else ("positive" if gex else "negative"),
-        "weekday": weekday,
     }
 
 
