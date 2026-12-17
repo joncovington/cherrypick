@@ -1004,3 +1004,16 @@ def test_a_command_goes_straight_to_its_own_path_with_no_sidecar(monkeypatch, ca
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert out == {"ok": True, "symbol": "XSP", "via": "direct"}
     assert not hasattr(tt, "_try_streamer_http")
+
+
+def test_a_series_that_has_stopped_trading_is_left_out_of_the_scan():
+    """#2124: on 2026-12-16 the SPX chain held the AM-settled SPXO series, which stopped trading at
+    the 12-15 close, beside the PM SPXW series trading that day. The scan keeps only the latter."""
+    from datetime import UTC, datetime
+
+    now = datetime(2026, 12, 16, 14, 45, tzinfo=UTC)
+    spxo = tt._CachedOption({"root_symbol": "SPXO", "stops_trading_at": "2026-12-15T21:00:00Z"})
+    spxw = tt._CachedOption({"root_symbol": "SPXW", "stops_trading_at": "2026-12-16T21:00:00Z"})
+    sdk = type("Opt", (), {"stops_trading_at": datetime(2026, 12, 16, 21, tzinfo=UTC)})()
+    unknown = tt._CachedOption({"root_symbol": "XSP"})
+    assert tt._still_trading([spxo, spxw, sdk, unknown], now) == [spxw, sdk, unknown]
