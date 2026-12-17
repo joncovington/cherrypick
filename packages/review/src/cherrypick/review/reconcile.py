@@ -60,17 +60,20 @@ _INDEPENDENT = {
     ),
     "weeklyput": (
         "SELECT COUNT(*) n, COALESCE(SUM(gross_pnl), 0) gross, "
-        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) cost "
+        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) "
+        "cost "
         "FROM weeklyput_positions WHERE status = 'closed' AND settle_session = ?"
     ),
     "automations": (
         "SELECT COUNT(*) n, COALESCE(SUM(gross_pnl), 0) gross, "
-        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) cost "
+        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) "
+        "cost "
         "FROM automations_positions WHERE status = 'closed' AND exit_session = ?"
     ),
     "ladder": (
         "SELECT COUNT(*) n, COALESCE(SUM(gross_pnl), 0) gross, "
-        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) cost "
+        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) "
+        "cost "
         "FROM ladder_positions WHERE status = 'closed' AND sell_session = ?"
     ),
 }

@@ -67,7 +67,8 @@ def test_the_independent_route_rounds_each_put_to_the_cent_as_the_trade_record_d
     conn = _ledger()
     for fees, slippage in ((1.7233, 8.75), (1.1233, 1.12), (1.1233, 1.12), (1.1233, 0.38)):
         conn.execute(
-            "INSERT INTO weeklyput_positions VALUES ('closed', '2026-11-27', 0.0, ?, 0.0, ?)", (fees, slippage)
+            "INSERT INTO weeklyput_positions VALUES ('closed', '2026-11-27', 0.0, ?, 0.0, ?)",
+            (fees, slippage),
         )
     row = conn.execute(reconcile._INDEPENDENT["weeklyput"], ("2026-11-27",)).fetchone()
     assert round(row["cost"], 2) == 16.45
