@@ -176,8 +176,10 @@ def _counterfactual(nets_credits: Sequence[tuple[float, float | None]], multiple
 def _headline(records: Sequence[Mapping], spec: Mapping, unscored: bool) -> dict:
     netted = _netted(records)
     nets = [r["net_pnl"] for r in sorted(netted, key=_closed_order)]
-    multiple = float(spec.get("counterfactual_multiple", 1.0))
-    out: dict = {"trades": len(records), "counterfactual_label": f"losses held to {_fmt(multiple)}× credit"}
+    raw = spec.get("counterfactual_multiple", 1.0)
+    multiple = None if raw is None else float(raw)
+    label = "credit not recorded" if multiple is None else f"losses held to {_fmt(multiple)}× credit"
+    out: dict = {"trades": len(records), "counterfactual_label": label}
     if unscored:
         for k in (
             "win_rate",
@@ -201,7 +203,11 @@ def _headline(records: Sequence[Mapping], spec: Mapping, unscored: bool) -> dict
         profit_factor=_metrics.profit_factor(nets),
         top3_loss_share=_round(sum(losses[:3]) / sum(losses), 4) if losses else None,
         max_drawdown=_metrics.max_drawdown([v for _, v in _metrics.session_nets_dated(records)]),
-        counterfactual_net=_counterfactual([(r["net_pnl"], r.get("entry_credit")) for r in netted], multiple),
+        counterfactual_net=(
+            NR
+            if multiple is None
+            else _counterfactual([(r["net_pnl"], r.get("entry_credit")) for r in netted], multiple)
+        ),
     )
     return out
 

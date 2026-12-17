@@ -50,6 +50,11 @@ a mirror with a test against the module itself. These are the current ones.
   the reply says. A cell's `via` survives on a reading only, a column's `observed` as names, and a fact
   with no count (both `count` and `of` null) with its words. Pinned by `server/test/study-compare-routes.test.ts`, with the route's gate and
   argument checks.
+- **A study's trade report is bridged** (`services/studyTradeReportBridge.ts`, memoised 30 s per
+  argument): `cherrypick.cli study-trade-report --study <slug> [--arm] [--window]`, its scopes renamed
+  and its report passed as written. A report whose scope is not a backtest's is refused, so a module's
+  paper or live report never shows there. Pinned by `server/test/study-trade-report-routes.test.ts`,
+  with the route's gate and argument checks.
 - **Model a trade is bridged** (`services/manageModelBridge.ts`): `/api/manage/model`
   runs `python -m cherrypick.manage model` with the name and the leg text, refused here before any
   process starts unless both read as manage reads them (`LEG`, `server/test/manage-model-bridge.test.ts`).

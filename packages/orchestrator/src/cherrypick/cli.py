@@ -2905,6 +2905,42 @@ def cmd_study_compare(args) -> None:
         sys.exit(1)
 
 
+def cmd_study_trade_report(args) -> None:
+    """One study's trade-analysis report (`--study item158 [--arm A --window K]`): the backtest's
+    `read study-trade-report` behind the results gate, a seen holdout cut to its design part
+    (`studytradereport`)."""
+    from cherrypick.core import home as core_home
+
+    from cherrypick.orchestrator import ideaqueue, studytradereport
+
+    if not args.study:
+        _emit({"ok": False, "error": "--study names the study (item158)"})
+        sys.exit(1)
+    board, _read = _board()
+    is_licensed = _licensed_while_closed()
+    folder = core_home.home() / "data" / "backtest" / "results" / "research"
+    licensed = None
+    if is_licensed is not None:
+
+        def licensed(row: dict) -> bool:
+            return (
+                any(is_licensed(r["path"]) for r in row.get("results") or [])
+                or (folder / row["study"]).is_dir()
+            )
+
+    out = studytradereport.report(
+        args.study,
+        board["rows"],
+        ideaqueue._backtest,
+        licensed=licensed,
+        arm=getattr(args, "arm", None),
+        window=getattr(args, "window", None),
+    )
+    _emit(out)
+    if not out.get("ok"):
+        sys.exit(1)
+
+
 def _board(cfg=None):
     """The studies board and the reader it used (`read(path) -> (data, modified)`). With `cfg`, each
     row's waiting-on line knows the forward checks its register row declares; without, or when a
@@ -3318,6 +3354,7 @@ def build_parser() -> argparse.ArgumentParser:
             "scorecard",
             "study-report",
             "study-compare",
+            "study-trade-report",
             "retests",
             "run-earnings-entry",
             "run-earnings-exit",
@@ -3672,8 +3709,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--study",
         default=None,
-        help="For queue-add: the study a task belongs to, a slug (item17); queue-list narrows to it",
+        help="For queue-add: the study a task belongs to, a slug (item17); queue-list narrows to it; "
+        "study-trade-report: the study whose report to read",
     )
+    parser.add_argument("--arm", default=None, help="For study-trade-report: the arm")
+    parser.add_argument("--window", default=None, help="For study-trade-report: the judged window's key")
     parser.add_argument(
         "--step", default=None, help="For queue-add: what the task does there, a slug (default: the kind)"
     )
@@ -3835,6 +3875,7 @@ def main() -> None:
         "scorecard": lambda: cmd_scorecard(cfg),
         "study-report": lambda: cmd_study_report(args),
         "study-compare": lambda: cmd_study_compare(args),
+        "study-trade-report": lambda: cmd_study_trade_report(args),
         "retests": lambda: cmd_retests(args),
         "notify-trades": lambda: cmd_notify_trades(cfg, dry_run=args.dry_run),
         "notify-status": lambda: cmd_notify_status(cfg, force=args.force, close=args.close),

@@ -32,6 +32,7 @@ cut of what it reports beside the verdict, and the result file with a smoke mark
 `detail` (the readings under that table: cumulative net, derived pairs, VIX bands, a declared
 parent's split, years, each arm's whole span),
 `bands` (MEIC's VIX bands, core's `volindex.MEIC_BANDS`),
+`tradereport` (a judged study's trade-analysis report, `core.tradereport` over its rows, on demand),
 `common` (the base of the plumbing each script carried its own copy of: its results folder, the
 Treasury rate reader, the zero-bid two-sided test, the licence note, a judged study's result and
 rows, and `step`, a script's `plan` and `study` steps), with one module per shape beside it:

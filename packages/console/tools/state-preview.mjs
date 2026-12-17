@@ -3,7 +3,8 @@
  * Shoot every made-up state in `tools/states/` (2026-11-07): the pages as they look in states the
  * live data has not got today, such as an open MEIC condor with its mark or a halted loop. Each
  * scenario runs through `ui-check.mjs --fixture`, which answers the scenario's API paths with its
- * JSON and refuses every write, at each of its widths, and checks its `expect` texts are on the page.
+ * JSON and refuses every write, at each of its widths, clicks its `clicks` texts in order (a tab held
+ * in component state), and checks its `expect` texts are on the page.
  *
  *   pnpm state-preview                       # every scenario, pictures to the OS temp folder
  *   pnpm state-preview --only meic-live-open --out ./shots
@@ -60,6 +61,7 @@ for (const name of names) {
       "--shot",
       shot,
     ];
+    for (const text of scenario.clicks ?? []) argv.push("--click", text);
     for (const text of scenario.expect ?? []) argv.push("--expect", text);
     const done = spawnSync(process.execPath, argv, { encoding: "utf-8", env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
     const ok = done.status === 0 && fs.existsSync(shot);

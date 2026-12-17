@@ -627,6 +627,29 @@ def cmd_read(args) -> int:
         )
         _emit(out)
         return 0 if out.get("ok") else 1
+    if args.what == "study-trade-report":
+        from . import paths
+        from .study import compare, tradereport
+
+        root = paths.results_dir() / "research"
+        if not args.ids:
+            _emit({"ok": True, "studies": tradereport.listing(root) if root.is_dir() else []})
+            return 0
+        from cherrypick.core import volindex
+
+        folder = root / args.ids.strip()
+        if not folder.is_dir():
+            _emit({"ok": False, "error": "no result"})
+            return 1
+        try:
+            cut = args.ids.strip() == (args.design_only or "").strip()
+            doc = tradereport.document(folder, vix=volindex.closes("VIX"), design_only=cut)
+        except compare.NotComparable as exc:
+            _emit({"ok": False, "error": str(exc)})
+            return 1
+        out = tradereport.reply(doc, args.arm, args.window)
+        _emit(out)
+        return 0 if out.get("ok") else 1
     if args.what == "stores":
         _emit(readout.store_locations(settings.load(args.config)))
         return 0
@@ -1015,7 +1038,7 @@ def main(argv: list[str] | None = None) -> int:
             "automation-runs", "automation-run", "automation-reference", "automation-reading", "fullset",
             "freshness", "portfolio-sources", "idea-searches", "idea-search", "settings-grids",
             "settings-grid", "declared", "arm-reading", "group-budget", "automation-readings",
-            "variant-batches", "variant-batch", "study-compare",
+            "variant-batches", "variant-batch", "study-compare", "study-trade-report",
         ),
     )  # fmt: skip
     rd.add_argument(
@@ -1040,7 +1063,8 @@ def main(argv: list[str] | None = None) -> int:
         help="with `run`, `trades` or `path`: the run id; with `automation-run`, `automation-reference`, "
         "`automation-reading`, `idea-search`, `settings-grid` or `variant-batch`: the result's name",
     )
-    rd.add_argument("--arm", default=None, help="with `trades` or `path`: the arm")
+    rd.add_argument("--arm", default=None, help="with `trades`, `path` or `study-trade-report`: the arm")
+    rd.add_argument("--window", default=None, help="with `study-trade-report`: the judged window's key")
     rd.add_argument(
         "--fill",
         default="model",

@@ -66,7 +66,7 @@ const REPORT: StudyReport = {
 
 describe("the Report tab", () => {
   it("sits beside the overview in the study lightbox", () => {
-    expect(DIALOG_TABS.map((t) => t.id)).toEqual(["overview", "report", "declaration", "grid", "queue"]);
+    expect(DIALOG_TABS.map((t) => t.id)).toEqual(["overview", "report", "trades", "declaration", "grid", "queue"]);
   });
 
   it("prints the reading, the advice with its reason, the gates, the chart and the arm table", () => {

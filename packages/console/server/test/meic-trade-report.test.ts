@@ -49,6 +49,13 @@ describe("readTradeReport", () => {
     expect(live.reason).toMatch(/not live/);
   });
 
+  it("never serves a backtest's scopes as paper or live", () => {
+    write("paper", { mode: "paper", as_of: null, scopes: [scope("backtest", "hold · judged", "hold")] });
+    const paper = readTradeReport(config, "paper");
+    expect(paper.report).toBeNull();
+    expect(paper.reason).toMatch(/not paper/);
+  });
+
   it("absent file says so", () => {
     write("paper", { mode: "paper", as_of: "2026-12-15", scopes: [scope("paper", "arms")] });
     const live = readTradeReport(config, "live");
