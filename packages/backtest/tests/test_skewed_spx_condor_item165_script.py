@@ -152,6 +152,18 @@ def test_a_rally_through_the_short_call_rolls_the_put_up_once_and_only_in_skewed
     assert sk["cost"] > no["cost"]
 
 
+def test_a_roll_with_no_two_sided_legs_is_counted_and_not_made(monkeypatch):
+    real = m.vertical_legs
+    monkeypatch.setattr(
+        m, "vertical_legs", lambda ch, r, t: real(ch, r, t) if ch.session == "2024-01-02" else None
+    )
+    days = {"2024-01-02": (1000.0, 0.30), "2024-01-09": (1080.0, 0.30), "2024-01-26": (1080.0, 0.30)}
+    sk = m.run_entry(ENTRY, _paths(days))["skewed"]
+    assert sk["rolled"] == {"date": "2024-01-09", "done": False}
+    row = m.row(ENTRY, sk, 0.0)
+    assert row["rolled"] is False
+
+
 def test_a_crash_is_held_without_defense_to_21_days():
     days = {"2024-01-02": (1000.0, 0.30), "2024-01-12": (850.0, 0.30), "2024-01-26": (850.0, 0.30)}
     got = m.run_entry(ENTRY, _paths(days))

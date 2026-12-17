@@ -80,7 +80,7 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
   - `skewed` by MEIC's VIX band (`volindex.MEIC_BANDS`) on the entry's prior VIX close;
   - each arm under the cost stresses;
   - how trades closed, how many were rolled, how many rolls could not be made, and why entries were
-    skipped.
+    skipped, the gate's shut Tuesdays counted apart.
 - **Declared limits (B11):**
   - Daily closes only: the target and the rally check are read at the close, not intraday. Entry is at
     the close, not when the guest trades.
@@ -89,6 +89,7 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
   - The roll is made once a trade, and only before the 21-day session.
   - VIX's rank stands in for SPX's own IV percentile.
   - One contract a condor; four can be open at once.
+  - The delta bar finances the entry delta only, not the extra long delta a roll adds.
 - **Forward check:** none at declaration. A pass changes a paper surface (below), and its forward
   check is declared in that change before it trades.
 - **Data:** SPXW's end-of-day chains, one request per entry, entry through the 21-day session, in the

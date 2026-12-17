@@ -260,8 +260,8 @@ def costs(legs: list[dict], quotes: str, closing: bool) -> float:
 
 
 def max_loss(legs: list[dict], credit: float) -> float:
-    """The condor's worst settlement less what it has collected, dollars, read at every strike: an
-    inverted condor after a roll can lose more than one width."""
+    """The condor's worst settlement less the cash it has taken in, dollars, read at every strike. A
+    roll that cost more than it collected leaves that cash below zero, so the risk exceeds one width."""
     ks = sorted({lg["strike"] for lg in legs})
     worst = 0.0
     for price in [ks[0] - 1.0, *ks, ks[-1] + 1.0]:
@@ -508,6 +508,7 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
     coverage = {a: {"eligible": [], "skipped": []} for a in every}
     why: Counter = Counter()
     exits: Counter = Counter()
+    rolls_missed: Counter = Counter()
     stale = 0
     prior: dict[str, float | None] = {}
     for c in entries:
@@ -520,13 +521,14 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
         if rank is not None:
             got = run_entry(c, chains)
             names = ARMS + ("noroll",) if gated else ("below_gate",)
+            where = "" if gated else "below gate: "
             if "skip" in got:
-                why[got["skip"]] += 1
+                why[f"{where}{got['skip']}"] += 1
                 for a in names:
                     coverage[a]["eligible"].append(c["entry"])
                     coverage[a]["skipped"].append(c["entry"])
             elif "rule_skip" in got:
-                why[f"rule: {got['rule_skip']}"] += 1
+                why[f"{where}rule: {got['rule_skip']}"] += 1
             else:
                 r = rate(c["entry"])
                 for a in names:
@@ -537,7 +539,7 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
                         beside[f"{a}@{s}"].append(row(c, h, r, mult))
                     exits[f"{a}: {h['why']}"] += 1
                     if h.get("rolled") and not h["rolled"]["done"]:
-                        exits[f"{a}: roll not made, no two-sided legs"] += 1
+                        rolls_missed[a] += 1
                     stale += h.get("stale", 0)
                 if gated:
                     v = volindex.before(vix, c["entry"], 1)
@@ -552,6 +554,7 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
         "skips": dict(why),
         "calendar_skips": doc.get("calendar_skips", {}),
         "exits": dict(exits),
+        "rolls_not_made": dict(rolls_missed),
         "stale_marks": stale,
         "planned": len(doc["entries"]),
     }
@@ -590,7 +593,7 @@ def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
         }
     if "vix" in extra:
         doc["vix_bands"] = by_vix_band(arms.get("skewed", []), extra["vix"])
-    for k in ("skips", "calendar_skips", "exits", "stale_marks", "planned"):
+    for k in ("skips", "calendar_skips", "exits", "rolls_not_made", "stale_marks", "planned"):
         if k in extra:
             doc[k] = extra[k]
     return doc
