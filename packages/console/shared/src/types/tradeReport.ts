@@ -6,10 +6,13 @@
 import type { SessionDay } from "./performance.js";
 
 export type TradeReportMode = "paper" | "live";
+/** What a report's scope may say it is: a module's paper or live file, or a backtest study. The MEIC
+ *  route and reader take `TradeReportMode` only. */
+export type TradeReportScopeMode = TradeReportMode | "backtest";
 export type Nr = number | "n/r" | null;
 
 export interface TradeReportScopeInfo {
-  mode: TradeReportMode;
+  mode: TradeReportScopeMode;
   name: string;
   arm?: string;
   symbol?: string;
@@ -18,6 +21,11 @@ export interface TradeReportScopeInfo {
   start?: string | null;
   window_reason?: string | null;
   set_apart?: string[];
+  /** A backtest study's judged window: its key, part, and dates. */
+  window?: string;
+  part?: number;
+  from?: string;
+  through?: string;
 }
 
 export interface TradeReportHeadline {
@@ -131,4 +139,22 @@ export interface TradeReportPayload {
   scopes: TradeReportScopeEntry[];
   report: TradeReport | null;
   reason: string | null;
+}
+
+/** One scope of a backtest study's report: an arm on one judged window, on the verdict fill. */
+export interface StudyTradeReportScope {
+  name: string;
+  arm: string;
+  window: string;
+  part: number;
+  trades: number;
+}
+
+/** `GET /api/backtest/studies/:study/trade-report?arm=&window=`: built on demand from the study's
+ *  result and rows (`read study-trade-report`), never saved. `cutBefore` when a seen holdout was cut. */
+export interface StudyTradeReportPayload {
+  study: string;
+  scopes: StudyTradeReportScope[];
+  report: TradeReport | null;
+  cutBefore: string | null;
 }

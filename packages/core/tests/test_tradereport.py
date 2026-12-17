@@ -194,3 +194,16 @@ def test_outcome_band_is_never_a_candidate():
     report = tradereport.build(recs, spec)
     assert all(i["band"] != "Side" for i in report["avoid"]["rows"] + report["improve"]["rows"])
     assert any(t["outcome"] for t in report["bands"]["tables"])
+
+
+def test_counterfactual_off_reads_nr():
+    rep = tradereport.build(_many(), _spec(counterfactual_multiple=None))
+    h = rep["headline"]
+    assert h["counterfactual_net"] == tradereport.NR
+    assert "not recorded" in h["counterfactual_label"]
+
+
+def test_counterfactual_key_omitted_builds_as_one():
+    spec = _spec()
+    del spec["counterfactual_multiple"]
+    assert tradereport.build(_many(), spec) == tradereport.build(_many(), _spec())

@@ -23,6 +23,7 @@ import { useRun } from "./BacktestPage";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "./CardLightbox";
 import { GridBars } from "./GridBars";
 import { ReportTab } from "./StudyReport";
+import { StudyTradeReportTab } from "./StudyTradeReport";
 import { WeekSummary, mondayOf, useStudyDigest } from "./StudyWeek";
 import { BtRows, type BtRow } from "./BtRows";
 import { useListView } from "../../components/ViewSwitch";
@@ -949,11 +950,12 @@ export function StudyChain({ row }: { row: StudyRow }) {
 
 // --------------------------------------------------------------------------- the lightbox
 
-export type DialogTab = "overview" | "report" | "declaration" | "grid" | "queue";
+export type DialogTab = "overview" | "report" | "trades" | "declaration" | "grid" | "queue";
 
 export const DIALOG_TABS: LightboxTab<DialogTab>[] = [
   { id: "overview", label: "Overview" },
   { id: "report", label: "Report" },
+  { id: "trades", label: "Trades" },
   { id: "declaration", label: "Declaration" },
   { id: "grid", label: "Grid" },
   { id: "queue", label: "Queue" },
@@ -1137,6 +1139,7 @@ export function StudyDialogBody({
     >
       {tab === "overview" ? <OverviewTab row={row} /> : null}
       {tab === "report" ? <ReportTab row={row} /> : null}
+      {tab === "trades" ? <StudyTradeReportTab row={row} /> : null}
       {tab === "declaration" ? <DeclarationTab row={row} /> : null}
       {tab === "grid" ? <GridTab row={row} /> : null}
       {tab === "queue" ? <QueueTab row={row} nowMs={nowMs} /> : null}

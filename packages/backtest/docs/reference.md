@@ -91,6 +91,18 @@ refreshed store's last session answered, per symbol and whole, and how many sess
 the latest closed session (`stores.freshness`), computed when read from the cached counts and the
 calendar. Two or more behind is `behind`; what it cannot tell is `unknown`, never fresh.
 
+A study's `trades` tab reads `read study-trade-report [--ids item158] [--arm A] [--window K]
+[--design-only item158]` (`study/tradereport.py`): `core.tradereport` over the same two files, one
+report per arm and judged window on the verdict fill, never pooled and never saved. A row maps to a
+record with its `cost` under fees (gross is net plus cost), settlement and slippage not recorded, no
+credit (its unit differs by script, so the counterfactual reads n/r) and the entry date as its
+session. The bands are weekday, MEIC's VIX band on the prior Cboe close, and how the trade ended (an
+outcome); every candidate reads `not adopted`, a lead for a new declared item. A study is covered
+when `compare.load` accepts it, it is judged, and no verdict-fill row has `bp` 1 (nets that are
+returns). Not covered: a study with no rows file, a yearly rule, an observation, return-valued nets,
+runner runs (`run meic`, `run flies`) and Builder and library runs. With no `--ids` it lists every
+study folder and whether its report can be built, with why not. It writes nothing.
+
 **The run cards** (`cards.py`): `read run` also returns each arm's path, drawdown
 periods, month and year rows, session and trade anatomy, premium (fee drag, and capture rate from
 `core.metrics`), exits (`core.ledgers`' `outcome`), an edge trend (first half against second,

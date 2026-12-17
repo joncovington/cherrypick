@@ -24,9 +24,11 @@ import {
   type StudyDigest,
   type StudyReport,
   type StudyRunSummaries,
+  type StudyTradeReportPayload,
 } from "@console/shared";
 import { readStudyDigest, readStudyReport } from "../services/studyReportBridge.js";
 import { readStudyCompare } from "../services/studyCompareBridge.js";
+import { readStudyTradeReport } from "../services/studyTradeReportBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import {
   readBacktestOverview,
@@ -46,7 +48,8 @@ import { readQueueLog } from "../readers/logs.js";
  * `GET /api/backtest/overview`, `GET /api/backtest/runs/:id`, `GET /api/backtest/runs/:id/trades`,
  * `GET /api/backtest/runs/:id/path`, `GET /api/backtest/summaries`, `GET /api/backtest/queue`,
  * `GET /api/backtest/studies`, `GET /api/backtest/studies/digest` and
- * `GET /api/backtest/studies/:study/report` — the Backtest page; `GET /api/compare/studies` — Compare ›
+ * `GET /api/backtest/studies/:study/report`, `GET /api/backtest/studies/:study/trade-report` — the
+ * Backtest page; `GET /api/compare/studies` — Compare ›
  * studies, which fails closed like every route here.
  *
  * **The page is open; what shows the vendor's data refuses on its own, fail closed.** The queue's rows,
@@ -187,6 +190,24 @@ export function registerBacktestRoutes(app: FastifyInstance, config?: ConsoleCon
     async (req, reply): Promise<BridgedResult<StudyReport> | FastifyReply> => {
       if (!isStudySlug(req.params.study)) return reply.code(400).send({ error: "not a study name" });
       return readStudyReport(req.params.study);
+    },
+  );
+
+  // One study's trade-analysis report (orchestrator `study-trade-report`): one arm on one judged window,
+  // built on demand from licensed rows, so the 404 comes before any spawn while the gate is closed; then
+  // the slug, arm and window are checked.
+  app.get<{ Params: { study: string }; Querystring: { arm?: string; window?: string } }>(
+    "/api/backtest/studies/:study/trade-report",
+    async (req, reply): Promise<BridgedResult<StudyTradeReportPayload> | FastifyReply> => {
+      if (!backtestResultsOn(await getFeatures())) return refuse(reply);
+      if (!isStudySlug(req.params.study)) return reply.code(400).send({ error: "not a study name" });
+      const arm = req.query.arm ?? null;
+      const window = req.query.window ?? null;
+      const word = /^[A-Za-z0-9_.:+-]{1,64}$/;
+      if ((arm !== null && !word.test(arm)) || (window !== null && !word.test(window))) {
+        return reply.code(400).send({ error: "not an arm or window name" });
+      }
+      return readStudyTradeReport({ study: req.params.study, arm, window });
     },
   );
 
