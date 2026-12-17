@@ -850,3 +850,7 @@ file. The early items' provisional looks and pass tests are in
 ### 161. Contango's rule at real fund quotes: the prior close's ratio filled at 15:50, from 2021
 
 [Declaration](items/item161.md)
+
+### 162. Item 65's intraday premium map from 2020, judged at the buyer's fill
+
+[Declaration](items/item162.md)
