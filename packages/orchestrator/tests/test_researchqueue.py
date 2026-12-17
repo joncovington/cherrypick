@@ -774,7 +774,7 @@ def test_a_smoke_excuses_only_the_warmup_arms_it_names_and_says_so(queue, files,
     assert row["status"] == "failed" and "arm(s) A, B" in row["note"]
 
 
-def test_a_smoke_where_an_arm_traded_passes_its_empty_arms_with_a_warning(queue, files, monkeypatch, tmp_path):
+def test_a_smoke_where_an_arm_traded_passes_empty_arms_with_a_warning(queue, files, monkeypatch, tmp_path):
     # Items 157 and 160 (#2136): a VIX-band or rare-signal arm cannot trade in a smoke's short sample
     # while the other arms do. The smoke passes and names them; the full study still judges them.
     monkeypatch.setattr(rq, "repo_root", lambda: files["root"])
