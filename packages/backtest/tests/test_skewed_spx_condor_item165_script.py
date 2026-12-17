@@ -175,9 +175,10 @@ def test_an_unpriced_entry_is_a_skip():
 
 def test_skewed_is_judged_alone_and_the_others_reported_beside():
     sk, no, un = _arm_rows(1, 60.0), _arm_rows(1, 40.0), _arm_rows(3, 20.0)
-    doc = m.result_doc({"skewed": sk}, extra={"noroll": no, "ungated": un, "vix": {}})
+    doc = m.result_doc({"skewed": sk}, extra={"noroll": no, "below_gate": un, "vix": {}})
     assert set(doc["verdict"]) == {"skewed"} and doc["verdict"]["skewed"] == "pass"
-    assert {"noroll", "ungated"} <= set(doc["beside"])
+    assert {"noroll", "below_gate"} <= set(doc["beside"])
+    assert "skewed_less_below_gate_return_on_risk" not in doc  # other entries: never paired
     assert doc["skewed_less_noroll_return_on_risk"]["mean"] > 0
     assert sum(g["n"] for g in doc["vix_bands"].values()) == len(sk)
     assert m.result_doc({"skewed": _arm_rows(2, -60.0)})["verdict"]["skewed"] == "fail"
@@ -246,7 +247,7 @@ def test_the_study_does_not_go_quiet(tmp_path, monkeypatch):
 
 
 def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path, monkeypatch):
-    # A rising VIX opens the gate on every entry; a falling one shuts it, leaving only `ungated`.
+    # A rising VIX opens the gate on every entry; a falling one shuts it, leaving only `below_gate`.
     for name, level, gated in (("up", lambda i: float(i), True), ("down", lambda i: 1000.0 - i, False)):
         sub = tmp_path / name
         sub.mkdir()
@@ -263,9 +264,9 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path, monkeypa
         assert studyresult.problems(doc, rule) == []
         assert doc["verdict"] == {"skewed": "no verdict"}
         assert phase["done"] == phase["total"] > 0
-        assert len(got.extra["ungated"]) > 0
         if gated:
-            assert len(got.model["skewed"]) == len(got.extra["ungated"]) == len(got.extra["noroll"])
+            assert len(got.model["skewed"]) == len(got.extra["noroll"]) > 0
+            assert got.extra["below_gate"] == []
         else:
-            assert got.model["skewed"] == []
+            assert got.model["skewed"] == [] and len(got.extra["below_gate"]) > 0
             assert doc["skips"]["rule: VIX rank under the 50th percentile"] > 0

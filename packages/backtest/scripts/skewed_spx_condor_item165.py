@@ -12,8 +12,9 @@ data and stay under the backtest results directory, never the repo.
   closes before it; it is taken at the first close its profit reaches a quarter of its risk, and when
   a close finds the forward at or above the short call, the put spread is rolled up once to the put
   nearest 30 delta; whatever is open is closed at the session 21 days before the expiry. Beside it,
-  never judged: `noroll` (the same, never rolled), `ungated` (every Tuesday, the VIX gate off), each
-  arm under the cost stresses, and `skewed` by MEIC's VIX band on the entry's prior VIX close.
+  never judged: `noroll` (the same, never rolled), `below_gate` (`skewed`'s rule on the Tuesdays the
+  gate shut, unpaired), each arm under the cost stresses, and `skewed` by MEIC's VIX band on the
+  entry's prior VIX close.
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ SPEC = {
 SYMBOL = "SPXW"
 FEE_SYMBOL = "SPX"
 ARMS = ("skewed",)
-BESIDE = ("noroll", "ungated")
+BESIDE = ("noroll", "below_gate")
 NOT_FETCHED = "not fetched"
 
 #: The research-queue chain, queued with `run.py queue-chain --script <this file>`.
@@ -492,8 +493,8 @@ STRESSES = (
 
 
 def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
-    """Every Tuesday's entry in order; `skewed` and `noroll` only where the VIX gate is open, `ungated`
-    on every entry. Reports overall and per symbol as it goes (one count per entry)."""
+    """Every Tuesday's entry in order; `skewed` and `noroll` where the VIX gate is open, `below_gate`
+    (`skewed`'s rule) where it is shut. Reports overall and per symbol as it goes (one count per entry)."""
     doc = json.loads((inputs.file.parent / "plan.json").read_text(encoding="utf-8"))
     declared = {e for s, e, _, _ in inputs.keys if s == SYMBOL}
     entries = [c for c in doc["entries"] if c["expiry"] in declared]
@@ -518,7 +519,7 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
             why["rule: VIX rank under the 50th percentile"] += 1
         if rank is not None:
             got = run_entry(c, chains)
-            names = every if gated else ("ungated",)
+            names = ARMS + ("noroll",) if gated else ("below_gate",)
             if "skip" in got:
                 why[got["skip"]] += 1
                 for a in names:
@@ -529,12 +530,14 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
             else:
                 r = rate(c["entry"])
                 for a in names:
-                    h = got["skewed" if a == "ungated" else a]
+                    h = got["skewed" if a == "below_gate" else a]
                     coverage[a]["eligible"].append(c["entry"])
                     arms[a].append(row(c, h, r))
                     for s, mult in STRESSES:
                         beside[f"{a}@{s}"].append(row(c, h, r, mult))
                     exits[f"{a}: {h['why']}"] += 1
+                    if h.get("rolled") and not h["rolled"]["done"]:
+                        exits[f"{a}: roll not made, no two-sided legs"] += 1
                     stale += h.get("stale", 0)
                 if gated:
                     v = volindex.before(vix, c["entry"], 1)
@@ -543,7 +546,7 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
     extra = {
         "coverage": {a: coverage[a] for a in ARMS},
         "noroll": arms["noroll"],
-        "ungated": arms["ungated"],
+        "below_gate": arms["below_gate"],
         "beside_arms": beside,
         "vix": prior,
         "skips": dict(why),
@@ -560,8 +563,9 @@ def _reported_rule() -> dict:
 
 
 def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
-    """The kit's verdict block on `skewed` by RULE with its `why`; beside it `noroll` and `ungated` on
-    the kit's bars and paired against `skewed`, the cost stresses, the VIX bands, and why entries were
+    """The kit's verdict block on `skewed` by RULE with its `why`; beside it `noroll` (also paired
+    against `skewed` by entry) and `below_gate` (other entries, never paired) on the kit's bars, the
+    cost stresses, the VIX bands, and why entries were
     skipped."""
     extra = extra or {}
     coverage = extra.get("coverage") or {
@@ -576,7 +580,8 @@ def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
         rows = extra.get(name) or []
         if rows:
             side[name] = rows
-            doc[f"skewed_less_{name}_return_on_risk"] = paired(arms.get("skewed", []), rows)
+    if extra.get("noroll"):
+        doc["skewed_less_noroll_return_on_risk"] = paired(arms.get("skewed", []), extra["noroll"])
     if side:
         own = study_run.with_reasons(kit_rule.evaluate(_reported_rule(), side))
         doc["beside"] = {
