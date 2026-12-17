@@ -50,6 +50,10 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
     30 delta. A roll with no two-sided legs is counted and not made. Whatever is still open is closed
     at mid at the first session 21 calendar days or fewer before the expiry.
   - **`noroll` (reported beside, never judged):** the same entries and exits, never rolled.
+  - **`hold` (reported beside, never judged):** the same entries, target and roll (a roll allowed up
+    to the expiry), but no 21-day close: what is open at the expiry settles at SPX's official close
+    (`core.volindex`'s public file), else at the expiry session's forward, counted. With neither, the
+    entry has no `hold` trade, counted. The guest lets a falling market play out; this reads that.
   - **`below_gate` (reported beside, never judged):** `skewed`'s rule on the Tuesdays the gate shut.
     These are different entries from `skewed`'s, so they are set beside it and never paired.
 - **Set aside, never a skip:** holiday and half-day Tuesdays, Tuesdays below the gate, and entries
@@ -59,9 +63,9 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
   less the credit at mid. After a roll it is the larger of that and the condor's worst settlement less
   the cash it has taken in, held from entry to exit.
 - **Costs:** the broker's fees from `core.fees` (four legs to open, four to close, and four more for a
-  roll) and the suite's slippage model on every leg opened and closed. 1.5 and 2 times the costs are
+  roll; `hold` pays $5 per leg settled in the money instead of a close) and the suite's slippage model on every leg opened and closed. 1.5 and 2 times the costs are
   reported beside.
-- **Window:** one run from 2020-01-07 to the last Tuesday whose 21-day session has passed. The
+- **Window:** one run from 2020-01-07 to the last Tuesday whose expiry has settled. The
   end-of-day chains start in 2020, so `RULE` splits `[]`: judged once, no design part.
 - **Pass-or-fail rule** (`RULE`): the kit's capital, tail and delta bars on `skewed`'s trades. t bar 2,
   at least 100 trades, the tail at the sample's own trades a year with 10,000 resamples, seed 165; the
@@ -75,8 +79,8 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
   is reported beside the verdict, not here.
 - **Name split (B9):** not applicable, one underlying.
 - **Reported beside, never judged:**
-  - `noroll` and `below_gate` on the kit's bars; `skewed`'s return on risk less `noroll`'s, paired by
-    entry;
+  - `noroll`, `hold` and `below_gate` on the kit's bars; `skewed`'s return on risk less `noroll`'s and
+    less `hold`'s, paired by entry;
   - `skewed` by MEIC's VIX band (`volindex.MEIC_BANDS`) on the entry's prior VIX close;
   - each arm under the cost stresses;
   - how trades closed, how many were rolled, how many rolls could not be made, and why entries were
@@ -86,13 +90,15 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
     the close, not when the guest trades.
   - The guest's discretion is not modeled: his read of a trending or choppy market (only the VIX gate
     stands in for it), turning a late-cycle roll into an iron fly, and haggling at the fill.
-  - The roll is made once a trade, and only before the 21-day session.
+  - The roll is made once a trade, and in `skewed` only before the 21-day session.
+  - The 21-day close is the study's own rule: the guest is usually out by then through his target,
+    and `hold` reads the trades he would have let run.
   - VIX's rank stands in for SPX's own IV percentile.
   - One contract a condor; four can be open at once.
   - The delta bar finances the entry delta only, not the extra long delta a roll adds.
 - **Forward check:** none at declaration. A pass changes a paper surface (below), and its forward
   check is declared in that change before it trades.
-- **Data:** SPXW's end-of-day chains, one request per entry, entry through the 21-day session, in the
+- **Data:** SPXW's end-of-day chains, one request per entry, entry through expiry, in the
   full set's `eod_chains.db` (kept current). VIX closes from `core.volindex`'s public file. The
   register, the Result and every result file stay under the home's data directory.
 - **Decides:**
@@ -111,7 +117,7 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
   "window": "weekly",
   "measure": "each Tuesday from 2020 that is a full session and whose prior VIX close ranks at or above the 50th percentile of the 252 before it, an SPXW condor at the close expiring on the Friday 45 days out: short put nearest 30 delta, short call nearest 25 delta, each $10 wide, for a credit of at least $5 at mid; taken at the first close its profit reaches a quarter of its risk, the put spread rolled once to 30 delta when the forward reaches the short call, else closed at the session 21 days out; read on net after core's fees and slippage over the width less the credit",
   "expected": "a high VIX rank marks a rich variance premium and the near-the-money put sits on the steep part of the skew, so the condor earns over the bill on its risk, over its financed delta, without a tail a year cannot earn back",
-  "sample": "one run from 2020-01-07 to the last Tuesday whose 21-day session has passed, no split, judged once; < 100 trades = no verdict; > 10% of eligible entries unpriced = no verdict; noroll and below_gate reported beside, never judged",
+  "sample": "one run from 2020-01-07 to the last Tuesday whose expiry has settled, no split, judged once; < 100 trades = no verdict; > 10% of eligible entries unpriced = no verdict; noroll, hold and below_gate reported beside, never judged",
   "rule": "RULE: splits [], the kit's capital, tail and delta bars on skewed, t bar 2, min 100 trades, tail a year at the sample's rate, 10,000 resamples, seed 165, tail.max_ratio 2.0 (drawdown under two years of mean net); coverage max skipped share 0.10",
   "mechanism": "implied volatility above realized pays a seller, more when VIX ranks high and then falls back; the 30-delta put collects the put skew, and rolling the put up on a rally collects again on the side that is not threatened",
   "card": {
@@ -122,6 +128,7 @@ shut) are replayed beside, never judged, so the roll and the gate can each be re
     "if_fail": "The skewed, gated condor is closed as a rule, and the reads of its roll and its gate are kept for later condor studies."
   },
   "rivals": [
+    {"explanation": "closing at 21 days cuts the trades that would have recovered, the guest's claim for a falling market", "check": "hold, the same trades held to settlement, paired return on risk reported beside"},
     {"explanation": "the edge is only SPX's rise since 2020, carried by shorts near the money", "check": "the delta bar: net less the entry delta financed on the risk from entry to exit"},
     {"explanation": "shorts this near the money lose their full width together in a fast drop", "check": "the tail bar reads a year of the sample's trades, 10,000 resamples"},
     {"explanation": "costs: four legs in, four out and four more for a roll", "check": "every net after core's fees and slippage; 1.5 and 2 times the costs reported"},

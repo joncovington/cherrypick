@@ -12,7 +12,8 @@ data and stay under the backtest results directory, never the repo.
   closes before it; it is taken at the first close its profit reaches a quarter of its risk, and when
   a close finds the forward at or above the short call, the put spread is rolled up once to the put
   nearest 30 delta; whatever is open is closed at the session 21 days before the expiry. Beside it,
-  never judged: `noroll` (the same, never rolled), `below_gate` (`skewed`'s rule on the Tuesdays the
+  never judged: `noroll` (the same, never rolled), `hold` (the same, held to settlement on SPX's
+  official close instead of closed at 21 days), `below_gate` (`skewed`'s rule on the Tuesdays the
   gate shut, unpaired), each arm under the cost stresses, and `skewed` by MEIC's VIX band on the
   entry's prior VIX close.
 """
@@ -67,7 +68,7 @@ SPEC = {
 SYMBOL = "SPXW"
 FEE_SYMBOL = "SPX"
 ARMS = ("skewed",)
-BESIDE = ("noroll", "below_gate")
+BESIDE = ("noroll", "hold", "below_gate")
 NOT_FETCHED = "not fetched"
 
 #: The research-queue chain, queued with `run.py queue-chain --script <this file>`.
@@ -115,7 +116,7 @@ def plan_entries(today: date) -> dict:
     `today`. A Tuesday that is not a full session, or has no expiry, is counted by why, never entered."""
     d = date.fromisoformat(SPEC["first_entry"])
     entries, skipped = [], Counter()
-    while d < today:
+    while d + timedelta(days=SPEC["expiry_days"]) < today:
         e = expiry_for(d)
         if e is None:
             skipped["no expiry"] += 1
@@ -123,7 +124,7 @@ def plan_entries(today: date) -> dict:
             skipped["holiday Tuesday"] += 1
         elif cal.is_early_close(d):
             skipped["half-day Tuesday"] += 1
-        elif close_session(e.isoformat()) < today.isoformat():
+        elif e < today:
             entries.append({"entry": d.isoformat(), "expiry": e.isoformat()})
         d += timedelta(days=7)
     reqs = [
@@ -131,7 +132,7 @@ def plan_entries(today: date) -> dict:
             "symbol": SYMBOL,
             "expiration": c["expiry"],
             "start": c["entry"],
-            "through": close_session(c["expiry"]),
+            "through": c["expiry"],
         }
         for c in entries
     ]
@@ -275,19 +276,35 @@ def max_loss(legs: list[dict], credit: float) -> float:
     return -worst - credit
 
 
-def hold(legs, credit, sessions, chain_on, expiry, roll: bool) -> dict:
+def settle(legs: list[dict], price: float) -> tuple[float, int]:
+    """Cash from settling `legs` at `price` (intrinsic), and how many settle in the money."""
+    cash, itm = 0.0, 0
+    for lg in legs:
+        k = lg["strike"]
+        intrinsic = max(k - price, 0.0) if lg["right"] == "P" else max(price - k, 0.0)
+        if intrinsic > 0:
+            itm += 1
+        cash += 100.0 * lg["qty"] * intrinsic
+    return cash, itm
+
+
+def hold(legs, credit, sessions, chain_on, expiry, roll: bool, settle_at: float | None = None) -> dict:
     """The video's exits: taken at the first close whose profit at mid reaches `take_profit` of the
-    entry risk; with `roll`, the first close before the 21-day close that finds the forward at or above
-    the short call rolls the put spread once to the put nearest 30 delta; else closed at the 21-day
-    session. A position open at the last stored session is marked there, no close paid."""
+    entry risk; with `roll`, the first close that finds the forward at or above the short call rolls
+    the put spread once to the put nearest 30 delta. Without `settle_at`, what is open is closed at mid
+    at the 21-day session (a position open at the last stored session is marked there, no close paid).
+    With it (`hold`, beside), the condor runs to the expiry and settles at `settle_at`."""
     cash = 100.0 * credit
     cost = costs(legs, "q0", False)
     risk0 = 100.0 * SPEC["width"] - cash
     bp = risk0
-    close = close_session(expiry)
+    to_expiry = settle_at is not None
+    close = expiry if to_expiry else close_session(expiry)
     stale, last, why, rolled = 0, None, "last stored session", None
     for s in sessions:
         if s > close:
+            break
+        if to_expiry and s == expiry:
             break
         last = s
         ch = chain_on(s)
@@ -316,6 +333,10 @@ def hold(legs, credit, sessions, chain_on, expiry, roll: bool) -> dict:
             legs = [lg for lg in legs if lg["right"] != "P"] + new
             bp = max(bp, max_loss(legs, cash))
             rolled = {"date": s, "done": True}
+    if to_expiry and why != "take profit":
+        got, itm = settle(legs, settle_at)
+        return {"gross": cash + got, "cost": cost + fees.ic_expire_fee(itm), "exit": expiry,
+                "why": "settled", "stale": stale, "bp": bp, "rolled": rolled}  # fmt: skip
     if why != "last stored session":
         cost += costs(legs, "q", True)
     return {
@@ -333,8 +354,10 @@ def fresh_legs(got: dict) -> list[dict]:
     return [leg(lg["q0"], lg["qty"]) for lg in got["put"] + got["call"]]
 
 
-def run_entry(c: dict, chains) -> dict:
-    """Both exit rules on one entry. `chains(expiry)` → (sessions, chain_on)."""
+def run_entry(c: dict, chains, settlement: dict[str, float] | None = None) -> dict:
+    """Every exit rule on one entry. `chains(expiry)` → (sessions, chain_on); `settlement` SPX's
+    official closes by session, for `hold`. Its settlement falls back to the expiry session's forward;
+    with neither, `hold` is left out and counted."""
     sessions, chain_on = chains(c["expiry"])
     ch0 = chain_on(c["entry"])
     got = open_entry(ch0)
@@ -343,11 +366,23 @@ def run_entry(c: dict, chains) -> dict:
     after = [s for s in sessions if s > c["entry"]]
     fwd0 = ch0.forward
     delta = position_delta(ch0, fresh_legs(got))
+    price, source = (settlement or {}).get(c["expiry"]), "official close"
+    if price is None:
+        che = chain_on(c["expiry"])
+        price = che.forward if che not in (None, NOT_FETCHED) and che.forward else None
+        source = "expiry forward"
+    rules = [("skewed", True, None), ("noroll", False, None)]
+    if price is not None:
+        rules.append(("hold", True, price))
     out = {}
-    for a, roll in (("skewed", True), ("noroll", False)):
-        h = hold(fresh_legs(got), got["credit"], after, chain_on, c["expiry"], roll)
-        ch1 = chain_on(h["exit"]) if h["exit"] else None
-        fwd1 = ch1.forward if ch1 not in (None, NOT_FETCHED) and ch1.forward else fwd0
+    for a, roll, at in rules:
+        h = hold(fresh_legs(got), got["credit"], after, chain_on, c["expiry"], roll, at)
+        if a == "hold" and h["why"] == "settled":
+            h["settled_on"] = source
+            fwd1 = price
+        else:
+            ch1 = chain_on(h["exit"]) if h["exit"] else None
+            fwd1 = ch1.forward if ch1 not in (None, NOT_FETCHED) and ch1.forward else fwd0
         h.update({
             "fwd0": fwd0, "fwd1": fwd1, "delta": delta, "bp": max(h["bp"], 1.0), "credit": got["credit"],
             "days": max(calendars.days_between(c["entry"], h["exit"] or c["entry"]), 1),
@@ -438,7 +473,7 @@ def report(rows: list[dict]) -> dict:
 
 
 def requests() -> list[dict]:
-    """One end-of-day chain request per entry, entry through its 21-day close. Writes `plan.json`."""
+    """One end-of-day chain request per entry, entry through expiry. Writes `plan.json`."""
     doc = plan_entries(date.today())
     write_text_atomic(common.out_dir(165) / "plan.json", json.dumps(doc))
     return doc["requests"]
@@ -492,7 +527,7 @@ STRESSES = (
 )
 
 
-def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
+def trades(inputs, conn, rep: core_progress.Reporter, vix=None, settlement=None) -> common.Fills:
     """Every Tuesday's entry in order; `skewed` and `noroll` where the VIX gate is open, `below_gate`
     (`skewed`'s rule) where it is shut. Reports overall and per symbol as it goes (one count per entry)."""
     doc = json.loads((inputs.file.parent / "plan.json").read_text(encoding="utf-8"))
@@ -500,6 +535,7 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
     entries = [c for c in doc["entries"] if c["expiry"] in declared]
     rate = common.rate_reader(10)
     vix = volindex.closes("VIX") if vix is None else vix
+    settlement = volindex.closes(FEE_SYMBOL) if settlement is None else settlement
     chains = chain_reader(inputs, conn, lambda s: rep.at("entries", s))
     rep.split("entries", [SYMBOL for _ in entries], unit="entries")
     every = ARMS + BESIDE
@@ -519,8 +555,8 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
         elif not gated:
             why["rule: VIX rank under the 50th percentile"] += 1
         if rank is not None:
-            got = run_entry(c, chains)
-            names = ARMS + ("noroll",) if gated else ("below_gate",)
+            got = run_entry(c, chains, settlement)
+            names = ARMS + ("noroll", "hold") if gated else ("below_gate",)
             where = "" if gated else "below gate: "
             if "skip" in got:
                 why[f"{where}{got['skip']}"] += 1
@@ -531,13 +567,19 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
                 why[f"{where}rule: {got['rule_skip']}"] += 1
             else:
                 r = rate(c["entry"])
+                if gated and "hold" not in got:
+                    why["hold: no settlement price"] += 1
                 for a in names:
+                    if a not in got and a != "below_gate":
+                        continue
                     h = got["skewed" if a == "below_gate" else a]
                     coverage[a]["eligible"].append(c["entry"])
                     arms[a].append(row(c, h, r))
                     for s, mult in STRESSES:
                         beside[f"{a}@{s}"].append(row(c, h, r, mult))
                     exits[f"{a}: {h['why']}"] += 1
+                    if "settled_on" in h:
+                        exits[f"{a}: settled on the {h['settled_on']}"] += 1
                     if h.get("rolled") and not h["rolled"]["done"]:
                         rolls_missed[a] += 1
                     stale += h.get("stale", 0)
@@ -548,6 +590,7 @@ def trades(inputs, conn, rep: core_progress.Reporter, vix=None) -> common.Fills:
     extra = {
         "coverage": {a: coverage[a] for a in ARMS},
         "noroll": arms["noroll"],
+        "hold": arms["hold"],
         "below_gate": arms["below_gate"],
         "beside_arms": beside,
         "vix": prior,
@@ -583,8 +626,9 @@ def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
         rows = extra.get(name) or []
         if rows:
             side[name] = rows
-    if extra.get("noroll"):
-        doc["skewed_less_noroll_return_on_risk"] = paired(arms.get("skewed", []), extra["noroll"])
+    for name in ("noroll", "hold"):
+        if extra.get(name):
+            doc[f"skewed_less_{name}_return_on_risk"] = paired(arms.get("skewed", []), extra[name])
     if side:
         own = study_run.with_reasons(kit_rule.evaluate(_reported_rule(), side))
         doc["beside"] = {

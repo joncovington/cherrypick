@@ -81,16 +81,16 @@ def test_the_chain_samples_smokes_then_fetches_and_studies():
     assert [s["step"] for s in m.CHAIN] == ["plan", "fetch-sample", "smoke", "fetch-chains", "study"]
 
 
-def test_each_tuesday_takes_the_friday_45_days_out_and_is_read_to_its_21_day_close():
+def test_each_tuesday_takes_the_friday_45_days_out_and_is_read_to_its_expiry():
     assert m.expiry_for(date(2024, 1, 2)) == date(2024, 2, 16)
     assert m.close_session("2024-02-16") == "2024-01-26"
     plan = m.plan_entries(date(2025, 3, 1))
     days = [date.fromisoformat(e["entry"]) for e in plan["entries"]]
     assert days[0] == date(2020, 1, 7) and all(d.weekday() == 1 for d in days)
-    assert all(m.close_session(e["expiry"]) < "2025-03-01" for e in plan["entries"])
+    assert all(e["expiry"] < "2025-03-01" for e in plan["entries"])
     assert "2024-12-24" not in {e["entry"] for e in plan["entries"]}  # a half day
     assert plan["requests"][0] == {
-        "symbol": "SPXW", "expiration": "2020-02-21", "start": "2020-01-07", "through": "2020-01-31",
+        "symbol": "SPXW", "expiration": "2020-02-21", "start": "2020-01-07", "through": "2020-02-21",
     }  # fmt: skip
 
 
@@ -162,6 +162,23 @@ def test_a_roll_with_no_two_sided_legs_is_counted_and_not_made(monkeypatch):
     assert sk["rolled"] == {"date": "2024-01-09", "done": False}
     row = m.row(ENTRY, sk, 0.0)
     assert row["rolled"] is False
+
+
+def test_hold_settles_the_crash_at_the_official_close_and_falls_back_to_the_forward():
+    days = {
+        "2024-01-02": (1000.0, 0.30),
+        "2024-01-12": (850.0, 0.30),
+        "2024-01-26": (850.0, 0.30),
+        "2024-02-16": (840.0, 0.30),
+    }
+    got = m.run_entry(ENTRY, _paths(days), {"2024-02-16": 800.0})
+    h = got["hold"]
+    assert h["why"] == "settled" and h["exit"] == "2024-02-16" and h["settled_on"] == "official close"
+    assert abs(h["gross"] - (100.0 * h["credit"] - 1000.0)) < 1e-6  # the put spread at its full width
+    assert got["skewed"]["why"] == "21 days"
+    assert m.run_entry(ENTRY, _paths(days), {})["hold"]["settled_on"] == "expiry forward"
+    del days["2024-02-16"]
+    assert "hold" not in m.run_entry(ENTRY, _paths(days), {})
 
 
 def test_a_crash_is_held_without_defense_to_21_days():
@@ -252,7 +269,7 @@ def test_the_study_does_not_go_quiet(tmp_path, monkeypatch):
         conn = sqlite3.connect(db)
         try:
             with progress.Reporter("item165-stall") as rep:
-                m.trades(inputs, conn, rep, vix=vix)
+                m.trades(inputs, conn, rep, vix=vix, settlement={})
         finally:
             conn.close()
     guard.assert_quiet()
@@ -264,10 +281,13 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path, monkeypa
         sub = tmp_path / name
         sub.mkdir()
         inputs, db, vix = _small_store(sub, monkeypatch, level)
+        settle = {
+            r["expiration"]: 1000.0 for r in json.loads((sub / "path_requests.json").read_text())["requests"]
+        }
         conn = sqlite3.connect(db)
         try:
             with progress.Reporter(f"item165-e2e-{name}") as rep:
-                got = m.trades(inputs, conn, rep, vix=vix)
+                got = m.trades(inputs, conn, rep, vix=vix, settlement=settle)
                 phase = {p["name"]: p for p in rep.doc["phases"]}["entries"]
         finally:
             conn.close()
@@ -277,7 +297,8 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path, monkeypa
         assert doc["verdict"] == {"skewed": "no verdict"}
         assert phase["done"] == phase["total"] > 0
         if gated:
-            assert len(got.model["skewed"]) == len(got.extra["noroll"]) > 0
+            assert len(got.model["skewed"]) == len(got.extra["noroll"]) == len(got.extra["hold"]) > 0
+            assert doc["exits"]["hold: settled on the official close"] > 0
             assert got.extra["below_gate"] == []
         else:
             assert got.model["skewed"] == [] and len(got.extra["below_gate"]) > 0
