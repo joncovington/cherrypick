@@ -31,7 +31,7 @@ import sqlite3
 import sys
 import time
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 # Allow running as `python src/tt.py` from any working directory.
@@ -835,7 +835,7 @@ async def cmd_get_strategies(args) -> dict:
 
         expirations = sorted(chain.keys())
         expiration = _nearest_expiration(expirations, target_dte)
-        options = list(chain[expiration])
+        options = _still_trading(list(chain[expiration]))
 
         calls = sorted((o for o in options if _is_call(o)), key=lambda o: float(o.strike_price))
         puts = sorted((o for o in options if _is_put(o)), key=lambda o: float(o.strike_price))
@@ -972,6 +972,25 @@ async def cmd_get_strategies(args) -> dict:
         }
     except Exception as exc:
         return _error(exc)
+
+
+def _still_trading(options: list, now: datetime | None = None) -> list:
+    """The options whose series has not stopped trading. One expiry can hold two series: SPX's
+    AM-settled SPXO, which stops at the prior close, beside the PM SPXW trading that day (#2124). An
+    option with no stop time is kept."""
+    now = now or datetime.now(UTC)
+    out = []
+    for o in options:
+        stop = getattr(o, "stops_trading_at", None)
+        if isinstance(stop, str):
+            try:
+                stop = datetime.fromisoformat(stop.replace("Z", "+00:00"))
+            except ValueError:
+                stop = None
+        if isinstance(stop, datetime) and stop.tzinfo is not None and stop <= now:
+            continue
+        out.append(o)
+    return out
 
 
 def _is_call(option) -> bool:
