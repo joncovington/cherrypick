@@ -92,7 +92,7 @@ def _run(days, *, refused=(), net=12.0):
         for i, d in enumerate(days) for a in m.ARMS
     ]  # fmt: skip
     return {
-        "run_id": "r1", "store": "XSP-60s-wide.db", "data_fingerprint": "f", "sessions": sessions,
+        "run_id": "r1", "store": "XSP-60s-full.db", "data_fingerprint": "f", "sessions": sessions,
         "ledger": ledger, "stored": sorted([*days, *refused]),
         "refused": {d: "no_settle_price" for d in refused}, "vix_fallback_sessions": 0,
     }  # fmt: skip

@@ -22,7 +22,7 @@ provisional: two and three condors a session on SPX); item 23 (the rule on SPX);
   condor is paid more than the moves that reach its shorts. XSP pays the same fee per contract on a
   tenth of the premium, so a wider wing earns more credit per fee; with no stop, nothing is paid to
   close early, and the loss on a bad day is the wing less the credit.
-- **The arms**, all on one run of MEIC's own engine over XSP's wide 60 s store:
+- **The arms**, all on one run of MEIC's own engine over the full set's 60 s XSP store (`XSP-60s-full.db`, kept current):
   - **`none-w3`, judged:** the registry's `pm-200` (16 delta, its credit floor and call-delta
     ceilings) entering 14:00–14:30, one condor a session, `symbols` XSP, `wing_width_points` 3,
     `per_side_stop_management` off, held to the close.
@@ -34,7 +34,7 @@ provisional: two and three condors a session on SPX); item 23 (the rule on SPX);
     the judged width's whole wing is over the owner's per-trade cap.
 - **The observation:** one session the arm entered. Its return is the session's net over the buying
   power its condor held, less the 3-month bill on that buying power for one day.
-- **Window, one read:** every session XSP's wide store holds from 2020-01-03 to the last one stored
+- **Window, one read:** every session the full set's XSP store holds from 2020-01-03 to the last one stored
   when the study runs, `splits: []`, settled at the store's close. XSP's same-day expiries begin after
   2020, so the store's first session starts the window in practice.
 - **The bars** (`RULE` in the script), all must hold:
@@ -88,7 +88,7 @@ provisional: two and three condors a session on SPX); item 23 (the rule on SPX);
   "window": "0dte",
   "measure": "per session entered, the session's net over the buying power its condor held, less the 3-month bill on it for a day: pm-200 on XSP entering 14:00-14:30, one condor a session, 3-point wings, no stop, held to the close",
   "expected": "the no-stop 3-point XSP condor earns on its buying power after XSP's fees, with a tail the kit accepts",
-  "sample": "one run over every session XSP's wide store holds from 2020-01-03, no split; item 72 read these sessions through 2026-10-12; < 100 sessions = no verdict; > 5% of the stored sessions refused = no verdict",
+  "sample": "one run over every session the full set's XSP store holds from 2020-01-03, no split; item 72 read these sessions through 2026-10-12; < 100 sessions = no verdict; > 5% of the stored sessions refused = no verdict",
   "rule": "RULE: splits [], the kit's capital bar at t bar 2 (one judged arm, no Holm), the tail bar (seed 163, 10,000 resamples) at two years of mean return, no delta bar; min 100 sessions; coverage 5%",
   "mechanism": "XSP pays the same fee per contract on a tenth of SPX's premium, so a wider wing earns more credit per fee; with no stop nothing is paid to close early, and a bad day loses the wing less the credit",
   "card": {
