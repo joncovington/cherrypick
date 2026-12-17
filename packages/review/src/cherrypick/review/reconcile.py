@@ -20,7 +20,8 @@ from cherrypick.core import ledgers as _ledgers
 from cherrypick.review import facts as _facts
 from cherrypick.review import paths as _paths
 
-# Independent SQL per schema: same question, different route than READERS took.
+# Independent SQL per schema: same question, different route than READERS took. Where the reader
+# states each trade's cost to the cent (contango, weeklyput, automations, ladder), so does this.
 _INDEPENDENT = {
     "meic": (
         "SELECT COUNT(*) n, COALESCE(SUM(pnl), 0) gross, COALESCE(SUM(fees), 0) cost "
@@ -54,22 +55,22 @@ _INDEPENDENT = {
     ),
     "contango": (
         "SELECT COUNT(*) n, COALESCE(SUM(gross_pnl), 0) gross, "
-        "COALESCE(SUM(COALESCE(fees, 0) + COALESCE(slippage, 0)), 0) cost "
+        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(slippage, 0), 2)), 0) cost "
         "FROM contango_positions WHERE status = 'closed' AND exit_session = ?"
     ),
     "weeklyput": (
         "SELECT COUNT(*) n, COALESCE(SUM(gross_pnl), 0) gross, "
-        "COALESCE(SUM(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0)), 0) cost "
+        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) cost "
         "FROM weeklyput_positions WHERE status = 'closed' AND settle_session = ?"
     ),
     "automations": (
         "SELECT COUNT(*) n, COALESCE(SUM(gross_pnl), 0) gross, "
-        "COALESCE(SUM(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0)), 0) cost "
+        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) cost "
         "FROM automations_positions WHERE status = 'closed' AND exit_session = ?"
     ),
     "ladder": (
         "SELECT COUNT(*) n, COALESCE(SUM(gross_pnl), 0) gross, "
-        "COALESCE(SUM(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0)), 0) cost "
+        "COALESCE(SUM(ROUND(COALESCE(fees, 0) + COALESCE(settlement, 0) + COALESCE(slippage, 0), 2)), 0) cost "
         "FROM ladder_positions WHERE status = 'closed' AND sell_session = ?"
     ),
 }

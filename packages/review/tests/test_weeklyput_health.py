@@ -59,3 +59,15 @@ def test_the_independent_route_counts_closed_puts_on_the_expiry_session():
     conn.execute("INSERT INTO weeklyput_positions VALUES ('open', NULL, NULL, NULL, NULL, NULL)")
     row = conn.execute(reconcile._INDEPENDENT["weeklyput"], ("2026-11-13",)).fetchone()
     assert (row["n"], row["gross"], row["cost"]) == (2, pytest.approx(-415.0), pytest.approx(12.0))
+
+
+def test_the_independent_route_rounds_each_put_to_the_cent_as_the_trade_record_does():
+    """The trade record states each put's cost to the cent and the fact set sums those, so the
+    independent route sums the same cents: 2026-11-27's four puts, fees carried to four places."""
+    conn = _ledger()
+    for fees, slippage in ((1.7233, 8.75), (1.1233, 1.12), (1.1233, 1.12), (1.1233, 0.38)):
+        conn.execute(
+            "INSERT INTO weeklyput_positions VALUES ('closed', '2026-11-27', 0.0, ?, 0.0, ?)", (fees, slippage)
+        )
+    row = conn.execute(reconcile._INDEPENDENT["weeklyput"], ("2026-11-27",)).fetchone()
+    assert round(row["cost"], 2) == 16.45
