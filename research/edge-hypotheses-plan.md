@@ -795,6 +795,10 @@ file. The early items' provisional looks and pass tests are in
 
 [Declaration](items/item146.md)
 
+### 147. Item 146's weekly super bull held to settlement, only after a VIX close above 25 (retired unrun)
+
+[Declaration](items/item147.md)
+
 ### 148. Item 144's out-of-the-money call diagonals, entered once both monthlies are listed and judged one month at a time
 
 [Declaration](items/item148.md)
