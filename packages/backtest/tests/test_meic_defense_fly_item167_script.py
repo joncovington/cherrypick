@@ -225,7 +225,7 @@ def _box_day(fill_spot=5025.0, reach=True):
 
     def legs(s, short):
         # natural credit: 2 x (short bid - 0.1); 5.0 reaches the $4 limit, 1.0 does not
-        for k, v in ((5005.0, short), (4985.0, (0.05, 0.1)), (5040.0, short), (5060.0, (0.05, 0.1))):
+        for k, v in ((4995.0, short), (4975.0, (0.05, 0.1)), (5050.0, short), (5070.0, (0.05, 0.1))):
             (s["puts"] if k < 5025 else s["calls"])[k] = _q(*v)
 
     legs(s0, (0.6, 0.7))
@@ -238,8 +238,8 @@ def test_the_box_sits_at_the_prior_close_plus_and_minus_the_expected_move():
     got = m.box_entry(_box_day(), 5022.0)
     r = got["row"]
     assert m.hhmm(got["fill"]["ts"]) == "10:00"
-    # Edges 5022 -/+ 17 = 5005 / 5039: the first strikes at or beyond them, 20 wide.
-    assert (r["put_strike"], r["call_strike"], r["wing_width"]) == (5005.0, 5040.0, 20.0)
+    # Edges 5022 -/+ 1.4 x 17 = 4998.2 / 5045.8: the first strikes at or beyond them, 20 wide.
+    assert (r["put_strike"], r["call_strike"], r["wing_width"]) == (4995.0, 5050.0, 20.0)
     assert r["net_credit"] == 4.0 and r["em"] == pytest.approx(17.0)
 
 

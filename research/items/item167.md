@@ -56,7 +56,8 @@ structures, so a pass here is provisional until a forward check.
     the money, 30 wide). `hold` with the `chris` fly, capped.
   - **`box`, reported, never judged:** the trader's own condor. The expected move is
     `core.structures.expected_move` on the at-the-money straddle at the first sample at or after 09:30
-    (within ten minutes); the box is the prior close plus and minus it; the shorts are the first strikes
+    (within ten minutes); the box is the prior close plus and minus 1.4 times it (the merged box of the
+    2026-11-29 review, so the order rests beyond the market rather than filling at the open); the shorts are the first strikes
     at or beyond each edge, 20 wide; the order rests until 15:00 and fills at $4.00 (20% of the width)
     the first minute its natural credit reaches that. No stop, held to the close. Reported with and
     without the `chris` fly, capped at $4.00, its trigger halfway from the fill's spot to a short.

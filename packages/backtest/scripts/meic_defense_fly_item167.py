@@ -99,6 +99,9 @@ SPEC = {
     "box": {
         "open_from": "09:30",
         "open_within_minutes": 10,
+        #: The box is the prior close plus and minus this many expected moves: the 11-29 review's merged
+        #: box, about 1.4 times one, so the order rests beyond the market instead of filling at the open.
+        "em_mult": 1.4,
         "width": 20.0,
         "credit": 4.00,  # the resting limit: 20% of the width
         "rest_until": "15:00",
@@ -485,7 +488,7 @@ def hhmm(ts: float) -> str:
 def box_entry(samples: list[dict], prev_close: float | None) -> dict:
     """The trader's box condor on one session: the expected move from the at-the-money straddle at the
     first sample at or after the open (within ten minutes), the box at the prior close plus and minus
-    it, the shorts at the first strikes at or beyond each edge, `width` wide, resting until
+    `em_mult` of it, the shorts at the first strikes at or beyond each edge, `width` wide, resting until
     `rest_until` and filled at its limit the first minute its natural credit reaches it.
     Returns {"skip": why} or {"row": a condor row, "fill": the filling sample}."""
     b = SPEC["box"]
@@ -509,7 +512,7 @@ def box_entry(samples: list[dict], prev_close: float | None) -> dict:
     k = min(both, key=lambda x: (abs(x - spot), x))
     c, p = s0["calls"][k], s0["puts"][k]
     em = expected_move((c["bid"] + c["ask"]) / 2, (p["bid"] + p["ask"]) / 2)
-    lo, hi = prev_close - em, prev_close + em
+    lo, hi = prev_close - b["em_mult"] * em, prev_close + b["em_mult"] * em
     puts = [x for x in (s0.get("puts") or {}) if x <= lo]
     calls = [x for x in (s0.get("calls") or {}) if x >= hi]
     if not puts or not calls:
