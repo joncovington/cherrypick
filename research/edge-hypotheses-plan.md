@@ -854,3 +854,7 @@ file. The early items' provisional looks and pass tests are in
 ### 162. Item 65's intraday premium map from 2020, judged at the buyer's fill
 
 [Declaration](items/item162.md)
+
+### 163. MEIC's live window on XSP with no stop and 3-point wings, held to the close, from 2020
+
+[Declaration](items/item163.md)
