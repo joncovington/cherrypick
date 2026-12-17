@@ -2408,6 +2408,16 @@ def cmd_settings(cfg, args) -> None:
             }
         )
         return
+    if getattr(args, "json", False):
+        # A caller asking for JSON wants an answer, not a foreground config editor and a browser window.
+        _emit(
+            {
+                "ok": False,
+                "code": "json_unsupported",
+                "error": "settings starts the config editor, so --json is refused; --organize is JSON",
+            }
+        )
+        sys.exit(1)
     _emit(settings_serve.serve(cfg, host=args.host, port=args.port, open_browser=not args.no_browser))
 
 
