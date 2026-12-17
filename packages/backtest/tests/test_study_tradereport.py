@@ -89,12 +89,14 @@ def test_record_mapping(tmp_path):
 
 
 def test_bands_and_candidates(tmp_path):
-    vix = {d: 14.0 for d in _weekdays(2019) + _weekdays(2020)}
+    # Friday's close is Monday's prior close, so the losing Mondays read high and the rest low.
+    days = _weekdays(2019) + _weekdays(2020)
+    vix = {d: 30.0 if date.fromisoformat(d).weekday() == 4 else 14.0 for d in days}
     doc = tradereport.document(_write(tmp_path, "item1"), vix=vix)
     rep = doc["scopes"][0]["report"]
-    assert [b["name"] for b in rep["bands"]["tables"]] == ["Weekday", "VIX band (prior close)", "Ending"]
+    assert [b["name"] for b in rep["bands"]["tables"]] == ["VIX band (prior close)", "Ending"]
     avoid = rep["avoid"]["rows"]
-    assert any(c.get("bucket") == "Mon" and c["status"] == "not adopted" for c in avoid), avoid
+    assert any(c.get("bucket") == "high" and c["status"] == "not adopted" for c in avoid), avoid
     assert all(c.get("band") != "Ending" for c in avoid + rep["improve"]["rows"])
     no_vix = tradereport.document(_write(tmp_path, "item2"))["scopes"][0]["report"]
     vix_band = next(b for b in no_vix["bands"]["tables"] if b["name"] == "VIX band (prior close)")

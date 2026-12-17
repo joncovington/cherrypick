@@ -96,7 +96,7 @@ A study's `trades` tab reads `read study-trade-report [--ids item158] [--arm A] 
 report per arm and judged window on the verdict fill, never pooled and never saved. A row maps to a
 record with its `cost` under fees (gross is net plus cost), settlement and slippage not recorded, no
 credit (its unit differs by script, so the counterfactual reads n/r) and the entry date as its
-session. The bands are weekday, MEIC's VIX band on the prior Cboe close, and how the trade ended (an
+session. The bands are MEIC's VIX band on the prior Cboe close, and how the trade ended (an
 outcome); every candidate reads `not adopted`, a lead for a new declared item. A study is covered
 when `compare.load` accepts it, it is judged, and no verdict-fill row has `bp` 1 (nets that are
 returns). Not covered: a study with no rows file, a yearly rule, an observation, return-valued nets,
