@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **A smoke no longer fails on arms its short sample cannot open.** When some arm traded, the
+  queue passes a smoke's other empty arms, such as a VIX band or a rare signal the sample never
+  met, with a warning that names them. The full study still fails on any arm judged on no trades
+  (#2136).
 - **Earnings runs the season review's entry filters as a paper arm.** From 2026-12-21,
   `filtered:iron_condor` and `filtered:iron_fly` open a copy of each control entry the filters keep
   (dispersion at or above 0.10 skips both; cheap options also skip the condor). The control books are
