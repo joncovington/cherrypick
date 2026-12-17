@@ -87,8 +87,9 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
   chain fetches a sample of 20 paths and runs `study --smoke` on it (`smoke.json`, never a verdict)
   before the full fetch, so a crash or an arm judging no trades shows in minutes (#1072). An arm
   whose gate reads more history than the sample holds is named in the smoke's `warmup_arms` with
-  why; the queue excuses it only there and only on a smoke, and the smoke then refuses unless an
-  ungated arm traded (item 104's script is the example). `--minute` writes a study on a minute store
+  why (item 104's script is the example). On a smoke where some arm traded, the queue passes the
+  other empty arms with a warning naming them (a VIX band or rare signal the sample never met); a
+  smoke with no trades at all fails on every arm not named, and a full study's empty arm always fails. `--minute` writes a study on a minute store
   instead (items 122-124's shape): a `MINUTE` literal names the store, its window and the smoke's
   sessions, nothing is planned or fetched, its chain is the smoke then the study, and
   `minutesource.source(MINUTE)` reads the window's full sessions (no holiday, no early close) from

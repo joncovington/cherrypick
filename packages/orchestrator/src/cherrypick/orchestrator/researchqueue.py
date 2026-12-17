@@ -941,6 +941,15 @@ def warmup_arms(doc: dict | None) -> dict[str, str]:
     return {str(a): str(why) for a, why in doc["warmup_arms"].items() if str(why).strip()}
 
 
+def _some_arm_traded(doc: dict | None) -> bool:
+    """A smoke (`"smoke": true`) where some arm traded: its other empty arms are a short sample's,
+    such as a VIX band or a rare signal the sample never met (items 157 and 160, #2136), so they pass
+    with a warning and the full study judges them. Never true for a full study."""
+    if not isinstance(doc, dict) or doc.get("smoke") is not True or not isinstance(doc.get("arms"), dict):
+        return False
+    return any(isinstance(b, dict) and (b.get("n") or 0) > 0 for b in doc["arms"].values())
+
+
 def postcheck(row: dict, report: dict, doc: dict | None = None) -> tuple[str | None, str | None]:
     """A row that exited 0 and finished: (why it did nothing and so failed, or None; a warning to put
     on a done row, or None). Judged from the report the task printed last and, for a script, its
@@ -952,15 +961,21 @@ def postcheck(row: dict, report: dict, doc: dict | None = None) -> tuple[str | N
             return f"exited 0 but refused: {why}", None
         empty = zero_trade_arms(doc)
         excused = warmup_arms(doc)
-        failed = [a for a in empty if a not in excused]
-        if failed:
-            return f"judged no trades in arm(s) {', '.join(failed)}", None
+        unexplained = [a for a in empty if a not in excused]
+        if unexplained and not _some_arm_traded(doc):
+            return f"judged no trades in arm(s) {', '.join(unexplained)}", None
         if empty:
+            said = []
+            if unexplained:
+                said.append(f"no trades in {', '.join(unexplained)} on the sample")
             by_why: dict[str, list[str]] = {}
             for a in empty:
-                by_why.setdefault(excused[a], []).append(a)
-            said = "; ".join(f"{', '.join(arms)} ({why})" for why, arms in by_why.items())
-            return None, f"smoke: no trades in warm-up arm(s) {said}"
+                if a in excused:
+                    by_why.setdefault(excused[a], []).append(a)
+            if by_why:
+                warm = "; ".join(f"{', '.join(arms)} ({why})" for why, arms in by_why.items())
+                said.append(f"warm-up arm(s) {warm}")
+            return None, "smoke: " + "; ".join(said)
         return None, None
     if kind == "fetch-sessions":
         want = str(_row_args(row).get("dataset", "SPX")).upper()

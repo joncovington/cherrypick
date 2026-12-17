@@ -764,7 +764,7 @@ def test_a_smoke_excuses_only_the_warmup_arms_it_names_and_says_so(queue, files,
     gated = {"rule": {}, "arms": empty, "smoke": True, "warmup_arms": {"A": why, "B": why}}
     row = run(gated)
     assert row["status"] == "done" and "warm-up arm(s) A, B (its gate reads a year of skew)" in row["note"]
-    # an arm it does not name still fails the smoke
+    # an arm it does not name still fails a smoke where no arm traded
     row = run({**gated, "warmup_arms": {"A": why}})
     assert row["status"] == "failed" and "arm(s) B" in row["note"]
     # a full study's empty arm is never excused, nor an arm named without a reason
@@ -772,6 +772,35 @@ def test_a_smoke_excuses_only_the_warmup_arms_it_names_and_says_so(queue, files,
     assert row["status"] == "failed" and "arm(s) A, B" in row["note"]
     row = run({**gated, "warmup_arms": {"A": "", "B": " "}})
     assert row["status"] == "failed" and "arm(s) A, B" in row["note"]
+
+
+def test_a_smoke_where_an_arm_traded_passes_empty_arms_with_a_warning(queue, files, monkeypatch, tmp_path):
+    # Items 157 and 160 (#2136): a VIX-band or rare-signal arm cannot trade in a smoke's short sample
+    # while the other arms do. The smoke passes and names them; the full study still judges them.
+    monkeypatch.setattr(rq, "repo_root", lambda: files["root"])
+    monkeypatch.setattr(rq, "git_tracked", _tracked)
+    monkeypatch.setattr(rq, "stamp_output", lambda row: 0)
+    out = tmp_path / "out" / "smoke.json"
+    out.parent.mkdir()
+
+    def run(doc, step="smoke"):
+        out.write_text(json.dumps(doc), encoding="utf-8")
+        rq.add("item104", "script", {"path": "scripts/study.py"}, step=step, output=str(out), path=queue,
+               root=files["root"], tracked=_tracked)  # fmt: skip
+        return _ran(queue, "{}")[0]
+
+    arms = {"all": {"n": 18}, "vix-high": {"n": 0}, "vix-crisis": {"n": 0}, "gated": {"n": 0}}
+    doc = {"rule": {}, "arms": arms, "smoke": True, "warmup_arms": {"gated": "reads a year of skew"}}
+    row = run(doc)
+    assert row["status"] == "done"
+    assert "no trades in vix-crisis, vix-high on the sample" in row["note"]
+    assert "gated (reads a year of skew)" in row["note"]
+    # no arm traded: the smoke fails on the arms nobody explained
+    row = run({**doc, "arms": {a: {"n": 0} for a in arms}})
+    assert row["status"] == "failed" and "arm(s) all, vix-crisis, vix-high" in row["note"]
+    # the full study is never excused
+    row = run({**doc, "smoke": False}, step="study")
+    assert row["status"] == "failed" and "arm(s) gated, vix-crisis, vix-high" in row["note"]
 
 
 def test_a_failure_says_the_last_thing_the_task_wrote(queue, files, tmp_path):
