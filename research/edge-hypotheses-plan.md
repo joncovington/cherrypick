@@ -859,6 +859,10 @@ file. The early items' provisional looks and pass tests are in
 
 [Declaration](items/item163.md)
 
+### 164. A weekly SPY put credit spread with a put calendar at its short strike: does the calendar cut the tail more than it costs?
+
+[Declaration](items/item164.md)
+
 ### 165. A video's skewed 45-day SPX iron condor: a 30-delta put and a 25-delta call, ten wide, entered only with VIX in its upper half, taken at a quarter of its risk
 
 [Declaration](items/item165.md)
