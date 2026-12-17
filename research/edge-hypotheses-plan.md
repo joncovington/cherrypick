@@ -866,3 +866,7 @@ file. The early items' provisional looks and pass tests are in
 ### 165. A video's skewed 45-day SPX iron condor: a 30-delta put and a 25-delta call, ten wide, entered only with VIX in its upper half, taken at a quarter of its risk
 
 [Declaration](items/item165.md)
+
+### 166. A weekly SPY double calendar at one expected move, entered only when VIX closed below VIX3M
+
+[Declaration](items/item166.md)
