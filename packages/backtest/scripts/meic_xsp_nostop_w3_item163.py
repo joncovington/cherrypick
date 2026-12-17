@@ -6,8 +6,8 @@ data and stay under the backtest results directory, never the repo.
     python packages/backtest/scripts/meic_xsp_nostop_w3_item163.py study --smoke
     python packages/backtest/scripts/meic_xsp_nostop_w3_item163.py study
 
-One run of the backtest's own MEIC replay (`cherrypick.backtest.runner`, MEIC's own engine) over XSP's
-wide 60 s store, every session it holds from 2020-01-03. Nothing is planned or fetched.
+One run of the backtest's own MEIC replay (`cherrypick.backtest.runner`, MEIC's own engine) over the full
+set's 60 s XSP store, every session it holds from 2020-01-03. Nothing is planned or fetched.
 
 **The arms, as declared.** Each is the registry's `pm-200` (16 delta, its credit floor and call-delta
 ceilings) entering 14:00-14:30, one condor a session, on XSP:
@@ -68,7 +68,6 @@ RULE = {
 SPEC = {
     "base_arm": "pm-200",
     "symbol": "XSP",
-    "store_tag": "wide",
     "first_session": "2020-01-03",
     "smoke_days": 42,
     "window": ("14:00", "14:30"),
@@ -156,11 +155,11 @@ def freeze_registry() -> Path:
 
 
 def run_settings() -> dict:
-    """The backtest settings for the run: XSP's wide store, its history from 2020."""
+    """The backtest settings for the run: the full set's XSP store, its history from 2020."""
     from cherrypick.backtest import settings as bsettings
     from cherrypick.backtest import store
 
-    s = store.tagged(copy.deepcopy(bsettings.load(None)), SPEC["store_tag"])
+    s = store.tagged(copy.deepcopy(bsettings.load(None)), "full")
     s["windows"]["design"][0] = SPEC["first_session"]
     return s
 
