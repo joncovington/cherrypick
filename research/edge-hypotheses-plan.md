@@ -874,3 +874,7 @@ file. The early items' provisional looks and pass tests are in
 ### 166. A weekly SPY double calendar at one expected move, entered only when VIX closed below VIX3M
 
 [Declaration](items/item166.md)
+
+### 167. A defense butterfly on MEIC's live condor: a put or call fly bought when price is halfway to a short, held to the close
+
+[Declaration](items/item167.md)
