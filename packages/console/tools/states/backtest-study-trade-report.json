@@ -11,7 +11,7 @@
   "expect": [
     "hold · judged",
     "credit not recorded",
-    "not adopted"
+    "Weekday"
   ],
   "api": {
     "/api/backtest/studies": {
@@ -982,104 +982,6 @@
             "min_n": 30,
             "tables": [
               {
-                "name": "Entry time (ET)",
-                "feature": "entry_slot",
-                "outcome": false,
-                "rows": [
-                  {
-                    "bucket": "10:00",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": -425.0,
-                    "win_rate": 0.0,
-                    "net": -3400.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "10:30",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": -460.0,
-                    "win_rate": 0.0,
-                    "net": -3680.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "11:00",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 46.62,
-                    "win_rate": 1.0,
-                    "net": 373.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "11:30",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 48.5,
-                    "win_rate": 1.0,
-                    "net": 388.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "12:00",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 48.12,
-                    "win_rate": 1.0,
-                    "net": 385.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "12:30",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 46.25,
-                    "win_rate": 1.0,
-                    "net": 370.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "13:00",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 45.88,
-                    "win_rate": 1.0,
-                    "net": 367.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "13:30",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 47.75,
-                    "win_rate": 1.0,
-                    "net": 382.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "14:00",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 47.38,
-                    "win_rate": 1.0,
-                    "net": 379.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "14:30",
-                    "trades": 8,
-                    "sessions": 3,
-                    "avg_net": 45.5,
-                    "win_rate": 1.0,
-                    "net": 364.0,
-                    "thin": true
-                  }
-                ],
-                "no_value": 0
-              },
-              {
                 "name": "VIX band (prior close)",
                 "feature": "vix_band",
                 "outcome": false,
@@ -1115,101 +1017,6 @@
                 "no_value": 0
               },
               {
-                "name": "Net credit ($)",
-                "feature": "net_credit",
-                "outcome": false,
-                "rows": [
-                  {
-                    "bucket": "50–100",
-                    "trades": 20,
-                    "sessions": 15,
-                    "avg_net": -40.4,
-                    "win_rate": 0.8,
-                    "net": -808.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "100–200",
-                    "trades": 60,
-                    "sessions": 15,
-                    "avg_net": -54.4,
-                    "win_rate": 0.8,
-                    "net": -3264.0,
-                    "thin": false
-                  }
-                ],
-                "no_value": 0
-              },
-              {
-                "name": "Wing width",
-                "feature": "wing_width",
-                "outcome": false,
-                "rows": [
-                  {
-                    "bucket": "5–10",
-                    "trades": 80,
-                    "sessions": 15,
-                    "avg_net": -50.9,
-                    "win_rate": 0.8,
-                    "net": -4072.0,
-                    "thin": false
-                  }
-                ],
-                "no_value": 0
-              },
-              {
-                "name": "Credit ÷ width",
-                "feature": "credit_over_width",
-                "outcome": false,
-                "rows": [
-                  {
-                    "bucket": "0.15–0.2",
-                    "trades": 20,
-                    "sessions": 15,
-                    "avg_net": -40.4,
-                    "win_rate": 0.8,
-                    "net": -808.0,
-                    "thin": true
-                  },
-                  {
-                    "bucket": "0.2–0.3",
-                    "trades": 60,
-                    "sessions": 15,
-                    "avg_net": -54.4,
-                    "win_rate": 0.8,
-                    "net": -3264.0,
-                    "thin": false
-                  }
-                ],
-                "no_value": 0
-              },
-              {
-                "name": "Side stopped",
-                "feature": "side_stopped",
-                "outcome": true,
-                "rows": [
-                  {
-                    "bucket": "none",
-                    "trades": 64,
-                    "sessions": 12,
-                    "avg_net": 47.0,
-                    "win_rate": 1.0,
-                    "net": 3008.0,
-                    "thin": false
-                  },
-                  {
-                    "bucket": "put",
-                    "trades": 16,
-                    "sessions": 3,
-                    "avg_net": -442.5,
-                    "win_rate": 0.0,
-                    "net": -7080.0,
-                    "thin": true
-                  }
-                ],
-                "no_value": 0
-              },
-              {
                 "name": "Ending",
                 "feature": "ending",
                 "outcome": true,
@@ -1230,58 +1037,6 @@
                     "avg_net": 47.0,
                     "win_rate": 1.0,
                     "net": 3008.0,
-                    "thin": false
-                  }
-                ],
-                "no_value": 0
-              },
-              {
-                "name": "Short delta at entry",
-                "feature": "short_delta",
-                "outcome": false,
-                "rows": [
-                  {
-                    "bucket": "0.05–0.1",
-                    "trades": 32,
-                    "sessions": 6,
-                    "avg_net": -197.47,
-                    "win_rate": 0.5,
-                    "net": -6319.0,
-                    "thin": false
-                  },
-                  {
-                    "bucket": "0.1–0.15",
-                    "trades": 48,
-                    "sessions": 9,
-                    "avg_net": 46.81,
-                    "win_rate": 1.0,
-                    "net": 2247.0,
-                    "thin": false
-                  }
-                ],
-                "no_value": 0
-              },
-              {
-                "name": "GEX at entry",
-                "feature": "gex_sign",
-                "outcome": false,
-                "rows": [
-                  {
-                    "bucket": "positive",
-                    "trades": 40,
-                    "sessions": 15,
-                    "avg_net": -54.4,
-                    "win_rate": 0.8,
-                    "net": -2176.0,
-                    "thin": false
-                  },
-                  {
-                    "bucket": "negative",
-                    "trades": 40,
-                    "sessions": 15,
-                    "avg_net": -47.4,
-                    "win_rate": 0.8,
-                    "net": -1896.0,
                     "thin": false
                   }
                 ],
@@ -1350,15 +1105,8 @@
               "exit": "stopped",
               "loss_over_credit": 5.88,
               "bands": {
-                "Entry time (ET)": "10:30",
                 "VIX band (prior close)": "low",
-                "Net credit ($)": "100–200",
-                "Wing width": "5–10",
-                "Credit ÷ width": "0.2–0.3",
-                "Side stopped": "put",
                 "Ending": "stopped",
-                "Short delta at entry": "0.05–0.1",
-                "GEX at entry": "positive",
                 "Weekday": "Mon"
               }
             },
@@ -1369,15 +1117,8 @@
               "exit": "stopped",
               "loss_over_credit": 6.09,
               "bands": {
-                "Entry time (ET)": "10:00",
                 "VIX band (prior close)": "elevated",
-                "Net credit ($)": "100–200",
-                "Wing width": "5–10",
-                "Credit ÷ width": "0.2–0.3",
-                "Side stopped": "put",
                 "Ending": "stopped",
-                "Short delta at entry": "0.05–0.1",
-                "GEX at entry": "negative",
                 "Weekday": "Mon"
               }
             },
@@ -1388,15 +1129,8 @@
               "exit": "stopped",
               "loss_over_credit": 6.35,
               "bands": {
-                "Entry time (ET)": "10:30",
                 "VIX band (prior close)": "high",
-                "Net credit ($)": "100–200",
-                "Wing width": "5–10",
-                "Credit ÷ width": "0.2–0.3",
-                "Side stopped": "put",
                 "Ending": "stopped",
-                "Short delta at entry": "0.05–0.1",
-                "GEX at entry": "positive",
                 "Weekday": "Mon"
               }
             },
@@ -1407,15 +1141,8 @@
               "exit": "stopped",
               "loss_over_credit": 6.67,
               "bands": {
-                "Entry time (ET)": "10:00",
                 "VIX band (prior close)": "low",
-                "Net credit ($)": "50–100",
-                "Wing width": "5–10",
-                "Credit ÷ width": "0.15–0.2",
-                "Side stopped": "put",
                 "Ending": "stopped",
-                "Short delta at entry": "0.05–0.1",
-                "GEX at entry": "negative",
                 "Weekday": "Mon"
               }
             },
@@ -1426,100 +1153,19 @@
               "exit": "stopped",
               "loss_over_credit": 4.71,
               "bands": {
-                "Entry time (ET)": "10:30",
                 "VIX band (prior close)": "elevated",
-                "Net credit ($)": "100–200",
-                "Wing width": "5–10",
-                "Credit ÷ width": "0.2–0.3",
-                "Side stopped": "put",
                 "Ending": "stopped",
-                "Short delta at entry": "0.05–0.1",
-                "GEX at entry": "positive",
                 "Weekday": "Mon"
               }
             }
           ],
           "avoid": {
             "withheld": false,
-            "rows": [
-              {
-                "band": "Short delta at entry",
-                "bucket": "0.05–0.1",
-                "trades": 32,
-                "avg_net": -197.47,
-                "win_rate": 0.5,
-                "status": "not adopted",
-                "reason": null
-              },
-              {
-                "band": "Credit ÷ width",
-                "bucket": "0.2–0.3",
-                "trades": 60,
-                "avg_net": -54.4,
-                "win_rate": 0.8,
-                "status": "not adopted",
-                "reason": null
-              },
-              {
-                "band": "GEX at entry",
-                "bucket": "positive",
-                "trades": 40,
-                "avg_net": -54.4,
-                "win_rate": 0.8,
-                "status": "not adopted",
-                "reason": null
-              },
-              {
-                "band": "Net credit ($)",
-                "bucket": "100–200",
-                "trades": 60,
-                "avg_net": -54.4,
-                "win_rate": 0.8,
-                "status": "not adopted",
-                "reason": null
-              },
-              {
-                "band": "Wing width",
-                "bucket": "5–10",
-                "trades": 80,
-                "avg_net": -50.9,
-                "win_rate": 0.8,
-                "status": "not adopted",
-                "reason": null
-              },
-              {
-                "band": "GEX at entry",
-                "bucket": "negative",
-                "trades": 40,
-                "avg_net": -47.4,
-                "win_rate": 0.8,
-                "status": "not adopted",
-                "reason": null
-              }
-            ]
+            "rows": []
           },
           "improve": {
             "withheld": false,
-            "rows": [
-              {
-                "band": "Short delta at entry",
-                "bucket": "0.1–0.15",
-                "trades": 48,
-                "avg_net": 46.81,
-                "win_rate": 1.0,
-                "status": "not adopted",
-                "reason": null
-              },
-              {
-                "band": "GEX at entry",
-                "bucket": "negative",
-                "trades": 40,
-                "avg_net": -47.4,
-                "win_rate": 0.8,
-                "status": "not adopted",
-                "reason": null
-              }
-            ]
+            "rows": []
           },
           "footnote": {
             "trades": 80,
