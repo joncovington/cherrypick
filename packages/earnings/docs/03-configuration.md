@@ -179,7 +179,7 @@ config block):
 | `max_front_expiration_days` | Ceiling on how far out the front/only expiration can be from earnings. |
 | `min_expected_move_pct` / `min_expected_move_dollars` | Floor on the options-implied expected move, in percent or dollar terms depending on the strategy. |
 | `max_risk_per_trade_pct` | Fraction of NLV this strategy's max loss is allowed to consume — feeds `sizing.compute_position_size`. |
-| `profit_target_pct` | early-exit profit target, as a fraction of max profit (credit strategies) or max profit potential (debit strategies). |
+| `profit_target_pct` | early-exit profit target, as a fraction of max profit (credit strategies) or max profit potential (debit strategies). `iron_condor`'s also sets the exit arm's arming level, at half. |
 | `stop_loss_credit_multiple` (credit strategies) / `stop_loss_pct_of_debit` (debit strategies) | early-exit stop-loss threshold. |
 
 Everything below that isn't in the shared table above is genuinely strategy-specific.

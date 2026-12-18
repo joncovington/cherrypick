@@ -14,6 +14,7 @@ import pytest
 from cherrypick.earnings import (
     db_paper,
     entry_hypotheses,
+    exit_arm,
     filtered_arm,
     paper_loop,
     rank_strategies,
@@ -194,6 +195,7 @@ def test_a_kept_entry_opens_one_twin_after_the_control(monkeypatch):
 
 
 def test_a_skipped_entry_is_an_execution_drop_under_the_arm(monkeypatch):
+    monkeypatch.setattr(exit_arm, "START", "2099-01-01")  # the exit arm's own twin is test_exit_arm's
     saves, rows = [], []
     out = _drive(monkeypatch, dt.date(2026, 12, 21), "iron_condor", CTX_SKIP, saves, rows)
     assert len(saves) == 1
@@ -206,6 +208,7 @@ def test_a_skipped_entry_is_an_execution_drop_under_the_arm(monkeypatch):
 
 @pytest.mark.parametrize("ctx", [CTX_KEEP, CTX_SKIP])
 def test_the_control_is_identical_with_the_arm_on_or_off(monkeypatch, ctx):
+    monkeypatch.setattr(exit_arm, "START", "2099-01-01")  # the exit arm's own twin is test_exit_arm's
     on_saves, on_rows = [], []
     on = _drive(monkeypatch, dt.date(2026, 12, 21), "iron_condor", ctx, on_saves, on_rows)
     monkeypatch.setattr(filtered_arm, "START", "2099-01-01")

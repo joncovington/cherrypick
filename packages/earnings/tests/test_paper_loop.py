@@ -34,7 +34,10 @@ LEGS = [
 ]
 
 CONFIG = {
-    "strategies": {"iron_fly": {"profit_target_pct": 0.25, "stop_loss_credit_multiple": 1.5}},
+    "strategies": {
+        "iron_fly": {"profit_target_pct": 0.25, "stop_loss_credit_multiple": 1.5},
+        "iron_condor": {"profit_target_pct": 0.5, "stop_loss_credit_multiple": 1.5},
+    },
     "management": {},
     "tastytrade_costs": {},
 }
@@ -79,6 +82,7 @@ def open_trade(
     expiration="2026-08-21",
     profile="strat_test:iron_fly",
     advice_params=None,
+    strategy="iron_fly",
 ):
     db_paper.cmd_save_trade(
         _ns(
@@ -86,7 +90,7 @@ def open_trade(
                 {
                     "order_id": order_id,
                     "symbol": "AAPL",
-                    "strategy": "iron_fly",
+                    "strategy": strategy,
                     "expiration": expiration,
                     "entry_credit": credit,
                     "legs_json": json.dumps(LEGS),
@@ -698,3 +702,85 @@ def test_an_old_advice_stamp_does_not_carry_a_first_morning_loser(priced):
 
     assert not db_paper.cmd_get_open_positions(_ns())["positions"]
     assert _closed_reasons() == ["pead_loser"]
+
+
+# --------------------------------------------------------------------------- the exit arm
+EXIT_ARM = "exit:protect-breakeven:iron_condor"
+
+
+def _exit_twin(order_id="X1"):
+    return open_trade(order_id=order_id, profile=EXIT_ARM, strategy="iron_condor")
+
+
+def test_the_exit_arm_closes_on_its_trail_and_records_the_reason(priced):
+    """Credit 5.00, condor target 0.5: 3.60 (share 0.28) arms at 09:40, 5.00 (breakeven) closes."""
+    order_id = _exit_twin()
+    priced(quotes_pricing(3.60))
+    paper_loop.run_iteration(CONFIG, at("09:40"))
+    assert db_paper.cmd_get_open_positions(_ns())["positions"]
+    priced(quotes_pricing(5.00))
+    paper_loop.run_iteration(CONFIG, at("10:00"))
+    assert db_paper.cmd_get_open_positions(_ns())["positions"] == []
+    assert _closed_reasons() == ["protect_breakeven"]
+    closed = [e for e in _events(order_id) if e["executed"]]
+    assert closed[0]["reason"] == "protect_breakeven" and closed[0]["arm"] == EXIT_ARM
+
+
+def test_the_control_holds_where_the_exit_arm_closes(priced):
+    open_trade(order_id="C1", strategy="iron_condor", profile="strat_test:iron_condor")
+    priced(quotes_pricing(3.60))
+    paper_loop.run_iteration(CONFIG, at("09:40"))
+    priced(quotes_pricing(5.00))
+    paper_loop.run_iteration(CONFIG, at("10:00"))
+    assert len(db_paper.cmd_get_open_positions(_ns())["positions"]) == 1
+
+
+def test_the_arming_is_read_from_every_recorded_mark_not_memory(priced):
+    """Armed at 09:40; 600 marks follow; the dip still closes: the arming is derived from the ledger
+    each tick, past any newest-first read's limit."""
+    order_id = _exit_twin()
+    priced(quotes_pricing(3.60))
+    paper_loop.run_iteration(CONFIG, at("09:40"))
+    conn = db_paper._conn()
+    base = at("09:41").timestamp()
+    conn.executemany(
+        "INSERT INTO position_marks (order_id, marked_at, session_date, exit_debit, unrealized_pnl, usable)"
+        " VALUES (?,?,?,?,?,1)",
+        [(order_id, base + i, "2026-08-12", 4.5, 50.0) for i in range(600)],
+    )
+    conn.commit()
+    conn.close()
+    priced(quotes_pricing(5.00))
+    paper_loop.run_iteration(CONFIG, at("10:00"))
+    assert _closed_reasons() == ["protect_breakeven"]
+
+
+def test_a_trail_held_by_the_spread_gate_is_decided_again_on_each_tick(priced):
+    order_id = _exit_twin()
+    priced(quotes_pricing(3.60))
+    paper_loop.run_iteration(CONFIG, at("09:40"))
+    priced(quotes_pricing(4.20, spread=0.90))  # wide: prices the close at 5.10, below breakeven
+    paper_loop.run_iteration(CONFIG, at("10:00"))
+    held = [e for e in _events(order_id) if e["reason"] == "protect_breakeven"]
+    assert held and held[0]["gate"] == "spread_too_wide" and held[0]["executed"] == 0
+    priced(quotes_pricing(4.00))  # back above breakeven: a hold, not a latched close
+    paper_loop.run_iteration(CONFIG, at("10:01"))
+    assert db_paper.cmd_get_open_positions(_ns())["positions"]
+    priced(quotes_pricing(5.00))
+    paper_loop.run_iteration(CONFIG, at("10:02"))
+    assert _closed_reasons() == ["protect_breakeven"]
+
+
+def test_the_exit_arm_closes_on_its_own_cap_and_leaves_the_control_s_unchanged(priced):
+    for i in range(3):
+        open_trade(order_id=f"C{i}")
+        open_trade(order_id=f"F{i}", profile="filtered:iron_fly")
+        open_trade(order_id=f"X{i}", profile=EXIT_ARM, strategy="iron_condor")
+    priced(quotes_pricing(2.00))  # every one at its target
+    paper_loop.run_iteration(CONFIG, at("10:00"))
+    assert db_paper.cmd_get_open_positions(_ns())["positions"] == []
+
+
+def test_the_exit_arm_is_managed_and_an_unknown_exit_is_not():
+    assert paper_loop.managed_book(EXIT_ARM) is True
+    assert paper_loop.managed_book("exit:protect-half:iron_condor") is False

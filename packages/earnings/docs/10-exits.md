@@ -147,6 +147,12 @@ only ever turn a *hold* into a *close*, never the reverse.
    is judged once and carried. The gate acts on that first morning only (`sessions_held == 1`): a
    winner that turns loser on its second morning is not closed as `pead_loser`; it runs to its stop,
    target or the session cap.
+6. **Protect-breakeven, the exit arm only** (`exit:protect-breakeven:iron_condor`, `exit_arm.py`) —
+   once an executable mark (usable, after the entry session, at or after `exec_window_start`) has
+   captured half the condor's `profit_target_pct` as a share of credit, a later executable mark at or
+   below breakeven closes it. Reason `protect_breakeven`. Applied last, so any rule above wins the tick;
+   the arming is derived from the position's recorded marks every tick, never held in memory, and a
+   verdict the gates hold is decided again on the next tick's mark, as a profit target is.
 
 ### Execution gates
 
@@ -191,7 +197,8 @@ The policies are a table in `exit_replay.POLICIES`: `control`; `protect-breakeve
 `protect-half`, which arm once an executable mark reaches half the strategy's profit target and then
 close at breakeven, or at half the best share of credit seen since arming; and `hold-1` and
 `hold-2`, which close at the first executable mark of the first or second session after entry,
-whatever its P&L.
+whatever its P&L. The trailing policies call `exit_arm.trail_closes`, the function the exit arm runs
+forward, so `protect-breakeven` on the condor is replayed and run live by one definition.
 
 - **What is replayed:** executable marks only (usable, after the entry session, at or after
   `exec_window_start`). The first mark where the policy triggers before the recorded close closes the
@@ -215,7 +222,7 @@ declared boundary, not a change.
 Every close records one, on the trade itself (`trades.exit_reason`), since a position held across
 several sessions cannot be identified from (date, symbol, strategy) alone.
 
-`profit_target` · `stop_loss` · `pead_loser` · `max_hold` · `expiry_close` · `pin_risk` · `assignment_risk` · `leg_stop_delta` ·
+`profit_target` · `stop_loss` · `pead_loser` · `protect_breakeven` · `max_hold` · `expiry_close` · `pin_risk` · `assignment_risk` · `leg_stop_delta` ·
 `time_exit` · `iv_crush_backstop` · `close_window` · `expired` · `front_expiry` ·
 `legacy_next_morning` (every exit before the managed lifecycle).
 

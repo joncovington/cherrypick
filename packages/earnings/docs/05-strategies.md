@@ -91,7 +91,9 @@ structure, plus the shared gates.
 
 **Exit:** same `evaluate_credit_spread_exit()` shape as `iron_fly`, but it keeps the **50%** target
 the fly gives up — a condor profits across a band rather than at a point. 1.5× credit stop. A breached
-short side closes the whole position; no rolling once the event has resolved.
+short side closes the whole position; no rolling once the event has resolved. The exit arm
+(`exit:protect-breakeven:iron_condor`) holds the same entries with one exit more, protect-breakeven
+([10-exits.md](10-exits.md)).
 
 ```
 Stock at 100, expected move $3.00 (3%)

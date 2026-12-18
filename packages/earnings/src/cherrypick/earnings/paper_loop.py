@@ -49,6 +49,7 @@ from cherrypick.earnings import (
     costs,
     db_paper,
     dividends,
+    exit_arm,
     filtered_arm,
     management,
     provider,
@@ -262,15 +263,19 @@ def _ns(**kwargs):
 
 
 def managed_book(profile: str | None) -> bool:
-    """Whether this loop manages the book: a strat_test book or the filtered arm (#2110). A past
+    """Whether this loop manages the book: a strat_test book, the filtered arm (#2110) or the exit
+    arm. A past
     `advised:` twin is history (the advisor's experiment loop is gone, and none is open), so it is not
     managed here."""
     return harness._is_managed_book(profile or "")
 
 
 def _family(trade: dict) -> str:
-    """The cap family a position's executions count in: the filtered arm, or the control books."""
-    return "filtered" if filtered_arm.is_arm(trade.get("arm")) else "control"
+    """The cap family a position's executions count in: the filtered arm, the exit arm, or the control
+    books."""
+    if filtered_arm.is_arm(trade.get("arm")):
+        return "filtered"
+    return "exit" if exit_arm.is_arm(trade.get("arm")) else "control"
 
 
 def open_positions() -> list[dict]:
@@ -560,6 +565,8 @@ def manage(config: dict, now: datetime, *, phase: str, execute: bool) -> dict:
             is_first_check_of_day=first_check,
             open_legs=open_legs,
             dividend_lookup=dividends.lookup_for(config),
+            # The exit arm's trailing exit derives its arming from every recorded mark, each tick.
+            marks=db_paper.trail_marks(trade["order_id"]) if exit_arm.is_arm(trade.get("arm")) else None,
         )
         urgent = bool(decision.detail.get("urgent"))
         gate = (

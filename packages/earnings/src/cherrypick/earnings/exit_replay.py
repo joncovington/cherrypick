@@ -47,6 +47,7 @@ import sqlite3
 from collections import Counter
 from datetime import datetime
 
+from cherrypick.earnings import exit_arm as _exit_arm
 from cherrypick.earnings import management as _management
 from cherrypick.earnings import scanner as _scanner
 from cherrypick.earnings.verdict import ET, clustered_ci, net_of, session_of
@@ -54,10 +55,7 @@ from cherrypick.earnings.verdict import ET, clustered_ci, net_of, session_of
 STRATEGIES = ("iron_condor", "iron_fly")
 
 
-def target_pct(strategy: str, config: dict) -> float:
-    """The strategy's configured profit target as a share of credit, the value its exit reads."""
-    cfg = (config.get("strategies") or {}).get(strategy) or {}
-    return float(cfg.get("profit_target_pct", _scanner.CREDIT_EXIT_DEFAULTS["profit_target_pct"]))
+target_pct = _exit_arm.target_pct
 
 
 def interval_of(session: str | None, breaks: list[str]) -> str:
@@ -72,8 +70,7 @@ def interval_of(session: str | None, breaks: list[str]) -> str:
     return f"from {latest}" if latest is not None else f"before {breaks[0]}"
 
 
-def _share(credit: float, debit: float) -> float:
-    return (credit - debit) / credit
+_share = _exit_arm.share_of_credit
 
 
 def _band(share: float, pct: float) -> str:
@@ -85,9 +82,7 @@ def _band(share: float, pct: float) -> str:
 
 
 def _executable(mark: sqlite3.Row, entry_session: str | None, window) -> bool:
-    if mark["session_date"] == entry_session:
-        return False
-    return datetime.fromtimestamp(float(mark["marked_at"]), ET).time() >= window
+    return _exit_arm.executable(mark["session_date"], mark["marked_at"], entry_session, window)
 
 
 def _classify(conn, mark: sqlite3.Row, entry_session: str | None, window) -> str:
@@ -203,12 +198,13 @@ def missed_targets(conn: sqlite3.Connection, strategy: str, config: dict) -> dic
 
 # The policy table. A trailing policy arms once an executable mark reaches half the strategy's own
 # profit target, then closes at the first executable mark at or below its floor: breakeven, or half
-# the best share of credit seen since arming. A hold cap closes at the first executable mark of the
+# the best share of credit seen since arming (`exit_arm.trail_closes`, the rule the exit arm runs
+# forward; the floors are `exit_arm.TRAIL_FLOORS`). A hold cap closes at the first executable mark of the
 # Nth session after entry, whatever its P&L (the control's cap is 3 sessions, winners only).
 POLICIES: dict[str, tuple[str, float] | None] = {
     "control": None,
-    "protect-breakeven": ("trail", 0.0),
-    "protect-half": ("trail", 0.5),
+    "protect-breakeven": ("trail", _exit_arm.TRAIL_FLOORS["protect-breakeven"]),
+    "protect-half": ("trail", _exit_arm.TRAIL_FLOORS["protect-half"]),
     "hold-1": ("hold", 1),
     "hold-2": ("hold", 2),
 }
@@ -227,7 +223,7 @@ def _trigger(policy: str, marks: list, credit: float, pct: float, entry_session:
     if spec is None:
         return None
     kind, value = spec
-    armed_peak = None
+    shares: list[float] = []
     for m in marks:
         share = _share(credit, float(m["exit_debit"]))
         if kind == "hold":
@@ -235,13 +231,8 @@ def _trigger(policy: str, marks: list, credit: float, pct: float, entry_session:
             if held >= value:
                 return m, share
             continue
-        if armed_peak is None:
-            if share >= pct / 2:
-                armed_peak = share
-            continue
-        armed_peak = max(armed_peak, share)
-        floor = 0.0 if value == 0.0 else armed_peak * value
-        if share <= floor:
+        shares.append(share)
+        if _exit_arm.trail_closes(shares, pct, value):
             return m, share
     return None
 

@@ -612,6 +612,7 @@ def _close_refusal(conn, order_id) -> dict:
 def cmd_save_close(args) -> dict:
     """Close a position. `exit_reason` names WHY from the lifecycle taxonomy (profit_target,
     stop_loss, wing_breach, side_breach, leg_delta_stop, time_stop, pin_risk, assignment_risk, expiry_close, expired, front_expiry,
+    protect_breakeven,
     iv_crush_backstop, close_window, forced_eod, manual) -- previously the reason reached only
     scan_log, joinable back to a trade by nothing better than (date, symbol, strategy), which a
     position held across several sessions cannot be identified by at all.
@@ -975,6 +976,21 @@ def cmd_get_marks(args) -> dict:
     finally:
         conn.close()
     return {"ok": True, "marks": [dict(r) for r in rows]}
+
+
+def trail_marks(order_id: str) -> list[dict]:
+    """Every usable, priced mark of one position, oldest first: what a trailing exit reads to derive
+    its arming each tick (`exit_arm`), the selection `exit_replay.derive` replays."""
+    conn = _conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM position_marks WHERE order_id = ? AND usable = 1 AND exit_debit IS NOT NULL"
+            " ORDER BY marked_at",
+            (order_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
 
 
 def cmd_get_management_events(args) -> dict:
