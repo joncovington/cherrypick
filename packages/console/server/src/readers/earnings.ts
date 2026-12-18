@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   ADVISED_ARM_PREFIX,
   EARNINGS_STRATEGY_PREFIX,
+  EXIT_ARM_PREFIX,
   FILTERED_ARM_PREFIX,
   earningsSetApartGroup,
   notEarningsSetApartClause,
@@ -323,13 +324,17 @@ export function readEarningsDetail(config: ConsoleConfig, mode: TradingMode, era
     openCount: 0,
   };
   return withReadOnlyDb<EarningsDetail>(dbPath, empty, (db) => {
+    // The strategy arms' alone: the registry also holds the filtered and exit arms, which trade the
+    // same events again, so they are set apart here as on every other earnings figure.
+    const [pooledClause, pooledParams] = notEarningsSetApartClause(`COALESCE(${armColumnOf(db, "trades")}, '')`);
     const closed = db
-      .prepare<[], Record<string, unknown>>(
+      .prepare<string[], Record<string, unknown>>(
         `SELECT strategy, symbol, opened_at, closed_at, entry_iv, exit_iv, entry_context, capital_at_risk,
                 pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
-           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)} ORDER BY closed_at`,
+           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)} AND ${pooledClause}
+          ORDER BY closed_at`,
       )
-      .all()
+      .all(...pooledParams)
       .filter((r) => onOrAfter(r["opened_at"], since));
 
     // --- daily equity ---
@@ -492,6 +497,8 @@ export interface EarningsAnalytics {
   setApart: { arms: number; trades: number; net: number };
   /** The filtered arm (#2110), set apart in the same way: its arms, trades and net together. */
   filtered: { arms: number; trades: number; net: number };
+  /** The exit arm (protect-breakeven on the condor), set apart in the same way. */
+  exitArm: { arms: number; trades: number; net: number };
 }
 
 export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, era: string | null = null): EarningsAnalytics {
@@ -505,6 +512,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
     weekly: [],
     setApart: { arms: 0, trades: 0, net: 0 },
     filtered: { arms: 0, trades: 0, net: 0 },
+    exitArm: { arms: 0, trades: 0, net: 0 },
   };
   return withReadOnlyDb<EarningsAnalytics>(dbPath, empty, (db) => {
     const arm = `COALESCE(${armColumnOf(db, "trades")}, '')`;
@@ -526,6 +534,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
     const closed = closedRows(`${registryBooksOnly(db, config)} AND ${pooledClause}`, pooledParams);
     const twins = closedRows(`${arm} GLOB ?`, [`${ADVISED_ARM_PREFIX}*`]);
     const filtered = closedRows(`${arm} GLOB ?`, [`${FILTERED_ARM_PREFIX}*`]);
+    const exitRows = closedRows(`${arm} GLOB ?`, [`${EXIT_ARM_PREFIX}*`]);
     const totalNet = closed.reduce((s, r) => s + Number(r["net"]), 0);
     const strategies = new Set(closed.map((r) => String(r["strategy"])));
 
@@ -605,6 +614,11 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         arms: new Set(filtered.map((r) => String(r["arm"]))).size,
         trades: filtered.length,
         net: round2(filtered.reduce((s, r) => s + Number(r["net"]), 0)),
+      },
+      exitArm: {
+        arms: new Set(exitRows.map((r) => String(r["arm"]))).size,
+        trades: exitRows.length,
+        net: round2(exitRows.reduce((s, r) => s + Number(r["net"]), 0)),
       },
       weekly: [...weeklyMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, net]) => ({ week, net })),
     };

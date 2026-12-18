@@ -8,7 +8,7 @@ import { fmtCash, fmtMoney, plural } from "../../lib/format";
 
 export interface EarningsAnalytics {
   /** The strategy arms' alone, split by the server: the advised twins are in `setApart`, the
-   *  filtered arm (#2110) in `filtered`. */
+   *  filtered arm (#2110) in `filtered`, the exit arm in `exitArm`. */
   kpis: {
     totalNet: number;
     closedTrades: number;
@@ -32,6 +32,7 @@ export interface EarningsAnalytics {
   weekly: Array<{ week: string; net: number }>;
   setApart: { arms: number; trades: number; net: number };
   filtered?: { arms: number; trades: number; net: number };
+  exitArm?: { arms: number; trades: number; net: number };
 }
 
 /** The weeks the weekly-net chart draws. */
@@ -140,6 +141,7 @@ export function EarningsSession({ analytics, loading }: { analytics: EarningsAna
         </Card>
         {a !== undefined && <SetApartLine s={a.setApart} />}
         {a?.filtered !== undefined && <SetApartLine s={a.filtered} label="filtered arm" />}
+        {a?.exitArm !== undefined && <SetApartLine s={a.exitArm} label="exit arm" />}
       </Section>
     </div>
   );

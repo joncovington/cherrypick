@@ -101,15 +101,15 @@ def meic_set_apart_group(arm: str) -> str | None:
     return None
 
 
-EARNINGS_SET_APART_PREFIXES = {"advised:": "advised", "filtered:": "filtered"}
+EARNINGS_SET_APART_PREFIXES = {"advised:": "advised", "filtered:": "filtered", "exit:": "exit"}
 
 
 def earnings_set_apart_group(arm: str) -> str | None:
     """The group an earnings arm is set apart in, or None for a strategy arm a pooled figure adds up.
 
-    The past advisor twins (`advised:<strategy>`) and the filtered arm (`filtered:<strategy>`, #2110)
-    trade the same events as the strategy arms, so pooling them would count those events twice. The
-    console's `earningsSetApartGroup` is the same rule."""
+    The past advisor twins (`advised:<strategy>`), the filtered arm (`filtered:<strategy>`, #2110) and
+    the exit arm (`exit:<exit>:<strategy>`) trade the same events as the strategy arms, so pooling
+    them would count those events twice. The console's `earningsSetApartGroup` is the same rule."""
     for prefix, group in EARNINGS_SET_APART_PREFIXES.items():
         if (arm or "").startswith(prefix):
             return group
