@@ -394,3 +394,32 @@ def test_a_split_with_nothing_held_does_not_write_a_second_time(tmp_path, monkey
     rep._write = lambda **kw: (writes.append(kw), real(**kw))[1]
     rep.split("sessions", ["SPX"] * 5, unit="sessions", done=(k for k in ()))  # a generator, empty
     assert [w for w in writes if w.get("force")] == [{"force": True}]  # the phase's own, no flush after
+
+
+def test_a_second_reporter_in_one_process_nests_instead_of_overwriting(tmp_path):
+    """A study's reporter and the backtest runner's own, in one process, on the queue's file: the
+    runner's sessions are counted beside the study's replay, and its finish leaves the study running."""
+    clock = Clock()
+    root = tmp_path / "q9.json"
+    study = progress.Reporter("item167-study", path=root, clock=clock, throttle_s=0)
+    study.split("replay", ["SPX"], unit="runs")
+    runner = progress.Reporter("backtest-run-meic", path=root, clock=clock, throttle_s=0)
+    assert runner.parent == "q9" and runner.path != root
+    runner.phase("sessions", total=4, unit="days", by={"SPX": 4})
+    runner.advance("sessions", key="SPX", current="2023-04-10")
+    study.note("2023-04-10 ok")
+    view = progress.read_job("q9", tmp_path, now=clock.t)
+    assert [p["name"] for p in view["phases"]] == ["replay", "sessions"]
+    assert "sessions 1/4 days" in view["line"]
+    runner.finish("done")
+    assert _doc(root)["state"] == "running"
+    later = progress.Reporter("backtest-run-meic", path=root, clock=clock, throttle_s=0)
+    assert later.parent == "q9" and later.path != root  # a finished sibling's name may be reused
+
+
+def test_a_reporter_after_the_last_one_finished_takes_the_file_again(tmp_path):
+    clock = Clock()
+    root = tmp_path / "q10.json"
+    progress.Reporter("first", path=root, clock=clock, throttle_s=0).finish("done")
+    again = progress.Reporter("second", path=root, clock=clock, throttle_s=0)
+    assert again.parent is None and again.path == root
