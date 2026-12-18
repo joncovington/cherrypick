@@ -878,3 +878,7 @@ file. The early items' provisional looks and pass tests are in
 ### 167. A defense butterfly on MEIC's live condor: a put or call fly bought when price is halfway to a short, held to the close
 
 [Declaration](items/item167.md)
+
+### 168. A late defense butterfly on MEIC's live condor: bought from 15:00 at three quarters of the way to a short, priced by its own width
+
+[Declaration](items/item168.md)
