@@ -568,8 +568,8 @@ const HELD_HELP: CardHelpContent = {
       </HelpWarn>
       <HelpSection title="The rows">
         <p>
-          Calendar days in ET from entry to exit: same day, 1-6, 7-20 and 21 or more. A trade with no recorded entry or exit time is counted
-          as not bucketed. A row with too few sessions is thin: shown, dimmed, and never a finding.
+          Calendar days in ET from entry to exit: same day, each day from 1 to 5, 6-20 and 21 or more. A trade with no recorded entry or
+          exit time is counted as not bucketed. A row with too few sessions is thin: shown, dimmed, and never a finding.
         </p>
       </HelpSection>
     </>

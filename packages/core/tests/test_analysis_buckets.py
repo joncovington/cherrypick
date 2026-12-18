@@ -83,11 +83,27 @@ def test_held_bands_count_et_calendar_days_from_entry_to_exit():
         _held(5.0, "2026-10-05T10:00:00-04:00", "2026-10-05T15:00:00-04:00"),  # same day
         # 03:30 UTC on the 6th is 23:30 ET on the 5th: read in ET, the same day it opened.
         _held(4.0, "2026-10-05T10:00:00-04:00", "2026-10-06T03:30:00+00:00"),
-        _held(3.0, "2026-10-01T10:00:00", "2026-10-07T15:00:00"),  # 6 days, naive = ET
-        _held(-2.0, "2026-10-01T10:00:00", "2026-10-08T15:00:00"),  # 7 days
+        _held(1.0, "2026-10-05T10:00:00", "2026-10-06T15:00:00"),  # 1 day, naive = ET
+        _held(1.0, "2026-10-05T10:00:00", "2026-10-07T15:00:00"),
+        _held(1.0, "2026-10-05T10:00:00", "2026-10-08T15:00:00"),
+        _held(1.0, "2026-10-05T10:00:00", "2026-10-09T15:00:00"),
+        _held(1.0, "2026-10-05T10:00:00", "2026-10-10T15:00:00"),  # 5 days
+        _held(3.0, "2026-10-01T10:00:00", "2026-10-07T15:00:00"),  # 6 days
+        _held(-2.0, "2026-10-01T10:00:00", "2026-10-21T15:00:00"),  # 20 days
         _held(-1.0, "2026-09-01T10:00:00", "2026-09-22T15:00:00"),  # 21 days
     ]
-    assert [buckets.held(r) for r in records] == ["same day", "same day", "1-6 days", "7-20 days", "21+ days"]
+    assert [buckets.held(r) for r in records] == [
+        "same day",
+        "same day",
+        "1 day",
+        "2 days",
+        "3 days",
+        "4 days",
+        "5 days",
+        "6-20 days",
+        "6-20 days",
+        "21+ days",
+    ]
     assert buckets.held(_r(1.0, "2026-10-05", "2026-10-05T10:00:00")) is None  # no exit time
 
 
@@ -100,7 +116,7 @@ def test_held_table_comes_in_band_order_and_counts_untimed_trades():
     ]
     t = buckets.held_table(records)
     rows = [(r["bucket"], r["net"]) for r in t["rows"]]
-    assert rows == [("same day", 5.0), ("1-6 days", 3.0), ("21+ days", -2.0)]
+    assert rows == [("same day", 5.0), ("2 days", 3.0), ("21+ days", -2.0)]
     assert t["skipped"] == 1 and t["min_sessions"] == buckets.MIN_SESSIONS
 
 
@@ -113,4 +129,4 @@ def test_held_table_is_absent_for_a_book_that_never_holds_overnight():
 def test_arm_reading_keeps_days_held_apart_from_the_entry_breakdowns(calendar):
     out = analysis.arm_reading([_held(1.0, "2026-10-01T10:00:00", "2026-10-14T10:00:00")])
     assert "held" not in out["buckets"]
-    assert [r["bucket"] for r in out["held"]["rows"]] == ["7-20 days"]
+    assert [r["bucket"] for r in out["held"]["rows"]] == ["6-20 days"]
