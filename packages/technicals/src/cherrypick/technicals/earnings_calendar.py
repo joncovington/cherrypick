@@ -72,7 +72,7 @@ STRONG = {"sb": "bull", "sbe": "bear"}
 # announcement: the move is then a fortnight's or a month's, and the tabs say so.
 EARNINGS_WEEK_DAYS = 7
 BMO, AMC = "Before market open", "After market close"
-CYCLE_PREFERRED, CYCLE_ALLOWED = (45, 60), (30, 60)
+CYCLE_PREFERRED, CYCLE_ALLOWED = (45, 60), (28, 63)
 NAME_TAIL = re.compile(
     r"\s+(-\s.*|Common Stock.*|Ordinary Shares.*|American Depositary Shares.*"
     r"|Class [A-Z] .*|Common Shares.*)$",
@@ -195,7 +195,7 @@ def is_monthly(expiry: str) -> bool:
 
 def trade_expiry(ivs: dict[str, float], session: date, rule: str, event: str | None) -> str | None:
     """The suggested spread's expiration: `event` the event expiry; `cycle` the user's standard
-    monthly, latest 45-60 days out, else 30-60, and never before the event expiry."""
+    monthly, latest 45-60 days out, else 28-63, and never before the event expiry."""
     if rule == "event":
         return event
     monthly = [e for e in ivs if is_monthly(e) and (event is None or e >= event)]

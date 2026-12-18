@@ -82,7 +82,7 @@ it; a column removed from both views is simply not declared.
 **Page design tests.** A page or tab earns its place by answering one of four questions: would a
 person open it, and for what; is it clear (a short card with a small set of figures beats a row with
 too many columns); does it move the user toward their goals (premium income from short puts, covered
-calls and credit spreads on the 30-60 DTE monthly, inside their delta and theta bands); or does it
+calls and credit spreads on the 28-63 DTE monthly, inside their delta and theta bands); or does it
 show how an automated loop is working (entering, filling, stopping, earning against paper and
 control, anything wrong today). A tab that answers none is developer detail and stays out of the
 user's path. The rules that follow from them:

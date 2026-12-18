@@ -118,7 +118,7 @@ def test_measure_reads_the_vendor_lists_only_while_the_collector_is_on(monkeypat
 
 # --- legs: the vendor's option against the user's monthly ------------------------------------
 
-MONTHLIES = {"2026-11-20", "2026-12-18", "2027-01-15"}
+MONTHLIES = {"2026-11-20", "2026-12-18", "2027-01-15", "2027-02-19"}
 
 
 def _is_monthly(iso):
@@ -134,14 +134,20 @@ def test_the_cycle_prefers_a_monthly_45_to_60_days_out():
     assert fsg.cycle_expiry(exps, _is_monthly)["expiration"] == "2026-12-18"
 
 
-def test_the_cycle_falls_back_to_a_monthly_30_to_60_days_out():
+def test_the_cycle_falls_back_to_a_monthly_28_to_63_days_out():
     exps = [_exp("2026-11-06", 30), _exp("2026-11-20", 44), _exp("2026-12-18", 72)]
     assert fsg.cycle_expiry(exps, _is_monthly)["expiration"] == "2026-11-20"
 
 
 def test_a_weekly_is_never_the_cycle_and_an_empty_range_is_none():
     assert fsg.cycle_expiry([_exp("2026-11-06", 45)], _is_monthly) is None
-    assert fsg.cycle_expiry([_exp("2026-11-20", 29), _exp("2026-12-18", 64)], _is_monthly) is None
+    assert fsg.cycle_expiry([_exp("2026-11-20", 27), _exp("2026-12-18", 64)], _is_monthly) is None
+
+
+def test_a_five_week_gap_between_monthlies_still_has_a_cycle():
+    """2026-12-17: Jan 15 29 days out, Feb 19 64. The 30-60 window held neither (#2148)."""
+    assert fsg.cycle_expiry([_exp("2027-01-15", 29), _exp("2027-02-19", 64)], _is_monthly)["expiration"] == "2027-01-15"
+    assert fsg.cycle_expiry([_exp("2027-01-15", 28), _exp("2027-02-19", 63)], _is_monthly)["expiration"] == "2027-02-19"
 
 
 def test_income_names_are_the_tradable_and_thin_verdicts():
