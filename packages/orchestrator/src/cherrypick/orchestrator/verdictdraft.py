@@ -84,6 +84,8 @@ def _yearly_words(arm: str, a: dict, two_years: bool = False) -> str:
 
 
 def _arm_words(arm: str, a: dict, yearly: bool = False, two_years: bool = False) -> str:
+    if a.get("withheld"):
+        return f"`{arm}` {WITHHELD}"
     if yearly:
         return _yearly_words(arm, a, two_years)
     parts = a.get("parts") or []
@@ -119,9 +121,23 @@ def study_word(block: dict) -> str:
     return NO_VERDICT
 
 
+WITHHELD = "is no verdict by the study's own rule, not its bars (its reason is in the result)"
+
+
+def _withheld(block: dict) -> set[str]:
+    """Arms the study's own verdict calls no verdict though the kit judged their bars: a floor the
+    study declares beyond the kit's (too few defended sessions, a walk that did not reproduce)."""
+    words = block.get("verdict") or {}
+    arms = block.get("arms") or {}
+    judged = {a for a, b in arms.items() if (b or {}).get("verdict") not in (None, NO_VERDICT)}
+    return {a for a, w in words.items() if w == NO_VERDICT and a in judged}
+
+
 def draft(item: int, block: dict, *, day: str, provisional: bool, results_dir: str) -> dict:
     """The Result paragraph, the register status and outcome, and any figure the check found."""
-    arms = block.get("arms") or {}
+    withheld = _withheld(block)
+    arms = {a: ({**b, "verdict": NO_VERDICT, "withheld": True} if a in withheld else b)
+            for a, b in (block.get("arms") or {}).items()}  # fmt: skip
     word = study_word(block)
     yearly = is_yearly(block.get("rule"))
     two = _two_years(block.get("rule"))

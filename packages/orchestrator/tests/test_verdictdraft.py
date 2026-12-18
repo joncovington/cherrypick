@@ -112,3 +112,19 @@ def test_the_tail_bar_is_worded_at_the_bar_the_rule_declares():
     assert "a bad year earned back within two years" in d["paragraph"]
     assert "a bad year earned back within two years" in d["outcome"]
     assert "within a year" not in d["paragraph"] and d["figures"] == []
+
+
+def test_an_arm_the_study_withheld_is_no_verdict_not_a_bar_failure():
+    # item 168: the kit failed the bars, but the study's own floor (too few defended sessions)
+    # made the arm no verdict; the draft must not word it as a bar failure.
+    block = {
+        "rule": {"splits": []},
+        "arms": {"chris": {"n": 1178, "verdict": "fail", "why": "35 sessions defended, under 100",
+                           "parts": [{**_part("fail", ["capital", "tail"]), "before": None}]}},
+        "verdict": {"chris": "no verdict"},
+    }  # fmt: skip
+    out = _draft(block)
+    assert out["status"] == "no_verdict"
+    assert "fails" not in out["paragraph"] and "fails" not in out["outcome"]
+    assert "`chris` is no verdict by the study's own rule" in out["outcome"]
+    assert out["figures"] == []
