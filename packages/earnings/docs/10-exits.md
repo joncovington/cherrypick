@@ -152,7 +152,8 @@ only ever turn a *hold* into a *close*, never the reverse.
    captured half the condor's `profit_target_pct` as a share of credit, a later executable mark at or
    below breakeven closes it. Reason `protect_breakeven`. Applied last, so any rule above wins the tick;
    the arming is derived from the position's recorded marks every tick, never held in memory, and a
-   verdict the gates hold is decided again on the next tick's mark, as a profit target is.
+   verdict the gates hold is decided again on the next tick's mark, as a profit target is. Read it
+   against its control with `python -m cherrypick.earnings.exit_arm`.
 
 ### Execution gates
 
