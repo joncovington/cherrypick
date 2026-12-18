@@ -17,7 +17,10 @@ and no way to tell how far it had got (progress-queue-arms-plan (archived), phas
 job writes ``<job>-<pid>.json`` and sets the variable itself, recording in ``scheduled`` the
 supervisor job that started it (``CHERRYPICK_SCHEDULED_JOB``) or null when a person did. Either way a child
 process inherits the variable and, finding the file is not its own, writes a SIBLING
-(``<stem>.<pid>.json``) naming its parent: two processes never write one file. The reader joins a
+(``<stem>.<pid>.json``) naming its parent: two processes never write one file. A second reporter
+opened in the same process on a file a running one still holds (the backtest runner's, inside a
+study's) does the same as ``<stem>.<pid>-<n>.json``, so neither overwrites the other's phases or
+marks the job done when it finishes. The reader joins a
 job's own phases with its live children's, outermost first, so a validation reads
 "decisions 2/3 · sessions 3/4 · 2026-10-15".
 
@@ -135,6 +138,11 @@ class Reporter:
                 # Someone else's file: report beside it, never into it.
                 self.parent = target.stem
                 target = target.with_name(f"{target.stem}.{os.getpid()}.json")
+            elif _held(target) is not None:
+                # A reporter in this process still holds it (a study around the backtest runner):
+                # report beside it as a child, so neither overwrites the other's phases or state.
+                self.parent = target.stem
+                target = _free_sibling(target)
         else:
             target = progress_dir() / f"{job}-{os.getpid()}.json"
         self.path = target
@@ -154,6 +162,7 @@ class Reporter:
         # A child started from here reports beside this file.
         root = self.path if self.parent is None else target.with_name(f"{self.parent}.json")
         os.environ[ENV] = str(root)
+        _HELD[_key(self.path)] = self
         self._write(force=True)
 
     # -- phases
@@ -243,6 +252,8 @@ class Reporter:
     def finish(self, state: str = "done") -> None:
         self.doc["state"] = state
         self._write(force=True)
+        if _HELD.get(_key(self.path)) is self:
+            del _HELD[_key(self.path)]
 
     def __enter__(self) -> Reporter:
         return self
@@ -264,6 +275,30 @@ class Reporter:
             self._last_write = now
         except Exception:  # noqa: BLE001 -- progress is telemetry: it never costs the job
             pass
+
+
+#: The files this process's unfinished reporters write, by resolved path: a second reporter opened on
+#: one of them (the backtest runner's, inside a study's) writes a sibling instead.
+_HELD: dict[str, Reporter] = {}
+
+
+def _key(path: Path) -> str:
+    return str(Path(path).resolve())
+
+
+def _held(path: Path) -> Reporter | None:
+    rep = _HELD.get(_key(path))
+    return rep if rep is not None and rep.doc.get("state") == "running" else None
+
+
+def _free_sibling(target: Path) -> Path:
+    """`<stem>.<pid>-<n>.json` beside `target`, the first `n` no reporter here holds."""
+    n = 1
+    while True:
+        cand = target.with_name(f"{target.stem}.{os.getpid()}-{n}.json")
+        if _held(cand) is None:
+            return cand
+        n += 1
 
 
 def _owner_pid(path: Path) -> int | None:
