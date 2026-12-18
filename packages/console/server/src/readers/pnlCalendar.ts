@@ -40,7 +40,7 @@ export async function readPnlCalendar(config: ConsoleConfig, mode: TradingMode =
     }
     const registry = registryArms(config, module);
     for (const [tag, group] of Object.entries(res.metrics.groups)) {
-      // Earnings' twins and filtered arm (#2110) stay out of a total, as on the earnings pages.
+      // Earnings' twins, filtered arm (#2110) and exit arm stay out of a total, as on the earnings pages.
       const history = isHistory(tag, registry) || (module === "earnings" && earningsSetApartGroup(tag) !== null);
       for (const [session, net] of group.session_nets) days.push({ module, tag, session, net, history });
     }

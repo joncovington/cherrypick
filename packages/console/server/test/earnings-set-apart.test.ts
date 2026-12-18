@@ -1,4 +1,3 @@
-import { armsIn } from "../src/readers/armStatus.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -16,8 +15,9 @@ import {
   isExitArm,
 } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
+import { armsIn } from "../src/readers/armStatus.js";
 import { NO_RANGE } from "../src/readers/dateRange.js";
-import { readEarningsAnalytics, readEarningsCloses } from "../src/readers/earnings.js";
+import { readEarningsAnalytics, readEarningsCloses, readEarningsDetail } from "../src/readers/earnings.js";
 
 /**
  * Earnings' pooled figures are the 7 strategy arms' alone (owner's call, 2026-12-06, as #1738 for
@@ -181,6 +181,12 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     expect(a.setApart).toEqual({ arms: 1, trades: 1, net: -302 });
     expect(a.filtered).toEqual({ arms: 2, trades: 2, net: 56 });
     expect(a.exitArm).toEqual({ arms: 1, trades: 1, net: 28 });
+  });
+
+  it("keeps the set-apart arms out of the detail's equity and per-strategy rows", () => {
+    const d = readEarningsDetail(fcfg, "paper", "ALL");
+    expect(d.equity.at(-1)?.cumulative).toBe(98);
+    expect(d.perStrategy.map((s) => [s.strategy, s.trades])).toEqual([["iron_fly", 1]]);
   });
 
   it("keeps the arm count and the held count the strategy arms'", () => {

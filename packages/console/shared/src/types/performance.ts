@@ -92,7 +92,7 @@ export interface ModulePerformanceGroup {
   strip?: "marked" | "by_session";
   /** Where the arm stands: trading, retired or history (`readers/armStatus.ts`). */
   standing?: ArmStanding;
-  /** Set on an advisor arm (`isAdvisedArm`) , earnings' filtered arm (`isFilteredArm`, #2110) or its exit arm (`isExitArm`): a
+  /** Set on an advisor arm (`isAdvisedArm`), earnings' filtered arm (`isFilteredArm`, #2110) or its exit arm (`isExitArm`): a
    *  twin of a strategy's own book that no pooled figure adds in. The reader splits it once, so a page
    *  shows it apart without its own rule. */
   setApart?: "advised" | "filtered" | "exit";

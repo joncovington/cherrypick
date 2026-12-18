@@ -324,13 +324,17 @@ export function readEarningsDetail(config: ConsoleConfig, mode: TradingMode, era
     openCount: 0,
   };
   return withReadOnlyDb<EarningsDetail>(dbPath, empty, (db) => {
+    // The strategy arms' alone: the registry also holds the filtered and exit arms, which trade the
+    // same events again, so they are set apart here as on every other earnings figure.
+    const [pooledClause, pooledParams] = notEarningsSetApartClause(`COALESCE(${armColumnOf(db, "trades")}, '')`);
     const closed = db
-      .prepare<[], Record<string, unknown>>(
+      .prepare<string[], Record<string, unknown>>(
         `SELECT strategy, symbol, opened_at, closed_at, entry_iv, exit_iv, entry_context, capital_at_risk,
                 pnl - COALESCE(entry_cost, 0) - COALESCE(exit_cost, 0) AS net
-           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)} ORDER BY closed_at`,
+           FROM trades WHERE closed_at IS NOT NULL AND pnl IS NOT NULL AND ${registryBooksOnly(db, config)} AND ${pooledClause}
+          ORDER BY closed_at`,
       )
-      .all()
+      .all(...pooledParams)
       .filter((r) => onOrAfter(r["opened_at"], since));
 
     // --- daily equity ---
