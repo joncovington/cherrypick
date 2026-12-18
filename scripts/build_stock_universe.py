@@ -114,6 +114,9 @@ RULE = {
     "option_expiry": "standard monthly",  # third Friday; never a weekly (see `monthly_expiry`)
     "option_target_dte": 30,
     "option_dte_range": (14, 60),  # 46 days always holds a monthly: they are at most 35 apart
+    # Expirations listed into the day's chain cache: past the verdict's range, so the income fetch's
+    # 28-63 day fallbacks that reuse the cache see a monthly 61-63 days out (2026-12-18).
+    "listing_dte_range": (14, 63),
     "min_sessions": 3,
     "lookback_sessions": 10,
 }
@@ -959,7 +962,7 @@ async def _measure(
     optionable = listed
 
     fetched = 0
-    lo, hi = RULE["option_dte_range"]
+    lo, hi = RULE["listing_dte_range"]
     if rep is not None:
         rep.split("chains", optionable, unit="names", done=[s for s in optionable if s in chain_cache])
     for sym in optionable:

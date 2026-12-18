@@ -327,9 +327,9 @@ export function creditModel(
             trade within the bars.
           </WarnChip>
         ) : null}
-        {r.window === "45-60" ? (
-          <WarnChip label="45-60" title="45-60 day monthly">
-            No standard monthly fell 30-45 days out, so this is the 45-60 day monthly: outside the window item 17 studied.
+        {r.window !== "30-45" ? (
+          <WarnChip label={r.window} title={`${r.window} day monthly`}>
+            No standard monthly fell 30-45 days out, so this is the latest monthly {r.window} days out: outside the window item 17 studied.
           </WarnChip>
         ) : null}
         {r.leveraged ? (

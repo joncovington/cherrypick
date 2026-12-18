@@ -232,21 +232,21 @@ def test_the_covered_call_has_its_own_30_to_45_day_monthly():
     assert (plan["cc"]["expiry"], plan["cc"]["window"], plan["cc"]["legs"]) == ("2026-12-18", "cycle", None)
 
 
-def test_the_credit_spread_chain_falls_back_to_the_45_to_60_day_monthly():
+def test_the_credit_spread_chain_falls_back_to_the_28_to_63_day_monthly():
     """2026-10-25: monthlies are 28 or 35 days apart, so for about two weeks a cycle none falls 30-45
-    days out and the credit-spread list was empty. It now takes the monthly 45-60 days out, marked;
-    the covered call does not fall back."""
+    days out and the credit-spread list was empty. It now takes the latest monthly 28-63 days out
+    (45-60 until 2026-12-18), marked; the covered call does not fall back."""
     strikes = [(float(k), f"C{k}", f"P{k}") for k in range(80, 121, 1)]
     near, dec = _exp("2026-11-20", 28, strikes), _exp("2026-12-18", 56, strikes)
     plan = fsg.income_plan([near, dec], 101.0, _is_monthly)
-    assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2026-12-18", "45-60")
+    assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2026-12-18", "28-63")
     assert {leg["right"] for leg in plan["cs"]["legs"]} == {"P", "C"}
     assert plan["cc"]["window"] == "cycle"  # the covered call is unchanged
     # A monthly 30-45 days out is still the one taken.
     plan = fsg.income_plan([_exp("2026-11-20", 33, strikes), dec], 101.0, _is_monthly)
     assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2026-11-20", "30-45")
     # Neither window holds a monthly: no chain, as before.
-    assert fsg.credit_spread_expiry([_exp("2026-11-20", 28), _exp("2026-12-18", 64)], _is_monthly) == (
+    assert fsg.credit_spread_expiry([_exp("2026-11-20", 27), _exp("2026-12-18", 64)], _is_monthly) == (
         None,
         None,
     )
@@ -286,10 +286,11 @@ def test_the_credit_spreads_have_the_30_to_45_day_monthly_both_sides_and_share_l
     cyc = {leg["option"]: leg for leg in plan["legs"]}
     assert plan["cs"]["expiry"] == "2026-11-20"
     assert all(leg is cyc[leg["option"]] for leg in plan["cs"]["legs"] if leg["option"] in cyc)
-    # No monthly 30-45 days out: the 45-60 day monthly instead (2026-10-25), marked -- here the cycle
-    # itself, so the spreads share its legs. Before the fallback this row had no spreads at all.
+    # No monthly 30-45 days out: the 28-63 day fallback instead (2026-10-25, widened 2026-12-18),
+    # marked -- here the cycle itself, so the spreads share its legs. Before the fallback this row had
+    # no spreads at all.
     plan = fsg.income_plan([_exp("2026-11-20", 28, strikes), cycle], 100.5, _is_monthly, iv=0.30)
-    assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2026-12-18", "45-60")
+    assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2026-12-18", "28-63")
     cyc = {leg["option"]: leg for leg in plan["legs"]}
     assert all(leg is cyc[leg["option"]] for leg in plan["cs"]["legs"] if leg["option"] in cyc)
 
@@ -752,3 +753,17 @@ def test_the_skate_clock_counts_to_each_expirys_close():
     # On the expiry day after the close there is no time left, never a negative one.
     late = datetime(2026, 10, 23, 16, 30, tzinfo=ZoneInfo("America/New_York"))
     assert fsg.skate_clock({"2026-10-23"}, late)["2026-10-23"] == (0, 0.0)
+
+
+def test_the_credit_spread_fallback_spans_every_five_week_gap():
+    """2026-12-18: Jan 15 28 days out, Feb 19 63, and a 45-60 fallback held neither, so the credit
+    spreads and jade lizards were empty. 28-63 takes the latest monthly; with 35 days between two
+    monthlies one is always inside it."""
+    strikes = [(float(k), f"C{k}", f"P{k}") for k in range(80, 121, 1)]
+    for near, far in ((28, 63), (27, 62), (26, 61)):
+        plan = fsg.income_plan(
+            [_exp("2027-01-15", near, strikes), _exp("2027-02-19", far, strikes)], 101.0, _is_monthly
+        )
+        assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2027-02-19", "28-63")
+    plan = fsg.income_plan([_exp("2027-01-15", 29, strikes)], 101.0, _is_monthly)
+    assert (plan["cs"]["expiry"], plan["cs"]["window"]) == ("2027-01-15", "28-63")

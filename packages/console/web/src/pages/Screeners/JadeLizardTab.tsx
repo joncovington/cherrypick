@@ -178,9 +178,9 @@ export function lizardModel(
             within the cap.
           </WarnChip>
         ) : null}
-        {r.window === "45-60" ? (
-          <WarnChip label="45-60" title="45-60 day monthly">
-            No standard monthly fell 30-45 days out, so this is the 45-60 day monthly.
+        {r.window && r.window !== "30-45" ? (
+          <WarnChip label={r.window} title={`${r.window} day monthly`}>
+            No standard monthly fell 30-45 days out, so this is the latest monthly {r.window} days out.
           </WarnChip>
         ) : null}
         {f.passes === false ? (

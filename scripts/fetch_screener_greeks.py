@@ -469,7 +469,7 @@ def measure_names(lists: dict[str, dict], universe_candidates: set[str]) -> list
 #
 # The user's rule: recommend the vendor's strike only when THAT option is liquid -- a tight bid/ask,
 # decent open interest -- and otherwise the standard monthly on the user's cycle, 45-60 days out
-# where one is listed, else 30-60. Weeklies usually quote wider and trade thinner.
+# where one is listed, else 28-63. Weeklies usually quote wider and trade thinner.
 #
 # The bars (chosen 2026-10-16 from six sessions of 11:30 and 14:30 readings, ~5,700 legs a side):
 # the vendor's weekly options are mostly not tradable -- median open interest 7, volume 3 by 14:30,
@@ -802,13 +802,13 @@ def plan_earnings_legs(rows: list[dict], chains: dict[str, list]) -> list[dict]:
 async def _chain_listings(
     session, ub, symbols: list[str], cache: dict, dte_range: tuple[int, int] | None = None, rep=None
 ) -> None:
-    """Each name's chain listing (expirations in `dte_range`, the builder's range by default; strikes
+    """Each name's chain listing (expirations in `dte_range`, the builder's listing range by default; strikes
     with their call and put symbols) into `cache`, in the universe builder's own format: listings
     only, no quotes. One call a name, a second apart; a 429 stops the run. `rep` is a progress
     Reporter: names already in the cache count as skipped."""
     from tastytrade.instruments import NestedOptionChain
 
-    lo, hi = dte_range or ub.RULE["option_dte_range"]
+    lo, hi = dte_range or ub.RULE["listing_dte_range"]
     if rep is not None:
         rep.split("chains", symbols, unit="names", done=[s for s in symbols if s in cache])
     for sym in symbols:
@@ -1146,7 +1146,7 @@ def cmd_measure(args) -> int:
 # The vendor's lists stop with its subscription on 2026-10-24, and which names they carry was never
 # reproduced. So the candidates manage sizes for the account come from OUR universe instead: every
 # name the nightly liquidity verdict calls tradable (weeklies and $100M a day). For each, on the
-# standard monthly of the user's cycle (45-60 days, else 30-60), the strikes out of the money on both
+# standard monthly of the user's cycle (45-60 days, else 28-63), the strikes out of the money on both
 # sides, quoted through REST in regular hours -- the evening quotes say nothing about a real spread,
 # and the leg bars judge spreads. Beside them, from local files only: the name's earnings and
 # ex-dividend dates, IV, HV and the broker's beta (the nightly metrics file), and its stress move over
@@ -1174,9 +1174,10 @@ INCOME_NEAR = CAND_NEAR
 # thinned strikes drop the very ones it is built from. At most CS_MOST a side, the nearest kept.
 CS_REACH_SD = 1.5
 # When no standard monthly falls 30-45 days out (monthlies are 28 or 35 days apart, so about two weeks
-# a cycle), the credit-spread list falls back to the monthly 45-60 days out (the user, 2026-10-25),
-# marked on each row as outside the window item 17 studied. The covered call does not fall back.
-CS_FALLBACK_RANGE = (45, 60)
+# a cycle), the credit-spread list falls back to the latest monthly 28-63 days out (the user,
+# 2026-10-25; widened from 45-60 on 2026-12-18, when Jan 15 sat at 28 days and Feb 19 at 63), marked
+# on each row as outside the window item 17 studied. The covered call does not fall back.
+CS_FALLBACK_RANGE = (28, 63)
 CS_MOST = 24
 # The history a stress move is read from: five years of sessions, and at least a year of windows.
 STRESS_SESSIONS = 1260
@@ -1226,13 +1227,13 @@ def income_reach(iv: float | None, dte: int) -> float:
 
 def credit_spread_expiry(expirations: list[dict], is_monthly) -> tuple[dict | None, str | None]:
     """(expiry, window) for the credit-spread chain: the covered call's 30-45 day monthly, else the
-    latest standard monthly inside CS_FALLBACK_RANGE ("45-60"), else (None, None)."""
+    latest standard monthly inside CS_FALLBACK_RANGE ("28-63"), else (None, None)."""
     ce = covered_call_expiry(expirations, is_monthly)
     if ce is not None:
         return ce, "30-45"
     lo, hi = CS_FALLBACK_RANGE
     inside = [e for e in expirations if is_monthly(e["expiration"]) and lo <= e["dte"] <= hi]
-    return (max(inside, key=lambda e: e["dte"]), "45-60") if inside else (None, None)
+    return (max(inside, key=lambda e: e["dte"]), "28-63") if inside else (None, None)
 
 
 def covered_call_expiry(expirations: list[dict], is_monthly) -> dict | None:
@@ -1332,8 +1333,8 @@ def income_plan(listing: list[dict], spot: float | None, is_monthly, iv: float |
     further on a volatile name (`income_reach`), and the covered call's own expiry (`cc`): the
     30-45 day monthly's calls, or -- when that is the cycle monthly, or there is none -- the cycle's
     calls (`legs` None: nothing more to quote). The credit spreads' (`cs`) are that 30-45 day
-    monthly's strikes both sides, unthinned (`spread_strikes`); with no such monthly, the 45-60 day
-    monthly's, marked `window` "45-60" (2026-10-25: `credit_spread_expiry`), else None. None when
+    monthly's strikes both sides, unthinned (`spread_strikes`); with no such monthly, the latest
+    28-63 day monthly's, marked `window` "28-63" (`credit_spread_expiry`), else None. None when
     the cycle lists no monthly or there is no price to centre on."""
     cyc = cycle_expiry(listing, is_monthly)
     if cyc is None or not spot:

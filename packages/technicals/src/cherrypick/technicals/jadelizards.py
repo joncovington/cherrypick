@@ -1,7 +1,7 @@
 """The jade lizard list: a short put and a short call spread whose whole credit covers the call width,
 so the trade carries no upside risk. Untested edge: item 140 (an SLV jade lizard) failed.
 
-Each row holds two forms on the income chains' 30-45 day monthly (`cs`, the 45-60 fallback marked):
+Each row holds two forms on the income chains' 30-45 day monthly (`cs`, the 28-63 fallback marked):
 
 - **classic**: the short put plus the call spread. Its put is cash-secured in an IRA.
 - **defined**: the same with a long put below, a short put spread; max loss at most `MAX_LOSS`.

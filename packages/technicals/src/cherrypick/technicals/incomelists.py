@@ -297,7 +297,7 @@ def build_lists(
             if half_day:
                 drop(JADE_LIZARDS, jadelizards.HALF_DAY)
             elif not cs:
-                drop(JADE_LIZARDS, "no 30-45 or 45-60 day monthly")
+                drop(JADE_LIZARDS, "no 30-45 or 28-63 day monthly")
             else:
                 jrow, why = jadelizards.build_row(
                     sym,
@@ -319,7 +319,7 @@ def build_lists(
             if not fresh:
                 drop(CREDIT_SPREADS, "no fresh setup entry")
             elif not cs:
-                drop(CREDIT_SPREADS, "no 30-45 or 45-60 day monthly")
+                drop(CREDIT_SPREADS, "no 30-45 or 28-63 day monthly")
             else:
                 rows, why = creditspreads.build_rows(
                     sym,
