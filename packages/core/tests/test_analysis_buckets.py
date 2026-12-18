@@ -112,6 +112,18 @@ def test_held_table_comes_in_band_order_and_counts_untimed_trades():
     assert t["skipped"] == 1 and t["min_sessions"] == buckets.MIN_SESSIONS
 
 
+def test_held_table_leaves_out_trades_closed_within_minutes_of_opening():
+    records = [
+        _held(-32.0, "2026-10-14T15:37:00", "2026-10-14T15:39:00"),  # closed on its entry tick
+        _held(-5.0, "2026-10-14T15:37:00", "2026-10-14T15:46:59"),  # 9:59 held: still left out
+        _held(8.0, "2026-10-14T10:00:00", "2026-10-14T15:00:00"),  # a real same-day hold
+        _held(3.0, "2026-10-14T15:37:00", "2026-10-15T15:00:00"),
+    ]
+    t = buckets.held_table(records)
+    assert [(r["bucket"], r["net"]) for r in t["rows"]] == [("same day", 8.0), ("1 day", 3.0)]
+    assert t["too_short"] == 2
+
+
 def test_held_table_is_absent_for_a_book_that_never_holds_overnight():
     same_day = [_held(1.0, "2026-10-05T10:00:00", "2026-10-05T15:00:00"), _r(1.0, "2026-10-06")]
     assert buckets.held_table(same_day) is None

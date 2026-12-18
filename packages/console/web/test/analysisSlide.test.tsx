@@ -102,13 +102,14 @@ describe("ArmCard", () => {
       worst: -90,
       thin,
     }); // fmt: skip
-    const held = { min_sessions: 5, skipped: 3, rows: [row("2 days", 240, false), row("21+ days", -310, true)] };
+    const held = { min_sessions: 5, skipped: 3, too_short: 21, rows: [row("2 days", 240, false), row("21+ days", -310, true)] };
     const html = card(arm({ held }));
     expect(html).toContain("by days held");
     expect(html).toContain("set by the exits");
     expect(html).toContain("21+ days");
     expect(html).toContain("-$310.00");
     expect(html).toContain("3 trades not bucketed");
+    expect(html).toContain("21 trades left out: closed within 10 minutes of opening");
     // A book that never holds overnight (null) and a reply from before the cut (absent) draw nothing.
     expect(card(arm({ held: null }))).not.toContain("by days held");
     expect(card(arm())).not.toContain("by days held");
