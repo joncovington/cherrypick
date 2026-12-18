@@ -31,7 +31,7 @@ percentage, 10.45). SPY's are what a day's expected move is read against.
 Version 5 adds the hedge chain: one expiry of XSP, quoted, for manage to size a beta-weighted-delta
 hedge from. XSP because it is European and cash-settled (no early assignment, no shares delivered,
 allowed in an IRA as a defined-risk spread) and a tenth of SPX, so a small account can size it. The
-expiry is the standard monthly 30-60 days out, preferring 45-60 -- the suite's premium-selling cycle --
+expiry is the standard monthly 28-63 days out, preferring 45-60 -- the suite's premium-selling cycle --
 and the window is HEDGE_STRIKES strikes either side of spot, wide enough to reach a 15-delta strike.
 Its metrics are quoted every day with the benchmark's.
 
@@ -137,7 +137,7 @@ another's. A snapshot without the two fields is read as before: the designated a
 one, owns the top-level history.
 
 Version 20 carries `cost_call`: for each name holding shares and no short call, every standard
-monthly 30-60 days out with its calls quoted 40 strikes either side of the name's price
+monthly 28-63 days out with its calls quoted 40 strikes either side of the name's price
 (`cost_call_chains`; the listing from the streamer's cache where it holds the name, the broker's
 otherwise), and `quotes`, the stream cache's fresh quote for each call read. manage's cost-strike
 reading (`attention.cost_call`) picks the expiry and the strike from it; the minute re-mark replaces
@@ -188,11 +188,11 @@ BENCHMARK = "SPY"
 VOLATILITY_INDEX = "VIX"
 # The instrument a delta hedge is sized in, and the slice of its chain the snapshot carries.
 HEDGE_ROOT = "XSP"
-HEDGE_DTE = (30, 60)
+HEDGE_DTE = (28, 63)
 HEDGE_PREFER_MIN_DTE = 45
 # The standard monthlies read for the cost-strike call: the widest window manage's `attention.cost_call`
 # may use (its fallback stops at the far end).
-COST_CALL_DTE = (30, 60)
+COST_CALL_DTE = (28, 63)
 # XSP lists 1-point strikes near the money; 60 a side reaches past the 15-delta strike at 45 days.
 HEDGE_STRIKES = 60
 # Strikes either side of spot a short strangle's expiry is quoted at: an untested short rolls toward
@@ -460,7 +460,7 @@ def _merged_history(history: dict[str, list], others: dict[str, dict[str, Any]])
 
 
 def pick_hedge_expiry(listing: dict[str, list[dict]], session: date) -> str | None:
-    """The standard monthly 30-60 days out, preferring 45-60 and then the nearest to 45; a weekly
+    """The standard monthly 28-63 days out, preferring 45-60 and then the nearest to 45; a weekly
     only when no monthly falls in the window."""
     lo, hi = HEDGE_DTE
     found = []

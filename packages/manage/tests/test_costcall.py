@@ -265,4 +265,14 @@ def test_a_remark_carries_the_caches_newer_bid_for_each_call_read():
 
 def test_the_default_ruleset_documents_the_flag():
     cfg = _rules.DEFAULT_RULES["attention"]["cost_call"]
-    assert (cfg["min_bid_pct"], cfg["dte_min"], cfg["dte_max"], cfg["fallback_max"]) == (0.02, 30, 45, 60)
+    assert (cfg["min_bid_pct"], cfg["dte_min"], cfg["dte_max"], cfg["fallback_max"]) == (0.02, 28, 45, 63)
+
+
+def test_a_five_week_gap_between_monthlies_still_has_an_expiry():
+    """2026-12-17: Jan 15 29 days out, Feb 19 64. A 30-60 window held neither (#2148)."""
+    cfg = _rules.DEFAULT_RULES["attention"]["cost_call"]
+    assert costcall.pick_expiry(["2027-01-15", "2027-02-19"], date(2026, 12, 17), cfg) == (
+        "2027-01-15",
+        "standard",
+    )
+    assert costcall.pick_expiry(["2027-02-19"], date(2026, 12, 18), cfg) == ("2027-02-19", "fallback")

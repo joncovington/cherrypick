@@ -370,8 +370,8 @@ DEFAULT_RULES: dict[str, Any] = {
         # written is listed when the call at its effective cost bids `min_bid_pct` of the stock's
         # price or more, on the earliest standard monthly `dte_min`-`dte_max` days out, else up to
         # `fallback_max`. A public webinar's rule of thumb (resting a sell order for about 2%); shown,
-        # never placed. The snapshot reads monthlies 30-60 days out, so `fallback_max` stops there.
-        "cost_call": {"enabled": True, "min_bid_pct": 0.02, "dte_min": 30, "dte_max": 45, "fallback_max": 60},
+        # never placed. The snapshot reads monthlies 28-63 days out, so `fallback_max` stops there.
+        "cost_call": {"enabled": True, "min_bid_pct": 0.02, "dte_min": 28, "dte_max": 45, "fallback_max": 63},
     },
     # Marks taken between the open and `verdicts_from` (New York) are the opening scramble: the
     # evaluation says `early`, surfaces show prices, P&L and needs-a-look and hold the verdicts back,

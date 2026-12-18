@@ -307,12 +307,12 @@
     "near_zero_extrinsic": 0.05,
     "expiring_days": 7,
     "cost_call": {
-      "_comment": "The cost-strike call: a wheel cycle holding assigned shares with no call written is listed when the lowest listed call at or above its effective cost (the wheel basis) bids min_bid_pct of the stock's price or more, on the earliest standard monthly dte_min to dte_max days out, else up to fallback_max. A public webinar's rule of thumb, shown and never placed; a missing quote reads 'no quote', never 'does not pay'. The snapshot reads monthlies 30 to 60 days out, so fallback_max stops there.",
+      "_comment": "The cost-strike call: a wheel cycle holding assigned shares with no call written is listed when the lowest listed call at or above its effective cost (the wheel basis) bids min_bid_pct of the stock's price or more, on the earliest standard monthly dte_min to dte_max days out, else up to fallback_max. A public webinar's rule of thumb, shown and never placed; a missing quote reads 'no quote', never 'does not pay'. The snapshot reads monthlies 28 to 63 days out, so fallback_max stops there.",
       "enabled": true,
       "min_bid_pct": 0.02,
-      "dte_min": 30,
+      "dte_min": 28,
       "dte_max": 45,
-      "fallback_max": 60
+      "fallback_max": 63
     }
   },
   "early": {

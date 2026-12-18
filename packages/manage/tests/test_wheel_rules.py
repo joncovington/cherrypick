@@ -340,3 +340,14 @@ def test_rule_ids_are_known_to_overrides():
     _, warnings = _rules.effective({"positions": {"XYZ": {"disable": ["wheel.tested"]}}})
     assert warnings == []
     assert copy.deepcopy(_rules.DEFAULT_RULES["wheel"]["take_profit"]["btc_price"]) == 0.03
+
+
+def test_the_next_leg_band_window_spans_a_five_week_gap():
+    """A band row 29 days out is inside the 28-63 window; a 30-60 window missed it (#2148)."""
+    from datetime import date as _date
+
+    from cherrypick.manage import wheel
+
+    bands = {"names": {"XYZ": {"rows": [{"side": "C", "expiry": "2027-01-15"}]}}}
+    out = wheel.next_leg({"underlying": "XYZ"}, bands, None, 50.0, _date(2026, 12, 17), "fixed")
+    assert out["why"] != "no call band 28-63 days out" and not str(out["why"]).startswith("no call band 30")
