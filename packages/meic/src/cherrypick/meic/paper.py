@@ -2608,6 +2608,11 @@ def _apply_exit_decision(trade: dict, decision: dict, symbol: str, db_path: str)
                 db_path,
             )
         updates["status"] = "stopped" if action == "stop_both" else "partial"
+        if action == "stop_both":
+            # Both sides closed in this tick, so the condor is done now: it leaves the open-trades query
+            # and never reaches the settlement that stamps a sequential double stop's exit. Without its
+            # exit time every closed-trade reader drops it, and its whole loss reads as zero.
+            updates.update(exit_time=now, exit_reason="per_side_stop")
         _update_trade(ic_order_id, updates, db_path)
         # Accumulate realized pnl for stopped legs; final pnl reconciled when the other
         # side (if any) later resolves via force_close or a subsequent stop.
