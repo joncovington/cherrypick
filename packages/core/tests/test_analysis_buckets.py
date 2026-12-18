@@ -93,8 +93,16 @@ def test_held_bands_count_et_calendar_days_from_entry_to_exit():
         _held(-1.0, "2026-09-01T10:00:00", "2026-09-22T15:00:00"),  # 21 days
     ]
     assert [buckets.held(r) for r in records] == [
-        "same day", "same day", "1 day", "2 days", "3 days", "4 days", "5 days",
-        "6-20 days", "6-20 days", "21+ days",
+        "same day",
+        "same day",
+        "1 day",
+        "2 days",
+        "3 days",
+        "4 days",
+        "5 days",
+        "6-20 days",
+        "6-20 days",
+        "21+ days",
     ]
     assert buckets.held(_r(1.0, "2026-10-05", "2026-10-05T10:00:00")) is None  # no exit time
 
