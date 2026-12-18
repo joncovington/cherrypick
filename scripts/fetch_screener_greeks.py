@@ -481,15 +481,15 @@ def measure_names(lists: dict[str, dict], universe_candidates: set[str]) -> list
 # candidates; since 2026-10-19 volume is a flag there (`quiet`), and a spread is judged as one order.
 
 CYCLE_PREFERRED = (45, 60)
-CYCLE_ALLOWED = (30, 60)
+CYCLE_ALLOWED = (28, 63)
 LEG_BARS: dict | None = legbars.LEG_BARS
 leg_passes = legbars.leg_passes
 
 
 def cycle_expiry(expirations: list[dict], is_monthly) -> dict | None:
-    """The standard cycle monthly: inside 45-60 days if one is listed, else inside 30-60
-    (the latest there, nearest the preferred range). None when neither range holds a monthly --
-    monthlies are 28 or 35 days apart, so after a 35-day gap 30-60 can be empty."""
+    """The standard cycle monthly: inside 45-60 days if one is listed, else inside 28-63
+    (the latest there, nearest the preferred range). Monthlies are 28 or 35 days apart, so 28-63
+    always holds one; None only when the chain lists no monthly there."""
     monthly = [e for e in expirations if is_monthly(e["expiration"])]
     for lo, hi in (CYCLE_PREFERRED, CYCLE_ALLOWED):
         inside = [e for e in monthly if lo <= e["dte"] <= hi]

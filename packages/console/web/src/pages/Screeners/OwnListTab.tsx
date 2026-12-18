@@ -268,7 +268,7 @@ export function incomeHelp(list: IncomeList, calls: boolean, dropped: [string, n
             Our options-tradable universe (weekly options and $100M a day in the stock) and the funds that pass the same test.{" "}
             {calls
               ? "The call nearest 16 delta above the price, on the monthly 30-45 days out (else the cycle monthly), for shares you hold."
-              : "The put nearest 16 delta below the price, on the cycle monthly (45-60 days out, else 30-60)."}{" "}
+              : "The put nearest 16 delta below the price, on the cycle monthly (45-60 days out, else 28-63)."}{" "}
             Priced from the afternoon reading at the working price: re-quote before sending. The return is yield, not edge, and the cards
             are in symbol order on purpose.
           </p>

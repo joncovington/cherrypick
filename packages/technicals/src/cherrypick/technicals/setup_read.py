@@ -16,7 +16,7 @@ no edge is a structure for the read, not a reason to trade.
 **The volatility regime reads both IV rank and IV percentile** (the user's choice, 2026-10-18):
 rich when both are at or above `rich`, cheap when both are under `cheap`, middling otherwise, and
 unread when either is missing. The expected move is to the user's cycle monthly (45-60 days if one
-is listed, else 30-60): the lean describes an options trade, and that is the cycle traded.
+is listed, else 28-63): the lean describes an options trade, and that is the cycle traded.
 """
 
 from __future__ import annotations

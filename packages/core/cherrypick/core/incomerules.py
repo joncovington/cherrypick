@@ -3,7 +3,7 @@
 Decided 2026-10-19 from two history studies on the local Dolt chains (52 names, 2020-26, at the
 working fill, net of costs):
 
-- **Short put: 16 delta on the cycle monthly** (45-60 days out, else 30-60). Higher delta earned more
+- **Short put: 16 delta on the cycle monthly** (45-60 days out, else 28-63). Higher delta earned more
   only by carrying more market exposure; measured beyond the delta-equivalent stock position every
   delta was near zero, 16 the least bad, and the 30-day recipe worse at every delta.
 - **Covered call: 16 delta on the monthly 30-45 days out**, else the cycle monthly. The overlay lost

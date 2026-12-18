@@ -16,7 +16,7 @@ import pytest
 from cherrypick.technicals import setup_read
 
 CFG = setup_read.settings(None)
-DAY = date(2026, 10, 16)
+DAY = date(2026, 10, 15)
 
 
 def test_the_config_example_states_the_defaults():
@@ -34,7 +34,8 @@ def test_the_regime_needs_rank_and_percentile_to_agree():
 
 def test_the_cycle_monthly_is_the_users():
     assert setup_read.cycle_monthly(date(2026, 10, 6)) == ("2026-11-20", 45)
-    assert setup_read.cycle_monthly(DAY) == ("2026-11-20", 35)  # 18 Dec is 63 days out
+    assert setup_read.cycle_monthly(DAY) == ("2026-11-20", 36)  # 18 Dec is 64 days out
+    assert setup_read.cycle_monthly(date(2026, 10, 16)) == ("2026-12-18", 63)  # the latest in 28-63
 
 
 def test_a_good_friday_monthly_on_thursday_the_14th_is_found():
@@ -51,7 +52,7 @@ def test_atr_is_wilders_average_true_range():
 def _row(**over):
     row = {
         "symbol": "XYZ",
-        "session": "2026-10-16",
+        "session": "2026-10-15",
         "setup": "pullback",
         "family": "pullback",
         "side": "long",
@@ -185,9 +186,9 @@ def test_a_trend_long_against_both_trends_and_the_board_conflicts():
 def test_no_target_and_no_level_falls_back_to_the_expected_move():
     r = setup_read.read(_row(target=None, resistance=None), _ctx(IV_CHEAP))
     move = r["volatility"]["expected_move"]
-    assert move["pct"] == pytest.approx(40 * (35 / 365) ** 0.5, abs=0.01)
+    assert move["pct"] == pytest.approx(40 * (36 / 365) ** 0.5, abs=0.01)
     # 100 + 12.39: the last listed strike short of +1σ is 110.
-    assert r["lean"]["legs"][0].startswith("buy the 100 call, sell the 110 call, toward +1σ 112.39 (+12.4%)")
+    assert r["lean"]["legs"][0].startswith("buy the 100 call, sell the 110 call, toward +1σ 112.56 (+12.6%)")
 
 
 def test_levels_are_stated_in_atrs_and_sigmas():

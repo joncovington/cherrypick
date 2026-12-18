@@ -297,10 +297,12 @@ def test_the_monthly_is_the_third_friday_or_the_day_before_a_holiday():
     assert skate.is_monthly(date(2025, 4, 17))  # Good Friday 2025 was the third Friday
 
 
-def test_the_cycle_monthly_prefers_45_to_60_days_then_30_to_60():
+def test_the_cycle_monthly_prefers_45_to_60_days_then_28_to_63():
     exps = ["2026-10-23", "2026-11-20", "2026-11-27", "2026-12-18"]
     assert skate.cycle_expiry(exps, date(2026, 10, 19)) == "2026-12-18"  # 60 days
-    assert skate.cycle_expiry(exps, date(2026, 10, 16)) == "2026-11-20"  # 12-18 is 63 days out
+    assert skate.cycle_expiry(exps, date(2026, 10, 15)) == "2026-11-20"  # 12-18 is 64 days out
+    assert skate.cycle_expiry(exps, date(2026, 10, 16)) == "2026-12-18"  # 63 days, the latest in 28-63
+    assert skate.cycle_expiry(["2027-01-15", "2027-02-19"], date(2026, 12, 17)) == "2027-01-15"  # #2148
     assert skate.cycle_expiry(["2026-10-23"], date(2026, 10, 16)) is None
 
 
