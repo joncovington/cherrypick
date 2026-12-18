@@ -58,6 +58,7 @@ from datetime import datetime as _dt
 from cherrypick.earnings import (
     costs,
     db_paper,
+    exit_arm,
     filtered_arm,
     management,
     rank_strategies,
@@ -389,6 +390,34 @@ def _open_filtered_twin(
         }
 
 
+def _open_exit_twin(scan_date: str, symbol: str, strategy_name: str, save_spec: dict, scaled_legs) -> dict:
+    """Open the exit arm's twin of a saved control entry, or record why not.
+
+    Called only after the control's save succeeded, every entry, whatever the filtered arm decided.
+    Writes only under the arm's own tag: a failed save is a `save_trade_failed` drop, and nothing here
+    touches the control's rows or result lists, nor raises into the control's path."""
+    arm = exit_arm.tag(strategy_name)
+    try:
+        twin = exit_arm.twin_spec(save_spec, strategy_name)
+        saved = db_paper.cmd_save_trade(argparse.Namespace(data=json.dumps(twin)))
+        if not saved.get("ok"):
+            reason = f"save_trade_failed: {saved.get('error')}"
+            _log_scan_row(
+                scan_date, symbol, strategy_name, arm, stage="execution", outcome="dropped", reason=reason
+            )
+            return {"symbol": symbol, "strategy": strategy_name, "opened": False, "reason": reason}
+        _register_open_legs(twin["order_id"], scaled_legs)
+        _log_scan_row(scan_date, symbol, strategy_name, arm, stage="execution", outcome="opened", reason=None)
+        return {"symbol": symbol, "strategy": strategy_name, "opened": True, "order_id": twin["order_id"]}
+    except Exception as exc:
+        return {
+            "symbol": symbol,
+            "strategy": strategy_name,
+            "opened": False,
+            "reason": f"unexpected_error: {exc}",
+        }
+
+
 def _is_strat_test_book(profile: str | None) -> bool:
     """True for any strat_test book tag -- the single combined tag or a
     per-strategy strat_test:<name> tag -- so run_closes sweeps them all."""
@@ -396,8 +425,9 @@ def _is_strat_test_book(profile: str | None) -> bool:
 
 
 def _is_managed_book(profile: str | None) -> bool:
-    """A book this module manages: a strat_test book or the filtered arm (#2110), never `advised:`."""
-    return _is_strat_test_book(profile) or filtered_arm.is_arm(profile)
+    """A book this module manages: a strat_test book, the filtered arm (#2110) or the exit arm, never
+    `advised:`."""
+    return _is_strat_test_book(profile) or filtered_arm.is_arm(profile) or exit_arm.is_arm(profile)
 
 
 def _summarize_skips(reasons: list[str]) -> str:
@@ -697,6 +727,7 @@ def cmd_run_entries(args) -> dict:
     opened: list[dict] = []
     skipped: list[dict] = []
     filtered: list[dict] = []  # the filtered arm's own outcomes, apart from the control's lists
+    exit_twins: list[dict] = []  # the exit arm's own outcomes, likewise
 
     verdict = universe.load()  # read once: every refusal this run names the same file
 
@@ -885,6 +916,10 @@ def cmd_run_entries(args) -> dict:
                     filtered.append(
                         _open_filtered_twin(scan_date, symbol, strategy_name, save_spec, scaled_legs)
                     )
+                if exit_arm.applies(strategy_name, scan_date):
+                    exit_twins.append(
+                        _open_exit_twin(scan_date, symbol, strategy_name, save_spec, scaled_legs)
+                    )
             except Exception as exc:
                 # One candidate's unexpected failure (e.g. an order-building edge case)
                 # must not lose every other candidate's already-accumulated results for
@@ -921,6 +956,7 @@ def cmd_run_entries(args) -> dict:
         "opened": opened,
         "skipped": skipped,
         "filtered": filtered,
+        "exit_arm": exit_twins,
         # The verdict this run gated on (universe.py): its date, or why it could not gate.
         "universe": {
             "updated_on": verdict.get("updated_on"),

@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **Earnings runs the protect-breakeven exit forward as a paper arm.** From 2026-12-21,
+  `exit:protect-breakeven:iron_condor` opens a copy of every iron condor control entry and adds one
+  exit: once a position has captured a quarter of its credit (half the 50% target), it closes if it
+  falls back to breakeven. The control is unchanged, and the arm is shown on its own line and cards,
+  never in an earnings total. The replay (`exit_replay`) and the arm share the rule.
 - **A smoke no longer fails on arms its short sample cannot open.** When some arm traded, the
   queue passes a smoke's other empty arms, such as a VIX band or a rare signal the sample never
   met, with a warning that names them. The full study still fails on any arm judged on no trades

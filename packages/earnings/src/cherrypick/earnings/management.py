@@ -35,7 +35,7 @@ from datetime import time as _time
 from cherrypick.core import calendar as _calendar
 from cherrypick.core.clock import ET  # noqa: F401
 
-from cherrypick.earnings import provider, scanner, session_clock
+from cherrypick.earnings import exit_arm, provider, scanner, session_clock
 from cherrypick.earnings.strategies import (
     atm_calendar,
     broken_wing_butterfly,
@@ -366,6 +366,7 @@ def evaluate(
     is_first_check_of_day: bool = False,
     open_legs: list[dict] | None = None,
     dividend_lookup=None,
+    marks: list[dict] | None = None,
 ) -> Decision:
     """What should happen to this position, given a priced snapshot and the clock.
 
@@ -376,7 +377,9 @@ def evaluate(
     is a risk the strategy's thresholds do not price, and a strategy's `close_side` would leave it
     open; then the strategy's own verdict, which owns every threshold; then the two rules that
     need more than one tick to see -- the session cap and the PEAD gate -- which only ever turn a
-    hold into a close, never the reverse.
+    hold into a close, never the reverse. Last of all, for the exit arm alone, its trailing exit
+    (`exit_arm`), read from the position's own recorded `marks` (usable, oldest first, this tick's
+    included): it only turns a hold into a close, so any rule above wins the tick.
     """
     strategy = trade.get("strategy")
     if strategy not in _EVALUATORS:
@@ -444,7 +447,44 @@ def evaluate(
     ):
         return Decision("close_all", "pead_loser", {"pnl": pnl})
 
+    if exit_arm.is_arm(trade.get("arm")) and marks:
+        trail = _trail(trade, marks, config, policy, now)
+        if trail is not None:
+            return Decision("close_all", exit_arm.EXIT_REASON, trail)
+
     return Decision("hold", "working", {"pnl": pnl, "exit_debit": exit_debit})
+
+
+def _trail(trade: dict, marks: list[dict], config: dict, policy: dict, now: datetime) -> dict | None:
+    """The exit arm's trailing exit on this tick: its detail when it closes, else None. Only on an
+    executable tick, over the executable marks, the arming derived from them every time."""
+    window = exec_window_start(policy)
+    if now.time() < window:
+        return None
+    entry_session = datetime.fromtimestamp(float(trade["opened_at"]), ET).date().isoformat()
+    credit = abs(float(trade.get("entry_credit") or 0.0))
+    if credit == 0.0:
+        return None
+    executable = [
+        m
+        for m in marks
+        if m.get("usable", 1)
+        and m.get("exit_debit") is not None
+        and exit_arm.executable(m.get("session_date"), m["marked_at"], entry_session, window)
+    ]
+    if not executable:
+        return None
+    shares = [exit_arm.share_of_credit(credit, float(m["exit_debit"])) for m in executable]
+    target = exit_arm.target_pct(trade.get("strategy") or "", config)
+    state = exit_arm.trail_state(shares, target, exit_arm.TRAIL_FLOORS[exit_arm.EXIT])
+    if not state["closes"]:
+        return None
+    armed = executable[state["armed_at"]]
+    return {
+        "share": round(state["share"], 4),
+        "arming": state["arming"],
+        "armed_at": datetime.fromtimestamp(float(armed["marked_at"]), ET).isoformat(),
+    }
 
 
 def exec_window_start(policy: dict) -> _time:

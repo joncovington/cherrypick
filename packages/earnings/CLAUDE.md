@@ -65,12 +65,19 @@ the season review's filters keep, from 2026-12-21. The twin is saved after the c
 changes it; the arm is set apart from every pooled figure. Rules and timeline:
 [docs/measurement-boundaries.md](docs/measurement-boundaries.md).
 
+## The exit arm
+
+`exit:protect-breakeven:iron_condor` (`exit_arm.py`) twins every `iron_condor` control entry from
+2026-12-21 and adds one exit, last in `management.evaluate`. Its rule is `exit_arm.trail_closes`, the
+same function `exit_replay` replays: change one, you change both. The arm is set apart from every
+pooled figure. Rules: [docs/10-exits.md](docs/10-exits.md) and the boundaries file.
+
 ## Past advised twins
 
 Rows tagged `advised:<experiment name>:<strategy>` (and the older `advised:strat_test:<strategy>`)
 came from the advisor's paper experiments, which are gone (none was open when they went). They are
 history: each keeps its own arm and `trades.advice_params`, never pools into strat_test or is paired
-against it (the verdict reads strat_test books alone), and the loop no longer manages or opens one (`paper_loop.managed_book` answers strat_test books and the filtered arm). A row's
+against it (the verdict reads strat_test books alone), and the loop no longer manages or opens one (`paper_loop.managed_book` answers strat_test books, the filtered arm and the exit arm). A row's
 `advice_params` no longer reaches management, and a config's leftover `advice` block is ignored.
 
 ## Orchestrator & shared core
