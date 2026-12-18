@@ -13,7 +13,7 @@ from the boundary date, or end it before. The same dates are journalled in the p
 | Date | What began | What it means for a reader |
 |---|---|---|
 | 2026-08-12 | Positions are managed (marked every tick, carried up to three trading sessions), not force-closed the next morning. Lifecycle tables begin. Per-strategy exit thresholds changed with it. | Win rate, expectancy and hold time all moved together. The 64 earlier trades carry `exit_reason = 'legacy_next_morning'`. Sample counts for any question about exits restart here; entry screening is unaffected. |
-| 2026-08-31 | Expired positions are settled at intrinsic against the expiration close, ahead of every gate (`settlement.py`). | Before this an expired contract with a zero bid looped on `spread_too_wide`. The cohort opened 2026-08-25..27 is the stranded one; the verdict model excludes it. |
+| 2026-08-31 | Expired positions are settled at intrinsic against the expiration close, ahead of every gate (`settlement.py`). | Before this an expired contract with a zero bid looped on `spread_too_wide`. The cohort opened 2026-08-25..27 is the stranded one; the verdict model excludes it. The 73 rows settled late (71 for 2026-08-28, one each for 09-04 and 09-11) carry their expiration's 16:00 ET as `closed_at`, so their hold is the true one. |
 | 2026-09-01 | `management_events.arm` is stamped. | Earlier rows are NULL and are not backfilled. |
 | 2026-09-02 | The entry-calendar admissibility gate is gone: the morning snapshot orders the scan and never gates it. | Entry volume before and after are not comparable. |
 | 2026-09-24 | The `profile` column is `arm`. | A rename only. `scripts/arm_column_migrate.py --only profile` renames an old ledger. |
