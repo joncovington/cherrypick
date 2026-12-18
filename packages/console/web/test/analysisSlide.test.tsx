@@ -102,7 +102,7 @@ describe("ArmCard", () => {
       worst: -90,
       thin,
     }); // fmt: skip
-    const held = { min_sessions: 5, skipped: 3, rows: [row("1-6 days", 240, false), row("21+ days", -310, true)] };
+    const held = { min_sessions: 5, skipped: 3, rows: [row("2 days", 240, false), row("21+ days", -310, true)] };
     const html = card(arm({ held }));
     expect(html).toContain("by days held");
     expect(html).toContain("set by the exits");

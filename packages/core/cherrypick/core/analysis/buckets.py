@@ -188,8 +188,8 @@ def attach_regime(records: Sequence[dict], markets_at: Callable[[list[float]], l
 
 
 #: Days held, entry date to exit date in ET: a band is `[low, high)` days.
-HELD_EDGES = (1, 7, 21)
-HELD_BUCKETS = ("same day", "1-6 days", "7-20 days", "21+ days")
+HELD_EDGES = (1, 2, 3, 4, 5, 6, 21)
+HELD_BUCKETS = ("same day", "1 day", "2 days", "3 days", "4 days", "5 days", "6-20 days", "21+ days")
 
 
 def _et_date(stamp) -> date | None:
