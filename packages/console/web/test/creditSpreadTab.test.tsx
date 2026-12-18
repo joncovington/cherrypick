@@ -128,9 +128,14 @@ describe("our credit-spread list", () => {
     expect(on).toContain("1 leveraged hidden");
   });
 
-  it("marks a row from the 45-60 day fallback, and only that row", () => {
+  it("marks a row from the 28-63 day fallback, and only that row", () => {
     payload = base([row({})]);
-    expect(render()).not.toContain(">45-60<");
+    expect(render()).not.toContain(">28-63<");
+    payload = base([row({ window: "28-63", expiry: "2027-02-19", dte: 63 })]);
+    expect(render()).toContain(">28-63<");
+  });
+
+  it("still marks a row from an older file's 45-60 day fallback", () => {
     payload = base([row({ window: "45-60", expiry: "2026-12-18", dte: 56 })]);
     expect(render()).toContain(">45-60<");
   });

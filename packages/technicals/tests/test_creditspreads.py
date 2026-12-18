@@ -233,7 +233,7 @@ def test_earnings_inside_the_trade_are_flagged_never_dropped():
 def test_no_signal_no_monthly_and_no_store_each_say_so():
     out = _spreads({"AAA": _entry(), "BBB": _entry(cs=None)}, {"BBB": PUT_SIGNAL})
     assert out["lists"]["credit-spreads"] == []
-    assert out["dropped"]["credit-spreads"] == {"no fresh setup entry": 1, "no 30-45 or 45-60 day monthly": 1}
+    assert out["dropped"]["credit-spreads"] == {"no fresh setup entry": 1, "no 30-45 or 28-63 day monthly": 1}
     # No history store: no credit-spread list at all, never an empty one that reads as "no signals".
     out = incomelists.build_lists(_doc({"AAA": _entry()}))
     assert "credit-spreads" not in out["lists"]

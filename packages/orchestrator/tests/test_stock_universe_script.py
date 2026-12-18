@@ -602,3 +602,12 @@ def test_only_a_change_or_a_refusal_enters_the_history():
     assert bsu.sync_is_history({"action": "create"})
     assert bsu.sync_is_history({"action": "refuse"})
     assert not bsu.sync_is_history({"action": "none"})
+
+
+def test_chains_are_listed_to_63_days_while_the_verdict_still_reads_14_to_60():
+    """The income fetch's 28-63 day fallbacks read listings seeded from this file (2026-12-18), so
+    they are listed to 63 days; the liquidity verdict's monthly is still chosen inside 14-60."""
+    assert bsu.RULE["listing_dte_range"] == (14, 63)
+    assert bsu.RULE["option_dte_range"] == (14, 60)
+    far = {"expiration": "2027-02-19", "dte": 63, "strikes": [[100.0, "C", "P"]]}
+    assert bsu.choose_options([far], 100.0) is None
