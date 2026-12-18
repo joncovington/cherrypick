@@ -146,8 +146,14 @@ def test_a_weekly_is_never_the_cycle_and_an_empty_range_is_none():
 
 def test_a_five_week_gap_between_monthlies_still_has_a_cycle():
     """2026-12-17: Jan 15 29 days out, Feb 19 64. The 30-60 window held neither (#2148)."""
-    assert fsg.cycle_expiry([_exp("2027-01-15", 29), _exp("2027-02-19", 64)], _is_monthly)["expiration"] == "2027-01-15"
-    assert fsg.cycle_expiry([_exp("2027-01-15", 28), _exp("2027-02-19", 63)], _is_monthly)["expiration"] == "2027-02-19"
+    assert (
+        fsg.cycle_expiry([_exp("2027-01-15", 29), _exp("2027-02-19", 64)], _is_monthly)["expiration"]
+        == "2027-01-15"
+    )
+    assert (
+        fsg.cycle_expiry([_exp("2027-01-15", 28), _exp("2027-02-19", 63)], _is_monthly)["expiration"]
+        == "2027-02-19"
+    )
 
 
 def test_income_names_are_the_tradable_and_thin_verdicts():

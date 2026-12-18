@@ -240,7 +240,9 @@ def test_monthlies_and_the_cycle_expiry():
     assert ec.is_monthly("2025-04-17")  # Good Friday 2025: the Thursday before
     ivs = {"2026-10-23": 0.8, "2026-11-20": 0.3, "2026-12-18": 0.25}
     s = date(2026, 10, 16)
-    assert ec.trade_expiry(ivs, s, "cycle", "2026-10-23") == "2026-12-18"  # 45-60 empty, 63 days the latest in 28-63
+    assert (
+        ec.trade_expiry(ivs, s, "cycle", "2026-10-23") == "2026-12-18"
+    )  # 45-60 empty, 63 days the latest in 28-63
     assert ec.trade_expiry(ivs, date(2026, 10, 15), "cycle", "2026-10-23") == "2026-11-20"  # 12-18 is 64 days
     gap = {"2027-01-15": 0.3, "2027-02-19": 0.3}  # 29 and 64 days out: 30-60 held neither (#2148)
     assert ec.trade_expiry(gap, date(2026, 12, 17), "cycle", None) == "2027-01-15"
