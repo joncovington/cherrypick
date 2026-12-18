@@ -14,7 +14,8 @@ Usage:
 strategy's book, flagged rows excluded unless asked for. It ignores --profile and
 --strategy: the verdict is the whole book or it is not comparable across arms. The filtered arm
 (`filtered:<strategy>`) is not a strat_test book and is read against its control by
-`python -m cherrypick.earnings.filtered_arm`.
+`python -m cherrypick.earnings.filtered_arm`; the exit arm (`exit:protect-breakeven:iron_condor`) likewise
+by `python -m cherrypick.earnings.exit_arm`.
 """
 
 import argparse
