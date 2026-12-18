@@ -193,9 +193,8 @@ export interface ArmAnalysis {
   buckets?: Breakdowns;
   /** P&L by days held (`core.analysis.buckets.held_table`): same day, each of 1-5 days, 6-20 and 21+ days. Kept
    *  apart from `buckets`, which hold only what was known at entry: the exit sets how long a trade
-   *  is held. null for a book that never holds overnight; absent in replies from before it.
-   *  `too_short`: trades closed within 10 minutes of opening, left out of the rows (absent before it). */
-  held?: (BucketTable & { min_sessions: number; too_short?: number }) | null;
+   *  is held. null for a book that never holds overnight; absent in replies from before it. */
+  held?: (BucketTable & { min_sessions: number }) | null;
   /** Closes modelled rather than measured, by kind, as core spells it; absent where none. */
   modeled?: ModelledCounts;
   /** The window this arm was read over (version 2). */

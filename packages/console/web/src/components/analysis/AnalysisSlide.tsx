@@ -569,8 +569,7 @@ const HELD_HELP: CardHelpContent = {
       <HelpSection title="The rows">
         <p>
           Calendar days in ET from entry to exit: same day, each day from 1 to 5, 6-20 and 21 or more. A trade with no recorded entry or exit time is counted
-          as not bucketed. A trade closed within 10 minutes of opening is left out and counted below the table: no exit rule acts that
-          fast, so it is a fault (earnings closed 21 on their entry tick, 2026-09-16 to 10-15), not a hold. A row with too few sessions is thin: shown, dimmed, and never a finding.
+          as not bucketed. A row with too few sessions is thin: shown, dimmed, and never a finding.
         </p>
       </HelpSection>
     </>
@@ -706,11 +705,6 @@ export function ArmCard({
             {a.held.skipped > 0 && (
               <p className="muted" style={{ fontSize: 11 }}>
                 {String(a.held.skipped)} trades not bucketed: no recorded entry or exit time
-              </p>
-            )}
-            {(a.held.too_short ?? 0) > 0 && (
-              <p className="muted" style={{ fontSize: 11 }}>
-                {String(a.held.too_short)} trades left out: closed within 10 minutes of opening, a fault rather than a hold
               </p>
             )}
           </Card>

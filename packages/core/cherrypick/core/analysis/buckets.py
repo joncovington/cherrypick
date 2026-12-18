@@ -219,31 +219,14 @@ def held(r: Mapping) -> str | None:
     return HELD_BUCKETS[-1]
 
 
-#: A trade closed this soon after it opened is left out of the days-held table: no exit rule here
-#: means to act inside ten minutes, so one that did is a fault, not a hold (earnings closed 21 on
-#: their entry tick, 2026-09-16..10-15; its measurement-boundaries.md uses the same 600 s cut).
-TOO_SHORT_SECONDS = 600
-
-
-def _too_short(r: Mapping) -> bool:
-    try:
-        opened = datetime.fromisoformat(str(r.get("entry_time")))
-        closed = datetime.fromisoformat(str(r.get("exit_time")))
-        return (closed - opened).total_seconds() < TOO_SHORT_SECONDS
-    except (TypeError, ValueError):
-        return False
-
-
 def held_table(records: Sequence[Mapping]) -> dict | None:
     """P&L by days held, or None for a book whose every timed trade opened and closed on one day
     (MEIC, flies): one same-day row would only restate the arm's total. Carries the thin threshold
-    its rows were marked at, as `breakdowns` does, and how many trades closed within
-    `TOO_SHORT_SECONDS` were left out (`too_short`)."""
-    short = [r for r in records if r.get("net_pnl") is not None and _too_short(r)]
-    t = table([r for r in records if not (r.get("net_pnl") is not None and _too_short(r))], held, "held")
+    its rows were marked at, as `breakdowns` does."""
+    t = table(records, held, "held")
     if all(row["bucket"] == HELD_BUCKETS[0] for row in t["rows"]):
         return None
-    return {"min_sessions": MIN_SESSIONS, "too_short": len(short), **t}
+    return {"min_sessions": MIN_SESSIONS, **t}
 
 
 def _order(dimension: str, name: str) -> tuple:
