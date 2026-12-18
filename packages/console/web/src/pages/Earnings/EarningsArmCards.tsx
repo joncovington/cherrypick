@@ -40,13 +40,16 @@ export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [nu
   const fall = g.underwater?.max ?? null;
   const standing = g.standing;
   const isFiltered = g.setApart === "filtered";
+  const isExit = g.setApart === "exit";
   const chip = isFiltered
     ? { text: "filtered arm", cls: "ea-chip-twin" }
-    : twinOf !== null
-      ? { text: "advised twin", cls: "ea-chip-twin" }
-      : standing === undefined || standing.kind === "trading"
-        ? { text: "trading", cls: "ea-chip-on" }
-        : { text: standing.kind === "history" ? "history" : `retired${standing.since === null ? "" : ` ${standing.since}`}`, cls: "" };
+    : isExit
+      ? { text: "exit arm", cls: "ea-chip-twin" }
+      : twinOf !== null
+        ? { text: "advised twin", cls: "ea-chip-twin" }
+        : standing === undefined || standing.kind === "trading"
+          ? { text: "trading", cls: "ea-chip-on" }
+          : { text: standing.kind === "history" ? "history" : `retired${standing.since === null ? "" : ` ${standing.since}`}`, cls: "" };
   return (
     <section className="ea-card" aria-label={g.tag}>
       <div className="ea-head">
@@ -55,7 +58,11 @@ export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [nu
         </Link>
         <span className={`chip ${chip.cls}`}>{chip.text}</span>
       </div>
-      {twinOf !== null && <span className="muted ea-small">{isFiltered ? `filters on ${twinOf}` : `twin of ${twinOf}`}</span>}
+      {twinOf !== null && (
+        <span className="muted ea-small">
+          {isFiltered ? `filters on ${twinOf}` : isExit ? `${name} on ${twinOf}` : `twin of ${twinOf}`}
+        </span>
+      )}
       <div className="ea-net">
         <span className={tone(net)}>{fmtCash(net)}</span>
         <span className="muted ea-small">{trades === null ? "" : plural(trades, "trade")}</span>
@@ -99,21 +106,24 @@ export function ArmCard({ g, domain }: { g: ModulePerformanceGroup; domain?: [nu
 
 /** The groups as the reader split them: the strategy arms, less any the registry no longer lists
  *  (history); the advised twins (`setApart: "advised"`), every one kept, since a twin is never in
- *  the registry; and the filtered arm (`setApart: "filtered"`, #2110). */
+ *  the registry; the filtered arm (`setApart: "filtered"`, #2110); and the exit arm (`setApart: "exit"`). */
 export function splitArms(groups: ModulePerformanceGroup[]): {
   arms: ModulePerformanceGroup[];
   twins: ModulePerformanceGroup[];
   filteredArms: ModulePerformanceGroup[];
+  exitArms: ModulePerformanceGroup[];
 } {
   const arms: ModulePerformanceGroup[] = [];
   const twins: ModulePerformanceGroup[] = [];
   const filteredArms: ModulePerformanceGroup[] = [];
+  const exitArms: ModulePerformanceGroup[] = [];
   for (const g of groups) {
     if (g.setApart === "filtered") filteredArms.push(g);
+    else if (g.setApart === "exit") exitArms.push(g);
     else if (g.setApart !== undefined) twins.push(g);
     else if (g.standing?.kind !== "history") arms.push(g);
   }
-  return { arms, twins, filteredArms };
+  return { arms, twins, filteredArms, exitArms };
 }
 
 /**
@@ -137,7 +147,10 @@ export function EarningsArmCards() {
       </Section>
     );
   }
-  const { arms, twins, filteredArms } = splitArms(data.groups);
+  const { arms, twins, filteredArms, exitArms } = splitArms(data.groups);
+  const exitScale = sharedDomain(exitArms);
+  const exitNet = exitArms.reduce((s, g) => s + (num(g, "net_pnl") ?? 0), 0);
+  const exitTrades = exitArms.reduce((s, g) => s + (num(g, "sample") ?? 0), 0);
   const filteredScale = sharedDomain(filteredArms);
   const filteredNet = filteredArms.reduce((s, g) => s + (num(g, "net_pnl") ?? 0), 0);
   const filteredTrades = filteredArms.reduce((s, g) => s + (num(g, "sample") ?? 0), 0);
@@ -199,6 +212,26 @@ export function EarningsArmCards() {
             <div className="ea-grid">
               {filteredArms.map((g) => (
                 <ArmCard key={g.tag} g={g} domain={filteredScale} />
+              ))}
+            </div>
+          </Card>
+        </Section>
+      )}
+      {exitArms.length > 0 && (
+        <Section
+          concept="dir"
+          tag="set apart"
+          question="The exit arm: every entry of its strategy, one exit added, never in the strategy arms' figures"
+        >
+          <Card
+            title={`exit arm · ${plural(exitArms.length, "arm")} · ${plural(exitTrades, "trade")} · ${fmtMoney(Math.round(exitNet * 100) / 100)} together`}
+            className="lv-12"
+            collapseKey="earnings-exit-cards"
+            updatedAt={dataUpdatedAt}
+          >
+            <div className="ea-grid">
+              {exitArms.map((g) => (
+                <ArmCard key={g.tag} g={g} domain={exitScale} />
               ))}
             </div>
           </Card>

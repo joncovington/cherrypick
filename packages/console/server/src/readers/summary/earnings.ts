@@ -67,7 +67,7 @@ async function historyRows(config: ConsoleConfig): Promise<EarningsTradeRow[]> {
  * `strat_test:<strategy>` or an advised twin -- while `strategy` is the structure type. The by-arm
  * card is the arm; the structure table is the strategy. Earnings has a live ledger, so `q.mode` is
  * honoured. Every figure is the strategy arms' alone: the advised twins are set apart
- * and the filtered arm (#2110) are set apart (`earningsSetApartGroup`, owner's calls 2026-12-06 and
+ * the filtered arm (#2110) and the exit arm are set apart (`earningsSetApartGroup`, owner's calls 2026-12-06 and
  * #2110), each named in a note with its own count and net.
  */
 export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery): Promise<ModuleSummarySlice> {
@@ -111,10 +111,11 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
   // on the other.
   const twins: EarningsTradeRow[] = [];
   const filtered: EarningsTradeRow[] = [];
+  const exitArm: EarningsTradeRow[] = [];
   const arms: EarningsTradeRow[] = [];
   for (const r of rows) {
     const group = earningsSetApartGroup(r.arm ?? "");
-    (group === "advised" ? twins : group === "filtered" ? filtered : arms).push(r);
+    (group === "advised" ? twins : group === "filtered" ? filtered : group === "exit" ? exitArm : arms).push(r);
   }
   const settled: EarningsSummaryTrade[] = arms.flatMap((r) => {
     const session = sessionDate(r.closedAt);
@@ -249,6 +250,7 @@ export async function readEarningsSummary(config: ConsoleConfig, q: SummaryQuery
   };
   apartNote(twins, "The advised twins are set apart");
   apartNote(filtered, "The filtered arm is set apart");
+  apartNote(exitArm, "The exit arm is set apart");
   if (mode === "live")
     notes.push("The live ledger records less than paper: exit reason, slippage, settlement and sessions held read n/r there.");
 

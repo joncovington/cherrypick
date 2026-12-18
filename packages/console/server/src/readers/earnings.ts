@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   ADVISED_ARM_PREFIX,
   EARNINGS_STRATEGY_PREFIX,
+  EXIT_ARM_PREFIX,
   FILTERED_ARM_PREFIX,
   earningsSetApartGroup,
   notEarningsSetApartClause,
@@ -492,6 +493,8 @@ export interface EarningsAnalytics {
   setApart: { arms: number; trades: number; net: number };
   /** The filtered arm (#2110), set apart in the same way: its arms, trades and net together. */
   filtered: { arms: number; trades: number; net: number };
+  /** The exit arm (protect-breakeven on the condor), set apart in the same way. */
+  exitArm: { arms: number; trades: number; net: number };
 }
 
 export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, era: string | null = null): EarningsAnalytics {
@@ -505,6 +508,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
     weekly: [],
     setApart: { arms: 0, trades: 0, net: 0 },
     filtered: { arms: 0, trades: 0, net: 0 },
+    exitArm: { arms: 0, trades: 0, net: 0 },
   };
   return withReadOnlyDb<EarningsAnalytics>(dbPath, empty, (db) => {
     const arm = `COALESCE(${armColumnOf(db, "trades")}, '')`;
@@ -526,6 +530,7 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
     const closed = closedRows(`${registryBooksOnly(db, config)} AND ${pooledClause}`, pooledParams);
     const twins = closedRows(`${arm} GLOB ?`, [`${ADVISED_ARM_PREFIX}*`]);
     const filtered = closedRows(`${arm} GLOB ?`, [`${FILTERED_ARM_PREFIX}*`]);
+    const exitRows = closedRows(`${arm} GLOB ?`, [`${EXIT_ARM_PREFIX}*`]);
     const totalNet = closed.reduce((s, r) => s + Number(r["net"]), 0);
     const strategies = new Set(closed.map((r) => String(r["strategy"])));
 
@@ -605,6 +610,11 @@ export function readEarningsAnalytics(config: ConsoleConfig, mode: TradingMode, 
         arms: new Set(filtered.map((r) => String(r["arm"]))).size,
         trades: filtered.length,
         net: round2(filtered.reduce((s, r) => s + Number(r["net"]), 0)),
+      },
+      exitArm: {
+        arms: new Set(exitRows.map((r) => String(r["arm"]))).size,
+        trades: exitRows.length,
+        net: round2(exitRows.reduce((s, r) => s + Number(r["net"]), 0)),
       },
       weekly: [...weeklyMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([week, net]) => ({ week, net })),
     };

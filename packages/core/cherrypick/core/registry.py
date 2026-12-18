@@ -10,7 +10,8 @@ Each module names its arms in its own config under the suite's accepted spelling
 
 - **meic** keeps its registry in `meic.risk.json` (`$MEIC_RISK_CONFIG` when set), not `meic.json`.
 - **earnings** books each strategy as `strat_test:<strategy>`, from its `strategies` block, plus
-  `filtered:<strategy>` for the iron condor and iron fly (#2110), set apart from every pooled figure.
+  `filtered:<strategy>` for the iron condor and iron fly (#2110) and the exit arm
+  `exit:<exit>:<strategy>` (protect-breakeven on the condor), each set apart from every pooled figure.
 - **calendars** runs the same books again under a `friday:` prefix (its Friday entry regime).
 - **automations** names each automation in its `automations` block; that name is the arm.
 
@@ -37,6 +38,10 @@ EARNINGS_BOOK = "strat_test:"
 #: review's declared filters keep. A registry arm, set apart from every pooled earnings figure.
 EARNINGS_FILTERED = "filtered:"
 EARNINGS_FILTERED_STRATEGIES = ("iron_condor", "iron_fly")
+#: Earnings' exit arm: a paper twin of the control that copies every entry and adds one exit. Exit ->
+#: the strategies it runs on. A registry arm, set apart from every pooled earnings figure.
+EARNINGS_EXIT = "exit:"
+EARNINGS_EXIT_ARMS: dict[str, tuple[str, ...]] = {"protect-breakeven": ("iron_condor",)}
 FRIDAY_PREFIX = "friday:"
 
 
@@ -63,7 +68,8 @@ def arms_in(module: str, doc: object) -> frozenset[str] | None:
         if not names:
             return None
         filtered = (f"{EARNINGS_FILTERED}{s}" for s in names if s in EARNINGS_FILTERED_STRATEGIES)
-        return frozenset(f"{EARNINGS_BOOK}{s}" for s in names) | frozenset(filtered)
+        exits = (f"{EARNINGS_EXIT}{e}:{s}" for e, ss in EARNINGS_EXIT_ARMS.items() for s in names if s in ss)
+        return frozenset(f"{EARNINGS_BOOK}{s}" for s in names) | frozenset(filtered) | frozenset(exits)
     if module == "automations":
         names = _names(doc.get("automations"))
         return frozenset(names) if names else None
@@ -96,6 +102,8 @@ def is_history(arm: str | None, registry: frozenset[str] | set[str] | None) -> b
 
 
 __all__ = [
+    "EARNINGS_EXIT",
+    "EARNINGS_EXIT_ARMS",
     "EARNINGS_FILTERED",
     "EARNINGS_FILTERED_STRATEGIES",
     "REGISTRY_FILES",

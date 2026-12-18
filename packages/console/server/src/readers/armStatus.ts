@@ -28,6 +28,9 @@ export function registryOf(doc: Record<string, unknown>): Record<string, unknown
 /** The strategies earnings' filtered arm runs (MIRRORS `core.registry.EARNINGS_FILTERED_STRATEGIES`). */
 export const EARNINGS_FILTERED_STRATEGIES: readonly string[] = ["iron_condor", "iron_fly"];
 
+/** Earnings' exit arms, exit -> the strategies it runs on (MIRRORS `core.registry.EARNINGS_EXIT_ARMS`). */
+export const EARNINGS_EXIT_ARMS: Readonly<Record<string, readonly string[]>> = { "protect-breakeven": ["iron_condor"] };
+
 /** A block's arm names: its keys, less the `_`-prefixed notes a config keeps beside them. */
 function namesOf(block: unknown): string[] {
   if (block === null || typeof block !== "object" || Array.isArray(block)) return [];
@@ -38,7 +41,7 @@ function namesOf(block: unknown): string[] {
  * The arms a module's config `doc` names, by the module's own shape; null when it names none.
  * MIRRORS `core.registry.arms_in` (held to it by `registry-arms-mirror.test.ts`): earnings books each
  * strategy as `strat_test:<strategy>` and adds the filtered arm `filtered:<strategy>` for the condor and
- * the fly (#2110), automations names its `automations` block, calendars runs its
+ * the fly (#2110) and the exit arm `exit:<exit>:<strategy>`, automations names its `automations` block, calendars runs its
  * books again under `friday:`, and every other module reads the first registry spelling present.
  */
 export function armsIn(module: string, doc: unknown): Set<string> | null {
@@ -48,7 +51,8 @@ export function armsIn(module: string, doc: unknown): Set<string> | null {
     const names = namesOf(d["strategies"]);
     if (!names.length) return null;
     const filtered = names.filter((s) => EARNINGS_FILTERED_STRATEGIES.includes(s)).map((s) => `filtered:${s}`);
-    return new Set([...names.map((s) => `strat_test:${s}`), ...filtered]);
+    const exits = Object.entries(EARNINGS_EXIT_ARMS).flatMap(([e, ss]) => names.filter((s) => ss.includes(s)).map((s) => `exit:${e}:${s}`));
+    return new Set([...names.map((s) => `strat_test:${s}`), ...filtered, ...exits]);
   }
   if (module === "automations") {
     const names = namesOf(d["automations"]);

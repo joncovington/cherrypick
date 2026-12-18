@@ -149,6 +149,20 @@ describe("earnings today: one scope, the twins set apart", () => {
     expect(out.indexOf("advised twins")).toBeLessThan(out.indexOf("filtered arm"));
   });
 
+  it("puts the exit arm on a line of its own, below the filtered arm's", () => {
+    const out = text(
+      html(
+        <EarningsSession
+          analytics={{ ...A, filtered: { arms: 2, trades: 5, net: 310 }, exitArm: { arms: 1, trades: 3, net: -40 } }}
+          loading={false}
+        />,
+      ),
+    );
+    expect(out).toContain("Set apart · exit arm, 1 arm");
+    expect(out).toContain("3 trades · in no figure above");
+    expect(out.indexOf("filtered arm")).toBeLessThan(out.indexOf("exit arm"));
+  });
+
   it("draws the weekly chart and the strip side by side under the era's question", () => {
     const out = html(<EarningsSession analytics={A} loading={false} />);
     expect(out).toContain("Where do the strategy arms stand?");
@@ -422,6 +436,27 @@ describe("earnings performance: one card per arm, the twins apart", () => {
     expect(out).toContain("filtered arm");
     expect(out).toContain("filters on iron_condor");
     expect(out).not.toContain("advised twin");
+  });
+
+  const exitArm = { setApart: "exit" as const };
+
+  it("puts the exit arm in a group of its own, never among the strategy cards", () => {
+    const { arms, filteredArms, exitArms } = splitArms([
+      group("strat_test:iron_condor", 1),
+      group("filtered:iron_condor", 1, filtered),
+      group("exit:protect-breakeven:iron_condor", 1, exitArm),
+    ]);
+    expect(arms.map((g) => g.tag)).toEqual(["strat_test:iron_condor"]);
+    expect(filteredArms.map((g) => g.tag)).toEqual(["filtered:iron_condor"]);
+    expect(exitArms.map((g) => g.tag)).toEqual(["exit:protect-breakeven:iron_condor"]);
+  });
+
+  it("labels the exit arm by its exit and strategy, never a twin or the filtered arm", () => {
+    const out = text(html(<ArmCard g={group("exit:protect-breakeven:iron_condor", 120, exitArm)} />));
+    expect(out).toContain("exit arm");
+    expect(out).toContain("protect-breakeven on iron_condor");
+    expect(out).not.toContain("advised twin");
+    expect(out).not.toContain("filtered arm");
   });
 });
 

@@ -33,6 +33,7 @@ ROWS = [
     ("BBB", "strat_test:iron_fly", "iron_fly", -20.0, 500.0),
     ("AAA", "filtered:iron_condor", "iron_condor", 50.0, 500.0),
     ("CCC", "advised:iron_condor", "iron_condor", 400.0, 500.0),
+    ("AAA", "exit:protect-breakeven:iron_condor", "iron_condor", 70.0, 500.0),
 ]
 
 
@@ -51,13 +52,14 @@ def test_earnings_return_on_risk_is_the_strategy_arms_alone(earnings):
 
 def test_the_filtered_arm_and_the_twins_each_have_a_line(earnings):
     lines = earnings["set_apart"]
-    assert list(lines) == ["advised", "filtered"]
+    assert list(lines) == ["advised", "exit", "filtered"]
+    assert lines["exit"]["arms"] == ["exit:protect-breakeven:iron_condor"]
     assert lines["filtered"]["arms"] == ["filtered:iron_condor"]
     assert lines["advised"]["arms"] == ["advised:iron_condor"]
 
 
 def test_results_stay_the_whole_ledger(earnings):
-    assert earnings["results"]["closed"] == 4
+    assert earnings["results"]["closed"] == 5
 
 
 @pytest.mark.parametrize(
@@ -65,6 +67,9 @@ def test_results_stay_the_whole_ledger(earnings):
     [
         ("strat_test:iron_condor", None),
         ("filtered:iron_fly", "filtered"),
+        ("exit:protect-breakeven:iron_condor", "exit"),
+        ("EXIT:x", None),
+        ("my-exit:x", None),
         ("advised:iron_condor", "advised"),
         ("FILTERED:x", None),
         ("my-filtered:x", None),

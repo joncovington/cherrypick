@@ -9,7 +9,7 @@ a mirror with a test against the module itself. These are the current ones.
 - `server/test/registry-arms-mirror.test.ts` — `readers/armStatus.ts`'s `armsIn` / `registryArms`
   (the arms each module's config names now; every other arm is history) vs `core.registry.arms_in`
   and `module_arms`, on the same documents and files: each module's shape (earnings' `strat_test:`
-  books and `filtered:` arms, calendars' `friday:` books, automations' block, the registry spellings), notes, empty and
+  books, `filtered:` and `exit:` arms, calendars' `friday:` books, automations' block, the registry spellings), notes, empty and
   unreadable ones included.
 - `server/test/meic-mirror.test.ts` — `readers/meic.ts` (the largest mirror) per-arm trades,
   sessions, gross, fees and net vs `python run.py headline --era ALL`. Resolved rows are an

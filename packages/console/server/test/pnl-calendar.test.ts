@@ -118,6 +118,7 @@ describe("readPnlCalendar", () => {
               groups: {
                 "strat_test:iron_fly": { reading: {}, session_nets: [["2026-10-13", 5]], trade_nets: [] },
                 "filtered:iron_fly": { reading: {}, session_nets: [["2026-10-13", 7]], trade_nets: [] },
+                "exit:protect-breakeven:iron_condor": { reading: {}, session_nets: [["2026-10-13", 3]], trade_nets: [] },
                 "advised:iron_fly": { reading: {}, session_nets: [["2026-10-13", 9]], trade_nets: [] },
               },
             },
@@ -129,7 +130,12 @@ describe("readPnlCalendar", () => {
     fs.writeFileSync(path.join(config.paths.cherrypick, "earnings.json"), JSON.stringify({ strategies: { iron_fly: {} } }));
     const out = await readPnlCalendar(config, "paper");
     const flag = Object.fromEntries(out.days.filter((d) => d.module === "earnings").map((d) => [d.tag, d.history]));
-    expect(flag).toEqual({ "strat_test:iron_fly": false, "filtered:iron_fly": true, "advised:iron_fly": true });
+    expect(flag).toEqual({
+      "strat_test:iron_fly": false,
+      "filtered:iron_fly": true,
+      "advised:iron_fly": true,
+      "exit:protect-breakeven:iron_condor": true,
+    });
   });
 
   it("drills to one arm's trades over the calendar's own ledger, schema and era", async () => {

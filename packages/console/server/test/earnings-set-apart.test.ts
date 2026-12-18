@@ -1,3 +1,4 @@
+import { armsIn } from "../src/readers/armStatus.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,6 +13,7 @@ import {
   meicSetApartGroup,
   notAdvisedClause,
   notEarningsSetApartClause,
+  isExitArm,
 } from "@console/shared";
 import type { ConsoleConfig } from "../src/config.js";
 import { NO_RANGE } from "../src/readers/dateRange.js";
@@ -161,6 +163,8 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     ins.run("fb", "iron_condor", -40, at("2026-12-21"), at("2026-12-22"), "closed", "filtered:iron_condor"); // net -42
     ins.run("t", "iron_fly", -300, at("2026-12-21"), at("2026-12-22"), "closed", "advised:x:iron_fly"); // net -302
     ins.run("fo", "iron_fly", null, at("2026-12-22"), null, "open", "filtered:iron_fly");
+    ins.run("xa", "iron_condor", 30, at("2026-12-21"), at("2026-12-22"), "closed", "exit:protect-breakeven:iron_condor"); // net 28
+    ins.run("xo", "iron_condor", null, at("2026-12-22"), null, "open", "exit:protect-breakeven:iron_condor");
     ins.run("o", "iron_fly", null, at("2026-12-22"), null, "open", "strat_test:iron_fly");
     db.close();
     const configDir = path.join(tmp, "config");
@@ -176,6 +180,7 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     expect([a.kpis.closedTrades, a.kpis.totalNet]).toEqual([1, 98]);
     expect(a.setApart).toEqual({ arms: 1, trades: 1, net: -302 });
     expect(a.filtered).toEqual({ arms: 2, trades: 2, net: 56 });
+    expect(a.exitArm).toEqual({ arms: 1, trades: 1, net: 28 });
   });
 
   it("keeps the arm count and the held count the strategy arms'", () => {
@@ -196,6 +201,9 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
       "filtered:iron_fly",
       "FILTERED:iron_fly",
       "filteredx:iron_fly",
+      "exit:protect-breakeven:iron_condor",
+      "EXIT:protect-breakeven:iron_condor",
+      "exitx:iron_condor",
       "advised:x:iron_fly",
       "",
       "default",
@@ -212,5 +220,16 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     expect(earningsArmName("filtered:iron_condor")).toEqual({ name: "filtered", twinOf: "iron_condor" });
     expect(earningsSetApartGroup("filtered:iron_fly")).toBe("filtered");
     expect(isFilteredArm("filteredx:iron_fly")).toBe(false);
+  });
+
+  it("names the exit arm for a page by its exit, with its strategy", () => {
+    expect(earningsArmName("exit:protect-breakeven:iron_condor")).toEqual({ name: "protect-breakeven", twinOf: "iron_condor" });
+    expect(earningsSetApartGroup("exit:protect-breakeven:iron_condor")).toBe("exit");
+    expect(isExitArm("exitx:iron_condor")).toBe(false);
+  });
+
+  it("sets apart every registry arm that is not a strategy's own book", () => {
+    const reg = armsIn("earnings", { strategies: { iron_fly: {}, iron_condor: {}, directional_credit_spread: {} } })!;
+    for (const a of reg) if (!a.startsWith("strat_test:")) expect([a, earningsSetApartGroup(a)]).not.toEqual([a, null]);
   });
 });

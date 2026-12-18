@@ -180,6 +180,27 @@ function seed(db: Database.Database): void {
     1,
     "filtered:iron_fly",
   );
+  // The exit arm, in the week but not on DAY: gross 20, costs 2+2 -> net 16.
+  ins.run(
+    "x1",
+    "iron_condor",
+    "XL1",
+    1,
+    0.5,
+    20,
+    at("2026-10-13"),
+    at("2026-10-15"),
+    2,
+    2,
+    0.1,
+    0.1,
+    0,
+    "closed",
+    "profit_target",
+    300,
+    1,
+    "exit:protect-breakeven:iron_condor",
+  );
   // Still open: no money anywhere.
   ins.run(
     "e",
@@ -267,6 +288,11 @@ describe("earnings summary money", () => {
     expect(week.notes.find((n) => n.startsWith("The filtered arm is set apart"))).toContain("1 trade in this window, $16.00 net");
     const day = await readEarningsSummary(config, { mode: "paper", range: "day", day: DAY });
     expect(day.notes.some((n) => n.includes("filtered arm"))).toBe(false);
+  });
+
+  it("sets the exit arm apart on its own note, in no figure", async () => {
+    const week = await readEarningsSummary(config, { mode: "paper", range: "week", day: DAY });
+    expect(week.notes.find((n) => n.startsWith("The exit arm is set apart"))).toContain("1 trade in this window, $16.00 net");
   });
 
   it("sets the advised twins apart, naming them in a note", async () => {

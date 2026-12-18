@@ -28,6 +28,7 @@ def test_each_module_shape_is_read(tmp_path, monkeypatch):
         "strat_test:iron_condor",
         "filtered:iron_fly",
         "filtered:iron_condor",
+        "exit:protect-breakeven:iron_condor",
     }
     assert got["calendars"] == {"control", "path", "friday:control", "friday:path"}
     assert got["automations"] == {"iron-fly-1000"}
@@ -64,3 +65,13 @@ def test_the_filtered_arm_is_a_registry_arm_of_its_two_strategies():
     assert "filtered:directional_credit_spread" not in arms
     assert "filtered:iron_condor" not in arms  # its strategy is not configured
     assert registry.is_history("advised:x:iron_fly", arms)
+
+
+def test_the_exit_arm_is_a_registry_arm_of_the_condor_alone():
+    arms = registry.arms_in("earnings", {"strategies": {"iron_condor": {}, "iron_fly": {}}})
+    assert "exit:protect-breakeven:iron_condor" in arms
+    assert not registry.is_history("exit:protect-breakeven:iron_condor", arms)
+    assert not any(a.startswith("exit:") and a.endswith("iron_fly") for a in arms)
+    assert not any(
+        a.startswith("exit:") for a in registry.arms_in("earnings", {"strategies": {"iron_fly": {}}})
+    )

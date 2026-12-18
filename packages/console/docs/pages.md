@@ -1129,12 +1129,15 @@ split them once and hand the pages each side apart: the analytics' figures and h
 (`kpis.held`) are the strategy arms', the closes come without the twins, and the performance reader
 marks a twin's group `setApart`. The filtered arm (`filtered:<strategy>`, #2110: the season review's two
 entry filters on the iron condor and iron fly) is set apart the same way, as its own group
-(`isFilteredArm`; `notEarningsSetApartClause` leaves out both groups): a line of its own on today and
-cards of their own on performance. Review sets both groups apart from earnings' return by the same rule.
+(`isFilteredArm`), and so is the exit arm (`exit:<exit>:<strategy>`, `isExitArm`: every condor entry
+again with the protect-breakeven exit added). `notEarningsSetApartClause` leaves out all three groups;
+each has a line of its own on today and cards of its own on performance, the exit arm's card chipped
+"exit arm" and naming its exit and strategy. Review sets each group apart from earnings' return by the
+same rule.
 
 - **Today** (`pages/Earnings/EarningsSession.tsx`): under "Where do the strategy arms stand?" the
   weekly net beside the strip (closed net, open at its mark, marked net, sessions with a close,
-  expectancy per trade), then the twins' line (arms, trades, net). Earnings has no reader that marks a
+  expectancy per trade), then the twins', the filtered arm's and the exit arm's lines (arms, trades, net). Earnings has no reader that marks a
   held position yet (#1737), so a position a strategy arm holds now reads open as "—" and the marked
   net with it, never a partial figure. There is no pooled deepest fall: each arm's is on its card and
   page. Below the window's numbers the summary draws the window's closes (`EarningsDayCloses`, through
