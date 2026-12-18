@@ -83,9 +83,9 @@ const VERDICT: VerdictResult = {
   },
 };
 
-const html = (el: React.ReactElement, path = "/earnings/arm/x") => {
+const html = (el: React.ReactElement, path = "/earnings/arm/x", verdict: VerdictResult = VERDICT) => {
   const client = new QueryClient();
-  client.setQueryData(["earnings-verdict", null, false], VERDICT);
+  client.setQueryData(["earnings-verdict", null, false], verdict);
   return renderToString(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>{el}</MemoryRouter>
@@ -107,6 +107,13 @@ describe("earnings' verdict on an arm's page", () => {
     // The scope is stated beside the figures: they need not match the every-row read below.
     expect(out).toContain("controls only");
     expect(out).toContain("4 flagged rows left out");
+  });
+
+  it("draws no flagged-rows chip when no row is flagged", () => {
+    const none: VerdictResult = { ...VERDICT, verdict: { ...VERDICT.verdict!, excluded: [] } };
+    const out = html(<EarningsArmEdge name="strat_test:iron_fly" era={null} />, "/earnings/arm/x", none);
+    expect(out).toContain("controls only");
+    expect(out).not.toContain("flagged rows");
   });
 
   it("lists its trades worst first and its entry readings by tercile", () => {

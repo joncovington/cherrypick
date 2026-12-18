@@ -1146,7 +1146,7 @@ cards of their own on performance. Review sets both groups apart from earnings' 
 - **Performance** (`pages/Earnings/EarningsVerdict.tsx`, `EarningsArmCards.tsx`): the strategy verdict
   first, every strategy's net ÷ capital at risk with its event-clustered interval in one chart
   (`EarningsEdgeSection`), in the verdict's scope (paper ledger, controls only, flagged rows left out
-  unless included). Then one card per strategy arm (name and standing, net and trades, its running net
+  unless included; the flagged-rows chip shows only while some row is flagged). Then one card per strategy arm (name and standing, net and trades, its running net
   as a sparkline (`Spark`, one scale across the grid) stopped before a session with no recorded net, per trade, won, and its deepest fall
   closed by session), the twins' cards under "set apart", and one waiting line for what is on each
   arm's own page or waits on the earnings mark. Each card and each strategy in the chart opens the arm's

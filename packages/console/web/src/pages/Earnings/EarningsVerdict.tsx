@@ -82,7 +82,8 @@ export function useVerdictScope() {
 }
 
 /** The verdict's scope, stated wherever its figures are: it reads the controls only and leaves the
- *  flagged rows out unless asked, so its nets need not match a read of every row beside it. */
+ *  flagged rows out unless asked, so its nets need not match a read of every row beside it. The
+ *  flagged-rows switch is drawn while some row is flagged, or while it is on (so it can be turned off). */
 export function VerdictScope({ v, flagged, onToggle }: { v: Verdict; flagged: boolean; onToggle: () => void }) {
   const excludedN = v.excluded.reduce((s, e) => s + e.n, 0);
   return (
@@ -91,14 +92,16 @@ export function VerdictScope({ v, flagged, onToggle }: { v: Verdict; flagged: bo
         controls only · net = gross − every cost · {Math.round(v.ci_level * 100)}% intervals resample earnings events (seed{" "}
         {v.bootstrap.seed})
       </span>
-      <button
-        type="button"
-        className={`chip ${flagged ? "scope-select-off-default" : ""}`}
-        onClick={onToggle}
-        title={v.flag_rules.map((r) => `${r.key}: ${r.note}`).join("\n")}
-      >
-        {flagged ? "including flagged rows" : `${excludedN} flagged rows left out`}
-      </button>
+      {(flagged || excludedN > 0) && (
+        <button
+          type="button"
+          className={`chip ${flagged ? "scope-select-off-default" : ""}`}
+          onClick={onToggle}
+          title={v.flag_rules.map((r) => `${r.key}: ${r.note}`).join("\n")}
+        >
+          {flagged ? "including flagged rows" : `${excludedN} flagged rows left out`}
+        </button>
+      )}
     </div>
   );
 }
