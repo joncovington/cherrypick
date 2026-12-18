@@ -1021,7 +1021,7 @@ def next_leg(
 ) -> dict[str, Any]:
     """After an assignment, the covered call the skate screen would name: the call band (`which`:
     fixed or by_expiry) moved to today's price, on the quoted chain's expiry where the band has it,
-    else the latest band row 30-60 days out, snapped to the first quoted strike at or above it.
+    else the latest band row 28-63 days out, snapped to the first quoted strike at or above it.
     Without bands it names nothing and says so."""
     out: dict[str, Any] = {"strike": None, "band": None, "expiration": None, "why": None, "quote": None}
     name = ((bands or {}).get("names") or {}).get(cycle["underlying"])
@@ -1036,11 +1036,11 @@ def next_leg(
     row = next((r for r in rows if r.get("expiry") == want), None)
     if row is None:
         window = [
-            r for r in rows if 30 <= (date.fromisoformat(str(r.get("expiry"))[:10]) - session).days <= 60
+            r for r in rows if 28 <= (date.fromisoformat(str(r.get("expiry"))[:10]) - session).days <= 63
         ]
         row = max(window, key=lambda r: r["expiry"], default=None)
     if row is None:
-        out["why"] = "no call band 30-60 days out"
+        out["why"] = "no call band 28-63 days out"
         return out
     band, why = _band(bands, cycle["underlying"], "C", row["expiry"], spot)
     level = (band or {}).get(which)

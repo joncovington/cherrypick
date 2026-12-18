@@ -1251,3 +1251,10 @@ def test_newest_dated_is_none_for_nothing_on_or_before_or_no_folder(tmp_path):
     (tmp_path / "2026-10-20.json").write_text("{}", encoding="utf-8")
     assert managesnap.newest_dated(tmp_path, date(2026, 10, 19)) is None
     assert managesnap.newest_dated(tmp_path / "none", date(2026, 10, 19)) is None
+
+
+def test_a_five_week_gap_between_monthlies_still_has_a_hedge_and_cost_call_window():
+    """2026-12-17: Jan 15 29 days out, Feb 19 64. A 30-60 window held neither (#2148)."""
+    assert managesnap.HEDGE_DTE == managesnap.COST_CALL_DTE == (28, 63)
+    listing = _listing(("2027-01-15", "Regular"), ("2027-02-19", "Regular"))
+    assert managesnap.pick_hedge_expiry(listing, date(2026, 12, 17)) == "2027-01-15"
