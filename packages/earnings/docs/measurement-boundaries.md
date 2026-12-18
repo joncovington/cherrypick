@@ -36,8 +36,9 @@ windows need a filter:
 - **Positions closed on their entry tick (2026-09-16..10-15).** A tick right after the 15:35 scan
   evaluated a new position as if the report had passed, and closed it within minutes (the calendars on
   the front-DTE stop, the overnight structures on the PEAD gate). `management.evaluate` now holds every
-  position on its entry session behind only the expiry close and the pin guard. The rows stay in the
-  ledger: drop `closed_at - opened_at < 600` when reading those strategies across that window.
+  position on its entry session behind only the expiry close and the pin guard. The 21 rows (-$710.41
+  net) were deleted from the paper ledger with their legs, marks and management events: no total
+  counts them.
 - **Exit slippage charged twice (to 2026-10-23).** A natural-side exit already concedes half of every
   leg's spread, and the old close paths also charged the slippage haircut into `exit_cost`.
   `costs.natural_exit_costs` now charges fees and records `exit_slippage` 0.
