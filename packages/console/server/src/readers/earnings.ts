@@ -439,12 +439,13 @@ export function readEarningsDetail(config: ConsoleConfig, mode: TradingMode, era
     // screen_report about which gate to move -- it pooled four incompatible reason vocabularies and
     // had no sole-blocker column, so it ranked gates that fire constantly but never alone. The
     // classified version now comes from the module itself, via /api/earnings/screen.
+    // The desk's exposure row: the strategy arms' open positions, the twins set apart (#2152).
     const openRow =
       db
-        .prepare<[], Record<string, unknown>>(
-          "SELECT COALESCE(SUM(capital_at_risk), 0) AS c, COUNT(*) AS n FROM trades WHERE closed_at IS NULL",
+        .prepare<string[], Record<string, unknown>>(
+          `SELECT COALESCE(SUM(capital_at_risk), 0) AS c, COUNT(*) AS n FROM trades WHERE closed_at IS NULL AND ${pooledClause}`,
         )
-        .get() ?? {};
+        .get(...pooledParams) ?? {};
     const capitalAtRisk = num(openRow["c"]) ?? 0;
     const openCount = Math.round(num(openRow["n"]) ?? 0);
 
