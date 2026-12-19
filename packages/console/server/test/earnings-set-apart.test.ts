@@ -163,9 +163,12 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     ins.run("fb", "iron_condor", -40, at("2026-12-21"), at("2026-12-22"), "closed", "filtered:iron_condor"); // net -42
     ins.run("t", "iron_fly", -300, at("2026-12-21"), at("2026-12-22"), "closed", "advised:x:iron_fly"); // net -302
     ins.run("fo", "iron_fly", null, at("2026-12-22"), null, "open", "filtered:iron_fly");
+    db.prepare("UPDATE trades SET capital_at_risk = 700 WHERE order_id = 'fo'").run();
     ins.run("xa", "iron_condor", 30, at("2026-12-21"), at("2026-12-22"), "closed", "exit:protect-breakeven:iron_condor"); // net 28
     ins.run("xo", "iron_condor", null, at("2026-12-22"), null, "open", "exit:protect-breakeven:iron_condor");
     ins.run("o", "iron_fly", null, at("2026-12-22"), null, "open", "strat_test:iron_fly");
+    db.prepare("UPDATE trades SET capital_at_risk = 500 WHERE order_id = 'o'").run();
+    db.prepare("UPDATE trades SET capital_at_risk = 300 WHERE order_id = 'xo'").run();
     db.close();
     const configDir = path.join(tmp, "config");
     fs.mkdirSync(configDir);
@@ -187,6 +190,11 @@ describe("earnings: the filtered arm set apart (#2110)", () => {
     const d = readEarningsDetail(fcfg, "paper", "ALL");
     expect(d.equity.at(-1)?.cumulative).toBe(98);
     expect(d.perStrategy.map((s) => [s.strategy, s.trades])).toEqual([["iron_fly", 1]]);
+  });
+
+  it("keeps the desk's open count and capital at risk the strategy arms' (#2152)", () => {
+    const d = readEarningsDetail(fcfg, "paper", "ALL");
+    expect([d.openCount, d.capitalAtRisk]).toEqual([1, 500]);
   });
 
   it("keeps the arm count and the held count the strategy arms'", () => {

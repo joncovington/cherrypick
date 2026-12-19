@@ -272,3 +272,39 @@ def _flies_live_db(path, rows):
     )
     conn.commit()
     conn.close()
+
+
+def test_report_sets_the_earnings_twin_arms_apart_from_the_module_and_suite_totals(tmp_path):
+    """#2152: the advised, filtered and exit arms trade the same events again, so the earnings
+    total and the suite total are the strategy arms' alone; each group is reported on its own."""
+    cfg = _cfg(tmp_path)
+    _meic_db(tmp_path / "meic" / "paper.db", [])
+    ep = 1_700_000_000.0
+    _earnings_db(
+        tmp_path / "earn" / "paper.db",
+        rows=[
+            ("ZM", "strat_test:iron_condor", "iron_condor", 50.0, 1.0, 1.0, ep),
+            ("ZM", "filtered:iron_condor", "iron_condor", 50.0, 1.0, 1.0, ep),
+            ("ZM", "exit:protect-breakeven:iron_condor", "iron_condor", 30.0, 1.0, 1.0, ep),
+            ("ZM", "advised:x:iron_fly", "iron_fly", -300.0, 1.0, 1.0, ep),
+        ],
+        open_rows=[
+            ("DHI", "strat_test:iron_condor", "iron_condor", 500.0, ep),
+            ("DHI", "exit:protect-breakeven:iron_condor", "iron_condor", 500.0, ep),
+        ],
+    )
+    out = report.run(cfg)
+    earn = out["modules"]["earnings"]
+    assert earn["trades"] == 1
+    assert earn["net_pnl"] == 48.0
+    assert set(earn["by_profile"]) == {"strat_test:iron_condor"}
+    assert earn["open"]["positions"] == 1
+    assert earn["open"]["capital_at_risk"] == 500.0
+    assert out["suite"]["trades"] == 1
+    assert out["suite"]["open"]["positions"] == 1
+    apart = earn["set_apart"]
+    assert {g: (v["trades"], v["net_pnl"]) for g, v in apart.items()} == {
+        "advised": (1, -302.0),
+        "exit": (1, 28.0),
+        "filtered": (1, 48.0),
+    }

@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 
 from cherrypick.core import ledgers as _ledgers
 from cherrypick.core.profiles import group_by_tag
+from cherrypick.core.registry import earnings_set_apart_group
 
 from . import config as cfgmod
 from . import schemas
@@ -191,6 +192,17 @@ def run(
                 day["trades"] += 1
                 day["by_module"][name] = round(day["by_module"].get(name, 0.0) + r["net_pnl"], 2)
 
+        # Earnings' twin arms (advised, filtered, exit) trade the same events as its strategy arms
+        # again: the module and suite totals are the strategy arms' alone, each group on its own (#2152).
+        set_apart: dict[str, list[dict]] = {}
+        if schema == "earnings":
+            kept = []
+            for r in records:
+                group = earnings_set_apart_group(r.get("arm"))
+                (kept if group is None else set_apart.setdefault(group, [])).append(r)
+            records = kept
+            open_records = [r for r in open_records if earnings_set_apart_group(r.get("arm")) is None]
+
         all_records.extend(records)
         all_open.extend(open_records)
         modules_out[name] = {
@@ -201,6 +213,8 @@ def run(
             # Positions opened this session and carried past the close (empty for the 0DTE modules).
             "open": _summarize_open(open_records),
         }
+        if set_apart:
+            modules_out[name]["set_apart"] = {g: _summarize(rs) for g, rs in sorted(set_apart.items())}
         # Descriptive only: the report never rewrites history, but when an epoch is declared it
         # says how much of this module's history predates it (rows a promotion reading excludes).
         if epoch is not None:

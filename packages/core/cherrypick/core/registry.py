@@ -42,6 +42,9 @@ EARNINGS_FILTERED_STRATEGIES = ("iron_condor", "iron_fly")
 #: the strategies it runs on. A registry arm, set apart from every pooled earnings figure.
 EARNINGS_EXIT = "exit:"
 EARNINGS_EXIT_ARMS: dict[str, tuple[str, ...]] = {"protect-breakeven": ("iron_condor",)}
+#: The earnings arms set apart from every pooled figure, by prefix -> group: the past advisor twins,
+#: the filtered arm and the exit arm trade the same events as the strategy arms again.
+EARNINGS_SET_APART_PREFIXES = {"advised:": "advised", EARNINGS_FILTERED: "filtered", EARNINGS_EXIT: "exit"}
 FRIDAY_PREFIX = "friday:"
 
 
@@ -101,13 +104,24 @@ def is_history(arm: str | None, registry: frozenset[str] | set[str] | None) -> b
     return registry is not None and arm not in registry
 
 
+def earnings_set_apart_group(arm: str | None) -> str | None:
+    """The group an earnings arm is set apart in, or None for a strategy arm a pooled figure adds up.
+    The console's `earningsSetApartGroup` is the same rule."""
+    for prefix, group in EARNINGS_SET_APART_PREFIXES.items():
+        if (arm or "").startswith(prefix):
+            return group
+    return None
+
+
 __all__ = [
     "EARNINGS_EXIT",
     "EARNINGS_EXIT_ARMS",
     "EARNINGS_FILTERED",
     "EARNINGS_FILTERED_STRATEGIES",
+    "EARNINGS_SET_APART_PREFIXES",
     "REGISTRY_FILES",
     "arms_in",
+    "earnings_set_apart_group",
     "is_history",
     "module_arms",
     "registries",
