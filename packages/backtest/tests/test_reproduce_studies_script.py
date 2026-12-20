@@ -43,6 +43,8 @@ if mode == "still-provisional":
     doc["provisional"] = False
 if mode.startswith("window"):
     doc["window"] = ["2022-05-16", "2026-11-27" if mode == "window-grew" else "2026-11-13"]
+if mode == "registry-grew":
+    out.with_name("meic.risk.holdout.json").write_text(json.dumps({"profiles": {"a": {}, "new": {}}}))
 if mode == "more-data-wide":
     doc["arms"].update({f"B{i:02d}": i for i in range(25)})
 out.write_text(json.dumps(doc))
@@ -187,6 +189,18 @@ def test_inputs_moved_past_the_reported_paths_is_still_inputs_changed(world):
     out = _run(world)
     assert "inputs.sha256" not in out["moved"]["results.json"]
     assert out["status"] == "inputs_changed"
+
+
+def test_a_copy_of_the_meic_registry_is_not_compared(world):
+    # A MEIC study saves the home registry beside its result; an arm added there since (item72's
+    # `pm1400-n1`) is not a result moving, and its unstamped copy kept a logged correction from
+    # explaining the study.
+    (world["folder"] / "meic.risk.holdout.json").write_text(
+        json.dumps({"profiles": {"a": {}}}), encoding="utf-8"
+    )
+    _queue(world, "registry-grew")
+    out = _run(world)
+    assert out["status"] == "identical" and out["config_copies"] == ["meic.risk.holdout.json"]
 
 
 def test_a_result_fingerprinted_by_the_older_method_is_compared_without_its_inputs(world):

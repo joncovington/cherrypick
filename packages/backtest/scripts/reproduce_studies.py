@@ -113,6 +113,9 @@ VOLATILE = frozenset({"at", "written", "written_at", "generated", "generated_at"
                       "run_at", "started_at", "finished_at", "elapsed_s", "seconds",
                       "code_note"})  # fmt: skip
 MAX_PATHS = 20
+#: A MEIC study's copy of the home arm registry, saved beside its result: an arm added there since is
+#: not the result moving, so it is listed in `config_copies` and never compared.
+CONFIG_COPY = "meic.risk*.json"
 
 
 def results_dir() -> Path:
@@ -418,6 +421,8 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
     its `inputs` still compared, and is listed in `older_fingerprint`. A file whose `inputs` moved is
     listed in `inputs_moved`, read from all its moved paths, since `moved` keeps only the first."""
     written = {k: p for k, p in _json_files(after).items() if p.stat().st_mtime >= since}
+    copies = sorted(k for k in written if Path(k).match(CONFIG_COPY))
+    written = {k: p for k, p in written.items() if k not in copies}
     if not written:
         return {"status": "skipped", "why": "the run wrote no JSON file"}
     moved: dict[str, list[str]] = {}
@@ -448,6 +453,8 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
         out["window_grew"] = sorted(grew)
     if inputs_moved:
         out["inputs_moved"] = sorted(inputs_moved)
+    if copies:
+        out["config_copies"] = copies
     return out
 
 
