@@ -154,6 +154,31 @@ def test_a_child_reports_beside_its_parent_and_the_view_nests_them(tmp_path, mon
     assert "decisions 0/3 sources (vendor) · sessions 2/4 days (2026-10-15)" in view["line"]
 
 
+def test_every_live_child_joins_the_view_outermost_first(tmp_path, monkeypatch):
+    """A reproduce run's study and the runner inside it are both children of the reproduce file. The
+    study notes each runner log line, so it is often the latest written: the view must still carry the
+    runner's sessions, nested inside the study's phase (2026-12-20, item 149 read "replay 0/1")."""
+    monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
+
+    def write(name, doc):
+        (tmp_path / f"{name}.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    base = {"pid": 1, "state": "running", "note": None}
+    write("q9", {**base, "job": "reproduce", "parent": None, "started_at": 100.0, "updated_at": 100.0,
+                 "phases": [{"name": "studies", "done": 0, "total": 1, "started_at": 100.0}]})
+    write("q9.2", {**base, "job": "study", "parent": "q9", "started_at": 110.0, "updated_at": 500.0,
+                   "phases": [{"name": "replay", "done": 0, "total": 1, "started_at": 110.0}]})
+    write("q9.3", {**base, "job": "runner", "parent": "q9", "started_at": 120.0, "updated_at": 499.0,
+                   "phases": [{"name": "sessions", "done": 3, "total": 4, "started_at": 120.0,
+                               "by": {"SPX": {"done": 3, "total": 4}}}]})
+    write("q9.4", {**base, "job": "old", "parent": "q9", "state": "done", "started_at": 105.0,
+                   "updated_at": 106.0, "phases": [{"name": "gone", "done": 1, "total": 1}]})
+    view = progress.read_job("q9", tmp_path, now=500.0)
+    assert [p["name"] for p in view["phases"]] == ["studies", "replay", "sessions"]
+    assert view["fraction"] == pytest.approx(3 / 4, abs=1e-4)
+    assert "sessions 3/4" in view["line"]
+
+
 def test_the_eta_comes_from_the_overall_fraction(tmp_path, monkeypatch):
     monkeypatch.setattr(progress, "_pid_alive", lambda pid: True)
     clock = Clock(1000.0)

@@ -479,8 +479,10 @@ def _per_item(name: str) -> str:
 def _view(doc: dict, children: list[dict], now: float) -> dict:
     live = [c for c in children if c.get("state") == "running" and _job_alive(c)]
     phases = list(doc.get("phases") or [])
-    if live:
-        phases += list(max(live, key=lambda c: c.get("updated_at") or 0).get("phases") or [])
+    # Every live child, the earliest started outermost: a study and the runner inside it are both
+    # children of a reproduce run, and the latest written alone hid the runner's sessions.
+    for child in sorted(live, key=lambda c: c.get("started_at") or 0):
+        phases += list(child.get("phases") or [])
     updated = max([doc.get("updated_at") or 0] + [c.get("updated_at") or 0 for c in live])
     state = doc.get("state") or "running"
     if state == "running":
