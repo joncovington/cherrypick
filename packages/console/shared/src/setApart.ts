@@ -35,7 +35,7 @@ export function isFilteredArm(arm: string): boolean {
 
 /**
  * The prefix of earnings' exit arm: `exit:<exit>:<strategy>`, a paper twin of a strategy's own book that
- * copies every entry and adds one exit (protect-breakeven on the condor). It holds the strategy's trades
+ * copies every entry and adds one exit (protect-breakeven on the condor, hold-3 on the expected move butterfly). It holds the strategy's trades
  * again, so no pooled figure adds it in. MIRRORS `core.registry.EARNINGS_EXIT`.
  */
 export const EXIT_ARM_PREFIX = "exit:";

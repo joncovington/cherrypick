@@ -498,7 +498,7 @@ export interface EarningsAnalytics {
   setApart: { arms: number; trades: number; net: number };
   /** The filtered arm (#2110), set apart in the same way: its arms, trades and net together. */
   filtered: { arms: number; trades: number; net: number };
-  /** The exit arm (protect-breakeven on the condor), set apart in the same way. */
+  /** The exit arms (protect-breakeven on the condor, hold-3 on the expected move butterfly), set apart in the same way. */
   exitArm: { arms: number; trades: number; net: number };
 }
 

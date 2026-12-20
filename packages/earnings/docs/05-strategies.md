@@ -250,7 +250,9 @@ symmetric pair within 0.5-1.5x of that is refused; the wings are never snapped o
 **Exit:** held to the 15:20 expiry close, or closed at the far touch once the fly is worth
 `take_profit_width_frac` (0.5) of its width. No stop: the debit is the max loss. It is not in
 `management.OVERNIGHT`, so neither the first-morning loser close nor the three-session cap applies.
-In the study, closing on the reaction day lost the most of the six exit rules compared.
+In the study, closing on the reaction day lost the most of the six exit rules compared. The exit arm
+(`exit:hold-3:expected_move_butterfly`) holds the same entries with one exit more, closing any fly still
+open at the third session after entry ([10-exits.md](10-exits.md)).
 
 **Never a symbol's single best.** Its criteria carry neither `term_structure` nor `skew_abs`, so
 `compute_composite_score` is None and the agent's ranked path never offers it.

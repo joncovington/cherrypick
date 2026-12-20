@@ -154,6 +154,12 @@ only ever turn a *hold* into a *close*, never the reverse.
    the arming is derived from the position's recorded marks every tick, never held in memory, and a
    verdict the gates hold is decided again on the next tick's mark, as a profit target is. Read it
    against its control with `python -m cherrypick.earnings.exit_arm`.
+7. **Hold-3, the exit arm only** (`exit:hold-3:expected_move_butterfly`, `exit_arm.py`) — the first
+   tick at or after `exec_window_start` once three sessions have passed since entry
+   (`sessions_held >= 3`) closes the fly, whatever its P&L. Reason `hold_3`. Applied last, so the
+   take-profit and the expiry close win the tick; a third session the loop missed closes at the next
+   executable tick. The rule is `exit_arm.hold_closes`, which `exit_replay`'s hold policies call too.
+   Read it with `python -m cherrypick.earnings.exit_arm --strategy expected_move_butterfly`.
 
 ### Execution gates
 

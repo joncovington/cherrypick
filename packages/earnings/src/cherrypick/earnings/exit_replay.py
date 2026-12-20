@@ -228,7 +228,7 @@ def _trigger(policy: str, marks: list, credit: float, pct: float, entry_session:
         share = _share(credit, float(m["exit_debit"]))
         if kind == "hold":
             held = sum(1 for s in calendar if entry_session < s <= m["session_date"])
-            if held >= value:
+            if _exit_arm.hold_closes(held, value):
                 return m, share
             continue
         shares.append(share)

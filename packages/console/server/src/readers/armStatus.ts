@@ -29,7 +29,10 @@ export function registryOf(doc: Record<string, unknown>): Record<string, unknown
 export const EARNINGS_FILTERED_STRATEGIES: readonly string[] = ["iron_condor", "iron_fly"];
 
 /** Earnings' exit arms, exit -> the strategies it runs on (MIRRORS `core.registry.EARNINGS_EXIT_ARMS`). */
-export const EARNINGS_EXIT_ARMS: Readonly<Record<string, readonly string[]>> = { "protect-breakeven": ["iron_condor"] };
+export const EARNINGS_EXIT_ARMS: Readonly<Record<string, readonly string[]>> = {
+  "protect-breakeven": ["iron_condor"],
+  "hold-3": ["expected_move_butterfly"],
+};
 
 /** A block's arm names: its keys, less the `_`-prefixed notes a config keeps beside them. */
 function namesOf(block: unknown): string[] {
