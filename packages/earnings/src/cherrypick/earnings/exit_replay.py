@@ -52,7 +52,7 @@ from cherrypick.earnings import management as _management
 from cherrypick.earnings import scanner as _scanner
 from cherrypick.earnings.verdict import ET, clustered_ci, net_of, session_of
 
-STRATEGIES = ("iron_condor", "iron_fly")
+STRATEGIES = ("iron_condor", "iron_fly", "directional_credit_spread")
 
 
 target_pct = _exit_arm.target_pct

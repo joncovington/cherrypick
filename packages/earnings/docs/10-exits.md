@@ -193,7 +193,8 @@ decision is the cache's; the price on the ledger should be one we could actually
 ### Replaying an exit rule
 
 `python -m cherrypick.earnings.exit_replay derive --strategy <name> --policy <policy>` replays a
-named exit policy over a strat_test book's recorded marks and compares it with what the book did.
+named exit policy over a strat_test book's recorded marks and compares it with what the book did. It takes the
+credit books: `iron_condor`, `iron_fly` and `directional_credit_spread`.
 The policies are a table in `exit_replay.POLICIES`: `control`; `protect-breakeven` and
 `protect-half`, which arm once an executable mark reaches half the strategy's profit target and then
 close at breakeven, or at half the best share of credit seen since arming; and `hold-1` and

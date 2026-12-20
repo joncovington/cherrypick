@@ -198,6 +198,14 @@ def test_the_verb_creates_no_ledger(tmp_path):
     assert not missing.exists()
 
 
+def test_the_verbs_take_the_directional_credit_spread(tmp_path):
+    """A credit trade the replay's arithmetic already fits: the command line accepts it."""
+    missing = tmp_path / "paper_trades.db"
+    for argv in (["missed-targets"], ["derive", "--policy", "control"]):
+        with pytest.raises(sqlite3.OperationalError):
+            xr.main([*argv, "--strategy", "directional_credit_spread", "--db", str(missing)])
+
+
 # --- derive: replaying an exit policy over the control's recorded marks ---------------------------
 # Credit 4.00, target 50% (debit <= 2.00), stop 1.5x (debit >= 6.00), trailing arms at 25% (<= 3.00).
 
