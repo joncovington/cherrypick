@@ -34,7 +34,7 @@ wrote a final state).
 
 **Per symbol.** A phase may split its count by key (`phase(..., by={"SPX": 120, "QQQ": 80})`,
 `advance(..., key="SPX")`): the view's `by_symbol` is each key's done, total and share, read from the
-outermost phase that splits, and the line names the key being worked on with its own count. Every
+innermost phase that splits, and the line names the key being worked on with its own count. Every
 fetch and study reports both the whole and each symbol.
 
 Telemetry, never a dependency: a write that fails is skipped, and nothing here raises into the job.
@@ -453,9 +453,9 @@ def track(
 
 
 def _by_symbol(phases: list[dict]) -> dict[str, dict] | None:
-    """Each key's done, total and share, from the outermost phase that splits its count; None when
-    none does."""
-    for p in phases:
+    """Each key's done, total and share, from the innermost phase that splits its count (a runner's
+    symbols, not the study key of the reproduce run around it); None when none does."""
+    for p in reversed(phases):
         by = p.get("by")
         if by:
             return {
@@ -479,8 +479,10 @@ def _per_item(name: str) -> str:
 def _view(doc: dict, children: list[dict], now: float) -> dict:
     live = [c for c in children if c.get("state") == "running" and _job_alive(c)]
     phases = list(doc.get("phases") or [])
-    if live:
-        phases += list(max(live, key=lambda c: c.get("updated_at") or 0).get("phases") or [])
+    # Every live child, the earliest started outermost: a study and the runner inside it are both
+    # children of a reproduce run, and the latest written alone hid the runner's sessions.
+    for child in sorted(live, key=lambda c: c.get("started_at") or 0):
+        phases += list(child.get("phases") or [])
     updated = max([doc.get("updated_at") or 0] + [c.get("updated_at") or 0 for c in live])
     state = doc.get("state") or "running"
     if state == "running":
