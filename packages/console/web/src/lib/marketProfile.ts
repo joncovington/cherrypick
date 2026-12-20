@@ -119,6 +119,9 @@ export function sessionDates(bars: readonly CandleBar[]): string[] {
   const out = new Set<string>();
   for (const b of bars) {
     const { date, seconds } = etClock(b.t);
+    // A feed can carry weekend bars inside these hours; no session trades on a Saturday or Sunday.
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
     if (seconds >= SESSION_OPEN_MIN * 60 && seconds < SESSION_CLOSE_MIN * 60) out.add(date);
   }
   return [...out].sort();
