@@ -85,7 +85,8 @@ CREATE TABLE IF NOT EXISTS ladder_decisions (
 CREATE INDEX IF NOT EXISTS idx_ladder_decisions_date ON ladder_decisions(trade_date);
 
 -- The feed ledger: one row per tick per fund, refusals included. `day_close` is the session's own
--- close as the stream cache holds it at the tick (a running figure until it settles, #2157).
+-- close as the stream cache holds it at the tick (a running figure until it settles, #2157), and
+-- `day_close_type` the feed's type for it (REGULAR while running, FINAL once official).
 CREATE TABLE IF NOT EXISTS ladder_snapshots (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     ts            TEXT NOT NULL,
@@ -96,7 +97,8 @@ CREATE TABLE IF NOT EXISTS ladder_snapshots (
     bid           REAL,
     ask           REAL,
     ref_close     REAL,
-    day_close     REAL
+    day_close     REAL,
+    day_close_type TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ladder_snapshots_date ON ladder_snapshots(trade_date);
 -- A lot's mark path (core.excursions) reads one fund's ticks over the days it was held.
@@ -142,7 +144,10 @@ CREATE TABLE IF NOT EXISTS measurement_breaks (
 """
 
 # Columns added after the first release, per table.
-_ADDED_COLUMNS: dict[str, dict[str, str]] = {"ladder_positions": {}, "ladder_snapshots": {"day_close": "REAL"}}
+_ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "ladder_positions": {},
+    "ladder_snapshots": {"day_close": "REAL", "day_close_type": "TEXT"},
+}
 
 _ENV = "LADDER_DB_PATH"
 

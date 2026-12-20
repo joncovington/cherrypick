@@ -140,6 +140,8 @@ CREATE TABLE IF NOT EXISTS stream_summary (
     day_close       REAL,
     prev_day_close  REAL,
     updated_at      REAL NOT NULL,
+    day_close_type       TEXT,
+    prev_day_close_type  TEXT,
     PRIMARY KEY (symbol, trade_date)
 );
 CREATE TABLE IF NOT EXISTS stream_expirations (
@@ -334,6 +336,13 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
     health_cols = {row[1] for row in conn.execute("PRAGMA table_info(stream_symbol_health)")}
     if "chain_expiration" not in health_cols:
         conn.execute("ALTER TABLE stream_symbol_health ADD COLUMN chain_expiration TEXT")
+    # Additive migration: the feed's price type for each close (REGULAR while it runs, FINAL once
+    # official), so a reader can tell a settled close from a running one (#2157). NULL for rows
+    # written by an older producer or the candle backfill, which carry no type.
+    summary_cols = {row[1] for row in conn.execute("PRAGMA table_info(stream_summary)")}
+    for column in ("day_close_type", "prev_day_close_type"):
+        if column not in summary_cols:
+            conn.execute(f"ALTER TABLE stream_summary ADD COLUMN {column} TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_chain_underlying ON stream_chain(underlying_symbol, expiration)"
     )

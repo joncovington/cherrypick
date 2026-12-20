@@ -112,6 +112,8 @@ def test_stream_summary_table_in_shared_ddl(tmp_path):
         "day_close",
         "prev_day_close",
         "updated_at",
+        "day_close_type",
+        "prev_day_close_type",
     }
 
 
@@ -184,3 +186,31 @@ def test_a_snapshot_of_the_last_session_lands_on_that_session_not_today(tmp_path
         r["trade_date"] for r in conn.execute("SELECT trade_date FROM stream_summary WHERE symbol='SPX'")
     ]
     assert dates == [yesterday.isoformat()]
+
+
+def _typed(symbol, *, c=None, c_type=None, prev=None, prev_type=None, day_id=None):
+    e = _summary_event(symbol, h=1.0, lo=1.0, c=c, prev=prev, day_id=day_id)
+    e.day_close_price_type = c_type
+    e.prev_day_close_price_type = prev_type
+    return e
+
+
+def test_the_close_type_lands_beside_the_close(tmp_path):
+    """#2157: the event says whether its close is still running or final; the row keeps that."""
+    conn = _run_summary(tmp_path, [_typed("SPX", c=6040.0, c_type="REGULAR", prev=5995.0, prev_type="FINAL")])
+    row = conn.execute("SELECT * FROM stream_summary WHERE symbol='SPX'").fetchone()
+    assert row["day_close_type"] == "REGULAR"
+    assert row["prev_day_close_type"] == "FINAL"
+
+
+def test_a_later_final_close_replaces_the_type_and_a_blank_one_never_erases_it(tmp_path):
+    conn = _run_summary(
+        tmp_path,
+        [
+            _typed("SPX", c=6040.0, c_type="REGULAR"),
+            _typed("SPX", c=6041.5, c_type="FINAL"),
+            _typed("SPX", c=None, c_type=None),  # an event with the close cleared keeps both
+        ],
+    )
+    row = conn.execute("SELECT day_close, day_close_type FROM stream_summary WHERE symbol='SPX'").fetchone()
+    assert (row["day_close"], row["day_close_type"]) == (6041.5, "FINAL")

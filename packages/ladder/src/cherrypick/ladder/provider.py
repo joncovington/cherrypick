@@ -95,3 +95,22 @@ def day_close(db_path, symbol: str, session: date) -> float | None:
     if row is None or row["day_close"] is None or float(row["day_close"]) <= 0:
         return None
     return float(row["day_close"])
+
+
+def day_close_type(db_path, symbol: str, session: date) -> str | None:
+    """The feed's price type for session `session`'s own `day_close` (REGULAR while it runs, FINAL
+    once official), or None: a cache from before the streamer stored it, or no row (#2157)."""
+    path = Path(db_path)
+    if not path.exists():
+        return None
+    conn = _connect_ro(path)
+    try:
+        row = conn.execute(
+            "SELECT day_close_type FROM stream_summary WHERE symbol = ? AND trade_date = ?",
+            (symbol.strip().upper(), session.isoformat()),
+        ).fetchone()
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        conn.close()
+    return row["day_close_type"] if row is not None else None
