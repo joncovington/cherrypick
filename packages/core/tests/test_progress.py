@@ -164,23 +164,85 @@ def test_every_live_child_joins_the_view_outermost_first(tmp_path, monkeypatch):
         (tmp_path / f"{name}.json").write_text(json.dumps(doc), encoding="utf-8")
 
     base = {"pid": 1, "state": "running", "note": None}
-    write("q9", {**base, "job": "reproduce", "parent": None, "started_at": 100.0, "updated_at": 100.0,
-                 "phases": [{"name": "studies", "done": 0, "total": 1, "started_at": 100.0}]})
-    write("q9.2", {**base, "job": "study", "parent": "q9", "started_at": 110.0, "updated_at": 500.0,
-                   "phases": [{"name": "replay", "done": 0, "total": 1, "started_at": 110.0}]})
-    write("q9.3", {**base, "job": "runner", "parent": "q9", "started_at": 120.0, "updated_at": 499.0,
-                   "phases": [{"name": "sessions", "done": 3, "total": 4, "started_at": 120.0,
-                               "by": {"SPX": {"done": 3, "total": 4}}}]})
-    write("q9.4", {**base, "job": "old", "parent": "q9", "state": "done", "started_at": 105.0,
-                   "updated_at": 106.0, "phases": [{"name": "gone", "done": 1, "total": 1}]})
+    write(
+        "q9",
+        {
+            **base,
+            "job": "reproduce",
+            "parent": None,
+            "started_at": 100.0,
+            "updated_at": 100.0,
+            "phases": [{"name": "studies", "done": 0, "total": 1, "started_at": 100.0}],
+        },
+    )
+    write(
+        "q9.2",
+        {
+            **base,
+            "job": "study",
+            "parent": "q9",
+            "started_at": 110.0,
+            "updated_at": 500.0,
+            "phases": [{"name": "replay", "done": 0, "total": 1, "started_at": 110.0}],
+        },
+    )
+    write(
+        "q9.3",
+        {
+            **base,
+            "job": "runner",
+            "parent": "q9",
+            "started_at": 120.0,
+            "updated_at": 499.0,
+            "phases": [
+                {
+                    "name": "sessions",
+                    "done": 3,
+                    "total": 4,
+                    "started_at": 120.0,
+                    "by": {"SPX": {"done": 3, "total": 4}},
+                }
+            ],
+        },
+    )
+    write(
+        "q9.4",
+        {
+            **base,
+            "job": "old",
+            "parent": "q9",
+            "state": "done",
+            "started_at": 105.0,
+            "updated_at": 106.0,
+            "phases": [{"name": "gone", "done": 1, "total": 1}],
+        },
+    )
     view = progress.read_job("q9", tmp_path, now=500.0)
     assert [p["name"] for p in view["phases"]] == ["studies", "replay", "sessions"]
     assert view["fraction"] == pytest.approx(3 / 4, abs=1e-4)
     assert "sessions 3/4" in view["line"]
     # The chip reads the innermost split, the runner's symbol, not the reproduce run's study key.
-    (tmp_path / "q9.json").write_text(json.dumps({**base, "job": "reproduce", "parent": None,
-        "started_at": 100.0, "updated_at": 100.0, "phases": [{"name": "studies", "done": 0, "total": 1,
-        "started_at": 100.0, "by": {"item149": {"done": 0, "total": 1}}}]}), encoding="utf-8")
+    (tmp_path / "q9.json").write_text(
+        json.dumps(
+            {
+                **base,
+                "job": "reproduce",
+                "parent": None,
+                "started_at": 100.0,
+                "updated_at": 100.0,
+                "phases": [
+                    {
+                        "name": "studies",
+                        "done": 0,
+                        "total": 1,
+                        "started_at": 100.0,
+                        "by": {"item149": {"done": 0, "total": 1}},
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
     view = progress.read_job("q9", tmp_path, now=500.0)
     assert view["by_symbol"] == {"SPX": {"done": 3, "total": 4, "share": 0.75}}
 
