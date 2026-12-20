@@ -380,7 +380,12 @@ symbol, and the setups watchlist:
   (`partialPeriods`), not shown as a full day. Today, and any session the job has not recorded yet,
   comes from the symbol's live 15-minute candles (a future's contract from the futures map), marked
   "live" and joining the composite; live bars are used only after the newest recorded bar
-  (`buildView`). An empty store says the job has not run, and the live sessions are still drawn.
+  (`buildView`). A live bar on a weekend makes no session, nor, for a cash symbol, one on an NYSE
+  holiday: the holidays are core's calendar (`GET /api/charts/market-holidays`,
+  `services/marketHolidaysBridge.ts`, the ET year before, of and after today, memoised for a day), and
+  a future keeps its holiday sessions, which it really trades. While the calendar loads, or if its
+  bridge fails, the weekend rule alone applies. The intraday chart's profile overlay picks its sessions
+  the same way. An empty store says the job has not run, and the live sessions are still drawn.
   - **Session detail** (`?day=YYYY-MM-DD`, `SessionDetail.tsx`): clicking a column or a table row
     opens that session full size below the chart (clicking it again closes it): every TPO letter, the
     first hour's letters and bracket in the accent colour, the POC row in amber, single prints and

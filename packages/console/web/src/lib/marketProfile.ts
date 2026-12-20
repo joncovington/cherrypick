@@ -114,14 +114,20 @@ export function etClock(t: number): { date: string; seconds: number } {
 
 const rowOf = (price: number, rowSize: number): number => Math.floor(price / rowSize + EDGE);
 
-/** The ET dates with at least one bar starting inside the regular session, oldest first. */
-export function sessionDates(bars: readonly CandleBar[]): string[] {
+/** No market holidays: a future's sessions, or the port's own no-session default. */
+export const NO_HOLIDAYS: ReadonlySet<string> = new Set();
+
+/**
+ * The ET dates with a bar inside the regular session, oldest first, leaving out weekends and the given
+ * market holidays (ISO dates). Core's `session_dates` has no such rule: it reads recorded broker bars,
+ * where neither occurs. The browser also reads the live feed, which carries bars on both.
+ */
+export function sessionDates(bars: readonly CandleBar[], holidays: ReadonlySet<string>): string[] {
   const out = new Set<string>();
   for (const b of bars) {
     const { date, seconds } = etClock(b.t);
-    // A feed can carry weekend bars inside these hours; no session trades on a Saturday or Sunday.
     const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
-    if (weekday === 0 || weekday === 6) continue;
+    if (weekday === 0 || weekday === 6 || holidays.has(date)) continue;
     if (seconds >= SESSION_OPEN_MIN * 60 && seconds < SESSION_CLOSE_MIN * 60) out.add(date);
   }
   return [...out].sort();
@@ -356,7 +362,7 @@ export function buildProfile(
   }
   let session = opts.session ?? null;
   if (session === null) {
-    const dates = sessionDates(bars);
+    const dates = sessionDates(bars, NO_HOLIDAYS);
     if (dates.length === 0) return null;
     session = dates.at(-1)!;
   }

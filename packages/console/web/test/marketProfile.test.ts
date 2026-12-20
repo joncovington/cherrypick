@@ -13,6 +13,7 @@ import {
   overnightProfile,
   sessionDates,
   untestedPocs,
+  NO_HOLIDAYS,
 } from "../src/lib/marketProfile";
 
 /**
@@ -182,7 +183,7 @@ describe("marketProfile mirrors core.marketprofile", () => {
 
   it("profiles /NQ's day session only and reads its sessions", () => {
     const nq = FIXTURE.cases.find((c) => c.name.startsWith("/NQ"))!;
-    expect(sessionDates(nq.bars)).toEqual(["2026-11-13"]);
+    expect(sessionDates(nq.bars, NO_HOLIDAYS)).toEqual(["2026-11-13"]);
   });
 
   it("refuses a bar that straddles two periods", () => {

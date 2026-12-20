@@ -23,7 +23,7 @@ import {
   sessionChoice,
 } from "../src/pages/Intraday/profileOverlay";
 import { histogramNote, recordedProfileSymbol } from "../src/pages/Intraday/IntradayPage";
-import { buildProfile, overnightProfile, sessionDates } from "../src/lib/marketProfile";
+import { buildProfile, overnightProfile, sessionDates, NO_HOLIDAYS } from "../src/lib/marketProfile";
 import type { ProfileBarsPayload } from "@console/shared";
 
 /**
@@ -59,7 +59,7 @@ describe("the composite lines", () => {
   });
 
   it("draw the composite's POC through its row's middle and its value area by outer edges", () => {
-    const p = sessionProfiles(NQ, Date.UTC(2026, 10, 13, 22, 0));
+    const p = sessionProfiles(NQ, NO_HOLIDAYS, Date.UTC(2026, 10, 13, 22, 0));
     const lines = profileLines(p, new Set(), [], null, ON).filter((l) => l.role.startsWith("composite"));
     expect(lines.map((l) => [l.key, l.price])).toEqual([
       ["cpoc", ON!.poc + 5],
@@ -71,8 +71,8 @@ describe("the composite lines", () => {
 
   it("merge the newest five finished sessions, never today's while it trades", () => {
     const recorded = ["2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"];
-    const during = sessionProfiles(SPX, at(12, 0)); // 11-13 developing
-    const after = sessionProfiles(SPX, at(20, 0));
+    const during = sessionProfiles(SPX, NO_HOLIDAYS, at(12, 0)); // 11-13 developing
+    const after = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0));
     expect(compositeSessions(recorded, during)).toEqual(["2026-11-06", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12"]);
     expect(compositeSessions(recorded, after)).toEqual(["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"]);
   });
@@ -80,7 +80,7 @@ describe("the composite lines", () => {
 
 describe("the overnight lines", () => {
   it("draws the overnight's high, POC (through its row's middle) and low, hidden by ?hide=on", () => {
-    const p = sessionProfiles(NQ, Date.UTC(2026, 10, 13, 22, 0));
+    const p = sessionProfiles(NQ, NO_HOLIDAYS, Date.UTC(2026, 10, 13, 22, 0));
     const on = profileLines(p, new Set(), [], ON).filter((l) => l.role === "overnight");
     expect(on.map((l) => [l.title, l.price])).toEqual([
       ["ONH", ON!.high],
@@ -105,7 +105,7 @@ const at = (hh: number, mm: number): number => Date.UTC(2026, 10, 13, hh + 5, mm
 
 describe("Intraday profile overlay", () => {
   it("draws the newest session and the one before it", () => {
-    const p = sessionProfiles(SPX, at(20, 0));
+    const p = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0));
     expect(p.latest?.session).toBe("2026-11-13");
     expect(p.prior?.session).toBe("2026-11-12");
     expect(p.latest?.rowSize).toBe(2);
@@ -113,12 +113,12 @@ describe("Intraday profile overlay", () => {
   });
 
   it("calls today's session developing until 16:00 ET", () => {
-    expect(sessionProfiles(SPX, at(15, 59)).developing).toBe(true);
-    expect(sessionProfiles(SPX, at(16, 0)).developing).toBe(false);
+    expect(sessionProfiles(SPX, NO_HOLIDAYS, at(15, 59)).developing).toBe(true);
+    expect(sessionProfiles(SPX, NO_HOLIDAYS, at(16, 0)).developing).toBe(false);
   });
 
   it("bounds the value area by its rows' outer edges and runs the POC through its row's middle", () => {
-    const p = sessionProfiles(SPX, at(20, 0));
+    const p = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0));
     const byKey = Object.fromEntries(profileLines(p).map((l) => [l.key, l.price]));
     const l = p.latest!;
     expect(byKey.poc).toBe(l.poc + 1);
@@ -130,7 +130,9 @@ describe("Intraday profile overlay", () => {
 
   it("names every line on the axis and in the legend, and draws no two kinds alike", () => {
     const colours = { poc: "#a", va: "#b", muted: "#c", rowFill: "", vaFill: "", pocFill: "" };
-    const roles = [...new Set(profileLines(sessionProfiles(SPX, at(20, 0)), new Set(), [["2026-11-10", 6800]], ON, ON).map((l) => l.role))];
+    const roles = [
+      ...new Set(profileLines(sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0)), new Set(), [["2026-11-10", 6800]], ON, ON).map((l) => l.role)),
+    ];
     expect(LINE_LEGEND.map((e) => e.role)).toEqual(roles);
     const looks = roles.map((r) => {
       const s = lineStyleFor(r, colours);
@@ -141,7 +143,7 @@ describe("Intraday profile overlay", () => {
   });
 
   it("hides only the optional groups a ?hide= names, and never POC or the value area", () => {
-    const p = sessionProfiles(SPX, at(20, 0));
+    const p = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0));
     const keys = (hide: string | null) => profileLines(p, hiddenRoles(hide)).map((l) => l.key);
     expect(keys(null)).toEqual(["poc", "vah", "val", "ibh", "ibl", "ppoc", "pvah", "pval"]);
     expect(keys("ib")).toEqual(["poc", "vah", "val", "ppoc", "pvah", "pval"]);
@@ -164,7 +166,7 @@ describe("Intraday profile overlay", () => {
   });
 
   it("draws each untested POC through its row's middle, named by its session, hidden by ?hide=npoc", () => {
-    const p = sessionProfiles(SPX, at(20, 0));
+    const p = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0));
     const lines = profileLines(p, new Set(), [
       ["2026-11-06", 6800],
       ["2026-11-10", 6850],
@@ -178,7 +180,7 @@ describe("Intraday profile overlay", () => {
   });
 
   it("names only sessions the chart has no POC line for yet", () => {
-    const p = sessionProfiles(SPX, at(20, 0)); // newest 11-13, prior 11-12
+    const p = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0)); // newest 11-13, prior 11-12
     expect(untestedCandidates(["2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"], p)).toEqual(["2026-11-10", "2026-11-11"]);
   });
 
@@ -201,25 +203,25 @@ describe("Intraday profile overlay", () => {
   });
 
   it("draws nothing without regular-session bars", () => {
-    const p = sessionProfiles([]);
+    const p = sessionProfiles([], NO_HOLIDAYS);
     expect(p.latest).toBeNull();
     expect(profileLines(p)).toEqual([]);
-    expect(recentProfiles(p, [], undefined, 5)).toEqual([]);
+    expect(recentProfiles(p, [], undefined, 5, NO_HOLIDAYS)).toEqual([]);
   });
 });
 
 describe("the session histograms", () => {
-  const p = sessionProfiles(SPX, at(20, 0), "SPX");
+  const p = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0), "SPX");
   const recordedOf = (bars: CandleBar[]): ProfileBarsPayload => ({
     symbol: "SPX",
     hours: "extended",
     available: true,
     reason: null,
-    sessions: sessionDates(bars),
+    sessions: sessionDates(bars, NO_HOLIDAYS),
     barSeconds: 900,
     bars,
     contracts: {},
-    newestSession: sessionDates(bars).at(-1) ?? null,
+    newestSession: sessionDates(bars, NO_HOLIDAYS).at(-1) ?? null,
     fetchedAt: null,
   });
 
@@ -228,27 +230,27 @@ describe("the session histograms", () => {
   });
 
   it("draws one session as the newest alone, the very profile the lines read", () => {
-    const one = recentProfiles(p, SPX, undefined, 1);
+    const one = recentProfiles(p, SPX, undefined, 1, NO_HOLIDAYS);
     expect(one).toHaveLength(1);
     expect(one[0]).toBe(p.latest);
   });
 
   it("draws the newest few, oldest first, ending on the lines' profile", () => {
-    const five = recentProfiles(p, SPX, undefined, 5);
+    const five = recentProfiles(p, SPX, undefined, 5, NO_HOLIDAYS);
     expect(five.map((x) => x.session)).toEqual(["2026-11-12", "2026-11-13"]);
     expect(five.at(-1)).toBe(p.latest);
-    expect(recentProfiles(p, SPX, undefined, 2).map((x) => x.session)).toEqual(["2026-11-12", "2026-11-13"]);
+    expect(recentProfiles(p, SPX, undefined, 2, NO_HOLIDAYS).map((x) => x.session)).toEqual(["2026-11-12", "2026-11-13"]);
   });
 
   it("builds older sessions from the recorded bars where the store has them", () => {
     const priorOnly = SPX.filter((b) => b.t * 1000 < at(0, 0));
-    expect(sessionDates(priorOnly)).toEqual(["2026-11-12"]);
-    const fromStore = recentProfiles(p, SPX, recordedOf(priorOnly), 5);
+    expect(sessionDates(priorOnly, NO_HOLIDAYS)).toEqual(["2026-11-12"]);
+    const fromStore = recentProfiles(p, SPX, recordedOf(priorOnly), 5, NO_HOLIDAYS);
     expect(fromStore.map((x) => x.session)).toEqual(["2026-11-12", "2026-11-13"]);
     expect(fromStore[0]).toEqual(buildProfile(priorOnly, { rowSize: 2.5, barSeconds: 900, session: "2026-11-12" }));
     // A store on another row grid is left out rather than drawn to a different scale.
-    const other = sessionProfiles(SPX, at(20, 0));
-    expect(recentProfiles(other, SPX, recordedOf(priorOnly), 5).map((x) => x.session)).toEqual(["2026-11-13"]);
+    const other = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0));
+    expect(recentProfiles(other, SPX, recordedOf(priorOnly), 5, NO_HOLIDAYS).map((x) => x.session)).toEqual(["2026-11-13"]);
   });
 
   it("starts each histogram at its session's first regular-session bar, and skips a session the chart lacks", () => {

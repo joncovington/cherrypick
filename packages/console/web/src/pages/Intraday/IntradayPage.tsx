@@ -15,7 +15,7 @@ import {
   type WhitespaceData,
 } from "lightweight-charts";
 import { CANDLE_PERIODS, PROFILE_SYMBOLS, type CandleBar, type CandlePeriod, type FuturesTickerEntry } from "@console/shared";
-import { useProfileBars } from "../../lib/api";
+import { useProfileBars, useSessionHolidays } from "../../lib/api";
 import { isCash, liveLabel } from "./liveSymbols";
 import { buildComposite, overnightProfile, untestedPocs, type MarketComposite } from "../../lib/marketProfile";
 import { useCandles } from "../../lib/useCandles";
@@ -295,7 +295,9 @@ function LiveCandles({
   // The profile reads the 15-minute series whatever width is drawn (the same series when it is 15m).
   const profileBars = useCandles(profile ? symbol : "", "15m");
   const storeName = recordedProfileSymbol(entry.product);
-  const profiles = useMemo(() => sessionProfiles(profileBars, Date.now(), storeName), [profileBars, storeName]);
+  // A cash symbol's live bars make no session on a market holiday; a future keeps its holiday sessions.
+  const holidays = useSessionHolidays(symbol);
+  const profiles = useMemo(() => sessionProfiles(profileBars, holidays, Date.now(), storeName), [profileBars, holidays, storeName]);
 
   // Untested POCs need more history than the live 15-minute series holds: the recorded bars, extended
   // hours, for the symbols the profile-bars job keeps. Off (no request) for any other contract, and
@@ -341,8 +343,8 @@ function LiveCandles({
   // loads fewer days, so a 1-minute chart cannot show five sessions). `info.count` moves as the drawn
   // series grows.
   const recent = useMemo(
-    () => (profile ? recentProfiles(profiles, profileBars, recordedSymbol === "" ? undefined : recorded, sessions) : []),
-    [profile, profiles, profileBars, recordedSymbol, recorded, sessions],
+    () => (profile ? recentProfiles(profiles, profileBars, recordedSymbol === "" ? undefined : recorded, sessions, holidays) : []),
+    [profile, profiles, profileBars, recordedSymbol, recorded, sessions, holidays],
   );
   const drawnCount = info.count;
   // The newest always draws (against the right edge); an older one only where the candles reach it.

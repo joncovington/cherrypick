@@ -1,3 +1,4 @@
+import { NO_HOLIDAYS } from "../src/lib/marketProfile";
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,7 +23,7 @@ const at = (hh: number, mm: number): number => Date.UTC(2026, 10, 13, hh + 5, mm
 
 describe("GEX panel profile levels", () => {
   it("during the session: today's POC, and the session before as the prior", () => {
-    const p = sessionProfiles(SPX, at(12, 0), "SPX");
+    const p = sessionProfiles(SPX, NO_HOLIDAYS, at(12, 0), "SPX");
     const levels = profileLevels(p, []);
     expect(levels.map((l) => l.title)).toEqual(["POC", "pPOC", "pVAH", "pVAL"]);
     expect(levels[0]!.price).toBe(p.latest!.poc + 1.25);
@@ -32,7 +33,7 @@ describe("GEX panel profile levels", () => {
   });
 
   it("after the close: the newest finished session is the prior, and no today POC", () => {
-    const p = sessionProfiles(SPX, at(20, 0), "SPX");
+    const p = sessionProfiles(SPX, NO_HOLIDAYS, at(20, 0), "SPX");
     const levels = profileLevels(p, [
       ["2026-11-06", 6750],
       ["2026-11-13", 6844],
@@ -43,6 +44,6 @@ describe("GEX panel profile levels", () => {
   });
 
   it("draws nothing without bars", () => {
-    expect(profileLevels(sessionProfiles([], at(12, 0), "SPX"), [])).toEqual([]);
+    expect(profileLevels(sessionProfiles([], NO_HOLIDAYS, at(12, 0), "SPX"), [])).toEqual([]);
   });
 });

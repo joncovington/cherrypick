@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { NO_HOLIDAYS } from "./marketProfile";
 import type {
   EarningsHistoryPayload,
+  MarketHolidaysPayload,
   UniverseAgePayload,
   ArmSettingsResult,
   ProfileBarsPayload,
@@ -348,6 +351,24 @@ export function useMorningReport(session?: string) {
     // is already far finer than the data.
     refetchInterval: 60_000,
   });
+}
+
+/**
+ * The market holidays a symbol's live bars make no session on: core's NYSE holidays for a cash symbol,
+ * none for a future ("/ES"), which trades a short session on some of them. While the calendar loads, or
+ * when its bridge fails, this is the empty set and the weekend rule alone applies.
+ */
+export function useSessionHolidays(symbol: string): ReadonlySet<string> {
+  const futures = symbol.startsWith("/");
+  const q = useQuery<MarketHolidaysPayload>({
+    queryKey: ["market-holidays"],
+    enabled: !futures,
+    queryFn: () => getJson<MarketHolidaysPayload>("/api/charts/market-holidays"),
+    staleTime: 6 * 3_600_000,
+    refetchInterval: 6 * 3_600_000,
+  });
+  const list = futures || q.data?.available !== true ? null : q.data.holidays;
+  return useMemo(() => (list === null ? NO_HOLIDAYS : new Set(list)), [list]);
 }
 
 /** The recorded profile bars: one symbol's newest `sessions` sessions, 5-minute bars, regular hours (the
