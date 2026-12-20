@@ -271,7 +271,9 @@ def build_lists(
 
     names = (*LISTS, CREDIT_SPREADS) if signals is not None else LISTS
     symbols = doc.get("symbols") or {}
-    if any(e.get("cs") for e in symbols.values()):
+    # A reading that carries the `cs` key (even None, when no name has a monthly in the window) gets the
+    # list, so an empty day keeps its drop counts; only a reading from before `cs` existed has none.
+    if any("cs" in e for e in symbols.values()):
         names = (*names, JADE_LIZARDS)
     half_day = bool(session) and calendar.is_early_close(date.fromisoformat(session))
     lists: dict[str, list] = {name: [] for name in names}

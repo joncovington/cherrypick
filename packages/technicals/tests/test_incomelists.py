@@ -230,3 +230,11 @@ def test_a_pick_outside_the_studys_delta_tolerance_is_no_row():
     out = incomelists.build_lists(_doc({"AAA": _entry(options=far)}))
     assert out["lists"]["short-puts"] == []
     assert out["dropped"]["short-puts"] == {"no strike within the delta tolerance": 1}
+
+
+def test_a_reading_with_no_monthly_for_any_name_still_has_a_jade_lizard_list_with_its_drops():
+    out = incomelists.build_lists(_doc({"AAA": _entry(cs=None), "BBB": _entry(cs=None)}))
+    assert out["lists"]["jade-lizards"] == []
+    assert out["dropped"]["jade-lizards"] == {"no 30-45 or 28-63 day monthly": 2}
+    old = incomelists.build_lists(_doc({"AAA": _entry()}))
+    assert "jade-lizards" not in old["lists"]

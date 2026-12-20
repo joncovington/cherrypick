@@ -117,7 +117,7 @@ describe("our credit-spread list", () => {
     expect(help()).toContain("Item 17 of the edge-hypotheses plan tested every setup, side, short and width");
     payload = base([]);
     expect(render()).toContain(">no tested edge<");
-    expect(render()).toContain("No setup entered on a recent close");
+    expect(render()).toContain("No row this session: 370 no fresh setup entry.");
   });
 
   it("hides leveraged funds only when asked: off by default, counted when on", () => {
@@ -332,5 +332,14 @@ describe("our credit-spread list", () => {
     } finally {
       void writePref("view.credit-spreads", undefined);
     }
+  });
+});
+
+describe("an empty credit-spread day", () => {
+  it("names every reason no row was built, largest first", () => {
+    payload = { ...base([]), dropped: { "no fresh setup entry": 111, "no 30-45 or 28-63 day monthly": 43 } };
+    const html = render();
+    expect(html).toContain("No row this session: 111 no fresh setup entry, 43 no 30-45 or 28-63 day monthly.");
+    expect(html).not.toContain("No setup entered on a recent close");
   });
 });
