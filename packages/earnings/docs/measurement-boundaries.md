@@ -85,12 +85,16 @@ windows need a filter:
   (`filtered_arm.RULES`); a missing covariate enters. Its closes count against their own per-tick cap,
   so the control's exits are the same with the arm open. It is scored once at 70 control events per
   strategy from its start, with no early kill; a pass proposes the gate, a fail retires the arm.
-- **The exit arm runs one replayed exit forward.** From 2026-12-21, `exit:protect-breakeven:iron_condor`
+- **The exit arms run one replayed exit each forward.** From 2026-12-21, `exit:protect-breakeven:iron_condor`
   copies every condor control entry and adds the `exit_replay` policy `protect-breakeven`: armed once an
   executable mark captures half the condor's `profit_target_pct`, closed at the first later executable
   mark at or below breakeven (`protect_breakeven`). It is the last rule a tick applies, so any control
   rule wins the tick, and a trigger the gates hold is decided again on the next tick's own mark. Its
-  closes count against their own per-tick cap. Scored once at 70 control events from its start, with
-  no early kill: a pass needs the trades it closed differently to net more than their control twins and
-  its net over capital at risk to beat the control's; a pass proposes the exit for the control, a fail
-  retires the arm.
+  closes count against their own per-tick cap. From the same date `exit:hold-3:expected_move_butterfly`
+  copies every butterfly control entry and adds the `exit_replay` policy `hold-3`: closed at the first
+  executable tick once three sessions have passed since entry, whatever its P&L (`hold_3`). It too is
+  the last rule a tick applies, so the take-profit and the expiry close win the tick, and its closes
+  count against a per-tick cap of its own, apart from the condor arm's. Each is scored once at 70
+  control events of its strategy from its start, with no early kill: a pass needs the trades it closed
+  differently to net more than their control twins and its net over capital at risk to beat the
+  control's; a pass proposes the exit for the control, a fail retires the arm.

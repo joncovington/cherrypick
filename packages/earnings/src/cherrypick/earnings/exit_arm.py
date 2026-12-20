@@ -241,7 +241,7 @@ def read(conn, strategy: str = "iron_condor") -> dict:
 
 
 def main(argv=None) -> int:
-    """`python -m cherrypick.earnings.exit_arm [--db PATH]`
+    """`python -m cherrypick.earnings.exit_arm [--strategy NAME] [--db PATH]`
 
     Opens the ledger read-only before anything else, so a missing path raises and creates nothing.
     """

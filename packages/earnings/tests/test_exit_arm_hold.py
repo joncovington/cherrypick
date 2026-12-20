@@ -168,7 +168,9 @@ def test_the_loop_manages_the_arm():
     assert paper_loop.managed_book(ARM) is True
     assert paper_loop.managed_book("exit:hold-3:iron_condor") is False
     assert r._is_managed_book(ARM)
-    assert paper_loop._family({"arm": ARM}) == "exit"
+    # Each exit arm closes under its own per-tick cap: a condor close never takes a fly's slot.
+    assert paper_loop._family({"arm": ARM}) == "exit:hold-3"
+    assert paper_loop._family({"arm": CONDOR_ARM}) == "exit:protect-breakeven"
 
 
 # --------------------------------------------------------------------------- the paired read

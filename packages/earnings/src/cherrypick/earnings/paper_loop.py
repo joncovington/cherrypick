@@ -271,11 +271,12 @@ def managed_book(profile: str | None) -> bool:
 
 
 def _family(trade: dict) -> str:
-    """The cap family a position's executions count in: the filtered arm, the exit arm, or the control
-    books."""
+    """The cap family a position's executions count in: the filtered arm, each exit arm on its own
+    (`exit:<exit>`), or the control books."""
     if filtered_arm.is_arm(trade.get("arm")):
         return "filtered"
-    return "exit" if exit_arm.is_arm(trade.get("arm")) else "control"
+    exit_name = exit_arm.exit_of(trade.get("arm"))
+    return f"exit:{exit_name}" if exit_name else "control"
 
 
 def open_positions() -> list[dict]:

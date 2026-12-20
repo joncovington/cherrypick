@@ -282,7 +282,7 @@ def test_the_loop_manages_the_arm_and_still_refuses_others():
     assert paper_loop.managed_book("exit:protect-half:iron_condor") is False
     assert paper_loop.managed_book("advised:iron_condor") is False
     assert r._is_managed_book(ARM)
-    assert paper_loop._family({"arm": ARM}) == "exit"
+    assert paper_loop._family({"arm": ARM}) == "exit:protect-breakeven"
 
 
 def test_no_reader_pools_the_arm(tmp_path, monkeypatch):

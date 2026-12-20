@@ -207,6 +207,7 @@ POLICIES: dict[str, tuple[str, float] | None] = {
     "protect-half": ("trail", _exit_arm.TRAIL_FLOORS["protect-half"]),
     "hold-1": ("hold", 1),
     "hold-2": ("hold", 2),
+    "hold-3": ("hold", _exit_arm.HOLD_SESSIONS["hold-3"]),
 }
 
 
