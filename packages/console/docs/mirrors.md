@@ -33,7 +33,11 @@ a mirror with a test against the module itself. These are the current ones.
   untested POCs (`untestedPocs`; a hand-worked case with both edges of a row, each shown to fail when
   widened) and overnight profiles (`overnightProfile`; a hand-worked night with a bar either side of
   the window, its end shown to fail when widened; `etInstant` places the window on EDT or EST), and
-  the fixed row sizes (`rowSizeFor`, the fixture's `symbol_row_sizes`).
+  the fixed row sizes (`rowSizeFor`, the fixture's `symbol_row_sizes`). One rule is the browser's own:
+  `sessionDates` leaves out weekends and the market holidays it is given, which core's `session_dates`
+  does not, because core reads recorded broker bars, where a cash symbol has no weekend or holiday
+  session (a future's holiday sessions are real, and it is given no holidays), and the browser also
+  reads the live feed, which carries bars on both (`web/test/sessionDatesWeekend.test.ts`, `web/test/profileHolidays.test.ts`).
   Runs unconditionally; no ledger involved. The Profile tab's reader (`readers/profileBars.ts`,
   `server/test/profile-bars.test.ts`) builds its test table from `scripts/fetch_profile_bars.py`'s own
   SCHEMA, so a renamed column fails there.
@@ -65,7 +69,10 @@ a mirror with a test against the module itself. These are the current ones.
 - **Bridged, not mirrored:** calendars' exit-policy table and week anchors go through
   `services/calendarsBridge.ts` (memoised 5–10 min) — the policy replay is validated to the cent
   against the real books, and a TypeScript copy would be validating the wrong derivation; the
-  anchors are NYSE holiday arithmetic whose structure tag keys every result.
+  anchors are NYSE holiday arithmetic whose structure tag keys every result. The charts' NYSE holidays
+  go through `services/marketHolidaysBridge.ts` (`python -m cherrypick.core.calendar holidays`,
+  memoised for a day; `server/test/market-holidays-bridge.test.ts` checks the real CLI and skips
+  visibly without Python).
 - **MEIC live readiness is bridged** (`services/meicStatusBridge.ts`, memoised 30 s): `live_loop --status`
   gives `arm_ready` (blockers and warnings), `open_ics` and `criticals_today` for the Live page's MEIC
   tab. The verdict is the module's own (`arm_verdict`); a failed or malformed answer is

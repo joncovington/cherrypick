@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PROFILE_SYMBOLS, type ProfileSymbol } from "@console/shared";
-import { useFuturesTicker, useProfileBars } from "../../lib/api";
+import { useFuturesTicker, useProfileBars, useSessionHolidays } from "../../lib/api";
 import { useCandles } from "../../lib/useCandles";
 import { useMeasure } from "../../lib/useMeasure";
 import { CardHelpButton, HelpSection, type CardHelpContent } from "../../components/CardHelp";
@@ -521,7 +521,11 @@ export function SessionsPanel({ symbol }: { symbol: ProfileSymbol }) {
   const liveSymbol = symbol.startsWith("/") ? (ticker.data?.entries.find((e) => `/${e.product}` === symbol)?.streamerSymbol ?? "") : symbol;
   const liveBars = useCandles(liveSymbol, "15m");
   const compositeN = compositeChoice === "off" ? 0 : Number(compositeChoice);
-  const view = useMemo(() => (data === undefined ? null : buildView(data, compositeN, liveBars)), [data, compositeN, liveBars]);
+  const holidays = useSessionHolidays(symbol);
+  const view = useMemo(
+    () => (data === undefined ? null : buildView(data, compositeN, liveBars, holidays)),
+    [data, compositeN, liveBars, holidays],
+  );
   const precision = 2;
   // Volume at price exists only where the symbol carries volume: never SPX or NDX.
   const hasVolume = view !== null && view.profiles.some((p) => p.volumeTotal > 0);

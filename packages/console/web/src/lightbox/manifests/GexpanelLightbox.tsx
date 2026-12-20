@@ -6,7 +6,7 @@ import { profileLevels } from "../../pages/GexPanel/profileLevels";
 import { sessionProfiles, untestedBars, untestedCandidates } from "../../pages/Intraday/profileOverlay";
 import { untestedPocs } from "../../lib/marketProfile";
 import { useCandles } from "../../lib/useCandles";
-import { useProfileBars, getJson } from "../../lib/api";
+import { useProfileBars, getJson, useSessionHolidays } from "../../lib/api";
 import { asOfIsToday, formatAsOf } from "./GexLightbox";
 import { GexOiNote } from "../../components/GexOiNote";
 import { ModuleFrame } from "../ModuleFrame";
@@ -377,7 +377,8 @@ export function GexpanelLightbox({ slide }: { slide: string }) {
   const [showProfile, setShowProfile] = useState(false);
   const liveBars = useCandles(showProfile ? "SPX" : "", "15m");
   const { data: recorded } = useProfileBars(showProfile ? "SPX" : "", 20, "extended");
-  const profiles = useMemo(() => sessionProfiles(liveBars, Date.now(), "SPX"), [liveBars]);
+  const holidays = useSessionHolidays("SPX");
+  const profiles = useMemo(() => sessionProfiles(liveBars, holidays, Date.now(), "SPX"), [liveBars, holidays]);
   const untested = useMemo((): Array<[string, number]> => {
     const rowSize = profiles.latest?.rowSize;
     if (!showProfile || recorded === undefined || !recorded.available || rowSize === undefined) return [];

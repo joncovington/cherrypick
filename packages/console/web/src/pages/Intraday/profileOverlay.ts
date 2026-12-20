@@ -47,9 +47,15 @@ export interface SessionProfiles {
  * (`rowSizeFor`, the same as the sessions panel and the morning pack); a symbol without one takes it from
  * the oldest bar held, so it stays put while the series is open (a row size that moved with the last
  * price would re-cut the histogram mid-session). `symbol` is the profile store's name ("SPX", "/ES").
+ * `holidays` are the market holidays that make no session (`useSessionHolidays`; none for a future).
  */
-export function sessionProfiles(bars: readonly CandleBar[], nowMs: number = Date.now(), symbol = ""): SessionProfiles {
-  const dates = sessionDates(bars);
+export function sessionProfiles(
+  bars: readonly CandleBar[],
+  holidays: ReadonlySet<string>,
+  nowMs: number = Date.now(),
+  symbol = "",
+): SessionProfiles {
+  const dates = sessionDates(bars, holidays);
   if (dates.length === 0 || bars.length === 0) return { latest: null, prior: null, developing: false };
   const rowSize = rowSizeFor(symbol, bars[0]!.c);
   const opts = { rowSize, barSeconds: PROFILE_BAR_SECONDS };
@@ -328,6 +334,7 @@ export function recentProfiles(
   live: readonly CandleBar[],
   recorded: ProfileBarsPayload | undefined,
   n: number,
+  holidays: ReadonlySet<string>,
 ): MarketProfile[] {
   const latest = profiles.latest;
   if (latest === null || n < 1) return [];
@@ -335,8 +342,8 @@ export function recentProfiles(
   const opts = { rowSize: latest.rowSize, barSeconds: PROFILE_BAR_SECONDS };
   const all =
     recorded !== undefined && recorded.available
-      ? (buildView(recorded, 0, live)?.profiles ?? [])
-      : sessionDates(live)
+      ? (buildView(recorded, 0, live, holidays)?.profiles ?? [])
+      : sessionDates(live, holidays)
           .map((session) => buildProfile(live, { ...opts, session }))
           .filter((p): p is MarketProfile => p !== null);
   const older = all.filter((p) => p.session < latest.session && p.rowSize === latest.rowSize);

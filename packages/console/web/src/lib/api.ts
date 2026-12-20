@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { sessionHolidaysFor } from "./marketProfile";
 import type {
   EarningsHistoryPayload,
+  MarketHolidaysPayload,
   UniverseAgePayload,
   ArmSettingsResult,
   ProfileBarsPayload,
@@ -348,6 +351,20 @@ export function useMorningReport(session?: string) {
     // is already far finer than the data.
     refetchInterval: 60_000,
   });
+}
+
+/** The market holidays a symbol's live bars make no session on (`sessionHolidaysFor`). A failed
+ *  calendar is asked again within a minute; a good one every six hours. */
+export function useSessionHolidays(symbol: string): ReadonlySet<string> {
+  const futures = symbol.startsWith("/");
+  const q = useQuery<MarketHolidaysPayload>({
+    queryKey: ["market-holidays"],
+    enabled: !futures,
+    queryFn: () => getJson<MarketHolidaysPayload>("/api/charts/market-holidays"),
+    staleTime: 6 * 3_600_000,
+    refetchInterval: (query) => (query.state.data?.available === true ? 6 * 3_600_000 : 60_000),
+  });
+  return useMemo(() => sessionHolidaysFor(symbol, q.data), [symbol, q.data]);
 }
 
 /** The recorded profile bars: one symbol's newest `sessions` sessions, 5-minute bars, regular hours (the
