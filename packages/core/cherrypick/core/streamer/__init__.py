@@ -151,6 +151,15 @@ def _resub_clock_gate() -> bool:
     return 9 * 60 + 35 <= minutes <= 15 * 60 + 55
 
 
+def _price_type(value) -> str | None:
+    """A Summary close's price type as the feed names it (REGULAR, FINAL, ...), upper-cased; None
+    when the event carries none."""
+    if value is None:
+        return None
+    text = str(getattr(value, "value", value)).strip().upper()
+    return text or None
+
+
 def _et_date(ts: float) -> str:
     """The ET trading date a wall-clock timestamp belongs to (stream_summary's day key)."""
     return datetime.fromtimestamp(ts, tz=_ET).date().isoformat()
@@ -784,8 +793,8 @@ class ChainStreamer:
                     if high is not None or low is not None:
                         conn.execute(
                             "INSERT INTO stream_summary (symbol, trade_date, day_open, day_high, "
-                            "day_low, day_close, prev_day_close, updated_at) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                            "day_low, day_close, prev_day_close, updated_at, day_close_type, "
+                            "prev_day_close_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                             # COALESCE, never a bare overwrite: a later event that omits a field
                             # must not ERASE one an earlier event confirmed. SPX and XSP kept
                             # receiving Summary events until ~20:07 ET with `day_close_price`
@@ -802,6 +811,12 @@ class ChainStreamer:
                             "day_close=COALESCE(excluded.day_close, stream_summary.day_close), "
                             "prev_day_close=COALESCE(excluded.prev_day_close, "
                             "                        stream_summary.prev_day_close), "
+                            # A close's type travels with its close: replaced only when the
+                            # event carries the close, so a cleared close never erases it.
+                            "day_close_type=CASE WHEN excluded.day_close IS NOT NULL "
+                            "  THEN excluded.day_close_type ELSE stream_summary.day_close_type END, "
+                            "prev_day_close_type=CASE WHEN excluded.prev_day_close IS NOT NULL "
+                            "  THEN excluded.prev_day_close_type ELSE stream_summary.prev_day_close_type END, "
                             "updated_at=excluded.updated_at",
                             (
                                 event.event_symbol,
@@ -817,6 +832,8 @@ class ChainStreamer:
                                 streamcache.to_float(getattr(event, "day_close_price", None)),
                                 streamcache.to_float(getattr(event, "prev_day_close_price", None)),
                                 ts,
+                                _price_type(getattr(event, "day_close_price_type", None)),
+                                _price_type(getattr(event, "prev_day_close_price_type", None)),
                             ),
                         )
                         wrote = True

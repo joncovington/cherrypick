@@ -246,3 +246,17 @@ def test_each_tick_records_the_sessions_day_close_as_the_cache_holds_it(config, 
     _tick(config, ledger, cache, FRI, "19:30")
     rows = ledger.execute("SELECT ts, day_close FROM ladder_snapshots ORDER BY id").fetchall()
     assert [r["day_close"] for r in rows] == [None, 95.2, 95.0]
+
+
+def test_each_tick_records_the_closes_type_beside_it(config, ledger, cache):
+    """#2157: the feed's type for that close (REGULAR while running, FINAL once official)."""
+    cache.summary("TQQQ", THU, day_close=100.0).quote("TQQQ", 99.0, 99.1)
+    cache.summary("TQQQ", FRI, day_close=95.2)
+    cache.conn.execute("UPDATE stream_summary SET day_close_type = 'REGULAR' WHERE trade_date = ?", (FRI,))
+    cache.conn.commit()
+    _tick(config, ledger, cache, FRI, "16:01")
+    cache.conn.execute("UPDATE stream_summary SET day_close_type = 'FINAL' WHERE trade_date = ?", (FRI,))
+    cache.conn.commit()
+    _tick(config, ledger, cache, FRI, "16:05")
+    rows = ledger.execute("SELECT day_close_type FROM ladder_snapshots ORDER BY id").fetchall()
+    assert [r["day_close_type"] for r in rows] == ["REGULAR", "FINAL"]

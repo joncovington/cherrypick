@@ -577,6 +577,7 @@ def run_once(
             ask=q["ask"] if q else None,
             ref_close=ref,
             day_close=provider.day_close(cache_path, symbol, today),
+            day_close_type=provider.day_close_type(cache_path, symbol, today),
         )
         for arm, params in armset.items():
             p = name_params(params, spec)
