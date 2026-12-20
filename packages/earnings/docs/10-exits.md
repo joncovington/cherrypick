@@ -154,6 +154,12 @@ only ever turn a *hold* into a *close*, never the reverse.
    the arming is derived from the position's recorded marks every tick, never held in memory, and a
    verdict the gates hold is decided again on the next tick's mark, as a profit target is. Read it
    against its control with `python -m cherrypick.earnings.exit_arm`.
+7. **Hold-3, the exit arm only** (`exit:hold-3:expected_move_butterfly`, `exit_arm.py`) — the first
+   tick at or after `exec_window_start` once three sessions have passed since entry
+   (`sessions_held >= 3`) closes the fly, whatever its P&L. Reason `hold_3`. Applied last, so the
+   take-profit and the expiry close win the tick; a third session the loop missed closes at the next
+   executable tick. The rule is `exit_arm.hold_closes`, which `exit_replay`'s hold policies call too.
+   Read it with `python -m cherrypick.earnings.exit_arm --strategy expected_move_butterfly`.
 
 ### Execution gates
 
@@ -197,10 +203,11 @@ named exit policy over a strat_test book's recorded marks and compares it with w
 credit books: `iron_condor`, `iron_fly` and `directional_credit_spread`.
 The policies are a table in `exit_replay.POLICIES`: `control`; `protect-breakeven` and
 `protect-half`, which arm once an executable mark reaches half the strategy's profit target and then
-close at breakeven, or at half the best share of credit seen since arming; and `hold-1` and
-`hold-2`, which close at the first executable mark of the first or second session after entry,
+close at breakeven, or at half the best share of credit seen since arming; and `hold-1`,
+`hold-2` and `hold-3`, which close at the first executable mark of the first, second or third session after entry,
 whatever its P&L. The trailing policies call `exit_arm.trail_closes`, the function the exit arm runs
-forward, so `protect-breakeven` on the condor is replayed and run live by one definition.
+forward, so `protect-breakeven` on the condor is replayed and run live by one definition; the hold
+policies call `exit_arm.hold_closes`, as `hold-3` on the expected move butterfly does live.
 
 - **What is replayed:** executable marks only (usable, after the entry session, at or after
   `exec_window_start`). The first mark where the policy triggers before the recorded close closes the
@@ -224,7 +231,7 @@ declared boundary, not a change.
 Every close records one, on the trade itself (`trades.exit_reason`), since a position held across
 several sessions cannot be identified from (date, symbol, strategy) alone.
 
-`profit_target` · `stop_loss` · `pead_loser` · `protect_breakeven` · `max_hold` · `expiry_close` · `pin_risk` · `assignment_risk` · `leg_stop_delta` ·
+`profit_target` · `stop_loss` · `pead_loser` · `protect_breakeven` · `hold_3` · `max_hold` · `expiry_close` · `pin_risk` · `assignment_risk` · `leg_stop_delta` ·
 `time_exit` · `iv_crush_backstop` · `close_window` · `expired` · `front_expiry` ·
 `legacy_next_morning` (every exit before the managed lifecycle).
 

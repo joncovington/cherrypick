@@ -65,12 +65,13 @@ the season review's filters keep, from 2026-12-21. The twin is saved after the c
 changes it; the arm is set apart from every pooled figure. Rules and timeline:
 [docs/measurement-boundaries.md](docs/measurement-boundaries.md).
 
-## The exit arm
+## The exit arms
 
-`exit:protect-breakeven:iron_condor` (`exit_arm.py`) twins every `iron_condor` control entry from
-2026-12-21 and adds one exit, last in `management.evaluate`. Its rule is `exit_arm.trail_closes`, the
-same function `exit_replay` replays: change one, you change both. The arm is set apart from every
-pooled figure. Rules: [docs/10-exits.md](docs/10-exits.md) and the boundaries file.
+`exit:protect-breakeven:iron_condor` and `exit:hold-3:expected_move_butterfly` (`exit_arm.py`) twin
+every control entry of their strategy from 2026-12-21 and add one exit each, last in
+`management.evaluate`. Their rules are `exit_arm.trail_closes` and `exit_arm.hold_closes`, the same
+functions `exit_replay` replays: change one, you change both. Each arm is set apart from every pooled
+figure. Rules: [docs/10-exits.md](docs/10-exits.md) and the boundaries file.
 
 ## Past advised twins
 

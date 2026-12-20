@@ -207,6 +207,7 @@ POLICIES: dict[str, tuple[str, float] | None] = {
     "protect-half": ("trail", _exit_arm.TRAIL_FLOORS["protect-half"]),
     "hold-1": ("hold", 1),
     "hold-2": ("hold", 2),
+    "hold-3": ("hold", _exit_arm.HOLD_SESSIONS["hold-3"]),
 }
 
 
@@ -228,7 +229,7 @@ def _trigger(policy: str, marks: list, credit: float, pct: float, entry_session:
         share = _share(credit, float(m["exit_debit"]))
         if kind == "hold":
             held = sum(1 for s in calendar if entry_session < s <= m["session_date"])
-            if held >= value:
+            if _exit_arm.hold_closes(held, value):
                 return m, share
             continue
         shares.append(share)

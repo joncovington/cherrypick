@@ -10,8 +10,9 @@ Each module names its arms in its own config under the suite's accepted spelling
 
 - **meic** keeps its registry in `meic.risk.json` (`$MEIC_RISK_CONFIG` when set), not `meic.json`.
 - **earnings** books each strategy as `strat_test:<strategy>`, from its `strategies` block, plus
-  `filtered:<strategy>` for the iron condor and iron fly (#2110) and the exit arm
-  `exit:<exit>:<strategy>` (protect-breakeven on the condor), each set apart from every pooled figure.
+  `filtered:<strategy>` for the iron condor and iron fly (#2110) and the exit arms
+  `exit:<exit>:<strategy>` (protect-breakeven on the condor, hold-3 on the expected move butterfly),
+  each set apart from every pooled figure.
 - **calendars** runs the same books again under a `friday:` prefix (its Friday entry regime).
 - **automations** names each automation in its `automations` block; that name is the arm.
 
@@ -41,7 +42,10 @@ EARNINGS_FILTERED_STRATEGIES = ("iron_condor", "iron_fly")
 #: Earnings' exit arm: a paper twin of the control that copies every entry and adds one exit. Exit ->
 #: the strategies it runs on. A registry arm, set apart from every pooled earnings figure.
 EARNINGS_EXIT = "exit:"
-EARNINGS_EXIT_ARMS: dict[str, tuple[str, ...]] = {"protect-breakeven": ("iron_condor",)}
+EARNINGS_EXIT_ARMS: dict[str, tuple[str, ...]] = {
+    "protect-breakeven": ("iron_condor",),
+    "hold-3": ("expected_move_butterfly",),
+}
 #: The earnings arms set apart from every pooled figure, by prefix -> group: the past advisor twins,
 #: the filtered arm and the exit arm trade the same events as the strategy arms again.
 EARNINGS_SET_APART_PREFIXES = {"advised:": "advised", EARNINGS_FILTERED: "filtered", EARNINGS_EXIT: "exit"}

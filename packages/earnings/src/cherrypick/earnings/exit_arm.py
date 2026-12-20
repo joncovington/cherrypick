@@ -1,25 +1,30 @@
-"""The exit arm: the condor's entries again, with the protect-breakeven exit added.
+"""The exit arms: a control's entries again, with one exit added.
 
-Beside the `strat_test:iron_condor` control the arm `exit:protect-breakeven:iron_condor` opens a twin
-of every control entry from START on: the control's position unchanged but for its order id and arm,
-whatever the filtered arm decides. It is managed exactly as the control is, with one exit more, applied
-last: once an executable mark has captured half the condor's profit target (as a share of credit), a
-later executable mark at or below breakeven closes it (`protect_breakeven`). Any rule the control
-would close on wins the tick, so the arm differs from the control by that exit alone.
+Each exit in `core.registry.EARNINGS_EXIT_ARMS` runs on its own strategies, one exit per strategy, under
+the arm `exit:<exit>:<strategy>`. From START every control entry of such a strategy opens a twin: the
+control's position unchanged but for its order id and arm, whatever the filtered arm decides. The twin is
+managed exactly as the control is, with its one exit more, applied last, so any rule the control would
+close on wins the tick and the arm differs from the control by that exit alone.
 
-The trailing rule is `trail_closes`, one pure function. `exit_replay` replays the same function over
-recorded marks, and the loop applies it forward, so the arm tests the rule the replay found.
-"Executable" is `executable`: a mark after the entry session, at or after the execution window's
-start. The arming state is never held: each tick derives it from the position's recorded marks.
+- `protect-breakeven` on the iron condor: once an executable mark has captured half the condor's profit
+  target (as a share of credit), a later executable mark at or below breakeven closes it
+  (`protect_breakeven`). The rule is `trail_closes`; the arming state is never held, each tick derives it
+  from the position's recorded marks.
+- `hold-3` on the expected move butterfly: the first executable tick once three sessions have passed since
+  entry closes it, whatever its P&L (`hold_3`). The rule is `hold_closes`, over the loop's own session
+  count.
 
-The arm is set apart from every pooled earnings figure (core.registry, the console, review); the
-control is untouched whether the arm runs or not.
+`exit_replay` calls the same two functions over recorded marks, so an arm tests the rule a replay found.
+"Executable" is `executable`: a mark after the entry session, at or after the execution window's start.
+
+The arms are set apart from every pooled earnings figure (core.registry, the console, review); a control
+is untouched whether its arm runs or not.
 
 ## The paired read
 
-Each control trade opened from START is `paired` (its twin exists) or `undetermined` (no twin). An arm
+Per strategy, against its own control. Each control trade opened from START is `paired` (its twin exists) or `undetermined` (no twin). An arm
 row whose control is not in the read is listed as `unpaired`, never dropped. Closed pairs split by the
-twin's exit: `changed` (it closed on `protect_breakeven`; twin net minus control net is the exit's
+twin's exit: `changed` (it closed on its arm's own exit reason; twin net minus control net is the exit's
 effect) and `same_exit` (every other pair; the difference is execution drift). The interval resamples
 events (a symbol on a session), both trades of an event in one draw, with `verdict.py`'s seed and draws.
 
@@ -28,7 +33,7 @@ START. Then it is `pass` when the changed pairs' net difference is positive **an
 capital at risk beats the control's over the closed pairs, else `fail`, naming the reading that
 decided. The read changes nothing.
 
-`python -m cherrypick.earnings.exit_arm [--db PATH]` prints it as JSON.
+`python -m cherrypick.earnings.exit_arm [--strategy NAME] [--db PATH]` prints it as JSON.
 """
 
 from __future__ import annotations
@@ -45,23 +50,38 @@ ET = ZoneInfo("America/New_York")
 # The first session the arm may open anything, dated in code like the filtered arm's START.
 START = "2026-12-21"
 
-EXIT = "protect-breakeven"
-EXIT_REASON = "protect_breakeven"
-STRATEGIES: tuple[str, ...] = EARNINGS_EXIT_ARMS[EXIT]
+# Each exit's close reason on the ledger.
+REASONS: dict[str, str] = {"protect-breakeven": "protect_breakeven", "hold-3": "hold_3"}
+STRATEGIES: tuple[str, ...] = tuple(s for ss in EARNINGS_EXIT_ARMS.values() for s in ss)
+if len(STRATEGIES) != len(set(STRATEGIES)):  # tag() and twin_spec() name a strategy's one exit
+    raise ValueError("a strategy runs at most one exit arm")
 
 # Trailing policies, as fractions of the best share of credit seen since arming: the floor a later
 # executable mark closes at. Breakeven is 0. `exit_replay.POLICIES` names its trail policies by these.
 TRAIL_FLOORS: dict[str, float] = {"protect-breakeven": 0.0, "protect-half": 0.5}
 
+# Hold policies: the sessions after entry from which the first executable tick closes, whatever the P&L.
+HOLD_SESSIONS: dict[str, int] = {"hold-3": 3}
+
+
+def exit_for(strategy: str) -> str | None:
+    """The exit a strategy's arm runs, or None."""
+    return next((e for e, ss in EARNINGS_EXIT_ARMS.items() if strategy in ss), None)
+
 
 def tag(strategy: str) -> str:
     """The arm's tag for one strategy."""
-    return f"{EARNINGS_EXIT}{EXIT}:{strategy}"
+    return f"{EARNINGS_EXIT}{exit_for(strategy)}:{strategy}"
+
+
+def exit_of(arm: str | None) -> str | None:
+    """The exit a ledger arm runs, or None when it is no exit arm."""
+    return next((exit_for(s) for s in STRATEGIES if arm == tag(s)), None)
 
 
 def is_arm(arm: str | None) -> bool:
-    """Whether a ledger arm is this exit arm's."""
-    return bool(arm) and arm in {tag(s) for s in STRATEGIES}
+    """Whether a ledger arm is an exit arm."""
+    return exit_of(arm) is not None
 
 
 def applies(strategy: str, session: str) -> bool:
@@ -71,7 +91,11 @@ def applies(strategy: str, session: str) -> bool:
 
 def twin_spec(save_spec: dict, strategy: str) -> dict:
     """The twin of a saved control entry: identical but for its order id and arm."""
-    return {**save_spec, "order_id": f"exit-{EXIT}-{save_spec['order_id']}", "arm": tag(strategy)}
+    return {
+        **save_spec,
+        "order_id": f"exit-{exit_for(strategy)}-{save_spec['order_id']}",
+        "arm": tag(strategy),
+    }
 
 
 # --------------------------------------------------------------------------- the rule
@@ -122,6 +146,12 @@ def trail_closes(shares: list[float], target: float, floor: float) -> bool:
     return trail_state(shares, target, floor)["closes"]
 
 
+def hold_closes(sessions_held: int, sessions: int) -> bool:
+    """Whether a hold policy closes: `sessions` or more have passed since entry. The one definition the
+    loop and the replay both apply; each applies it on executable ticks only."""
+    return sessions_held >= sessions
+
+
 # --------------------------------------------------------------------------- the paired read
 def read(conn, strategy: str = "iron_condor") -> dict:
     """The arm against its control, pair by pair, from START (module docstring). Reads, never writes."""
@@ -141,7 +171,9 @@ def read(conn, strategy: str = "iron_condor") -> dict:
         cap = sum(float(t.get("capital_at_risk") or 0.0) for t in ts)
         return round(sum(net_of(t) for t in ts) / cap * 100, 2) if cap > 0 else None
 
-    prefix = f"exit-{EXIT}-"
+    exit_name = exit_for(strategy)
+    reason = REASONS[exit_name]
+    prefix = f"exit-{exit_name}-"
     control, arm = rows(f"strat_test:{strategy}"), rows(tag(strategy))
     twins = {t["order_id"]: t for t in arm}
     control_ids = {t["order_id"] for t in control}
@@ -162,7 +194,7 @@ def read(conn, strategy: str = "iron_condor") -> dict:
         if twin.get("status") != "closed":
             continue
         d = net_of(twin) - net_of(t)
-        side = split["changed" if twin.get("exit_reason") == EXIT_REASON else "same_exit"]
+        side = split["changed" if twin.get("exit_reason") == reason else "same_exit"]
         side["pairs"] += 1
         side["net_difference"] += d
         diffs[event_of(t)] = diffs.get(event_of(t), 0.0) + d
@@ -209,7 +241,7 @@ def read(conn, strategy: str = "iron_condor") -> dict:
 
 
 def main(argv=None) -> int:
-    """`python -m cherrypick.earnings.exit_arm [--db PATH]`
+    """`python -m cherrypick.earnings.exit_arm [--strategy NAME] [--db PATH]`
 
     Opens the ledger read-only before anything else, so a missing path raises and creates nothing.
     """
@@ -219,14 +251,15 @@ def main(argv=None) -> int:
 
     from . import paths as _paths
 
-    ap = argparse.ArgumentParser(prog="exit-arm", description="the exit arm against its control")
+    ap = argparse.ArgumentParser(prog="exit-arm", description="an exit arm against its control")
+    ap.add_argument("--strategy", choices=STRATEGIES, default="iron_condor")
     ap.add_argument("--db", help="paper ledger path")
     args = ap.parse_args(argv)
     path = args.db or str(_paths.data_path("paper_trades.db"))
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
-        out = read(conn)
+        out = read(conn, args.strategy)
     finally:
         conn.close()
     print(json.dumps({"ok": True, "result": out}, indent=2, default=str))

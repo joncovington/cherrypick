@@ -377,9 +377,10 @@ def evaluate(
     is a risk the strategy's thresholds do not price, and a strategy's `close_side` would leave it
     open; then the strategy's own verdict, which owns every threshold; then the two rules that
     need more than one tick to see -- the session cap and the PEAD gate -- which only ever turn a
-    hold into a close, never the reverse. Last of all, for the exit arm alone, its trailing exit
-    (`exit_arm`), read from the position's own recorded `marks` (usable, oldest first, this tick's
-    included): it only turns a hold into a close, so any rule above wins the tick.
+    hold into a close, never the reverse. Last of all, for an exit arm alone, its one exit
+    (`exit_arm`): the trailing exit, read from the position's own recorded `marks` (usable, oldest
+    first, this tick's included), or the hold, from `sessions_held` on an executable tick. It only
+    turns a hold into a close, so any rule above wins the tick.
     """
     strategy = trade.get("strategy")
     if strategy not in _EVALUATORS:
@@ -447,15 +448,27 @@ def evaluate(
     ):
         return Decision("close_all", "pead_loser", {"pnl": pnl})
 
-    if exit_arm.is_arm(trade.get("arm")) and marks:
-        trail = _trail(trade, marks, config, policy, now)
+    exit_name = exit_arm.exit_of(trade.get("arm"))
+    if exit_name in exit_arm.TRAIL_FLOORS and marks:
+        trail = _trail(trade, marks, config, policy, now, exit_arm.TRAIL_FLOORS[exit_name])
         if trail is not None:
-            return Decision("close_all", exit_arm.EXIT_REASON, trail)
+            return Decision("close_all", exit_arm.REASONS[exit_name], trail)
+    if (
+        exit_name in exit_arm.HOLD_SESSIONS
+        and sessions_held is not None
+        and now.time() >= exec_window_start(policy)
+        and exit_arm.hold_closes(sessions_held, exit_arm.HOLD_SESSIONS[exit_name])
+    ):
+        return Decision(
+            "close_all", exit_arm.REASONS[exit_name], {"sessions_held": sessions_held, "pnl": pnl}
+        )
 
     return Decision("hold", "working", {"pnl": pnl, "exit_debit": exit_debit})
 
 
-def _trail(trade: dict, marks: list[dict], config: dict, policy: dict, now: datetime) -> dict | None:
+def _trail(
+    trade: dict, marks: list[dict], config: dict, policy: dict, now: datetime, floor: float
+) -> dict | None:
     """The exit arm's trailing exit on this tick: its detail when it closes, else None. Only on an
     executable tick, over the executable marks, the arming derived from them every time."""
     window = exec_window_start(policy)
@@ -476,7 +489,7 @@ def _trail(trade: dict, marks: list[dict], config: dict, policy: dict, now: date
         return None
     shares = [exit_arm.share_of_credit(credit, float(m["exit_debit"])) for m in executable]
     target = exit_arm.target_pct(trade.get("strategy") or "", config)
-    state = exit_arm.trail_state(shares, target, exit_arm.TRAIL_FLOORS[exit_arm.EXIT])
+    state = exit_arm.trail_state(shares, target, floor)
     if not state["closes"]:
         return None
     armed = executable[state["armed_at"]]

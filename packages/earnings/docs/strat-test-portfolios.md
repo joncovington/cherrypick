@@ -98,12 +98,13 @@ from 2026-12-21. A twin is the control's position with its own order id (`filter
 managed by the same loop under its own per-tick close cap. It is not a strat_test book: the readers
 here and the verdict leave it out, and it is read against its own control.
 
-## The exit arm
+## The exit arms
 
-Beside `strat_test:iron_condor`, the exit arm `exit:protect-breakeven:iron_condor` (`exit_arm.py`)
-holds a copy of every control entry from 2026-12-21, whatever the filtered arm decides. A twin is the
-control's position with its own order id (`exit-protect-breakeven-<control id>`), managed by the same
-loop with the protect-breakeven exit added and under its own per-tick close cap. It is not a strat_test
+Beside `strat_test:iron_condor`, the exit arm `exit:protect-breakeven:iron_condor`, and beside
+`strat_test:expected_move_butterfly`, `exit:hold-3:expected_move_butterfly` (`exit_arm.py`), each hold
+a copy of every control entry from 2026-12-21, whatever the filtered arm decides. A twin is the
+control's position with its own order id (`exit-<exit>-<control id>`), managed by the same loop with
+its one exit added and under its own per-tick close cap. It is not a strat_test
 book: the readers here and the verdict leave it out, and it is read against its own control.
 
 ## Reading the books side by side

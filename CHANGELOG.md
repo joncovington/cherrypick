@@ -24,6 +24,10 @@ beyond the latest release.
   exit: once a position has captured a quarter of its credit (half the 50% target), it closes if it
   falls back to breakeven. The control is unchanged, and the arm is shown on its own line and cards,
   never in an earnings total. The replay (`exit_replay`) and the arm share the rule.
+- **Earnings runs a day-3 time exit forward on the expected move butterfly.** From 2026-12-21,
+  `exit:hold-3:expected_move_butterfly` opens a copy of every butterfly control entry and closes any
+  still open at the first tick of the third session after entry, win or lose. The take-profit and the
+  expiry close still come first; the control is unchanged and the arm is never in an earnings total.
 - **A smoke no longer fails on arms its short sample cannot open.** When some arm traded, the
   queue passes a smoke's other empty arms, such as a VIX band or a rare signal the sample never
   met, with a warning that names them. The full study still fails on any arm judged on no trades
