@@ -816,7 +816,8 @@ class ChainStreamer:
                             "day_close_type=CASE WHEN excluded.day_close IS NOT NULL "
                             "  THEN excluded.day_close_type ELSE stream_summary.day_close_type END, "
                             "prev_day_close_type=CASE WHEN excluded.prev_day_close IS NOT NULL "
-                            "  THEN excluded.prev_day_close_type ELSE stream_summary.prev_day_close_type END, "
+                            "  THEN excluded.prev_day_close_type "
+                            "  ELSE stream_summary.prev_day_close_type END, "
                             "updated_at=excluded.updated_at",
                             (
                                 event.event_symbol,

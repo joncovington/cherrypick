@@ -144,7 +144,10 @@ CREATE TABLE IF NOT EXISTS measurement_breaks (
 """
 
 # Columns added after the first release, per table.
-_ADDED_COLUMNS: dict[str, dict[str, str]] = {"ladder_positions": {}, "ladder_snapshots": {"day_close": "REAL", "day_close_type": "TEXT"}}
+_ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "ladder_positions": {},
+    "ladder_snapshots": {"day_close": "REAL", "day_close_type": "TEXT"},
+}
 
 _ENV = "LADDER_DB_PATH"
 
