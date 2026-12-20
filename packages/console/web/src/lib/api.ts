@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { NO_HOLIDAYS } from "./marketProfile";
+import { sessionHolidaysFor } from "./marketProfile";
 import type {
   EarningsHistoryPayload,
   MarketHolidaysPayload,
@@ -353,11 +353,8 @@ export function useMorningReport(session?: string) {
   });
 }
 
-/**
- * The market holidays a symbol's live bars make no session on: core's NYSE holidays for a cash symbol,
- * none for a future ("/ES"), which trades a short session on some of them. While the calendar loads, or
- * when its bridge fails, this is the empty set and the weekend rule alone applies.
- */
+/** The market holidays a symbol's live bars make no session on (`sessionHolidaysFor`). A failed
+ *  calendar is asked again within a minute; a good one every six hours. */
 export function useSessionHolidays(symbol: string): ReadonlySet<string> {
   const futures = symbol.startsWith("/");
   const q = useQuery<MarketHolidaysPayload>({
@@ -365,10 +362,9 @@ export function useSessionHolidays(symbol: string): ReadonlySet<string> {
     enabled: !futures,
     queryFn: () => getJson<MarketHolidaysPayload>("/api/charts/market-holidays"),
     staleTime: 6 * 3_600_000,
-    refetchInterval: 6 * 3_600_000,
+    refetchInterval: (query) => (query.state.data?.available === true ? 6 * 3_600_000 : 60_000),
   });
-  const list = futures || q.data?.available !== true ? null : q.data.holidays;
-  return useMemo(() => (list === null ? NO_HOLIDAYS : new Set(list)), [list]);
+  return useMemo(() => sessionHolidaysFor(symbol, q.data), [symbol, q.data]);
 }
 
 /** The recorded profile bars: one symbol's newest `sessions` sessions, 5-minute bars, regular hours (the

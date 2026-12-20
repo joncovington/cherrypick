@@ -42,6 +42,20 @@ describe("market holidays bridge", () => {
     expect(out.available).toBe(false);
     expect(out.error).toBe("no python");
   });
+
+  it("does not remember a failure: the next request asks again", async () => {
+    let calls = 0;
+    setMarketHolidaysCaller(() => {
+      calls += 1;
+      return calls === 1
+        ? { ok: false, json: null, error: "timed out" }
+        : { ok: true, json: { ok: true, holidays: { "2027": ["2027-01-01"] } }, error: null };
+    });
+    expect((await readMarketHolidays(JAN_2027)).available).toBe(false);
+    const again = await readMarketHolidays(JAN_2027 + 1_000);
+    expect(again.available).toBe(true);
+    expect(again.holidays).toEqual(["2027-01-01"]);
+  });
 });
 
 const canRun = spawnSync(suitePython(), ["-c", "import cherrypick.core.calendar"], { encoding: "utf-8" }).status === 0;

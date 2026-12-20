@@ -1,4 +1,4 @@
-import type { CandleBar } from "@console/shared";
+import type { CandleBar, MarketHolidaysPayload } from "@console/shared";
 
 /**
  * One session's Market Profile (TPO), a MIRROR of `cherrypick.core.marketprofile.build_profile`.
@@ -118,9 +118,21 @@ const rowOf = (price: number, rowSize: number): number => Math.floor(price / row
 export const NO_HOLIDAYS: ReadonlySet<string> = new Set();
 
 /**
+ * The market holidays a symbol's live bars make no session on: the calendar's for a cash symbol, none
+ * for a future (a symbol starting "/", as "/ES" or the streamer's "/ESH27:XCME"), which trades a short
+ * session on some NYSE holidays. None while the calendar loads or when its bridge failed, so the
+ * weekend rule alone applies.
+ */
+export function sessionHolidaysFor(symbol: string, calendar: MarketHolidaysPayload | undefined): ReadonlySet<string> {
+  if (symbol.startsWith("/") || calendar?.available !== true) return NO_HOLIDAYS;
+  return new Set(calendar.holidays);
+}
+
+/**
  * The ET dates with a bar inside the regular session, oldest first, leaving out weekends and the given
  * market holidays (ISO dates). Core's `session_dates` has no such rule: it reads recorded broker bars,
- * where neither occurs. The browser also reads the live feed, which carries bars on both.
+ * where a cash symbol has no weekend or holiday session (a future's holiday sessions are real). The
+ * browser also reads the live feed, which carries bars on both.
  */
 export function sessionDates(bars: readonly CandleBar[], holidays: ReadonlySet<string>): string[] {
   const out = new Set<string>();

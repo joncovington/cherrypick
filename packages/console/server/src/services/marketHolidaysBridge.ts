@@ -22,7 +22,7 @@ function spawnCli(years: readonly number[]): Promise<SpawnedJson> {
 }
 
 let caller: Caller = spawnCli;
-const memo = new AsyncMemo<SpawnedJson>();
+const memo = new AsyncMemo<string[]>();
 
 /** Swap the subprocess out in tests. Pass nothing to restore the real one. */
 export function setMarketHolidaysCaller(fn?: Caller): void {
@@ -36,21 +36,29 @@ export function holidayYears(nowMs: number): number[] {
   return [year - 1, year, year + 1];
 }
 
-export async function readMarketHolidays(nowMs: number = Date.now()): Promise<MarketHolidaysPayload> {
-  const years = holidayYears(nowMs);
-  let spawned: SpawnedJson;
-  try {
-    spawned = await memo.get(years.join(","), TTL_MS, nowMs, () => caller(years));
-  } catch (e) {
-    return { available: false, years, holidays: [], error: e instanceof Error ? e.message : String(e) };
-  }
+/** The calendar's answer, flattened; throws on a failed or empty answer so the memo never keeps it. */
+async function load(years: readonly number[]): Promise<string[]> {
+  const spawned = await caller(years);
   const byYear = spawned.json?.["holidays"];
   if (!spawned.ok || byYear === null || typeof byYear !== "object") {
-    return { available: false, years, holidays: [], error: spawned.error ?? "calendar answered without holidays" };
+    throw new Error(spawned.error ?? "calendar answered without holidays");
   }
-  const holidays = Object.values(byYear as Record<string, unknown>)
+  return Object.values(byYear as Record<string, unknown>)
     .flatMap((list) => (Array.isArray(list) ? list : []))
     .filter((d): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d))
     .sort();
-  return { available: true, years, holidays };
+}
+
+/**
+ * The holidays for the years around `nowMs`. A failure is reported as unavailable, never as an empty
+ * calendar, and is not memoised: the next request asks again.
+ */
+export async function readMarketHolidays(nowMs: number = Date.now()): Promise<MarketHolidaysPayload> {
+  const years = holidayYears(nowMs);
+  try {
+    const holidays = await memo.get(years.join(","), TTL_MS, nowMs, () => load(years));
+    return { available: true, years, holidays };
+  } catch (e) {
+    return { available: false, years, holidays: [], error: e instanceof Error ? e.message : String(e) };
+  }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CandleBar, ProfileBarsPayload } from "@console/shared";
-import { sessionDates } from "../src/lib/marketProfile";
+import { sessionDates, sessionHolidaysFor } from "../src/lib/marketProfile";
 import { buildView, partialPeriods } from "../src/pages/Profile/profileView";
 import { recentProfiles, sessionProfiles } from "../src/pages/Intraday/profileOverlay";
 
@@ -64,5 +64,17 @@ describe("market holidays", () => {
     expect(p.latest?.session).toBe("2026-11-27");
     expect(p.prior?.session).toBe("2026-11-25");
     expect(recentProfiles(p, live, undefined, 5, HOLIDAYS).map((x) => x.session)).toEqual(["2026-11-25", "2026-11-27"]);
+  });
+
+  it("gives a cash symbol the calendar's holidays and a future none", () => {
+    const cal = { available: true, years: [2025, 2026, 2027], holidays: ["2026-11-26", "2026-12-25"] };
+    expect([...sessionHolidaysFor("SPY", cal)]).toEqual(["2026-11-26", "2026-12-25"]);
+    expect(sessionHolidaysFor("/ESH27:XCME", cal).size).toBe(0);
+    expect(sessionHolidaysFor("/ES", cal).size).toBe(0);
+  });
+
+  it("falls back to no holidays while the calendar loads or when its bridge fails", () => {
+    expect(sessionHolidaysFor("SPY", undefined).size).toBe(0);
+    expect(sessionHolidaysFor("SPY", { available: false, years: [], holidays: ["2026-12-25"], error: "x" }).size).toBe(0);
   });
 });
