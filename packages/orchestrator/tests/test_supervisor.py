@@ -1194,7 +1194,6 @@ def test_the_dolt_rule_reads_what_a_job_runs():
     assert jobspec.needs_dolt(_daily("technicals-land"))  # `-m cherrypick.technicals land`
     for verb in (
         ("earnings-calendar",),
-        ("earnings-record",),
         ("history", "land"),
         ("history", "fundamentals"),
     ):
@@ -1266,7 +1265,7 @@ def test_the_suites_own_dolt_readers_are_gated():
     steps = {s.id: s for j in by_id.values() for s in j.steps}
     for step_id in (
         "earnings-dolt-pull", "technicals-land", "technicals-history", "technicals-fundamentals",
-        "technicals-earnings-record", "technicals-earnings-calendar",
+        "technicals-earnings-calendar",
     ):  # fmt: skip
         assert jobspec.argv_reads_dolt(steps[step_id].argv), step_id
     assert not jobspec.argv_reads_dolt(steps["technicals-dollar-volume"].argv)

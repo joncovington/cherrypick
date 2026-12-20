@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### In detail
 
+- **The earnings record tab is retired.** Its forward record agreed with history (the direction read
+  right about half the time, the spread losing after costs), so `/screeners/earnings-record`, the
+  06:50 `technicals-earnings-record` job and the reaction-day marks `fetch_screener_greeks.py` took
+  for it are gone. Earnings strategies are judged in the earnings module. The calendar tab and its
+  suggested-spread reading stay; files already written under `~/.cherrypick` are left in place, and
+  a config's `technicals.earnings_record_at` is ignored.
 - **Earnings runs the protect-breakeven exit forward as a paper arm.** From 2026-12-21,
   `exit:protect-breakeven:iron_condor` opens a copy of every iron condor control entry and adds one
   exit: once a position has captured a quarter of its credit (half the 50% target), it closes if it

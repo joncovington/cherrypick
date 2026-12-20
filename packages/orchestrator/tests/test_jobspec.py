@@ -427,7 +427,6 @@ def test_derive_full_suite_job_table():
         "technicals-securities",
         "technicals-income-lists",
         "technicals-earnings-calendar",
-        "technicals-earnings-record",
         "technicals-earnings-history",
         "technicals-screeners",
         "technicals-skate",

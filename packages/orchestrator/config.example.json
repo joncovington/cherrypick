@@ -818,9 +818,7 @@
     "earnings_calendar_late_at": "23:40",
     "_comment_earnings_history_at": "Each earnings-calendar name's past reports (scripts/fetch_earnings_history.py): Dolt's report dates with Yahoo's filling the ones Dolt lacks (a Yahoo date within 20 days of a Dolt one is the same report), and for each the close before it, the reaction day's open, high, low and close, and the full ATM straddle on the first expiry after it (Dolt's monthlies; the full straddle, as the broker shows it, not the screens' 0.85), from the local Dolt. One file per name in technicals/earnings-calendar/history/ for the console's earnings rows; names whose report is more than 7 days past drop off the calendar and their files are removed. Network (Yahoo), no credential, one request per name a second apart; a 403 or 429 stops Yahoo for the run and a name keeps the file it had. A step of the evening pipeline after the calendar. Trading days, ET.",
     "earnings_history": true,
-    "earnings_history_at": "19:20",
-    "_comment_earnings_record_at": "The earnings calendar's forward record (python -m cherrypick.technicals earnings-record, local files and the local Dolt): each past announcement's move against the one-SD move the calendar showed the session before, whether a strong read called it, and the suggested spread entered on its entry session's last reading and marked on the reaction day and the next. Rebuilt whole each morning, after the 05:30 Dolt pull. Trading days, ET.",
-    "earnings_record_at": "06:50"
+    "earnings_history_at": "19:20"
   },
   "fundamentals": {
     "_comment": "packages/fundamentals (2026-10-29): the fair-value file and what feeds it, data/fundamentals/. ON wherever technicals and its history landing are (it reads technicals' bars and the local Dolt clones). A model estimate of value, tested 2018-26 with no edge, never a selector. ET, every day.",

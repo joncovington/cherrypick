@@ -16,7 +16,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | Charts | `/charts` | chart, setups | One chart for every symbol (live intraday candles with the recorded sessions' Market Profiles under them, or the technicals daily chart), and the setups the technicals package finds. |
 | GEX | `/gex` | gex, iv skew | Dealer gamma by strike for the recorded day, and the IV skew. Reads the market; trades nothing. |
 | GEX panel | `/gexpanel` | panel | Experimental, SPX only: a walls panel on the recorded data. |
-| Screeners | `/screeners` | two groups, nine tabs. Screens: earnings, earnings record, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, jade lizards, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
+| Screeners | `/screeners` | two groups, eight tabs. Screens: earnings, signal board, skate. Income lists: puts & calls, credit spreads, time spreads, jade lizards, fair value | The suite's own screens and income lists. The Dolt-backed tabs show a set-up card, not a blank, without Dolt. |
 | Compare | `/compare` | scorecard, arms, calendar, portfolio, slices, studies, signals, settings | Every arm and automation scored, every arm side by side, research studies side by side window by window, signals studied on the underlying, and any runs' settings side by side. The scorecard is the orchestrator's `scorecard` (`/api/compare/scorecard`, `readers/scorecard.ts`), passed through. Left off the rail in the simple view. |
 | Backtest | `/backtest` | studies, library, queue, sources, runs, data | Research studies and the queue. Fails closed: hidden unless the suite says the backtest feature is on (licensed data). Left off the rail in the simple view. |
 | System | `/system` | health, supervisor, data, environment, logs | The suite's own health, read-only. Left off the rail in the simple view. |
@@ -170,7 +170,7 @@ and never the module. Config always lists every toggle. Calendars, pmcc, curve a
 an `experimental` chip, listed once in `moduleOrder.ts`'s `EXPERIMENTAL_MODULES`. Flies, bwb, pmcc, curve, calendars and contango are retired and ship off, so a fresh install shows each as off until it is reinstated; Live → pmcc is the real account's view and stays.
 
 - **The Dolt-backed Screeners tabs are shown off, not hidden** (the user's choice):
-  earnings, earnings record, signal board and skate (`SCREENERS_NEED_DOLT`). With `features.technicals`
+  earnings, signal board and skate (`SCREENERS_NEED_DOLT`). With `features.technicals`
   false the tab renders `pages/Screeners/NeedsDolt.tsx` in place of its content: Dolt not set up
   (`capabilities.dolt`) gets the install steps and the INSTALL link, the switch off points to Config.
   A tab that vanished, or showed an empty table, read as "no data today"; a fresh install was told it
@@ -483,9 +483,9 @@ symbol, and the setups watchlist:
   (`names=all` is the way out). With no label it cuts nothing, because an unknown flag would empty
   it.
 
-**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — nine tabs in two
-groups, `screens` and `income lists`. Our own screens first: the earnings calendar, its forward record and the signal
-board. Then the income lists: short puts, covered calls and credit spreads, one tab each. 
+**Screeners** (`/screeners`; `lightbox/manifests/ScreenersLightbox.tsx`) — eight tabs in two
+groups, `screens` and `income lists`. Our own screens first: the earnings calendar, the signal
+board and skate. Then the income lists: short puts, covered calls and credit spreads, one tab each. 
 - **Jade lizards** (`JadeLizardTab.tsx`): technicals' `jade-lizards` list (income-lists version 4,
   `jadelizards.py`) through `readJadeLizardList` in `readers/incomeLists.ts`
   (`GET /api/screeners/own/jade-lizards[?day=]`), each row joined by put strike to manage's
@@ -577,15 +577,6 @@ board. Then the income lists: short puts, covered calls and credit spreads, one 
     the reaction day's close as a bar, its high and low, and its open; the upcoming report's whisker is
     the row's full straddle (the row's expected move over 0.85). The last 12 reports show by default,
     with 8 and all one click away. A date only Yahoo had is marked `*`. With no file the chart says so.
-
-  **The earnings record tab** (`EarningsRecordTab.tsx`, `readers/earningsRecord.ts`,
-  `GET /api/screeners/earnings-record`) is the calendar's forward record. It reads
-  `technicals earnings-record`'s `record.json` and decides nothing.
-  - **Per announcement:** the move against the expected move shown the session before, and whether a
-    strong read called it.
-  - **The spread's money**, in the suite's layout: signed entry and exit at mid, gross, fees and
-    slippage as their own columns, and net, with net at day 2 beside it.
-  - **Order:** a journal, newest first; it does not sort.
 
   **The signal board tab** (`SignalBoardTab.tsx`, `readers/signalBoard.ts`,
   `GET /api/screeners/board[?day=]`) reads `technicals board`'s per-session file and decides nothing:

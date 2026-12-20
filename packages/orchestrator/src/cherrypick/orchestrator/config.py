@@ -837,10 +837,6 @@ def technicals_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         # earnings rows. After the 19:10 calendar it reads. Network (Yahoo), no credential, paced.
         "earnings_history": bool(tc.get("earnings_history", True)),
         "earnings_history_at": tc.get("earnings_history_at", "19:20"),
-        # `earnings_record_at`: the calendar's forward record (`python -m cherrypick.technicals
-        # earnings-record`, local files and Dolt): what each past announcement did against what the
-        # calendar showed. Morning, once the 05:30 Dolt pull has landed the reaction day's close.
-        "earnings_record_at": tc.get("earnings_record_at", "06:50"),
         # `index_bars_at`: scripts/fetch_index_bars.py, the cash indexes' daily bars (SPX) from the
         # broker's candles, which Dolt does not carry. Ahead of `land_at`, so the previous session's
         # candle is final and lands the same morning.

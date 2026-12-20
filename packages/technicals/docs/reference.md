@@ -516,7 +516,6 @@ licensed option prices that stay local.
 | `python -m cherrypick.technicals income-lists [--day D] [--source FILE]` | Our own short-put and covered-call lists from the newest afternoon income chains: the strike nearest 16 delta within 0.05 (`cherrypick.core.incomerules`), at the working price, earnings against each trade's expiry; from version 2 also the untested credit-spread list (`creditspreads.py`), from version 4 the untested jade lizard list (`jadelizards.py`); `income-lists/<session>.json` (`.trial.json` with `--source`). |
 | `python -m cherrypick.technicals score-screeners [--rescore]` | The income screens' expiry, strike and return rules vs every saved list with its broker chain; one file per session in `screeners/`, totals printed. |
 | `python -m cherrypick.technicals skate [--day YYYY-MM-DD]` | The skate screen's fixed and by-expiry range bands for every options-tradable name, side and weekly expiry to 63 days, with each band's skate curve over history; `skate/<day>.json`. |
-| `python -m cherrypick.technicals earnings-record [--today D] [--dry-run]` | The earnings calendar's forward record: each past announcement's move against the expected move (0.85 × straddle) the calendar showed the session before, whether a strong read called it, and the suggested spread's money on its marks; `earnings-calendar/record.json`, rebuilt whole. Reads the local Dolt. |
 | `python -m cherrypick.technicals earnings-calendar [--day D] [--dry-run]` | The next 30 days' announcements for the console's earnings tab; one file per session in `earnings-calendar/`, a rerun replacing it. Reads the local Dolt. |
 | `python -m cherrypick.technicals study round7 [--workers N] [--count]` | Round 7: entering a bearing (frozen `bearing_table.py`) against random entry; `--count` gives frequencies only. |
 | `python -m cherrypick.technicals study round6 [--workers N] [--count]` | Round 6: a revision inside the strong bearing, against the same bearing without one; `--count` gives frequencies only. |
@@ -711,7 +710,7 @@ is reported and never fails the bands).
 The rest run daily under the same `technicals` block (times ET, each overridable by its `*_at` key):
 `technicals-index-bars` 06:00, `-history` 06:20, `-fundamentals` 06:25 (the fair-value file is
 packages/fundamentals', read here by path), `-report` 06:30,
-`-stage-lists` 06:35, `-stage-watchlists` 06:40 (off unless `technicals.stage_watchlists`; writes the broker's `cherrypick ...` watchlists), `-board` 06:45, `-earnings-record` 06:50, `-adjust-check` 06:55 (with the
+`-stage-lists` 06:35, `-stage-watchlists` 06:40 (off unless `technicals.stage_watchlists`; writes the broker's `cherrypick ...` watchlists), `-board` 06:45, `-adjust-check` 06:55 (with the
 landing; exit 1 is the watchdog's failed-job warning); in the evening `-sectors` 18:40,
 `-yahoo-adjusted` 19:45 (Yahoo, no credential; both follow `technicals.adjust_check`),
 `-dollar-volume` 18:35 (the one that needs no Dolt: it follows the block's own switch),

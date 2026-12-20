@@ -42,7 +42,7 @@ board, the end-of-day reviews and a morning pack, GEX history with a one-expiry 
 and the supervisor and watchdog files that make System read healthy.
 
 It also holds:
-- the earnings calendar and its forward record;
+- the earnings calendar;
 - the time-spread scan, built by manage's own `timespreads.build_all` from invented quotes;
 - the fair-value file, a small DCF whose bridge adds up;
 - a chart for each name, and the setups watchlist (technicals' own `chart.build` and `watchlist.rows`

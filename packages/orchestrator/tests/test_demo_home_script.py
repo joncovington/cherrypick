@@ -158,10 +158,7 @@ def test_the_market_pages_are_populated(homes):
     day = "2026-11-06"
     cal = read(home, "data", "technicals", "earnings-calendar", f"{day}.json")
     assert {r["symbol"] for r in cal["rows"]} <= ALLOWED_TRADE_NAMES and len(cal["rows"]) >= 3
-    record = read(home, "data", "technicals", "earnings-calendar", "record.json")
-    assert record["summary"]["announcements"] == len(record["rows"]) > 0
-    for r in record["rows"]:
-        assert 0 <= r["move_over_em"] and r["inside_em"] == (abs(r["move_pct"]) <= r["em_move_pct"])
+    assert not (home / "data" / "technicals" / "earnings-calendar" / "record.json").exists()
     scan = read(home, "data", "time-spreads", f"{day}.json")
     assert scan["shortlist"] and scan["structures"] and scan["passing"] == len(scan["shortlist"])
     fair = read(home, "data", "fundamentals", "valuation", f"{day}.json")
