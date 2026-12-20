@@ -16,6 +16,7 @@ import {
   useParamState,
   useScreenerBoxes,
   type ScreenerBox,
+  noRowLine,
 } from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
@@ -452,7 +453,7 @@ export function JadeLizardTab() {
             />
           )}
           {data && data.built && all.length > 0 && shown.length === 0 && <p className="muted">Nothing matches these filters.</p>}
-          {data && data.built && all.length === 0 && !halfDay && <p className="muted">No name cleared the rule this session.</p>}
+          {data && data.built && all.length === 0 && !halfDay && <p className="muted">{noRowLine(data.dropped)}</p>}
         </ScreenerCard>
       </Section>
       {box.node}

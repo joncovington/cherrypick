@@ -17,6 +17,7 @@ import {
   useParamState,
   useScreenerBoxes,
   type ScreenerBox,
+  noRowLine,
 } from "./ScreenerParts";
 import { Section } from "../../components/Section";
 import { WarnChip } from "../../components/WarnChip";
@@ -624,7 +625,7 @@ export function CreditSpreadTab() {
             />
           )}
           {data && data.built && all.length > 0 && shown.length === 0 && <p className="muted">Nothing matches these filters.</p>}
-          {data && data.built && all.length === 0 && <p className="muted">No setup entered on a recent close for any name this session.</p>}
+          {data && data.built && all.length === 0 && <p className="muted">{noRowLine(data.dropped)}</p>}
         </ScreenerCard>
       </Section>
       {box.node}

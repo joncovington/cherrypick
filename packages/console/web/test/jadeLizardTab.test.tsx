@@ -169,3 +169,10 @@ describe("the jade lizard list", () => {
     expect(html).toContain("put spread 95/90P");
   });
 });
+
+describe("an empty jade lizard day", () => {
+  it("names every reason no row was built", () => {
+    payload = { ...base([]), dropped: { "no 30-45 or 28-63 day monthly": 154 } };
+    expect(render()).toContain("No row this session: 154 no 30-45 or 28-63 day monthly.");
+  });
+});

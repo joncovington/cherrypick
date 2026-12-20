@@ -276,3 +276,11 @@ export function BoxOpenButton({ onOpen, children, label }: { onOpen: () => void;
     </button>
   );
 }
+
+/** An empty list's line: every reason no row was built, largest count first. */
+export function noRowLine(dropped: Record<string, number> | null | undefined): string {
+  const parts = Object.entries(dropped ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([why, n]) => `${n} ${why}`);
+  return parts.length ? `No row this session: ${parts.join(", ")}.` : "No row this session.";
+}
