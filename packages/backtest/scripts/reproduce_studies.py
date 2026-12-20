@@ -415,13 +415,15 @@ def _under(path: str, prefix: str) -> bool:
 def compare_folders(before: Path, after: Path, since: float) -> dict:
     """Compare the JSON files the run wrote (modified at or after `since`) with their recorded copies.
     A file whose recorded fingerprint is an older method has that fingerprint left out, the rest of
-    its `inputs` still compared, and is listed in `older_fingerprint`."""
+    its `inputs` still compared, and is listed in `older_fingerprint`. A file whose `inputs` moved is
+    listed in `inputs_moved`, read from all its moved paths, since `moved` keeps only the first."""
     written = {k: p for k, p in _json_files(after).items() if p.stat().st_mtime >= since}
     if not written:
         return {"status": "skipped", "why": "the run wrote no JSON file"}
     moved: dict[str, list[str]] = {}
     older: list[str] = []
     grew: list[str] = []
+    inputs_moved: list[str] = []
     for name, p in written.items():
         old = before / name
         if not old.is_file():
@@ -434,6 +436,8 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
             older.append(name)
             d = [x for x in d if not any(_under(x, prefix) for prefix in stale)]
         if d:
+            if any(x.startswith("inputs.") for x in d):
+                inputs_moved.append(name)
             moved[name] = d[:MAX_PATHS] + ([f"... {len(d) - MAX_PATHS} more"] if len(d) > MAX_PATHS else [])
             if _window_grew(recorded, now):
                 grew.append(name)
@@ -442,6 +446,8 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
         out["older_fingerprint"] = sorted(older)
     if grew:
         out["window_grew"] = sorted(grew)
+    if inputs_moved:
+        out["inputs_moved"] = sorted(inputs_moved)
     return out
 
 
@@ -608,7 +614,6 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
         out.update(compare_folders(keep, folder, since))
         if out["status"] == "differs":
             now, recorded = _corrections(scripts[-1]), _recorded_version(keep)
-            moved = [p for ps in out["moved"].values() for p in ps]
             # Most specific first. A grown window compared nothing, so no log explains it; a package's
             # log is the broadest explanation, so it is read last and never over a moved input.
             if out.get("window_grew") == sorted(out["moved"]):
@@ -618,7 +623,7 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
                 )
             elif now is not None and recorded is not None and now > recorded:
                 out.update(status="expected", why=f"its correction log grew from version {recorded} to {now}")
-            elif any(p.startswith("inputs.") for p in moved):
+            elif out.get("inputs_moved"):
                 # The study's own `inputs` fingerprint (the kit's `Inputs`) moved: its declared paths
                 # hold more or other data than when it ran, so the code is not what changed.
                 out.update(status="inputs_changed", why="the inputs it declared hold different data now")

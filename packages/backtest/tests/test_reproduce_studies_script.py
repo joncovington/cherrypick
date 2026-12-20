@@ -25,7 +25,7 @@ mode = sys.argv[2]
 if mode == "crash":
     raise SystemExit("TypeError: a chain had no forward")
 value = 2 if mode in ("moved", "moved-two", "more-data", "new-method-moved") else 1
-inputs = {"sha256": "b" if mode == "more-data" else "a"}
+inputs = {"sha256": "b" if mode.startswith("more-data") else "a"}
 if mode.startswith("new-method"):
     inputs = {"method": "read", "sha256": "c", "sessions": 3}
 if mode.startswith("nested"):
@@ -43,6 +43,8 @@ if mode == "still-provisional":
     doc["provisional"] = False
 if mode.startswith("window"):
     doc["window"] = ["2022-05-16", "2026-11-27" if mode == "window-grew" else "2026-11-13"]
+if mode == "more-data-wide":
+    doc["arms"].update({f"B{i:02d}": i for i in range(25)})
 out.write_text(json.dumps(doc))
 if mode == "moved-two":
     out.with_name("extra.json").write_text(json.dumps(doc))
@@ -176,6 +178,15 @@ def test_a_difference_with_its_declared_inputs_moved_is_inputs_changed(world):
     _queue(world, "more-data")
     out = _run(world)
     assert out["status"] == "inputs_changed" and "inputs.sha256" in out["moved"]["results.json"]
+
+
+def test_inputs_moved_past_the_reported_paths_is_still_inputs_changed(world):
+    # The report keeps the first paths of each file; the label reads every path, so an `inputs` move
+    # that sorts after many others (item160's came 327th) is not read as `differs`.
+    _queue(world, "more-data-wide")
+    out = _run(world)
+    assert "inputs.sha256" not in out["moved"]["results.json"]
+    assert out["status"] == "inputs_changed"
 
 
 def test_a_result_fingerprinted_by_the_older_method_is_compared_without_its_inputs(world):
