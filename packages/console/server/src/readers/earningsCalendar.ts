@@ -14,7 +14,7 @@
  * (`market-report/screener-greeks/earnings-legs/<date>/<HHMM>.json`) -- the latest reading taken OF
  * this calendar (`calendar_day`), not merely the newest file. That reading is taken the session
  * AFTER the calendar, so for a name reporting before that open it is a post-announcement price: such
- * a row shows the entry session's last reading instead, the one the forward record enters on, or,
+ * a row shows the entry session's last reading instead (the last before the report), or,
  * with none, the later reading marked `afterReport` (2026-10-21; NEE showed a 14:30 read taken hours
  * after its report).
  */
@@ -160,8 +160,7 @@ export function readTrades(config: ConsoleConfig, day: string): Map<string, Earn
 }
 
 /** The last reading taken ON the entry session, keyed `symbol|report date`, whichever calendar it
- *  read: the reading the forward record enters a spread on (`earnings_record._spread`), so the last
- *  one before the announcement. */
+ *  read: the last reading before the announcement, the one a spread would have entered on. */
 export function entryReading(config: ConsoleConfig, session: string): Map<string, EarningsTrade> {
   if (!DAY.test(session)) return new Map();
   let names: string[];

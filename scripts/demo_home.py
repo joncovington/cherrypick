@@ -2196,8 +2196,8 @@ def _sessions_after(d: date, n: int) -> date:
     return d
 
 
-def write_earnings_calendar(ctx: Ctx, mk: Market, taken: list[dict]) -> None:
-    """The evening calendar (Screeners, earnings) and its forward record (earnings record)."""
+def write_earnings_calendar(ctx: Ctx, mk: Market) -> None:
+    """The evening calendar (Screeners, earnings)."""
     use_this_checkout()
     from cherrypick.technicals import earnings_calendar as ec
 
@@ -2273,7 +2273,6 @@ def write_earnings_calendar(ctx: Ctx, mk: Market, taken: list[dict]) -> None:
             "rows": rows,
         },
     )
-    _write_earnings_record(ctx, mk, taken)
 
 
 def _write_earnings_legs(ctx: Ctx, rows: list[dict]) -> None:
@@ -2355,119 +2354,6 @@ def _record_leg(share: float, risk: float, fees: float, slip: float) -> dict:
         "net": money(gross - fees - slip),
         "risk": risk,
     }
-
-
-def _write_earnings_record(ctx: Ctx, mk: Market, taken: list[dict]) -> None:
-    """Each past announcement against its expected move, and the suggested spread's money on its marks."""
-    rng = ctx.rng("earnings-record")
-    reads = [
-        ("sb", "strong bull"),
-        ("bn", "bull"),
-        ("sbe", "strong bear"),
-        ("mx", "neutral"),
-        ("sb", "strong bull"),
-        ("bp", "pullback"),
-    ]
-    rows = []
-    for n, t in enumerate(taken):
-        sym = t["order_id"].split("-")[-1]
-        d = t["day"]
-        nxt = _next_trading_day(d)
-        em = round(rng.uniform(4.2, 7.8), 2)
-        move = round(rng.gauss(0, 1) * em * 0.85, 2)
-        edge, label = reads[n % len(reads)]
-        strong = edge in ("sb", "sbe")
-        right_way = (move > 0) == (edge == "sb")
-        spread = None
-        if strong:
-            width = 5.0
-            mid = round(width * rng.uniform(0.35, 0.6), 2)
-            risk = money(mid * 100)
-            fees = round(rng.uniform(2.6, 5.2), 2)
-            slip = round(rng.uniform(1.5, 4.5), 2)
-
-            react = _record_leg(
-                rng.uniform(0.2, 1.9) if right_way else rng.uniform(0.0, 0.9), risk, fees, slip
-            )
-            day2 = _record_leg(max(0.0, react["exit"] / risk + rng.uniform(-0.25, 0.2)), risk, fees, slip)
-            spread = {
-                "state": "entered",
-                "kind": "debit",
-                "right": "C" if edge == "sb" else "P",
-                "expiry": _third_friday(
-                    (d + timedelta(days=45)).year, (d + timedelta(days=45)).month
-                ).isoformat(),
-                "strikes": [round(mk.close[sym][d]), round(mk.close[sym][d]) + (5 if edge == "sb" else -5)],
-                "entry_reading": f"{d.isoformat()}/1545.json",
-                "entry_mid": mid,
-                "liquid_at_entry": True,
-                "react": react,
-                "day2": day2,
-            }
-        rows.append(
-            {
-                "symbol": sym,
-                "company": COMPANIES[sym],
-                "date": d.isoformat(),
-                "calendar_day": mk.prev(d).isoformat(),
-                "timing": "amc",
-                "reaction_day": nxt.isoformat(),
-                "edge": edge,
-                "edge_label": label,
-                "liquidity_rank": [1, 1, 2, 1][SINGLE_NAMES.index(sym)],
-                "region": "US",
-                "move_pct": round(move, 2),
-                "em_move_pct": em,
-                "event_expiry": _friday_on_or_after(nxt).isoformat(),
-                "event_expiry_days": (_friday_on_or_after(nxt) - nxt).days,
-                "move_over_em": round(abs(move) / em, 2),
-                "inside_em": abs(move) <= em,
-                "direction_right": right_way if strong else None,
-                "spread": spread,
-            }
-        )
-
-    def totals(which: str) -> dict:
-        legs = [r["spread"][which] for r in rows if r["spread"]]
-        net = sum(x["net"] for x in legs)
-        risk = sum(x["risk"] for x in legs)
-        return {
-            "n": len(legs),
-            "net": money(net),
-            "won": round(sum(1 for x in legs if x["net"] > 0) / len(legs), 4) if legs else None,
-            "return_on_risk": round(net / risk, 4) if risk else None,
-        }
-
-    ratios = sorted(r["move_over_em"] for r in rows)
-    strong_rows = [r for r in rows if r["direction_right"] is not None]
-    write_json(
-        ctx.p("data", "technicals", "earnings-calendar", "record.json"),
-        {
-            "as_of": ctx.iso(ctx.day, "19:10"),
-            "summary": {
-                "announcements": len(rows),
-                "measured_moves": len(rows),
-                "compared": len(rows),
-                "inside_em": round(sum(1 for r in rows if r["inside_em"]) / len(rows), 4),
-                "median_move_over_em": ratios[len(ratios) // 2] if ratios else None,
-                "earnings_week": {
-                    "max_days": 7,
-                    "n": len(rows),
-                    "inside_em": round(sum(1 for r in rows if r["inside_em"]) / len(rows), 4),
-                    "median_move_over_em": ratios[len(ratios) // 2] if ratios else None,
-                },
-                "strong_reads": len(strong_rows),
-                "direction_right": round(
-                    sum(1 for r in strong_rows if r["direction_right"]) / len(strong_rows), 4
-                )
-                if strong_rows
-                else None,
-                "spreads_react": totals("react"),
-                "spreads_day2": totals("day2"),
-            },
-            "rows": rows,
-        },
-    )
 
 
 def write_time_spreads(ctx: Ctx, mk: Market) -> None:
@@ -2985,14 +2871,14 @@ def build(out: Path, seed: int, day: date, days: int, second_login: bool = False
     mk = Market(ctx)
     write_configs(ctx)
     write_meic(ctx, mk)
-    taken = write_earnings(ctx, mk)
+    write_earnings(ctx, mk)
     write_weeklyput(ctx, mk)
     write_manage(ctx, mk)
     write_stream_cache(ctx, mk)
     write_screeners(ctx, mk)
     write_gex(ctx, mk)
     write_reports(ctx)
-    write_earnings_calendar(ctx, mk, taken)
+    write_earnings_calendar(ctx, mk)
     write_time_spreads(ctx, mk)
     write_valuation(ctx, mk)
     write_charts(ctx, mk)

@@ -442,7 +442,6 @@ export const CHARTS_SLIDES = [
  *  tab, how well our rules matched the vendor's, was retired on 2026-10-19 (`packages/technicals/docs/reference.md`). */
 export const SCREENERS_SLIDES = [
   { id: "earnings", label: "earnings" },
-  { id: "earnings-record", label: "earnings record" },
   { id: "board", label: "signal board" },
   { id: "skate", label: "skate" },
   { id: "income", label: "puts & calls" },
@@ -672,9 +671,9 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
   charts: { slides: CHARTS_SLIDES },
   screeners: {
     slides: SCREENERS_SLIDES,
-    simple: ["earnings", "earnings-record", "board", "skate", "income", "credit-spreads", "time-spreads", "jade-lizards", "valuation"],
+    simple: ["earnings", "board", "skate", "income", "credit-spreads", "time-spreads", "jade-lizards", "valuation"],
     groups: [
-      { label: "screens", ids: ["earnings", "earnings-record", "board", "skate"] },
+      { label: "screens", ids: ["earnings", "board", "skate"] },
       // Named for what the lists hold, not their source: they were the vendor's until 2026-10-24 and
       // are our own since, under the same names.
       { label: "income lists", ids: ["income", "credit-spreads", "time-spreads", "jade-lizards", "valuation"] },

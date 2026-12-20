@@ -1,5 +1,4 @@
 import { EarningsCalendarTab } from "../../pages/Screeners/EarningsCalendarTab";
-import { EarningsRecordTab } from "../../pages/Screeners/EarningsRecordTab";
 import { CreditSpreadTab } from "../../pages/Screeners/CreditSpreadTab";
 import { NeedsDolt } from "../../pages/Screeners/NeedsDolt";
 import { IncomeListsTab } from "../../pages/Screeners/OwnListTab";
@@ -48,15 +47,6 @@ export const slides: SlideDef[] = [
     render: () => (
       <NeedsDolt slide="earnings" label="earnings">
         <EarningsCalendarTab />
-      </NeedsDolt>
-    ),
-  },
-  {
-    id: "earnings-record",
-    label: "earnings record",
-    render: () => (
-      <NeedsDolt slide="earnings-record" label="earnings record">
-        <EarningsRecordTab />
       </NeedsDolt>
     ),
   },

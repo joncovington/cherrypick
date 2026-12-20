@@ -88,7 +88,6 @@ import type {
   TechnicalsChartPayload,
   TechnicalsWatchlist,
   EarningsCalendarPayload,
-  EarningsRecordPayload,
   SignalBoardPayload,
   SkatePayload,
   SkateRecordPayload,
@@ -427,15 +426,6 @@ export function useEarningsHistory(symbol: string) {
     queryKey: ["earnings-history", symbol],
     queryFn: () => getJson<EarningsHistoryPayload>(`/api/screeners/earnings-history/${encodeURIComponent(symbol)}`),
     staleTime: 900_000,
-  });
-}
-
-export function useEarningsRecord() {
-  return useQuery<EarningsRecordPayload>({
-    queryKey: ["earnings-record"],
-    queryFn: () => getJson<EarningsRecordPayload>("/api/screeners/earnings-record"),
-    // Rebuilt once a morning.
-    refetchInterval: 900_000,
   });
 }
 

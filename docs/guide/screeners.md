@@ -1,9 +1,9 @@
 # Screeners
 
 Screeners is where the suite lists candidates: names and option trades that fit a rule, shown for you to
-judge. The page is `/screeners`, with nine tabs: `/screeners/earnings`, `/screeners/earnings-record`,
+judge. The page is `/screeners`, with eight tabs: `/screeners/earnings`,
 `/screeners/board`, `/screeners/skate`, `/screeners/income`, `/screeners/credit-spreads`,
-`/screeners/time-spreads`, `/screeners/jade-lizards` and `/screeners/valuation`. The first four are screens
+`/screeners/time-spreads`, `/screeners/jade-lizards` and `/screeners/valuation`. The first three are screens
 of our own. The next five are lists of option trades, with fair value as the odd one out. (The older addresses
 `/screeners/short-puts` and `/screeners/covered-calls` open the income tab on its own list.)
 
@@ -28,10 +28,6 @@ thresholds.
   move and a suggested spread with its legs. Windows `Today`, `Next 7 days` and `Next 30 days`. Open a row
   to see the name's past reports under it (the last 8 or 12, or every one held): each report's straddle,
   the reaction day's close, high and low, and a strip of totals.
-- **earnings record** (`/screeners/earnings-record`) is the same calendar checked against what happened: a
-  **forward check** of tiles (how often the move stayed inside the expected move, how often the direction
-  was right, net on the spread) and a **journal** of every past announcement, each row opening the
-  spread's money (entry, exit, gross, fees, slippage, net).
 - **signal board** (`/screeners/board`) is two cards, **bullish** and **bearish**: each name with a count of
   the methods that agree on that side (stage, sector rotation, the trend scan, analyst revisions), at a
   minimum count you pick. A tie has no side and is not listed.
@@ -69,15 +65,15 @@ thresholds.
   statements, in views `valued`, `pmcc` and `all`. Each row shows price, fair value, **reach** and
   **stretch**. Opening a name shows the whole model.
 
-On a new install, and on the demo, the earnings calendar, earnings record, time spreads and fair value
+On a new install, and on the demo, the earnings calendar, time spreads and fair value
 tabs are empty until the first nightly runs have written them. They say what they are waiting for, for
 example "No calendar written yet: the earnings-calendar job runs at 19:10 ET on trading days." The skate
-quotes are taken at 12:00 and 15:05 ET, the income chains at 14:45 ET (list built at 15:10), the board at
-06:45 and the earnings record at 06:50.
+quotes are taken at 12:00 and 15:05 ET, the income chains at 14:45 ET (list built at 15:10), and the board at
+06:45.
 
 ### Which tabs need Dolt
 
-Dolt is the free local market-data store the installer can set up. **earnings**, **earnings record**,
+Dolt is the free local market-data store the installer can set up. **earnings**,
 **signal board**, **skate**, **credit spreads** and **fair value** are built from it. If the technicals
 engines are off because Dolt is not set up, those tabs say "The ... tab needs Dolt" and how to set it up:
 run the installer again and say yes to the Dolt step, then the tab fills after the next evening's technicals
@@ -90,7 +86,7 @@ only; jade lizards use the afternoon income chains).
 
 | Tab | Flag |
 | --- | --- |
-| earnings, earnings record | `no edge in history` |
+| earnings | `no edge in history` |
 | signal board | `not a tested signal` |
 | skate | `not a tested edge` |
 | puts & calls | `no tested edge` (short puts), `not refuted, not an edge` (covered calls) |

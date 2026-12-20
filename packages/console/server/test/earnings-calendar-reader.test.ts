@@ -257,7 +257,7 @@ describe("readEarningsCalendar", () => {
       { ...spread("UNK", 0.9), date: "2026-10-22" },
     ]);
     const rows = Object.fromEntries(readEarningsCalendar(config, "2026-10-20").rows.map((r) => [r.symbol, r]));
-    // NEE: the entry session's last reading stands in, as the forward record enters on it.
+    // NEE: the entry session's last reading stands in: the last before the report.
     expect(rows["NEE"]!.trade).toMatchObject({ mid: 1.06, takenOn: "2026-10-20", afterReport: false });
     // LATE: no reading before the report, so the later one, marked.
     expect(rows["LATE"]!.trade).toMatchObject({ mid: 3.0, takenOn: "2026-10-21", afterReport: true });
