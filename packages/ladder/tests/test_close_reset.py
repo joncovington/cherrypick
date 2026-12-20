@@ -232,3 +232,17 @@ class _FakeEt:
 
     def __getattr__(self, name):
         return getattr(self._real, name)
+
+
+# --------------------------------------------------------------------------- the close's own trail
+def test_each_tick_records_the_sessions_day_close_as_the_cache_holds_it(config, ledger, cache):
+    """#2157: the snapshot keeps the session's running `day_close` beside the quote, so a few
+    sessions show when the close settles. Recorded whatever the arms, `close_reset` or not."""
+    cache.summary("TQQQ", THU, day_close=100.0).quote("TQQQ", 99.0, 99.1)
+    _tick(config, ledger, cache, FRI, "15:59")
+    cache.summary("TQQQ", FRI, day_close=95.2)
+    _tick(config, ledger, cache, FRI, "16:01")
+    cache.summary("TQQQ", FRI, day_close=95.0)
+    _tick(config, ledger, cache, FRI, "19:30")
+    rows = ledger.execute("SELECT ts, day_close FROM ladder_snapshots ORDER BY id").fetchall()
+    assert [r["day_close"] for r in rows] == [None, 95.2, 95.0]
