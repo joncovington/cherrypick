@@ -167,6 +167,24 @@ const PERIOD_SECONDS: Record<CandlePeriod, number> = { "1m": 60, "5m": 300, "15m
  * The readout's histogram note: how many of the sessions asked for are drawn, and when fewer, why. A
  * session can be built but not drawn (older than the candles this width loads), or not held at all.
  */
+/** What the sessions framing keys on: the series and the choice. */
+export interface FrameKey {
+  symbol: string;
+  period: string;
+  sessions: number;
+  profile: boolean;
+}
+
+/**
+ * Whether a change to one session (or the profile off) puts the chart back on its opening view. Only
+ * a new series or a change of the sessions choice does: turning the profile off keeps the span the
+ * sessions framed, and the first draw frames itself.
+ */
+export function resetsToOpeningView(prev: FrameKey | null, next: FrameKey): boolean {
+  if (prev === null) return false;
+  return prev.symbol !== next.symbol || prev.period !== next.period || prev.sessions !== next.sessions;
+}
+
 export function histogramNote(h: { asked: number; drawn: number; sessions: readonly string[] }): string {
   const span = h.sessions.length > 1 ? ` (${sessionLabel(h.sessions[0]!)}–${sessionLabel(h.sessions.at(-1)!)})` : "";
   const head = `histograms: ${h.drawn} of ${h.asked} sessions${span}`;
@@ -270,7 +288,7 @@ function LiveCandles({
   const seriesRef = useRef<ISeriesApi<"Candlestick", Time> | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   // What the sessions framing last fitted: the series and choice, and how many sessions it reached.
-  const framedRef = useRef<{ key: string; reached: number }>({ key: "", reached: 0 });
+  const framedRef = useRef<{ key: FrameKey | null; reached: number }>({ key: null, reached: 0 });
   const histRef = useRef<ProfileHistogram | null>(null);
   const linesRef = useRef<{ key: string; lines: IPriceLine[] }>({ key: "", lines: [] });
 
@@ -347,17 +365,17 @@ function LiveCandles({
   useEffect(() => {
     const chart = chartRef.current;
     if (chart === null || drawnCount === 0) return;
-    const key = `${symbol}|${period}|${sessions}|${profile}`;
+    const key: FrameKey = { symbol, period, sessions, profile };
     const prev = framedRef.current;
     const bars = wsClient.getCandles(symbol, period);
     if (sessions <= 1 || !profile) {
-      // The first draw frames itself; only a change back to one session needs this.
-      if (prev.key !== "" && prev.key !== key)
+      if (resetsToOpeningView(prev.key, key))
         chart.timeScale().setVisibleLogicalRange({ from: bars.length - INITIAL_BARS, to: bars.length + 5 });
       framedRef.current = { key, reached: 1 };
       return;
     }
-    if (prev.key === key && onChart <= prev.reached) return;
+    const same = prev.key !== null && !resetsToOpeningView(prev.key, key) && prev.key.profile === profile;
+    if (same && onChart <= prev.reached) return;
     const anchors = sessionAnchors(
       bars,
       recent.slice(0, -1).map((p) => p.session),
@@ -460,7 +478,7 @@ function LiveCandles({
       wsClient.releaseCandles(symbol, period);
       seriesRef.current = null;
       chartRef.current = null;
-      framedRef.current = { key: "", reached: 0 };
+      framedRef.current = { key: null, reached: 0 };
       histRef.current = null;
       linesRef.current = { key: "", lines: [] };
       chart.timeScale().unsubscribeVisibleTimeRangeChange(onRange);
