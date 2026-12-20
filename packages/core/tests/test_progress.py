@@ -177,6 +177,12 @@ def test_every_live_child_joins_the_view_outermost_first(tmp_path, monkeypatch):
     assert [p["name"] for p in view["phases"]] == ["studies", "replay", "sessions"]
     assert view["fraction"] == pytest.approx(3 / 4, abs=1e-4)
     assert "sessions 3/4" in view["line"]
+    # The chip reads the innermost split, the runner's symbol, not the reproduce run's study key.
+    (tmp_path / "q9.json").write_text(json.dumps({**base, "job": "reproduce", "parent": None,
+        "started_at": 100.0, "updated_at": 100.0, "phases": [{"name": "studies", "done": 0, "total": 1,
+        "started_at": 100.0, "by": {"item149": {"done": 0, "total": 1}}}]}), encoding="utf-8")
+    view = progress.read_job("q9", tmp_path, now=500.0)
+    assert view["by_symbol"] == {"SPX": {"done": 3, "total": 4, "share": 0.75}}
 
 
 def test_the_eta_comes_from_the_overall_fraction(tmp_path, monkeypatch):

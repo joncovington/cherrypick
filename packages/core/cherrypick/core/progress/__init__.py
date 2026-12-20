@@ -34,7 +34,7 @@ wrote a final state).
 
 **Per symbol.** A phase may split its count by key (`phase(..., by={"SPX": 120, "QQQ": 80})`,
 `advance(..., key="SPX")`): the view's `by_symbol` is each key's done, total and share, read from the
-outermost phase that splits, and the line names the key being worked on with its own count. Every
+innermost phase that splits, and the line names the key being worked on with its own count. Every
 fetch and study reports both the whole and each symbol.
 
 Telemetry, never a dependency: a write that fails is skipped, and nothing here raises into the job.
@@ -453,9 +453,9 @@ def track(
 
 
 def _by_symbol(phases: list[dict]) -> dict[str, dict] | None:
-    """Each key's done, total and share, from the outermost phase that splits its count; None when
-    none does."""
-    for p in phases:
+    """Each key's done, total and share, from the innermost phase that splits its count (a runner's
+    symbols, not the study key of the reproduce run around it); None when none does."""
+    for p in reversed(phases):
         by = p.get("by")
         if by:
             return {
