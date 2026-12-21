@@ -130,6 +130,8 @@ decisions per symbol, one shared account-wide risk budget.
   row will not save raises the suite halt flag.
 - **The module never talks to a notification channel.** CRITICAL lines go to `live_criticals.jsonl`,
   which `--status` and the watchdog read.
+- **A blown-out quote holds the loop's own stop for one tick** (`stop_blowout_multiple`, paper's rule),
+  never a force-close, a settlement or a resting stop.
 - **Resting stops (`live.resting_stop`) ship off.** Switching them on is a measurement boundary against
   live-shadow. A side's resting stop is cancelled and confirmed before the loop closes it, so a side
   never has two closes.

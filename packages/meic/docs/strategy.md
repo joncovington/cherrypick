@@ -84,6 +84,7 @@ Tastytrade does not support exchange-level multi-leg stop orders for combo ICs, 
 
 ```
 per-side stop fires when that side's cost reaches:  stop_trigger_ratio × net_credit   (default 0.95)
+held one tick when a leg's quote blows out:         spread ≥ stop_blowout_multiple × its last tick's  (default 3)
 closing limit price:  (short_ask − long_bid) × stop_limit_ratio                        (default 1.02 — prices slightly past the crossing price so it stays marketable)
 ```
 

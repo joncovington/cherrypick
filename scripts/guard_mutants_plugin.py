@@ -463,7 +463,36 @@ def _any_adapted_batch(_scout, derived, copy_id):
     return dict(next(c for c in derived.get("candidates") or [] if c.get("id") == copy_id))
 
 
+def _blowout_reference_uncapped(trade, now_s):
+    """MEIC's blown-out-quote reference, read even when the last priced tick already held a stop."""
+    import json
+
+    from cherrypick.meic import paper
+
+    try:
+        ref = json.loads(trade.get("stop_quote_ref") or "null")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(ref, dict):
+        return None
+    age = now_s - float(ref.get("t") or 0)
+    return ref if 0 < age <= paper.BLOWOUT_REF_MAX_AGE_S else None
+
+
+def _blowout_reference_never_stale(trade, _now_s):
+    """MEIC's blown-out-quote reference, read however old it is."""
+    import json
+
+    try:
+        ref = json.loads(trade.get("stop_quote_ref") or "null")
+    except (TypeError, ValueError):
+        return None
+    return ref if isinstance(ref, dict) and not ref.get("skipped") else None
+
+
 REPLACEMENTS = {
+    "blowout_reference_uncapped": lambda: _blowout_reference_uncapped,
+    "blowout_reference_never_stale": lambda: _blowout_reference_never_stale,
     "meic_bands_moved": lambda: (("low", 17.0), ("elevated", 24.0), ("high", 34.0), ("crisis", float("inf"))),
     "always_true": lambda: _always_true,
     "never_a_leftover": lambda: 10**12,
@@ -1161,6 +1190,24 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.meic.live_loop",
         attr="_sweep_orphans",
         replacement="no_orphans",
+    ),
+    Mutant(
+        id="meic-stop-skip-capped",
+        breaks="a blown-out quote holds a stop tick after tick, so a market that stays wide never stops",
+        package="meic",
+        tests=("tests/test_stop_quote_blowout.py::test_a_stop_is_never_skipped_two_ticks_running",),
+        module="cherrypick.meic.paper",
+        attr="_blowout_reference",
+        replacement="blowout_reference_uncapped",
+    ),
+    Mutant(
+        id="meic-stop-skip-needs-fresh-reference",
+        breaks="a stop is held against a quote reference from long ago",
+        package="meic",
+        tests=("tests/test_stop_quote_blowout.py::test_a_stale_or_missing_reference_checks_as_today",),
+        module="cherrypick.meic.paper",
+        attr="_blowout_reference",
+        replacement="blowout_reference_never_stale",
     ),
     Mutant(
         id="meic-live-entries-per-day",

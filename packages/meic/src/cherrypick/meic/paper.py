@@ -1614,6 +1614,42 @@ def _at_most_wing(cost: float, wing: float | None) -> float:
     return min(cost, float(wing))
 
 
+#: A blown-out quote (#2170). A leg is blown out when its spread is at least `stop_blowout_multiple`
+#: times its spread on the last priced tick, and wider by at least `BLOWOUT_FLOOR_FRAC` of the
+#: condor's net credit. A side whose stop would fire with one of its legs blown out is held that
+#: tick. The reference is the row's `stop_quote_ref`, valid for `BLOWOUT_REF_MAX_AGE_S` on the
+#: engine's clock; a tick that held a stop is never followed by another held one.
+BLOWOUT_MULTIPLE_DEFAULT = 3.0
+BLOWOUT_FLOOR_FRAC = 0.10
+BLOWOUT_REF_MAX_AGE_S = 90
+
+
+def _blowout_multiple(params: dict) -> float | None:
+    """The arm's `stop_blowout_multiple` (default `BLOWOUT_MULTIPLE_DEFAULT`); None when it is
+    null or 0, which is the rule off."""
+    m = params.get("stop_blowout_multiple", BLOWOUT_MULTIPLE_DEFAULT)
+    return float(m) if m else None
+
+
+def _blowout_reference(trade: dict, now_s: float) -> dict | None:
+    """The row's reference, when it is fresh enough to hold a stop against and the last priced tick
+    held none: None otherwise (no reference, a stale one, unreadable, or the cap)."""
+    try:
+        ref = json.loads(trade.get("stop_quote_ref") or "null")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(ref, dict) or ref.get("skipped"):
+        return None
+    age = now_s - float(ref.get("t") or 0)
+    return ref if 0 < age <= BLOWOUT_REF_MAX_AGE_S else None
+
+
+def _leg_blown(spread: float, ref_spread, multiple: float, floor: float) -> bool:
+    if ref_spread is None:
+        return False
+    return spread >= multiple * ref_spread and spread - ref_spread >= floor
+
+
 #: A resting stop's limit above its trigger, as a fraction of the trigger (live's default too:
 #: `live_loop.RESTING_STOP_DEFAULT_OFFSET_FRAC`).
 RESTING_STOP_LIMIT_FRAC = 0.10
@@ -1869,14 +1905,50 @@ def evaluate_open_trade(
         call_exit = call_fill if call_fill is not None else call_exit
         put_exit = put_fill if put_fill is not None else put_exit
 
+    # A blown-out quote holds the loop's own stop for one tick (#2170): a minute whose quotes blow
+    # out across the chain while the underlying barely moves stops sides the next minute's quotes
+    # would not. Never a resting stop: an order at the broker fires whatever the loop decides.
+    skipped: list[str] = []
+    blowout = {}
+    multiple = _blowout_multiple(params)
+    if multiple and not params.get("stop_resting"):
+        now_s = _now_et().timestamp()
+        spreads = {
+            "put": [round(_leg_spread(sq), 4), round(_leg_spread(lpq), 4)],
+            "call": [round(_leg_spread(cq), 4), round(_leg_spread(lcq), 4)],
+        }
+        ref = _blowout_reference(trade, now_s)
+        if ref is not None:
+            floor = BLOWOUT_FLOOR_FRAC * net_credit
+            for side, fired in (("put", put_trigger), ("call", call_trigger)):
+                was = ref.get(side) or [None, None]
+                if fired and any(
+                    _leg_blown(sp, was[i] if i < len(was) else None, multiple, floor)
+                    for i, sp in enumerate(spreads[side])
+                ):
+                    skipped.append(side)
+            put_trigger = put_trigger and "put" not in skipped
+            call_trigger = call_trigger and "call" not in skipped
+        blowout = {
+            "stop_quote_ref": json.dumps({"t": now_s, **spreads, "skipped": bool(skipped)}),
+            "stop_skipped": skipped,
+        }
+
     # Every return carries the per-side cost-to-close observed this iteration, including "hold", so
     # the caller can keep a running maximum. Without it nothing records how far a side ran, and no
     # alternative stop threshold can ever be evaluated after the fact — the same instrumentation gap
     # that made the GEX gates unmeasurable.
+    # A held side writes no mark: a running maximum past its trigger with no stop would read, to
+    # the stop derivation, as a stop the rule missed.
     marks = {
-        "put_cost_now": round(_at_most_wing(put_cost, put_wing), 4) if put_open else None,
-        "call_cost_now": round(_at_most_wing(call_cost, call_wing), 4) if call_open else None,
+        "put_cost_now": round(_at_most_wing(put_cost, put_wing), 4)
+        if put_open and "put" not in skipped
+        else None,
+        "call_cost_now": round(_at_most_wing(call_cost, call_wing), 4)
+        if call_open and "call" not in skipped
+        else None,
         **touch_updates,
+        **blowout,
     }
 
     if call_trigger and put_trigger:
@@ -2405,6 +2477,41 @@ def _touch_updates(decision: dict) -> dict:
     return {k: decision[k] for k in keys if k in decision}
 
 
+def _blowout_updates(trade: dict, decision: dict, now: str, db_path: str) -> dict:
+    """The blown-out quote's reference for the row, and the count of stops it held (#2170), with one
+    `loop_log` row per held side (best effort, like `_log_arm_divergence`). Empty with the rule off."""
+    out = {}
+    if decision.get("stop_quote_ref"):
+        out["stop_quote_ref"] = decision["stop_quote_ref"]
+    held = decision.get("stop_skipped") or []
+    if not held:
+        return out
+    out["stop_skips"] = int(trade.get("stop_skips") or 0) + 1
+    out["last_stop_skip_at"] = now
+    try:
+        import sqlite3 as _sq
+
+        conn = _meic_db.tune_scratch(_sq.connect(db_path))
+        for side in held:
+            conn.execute(
+                "INSERT INTO loop_log (loop_time, loop_date, symbol, action, reasoning, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    now,
+                    trade.get("trade_date"),
+                    trade.get("symbol"),
+                    "stop_skipped_quote_blowout",
+                    f"{trade['ic_order_id']} {side} stop held: a leg's quote blew out",
+                    now,
+                ),
+            )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+    return out
+
+
 def _row_quantity(trade: dict) -> int:
     """The contracts a row holds (`quantity`; 1 when unset, as on rows from before it was read)."""
     try:
@@ -2437,7 +2544,11 @@ def _apply_exit_decision(trade: dict, decision: dict, symbol: str, db_path: str)
     # high-water mark, and any first-touch instrumentation this iteration set (see
     # _first_touch_updates) — both are "carried on whatever write this tick already makes" data,
     # never their own separate _update_trade call.
-    carryover_updates = {**_max_cost_updates(trade, decision), **_touch_updates(decision)}
+    carryover_updates = {
+        **_max_cost_updates(trade, decision),
+        **_touch_updates(decision),
+        **_blowout_updates(trade, decision, now, db_path),
+    }
 
     if action == "hold":
         updates = dict(carryover_updates)

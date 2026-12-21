@@ -164,6 +164,8 @@
   "_stop_type_note": "spread (default, and currently the only supported mode): software stop monitors the IC's cost and closes the spread when the trigger ratio is hit. tastytrade does not support exchange-level multi-leg stop orders for combos.",
   "stop_trigger_ratio": 0.95,
   "_stop_trigger_ratio_note": "Fraction of net_credit at which a per-side stop triggers. Default 0.95 = stop fires when that side's cost reaches 95% of the total IC credit.",
+  "stop_blowout_multiple": 3.0,
+  "_stop_blowout_multiple_note": "A side's stop is held for one tick when one of its legs' spread is at least this many times its spread on the last priced tick (within 90 s) and wider by at least a tenth of the net credit: a one-minute quote blowout, not a move. The next tick always checks. Never holds a resting stop, a force-close or settlement. null or 0 turns it off. Hand-edit only.",
   "stop_limit_ratio": 1.02,
   "_stop_limit_ratio_note": "Cushion multiplier on the marketable closing debit ((short_ask - long_bid) * stop_limit_ratio) so the Day limit stays marketable even if the quote ticks against you before the order reaches the exchange. LIVE trading only -- paper closing fills now use slippage_frac_of_spread.",
   "slippage_frac_of_spread": 0.125,

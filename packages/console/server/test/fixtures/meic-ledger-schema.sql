@@ -118,6 +118,12 @@ CREATE TABLE ic_trades (
     --                        NOTE this DDL is split on semicolons - none may appear in comments.
     unmarked_iterations       INTEGER DEFAULT 0,
     last_unmarked_at          TEXT,
+    --   stop_quote_ref  the last priced tick's leg spreads and time (JSON), the reference a
+    --                   blown-out quote is measured against. stop_skips counts the ticks a side's
+    --                   stop was held on a blown-out quote, last_stop_skip_at the latest.
+    stop_quote_ref            TEXT,
+    stop_skips                INTEGER DEFAULT 0,
+    last_stop_skip_at         TEXT,
     --   slippage_dollars  cumulative modeled slippage conceded on this trade's fills (entry +
     --                     each priced exit). Slippage is linear in slippage_frac_of_spread, so
     --                     net P&L at a stressed 2x fraction = net - slippage_dollars exactly.

@@ -107,6 +107,7 @@ TABLE: tuple[Setting, ...] = (
     S("per_side_stop_management", "EXITS", "Stop each side", "on"),
     S("stop_trigger_ratio", "EXITS", "Stop at, of the credit", "x"),
     S("stop_limit_ratio", "EXITS", "Stop limit, of the credit", "x"),
+    S("stop_blowout_multiple", "EXITS", "Hold a stop when a quote widens by", "x"),
     S("max_stop_adjustments_per_ic", "EXITS", "Most stop adjustments"),
     S("stop_resting", "EXITS", "Resting stop", "on"),
     S("stop_resting_fill", "EXITS", "Resting stop fills at", "text"),

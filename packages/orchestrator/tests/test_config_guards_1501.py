@@ -163,7 +163,14 @@ def test_the_allow_list_is_exactly_what_the_config_page_offers():
 
 # --------------------------------------------------------------------------- MEIC's stop and delta settings
 @pytest.mark.parametrize(
-    "pointer", ["/stop_trigger_ratio", "/delta_target", "/delta_target_vix_low", "/live/resting_stop"]
+    "pointer",
+    [
+        "/stop_trigger_ratio",
+        "/stop_blowout_multiple",
+        "/delta_target",
+        "/delta_target_vix_low",
+        "/live/resting_stop",
+    ],
 )
 def test_meics_stop_and_delta_settings_are_guarded(home, pointer):
     out = save(home, "meic", pointer, 0.5)

@@ -174,6 +174,12 @@ CREATE TABLE IF NOT EXISTS ic_trades (
     --                        NOTE this DDL is split on semicolons - none may appear in comments.
     unmarked_iterations       INTEGER DEFAULT 0,
     last_unmarked_at          TEXT,
+    --   stop_quote_ref  the last priced tick's leg spreads and time (JSON), the reference a
+    --                   blown-out quote is measured against. stop_skips counts the ticks a side's
+    --                   stop was held on a blown-out quote, last_stop_skip_at the latest.
+    stop_quote_ref            TEXT,
+    stop_skips                INTEGER DEFAULT 0,
+    last_stop_skip_at         TEXT,
     --   slippage_dollars  cumulative modeled slippage conceded on this trade's fills (entry +
     --                     each priced exit). Slippage is linear in slippage_frac_of_spread, so
     --                     net P&L at a stressed 2x fraction = net - slippage_dollars exactly.
@@ -471,6 +477,11 @@ _ADDED_TRADE_COLUMNS = {
     # a stalled streamer from a quiet market — the flies fly_snapshots lesson.
     "unmarked_iterations": "INTEGER DEFAULT 0",
     "last_unmarked_at": "TEXT",
+    # A blown-out quote's reference and the stops it held (#2170): the last priced tick's leg
+    # spreads and time, the count of held stops and when the last one was held.
+    "stop_quote_ref": "TEXT",
+    "stop_skips": "INTEGER DEFAULT 0",
+    "last_stop_skip_at": "TEXT",
     # Cost-sensitivity instrumentation: cumulative modeled slippage dollars (entry +
     # priced exits). Linear in the slippage fraction, so stressed-2x net reads off it.
     "slippage_dollars": "REAL DEFAULT 0",
@@ -1179,6 +1190,10 @@ _UPDATABLE_TRADE_FIELDS = (
     # Feed-quality instrumentation — written when an iteration cannot mark the trade.
     "unmarked_iterations",
     "last_unmarked_at",
+    # Blown-out quote instrumentation — written on every priced tick while the rule is on.
+    "stop_quote_ref",
+    "stop_skips",
+    "last_stop_skip_at",
     # Cost-sensitivity instrumentation — accumulated on every priced exit.
     "slippage_dollars",
     # The settlement component of `fees`, written with it at expiry.
