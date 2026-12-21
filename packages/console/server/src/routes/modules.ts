@@ -72,7 +72,7 @@ import path from "node:path";
 import { readBwb, readBwbHistory, readBwbMeta } from "../readers/bwb.js";
 import { readCalendars, readCalendarsWeek, readCalendarsWeeks } from "../readers/calendars.js";
 import { readRegimeCuts } from "../readers/regimeCuts.js";
-import { readTradeReport } from "../readers/tradeReport.js";
+import { EARNINGS_REPORT, readTradeReport } from "../readers/tradeReport.js";
 import { isAgentSession, readFliesAgent, readFliesAgentPack } from "../readers/fliesAgent.js";
 import { readOpeningRange } from "../readers/openingRange.js";
 import { readCalendarsPolicies } from "../services/calendarsBridge.js";
@@ -428,6 +428,13 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const mode = q["mode"] === "live" ? "live" : "paper";
     const word = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9:._-]{1,80}$/.test(v) ? v : null);
     return readTradeReport(config, mode, word(q["arm"]), word(q["symbol"]));
+  });
+  // Earnings' trade-analysis report: paper only (the module has no live loop), so the route takes no
+  // `mode`; one scope of `data/earnings/trade_report-paper.json` as written, picked by `arm`.
+  app.get("/api/earnings/trade-report", async (req) => {
+    const q = (req.query as Record<string, unknown> | undefined) ?? {};
+    const arm = typeof q["arm"] === "string" && /^[A-Za-z0-9:._-]{1,80}$/.test(q["arm"]) ? q["arm"] : null;
+    return readTradeReport(config, "paper", arm, null, EARNINGS_REPORT);
   });
   // PMCC. No `mode` on any of these: the module has no live loop and no live store, so a mode
   // parameter could only ever name a book that does not exist.

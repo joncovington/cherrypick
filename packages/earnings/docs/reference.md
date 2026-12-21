@@ -45,6 +45,24 @@ cherrypick.earnings.scanner <command>` (engine), `python -m cherrypick.earnings.
 | `python -m cherrypick.earnings.cli arm-settings [--config PATH] [--session YYYY-MM-DD]` | Each registered strategy's settings in words, as an arm (`strat_test:<strategy>`), for the console's Compare › settings (`armwords.py`): resolved as the harness resolves them, and running, off or retired on the session (default today in Eastern). Reads the config only. |
 | `python -m cherrypick.earnings.strategy_report [--mode live\|paper] [--profile X] [--strategy X] [--since YYYY-MM-DD]` | Per-strategy report: count vs 30/100 targets, win rate, profit factor, net expectancy, Sharpe, max drawdown, IV crush, regime coverage. `--mode` (default `paper`) picks the DB and the header says which; `--profile` defaults to the strat_test family (paper) / `default` (live). `--json [--since D] [--include-flagged]` prints the **verdict model** (`verdict.py`) the console's Earnings › performance tab renders and must not re-derive: per control arm net, net ÷ capital at risk and expectancy with a fixed-seed 90% bootstrap **clustered by event** (symbol + open session — a trade count is not significance), cost drag, net by exit reason, worst-three-event concentration, stops that were green first, covariate terciles. Only strat_test books are read: any other book, a past advised twin among them, is history and is neither pooled nor paired. Rows a dated `FLAG_RULES` entry marks as recording a defect are excluded unless asked for, and all are listed so the history can mark them. |
 
+## Trade-analysis report
+
+`python -m cherrypick.earnings.trade_report [--write] [--db PATH]` builds the trade-analysis report
+(`cherrypick.core.tradereport`) from the paper ledger, opened read-only. Without `--write` it prints
+the document; with it, it writes `trade_report-paper.json` in the data home. The orchestrator runs it
+at `paper.trade_report_at` (16:50 ET, trading days).
+
+- **Scopes:** one per arm the paper loop runs (controls, the filtered arm, the exit arms), never
+  pooled; a past `advised:` twin has none. Each reads trades entered on or after 2026-11-06, the last
+  boundary that changed a control's entry or exit.
+- **Credit:** a credit structure's floor counterfactual holds a loss to 1× its entry credit
+  (`entry_credit` × 100); a debit arm reads that tile and loss ÷ credit as n/r.
+- **Bands:** IV ÷ RV (0.75, 1.0, 1.3), move dispersion (0.10, 0.20), implied ÷ average actual move
+  (0.9), capital at risk (500, 1500, 2500), expected-move method, report timing (from
+  `entry_reviews`; an assumed time is its own bucket) and Ending (the arm's own exit reasons). A
+  bucket inside a declared entry hypothesis reads forward-test. Under 50 trades the bands and
+  candidates are withheld.
+
 ## Config Options
 
 Authoritative list: `config.example.json`; explanations: `docs/03-configuration.md`.

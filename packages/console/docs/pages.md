@@ -29,7 +29,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 |---|---|---|---|
 | MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, report, costs, changes, help | Active; live behind its own gate. |
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
-| Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, changes, help | Active; paper only. |
+| Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, report, changes, help | Active; paper only. |
 | Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
@@ -1863,6 +1863,14 @@ Paper/Live toggle and opens on the picked arm (and symbol, live), else the first
 are listed above it as chips. Sections appear in the writer's order. Each avoid or improve row carries its status as a chip,
 and a withheld scope says how many of 50 trades it has. The page computes nothing. Made-up states:
 `tools/states/meic-trade-report-paper.json` and `-live.json`.
+
+**Earnings report tab** — `pages/Earnings/EarningsTradeReport.tsx` over `GET /api/earnings/trade-report?arm=`
+(`routes/modules.ts` → `readers/tradeReport.ts` with `EARNINGS_REPORT`). Earnings writes one paper file nightly
+(`cherrypick.earnings.trade_report`), one scope per arm and no pooled scope; the route takes no mode and reads
+only `data/earnings/`, never MEIC's file. The arms are chips named through `earningsArmName` with their trade
+counts; a set-apart arm (filtered, exit) carries its group as a chip with a hover card. Picking a chip asks for
+that arm; the view is MEIC's `TradeReportView`, unchanged. Detail view only. Made-up state:
+`tools/states/earnings-trade-report.json`.
 
 **Regime-cuts slide** (flies and MEIC) — `components/RegimeCutsTab.tsx` over
 `GET /api/<module>/regime-cuts[?session=YYYY-MM-DD]` (`routes/modules.ts` → `readers/regimeCuts.ts`).

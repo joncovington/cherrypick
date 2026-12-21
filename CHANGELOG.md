@@ -13,6 +13,11 @@ beyond the latest release.
 
 ### In detail
 
+- **Earnings has a trade-analysis report.** `python -m cherrypick.earnings.trade_report --write`
+  writes one report per paper arm (never pooled) from trades entered since 2026-11-06, on a new
+  `report` tab of the earnings page. Credit arms show losses held to 1x credit; debit arms read it
+  n/r. A band inside a declared entry hypothesis reads forward-test. The 16:50 job runs once
+  `paper.trade_report_at` and `trade_report_argv` are in the earnings block of your config.
 - **The earnings record tab is retired.** Its forward record agreed with history (the direction read
   right about half the time, the spread losing after costs), so `/screeners/earnings-record`, the
   06:50 `technicals-earnings-record` job and the reaction-day marks `fetch_screener_greeks.py` took

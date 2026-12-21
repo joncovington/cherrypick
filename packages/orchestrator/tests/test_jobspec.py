@@ -1137,6 +1137,25 @@ def test_trade_report_job_is_derived_from_the_module_own_declaration():
     assert not [j.id for j in derive(suite_cfg())[0] if j.id.endswith("-trade-report")]
 
 
+def test_the_shipped_example_derives_the_earnings_trade_report_job():
+    """The shipped example declares earnings' trade-analysis report; the generic derivation builds it."""
+    import json
+    from pathlib import Path
+
+    example = json.loads(
+        (Path(__file__).resolve().parents[1] / "config.example.json").read_text(encoding="utf-8")
+    )
+    cfg = suite_cfg()
+    paper = example["modules"]["earnings"]["paper"]
+    for key in ("trade_report_at", "trade_report_argv"):
+        cfg["modules"]["earnings"]["paper"][key] = paper[key]
+    jobs, errors = derive(cfg)
+    assert errors == {}
+    job = {j.id: j for j in jobs}["earnings-trade-report"]
+    assert job.argv == ("pythonw", "-m", "cherrypick.earnings.trade_report", "--write")
+    assert job.at_et == "16:50" and job.trading_days_only
+
+
 def test_regime_cuts_job_is_absent_when_a_module_does_not_declare_it():
     jobs, _ = derive(suite_cfg())
     assert not [j.id for j in jobs if j.id.endswith("-regime-cuts")]
