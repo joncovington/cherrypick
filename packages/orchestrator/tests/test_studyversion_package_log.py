@@ -99,3 +99,19 @@ def test_stamp_day_is_the_later_of_stamped_and_reproduced():
         == "2026-11-28"
     )
     assert sv.stamp_day({"version": 0}) is None and sv.stamp_day(None) is None
+
+
+def test_a_stamp_from_before_depends_reads_its_scripts_packages_now(repo):
+    # An older stamp (item 72's, 2026-11-12) has no `depends`: its packages are read from its
+    # script as it stands, so a correction logged since in one of them still explains its moves.
+    (repo / CORE_LOG).write_text(_log("2026-11-27"), encoding="utf-8")
+    (repo / "s.py").write_text("from cherrypick.core import bs\n", encoding="utf-8")
+    old = {"version": 0, "script": "s.py", "commit": "abc", "stamped_at": "2026-11-21T01:18:39"}
+    assert [e["log"] for e in sv.package_corrections(old, repo)] == [CORE_LOG]
+    assert sv.state(old, [], repo)["stale"] is True
+
+
+def test_a_stamp_from_before_depends_with_no_script_on_disk_explains_nothing(repo):
+    (repo / CORE_LOG).write_text(_log("2026-11-27"), encoding="utf-8")
+    old = {"version": 0, "script": "gone.py", "commit": "abc", "stamped_at": "2026-11-21T01:18:39"}
+    assert sv.package_corrections(old, repo) == []

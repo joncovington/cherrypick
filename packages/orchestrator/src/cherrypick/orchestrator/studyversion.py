@@ -38,7 +38,8 @@ A change to a package's shared replay is logged in `cherrypick/<package>/correct
 `REPLAY_CORRECTIONS` in the same form (`package_logs`). `state` marks a result stale when a package
 any of its `depends` sits in has an entry dated after the stamp's day (`stamp_day`: the later of its
 stamping and its last identical reproduce run), and lists them in `package_since`. The reproduce step
-reads the same entries to call a move `expected`.
+reads the same entries to call a move `expected`. A stamp written before `depends` was recorded reads
+its script's dependencies as the script stands now (`_stamp_depends`).
 """
 
 from __future__ import annotations
@@ -350,15 +351,28 @@ def _package_log(path: Path) -> list[dict]:
     return log
 
 
+def _stamp_depends(stamped: dict | None, root: Path):
+    """The files a stamp rests on: its own `depends`, or, for a stamp written before `depends` was
+    recorded, its script's `dependencies` as the script stands now (none when the script is gone),
+    so a correction logged in a package it uses still explains its moves."""
+    depends = (stamped or {}).get("depends")
+    if depends:
+        return depends
+    script = (stamped or {}).get("script")
+    if not script or not (Path(root) / script).is_file():
+        return []
+    return dependencies(Path(root) / script, root)
+
+
 def package_corrections(stamped: dict | None, root: Path) -> list[dict]:
-    """Each entry of a package log (`package_logs`) the result's stamp depends on, dated after its
-    `stamp_day`, oldest first, with the log it is in. Empty for a stamp with no day. A malformed log
-    raises `BadLog`."""
+    """Each entry of a package log (`package_logs`) the result's stamp depends on (`_stamp_depends`),
+    dated after its `stamp_day`, oldest first, with the log it is in. Empty for a stamp with no day.
+    A malformed log raises `BadLog`."""
     day = stamp_day(stamped)
     if day is None:
         return []
     out = []
-    for log in package_logs((stamped or {}).get("depends") or {}):
+    for log in package_logs(_stamp_depends(stamped, root)):
         for e in _package_log(Path(root) / log):
             if e["on"] > day:
                 out.append({"log": log, **{k: e[k] for k in ("on", "what", "before_read")}})
