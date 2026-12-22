@@ -23,7 +23,7 @@ REPLAY_CORRECTIONS = (
         "before_read": False,
     },
     {
-        "on": "2026-12-21",
+        "on": "2026-12-22",
         "what": "A side's stop is held for one tick when one of its legs' quote spread blows out "
         "against the last tick's (#2170, `stop_blowout_multiple`). Before, a one-minute quote "
         "blowout could trigger a stop at a cost the market never offered; now the side is checked "
