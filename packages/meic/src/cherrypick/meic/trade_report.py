@@ -1,6 +1,7 @@
 """`python -m cherrypick.meic.trade_report [--live] [--write [--both]] [--db PATH]`
 
-MEIC's trade-analysis report (`cherrypick.core.tradereport`), paper or live, never both in one file. Its
+MEIC's trade-analysis report (`cherrypick.core.tradereport`), paper or live, never both in one file.
+Earnings has its own (`cherrypick.earnings.trade_report`). Its
 own entry point rather than a `cli.py` verb, as `regime_cuts.py` is: `cli.py` is pinned to write nothing,
 and this writes `trade_report-paper.json` or `trade_report-live.json` in the data home. Both ledgers are
 opened read-only.

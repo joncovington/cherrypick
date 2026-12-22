@@ -20,6 +20,7 @@ import { EarningsSession, type EarningsAnalytics } from "../../pages/Earnings/Ea
 import { EarningsDayCloses } from "../../pages/Earnings/EarningsDayCloses";
 import { EDGE_LABEL, EarningsPerformance } from "../../pages/Earnings/EarningsVerdict";
 import { ScreenRejections } from "../../pages/Earnings/ScreenRejections";
+import { EarningsTradeReport } from "../../pages/Earnings/EarningsTradeReport";
 import { ModuleFrame } from "../ModuleFrame";
 import { EARNINGS_SLIDES, type EarningsSlideId } from "../navGroups";
 import type { SlideDef } from "../types";
@@ -238,6 +239,7 @@ export function EarningsLightbox({ slide }: { slide: string }) {
       label: EARNINGS_LABEL.costs,
       render: () => <SharedCosts module="earnings" armLink={(arm) => armHref("earnings", arm)} />,
     },
+    { id: "report", label: EARNINGS_LABEL.report, render: () => <EarningsTradeReport /> },
     { id: "changes", label: EARNINGS_LABEL.changes, render: () => <ChangesSlide module="earnings" /> },
     { id: "guide", label: EARNINGS_LABEL.guide, render: () => <EarningsHelp /> },
     {

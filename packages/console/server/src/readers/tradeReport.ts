@@ -4,9 +4,11 @@ import type { TradeReport, TradeReportMode, TradeReportPayload, TradeReportScope
 import type { ConsoleConfig } from "../config.js";
 
 /**
- * MEIC's trade-analysis report (`python -m cherrypick.meic.trade_report --write --both`, nightly under
- * the supervisor): `data/meic/trade_report-paper.json` and `trade_report-live.json`, one file a mode,
- * never pooled. A paper file runs to megabytes (every arm's full history), so the route returns ONE
+ * A module's trade-analysis report, nightly under the supervisor. MEIC's
+ * (`python -m cherrypick.meic.trade_report --write --both`) is `data/meic/trade_report-paper.json` and
+ * `trade_report-live.json`, one file a mode, never pooled; earnings' (`python -m
+ * cherrypick.earnings.trade_report --write`) is `data/earnings/trade_report-paper.json` only, one scope
+ * per arm and no pooled scope. Each module's route reads its own directory and never another's. A paper file runs to megabytes (every arm's full history), so the route returns ONE
  * scope as written, picked by the header's arm (and symbol, live), plus the list of scopes the file
  * holds. It derives no figure. It reads only the asked mode's file and refuses one whose scopes name
  * the other mode, so live never shows paper. The parsed file is kept until its mtime or size changes.
@@ -16,8 +18,18 @@ const FILE: Record<TradeReportMode, string> = {
   live: "trade_report-live.json",
 };
 
-/** The pooled paper scope's name, as the writer gives it. */
+/** The pooled paper scope's name, as MEIC's writer gives it. */
 export const POOLED = "arms";
+
+/** Where a module's report lives, whether its paper file has a pooled scope, and the job that writes it. */
+export interface TradeReportSource {
+  dir: (config: ConsoleConfig) => string;
+  pooled: string | null;
+  job: string;
+}
+
+export const MEIC_REPORT: TradeReportSource = { dir: (c) => c.paths.meicDir, pooled: POOLED, job: "meic-trade-report" };
+export const EARNINGS_REPORT: TradeReportSource = { dir: (c) => c.paths.earningsDir, pooled: null, job: "earnings-trade-report" };
 
 interface Parsed {
   stamp: string;
@@ -56,14 +68,20 @@ function empty(mode: TradeReportMode, reason: string): TradeReportPayload {
   return { mode, as_of: null, scopes: [], report: null, reason };
 }
 
-/** The scope the header asks for: paper by arm (else the pooled scope); live by arm and symbol, else
- *  the arm on any symbol, else the first. */
-export function pickScope(mode: TradeReportMode, scopes: TradeReportScopeEntry[], arm: string | null, symbol: string | null): number {
+/** The scope the header asks for: paper by arm (else the pooled scope, where the module has one); live by
+ *  arm and symbol, else the arm on any symbol, else the first. */
+export function pickScope(
+  mode: TradeReportMode,
+  scopes: TradeReportScopeEntry[],
+  arm: string | null,
+  symbol: string | null,
+  pooled: string | null = POOLED,
+): number {
   const by = (pred: (s: TradeReportScopeEntry) => boolean) => scopes.findIndex(pred);
   let i = -1;
   if (mode === "paper") {
     if (arm !== null) i = by((s) => s.name === arm);
-    if (i < 0) i = by((s) => s.name === POOLED);
+    if (i < 0 && pooled !== null) i = by((s) => s.name === pooled);
   } else if (arm !== null) {
     if (symbol !== null) i = by((s) => s.arm === arm && s.symbol === symbol);
     if (i < 0) i = by((s) => s.arm === arm);
@@ -76,9 +94,10 @@ export function readTradeReport(
   mode: TradeReportMode,
   arm: string | null = null,
   symbol: string | null = null,
+  source: TradeReportSource = MEIC_REPORT,
 ): TradeReportPayload {
-  const parsed = load(path.join(config.paths.meicDir, FILE[mode]), mode);
-  if (parsed === null) return empty(mode, `no ${mode} report yet: the nightly meic-trade-report job writes it after the close`);
+  const parsed = load(path.join(source.dir(config), FILE[mode]), mode);
+  if (parsed === null) return empty(mode, `no ${mode} report yet: the nightly ${source.job} job writes it after the close`);
   if (parsed.doc === null) return empty(mode, parsed.error ?? "unreadable");
   const { doc } = parsed;
   if (doc.mode !== mode || doc.scopes.some((s) => s?.scope?.mode !== mode)) {
@@ -90,7 +109,7 @@ export function readTradeReport(
     symbol: s.scope.symbol ?? null,
     trades: s.footnote?.trades ?? 0,
   }));
-  const report = doc.scopes.length === 0 ? null : (doc.scopes[pickScope(mode, scopes, arm, symbol)] ?? null);
+  const report = doc.scopes.length === 0 ? null : (doc.scopes[pickScope(mode, scopes, arm, symbol, source.pooled)] ?? null);
   return {
     mode,
     as_of: typeof doc.as_of === "string" ? doc.as_of : null,

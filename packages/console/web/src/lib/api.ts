@@ -1356,6 +1356,18 @@ export function useMeicTradeReport(mode: TradingMode, arm: string | null, symbol
   });
 }
 
+/** Earnings' trade-analysis report, paper only (`GET /api/earnings/trade-report?arm=`). Polled slowly:
+ *  the file is rewritten once a day. */
+export function useEarningsTradeReport(arm: string | null) {
+  const qs = arm === null ? "" : `?arm=${encodeURIComponent(arm)}`;
+  return useQuery<TradeReportPayload>({
+    queryKey: ["earnings-trade-report", arm],
+    queryFn: () => getJson<TradeReportPayload>(`/api/earnings/trade-report${qs}`),
+    refetchInterval: 300_000,
+    placeholderData: (prev) => prev,
+  });
+}
+
 export function useRegimeCuts(module: RegimeCutsModule, session: string | null = null) {
   const qs = session === null ? "" : `?session=${encodeURIComponent(session)}`;
   return useQuery<RegimeCutsPayload>({

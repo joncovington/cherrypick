@@ -47,7 +47,8 @@ to late 2024. Small/mid-caps with only monthlies may legitimately fail the front
 
 - **Unattended paper only:** the orchestrator runs `paper_loop.py` as a 60-second supervisor tick;
   the phase comes from the clock (`session_clock.py`), and an early-close day runs no entry scan. No
-  agent session, no `/earnings-start`, no orchestrator `symbol-watch` job (don't add one).
+  agent session, no `/earnings-start`, no orchestrator `symbol-watch` job (don't add one). It also runs
+  `earnings-trade-report` at 16:50, which reads the ledger read-only.
 - **Every phase logs** to `logs/earnings_paper.log`, the forward scan included; the `state/*.last.json`
   files are liveness only.
 - **Positions are managed, not force-closed next morning.** Nothing but the expiry close and the pin

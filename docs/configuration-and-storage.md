@@ -170,7 +170,7 @@ effect on the next pass, with no `install` step and no scheduled task to registe
 | `paper.dolt_service` | on with the `dolt` capability | `<module>-dolt` (keep-alive), plus `earnings-dolt-pull` (05:30 ET, refreshes the clones) |
 | module `live` | **off** until armed | `<module>-live` |
 | module `paper.regime_cuts_at` | on (MEIC; flies is retired) | `<module>-regime-cuts` 16:40 ET |
-| module `paper.trade_report_at` | on (MEIC) | `<module>-trade-report` 16:50 ET: the trade-analysis report, one file a mode |
+| module `paper.trade_report_at` | on (MEIC, earnings) | `<module>-trade-report` 16:50 ET: the trade-analysis report, one file a mode (earnings: paper only) |
 | `console` | **on** | `console` (resident) |
 | `review` | **on** | `review-provisional` 16:30 ET, `review-final` 10:15 next morning, trading days only; `review-narrative` **off** (needs `claude`) |
 | `morning` | **on** | `morning-factpack` 08:30 ET, the market files (`market-files`, `earnings-moves`, `fetch-headlines`); `morning-narrative` **off** (needs `claude`) |

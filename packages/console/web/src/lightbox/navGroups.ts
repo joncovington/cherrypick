@@ -180,6 +180,7 @@ export const EARNINGS_SLIDES = [
   { id: "screening", label: "screening" },
   { id: "performance", label: "performance" },
   { id: "costs", label: "costs" },
+  { id: "report", label: "report" },
   { id: "changes", label: "changes" },
   { id: "guide", label: "help" },
 ] as const satisfies readonly NavSlide[];
@@ -561,7 +562,7 @@ export const NAV_DECL: Record<ModuleId, ModuleNavDecl> = {
       { label: "today", ids: ["summary"] },
       { label: "tables", ids: ["positions", "history"] },
       { label: "evidence", ids: ["decisions", "screening"] },
-      { label: "study", ids: ["performance", "costs", "changes"] },
+      { label: "study", ids: ["performance", "costs", "report", "changes"] },
       { label: "help", ids: ["guide"] },
     ],
     legacy: {
