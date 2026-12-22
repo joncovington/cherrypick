@@ -628,8 +628,12 @@ def test_evaluate_entry_rejects_positive_but_thin_credit_below_pct_floor():
 def test_credit_floor_refusal_carries_the_closest_candidate():
     """A floor refusal returns the candidate that came closest to the floor (highest credit as a
     share of width), so the attempts row records what was on offer, not an empty credit."""
-    thin = dict(sp_bid=0.20, sp_ask=0.22, sc_bid=0.18, sc_ask=0.20, lp_bid=0.14, lp_ask=0.15, lc_bid=0.13, lc_ask=0.14)
-    closer = dict(sp_bid=0.40, sp_ask=0.42, sc_bid=0.38, sc_ask=0.40, lp_bid=0.14, lp_ask=0.15, lc_bid=0.13, lc_ask=0.14)
+    thin = dict(
+        sp_bid=0.20, sp_ask=0.22, sc_bid=0.18, sc_ask=0.20, lp_bid=0.14, lp_ask=0.15, lc_bid=0.13, lc_ask=0.14
+    )
+    closer = dict(
+        sp_bid=0.40, sp_ask=0.42, sc_bid=0.38, sc_ask=0.40, lp_bid=0.14, lp_ask=0.15, lc_bid=0.13, lc_ask=0.14
+    )
     snap = _base_snapshot(
         now_et="13:00",
         iv_rank=0.50,
