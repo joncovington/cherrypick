@@ -25,6 +25,7 @@ a break on the arms it touches. A boundary date is a fact about the data.
 | 2026-10-27 | A manual (agent-path) opening order obeys the loop's entry rules. |
 | 2026-11-02 | The arm gates new ICs only (management runs unarmed); settlement asks the broker first; entries are written ahead of their order; the manage-only snapshot; `MAX_LIVE_QUANTITY` of one. `live.resting_stop` is available, off by default: **switching it on is a measurement boundary against `live-shadow`.** |
 | 2026-11-16 | `pm1400-n1` and `pm1400-n3` added (`arm_added` breaks): `pm-200` at 14:00-14:30, entries at least 10 minutes apart, the resting stop modelled, one and three condors a session, research item 73's arms read forward. No other arm changes. |
+| 2026-12-21 | A blown-out quote holds the loop's own per-side stop for one tick (`stop_blowout_multiple`, 3 by default), paper, replay and live; resting stops are not held. Journaled as a break on every arm. |
 | 2026-11-27 | No new entries on a half day (an NYSE 13:00 close), paper and live. The current era from 2026-11-03 held no half day, so no session on either side was traded under the other rule and no break was journaled. |
 
 Other facts about the data:
@@ -34,8 +35,13 @@ Other facts about the data:
 - Max favourable excursion is not stored, and the quote-history recorder only holds SPX chain quotes from
   2026-10-13 (every leg MEIC has traded since 2026-09-01); nothing before is recoverable.
 - A modelled close (the loop's stop, a resting stop the market ran through, a force-close) is held to the
-  side's wing, the most the spread can be worth (`paper._at_most_wing`); the stop's trigger still reads
-  the cost as quoted. A physically settled side's force-close friction and pin penalty are added on top.
+  side's wing, the most the spread can be worth (`paper._at_most_wing`); the stop's trigger reads the
+  cost as quoted, except on a blown-out quote (`stop_blowout_multiple`): a side whose stop would fire
+  with one of its legs' spread at least that many times its spread on the last priced tick, and wider
+  by at least a tenth of the net credit, is held for that tick, and the next tick always checks. A held
+  side writes no `*_max_cost`; `stop_skips` and `last_stop_skip_at` count the held stops, and
+  `stop_quote_ref` holds the reference. A resting stop, a force-close and settlement are never held. A
+  physically settled side's force-close friction and pin penalty are added on top.
   A stored replay made before the cap can hold a stop charged above its wing, a recording error that
   overstates that session's loss; replaying it again holds the stop to the wing.
 - Live fill improvement: a live row's stop and expiry P&L read the per-side credits split from the fill,
@@ -286,6 +292,7 @@ preserve: [risk-profiles.md](risk-profiles.md#design-rationale).
 | `day_improve_wait_seconds` | `60` | Wait before cancelling the Day improve order |
 | `stop_type` | `spread` | Software stop only (tastytrade auto-cancels exchange multi-leg stops) |
 | `stop_trigger_ratio` | `0.95` | Per-side stop fires when that side's cost reaches this fraction of `net_credit` |
+| `stop_blowout_multiple` | `3` (in code) | A side's stop is held for one tick when one of its legs' spread is at least this many times its spread on the last priced tick (within 90 s) and wider by at least a tenth of `net_credit`; never two ticks running. `null` or `0` turns it off. Hand-edit only |
 | `stop_limit_ratio` | `1.02` | Cushion on the marketable closing debit, `(short_ask − long_bid) × ratio`, so the Day limit stays marketable if the quote ticks against you |
 | `per_side_stop_management` | `true` | Independent call/put stops. The trigger basis is always the whole IC's `net_credit` (the published MEIC convention, `docs/strategy.md`) — fixed in code. **`per_side_stop_trigger` does not exist and was never read — do not reintroduce it**; the per-side-own-credit question is the derived `stop-2.0-side` policy ([docs/paper-experiments.md](paper-experiments.md)) |
 | `max_stop_adjustments_per_ic` | `3` | Max stop tightenings per IC |
@@ -447,7 +454,8 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   (`paper._apply_exit_decision`) runs only on confirmation, at the actual price: the side's two leg
   fills when both are reported on the expected action and the debit is within the limit, else the
   booked price (`exit_fill_price`; `{side}_exit_fill_source` says which). A close still working
-  next tick is cancelled and re-priced under the same stop rule off fresh quotes; one that dies clears
+  next tick is cancelled and re-priced under the same stop rule off fresh quotes, and a stop held on
+  a blown-out quote sends no close that tick (`stop_blowout_multiple`, the paper rule); one that dies clears
   its marker and the side is re-evaluated (nothing is reopened). An unfilled end-of-day close on a
   cash-settled side is cancelled at settlement and falls through to expiry. Resubmit-not-escalate,
   re-price-every-tick and settle-not-chase keep live's rule byte-identical to paper's, so the paper↔live

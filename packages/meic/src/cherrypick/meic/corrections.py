@@ -22,4 +22,16 @@ REPLAY_CORRECTIONS = (
         "decided": "user",
         "before_read": False,
     },
+    {
+        "on": "2026-12-21",
+        "what": "A side's stop is held for one tick when one of its legs' quote spread blows out "
+        "against the last tick's (#2170, `stop_blowout_multiple`). Before, a one-minute quote "
+        "blowout could trigger a stop at a cost the market never offered; now the side is checked "
+        "again on the next tick.",
+        "why": "Item 72's rerun showed a condor stopped on both sides in one minute on a quote "
+        "blowout, and a count over the stores found such stops on SPX as well as XSP. Item 42's and "
+        "item 50's reruns on the change moved their results and changed no verdict.",
+        "decided": "user",
+        "before_read": False,
+    },
 )

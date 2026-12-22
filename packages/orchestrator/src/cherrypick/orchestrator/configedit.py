@@ -63,6 +63,7 @@ GUARDED: dict[str, dict[str, str]] = {
         # merged onto these, and that profile is guarded on the meic-risk target
         # (`_live_arm_profile_violations`).
         "/stop_trigger_ratio": "when a live side stops — hand-edit deliberately, never from here",
+        "/stop_blowout_multiple": "when a live stop is held on a blown-out quote — hand-edit deliberately",
         "/delta_target": "where a live entry's strikes sit — hand-edit deliberately, never from here",
         "/delta_target_vix_low": "where a live entry's strikes sit — hand-edit deliberately, never from here",
         "/delta_target_vix_elevated": "where a live entry's strikes sit — hand-edit deliberately, never here",
