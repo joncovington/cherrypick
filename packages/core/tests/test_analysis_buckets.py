@@ -78,45 +78,54 @@ def _held(net, entry, exit_):
     return {**_r(net, exit_[:10], entry), "exit_time": exit_}
 
 
-def test_held_bands_count_et_calendar_days_from_entry_to_exit():
+def test_held_bands_count_sessions_from_entry_to_exit():
     records = [
-        _held(5.0, "2026-10-05T10:00:00-04:00", "2026-10-05T15:00:00-04:00"),  # same day
-        # 03:30 UTC on the 6th is 23:30 ET on the 5th: read in ET, the same day it opened.
+        _held(5.0, "2026-10-05T10:00:00-04:00", "2026-10-05T15:00:00-04:00"),  # same session
+        # 03:30 UTC on the 6th is 23:30 ET on the 5th: read in ET, the session it opened.
         _held(4.0, "2026-10-05T10:00:00-04:00", "2026-10-06T03:30:00+00:00"),
-        _held(1.0, "2026-10-05T10:00:00", "2026-10-06T15:00:00"),  # 1 day, naive = ET
+        _held(1.0, "2026-10-05T10:00:00", "2026-10-06T15:00:00"),  # 1 session, naive = ET
         _held(1.0, "2026-10-05T10:00:00", "2026-10-07T15:00:00"),
         _held(1.0, "2026-10-05T10:00:00", "2026-10-08T15:00:00"),
         _held(1.0, "2026-10-05T10:00:00", "2026-10-09T15:00:00"),
-        _held(1.0, "2026-10-05T10:00:00", "2026-10-10T15:00:00"),  # 5 days
-        _held(3.0, "2026-10-01T10:00:00", "2026-10-07T15:00:00"),  # 6 days
-        _held(-2.0, "2026-10-01T10:00:00", "2026-10-21T15:00:00"),  # 20 days
-        _held(-1.0, "2026-09-01T10:00:00", "2026-09-22T15:00:00"),  # 21 days
+        _held(1.0, "2026-10-05T10:00:00", "2026-10-12T15:00:00"),  # Monday: 5 sessions, 7 days
+        _held(3.0, "2026-10-05T10:00:00", "2026-10-13T15:00:00"),  # 6 sessions
+        _held(-2.0, "2026-10-05T10:00:00", "2026-11-02T15:00:00"),  # 20 sessions
+        _held(-1.0, "2026-10-05T10:00:00", "2026-11-03T15:00:00"),  # 21 sessions
     ]
     assert [buckets.held(r) for r in records] == [
-        "same day",
-        "same day",
-        "1 day",
-        "2 days",
-        "3 days",
-        "4 days",
-        "5 days",
-        "6-20 days",
-        "6-20 days",
-        "21+ days",
+        "same session",
+        "same session",
+        "1 session",
+        "2 sessions",
+        "3 sessions",
+        "4 sessions",
+        "5 sessions",
+        "6-20 sessions",
+        "6-20 sessions",
+        "21+ sessions",
     ]
     assert buckets.held(_r(1.0, "2026-10-05", "2026-10-05T10:00:00")) is None  # no exit time
 
 
+def test_held_skips_weekends_and_holidays_and_counts_a_half_day():
+    # Friday to Monday is one session, not three days.
+    assert buckets.held(_held(1.0, "2026-10-09T15:00:00", "2026-10-12T10:00:00")) == "1 session"
+    # Wednesday 11-25 to Friday 11-27 crosses Thanksgiving; the half day on the 27th counts.
+    assert buckets.held(_held(1.0, "2026-11-25T15:00:00", "2026-11-27T10:00:00")) == "1 session"
+    # An entry stamped on a weekend counts from the next session: Saturday to Monday is one.
+    assert buckets.held(_held(1.0, "2026-10-10T12:00:00", "2026-10-12T10:00:00")) == "1 session"
+
+
 def test_held_table_comes_in_band_order_and_counts_untimed_trades():
     records = [
-        _held(-2.0, "2026-10-01T10:00:00", "2026-10-29T15:00:00"),
+        _held(-2.0, "2026-10-01T10:00:00", "2026-10-30T15:00:00"),  # 21 sessions
         _held(5.0, "2026-10-05T10:00:00", "2026-10-05T15:00:00"),
-        _held(3.0, "2026-10-01T10:00:00", "2026-10-03T15:00:00"),
+        _held(3.0, "2026-10-01T10:00:00", "2026-10-05T15:00:00"),
         _r(1.0, "2026-10-05"),
     ]
     t = buckets.held_table(records)
     rows = [(r["bucket"], r["net"]) for r in t["rows"]]
-    assert rows == [("same day", 5.0), ("2 days", 3.0), ("21+ days", -2.0)]
+    assert rows == [("same session", 5.0), ("2 sessions", 3.0), ("21+ sessions", -2.0)]
     assert t["skipped"] == 1 and t["min_sessions"] == buckets.MIN_SESSIONS
 
 
@@ -126,7 +135,7 @@ def test_held_table_is_absent_for_a_book_that_never_holds_overnight():
     assert buckets.held_table([]) is None
 
 
-def test_arm_reading_keeps_days_held_apart_from_the_entry_breakdowns(calendar):
+def test_arm_reading_keeps_sessions_held_apart_from_the_entry_breakdowns(calendar):
     out = analysis.arm_reading([_held(1.0, "2026-10-01T10:00:00", "2026-10-14T10:00:00")])
     assert "held" not in out["buckets"]
-    assert [r["bucket"] for r in out["held"]["rows"]] == ["6-20 days"]
+    assert [r["bucket"] for r in out["held"]["rows"]] == ["6-20 sessions"]

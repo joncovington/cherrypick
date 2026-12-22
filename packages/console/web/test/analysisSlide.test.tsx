@@ -90,7 +90,7 @@ describe("ArmCard", () => {
     expect(html).toContain(" of 2");
   });
 
-  it("draws days held as its own card, flagged as set by the exits, and none for a same-day book", () => {
+  it("draws sessions held as its own card, flagged as set by the exits, and none for a same-day book", () => {
     const row = (bucket: string, net: number, thin: boolean) => ({
       bucket,
       trades: 6,
@@ -102,16 +102,16 @@ describe("ArmCard", () => {
       worst: -90,
       thin,
     }); // fmt: skip
-    const held = { min_sessions: 5, skipped: 3, rows: [row("2 days", 240, false), row("21+ days", -310, true)] };
+    const held = { min_sessions: 5, skipped: 3, rows: [row("2 sessions", 240, false), row("21+ sessions", -310, true)] };
     const html = card(arm({ held }));
-    expect(html).toContain("by days held");
+    expect(html).toContain("by sessions held");
     expect(html).toContain("set by the exits");
-    expect(html).toContain("21+ days");
+    expect(html).toContain("21+ sessions");
     expect(html).toContain("-$310.00");
     expect(html).toContain("3 trades not bucketed");
     // A book that never holds overnight (null) and a reply from before the cut (absent) draw nothing.
-    expect(card(arm({ held: null }))).not.toContain("by days held");
-    expect(card(arm())).not.toContain("by days held");
+    expect(card(arm({ held: null }))).not.toContain("by sessions held");
+    expect(card(arm())).not.toContain("by sessions held");
   });
 
   it("says how many trades carry the spot fields when some do not", () => {

@@ -282,7 +282,7 @@ function BucketRows({ t, head, minSessions }: { t: BucketTable; head: string; mi
 }
 
 /**
- * Days held, in a half-width card: the five figures that answer "where do the exits leave the
+ * Sessions held, in a half-width card: the five figures that answer "where do the exits leave the
  * money", not the breakdowns' full column set, which would scroll sideways there. A thin row keeps
  * its chip and loses its tone, as in the breakdowns.
  */
@@ -556,20 +556,21 @@ const BREAKDOWN_HELP: CardHelpContent = {
 };
 
 const HELD_HELP: CardHelpContent = {
-  title: "By days held",
+  title: "By sessions held",
   body: (
     <>
       <HelpWarn title="Set by the exits">
         <p>
-          How long a trade is held is decided by how it was closed, so this is not something to choose an entry by. Winners closed early sit
-          in the short rows; a loser left to run, or held to expiry, lands in the long ones for that reason alone. Read it as a check on the
-          exit rules: a long row that loses most of what the short rows make says the losers are being held.
+          How many sessions a trade is held is decided by how it was closed, so this is not something to choose an entry by. Winners closed
+          early sit in the short rows; a loser left to run, or held to expiry, lands in the long ones for that reason alone. Read it as a
+          check on the exit rules: a long row that loses most of what the short rows make says the losers are being held.
         </p>
       </HelpWarn>
       <HelpSection title="The rows">
         <p>
-          Calendar days in ET from entry to exit: same day, each day from 1 to 5, 6-20 and 21 or more. A trade with no recorded entry or
-          exit time is counted as not bucketed. A row with too few sessions is thin: shown, dimmed, and never a finding.
+          Sessions from entry to exit, counted on the exchange calendar: a weekend or holiday is not a session, a half day is. Same session,
+          each of 1 to 5, 6-20 and 21 or more. A trade with no recorded entry or exit time is counted as not bucketed. A row with too few
+          sessions is thin: shown, dimmed, and never a finding.
         </p>
       </HelpSection>
     </>
@@ -695,7 +696,7 @@ export function ArmCard({
         </Card>
         {a.held !== undefined && a.held !== null && (
           <Card
-            title="by days held"
+            title="by sessions held"
             collapseKey={key("held")}
             updatedAt={updatedAt}
             help={withModelledHelp(HELD_HELP, md, "")}

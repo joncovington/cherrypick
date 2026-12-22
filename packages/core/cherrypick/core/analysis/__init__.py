@@ -13,7 +13,7 @@ This module answers the questions asked before trusting an arm with money
 - `execution_sensitivity`  the net at multiples of the slippage each module modelled
 - `buckets.breakdowns`     P&L by weekday, entry hour, month and event day, one column set; plus
                            VIX and VIX/VIX3M at entry where the records were joined to the regime
-- `buckets.held_table`     P&L by days held, for books that hold overnight: an outcome of the exits,
+- `buckets.held_table`     P&L by sessions held, for books that hold overnight: an outcome of the exits,
                            not something known at entry, so it is not among the breakdowns
 
 All of it is a pure function of the normalised records `core.ledgers` yields, so it reads paper,
