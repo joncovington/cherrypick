@@ -147,10 +147,16 @@ FOLLOWED = frozenset(
 )
 
 
+#: The entry point `backtest.runner` replays each module by (a subprocess, so no import names it): a
+#: study script that passes `module="<name>"` rests on that entry point and what it imports directly.
+RUNNER_REPLAYS = {"meic": "cherrypick.meic.replay", "flies": "cherrypick.flies.cli"}
+
+
 def dependencies(script: Path, root: Path) -> list[str]:
     """The repo files `script` rests on, repo-relative and sorted: itself, the study scripts it
-    loads by name (followed through), the `cherrypick` modules it imports directly and, for one in
-    `FOLLOWED`, the modules that one imports directly."""
+    loads by name (followed through), the `cherrypick` modules it imports directly, for one in
+    `FOLLOWED` the modules that one imports directly, and for a runner module it names
+    (`RUNNER_REPLAYS`) that replay's entry point and its direct imports."""
     root = Path(root).resolve()
     seen: set[Path] = set()
     read: set[Path] = set()
@@ -185,6 +191,16 @@ def dependencies(script: Path, root: Path) -> list[str]:
                 seen.add(f)  # direct imports: recorded, not followed
                 if f in followed:
                     todo.append(f)  # a kit module's own imports count; kit modules through each other
+            if (
+                is_script
+                and isinstance(node, ast.keyword)
+                and node.arg == "module"
+                and isinstance(node.value, ast.Constant)
+                and node.value.value in RUNNER_REPLAYS
+            ):
+                entry = _module_file(RUNNER_REPLAYS[node.value.value], root)
+                if entry:
+                    todo.append(entry.resolve())  # read once: its direct imports recorded, not followed
             if is_script and isinstance(node, ast.Constant) and isinstance(node.value, str):
                 # Only a string shaped like a script's name: a docstring is not a path, and asking the
                 # filesystem about one fails outright on Linux (a name too long).

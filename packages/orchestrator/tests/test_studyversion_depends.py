@@ -246,3 +246,30 @@ def test_the_kit_imports_its_own_modules_absolutely():
     for f in sorted(sv.FOLLOWED):
         text = (ROOT / f).read_text(encoding="utf-8")
         assert "from ." not in text, f
+
+
+def test_a_runner_study_rests_on_the_replay_it_drives(repo):
+    # `backtest.runner` replays MEIC by subprocess (`python -m cherrypick.meic.replay`), so no import
+    # names MEIC: `module="meic"` in the script is what says the result rests on its replay.
+    meic = repo / "packages" / "meic" / "src" / "cherrypick" / "meic"
+    meic.mkdir(parents=True)
+    (meic / "__init__.py").write_text("", encoding="utf-8")
+    (meic / "replay.py").write_text("from cherrypick.meic import paper\n", encoding="utf-8")
+    (meic / "paper.py").write_text("from cherrypick.meic import db\n", encoding="utf-8")
+    (meic / "db.py").write_text("X = 1\n", encoding="utf-8")
+    (repo / "packages/backtest/scripts/grid_item300.py").write_text(
+        'def main(runner):\n    return runner.run(days=[], module="meic")\n', encoding="utf-8"
+    )
+    deps = sv.dependencies(repo / "packages/backtest/scripts/grid_item300.py", repo)
+    assert "packages/meic/src/cherrypick/meic/replay.py" in deps
+    assert "packages/meic/src/cherrypick/meic/paper.py" in deps  # what the replay imports, one level
+    assert "packages/meic/src/cherrypick/meic/db.py" not in deps  # never further
+    assert sv.package_logs({d: "h" for d in deps}) == ["packages/meic/src/cherrypick/meic/corrections.py"]
+
+
+def test_a_module_keyword_naming_no_replay_adds_nothing(repo):
+    (repo / "packages/backtest/scripts/grid_item301.py").write_text(
+        'def main(f):\n    return f(module="json")\n', encoding="utf-8"
+    )
+    deps = sv.dependencies(repo / "packages/backtest/scripts/grid_item301.py", repo)
+    assert deps == ["packages/backtest/scripts/grid_item301.py"]
