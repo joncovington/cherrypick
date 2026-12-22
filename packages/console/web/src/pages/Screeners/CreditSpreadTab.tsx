@@ -295,6 +295,7 @@ export function creditModel(
   share: [number, number],
   largest: number,
   open: ((id: string) => void) | null,
+  showWindow = true,
 ): TradeCardModel {
   const shareLabel = `${Math.round(share[0] * 100)}–${Math.round(share[1] * 100)}%`;
   const right = r.spread === "put" ? "P" : "C";
@@ -328,7 +329,7 @@ export function creditModel(
             trade within the bars.
           </WarnChip>
         ) : null}
-        {r.window !== "30-45" ? (
+        {showWindow && r.window !== "30-45" ? (
           <WarnChip label={r.window} title={`${r.window} day monthly`}>
             No standard monthly fell 30-45 days out, so this is the latest monthly {r.window} days out: outside the window item 17 studied.
           </WarnChip>
@@ -445,6 +446,10 @@ export function CreditSpreadTab() {
   const selection = selections.some((s) => s.id === params.get("selection")) ? (params.get("selection") as string) : DEFAULT_SELECTION;
   const current = selections.find((s) => s.id === selection);
   const all = useMemo(() => rowsFor(data?.rows ?? [], selection), [data, selection]);
+  // One fallback window across every row is said once, at the top, not on each card.
+  const windows = new Set(all.map((r) => r.window));
+  const oneWindow = windows.size === 1 ? [...windows][0] : null;
+  const sharedWindow = oneWindow !== null && oneWindow !== "30-45" ? oneWindow : null;
   const { shown, hidden } = applyFilters(all, { side, allEarnings, allTrades, pickedOnly, q, hideLeveraged });
   const sorted = sortRows(
     shown,
@@ -595,6 +600,14 @@ export function CreditSpreadTab() {
                 : ""}
             </p>
           )}
+          {sharedWindow ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+              <WarnChip label={sharedWindow} title={`${sharedWindow} day monthly`}>
+                No standard monthly fell 30-45 days out for any name, so every row is on the latest monthly {sharedWindow} days out: outside
+                the window item 17 studied.
+              </WarnChip>
+            </div>
+          ) : null}
           {data?.chainComplete === false && (
             <p className="muted" style={{ margin: "0 0 8px" }}>
               The afternoon reading did not finish{data.chainProblem ? ` (${data.chainProblem})` : ""}, so some names are missing.
@@ -613,7 +626,7 @@ export function CreditSpreadTab() {
               setups are read from.
             </p>
           )}
-          <TradeCards models={rows.map((r) => creditModel(r, share, largest, box.open))} />
+          <TradeCards models={rows.map((r) => creditModel(r, share, largest, box.open, sharedWindow === null))} />
           {shown.length > PAGE_SIZES[0] && (
             <Pager
               offset={page.offset}

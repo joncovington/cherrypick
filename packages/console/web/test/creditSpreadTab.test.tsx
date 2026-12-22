@@ -343,3 +343,15 @@ describe("an empty credit-spread day", () => {
     expect(html).not.toContain("No setup entered on a recent close");
   });
 });
+
+describe("the credit-spread fallback window chip", () => {
+  const chips = (html: string) => (html.match(/>28-63</g) ?? []).length;
+
+  it("shows once at the top when every row shares the window, and per card when they mix", () => {
+    const fb = { window: "28-63" as const, expiry: "2027-02-19", dte: 60 };
+    payload = base([row({ ...fb, symbol: "AAA" }), row({ ...fb, symbol: "BBB" })]);
+    expect(chips(render())).toBe(1);
+    payload = base([row({ ...fb, symbol: "AAA" }), row({ ...fb, symbol: "BBB" }), row({ symbol: "CCC" })]);
+    expect(chips(render())).toBe(2);
+  });
+});

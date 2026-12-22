@@ -130,7 +130,7 @@ describe("the jade lizard list", () => {
     expect(applyFilters(rows, { ...f, form: "defined" }).shown.map((r) => r.symbol)).toEqual(["AAA"]);
     expect(applyFilters(rows, { ...f, form: "classic" }).shown.map((r) => r.symbol)).toEqual(["BBB", "CCC"]);
     const both = applyFilters([...rows, row({ symbol: "DDD", earnings: "in-trade", accountForm: "defined" })], { ...f, form: "classic" });
-    expect(both.hidden).toEqual({ form: 2, tooLarge: 0, inTrade: 0, thin: 0, unmatched: 0 });
+    expect(both.hidden).toEqual({ form: 2, tooLarge: 0, inTrade: 0, thin: 0, cushion: 0, unmatched: 0 });
   });
 
   it("never sorts by credit or return, and states return on the form's capital", () => {
@@ -174,5 +174,45 @@ describe("an empty jade lizard day", () => {
   it("names every reason no row was built", () => {
     payload = { ...base([]), dropped: { "no 30-45 or 28-63 day monthly": 154 } };
     expect(render()).toContain("No row this session: 154 no 30-45 or 28-63 day monthly.");
+  });
+});
+
+describe("the fallback window chip", () => {
+  const chips = (html: string) => (html.match(/>28-63</g) ?? []).length;
+
+  it("shows once at the top when every row shares the window, not on each card", () => {
+    payload = base([row({ symbol: "AAA", window: "28-63" }), row({ symbol: "BBB", window: "28-63" })]);
+    expect(chips(render())).toBe(1);
+  });
+
+  it("stays on each card when the rows mix windows", () => {
+    payload = base([row({ symbol: "AAA", window: "28-63" }), row({ symbol: "BBB", window: "30-45" })]);
+    expect(chips(render())).toBe(1);
+    payload = base([row({ symbol: "AAA", window: "28-63" }), row({ symbol: "BBB", window: "28-63" }), row({ symbol: "CCC" })]);
+    expect(chips(render())).toBe(2);
+  });
+});
+
+describe("the credit cushion filter", () => {
+  const f = { form: "both" as const, allSizes: true, allEarnings: true, allTrades: true, q: "" };
+  const thin = row({ symbol: "THIN", classic: form({ credit: 1.01, callWidth: 1 }) });
+  const wide = row({ symbol: "WIDE", classic: form({ credit: 1.2, callWidth: 1 }) });
+
+  it("is off by default", () => {
+    expect(applyFilters([thin, wide], f).shown.map((r) => r.symbol)).toEqual(["THIN", "WIDE"]);
+  });
+
+  it("hides a row whose credit clears the call width by less than the cushion, counted once", () => {
+    const out = applyFilters([thin, wide], { ...f, cushion: 0.05 });
+    expect(out.shown.map((r) => r.symbol)).toEqual(["WIDE"]);
+    expect(out.hidden.cushion).toBe(1);
+    expect(applyFilters([row({ classic: form({ credit: 1.05, callWidth: 1 }) })], { ...f, cushion: 0.05 }).shown).toHaveLength(1);
+  });
+
+  it("reads the cushion from the page's address and names it in the summary", () => {
+    payload = base([thin, wide]);
+    const html = render("/screeners/jade-lizards?cushion=0.05");
+    expect(html).toContain("1 under 0.05 cushion");
+    expect(html).toContain("1 of 2");
   });
 });

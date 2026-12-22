@@ -10396,6 +10396,28 @@ button.chip[aria-pressed][data-hue="special"],
 .pos-card.tc-card .pos-leg > span:nth-child(2) {
   white-space: nowrap;
 }
+/* On a phone a four-leg order keeps each leg on one line: the card, the step and the leg give back
+   their spacing before the quote has to drop under its leg. */
+@media (max-width: 480px) {
+  .pos-card.tc-card {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .pos-card.tc-card .pos-step {
+    gap: 6px;
+  }
+  .pos-card.tc-card .pos-leg {
+    gap: 5px;
+  }
+  .pos-card.tc-card .pos-leg-act {
+    min-width: 0;
+    padding: 3px 4px;
+  }
+  .pos-card.tc-card .tc-leg-quote {
+    padding-left: 2px;
+    font-size: 10px;
+  }
+}
 
 /* What a trade needs (components/ActionBlock.tsx): an amber rule down its side, the rule and its
    confidence, why, and the proposed order under it. */
