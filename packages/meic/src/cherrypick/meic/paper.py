@@ -1158,6 +1158,9 @@ def evaluate_entry(
 
     underlying = snapshot["underlying_price"]
     last_reason = "no_candidate_cleared_all_gates"
+    # The floor refusal that came closest (highest credit as a share of width), so a floor-blocked
+    # attempt row records the credit on offer rather than an empty one. Telemetry only.
+    floor_declined, floor_declined_ratio = None, -1.0
 
     # Buying-power cap (2026-09-28, the bp-* arms; off when unset). The open ICs' requirement plus
     # the candidate's own must fit. Checked PER CANDIDATE like every hard stop in this loop, so a
@@ -1260,17 +1263,25 @@ def evaluate_entry(
         # (the daily target is guidance, so favorable conditions allow more — see `over_target`).
         if over_target:
             pct_floor *= params.get("over_target_credit_multiple", 1.5)
-        if net_credit < pct_floor * wing_width:
-            last_reason = "over_target_credit_below_floor" if over_target else "credit_below_floor"
-            continue
-
         multiplier = 100
-        gross_credit_dollars = net_credit * multiplier
         fee = open_fees(symbol, quantity=1)
-        if gross_credit_dollars - fee < pct_floor * wing_width * multiplier:
-            last_reason = (
-                "over_target_credit_below_floor" if over_target else "credit_below_fee_adjusted_floor"
-            )
+        below_floor = net_credit < pct_floor * wing_width
+        if below_floor or net_credit * multiplier - fee < pct_floor * wing_width * multiplier:
+            if below_floor:
+                last_reason = "over_target_credit_below_floor" if over_target else "credit_below_floor"
+            else:
+                last_reason = (
+                    "over_target_credit_below_floor" if over_target else "credit_below_fee_adjusted_floor"
+                )
+            ratio = net_credit / wing_width if wing_width else 0.0
+            if ratio > floor_declined_ratio:
+                floor_declined_ratio = ratio
+                floor_declined = {
+                    **cand,
+                    "net_credit": round(net_credit, 4),
+                    "put_credit": round(put_credit, 4),
+                    "call_credit": round(call_credit, 4),
+                }
             continue
 
         if (
@@ -1321,7 +1332,14 @@ def evaluate_entry(
     if declined is not None:
         return False, "equalize_imbalance", declined[1]
 
+    if floor_declined is not None and last_reason in _FLOOR_REASONS:
+        return False, last_reason, floor_declined
     return False, last_reason, None
+
+
+_FLOOR_REASONS = frozenset(
+    {"credit_below_floor", "credit_below_fee_adjusted_floor", "over_target_credit_below_floor"}
+)
 
 
 # ---------------------------------------------------------------------------
