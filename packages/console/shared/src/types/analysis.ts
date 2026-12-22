@@ -191,7 +191,7 @@ export interface ArmAnalysis {
   execution?: ExecutionReading;
   /** Optional for the same reason: replies from before the breakdowns. */
   buckets?: Breakdowns;
-  /** P&L by days held (`core.analysis.buckets.held_table`): same day, each of 1-5 days, 6-20 and 21+ days. Kept
+  /** P&L by sessions held (`core.analysis.buckets.held_table`): same session, each of 1-5, 6-20 and 21+ sessions. Kept
    *  apart from `buckets`, which hold only what was known at entry: the exit sets how long a trade
    *  is held. null for a book that never holds overnight; absent in replies from before it. */
   held?: (BucketTable & { min_sessions: number }) | null;

@@ -44,6 +44,7 @@ from datetime import date, datetime
 from functools import lru_cache
 
 from cherrypick.core import events as _events
+from cherrypick.core.calendar import trading_days_between
 from cherrypick.core.clock import ET as _ET
 
 #: A row with fewer sessions than this is marked thin.
@@ -187,9 +188,19 @@ def attach_regime(records: Sequence[dict], markets_at: Callable[[list[float]], l
     return len(stamped)
 
 
-#: Days held, entry date to exit date in ET: a band is `[low, high)` days.
+#: Sessions held, NYSE sessions after the entry's ET date through the exit's (`core.calendar.
+#: trading_days_between`: a weekend or holiday is not one, a half day is). A band is `[low, high)`.
 HELD_EDGES = (1, 2, 3, 4, 5, 6, 21)
-HELD_BUCKETS = ("same day", "1 day", "2 days", "3 days", "4 days", "5 days", "6-20 days", "21+ days")
+HELD_BUCKETS = (
+    "same session",
+    "1 session",
+    "2 sessions",
+    "3 sessions",
+    "4 sessions",
+    "5 sessions",
+    "6-20 sessions",
+    "21+ sessions",
+)
 
 
 def _et_date(stamp) -> date | None:
@@ -212,15 +223,15 @@ def held(r: Mapping) -> str | None:
     opened, closed = _et_date(r.get("entry_time")), _et_date(r.get("exit_time"))
     if opened is None or closed is None:
         return None
-    days = (closed - opened).days
+    sessions = trading_days_between(opened, closed)
     for edge, name in zip(HELD_EDGES, HELD_BUCKETS[:-1], strict=True):
-        if days < edge:
+        if sessions < edge:
             return name
     return HELD_BUCKETS[-1]
 
 
 def held_table(records: Sequence[Mapping]) -> dict | None:
-    """P&L by days held, or None for a book whose every timed trade opened and closed on one day
+    """P&L by sessions held, or None for a book whose every timed trade opened and closed in one session
     (MEIC, flies): one same-day row would only restate the arm's total. Carries the thin threshold
     its rows were marked at, as `breakdowns` does."""
     t = table(records, held, "held")
