@@ -356,6 +356,7 @@ CREATE TABLE IF NOT EXISTS entry_attempts (
     seconds_until_cadence_clear REAL,           -- populated for cadence_blocked
     underlying_price            REAL,
     iv_rank                     REAL,
+    iv_pct                      REAL,           -- broker IV percentile, beside iv_rank
     gex_net                     REAL,
     gex_positive                INTEGER,
     session_quality             TEXT,
@@ -563,6 +564,12 @@ _ADDED_TRADE_COLUMNS = {
 }
 
 
+# entry_attempts columns added after the table first shipped. Additive only.
+_ADDED_ATTEMPT_COLUMNS = {
+    "iv_pct": "REAL",
+}
+
+
 class PreRenameLedger(RuntimeError):
     """This ledger still names its arm column `risk_profile`; the code names it `arm`."""
 
@@ -612,6 +619,12 @@ def _migrate(conn: sqlite3.Connection) -> list[str]:
                 # `era` keeps hitting the column's own default ('sample'), which is what a NEW
                 # arms-era row actually is.
                 conn.execute("UPDATE ic_trades SET era = 'book'")
+    attempt_cols = {row[1] for row in conn.execute("PRAGMA table_info(entry_attempts)")}
+    if attempt_cols:
+        for column, sql_type in _ADDED_ATTEMPT_COLUMNS.items():
+            if column not in attempt_cols:
+                conn.execute(f"ALTER TABLE entry_attempts ADD COLUMN {column} {sql_type}")
+                added.append(f"entry_attempts.{column}")
     if "ic_trades.entry_center_offset_value" in added:
         _backfill_center_offset(conn)
     if "ic_trades.credit_richness" in added:

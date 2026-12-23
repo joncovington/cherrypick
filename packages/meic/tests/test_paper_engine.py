@@ -3314,6 +3314,33 @@ def test_equalize_imbalance_cap_decline_reaches_the_ledger_with_the_refused_cand
     assert credit == pytest.approx(0.88, abs=1e-4)  # 0.825 put + 0.055 call at the working price
 
 
+def test_entry_attempt_records_iv_pct(tmp_path):
+    snap = _base_snapshot(now_et="13:00", iv_pct=0.987)
+    db_path = _init_db(tmp_path)
+    paper._record_entry_attempt(
+        db_path, snapshot=snap, profile="pm1400-n1", symbol="XSP", reason="credit_below_floor", entered=False
+    )
+    import sqlite3
+
+    (iv_pct,) = sqlite3.connect(db_path).execute("SELECT iv_pct FROM entry_attempts").fetchone()
+    assert iv_pct == pytest.approx(0.987)
+
+
+def test_init_db_adds_iv_pct_to_an_older_attempts_table(tmp_path):
+    import sqlite3
+
+    db_path = str(tmp_path / "old.db")
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "CREATE TABLE entry_attempts (id INTEGER PRIMARY KEY, ts TEXT, trade_date TEXT, arm TEXT, outcome TEXT)"
+    )
+    conn.commit()
+    conn.close()
+    subprocess.run([sys.executable, *_DBPY, "--db", db_path, "init_db"], check=True, capture_output=True)
+    cols = {r[1] for r in sqlite3.connect(db_path).execute("PRAGMA table_info(entry_attempts)")}
+    assert "iv_pct" in cols
+
+
 def test_equalize_imbalance_cap_rejects_a_negative_value(caplog):
     """A negative cap would decline every tick (imbalance >= 0 > cap * net), forever silent.
     The guard disarms it loudly -- WARNING-level log, cap OFF, tick trades the scan's own pick
