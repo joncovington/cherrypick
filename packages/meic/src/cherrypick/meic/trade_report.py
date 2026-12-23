@@ -74,6 +74,7 @@ SPEC: dict = {
         },
         {"name": "Short delta at entry", "feature": "short_delta", "edges": [0.05, 0.1, 0.15, 0.2]},
         {"name": "GEX at entry", "feature": "gex_sign", "categories": ["positive", "negative"]},
+        {"name": "IV percentile at entry", "feature": "iv_pct", "edges": [0.25, 0.5, 0.75, 0.9]},
     ],
     "exit_reasons": {},
     "counterfactual_multiple": 1.0,
@@ -165,6 +166,7 @@ def features(row: Mapping, vix_prior: float | None) -> dict:
         "ending": analytics.expired_detail(dict(row)),
         "short_delta": round(max(deltas), 4) if deltas else None,
         "gex_sign": None if gex is None else ("positive" if gex else "negative"),
+        "iv_pct": row.get("iv_pct_at_entry"),
     }
 
 
@@ -180,6 +182,7 @@ _FEATURE_COLUMNS = (
     "put_delta_at_entry",
     "call_delta_at_entry",
     "gex_positive_at_entry",
+    "iv_pct_at_entry",
     "status",
     "put_stop_cost",
     "call_stop_cost",
