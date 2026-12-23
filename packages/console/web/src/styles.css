@@ -17307,3 +17307,9 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .tr-chart { width: 100%; height: auto; display: block; }
 .tr-band + .tr-band { margin-top: 18px; }
 .tr-scopes { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Trade report › Trade history: the table scrolls sideways on a tablet or phone, so the trade label
+   stays pinned on the left and its net on the right; the columns between them scroll under. */
+.tr-history th:first-child, .tr-history td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.tr-history th:last-child, .tr-history td:last-child { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -6px 0 6px -6px rgba(0, 0, 0, 0.6); }
+.tr-history th:first-child, .tr-history th:last-child { background: var(--surface-sunken); }
