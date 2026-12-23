@@ -19,6 +19,36 @@ export interface CardRow {
   card: ReactNode;
 }
 
+/**
+ * One rows-view line: the caret is the toggle, a button whose hit area stretches over the whole line,
+ * and the cells and chips are its siblings, so a chip's own button never sits inside another.
+ */
+export function TrRow({
+  open,
+  onToggle,
+  label,
+  chips,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  label: string;
+  chips: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="tr-row" data-open={open ? "true" : undefined}>
+      <button type="button" className="tr-caret" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} ${label}`} onClick={onToggle}>
+        <span className="tr-caret-glyph" aria-hidden="true">
+          ▸
+        </span>
+      </button>
+      {children}
+      <span className="tr-chips">{chips}</span>
+    </div>
+  );
+}
+
 export function CardRows({ rows }: { rows: CardRow[] }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (k: string) => {
@@ -31,10 +61,7 @@ export function CardRows({ rows }: { rows: CardRow[] }) {
     <div className="tr-list" role="list">
       {rows.map((r) => (
         <div key={r.key} role="listitem" className="tr-item">
-          <button type="button" className="tr-row" aria-expanded={open.has(r.key)} onClick={() => toggle(r.key)}>
-            <span className="tr-caret" aria-hidden="true">
-              ▸
-            </span>
+          <TrRow open={open.has(r.key)} onToggle={() => toggle(r.key)} label={r.symbol} chips={r.chips}>
             <span className="tr-sym">{r.symbol}</span>
             <span className="tr-shape">{r.shape}</span>
             <span className={`tr-cash ${tone(r.cash)}`}>{fmtCash(r.cash)}</span>
@@ -42,8 +69,7 @@ export function CardRows({ rows }: { rows: CardRow[] }) {
               <span className="tr-cap-label">{r.label}</span>
             </span>
             <span className="tr-after">{r.after}</span>
-            <span className="tr-chips">{r.chips}</span>
-          </button>
+          </TrRow>
           {open.has(r.key) ? <div className="tr-open">{r.card}</div> : null}
         </div>
       ))}

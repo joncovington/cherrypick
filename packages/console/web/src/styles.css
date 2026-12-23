@@ -10146,6 +10146,7 @@ button.chip[aria-pressed][data-hue="special"],
   opacity: 0.7;
 }
 .tr-row {
+  position: relative;
   width: 100%;
   display: grid;
   grid-template-columns: 14px minmax(0, 0.9fr) minmax(0, 1.5fr) 96px minmax(0, 1.4fr) minmax(0, 1.2fr) 150px;
@@ -10163,16 +10164,38 @@ button.chip[aria-pressed][data-hue="special"],
 .tr-row:hover {
   background: var(--surface-hover);
 }
-.tr-row:focus-visible {
+/* The caret is the row's toggle: its hit area stretches over the whole line, and the chips, buttons of
+   their own, sit above it. */
+.tr-caret {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.tr-caret::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.tr-caret:focus-visible {
+  outline: none;
+}
+.tr-row:has(.tr-caret:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.tr-caret {
-  color: var(--text-muted);
-  font-size: 11px;
+.tr-chips {
+  position: relative;
+  z-index: 1;
+}
+.tr-caret-glyph {
+  display: inline-block;
   transition: transform 0.15s ease;
 }
-.tr-row[aria-expanded="true"] .tr-caret {
+.tr-row[data-open] .tr-caret-glyph {
   transform: rotate(90deg);
 }
 .tr-sym {
@@ -10245,7 +10268,7 @@ button.chip[aria-pressed][data-hue="special"],
   max-width: 560px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tr-caret {
+  .tr-caret-glyph {
     transition: none;
   }
 }
