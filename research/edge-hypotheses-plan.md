@@ -882,3 +882,7 @@ file. The early items' provisional looks and pass tests are in
 ### 168. A late defense butterfly on MEIC's live condor: bought from 15:00 at three quarters of the way to a short, priced by its own width
 
 [Declaration](items/item168.md)
+
+### 169. MEIC's bp-10k paper arm skipping sessions that open at a high IV percentile
+
+[Declaration](items/item169.md)
