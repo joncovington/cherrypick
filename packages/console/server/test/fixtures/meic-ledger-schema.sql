@@ -43,6 +43,7 @@ CREATE TABLE entry_attempts (
     seconds_until_cadence_clear REAL,           -- populated for cadence_blocked
     underlying_price            REAL,
     iv_rank                     REAL,
+    iv_pct                      REAL,           -- broker IV percentile, beside iv_rank
     gex_net                     REAL,
     gex_positive                INTEGER,
     session_quality             TEXT,

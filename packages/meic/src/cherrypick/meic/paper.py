@@ -2087,9 +2087,9 @@ def _record_entry_attempt(
         conn.execute(
             "INSERT INTO entry_attempts (ts, trade_date, arm, symbol, expiration, outcome, "
             "block_detail, proposed_legs, put_strike, call_strike, wing_width, underlying_price, "
-            "iv_rank, gex_net, gex_positive, session_quality, would_be_credit, ic_order_id, "
+            "iv_rank, iv_pct, gex_net, gex_positive, session_quality, would_be_credit, ic_order_id, "
             "seconds_until_cadence_clear) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 str(snapshot.get("now_et") or ""),
                 snapshot.get("date"),
@@ -2111,6 +2111,7 @@ def _record_entry_attempt(
                 (chosen or {}).get("wing_width"),
                 snapshot.get("underlying_price"),
                 snapshot.get("iv_rank"),
+                snapshot.get("iv_pct"),
                 gex.get("net_gex"),
                 None if gex.get("gex_positive") is None else int(bool(gex.get("gex_positive"))),
                 snapshot.get("session_quality"),
