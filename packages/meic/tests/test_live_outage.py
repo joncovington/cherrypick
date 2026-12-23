@@ -177,3 +177,14 @@ def test_an_entry_the_ledger_will_not_save_halts_new_entries(tmp_path, monkeypat
     assert len(attempts) == 2, "one retry before halting"
     assert flag.exists() and "LIVE-XSP-ORD1" in flag.read_text(encoding="utf-8")
     assert any(line.startswith("CRITICAL") and "entries halted" in line for line in lines)
+
+
+def test_a_manage_only_entry_is_journalled_as_blocked(monkeypatch):
+    """#2186 item 11: when the menu cannot be priced, the refused entry reaches `entry_attempts` with
+    its reason, so the live record says why no IC was placed."""
+    seen = {}
+    monkeypatch.setattr(live_loop.paper, "_record_entry_attempt", lambda db, **kw: seen.update(kw))
+    entry = {"blocked": ["manage_only (no snapshot: no price)"]}
+    live_loop._record_attempt({"live": {"arm": "pm1400"}}, {}, "db", "SPX", entry, None)
+    assert seen["reason"] == "entry_blocked: manage_only (no snapshot: no price)"
+    assert seen["entered"] is False

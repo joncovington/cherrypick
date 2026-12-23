@@ -75,7 +75,9 @@ Nothing here says the rule has an edge.
    loop's hours `summary` marks a held lot at its fund's overnight bid when the cache has a fresh one
    (`analytics.overlay_mark`, 900 s), for display only: the loop and the recorded marks never read it. The
    live breaker alone marks a held lot at a cache bid up to that old when none is fresher
-   (`live_tick.plan_inputs`); with none, it trips as `breaker_no_mark`: no new buy, and the resting buys stay. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
+   (`live_tick.plan_inputs`); with none, it trips as `breaker_no_mark`: no new buy, and the resting buys stay. A fund of
+   `live.symbols` with no quote inside the same 900 s takes no new live buy (`no_fresh_quote`); its resting
+   buys stay and its sells are planned as ever. **On an NYSE early close (13:00 ET) the ladder takes no new lot, all day,
    extended hours included**: paper records `half_day_no_entries` for each arm and fund, and the live
    planner places no buy and cancels the resting ones (a `new_buys` gate, `session.half_day`). Held lots
    are still marked and sold, and their resting sells stay. `force` trades a half day for testing.

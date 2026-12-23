@@ -253,6 +253,18 @@ def _buy_level_above():
     return patched
 
 
+def _plan_inputs_without_stale():
+    """ladder's live `plan_inputs` reporting no stale fund: a new live buy placed on a quote older
+    than the overnight bound, the stale-quote gate broken."""
+    live_tick = importlib.import_module("cherrypick.ladder.live_tick")
+    real = live_tick.plan_inputs
+
+    def patched(*args, **kwargs):
+        return {**real(*args, **kwargs), "stale_quotes": []}
+
+    return patched
+
+
 def _ignore_as_of(rows, _as_of):
     """flies' intraday pack reading every row regardless of its instant: the look-ahead the
     truncation test exists to catch."""
@@ -512,6 +524,7 @@ REPLACEMENTS = {
     "ignore_as_of": lambda: _ignore_as_of,
     "target_is_a_cent": _target_is_a_cent,
     "buy_level_above": _buy_level_above,
+    "plan_inputs_without_stale": _plan_inputs_without_stale,
     "uncapped": lambda: _uncapped,
     "agent_fails_open": lambda: _agent_fails_open,
     "no_t": lambda: _no_t,
@@ -762,6 +775,15 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.ladder.rules",
         attr="buy_level",
         replacement="buy_level_above",
+    ),
+    Mutant(
+        id="ladder-no-buy-on-stale-quote",
+        breaks="the ladder places a new live buy on a quote older than the overnight bound",
+        package="ladder",
+        tests=("tests/test_live_tick.py::test_a_stale_quote_places_no_buy_and_journals_why",),
+        module="cherrypick.ladder.live_tick",
+        attr="plan_inputs",
+        replacement="plan_inputs_without_stale",
     ),
     Mutant(
         id="flies-intraday-pack-lookahead",

@@ -631,3 +631,46 @@ def test_arm_rule_ignores_a_follower():
 
     assert paper_loop.twin_arm(with_follower) == "live-shadow"  # the follower runs beside live's arm
     assert _orders.arm_rule(with_follower) == _orders.arm_rule(base)
+
+
+# -- no new buy on a stale quote (#2186 item 11) ------------------------------------------------------
+# A fund with no quote inside the overnight bound (900 s, the breaker mark's) takes no new buy. Its
+# resting buys stay, as for a missing mark, and sells are planned as before.
+
+
+def test_a_stale_fund_takes_no_new_buy():
+    p, _ = run(stale_quotes={"TQQQ"})
+    assert [a for a in p.places if a.side == "buy"] == []
+    assert p.buys_blocked == ["TQQQ: no_fresh_quote"]
+
+
+def test_a_stale_fund_keeps_its_resting_buy_and_places_no_second():
+    b = FakeBroker()
+    run(broker=b)  # the session's buys rest
+    resting = len(b.working)
+    assert resting >= 1
+    p, _ = run(broker=b, stale_quotes={"TQQQ"})
+    assert p.places == [] and p.cancels == []
+    assert [k.side for k in p.keeps] == ["buy"] * resting
+    assert p.buys_blocked == ["TQQQ: no_fresh_quote"]
+
+
+def test_buys_resume_when_the_quote_is_fresh_again():
+    p, _ = run(stale_quotes={"TQQQ"})
+    assert p.places == []
+    p, _ = run()
+    assert p.places and {a.side for a in p.places} == {"buy"}
+
+
+def test_a_stale_fund_still_plans_its_sells():
+    p, _ = run(lots=[lot()], stale_quotes={"TQQQ"})
+    assert [a.side for a in p.places] == ["sell"]
+    assert p.buys_blocked == ["TQQQ: no_fresh_quote"]
+
+
+def test_only_the_stale_fund_is_blocked():
+    live = live_block(symbols=["TQQQ", "SOXL"])
+    p, _ = run(live=live, ref_close={"TQQQ": 100.0, "SOXL": 50.0}, stale_quotes={"SOXL"})
+    assert {a.symbol for a in p.places if a.side == "buy"} == {"TQQQ"}
+    assert "SOXL: no_fresh_quote" in p.buys_blocked
+    assert not any(b.startswith("TQQQ: no_fresh_quote") for b in p.buys_blocked)

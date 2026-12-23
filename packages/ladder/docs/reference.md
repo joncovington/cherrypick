@@ -204,6 +204,10 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   - The drawdown breaker compares the open lots' unrealized result with `drawdown_breaker_frac` of the
     budget, which is `max_open_dollars`. A lot is marked at its fund's bid, or one up to 900 s old when none is
     fresher; a lot with no mark trips it, journalled as `breaker_no_mark` rather than `drawdown_breaker`.
+  - A fund with no quote inside the same 900 s takes no new live buy, journalled as a `blocked` row with
+    reason `no_fresh_quote`. Its resting buys stay, and its sells and the reconcile run as ever. A
+    fund with no reference close is reported as `no_reference_close` instead. The gate's first tick
+    records one `stale_quote_gate` row in `measurement_breaks`; results either side are not pooled.
     Either row's detail is what tripped it: the unrealized result and the limit, or the funds with no
     mark. The breaker on figures, the halt flag and `disarm_at` cancel resting buys and place none; a
     no-mark trip places none and keeps the resting buys, so a quote that comes and goes does not cancel
