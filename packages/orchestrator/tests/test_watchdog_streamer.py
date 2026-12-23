@@ -609,8 +609,12 @@ def notices(monkeypatch):
     return sent
 
 
-@pytest.mark.parametrize("label,login", [("streamer", "main"), ("streamer.margin", "margin")])
-def test_a_dead_login_is_held_not_restarted(monkeypatch, calls, tmp_path, notices, label, login):
+DEAD_LOGINS = {"streamer": "main", "streamer.margin": "margin"}  # streamer label -> broker login name
+
+
+@pytest.mark.parametrize("label", sorted(DEAD_LOGINS))
+def test_a_dead_login_is_held_not_restarted(monkeypatch, calls, tmp_path, notices, label):
+    login = DEAD_LOGINS[label]
     from cherrypick.orchestrator import holds
 
     _status(monkeypatch, {"running": False, "auth_dead": True})
