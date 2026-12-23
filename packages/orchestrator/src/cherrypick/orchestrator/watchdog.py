@@ -29,6 +29,7 @@ from cherrypick.core import streamrequests as _streamrequests
 
 from cherrypick.notify import Notifier
 
+from . import authhold as _authhold
 from . import config as cfgmod
 from . import eval_activity, jobspec, servicecfg, tasks, timeutil, util
 from . import holds as _holds
@@ -600,6 +601,30 @@ def _start_streamer(module_root: Path, start_argv: list[str]) -> bool:
         return False
 
 
+def _streamer_auth_finding(label: str, h: dict[str, Any]) -> Finding:
+    """A streamer held for a refused login: name the login and the two commands that bring it back.
+
+    OK, like any hold: the one CRITICAL notice went out when the hold was placed (authhold.place),
+    and a WARN here would re-push every `renotify_minutes`. `doctor` reads it as FAIL."""
+    login = h.get("login") or _authhold.login_of_streamer(label)
+    return Finding(
+        label,
+        OK,
+        "Streamer held: broker login refused",
+        f"Login '{login}' was refused (invalid_grant). Run `{_authhold.repair_command(login)}`, "
+        f"then `cherrypick restart {label}`.",
+    )
+
+
+def _streamer_auth_dead(label: str, status: dict[str, Any]) -> Finding | None:
+    """Hold a stopped streamer whose last copy exited on a refused login, instead of restarting it."""
+    if status.get("running") or not status.get("auth_dead"):
+        return None
+    login = _authhold.login_of_streamer(label)
+    _authhold.place(label, login, "invalid_grant", by="watchdog")
+    return _streamer_auth_finding(label, _holds.is_held(label) or {"login": login})
+
+
 # --------------------------------------------------------------------------- checks
 def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list[Finding]:
     """Liveness + silence-based restart for a market-data streamer.
@@ -617,6 +642,8 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
     purpose undid every stop, and alarming on it fired for a shutdown nobody needed told about.
     """
     held = _holds.is_held(label)
+    if _authhold.is_auth_hold(held):
+        return [_streamer_auth_finding(label, held)]
     if held:
         return [Finding(label, OK, "Streamer", f"stopped on purpose: {_holds.describe(label, held)}")]
     findings: list[Finding] = []
@@ -629,6 +656,9 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
             running = bool(status.get("running"))
     except Exception:
         running = None
+    dead = _streamer_auth_dead(label, status)
+    if dead is not None:
+        return [dead]
 
     stale_age = _streamer_stale_age(status)
     underlying_age = _streamer_underlying_stale_age(status)
@@ -1211,6 +1241,8 @@ def _check_streamer_overnight(
     as in session.
     """
     held = _holds.is_held(label)
+    if _authhold.is_auth_hold(held):
+        return [_streamer_auth_finding(label, held)]
     if held:
         return [Finding(label, OK, "Streamer", f"stopped on purpose: {_holds.describe(label, held)}")]
     title = "Streamer" if label == "streamer" else f"Streamer ({label})"
@@ -1226,6 +1258,9 @@ def _check_streamer_overnight(
         running = None
     if running is None:
         return [Finding(label, WARN, f"{title}: status unreadable overnight", f"Watching {watched}.")]
+    dead = _streamer_auth_dead(label, status)
+    if dead is not None:
+        return [dead]
     if not running:
         if not spec.get("auto_restart"):
             return [

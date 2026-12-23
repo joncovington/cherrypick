@@ -20,7 +20,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
 - **packages/gex** — the live GEX engine and spot-trail recorder; it computes and records, the console
   renders.
 - **packages/streamer** — the **single** producer of the shared stream cache every module reads.
-  Modules declare symbols via `state/stream_requests/`; nothing else may write that cache.
+  Modules declare symbols via `state/stream_requests/`; nothing else may write that cache. Beside the
+  cache it writes only its pid file, stop file and `streamer.last_exit.json` (a refused login, exit 78).
 - **packages/flies** — 0DTE net-credit butterflies. **Retired 2026-10-19; off by default; may be
   reinstated** (`modules.flies.enabled` and the `control` arm's `enabled`). Was paper by default, with a
   narrow, per-day-armed live pilot (one arm, one symbol, a worst-case buying-power cap) whose arm

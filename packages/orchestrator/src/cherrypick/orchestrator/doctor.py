@@ -543,6 +543,26 @@ def _producer_due(producer: dict[str, Any]) -> bool:
     return bool(producer.get("overnight_symbols")) and timeutil.in_extended_hours(timeutil.now_et(), holidays)
 
 
+def auth_hold_checks() -> list[Check]:
+    """One FAIL per broker login something is held for (`authhold.py`): what is down and how to
+    bring it back. A refused login takes down every process on it, so they are grouped by login."""
+    from . import authhold, holds
+
+    by_login: dict[str, list[str]] = {}
+    for name, h in holds.all_holds().items():
+        if authhold.is_auth_hold(h):
+            by_login.setdefault(str(h.get("login") or "main"), []).append(name)
+    return [
+        Check(
+            f"auth.{login}",
+            FAIL,
+            f"broker login '{login}' refused; held: {', '.join(sorted(names))}. "
+            f"Run `{authhold.repair_command(login)}`, then `cherrypick restart <name>` for each.",
+        )
+        for login, names in sorted(by_login.items())
+    ]
+
+
 def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
     """Run the readiness checks. `fast=True` skips the broker/keyring check — the only one that makes
     an authenticated broker round-trip (a 35s-timeout subprocess) — so it's safe to poll on a short
@@ -562,6 +582,7 @@ def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
     checks.append(Check("python", OK, f"{sys.version.split()[0]} @ {cfgmod.portable_path(sys.executable)}"))
     checks.extend(removed_config_checks(cfg))
     checks.extend(external_report_checks(cfg))
+    checks.extend(auth_hold_checks())
 
     from . import winservice
 

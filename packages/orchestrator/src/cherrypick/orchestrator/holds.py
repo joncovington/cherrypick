@@ -4,7 +4,8 @@ Before this there was no way to STOP a supervised job: the supervisor brings a d
 back, and the watchdog restarts a dead streamer or service in session. So "stopping" meant a kill
 that undid itself a second later, and every restart was a kill someone had to find the PID for.
 
-One file, `state/holds.json`, `{name: {"by", "at"}}`, read by everything that restarts anything:
+One file, `state/holds.json`, `{name: {"by", "at", ...}}` (an auth hold adds `reason` and `login`,
+see authhold.py), read by everything that restarts anything:
   * the supervisor stops a held job's child (as a requested exit) and does not launch it;
   * the watchdog does not auto-restart a held streamer or service;
   * the watchdog reports every hold, so a forgotten `stop` cannot quietly cost a session;
@@ -46,9 +47,10 @@ def is_held(name: str) -> dict[str, Any] | None:
     return all_holds().get(name)
 
 
-def hold(name: str, by: str) -> None:
+def hold(name: str, by: str, **extra: Any) -> None:
+    """Hold `name`. `extra` rides along in the record (an auth hold's `reason` and `login`)."""
     holds = all_holds()
-    holds[name] = {"by": by, "at": time.time()}
+    holds[name] = {"by": by, "at": time.time(), **extra}
     atomic_write_json(path(), holds)
 
 

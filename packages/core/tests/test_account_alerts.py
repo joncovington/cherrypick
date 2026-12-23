@@ -145,3 +145,39 @@ def test_status_prints_the_status_file(capsys):
     aa._write_status({"day": "2026-11-02", "events": 4})
     assert aa.main(["--status"]) == 0
     assert json.loads(capsys.readouterr().out)["events"] == 4
+
+
+# -- a refused login ends the service (#2186) --------------------------------------------------------
+# On 2026-12-23 the margin login's service kept reading with a revoked token in memory for hours.
+# A refused login does not heal by retrying: it exits EXIT_AUTH_DEAD and its supervisor holds it.
+
+DEAD = RuntimeError(
+    "Couldn't parse response: {'error_code': 'invalid_grant', 'error_description': 'Grant revoked'}"
+)
+
+
+def test_a_refused_login_stops_the_service_after_one_read(tmp_path):
+    out, _ = _run(tmp_path, pushed=[[], [], []], rest=[DEAD, [], []], slices=3)
+    assert out["auth_dead"] is True and out["ok"] is False
+    assert out["rest_failures"] == 1 and "invalid_grant" in out["last_rest_error"]
+    assert "invalid_grant" in aa.read_status()["last_rest_error"]
+
+
+def test_a_refused_login_behind_account_not_designated_stops_it_too(tmp_path):
+    try:
+        raise DEAD
+    except RuntimeError as inner:
+        wrapped = RuntimeError("AccountNotDesignated: login margin")
+        wrapped.__cause__ = inner
+    out, _ = _run(tmp_path, pushed=[[], []], rest=[wrapped, []], slices=2)
+    assert out["auth_dead"] is True
+
+
+def test_main_exits_78_on_a_refused_login(monkeypatch):
+    from cherrypick.core.auth import EXIT_AUTH_DEAD
+
+    monkeypatch.setattr(aa, "make_broker", lambda svc: object())
+    monkeypatch.setattr(aa, "run", lambda broker, **kw: {"ok": False, "auth_dead": True})
+    assert aa.main(["--keyring-service", "x"]) == EXIT_AUTH_DEAD
+    monkeypatch.setattr(aa, "run", lambda broker, **kw: {"ok": True})
+    assert aa.main(["--keyring-service", "x"]) == 0

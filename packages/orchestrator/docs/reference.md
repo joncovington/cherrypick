@@ -88,6 +88,13 @@ lines through `core.redact` and puts them in `supervisor.log` and the registry a
   by the supervisor or the watchdog's auto-restart, and its findings go OK. Two exceptions, on
   purpose: a held LIVE loop is still a WARN in session, and any hold over 12 hours is a WARN.
   `install` clears every hold.
+- **Auth holds** (`orchestrator/authhold.py`): a job that exits 78 (`core.auth.EXIT_AUTH_DEAD`, the
+  broker refused its login), or a streamer whose `--status` reads `auth_dead`, is held with
+  `reason: "auth"` and its `login` instead of restarted. The first hold for a login sends one
+  CRITICAL notice (`auth.<login>`) naming `python -m cherrypick.core.auth setup --login <login>`;
+  `doctor` shows one FAIL per login. `restart <name>` releases an auth hold (a `stop` hold still
+  needs `start`); a login still refused is held and announced again on the next exit. The `--live`
+  ticks never exit 78: they keep their cadence so open positions stay managed.
 - **Duplicates**: the watchdog reads the OS process list and reports two instances of one job's
   command line (WARN; CRITICAL for a `--live` argv). A launcher and its child are one instance.
 

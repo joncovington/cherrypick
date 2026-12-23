@@ -31,6 +31,7 @@ from typing import Any
 
 from cherrypick.core import home as _home
 from cherrypick.core import jsonio as _jsonio
+from cherrypick.core.auth.dead import EXIT_AUTH_DEAD, is_invalid_grant
 
 PACKAGE = "account-alerts"
 INBOX_FILENAME = "account_alerts.db"
@@ -245,13 +246,20 @@ def run(
             except Exception as exc:  # noqa: BLE001 -- a failed read is counted, never fatal
                 state["rest_failures"] += 1
                 state["last_rest_error"] = f"{type(exc).__name__}: {exc}"[:300]
+                if is_invalid_grant(exc):
+                    # ...except a refused login, which no retry fixes: say so once and stop, so the
+                    # supervisor holds the service instead of it reading on a dead token (#2186).
+                    state["auth_dead"] = True
+                    log(f"broker login refused ({state['last_rest_error']}); stopping")
             _write_status({**state, "login": login or "main", "heartbeat_at": now_iso()}, login)
+            if state.get("auth_dead"):
+                break
             if failed_fast:
                 sleep(FAILED_SLICE_PAUSE_SECONDS)
     finally:
         if owns:
             conn.close()
-    return {"ok": True, **state}
+    return {"ok": not state.get("auth_dead"), **state}
 
 
 def _write_status(fields: dict, login: str | None = None) -> None:
@@ -332,12 +340,12 @@ def main(argv: list[str] | None = None) -> int:
         login = _logins.check_login_name(args.login)
         out = run(make_login_broker(login, args.account), max_seconds=args.max_seconds, login=login)
         print(json.dumps(out, default=str))
-        return 0
+        return EXIT_AUTH_DEAD if out.get("auth_dead") else 0
     if not args.keyring_service:
         ap.error("--keyring-service is required")
     out = run(make_broker(args.keyring_service), max_seconds=args.max_seconds)
     print(json.dumps(out, default=str))
-    return 0
+    return EXIT_AUTH_DEAD if out.get("auth_dead") else 0
 
 
 if __name__ == "__main__":

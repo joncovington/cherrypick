@@ -593,3 +593,44 @@ def test_overnight_held_producer_is_left_alone(monkeypatch, calls, tmp_path):
     monkeypatch.setattr(wd._holds, "describe", lambda name, held: "held for a test")
     findings = wd._check_producer(_overnight_cfg(tmp_path), in_session=False, extended_hours=True)
     assert calls["start"] == [] and findings[0].status == wd.OK
+
+
+# -- a streamer refused at login is held, not restarted (#2186) --------------------------------------
+# Nobody keeps the detached streamer's exit code, so its `--status` says so (`auth_dead`), and the
+# watchdog places the auth hold. Restarting it would only start another copy on the dead token.
+
+
+@pytest.fixture
+def notices(monkeypatch):
+    from cherrypick.orchestrator import authhold
+
+    sent = []
+    monkeypatch.setattr(authhold, "_notify", lambda *a: sent.append(a))
+    return sent
+
+
+@pytest.mark.parametrize("label,login", [("streamer", "main"), ("streamer.margin", "margin")])
+def test_a_dead_login_is_held_not_restarted(monkeypatch, calls, tmp_path, notices, label, login):
+    from cherrypick.orchestrator import holds
+
+    _status(monkeypatch, {"running": False, "auth_dead": True})
+    findings = wd._check_streamer_health(label, tmp_path, _spec())
+    assert calls["start"] == []
+    h = holds.is_held(label)
+    assert h and h["reason"] == "auth" and h["login"] == login and h["by"] == "watchdog"
+    assert f"auth setup --login {login}" in findings[0].message
+    assert len(notices) == 1
+
+    again = wd._check_streamer_health(label, tmp_path, _spec())
+    assert calls["start"] == [] and len(notices) == 1
+    assert "stopped on purpose" not in again[0].message and f"--login {login}" in again[0].message
+
+
+def test_overnight_a_dead_login_is_held_not_started(monkeypatch, calls, tmp_path, notices):
+    from cherrypick.orchestrator import holds
+
+    _status(monkeypatch, {"running": False, "auth_dead": True})
+    findings = wd._check_streamer_overnight("streamer.margin", tmp_path, _spec(), ["SOXL"])
+    assert calls["start"] == []
+    assert holds.is_held("streamer.margin")["reason"] == "auth"
+    assert "--login margin" in findings[0].message

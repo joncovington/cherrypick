@@ -95,3 +95,24 @@ def test_a_restart_that_cannot_stop_the_daemon_does_not_leave_it_held(monkeypatc
     rec = proc.restart_daemon({}, "gex-recorder", ensure=lambda *a, **k: {})
     assert rec["ok"] is False and rec["held"] is False
     assert holds.is_held("gex-recorder") is None
+
+
+def test_restart_and_start_release_an_auth_hold_on_a_streamer(monkeypatch):
+    """#2186: a streamer held for a refused login comes back with `restart` or `start` once the
+    login is re-entered, as any held daemon does."""
+    monkeypatch.setattr(
+        proc, "daemons", lambda cfg: {"streamer.margin": (None, {"status_argv": [], "stop_argv": []}, True)}
+    )
+    monkeypatch.setattr(proc, "daemon_status", lambda root, spec: {"running": False, "pid": None})
+    monkeypatch.setattr(proc, "_run", lambda root, argv, timeout=30: {"code": 0})
+    monkeypatch.setattr(
+        proc,
+        "_wait_daemon",
+        lambda root, spec, running, timeout: {"running": running, "pid": 9 if running else None},
+    )
+    started = []
+    for action in (proc.start_daemon, proc.restart_daemon):
+        holds.hold("streamer.margin", by="watchdog", reason="auth", login="margin")
+        rec = action({}, "streamer.margin", ensure=lambda *a, **k: started.append(a) or {"ok": True})
+        assert rec["ok"] and holds.is_held("streamer.margin") is None
+    assert len(started) == 2

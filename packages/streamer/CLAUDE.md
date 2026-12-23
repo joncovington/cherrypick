@@ -76,7 +76,8 @@ Full text: [docs/reference.md](docs/reference.md), same heading.
 - **Credentials live in the OS keyring only** (never files, env vars or logs), under `meicagent`: only
   the two bearer secrets. Account selection is a trading module's concern.
 - **`--status` prints one merged JSON object** — `running`/`pid` and the staleness/connection fields
-  (`oldest_event_age_s`, `stale_age_s`, `connected_since`, `stale_chains`) together. The orchestrator's
+  (`oldest_event_age_s`, `stale_age_s`, `connected_since`, `stale_chains`) together, plus
+  `auth_dead` (the last copy exited on a refused login). The orchestrator's
   `util.first_json` parses the buffer, so a second JSON line is dropped. It must also keep answering on
   a cache the producer has not migrated yet: the watchdog reads status before it auto-starts the
   streamer.

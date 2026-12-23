@@ -101,8 +101,12 @@ never a faster full watchdog tick.
 ## Boundaries
 
 - **Exactly one producer writes the cache: this one.**
-  Two producers would mean two DXLink connections into one account; a PID
-  single-instance guard plus the orchestrator knowing only this producer is what enforces it.
+  Two producers would mean two DXLink connections into one account; a lock on the pid file (a
+  second copy on the same cache refuses to start) plus the orchestrator knowing only this producer
+  is what enforces it.
+- **A refused login ends the producer.** On `invalid_grant` it stops reconnecting, exits 78 and
+  leaves `streamer.last_exit.json`; the watchdog holds it until the login is re-entered and
+  `cherrypick restart` brings it back.
 - **No trading policy lives here.** No account REST poller, no HTTP API, no order path. A module
   declares what it needs in `state/stream_requests/` and reads the cache.
 - **The engine itself is in `cherrypick.core`** (`core.streamer`, `core.streamcache`). Do not fork it

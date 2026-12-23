@@ -11,9 +11,12 @@ from .credentials import (
     CredentialStore,
     prompt_and_store,
 )
+from .dead import EXIT_AUTH_DEAD, is_invalid_grant
 from .session import SessionFactory, SessionManager
 
 __all__ = [
+    "EXIT_AUTH_DEAD",
+    "is_invalid_grant",
     "CredentialStore",
     "prompt_and_store",
     "CredentialError",

@@ -45,7 +45,9 @@ from cherrypick.core import live as _live
 from cherrypick.core import looplock as _looplock
 from cherrypick.core import procs as _procs
 from cherrypick.core import progress as _progress
+from cherrypick.core.auth.dead import EXIT_AUTH_DEAD
 
+from . import authhold as _authhold
 from . import config as cfgmod
 from . import holds as _holds
 from . import jobspec, timeutil
@@ -641,6 +643,16 @@ class Supervisor:
             self._mark_requested(spec, st, code, f"restart requested by {req.get('by') or 'unknown'}")
             st["last_restart"] = {"id": req.get("id"), "at": time.time(), "result": "restarted"}
             return
+        if code == EXIT_AUTH_DEAD:
+            # Refused at login: a retry cannot fix it, a person re-entering the login can. Held,
+            # not backed off, so it neither churns nor counts as a failure (authhold.py).
+            login = _authhold.login_of(spec.argv)
+            st["consecutive_failures"] = 0
+            st["backoff_until"] = None
+            tail = stderr_tail(spec.id, st.get("stderr_offset"))
+            _authhold.place(spec.id, login, tail, by="supervisor")
+            _log(f"{spec.id}: broker login '{login}' refused (exit {code}) — held until it is re-entered")
+            return
         # A WINDOWED resident exiting 0 is a statement -- "my own gate closed", or "another instance
         # holds my lock" -- not "the run finished, go again". Reading it as the latter is what
         # produced the 16:00 storm: the module's gate closes on the dot while `in_window` still says
@@ -1022,6 +1034,12 @@ class Supervisor:
             )
             # Asked-for stops and restarts first, so nothing below can launch beside a child that
             # is being replaced or that someone has stopped (`run.py stop|restart <job>`).
+            if spec.id in held and _authhold.is_auth_hold(held[spec.id]):
+                # `run.py restart` on a job held for a refused login: the person has re-entered it.
+                if restart_request_path(spec.id).exists():
+                    _holds.release(spec.id)
+                    del held[spec.id]
+                    _log(f"{spec.id}: auth hold released by a restart request")
             if spec.id in held:
                 self._apply_hold(spec, st, held[spec.id])
                 continue
