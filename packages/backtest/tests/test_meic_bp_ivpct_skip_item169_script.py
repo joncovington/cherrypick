@@ -171,6 +171,37 @@ def test_a_loss_in_one_half_only_fails(flat_rate):
     assert doc["gate"][m.JUDGED]["verdict"] == "fail"
 
 
+def test_too_few_skipped_sessions_in_a_half_is_no_verdict(flat_rate):
+    days = _days(600)
+    closes, opens = _vix(days)
+    late = [i for i, d in enumerate(days) if d >= m.GATE["halves"]]
+    keep_high = set(late[::4][: m.GATE["min_skipped_per_half"] - 1])  # a thin second half
+    early_high = {i for i, d in enumerate(days) if d < m.GATE["halves"] and i % 2 == 0}
+    high = early_high | keep_high
+    opens = {d: (30.0 if i in high else 10.0) for i, d in enumerate(days)}
+
+    def loses_high(arm, i):
+        return (-40.0 - i % 7) if i in high else (20.0 + i % 5)
+
+    _, doc = _doc(_run(days, net_of=loses_high), closes, opens)
+    assert doc["gate"][m.JUDGED]["window"]["n"] >= m.GATE["min_skipped"]
+    assert doc["gate"][m.JUDGED]["verdict"] == "no verdict"
+
+
+def test_the_mde_and_the_read_before_paper_are_reported(flat_rate):
+    days = _days(600)
+    closes, opens = _vix(days)
+
+    def loses_high(arm, i):
+        return (-40.0 - i % 7) if i % 4 == 0 else (20.0 + i % 5)
+
+    _, doc = _doc(_run(days, net_of=loses_high), closes, opens)
+    mde = doc["beside"]["planned_mde"]
+    assert mde["planned_n"] == doc["gate"][m.JUDGED]["window"]["n"] and mde["mde"] > 0
+    before = doc["beside"]["skipped_before_paper"]
+    assert before["n"] == doc["gate"][m.JUDGED]["window"]["n"]  # every invented day is before 2026-09-29
+
+
 def test_too_few_skipped_sessions_is_no_verdict(flat_rate):
     days = _days(600)
     closes, opens = _vix(days, high_every=10)  # 60 skipped, under 100

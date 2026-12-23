@@ -49,7 +49,11 @@ a put spread only when the prior VIX close was above 18, the other way round, on
 - **The observation:** one session the arm entered. Its return is the session's net over the buying
   power its condors held, less the 3-month bill for a day.
 - **Window, one read:** every complete session the full set's SPX store holds from 2020-01-03 to the
-  last one stored when the study runs, `splits: []`.
+  last one stored when the study runs, `splits: []`. **It includes the paper sessions that raised the
+  question, said out loud (the owner's call, 2026-12-22):** the bp arms have traded paper since
+  2026-09-29, and those sessions, 11-20 among them, are in the window. The same read over the sessions
+  before 2026-09-29 alone is reported beside the verdict, never judged, so a pass that leans on them
+  shows.
 - **The bars** (`RULE` in the script), on `skip-bp-10k`, every one must hold:
   - **capital:** the mean return above zero with a one-sided t of 2 or more.
   - **tail:** the 99th-percentile one-year drawdown of a bootstrap of the sessions (10,000 resamples,
@@ -58,18 +62,20 @@ a put spread only when the prior VIX close was above 18, the other way round, on
   - Fewer than 200 sessions is no verdict.
 - **The gate's rule** (`GATE`): over the sessions `bp-10k` entered and the gate skips, the mean session
   net below zero with a one-sided t of 2 or more, and below zero in each half either side of
-  2023-04-01. Fewer than 100 skipped sessions is no verdict. A pass needs the bars and the gate's rule.
+  2023-07-01, the date items 160 and 168 cut this store's halves at. Fewer than 100 skipped sessions,
+  or fewer than 30 in either half, is no verdict. A pass needs the bars and the gate's rule.
 - **Coverage floor:** more than 5% of the store's complete sessions refused by the replay is no verdict.
   A session with no VIX open or fewer than 252 closes before it has no percentile and is kept.
-- **Minimum detectable effect:** reported beside the verdict from the spread of the skipped sessions'
-  nets, so a no verdict reads "no loss larger than X".
+- **Minimum detectable effect:** reported beside the verdict (`planned_mde`, core's `robustness`) from
+  the spread of the skipped sessions' nets, so a no verdict reads "no loss larger than X".
 - **Paired:** the gated arm is the base on every session but the skipped ones, so the comparison is the
   base's own skipped sessions, the same trades.
 - **Name split (B9):** does not apply. One underlying.
 - **Costs:** the replay's own fees and the suite's slippage model, as every MEIC study from 2026-11-07.
 - **Reported beside, never judged:** the three ungated arms and `skip-bp-5k` and `skip-bp-25k` on the
   kit's report; each base arm's skipped sessions; the gate at 0.65 and 0.85 (the neighbours); the
-  skipped sessions by MEIC's VIX band at the prior close; how many sessions were skipped and how many
+  skipped sessions by MEIC's VIX band at the prior close; the gate's read over the sessions before
+  2026-09-29 alone; how many sessions were skipped and how many
   had no percentile; the kit's own lines (each arm year by year, by VIX band, SPY's tail).
 - **Rivals:** see the register row.
 - **Declared limits (B11):**
@@ -97,8 +103,8 @@ a put spread only when the prior VIX close was above 18, the other way round, on
   "window": "0dte",
   "measure": "every complete session the full set's 60 s SPX store holds from 2020-01-03, MEIC's bp-5k, bp-10k and bp-25k paper arms (10:00-14:30, leg-sign rule, credit floor, buying-power caps with scaled spacing, held to expiry) replayed by MEIC's own engine; a session whose Cboe VIX open is at or above the 0.75 share of the prior 252 VIX closes is skipped whole; skip-bp-10k judged on session net over buying power, and bp-10k's skipped sessions judged on their own net",
   "expected": "the sessions that open at a high IV percentile are the ones that move enough to sink every condor sold that day together, so skipping them raises what the arm keeps",
-  "sample": "one run from 2020-01-03 to the last stored session, no split, judged once; < 200 sessions = no verdict; < 100 skipped sessions = no verdict; > 5% of sessions refused by the replay = no verdict; the threshold was chosen after paper's losses were seen; the other bp arms, the ungated arms and thresholds 0.65 and 0.85 reported beside, never judged",
-  "rule": "RULE: splits [], the kit's capital and tail bars on skip-bp-10k, no delta bar, t bar 2, min 200 sessions, tail a year at the sample's rate, 10,000 resamples, seed 169, tail.max_ratio 2.0; coverage max skipped share 0.05; GATE: bp-10k's skipped sessions' mean net below zero at t of -2 or less over the window and below zero in each half either side of 2023-04-01, min 100 skipped sessions; a pass needs both",
+  "sample": "one run from 2020-01-03 to the last stored session, no split, judged once; the window holds the paper sessions from 2026-09-29 that raised the question, and the read before them is reported beside; < 200 sessions = no verdict; < 100 skipped sessions, or < 30 in either half, = no verdict; > 5% of sessions refused by the replay = no verdict; the threshold was chosen after paper's losses were seen; the other bp arms, the ungated arms and thresholds 0.65 and 0.85 reported beside, never judged",
+  "rule": "RULE: splits [], the kit's capital and tail bars on skip-bp-10k, no delta bar, t bar 2, min 200 sessions, tail a year at the sample's rate, 10,000 resamples, seed 169, tail.max_ratio 2.0; coverage max skipped share 0.05; GATE: bp-10k's skipped sessions' mean net below zero at t of -2 or less over the window and below zero in each half either side of 2023-07-01, min 100 skipped sessions and 30 in each half; a pass needs both",
   "mechanism": "a high IV percentile prices more movement than most of the past year; arms that sell many condors a session and hold them to expiry lose on all of them together on a session that moves that much",
   "card": {
     "purpose": "Test whether MEIC's buying-power arms should stay out of sessions that open with volatility high against its past year, as paper's losses suggest.",
@@ -108,9 +114,9 @@ a put spread only when the prior VIX close was above 18, the other way round, on
     "if_fail": "IV percentile stays a report band for MEIC, and no gate is built on it."
   },
   "rivals": [
-    {"explanation": "a few crash sessions carry it, as four carried paper's", "check": "the skipped sessions must lose in each half either side of 2023-04-01, with at least 100 of them"},
+    {"explanation": "a few crash sessions carry it, as four carried paper's", "check": "the skipped sessions must lose in each half either side of 2023-07-01, with at least 100 of them and 30 in each half"},
     {"explanation": "it is the level of VIX, not where it stands against its past year", "check": "the skipped sessions reported by MEIC's VIX band at the prior close; a loss carried by one band is said so in the verdict"},
-    {"explanation": "the threshold was picked after seeing paper's losses", "check": "said out loud; 0.65 and 0.85 reported beside; a pass is provisional until a forward check on paper"},
+    {"explanation": "the threshold was picked after seeing paper's losses, and the window holds those sessions", "check": "said out loud; 0.65 and 0.85 reported beside; the read before 2026-09-29 alone reported beside; a pass is provisional until a forward check on paper"},
     {"explanation": "holding to expiry is the cause, not the volatility: the stopped pm1400 arms made money at high IV", "check": "the gate is judged on the bp arms as they stand; an exit change is a separate item"},
     {"explanation": "the gated arm only looks better because it trades less", "check": "the kit's capital bar reads return on the buying power actually held, and the tail bar the worst year"}
   ],

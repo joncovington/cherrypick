@@ -27,7 +27,7 @@ open, before the 10:00 window.
   `coverage.max_skipped_share` of the stored sessions refused by the replay is no verdict.
 - the gate's (`GATE`): over the sessions `bp-10k` entered and the gate skips, its mean net below zero
   at a one-sided t of `t_bar` or more, and below zero in each half either side of `halves`. Fewer than
-  `min_skipped` such sessions is no verdict.
+  `min_skipped` such sessions, or `min_skipped_per_half` in either half, is no verdict.
 
 `bp-5k` and `bp-25k` are skipped the same way and reported beside it, never judged: the three trade
 the same sessions, so they are one observation.
@@ -49,7 +49,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from cherrypick.core import home, volindex
+from cherrypick.core import home, robustness, volindex
 from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
@@ -80,8 +80,10 @@ GATE = {
     "lookback": 252,
     "neighbours": [0.65, 0.85],  # reported only
     "t_bar": 2.0,
-    "halves": "2023-04-01",
+    "halves": "2023-07-01",  # the halves items 160 and 168 cut this store at
+    "min_skipped_per_half": 30,
     "min_skipped": 100,
+    "paper_from": "2026-09-29",  # the bp arms' first paper session; the window runs on past it
 }
 
 SPEC = {
@@ -344,7 +346,8 @@ def skipped_nets(base: list[dict], skip: set[str], lo: str | None = None, hi: st
 
 def judge_gate(base: list[dict], skip: set[str], rule: dict) -> dict:
     """The skipped sessions lose: mean below zero at t <= -t_bar over the window, and below zero in
-    each half either side of `halves`. Under `min_skipped` such sessions is no verdict."""
+    each half either side of `halves`. Under `min_skipped` such sessions, or `min_skipped_per_half` in
+    either half, is no verdict."""
     whole = skipped_nets(base, skip)
     first = skipped_nets(base, skip, hi=rule["halves"])
     second = skipped_nets(base, skip, lo=rule["halves"])
@@ -354,6 +357,13 @@ def judge_gate(base: list[dict], skip: set[str], rule: dict) -> dict:
             **out,
             "verdict": ck.NO_VERDICT,
             "why": f"{whole['n']} skipped sessions, under {rule['min_skipped']}",
+        }
+    thin = min(first["n"], second["n"])
+    if thin < rule["min_skipped_per_half"]:
+        return {
+            **out,
+            "verdict": ck.NO_VERDICT,
+            "why": f"{thin} skipped sessions in a half, under {rule['min_skipped_per_half']}",
         }
     ok = (
         whole["t"] is not None
@@ -407,6 +417,12 @@ def by_band(base: list[dict], skip: set[str], prior: dict[str, float | None]) ->
     return {b: mean_t(v) for b, v in out.items()}
 
 
+def _mde(base: list[dict] | None, skip: set[str]) -> dict | None:
+    """The smallest mean loss on the skipped sessions their spread lets the gate's t bar detect."""
+    nets = [r["net"] for r in base or [] if r["date"] in skip]
+    return robustness.planned_mde(nets, len(nets), paired=True) if len(nets) > 1 else None
+
+
 def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
     """The kit's verdict block judged by RULE and GATE with the arm's one-line `why`, the shape the
     queue records a verdict from (`cherrypick.core.studyresult`), and what is reported."""
@@ -438,6 +454,8 @@ def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
         "neighbours": {
             str(x): skipped_nets(base, skipped_days(pct, x)) if base else None for x in GATE["neighbours"]
         },
+        "planned_mde": _mde(base, skip),
+        "skipped_before_paper": skipped_nets(base, skip, hi=GATE["paper_from"]) if base else None,
         "skipped_by_vix_band": by_band(base, skip, extra.get("vix_prior") or {}) if base else None,
         "sessions_skipped": len(skip),
         "sessions_without_percentile": sum(1 for p in pct.values() if p is None),
