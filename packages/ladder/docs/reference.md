@@ -209,7 +209,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     no-mark trip places none and keeps the resting buys, so a quote that comes and goes does not cancel
     and re-place them. None of them touches a sell.
   - A fund with no quote inside the same 900 s takes no new live buy, journalled as a `blocked` row with
-    reason `no_fresh_quote`. Its resting buys stay, and its sells and the reconcile run as ever. A
+    reason `no_fresh_quote`. A resting buy the plan still wants stays; one it no longer wants is
+    cancelled as ever. Its sells and the reconcile run as ever. A
     fund with no reference close is reported as `no_reference_close` instead. The gate's first tick
     records one `stale_quote_gate` row in `measurement_breaks`; results either side are not pooled.
     Paper and `live-shadow` keep paper's own 120 s bound (`no_fresh_quote` there too), so live and its

@@ -38,8 +38,8 @@ for a caller whose lots are not yet restated.
 buys; their sells are planned as ever.
 
 **Stale funds** (`stale_quotes`: no quote inside the overnight bound the breaker's mark uses) take no
-new buy (`no_fresh_quote`) and keep their resting buys, so a quote that comes and goes does not cancel
-and re-place them; their sells are planned as ever.
+new buy (`no_fresh_quote`). A resting buy the plan still wants stays, so a quote that comes and goes
+does not cancel and re-place it; one it no longer wants is cancelled as ever. Sells are planned as ever.
 
 Order specs are plain dicts for `cherrypick.core.broker.build_order`.
 """
@@ -283,7 +283,7 @@ def plan(
     none placed, and its sells are untouched. `cash_limit` is the settled cash new buys may spend
     (`cherrypick.core.live.cash`; None in a margin account): the buys kept resting count against it
     first, and a new buy it cannot pay for waits (`settled_cash_short`). Resting buys stay.
-    `stale_quotes` are funds with no fresh quote: no new buy, resting buys kept."""
+    `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay."""
     out = Plan(armed=armed)
     if not armed:
         out.buys_blocked.append("unarmed")
@@ -358,9 +358,6 @@ def plan(
         if not ref:
             out.buys_blocked.append(f"{symbol}: no_reference_close")
             continue
-        if symbol in stale:
-            out.buys_blocked.append(f"{symbol}: no_fresh_quote")
-            continue
         factor = splits.get(symbol) or 1.0
         ref = ref / factor
         anchor = anchors.get(symbol)
@@ -401,8 +398,8 @@ def plan(
             )
 
     want = {d["id"] for d in desired}
-    # Funds whose reference or quote is missing keep what rests; every other resting buy must be wanted.
-    no_ref = {s for s in symbols if not ref_close.get(s) and s not in blocked} | stale
+    # Funds whose reference is missing keep what rests; every other resting buy must be wanted.
+    no_ref = {s for s in symbols if not ref_close.get(s) and s not in blocked}
     occ = _Occupancy(live)
     for lot in held:
         occ.add(lot["symbol"], lot["shares"], lot["cost"])
@@ -422,6 +419,11 @@ def plan(
             )
     for d in desired:
         if d["id"] in seen:
+            continue
+        if d["symbol"] in stale:
+            # No fresh quote: what rests and is still wanted stays (above); nothing new is placed.
+            if f"{d['symbol']}: no_fresh_quote" not in out.buys_blocked:
+                out.buys_blocked.append(f"{d['symbol']}: no_fresh_quote")
             continue
         if d["id"] in ended:
             out.buys_blocked.append(f"{d['symbol']}: ended_today")
