@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 
 from cherrypick.core import looplock, streamcache
-from cherrypick.core.auth import SHARED_SERVICE, CredentialStore, SessionManager
+from cherrypick.core.auth import EXIT_AUTH_DEAD, SHARED_SERVICE, CredentialStore, SessionManager
 from cherrypick.core.streamer import ChainStreamer
 
 from cherrypick.streamer import config as _config
@@ -358,6 +358,9 @@ def status(cfg: dict) -> dict:
     info["instance"] = _config.instance_of(cfg)
     info["running"] = pid is not None
     info["pid"] = pid
+    # The last copy exited on a refused login (see last_exit_path): the watchdog holds instead of
+    # restarting. A running copy has cleared the record at start.
+    info["auth_dead"] = pid is None and last_exit_path(cfg).exists()
     info["oldest_event_age_s"] = age
     info["stale_age_s"] = age
     info["underlyings_stale_age_s"] = u_age
@@ -450,19 +453,49 @@ def stop(cfg: dict, *, reason: str | None = None, wait_s: float = _STOP_WAIT_S) 
         return {"ok": False, "error": str(exc)}
 
 
+def last_exit_path(cfg: dict):
+    """Why the last copy on this cache exited, when it was a refused login: beside the pid file.
+
+    The streamer is started detached and nobody keeps its exit code, so this file is how the
+    watchdog learns the login is dead instead of restarting it forever.
+    """
+    return _config.pid_path(cfg).parent / "streamer.last_exit.json"
+
+
+def _release_pid_file(pid_file) -> None:
+    """Remove the pid file only while it still names this process: never another copy's."""
+    try:
+        if pid_file.read_text().strip() == str(os.getpid()):
+            pid_file.unlink(missing_ok=True)
+    except (OSError, ValueError):
+        pass
+
+
 def run_daemon(cfg: dict, symbols: list[str] | None = None) -> int:
-    """Foreground run: write the PID file, then drive the engine (which installs SIGTERM/SIGINT and its
-    own reconnect/backoff loop) until stopped. The single-instance check happens in the CLI before this.
+    """Foreground run: take the pid file, then drive the engine until stopped.
+
+    The pid file is taken with `looplock.acquire` before anything else, so a second copy on the
+    same cache refuses instead of overwriting it and running beside it. Returns 0 on a stop, 1 when another copy
+    holds the cache, `EXIT_AUTH_DEAD` when the broker refused the login.
     """
     _setup_logging(cfg)
-    streamer = build_streamer(cfg, symbols)
-
     pid_file = _config.pid_path(cfg)
-    pid_file.parent.mkdir(parents=True, exist_ok=True)
-    pid_file.write_text(str(os.getpid()))
+    if not looplock.acquire(pid_file, alive=_pid_alive):
+        try:
+            holder = pid_file.read_text().strip()
+        except OSError:
+            holder = "?"
+        logger.error("cherrypick-streamer already running on this cache (pid %s) -- not starting", holder)
+        return 1
+    try:
+        streamer = build_streamer(cfg, symbols)
+    except BaseException:
+        _release_pid_file(pid_file)
+        raise
     # A request left behind by a previous stop -- one that fell back to the kill, or a crash between
     # write and exit -- must not be read by THIS process as its own instruction to shut down.
     _config.stop_path(cfg).unlink(missing_ok=True)
+    last_exit_path(cfg).unlink(missing_ok=True)
     logger.info("cherrypick-streamer PID %d written to %s", os.getpid(), pid_file)
     logger.info(
         "Streaming %s (registry union) -> %s (±%d strikes each)",
@@ -472,9 +505,19 @@ def run_daemon(cfg: dict, symbols: list[str] | None = None) -> int:
     )
 
     try:
-        streamer.run()  # blocks with reconnect/backoff until SIGTERM/SIGINT
+        streamer.run()  # blocks with reconnect/backoff until stopped, or the login is refused
     finally:
-        pid_file.unlink(missing_ok=True)
+        _release_pid_file(pid_file)
         _config.stop_path(cfg).unlink(missing_ok=True)
         logger.info("cherrypick-streamer stopped.")
+    dead = getattr(streamer, "auth_dead", None)
+    if dead:
+        record = {
+            "reason": "invalid_grant",
+            "at": datetime.now(UTC).isoformat(),
+            "pid": os.getpid(),
+            "error": str(dead)[:300],
+        }
+        last_exit_path(cfg).write_text(json.dumps(record), encoding="utf-8")
+        return EXIT_AUTH_DEAD
     return 0

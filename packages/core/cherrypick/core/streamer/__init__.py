@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from cherrypick.core import streamcache
+from cherrypick.core.auth.dead import is_invalid_grant
 
 # One ET for the suite — see cherrypick.core.clock.
 from cherrypick.core.clock import ET as _ET
@@ -321,6 +322,7 @@ class ChainStreamer:
         self._stale_resub_at: dict[str, float] = {}
         self.log = logger or logging.getLogger("cherrypick.core.streamer")
         self.state: _State | None = None
+        self.auth_dead: str | None = None  # the refusal's text once the broker refuses the login
 
     # -- injected policy defaults ----------------------------------------------------------------
     def _subscriptions(self) -> dict[str, list[str]]:
@@ -1502,17 +1504,37 @@ class ChainStreamer:
         only "something started at 00:37".
         """
         while not state.stop_event.is_set():
-            try:
-                if self.stop_file.exists():
-                    detail = self.stop_file.read_text(encoding="utf-8").strip()[:400]
-                    self.log.info(
-                        "Stop requested via %s%s", self.stop_file, f" -- {detail}" if detail else ""
-                    )
-                    state.stop_event.set()
-                    return
-            except Exception as exc:  # noqa: BLE001 -- a stop check must never kill the stream
-                self.log.warning("Stop-file check failed: %s", exc)
+            if self._stop_file_requested(state):
+                return
             await asyncio.sleep(self.stop_poll_s)
+
+    def _stop_file_requested(self, state: _State) -> bool:
+        """Read the stop file once; on a request, log who asked and set the stop event."""
+        if self.stop_file is None:
+            return False
+        try:
+            if self.stop_file.exists():
+                detail = self.stop_file.read_text(encoding="utf-8").strip()[:400]
+                self.log.info("Stop requested via %s%s", self.stop_file, f" -- {detail}" if detail else "")
+                state.stop_event.set()
+                return True
+        except Exception as exc:  # noqa: BLE001 -- a stop check must never kill the stream
+            self.log.warning("Stop-file check failed: %s", exc)
+        return False
+
+    async def _backoff(self, state: _State, delay: float) -> None:
+        """Wait out a reconnect backoff, ending early on `stop()` or the stop file.
+
+        The stop file is watched here as well as inside a live connection, so a streamer that never
+        connects (a refused login, a broker outage) still stops when asked rather than leaving its
+        copy running beside the next one.
+        """
+        watcher = asyncio.ensure_future(self._watch_stop_file(state)) if self.stop_file is not None else None
+        try:
+            await _wait_or_stop(state, delay)
+        finally:
+            if watcher is not None:
+                watcher.cancel()
 
     # -- public entrypoints ----------------------------------------------------------------------
     def stop(self) -> None:
@@ -1527,6 +1549,8 @@ class ChainStreamer:
         self.log.info("Streaming symbols: %s (±%d strikes each)", self.symbols, self.window_strike_count)
         delay = _RECONNECT_BASE
         while not state.stop_event.is_set():
+            if self._stop_file_requested(state):
+                break
             state.connected_at = None
             try:
                 await self._run_stream(state)
@@ -1537,6 +1561,12 @@ class ChainStreamer:
                 self.log.warning("Stream cancelled unexpectedly — will reconnect")
             except Exception as exc:
                 if state.stop_event.is_set():
+                    break
+                if is_invalid_grant(exc):
+                    # A refused login does not heal by retrying; the caller exits EXIT_AUTH_DEAD
+                    # and its supervisor holds it until a person re-enters the login.
+                    self.auth_dead = str(exc)[:300]
+                    self.log.error("Broker login refused (%s) -- not reconnecting", self.auth_dead)
                     break
                 # TaskGroup wraps failures in an ExceptionGroup whose str() hides detail — log each.
                 if isinstance(exc, BaseExceptionGroup):
@@ -1558,7 +1588,7 @@ class ChainStreamer:
                     delay,
                     "never" if lived is None else f"{lived:.0f}s",
                 )
-                await asyncio.sleep(delay)
+                await self._backoff(state, delay)
                 delay = min(delay * 2, _RECONNECT_MAX)
                 state.reconnect_count += 1
         conn.close()

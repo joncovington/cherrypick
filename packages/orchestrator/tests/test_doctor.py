@@ -268,3 +268,26 @@ def test_streamer_producer_down_overnight_with_overnight_symbols_warns(tmp_path,
     monkeypatch.setattr(doctor.timeutil, "in_extended_hours", lambda *a, **k: True)
     c = _check(doctor.run(cfg), "streamer")
     assert c is not None and c.status == WARN and "not running" in c.detail
+
+
+# -- auth holds (#2186) ------------------------------------------------------------------------------
+
+
+def test_an_auth_hold_is_a_failing_check_per_login():
+    from cherrypick.orchestrator import holds
+
+    holds.hold("streamer.margin", by="watchdog", reason="auth", login="margin")
+    holds.hold("account-alerts.margin", by="supervisor", reason="auth", login="margin")
+    holds.hold("console", by="run.py stop")
+    [c] = doctor.auth_hold_checks()
+    assert c.name == "auth.margin" and c.status == FAIL
+    assert "streamer.margin" in c.detail and "account-alerts.margin" in c.detail
+    assert "python -m cherrypick.core.auth setup --login margin" in c.detail
+    assert "cherrypick restart" in c.detail
+
+
+def test_no_auth_hold_adds_no_check():
+    from cherrypick.orchestrator import holds
+
+    holds.hold("console", by="run.py stop")
+    assert doctor.auth_hold_checks() == []

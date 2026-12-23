@@ -94,7 +94,8 @@ zipped into `logs/archive` on the first of each month.
 `logs/jobs/<job>.stderr.log` and read the last screen. The error is usually plain: a missing login, a
 network failure, a file that is not there. Two exit codes are not errors of the job itself: `-3` means
 the supervisor did not start the process and could not learn how it ended, and `-4` means a long-running
-loop stopped within seconds of starting. Look at the log for what it said.
+loop stopped within seconds of starting. Exit `78` means the broker refused the login: the job is held
+until you re-enter it (`python -m cherrypick.core.auth setup --login <login>`) and `restart` it. Look at the log for what it said.
 
 ## The usual failures
 

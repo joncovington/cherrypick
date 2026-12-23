@@ -95,3 +95,62 @@ def test_an_engine_without_a_stop_file_is_unaffected(tmp_path):
     """The parameter is opt-in. Every existing caller passes nothing and gets no watcher."""
     engine = ChainStreamer(session_factory=lambda: None, db_path=tmp_path / "cache.db", symbols=["SPX"])
     assert engine.stop_file is None
+
+
+# -- a streamer that never connects still hears the stop (2026-12-23) -------------------------------
+# The file was only watched inside a live connection, so a streamer refused at login sat in its
+# backoff and never read it: each restart started a new copy and the old one kept running.
+
+
+def test_a_stop_file_before_the_first_attempt_ends_the_loop_without_connecting(tmp_path):
+    engine = _engine(tmp_path)
+    calls = []
+
+    async def never(state):
+        calls.append(1)
+        raise AssertionError("must not connect")
+
+    engine._run_stream = never
+    (tmp_path / "streamer.stop").write_text(json.dumps({"reason": "cherrypick-streamer --stop"}))
+
+    asyncio.run(asyncio.wait_for(engine.run_async(), timeout=5))
+
+    assert calls == []
+
+
+def test_a_stop_file_during_a_long_backoff_ends_it_quickly(tmp_path):
+    engine = _engine(tmp_path)
+    engine_stop = tmp_path / "streamer.stop"
+
+    async def drop(state):
+        # the stop arrives while the loop waits out its backoff
+        asyncio.get_running_loop().call_later(0.05, engine_stop.write_text, "{}")
+        raise RuntimeError("Service Restart")
+
+    engine._run_stream = drop
+    import cherrypick.core.streamer as st
+
+    old = st._RECONNECT_BASE
+    st._RECONNECT_BASE = 60.0
+    try:
+        asyncio.run(asyncio.wait_for(engine.run_async(), timeout=5))
+    finally:
+        st._RECONNECT_BASE = old
+
+
+def test_stop_ends_a_backoff_wait(tmp_path):
+    engine = ChainStreamer(session_factory=lambda: None, db_path=tmp_path / "cache.db", symbols=["SPX"])
+
+    async def drop(state):
+        asyncio.get_running_loop().call_later(0.05, engine.stop)
+        raise RuntimeError("Service Restart")
+
+    engine._run_stream = drop
+    import cherrypick.core.streamer as st
+
+    old = st._RECONNECT_BASE
+    st._RECONNECT_BASE = 60.0
+    try:
+        asyncio.run(asyncio.wait_for(engine.run_async(), timeout=5))
+    finally:
+        st._RECONNECT_BASE = old

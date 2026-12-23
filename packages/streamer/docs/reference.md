@@ -54,9 +54,15 @@ The full text behind the condensed sections in CLAUDE.md, under the same heading
   (a neutral scope owned by no trading module), operator base symbols (a seed the registry adds to),
   log/PID paths. `source.stream_cache_db` overrides the cache path.
 - **`daemon.py`** — the keyring session factory, `build_streamer` (registry-driven wiring: underlyings
-  at startup, dynamic legs via `extra_subscriptions`/`protected_symbols`), the PID single-instance
-  guard, rotating logs, `status()`/`stop()`, and `run_daemon`. The one place this package talks to the
-  broker.
+  at startup, dynamic legs via `extra_subscriptions`/`protected_symbols`), rotating logs,
+  `status()`/`stop()`, and `run_daemon`. The one place this package talks to the broker.
+  `run_daemon` takes the pid file with `core.looplock.acquire` before anything else: a second copy on
+  the same cache logs the holder's PID and exits 1, and a copy removes the file on exit only while it
+  still names its own PID. The engine reads the stop file before each connection attempt and during
+  every reconnect backoff, so a streamer that never connects still stops when asked. When the broker
+  refuses the login (`invalid_grant`) the engine stops reconnecting; `run_daemon` writes
+  `streamer.last_exit.json` beside the pid file and exits 78 (`core.auth.EXIT_AUTH_DEAD`), and
+  `--status` reports `auth_dead: true` until a new copy starts.
 - **`credentials.py`** — keyring entry for the shared OAuth **bearer** secrets (`client_secret`,
   `refresh_token`) under the shared `meicagent` service; no `account_number`, since the streamer makes
   no account-scoped call. The suite's onboarding (`python -m cherrypick.core.auth setup`) writes the

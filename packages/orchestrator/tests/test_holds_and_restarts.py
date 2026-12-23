@@ -11,9 +11,10 @@ from __future__ import annotations
 import time
 
 import pytest
+from cherrypick.core.auth import EXIT_AUTH_DEAD
 from test_supervisor import MONDAY_NOON, FakeProc, base_cfg, flies_cfg, spawned  # noqa: F401
 
-from cherrypick.orchestrator import holds, supersnap, supervisor
+from cherrypick.orchestrator import authhold, holds, supersnap, supervisor
 from cherrypick.orchestrator import watchdog as wd
 
 
@@ -207,3 +208,85 @@ def test_run_info_carries_the_requested_flag(spawned, job):  # noqa: F811
     sup.pass_once(now=MONDAY_NOON)
     info = supersnap.job_run_info(job)
     assert info["last_exit_requested"] is True
+
+
+# --------------------------------------------------------------------------- dead login (#2186)
+# A child that exits EXIT_AUTH_DEAD was refused at login: retrying cannot fix it, only a person
+# re-entering the login can. The supervisor holds it, says so once per login, and `restart`
+# releases it.
+
+
+@pytest.fixture
+def notices(monkeypatch):
+    sent = []
+    monkeypatch.setattr(authhold, "_notify", lambda level, key, title, msg: sent.append((level, key, msg)))
+    return sent
+
+
+def _dead_exit(sup, spawned):  # noqa: F811
+    sup.pass_once(now=MONDAY_NOON)
+    child = _live(spawned, "--interval")[0] if _live(spawned, "--interval") else spawned[-1]
+    child.exit(EXIT_AUTH_DEAD)
+    sup.pass_once(now=MONDAY_NOON)
+    return child
+
+
+def test_a_dead_login_exit_is_held_not_backed_off(spawned, tmp_path, notices):  # noqa: F811
+    sup = supervisor.Supervisor(flies_cfg(tmp_path))
+    _dead_exit(sup, spawned)
+    h = holds.is_held("flies-paper")
+    assert h and h["reason"] == "auth" and h["login"] == "main" and h["by"] == "supervisor"
+    st = sup._state["flies-paper"]
+    assert not st.get("backoff_until") and not st.get("consecutive_failures")
+    n = len(spawned)
+    st["next_run_epoch"] = 0
+    sup.pass_once(now=MONDAY_NOON)
+    assert len(spawned) == n, "a held job is not spawned again"
+
+
+def test_one_notice_per_login(spawned, tmp_path, notices):  # noqa: F811
+    sup = supervisor.Supervisor(flies_cfg(tmp_path))
+    _dead_exit(sup, spawned)
+    sup.pass_once(now=MONDAY_NOON)
+    authhold.place("account-alerts", "main", "invalid_grant", by="supervisor")
+    assert len(notices) == 1
+    level, key, msg = notices[0]
+    assert level == "CRITICAL" and key == "auth.main"
+    assert "flies-paper" in msg and "python -m cherrypick.core.auth setup --login main" in msg
+
+
+def test_an_ordinary_failure_still_backs_off(spawned, tmp_path, notices):  # noqa: F811
+    sup = supervisor.Supervisor(flies_cfg(tmp_path))
+    sup.pass_once(now=MONDAY_NOON)
+    _live(spawned, "--interval")[0].exit(1)
+    sup.pass_once(now=MONDAY_NOON)
+    assert not holds.is_held("flies-paper")
+    assert sup._state["flies-paper"]["consecutive_failures"] == 1
+    assert notices == []
+
+
+def test_restart_releases_an_auth_hold(spawned, tmp_path, notices):  # noqa: F811
+    sup = supervisor.Supervisor(flies_cfg(tmp_path))
+    _dead_exit(sup, spawned)
+    n = len(spawned)
+    supervisor.request_restart("flies-paper", by="test", request_id="r9")
+    sup.pass_once(now=MONDAY_NOON)
+    assert not holds.is_held("flies-paper")
+    assert len(spawned) == n + 1
+    assert sup._state["flies-paper"]["last_restart"]["id"] == "r9"
+
+
+def test_restart_does_not_release_a_stop(spawned, tmp_path, notices):  # noqa: F811
+    holds.hold("flies-paper", by="run.py stop")
+    sup = supervisor.Supervisor(flies_cfg(tmp_path))
+    supervisor.request_restart("flies-paper", by="test", request_id="r10")
+    sup.pass_once(now=MONDAY_NOON)
+    assert holds.is_held("flies-paper")
+
+
+def test_the_login_comes_from_the_argv():
+    assert authhold.login_of(["python", "-m", "x", "--login", "margin"]) == "margin"
+    assert authhold.login_of(["python", "-m", "x", "--login=margin"]) == "margin"
+    assert authhold.login_of(["python", "-m", "x"]) == "main"
+    assert authhold.login_of_streamer("streamer") == "main"
+    assert authhold.login_of_streamer("streamer.margin") == "margin"

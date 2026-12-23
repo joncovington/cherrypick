@@ -333,6 +333,11 @@ failure. Two things still warn on purpose: a held live loop during the session, 
 over 12 hours. The watchdog also reports two running copies of any job (CRITICAL for a live loop),
 whoever started them.
 
+A job or streamer whose broker login is refused (`invalid_grant`, after a password or token reset) is
+**held** instead of restarted, with one notice per login. Re-enter the login with
+`python -m cherrypick.core.auth setup --login <login>`, then `restart <name>` each held name; `doctor`
+lists them under `auth.<login>`.
+
 ## Turning it all off
 
 `python run.py uninstall` deletes the anchor task first (so nothing can restart the daemon), stops the
