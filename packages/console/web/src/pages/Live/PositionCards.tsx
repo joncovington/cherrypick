@@ -17,6 +17,7 @@ import { useCandles } from "../../lib/useCandles";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
 import { ACTION_LABEL, ActionChip, Kv, Money, tone } from "./manageParts";
+import { TrRow } from "./CardRows";
 import { useLiveMarks } from "./LiveMarks";
 import { IntentStrip, RowIntentChip } from "./IntentStrip";
 import { IntentTab } from "./IntentTab";
@@ -799,10 +800,18 @@ export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrad
         const bar = t.capture === null ? 0 : Math.min(100, Math.abs(t.capture) * 100);
         return (
           <div key={t.tradeId} role="listitem" className="tr-item">
-            <button type="button" className="tr-row" aria-expanded={open.has(t.tradeId)} onClick={() => toggle(t.tradeId)}>
-              <span className="tr-caret" aria-hidden="true">
-                ▸
-              </span>
+            <TrRow
+              open={open.has(t.tradeId)}
+              onToggle={() => toggle(t.tradeId)}
+              label={tradeTitle(t)}
+              chips={
+                <>
+                  <RowIntentChip t={t} />
+                  <MismatchChip text={t.ladderMismatch ?? t.ladder?.mismatch ?? null} />
+                  <ActionChip action={t.action} />
+                </>
+              }
+            >
               <span className="tr-sym">{tradeTitle(t)}</span>
               <span className="tr-shape">{shapeText(t)}</span>
               <span className={`tr-cash ${tone(headline(t))}`} title={t.ladder ? "mark P&L at the bid, before fees" : undefined}>
@@ -818,12 +827,7 @@ export function PositionRows({ trades, inSession, onOpen }: { trades: ManageTrad
                 <span className="tr-cap-label">{captureText(t) ?? "—"}</span>
               </span>
               <span className="tr-after">{dteText(t) ?? "—"}</span>
-              <span className="tr-chips">
-                <RowIntentChip t={t} />
-                <MismatchChip text={t.ladderMismatch ?? t.ladder?.mismatch ?? null} />
-                <ActionChip action={t.action} />
-              </span>
-            </button>
+            </TrRow>
             {open.has(t.tradeId) ? <RowOpen t={t} inSession={inSession} onOpen={() => onOpen(t.tradeId)} /> : null}
           </div>
         );

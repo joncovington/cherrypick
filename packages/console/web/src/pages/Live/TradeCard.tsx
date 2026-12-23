@@ -5,6 +5,7 @@ import type { ManageCandidate, ManageDeltaIdea, ManageHedgeSuggestion, ManageHed
 import { fmtCash, fmtMoney, fmtFrac } from "../../lib/format";
 import { shapeOrder } from "../../lib/legShape";
 import { tone } from "./manageParts";
+import { TrRow } from "./CardRows";
 
 /**
  * A trade that is not held yet, drawn as the positions tab draws a held one (2026-11-06): symbol and
@@ -164,10 +165,7 @@ function TradeRows({ models }: { models: TradeCardModel[] }) {
     <div className="tr-list" role="list">
       {models.map((m) => (
         <div key={m.key} role="listitem" className={m.faded ? "tr-item is-faded" : "tr-item"}>
-          <button type="button" className="tr-row" aria-expanded={open.has(m.key)} onClick={() => toggle(m.key)}>
-            <span className="tr-caret" aria-hidden="true">
-              ▸
-            </span>
+          <TrRow open={open.has(m.key)} onToggle={() => toggle(m.key)} label={m.symbol} chips={m.chips}>
             <span className="tr-sym">
               {m.symbol}
               {m.spot ? <span className="tr-spot">{m.spot}</span> : null}
@@ -187,8 +185,7 @@ function TradeRows({ models }: { models: TradeCardModel[] }) {
               <span className="tr-cap-label">{m.label}</span>
             </span>
             <span className="tr-after">{m.after.join(" · ")}</span>
-            <span className="tr-chips">{m.chips}</span>
-          </button>
+          </TrRow>
           {m.note && !open.has(m.key) ? <div className="tr-note">{m.note}</div> : null}
           {open.has(m.key) ? (
             <div className="tr-open">
