@@ -832,6 +832,7 @@ def test_each_fund_has_its_own_orders_lots_and_ledger_rows(world):
 def test_the_total_cap_holds_across_funds(world):
     cfg = two_fund_config(max_open_lots_total=1)
     world.cache.summary("SOXL", DAY, prev_day_close=50.0)
+    world.cache.quote("SOXL", 47.0, 47.1)  # SOXL needs a quote to buy (no_fresh_quote)
     tick(world, cfg, "09:00")
     assert len(world.broker.placed("buy")) == 1
 
@@ -972,6 +973,7 @@ def test_the_adapter_places_when_dry_run_is_off_and_every_gate_holds(world, adap
 def test_a_gate_flipped_mid_tick_blocks_the_next_placement(world, adapter):
     cfg = two_fund_config()
     world.cache.summary("SOXL", DAY, prev_day_close=50.0)
+    world.cache.quote("SOXL", 47.0, 47.1)  # SOXL needs a quote to buy (no_fresh_quote)
     adapter.hook = lambda order: disarm()  # the arm record goes right after the first order is taken
     out = live_tick.run_once(
         cfg, broker_factory=live_tick.BrokerAdapter, conn=world.conn, cache_path=world.cache.path,
@@ -1001,6 +1003,7 @@ def test_a_sell_is_refused_once_the_arm_is_gone(world, adapter):
 def test_an_uncertain_submit_is_held_across_processes(world, adapter, monkeypatch):
     cfg = two_fund_config()
     world.cache.summary("SOXL", DAY, prev_day_close=50.0)
+    world.cache.quote("SOXL", 47.0, 47.1)  # SOXL needs a quote to buy (no_fresh_quote)
 
     async def raises(*a, **k):
         adapter.orders_error = TimeoutError("the read-back fails too")
@@ -1321,3 +1324,45 @@ def test_the_limits_string_matches_the_one_already_in_a_ledger(world):
         "lot_dollars 300; max_open_lots 4; max_open_lots_total 4; "
         "max_open_lots_per_group 4; max_open_dollars 1200"
     )
+
+
+# --------------------------------------------------------------------------- no buy on a stale quote
+# #2186 item 11: a fund with no quote inside 900 s (the breaker mark's overnight bound) takes no new
+# buy, journalled as `no_fresh_quote`; resting buys stay; sells and reconcile run as before. The
+# gate's first tick journals one measurement break.
+
+
+def test_a_stale_quote_places_no_buy_and_journals_why(world):
+    world.cache.quote("TQQQ", 95.0, 95.1, age=1000)
+    tick(world, live_config(), "09:00")
+    assert world.broker.placed() == []
+    blocked = decisions(world, "blocked")
+    assert any(d["symbol"] == "TQQQ" and "no_fresh_quote" in (d["reason"] or "") for d in blocked)
+
+
+def test_a_quote_inside_900s_still_buys(world):
+    world.cache.quote("TQQQ", 95.0, 95.1, age=600)
+    tick(world, live_config(), "09:00")
+    assert world.broker.placed() == [BUY1]
+
+
+def test_a_stale_quote_keeps_the_resting_buy_and_the_sell_and_reconcile_run(world):
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    world.broker.fill(world.broker.order_id_of("ldr.b"), 93.0)
+    world.cache.quote("TQQQ", 95.0, 95.1, age=1000)
+    out = tick(world, cfg, "09:01")
+    [lot] = lots(world)  # the fill is reconciled on the stale cache
+    assert lot["status"] == "open"
+    assert world.broker.placed("sell"), "the lot's sell is placed"
+    assert world.broker.cancelled() == []
+    assert out["failed"] == 0
+
+
+def test_the_gate_journals_its_boundary_once(world):
+    cfg = live_config()
+    tick(world, cfg, "09:00")
+    tick(world, cfg, "09:01")
+    sql = "SELECT break_date, key FROM measurement_breaks WHERE key = 'stale_quote_gate'"
+    rows = list(world.conn.execute(sql))
+    assert [tuple(r) for r in rows] == [(DAY, "stale_quote_gate")]

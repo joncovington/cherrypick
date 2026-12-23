@@ -671,6 +671,29 @@ def note_limits_break(conn, live: dict, day: str) -> None:
         _logger.exception("could not journal the live_limits break")
 
 
+STALE_QUOTE_GATE = "stale_quote_gate"
+
+
+def note_stale_gate_break(conn, day: str) -> None:
+    """Journal, once, the session the stale-quote gate started refusing buys: what a live buy means
+    changed that day (a fund with no quote inside the overnight bound takes none), so results either
+    side are not pooled. Best-effort: it never raises into the tick."""
+    try:
+        if conn.execute("SELECT 1 FROM measurement_breaks WHERE key = ?", (STALE_QUOTE_GATE,)).fetchone():
+            return
+        live_db.record_measurement_break(
+            conn,
+            break_date=day,
+            key=STALE_QUOTE_GATE,
+            old_value=None,
+            new_value=f"no_fresh_quote over {_analytics.OVERNIGHT_MAX_QUOTE_AGE_SECONDS:g}s",
+            note="From this session a fund with no quote inside the overnight bound takes no new live "
+            "buy (no_fresh_quote); resting buys stay. Results before and after are not pooled.",
+        )
+    except Exception:  # noqa: BLE001
+        _logger.exception("could not journal the stale_quote_gate break")
+
+
 def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: str) -> dict:
     live = live_gates.live_block(config)
     arm = str(live["arm"]).strip()
@@ -714,6 +737,8 @@ def plan_inputs(conn, config: dict, rule: dict, *, when: datetime, cache_path: s
             )
             for s in symbols
         },
+        # No quote inside the overnight bound: no new buy for the fund (`orders.plan`).
+        "stale_quotes": [s for s in symbols if marks.get(s) is None],
         "lots": [
             {
                 "id": lot["position_id"],
@@ -1011,6 +1036,7 @@ def _cycle(conn, broker, config, rule, *, when, cache_path, account, armed, halt
         note("alert", "-", f"{cash['reason']}; no new buys")
         block.update({f: "cash_unreadable" for f in funds if f not in block})
     note_limits_break(conn, live, day)
+    note_stale_gate_break(conn, day)
     inputs = plan_inputs(conn, config, rule, when=when, cache_path=cache_path)
     the_plan = orders.plan(
         live,

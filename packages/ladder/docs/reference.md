@@ -208,6 +208,13 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
     mark. The breaker on figures, the halt flag and `disarm_at` cancel resting buys and place none; a
     no-mark trip places none and keeps the resting buys, so a quote that comes and goes does not cancel
     and re-place them. None of them touches a sell.
+  - A fund with no quote inside the same 900 s takes no new live buy, journalled as a `blocked` row with
+    reason `no_fresh_quote`. A resting buy the plan still wants stays; one it no longer wants is
+    cancelled as ever. Its sells and the reconcile run as ever. A
+    fund with no reference close is reported as `no_reference_close` instead. The gate's first tick
+    records one `stale_quote_gate` row in `measurement_breaks`; results either side are not pooled.
+    Paper and `live-shadow` keep paper's own 120 s bound (`no_fresh_quote` there too), so live and its
+    twin differ only for a quote aged 120-900 s.
   - A lot open past `hospital_alert_days` is an alert, as is a sell for no known lot or a split that
     leaves no whole share. Orders whose client id is not ours are never touched.
   - Splits come in as a factor per fund (new shares per old); the planner restates the lots it is

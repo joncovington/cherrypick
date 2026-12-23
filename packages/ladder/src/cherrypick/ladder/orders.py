@@ -37,6 +37,10 @@ for a caller whose lots are not yet restated.
 **Blocked funds** (`block_buys`, the positions cross-check) take no new buy and lose their resting
 buys; their sells are planned as ever.
 
+**Stale funds** (`stale_quotes`: no quote inside the overnight bound the breaker's mark uses) take no
+new buy (`no_fresh_quote`). A resting buy the plan still wants stays, so a quote that comes and goes
+does not cancel and re-place it; one it no longer wants is cancelled as ever. Sells are planned as ever.
+
 Order specs are plain dicts for `cherrypick.core.broker.build_order`.
 """
 
@@ -267,6 +271,7 @@ def plan(
     ended_ids: Iterable[str] = (),
     block_buys: dict[str, str] | None = None,
     cash_limit: float | None = None,
+    stale_quotes: Iterable[str] = (),
 ) -> Plan:
     """What to place, cancel and keep. Pure: no clock, no broker, no ledger.
 
@@ -277,7 +282,8 @@ def plan(
     fund to why it may take no new buy (the positions cross-check): its resting buys are cancelled and
     none placed, and its sells are untouched. `cash_limit` is the settled cash new buys may spend
     (`cherrypick.core.live.cash`; None in a margin account): the buys kept resting count against it
-    first, and a new buy it cannot pay for waits (`settled_cash_short`). Resting buys stay."""
+    first, and a new buy it cannot pay for waits (`settled_cash_short`). Resting buys stay.
+    `stale_quotes` are funds with no fresh quote: no new buy; wanted resting buys stay."""
     out = Plan(armed=armed)
     if not armed:
         out.buys_blocked.append("unarmed")
@@ -300,6 +306,7 @@ def plan(
     ref_close = {k.upper(): v for k, v in ref_close.items()}
     ended = set(ended_ids)
     blocked = {k.upper(): v for k, v in (block_buys or {}).items()}
+    stale = {str(s).upper() for s in stale_quotes} - set(blocked)
 
     held = [restate(lot, splits.get(str(lot["symbol"]).upper())) for lot in lots]
     mine = [(w, parse_id(w.get("external_identifier"))) for w in working]
@@ -412,6 +419,11 @@ def plan(
             )
     for d in desired:
         if d["id"] in seen:
+            continue
+        if d["symbol"] in stale:
+            # No fresh quote: what rests and is still wanted stays (above); nothing new is placed.
+            if f"{d['symbol']}: no_fresh_quote" not in out.buys_blocked:
+                out.buys_blocked.append(f"{d['symbol']}: no_fresh_quote")
             continue
         if d["id"] in ended:
             out.buys_blocked.append(f"{d['symbol']}: ended_today")

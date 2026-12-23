@@ -1017,3 +1017,37 @@ def test_a_series_that_has_stopped_trading_is_left_out_of_the_scan():
     sdk = type("Opt", (), {"stops_trading_at": datetime(2026, 12, 16, 21, tzinfo=UTC)})()
     unknown = tt._CachedOption({"root_symbol": "XSP"})
     assert tt._still_trading([spxo, spxw, sdk, unknown], now) == [spxw, sdk, unknown]
+
+
+# -- an entry is never priced off a stale cache quote (#2186 item 11) ---------------------------------
+# MEIC's gate is the cache's own age bound: a quote _CACHE_MAX_AGE or older is dropped and read from
+# the broker instead. Pinned here; seen to fail with the bound raised by hand.
+
+
+def test_the_chain_read_asks_the_broker_for_exactly_the_stale_quotes(cache_db, monkeypatch):
+    import asyncio
+    from datetime import date
+    from types import SimpleNamespace
+
+    now = time.time()
+    for sym, age in (("FRESH", 1.0), ("STALE", tt._CACHE_MAX_AGE + 1)):
+        _insert(cache_db, "stream_quotes", symbol=sym, bid=1.0, ask=1.2, mid=1.1, bid_size=1, ask_size=1,
+                updated_at=now - age)  # fmt: skip
+    opts = [SimpleNamespace(streamer_symbol="FRESH"), SimpleNamespace(streamer_symbol="STALE")]
+
+    async def fetch_chain(symbol, expiration=None):
+        return {date(2026, 12, 23): opts}
+
+    asked = []
+
+    async def collect_quotes(symbols, timeout):
+        asked.extend(symbols)
+        return {s: {"bid": 2.0, "ask": 2.2, "mid": 2.1} for s in symbols}
+
+    monkeypatch.setattr(tt, "_fetch_chain", fetch_chain)
+    monkeypatch.setattr(tt, "_collect_quotes", collect_quotes)
+    monkeypatch.setattr(tt, "_serialize", lambda o: {"streamer_symbol": o.streamer_symbol})
+    args = SimpleNamespace(symbol="SPX", include_quotes=True, include_greeks=False, strike_count=None)
+    out = asyncio.run(tt.cmd_get_option_chain(args))
+    assert out["ok"], out
+    assert asked == ["STALE"]
