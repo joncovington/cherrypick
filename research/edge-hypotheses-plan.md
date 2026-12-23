@@ -886,3 +886,7 @@ file. The early items' provisional looks and pass tests are in
 ### 169. MEIC's bp-10k paper arm skipping sessions that open at a high IV percentile
 
 [Declaration](items/item169.md)
+
+### 170. A PMCC on liquid equity ETFs entered only when the daily RSI dips below 30, against the same PMCC every month
+
+[Declaration](items/item170.md)
