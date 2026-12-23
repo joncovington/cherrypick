@@ -83,10 +83,16 @@ export interface LizardFilters {
   allEarnings: boolean;
   allTrades: boolean;
   q: string;
+  /** The least the credit may clear the call width by, per share; 0 is off. */
+  cushion?: number;
 }
 
+/** The cushions the filter offers, per share: what a fill may slip before the call side carries risk. */
+export const CUSHIONS = [0.05, 0.1] as const;
+
 export function applyFilters(all: JadeLizardRow[], f: LizardFilters) {
-  const hidden = { form: 0, tooLarge: 0, inTrade: 0, thin: 0, unmatched: 0 };
+  const hidden = { form: 0, tooLarge: 0, inTrade: 0, thin: 0, cushion: 0, unmatched: 0 };
+  const cushion = f.cushion ?? 0;
   const shown: JadeLizardRow[] = [];
   for (const r of all) {
     // Each hidden row counted once, under the first filter that hides it.
@@ -96,6 +102,7 @@ export function applyFilters(all: JadeLizardRow[], f: LizardFilters) {
     else if (!f.allSizes && tooLarge(r)) hidden.tooLarge++;
     else if (!f.allEarnings && r.earnings === "in-trade") hidden.inTrade++;
     else if (!f.allTrades && shownForm(r).passes === false) hidden.thin++;
+    else if (cushion > 0 && shownForm(r).credit - shownForm(r).callWidth < cushion - 1e-9) hidden.cushion++;
     else if (f.q !== "" && !r.symbol.includes(f.q)) hidden.unmatched++;
     else shown.push(r);
   }
@@ -147,6 +154,7 @@ export function lizardModel(
   account: string | null,
   open: ((id: string) => void) | null,
   lead?: JadeLizardForm,
+  showWindow = true,
 ): TradeCardModel {
   const f = lead ?? shownForm(r);
   const name = formName(r, f);
@@ -179,7 +187,7 @@ export function lizardModel(
             within the cap.
           </WarnChip>
         ) : null}
-        {r.window && r.window !== "30-45" ? (
+        {showWindow && r.window && r.window !== "30-45" ? (
           <WarnChip label={r.window} title={`${r.window} day monthly`}>
             No standard monthly fell 30-45 days out, so this is the latest monthly {r.window} days out.
           </WarnChip>
@@ -303,15 +311,24 @@ export function JadeLizardTab() {
   const allTrades = params.get("trade") === "all";
   const allSizes = params.get("size") === "all";
   const q = (params.get("q") ?? "").trim().toUpperCase();
+  const cushionParam = Number(params.get("cushion"));
+  const cushion = (CUSHIONS as readonly number[]).includes(cushionParam) ? cushionParam : 0;
 
   const all = data?.rows ?? [];
-  const { shown, hidden } = applyFilters(all, { form, allSizes, allEarnings, allTrades, q });
+  const { shown, hidden } = applyFilters(all, { form, allSizes, allEarnings, allTrades, q, cushion });
+  // One fallback window across every row is said once, at the top, not on each card.
+  const windows = new Set(all.map((r) => r.window ?? "30-45"));
+  const oneWindow = windows.size === 1 ? [...windows][0] : null;
+  const sharedWindow = oneWindow !== null && oneWindow !== "30-45" ? oneWindow : null;
   const sorted = sortRows(
     shown,
     LIZARD_SORTS.find((s) => s.id === sort.id),
     sort.reversed,
   );
-  const { page, setOffset, setLimit } = usePage([data?.day, form, allSizes, allEarnings, allTrades, q, sort.id, sort.reversed], 48);
+  const { page, setOffset, setLimit } = usePage(
+    [data?.day, form, allSizes, allEarnings, allTrades, cushion, q, sort.id, sort.reversed],
+    48,
+  );
   const rows = sorted.slice(page.offset, page.offset + page.limit);
   const latest = data?.days[0] ?? null;
   const account = data?.account?.name ?? null;
@@ -339,10 +356,11 @@ export function JadeLizardTab() {
     (allSizes ? 1 : 0) +
     (allEarnings ? 1 : 0) +
     (allTrades ? 1 : 0) +
+    (cushion > 0 ? 1 : 0) +
     (q !== "" ? 1 : 0);
   const reset = () => {
     void setSort({ id: "symbol", reversed: false });
-    clear(["form", "size", "earnings", "trade", "q"]);
+    clear(["form", "size", "earnings", "trade", "cushion", "q"]);
   };
   const sortLabel = LIZARD_SORTS.find((s) => s.id === sort.id)?.label ?? sort.id;
   const hiddenParts = [
@@ -350,6 +368,7 @@ export function JadeLizardTab() {
     hidden.tooLarge > 0 ? `${hidden.tooLarge} too large` : "",
     hidden.inTrade > 0 ? `${hidden.inTrade} earnings` : "",
     hidden.thin > 0 ? `${hidden.thin} thin` : "",
+    hidden.cushion > 0 ? `${hidden.cushion} under ${cushion.toFixed(2)} cushion` : "",
     hidden.unmatched > 0 ? `${hidden.unmatched} not “${q}”` : "",
   ].filter(Boolean);
   const quoted = data?.chainTakenAt
@@ -413,6 +432,14 @@ export function JadeLizardTab() {
                     onChange={(on) => set("trade", on ? null : "all")}
                   />
                 </FilterGroup>
+                <FilterGroup title="credit cushion">
+                  <PanelChoice
+                    label="Credit over the call width"
+                    value={cushion === 0 ? "any" : cushion.toFixed(2)}
+                    options={[{ id: "any", label: "any" }, ...CUSHIONS.map((c) => ({ id: c.toFixed(2), label: `≥ ${c.toFixed(2)}` }))]}
+                    onChange={(s) => set("cushion", s === "any" ? null : s)}
+                  />
+                </FilterGroup>
                 <SortSection sorts={LIZARD_SORTS} choice={sort} fallback="symbol" onChange={setSort} />
                 <FilterGroup title="symbol">
                   <SymbolSearch value={params.get("q") ?? ""} onChange={(v) => set("q", v === "" ? null : v)} />
@@ -421,11 +448,16 @@ export function JadeLizardTab() {
             ),
           }}
         >
-          {data?.chainComplete === false || halfDay ? (
+          {data?.chainComplete === false || halfDay || sharedWindow ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
               {data?.chainComplete === false ? (
                 <WarnChip label="incomplete reading" title="Incomplete reading">
                   The afternoon reading did not finish{data.chainProblem ? ` (${data.chainProblem})` : ""}, so some names are missing.
+                </WarnChip>
+              ) : null}
+              {sharedWindow ? (
+                <WarnChip label={sharedWindow} title={`${sharedWindow} day monthly`}>
+                  No standard monthly fell 30-45 days out for any name, so every row is on the latest monthly {sharedWindow} days out.
                 </WarnChip>
               ) : null}
               {halfDay ? (
@@ -441,7 +473,7 @@ export function JadeLizardTab() {
           {data && data.day !== null && !data.built && (
             <p className="muted">No jade lizard list for this session: it was built before the list existed.</p>
           )}
-          <TradeCards models={rows.map((r) => lizardModel(r, account, box.open))} />
+          <TradeCards models={rows.map((r) => lizardModel(r, account, box.open, undefined, sharedWindow === null))} />
           {shown.length > PAGE_SIZES[0] && (
             <Pager
               offset={page.offset}

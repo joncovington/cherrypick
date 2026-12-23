@@ -496,8 +496,11 @@ board and skate. Then the income lists: short puts, covered calls and credit spr
   (`GET /api/screeners/own/jade-lizards[?day=]`), each row joined by put strike to manage's
   `screen_fit[sym].jade_lizard` for the evaluation's first account. A card leads with that account's form
   (`cash-secured` or `put spread`); its blue chip (`Put spread variant`, or `Cash-secured variant`) opens the lightbox on that form, drawn as the same card with its order as the chain, then its figures; a row with no judgement shows both,
-  `unmarked`. Filter by form, earnings and liquidity; sort by symbol, max loss, capital or expiry, never
-  by credit or return. Warnings are chips, no caption line. Not behind Dolt. **No tested edge**: item 140.
+  `unmarked`. Filter by form, earnings, liquidity and credit cushion (the credit over the call width,
+  any, at least 0.05 or at least 0.10; off by default); sort by symbol, max loss, capital or expiry, never
+  by credit or return. Warnings are chips, no caption line. A fallback-window chip (`28-63`) sits once at
+  the top when every row shares it, and on each card only when the rows mix windows; credit spreads do
+  the same. Not behind Dolt. **No tested edge**: item 140.
 - **Time spreads** (`TimeSpreadsTab.tsx`; manage's README, "Time spreads"): the day's
   calendars and diagonals on the names whose front week is priced rich to the back month, unsized,
   from `scripts/fetch_time_spreads.py`'s file through `readers/timeSpreads.ts`
