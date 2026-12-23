@@ -202,3 +202,5 @@ Measurement-affecting changes (the drop, the gain, the hours, the fill test, the
 to a declared boundary with a `measurement_breaks` row. The live tick journals a sizing edit itself, one
 `live_limits` row in the live ledger dated the session it first sees it (`live_tick.note_limits_break`);
 a second edit the same day is recorded the next day, one row per date and key.
+Its first tick with the stale-quote gate journals one `stale_quote_gate` row the same way
+(`live_tick.note_stale_gate_break`).
