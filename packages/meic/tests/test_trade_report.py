@@ -29,6 +29,7 @@ def _insert(conn, i, **over):
         "put_delta_at_entry": -0.08,
         "call_delta_at_entry": 0.11,
         "gex_positive_at_entry": 1,
+        "iv_pct_at_entry": 0.4321,
         "put_settle_value": 0.0,
         "call_settle_value": 0.0,
         "pnl": 60.0,
@@ -138,6 +139,7 @@ def test_meic_features_from_ledger_rows(paper):
         "ending": "expired_otm",
         "short_delta": 0.11,
         "gex_sign": "positive",
+        "iv_pct": 0.4321,
     }
     f1 = recs["IC-1"]["features"]
     assert (f1["vix_band"], f1["side_stopped"], f1["ending"], f1["entry_slot"]) == (
@@ -148,6 +150,12 @@ def test_meic_features_from_ledger_rows(paper):
     )
     assert recs["IC-3"]["features"]["vix_band"] == "crisis"  # 11-05 reads 11-04's 40.0
     assert trade_report.features({"trade_date": "2026-11-02"}, None)["vix_band"] == "no prior close"
+    assert trade_report.features({"trade_date": "2026-11-02"}, None)["iv_pct"] is None
+
+
+def test_iv_percentile_band_is_in_the_spec():
+    band = next(b for b in trade_report.SPEC["bands"] if b["feature"] == "iv_pct")
+    assert band["edges"] == [0.25, 0.5, 0.75, 0.9]
 
 
 def test_set_apart_matches_review():
