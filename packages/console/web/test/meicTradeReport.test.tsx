@@ -36,6 +36,14 @@ describe("MEIC trade report", () => {
     expect(html).toContain("not adopted");
   });
 
+  it("pins the trade history's net as its last column, so a narrow screen keeps it in view", () => {
+    const html = text(<TradeReportView report={payload.scopes[0] as TradeReport} />);
+    const card = html.slice(html.indexOf("tr-history"));
+    const heads = [...card.slice(0, card.indexOf("</thead>")).matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+    expect(heads.at(-1)).toBe("net");
+    expect(heads.at(-2)).toBe("ended");
+  });
+
   it("says how many of 50 trades a withheld scope has", () => {
     const thin = payload.scopes[1] as TradeReport;
     const html = text(<TradeReportView report={thin} />);

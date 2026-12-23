@@ -365,8 +365,8 @@ export function TradeReportView({ report }: { report: TradeReport }) {
       </Card>
       <DataCard
         title="Trade history"
-        className="lv-12"
-        headers={["trade", "entry", "exit", "gross", "fees", "settlement", "slippage", "net", "ended"]}
+        className="lv-12 tr-history"
+        headers={["trade", "entry", "exit", "gross", "fees", "settlement", "slippage", "ended", "net"]}
         numFrom={1}
         loading={false}
         rowCount={report.history.length}
@@ -390,9 +390,6 @@ export function TradeReportView({ report }: { report: TradeReport }) {
               {r.slippage === null ? NR : fmtMoney(r.slippage)}
             </td>
             <td>
-              <PnlCell v={r.net} />
-            </td>
-            <td>
               {r.ended ?? "—"}
               {r.fee_estimated && (
                 <span className="chip chip-warn" title="fee filled from the schedule">
@@ -400,6 +397,9 @@ export function TradeReportView({ report }: { report: TradeReport }) {
                   est. fee
                 </span>
               )}
+            </td>
+            <td>
+              <PnlCell v={r.net} />
             </td>
           </tr>
         ))}
