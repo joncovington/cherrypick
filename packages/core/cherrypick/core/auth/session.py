@@ -194,6 +194,39 @@ def _default_session_factory(client_secret: str, refresh_token: str, is_test: bo
     return brand_session(_TradeScopedSession(client_secret, refresh_token, is_test=is_test))
 
 
+def probe_login(
+    client_secret: str, refresh_token: str, *, factory: SessionFactory | None = None, is_test: bool = False
+) -> dict[str, str | None]:
+    """One forced token refresh with these values: `{"class": "ok"|"auth_dead"|"outage"|"other",
+    "error": text or None}`. The values never appear in the answer; the error is the broker's text,
+    trimmed. The pre-open login check and `rotate` both ask this before trusting a login."""
+    import asyncio
+
+    from .dead import error_class
+
+    session = (factory or _default_session_factory)(client_secret, refresh_token, is_test)
+
+    async def _go() -> None:
+        try:
+            await session.refresh(force=True)
+        finally:
+            closer = getattr(session, "close", None) or getattr(
+                getattr(session, "_client", None), "aclose", None
+            )
+            if closer is not None:
+                try:
+                    await closer()
+                except Exception:  # noqa: BLE001 -- closing a probe's client never decides its answer
+                    pass
+
+    try:
+        asyncio.run(_go())
+    except Exception as exc:  # noqa: BLE001 -- every failure is an answer here
+        text = str(exc).replace(client_secret, "****").replace(refresh_token, "****")
+        return {"class": error_class(exc), "error": text[:300]}
+    return {"class": "ok", "error": None}
+
+
 class SessionManager:
     def __init__(
         self,

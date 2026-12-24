@@ -11,6 +11,12 @@ keyring *status* (present/absent) crosses process boundaries.
 Commands:
     setup [--login NAME]        hidden-input entry of client_secret / refresh_token (blank keeps)
     status [--login NAME]       {key: present} for the login's service — never values
+    check [--login NAME]        one forced token refresh with the stored values:
+                                {ok, login, class, error}; class is ok, auth_dead, outage, other or
+                                missing (nothing stored, no call made)
+    rotate [--login NAME]       hidden-input entry like setup, then one refresh with the values
+                                typed (blank keeps the stored one); the keyring is written only when
+                                that refresh succeeds. An outage saves nothing (verified: false)
     remove --login NAME         delete an extra login's entries (never `main`'s)
     migrate --from-service X    move a module service's secrets INTO the shared service and
                                 delete the module copies (the confirmed redesign decision), so
@@ -30,8 +36,11 @@ import getpass
 import json
 import sys
 
-from . import ALL_SECRETS, REQUIRED_SECRETS, SHARED_SERVICE, CredentialStore
+from . import ALL_SECRETS, CLIENT_SECRET, REFRESH_TOKEN, REQUIRED_SECRETS, SHARED_SERVICE, CredentialStore
 from . import logins as _logins
+from .session import probe_login
+
+_probe = probe_login  # the tests' seam: one forced refresh, answering {class, error}
 
 
 def _login(args) -> str:
@@ -52,6 +61,55 @@ def cmd_status(args) -> dict:
     login = _login(args)
     store = _logins.login_store(login)
     return {"ok": True, "login": login, "service": store.service_name, "secrets": store.secrets_status()}
+
+
+def _stored_pair(store) -> tuple[str | None, str | None]:
+    return store.get_secret(CLIENT_SECRET), store.get_secret(REFRESH_TOKEN)
+
+
+def cmd_check(args) -> dict:
+    login = _login(args)
+    cs, rt = _stored_pair(_logins.login_store(login))
+    if not cs or not rt:
+        return {"ok": False, "login": login, "class": "missing", "error": None}
+    res = _probe(cs, rt)
+    return {"ok": res["class"] == "ok", "login": login, "class": res["class"], "error": res.get("error")}
+
+
+def cmd_rotate(args) -> dict:
+    """Take the new values, prove them with one refresh, and only then store them. A refused paste
+    or an outage leaves the keyring exactly as it was, so no job is left on a value never proven."""
+    login = _login(args)
+    store = _logins.login_store(login)
+    cs, rt = _stored_pair(store)
+    typed = {}
+    for key in REQUIRED_SECRETS:
+        value = getpass.getpass(f"{key} (input hidden, blank to keep current): ").strip()
+        if value:
+            typed[key] = value
+    cs, rt = typed.get(CLIENT_SECRET, cs), typed.get(REFRESH_TOKEN, rt)
+    if not cs or not rt:
+        return {
+            "ok": False,
+            "login": login,
+            "saved": False,
+            "verified": False,
+            "class": "missing",
+            "error": None,
+        }
+    res = _probe(cs, rt)
+    if res["class"] != "ok":
+        return {
+            "ok": False,
+            "login": login,
+            "saved": False,
+            "verified": res["class"] == "auth_dead",  # the broker answered no; anything else proves nothing
+            "class": res["class"],
+            "error": res.get("error"),
+        }
+    for key, value in typed.items():
+        store.set_secret(key, value)
+    return {"ok": True, "login": login, "saved": True, "verified": True, "class": "ok", "error": None}
 
 
 def cmd_remove(args) -> dict:
@@ -104,6 +162,10 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--login", default=None)
     ss = sub.add_parser("status")
     ss.add_argument("--login", default=None)
+    ck = sub.add_parser("check")
+    ck.add_argument("--login", default=None)
+    ro = sub.add_parser("rotate")
+    ro.add_argument("--login", default=None)
     rm = sub.add_parser("remove")
     rm.add_argument("--login", required=True)
     mg = sub.add_parser("migrate")
@@ -111,7 +173,14 @@ def main(argv: list[str] | None = None) -> int:
     mg.add_argument("--keep-source", action="store_true")
     mg.add_argument("--overwrite", action="store_true")
     args = ap.parse_args(argv)
-    fn = {"setup": cmd_setup, "status": cmd_status, "remove": cmd_remove, "migrate": cmd_migrate}[args.cmd]
+    fn = {
+        "setup": cmd_setup,
+        "status": cmd_status,
+        "check": cmd_check,
+        "rotate": cmd_rotate,
+        "remove": cmd_remove,
+        "migrate": cmd_migrate,
+    }[args.cmd]
     try:
         result = fn(args)
     except _logins.LoginNameError as exc:
