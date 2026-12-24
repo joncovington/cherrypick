@@ -903,6 +903,9 @@ export interface ManageCandidate {
   units: number;
   /** The cap the next unit breaks; null when the unit count itself is the limit. */
   binding: string | null;
+  /** The per-trade risk cap this row was sized under (its shape's own, or the shared one), as a share
+   *  of net liq. Absent from an evaluation written before the per-shape caps. */
+  riskCapPct?: number | null;
   perUnit: {
     credit: number | null;
     natural: number | null;
@@ -976,6 +979,8 @@ export interface ManageCandidates {
    *  to this account's basis. Null where the evaluation embeds no ruleset. */
   caps: {
     perTradeRiskPct: number | null;
+    /** The shapes the ruleset gives their own per-trade cap, by name; empty when none has one. */
+    riskByShape?: Record<string, number>;
     notionalPerNamePct: number | null;
     maxNameThetaShare: number | null;
   } | null;

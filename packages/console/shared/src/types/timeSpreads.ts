@@ -66,6 +66,8 @@ export interface TimeSpreadStructure {
   maxLoss: number | null;
   units: number | null;
   binding: string | null;
+  /** The per-trade risk cap this row was sized under, as a share of net liq; absent from an older evaluation. */
+  riskCapPct?: number | null;
   heldName: boolean;
   heldSector: boolean;
   bpAfterPct: number | null;

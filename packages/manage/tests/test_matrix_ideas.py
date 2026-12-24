@@ -279,3 +279,19 @@ def test_no_net_liq_no_ideas():
     spy, dia = _book()
     r = portfolio.reading([spy, dia], _metrics(DIA=1.2), "SPY", {"net_liquidating_value": None}, None, RULES)
     assert r["ideas"] == []
+
+
+def test_each_trade_is_held_to_its_shapes_own_cap():
+    spy, dia = _book()
+    spy["profile"]["downside_from_now"] = -250.0  # under the shared $300, over a condor's own $200
+    assert "trade_size" not in _ideas([spy])
+    rules = copy.deepcopy(RULES)
+    caps = rules["portfolio"]["candidates"]["per_trade_risk_pct_by_shape"]
+    caps["iron condor"] = 0.02
+    assert "over the cap of 2% of net liq a trade ($200)" in _ideas([spy], rules)["trade_size"]["subheader"]
+    # Two trades on different caps each name their own.
+    rules["portfolio"]["ideas"]["index_bucket"]["enabled"] = False
+    dia["shape"] = "credit spread"
+    idea = _ideas([spy, dia], rules)["trade_size"]
+    assert "3% for the DIA credit spread ($300), 2% for the SPY iron condor ($200)" in idea["subheader"]
+    assert idea["effect"]["change"] == "each sized down to its own cap"

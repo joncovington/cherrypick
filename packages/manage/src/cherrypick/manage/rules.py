@@ -611,6 +611,16 @@ DEFAULT_RULES: dict[str, Any] = {
             # which admitted only near-the-money shorts.)
             "spread_min_credit": 0.0,
             "per_trade_risk_pct": 0.03,
+            # One shape's own share of net liq, by the name `shapes.classify` gives it; null (or a shape
+            # left out) takes the shared one above. Read through `per_trade_risk_pct()`, never directly.
+            "per_trade_risk_pct_by_shape": {
+                "naked put": None,
+                "credit spread": None,
+                "debit spread": None,
+                "jade lizard": None,
+                "calendar": None,
+                "diagonal": None,
+            },
             "notional_per_name_pct": {"cash": 0.25, "margin": 0.50},
             "max_buying_power_pct": 0.50,
             "max_name_theta_share": 0.25,
@@ -743,6 +753,10 @@ RULE_IDS = (
 )
 
 
+#: The candidates' per-shape risk caps (`per_trade_risk_pct`).
+RISK_BY_SHAPE = "per_trade_risk_pct_by_shape"
+
+
 def overrides_path() -> Path:
     return _home.config_path("manage")
 
@@ -769,8 +783,44 @@ def _merge(base: Any, over: Any, path: str, warnings: list[str]) -> Any:
         if key == "by_shape" and isinstance(value, dict):
             out[key] = _merge_by_shape(base, value, where, warnings)
             continue
+        if key == RISK_BY_SHAPE and isinstance(value, dict):
+            out[key] = _merge_risk_by_shape(base[key], value, where, warnings)
+            continue
         out[key] = _merge(base[key], value, where, warnings)
     return out
+
+
+def _known_shape(shape: str) -> bool:
+    return shape in _shapes.NAMES or _shapes.is_ratio(shape)
+
+
+def _merge_risk_by_shape(base: dict[str, Any], over: dict[str, Any], path: str, warnings: list[str]) -> dict:
+    """The per-shape risk caps with `over` merged in. A shape `shapes.classify` never names, and a cap
+    that is not a share of net liq above 0 and at most 1, are reported and leave the shared cap."""
+    out = copy.deepcopy(base)
+    for shape, value in over.items():
+        if shape.startswith("_"):
+            continue
+        if not _known_shape(shape):
+            warnings.append(f"{path}.{shape}: unknown shape, ignored")
+        elif value is not None and (
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 1
+        ):
+            warnings.append(f"{path}.{shape}: expected a share of net liq above 0 and at most 1, ignored")
+        else:
+            out[shape] = value
+    return out
+
+
+def per_trade_risk_pct(cands: dict[str, Any], shape: str | None) -> float:
+    """The share of net liq one trade of `shape` may risk: the shape's own cap in
+    `per_trade_risk_pct_by_shape`, else that of the shape it is a variant of ("jade lizard (put wing)"
+    is a jade lizard), else the shared `per_trade_risk_pct`."""
+    own = cands.get(RISK_BY_SHAPE) or {}
+    for name in (shape or "", (shape or "").split(" (")[0]):
+        if own.get(name) is not None:
+            return float(own[name])
+    return float(cands["per_trade_risk_pct"])
 
 
 def _merge_by_shape(rule: dict[str, Any], over: dict[str, Any], path: str, warnings: list[str]) -> dict:
@@ -783,7 +833,7 @@ def _merge_by_shape(rule: dict[str, Any], over: dict[str, Any], path: str, warni
         if shape.startswith("_"):
             continue
         where = f"{path}.{shape}"
-        if shape not in _shapes.NAMES and not _shapes.is_ratio(shape):
+        if not _known_shape(shape):
             warnings.append(f"{where}: unknown shape, ignored")
             continue
         if not isinstance(entry, dict):

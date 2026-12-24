@@ -1005,8 +1005,14 @@ function ruleEvidence(rules: Record<string, unknown>): string[] {
 function candidateCaps(rules: Record<string, unknown>, basis: string | null): ManageCandidates["caps"] {
   const cfg = rec(rec(rules["portfolio"])["candidates"]);
   if (Object.keys(cfg).length === 0) return null;
+  const riskByShape: Record<string, number> = {};
+  for (const [shape, v] of Object.entries(rec(cfg["per_trade_risk_pct_by_shape"]))) {
+    const share = num(v);
+    if (share !== null) riskByShape[shape] = share;
+  }
   return {
     perTradeRiskPct: num(cfg["per_trade_risk_pct"]),
+    riskByShape,
     notionalPerNamePct: num(rec(cfg["notional_per_name_pct"])[basis === "cash" ? "cash" : "margin"]),
     maxNameThetaShare: num(cfg["max_name_theta_share"]),
   };
@@ -1211,6 +1217,7 @@ function candidate(v: unknown, lev: Leveraged = NO_LEVERAGED): ManageCandidate {
     }),
     units: num(c["units"]) ?? 0,
     binding: str(c["binding"]),
+    riskCapPct: num(c["risk_cap_pct"]),
     perUnit: {
       credit: num(pu["credit"]),
       natural: num(pu["natural"]),

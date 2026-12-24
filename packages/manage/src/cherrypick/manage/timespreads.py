@@ -30,6 +30,7 @@ from cherrypick.core import legbars
 
 from cherrypick.manage import candidates as _candidates
 from cherrypick.manage import pricing
+from cherrypick.manage import rules as _rules
 
 RULE: dict[str, Any] = {
     "front_days": [5, 16],
@@ -388,7 +389,9 @@ def suggest(
         beta, spot = r.get("beta"), r.get("spot")
         scale = beta * spot / benchmark_spot if beta is not None and spot and benchmark_spot else None
         debit = r["max_loss"]
+        shape = r["kind"].split()[-1]  # "put calendar" is a calendar
         u = {
+            "shape": shape,
             "stress_loss": debit,  # a calendar or diagonal can lose no more than its debit
             "notional": debit,  # the cash a debit spread puts at risk, not the shares it controls
             "bp": debit,
@@ -411,6 +414,7 @@ def suggest(
             **r,
             "units": units,
             "binding": binding,
+            "risk_cap_pct": _rules.per_trade_risk_pct(cand, shape),
             "held_name": r["underlying"] in held,
             "held_sector": bool(r.get("sector")) and r.get("sector") in held_sectors,
             "bp_after_pct": round((used + units * debit) / net_liq, 4)

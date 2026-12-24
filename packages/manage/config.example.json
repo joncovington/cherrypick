@@ -572,6 +572,15 @@
       "delta_tolerance": 0.05,
       "spread_min_credit": 0.0,
       "per_trade_risk_pct": 0.03,
+      "per_trade_risk_pct_by_shape": {
+        "_comment": "One shape's own share of net liq per trade, e.g. \"debit spread\": 0.01. null, or a shape left out, takes per_trade_risk_pct. Any shape manage names can be added; a variant in brackets (jade lizard (put wing)) follows its base shape unless it has its own entry.",
+        "naked put": null,
+        "credit spread": null,
+        "debit spread": null,
+        "jade lizard": null,
+        "calendar": null,
+        "diagonal": null
+      },
       "notional_per_name_pct": {
         "cash": 0.25,
         "margin": 0.5

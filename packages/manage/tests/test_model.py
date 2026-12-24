@@ -109,3 +109,20 @@ def test_what_cannot_be_modelled_says_why():
     assert run(["-1 2026-01-16 45P @ 1"])["error"] == "2026-01-16 has already expired"
     assert run(["-1 2026-12-18 45P"], metrics={"iv_index": None})["error"].startswith("no price given")
     assert date.fromisoformat(SESSION)  # the session the fixtures share
+
+
+def test_the_proposed_trade_is_held_to_its_shapes_own_cap():
+    caps = {"per_trade_risk_pct_by_shape": {"debit spread": 0.002}}
+    rules, warnings = _rules.effective({"portfolio": {"candidates": caps}})
+    assert warnings == []
+    snap = snapshot(history(), legs(), metrics={"iv_index": "0.30", "hv_30_day_pct": "24.0"})
+    result = ev.evaluate(snap, rules)
+
+    def trade(*proposed):
+        out = model.model(result, snap, rules, "XYZ", list(proposed))
+        return out["shape"], out["caps"][0]
+
+    shape, cap = trade("+1 2026-12-18 50C @ 2.50", "-1 2026-12-18 55C @ 0.50")
+    assert shape == "debit spread" and cap["cap"] == 0.002
+    shape, cap = trade("-1 2026-12-18 45P @ 1.05", "+1 2026-12-18 40P @ 0.35")
+    assert shape == "credit spread" and cap["cap"] == 0.03
