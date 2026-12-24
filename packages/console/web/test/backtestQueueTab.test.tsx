@@ -24,6 +24,8 @@ import {
   queuePollMs,
   resultLine,
   stamp,
+  taskRow,
+  type QueueItem,
 } from "../src/pages/Backtest/QueueTab";
 import { indexStudies, splitTitle, type StudyIndex } from "../src/pages/Backtest/studyIndex";
 import { ListViewContext } from "../src/components/ViewSwitch";
@@ -307,6 +309,16 @@ describe("the research queue tab: sections", () => {
       task({ ...failed, id: 21, step: "aside", finishedAt: "2026-10-26T11:00:00", failure: { state: "dismissed", by: null } }),
     ].map((t) => ({ ...t, name: `${t.study}/${t.step}` }));
     expect(plan(queue(tasks), undefined, NOW).attention.map((t) => t.id)).toEqual([11]);
+  });
+
+  it("says when a failure happened, date and time, on its card and its row", () => {
+    const t = task({ id: 4, step: "study", status: "failed", finishedAt: "2026-10-27T09:05:30", waits: null, exitCode: 1 });
+    expect(render(queue([t]))).toContain("failed Oct 27 09:05 ET");
+    const item = queueItems(queue([t]), NOW)[0] as Extract<QueueItem, { kind: "task" }>;
+    expect(taskRow(item, undefined, NOW, () => undefined).meta).toContain("failed Oct 27 09:05 ET");
+    // A row still waiting has not ended, so it says nothing of the kind.
+    const next = queueItems(queue([task({ id: 5 })]), NOW)[0] as Extract<QueueItem, { kind: "task" }>;
+    expect(taskRow(next, undefined, NOW, () => undefined).meta).not.toContain(" ET");
   });
 
   it("puts a verdict that changed under its own heading, however old, until it is decided", () => {

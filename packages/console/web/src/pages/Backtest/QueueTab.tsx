@@ -198,6 +198,11 @@ function endedMs(t: ResearchTask): number | null {
   return etMs(t.finishedAt) ?? etMs(t.startedAt) ?? etMs(t.createdAt);
 }
 
+/** When a failed or stopped row ended, in words: "failed Oct 27 09:05 ET". */
+function endedText(t: ResearchTask): string {
+  return `${t.status} ${stamp(t.finishedAt ?? t.startedAt ?? t.createdAt)} ET`;
+}
+
 /** The two lanes the queue runs (orchestrator `researchqueue.LANES`): fetches one at a time, scripts two. */
 export const LANES: Array<{ lane: "vendor" | "local"; title: string; note: string }> = [
   { lane: "vendor", title: "Vendor lane", note: "fetches, one at a time on the vendor's one session" },
@@ -608,6 +613,7 @@ function TaskTile({
           {t.needs.includes("thetadata") ? " · ThetaData" : ""}
           {studies && !studies.byStudy.has(t.study) ? " · not in the register" : ""}
         </span>
+        {failure ? <span className="study-tile-sub">{endedText(t)}</span> : null}
         {failure ? (
           <span className={missing ? "study-tile-sub pnl-neg" : "study-tile-sub"}>{t.result?.decision ?? t.note ?? resultLine(t)}</span>
         ) : null}
@@ -638,6 +644,7 @@ export function taskRow(
     t.kind,
     t.needs.includes("thetadata") ? "ThetaData" : null,
     studies && !studies.byStudy.has(t.study) ? "not in the register" : null,
+    failure ? endedText(t) : null,
   ];
   return {
     key: item.key,
