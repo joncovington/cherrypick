@@ -3756,17 +3756,6 @@ def run_streamer_health(cfg: dict[str, Any] | None = None, *, require_enabled: b
     }
 
 
-def run_preopen(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Deprecated alias for the pre-supervisor `cherrypick-preopen` task. Honors that task's own
-    legacy enable flag, then delegates to `run_streamer_health` — the check itself is identical, so
-    a box mid-transition (task still registered, supervisor not yet cut over) behaves exactly as
-    before. Retired with the task once the transition window closes."""
-    cfg = cfgmod.load_config() if cfg is None else cfg
-    if not cfgmod.preopen_settings(cfg)["enabled"]:
-        return {"ok": True, "skipped": "preopen not enabled"}
-    return run_streamer_health(cfg, require_enabled=False)
-
-
 def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = cfgmod.load_config() if cfg is None else cfg  # an explicit {} must stay {}, not fall back
     tz = cfg.get("timezone", "America/New_York")

@@ -62,6 +62,9 @@ CATCHUP_MINUTES = {
     # The guard check is worth something only before entries open: a late one still reports, but
     # past 09:25 it can no longer warn ahead of the bell, so it stops catching up there.
     "guard-mutants": 35,
+    # The login check is worth something only before the open: a late one still reports, but past
+    # 09:25 the loops it warns about are already starting.
+    "preopen-check": 55,
     # Very generous: the calendar reaches weeks ahead, so a late pull is harmless while a skipped
     # one eventually starves the scanner. Catching up beats waiting for tomorrow.
     "earnings-dolt-pull": 12 * 60,
@@ -1435,6 +1438,21 @@ def derive_jobs(
             trading_days_only=True,
             enabled=sd["enabled"],
             enabled_reason="" if sd["enabled"] else "disabled in config (status_digest)",
+        ),
+    )
+    lc = cfgmod.login_check_settings(cfg)
+    add(
+        "preopen-check",
+        lambda: JobSpec(
+            id="preopen-check",
+            argv=_run_py(pythonw, launcher, "preopen-check"),
+            tags=("network",),  # one token refresh per login, and its notices
+            kind=KIND_DAILY,
+            at_et=lc["at"],
+            catchup_minutes=CATCHUP_MINUTES["preopen-check"],
+            trading_days_only=True,
+            enabled=lc["enabled"],
+            enabled_reason="" if lc["enabled"] else "disabled in config (watchdog.login_check)",
         ),
     )
     add(

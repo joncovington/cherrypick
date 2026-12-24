@@ -34,7 +34,11 @@ Subcommands:
                        escalate one CRITICAL after 3 consecutive failed probes.
   streamer-health      One streamer-liveness pass (the supervisor's 60s in-session job) — the
                        whole-session replacement for the retired pre-open task.
-  preopen-check        Deprecated alias for streamer-health (honors the legacy preopen flag).
+  preopen-check        The pre-open login check (a daily job, 08:30 ET): one token refresh per broker
+                       login in a core child; a refused or unverified login raises auth.<login>.
+  auth-rotate          --login NAME: enter a login's new values (hidden), prove them with a token
+                       refresh before saving, then restart the residents and streamer on it
+                       (never a <module>-live job: its next tick reads the new token).
   report               Unified cross-module paper P&L (read-only): totals + per-profile breakdown.
                        --eod (today ET) or --date YYYY-MM-DD restricts to one session; default all-time.
                        --live reads the live-tagged ledgers (modules' live_db) instead — a separate
@@ -1556,7 +1560,34 @@ def cmd_watchdog(cfg) -> None:
 
 
 def cmd_preopen_check(cfg) -> None:
-    _emit(watchdog.run_preopen(cfg))
+    from cherrypick.orchestrator import authops
+
+    res = authops.run_login_check(cfg)
+    _emit(res)
+    if not res.get("ok"):
+        sys.exit(1)
+
+
+def cmd_auth_rotate(cfg, login: str | None) -> None:
+    from cherrypick.core.auth import logins as _logins
+
+    from cherrypick.orchestrator import authops
+
+    try:
+        login = _logins.check_login_name(login)
+    except _logins.LoginNameError as exc:
+        _emit({"ok": False, "error": str(exc)})
+        sys.exit(2)
+    print(f"Rotating broker login {login!r}: enter the new values (input hidden, blank keeps current).")
+    res = authops.rotate(
+        cfg,
+        login,
+        restart_job=_proc.restart_job,
+        restart_daemon=lambda name: _daemon_action(cfg, "restart", name, False),
+    )
+    _emit(res)
+    if not res.get("ok"):
+        sys.exit(1)
 
 
 def cmd_streamer_health(cfg) -> None:
@@ -3342,6 +3373,7 @@ def build_parser() -> argparse.ArgumentParser:
             "doctor",
             "watchdog",
             "preopen-check",
+            "auth-rotate",
             "streamer-health",
             "supervise",
             "ensure-supervisor",
@@ -3504,7 +3536,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--login",
         default=None,
-        help="For connect/account: an extra broker login by name (broker.logins); absent = the main login",
+        help="For connect/account/auth-rotate: an extra broker login by name (broker.logins); "
+        "absent = the main login",
     )
     parser.add_argument(
         "--detect", action="store_true", help="For capabilities: probe this machine for claude and dolt"
@@ -3863,6 +3896,7 @@ def main() -> None:
         "config-backup": lambda: cmd_config_backup(cfg, args),
         "watchdog": lambda: cmd_watchdog(cfg),
         "preopen-check": lambda: cmd_preopen_check(cfg),
+        "auth-rotate": lambda: cmd_auth_rotate(cfg, args.login),
         "streamer-health": lambda: cmd_streamer_health(cfg),
         "supervise": lambda: cmd_supervise(cfg, stop=args.stop, restart=args.restart),
         "ensure-supervisor": lambda: cmd_ensure_supervisor(cfg),
