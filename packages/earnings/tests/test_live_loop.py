@@ -1,0 +1,165 @@
+"""The live loop's commands: arm on a typed YES, disarm, and a status that asks no broker."""
+
+import ast
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from cherrypick.core import home, live
+from cherrypick.core.clock import ET
+from test_live_gates import ACCOUNT, EXAMPLE, config
+
+from cherrypick.earnings import credentials, live_db, live_loop
+
+SRC = Path(live_loop.__file__).parent
+NOW = datetime(2027, 1, 14, 15, 0, tzinfo=ET)
+TODAY = "2027-01-14"
+TRADING = ("broker", "execution", "tastytrade", "earnings.tt", "auth", "session", "subprocess")
+JOB = {"task_name": "x"}
+
+
+@pytest.fixture(autouse=True)
+def world(tmp_path, monkeypatch):
+    """A throwaway home, a fixed clock, a running supervisor and no real keyring."""
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(live, "supervisor_heartbeat_fresh", lambda max_age_seconds=90: True)
+    monkeypatch.setattr(credentials, "live_account", lambda: ACCOUNT)
+    monkeypatch.setattr(live_loop, "now_et", lambda: NOW)
+    suite()
+
+
+def suite(enabled=True, job=JOB):
+    home.home().mkdir(parents=True, exist_ok=True)
+    module = {"enabled": enabled, **({"live": job} if job else {})}
+    home.config_path().write_text(json.dumps({"modules": {"earnings": module}}), encoding="utf-8")
+
+
+def run(capsys, tmp_path, *argv, cfg=None):
+    path = tmp_path / "earnings.json"
+    path.write_text(json.dumps(cfg or config()), encoding="utf-8")
+    code = live_loop.main(["--config", str(path), *argv])
+    out = capsys.readouterr().out
+    return code, json.loads(out[out.rindex("\n{") + 1 :] if "\n{" in out else out), out
+
+
+# --------------------------------------------------------------------------- arm
+def test_an_exact_yes_shows_the_disclaimer_and_arms_today(capsys, tmp_path):
+    code, _, out = run(capsys, tmp_path, "--arm", "--confirm", "YES")
+    assert code == 0 and live_loop.arm_date() == TODAY
+    assert live.disclaimer_text().strip().splitlines()[0] in out
+
+
+@pytest.mark.parametrize("word", ["yes", "Y", "YES ", None])
+def test_anything_but_yes_arms_nothing(capsys, tmp_path, word):
+    code, _, _ = run(capsys, tmp_path, "--arm", *(["--confirm", word] if word is not None else []))
+    assert code == 1 and live_loop.arm_date() is None
+
+
+@pytest.mark.parametrize(
+    ("cfg", "on", "gate"),
+    [
+        (config(enabled=False), True, "live.enabled"),
+        (config(gate0_confirmed=""), True, "live.gate0_confirmed"),
+        (config(), False, "modules.earnings.enabled"),
+    ],
+)
+def test_each_config_gate_refuses_the_arm(capsys, tmp_path, cfg, on, gate):
+    suite(enabled=on)
+    _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=cfg)
+    assert doc["unmet_gates"] == [gate] and live_loop.arm_date() is None
+
+
+def test_arm_refuses_when_no_supervisor_job_would_tick_the_loop(capsys, tmp_path):
+    suite(job=None)
+    code, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES")
+    assert code == 1 and "nothing would tick" in doc["error"] and live_loop.arm_date() is None
+
+
+def test_arm_refuses_while_halted(capsys, tmp_path):
+    flag = home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.touch()
+    code, _, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES")
+    assert code == 1 and live_loop.arm_date() is None and flag.exists()
+
+
+def test_arm_refuses_with_no_supervisor(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(live, "supervisor_heartbeat_fresh", lambda max_age_seconds=90: False)
+    code, _, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES")
+    assert code == 1 and live_loop.arm_date() is None
+
+
+def test_disarm_removes_the_record(capsys, tmp_path):
+    run(capsys, tmp_path, "--arm", "--confirm", "YES")
+    code, _, _ = run(capsys, tmp_path, "--disarm")
+    assert code == 0 and live_loop.arm_date() is None
+
+
+# --------------------------------------------------------------------------- status
+def test_status_on_the_example_is_not_ready_and_writes_nothing(capsys, tmp_path):
+    example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    _, doc, _ = run(capsys, tmp_path, "--status", cfg=example)
+    assert doc["ready"] is False
+    assert {"live.enabled", "live.gate0_confirmed", "live.limits", "live.kill"} <= set(doc["unmet_gates"])
+    assert not Path(live_db.ledger_path()).exists()
+
+
+def test_status_masks_the_account_and_reports_a_flat_book(capsys, tmp_path):
+    _, doc, out = run(capsys, tmp_path, "--status")
+    assert ACCOUNT not in out and doc["account"] == "****1234"
+    assert (doc["open_positions"], doc["working_orders"], doc["session_settled"]) == (0, 0, True)
+    assert doc["dry_run"] is True
+
+
+def test_an_open_position_is_not_settled_and_is_overdue_only_after_it_expires():
+    conn = live_db.connect()
+    base = {"strategy": "iron_condor", "opened_at": 1.0, "entry_credit": 3.0}
+    live_db.save_trade(conn, {**base, "order_id": "A", "symbol": "AAA", "expiration": "2027-01-15"})
+    doc = live_loop.status(config(), when=NOW)
+    assert (doc["open_positions"], doc["session_settled"], doc["overdue_settlement"]) == (1, False, [])
+    live_db.save_trade(conn, {"order_id": "A", "expiration": "2027-01-13"})
+    assert [o["symbol"] for o in live_loop.status(config(), when=NOW)["overdue_settlement"]] == ["AAA"]
+
+
+def test_an_unreadable_ledger_is_unknown_never_flat():
+    path = Path(live_db.ledger_path())
+    path.parent.mkdir(parents=True)
+    path.write_text("not a database", encoding="utf-8")
+    doc = live_loop.status(config(), when=NOW)
+    assert doc["ledger_unreadable"] and doc["open_positions"] is None and doc["session_settled"] is False
+
+
+def test_the_live_account_is_the_suites_never_an_old_earnings_one(monkeypatch):
+    monkeypatch.undo()
+    read = []
+
+    class Store:
+        def __init__(self, service, **kw):
+            read.append((service, kw))
+
+        def designated_account(self):
+            return "1"
+
+    monkeypatch.setattr(credentials, "CredentialStore", Store)
+    assert credentials.live_account() == "1" and read == [(credentials.SHARED_SERVICE, {})]
+
+
+# --------------------------------------------------------------------------- the fence
+def trading_imports(source: str) -> list[str]:
+    names = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names += [f"{node.module}.{a.name}" for a in node.names]
+    return [n for n in names if any(word in n for word in TRADING)]
+
+
+@pytest.mark.parametrize("name", ["live_loop.py", "live_gates.py"])
+def test_only_the_tick_can_reach_a_broker(name):
+    assert trading_imports((SRC / name).read_text(encoding="utf-8")) == []
+
+
+def test_the_fence_catches_an_import():
+    assert trading_imports("from cherrypick.core import execution\n") == ["cherrypick.core.execution"]

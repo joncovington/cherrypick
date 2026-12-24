@@ -673,17 +673,10 @@ def _spread_patience_spent(trade: dict, config: dict, now: datetime) -> int | No
     overnight book is a different market. The close then prices at the position's own basis, as
     the expiry close does through the same gate."""
     policy = management.policy_for(trade.get("strategy") or "", config)
-    limit = policy.get("spread_gate_patience_minutes")
-    if limit is None:
-        return None
     events = db_paper.cmd_get_management_events(
         _ns(order_id=trade["order_id"], session_date=now.date().isoformat(), limit=5000)
     )["events"]
-    held = [e["occurred_at"] for e in events if e.get("gate") == "spread_too_wide" and e.get("occurred_at")]
-    if not held:
-        return None
-    waited = int((now.timestamp() - min(held)) // 60)
-    return waited if waited >= int(limit) else None
+    return management.spread_patience_spent(events, policy, now)
 
 
 def _record_event(trade, action, reason, now, phase, *, executed, gate=None, detail=None, mark_id=None):

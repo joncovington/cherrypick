@@ -1884,7 +1884,7 @@ def cmd_account(cfg, args) -> None:
         _exit_unless_ok(accounts.clear_account(cfg, module))
         return
     if args.set:
-        if module in cfgmod.PAPER_ONLY_MODULES:
+        if module in cfgmod.SHARED_ACCOUNT_MODULES:
             _emit(accounts.set_account(cfg, module, args.set))  # the refusal; nothing is written
             sys.exit(1)
         # Setting the destination for LIVE orders — confirm unless --yes.

@@ -425,12 +425,11 @@ def module_streamer_checks(name: str, mcfg: dict[str, Any]) -> list[Check]:
 
 
 def earnings_live_leftover_check(config_path: Path | None) -> Check | None:
-    """A WARN for an earnings config that still carries the live keys. Pure but for the one read.
+    """A WARN for an earnings config that still carries `enable_live_trading`. Pure but for the one read.
 
-    Earnings live trading was removed in v0.12.0: the module is paper-only and ignores
-    `enable_live_trading` and the `live` block wherever they appear. They do nothing, so they
-    mislead, and the warning says they can go. Silent when the file is absent or unreadable, or
-    carries neither key (a value of false counts as carrying it)."""
+    The live loop's switch is `live.enabled`; the top-level key is from before v0.12.0 and nothing reads
+    it. It does nothing, so it misleads, and the warning says it can go. Silent when the file is absent
+    or unreadable, or has no such key (a value of false counts as having it)."""
     if config_path is None:
         return None
     try:
@@ -439,14 +438,13 @@ def earnings_live_leftover_check(config_path: Path | None) -> Check | None:
         return None
     if not isinstance(doc, dict):
         return None
-    found = [k for k in ("enable_live_trading", "live") if k in doc]
-    if not found:
+    if "enable_live_trading" not in doc:
         return None
     return Check(
         "earnings.live_config",
         WARN,
-        f"earnings live trading was removed in v0.12.0; the {' and '.join(f'`{k}`' for k in found)} "
-        "key in your earnings config does nothing and can be deleted",
+        "the `enable_live_trading` key in your earnings config does nothing and can be deleted: "
+        "the live loop's switch is `live.enabled`",
     )
 
 

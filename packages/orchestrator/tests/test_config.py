@@ -129,10 +129,11 @@ def test_live_trading_enabled_top_level_convention():
     assert c.live_trading_enabled({}) is False
 
 
-def test_an_earnings_file_with_a_leftover_live_switch_is_never_live():
-    """Earnings is paper-only since v0.12.0 and ignores the key, so no surface may show it as live."""
+def test_only_the_live_block_switches_earnings_live():
+    """The top-level key in an old earnings file is read by nothing, so no surface may show it as live."""
     assert c.live_trading_enabled({"enable_live_trading": True}, "earnings") is False
-    assert c.live_trading_enabled({"live": {"enabled": True}}, "earnings") is False
+    assert c.live_trading_enabled({"enable_live_trading": True, "live": {"kill": {}}}, "earnings") is False
+    assert c.live_trading_enabled({"live": {"enabled": True}}, "earnings") is True
     assert c.live_trading_enabled({"enable_live_trading": True}, "meic") is True
 
 

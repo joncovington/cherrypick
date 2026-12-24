@@ -29,7 +29,10 @@ from . import doctor, timeutil
 from .reconcile import _tt  # module tt.py invocation (doctor._run + first_json), reused
 from .util import first_json, mask_account, read_json
 
-PAPER_ONLY_REFUSAL = "{module} is paper-only since v0.12.0; it needs no trading account."
+SHARED_ACCOUNT_REFUSAL = (
+    "{module} has no trading account of its own: its live loop uses the suite-wide designated account "
+    "(`account --set <last4>`, with no --module)."
+)
 
 STATUS_TIMEOUT_S = 60
 
@@ -386,8 +389,8 @@ def set_login_account(cfg: dict[str, Any], module: str, login: str, selector: st
     confirmation; only the keyring write sees the full number."""
     from cherrypick.core.auth import logins as _logins
 
-    if module in cfgmod.PAPER_ONLY_MODULES:
-        return {"ok": False, "error": PAPER_ONLY_REFUSAL.format(module=module)}
+    if module in cfgmod.SHARED_ACCOUNT_MODULES:
+        return {"ok": False, "error": SHARED_ACCOUNT_REFUSAL.format(module=module)}
     try:
         login = _logins.check_login_name(login)
     except _logins.LoginNameError as exc:
@@ -586,10 +589,10 @@ def list_accounts(cfg: dict[str, Any], module: str) -> dict[str, Any]:
 
 def set_account(cfg: dict[str, Any], module: str, selector: str) -> dict[str, Any]:
     """Designate the account this module trades in when live: write `ACCOUNT_NUMBER` to its keyring.
-    The full number is used only for the write; only the masked form is returned. A paper-only
-    module (`config.PAPER_ONLY_MODULES`) refuses and writes nothing."""
-    if module in cfgmod.PAPER_ONLY_MODULES:
-        return {"ok": False, "error": PAPER_ONLY_REFUSAL.format(module=module)}
+    The full number is used only for the write; only the masked form is returned. A module on the
+    suite-wide account (`config.SHARED_ACCOUNT_MODULES`) refuses and writes nothing."""
+    if module in cfgmod.SHARED_ACCOUNT_MODULES:
+        return {"ok": False, "error": SHARED_ACCOUNT_REFUSAL.format(module=module)}
     _mcfg, root, store, err = _context(cfg, module)
     if err:
         return err
