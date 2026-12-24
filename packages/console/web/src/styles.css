@@ -223,7 +223,7 @@ a:where(:hover) {
   text-decoration: underline;
 }
 
-/* A link inside a sentence keeps its underline: colour alone does not tell it from the words. */
+/* A link inside a sentence keeps its underline: color alone does not tell it from the words. */
 :where(p) a {
   text-decoration: underline;
   text-underline-offset: 2px;

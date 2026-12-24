@@ -243,7 +243,7 @@ alone):
 - **A font size, weight, corner radius or gap is a step of the shared scales** (`--fs-*`,
   `--fw-strong`, `--r-*`, `--sp-*` in `styles.css`), and a color is a token. Text in the
   interactive blue or the cherry takes `--accent-text` or `--accent-live-text`: the fill colors are
-  too dark to read as words. Green and red are a P&L's sign only. `web/test/scales.test.ts` and
+  too dark to read as words. Green and red are a sign (a P&L, a call or put wall), never decoration. `web/test/scales.test.ts` and
   `web/test/tokensComplete.test.ts` fail on a stray in the stylesheet; nothing checks an inline `style`.
 - **Before changing a trade or history table,** read [docs/tables.md](docs/tables.md). Money is
   derived on the server, never in a component. Each module on the trade table standard has a

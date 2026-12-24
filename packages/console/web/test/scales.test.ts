@@ -1,7 +1,7 @@
 /**
  * The scale guard: a font size, a font weight, a corner radius or a gap in styles.css is a step of
  * the shared scale (the second `:root` block), never a number of its own. Without it each page adds
- * a size a half pixel from its neighbour's, which is how the sheet once held 68 font sizes.
+ * a size a half pixel from its neighbor's, which is how the sheet once held 68 font sizes.
  *
  * What may stand beside the steps: a size relative to the text it sits in (`em`), a round (50%) or
  * square (0) corner, and the regular weights 400 and 500. Print rules are left out: a printed table

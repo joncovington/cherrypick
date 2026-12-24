@@ -173,7 +173,7 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
   interface Overlay {
     y: number;
     color: string;
-    /** The words' colour, where the line's own is too dark to read. */
+    /** The words' color, where the line's own is too dark to read. */
     ink?: string;
     dash?: string;
     label: string;
