@@ -6,7 +6,7 @@ stricter than the arm in two ways, each a refusal with its reason: a rule that c
 (the arm enters on a missing covariate), and a report time the calendar did not state.
 
 What survives is ranked by the score the paper scan recorded, highest first, then held to limits the
-forced-sampling paper book does not have: dollars per trade, dollars in all, positions, and
+forced-sampling paper arm does not have: dollars per trade, dollars in all, positions, and
 `correlation_block_list`. A refused name's place goes to the next one down.
 
 Every dollar figure is one contract's worst case at the **entry floor**, the lowest credit the order
@@ -36,16 +36,23 @@ class Limits:
     floor_share: float
 
     def __post_init__(self):
-        for name in ("max_trade_dollars", "max_total_dollars", "floor_share"):
-            value = getattr(self, name)
-            if not (finite(value) and value > 0):
-                raise ValueError(f"{name} must be a positive number, not {value!r}")
-        if self.floor_share > 1:
-            raise ValueError("floor_share must be at most 1")
-        if not isinstance(self.max_positions, int) or isinstance(self.max_positions, bool):
-            raise ValueError(f"max_positions must be a whole number, not {self.max_positions!r}")
-        if self.max_positions < 1:
-            raise ValueError("max_positions must be at least 1")
+        problem = limits_problem(self)
+        if problem:
+            raise ValueError(problem)
+
+
+def limits_problem(limits: Limits) -> str | None:
+    """The first limit that does not read, or None."""
+    for name in ("max_trade_dollars", "max_total_dollars", "floor_share"):
+        value = getattr(limits, name)
+        if not (finite(value) and value > 0):
+            return f"{name} must be a positive number, not {value!r}"
+    if limits.floor_share > 1:
+        return "floor_share must be at most 1"
+    count = limits.max_positions
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+        return f"max_positions must be a whole number of at least 1, not {count!r}"
+    return None
 
 
 @dataclass(frozen=True)

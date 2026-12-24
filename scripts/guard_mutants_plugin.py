@@ -83,6 +83,26 @@ def _refuses_only_a_skip(row):
     return f"rule_skips:{names[0]}" if names else None
 
 
+def _no_payoff_bound(_legs):
+    return 1e6
+
+
+def _latch_overwrites(conn, session, selection, *, at=None):
+    import json
+
+    conn.execute(
+        "INSERT OR REPLACE INTO live_selections (session_date, selected_at, selection_json) VALUES (?, ?, ?)",
+        (session, at or 0.0, json.dumps(selection)),
+    )
+    return True
+
+
+def _ledger_follows_paper():
+    from cherrypick.earnings import paths
+
+    return str(paths.data_path("live_trades.db"))
+
+
 def _no_blockers(*_args, **_kwargs):
     return []
 
@@ -516,6 +536,9 @@ def _blowout_reference_never_stale(trade, _now_s):
 
 
 REPLACEMENTS = {
+    "no_payoff_bound": lambda: _no_payoff_bound,
+    "latch_overwrites": lambda: _latch_overwrites,
+    "ledger_follows_paper": lambda: _ledger_follows_paper,
     "session_only": lambda: _session_only,
     "refuses_only_a_skip": lambda: _refuses_only_a_skip,
     "blowout_reference_uncapped": lambda: _blowout_reference_uncapped,
@@ -828,6 +851,62 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.earnings.live_orders",
         attr="below_floor",
         replacement="always_false",
+    ),
+    Mutant(
+        id="earnings-live-close-bound",
+        breaks="live earnings walks a close past the most the structure can cost",
+        package="earnings",
+        tests=(
+            "tests/test_live_orders.py::test_a_forced_close_starts_at_the_natural_price_and_stops_at_the_width",
+        ),
+        module="cherrypick.earnings.live_orders",
+        attr="payoff_bound",
+        replacement="no_payoff_bound",
+    ),
+    Mutant(
+        id="earnings-live-leg-quote",
+        breaks="live earnings prices an order on a missing or crossed leg quote",
+        package="earnings",
+        tests=("tests/test_live_orders.py::test_a_leg_without_a_two_sided_quote_is_refused",),
+        module="cherrypick.earnings.live_orders",
+        attr="quote_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-live-condor-shape",
+        breaks="live earnings builds an order from strikes that are not a condor",
+        package="earnings",
+        tests=("tests/test_live_orders.py::test_anything_but_one_condor_is_refused",),
+        module="cherrypick.earnings.live_orders",
+        attr="shape_problem",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-live-limits-read",
+        breaks="live earnings runs with a limit that is missing or does not read",
+        package="earnings",
+        tests=("tests/test_live_select.py::test_a_limit_that_does_not_read_raises",),
+        module="cherrypick.earnings.live_select",
+        attr="limits_problem",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-live-one-selection",
+        breaks="live earnings selects twice in one session",
+        package="earnings",
+        tests=("tests/test_live_db.py::test_the_first_selection_of_a_session_stands",),
+        module="cherrypick.earnings.live_db",
+        attr="latch_selection",
+        replacement="latch_overwrites",
+    ),
+    Mutant(
+        id="earnings-live-ledger-path",
+        breaks="live earnings writes its ledger where the paper override points",
+        package="earnings",
+        tests=("tests/test_live_db.py::test_the_file_is_its_own_and_follows_no_paper_override",),
+        module="cherrypick.earnings.live_db",
+        attr="ledger_path",
+        replacement="ledger_follows_paper",
     ),
     Mutant(
         id="ladder-sell-only-at-target",

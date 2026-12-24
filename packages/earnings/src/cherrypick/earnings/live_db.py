@@ -16,7 +16,9 @@ fills into a paper folder.
 - `live_selections`: the one selection made in a session. The first one stands.
 
 `pnl` stays gross, as in paper. Fees go in `entry_cost` and `exit_cost`, and `fees_source` says where
-they came from. An account number is never stored: `account` is masked (`****1234`) as it is written.
+they came from. The `account` column is masked (`****1234`) as it is written, and
+every other text is stored with any value under an account key masked. A bare number inside a broker's
+message is not recognizable, so a caller masks that before it writes one.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ import time
 
 from cherrypick.core import db as _core_db
 from cherrypick.core import home as _home
-from cherrypick.core.redact import mask_account
+from cherrypick.core.redact import mask_account, redact_accounts
 
 from cherrypick.earnings import db_paper as _paper
 
@@ -93,13 +95,13 @@ _LIVE_MIGRATIONS = [
 ]
 
 
-def live_db_path() -> str:
+def ledger_path() -> str:
     return os.path.join(str(_home.home()), "data", "earnings", "live_trades.db")
 
 
 def connect(path: str | None = None) -> sqlite3.Connection:
     """Open the live ledger for writing, creating and migrating it."""
-    target = path or live_db_path()
+    target = path or ledger_path()
     os.makedirs(os.path.dirname(target), exist_ok=True)
     conn = _core_db.connect(target, pragmas=("journal_mode=WAL", "synchronous=NORMAL"))
     conn.executescript(_paper._DDL + _LIVE_DDL)
@@ -110,13 +112,18 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 
 def connect_ro(path: str | None = None) -> sqlite3.Connection:
     """The ledger read-only. A missing file raises and creates nothing."""
-    return _core_db.connect_ro(path or live_db_path())
+    return _core_db.connect_ro(path or ledger_path())
+
+
+def _clean(value):
+    return redact_accounts(value) if isinstance(value, str) else value
 
 
 def _upsert(conn, table: str, key: str, row: dict) -> None:
     """Insert the row, or update the given columns of the one with its key."""
+    row = {k: _clean(v) for k, v in row.items()}
     if row.get("account") is not None:
-        row = {**row, "account": mask_account(row["account"])}
+        row["account"] = mask_account(row["account"])
     others = [c for c in row if c != key]
     with conn:
         if conn.execute(f"SELECT 1 FROM {table} WHERE {key} = ?", (row[key],)).fetchone():
@@ -149,6 +156,15 @@ def open_trades(conn) -> list[dict]:
 
 # --------------------------------------------------------------------------- orders
 def save_order(conn, row: dict) -> None:
+    """Write an order, or the changed columns of one. A client id names one broker order for good:
+    a second broker id under it raises, or the first would drop out of `known_order_ids`."""
+    new = row.get("broker_order_id")
+    if new is not None:
+        found = conn.execute(
+            "SELECT broker_order_id FROM live_orders WHERE client_id = ?", (row["client_id"],)
+        ).fetchone()
+        if found and found[0] is not None and str(found[0]) != str(new):
+            raise ValueError(f"client id {row['client_id']} already names another broker order")
     _upsert(conn, "live_orders", "client_id", row)
 
 
@@ -192,8 +208,8 @@ def record_decision(
                 symbol,
                 twin_order_id,
                 action,
-                reason,
-                None if detail is None else json.dumps(detail),
+                _clean(reason),
+                None if detail is None else _clean(json.dumps(detail)),
             ),
         )
 
@@ -204,7 +220,7 @@ def latch_selection(conn, session: str, selection: dict, *, at: float | None = N
         cur = conn.execute(
             "INSERT OR IGNORE INTO live_selections (session_date, selected_at, selection_json) "
             "VALUES (?, ?, ?)",
-            (session, time.time() if at is None else at, json.dumps(selection)),
+            (session, time.time() if at is None else at, _clean(json.dumps(selection))),
         )
     return cur.rowcount == 1
 

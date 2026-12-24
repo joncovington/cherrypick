@@ -70,8 +70,7 @@ def test_a_stored_condor_reads_back_with_its_strikes():
     ids=["text", "three", "twice", "two expiries", "call wing inside", "put wing inside", "symbol"],
 )
 def test_anything_but_one_condor_is_refused(legs):
-    with pytest.raises(ValueError):
-        lo.condor(legs)
+    assert refusal(lo.condor, legs)
 
 
 @pytest.mark.parametrize("quantity", [0, 2, None, True, 1.5])
@@ -102,8 +101,7 @@ def test_the_market_is_the_mid_and_the_natural_close():
     ],
 )
 def test_a_leg_without_a_two_sided_quote_is_refused(quote, reason):
-    with pytest.raises(ValueError, match=reason):
-        lo.market(LEGS, {**QUOTES, SC: quote})
+    assert (refusal(lo.market, LEGS, {**QUOTES, SC: quote}) or "").startswith(reason)
 
 
 # --------------------------------------------------------------------------- the entry
@@ -201,6 +199,10 @@ def test_a_worthless_condor_still_asks_a_tick():
 def test_a_close_outside_the_payoff_is_refused(price):
     with pytest.raises(ValueError, match="width"):
         lo.close_spec(LEGS, price=price, symbol="AAA", session=SESSION)
+
+
+def test_a_close_off_the_tick_is_refused():
+    assert "off the tick" in refusal(lo.close_spec, LEGS, price=1.52, symbol="AAA", session=SESSION)
 
 
 # --------------------------------------------------------------------------- the fence

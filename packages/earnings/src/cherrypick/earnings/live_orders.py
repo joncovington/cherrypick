@@ -63,25 +63,44 @@ def condor(legs_json) -> dict:
         expirations.add(parsed[1])
     if len(expirations) != 1:
         raise ValueError("the legs span expirations")
-    if not strikes["long_put_strike"] < strikes["short_put_strike"] <= strikes["short_call_strike"]:
-        raise ValueError("the put side is not below the call side")
-    if strikes["long_call_strike"] <= strikes["short_call_strike"]:
-        raise ValueError("the call wing is not above its short")
+    problem = shape_problem(strikes)
+    if problem:
+        raise ValueError(problem)
     return {"legs": legs, "expiration": str(expirations.pop()), **strikes}
+
+
+def shape_problem(strikes: dict[str, float]) -> str | None:
+    """Why four strikes are not a condor's, or None: each wing outside its short, puts below calls."""
+    if strikes["long_put_strike"] >= strikes["short_put_strike"]:
+        return "the put wing is not below its short"
+    if strikes["long_call_strike"] <= strikes["short_call_strike"]:
+        return "the call wing is not above its short"
+    if strikes["short_put_strike"] > strikes["short_call_strike"]:
+        return "the short put is above the short call"
+    return None
+
+
+def quote_refusal(symbol: str, quote: dict) -> str | None:
+    """Why a leg's quote cannot price it, or None. A zero bid is a price: a worthless leg has one."""
+    bid, ask = quote.get("bid"), quote.get("ask")
+    if not finite(bid) or not finite(ask) or bid < 0 or ask <= 0:
+        return f"leg_unquoted: {symbol}"
+    if bid > ask:
+        return f"leg_crossed: {symbol}"
+    return None
 
 
 def market(legs: list[dict], quotes: dict) -> dict:
     """The structure's price to open or close, from each leg's bid and ask: `mid`, and `natural`, what
-    closing now would cost (shorts bought at the ask, longs sold at the bid). ValueError when a leg has
-    no quote, a crossed one, or no ask. A zero bid is a price: a worthless leg has one."""
+    closing now would cost (shorts bought at the ask, longs sold at the bid). ValueError, its
+    text the reason, when a leg has no usable quote (`quote_refusal`)."""
     mid = natural = 0.0
     for leg in legs:
         quote = quotes.get(leg["symbol"]) or {}
-        bid, ask = quote.get("bid"), quote.get("ask")
-        if not finite(bid) or not finite(ask) or bid < 0 or ask <= 0:
-            raise ValueError(f"leg_unquoted: {leg['symbol']}")
-        if bid > ask:
-            raise ValueError(f"leg_crossed: {leg['symbol']}")
+        refusal = quote_refusal(leg["symbol"], quote)
+        if refusal:
+            raise ValueError(refusal)
+        bid, ask = quote["bid"], quote["ask"]
         short = leg["action"] == "Sell to Open"
         mid += (1 if short else -1) * (bid + ask) / 2
         natural += ask if short else -bid
@@ -201,6 +220,8 @@ def close_spec(
     check_quantity(quantity)
     if not (finite(price) and price > 0) or round(price * 100) > round(payoff_bound(legs) * 100):
         raise ValueError(f"a close at {price!r} is not between zero and the structure's width")
+    if tick_floor(price) != round(price, 2):
+        raise ValueError(f"a close at {price!r} is off the tick")
     return _spec(
         [_leg(leg, _CLOSING[leg["action"]]) for leg in legs],
         price,

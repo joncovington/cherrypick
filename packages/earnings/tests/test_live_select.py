@@ -158,5 +158,9 @@ def test_a_malformed_row_is_refused_and_does_not_stop_the_others():
     ],
 )
 def test_a_limit_that_does_not_read_raises(bad):
-    with pytest.raises(ValueError):
+    try:
         ls.Limits(*bad)
+        read = True
+    except ValueError:
+        read = False
+    assert not read

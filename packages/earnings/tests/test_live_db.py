@@ -1,5 +1,6 @@
 """The live ledger: its own file, paper's tables, no account number, one selection a session."""
 
+import json
 import sqlite3
 
 import pytest
@@ -16,11 +17,11 @@ def conn(tmp_path):
 
 
 def test_the_file_is_its_own_and_follows_no_paper_override(tmp_path, monkeypatch):
-    path = live_db.live_db_path()
+    path = live_db.ledger_path()
     assert path.endswith("live_trades.db") and path.startswith(str(home.home()))
     assert path not in (str(paths.paper_db_path()), str(paths.live_db_path()))
     monkeypatch.setenv("EARNINGS_DATA_DIR", str(tmp_path / "elsewhere"))
-    assert live_db.live_db_path() == path
+    assert live_db.ledger_path() == path
 
 
 def test_a_read_only_open_creates_nothing(tmp_path):
@@ -74,6 +75,10 @@ ORDER = {
 def test_no_account_number_is_ever_stored(conn):
     live_db.save_order(conn, {**ORDER, "account": "XY000001234"})
     live_db.save_trade(conn, {**TRADE, "account": "XY000001234"})
+    secret = {"account_number": "XY000001234"}
+    live_db.save_order(conn, {"client_id": ORDER["client_id"], "spec_json": json.dumps(secret)})
+    live_db.record_decision(conn, session="2027-01-14", mode="dry_run", action="x", detail=secret)
+    live_db.latch_selection(conn, "2027-01-14", secret)
     live_db.save_order(conn, {"client_id": ORDER["client_id"], "account": "XY000001234"})
     assert "XY00000" not in "\n".join(conn.iterdump())
     assert live_db.working_orders(conn)[0]["account"] == "****1234"
@@ -85,6 +90,14 @@ def test_working_orders_are_those_the_broker_has_not_ended(conn):
     assert [o["side"] for o in live_db.working_orders(conn, "entry")] == ["entry"]
     live_db.save_order(conn, {"client_id": ORDER["client_id"], "state": "filled", "final": 1})
     assert [o["side"] for o in live_db.working_orders(conn)] == ["close"]
+    assert live_db.known_order_ids(conn) == ["9"]
+
+
+def test_a_client_id_never_changes_its_broker_order(conn):
+    live_db.save_order(conn, {**ORDER, "broker_order_id": "9"})
+    live_db.save_order(conn, {"client_id": ORDER["client_id"], "broker_order_id": 9, "state": "filled"})
+    with pytest.raises(ValueError, match="another broker order"):
+        live_db.save_order(conn, {**ORDER, "broker_order_id": "10"})
     assert live_db.known_order_ids(conn) == ["9"]
 
 
