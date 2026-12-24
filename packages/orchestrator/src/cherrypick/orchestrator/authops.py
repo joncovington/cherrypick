@@ -51,12 +51,6 @@ def _check_child(login: str) -> dict[str, Any]:
     return first_json(r.stdout) or {}
 
 
-def _rotate_child(login: str) -> dict[str, Any]:
-    """Run the core `rotate` with the terminal inherited for its hidden prompts; read its JSON."""
-    r = subprocess.run(_core_auth("rotate", "--login", login), stdout=subprocess.PIPE, text=True)
-    return first_json(r.stdout) or {}
-
-
 # --------------------------------------------------------------------------- pre-open check
 def _finding(login: str, ans: dict[str, Any]):
     from . import watchdog as wd
@@ -136,7 +130,9 @@ def rotate(
 ) -> dict[str, Any]:
     """Prove and save `login`'s new values in the child, then restart its targets. Nothing restarts
     unless the child saved a verified pair."""
-    ans = (child or _rotate_child)(login)
+    if child is None:
+        from .connect import rotate_login as child  # the interactive prompts live there
+    ans = child(login)
     if not (ans.get("ok") and ans.get("saved")):
         return {"ok": False, "login": login, "child": ans, "targets": []}
     if jobs is None:

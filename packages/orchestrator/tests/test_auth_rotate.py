@@ -122,3 +122,18 @@ def test_the_job_table_is_derived_with_today_s_arm_records(monkeypatch):
     )
     assert seen["arm_records"] == {"ladder": {"date": "x"}}
     assert [t["name"] for t in out["targets"]] == ["account-alerts.margin"]
+
+
+def test_the_rotate_child_inherits_the_terminal_and_only_its_answer_is_read(monkeypatch):
+    from cherrypick.orchestrator import connect
+
+    calls = []
+
+    class R:
+        returncode, stdout = 0, '{"ok": true, "saved": true, "login": "margin"}'
+
+    monkeypatch.setattr(connect.subprocess, "run", lambda argv, **kw: calls.append((argv, kw)) or R())
+    assert connect.rotate_login("margin") == {"ok": True, "saved": True, "login": "margin"}
+    argv, kw = calls[0]
+    assert argv[1:] == ["-m", "cherrypick.core.auth", "rotate", "--login", "margin"]
+    assert "stdin" not in kw and "stderr" not in kw and "creationflags" not in kw
