@@ -70,6 +70,19 @@ def _unguarded(_log, fn, *args, **kwargs):
     return fn(*args, **kwargs)
 
 
+def _session_only(row, session):
+    from cherrypick.earnings.verdict import session_of
+
+    return session_of(row.get("opened_at")) == session
+
+
+def _refuses_only_a_skip(row):
+    from cherrypick.earnings import filtered_arm
+
+    names = filtered_arm.skips("iron_condor", row)
+    return f"rule_skips:{names[0]}" if names else None
+
+
 def _no_blockers(*_args, **_kwargs):
     return []
 
@@ -503,6 +516,8 @@ def _blowout_reference_never_stale(trade, _now_s):
 
 
 REPLACEMENTS = {
+    "session_only": lambda: _session_only,
+    "refuses_only_a_skip": lambda: _refuses_only_a_skip,
     "blowout_reference_uncapped": lambda: _blowout_reference_uncapped,
     "blowout_reference_never_stale": lambda: _blowout_reference_never_stale,
     "meic_bands_moved": lambda: (("low", 17.0), ("elevated", 24.0), ("high", 34.0), ("crisis", float("inf"))),
@@ -757,6 +772,62 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.automations.paper",
         attr="decide_all",
         replacement="decide_all_unstacked",
+    ),
+    Mutant(
+        id="earnings-live-filter-rule",
+        breaks="live earnings picks from every paper arm, not only the filtered condors",
+        package="earnings",
+        tests=(
+            "tests/test_live_select.py::test_only_the_filtered_condors_opened_this_session_are_candidates",
+        ),
+        module="cherrypick.earnings.live_select",
+        attr="is_candidate",
+        replacement="session_only",
+    ),
+    Mutant(
+        id="earnings-live-covariate-missing",
+        breaks="live earnings enters a condor whose filter could not be scored",
+        package="earnings",
+        tests=("tests/test_live_select.py::test_a_missing_covariate_is_refused",),
+        module="cherrypick.earnings.live_select",
+        attr="rule_refusal",
+        replacement="refuses_only_a_skip",
+    ),
+    Mutant(
+        id="earnings-live-timing-assumed",
+        breaks="live earnings enters on a report time the calendar did not state",
+        package="earnings",
+        tests=("tests/test_live_select.py::test_a_report_time_not_stated_is_refused",),
+        module="cherrypick.earnings.live_select",
+        attr="timing_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-live-caps",
+        breaks="live earnings picks past its dollar, position and correlation limits",
+        package="earnings",
+        tests=("tests/test_live_select.py::test_each_cap_refuses_with_its_own_reason",),
+        module="cherrypick.earnings.live_select",
+        attr="cap_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-live-one-contract",
+        breaks="live earnings builds an order for more than one contract",
+        package="earnings",
+        tests=("tests/test_live_orders.py::test_any_quantity_but_one_is_refused",),
+        module="cherrypick.earnings.live_orders",
+        attr="check_quantity",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-live-credit-floor",
+        breaks="live earnings asks a credit under its floor",
+        package="earnings",
+        tests=("tests/test_live_orders.py::test_a_credit_under_the_floor_is_refused",),
+        module="cherrypick.earnings.live_orders",
+        attr="below_floor",
+        replacement="always_false",
     ),
     Mutant(
         id="ladder-sell-only-at-target",

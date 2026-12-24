@@ -56,6 +56,17 @@ def test_the_rule_is_the_declared_hypotheses(strategy, ctx, names):
     assert filtered_arm.skips(strategy, {"entry_context": json.dumps(ctx), "capital_at_risk": 800.0}) == names
 
 
+def test_a_missing_covariate_reads_unscored_and_still_does_not_skip():
+    row = {"entry_context": {"dispersion": 0.12, "iv_rv_ratio": 1.5}}
+    assert filtered_arm.rule_reads("iron_condor", row) == {"dispersion_ge_0.10": True, "cheap_options": None}
+    assert filtered_arm.skips("iron_condor", row) == ["dispersion_ge_0.10"]
+    kept = {"entry_context": CTX_KEEP}
+    assert filtered_arm.rule_reads("iron_condor", kept) == {
+        "dispersion_ge_0.10": False,
+        "cheap_options": False,
+    }
+
+
 def test_the_rules_name_only_declared_hypotheses_for_their_strategy():
     declared = {h.name: h.strategies for h in entry_hypotheses.HYPOTHESES}
     for strategy, names in filtered_arm.RULES.items():

@@ -72,14 +72,21 @@ def is_arm(arm: str | None) -> bool:
     return bool(arm) and arm.startswith(EARNINGS_FILTERED) and arm[len(EARNINGS_FILTERED) :] in RULES
 
 
-def skips(strategy: str, row: dict) -> list[str]:
-    """The names of the arm's hypotheses that skip this entry; empty means enter.
+def rule_reads(strategy: str, row: dict) -> dict[str, bool | None]:
+    """Each of the arm's hypotheses on this entry, by name: True skips it, False keeps it, None could
+    not be scored (a covariate is missing).
 
     `row` is a trade as the ledger stores it, or the control's save spec: `entry_context` may be a
     dict or its JSON, and both are read the same way the hypotheses read the stored row."""
     ctx = row.get("entry_context")
     stored = {**row, "entry_context": ctx if isinstance(ctx, str) or ctx is None else json.dumps(ctx)}
-    return [name for name in RULES[strategy] if _BY_NAME[name].skips(stored) is True]
+    return {name: _BY_NAME[name].skips(stored) for name in RULES[strategy]}
+
+
+def skips(strategy: str, row: dict) -> list[str]:
+    """The names of the arm's hypotheses that skip this entry; empty means enter. One that could not
+    be scored does not skip: the live path, which refuses it, reads `rule_reads`."""
+    return [name for name, read in rule_reads(strategy, row).items() if read is True]
 
 
 def applies(strategy: str, session: str) -> bool:
