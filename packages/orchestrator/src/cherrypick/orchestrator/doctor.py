@@ -583,6 +583,13 @@ def run(cfg: dict[str, Any] | None = None, fast: bool = False) -> list[Check]:
     checks.extend(removed_config_checks(cfg))
     checks.extend(external_report_checks(cfg))
     checks.extend(auth_hold_checks())
+    if not fast:  # a process-list query per poll is too much for the polled card
+        try:
+            from .procscan import doctor_process_checks
+
+            checks.extend(doctor_process_checks(cfg))
+        except Exception as exc:  # noqa: BLE001 -- a check that cannot run says so, never fails doctor
+            checks.append(Check("processes", WARN, f"process check did not run: {type(exc).__name__}"))
 
     from . import winservice
 
