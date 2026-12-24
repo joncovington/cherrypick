@@ -23,18 +23,6 @@ can notify you (desktop, Discord, or Slack, once you switch a channel on) if any
 
 ---
 
-## How it fits together
-
-<a href="docs/images/suite-map-light.png">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/suite-map-dark.png">
-  <img alt="Map of the suite: the supervisor starts the paper loops and the watchdog; the streamer writes the stream cache the loops read; loops write ledgers that the review and the console show; scheduled real orders leave only from a module's live loop, behind its gates" src="docs/images/suite-map-light.png">
-</picture>
-</a>
-
-The module table shows what ships, not what you have switched on. [Architecture](docs/architecture.md)
-has the detail behind each box.
-
 ## What sets it apart
 
 Most paper-trading tools replay a single strategy. cherrypick is designed to answer questions about yours.
@@ -445,6 +433,18 @@ Data paths in the config start with `~`, and a module's relative `path` (`../mei
 `packages/orchestrator`, so nothing hardcodes a location on your machine. If you set
 `CHERRYPICK_HOME`, a relative module `path` resolves against that directory instead, so give absolute
 ones. Paper and live ledgers are separate files, never queryable through one connection.
+
+## How it fits together
+
+<a href="docs/images/suite-map-light.png">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/suite-map-dark.png">
+  <img alt="Map of the suite: the supervisor starts the paper loops and the watchdog; the streamer writes the stream cache the loops read; loops write ledgers that the review and the console show; scheduled real orders leave only from a module's live loop, behind its gates" src="docs/images/suite-map-light.png">
+</picture>
+</a>
+
+The module table shows what ships, not what you have switched on. [Architecture](docs/architecture.md)
+has the detail behind each box.
 
 ## Good to know
 
