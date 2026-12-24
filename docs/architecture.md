@@ -3,6 +3,13 @@
 How the cherrypick suite is put together — the pieces, how they talk, and the boundaries that keep the
 automation safe.
 
+<a href="images/suite-map-light.png">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/suite-map-dark.png">
+  <img alt="Map of the suite: the supervisor starts the paper loops and the watchdog; the streamer writes the stream cache the loops read; loops write ledgers that the review and the console show; scheduled real orders leave only from a module's live loop, behind its gates" src="images/suite-map-light.png">
+</picture>
+</a>
+
 ## The monorepo
 
 One workspace holds the whole trading-tool suite as separate packages under `packages/`:

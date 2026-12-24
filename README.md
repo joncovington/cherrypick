@@ -23,6 +23,18 @@ can notify you (desktop, Discord, or Slack, once you switch a channel on) if any
 
 ---
 
+## How it fits together
+
+<a href="docs/images/suite-map-light.png">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/suite-map-dark.png">
+  <img alt="Map of the suite: the supervisor starts the paper loops and the watchdog; the streamer writes the stream cache the loops read; loops write ledgers that the review and the console show; scheduled real orders leave only from a module's live loop, behind its gates" src="docs/images/suite-map-light.png">
+</picture>
+</a>
+
+The module table shows what ships, not what you have switched on. [Architecture](docs/architecture.md)
+has the detail behind each box.
+
 ## What sets it apart
 
 Most paper-trading tools replay a single strategy. cherrypick is designed to answer questions about yours.
@@ -37,7 +49,8 @@ or *book*; those spellings keep working.)
 
 Because each arm changes one lever against a shared control, you can measure the isolated effect of a
 single idea rather than confounding several at once. **A base install runs only the `control` arm in
-MEIC and earnings**; flies, bwb, curve, PMCC, calendars and contango are retired and ship with every arm off (see their status lines),
+MEIC**; earnings runs each strategy's control beside a few paper twins that add entry filters or change one
+exit; flies, bwb, curve, PMCC, calendars and contango are retired and ship with every arm off (see their status lines),
 weeklyput runs its one, `unhedged`, automations four of its eight (the four item 75 failed ship off), and ladder its four (`chain`, `once`, `decay`, `session`). Any further arms are your own machine's configuration under
 `~/.cherrypick/config/` (MEIC's in `meic.risk.json`). BWB, calendars and curve also build comparison
 books into the module (bwb's add-on triggers, calendars' `path`, curve's `noflip` and `near`); their shipped examples switch
@@ -199,10 +212,12 @@ Every surface binds to loopback only.
   and never places an order itself. But note what that means: **once a module's live gate is open, that
   module's own loop can place orders without asking again.** MEIC, flies, bwb and the ladder each have a live
   path, each behind its own gate (`enable_live_trading` for MEIC; the others have their
-  own `live` gates instead; the ladder's ships in dry-run and off). They are loops that must
+  own `live` gates instead). MEIC's and the ladder's ship with `live.dry_run` true: an armed loop sends no
+  new entry until you set it false by hand. They are loops that must
   be re-armed by hand every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `python -m cherrypick.<module>.live_loop --arm --confirm YES` from a terminal; flies and bwb are retired and refuse while switched off; the ladder's arm can stand until you disarm it when `live.arm_persists` is true),
   one arm at a time, under a buying-power cap; while armed, the supervisor runs their live loop as a job
-  ([the flies live rules](packages/flies/docs/live.md)).
+  ([the flies live rules](packages/flies/docs/live.md)). MEIC's loop also runs unarmed on trading days, only to
+  manage and settle what it already holds.
 
 Credentials live in your operating system's secure keyring — never in a file — and paper and live books are
 kept strictly separate.
@@ -216,8 +231,9 @@ kept strictly separate.
 > known, and several of the suite's own recorded results are *negative*.
 >
 > **There are four ways real orders can be placed**, and it is worth knowing all of them before you open
-> any of them: **MEIC**, **flies**, **bwb** and the **ladder** (flies and bwb retired and off by default; the ladder in dry-run and off) each have a live path behind gates of their
-> own. They are *loops* — once the gate is open, they act on
+> any of them: **MEIC**, **flies**, **bwb** and the **ladder** (flies and bwb retired and off by default; MEIC and the ladder ship in dry-run) each have a live path behind gates of their
+> own. MEIC has a second path: the interactive agent session (`/meic-start`), which can place orders once
+> `enable_live_trading` is true. It is never scheduled. The four are *loops* — once the gate is open, they act on
 > their own schedule without asking again (as supervisor jobs while that day's
 > arm is valid). A person arms each loop for one day (the ladder's arm can stand until disarmed, when its guarded `live.arm_persists` is true), with its slash command or with `--arm --confirm YES` on the module's live loop; flies and bwb refuse to arm while the module is off (both ship retired and off). Earnings is paper-only. The orchestrator itself
 > never places an order, but "the automation won't trade for you" stops being true the moment you open
@@ -336,6 +352,13 @@ python run.py connect --module meic   # only if ONE module must differ from the 
 
 Account numbers are masked to `****1234` everywhere they surface. Designating an account is configuration
 only — it never places a trade, and it does not enable live trading.
+
+If the broker refuses the login later (after a password or token reset), the pre-open check at 08:30 ET
+warns you, and one command stores the new values and restarts the services that use them:
+
+```bash
+python run.py auth-rotate   # hidden prompts; saves only if the new login works
+```
 
 **Notification webhooks** are stored in the keyring the same way, never in your config file:
 

@@ -130,6 +130,8 @@
     }
   ],
   "manual": [
-    { "file": "terminal-venv-doctor.png", "note": "QUICKSTART: a terminal activating the venv and running doctor; taken by hand." }
+    { "file": "terminal-venv-doctor.png", "note": "QUICKSTART: a terminal activating the venv and running doctor; taken by hand." },
+    {"file": "suite-map-light.png", "note": "Suite map: suite-map.html captured in Chrome at 1620x1296, scale 1.5, as it opens, then reduced to 64 colours to stay under the size limit. Retake both when a package or a live gate changes."},
+    {"file": "suite-map-dark.png", "note": "Suite map: suite-map.html captured in Chrome at 1620x1296, scale 1.5, at #dark, then reduced to 64 colours to stay under the size limit. Retake both when a package or a live gate changes."}
   ]
 }
