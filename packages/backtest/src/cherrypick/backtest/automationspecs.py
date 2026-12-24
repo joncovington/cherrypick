@@ -27,10 +27,7 @@ def automation_specs(name: str | None = None) -> dict:
         return {"ok": False, "error": "name must be an automation's name"}
     specs: dict[str, list[dict]] = {}
     unreadable: list[str] = []
-    for licensed in (False, True):
-        folder = paths.automations_dir(licensed)
-        if not folder.is_dir():
-            continue
+    for licensed, folder in paths.automations_dirs():
         for p in sorted(folder.glob("builder-*.json")):
             m = FILE.fullmatch(p.name)
             if m is None or (name is not None and m.group("name") != name):

@@ -45,22 +45,23 @@ exist or a run not named for it; the orchestrator confirms the run exists and wr
 builder` lists each automation's pinned run as `reference`.
 
 **Readiness** (`readiness.py`, pure; `cli readiness`). Three things worth knowing before an automation
-is switched on, each a warning and never a refusal: nothing the paper loop or a switch reads comes from
-it (`tests/test_readiness.py`). The command takes the finished Builder results on stdin
+is switched on, each a warning and never a refusal: the paper loop and the switch-on check do not import
+it, and the command writes nothing (`tests/test_readiness.py`). The command takes the finished Builder results on stdin
 (`{runs: {automation: [row]}}`, each row as `backtest read automation-specs` gives it), because this
 package never imports the backtest.
 
 - **run**: `ready` when a finished run at the saved size stored an automation whose five block hashes
   (`enrollment.block_hashes`) equal the saved one's, naming the newest; `earlier_edit` when runs exist
   and none matches, naming the newest and the blocks that differ; `none` with no run at the saved size
-  (a one-contract run does not count); `study` when every block is labelled backtested, since no
+  (a one-contract run does not count); `study` when every block is labeled backtested, since no
   explore run is offered for it; `unknown` when no runs were handed in or none holds its automation.
   The hashes leave out the switch, the start, the group and the notes, so switching on changes nothing.
 - **reference**: `pinned` with the run, `none`, or `unknown` when the `references` block does not load.
 - **events**: each label in `skip_events.labels` asked of the engine's own calendar
   (`events.load_calendar` with the config's `events.path`) for today's date alone: `covered`,
-  `uncovered` (a label the calendar cannot answer for is the one the engine records `unknown` and lets
-  through), or `none_read`. A data label carries `through`, the end of the covered range holding today.
+  `uncovered` (a label the calendar cannot answer for today is one the engine records `unknown` and lets
+  through), or `none_read`. A skip with `through_expiry` reads on to the expiry in the engine; this read
+  stops at today. A data label carries `through`, the end of the covered range holding today.
   `exit.avoid_events` labels are not read here.
 
 **Entries** (`entries.py`, pure; `cli entries [--name N --run-reasons JSON]`). The session register
