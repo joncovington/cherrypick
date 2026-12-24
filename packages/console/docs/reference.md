@@ -135,6 +135,10 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   and the filters' gates (`entrypresets.py`); the page sets the entry and adds the gates, and a
   second fill swaps out only the gates the last one added that still stand as added
   (`withFilterGates`). The lists and settings are the schema's (`entry_presets`). It writes no config.
+- **Backtest › library's Hand-built tab starts the same tests** (`pages/Backtest/LibraryHandBuilt.tsx`,
+  #1774). A hand-built automation's Test it panel calls the Builder's own routes below with the same
+  bodies: the backtest, the reference pin, the idea search, the settings grid, the variants and the
+  full-set addition. It adds no route and no write, and reads every result through the same gated reads.
 - **The Builder's backtest queues; it writes no config** (`/api/automations/builder/backtest`,
   configcli `automation_backtest`). The route sends the name, at most one window key, the
   module's own token for one of the suggestion's `windows` (checked by shape here, `WINDOW_KEY`),

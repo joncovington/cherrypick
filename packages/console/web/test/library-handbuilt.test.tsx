@@ -1,0 +1,267 @@
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { BuilderAutomation, BuilderRuns, Grids, IdeaSearches, LibraryBoard, VariantBatches } from "@console/shared";
+import { LibraryBody } from "../src/pages/Backtest/LibraryTab";
+import { HandBuiltList, ResultBlock, TestPanelView, emptyWhy, startTest } from "../src/pages/Backtest/LibraryHandBuilt";
+import { handBuilt, panelRuns } from "../src/pages/Backtest/libraryView";
+
+/** Backtest › library's Hand-built tab and its Test it panel (#1774), on invented automations only. */
+
+const html = (el: React.ReactElement, at = "/backtest/library") =>
+  renderToString(
+    <MemoryRouter initialEntries={[at]}>
+      <QueryClientProvider client={new QueryClient()}>{el}</QueryClientProvider>
+    </MemoryRouter>,
+  ).replace(/<!--\s*-->/g, "");
+
+const WINDOW = { key: "own:3000-01-01:3001-01-01", start: "3000-01-01", end: "3001-01-01", source: "our own store", licensed: false };
+const saved = (name: string, extra: Partial<BuilderAutomation> = {}): BuilderAutomation =>
+  ({
+    name,
+    group: null,
+    symbol: "XYZ",
+    enabled: false,
+    note: null,
+    start: null,
+    register: null,
+    summary: "",
+    blocks: [],
+    forward: null,
+    suggestion: {
+      blocks: ["structure"],
+      window: ["3000-01-01", "3001-01-01"],
+      needs: [],
+      possible: true,
+      licensed: false,
+      windows: [WINDOW],
+    },
+    reference: null,
+    ...extra,
+  }) as BuilderAutomation;
+
+const T = { id: 1, queued_at: null, started_at: null, finished_at: null, exit_code: null, note: null };
+const RUNS: BuilderRuns = {
+  name: "xyz-a",
+  tasks: [
+    { ...T, run: "builder-xyz-a-3001021000", status: "running" },
+    { ...T, run: "builder-xyz-a-3001010700", status: "failed", note: "exit 1: pre-flight: unpriced" },
+  ],
+  runs: [
+    {
+      run: "builder-xyz-a-3001010900",
+      summary: { "xyz-a": { sessions: 9, trades: 41, net: 777, mean_net: 1 } },
+      net: 777,
+      changes: [],
+      sizing: "as_saved",
+    },
+    {
+      run: "builder-xyz-a-3001010800",
+      summary: { "xyz-a": { sessions: 9, trades: 42, net: 888, mean_net: 1 } },
+      net: 888,
+      changes: [],
+      sizing: "one_contract",
+    },
+  ] as unknown as BuilderRuns["runs"],
+  withheld: 0,
+  results_unavailable: false,
+};
+const IDEAS: IdeaSearches = { name: "xyz-a", tasks: [], searches: [], withheld: 0, results_unavailable: false };
+const GRIDS: Grids = {
+  name: "xyz-a",
+  tasks: [{ id: 2, grid: "grid-xyz-a-3001020700", status: "failed", queued_at: null, finished_at: null, note: "exit 1" }],
+  grids: [],
+  withheld: 0,
+  results_unavailable: false,
+};
+const VARIANTS: VariantBatches = { name: "xyz-a", tasks: [], batches: [], withheld: 0, results_unavailable: false };
+
+const panel = (over: Partial<Parameters<typeof TestPanelView>[0]> = {}) =>
+  html(
+    <TestPanelView
+      a={saved("xyz-a")}
+      versions={RUNS.runs.length}
+      rows={panelRuns(RUNS, IDEAS, GRIDS, VARIANTS)}
+      withheld={0}
+      chosen={WINDOW.key}
+      onChoose={() => {}}
+      oneContract={false}
+      onOneContract={() => {}}
+      busy={false}
+      note={null}
+      onStart={() => {}}
+      onRunAnyway={() => {}}
+      onOpen={() => {}}
+      onPin={() => {}}
+      pinning={false}
+      variantsOff={null}
+      {...over}
+    />,
+  );
+
+describe("the hand-built list", () => {
+  const rows = handBuilt([saved("xyz-a", { reference: "builder-xyz-a-3001010900" }), saved("xyz-b")], new Set(), [], undefined);
+
+  it("has the tab's columns, each automation and its way into the Builder", () => {
+    const out = html(<HandBuiltList rows={rows} schema={null} open={null} onOpen={() => {}} panel={() => null} />);
+    for (const head of ["Automation", "From", "Symbol", "Structure", "Entry", "Last run", "State"]) expect(out).toContain(`>${head}<`);
+    expect(out).toContain("xyz-a");
+    expect(out).toContain('href="/automations/builder?automation=xyz-b"');
+    expect(out).toContain("open in builder ›");
+    expect(out).toContain("reference pinned");
+    expect(out).toContain("not run");
+  });
+
+  it("opens one row's panel in place", () => {
+    const out = html(<HandBuiltList rows={rows} schema={null} open="xyz-b" onOpen={() => {}} panel={(r) => <p>panel of {r.name}</p>} />);
+    expect(out).toContain("panel of xyz-b");
+    expect(out).not.toContain("panel of xyz-a");
+    expect(out.match(/aria-expanded="true"/g)).toHaveLength(1);
+  });
+});
+
+describe("the Test it panel", () => {
+  it("offers the four starts over a chosen window; declaring and switching on are never buttons that work", () => {
+    const out = panel();
+    expect(out).toContain("Test it");
+    expect(out).toMatch(/<select[^>]*aria-label="Over"/);
+    expect(out).toContain("3000-01-01 → 3001-01-01 · our own store");
+    expect(out).toContain("one contract");
+    for (const start of ["Explore run", "Find ideas", "Try settings", "Suggest variants"]) {
+      expect(out).toMatch(new RegExp(`<button[^>]*>${start}</button>`));
+    }
+    expect(out).not.toMatch(/<button[^>]*disabled[^>]*>Explore run<\/button>/);
+    expect(out).toMatch(/<button[^>]*disabled[^>]*>Declare…<\/button>/);
+    expect(out).toMatch(/<button[^>]*disabled[^>]*>Promote to paper<\/button>/);
+  });
+
+  it("says how many versions were tried, that it reads the saved automation, and a licensed window", () => {
+    const out = panel();
+    expect(out).toContain("2 versions tried");
+    expect(out).toContain("saved, unedited");
+    expect(out).not.toContain("licensed data");
+    const licensed = saved("xyz-a");
+    licensed.suggestion!.windows = [{ ...WINDOW, licensed: true }] as never;
+    expect(panel({ a: licensed })).toContain("licensed data");
+  });
+
+  it("says why Explore run is not offered", () => {
+    const out = panel({ a: saved("xyz-a", { suggestion: null }) });
+    expect(out).toMatch(/<button[^>]*disabled[^>]*title="every block is backtested already"[^>]*>Explore run<\/button>/);
+  });
+
+  it("lists every kind of run in one table, with figures for a finished explore run only", () => {
+    const out = panel();
+    for (const head of ["Run", "Kind and change", "Trades", "Net after fees and slippage", "Status"]) expect(out).toContain(`>${head}<`);
+    expect(out).toContain("try settings");
+    expect(out).toContain(">41<");
+    expect(out).toContain("$777");
+    expect(out).toContain("as saved");
+    expect(out).toContain("one contract");
+    // One figure pair per finished explore run, none for the grid that failed or the run still going.
+    expect(out.match(/class="hb-fig num"/g)).toHaveLength(4);
+  });
+
+  it("offers Open result, the pin and Run anyway, and nothing that answers a failed row", () => {
+    const out = panel({ a: saved("xyz-a", { reference: "builder-xyz-a-3001010900" }) });
+    expect(out.match(/>Open result<\/button>/g)).toHaveLength(2);
+    // The pinned run offers Unpin; the one-contract run is never pinned.
+    expect(out.match(/>Unpin<\/button>/g)).toHaveLength(1);
+    expect(out).not.toContain(">Use as reference</button>");
+    expect(panel().match(/>Use as reference<\/button>/g)).toHaveLength(1);
+    // Run anyway: the explore run the pre-flight stopped, never the grid that failed.
+    expect(out.match(/>Run anyway<\/button>/g)).toHaveLength(1);
+    for (const never of ["Retry", "Dismiss", "Stop", "Cancel", "Release"]) expect(out).not.toMatch(new RegExp(`>${never}</button>`));
+  });
+
+  it("shows a withheld licensed result as a count alone", () => {
+    const shut: BuilderRuns = { ...RUNS, runs: [], withheld: 2 };
+    const out = panel({ rows: panelRuns(shut, IDEAS, GRIDS, VARIANTS), versions: 0, withheld: 2 });
+    expect(out).toContain("2 licensed result(s) not shown");
+    expect(out).not.toContain("$777");
+    expect(out).not.toContain("Open result");
+    expect(out).not.toContain('class="hb-fig num"');
+  });
+});
+
+describe("the three result blocks", () => {
+  it("say why they are empty", () => {
+    expect(emptyWhy(undefined, "idea search")).toBe("Reading…");
+    expect(emptyWhy(undefined, "idea search", true)).toBe("The results could not be read.");
+    expect(emptyWhy({ tasks: [], results: 0, withheld: 0, unavailable: false }, "idea search")).toBe("No idea search yet.");
+    expect(emptyWhy({ tasks: [{ status: "failed" }], results: 0, withheld: 0, unavailable: false }, "settings grid")).toBe(
+      "No settings grid yet: its run failed.",
+    );
+    expect(emptyWhy({ tasks: [{ status: "queued" }], results: 0, withheld: 0, unavailable: false }, "variant batch")).toBe(
+      "No variant batch yet: its run is queued.",
+    );
+    expect(emptyWhy({ tasks: [], results: 0, withheld: 1, unavailable: false }, "idea search")).toBe("1 licensed result(s) not shown.");
+    expect(emptyWhy({ tasks: [], results: 2, withheld: 0, unavailable: false }, "idea search")).toBeNull();
+  });
+
+  it("carry a title, its help and no held-out chip", () => {
+    const out = html(
+      <ResultBlock title="Settings · exits and width to declare" help="grid" empty="No settings grid yet: its run failed.">
+        {null}
+      </ResultBlock>,
+    );
+    expect(out).toContain("Settings · exits and width to declare");
+    expect(out).toContain("No settings grid yet: its run failed.");
+    expect(out).toContain('aria-label="About Settings"');
+    expect(out).not.toContain("held-out part used");
+  });
+});
+
+describe("the address", () => {
+  const BOARD: LibraryBoard = { results: [], ranking: [], library_trials: 0, withheld: 0 } as unknown as LibraryBoard;
+  const rows = handBuilt([saved("xyz-a"), saved("xyz-b")], new Set(), [], undefined);
+
+  it("opens the tab it names, and counts the hand-built in the lead and on the tab", () => {
+    const out = html(<LibraryBody board={BOARD} schema={null} hand={rows} />, "/backtest/library?tab=hand-built");
+    expect(out).toMatch(/aria-selected="true"[^>]*>Hand-built 2</);
+    expect(out).toContain("2 hand-built.");
+    expect(out).not.toContain('aria-expanded="true"');
+  });
+
+  it("opens the automation it names, and none for a name the tab does not have", () => {
+    const open = html(
+      <LibraryBody board={BOARD} schema={null} hand={rows} />,
+      "/backtest/library?tab=hand-built&automation=xyz-b&acct=all",
+    );
+    expect(open.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(open).toContain("Test it");
+    const unknown = html(<LibraryBody board={BOARD} schema={null} hand={rows} />, "/backtest/library?tab=hand-built&automation=xyz-zz");
+    expect(unknown).toMatch(/aria-selected="true"[^>]*>Hand-built 2</);
+    expect(unknown).not.toContain("Test it");
+  });
+
+  it("stays on the first tab without one", () => {
+    expect(html(<LibraryBody board={BOARD} schema={null} hand={rows} />)).toMatch(/aria-selected="true"[^>]*>Worth a look 0</);
+  });
+});
+
+describe("the starts' calls", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("are the Builder's own routes with the Builder's own bodies", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url === "/api/csrf") return new Response(JSON.stringify({ token: "t" }), { status: 200 });
+      calls.push({ url, body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+    await startTest("explore", "xyz-a", { window: WINDOW.key, oneContract: true });
+    await startTest("explore", "xyz-a", { window: WINDOW.key, oneContract: false, goOn: true });
+    await startTest("ideas", "xyz-a");
+    await startTest("settings", "xyz-a");
+    await startTest("variants", "xyz-a");
+    expect(calls).toEqual([
+      { url: "/api/automations/builder/backtest", body: { name: "xyz-a", window: WINDOW.key, one_contract: true } },
+      { url: "/api/automations/builder/backtest", body: { name: "xyz-a", window: WINDOW.key, go_on: true } },
+      { url: "/api/automations/builder/ideas", body: { name: "xyz-a" } },
+      { url: "/api/automations/builder/grid", body: { name: "xyz-a" } },
+      { url: "/api/automations/builder/variants", body: { name: "xyz-a" } },
+    ]);
+  });
+});
