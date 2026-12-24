@@ -1,16 +1,23 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { BuilderSchema, LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
 import { Card } from "../../components/DataTable";
 import { toneOf } from "../../lib/attribution";
 import { fmtCash } from "../../lib/format";
 import { libraryDeclare, librarySave, useBuilderSchema, useLibraryBoard, useLibraryUncovered } from "../../lib/api";
 import { UncoveredList } from "./LibraryUncovered";
-import { entrySegs, obj } from "../Builder/specWords";
+import { FailedRunsChip, HandBuiltList, TestPanel, useHandBuilt } from "./LibraryHandBuilt";
 import { MAX_RUNS } from "../../lib/runRef";
 import {
+  HAND_BUILT,
   NO_FILTERS,
+  UNCOVERED,
+  entryWords,
+  openOf,
+  tabOf,
+  withAutomation,
+  withTab,
   RANDOM_ANSWERS,
   SIGNAL_KINDS,
   filtersSet,
@@ -29,11 +36,13 @@ import {
   sourcesLabel,
   structureOf,
   tabCounts,
+  type HandBuilt,
   type LibraryFilters,
   type LibrarySort,
   type LibraryTab,
   type RandomAnswer,
   type ShownIdea,
+  type ShownTab,
 } from "./libraryView";
 
 /**
@@ -44,6 +53,9 @@ import {
  * backtest decides whether it may); Save as automation saves the setting the library tested, off. A
  * licensed result is withheld by the server while licensed results are, and only its count arrives.
  * Not covered lists the candidates our data could not screen, with possible fixes (`LibraryUncovered`).
+ * Hand-built lists the saved automations no register row names, each tested from its row
+ * (`LibraryHandBuilt`). The tab and the open hand-built automation are in the address
+ * (`?tab=hand-built&automation=<name>`), so a link lands on one and a reload keeps it.
  */
 
 const TABS: Array<{ id: LibraryTab; label: string }> = [
@@ -51,9 +63,6 @@ const TABS: Array<{ id: LibraryTab; label: string }> = [
   { id: "declared", label: "Declared" },
   { id: "out", label: "Screened out" },
 ];
-/** The tab of candidates our data did not cover: its own read, not a library result. */
-const UNCOVERED = "uncovered";
-type ShownTab = LibraryTab | typeof UNCOVERED;
 
 const SORTS: Array<{ id: LibrarySort; label: string }> = [
   { id: "rank", label: "rank, best first" },
@@ -72,17 +81,6 @@ const RANDOM_WORDS: Record<RandomAnswer, string> = {
 
 /** Settings shown before "+ N more settings". */
 const FIRST_SETTINGS = 4;
-
-function entryWords(schema: BuilderSchema | null, a: Record<string, unknown> | null): string {
-  if (a === null) return "—";
-  const words = schema?.words;
-  if (schema === null || words === undefined) return "—";
-  // The Builder's own sentence, without its leading verb: the column already says it is the entry.
-  const text = entrySegs(words, schema, obj(a["entry"]))
-    .map((s) => s.t)
-    .join("");
-  return text.replace(/^Enters? /, "");
-}
 
 function RandomCell({ result, row }: { result: LibraryResult; row: LibraryRow }) {
   const r = randomOf(result, row);
@@ -586,14 +584,35 @@ function Filters({
   );
 }
 
-function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSchema | null }) {
-  const [tab, setTab] = useState<ShownTab>("worth");
+export function LibraryBody({
+  board,
+  schema,
+  hand,
+  handNote = null,
+}: {
+  board: LibraryBoard;
+  schema: BuilderSchema | null;
+  /** The hand-built automations, newest run first. */
+  hand: HandBuilt[];
+  /** Why there are none to list yet: still reading, or the read failed. */
+  handNote?: string | null;
+}) {
+  const [params, setParams] = useSearchParams();
+  const tab = tabOf(params);
+  // Functional and replaced: a tab or a row is a view of this page, and every other parameter stays.
+  const setTab = (t: ShownTab) => setParams((was) => withTab(was, t), { replace: true });
+  const open = openOf(
+    params,
+    hand.map((h) => h.name),
+  );
+  const setOpen = (name: string | null) => setParams((was) => withAutomation(was, name), { replace: true });
   const uncovered = useLibraryUncovered();
   const [f, setF] = useState<LibraryFilters>(NO_FILTERS);
   const [sort, setSort] = useState<LibrarySort>("rank");
   const [panel, setPanel] = useState(false);
   const counts = useMemo(() => tabCounts(board.results), [board]);
-  const ideas = useMemo(() => (tab === UNCOVERED ? [] : shownIdeas(board.results, tab, f, sort)), [board, tab, f, sort]);
+  const scout = tab !== UNCOVERED && tab !== HAND_BUILT;
+  const ideas = useMemo(() => (scout ? shownIdeas(board.results, tab, f, sort) : []), [board, scout, tab, f, sort]);
   const place = useMemo(() => places(board.ranking), [board]);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const sel: Selection = {
@@ -612,7 +631,7 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
     <div className="lib-body">
       <p className="lib-lead">
         {n} {n === 1 ? "candidate" : "candidates"} under test, <b>{board.library_trials} tries</b> counted across the library:{" "}
-        {counts.worth} worth a look, {counts.declared} declared, {counts.out} screened out.
+        {counts.worth} worth a look, {counts.declared} declared, {counts.out} screened out. {hand.length} hand-built.
         {board.withheld > 0 ? <span className="muted"> {board.withheld} more withheld while licensed results are.</span> : null}
       </p>
       <div className="study-tabs" role="tablist">
@@ -628,6 +647,15 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
             {t.label} {counts[t.id]}
           </button>
         ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === HAND_BUILT}
+          className={tab === HAND_BUILT ? "study-tab is-on" : "study-tab"}
+          onClick={() => setTab(HAND_BUILT)}
+        >
+          Hand-built {hand.length}
+        </button>
         <button
           type="button"
           role="tab"
@@ -647,7 +675,21 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
           <p className="pnl-neg">{uncovered.error instanceof Error ? uncovered.error.message : "the review is unavailable"}</p>
         )
       ) : null}
-      {tab === UNCOVERED ? null : (
+      {tab === HAND_BUILT ? (
+        hand.length === 0 ? (
+          <p className="muted">{handNote ?? "No saved automation is hand-built: save one in the Builder and it is tested from here."}</p>
+        ) : (
+          <>
+            <div className="lib-bar">
+              <span className="muted lib-sm">
+                {hand.length} {hand.length === 1 ? "automation" : "automations"} shown, newest run first
+              </span>
+            </div>
+            <HandBuiltList rows={hand} schema={schema} open={open} onOpen={setOpen} panel={(r) => <TestPanel key={r.name} a={r.saved} />} />
+          </>
+        )
+      ) : null}
+      {!scout ? null : (
         <>
           <div className="lib-bar">
             <button type="button" className="btn btn-quiet" aria-expanded={panel} onClick={() => setPanel(!panel)}>
@@ -719,16 +761,22 @@ function LibraryBody({ board, schema }: { board: LibraryBoard; schema: BuilderSc
 export function BacktestLibraryTab() {
   const q = useLibraryBoard();
   const schema = useBuilderSchema().data?.schema ?? null;
+  const hand = useHandBuilt();
   return (
     <>
       <p className="lib-q">Which automations are under test, and which survived?</p>
-      <Card title="Automations under test" updatedAt={q.dataUpdatedAt || undefined} isError={q.isError}>
+      <Card
+        title="Automations under test"
+        updatedAt={q.dataUpdatedAt || undefined}
+        isError={q.isError}
+        warnings={hand.rows.some((r) => r.failed > 0) ? <FailedRunsChip rows={hand.rows} /> : null}
+      >
         {q.isLoading ? (
           <p className="muted">Reading the library…</p>
         ) : q.error || q.data === undefined ? (
           <p className="pnl-neg">{q.error instanceof Error ? q.error.message : "library unavailable"}</p>
         ) : (
-          <LibraryBody board={q.data} schema={schema} />
+          <LibraryBody board={q.data} schema={schema} hand={hand.rows} handNote={hand.note} />
         )}
       </Card>
     </>
