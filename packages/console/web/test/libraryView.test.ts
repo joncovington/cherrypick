@@ -399,14 +399,14 @@ describe("the hand-built tab", () => {
     events: { state: "none_read", labels: [] },
   });
 
-  it("lists every saved automation with no register row that is not retired", () => {
+  it("lists every saved automation that is not retired, one a register row names by its item", () => {
     const rows = handBuilt(
       [saved("xyz-a"), saved("xyz-item", { register: { item: 7, verdict: "passed" } }), saved("xyz-gone")],
       new Set(["xyz-gone"]),
       [],
       undefined,
     );
-    expect(rows.map((r) => r.name)).toEqual(["xyz-a"]);
+    expect(rows.map((r) => `${r.name} from ${r.from}`)).toEqual(["xyz-a from builder", "xyz-item from item 7: passed"]);
   });
 
   it("reads the rule from the blocks, for the structure and the entry", () => {
@@ -548,6 +548,16 @@ describe("the panel's runs", () => {
       "explore run done 3001010800",
       "explore run failed 3001010700",
       "suggest variants done 3001010600",
+    ]);
+  });
+
+  it("names the result a finished search, grid or batch row opens, and none on any other row", () => {
+    const more = { ...grids, grids: [{ name: "grid-xyz-a-3001010500" }, { name: "grid-xyz-a-3001010400" }] as unknown as Grids["grids"] };
+    const rows = panelRuns(runs, ideas, more, variants);
+    expect(rows.filter((r) => r.result !== null).map((r) => `${r.kind}: ${r.result}`)).toEqual([
+      "suggest variants: variants-xyz-a-3001010600",
+      "try settings: grid-xyz-a-3001010500",
+      "try settings: grid-xyz-a-3001010400",
     ]);
   });
 

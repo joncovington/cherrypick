@@ -475,7 +475,8 @@ bar are written down before it runs.
 
 A saved automation is tested in Backtest › library, not in the Builder. **Test it ›**, under its
 paragraph, opens the library's **Hand-built** tab with the automation's row open
-(`/backtest/library?tab=hand-built&automation=<name>`). Everything from here to "Declare a change as
+(`/backtest/library?tab=hand-built&automation=<name>`). The tab lists every saved automation that is
+not retired. Everything from here to "Declare a change as
 research" is on that row's **Test it** panel.
 
 ### Is there data for it?
@@ -545,6 +546,8 @@ explore runs are not trials, so a study declared later should name how many vers
 first. One list holds every run of the automation, newest first: explore runs, idea searches, settings
 grids and variant batches, each with its status. A finished explore run shows its time, what it changed
 from the run before, its trades and its net after fees and slippage. **Open result** opens its card.
+On a finished idea search, settings grid or variant batch, **Open result** shows that one in its block
+under the list in place of the newest.
 
 The card opens with chips (explore, descriptive, not a verdict; one contract; licensed) and warnings:
 
@@ -581,7 +584,7 @@ over licensed data shows only while licensed results may.
 
 **Use as reference**, on a finished run in the list, pins that run as the automation's backtest reference.
 Its own page then sets each paper trade and the running net against it ("Is it working?" on the page for
-`/automations/automation/<name>`). The pinned run is marked **reference**, with **Unpin** beside it. The
+`/automations/automation/<name>`). The pinned run has **Unpin** in place of the button, and its row in the Hand-built tab reads "reference pinned". The
 yardstick moves only when you pin another run, never when a new run lands. Pinning changes nothing the
 automation trades.
 
@@ -708,7 +711,6 @@ earning its place.
 | "Not saved as it stands:" with a list | **Check** or **Save** refused it. Each line names the setting and why. Fix each and check again. |
 | "The automation is not a JSON object." | The JSON text under **Edit as JSON** does not parse as an object. |
 | "Could not read the saved NAME to compare, so nothing was changed." | The page could not read the saved copy to show what a replace would change, so it saved nothing. |
-| "save the automation first" / "save the edit first: a run reads the saved automation" | **Explore run** reads the saved file. Save, then run. |
 | "every block is backtested already" | No block is unbacktested, so there is nothing for an explore run to add. |
 | "our data does not cover it (see the coverage above)" | No store holds the data this automation reads. The coverage line names the nearest store and why it falls short. Switch to monthlies, change the entry time, or add the underlying to the full set. |
 | `needs intraday` | A time entry outside 15:59 on end-of-day chains: the store cannot price it. Paper is not affected. |

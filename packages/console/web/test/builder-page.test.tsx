@@ -105,15 +105,24 @@ describe("the workspace", () => {
     expect(out).toContain(">View as JSON</button>");
   });
 
-  it("links a hand-built automation to its tests in Backtest › library, and no draft or copy", () => {
+  it("links a saved automation to its tests in Backtest › library, and no draft, copy or retired one", () => {
     const hand = { ...BASE, register: null };
     const out = html(<Workspace a={hand} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />);
     expect(out).toMatch(/<a class="btn"[^>]*href="\/backtest\/library\?tab=hand-built&amp;automation=mine"[^>]*>Test it ›<\/a>/);
     expect(out.match(/Test it ›/g)).toHaveLength(1);
-    // One with a register row is not on that tab, so it has no link there.
-    expect(html(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />)).not.toContain(
-      "Test it ›",
+    // One with a register row is on that tab too.
+    expect(html(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />)).toContain("Test it ›");
+    // A retired one is not: the tab lists none.
+    const client = new QueryClient();
+    client.setQueryData(["automations-groups-edit"], { groups: [], ungrouped: [{ name: "mine", state: "retired" }] });
+    const retired = renderToString(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <Workspace a={hand} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
+    expect(retired).not.toContain("Test it ›");
     for (const mode of [
       { kind: "new" as const, n: 1 },
       { kind: "copy" as const, from: "mine" },

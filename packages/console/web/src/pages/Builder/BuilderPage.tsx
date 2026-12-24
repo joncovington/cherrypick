@@ -34,6 +34,7 @@ import { TodayView } from "./BuilderToday";
 import { CardHelpButton } from "../../components/CardHelp";
 import { SECTION_HELP } from "./BuilderHelp";
 import { ReadinessFor } from "../Automations/Readiness";
+import { retiredNames } from "../Backtest/libraryView";
 
 /**
  * The Builder (Automations' Builder tab, 2026-11-20): one automation at a time on one page. A summary
@@ -348,7 +349,10 @@ export function Workspace({
   const [wasCompounding, setWasCompounding] = useState<boolean | null>(null);
   const traded = useAutomationsPerformance().data?.arms?.[name]?.trades ?? null;
   const closedTrades = name === source && wasCompounding === false ? traded : null;
-  const groupAllocation = groupAllocationOf(useGroupsEdit().data?.groups, spec?.["group"]);
+  const groupsRead = useGroupsEdit().data;
+  const groupAllocation = groupAllocationOf(groupsRead?.groups, spec?.["group"]);
+  // Backtest › library lists every saved automation but a retired one, so only those link there.
+  const tested = mode.kind === "saved" && a !== null && !retiredNames(groupsRead).has(a.name);
   const payoff = usePayoff(name, dirty && spec ? spec : undefined);
 
   useEffect(() => {
@@ -524,7 +528,7 @@ export function Workspace({
             <button type="button" className="btn btn-quiet" onClick={() => setJson(json === null ? editorText(spec ?? {}) : null)}>
               {json === null ? (readOnly ? "View as JSON" : "Edit as JSON") : "Back to the sections"}
             </button>
-            {mode.kind === "saved" && a !== null && a.register === null && (
+            {tested && a !== null && (
               <Link className="btn" to={`/backtest/library?tab=hand-built&automation=${encodeURIComponent(a.name)}`}>
                 Test it ›
               </Link>

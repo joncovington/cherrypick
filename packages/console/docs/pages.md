@@ -1012,12 +1012,12 @@ Save as automation (`POST /api/backtest/library/save`) takes the automation from
 read, never from the page, has the module check it, refuses a name already taken and saves it off
 through `automation_save`. Neither is offered on a withheld result. A tick on each setting (up to six)
 fills a bar that names them by idea and links them to Compare → `settings`. Wide screens read a table,
-phones cards. Hand-built (`LibraryHandBuilt.tsx`, #1774) lists every saved automation with no register
-row that is not retired, newest run first, from reads the console already makes: `GET
+phones cards. Hand-built (`LibraryHandBuilt.tsx`, #1774) lists every saved automation that is
+not retired, newest run first, from reads the console already makes: `GET
 /api/automations/builder` (its rule is its blocks' keys, for the structure and entry words), `GET
 /api/automations/groups/edit` (retired), `GET /api/backtest/queue` (a test queued, running or failed)
 and `GET /api/automations/readiness` (a finished run). Its columns are automation (with a link to it in
-the Builder), from, symbol, structure, entry, last run and state; from and entry fold away on a tablet
+the Builder), from ("builder", or the register item that names it and its verdict), symbol, structure, entry, last run and state; from and entry fold away on a tablet
 and each row is a card on a phone. State is one chip: testing, N failed run, reference pinned, run with no
 reference, or not run. A last run and a state are a kind, a status and a time, never a figure, so a
 licensed run counts by its status alone; the queue read keeps its newest rows only. A failed or stopped
@@ -1030,11 +1030,12 @@ newest first. A row is made from an unfinished or failed queue row or from a res
 never from a finished queue row, so a withheld licensed result has no row; trades and net after fees and
 slippage are drawn for a finished explore run only. A finished explore run offers Open result and Use as
 reference or Unpin (never at one contract), and an explore run the pre-flight stopped offers Run anyway.
-Under the runs, three blocks (ideas, settings, variants) each show the newest result's first rows with
+Under the runs, three blocks (ideas, settings, variants) each show one result's first rows (the newest, or the one a finished search, grid or batch row of the
+list opened with Open result) with
 the row's own action (Declare, the one held-out test, its verdict) and open the whole result, or say why
 there is none. Every result arrives through the Builder's gated reads, unchanged. The tab and the open
 automation are in the address (`?tab=hand-built&automation=<name>`), kept in step by replace with every
-other parameter left alone; a name the tab does not have opens the tab with no row open. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
+other parameter left alone; a name the tab does not have opens the tab with no row open and a line saying it is retired or no longer saved. `sources` (`pages/Backtest/SourcesTab.tsx`, `GET /api/sources` and
 `/api/sources/coverage` → `services/sourcesBridge.ts` → `python -m cherrypick.core.sources list|coverage`,
 async, memoised 30 s, #1194): every data store the suite holds, ours and public, from the source
 registry, grouped by kind: what it holds, its cadence, fields and expiries, how many symbols, its

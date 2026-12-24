@@ -21,7 +21,7 @@ export function fixWords(f: LibraryFix): string {
   switch (f.kind) {
     case "add_to_full_set": {
       const e = f.estimate;
-      if (!e) return `Add ${f.symbol} to the full set: a vendor fetch, from the Builder or by hand.`;
+      if (!e) return `Add ${f.symbol} to the full set: a vendor fetch, from the Hand-built tab or by hand.`;
       const total = Object.entries(e.requests)
         .filter(([k]) => k !== "sessions")
         .reduce((a, [, v]) => a + v, 0);

@@ -21,10 +21,10 @@ beyond the latest release.
   chips at the top right: explore run, reference, events. A group's members table has a readiness column,
   and saving a switch-on lists what is not ready for each automation it starts. They warn and never stop
   a save.
-- **Backtest › library lists hand-built automations and tests them.** A Hand-built tab shows every saved
-  automation with no register row, its last run and where its testing stands. A row opens a Test it
-  panel: the window, the four starts the Builder has, every run of it in one list and the newest ideas,
-  settings and variants. `?tab=hand-built&automation=<name>` opens one. No new write.
+- **Backtest › library lists saved automations and tests them.** A Hand-built tab shows every saved
+  automation that is not retired, its last run and where its testing stands. A row opens a Test it
+  panel: the window, the four starts the Builder has, every run of it in one list and one result of ideas,
+  settings and variants: the newest, or an older one opened from its row. `?tab=hand-built&automation=<name>` opens one. No new write.
 - **Testing moved out of the Builder.** A saved automation no longer shows the window picker, Explore
   run, its runs, ideas, settings or variants there. **Test it ›** opens its row in Backtest › library,
   and its readiness chips sit at the top right. A new automation's steps read Test it, Add to a group,

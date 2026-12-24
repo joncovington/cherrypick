@@ -4,6 +4,7 @@ import type {
   BuilderRuns,
   BuilderSchema,
   Grids,
+  GroupsEditView,
   IdeaSearches,
   LibraryBoard,
   LibraryResult,
@@ -321,8 +322,8 @@ export function selectionOf(board: LibraryBoard, picked: Set<string>): { count: 
 
 // ---------------------------------------------------------------------------------- hand-built
 /**
- * The Hand-built tab (#1774): the saved automations no register row names, each with its last run and
- * where its testing stands. Nothing here is a figure: a run is its kind, its status and its time, read
+ * The Hand-built tab (#1774): every saved automation that is not retired, each with its last run and
+ * where its testing stands. One a register row names says its item under "from". Nothing here is a figure: a run is its kind, its status and its time, read
  * from the research queue's rows and the readiness read, so a licensed run counts by its status alone.
  */
 
@@ -384,6 +385,8 @@ export type HandState = "testing" | "failed" | "reference" | "run" | "none";
 export interface HandBuilt {
   name: string;
   symbol: string;
+  /** "builder", or the register item that names it and its verdict. */
+  from: string;
   /** The automation as the Builder read gave it, for its panel. */
   saved: BuilderAutomation;
   /** Its rule, for the structure and entry words. */
@@ -401,7 +404,13 @@ const unresolved = (t: ResearchTask): boolean =>
 /** A queue row's run: its step without the suffix of a batch's model call, so a batch's two rows are one. */
 const runOf = (step: string): string => step.replace(/-ask$/, "");
 
-/** The saved automations with no register row and not retired, newest run first. `tasks` are the research
+/** The retired automations' names, from the groups read. */
+export function retiredNames(groups: Pick<GroupsEditView, "groups" | "ungrouped"> | undefined): Set<string> {
+  const members = [...(groups?.groups ?? []).flatMap((g) => g.members), ...(groups?.ungrouped ?? [])];
+  return new Set(members.filter((m) => m.state === "retired").map((m) => m.name));
+}
+
+/** The saved automations that are not retired, newest run first. `tasks` are the research
  *  queue's rows (it keeps the newest only), `readiness` says whether a finished run exists. */
 export function handBuilt(
   automations: BuilderAutomation[],
@@ -409,7 +418,7 @@ export function handBuilt(
   tasks: ResearchTask[],
   readiness: Record<string, AutomationReadiness> | undefined,
 ): HandBuilt[] {
-  const mine = automations.filter((a) => a.register === null && !retired.has(a.name));
+  const mine = automations.filter((a) => !retired.has(a.name));
   const names = new Set(mine.map((a) => a.name));
   const byName = new Map<string, ResearchTask[]>();
   for (const t of tasks) {
@@ -445,7 +454,8 @@ export function handBuilt(
             : runs.some((r) => r.status === "done")
               ? "run"
               : "none";
-    return { name: a.name, symbol: a.symbol, saved: a, automation: ruleOf(a), last, state, failed };
+    const from = a.register === null ? "builder" : `item ${a.register.item}: ${a.register.verdict.replace(/_/g, " ")}`;
+    return { name: a.name, symbol: a.symbol, from, saved: a, automation: ruleOf(a), last, state, failed };
   });
   return rows.sort((x, y) => {
     const a = x.last?.stamp ?? "";
@@ -486,6 +496,8 @@ export interface PanelRun {
   net: number | null;
   /** The finished explore run this row opens, or null. */
   run: string | null;
+  /** The finished idea search, settings grid or variant batch this row opens, or null. */
+  result: string | null;
   /** A failed explore run the pre-flight stopped: Run anyway is offered. */
   preflight: boolean;
 }
@@ -516,6 +528,7 @@ function taskRows(kind: PanelRun["kind"], tasks: Array<AnyTask & { name: string 
     trades: null,
     net: null,
     run: null,
+    result: null,
     preflight: kind === "explore run" && t.status === "failed" && stoppedByPreflight(t.note),
   });
   const ended = (t: AnyTask) => t.status === "failed" || t.status === "stopped";
@@ -541,6 +554,7 @@ function doneRow(kind: PanelRun["kind"], name: string): PanelRun {
     trades: null,
     net: null,
     run: null,
+    result: kind === "explore run" ? null : name,
     preflight: false,
   };
 }

@@ -742,7 +742,7 @@ describe("today, live", () => {
 
 describe("the section help", () => {
   it("has a title and sections for every part of the page", () => {
-    for (const key of ["underlying", "signal", "gates", "structure", "exits", "today", "runs"]) {
+    for (const key of ["underlying", "signal", "gates", "structure", "exits", "today"]) {
       const h = SECTION_HELP[key]!;
       expect(h.title.length).toBeGreaterThan(5);
       expect(html(<>{h.body}</>)).toContain("<h4>");

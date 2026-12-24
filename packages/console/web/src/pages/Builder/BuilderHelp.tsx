@@ -193,31 +193,6 @@ export const SECTION_HELP: Record<string, CardHelpContent> = {
       </>
     ),
   },
-  runs: {
-    title: "Explore runs",
-    body: (
-      <>
-        <HelpSection title="What a run is">
-          <p>
-            The saved automation backtested through the engine paper runs, over the window and store its suggestion names. It is
-            descriptive: no trial, no verdict, and no label moves.
-          </p>
-        </HelpSection>
-        <HelpWarn title="Every run is a look">
-          <p>
-            Explore runs are not trials, so a study declared later should name how many versions were looked at first. The count is shown at
-            the top of the list.
-          </p>
-        </HelpWarn>
-        <HelpSection title="The run card">
-          <p>
-            Every figure is the run's own: P&amp;L is net at the verdict fill, each year's gross less fees, settlement and slippage, and the
-            drawdown is the closed trades'. A run over licensed data is shown only while licensed results may be.
-          </p>
-        </HelpSection>
-      </>
-    ),
-  },
   ideas: {
     title: "Ideas",
     body: (

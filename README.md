@@ -255,7 +255,7 @@ read them.
 | [packages/review](packages/review) | The cross-module end-of-day review: one versioned fact set per session over every engine, plus the renders of it. Read-only over every other package. |
 | [packages/manage](packages/manage) | The daily position-management evaluation of the real account against a configurable ruleset: an action, a rule and its evidence grade for every trade. Advice only. |
 | [packages/backtest](packages/backtest) | Backtests of the suite's own rules over licensed vendor history (ThetaData). Off by default; the vendor data and its results never leave your machine's cherrypick home. |
-| [packages/advisor](packages/advisor) | The deterministic half of the AI advisor's variants: it builds the sealed brief a model proposes variants of a saved automation from, and admits the reply; the backtest replays and judges them. Contains no AI itself, and the Builder's Suggest variants needs Claude Code. |
+| [packages/advisor](packages/advisor) | The deterministic half of the AI advisor's variants: it builds the sealed brief a model proposes variants of a saved automation from, and admits the reply; the backtest replays and judges them. Contains no AI itself, and Suggest variants, in Backtest › library's Hand-built tab, needs Claude Code. |
 
 ## Requirements
 

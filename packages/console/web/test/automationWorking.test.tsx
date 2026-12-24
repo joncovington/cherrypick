@@ -70,6 +70,13 @@ describe("Is it working?", () => {
     expect(out).toContain('href="/backtest/library?tab=hand-built&amp;automation=mine"');
   });
 
+  it("sends a reference too short to the same runs, where another is pinned", () => {
+    const short = { ...FULL, reading: { ...FULL.reading!, state: "no_reference" as const } };
+    const out = html(<WorkingBody name="mine" data={short} />);
+    expect(out).toContain('href="/backtest/library?tab=hand-built&amp;automation=mine"');
+    expect(out).not.toContain("Open in Builder");
+  });
+
   it("says a licensed reference is withheld, and shows no figure", () => {
     const out = html(<WorkingBody name="mine" data={{ ...BASE, withheld: true }} />);
     expect(out).toContain("is licensed, and licensed results are not shown now");

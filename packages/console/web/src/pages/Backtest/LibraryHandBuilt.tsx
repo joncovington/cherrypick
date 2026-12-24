@@ -44,6 +44,7 @@ import {
   handBuilt,
   lastRunWords,
   panelRuns,
+  retiredNames,
   shapeWords,
   stateWords,
   type HandBuilt,
@@ -51,10 +52,10 @@ import {
 } from "./libraryView";
 
 /**
- * Backtest › library's Hand-built tab (#1774): the saved automations no register row names, and the one
+ * Backtest › library's Hand-built tab (#1774): every saved automation that is not retired, and the one
  * place a saved automation is tested. A row opens its Test it panel: the window, the four starts (an
  * explore run, an idea search, a settings grid, a batch of variants), every run of it in one list and
- * the newest result of each search. Each start is the Builder's own route with the Builder's own body,
+ * one result of each search: the newest, or the one a row of the list opened. Each start is the Builder's own route with the Builder's own body,
  * and each result is read through the Builder's own gated reads: a licensed result stays withheld while
  * licensed results are, and only its count arrives. Nothing here writes a config or turns anything on.
  */
@@ -79,8 +80,7 @@ export function useHandBuilt(): { rows: HandBuilt[]; note: string | null } {
   const readiness = useAutomationsReadiness().data?.automations;
   const queue = useBridged<ResearchQueue>(["backtest", "queue"], "/api/backtest/queue", pollMs).data?.data?.tasks;
   const rows = useMemo(() => {
-    const members = [...(groups?.groups ?? []).flatMap((g) => g.members), ...(groups?.ungrouped ?? [])];
-    const retired = new Set(members.filter((m) => m.state === "retired").map((m) => m.name));
+    const retired = retiredNames(groups);
     // Until the groups are read a retired automation cannot be told apart: list none yet.
     return groupsRead.isLoading ? [] : handBuilt(builder.data?.automations ?? [], retired, queue ?? [], readiness);
   }, [builder.data, groups, groupsRead.isLoading, queue, readiness]);
@@ -163,11 +163,12 @@ export function HandBuiltList({
                   <b>{r.name}</b>
                 </button>
                 <div className="muted lib-sm lib-under">
-                  hand-built · <Link to={`/automations/builder?automation=${encodeURIComponent(r.name)}`}>open in builder ›</Link>
+                  {r.saved.register === null ? "hand-built" : r.from} ·{" "}
+                  <Link to={`/automations/builder?automation=${encodeURIComponent(r.name)}`}>open in builder ›</Link>
                 </div>
               </div>
               <div className="hb-from" role="cell">
-                builder
+                {r.from}
               </div>
               <div className="hb-sym" role="cell">
                 {r.symbol}
@@ -318,6 +319,8 @@ export function TestPanelView({
   pinning,
   variantsOff,
   runsNote = null,
+  shown = [],
+  onShow = () => {},
   children,
 }: {
   a: BuilderAutomation;
@@ -340,6 +343,10 @@ export function TestPanelView({
   variantsOff: string | null;
   /** Why the runs cannot be listed yet: still reading, or the read failed. */
   runsNote?: string | null;
+  /** The search, grid and batch drawn in the blocks below the list. */
+  shown?: string[];
+  /** Draw another finished search, grid or batch in its block. */
+  onShow?: (result: string) => void;
   children?: ReactNode;
 }) {
   const windows = a.suggestion?.windows ?? [];
@@ -468,6 +475,13 @@ export function TestPanelView({
                   Open result
                 </button>
               ) : null}
+              {r.result === null ? null : shown.includes(r.result) ? (
+                <span className="muted lib-sm">shown below</span>
+              ) : (
+                <button type="button" className="btn" onClick={() => onShow(r.result!)}>
+                  Open result
+                </button>
+              )}
               {r.run !== null && r.sizing !== "one contract" ? (
                 r.run === a.reference ? (
                   <button type="button" className="btn" disabled={pinning} onClick={() => onPin(null)}>
@@ -717,6 +731,8 @@ export function TestPanel({ a }: { a: BuilderAutomation }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  /** The older results a row of the list opened, in place of each kind's newest. */
+  const [picked, setPicked] = useState<string[]>([]);
   const [pinning, setPinning] = useState(false);
 
   const start = async (kind: StartKind, goOn = false) => {
@@ -748,9 +764,15 @@ export function TestPanel({ a }: { a: BuilderAutomation }) {
       </div>
     );
   }
-  const idea = newestName(ideas?.searches ?? []);
-  const grid = newestName(grids?.grids ?? []);
-  const batch = newestName(variants?.batches ?? []);
+  const shownOf = (all: Array<{ name: string }>) => all.find((x) => picked.includes(x.name))?.name ?? newestName(all);
+  const idea = shownOf(ideas?.searches ?? []);
+  const grid = shownOf(grids?.grids ?? []);
+  const batch = shownOf(variants?.batches ?? []);
+  // One picked result a kind: opening another of the same kind replaces it.
+  const show = (result: string) => {
+    const kind = [ideas?.searches, grids?.grids, variants?.batches].find((all) => all?.some((x) => x.name === result)) ?? [];
+    setPicked((was) => [...was.filter((p) => !kind.some((x) => x.name === p)), result]);
+  };
   const state = (l: { tasks: Array<{ status: string }>; withheld: number; results_unavailable: boolean } | undefined, results: number) =>
     l === undefined ? undefined : { tasks: l.tasks, results, withheld: l.withheld, unavailable: l.results_unavailable };
   return (
@@ -772,6 +794,8 @@ export function TestPanel({ a }: { a: BuilderAutomation }) {
       pinning={pinning}
       variantsOff={variantsOff}
       runsNote={runsNote}
+      shown={[idea, grid, batch].filter((x): x is string => x !== null)}
+      onShow={show}
     >
       <ResultBlock
         title="Ideas · entry filters to declare"
