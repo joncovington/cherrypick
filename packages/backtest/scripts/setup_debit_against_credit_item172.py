@@ -109,8 +109,15 @@ SPEC = {
     "liquidity": "every leg's bid-ask within core.legbars' spread bar (10% of mid or a nickel) at entry;"
     " open interest is not in the store",
     "splits": "an entry with a split's ex-date after it and on or before its expiry is skipped",
+    "vix_bands": {
+        "what": "reported, never judged: Cboe's VIX close on the entry session, under 15, 15 to 20, over 20",
+        "edges": [15.0, 20.0],
+    },
     "coverage": {"min_two_sided": 0.60, "min_strikes": 15},
 }
+
+VIX_BANDS = ("under 15", "15 to 20", "over 20")
+NO_CLOSE = "no VIX close that session"
 
 ARMS = tuple(f"debit{round(d * 100)}" for d in SPEC["debit"]["long_deltas"])
 CREDIT = "credit"
@@ -460,16 +467,22 @@ def compare(pairs: list[tuple[float, str, dict]]) -> dict:
     return {"whole": whole, **halves, "verdict": word}
 
 
+def vix_band(close: float | None) -> str:
+    """The declared band of a VIX close: under 15, 15 to 20, over 20; `NO_CLOSE` without one."""
+    if close is None:
+        return NO_CLOSE
+    low, high = SPEC["vix_bands"]["edges"]
+    return VIX_BANDS[0] if close < low else VIX_BANDS[1] if close <= high else VIX_BANDS[2]
+
+
 def by_vix_band(items: list, vix: dict[str, float], figure, day=lambda x: x["date"]) -> dict:
-    """`figure` of the items in each of MEIC's VIX bands (`study.bands`), each tagged by the last Cboe
-    VIX close before its entry session; the ones entered before the series' first close apart."""
+    """`figure` of the items in each declared VIX band, each tagged by Cboe's VIX close on its entry
+    session (the entry is priced at that close); the ones on a session without a close apart."""
     if not vix:
         return {"words": kit_bands.NO_VIX}
-    prior = kit_bands.prior_closes(dict(vix), {day(x) for x in items})
-    groups: dict[str, list] = {name: [] for name, _ in kit_bands.MEIC_BANDS}
+    groups: dict[str, list] = {name: [] for name in VIX_BANDS}
     for x in items:
-        close = prior[day(x)]
-        groups.setdefault(kit_bands.NO_PRIOR if close is None else kit_bands.band_of(close), []).append(x)
+        groups.setdefault(vix_band(vix.get(day(x))), []).append(x)
     return {name: figure(got) for name, got in groups.items()}
 
 
