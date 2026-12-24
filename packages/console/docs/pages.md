@@ -754,6 +754,10 @@ runs once, and the calendar's marks are read beside it, not after it.
 
 The analysis slide's first section on the page is "the run", so it does not repeat the reading's
 "the record".
+An automation's own page carries its readiness chips at the top right of the line that names it
+(`ReadinessFor`: a finished explore run of it as saved, a pinned reference, its skip labels covered
+today), each a `WarnChip` whose card holds the detail; they wrap under the path on a narrow page.
+
 An automation's own page (`pages/Automations/AutomationRecord.tsx`) takes the same three pieces from
 the automations module's performance read: `StandingLine` under its path back, the arm strip
 (`ArmStrip`, marked) leading "what it did", and the drawdown (`DrawdownCard`, the same

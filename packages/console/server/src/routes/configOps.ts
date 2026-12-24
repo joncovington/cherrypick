@@ -5,6 +5,7 @@ import { callConfigCli, statusForCode, type BridgeOk, type BridgeRequest, type B
 import { readLockStatus } from "../services/liveLock.js";
 import { backtestResultsOn, getFeatures, invalidateFeatures } from "../services/featuresBridge.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
+import { invalidateAutomationReadiness } from "../readers/automationReadiness.js";
 import { invalidateAutomationGroups } from "../services/automationsGroupsBridge.js";
 import { readGroupBudgetFor } from "../readers/groupBudget.js";
 import { readLiveArm } from "../readers/liveArm.js";
@@ -377,6 +378,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       });
     }
     invalidateAutomationsBuilder();
+    invalidateAutomationReadiness();
     app.log.info(`automation saved from the builder: ${parsed.name} (${result["added"] === true ? "added" : "replaced"}, off)`);
     return { ok: true, name: parsed.name, added: result["added"] === true, enabled: false, backup: result["backup"] ?? null };
   });
@@ -473,6 +475,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     }
     invalidateAutomationGroups();
     invalidateAutomationsBuilder();
+    invalidateAutomationReadiness();
     const moved = Array.isArray(result["moved"]) ? (result["moved"] as string[]) : [];
     const switched = Array.isArray(result["switched"]) ? (result["switched"] as string[]) : [];
     app.log.info(`automation groups saved from the console: ${moved.length} moved, ${switched.length} switched`);
@@ -593,6 +596,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
       });
     }
     invalidateAutomationsBuilder();
+    invalidateAutomationReadiness();
     app.log.info(`automation reference ${run === null ? "unpinned" : "pinned"} from the builder: ${name}`);
     return { ok: true, name, run };
   });
@@ -620,6 +624,7 @@ export function registerConfigRoutes(app: FastifyInstance, config: ConsoleConfig
     }
     invalidateAutomationGroups();
     invalidateAutomationsBuilder();
+    invalidateAutomationReadiness();
     app.log.info(`automation ${retired ? "retired" : "reinstated"} from the console: ${name}`);
     return { ok: true, name, retired: result["retired"] ?? retired, notes: result["notes"] ?? [], backup: result["backup"] ?? null };
   });

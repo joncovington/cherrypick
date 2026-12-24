@@ -44,7 +44,16 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   licensed run's figures are withheld while `backtestResultsOn` is false. The `backtest` tab ("vs
   backtest", `/api/automations/readings`, `readers/automationReadings.ts`) is every pin's reading
   in one `read automation-readings`, cut to a row, withheld the same way; its chip
-  (`ReadingChip`) sits on each automation's row in Groups too. Its entries
+  (`ReadingChip`) sits on each automation's row in Groups too. Its
+  readiness (`/api/automations/readiness`, `readers/automationReadiness.ts`, `Readiness.tsx`) is the
+  automations package's `cli readiness` over the backtest package's `read automation-specs`: a finished
+  explore run of it as saved, a pinned reference, and the calendar speaking today for the labels its
+  skips read. Three chips (`ReadinessChips`) sit at the top right of its own page and in the warnings
+  slot of the Groups automation level's "three things, all needed" card; a group's members table has a
+  readiness column with one chip per row (`ReadinessCount`); and the save bar shows one amber chip, and
+  in its details each starting automation's three, when a save would start one with something not ready
+  (`StartsReadiness`, read from the check's `starts`). They warn and never hold a save: `saveReady` takes
+  no readiness (`web/test/automationsGroups.test.tsx`). Its entries
   (`/api/automations/automation/entries`, `readers/automationEntries.ts`) are the automations
   package's `cli entries --name`, with the pinned run's `reasons` (from that reading, so withheld
   with it) passed as `--run-reasons` so the run is cut by the same steps; the `entries` tab

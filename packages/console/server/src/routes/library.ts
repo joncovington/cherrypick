@@ -10,6 +10,7 @@ import {
 import { callConfigCli, statusForCode, type BridgeResult } from "../services/configBridge.js";
 import { backtestResultsOn, getFeatures } from "../services/featuresBridge.js";
 import { invalidateAutomationsBuilder } from "../services/automationsBuilderBridge.js";
+import { invalidateAutomationReadiness } from "../readers/automationReadiness.js";
 import { ARM_NAME, WITHHELD, mechanismOf, sendBridgeFailure } from "./configOps.js";
 
 /**
@@ -143,6 +144,7 @@ export function registerLibraryRoutes(app: FastifyInstance): void {
         .send({ error: result.error, code: result.code, ...(Array.isArray(problems) ? { problems } : {}) });
     }
     invalidateAutomationsBuilder();
+    invalidateAutomationReadiness();
     app.log.info(`automation saved from the library: ${name} (${at.id} ${at.row.id}, off)`);
     return { ok: true, name, added: result["added"] === true, enabled: false, backup: result["backup"] ?? null };
   });

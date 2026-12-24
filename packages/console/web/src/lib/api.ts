@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { sessionHolidaysFor } from "./marketProfile";
 import type {
+  AutomationsReadiness,
   EarningsHistoryPayload,
   MarketHolidaysPayload,
   UniverseAgePayload,
@@ -1599,6 +1600,16 @@ export function useAutomationGroups() {
     queryFn: () => getJson<AutomationGroupsResult>("/api/automations/groups"),
     staleTime: 60_000,
     refetchInterval: 120_000,
+  });
+}
+
+/** Each automation's readiness to be switched on: three warnings, from the automations module. */
+export function useAutomationsReadiness() {
+  return useQuery<AutomationsReadiness>({
+    queryKey: ["automations-readiness"],
+    queryFn: () => getJson<AutomationsReadiness>("/api/automations/readiness"),
+    staleTime: 60_000,
+    refetchInterval: 300_000,
   });
 }
 

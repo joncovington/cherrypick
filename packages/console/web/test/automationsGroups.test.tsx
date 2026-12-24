@@ -15,11 +15,14 @@ import {
   outcomeWords,
   placement,
   removeFromGroup,
+  saveReady,
   emptyGroups,
   startDraft,
   stateWords,
 } from "../src/pages/Automations/AutomationsGroups";
 import { RetiredSection, retiredWords } from "../src/pages/Automations/RetiredSection";
+import fs from "node:fs";
+import path from "node:path";
 import { AUTOMATIONS_SLIDES } from "../src/lightbox/navGroups";
 
 const html = (el: React.ReactElement, url = "/automations/groups") =>
@@ -435,5 +438,31 @@ describe("a group with no automation", () => {
     const gone = { ...d, groups: { default: d.groups["default"]! } };
     expect(changeItems(view, gone).map((c) => [c.where, c.becomes])).toEqual([["testing", "deleted"]]);
     expect(changeToSend(view, gone).groups).not.toHaveProperty("testing");
+  });
+});
+
+describe("readiness warns and never holds a save", () => {
+  it("the save is ready on the module's check alone", () => {
+    expect(saveReady(1, 0, { ok: true, problems: [] })).toBe(true);
+    expect(saveReady(1, 0, { ok: true, problems: ["a made-up problem"] })).toBe(false);
+    expect(saveReady(1, 0, null)).toBe(false);
+    expect(saveReady(0, 0, { ok: true })).toBe(false);
+    expect(saveReady(1, 1, { ok: true })).toBe(false);
+  });
+
+  it("nothing in the save's check reads readiness", () => {
+    const src = fs.readFileSync(path.join(__dirname, "../src/pages/Automations/AutomationsGroups.tsx"), "utf-8");
+    const body = src.slice(src.indexOf("export function saveReady("), src.indexOf("function SaveBar("));
+    expect(body).toContain("check.ok");
+    expect(body.replace(/^\s*\*.*$/gm, "")).not.toMatch(/readiness|notReady/i);
+    const save = src.slice(src.indexOf("function SaveBar("));
+    expect(save).toContain("const ready = saveReady(items.length, empty.on.length, check);");
+    expect(save).toMatch(/disabled=\{busy \|\| !ready\}/);
+    expect(save).not.toMatch(/useAutomationsReadiness|notReady\(/);
+  });
+
+  it("each member's row has a readiness cell", () => {
+    const out = html(<GroupsFlow view={VIEW} />, "/automations/groups?group=default");
+    expect(out).toContain("<th>readiness</th>");
   });
 });

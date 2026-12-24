@@ -91,6 +91,7 @@ import { readAutomationEntriesFor, readAutomationsEntries } from "../readers/aut
 import { SESSION, readAutomationsDay } from "../readers/automationsDay.js";
 import { readAutomationConditionsFor } from "../readers/automationConditions.js";
 import { readGroupUnits } from "../readers/automationGroupsRead.js";
+import { readAutomationsReadiness } from "../readers/automationReadiness.js";
 import { readArmReading } from "../readers/armReading.js";
 import { readArmSettings } from "../readers/armSettings.js";
 import { readSystemPanel } from "../services/suite.js";
@@ -574,6 +575,9 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     if (date !== null && !SESSION.test(date)) return reply.code(400).send({ error: "date: YYYY-MM-DD" });
     return readAutomationsDay(date);
   });
+  // Each automation's readiness to be switched on: three warnings, never a refusal (the automations
+  // package answers them from the backtest package's finished runs).
+  app.get("/api/automations/readiness", async () => readAutomationsReadiness());
   // Every group as one unit (the automations package computes it).
   app.get("/api/automations/groups/read", async () => readGroupUnits());
   // A module arm against the stored run whose arm has its settings (the backtest package computes it).

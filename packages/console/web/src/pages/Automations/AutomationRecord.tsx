@@ -28,6 +28,7 @@ import { ChangesSection } from "../../components/changes/ChangesSlide";
 import { SessionsAheadSection } from "../../components/armpage/SessionsAhead";
 import { ConditionsSection } from "./AutomationConditions";
 import { RetiredSection } from "./RetiredSection";
+import { ReadinessFor } from "./Readiness";
 import { StandingLine } from "../../components/armpage/ModuleArmPage";
 import { UnderwaterCard } from "../../components/performance/UnderwaterCard";
 import { AnalysisSlide } from "../../components/analysis/AnalysisSlide";
@@ -230,13 +231,18 @@ export function AutomationRecordPage({ name }: { name: string }) {
   const open = positions.filter((p) => p.status === "open").length;
   return (
     <div className="pf-layout">
-      <nav className="grp-crumbs" aria-label="Where you are">
-        <Link to="/automations/groups">groups</Link>
-        {" / "}
-        <Link to={`/automations/groups?group=${encodeURIComponent(group ?? "_none")}`}>{group ?? "in no group"}</Link>
-        {" / "}
-        <b>{name}</b>
-      </nav>
+      <div className="rdy-head">
+        <nav className="grp-crumbs" aria-label="Where you are">
+          <Link to="/automations/groups">groups</Link>
+          {" / "}
+          <Link to={`/automations/groups?group=${encodeURIComponent(group ?? "_none")}`}>{group ?? "in no group"}</Link>
+          {" / "}
+          <b>{name}</b>
+        </nav>
+        <span className="card-warns">
+          <ReadinessFor name={name} />
+        </span>
+      </div>
       {reading?.standing !== undefined && <StandingLine s={reading.standing} />}
       <nav className="ar-jump" aria-label="On this page">
         {JUMPS.map((j) => (
