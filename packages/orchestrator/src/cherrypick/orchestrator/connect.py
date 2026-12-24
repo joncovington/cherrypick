@@ -121,6 +121,17 @@ def add_login_to_config_text(text: str, name: str, label: str | None, manage: bo
     return f'{body}{sep}\n  "broker": {block}\n' + text[end:]
 
 
+def rotate_login(login: str) -> dict[str, Any]:
+    """`core.auth rotate` with the terminal inherited for its hidden prompts (getpass writes them to
+    the terminal, not stdout). Only its JSON answer is read: a class and flags, never a value."""
+    r = subprocess.run(
+        [cfgmod.python_exe(), "-m", "cherrypick.core.auth", "rotate", "--login", login],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    return first_json(r.stdout) or {}
+
+
 def run_login(cfg: dict[str, Any], login: str, prompt_fn=input) -> dict[str, Any]:
     """Connect an extra broker login: its secrets by hidden input in a core child process (the
     orchestrator never sees them), a read-only connection check on that login, then its name in

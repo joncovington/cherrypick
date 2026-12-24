@@ -40,6 +40,7 @@ shows and which is healthy. "Default" means what `config.example.json` ships.
 |---|---|---|---|---|
 | `watchdog` | every **10 min** | `run.py watchdog` | on | overlap-guarded by the supervisor |
 | `streamer-health` | every **60 s**, 09:00–16:00, trading days | `run.py streamer-health` | on | replaces `cherrypick-preopen` with whole-session coverage — a silent streamer is caught within ~5 min all day |
+| `preopen-check` | daily **08:30**, trading days | `run.py preopen-check` | on | one token refresh per broker login (`watchdog.login_check`); a refused login is CRITICAL under `auth.<login>` an hour before the open |
 | `trade-notify` | every **30 s** | `run.py notify-trades` | on | fills reach the trade channels in ~30 s — which are `["log"]` until you add a push channel |
 | `console` | **resident** | the console's own `run.py` | on | the read surface on 5070; restarted on death and on a stale `state/console.heartbeat` |
 | `status-digest` | every **60 min**, 10:00–16:10, trading days | `run.py notify-status` | off | hourly suite-status card to Discord (`status_digest.enabled`); a webhook push, so its own job and never a watchdog-tick call |
@@ -335,8 +336,11 @@ whoever started them.
 
 A job or streamer whose broker login is refused (`invalid_grant`, after a password or token reset) is
 **held** instead of restarted, with one notice per login. Re-enter the login with
-`python -m cherrypick.core.auth setup --login <login>`, then `restart <name>` each held name; `doctor`
-lists them under `auth.<login>`.
+`cherrypick auth-rotate --login <login>`: it proves the new values with a token refresh before saving
+them, then restarts the residents and streamer on that login, held ones included
+(`python -m cherrypick.core.auth setup --login <login>` then `restart <name>` each held name does the
+same by hand, unverified). `doctor` lists them under `auth.<login>`. The 08:30 `preopen-check` finds a
+refused login before any job does.
 
 ## Turning it all off
 
