@@ -53,6 +53,11 @@ def arm_date() -> str | None:
     return _live.arm_record_date(MODULE)
 
 
+def module_on() -> bool:
+    """`modules.earnings.enabled` as a literal true: the text "false" is not a switch turned on."""
+    return _live.suite_module_switch(MODULE) is True
+
+
 def suite_job_declared() -> bool:
     """Whether the suite config gives this loop a supervisor job (`modules.earnings.live`). Without one
     nothing ticks, so an arm record would only sit there."""
@@ -69,7 +74,7 @@ def gates_now(config: dict, *, designated: str | None = None, when=None) -> list
     when = when or now_et()
     return live_gates.evaluate(
         config,
-        module_enabled=_live.suite_module_enabled(MODULE),
+        module_enabled=module_on(),
         armed_for=arm_date(),
         today=when.date().isoformat(),
         now_min=minute_of_day(when),
@@ -162,7 +167,7 @@ def _iso(epoch: float) -> str:
 def arm(config: dict) -> dict:
     """Write today's arm record. Refuses, writing nothing, unless the three config gates hold and the
     supervisor has a job to tick this loop (`core.live.arm` adds: a supervisor running, no halt flag)."""
-    gates = live_gates.config_gates(config, module_enabled=_live.suite_module_enabled(MODULE))
+    gates = live_gates.config_gates(config, module_enabled=module_on())
     unmet = live_gates.unmet(gates)
     if unmet:
         return {
@@ -173,8 +178,9 @@ def arm(config: dict) -> dict:
     if not suite_job_declared():
         return {
             "ok": False,
-            "error": "the suite config has no modules.earnings.live job, so nothing would tick this loop "
-            "or disarm it; nothing was armed",
+            "error": "no supervisor job runs this loop yet, so nothing would tick it or disarm it; "
+            "nothing was armed. Do not add modules.earnings.live by hand: account alerts would "
+            "start watching the account earnings names",
         }
     out = _live.arm(MODULE, date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY)
     if out.get("ok"):
@@ -190,6 +196,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="cherrypick-earnings live loop: arm, status and one tick")
     ap.add_argument("--config")
     ap.add_argument("--once", action="store_true", help="one tick; sends no order")
+    ap.add_argument("--live", action="store_true", help="passed by a supervisor job; changes nothing")
     ap.add_argument("--status", action="store_true", help="one JSON readiness object")
     ap.add_argument("--arm", action="store_true", help="arm for today: prints DISCLAIMER.md")
     ap.add_argument("--confirm", help="with --arm: the word YES, exactly")

@@ -10,7 +10,7 @@ from cherrypick.core import home, live
 from cherrypick.core.clock import ET
 from test_live_gates import ACCOUNT, EXAMPLE, config
 
-from cherrypick.earnings import credentials, live_db, live_loop
+from cherrypick.earnings import credentials, live_db, live_gates, live_loop, live_tick
 
 SRC = Path(live_loop.__file__).parent
 NOW = datetime(2027, 1, 14, 15, 0, tzinfo=ET)
@@ -62,12 +62,23 @@ def test_anything_but_yes_arms_nothing(capsys, tmp_path, word):
         (config(enabled=False), True, "live.enabled"),
         (config(gate0_confirmed=""), True, "live.gate0_confirmed"),
         (config(), False, "modules.earnings.enabled"),
+        (config(), "false", "modules.earnings.enabled"),
     ],
 )
 def test_each_config_gate_refuses_the_arm(capsys, tmp_path, cfg, on, gate):
     suite(enabled=on)
     _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=cfg)
     assert live_loop.arm_date() is None and doc.get("unmet_gates") == [gate]
+
+
+def test_a_switch_written_as_text_leaves_the_module_gate_unmet():
+    suite(enabled="false")
+    assert "modules.earnings.enabled" in [g.name for g in live_gates.blockers(live_loop.gates_now(config()))]
+
+
+def test_the_supervisors_default_flags_parse(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(live_tick, "run_once", lambda cfg: {"ok": True})
+    assert run(capsys, tmp_path, "--once", "--live")[0] == 0
 
 
 def test_arm_refuses_when_no_supervisor_job_would_tick_the_loop(capsys, tmp_path):

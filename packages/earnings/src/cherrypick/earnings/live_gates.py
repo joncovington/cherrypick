@@ -83,6 +83,11 @@ def limits_problem(config: dict) -> str | None:
         limits(config)
     except ValueError as exc:
         return str(exc)
+    groups = config.get("correlation_block_list") or []
+    if not isinstance(groups, list) or not all(
+        isinstance(g, list) and all(isinstance(name, str) for name in g) for g in groups
+    ):
+        return "correlation_block_list must be a list of lists of symbols"
     at = times(config)
     missing = [name for name in TIMES if at[name] is None]
     if missing:

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from cherrypick.earnings import live_gates
 from cherrypick.earnings import live_gates as lg
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "config" / "config.example.json"
@@ -88,3 +89,10 @@ def test_the_example_ships_off_dry_and_with_no_number():
     assert (live["enabled"], live["gate0_confirmed"], live["dry_run"]) == (False, "", True)
     assert live["validate_dry_run"] is True and "task_name" not in live
     assert [k for k, v in live.items() if isinstance(v, int | float) and not isinstance(v, bool)] == []
+
+
+@pytest.mark.parametrize("groups", [["AAA", "BBB"], "AAA", [["AAA", 1]]])
+def test_a_block_list_that_is_not_groups_of_names_stops_entries(groups):
+    """A flat list would match no pair, and so switch the clash check off without a word."""
+    cfg = {**config(), "correlation_block_list": groups}
+    assert "correlation_block_list" in (live_gates.limits_problem(cfg) or "")

@@ -158,10 +158,12 @@ says:** each order goes to the broker's dry run and the answer into the journal.
 - **The arm** lasts one day, needs a literal `YES`, and ends at `disarm_at`. `--arm` refuses while the
   halt flag is up, while the live switch, its attestation or `modules.earnings.enabled` is unmet, and
   while the suite config declares no `live` job for earnings,
-  since nothing would tend the arm. No such job ships.
+  since nothing would tend the arm. No such job ships; do not add one by hand, because the account
+  alerts would start watching the account earnings names.
 - **A tick** checks the gates, sweeps the broker for working orders of its own (client id `ern.`) it has no
   record of, compares its open positions with the broker's, works exits, then selects and enters. A
-  sweep or comparison that cannot be read, or does not agree, stops that tick's orders. It never
+  sweep that cannot be read, or finds an order it does not know, stops every order of that tick.
+  Positions that cannot be read stop entries; one that does not agree also holds its own close. It never
   touches another module's order and never adopts a position.
 - **Exits** are the paper loop's (`management.evaluate`), with the same patience for a wide spread.
 - **The account** is the shared one. Earnings takes no designation of its own.

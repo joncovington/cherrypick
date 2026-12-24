@@ -97,6 +97,15 @@ def _latch_overwrites(conn, session, selection, *, at=None):
     return True
 
 
+class _OpenAdapter:
+    """An adapter whose live gate is open: it takes every submission."""
+
+    def place(self, *_args):
+        return {"ok": True}
+
+    replace = place
+
+
 def _empty_paper_scan(_path, _day):
     return {"trades": [], "reviews": []}
 
@@ -542,6 +551,7 @@ def _blowout_reference_never_stale(trade, _now_s):
 REPLACEMENTS = {
     "no_payoff_bound": lambda: _no_payoff_bound,
     "latch_overwrites": lambda: _latch_overwrites,
+    "open_adapter": lambda: _OpenAdapter,
     "empty_paper_scan": lambda: _empty_paper_scan,
     "ledger_follows_paper": lambda: _ledger_follows_paper,
     "session_only": lambda: _session_only,
@@ -969,6 +979,27 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.earnings.live_gates",
         attr="unmet",
         replacement="no_blockers",
+    ),
+    Mutant(
+        id="earnings-live-adapter-open",
+        breaks="the live earnings broker adapter lets a live submission through",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_the_adapter_refuses_a_live_submission",),
+        module="cherrypick.earnings.live_tick",
+        attr="BrokerAdapter",
+        replacement="open_adapter",
+    ),
+    Mutant(
+        id="earnings-module-switch",
+        breaks="live earnings reads a module switch that is not a literal true as on",
+        package="earnings",
+        tests=(
+            "tests/test_live_loop.py::test_a_switch_written_as_text_leaves_the_module_gate_unmet",
+            "tests/test_live_loop.py::test_each_config_gate_refuses_the_arm",
+        ),
+        module="cherrypick.earnings.live_loop",
+        attr="module_on",
+        replacement="always_true",
     ),
     Mutant(
         id="earnings-live-entry-cutoff",
