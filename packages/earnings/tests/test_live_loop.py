@@ -67,7 +67,7 @@ def test_anything_but_yes_arms_nothing(capsys, tmp_path, word):
 def test_each_config_gate_refuses_the_arm(capsys, tmp_path, cfg, on, gate):
     suite(enabled=on)
     _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=cfg)
-    assert doc["unmet_gates"] == [gate] and live_loop.arm_date() is None
+    assert live_loop.arm_date() is None and doc.get("unmet_gates") == [gate]
 
 
 def test_arm_refuses_when_no_supervisor_job_would_tick_the_loop(capsys, tmp_path):
