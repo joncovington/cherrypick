@@ -567,3 +567,84 @@ describe("the panel's runs", () => {
     expect(rows.filter((r) => r.preflight).map((r) => r.stamp)).toEqual(["3001010700"]);
   });
 });
+
+/** Review fixes (#1774): what a failed model call, a stopped run and a withheld run read as. */
+describe("the hand-built tab's harder cases", () => {
+  const saved = (name: string): BuilderAutomation =>
+    ({
+      name,
+      group: null,
+      symbol: "XYZ",
+      enabled: false,
+      note: null,
+      start: null,
+      register: null,
+      summary: "",
+      blocks: [],
+      forward: null,
+      suggestion: null,
+      reference: null,
+    }) as BuilderAutomation;
+  const task = (study: string, step: string, status: ResearchTask["status"], failure: ResearchTask["failure"] = null) =>
+    ({ id: 1, study, step, name: `${study}/${step}`, kind: "script", status, failure }) as ResearchTask;
+
+  it("reads a batch whose model call failed as failed, not as testing behind its held replay", () => {
+    const [row] = handBuilt(
+      [saved("xyz-a")],
+      new Set(),
+      [task("variants", "xyz-a-3001021000-ask", "failed", { state: "open", by: null }), task("variants", "xyz-a-3001021000", "queued")],
+      undefined,
+    );
+    expect(row!.state).toBe("failed");
+    expect(row!.failed).toBe(1);
+  });
+
+  it("counts a stopped run nothing answered, and never calls an unfinished run a run", () => {
+    const rows = handBuilt(
+      [saved("xyz-a"), saved("xyz-b")],
+      new Set(),
+      [task("builder", "xyz-a-3001021000", "stopped"), task("builder", "xyz-b-3001021000", "failed", { state: "dismissed", by: null })],
+      undefined,
+    );
+    expect(rows.find((r) => r.name === "xyz-a")!.state).toBe("failed");
+    expect(rows.find((r) => r.name === "xyz-b")!.state).toBe("none");
+  });
+
+  it("counts a withheld licensed run by its status alone", () => {
+    const [row] = handBuilt([saved("xyz-a")], new Set(), [], {
+      "xyz-a": {
+        run: { state: "withheld", run: null, generated_at: null, blocks: [] },
+        reference: { state: "none", run: null },
+        events: { state: "none_read", labels: [] },
+      },
+    });
+    expect(row!.state).toBe("run");
+    expect(lastRunWords(row!.last)).toBe("explore · done");
+  });
+
+  it("shows a batch's failed model call over its held replay, and no failed row once the run finished", () => {
+    const t = { id: 1, queued_at: null, finished_at: null };
+    const variants = {
+      name: "xyz-a",
+      tasks: [
+        { ...t, batch: "variants-xyz-a-3001020600", part: "ask" as const, status: "failed", note: "the model call failed" },
+        { ...t, batch: "variants-xyz-a-3001020600", part: "replay" as const, status: "queued", note: null },
+      ],
+      batches: [],
+      withheld: 0,
+      results_unavailable: false,
+    };
+    const rows = panelRuns(undefined, undefined, undefined, variants);
+    expect(rows.map((r) => `${r.status} ${r.note}`)).toEqual(["failed the model call failed"]);
+    const runs = {
+      name: "xyz-a",
+      tasks: [
+        { ...t, run: "builder-xyz-a-3001010800", status: "failed", started_at: null, exit_code: 1, note: "exit 1: pre-flight: unpriced" },
+      ],
+      runs: [{ run: "builder-xyz-a-3001010800", summary: {}, net: 0, changes: [] }] as unknown as BuilderRuns["runs"],
+      withheld: 0,
+      results_unavailable: false,
+    };
+    expect(panelRuns(runs, undefined, undefined, undefined).map((r) => r.status)).toEqual(["done"]);
+  });
+});

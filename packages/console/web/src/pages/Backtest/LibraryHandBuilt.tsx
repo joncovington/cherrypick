@@ -74,19 +74,22 @@ function pollMs(data: BridgedResult<ResearchQueue> | undefined): number {
  *  to a row: without them it still lists, as not run. `note` says why there are none to list yet. */
 export function useHandBuilt(): { rows: HandBuilt[]; note: string | null } {
   const builder = useAutomationsBuilder();
-  const groups = useGroupsEdit().data;
+  const groupsRead = useGroupsEdit();
+  const groups = groupsRead.data;
   const readiness = useAutomationsReadiness().data?.automations;
   const queue = useBridged<ResearchQueue>(["backtest", "queue"], "/api/backtest/queue", pollMs).data?.data?.tasks;
   const rows = useMemo(() => {
     const members = [...(groups?.groups ?? []).flatMap((g) => g.members), ...(groups?.ungrouped ?? [])];
     const retired = new Set(members.filter((m) => m.state === "retired").map((m) => m.name));
-    return handBuilt(builder.data?.automations ?? [], retired, queue ?? [], readiness);
-  }, [builder.data, groups, queue, readiness]);
-  const note = builder.isLoading
-    ? "Reading the saved automations…"
-    : builder.error || builder.data === undefined
-      ? "The saved automations could not be read."
-      : builder.data.error;
+    // Until the groups are read a retired automation cannot be told apart: list none yet.
+    return groupsRead.isLoading ? [] : handBuilt(builder.data?.automations ?? [], retired, queue ?? [], readiness);
+  }, [builder.data, groups, groupsRead.isLoading, queue, readiness]);
+  const note =
+    builder.isLoading || groupsRead.isLoading
+      ? "Reading the saved automations…"
+      : builder.error || builder.data === undefined
+        ? "The saved automations could not be read."
+        : builder.data.error;
   return { rows, note };
 }
 
@@ -293,12 +296,7 @@ function stampLabel(stamp: string): string {
 function StatusChip({ r }: { r: PanelRun }) {
   if (r.status === "done") return <span className="chip chip-ok">done</span>;
   if (r.status === "running") return <span className="chip chip-hold">running</span>;
-  if (r.status === "failed")
-    return (
-      <span className="chip chip-bad" title={r.note ?? undefined}>
-        {r.preflight ? "failed · pre-flight" : "failed"}
-      </span>
-    );
+  if (r.status === "failed") return <span className="chip chip-bad">{r.preflight ? "failed · pre-flight" : "failed"}</span>;
   return <span className={r.status === "stopped" ? "chip chip-warn" : "chip"}>{r.status}</span>;
 }
 
@@ -319,6 +317,7 @@ export function TestPanelView({
   onPin,
   pinning,
   variantsOff,
+  runsNote = null,
   children,
 }: {
   a: BuilderAutomation;
@@ -339,6 +338,8 @@ export function TestPanelView({
   onPin: (run: string | null) => void;
   pinning: boolean;
   variantsOff: string | null;
+  /** Why the runs cannot be listed yet: still reading, or the read failed. */
+  runsNote?: string | null;
   children?: ReactNode;
 }) {
   const windows = a.suggestion?.windows ?? [];
@@ -459,6 +460,7 @@ export function TestPanelView({
             </div>
             <div role="cell">
               <StatusChip r={r} />
+              {r.status !== "done" && r.note ? <div className="muted lib-sm hb-why">{r.note}</div> : null}
             </div>
             <div role="cell" className="hb-acts">
               {r.run !== null ? (
@@ -491,7 +493,8 @@ export function TestPanelView({
             </div>
           </div>
         ))}
-        {rows.length === 0 ? <p className="muted hb-none">No test of it yet.</p> : null}
+        {runsNote !== null ? <p className="muted hb-none">{runsNote}</p> : null}
+        {runsNote === null && rows.length === 0 ? <p className="muted hb-none">No test of it yet.</p> : null}
       </div>
       {withheld > 0 ? <p className="muted lib-sm">{withheld} licensed result(s) not shown.</p> : null}
       {children ? <div className="hb-blocks">{children}</div> : null}
@@ -508,8 +511,8 @@ interface ListState {
 }
 
 /** Why a block lists nothing, or null when it has a result to list. */
-export function emptyWhy(list: ListState | undefined, noun: string): string | null {
-  if (list === undefined) return "Reading…";
+export function emptyWhy(list: ListState | undefined, noun: string, failed = false): string | null {
+  if (list === undefined) return failed ? "The results could not be read." : "Reading…";
   if (list.results > 0) return null;
   if (list.unavailable) return "The results could not be read.";
   const live = list.tasks.find((t) => t.status === "queued" || t.status === "running");
@@ -691,10 +694,21 @@ function VariantsNewest({ name, id }: { name: string; id: string }) {
 export function TestPanel({ a }: { a: BuilderAutomation }) {
   const name = a.name;
   const qc = useQueryClient();
-  const runs = useBuilderRuns(name, true).data;
-  const ideas = useIdeaSearches(name).data;
-  const grids = useGrids(name).data;
-  const variants = useVariantBatches(name).data;
+  const runsRead = useBuilderRuns(name, true);
+  const ideasRead = useIdeaSearches(name);
+  const gridsRead = useGrids(name);
+  const variantsRead = useVariantBatches(name);
+  const runs = runsRead.data;
+  const ideas = ideasRead.data;
+  const grids = gridsRead.data;
+  const variants = variantsRead.data;
+  const runsNote = runsRead.isLoading
+    ? "Reading the runs…"
+    : runsRead.error || runs === undefined
+      ? "Could not read the runs."
+      : runs.results_unavailable
+        ? "The results could not be read."
+        : null;
   const variantsOff = variantsOffReason(useFeatures())?.reason ?? null;
   const windows = a.suggestion?.windows ?? [];
   const [windowKey, setWindowKey] = useState<string | null>(null);
@@ -757,25 +771,26 @@ export function TestPanel({ a }: { a: BuilderAutomation }) {
       onPin={(run) => void pin(run)}
       pinning={pinning}
       variantsOff={variantsOff}
+      runsNote={runsNote}
     >
       <ResultBlock
         title="Ideas · entry filters to declare"
         help="ideas"
-        empty={emptyWhy(state(ideas, ideas?.searches.length ?? 0), "idea search")}
+        empty={emptyWhy(state(ideas, ideas?.searches.length ?? 0), "idea search", ideasRead.isError)}
       >
         {idea !== null ? <IdeasNewest key={idea} name={name} id={idea} /> : null}
       </ResultBlock>
       <ResultBlock
         title="Settings · exits and width to declare"
         help="grid"
-        empty={emptyWhy(state(grids, grids?.grids.length ?? 0), "settings grid")}
+        empty={emptyWhy(state(grids, grids?.grids.length ?? 0), "settings grid", gridsRead.isError)}
       >
         {grid !== null ? <GridNewest key={grid} name={name} id={grid} /> : null}
       </ResultBlock>
       <ResultBlock
         title="Variants · changes a model proposes"
         help="variants"
-        empty={emptyWhy(state(variants, variants?.batches.length ?? 0), "variant batch")}
+        empty={emptyWhy(state(variants, variants?.batches.length ?? 0), "variant batch", variantsRead.isError)}
       >
         {batch !== null ? <VariantsNewest key={batch} name={name} id={batch} /> : null}
       </ResultBlock>

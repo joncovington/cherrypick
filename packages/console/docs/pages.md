@@ -1020,8 +1020,9 @@ and `GET /api/automations/readiness` (a finished run). Its columns are automatio
 the Builder), from, symbol, structure, entry, last run and state; from and entry fold away on a tablet
 and each row is a card on a phone. State is one chip: testing, N failed run, reference pinned, run with no
 reference, or not run. A last run and a state are a kind, a status and a time, never a figure, so a
-licensed run counts by its status alone; the queue read keeps its newest rows only. A failed run nothing
-has answered puts a chip at the card's top right. A row opens its Test it panel in place: the window
+licensed run counts by its status alone; the queue read keeps its newest rows only. A failed or stopped
+run nothing has retried, dismissed or resolved counts as failed (a batch whose model call failed too,
+though its replay still waits), and puts a chip at the card's top right. A row opens its Test it panel in place: the window
 picker and one contract, the four starts (Explore run, Find ideas, Try settings, Suggest variants, each
 the Builder's own route with the Builder's own body), Declare… and Promote to paper (never buttons that
 work), the coverage line and the full-set offer, and one runs list merged from the four list reads,

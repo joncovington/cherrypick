@@ -16981,6 +16981,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .hb-run .num { text-align: right; }
 .hb-run .hb-figs { text-align: right; }
 .hb-when { font-family: var(--num-face); }
+.hb-why { margin-top: 4px; overflow-wrap: anywhere; }
 .hb-sizing { display: block; width: fit-content; margin-top: 4px; }
 .hb-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .hb-none { margin: 0; padding: 10px; border-top: 1px solid var(--border); }

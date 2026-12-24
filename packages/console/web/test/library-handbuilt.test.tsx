@@ -188,6 +188,7 @@ describe("the Test it panel", () => {
 describe("the three result blocks", () => {
   it("say why they are empty", () => {
     expect(emptyWhy(undefined, "idea search")).toBe("Reading…");
+    expect(emptyWhy(undefined, "idea search", true)).toBe("The results could not be read.");
     expect(emptyWhy({ tasks: [], results: 0, withheld: 0, unavailable: false }, "idea search")).toBe("No idea search yet.");
     expect(emptyWhy({ tasks: [{ status: "failed" }], results: 0, withheld: 0, unavailable: false }, "settings grid")).toBe(
       "No settings grid yet: its run failed.",

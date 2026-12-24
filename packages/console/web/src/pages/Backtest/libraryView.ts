@@ -395,7 +395,11 @@ export interface HandBuilt {
 }
 
 const LIVE = new Set(["queued", "running"]);
-const unresolved = (t: ResearchTask): boolean => t.status === "failed" && (t.failure == null || t.failure.state === "open");
+/** A run that ended without finishing and that nothing has retried, dismissed or resolved. */
+const unresolved = (t: ResearchTask): boolean =>
+  (t.status === "failed" || t.status === "stopped") && (t.failure == null || t.failure.state === "open");
+/** A queue row's run: its step without the suffix of a batch's model call, so a batch's two rows are one. */
+const runOf = (step: string): string => step.replace(/-ask$/, "");
 
 /** The saved automations with no register row and not retired, newest run first. `tasks` are the research
  *  queue's rows (it keeps the newest only), `readiness` says whether a finished run exists. */
@@ -416,23 +420,31 @@ export function handBuilt(
   }
   const rows = mine.map((a): HandBuilt => {
     const own = byName.get(a.name) ?? [];
+    const failedRuns = new Set(own.filter(unresolved).map((t) => `${t.study} ${runOf(t.step)}`));
+    // A batch's replay waits behind its model call for good once that call has failed: not a test going.
+    const live = own.filter((t) => LIVE.has(t.status) && !failedRuns.has(`${t.study} ${runOf(t.step)}`));
     const runs: HandRun[] = own
-      .filter((t) => t.status !== "cancelled")
+      .filter((t) => t.status !== "cancelled" && (!LIVE.has(t.status) || live.includes(t)))
       .map((t) => ({ kind: RUN_KINDS[t.study]!, status: t.status, stamp: stampOf(t.step) }));
-    const finished = readiness?.[a.name]?.run.run ?? null;
-    if (finished !== null) runs.push({ kind: "explore", status: "done", stamp: stampOf(finished) });
+    // A finished explore run the queue may no longer hold. A licensed one withheld has no name to
+    // read a time from, and still counts by its status.
+    const read = readiness?.[a.name]?.run;
+    if (read !== undefined && (read.run !== null || read.state === "withheld")) {
+      runs.push({ kind: "explore", status: "done", stamp: read.run === null ? "" : stampOf(read.run) });
+    }
     // Newest first; at one stamp a queue row (it comes first) says more than the finished run it became.
     const last = runs.reduce<HandRun | null>((best, r) => (best === null || r.stamp > best.stamp ? r : best), null);
-    const failed = own.filter(unresolved).length;
-    const state: HandState = own.some((t) => LIVE.has(t.status))
-      ? "testing"
-      : failed > 0
-        ? "failed"
-        : a.reference !== null
-          ? "reference"
-          : last !== null
-            ? "run"
-            : "none";
+    const failed = failedRuns.size;
+    const state: HandState =
+      live.length > 0
+        ? "testing"
+        : failed > 0
+          ? "failed"
+          : a.reference !== null
+            ? "reference"
+            : runs.some((r) => r.status === "done")
+              ? "run"
+              : "none";
     return { name: a.name, symbol: a.symbol, saved: a, automation: ruleOf(a), last, state, failed };
   });
   return rows.sort((x, y) => {
@@ -485,11 +497,14 @@ interface AnyTask {
   id: number | null;
   status: string;
   note: string | null;
+  /** A variant batch's part: its model call, or the replay that waits behind it. */
+  part?: "ask" | "replay";
 }
 
-/** A kind's unfinished and failed queue rows. A finished row makes none: its result does, where the
- *  server sent one, so a licensed result withheld has no row here. */
-function taskRows(kind: PanelRun["kind"], tasks: Array<AnyTask & { name: string }>): PanelRun[] {
+/** A kind's unfinished and failed queue rows, one row a run. A finished row makes none: its result does,
+ *  where the server sent one, so a licensed result withheld has no row here. A run whose result arrived
+ *  has none either: it was retried and finished. */
+function taskRows(kind: PanelRun["kind"], tasks: Array<AnyTask & { name: string }>, finished: string[] = []): PanelRun[] {
   const row = (t: AnyTask & { name: string }): PanelRun => ({
     key: `${kind} ${t.name} ${String(t.id ?? "")}`,
     stamp: stampOf(t.name),
@@ -503,12 +518,15 @@ function taskRows(kind: PanelRun["kind"], tasks: Array<AnyTask & { name: string 
     run: null,
     preflight: kind === "explore run" && t.status === "failed" && stoppedByPreflight(t.note),
   });
-  const live = tasks.filter((t) => LIVE.has(t.status));
+  const ended = (t: AnyTask) => t.status === "failed" || t.status === "stopped";
+  // A batch's replay stays queued behind a model call that failed: the failure is what happened.
+  const askFailed = new Set(tasks.filter((t) => t.part === "ask" && ended(t)).map((t) => t.name));
+  const live = tasks.filter((t) => LIVE.has(t.status) && !askFailed.has(t.name));
   const liveNames = new Set(live.map((t) => t.name));
-  const failed = tasks.filter((t) => (t.status === "failed" || t.status === "stopped") && !liveNames.has(t.name));
-  // A batch's two parts are one row: the part still to finish, or the part that failed.
+  const failed = tasks.filter((t) => ended(t) && !liveNames.has(t.name) && !finished.includes(t.name));
   const seen = new Set<string>();
-  return [...live, ...failed.slice(0, FAILED_SHOWN)].filter((t) => !seen.has(t.name) && seen.add(t.name) !== undefined).map(row);
+  const once = (t: { name: string }) => !seen.has(t.name) && seen.add(t.name) !== undefined;
+  return [...live.filter(once), ...failed.filter(once).slice(0, FAILED_SHOWN)].map(row);
 }
 
 function doneRow(kind: PanelRun["kind"], name: string): PanelRun {
@@ -547,21 +565,25 @@ export function panelRuns(
     ...taskRows(
       "explore run",
       (runs?.tasks ?? []).map((t) => ({ ...t, name: t.run })),
+      runs?.runs.map((r) => r.run),
     ),
     ...finished,
     ...taskRows(
       "find ideas",
       (ideas?.tasks ?? []).map((t) => ({ ...t, name: t.search })),
+      ideas?.searches.map((s) => s.name),
     ),
     ...(ideas?.searches ?? []).map((s) => doneRow("find ideas", s.name)),
     ...taskRows(
       "try settings",
       (grids?.tasks ?? []).map((t) => ({ ...t, name: t.grid })),
+      grids?.grids.map((g) => g.name),
     ),
     ...(grids?.grids ?? []).map((g) => doneRow("try settings", g.name)),
     ...taskRows(
       "suggest variants",
       (variants?.tasks ?? []).map((t) => ({ ...t, name: t.batch })),
+      variants?.batches.map((b) => b.name),
     ),
     ...(variants?.batches ?? []).map((b) => doneRow("suggest variants", b.name)),
   ];
