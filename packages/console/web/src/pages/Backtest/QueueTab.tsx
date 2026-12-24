@@ -400,7 +400,6 @@ export type QueueSection = "running" | "hand-live" | "next" | "decision" | "atte
 export function rerunText(by: ResearchTask | undefined, nowMs: number): string | null {
   if (!by) return null;
   if (by.status === "done") return `fixed by #${String(by.id)}, done ${ago(endedMs(by), nowMs)}`;
-  if (by.status === "failed" || by.status === "stopped") return `re-run #${String(by.id)} ${by.status} too`;
   return `re-run #${String(by.id)} ${by.status}`;
 }
 

@@ -1,0 +1,185 @@
+{
+  "route": "/backtest/queue",
+  "note": "The queue on made-up rows: a re-run whose verdict changed under its own heading, one plain failure, and neither the older failure of the same job nor the one set aside.",
+  "widths": [
+    768,
+    390
+  ],
+  "expect": [
+    "Needs your decision",
+    "made-up-a fail to pass",
+    "TypeError: made up"
+  ],
+  "api": {
+    "/api/backtest/queue": {
+      "ok": true,
+      "data": {
+        "sessionHeld": false,
+        "blackout": [
+          "18:30",
+          "20:30"
+        ],
+        "tasks": [
+          {
+            "id": 9004,
+            "study": "reproduce",
+            "step": "item9001",
+            "name": "reproduce/item9001",
+            "kind": "script",
+            "output": "C:/x/latest.json",
+            "result": {
+              "log": "C:/logs/x.log",
+              "report": null,
+              "input": null,
+              "store": null,
+              "output": "C:/x/latest.json",
+              "outputExists": true,
+              "decision": "made-up-a fail to pass, made-up-b fail to pass"
+            },
+            "args": {
+              "path": "packages/backtest/scripts/reproduce_studies.py",
+              "args": [
+                "run",
+                "--studies",
+                "item9001"
+              ]
+            },
+            "needs": "",
+            "notBefore": null,
+            "stopBy": null,
+            "status": "failed",
+            "createdAt": "2099-01-01T08:00:00",
+            "startedAt": "2099-01-01T08:01:00",
+            "finishedAt": "2099-01-01T09:00:00",
+            "runs": 1,
+            "exitCode": 1,
+            "note": "needs your decision: item9001: made-up-a fail to pass, made-up-b fail to pass",
+            "failure": {
+              "state": "open",
+              "by": null
+            },
+            "waits": null,
+            "lane": "local",
+            "position": null,
+            "progress": null
+          },
+          {
+            "id": 9001,
+            "study": "reproduce",
+            "step": "item9001",
+            "name": "reproduce/item9001",
+            "kind": "script",
+            "output": "C:/x/latest.json",
+            "result": null,
+            "args": {
+              "path": "packages/backtest/scripts/reproduce_studies.py",
+              "args": [
+                "run",
+                "--studies",
+                "item9001"
+              ]
+            },
+            "needs": "",
+            "notBefore": null,
+            "stopBy": null,
+            "status": "failed",
+            "createdAt": "2099-01-01T08:00:00",
+            "startedAt": "2099-01-01T08:01:00",
+            "finishedAt": "2099-01-01T09:00:00",
+            "runs": 1,
+            "exitCode": 1,
+            "note": "exit 1: an older failure of the same job",
+            "failure": {
+              "state": "open",
+              "by": 9004
+            },
+            "waits": null,
+            "lane": "local",
+            "position": null,
+            "progress": null
+          },
+          {
+            "id": 9003,
+            "study": "reproduce",
+            "step": "item9002",
+            "name": "reproduce/item9002",
+            "kind": "script",
+            "output": "C:/x/latest.json",
+            "result": {
+              "log": "C:/logs/x.log",
+              "report": null,
+              "input": null,
+              "store": null,
+              "output": "C:/x/latest.json",
+              "outputExists": true,
+              "decision": null
+            },
+            "args": {
+              "path": "packages/backtest/scripts/reproduce_studies.py",
+              "args": [
+                "run",
+                "--studies",
+                "item9002"
+              ]
+            },
+            "needs": "",
+            "notBefore": null,
+            "stopBy": null,
+            "status": "failed",
+            "createdAt": "2099-01-01T08:00:00",
+            "startedAt": "2099-01-01T08:01:00",
+            "finishedAt": "2099-01-01T09:00:00",
+            "runs": 1,
+            "exitCode": 1,
+            "note": "exit 1: TypeError: made up",
+            "failure": {
+              "state": "open",
+              "by": null
+            },
+            "waits": null,
+            "lane": "local",
+            "position": null,
+            "progress": null
+          },
+          {
+            "id": 9002,
+            "study": "reproduce",
+            "step": "item9003",
+            "name": "reproduce/item9003",
+            "kind": "script",
+            "output": "C:/x/latest.json",
+            "result": null,
+            "args": {
+              "path": "packages/backtest/scripts/reproduce_studies.py",
+              "args": [
+                "run",
+                "--studies",
+                "item9003"
+              ]
+            },
+            "needs": "",
+            "notBefore": null,
+            "stopBy": null,
+            "status": "failed",
+            "createdAt": "2099-01-01T08:00:00",
+            "startedAt": "2099-01-01T08:01:00",
+            "finishedAt": "2099-01-01T09:00:00",
+            "runs": 1,
+            "exitCode": 1,
+            "note": "exit 1: set aside already",
+            "failure": {
+              "state": "dismissed",
+              "by": null
+            },
+            "waits": null,
+            "lane": "local",
+            "position": null,
+            "progress": null
+          }
+        ],
+        "byHand": []
+      },
+      "error": null
+    }
+  }
+}
