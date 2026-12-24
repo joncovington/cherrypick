@@ -1198,6 +1198,17 @@ def test_any_other_failure_of_a_fetch_is_not_retried(queue, files):
     assert row["status"] == "failed" and row["lock_retries"] == 0
 
 
+def test_a_script_that_asks_for_a_decision_says_so_first(queue, files, monkeypatch):
+    # A reproduce run whose verdict changed: the note leads with the question, not with its exit.
+    monkeypatch.setattr(rq, "build_argv", lambda *a, **k: ["x"])
+    rq.add("reproduce", "script", {}, step="item72", path=queue)
+    asked = {"item72": {"said": "a1 fail to pass", "digest": "d"}}
+    said = json.dumps({"decision": asked, "error": "needs your decision: item72: a1 fail to pass"})
+    row, _ = _ran(queue, said, code=1)
+    assert row["status"] == "failed" and row["note"] == "needs your decision: item72: a1 fail to pass"
+    assert json.loads(row["result"])["decision"] == asked
+
+
 def test_a_script_that_found_a_store_locked_is_not_retried(queue, files, monkeypatch):
     # A script is not known to be safe to run twice, so it fails and waits for someone.
     monkeypatch.setattr(rq, "build_argv", lambda *a, **k: ["x"])

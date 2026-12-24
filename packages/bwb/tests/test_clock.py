@@ -21,10 +21,16 @@ def test_is_third_friday_monthly_false_on_an_ordinary_weekly():
 def test_weekly_fridays_includes_the_monthly_date_as_a_pm_weekly():
     """The third-Friday date carries a PM weekly beside the AM monthly; the OCC-root filter in the
     provider keeps the AM series out, so the calendar must not drop the date (2026-09-12)."""
-    today = clock.now_et().date()
-    weeklies = clock.weekly_fridays(today, weeks_ahead=12)
+    weeklies = clock.weekly_fridays(date(2026, 9, 10), weeks_ahead=12)
     assert any(clock.is_third_friday_monthly(d) for d in weeklies)
     assert len(weeklies) == 12
+
+
+def test_a_holiday_friday_whose_weekly_moves_back_to_today_is_not_ahead():
+    """Christmas 2026 is a Friday: its weekly expires on the 24th, so on the 24th it is not ahead."""
+    assert clock.weekly_fridays(date(2026, 12, 23), weeks_ahead=12)[0] == date(2026, 12, 24)
+    ahead = clock.weekly_fridays(date(2026, 12, 24), weeks_ahead=12)
+    assert len(ahead) == 11 and ahead[0] > date(2026, 12, 24)
 
 
 def test_weekly_fridays_are_all_strictly_after_today_and_trading_days():

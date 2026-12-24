@@ -65,7 +65,9 @@ unreviewed code run by it. A kind builds its own argv from the row's arguments:
 
 **A failure's standing** is read from the rows, never stored (`failure_state`): a failed or stopped
 row is resolved once a later row of its name finished, retrying while one is live, dismissed when
-set aside with a reason (`dismiss`, the one part that is stored), and otherwise open. `retry` queues
+it, or the newest failure of its name, was set aside with a reason (`dismiss`, the one part that is
+stored), and otherwise open. A failure that asks for the owner's decision (`result.decision`, a
+reproduce run whose verdict changed) is not queued again until it is set aside. `retry` queues
 the same job again through `add`.
 
 **Names** (2026-10-24): a row is `study/step`, both lowercase slugs checked on the way in. The study
@@ -1114,6 +1116,22 @@ def name(row: dict) -> str:
     return f"{row['study']}/{row['step']}"
 
 
+def asks_decision(row: dict) -> bool:
+    """Whether a row failed asking for the owner's decision (`result.decision`)."""
+    return row["status"] in FAILED and bool(json.loads(row["result"] or "{}").get("decision"))
+
+
+def _open_decision(conn: sqlite3.Connection, study: str, step: str) -> int | None:
+    """The newest row of this name when it failed asking for the owner's decision (`result.decision`,
+    a reproduce run whose verdict changed) and is not set aside: running it again asks the same."""
+    row = conn.execute(
+        "SELECT id, status, result, dismissed_at FROM tasks WHERE study = ? AND step = ?"
+        " AND status != 'cancelled' ORDER BY id DESC LIMIT 1",
+        (study, step),
+    ).fetchone()
+    return row["id"] if row and not row["dismissed_at"] and asks_decision(row) else None
+
+
 def add(
     study: str,
     kind: str,
@@ -1135,7 +1153,7 @@ def add(
     a row the runner would refuse is never added: the kind and arguments (`build_argv`), both names
     as slugs, the times, a script's declared `output` (where its conclusion will be; a vendor store's
     name only at that store's own path, `check_store_output`), and that no other live row has the
-    same name."""
+    same name, nor a failed one that still waits for the owner's decision (`_open_decision`)."""
     step = step or kind
     for what, v in (("study", study), ("step", step)):
         if not isinstance(v, str) or not SLUG.match(v):
@@ -1165,6 +1183,12 @@ def add(
         ).fetchone()
         if live is not None:
             raise Refused(f"{study}/{step} is already {live['status']} as task {live['id']}")
+        if (asked := _open_decision(conn, study, step)) is not None:
+            raise Refused(
+                f"{study}/{step} waits for the owner's decision (task {asked}): record its result with "
+                f"`reproduce_studies.py accept --study {step}`, or keep the recorded one with "
+                f"`queue-dismiss --task-id {asked} --why ...`"
+            )
         if after is not None:
             if after == f"{study}/{step}":
                 raise Refused(f"--after {after!r} is this row's own name: a row cannot wait for itself")
@@ -1225,6 +1249,8 @@ def result_of(row: dict, report: dict, log: Path) -> dict:
     counts = {k: report[k] for k in keys if k in report}
     if counts:
         out["report"] = counts
+    if isinstance(report.get("decision"), dict):
+        out["decision"] = report["decision"]  # what the owner is asked, by study (reproduce_studies.py)
     if row["kind"] == "fetch-sessions":
         out["input"] = f"{args.get('from')}..{args.get('to')}"
         out["store"] = f"backtest {args.get('dataset', 'SPX')} {args.get('store_tag')} 0DTE store"
@@ -1430,7 +1456,8 @@ def failure_state(row: dict, table: Iterable[dict]) -> dict | None:
     row of the same name is the same job run again:
 
     - `resolved`: a later run of the name finished. `by` is the newest such row.
-    - `dismissed`: set aside with a reason (`dismiss`) and not run since.
+    - `dismissed`: set aside with a reason (`dismiss`) and not run since, or its newest later run
+      failed too and was set aside, which `by` names.
     - `retrying`: its newest later row is queued or running. `by` is that row.
     - `open`: none of those, so it still needs someone. `by` is a later run that failed too, if any.
     """
@@ -1450,8 +1477,8 @@ def failure_state(row: dict, table: Iterable[dict]) -> dict | None:
     newest = max(later, key=lambda r: r["id"], default=None)
     if newest is not None and newest["status"] in LIVE:
         return {"state": "retrying", "by": newest["id"]}
-    if row.get("dismissed_at") and newest is None:
-        return {"state": "dismissed", "by": None}
+    if (newest or row).get("dismissed_at"):
+        return {"state": "dismissed", "by": newest["id"] if newest else None}
     return {"state": "open", "by": newest["id"] if newest else None}
 
 
@@ -1895,7 +1922,13 @@ def run_next(
                 note = warning
         if status == "failed" and note is None:
             said = report.get("refused") or report.get("error") or last_line(log)
-            note = f"exit {proc.returncode}: {said}" if said else f"exit {proc.returncode}"
+            note = (
+                said
+                if result.get("decision")
+                else f"exit {proc.returncode}: {said}"
+                if said
+                else f"exit {proc.returncode}"
+            )
         # A fetch that failed one of two ways is queued again by itself, once for each (`lock_retry`,
         # `repeat_pass`); `again` is the count it goes back under.
         again, not_before = None, pick["not_before"]

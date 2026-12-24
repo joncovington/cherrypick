@@ -518,6 +518,7 @@ describe("the gate is open", () => {
       store: "backtest eod_chains.db",
       output: null,
       outputExists: null,
+      decision: null,
     });
     const failed = { ok: false, json: null, error: "research queue read unavailable — exit 2" };
     resetResearchQueueCache();

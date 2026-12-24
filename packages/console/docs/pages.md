@@ -974,8 +974,9 @@ supervisor job, "Started by hand" for a person, "Outside the queue" for a progre
 the record), then up next, numbered in the runner's order (ready first,
 oldest first, split on the orchestrator's `waits`; the page works out no run order), each with the
 orchestrator's reason for waiting verbatim, the first ready row marked as starting next and the rest
-as in line; then rows that failed or were stopped in the last 7 days, then runs outside the queue
-in the last 30. A tile names its study by register title (its slug as a tag; "not in the register" only
+as in line; then re-runs whose changed verdict needs the owner's decision, however old, then each
+job's newest row that failed or was stopped in the last 7 days and was not set aside, each with the
+date and time (ET) it ended, then runs outside the queue in the last 30. A tile names its study by register title (its slug as a tag; "not in the register" only
 once the board has loaded) and opens a lightbox (`?task=`, outside the queue `?task=hand:<file>`): overview
 (queued, started, finished, the wait, the meters, the study with its verdict chip), arguments (a
 file by its name only), result (exit, counts, input, store, output marked missing, log, each by

@@ -333,3 +333,45 @@ def test_a_dismissed_failure_is_not_one_of_a_studys_failed_steps(db):
     assert _failed_steps_on_the_board(db) == ["study", "smoke"]
     rq.dismiss(a, "the smoke run is not needed", db)
     assert _failed_steps_on_the_board(db) == ["study"]
+
+
+def test_dismissing_the_newest_failure_covers_the_older_ones(db):
+    a = _insert(db, "study", "failed")
+    b = _insert(db, "study", "failed")
+    _insert(db, "study", "cancelled")
+    assert rq.dismiss(b, "kept the recorded result", db)["ok"]
+    assert _states(db)[a] == {"state": "dismissed", "by": b}
+    c = _insert(db, "study", "failed")
+    assert _states(db)[a] == _states(db)[b] == {"state": "open", "by": c}
+
+
+# --------------------------------------------------------------------------- a decision
+ASKED = json.dumps({"log": "x", "decision": {"item72": {"said": "a1 fail to pass", "digest": "d"}}})
+
+
+def _add_again(db):
+    return rq.add("reproduce", "script", {}, step="item72", path=db)
+
+
+def test_a_row_that_waits_for_a_decision_is_not_queued_again_until_it_is_set_aside(db):
+    a = _insert(db, "item72", "failed", study="reproduce", result=ASKED)
+    with pytest.raises(rq.Refused, match=f"decision .task {a}.*accept --study item72.*queue-dismiss"):
+        _add_again(db)
+    assert "decision" in rq.retry(a, db)["error"]
+    assert rq.dismiss(a, "kept", db)["ok"]
+    assert _add_again(db)["status"] == "queued"
+
+
+@pytest.mark.parametrize("result", [None, json.dumps({"log": "x"})])
+def test_a_plain_failure_is_queued_again_as_before(db, result):
+    _insert(db, "item72", "failed", study="reproduce", result=result)
+    assert _add_again(db)["status"] == "queued"
+
+
+def test_a_reports_decision_is_kept_in_the_rows_result():
+    asked = {"item72": {"said": "a1 fail to pass", "digest": "d"}}
+    row = {"kind": "script", "args": "{}"}
+    from pathlib import Path
+
+    assert rq.result_of(row, {"decision": asked}, Path("x.log"))["decision"] == asked
+    assert "decision" not in rq.result_of(row, {}, Path("x.log"))

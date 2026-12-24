@@ -155,9 +155,11 @@ export interface QueuePlan {
    *  first, then waiting, oldest first within each. */
   queued: ResearchTask[];
   byHandLive: ResearchProgress[];
-  /** Rows that failed or were stopped in the last ATTENTION_DAYS and that no later run of the same
-   *  study and step has finished, newest first: the queue's own trouble. */
+  /** Each job's newest row that failed or was stopped in the last ATTENTION_DAYS, that no later run of
+   *  the same study and step has finished and no one has set aside, newest first: the queue's own trouble. */
   attention: ResearchTask[];
+  /** The failures, of any age, that wait for the owner's decision instead (`result.decision`). */
+  decisions: ResearchTask[];
   /** Each of those failures' re-run, by the failure's id: the newest later row of its study and step
    *  that finished, else the newest later row of any status. A failure with a finished re-run is in
    *  `resolved`; one whose re-run is queued, running or failed again stays in `attention`. */
@@ -196,6 +198,11 @@ function endedMs(t: ResearchTask): number | null {
   return etMs(t.finishedAt) ?? etMs(t.startedAt) ?? etMs(t.createdAt);
 }
 
+/** When a failed or stopped row ended, in words: "failed Oct 27 09:05 ET". */
+function endedText(t: ResearchTask): string {
+  return `${t.status} ${stamp(t.finishedAt ?? t.startedAt ?? t.createdAt)} ET`;
+}
+
 /** The two lanes the queue runs (orchestrator `researchqueue.LANES`): fetches one at a time, scripts two. */
 export const LANES: Array<{ lane: "vendor" | "local"; title: string; note: string }> = [
   { lane: "vendor", title: "Vendor lane", note: "fetches, one at a time on the vendor's one session" },
@@ -220,19 +227,25 @@ export function plan(q: ResearchQueue, nowEpochS = Date.now() / 1000, nowMs = et
         Number(b.waits === "ready") - Number(a.waits === "ready") ||
         a.id - b.id,
     );
-  const failures = q.tasks
-    .filter((t) => (t.status === "failed" || t.status === "stopped") && (endedMs(t) ?? 0) >= nowMs - ATTENTION_DAYS * 86_400_000)
+  const everyFailure = q.tasks
+    .filter((t) => t.status === "failed" || t.status === "stopped")
     .sort((a, b) => (endedMs(b) ?? 0) - (endedMs(a) ?? 0) || b.id - a.id);
-  const rerunOf = reruns(failures, q.tasks);
+  const failures = everyFailure.filter((t) => (endedMs(t) ?? 0) >= nowMs - ATTENTION_DAYS * 86_400_000);
+  const rerunOf = reruns(everyFailure, q.tasks);
   const fixed = (t: ResearchTask) => rerunOf.get(t.id)?.status === "done";
-  const attention = failures.filter((t) => !fixed(t));
+  // One row per job: a later failure of the same name stands for the ones before it.
+  const newest = new Map<string, number>();
+  for (const t of everyFailure) newest.set(t.name, Math.max(t.id, newest.get(t.name) ?? 0));
+  const unsettled = (t: ResearchTask) => !fixed(t) && newest.get(t.name) === t.id && t.failure?.state !== "dismissed";
+  const decisions = everyFailure.filter((t) => t.result?.decision && unsettled(t));
+  const attention = failures.filter((t) => !t.result?.decision && unsettled(t));
   const resolved = failures.filter(fixed);
   const live = (p: ResearchProgress) => p.state === "running" || p.state === "stalled";
   const byHandLive = q.byHand.filter(live);
   const byHandRecent = q.byHand
     .filter((p) => !live(p) && (p.updatedAt ?? 0) >= nowEpochS - RECENT_DAYS * 86_400)
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-  return { running, queued, byHandLive, attention, rerunOf, resolved, byHandRecent };
+  return { running, queued, byHandLive, attention, decisions, rerunOf, resolved, byHandRecent };
 }
 
 /** "1 running · 2 queued · next: item19/fetch-resume (outside the 18:30–20:30 window)". */
@@ -386,13 +399,12 @@ export type QueueItem =
   | { kind: "task"; key: string; section: QueueSection; t: ResearchTask; pos?: number; rerun?: ResearchTask }
   | { kind: "hand"; key: string; section: QueueSection; p: ResearchProgress };
 
-export type QueueSection = "running" | "hand-live" | "next" | "attention" | "resolved" | "hand-recent";
+export type QueueSection = "running" | "hand-live" | "next" | "decision" | "attention" | "resolved" | "hand-recent";
 
 /** What a failure's re-run did, for its tile: "fixed by #581, done 2 d ago", "re-run #606 queued". */
 export function rerunText(by: ResearchTask | undefined, nowMs: number): string | null {
   if (!by) return null;
   if (by.status === "done") return `fixed by #${String(by.id)}, done ${ago(endedMs(by), nowMs)}`;
-  if (by.status === "failed" || by.status === "stopped") return `re-run #${String(by.id)} ${by.status} too`;
   return `re-run #${String(by.id)} ${by.status}`;
 }
 
@@ -421,6 +433,7 @@ export function queueItems(q: ResearchQueue, nowMs = etNowMs(), nowEpochS = Date
     ...p.running.map(task("running")),
     ...p.byHandLive.map(hand("hand-live")),
     ...p.queued.map(task("next")),
+    ...p.decisions.map(task("decision")),
     ...p.attention.map(task("attention")),
     ...p.resolved.map(task("resolved")),
     ...p.byHandRecent.map(hand("hand-recent")),
@@ -491,6 +504,8 @@ function stateChip(t: ResearchTask, section?: QueueSection): { word: string; cls
   if (section === "resolved") return { word: "fixed", cls: "chip muted" };
   if (t.status === "queued")
     return t.waits === "ready" ? { word: "ready", cls: "chip q-ready" } : { word: "waiting", cls: "chip q-waiting" };
+  if (t.status === "failed" && t.result?.decision && t.failure?.state !== "dismissed")
+    return { word: "needs your decision", cls: "chip chip-warn" };
   if (t.status === "failed" || t.status === "stopped") return { word: t.status, cls: "chip chip-warn" };
   return { word: t.status, cls: STATUS_CHIP[t.status] };
 }
@@ -569,7 +584,7 @@ function TaskTile({
 }) {
   const t = item.t;
   const chip = stateChip(t, item.section);
-  const attention = item.section === "attention";
+  const attention = item.section === "attention" || item.section === "decision";
   const failure = attention || item.section === "resolved";
   // A missing output is red only while it still needs a look.
   const missing = attention && t.result?.outputExists === false;
@@ -598,7 +613,10 @@ function TaskTile({
           {t.needs.includes("thetadata") ? " · ThetaData" : ""}
           {studies && !studies.byStudy.has(t.study) ? " · not in the register" : ""}
         </span>
-        {failure ? <span className={missing ? "study-tile-sub pnl-neg" : "study-tile-sub"}>{t.note ?? resultLine(t)}</span> : null}
+        {failure ? <span className="study-tile-sub">{endedText(t)}</span> : null}
+        {failure ? (
+          <span className={missing ? "study-tile-sub pnl-neg" : "study-tile-sub"}>{t.result?.decision ?? t.note ?? resultLine(t)}</span>
+        ) : null}
         {rerun ? <span className="study-tile-sub q-rerun">{rerun}</span> : null}
         {failure ? null : wait ? <span className="study-tile-sub q-wait">{wait}</span> : null}
       </span>
@@ -615,7 +633,7 @@ export function taskRow(
 ): BtRow {
   const t = item.t;
   const chip = stateChip(t, item.section);
-  const attention = item.section === "attention";
+  const attention = item.section === "attention" || item.section === "decision";
   const failure = attention || item.section === "resolved";
   const missing = attention && t.result?.outputExists === false;
   const wait = waitText(t, item.pos);
@@ -626,6 +644,7 @@ export function taskRow(
     t.kind,
     t.needs.includes("thetadata") ? "ThetaData" : null,
     studies && !studies.byStudy.has(t.study) ? "not in the register" : null,
+    failure ? endedText(t) : null,
   ];
   return {
     key: item.key,
@@ -641,7 +660,7 @@ export function taskRow(
     end: failure ? (
       <span>
         {rerun ? <span className="q-rerun">{rerun} · </span> : null}
-        <span className={missing ? "pnl-neg" : undefined}>{t.note ?? resultLine(t)}</span>
+        <span className={missing ? "pnl-neg" : undefined}>{t.result?.decision ?? t.note ?? resultLine(t)}</span>
       </span>
     ) : (
       (wait ?? (item.pos === undefined ? ago(endedMs(t), nowMs) : null))
@@ -939,6 +958,7 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
   const index = items.findIndex((i) => i.key === lightbox.open);
   const open = (i: QueueItem) => () => lightbox.show(i.key);
   const of = (s: QueueSection) => items.filter((i) => i.section === s);
+  const decisions = of("decision");
   const running = of("running");
   const handLive = of("hand-live");
   const next = of("next");
@@ -1008,10 +1028,23 @@ export function QueueCards({ q, nowMs = etNowMs(), studies }: { q: ResearchQueue
           </CardSection>
         );
       })}
+      {decisions.length > 0 ? (
+        <CardSection title="Needs your decision" note="a study's re-run changed its verdict; the recorded result stands until you decide">
+          {rows ? (
+            <BtRows rows={tasksOf(decisions).map((i) => taskRow(i, studies, nowMs, open(i)))} />
+          ) : (
+            <div className="study-tiles q-tiles">
+              {tasksOf(decisions).map((i) => (
+                <TaskTile key={i.key} item={i} studies={studies} nowMs={nowMs} onOpen={open(i)} />
+              ))}
+            </div>
+          )}
+        </CardSection>
+      ) : null}
       {attention.length > 0 ? (
         <CardSection
           title="Failed or stopped"
-          note={`last ${String(ATTENTION_DAYS)} days, not fixed by a later run of the same step; each is also on its study's card`}
+          note={`last ${String(ATTENTION_DAYS)} days, each job's newest, not fixed by a later run or set aside; each is also on its study's card`}
         >
           {rows ? (
             <BtRows rows={tasksOf(attention).map((i) => taskRow(i, studies, nowMs, open(i)))} />
@@ -1133,6 +1166,13 @@ export function BacktestQueueTab() {
                 </code>
                 ; cancel a queued one with <code>run.py queue-cancel --task-id N</code>, stop a running one with{" "}
                 <code>run.py queue-stop --task-id N</code>. Read-only here.
+              </p>
+            </HelpSection>
+            <HelpSection title="Needs your decision">
+              <p>
+                A study&apos;s re-run changed its verdict. Record the new result with{" "}
+                <code>reproduce_studies.py accept --study &lt;study&gt;</code>, or keep the old one with{" "}
+                <code>run.py queue-dismiss --task-id N --why &quot;…&quot;</code>. The study is not queued again until you do one.
               </p>
             </HelpSection>
             <HelpSection title="Where results are">

@@ -1,4 +1,12 @@
-import type { BridgedResult, ResearchProgress, ResearchQueue, ResearchTask, ResearchTaskResult, ResearchTaskStatus } from "@console/shared";
+import type {
+  BridgedResult,
+  ResearchFailure,
+  ResearchProgress,
+  ResearchQueue,
+  ResearchTask,
+  ResearchTaskResult,
+  ResearchTaskStatus,
+} from "@console/shared";
 import { spawnModuleCliAsync, type SpawnedJson } from "./moduleCli.js";
 import { obj as rec } from "../readers/db.js";
 
@@ -52,7 +60,26 @@ function toResult(v: unknown): ResearchTaskResult | null {
     store: s(r["store"]),
     output: s(r["output"]),
     outputExists: typeof r["output_exists"] === "boolean" ? r["output_exists"] : null,
+    decision: toDecision(r["decision"]),
   };
+}
+
+/** A row's question for the owner, `{study: {said, digest}}`, as one line; the study named only beside another. */
+function toDecision(v: unknown): string | null {
+  const asked = Object.entries(rec(v)).flatMap(([study, x]) => {
+    const said = s(rec(x)["said"]);
+    return said === null ? [] : [{ study, said }];
+  });
+  if (asked.length === 0) return null;
+  return asked.map((a) => (asked.length > 1 ? `${a.study}: ${a.said}` : a.said)).join("; ");
+}
+
+const FAILURE_STATES = ["open", "retrying", "dismissed", "resolved"] as const;
+
+function toFailure(v: unknown): ResearchFailure | null {
+  const r = rec(v);
+  const state = FAILURE_STATES.find((x) => x === r["state"]);
+  return state === undefined ? null : { state, by: n(r["by"]) };
 }
 
 const PROGRESS_STATES = ["running", "done", "failed", "stalled", "orphaned"] as const;
@@ -131,6 +158,7 @@ function toTask(v: unknown): ResearchTask | null {
     runs: n(r["runs"]) ?? 0,
     exitCode: n(r["exit_code"]),
     note: s(r["note"]),
+    failure: toFailure(r["failure"]),
     waits: s(r["waits"]),
     lane: r["lane"] === "vendor" || r["lane"] === "local" ? r["lane"] : null,
     position: n(r["position"]),

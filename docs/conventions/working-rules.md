@@ -95,7 +95,9 @@ find folders or report progress (`orchestrator.studyversion`). A change to a pac
 (the automations engine) is logged once, in that package's `corrections.py`, in the same form: a
 result whose stamp depends on any module of that package reads stale once an entry is dated after its
 stamp, and the reproduce step reads its moves `expected`. A reproduce run that finds the result
-identical re-stamps it on the code now, and its day then counts as the stamp's. A fix to how a replay
+identical re-stamps it on the code now, and its day then counts as the stamp's; one that a logged
+correction explains, with only numbers moved, records the new result by itself, and a changed verdict
+waits for the owner (`reproduce_studies.py`). A fix to how a replay
 reads its data, chooses a strike or gates a run lands with its entry in the same PR. The plan's prose
 and the commit say why; the log is what lets a result say which replay produced it.
 

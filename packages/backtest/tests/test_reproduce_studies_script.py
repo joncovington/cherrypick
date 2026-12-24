@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -25,7 +26,7 @@ mode = sys.argv[2]
 if mode == "crash":
     raise SystemExit("TypeError: a chain had no forward")
 value = 2 if mode in ("moved", "moved-two", "more-data", "new-method-moved") else 1
-inputs = {"sha256": "b" if mode == "more-data" else "a"}
+inputs = {"sha256": "b" if mode.startswith("more-data") else "a"}
 if mode.startswith("new-method"):
     inputs = {"method": "read", "sha256": "c", "sessions": 3}
 if mode.startswith("nested"):
@@ -37,12 +38,30 @@ if mode.startswith("nested"):
 if mode == "window-grew":
     value = 2
 doc = {"verdict": {"A": "fail"}, "arms": {"A": {"mean": value}}, "inputs": inputs, "at": "now"}
+if mode in ("flip", "flip-again"):
+    doc["verdict"]["A"] = "pass"
+if mode == "flip-again":
+    doc["arms"]["A"]["mean"] = 3
+if mode.startswith("flip"):
+    out.with_name("report.md").write_text("new report")
+if mode == "new-field":
+    doc["arms"]["A"]["n"] = 5
+if mode == "lost-field":
+    del doc["arms"]["A"]["mean"]
+if mode == "words":
+    doc["reading"] = "moved"
+if mode == "own-ids":
+    doc.update(run_id="run-new", live_1400_run_id="run-new", item43_run_id="other-2")
 if mode == "run-id":
     doc["run_id"] = "run-new"
 if mode == "still-provisional":
     doc["provisional"] = False
 if mode.startswith("window"):
     doc["window"] = ["2022-05-16", "2026-11-27" if mode == "window-grew" else "2026-11-13"]
+if mode == "registry-grew":
+    out.with_name("meic.risk.holdout.json").write_text(json.dumps({"profiles": {"a": {}, "new": {}}}))
+if mode == "more-data-wide":
+    doc["arms"].update({f"B{i:02d}": i for i in range(25)})
 out.write_text(json.dumps(doc))
 if mode == "moved-two":
     out.with_name("extra.json").write_text(json.dumps(doc))
@@ -69,7 +88,10 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "_head", lambda: "c0ffee")  # the fake repo has no git
     db = tmp_path / "q.db"
     conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE tasks (id INTEGER, study TEXT, step TEXT, kind TEXT, status TEXT, args TEXT)")
+    conn.execute(
+        "CREATE TABLE tasks (id INTEGER, study TEXT, step TEXT, kind TEXT, status TEXT, args TEXT,"
+        " result TEXT, dismissed_at TEXT)"
+    )
     conn.commit()
     conn.close()
     return {
@@ -86,7 +108,9 @@ def _queue(w, mode, step="study", rid=1, path="packages/backtest/scripts/fake_it
     conn = sqlite3.connect(w["db"])
     args = {"path": path, "args": [str(w["folder"] / "results.json"), mode]}
     conn.execute(
-        "INSERT INTO tasks VALUES (?, 'item90', ?, 'script', 'done', ?)", (rid, step, json.dumps(args))
+        "INSERT INTO tasks (id, study, step, kind, status, args)"
+        " VALUES (?, 'item90', ?, 'script', 'done', ?)",
+        (rid, step, json.dumps(args)),
     )
     conn.commit()
     conn.close()
@@ -176,6 +200,27 @@ def test_a_difference_with_its_declared_inputs_moved_is_inputs_changed(world):
     _queue(world, "more-data")
     out = _run(world)
     assert out["status"] == "inputs_changed" and "inputs.sha256" in out["moved"]["results.json"]
+
+
+def test_inputs_moved_past_the_reported_paths_is_still_inputs_changed(world):
+    # The report keeps the first paths of each file; the label reads every path, so an `inputs` move
+    # that sorts after many others (item160's came 327th) is not read as `differs`.
+    _queue(world, "more-data-wide")
+    out = _run(world)
+    assert "inputs.sha256" not in out["moved"]["results.json"]
+    assert out["status"] == "inputs_changed"
+
+
+def test_a_copy_of_the_meic_registry_is_not_compared(world):
+    # A MEIC study saves the home registry beside its result; an arm added there since (item72's
+    # `pm1400-n1`) is not a result moving, and its unstamped copy kept a logged correction from
+    # explaining the study.
+    (world["folder"] / "meic.risk.holdout.json").write_text(
+        json.dumps({"profiles": {"a": {}}}), encoding="utf-8"
+    )
+    _queue(world, "registry-grew")
+    out = _run(world)
+    assert out["status"] == "identical" and out["config_copies"] == ["meic.risk.holdout.json"]
 
 
 def test_a_result_fingerprinted_by_the_older_method_is_compared_without_its_inputs(world):
@@ -778,3 +823,293 @@ def test_the_last_line_names_each_study_with_its_status(world, monkeypatch, caps
     assert m.main(["run", "--studies", "item90"]) == 0
     said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert said["studies"] == {"item90": "identical"}
+
+
+# --------------------------------------------------------------------------- what becomes of a difference
+def test_a_copy_of_the_runs_own_id_is_no_difference_and_another_runs_id_is(world):
+    # Item 50 writes its run id again as `live_1400_run_id`, so it never read identical.
+    _record(world, run_id="run-old", live_1400_run_id="run-old", item43_run_id="other-2")
+    _queue(world, "own-ids")
+    assert _run(world)["status"] == "identical"
+    _record(world, run_id="run-old", live_1400_run_id="run-old", item43_run_id="other-1")
+    out = _run(world)
+    assert out["status"] == "differs" and out["moved"] == {"results.json": ["item43_run_id"]}
+    # A copy that named another run when recorded, and names this one now, did change.
+    _record(world, run_id="run-old", live_1400_run_id="run-older", item43_run_id="other-2")
+    assert _run(world)["moved"] == {"results.json": ["live_1400_run_id"]}
+
+
+@pytest.fixture
+def on_main(world, monkeypatch):
+    """The checkout is clean on main, and an engine correction explains any move."""
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    monkeypatch.setattr(m, "restamp_refusal", lambda: None)
+    _engine_world(world, "2026-11-21T01:18:39")
+    return world
+
+
+def _rerun(w):
+    return m.reproduce("item90", db=w["db"], out_root=w["out"], python=sys.executable)
+
+
+def _mean(w):
+    return json.loads((w["folder"] / "results.json").read_text(encoding="utf-8"))["arms"]["A"]["mean"]
+
+
+def test_an_explained_move_of_numbers_alone_is_recorded_with_the_old_folder_kept(on_main):
+    before = _snapshot(on_main["folder"])
+    _queue(on_main, "moved")
+    out = _rerun(on_main)
+    assert out["status"] == "rerecorded" and _mean(on_main) == 2
+    assert _snapshot(Path(out["backup"])) == before, "the whole recorded folder is kept"
+    assert (on_main["folder"] / "notes.md").read_text(encoding="utf-8") == "kept"
+    assert _stamp(on_main)["stamped_at"][:10] > "2026-11-27", "the new result is stamped now"
+    assert not list(m.aside_root().iterdir())
+    assert _rerun(on_main)["status"] == "identical"
+
+
+@pytest.mark.parametrize(
+    "mode, why",
+    [
+        ("words", "more than numbers"),
+        ("new-field", "more than numbers"),
+        ("lost-field", "more than numbers"),
+        ("moved", "step(s) kill"),
+        ("moved", "not on"),
+        ("moved", "uncommitted"),
+        ("moved", "could not be stamped"),
+    ],
+)
+def test_an_explained_move_that_is_not_safe_leaves_the_recorded_folder(on_main, monkeypatch, mode, why):
+    before = _snapshot(on_main["folder"])
+    _queue(on_main, mode)
+    if "kill" in why:
+        _queue(on_main, "same", step="kill", rid=2)
+    if why in ("not on", "uncommitted"):
+        said = {"not on": "HEAD is not on origin/main", "uncommitted": "uncommitted changes"}[why]
+        monkeypatch.setattr(m, "restamp_refusal", lambda: said)
+    if why == "could not be stamped":  # a malformed log must not lose the whole run's report
+        monkeypatch.setattr(m, "_stamp_rerun", lambda *a: (_ for _ in ()).throw(ValueError("bad log")))
+    out = _rerun(on_main)
+    assert out["status"] == "expected" and why in out["rerecord_skipped"]
+    assert _snapshot(on_main["folder"]) == before
+
+
+@pytest.mark.parametrize(
+    "mode, why", [("more-data", "more than numbers"), ("moved-two", "more than numbers")]
+)
+def test_a_moved_input_or_a_new_file_under_a_grown_script_log_is_not_recorded(
+    on_main, monkeypatch, mode, why
+):
+    monkeypatch.setattr(m, "_corrections", lambda script: 1)
+    before = _snapshot(on_main["folder"])
+    _queue(on_main, mode)
+    out = _rerun(on_main)
+    assert out["status"] == "expected" and why in out["rerecord_skipped"]
+    assert _snapshot(on_main["folder"]) == before
+
+
+@pytest.mark.parametrize("key", ["inputs_moved", "older_fingerprint", "window_grew", "later_steps"])
+def test_each_doubt_alone_stops_a_re_record(key):
+    safe = {"only_numbers": True, "later_steps": []}
+    assert m._not_only_numbers(safe) is None
+    assert m._not_only_numbers({**safe, key: ["x"]}) is not None
+    assert m._not_only_numbers({**safe, "only_numbers": False}) is not None
+
+
+def test_a_step_before_the_study_does_not_hold_a_re_record(on_main):
+    _queue(on_main, "same", step="smoke", rid=1)
+    _queue(on_main, "moved", rid=2)
+    assert _rerun(on_main)["status"] == "rerecorded"
+
+
+def test_code_that_changed_while_the_study_ran_is_never_recorded(on_main, monkeypatch):
+    codes = iter(["one", "two"])
+    monkeypatch.setattr(m, "code_fingerprint", lambda: next(codes))
+    _queue(on_main, "moved")
+    out = _rerun(on_main)
+    assert out["status"] == "expected" and "changed while" in out["rerecord_skipped"] and _mean(on_main) == 1
+
+
+def test_an_unexplained_move_is_never_recorded_by_itself(world, monkeypatch):
+    monkeypatch.setattr(m, "restamp_refusal", lambda: None)
+    pytest.importorskip("cherrypick.orchestrator.studyversion")
+    _queue(world, "moved")
+    assert _run(world)["status"] == "differs"
+
+
+def test_a_re_record_cut_short_is_put_back_whole(on_main, monkeypatch):
+    before = _snapshot(on_main["folder"])
+    _queue(on_main, "moved")
+
+    def cut(*a):  # the power goes with the new files in place, before the one step that commits
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Path, "rename", _rename_but(m.aside_root() / "item90", cut))
+        mp.setattr(m, "_put_back", lambda *a: None)  # nor does this process put anything back
+        with pytest.raises(KeyboardInterrupt):
+            _rerun(on_main)
+    assert _mean(on_main) == 2
+    assert m.recover() == ["item90"] and _snapshot(on_main["folder"]) == before
+
+
+def test_a_re_record_cut_after_its_commit_is_the_new_result_with_a_whole_backup(on_main, monkeypatch):
+    before = _snapshot(on_main["folder"])
+    _queue(on_main, "moved")
+
+    def cut(*a, **kw):  # the power goes before the re-run's own record is written
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as mp:
+        mp.setattr(m, "write_json_atomic", cut)
+        with pytest.raises(KeyboardInterrupt):
+            _rerun(on_main)
+    assert m.recover() == [] and _mean(on_main) == 2
+    assert _snapshot(on_main["out"] / "item90.recorded") == before
+    assert _rerun(on_main)["status"] == "identical"
+
+
+def _rename_but(path, cut):
+    real = Path.rename
+    return lambda self, to: cut() if self == path else real(self, to)
+
+
+def _decide(world, capsys, mode="flip"):
+    """A `run` whose verdict flips: its exit and the last line the queue reads."""
+    _queue(world, mode)
+    code = m.main(["run", "--studies", "item90"])
+    return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+
+def test_a_changed_verdict_is_the_owners_even_when_explained(on_main, capsys):
+    before = _snapshot(on_main["folder"])
+    code, said = _decide(on_main, capsys)
+    assert code == 1 and said["studies"] == {"item90": "needs_decision"}
+    assert said["error"] == "needs your decision: item90: A fail to pass"
+    assert said["decision"]["item90"]["said"] == "A fail to pass"
+    assert _snapshot(on_main["folder"]) == before
+
+
+def test_the_flips_are_read_past_the_paths_the_report_lists():
+    moves = {f"n{i:02}": i for i in range(m.MAX_PATHS + 5)}
+    a = {**moves, "zz": {"ok": False}}
+    b = {**{k: v + 1 for k, v in moves.items()}, "zz": {"ok": True}}
+    assert [x[0] for x in m._moves(a, b) if m._judged(*x)] == ["zz.ok"]
+
+
+@pytest.mark.parametrize(
+    "path, was, now, judged",
+    [
+        ("arms.A.verdict", "fail", "pass", True),
+        ("arms.A.checks.holm", False, True, True),
+        ("arms.A.checks.t", 1.0, 2.0, False),
+        ("arms.A.why", "t under the bar", "t over the bar", False),
+        ("verdict.B", m._GONE, "pass", True),
+    ],
+)
+def test_what_counts_as_a_judgement(path, was, now, judged):
+    assert m._judged(path, was, now) is judged
+
+
+def _row(w, rid, status="failed", result=None, dismissed=None):
+    conn = sqlite3.connect(w["db"])
+    conn.execute(
+        "INSERT INTO tasks (id, study, step, kind, status, result, dismissed_at)"
+        " VALUES (?, 'reproduce', 'item90', 'script', ?, ?, ?)",
+        (rid, status, json.dumps(result), dismissed),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_a_re_run_the_owner_turned_down_is_not_asked_about_again(on_main, capsys):
+    _, said = _decide(on_main, capsys)
+    _row(on_main, 10, result={"decision": said["decision"]}, dismissed="2026-12-24T09:00:00")
+    assert m.main(["run", "--studies", "item90"]) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["studies"] == {"item90": "kept"}
+    code, said = _decide(on_main, capsys, mode="flip-again")  # other numbers: another question
+    assert code == 1 and said["studies"] == {"item90": "needs_decision"}
+
+
+@pytest.fixture
+def dismissals(monkeypatch):
+    calls, real = [], m.subprocess.run
+
+    def fake(argv, **kw):
+        if "queue-dismiss" in argv:
+            calls.append(argv)
+            return type("Done", (), {"returncode": 0, "stdout": "{}", "stderr": ""})()
+        return real(argv, **kw)
+
+    monkeypatch.setattr(m.subprocess, "run", fake)
+    return calls
+
+
+def test_accept_records_the_kept_re_run_and_sets_its_row_aside(on_main, capsys, dismissals):
+    before = _snapshot(on_main["folder"])
+    _decide(on_main, capsys)
+    _row(on_main, 10)
+    assert m.main(["accept", "--study", "item90"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["row"] == 10 and "register" in said and _snapshot(Path(said["backup"])) == before
+    now = json.loads((on_main["folder"] / "results.json").read_text(encoding="utf-8"))
+    assert now["verdict"] == {"A": "pass"} and _stamp(on_main)["stamped_at"][:10] > "2026-11-27"
+    assert (on_main["folder"] / "report.md").read_text() == "new report", "all the run wrote, not only JSON"
+    assert dismissals[0][dismissals[0].index("--task-id") + 1] == "10"
+    assert m.main(["accept", "--study", "item90"]) == 1, "once"
+
+
+def _another_kept(world, at, **over):
+    """A later kept re-run than the one a row asked about, holding other figures."""
+    first = next((m.results_dir() / "reproduce").glob("*/item90/reproduce-entry.json")).parent
+    later = m.results_dir() / "reproduce" / at / "item90"
+    shutil.copytree(first, later)
+    doc = json.loads((later / "results.json").read_text(encoding="utf-8"))
+    doc["arms"]["A"]["mean"] = 99
+    (later / "results.json").write_text(json.dumps(doc), encoding="utf-8")
+    entry = json.loads((later / m.ENTRY).read_text(encoding="utf-8"))
+    (later / m.ENTRY).write_text(json.dumps({**entry, "digest": "other", **over}), encoding="utf-8")
+
+
+def test_accept_records_the_re_run_the_row_asked_about_not_a_later_one(on_main, capsys, dismissals):
+    os.utime(on_main["folder"] / "notes.md", (1, 1))  # there long before the run
+    _, said = _decide(on_main, capsys)
+    _row(on_main, 10, result={"decision": said["decision"]})
+    _another_kept(on_main, "99990101-000000")
+    assert m.main(["accept", "--study", "item90"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["rerun"] != "99990101-000000" and out["flips"] == "A fail to pass" and _mean(on_main) == 1
+    assert out["not_rewritten"] == ["notes.md"]
+
+
+def test_with_no_row_asking_accept_passes_over_a_worktrees_run(on_main, capsys, dismissals):
+    _decide(on_main, capsys)
+    _another_kept(on_main, "99990101-000000", unstamped="HEAD is not on origin/main")
+    assert m.main(["accept", "--study", "item90"]) == 0
+    assert _mean(on_main) == 1 and dismissals == []
+
+
+def test_a_declined_re_run_can_still_be_accepted(on_main, capsys, dismissals):
+    _, said = _decide(on_main, capsys)
+    _row(on_main, 10, result={"decision": said["decision"]}, dismissed="2026-12-24T09:00:00")
+    assert m.main(["run", "--studies", "item90"]) == 0  # kept
+    capsys.readouterr()
+    assert m.main(["accept", "--study", "item90"]) == 0
+
+
+@pytest.mark.parametrize("change", ["recorded", "code", "copy", "nothing kept"])
+def test_accept_refuses_a_re_run_that_no_longer_stands(on_main, capsys, dismissals, change):
+    if change != "nothing kept":
+        _decide(on_main, capsys)
+    if change == "recorded":
+        _record(on_main, arms={"A": {"mean": 7}})
+    if change == "code":
+        script = on_main["repo"] / "packages/backtest/scripts/fake_item90.py"
+        script.write_text(STUDY + "# changed\n", encoding="utf-8")
+    if change == "copy":
+        next((m.results_dir() / "reproduce").glob("*/item90/report.md")).unlink()
+    before = _snapshot(on_main["folder"])
+    assert m.main(["accept", "--study", "item90"]) == 1
+    assert not json.loads(capsys.readouterr().out)["ok"]
+    assert _snapshot(on_main["folder"]) == before and dismissals == []
