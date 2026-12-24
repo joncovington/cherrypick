@@ -894,3 +894,7 @@ file. The early items' provisional looks and pass tests are in
 ### 171. A monthly at-the-money straddle bought when a name's own IV rank is low, against one bought when it is not
 
 [Declaration](items/item171.md)
+
+### 172. A debit spread against the credit spread on the same chart-setup entries, when a name's own IV rank is low
+
+[Declaration](items/item172.md)
