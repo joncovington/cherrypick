@@ -664,6 +664,12 @@ def cmd_read(args) -> int:
         out = readout.portfolio_sources()
         _emit(out)
         return 0
+    if args.what == "automation-specs":
+        from . import automationspecs
+
+        out = automationspecs.automation_specs(args.name)
+        _emit(out)
+        return 0 if out.get("ok") else 1
     if args.what == "automation-runs":
         out = readout.automation_runs(args.name or "")
         _emit(out)
@@ -1039,6 +1045,7 @@ def main(argv: list[str] | None = None) -> int:
             "freshness", "portfolio-sources", "idea-searches", "idea-search", "settings-grids",
             "settings-grid", "declared", "arm-reading", "group-budget", "automation-readings",
             "variant-batches", "variant-batch", "study-compare", "study-trade-report",
+            "automation-specs",
         ),
     )  # fmt: skip
     rd.add_argument(
@@ -1054,7 +1061,8 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="with `signal`: the signal study's name; with `automation-runs`, `automation-run`, "
         "`automation-reference`, `automation-reading`, `idea-searches`, `idea-search`, `settings-grids`, "
-        "`settings-grid`, `variant-batches` or `variant-batch`: the automation; with `declared`, only that "
+        "`settings-grid`, `variant-batches` or `variant-batch`: the automation; with `declared` or "
+        "`automation-specs`, only that "
         "automation's; with `arm-reading`, the module's paper arm",
     )
     rd.add_argument(

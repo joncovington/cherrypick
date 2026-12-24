@@ -226,6 +226,12 @@ advisor variants resume the same way (`exit_grid.replay`), each under its own jo
 the code key; their placebo draws run again. Item 90's study (`signal_entries_item90.py`) resumes both its
 passes the same way, the arms and then the placebo, whose key also names its draws and their plan.
 
+`read automation-specs [--name N]` (`automationspecs.py`) lists each finished Builder result's stored
+automation, by automation and newest first, for the automations module's readiness read: the run's name,
+`generated_at`, `sizing`, `licensed` and the automation, and nothing a run measured
+(`tests/test_automation_specs_read.py`). A result without its automation is listed with `automation`
+null; a file that does not parse is named in `unreadable`.
+
 The Builder's runs (`builder-<name>-<stamp>.json`) are read back by `read automation-runs`
 and `read automation-run` (`automationcards.py`, pure): the net is the verdict kind's, every year row is
 gross - fees - settlement - slippage = P&L, with the run's own `net["mid"]` beside it as net at mid
