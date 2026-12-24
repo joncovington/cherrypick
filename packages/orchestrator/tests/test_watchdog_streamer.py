@@ -638,3 +638,59 @@ def test_overnight_a_dead_login_is_held_not_started(monkeypatch, calls, tmp_path
     assert calls["start"] == []
     assert holds.is_held("streamer.margin")["reason"] == "auth"
     assert "--login margin" in findings[0].message
+
+
+# --------------------------------------------------------- failed-connection alert (#2186 item 10)
+def _failing(n, klass="other", since="2026-12-23T14:00:00+00:00"):
+    return {
+        "running": True,
+        "consecutive_failures": n,
+        "failing_since": since if n else None,
+        "last_error_class": klass if n else None,
+        "last_error": "Couldn't parse response: <HTML>" if klass == "outage" else "timed out",
+    }
+
+
+def _reconnects(findings):
+    return [f for f in findings if f.key == "streamer.reconnects"]
+
+
+@pytest.fixture
+def churn_home(monkeypatch, tmp_path):
+    monkeypatch.setattr(wd, "_streamer_churn_state_path", lambda: tmp_path / "streamer-reconnects.json")
+
+
+def test_below_the_threshold_is_ok(monkeypatch, calls, tmp_path, churn_home):
+    _status(monkeypatch, _failing(4))
+    found = _reconnects(wd._check_streamer_health("streamer", tmp_path, _spec()))
+    assert len(found) == 1 and found[0].status == wd.OK
+
+
+def test_at_the_threshold_warns_with_how_long_and_why(monkeypatch, calls, tmp_path, churn_home):
+    _status(monkeypatch, _failing(5))
+    (f,) = _reconnects(wd._check_streamer_health("streamer", tmp_path, _spec()))
+    assert f.status == wd.WARN
+    assert "5 failed" in f.message and "since" in f.message and "timed out" in f.message
+
+
+def test_an_outage_says_the_broker_is_serving_an_error_page(monkeypatch, calls, tmp_path, churn_home):
+    _status(monkeypatch, _failing(9, "outage"))
+    (f,) = _reconnects(wd._check_streamer_health("streamer", tmp_path, _spec()))
+    assert f.status == wd.WARN and "error page" in f.message
+
+
+def test_no_record_means_no_finding(monkeypatch, calls, tmp_path, churn_home):
+    _status(monkeypatch, {"running": True})
+    assert _reconnects(wd._check_streamer_health("streamer", tmp_path, _spec())) == []
+
+
+def test_the_threshold_comes_from_config(monkeypatch, calls, tmp_path, churn_home):
+    _status(monkeypatch, _failing(3))
+    (f,) = _reconnects(wd._check_streamer_health("streamer", tmp_path, _spec(reconnect_alert_failures=3)))
+    assert f.status == wd.WARN
+
+
+def test_a_held_streamer_raises_no_alert(monkeypatch, calls, tmp_path, churn_home):
+    monkeypatch.setattr(wd._holds, "is_held", lambda name: {"by": "run.py stop"})
+    _status(monkeypatch, _failing(50))
+    assert _reconnects(wd._check_streamer_health("streamer", tmp_path, _spec())) == []
