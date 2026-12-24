@@ -23,8 +23,8 @@ what you're trying to accomplish:
 Everything below walks through what's actually happening underneath these commands, in case you
 want to run the pieces by hand or understand what a slash command is doing on your behalf.
 
-These slash commands are the **interactive** side you drive yourself from this package. Earnings is
-paper-only since v0.12.0 and has no agent session. The day-to-day paper collection runs unattended: the [orchestrator](../../orchestrator)'s supervisor
+These slash commands are the **interactive** side you drive yourself from this package. Earnings
+trades on paper and has no agent session. The day-to-day paper collection runs unattended: the [orchestrator](../../orchestrator)'s supervisor
 runs the managed paper loop (`paper_loop once`) **unattended** every 60 seconds as its
 `earnings-paper` job. The loop runs the same forced-sampling program's entry scan at 15:35 and
 manages exits itself. This module has no scheduler of its own, and nothing in the suite places an

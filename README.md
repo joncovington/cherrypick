@@ -223,7 +223,7 @@ kept strictly separate.
 > own. MEIC has a second path: the interactive agent session (`/meic-start`), which can place orders once
 > `enable_live_trading` is true. It is never scheduled. The four are *loops* — once the gate is open, they act on
 > their own schedule without asking again (as supervisor jobs while that day's
-> arm is valid). A person arms each loop for one day (the ladder's arm can stand until disarmed, when its guarded `live.arm_persists` is true), with its slash command or with `--arm --confirm YES` on the module's live loop; flies and bwb refuse to arm while the module is off (both ship retired and off). Earnings is paper-only. The orchestrator itself
+> arm is valid). A person arms each loop for one day (the ladder's arm can stand until disarmed, when its guarded `live.arm_persists` is true), with its slash command or with `--arm --confirm YES` on the module's live loop; flies and bwb refuse to arm while the module is off (both ship retired and off). Earnings trades on paper: its live path, for iron condors, ships off and sends no order yet, only the broker's dry run of one. The orchestrator itself
 > never places an order, but "the automation won't trade for you" stops being true the moment you open
 > one of those gates.
 >

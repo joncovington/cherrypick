@@ -16,7 +16,7 @@
   },
 
   "costs_header": "===== Costs & Sizing =====",
-  "_position_sizing_note": "available_capital_paper_mode is the simulated capital basis for the risk-cap checks (max_risk_per_trade_pct); no real broker balance is consulted. Earnings is paper-only since v0.12.0.",
+  "_position_sizing_note": "available_capital_paper_mode is the simulated capital basis for the risk-cap checks (max_risk_per_trade_pct); no real broker balance is consulted.",
   "available_capital_paper_mode": 10000,
   "max_contracts_per_leg": 1,
 

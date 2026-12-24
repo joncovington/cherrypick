@@ -3,7 +3,7 @@
 > _Part of the **cherrypick-earnings** package — [suite](../../../README.md) · [package README](../README.md) · [docs index](./README.md)._
 
 Simulates every strategy's entries, exits, and P&L across a real earnings calendar without ever
-touching the tastytrade account's orders, positions, or buying power. Earnings is paper-only. The scanner, ranking and selection logic are the
+touching the tastytrade account's orders, positions, or buying power. The scanner, ranking and selection logic are the
 production ones, so paper results are a genuine test of the system's current calibration, not a
 separate toy implementation. The unattended paper loop
 (`paper_loop.py`, ticked every 60 s by the supervisor) runs the forced-sampling harness into the

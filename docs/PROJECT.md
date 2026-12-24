@@ -29,7 +29,7 @@ in parallel and compare which entry rules actually add edge — see
 | Module | What it trades | Out of the box |
 |---|---|---|
 | **MEIC** | 0DTE **multiple-entry iron condors** on index products (SPX in the shipped example). Strike selection scaled to volatility, credit floors and OTM buffers, regime gates (VIX, VIX1D, ATR, dealer gamma / GEX), per-side stops. | On |
-| **Earnings** | **Defined-risk earnings plays** (iron fly, double calendar, iron condor, ATM calendar, directional credit spread, broken-wing butterfly), held overnight around a company's report. Paper-only. Needs [Dolt](#optional-extras). | On if Dolt is set up |
+| **Earnings** | **Defined-risk earnings plays** (iron fly, double calendar, iron condor, ATM calendar, directional credit spread, broken-wing butterfly), held overnight around a company's report. Trades on paper; its live path ships off and sends no order yet. Needs [Dolt](#optional-extras). | On if Dolt is set up |
 | **Flies** | 0DTE **net-credit butterflies** on SPX/XSP: whether the manufactured credit survives real costs, arm by arm. Built so a negative answer is a usable result. | Off. **Retired 2026-10-19.** |
 | **BWB** | A daily-laddered SPX **put broken-wing butterfly**, ~7 DTE, held to expiry; its arms differ only in whether and when a reversal-triggered add-on fires. | Off. **Retired 2026-11-08.** |
 | **Calendars** | Weekly **SPY double calendars**, an exit-parameter experiment. **Retired 2026-11-21.** | Off |
@@ -267,7 +267,7 @@ next.
 >
 > **Know every way an order can be placed.** There are four: **MEIC**, **flies**, **bwb** and the **ladder** (flies and bwb retired and off by default; the ladder in dry-run and off) each have a live loop behind gates of their own. The
 > loops trade on their own once started, without asking again: they are
-> supervisor jobs that run for as long as that day's arm is valid. Earnings is paper-only. The orchestrator never places an order
+> supervisor jobs that run for as long as that day's arm is valid. Earnings has a live path that ships off and sends no order yet. The orchestrator never places an order
 > itself, but "the automation won't trade for me" stops being true the moment one of those gates is
 > open.
 >

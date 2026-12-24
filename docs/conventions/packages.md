@@ -16,10 +16,16 @@ what it may write. The package's own CLAUDE.md holds the detail.
   (the supervisor's `meic-live` job while that day's arm
   record is valid, self-disarming at 17:00) and sized from the config's `live` block, which may name
   one arm (`live.arm`).
-- **packages/earnings** — earnings-play trading module (defined-risk strategies). **Paper-only since
-  v0.12.0:** it places no order and has no live gate; the supervisor's `earnings-paper` job runs it
-  (no agent session). A leftover `enable_live_trading` or `live` key in its config is ignored and
-  `run.py doctor` flags it. `earnings_trades.db` is the history of the earlier live orders.
+- **packages/earnings** — earnings-play trading module (defined-risk strategies). Paper by
+  default; the supervisor's `earnings-paper` job runs it (no agent session). Its live path
+  (`live_loop.py`) takes one contract of each iron condor picked from the paper arm
+  `filtered:iron_condor`. It ships off and in dry-run, and **it sends no order whatever
+  `live.dry_run` says**: it asks the broker for a dry run of each order and journals the answer in
+  its own ledger, `live_trades.db`. The gate is `live.enabled` with `live.gate0_confirmed`, a per-day
+  arm, a designated account (the shared one only) and four limits with no default. Nothing schedules
+  it, and `--arm` refuses until the suite config declares a job for it. A leftover
+  `enable_live_trading` in its config is ignored and `run.py doctor` flags it. `earnings_trades.db`
+  is the history of the orders placed before v0.12.0.
 - **packages/gex** — the live GEX engine and spot-trail recorder; it computes and records, the console
   renders.
 - **packages/streamer** — the **single** producer of the shared stream cache every module reads.

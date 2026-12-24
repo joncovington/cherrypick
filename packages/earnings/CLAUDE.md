@@ -8,10 +8,9 @@ refuses a ledger that still says `profile` (`scripts/arm_column_migrate.py --onl
 > measurement boundaries: [docs/measurement-boundaries.md](docs/measurement-boundaries.md); suite-wide
 > context: the root [documentation index](../../docs/README.md).
 
-The cherrypick **Earnings** module runs options structures around earnings reports. **It is
-paper-only since v0.12.0**: it places no live order and has no live gate, arm or kill criteria, and a
-leftover `enable_live_trading` or `live` block in its config is ignored (`run.py doctor` says it can
-go). Seven strategies, **all defined-risk**: `iron_fly`, `double_calendar`, `iron_condor`, `atm_calendar`,
+The cherrypick **Earnings** module runs options structures around earnings reports. It trades on
+paper, and its live path **sends no order yet** (below). A leftover `enable_live_trading` in its
+config is ignored (`run.py doctor` says it can go). Seven strategies, **all defined-risk**: `iron_fly`, `double_calendar`, `iron_condor`, `atm_calendar`,
 `directional_credit_spread`, `broken_wing_butterfly`, `expected_move_butterfly`
 (`docs/05-strategies.md`, the one strategy table). `expected_move_butterfly` is **paper only** and is
 never ranked as a symbol's best. `atm_calendar`, `double_calendar` and `broken_wing_butterfly` stay
@@ -66,6 +65,24 @@ the season review's filters keep, from 2026-12-21. The twin is saved after the c
 changes it; the arm is set apart from every pooled figure. Rules and timeline:
 [docs/measurement-boundaries.md](docs/measurement-boundaries.md).
 
+## The live path
+
+`live_loop.py` (arm, disarm, status, `--once`), `live_gates.py` (what must hold), `live_tick.py` (one
+tick), `live_select.py` (which condors), `live_orders.py` (what order, what price), `live_db.py` (the ledger, `live_trades.db`). It
+ships off and in dry-run, for iron condors only, one contract each. Full text:
+[docs/reference.md](docs/reference.md#the-live-path).
+
+- **No order is sent, whatever `live.dry_run` says.** `live_tick.dry_run_place` is the one submit and
+  asks for the broker's dry run; `BrokerAdapter`'s live gate never opens.
+- **The paper arm `filtered:iron_condor` picks; the live path never scans.** It reads that arm's
+  entries once a day, read-only, and writes nothing to the paper ledger.
+- **A limit, a missing arm or the halt flag stops entries, never management.** Only the live switch,
+  its attestation, `modules.earnings.enabled` and the account stop everything, and a position held
+  while one of those is unmet is `critical`.
+- **The four limits ship unset, and unset means no entry.** Never give one a default.
+- **It touches only its own orders** (client id `ern.`) and never adopts a position.
+- **The account is the shared one** (`credentials.live_account`); earnings takes no designation.
+
 ## The exit arms
 
 `exit:protect-breakeven:iron_condor` and `exit:hold-3:expected_move_butterfly` (`exit_arm.py`) twin
@@ -89,8 +106,8 @@ against it (the verdict reads strat_test books alone), and the loop no longer ma
 - **Runtime paths resolve only through `cherrypick/earnings/paths.py`**; never rebuild a `data/…` path
   relative to the package. The console resolves the same paths itself and never imports this package.
 - **The orchestrator boundary is strict:** subprocess-driven paper collection and ledger reads only;
-  it never edits this module's code or config and never touches an order. The broker session is
-  read-only.
+  it never edits this module's code or config and never touches an order. The paper loop's broker
+  session is read-only.
 - **Two couplings — don't change silently:** the paper DB path and its `trades` schema (read through
   the `"earnings"` adapter), and the `earningsagent` keyring service.
 Full text: [docs/reference.md](docs/reference.md), same heading.
@@ -106,6 +123,7 @@ risk; avoid correlated entries by hand via `correlation_block_list`. The suite-w
 
 ## Database
 
+`live_trades.db` is the live path's own ledger (`live_db.py`); no paper surface reads it.
 `earnings_trades.db` (historic) and `paper_trades.db` share one schema; all access goes through `db.py`
 / `db_paper.py`, which migrate additively on every connection.
 

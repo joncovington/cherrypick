@@ -35,7 +35,8 @@ wholesale with **`$CHERRYPICK_HOME`**. Nothing runtime lands in a source checkou
   data/meic/paper_trades.db       # MEIC paper ledger (ic_trades)   ← orchestrator reads this
   data/meic/meic_trades.db        # MEIC live ledger (read only by `report --live`)
   data/earnings/paper_trades.db   # Earnings paper ledger (trades)  ← orchestrator reads this
-  data/earnings/earnings_trades.db# Earnings historic live ledger (the earlier live orders)
+  data/earnings/earnings_trades.db# Earnings' orders from before v0.12.0 (nothing writes it)
+  data/earnings/live_trades.db    # Earnings live-path ledger (dry runs and the arm's journal; sends no order yet)
   data/earnings/{earnings,options,stocks}/  # the optional Dolt clones (the `dolt` capability)
   data/flies/paper_trades.db      # Flies paper ledger (fly_positions / fly_books)
   data/flies/live_trades.db       # Flies live ledger (the live pilot writes here; armed per day)
@@ -92,7 +93,7 @@ configure their own engine and nothing else:
 | `~/.cherrypick/config.json` | Orchestrator | `capabilities` (`claude`, `dolt` — see below); which modules are enabled + their `path` and `live_db`; the per-module `paper` block (`paper_db`, `trade_schema`, tick argv and cadence, entry/exit times) and `calibration`; the top-level `streamer` (the standalone producer), `services` (background daemons like the gex recorder) and `console`; `watchdog`, `eval_activity`, `trade_notify`, `status_digest`, `flies_payoff_post`, `notify`; `review`, `morning` (the overview), `technicals`, `market_report`; `data_epoch`, `log_archive`, `backup`, `config_backup`; `advisor`, `reconcile`; timezone. |
 | `~/.cherrypick/config/meic.json` | MEIC | `symbols`, delta/VIX bands, wing widths, credit floors, entry/exit windows, stop policy, regime thresholds, cash-settled set, deploy-limit pct, and the `live` block for the live loop (armed per day via `/live-meic-start`; `live.symbol`, `live.arm`, its caps and breakers). |
 | `~/.cherrypick/config/meic.risk.json` | MEIC | The arm registry (`active_profile`, `profiles`). Read from `$MEIC_RISK_CONFIG` if set, else this file, else the shipped control-only `packages/meic/config.risk.example.json`; a machine's arms are its own configuration, never the repo's. |
-| `~/.cherrypick/config/earnings.json` | Earnings | `available_capital_paper_mode`, position caps, entry/close windows, correlation block list, liquidity gates, per-strategy tuning, named profiles. |
+| `~/.cherrypick/config/earnings.json` | Earnings | `available_capital_paper_mode`, position caps, entry/close windows, correlation block list, liquidity gates, per-strategy tuning, named profiles, and the `live` block for the live path (ships off, in dry-run, with its limits unset; it sends no order yet). |
 | `~/.cherrypick/config/flies.json` | Flies | `symbols`, wing/increment scaling, entry gates and floors, the experiment `arms`, and the `live` block for the narrow live pilot (armed per day via `/live-flies-start`, one arm / one symbol, sized by the `live.max_open_margin_dollars` cap, self-disarming at `live.disarm_time`). |
 | `~/.cherrypick/config/bwb.json` | BWB | The ladder's structure and strikes, the books and their add-on triggers, the opt-in call-wall book, and the `live` block for the narrow live path (armed per day via `/live-bwb-start`). |
 | `~/.cherrypick/config/calendars.json` | Calendars | Symbols (`SPY`), OCC roots, settlement style per symbol, the declared ex-dividend calendar, books. Retired; the module is off in the orchestrator config by default. |
@@ -223,7 +224,7 @@ quantity, capital_at_risk (defined max loss), entry_cost/exit_cost, entry_contex
 
 > **Two couplings the orchestrator depends on — don't change silently:** each module's **paper DB path**
 > + **schema** (read through the `meic_ic` / `earnings` adapter), and its **keyring service** + account
-> designation (used by `connect`/`account`/`reconcile`; earnings has no live account to designate). Renaming a DB or altering a schema
+> designation (used by `connect`/`account`/`reconcile`; earnings uses the shared account and takes none of its own). Renaming a DB or altering a schema
 > breaks cross-module `report`/`calibrate`.
 
 ## The settings surface

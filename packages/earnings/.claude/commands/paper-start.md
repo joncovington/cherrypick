@@ -14,7 +14,7 @@ initial Week 0 validation (confirm every strategy constructs, sizes,
 cost-adjusts, persists, and closes with no error) and for every day of the
 Weeks 1-8 accumulation phase — re-invoke it daily. It never touches
 `db.py`, places no order, and writes only to the isolated strat_test books
-in the shared paper database. Earnings is paper-only since v0.12.0.
+in the shared paper database.
 
 ## What to do when this command runs
 

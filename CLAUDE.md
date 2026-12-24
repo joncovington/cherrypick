@@ -19,7 +19,8 @@ Packages: `packages/orchestrator`, `packages/meic`, `packages/earnings`, `packag
   or read-only. ladder's live path ships in dry-run and off (#1337): with `live.dry_run` true it
   journals the orders it would send and places nothing. Its arm is per-day too unless the
   hand-set, guarded `live.arm_persists` is true, when an arm stands every trading day until a person
-  disarms it.
+  disarms it. earnings has a live path for one iron-condor arm that ships off and in dry-run and
+  sends no order yet: it journals the broker's dry run of each one.
 - **orchestrator** drives modules by subprocess, never by import. It places no order and never flips
   a live gate. It runs a live loop only while that day's human-written arm record is valid, or
   ladder's standing arm record (MEIC's also runs unarmed, to manage its book; only entries need the

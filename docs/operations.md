@@ -83,7 +83,7 @@ shows and which is healthy. "Default" means what `config.example.json` ships.
 
 The flies, bwb, pmcc and curve jobs above are derived only while that module is switched back on
 (`modules.<name>.enabled`); with the module off they do not appear in `status` at all, and a retired
-live module refuses to arm. Earnings has no live job: it is paper-only. Your own scheduled reports are the `external-<id>` jobs below.
+live module refuses to arm. Earnings has no live job: its live path sends no order yet, and nothing schedules it. Your own scheduled reports are the `external-<id>` jobs below.
 
 **Reports, data and the AI**
 

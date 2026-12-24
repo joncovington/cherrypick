@@ -1,6 +1,6 @@
 """SQLite persistence for EarningsAgent's historic live ledger (`earnings_trades.db`).
 
-Earnings placed real orders until v0.12.0 and is paper-only now: nothing in the package opens a
+Earnings placed real orders until v0.12.0 and has sent none since: nothing in the package opens a
 position here any more. The ledger and this module stay so the closed history remains readable
 (reports, the console) and the schema stays in step with db_paper.py.
 

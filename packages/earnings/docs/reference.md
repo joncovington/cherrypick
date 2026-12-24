@@ -141,6 +141,34 @@ Strategy-specific options: `docs/05-strategies.md` and `config.example.json`.
   by hand through `/paper-trading-start`) is a standalone analysis tool that records to the paper
   ledger and places nothing.
 
+## The live path
+
+`python -m cherrypick.earnings.live_loop` with `--status`, `--arm --confirm YES`, `--disarm` or
+`--once`. It trades iron condors, one contract each, and it ships off, in dry-run and with its limits
+unset ([the `live` block](03-configuration.md#live)). **It sends no order whatever `live.dry_run`
+says:** each order goes to the broker's dry run and the answer into the journal.
+
+- **Which condors.** The paper arm `filtered:iron_condor` picks. At `select_at` the tick reads that
+  arm's entries of the day from the paper ledger, read-only and once, and drops any whose filter could
+  not be scored or whose report time was assumed. The limits then take the rest,
+  highest paper score first. A twin that lands later is journaled and not entered. A day the paper scan did not run enters nothing.
+- **The gates.** `live.enabled`, `live.gate0_confirmed`, `modules.earnings.enabled` and a designated
+  account block everything, and no broker is read while one is unmet. The arm record, the four limits,
+  the kill block, the halt flag and a half day block new entries only. `--status` lists each one.
+- **The arm** lasts one day, needs a literal `YES`, and ends at `disarm_at`. `--arm` refuses while the
+  halt flag is up, while the live switch, its attestation or `modules.earnings.enabled` is unmet, and
+  while the suite config declares no `live` job for earnings,
+  since nothing would tend the arm. No such job ships.
+- **A tick** checks the gates, sweeps the broker for working orders of its own (client id `ern.`) it has no
+  record of, compares its open positions with the broker's, works exits, then selects and enters. A
+  sweep or comparison that cannot be read, or does not agree, stops that tick's orders. It never
+  touches another module's order and never adopts a position.
+- **Exits** are the paper loop's (`management.evaluate`), with the same patience for a wide spread.
+- **The account** is the shared one. Earnings takes no designation of its own.
+- **The ledger** is `live_trades.db`, in the paper ledger's schema plus the orders, fills, selections
+  and decisions of the live path. No paper surface reads it. While it exists, the module's stream
+  request also asks for the legs of its open positions.
+
 ## Orchestrator & shared core
 
 - **`cherrypick.core` is an installed dependency** (`packages/core`): `fees` (via `costs.py`),
@@ -161,15 +189,16 @@ Strategy-specific options: `docs/05-strategies.md` and `config.example.json`.
   **paper** collection and reads the paper ledger for cross-module reporting. It **never edits this
   module's code or config and never places, cancels, adjusts or closes an order**. Its one config
   action is onboarding (`cherrypick connect`), delegating to this module's credential tool for
-  keyring service `earningsagent` — configuration only. The broker session is read-only: quotes and
-  chains, no orders.
+  keyring service `earningsagent` — configuration only. The paper loop's broker session is read-only:
+  quotes and chains, no orders.
 - **Two couplings — don't change silently:** (1) the paper DB path (the orchestrator's `paper_db`
   points at it) and its `trades` schema, read through the `"earnings"` adapter by `report`/`calibrate`;
   (2) the `earningsagent` keyring service (`connect`).
 
 ## Database
 
-`earnings_trades.db` and `paper_trades.db` (same schema, wholly separate), in the data home. All
+`earnings_trades.db` and `paper_trades.db` (same schema, wholly separate), in the data home;
+`live_trades.db` is the live path's own (`live_db.py`, above). All
 access through `db.py` / `db_paper.py`, which apply idempotent `ALTER TABLE ADD COLUMN` migrations
 (`_MIGRATIONS`) on every connection.
 
