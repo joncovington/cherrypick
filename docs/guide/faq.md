@@ -88,8 +88,8 @@ read why it was retired first.
 
 ### Can I trade earnings plays live?
 
-No. The earnings module is paper-only: it has no live gate, and a leftover
-live setting in its config is ignored.
+Not yet. The earnings module has a live path for iron condors, but it ships off and sends no order:
+switched on, it only asks the broker for a dry run of each order and writes down the answer.
 
 ## Day to day
 

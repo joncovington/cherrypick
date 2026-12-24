@@ -37,10 +37,12 @@ than guessing — not a reason to fail a scheduled run.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 from cherrypick.core import streamrequests as _sr
 
+from cherrypick.earnings import live_db
 from cherrypick.earnings import paths as _paths
 
 _MODULE = "earnings"
@@ -54,12 +56,19 @@ LEG_QUERY = (
     "JOIN trades t ON t.order_id = s.order_id "
     "WHERE t.closed_at IS NULL"
 )
+# The live ledger's underlyings ride along: `write` is handed the paper positions' only.
+LIVE_QUERY = LEG_QUERY + " UNION SELECT symbol FROM trades WHERE closed_at IS NULL"
 
 
 def leg_sources(db_path: Path | None = None) -> list[dict]:
-    """The producer's dynamic subscription spec for this module's open legs: the paper book's
-    ``open_leg_symbols``. Earnings is paper-only since v0.12.0, so there is no second ledger."""
-    return [_sr.leg_source(db_path or _paths.paper_db_path(), LEG_QUERY)]
+    """The producer's dynamic subscription spec for this module's open legs: the paper ledger's, and
+    the live ledger's once that file exists. A live position can outlast its paper twin, whose close
+    would otherwise drop the legs and the underlying the live exits read."""
+    sources = [_sr.leg_source(db_path or _paths.paper_db_path(), LEG_QUERY)]
+    live = live_db.ledger_path()
+    if os.path.exists(live):
+        sources.append(_sr.leg_source(live, LIVE_QUERY))
+    return sources
 
 
 def write(symbols, db_path: Path | None = None) -> Path:

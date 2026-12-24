@@ -104,6 +104,22 @@ GUARDED: dict[str, dict[str, str]] = {
         "/live/max_open_dollars": "live dollar ceiling — hand-edit deliberately, never from here",
         "/live/drawdown_breaker_frac": "live buy breaker — hand-edit deliberately, never from here",
     },
+    # earnings' live path ships off and in dry-run. The whole block is guarded: its times decide which
+    # paper trades are seen and when an entry stops, so they are live settings here, not schedule.
+    "earnings": {
+        "/live/enabled": "earnings live is armed per day from a terminal; this flag is a hand-edited step",
+        "/live/gate0_confirmed": "a human attestation string — write it by hand, with the checklist open",
+        "/live/dry_run": "whether earnings sends real orders — hand-edit deliberately, never from here",
+        "/live/validate_dry_run": "whether the broker checks each dry-run order — hand-edit deliberately",
+        "/live/max_trade_dollars": "live worst case per trade — hand-edit deliberately, never from here",
+        "/live/max_total_dollars": "live worst case in all — hand-edit deliberately, never from here",
+        "/live/max_positions": "live position cap — hand-edit deliberately, never from here",
+        "/live/floor_share": "the lowest credit a live entry takes — hand-edit deliberately, never here",
+        "/live/kill": "the kill criteria — dated and written by hand, never here",
+        "/live/select_at": "when live picks from the paper scan — hand-edit deliberately, never from here",
+        "/live/entry_cutoff": "when live entries stop — hand-edit deliberately, never from here",
+        "/live/disarm_at": "when the day's arm ends — hand-edit deliberately, never from here",
+    },
     "bwb": {
         "/live/enabled": "bwb live is armed per-day via /live-bwb-start; this flag is a plan-rung step",
         "/live/gate0_confirmed": "a human attestation string — write it by hand, with the plan doc open",

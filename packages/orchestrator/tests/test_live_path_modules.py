@@ -6,6 +6,7 @@ would be shown as paper only, so the set is checked against the packages on disk
 by hand alone.
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -28,9 +29,11 @@ def test_the_set_is_every_package_with_a_live_loop():
     assert set(cfgmod.LIVE_PATH_MODULES) == found
 
 
-def test_earnings_is_not_a_live_path():
-    assert "earnings" in cfgmod.PAPER_ONLY_MODULES
-    assert not cfgmod.has_live_path("earnings")
+def test_earnings_has_a_live_path_that_ships_off():
+    doc = json.loads((PACKAGES / "earnings/config/config.example.json").read_text(encoding="utf-8"))
+    assert cfgmod.has_live_path("earnings")
+    assert cfgmod.live_trading_enabled(doc, "earnings") is False
+    assert doc["live"]["dry_run"] is True
 
 
 def test_the_live_ops_views_carry_it(tmp_path, monkeypatch):

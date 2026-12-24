@@ -28,7 +28,7 @@ Paper and live books are strictly separated: separate SQLite files. Even a paper
 ### The four live-order paths, and what actually gates each
 
 Know all four before opening any of them. **They do not share one gate**, and "gated behind
-`enable_live_trading`" is true of only one (MEIC). Earnings is paper-only and has no live path:
+`enable_live_trading`" is true of only one (MEIC). Earnings has a live path that sends no order yet; it is described under the table:
 
 | Path | Code | What gates it |
 |---|---|---|
@@ -40,6 +40,14 @@ Know all four before opening any of them. **They do not share one gate**, and "g
 MEIC, flies and BWB are **loops**: once the gate is open they act on their own schedule without asking
 again. The ladder's `ladder-live` job ticks the same way once armed; while `live.dry_run` is true, its
 shipped value, it places nothing.
+
+**Earnings** (`earnings/live_gates.py`, `live_loop.py`, `live_tick.py`) takes iron condors from the
+paper arm `filtered:iron_condor`, one contract each. It is not a fifth way to place an order: every
+order it builds goes to the broker's dry run and into the journal, whatever `live.dry_run` says. Its
+gates are in place. `live.enabled`, a `live.gate0_confirmed` attestation, `modules.earnings.enabled`
+and a designated account block everything. The per-day arm record, the four limits, the kill block,
+the halt flag and a half day block new entries only, so an open position is managed without them.
+Nothing schedules it, and `--arm` refuses until the suite config declares a job for it.
 
 **Arming from a terminal.** The live loops arm the same way, with or without Claude Code. A person runs
 `python -m cherrypick.<meic|flies|bwb|ladder>.live_loop --arm --confirm YES`: it prints `DISCLAIMER.md` verbatim and
@@ -75,7 +83,7 @@ The **only** live-adjacent action the orchestrator performs is onboarding *confi
 
 - `connect --module <m>` runs the module's **own** hidden-input credential tool for the OAuth bearer
   secrets — the orchestrator never sees or stores `client_secret` / `refresh_token`.
-- `account --module <m>` selects **which account** a module trades in when live (meic, flies, bwb; earnings is paper-only), writing that account's
+- `account --module <m>` selects **which account** a module trades in when live (meic, flies, bwb; earnings uses the shared account and takes no designation of its own), writing that account's
   `ACCOUNT_NUMBER` into the module's keyring (service = its `keyring_service`), checked against the
   broker's own list. The settings editor shows that account masked but refuses to set or delete it.
   `account` refuses to set or clear it while that module's live loop is armed today or its live book
@@ -96,7 +104,7 @@ only mutating HTTP surface — every dashboard here is GET-only. Two things make
 
 - **Guarded live-trading fields are read-only, both ways.** `enable_live_trading`, flies' and bwb's
   `live.enabled`/`live.gate0_confirmed`, bwb's `live.arm` and its live floor, caps and breakers, MEIC's
-  `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps and breakers, and every live
+  `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps and breakers, earnings' whole `live` block, and every live
   loss/deploy-limit field are locked in the UI and refused server-side on both write paths (a
   field-level edit and a raw-text save). This surface can arm nothing and disarm nothing — the
   deliberate paths above (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, hand-editing a gate with the plan

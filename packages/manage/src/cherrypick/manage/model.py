@@ -11,7 +11,8 @@ the buying power a defined-risk trade holds in a cash account; a worst case stil
 range's edge is unbounded (a naked call), stated, never a number.
 
 Against the ruleset's candidate caps (`portfolio.candidates`): the worst case as a share of net liq
-(`per_trade_risk_pct`), the name's worst case with it (`notional_per_name_pct`, by the account's
+(the legs' shape's own in `per_trade_risk_pct_by_shape`, else `per_trade_risk_pct`), the name's worst
+case with it (`notional_per_name_pct`, by the account's
 kind), and buying power in use with it (the cash account's total cap, else `max_buying_power_pct`).
 And the name's implied vol against its 30-day realised, shown beside each other: the one edge a
 short option has, never ranked on.
@@ -28,6 +29,8 @@ from cherrypick.manage import candidates as _candidates
 from cherrypick.manage import payoff as _payoff
 from cherrypick.manage import pmcc as _pmcc
 from cherrypick.manage import rollcheck as _rollcheck
+from cherrypick.manage import rules as _rules
+from cherrypick.manage import shapes as _shapes
 
 MULTIPLIER = 100.0
 WIDE = 121
@@ -228,11 +231,12 @@ def model(
     def share(v: float | None) -> float | None:
         return None if v is None or not net_liq else round(v / net_liq, 4)
 
+    shape = _shapes.classify(new, -net)
     caps = [
         {
             "label": "this trade's worst case / net liq",
             "value": share(risk),
-            "cap": _f(cands.get("per_trade_risk_pct")),
+            "cap": _rules.per_trade_risk_pct(cands, shape) if "per_trade_risk_pct" in cands else None,
         },
         {
             "label": f"{name}'s worst case with it / net liq",
@@ -251,6 +255,7 @@ def model(
         "ok": True,
         "session": evaluation["session"],
         "underlying": name,
+        "shape": shape,
         "spot": spot,
         "model": "european" if european else "american",
         "legs": rows,

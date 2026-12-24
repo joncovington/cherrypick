@@ -649,3 +649,30 @@ def test_a_margin_account_always_takes_the_put_spread_form():
     margin = {"margin_or_cash": "Margin", "type_name": "Individual"}
     fit = _fit({"AAA": {**base, "cs": cs}}, available=1_000_000.0, kind=margin)["AAA"]["jade_lizard"]
     assert fit and {f["form"] for f in fit.values()} == {"defined"}
+
+
+def _capped(**by_shape):
+    over = {"per_trade_risk_pct_by_shape": {k.replace("_", " "): v for k, v in by_shape.items()}}
+    rules, warnings = _rules.effective({"portfolio": {"candidates": over}})
+    assert warnings == []
+    return rules
+
+
+def test_a_shapes_own_risk_cap_sizes_that_structure_alone():
+    book = _book(net_liq=60_000.0)
+    rows = {r["kind"]: r for r in _rows(_suggest({"AAA": _entry()}, book, rules=_capped(naked_put=0.02)))}
+    shared = {r["kind"]: r for r in _rows(_suggest({"AAA": _entry()}, book))}
+    put = rows["short_put"]
+    assert put["risk_cap_pct"] == 0.02 and put["binding"] == "per-trade risk"
+    assert put["units"] < shared["short_put"]["units"]
+    assert put["units"] * put["per_unit"]["stress_loss"] <= 1_200.0
+    assert rows["put_spread"]["units"] == shared["put_spread"]["units"]
+    assert rows["put_spread"]["risk_cap_pct"] == shared["short_put"]["risk_cap_pct"] == 0.03
+
+
+def test_a_narrowed_spread_is_held_to_the_credit_spreads_cap():
+    # $2,000: the shared 3% is $60, the credit spread's own 5% is $100.
+    entry = _entry(strikes=[x / 2 for x in range(70, 131)])
+    out = _suggest({"AAA": entry}, _book(net_liq=2_000.0), rules=_capped(credit_spread=0.05))
+    alt = next(r["alternative"] for r in out["too_big"] if r["kind"] == "short_put" and r.get("alternative"))
+    assert alt["risk_cap_pct"] == 0.05 and 60.0 < alt["per_unit"]["max_loss"] <= 100.0

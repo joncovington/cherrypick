@@ -29,7 +29,8 @@ which your broker is required to give you.
 ## Live trading places real, irreversible orders
 
 The live paths — MEIC, flies and BWB (the last two retired and off by default) each have a live loop — send **real orders to a real brokerage account with real money**. They are **off by
-default** and each needs its own deliberate switch. If you turn one on:
+default** and each needs its own deliberate switch. The earnings module has a live path that sends no
+order yet; it too is off by default. If you turn one on:
 
 - **You are solely responsible for every order** it places, every position it holds, and every loss.
 - **Software fails.** Bugs, stale or missing market data, a stalled data feed, network or broker

@@ -87,9 +87,14 @@ describe("module live gates", () => {
     expect(readModuleGate(config, "pmcc")).toMatchObject({ liveEnabled: true, livePath: false });
   });
 
-  it("earnings is never live, whatever a leftover switch in its file says", () => {
-    writeModuleConfig("earnings", { enable_live_trading: true, live: { enabled: true } });
-    expect(readModuleGate(config, "earnings")).toMatchObject({ liveEnabled: false, livePath: false });
+  it("earnings reads its live block alone, never the old top-level switch", () => {
+    expect(readModuleGate(config, "earnings")).toMatchObject({ liveEnabled: null, livePath: true });
+    writeModuleConfig("earnings", { enable_live_trading: true });
+    expect(readModuleGate(config, "earnings")).toMatchObject({ liveEnabled: false, livePath: true });
+    writeModuleConfig("earnings", { enable_live_trading: true, live: { enabled: false } });
+    expect(readModuleGate(config, "earnings")).toMatchObject({ liveEnabled: false });
+    writeModuleConfig("earnings", { live: { enabled: true } });
+    expect(readModuleGate(config, "earnings")).toMatchObject({ liveEnabled: true });
   });
 
   it("carries the module's own switch from the suite config", () => {

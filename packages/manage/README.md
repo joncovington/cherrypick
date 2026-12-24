@@ -625,7 +625,7 @@ published evidence. Ideas carry no evidence grade because none is a rule; they s
   a plain-English paragraph on how a change would help, with the matrix's row now before and after
   (the history row where there is one) and theta. Five kinds: broad indexes held together over a
   budget (closing the biggest), one trade's income from a short leg about to expire (closing it),
-  trades over the per-trade cap (each resized to the cap), the cheap call side sold beside rich puts
+  trades over the per-trade cap, their shape's own where it has one (each resized to the cap), the cheap call side sold beside rich puts
   (the calls dropped), and expiries over a planning target (no model: the change is where the next
   trades go). An effect can make a cell worse, since dropping a side moves risk rather than removing
   it, and the figures say so. Thresholds are ours, with no published evidence; ideas size, place and
@@ -679,7 +679,7 @@ that clears every cap, all scaled by net liq:
 
 | Cap | Default |
 |---|---|
-| per-trade risk: a spread's max loss, a short put's stress loss (the name's 1st-percentile move over the holding period, at expiry, less the credit) | 3% of net liq |
+| per-trade risk: a spread's max loss, a short put's stress loss (the name's 1st-percentile move over the holding period, at expiry, less the credit) | 3% of net liq (`per_trade_risk_pct`), or the shape's own share in `per_trade_risk_pct_by_shape` |
 | a short put's notional (strike × 100) per name | 25% of net liq in a cash account or IRA, 50% on margin |
 | buying power used after the trade | the reading's cap (`bands.buying_power`: VIX-scaled on margin, 80% on a cash account), else 50% |
 | cash account: a short put's strike added to short puts and shares held | 65% of net liq (`bands.stock_exposure`) |
@@ -687,6 +687,15 @@ that clears every cap, all scaled by net liq:
 | beta-weighted delta | stays inside its band, or moves toward it |
 | theta | stays under the band's ceiling |
 | one name's theta | under 25% of the theta the account may carry |
+
+**A shape's own risk cap** (`portfolio.candidates.per_trade_risk_pct_by_shape`). One share of net liq is
+shared by every trade; a shape with a number here takes that instead, for example
+`"debit spread": 0.01`. `null`, or a shape left out, takes the shared one. The names are the ones manage
+gives a trade (`shapes.NAMES`): a short put is a `naked put`, either vertical sold is a `credit spread`,
+and a variant in brackets, `jade lizard (put wing)`, follows its base shape unless it has its own entry.
+A name manage never uses, or a share outside 0 to 1, is reported and the shared cap stands. It sizes the
+income trades and the time spreads, and judges held trades (the matrix ideas) and a modelled one. The
+`risk.oversize` rule has its own budget (`risk.max_risk_pct`) and is not changed by it.
 
 Buying power follows the account kind: cash or an IRA secures a put at its strike, Reg T margin takes
 its formula, and portfolio margin is not modelled. The list is by symbol: with no
@@ -757,7 +766,8 @@ of the gap), each gated as one order by the leg bars and a natural fill within 1
 number on a row is modelled at each leg's own IV: profit at the short's expiry flat, up 5% and down 10%,
 the breakeven and 25%-loss price-stop bands, the take profit, value stop and roll date.
 
-Sizing reuses the candidates' caps (`candidates.size`: per-trade risk, the delta band), with three
+Sizing reuses the candidates' caps (`candidates.size`: per-trade risk, a calendar's or diagonal's own
+where `per_trade_risk_pct_by_shape` sets one, and the delta band), with three
 differences. A debit spread's max loss is its debit, so the debit is its risk, its buying power and its
 notional. The book's own buying-power band and theta caps are set aside for this block's ceiling
 (`portfolio.time_spreads.max_bp_share`, 60%), since the theta caps are a short-premium book's gamma
@@ -801,7 +811,7 @@ alone: the net credit or debit, the model's delta and theta per day, and the wor
 nearest expiry from zero to three times today's price (the buying power a defined-risk trade holds
 in a cash account; a worst case still falling at three times is unbounded, stated, never a number).
 Against the candidate caps (`portfolio.candidates`, by the account's kind): the worst case over net
-liq, the name's worst case with it, and buying power in use with it. The name's implied vol and its
+liq, held to the cap of the shape the legs make, the name's worst case with it, and buying power in use with it. The name's implied vol and its
 30-day realised are shown beside each other, never ranked on. Advice only: nothing is sent.
 
 ## Needs a look

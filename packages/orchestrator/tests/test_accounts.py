@@ -340,7 +340,7 @@ def test_earnings_refuses_an_account_designation_and_writes_nothing(env):
     _, cfg = env
     before = json.dumps(_FakeStore._mem, sort_keys=True)
     out = accounts.set_account(cfg, "earnings", "6666")
-    assert out == {"ok": False, "error": "earnings is paper-only since v0.12.0; it needs no trading account."}
+    assert out["ok"] is False and "suite-wide designated account" in out["error"]
     assert json.dumps(_FakeStore._mem, sort_keys=True) == before
 
 
@@ -354,4 +354,4 @@ def test_the_account_command_exits_non_zero_for_earnings(env, capsys):
     with pytest.raises(SystemExit) as exc:
         cli.cmd_account(cfg, args)
     assert exc.value.code == 1
-    assert "paper-only since v0.12.0; it needs no trading account." in capsys.readouterr().out
+    assert "suite-wide designated account" in capsys.readouterr().out

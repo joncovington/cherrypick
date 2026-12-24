@@ -225,3 +225,24 @@ def test_the_entry_quote_fetch_surfaces_the_streamer_symbol(monkeypatch):
     assert out[occ]["streamer_symbol"] == ".GE260717C360", (
         "discarding this here is what left 64 trades unmappable to the stream cache"
     )
+
+
+def test_the_live_ledgers_legs_and_underlying_are_declared_once_it_exists(tmp_path, monkeypatch):
+    """A live position can outlast its paper twin, whose close stops the paper ledger declaring them."""
+    from cherrypick.earnings import live_db
+
+    monkeypatch.setenv("CHERRYPICK_HOME", str(tmp_path / "home"))
+    assert len(stream_request.leg_sources()) == 1
+    conn = live_db.connect()
+    for order_id, symbol, closed in (("A", "AAA", None), ("B", "BBB", 2.0)):
+        live_db.save_trade(
+            conn,
+            {"order_id": order_id, "symbol": symbol, "expiration": "2027-01-15", "closed_at": closed},
+        )
+        with conn:
+            conn.execute("INSERT INTO open_leg_symbols VALUES (?, ?)", (order_id, f".{symbol}270115C110"))
+    conn.close()
+    stream_request.write([])
+    live_source = stream_request.leg_sources()[1]
+    assert registry._is_single_select(live_source["query"])
+    assert set(registry._legs_from_source(live_source)) == {"AAA", ".AAA270115C110"}

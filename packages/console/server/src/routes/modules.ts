@@ -430,7 +430,7 @@ export function registerModuleRoutes(app: FastifyInstance, config: ConsoleConfig
     const word = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9:._-]{1,80}$/.test(v) ? v : null);
     return readTradeReport(config, mode, word(q["arm"]), word(q["symbol"]));
   });
-  // Earnings' trade-analysis report: paper only (the module has no live loop), so the route takes no
+  // Earnings' trade-analysis report: paper only (the live path sends no order yet), so the route takes no
   // `mode`; one scope of `data/earnings/trade_report-paper.json` as written, picked by `arm`.
   app.get("/api/earnings/trade-report", async (req) => {
     const q = (req.query as Record<string, unknown> | undefined) ?? {};

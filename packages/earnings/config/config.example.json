@@ -1,6 +1,22 @@
 {
+  "_live_note": "The live order path: iron condors only, one contract each, picked from the paper arm filtered:iron_condor. It ships off and in dry-run, and this version sends no order whatever dry_run says: it asks the broker for a dry run of each order and journals it. enabled and gate0_confirmed (who attested the gate, and when) are set by hand, and the day is armed with `python -m cherrypick.earnings.live_loop --arm --confirm YES`. The four limits have no default: max_trade_dollars and max_total_dollars are worst-case losses at the lowest credit an entry may take, max_positions counts open positions and working entries, and floor_share is that lowest credit as a share of the paper twin's (0 to 1). Until each is a number, nothing enters. kill holds the drawdown in dollars that stops new entries (hand_limit_dollars) and the date it was written (written). Times are ET: the paper scan is read once at select_at, nothing enters from entry_cutoff, the arm ends at disarm_at. Open positions are managed with or without the arm. No settings page may write this block.",
+  "live": {
+    "enabled": false,
+    "gate0_confirmed": "",
+    "dry_run": true,
+    "validate_dry_run": true,
+    "max_trade_dollars": null,
+    "max_total_dollars": null,
+    "max_positions": null,
+    "floor_share": null,
+    "kill": null,
+    "select_at": "15:45",
+    "entry_cutoff": "15:57",
+    "disarm_at": "16:00"
+  },
+
   "costs_header": "===== Costs & Sizing =====",
-  "_position_sizing_note": "available_capital_paper_mode is the simulated capital basis for the risk-cap checks (max_risk_per_trade_pct); no real broker balance is consulted. Earnings is paper-only since v0.12.0.",
+  "_position_sizing_note": "available_capital_paper_mode is the simulated capital basis for the risk-cap checks (max_risk_per_trade_pct); no real broker balance is consulted.",
   "available_capital_paper_mode": 10000,
   "max_contracts_per_leg": 1,
 

@@ -257,8 +257,11 @@ def live_packages() -> set[str]:
         "modules"
     ]
     found = set()
-    for path in sorted((REPO / "packages").glob("*/config.example.json")):
-        package = path.parent.name
+    packages = REPO / "packages"
+    for path in sorted(
+        [*packages.glob("*/config.example.json"), *packages.glob("*/config/config.example.json")]
+    ):
+        package = path.relative_to(packages).parts[0]
         doc = json.loads(path.read_text(encoding="utf-8"))
         live = doc.get("live")
         gated = "enable_live_trading" in doc or (isinstance(live, dict) and "enabled" in live)
@@ -274,13 +277,15 @@ def packages_without_a_mutant(mutants) -> set[str]:
 def test_every_package_that_can_place_a_live_order_has_a_guard_mutant():
     """A guard on a live-order path adds its mutant to the table in the same PR (working-rules.md); this
     is the floor under that rule: a live package with no mutant at all fails here."""
-    assert live_packages() >= {"meic", "ladder"}, "the discovery found nothing: fix it, do not skip it"
+    assert live_packages() >= {"meic", "ladder", "earnings"}, (
+        "the discovery found nothing: fix it, do not skip it"
+    )
     assert not packages_without_a_mutant(plugin.MUTANTS), sorted(packages_without_a_mutant(plugin.MUTANTS))
 
 
 def test_the_live_package_check_fails_when_a_package_loses_its_mutants():
-    """Shown to fire: the table with meic's mutants removed, and with ladder's, names that package."""
-    for package in ("meic", "ladder"):
+    """Shown to fire: the table with one live package's mutants removed names that package."""
+    for package in ("meic", "ladder", "earnings"):
         without = [m for m in plugin.MUTANTS if m.package != package]
         assert packages_without_a_mutant(without) == {package}
 

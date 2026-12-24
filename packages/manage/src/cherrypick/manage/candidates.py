@@ -38,7 +38,8 @@ Deltas are Black-Scholes on each strike's own IV, solved from its mid, as the sc
 The caps, each scaled by net liq, so the same rules size a larger account larger:
 
 - **per-trade risk** -- what one unit can lose: a spread's max loss; a short put's STRESS loss, the
-  name's own 1st-percentile move over the holding period at expiry, less the credit;
+  name's own 1st-percentile move over the holding period at expiry, less the credit. The share is the
+  structure's own in `per_trade_risk_pct_by_shape`, else the shared `per_trade_risk_pct`;
 - **notional per name** -- a short put's strike x 100 against a share of net liq that depends on the
   account (a cash account or IRA secures it in full; margin does not, which is why leverage is held
   by notional, not buying power);
@@ -70,6 +71,7 @@ from cherrypick.core import jadelizard, legbars
 
 from cherrypick.manage import portfolio as _portfolio
 from cherrypick.manage import pricing
+from cherrypick.manage import rules as _rules
 
 MULTIPLIER = pricing.MULTIPLIER
 
@@ -312,6 +314,7 @@ def unit(
     gamma = sum(q * MULTIPLIER * o["gamma"] for o, q in legs)
     return {
         "kind": kind,
+        "shape": SHAPES[kind],
         "credit": credit,
         "natural": natural,
         "working": working,
@@ -341,6 +344,13 @@ def account_basis(account_type: dict[str, Any] | None) -> str:
 # The caps that measure how full the book already is, not the trade: a candidate stopped by one of
 # these is WAITING -- it fits once positions close and free the room.
 SPREADS = frozenset({"put_spread", "call_spread"})
+#: Each structure's name in `shapes.NAMES`, which the per-shape risk caps are keyed by.
+SHAPES = {
+    "short_put": "naked put",
+    "put_spread": "credit spread",
+    "call_spread": "credit spread",
+    "covered_call": "covered call",
+}
 ROOM_CAPS = frozenset(
     {"buying power", "stock exposure", "spread risk", "theta ceiling", "expiry concentration"}
 )
@@ -434,6 +444,7 @@ def size(
         float(cfg["max_name_theta_share"]) * (theta_hi if theta_hi is not None else 0.003) * net_liq
     )
     notional_pct = float(cfg["notional_per_name_pct"]["margin" if basis != "cash" else "cash"])
+    risk_pct = _rules.per_trade_risk_pct(cfg, u["shape"])
     # A cash account's two parts of buying power (`portfolio.cash_bands`, absent on margin): a short
     # put adds its strike to the stock the account can be made to own, a spread its max loss to what
     # spreads hold.
@@ -448,7 +459,7 @@ def size(
     def breaks(n: int) -> str | None:
         if u["stress_loss"] is None:
             return "no stress reading"
-        if n * u["stress_loss"] > float(cfg["per_trade_risk_pct"]) * net_liq:
+        if n * u["stress_loss"] > risk_pct * net_liq:
             return "per-trade risk"
         if n * u["notional"] > notional_pct * net_liq:
             return "notional per name"
@@ -526,6 +537,7 @@ def _describe(
     underlying: str,
     units: int,
     binding: str | None,
+    risk_cap_pct: float,
 ) -> dict[str, Any]:
     return {
         "odds": spread_odds(s, u, underlying),
@@ -551,6 +563,7 @@ def _describe(
         ],
         "units": units,
         "binding": binding,
+        "risk_cap_pct": risk_cap_pct,
         "per_unit": {
             "credit": round(u["credit"], 2),
             "natural": round(u["natural"], 2),
@@ -749,7 +762,7 @@ def suggest(
                 continue
             max_units = int(s.get("max_units", cfg["max_units"]))
             units, binding = size(u, book, sym, cfg, basis, max_units, expiry_full=full)
-            row = _describe(s, u, entry, sym, units, binding)
+            row = _describe(s, u, entry, sym, units, binding, _rules.per_trade_risk_pct(cfg, u["shape"]))
             if units >= 1:
                 fits.append(row)
                 continue
@@ -757,7 +770,9 @@ def suggest(
             if s["kind"] in ("short_put", "put_spread", "call_spread"):
                 # The nearest version that fits: the same short strike, the widest long under the
                 # per-trade cap. Offered in the fits list itself when it sizes to a unit or more.
-                cap = float(cfg["per_trade_risk_pct"]) * (book.get("net_liq") or 0.0)
+                # It is a credit spread whatever it was narrowed from, so it takes that shape's cap.
+                spread_pct = _rules.per_trade_risk_pct(cfg, "credit spread")
+                cap = spread_pct * (book.get("net_liq") or 0.0)
                 min_share = float(cfg["spread_min_credit"])
                 legs_ = s["legs"]
                 own_width = (
@@ -772,7 +787,7 @@ def suggest(
                         a_units, a_binding = size(
                             au, book, sym, cfg, basis, int(cfg["max_units"]), expiry_full=full
                         )
-                        alt_row = _describe(alt, au, entry, sym, a_units, a_binding)
+                        alt_row = _describe(alt, au, entry, sym, a_units, a_binding, spread_pct)
                         row["alternative"] = alt_row
                         if a_units >= 1:
                             fits.append(alt_row)

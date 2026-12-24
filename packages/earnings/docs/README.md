@@ -1,7 +1,8 @@
 # cherrypick Earnings — documentation
 
 Guides for the cherrypick **Earnings** engine — automated, defined-risk earnings option trades built on
-a multi-strategy decision framework. Paper-only since v0.12.0; it places no order.
+a multi-strategy decision framework. It trades on paper; its [live path](reference.md#the-live-path) ships off and
+sends no order yet.
 
 > **Part of the [cherrypick](../../../README.md) suite.** This is the `cherrypick-earnings` module
 > (`packages/earnings`). It runs standalone from this folder for by-hand paper work, and is driven

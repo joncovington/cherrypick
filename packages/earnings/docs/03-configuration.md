@@ -28,7 +28,7 @@ it's what the code actually reads.
 
 | Key | Meaning |
 |---|---|
-| `enable_live_trading` | Removed in v0.12.0 and ignored if present: earnings is paper-only. `run.py doctor` warns while the key (or a `live` block) is still in your file; delete it. |
+| `enable_live_trading` | Removed in v0.12.0 and ignored if present: the live path's switch is `live.enabled`. `run.py doctor` warns while the key is still in your file; delete it. |
 | `available_capital_paper_mode` | Simulated NLV used for `max_risk_per_trade_pct` sizing checks. It never looks at your real tastytrade balance — size it to the capital you want the paper book to model. |
 | `max_contracts_per_leg` | Hard ceiling on contracts per leg, enforced in `cherrypick/earnings/sizing.py` regardless of what the risk budget would otherwise allow. A backstop against a sizing bug rather than a knob you'll usually touch. |
 | `max_concurrent_earnings_positions` | Account-wide cap on simultaneous overnight positions across every strategy. |
@@ -128,6 +128,29 @@ vs. historical move, bid-ask spread quality, IV rank/percentile), all visible pe
 or rejected — via `db.py`/`db_paper.py`'s `entry_reviews` table and the console's Earnings page.
 
 ---
+
+## `live`
+
+The live path's block ([how it works](reference.md#the-live-path)). It ships off, in dry-run and with
+its limits unset, and it sends no order whatever these say. Every key is set by hand: the settings
+editor shows the block and refuses to write it.
+
+| Key | Shipped | Meaning |
+|---|---|---|
+| `enabled` | `false` | The live switch. Only a literal `true` turns it on. |
+| `gate0_confirmed` | `""` | Who checked the gate, and when. Empty reads as not attested. |
+| `dry_run` | `true` | A missing key reads as true. No order is sent in either case. |
+| `validate_dry_run` | `true` | Ask the broker for a dry run of each order. `false` journals the order alone. |
+| `max_trade_dollars` | `null` | The most one condor may lose, at the lowest credit an entry may take. |
+| `max_total_dollars` | `null` | The same, over every open position and working entry. |
+| `max_positions` | `null` | Open positions and working entries together. |
+| `floor_share` | `null` | The lowest credit an entry may take, as a share of the paper twin's (above 0, up to 1). |
+| `kill` | `null` | `hand_limit_dollars`, the drawdown that stops new entries, and `written`, the date it was set. |
+| `select_at` | `15:45` | When the day's paper entries are read, once (ET). |
+| `entry_cutoff` | `15:57` | Nothing enters from here on. |
+| `disarm_at` | `16:00` | The arm ends. |
+
+Until all four limits and `kill` are set, nothing enters. Open positions are managed either way.
 
 ## `strat_test_portfolio`
 
