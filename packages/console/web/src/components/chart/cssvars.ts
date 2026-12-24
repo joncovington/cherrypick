@@ -16,7 +16,7 @@ export function getHex(name: string, fallback: string): string {
   return v;
 }
 
-/** The canvas-chart palette, read through getHex. Import `CANVAS` and destructure. */
+/** The canvas-chart palette and typefaces, read through getHex. Import `CANVAS` and destructure. */
 export function canvasPalette() {
   return {
     textMuted: getHex("--text-muted", "#9a9fa8"),
@@ -26,6 +26,8 @@ export function canvasPalette() {
     neg: getHex("--neg", "#f07d74"),
     amber: getHex("--amber-line", "#f59e0b"),
     accent: getHex("--accent", "#3761e1"),
+    textFace: getHex("--text-face", "sans-serif"),
+    numFace: getHex("--num-face", "monospace"),
   };
 }
 

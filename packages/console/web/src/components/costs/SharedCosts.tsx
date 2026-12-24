@@ -104,7 +104,7 @@ export function CostsBody({
         help={HELP}
       >
         {rows.map(([arm, m]) => (
-          <tr key={arm} style={arm === "every arm" ? { fontWeight: 600 } : undefined}>
+          <tr key={arm} style={arm === "every arm" ? { fontWeight: "var(--fw-strong)" } : undefined}>
             <td>{armLink && arm !== "every arm" ? <Link to={armLink(arm)}>{arm}</Link> : arm}</td>
             <td>{m.trades}</td>
             <td>{fmtCash(m.gross)}</td>

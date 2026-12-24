@@ -17,7 +17,7 @@ export function splashHtml(status: ConsoleStatus, url: string): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>cherrypick console</title><style>
   :root { --canvas:#0b0c0e; --surface:#131416; --border:#1f2125; --text:#f1f2f4; --muted:#9a9fa8; --accent-live:#d23f57; }
-  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #3d4653 transparent; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #2a2c31 transparent; }
   body { margin:0; height:100vh; display:flex; align-items:center; justify-content:center;
          background:var(--canvas); color:var(--text);
          font:14px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
@@ -28,7 +28,7 @@ export function splashHtml(status: ConsoleStatus, url: string): string {
   p { margin:0 0 18px; }
   .fix-label { color:var(--muted); font-size:12px; text-transform:uppercase;
                letter-spacing:.08em; margin-bottom:6px; }
-  code { display:block; padding:10px 12px; background:#0b0c0f; border:1px solid var(--border);
+  code { display:block; padding:10px 12px; background:#0b0c0e; border:1px solid var(--border);
          border-radius:6px; font:12.5px ui-monospace,SFMono-Regular,Consolas,monospace;
          color:var(--text); overflow-x:auto; white-space:pre; }
   .row { display:flex; align-items:center; gap:12px; margin-top:24px; }

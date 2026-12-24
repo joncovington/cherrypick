@@ -173,6 +173,8 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
   interface Overlay {
     y: number;
     color: string;
+    /** The words' colour, where the line's own is too dark to read. */
+    ink?: string;
     dash?: string;
     label: string;
     name: string;
@@ -184,7 +186,15 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
   const overlays: Overlay[] = [];
   const spotY = strikeY(spot);
   if (spotY !== null)
-    overlays.push({ y: spotY, color: "var(--accent)", name: "spot", label: `$${spot.toFixed(2)}`, side: "right", filled: false });
+    overlays.push({
+      y: spotY,
+      color: "var(--accent)",
+      ink: "var(--accent-text)",
+      name: "spot",
+      label: `$${spot.toFixed(2)}`,
+      side: "right",
+      filled: false,
+    });
   if (zeroGamma !== null) {
     const y = strikeY(zeroGamma);
     if (y !== null)
@@ -384,8 +394,8 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
                   y={o.y + 4}
                   textAnchor="middle"
                   fontSize={11.5}
-                  fontWeight={700}
-                  fill={o.filled ? "var(--canvas)" : o.color}
+                  fontWeight="var(--fw-strong)"
+                  fill={o.filled ? "var(--canvas)" : (o.ink ?? o.color)}
                   fontFamily="var(--num-face)"
                 >
                   {o.label}
@@ -414,7 +424,7 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
               zIndex: 5,
             }}
           >
-            <div style={{ fontWeight: 700, marginBottom: 2 }}>{hovered.strike}</div>
+            <div style={{ fontWeight: "var(--fw-strong)", marginBottom: 2 }}>{hovered.strike}</div>
             {values(hovered).map((v, j) => {
               const meta = seriesMeta(j);
               return (

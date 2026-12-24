@@ -218,7 +218,8 @@ a {
   text-decoration: none;
 }
 
-a:hover {
+/* No more specific than `a`, so a nav row or a button-like link that says "none" keeps it on hover. */
+a:where(:hover) {
   text-decoration: underline;
 }
 
@@ -7154,9 +7155,8 @@ select.text-input {
 }
 
 /* Live -> positions as cards (2026-11-04): a card per trade, its broker order chain down the card
-   as a timeline, open -> rolls -> "now, close at mid". The page's type follows the Backtest look
-   (Inter, JetBrains Mono figures; .pos-board joins that scope above). A losing trade is red: its
-   P&L, its bar and its card's edge. Opened, the chain and the evaluation sit in the shared lightbox. */
+   as a timeline, open -> rolls -> "now, close at mid". A losing trade is red: its P&L, its bar and
+   its card's edge. Opened, the chain and the evaluation sit in the shared lightbox. */
 .pos-board {
   display: flex;
   flex-direction: column;
@@ -10685,6 +10685,11 @@ button.chip[aria-pressed][data-hue="special"],
 .lk-sub {
   font-size: var(--fs-12);
   color: var(--text-muted);
+}
+/* Muted like the words beside it, so its underline is what says it is a link. */
+a.lk-sub {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .lk-li .att-chip {
   border-style: solid;

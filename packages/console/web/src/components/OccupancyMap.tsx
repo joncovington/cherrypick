@@ -187,7 +187,7 @@ function StrikeMap({ all, blocked }: { all: OccupancyLeg[]; blocked: ReadonlyMap
                             borderRadius: 3,
                             background: cell.sign > 0 ? LONG : SHORT,
                             color: "var(--canvas)",
-                            fontWeight: 600,
+                            fontWeight: "var(--fw-strong)",
                             // A strike that has actually refused something is
                             // ringed rather than recoloured: it is still an
                             // ordinary long or short, and the sign is the

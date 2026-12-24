@@ -44,9 +44,9 @@ const PAL = _pal();
  * listed below the chart, not drawn on it.
  */
 
-const UP = hexOf("--pos", "#3af3a0");
-const DOWN = hexOf("--neg", "#ee6760");
-const GRID_INK = hexOf("--text-muted", "#9ca3af");
+const UP = hexOf("--pos", "#4ccf94");
+const DOWN = hexOf("--neg", "#f07d74");
+const GRID_INK = hexOf("--text-muted", "#9a9fa8");
 /** The series palette holds `var(--…)` tokens a canvas cannot read (it paints them black), and the
  *  chips' ink is worked out from a hex: resolve each one once, here. */
 const SERIES = SERIES_COLORS.map(resolveColor);
@@ -54,7 +54,7 @@ const OURS = SERIES[0]!;
 /** Both arrows are amber: an arrow marks an event, and green or red would read as a gain or a loss. */
 const ARROW = SERIES[2]!;
 /** A short's arrows: pale, so a short entry (down) is never read as a long's exit (also down). */
-const SHORT_ARROW = hexOf("--text", "#ffffff");
+const SHORT_ARROW = hexOf("--text", "#f1f2f4");
 /** Twice the library's default: at 1 an entry arrow, which carries no label, was lost among the candles. */
 const ARROW_SIZE = 2;
 type Side = "long" | "short" | "both";
@@ -168,7 +168,7 @@ class LeftTitles implements ISeriesPrimitive<Time> {
     const series = this.series;
     if (series === null) return;
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-      context.font = "11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif";
+      context.font = `11px ${PAL.textFace}`;
       context.textBaseline = "middle";
       // A chip centred on its line, as the library draws a title. A swing level on the grid's high
       // or low shares its line; chips that would overlap sit side by side instead.
@@ -211,7 +211,12 @@ function PriceChart({ c, shown, levels }: { c: TechnicalsChart; shown: Technical
     if (el === null || c.bars.length < 2) return;
     const chart: IChartApi = createChart(el, {
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: PAL.textMuted, panes: { separatorColor: PAL.gridMid } },
+      layout: {
+        background: { color: "transparent" },
+        textColor: PAL.textMuted,
+        fontFamily: PAL.numFace,
+        panes: { separatorColor: PAL.gridMid },
+      },
       grid: { vertLines: { color: PAL.grid }, horzLines: { color: PAL.grid } },
       rightPriceScale: { borderColor: PAL.gridMid },
       timeScale: { borderColor: PAL.gridMid },

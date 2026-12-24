@@ -148,7 +148,7 @@ export function SessionDetail({
                       width={6}
                       height={ROW_H - 8}
                       rx={1}
-                      fill={tail ? "var(--neg, #ee6760)" : "var(--amber-line)"}
+                      fill={tail ? "var(--neg, #f07d74)" : "var(--amber-line)"}
                       opacity={0.8}
                     />
                   )}
@@ -183,7 +183,7 @@ export function SessionDetail({
             {[
               ["var(--accent)", "A B, the first hour"],
               ["var(--amber-line)", "POC and single prints"],
-              ["var(--neg, #ee6760)", "tail rows"],
+              ["var(--neg, #f07d74)", "tail rows"],
             ].map(([color, label]) => (
               <span key={label}>
                 <span className="pf-swatch" style={{ background: color }} aria-hidden="true" />

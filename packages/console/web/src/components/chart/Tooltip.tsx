@@ -37,7 +37,15 @@ export function SpotMarker({
     <>
       <line x1={x} y1={top} x2={x} y2={bottom} stroke={SPOT_COLOR} strokeWidth={2} opacity={0.9} />
       <rect x={lx} y={1} width={lw} height={15} rx={4} fill="var(--surface-sunken)" stroke={SPOT_COLOR} strokeWidth={1} />
-      <text x={lx + lw / 2} y={12} fontSize={9.5} fontWeight={700} fill={SPOT_COLOR} textAnchor="middle" fontFamily="var(--num-face)">
+      <text
+        x={lx + lw / 2}
+        y={12}
+        fontSize={9.5}
+        fontWeight="var(--fw-strong)"
+        fill={SPOT_COLOR}
+        textAnchor="middle"
+        fontFamily="var(--num-face)"
+      >
         {label}
       </text>
     </>

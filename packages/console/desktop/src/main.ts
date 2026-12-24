@@ -70,7 +70,7 @@ function createWindow(): void {
     minWidth: 800,
     minHeight: 600,
     title: "cherrypick console",
-    backgroundColor: "#0b0c0f", // the console's own background, so startup does not flash white
+    backgroundColor: "#0b0c0e", // the console's own background, so startup does not flash white
     autoHideMenuBar: true,
     webPreferences: {
       // The window shows a local page and nothing else; it needs no bridge into the main process,

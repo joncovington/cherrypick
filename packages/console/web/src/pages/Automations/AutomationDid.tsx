@@ -92,7 +92,7 @@ export function PremiumCard({ line }: { line: AutomationsLine }) {
           {fmtMoney(-line.slippage)} <span className="chip">the model</span>
         </td>
       </tr>
-      <tr style={{ fontWeight: 600 }}>
+      <tr style={{ fontWeight: "var(--fw-strong)" }}>
         <td>net P&amp;L</td>
         <td>
           <PnlCell v={line.net} />
