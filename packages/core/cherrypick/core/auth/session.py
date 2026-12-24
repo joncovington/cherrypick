@@ -25,6 +25,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .credentials import CLIENT_SECRET, REFRESH_TOKEN, CredentialError, CredentialStore
+from .dead import BrokerAuthDead, BrokerOutage
 
 # A factory turns (client_secret, refresh_token, is_test) into a broker session object.
 SessionFactory = Callable[[str, str, bool], Any]
@@ -76,6 +77,30 @@ def _error_text(response: Any) -> str:
         return str(getattr(response, "text", "") or "")
 
 
+def _raise_for_token_response(
+    response: Any, outage: type[Exception] = BrokerOutage, dead: type[Exception] = BrokerAuthDead
+) -> None:
+    """Name an outage or a dead login from the token endpoint's answer, before the SDK's
+    `validate_response` turns both into one `Couldn't parse response` error.
+
+    A 5xx, or a non-2xx body that is not JSON (the HTML page the broker served through the
+    2026-12-23 reset), raises `BrokerOutage`; a body naming `invalid_grant` raises `BrokerAuthDead`
+    with the body in its text. Anything else returns, and the SDK raises as it always has. The session
+    passes subclasses that are also the SDK's `TastytradeError`, so a caller catching that still does."""
+    status = int(getattr(response, "status_code", 0) or 0)
+    if 200 <= status < 300:
+        return
+    try:
+        body = response.json()
+    except Exception:  # noqa: BLE001 -- an unparsable body is the outage signal itself
+        body = None
+    text = json.dumps(body) if body is not None else str(getattr(response, "text", "") or "")
+    if "invalid_grant" in text:
+        raise dead(f"HTTP {status}: {text[:300]}")
+    if status >= 500 or body is None:
+        raise outage(f"HTTP {status}: {text[:300]}")
+
+
 def user_agent() -> str:
     """`product/version`, which tastytrade asks every client to send on the REST calls that mint
     its tokens (developer.tastytrade.com/docs/concepts/streaming). The SDK sends none of its own,
@@ -106,7 +131,13 @@ def brand_session(session: Any) -> Any:
 def _default_session_factory(client_secret: str, refresh_token: str, is_test: bool) -> Any:
     # Imported lazily so core imports without the broker SDK.
     from tastytrade import Session
-    from tastytrade.utils import validate_response
+    from tastytrade.utils import TastytradeError, validate_response
+
+    class _Outage(BrokerOutage, TastytradeError):
+        pass
+
+    class _Dead(BrokerAuthDead, TastytradeError):
+        pass
 
     class _TradeScopedSession(Session):
         """The SDK's session, refreshing with the trade scope the SDK itself never asks for.
@@ -153,6 +184,7 @@ def _default_session_factory(client_secret: str, refresh_token: str, is_test: bo
                             _error_text(response)[:200],
                         )
                         response = await self._request_token(None)
+                _raise_for_token_response(response, _Outage, _Dead)
                 validate_response(response)
                 data = response.json()
                 self.session_token = data["access_token"]
@@ -160,6 +192,39 @@ def _default_session_factory(client_secret: str, refresh_token: str, is_test: bo
                 self._client.headers.update({"Authorization": f"Bearer {self.session_token}"})
 
     return brand_session(_TradeScopedSession(client_secret, refresh_token, is_test=is_test))
+
+
+def probe_login(
+    client_secret: str, refresh_token: str, *, factory: SessionFactory | None = None, is_test: bool = False
+) -> dict[str, str | None]:
+    """One forced token refresh with these values: `{"class": "ok"|"auth_dead"|"outage"|"other",
+    "error": text or None}`. The values never appear in the answer; the error is the broker's text,
+    trimmed. The pre-open login check and `rotate` both ask this before trusting a login."""
+    import asyncio
+
+    from .dead import error_class
+
+    session = (factory or _default_session_factory)(client_secret, refresh_token, is_test)
+
+    async def _go() -> None:
+        try:
+            await session.refresh(force=True)
+        finally:
+            closer = getattr(session, "close", None) or getattr(
+                getattr(session, "_client", None), "aclose", None
+            )
+            if closer is not None:
+                try:
+                    await closer()
+                except Exception:  # noqa: BLE001 -- closing a probe's client never decides its answer
+                    pass
+
+    try:
+        asyncio.run(_go())
+    except Exception as exc:  # noqa: BLE001 -- every failure is an answer here
+        text = str(exc).replace(client_secret, "****").replace(refresh_token, "****")
+        return {"class": error_class(exc), "error": text[:300]}
+    return {"class": "ok", "error": None}
 
 
 class SessionManager:

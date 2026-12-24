@@ -62,7 +62,7 @@ def _cfg(**over):
 def test_it_reuses_the_streamer_health_check(wired):
     """Not a copy: `_check_streamer_health` carries the 2026-07-20 silence-restart lesson (a
     live-but-quiet socket reporting running=true), and a second copy would drift from it."""
-    res = wd.run_preopen(_cfg())
+    res = wd.run_streamer_health(_cfg())
     assert wired["checked"] == ["streamer"]
     assert res["overall"] == wd.OK
 
@@ -72,7 +72,7 @@ def test_a_modules_own_streamer_is_never_checked(wired):
     doctor's to warn about; the health check must not start treating it as a producer again."""
     cfg = _cfg(streamer={"enabled": False})
     cfg["modules"] = {"meic": {"enabled": True, "streamer": dict(STREAMER)}}
-    wd.run_preopen(cfg)
+    wd.run_streamer_health(cfg)
     assert wired["checked"] == []
 
 
@@ -83,7 +83,7 @@ def test_findings_go_through_the_normal_notify_path(wired, monkeypatch):
         "_check_streamer_health",
         lambda label, r, spec: [wd.Finding(label, wd.WARN, "Streamer down", "not running")],
     )
-    res = wd.run_preopen(_cfg())
+    res = wd.run_streamer_health(_cfg())
     assert res["overall"] == wd.WARN
     assert [f.title for f in wired["sent"]] == ["Streamer down"]
 
@@ -94,7 +94,7 @@ def test_it_writes_no_heartbeat(wired, tmp_path, monkeypatch):
     ambiguous — and the dashboard reads that file for health."""
     beat = tmp_path / "watchdog.last.json"
     monkeypatch.setattr(wd, "_HEARTBEAT", beat)
-    wd.run_preopen(_cfg())
+    wd.run_streamer_health(_cfg())
     assert not beat.exists()
 
 
@@ -102,21 +102,15 @@ def test_a_closed_market_stops_at_the_door(wired, monkeypatch):
     """`schtasks /SC MINUTE` has no day filter, so weekends and holidays reach this command. It
     gates on the same calendar as everything else rather than restarting a streamer nobody needs."""
     monkeypatch.setattr(timeutil, "now_et", lambda tz="America/New_York": _et(2026, 9, 7, 9, 4))
-    res = wd.run_preopen(_cfg())
+    res = wd.run_streamer_health(_cfg())
     assert res["skipped"] == "not a trading day"
-    assert wired["checked"] == []
-
-
-def test_disabled_does_nothing(wired):
-    res = wd.run_preopen(_cfg(watchdog={"preopen": {"enabled": False}}))
-    assert res["skipped"] == "preopen not enabled"
     assert wired["checked"] == []
 
 
 def test_no_streamer_configured_is_a_skip_not_a_finding(wired):
     """A suite with no producer at all should stay quiet rather than invent a WARN every 2 minutes
     for 35 minutes."""
-    res = wd.run_preopen(_cfg(streamer={"enabled": False}, modules={}))
+    res = wd.run_streamer_health(_cfg(streamer={"enabled": False}, modules={}))
     assert res["skipped"] == "no streamer configured"
     assert wired["sent"] == []
 

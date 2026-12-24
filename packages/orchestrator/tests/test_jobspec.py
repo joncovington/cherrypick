@@ -361,6 +361,7 @@ def test_derive_full_suite_job_table():
         "trade-notify",
         "status-digest",
         "status-digest-close",
+        "preopen-check",
         "flies-payoff-post",
         "flies-payoff-intraday",
         "flies-intraday-agent",
@@ -2026,3 +2027,15 @@ def test_the_stage_watchlist_sync_is_off_until_asked_and_follows_the_lists():
     assert on.argv[-3].endswith("sync_stage_watchlists.py")
     steps = [s[0] for s in jobspec.PIPELINES[jobspec.MORNING_PIPELINE]]
     assert steps.index("technicals-stage-watchlists") == steps.index("technicals-stage-lists") + 1
+
+
+def test_the_preopen_login_check_is_a_daily_trading_day_job_before_the_open():
+    job = next(j for j in derive(suite_cfg())[0] if j.id == "preopen-check")
+    assert job.kind == jobspec.KIND_DAILY and job.trading_days_only and job.enabled
+    assert job.at_et == "08:30" and "network" in job.tags
+    assert job.argv[-1] == "preopen-check"
+    h, m = (int(x) for x in job.at_et.split(":"))
+    assert h * 60 + m + job.catchup_minutes < 9 * 60 + 30, "its catch-up ends before the open"
+    cfg = suite_cfg(watchdog={"login_check": {"enabled": False, "at": "08:00"}})
+    off = next(j for j in derive(cfg)[0] if j.id == "preopen-check")
+    assert not off.enabled and off.at_et == "08:00"

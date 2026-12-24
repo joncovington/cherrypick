@@ -1164,6 +1164,18 @@ def preopen_settings(cfg: dict[str, Any]) -> dict[str, Any]:
 # entries. Nothing in this suite reads a `follow_feed` or `lossdog` config block any more.
 
 
+def login_check_settings(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The pre-open login check (`preopen-check`): one forced token refresh per broker login, on
+    trading days at `at` ET. On by default: a refused login found at 08:30 is an hour to re-enter
+    it, found at the open it is a held loop."""
+    lc = (
+        ((cfg.get("watchdog") or {}).get("login_check") or {})
+        if isinstance(cfg.get("watchdog"), dict)
+        else {}
+    )
+    return {"enabled": lc.get("enabled", True), "at": lc.get("at", "08:30")}
+
+
 def status_digest_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     """Resolved hourly suite-status digest config (status_digest.py -> Discord). OFF by default.
     Its own supervisor job, never a watchdog-tick call: it pushes to a webhook, and the reliability

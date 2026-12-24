@@ -751,6 +751,9 @@ def _check_streamer_health(label: str, root: Path, spec: dict[str, Any]) -> list
     churn = _streamer_churn_finding(label, status)
     if churn is not None:
         findings.append(churn)
+    failing = _streamer_failing_finding(label, status, spec)
+    if failing is not None:
+        findings.append(failing)
     unlisted = _streamer_unlisted_requests(status)
     if unlisted:
         findings.append(
@@ -950,6 +953,40 @@ _RECONNECT_CHURN_MIN_DELTA = 3
 
 def _streamer_churn_state_path() -> Path:
     return cfgmod.state_file("streamer-reconnects.json")
+
+
+# Consecutive failed connections before a producer that cannot connect is announced: about a minute
+# of the 2-4-8-16-32 s backoff. One failed call is not an outage.
+_RECONNECT_ALERT_FAILURES = 5
+
+
+def _streamer_failing_finding(label: str, status: dict[str, Any], spec: dict[str, Any]) -> Finding | None:
+    """WARN once a producer's run of failed connections reaches `reconnect_alert_failures`.
+
+    The churn check above counts reconnects of a producer that does connect; one that never connects
+    (2026-12-23: the broker served an error page, then refused every login) wrote nothing it could
+    count. The producer records each failed attempt on its status row, carried across restarts, and
+    this reads it. The one notice for a streamer outage: its class says whether the broker is
+    serving an error page. None when the producer keeps no such record."""
+    count = status.get("consecutive_failures")
+    if not isinstance(count, (int, float)):
+        return None
+    limit = int(spec.get("reconnect_alert_failures", _RECONNECT_ALERT_FAILURES))
+    key = f"{label}.reconnects"
+    if count < limit:
+        return Finding(key, OK, "Streamer connections", f"{int(count)} failed in a row (alert at {limit}).")
+    why = (
+        "the broker is answering with an error page (an outage); it keeps retrying"
+        if status.get("last_error_class") == "outage"
+        else f"last error: {(status.get('last_error') or 'unknown')[:160]}"
+    )
+    return Finding(
+        key,
+        WARN,
+        "Streamer cannot connect",
+        f"{int(count)} failed connections in a row since {status.get('failing_since') or 'unknown'}; "
+        f"{why}. Quotes are not arriving.",
+    )
 
 
 def _streamer_churn_finding(label: str, status: dict[str, Any]) -> Finding | None:
@@ -3754,17 +3791,6 @@ def run_streamer_health(cfg: dict[str, Any] | None = None, *, require_enabled: b
         "overall": overall,
         "findings": [{"key": f.key, "status": f.status, "title": f.title} for f in findings],
     }
-
-
-def run_preopen(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Deprecated alias for the pre-supervisor `cherrypick-preopen` task. Honors that task's own
-    legacy enable flag, then delegates to `run_streamer_health` — the check itself is identical, so
-    a box mid-transition (task still registered, supervisor not yet cut over) behaves exactly as
-    before. Retired with the task once the transition window closes."""
-    cfg = cfgmod.load_config() if cfg is None else cfg
-    if not cfgmod.preopen_settings(cfg)["enabled"]:
-        return {"ok": True, "skipped": "preopen not enabled"}
-    return run_streamer_health(cfg, require_enabled=False)
 
 
 def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
