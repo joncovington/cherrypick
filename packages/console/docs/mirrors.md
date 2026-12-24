@@ -118,6 +118,13 @@ a mirror with a test against the module itself. These are the current ones.
   `selector-sessions` (departures and the model's procedure-v2 intervals). The module's JSON is
   passed through in its own snake_case inside a `BridgedResult`; a failed read is an error, never
   an empty table. The verbs open ledgers read-only.
+- **An automation's readiness is bridged** (`readers/automationReadiness.ts`, memoised 60 s and cleared
+  by a Builder save, a groups save, a pin and a retire): `python -m cherrypick.backtest read
+  automation-specs` lists each finished Builder result's stored automation, and those rows go on stdin to
+  `python -m cherrypick.automations.cli readiness`, which answers the three items. Nothing is judged
+  here. The reader drops a licensed row before the module is asked while `backtestResultsOn` is false
+  (the run item then reads `withheld`), and reads the run item `unknown` when the backtest read failed
+  or the automation's only result did not parse. `server/test/automation-readiness.test.ts` pins it.
 - **An automations session is bridged** (`readers/automationsDay.ts`, memoised 30 s):
   `python -m cherrypick.automations.cli day [--date]` gives Automations' `today` tab every automation's
   decision in words, its positions and their money, the estimated settlement of a position past its

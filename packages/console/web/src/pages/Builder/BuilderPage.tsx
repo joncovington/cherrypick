@@ -278,6 +278,7 @@ function RunsPanel({ name, onRunAnyway, busy = false }: { name: string; onRunAny
     setPinning(false);
     if (!r.ok) setPinError(r.problems?.join("; ") ?? r.error ?? "The pin was not saved.");
     void qc.invalidateQueries({ queryKey: ["automations-builder"] });
+    void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
   };
   if (open !== null) return <RunCardPanel name={name} run={open} onClose={() => setOpen(null)} />;
   if (q.isLoading) return <div className="muted">Reading the runs…</div>;
@@ -602,6 +603,7 @@ export function Workspace({
       if (name === source) setWasCompounding(compoundsAsSaved(s));
       setDirty(false);
       void qc.invalidateQueries({ queryKey: ["automations-builder"] });
+      void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
       onSaved(name);
     } finally {
       setBusy(false);

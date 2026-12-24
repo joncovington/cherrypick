@@ -14,6 +14,7 @@ import type {
   ModelledKind,
 } from "@console/shared";
 import { Card } from "../../components/DataTable";
+import { ReadinessFor, StartsReadinessFor } from "./Readiness";
 import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { Section } from "../../components/Section";
 import { FliesTile } from "../Flies/FliesSession";
@@ -1261,6 +1262,7 @@ function GroupPage({
                     <th>what happens</th>
                     <th>research verdict</th>
                     <th>vs backtest</th>
+                    <th>readiness</th>
                     {!none && (
                       <th>
                         share %
@@ -1280,7 +1282,7 @@ function GroupPage({
                     const fold =
                       i === members.length && retiredRows.length > 0 ? (
                         <tr key="retired-fold" className="grp-fold">
-                          <td colSpan={none ? 10 : 11}>
+                          <td colSpan={none ? 11 : 12}>
                             <button
                               type="button"
                               className="grp-fold-btn"
@@ -1345,6 +1347,7 @@ function GroupPage({
                         <td>
                           <ReadingChip row={readingOf(r.m.name)} />
                         </td>
+                        <td>{!r.m.retired && <ReadinessFor name={r.m.name} fold />}</td>
                         {!none && (
                           <td>
                             {budget ? (
@@ -1400,7 +1403,7 @@ function GroupPage({
                   })}
                   {!showRetired && retiredRows.length > 0 && (
                     <tr className="grp-fold">
-                      <td colSpan={none ? 10 : 11}>
+                      <td colSpan={none ? 11 : 12}>
                         <button type="button" className="grp-fold-btn" aria-expanded={false} onClick={() => setShowRetired(true)}>
                           ▸ Retired ({retiredRows.length})
                         </button>
@@ -1505,7 +1508,13 @@ function AutomationPage({
     <>
       <Crumbs group={group} automation={name} />
       <Section concept="stand" tag="the switches" question="Will it trade, and if not, what stops it?">
-        <Card title="three things, all needed" collapseKey="automations-automation-switches" className="lv-8" help={HELP}>
+        <Card
+          title="three things, all needed"
+          collapseKey="automations-automation-switches"
+          className="lv-8"
+          help={HELP}
+          warnings={r.m.retired ? undefined : <ReadinessFor name={name} />}
+        >
           <ul className="grp-checks">
             <Check ok={groupOn}>
               {g === null ? (
@@ -1642,6 +1651,15 @@ function useLiveCheck(view: GroupsEditView, draft: GroupsChange, staged: boolean
   return staged && check?.send === send ? check.r : null;
 }
 
+/**
+ * Whether the staged change may be saved: something is staged, no group is on with nothing in it, and
+ * the module's check passed with no problem. An automation's readiness is not an argument: it warns in
+ * the bar and never holds a save.
+ */
+export function saveReady(staged: number, emptyOn: number, check: GroupsCheckResult | null): boolean {
+  return staged > 0 && emptyOn === 0 && check !== null && check.ok && (check.problems ?? []).length === 0;
+}
+
 function SaveBar({
   view,
   draft,
@@ -1665,7 +1683,7 @@ function SaveBar({
   const moved = check?.after ? impact(view, check.after) : null;
   const failedStarting = moved?.starts.filter((m) => m.verdict === "failed") ?? [];
   const empty = emptyGroups(view, draft);
-  const ready = items.length > 0 && empty.on.length === 0 && check !== null && check.ok && problems.length === 0;
+  const ready = saveReady(items.length, empty.on.length, check);
   const save = async () => {
     setBusy(true);
     const r = await groupsSave(changeToSend(view, draft));
@@ -1703,6 +1721,7 @@ function SaveBar({
             .join(" · ") + (items.length > 3 ? ` · and ${items.length - 3} more` : "")}
         </span>
         <span className="grp-spacer" />
+        <StartsReadinessFor starts={(moved?.starts ?? []).map((m) => m.name)} />
         <span className="grp-bar-check">
           {check === null
             ? "Asking the automations module…"
@@ -1777,6 +1796,7 @@ function SaveBar({
                   </tbody>
                 </table>
               </div>
+              <StartsReadinessFor starts={(moved?.starts ?? []).map((m) => m.name)} detail />
               {moved && (
                 <p className="muted">
                   Starts: {moved.starts.map((m) => m.name).join(", ") || "none"}. Stops:{" "}
@@ -1872,6 +1892,7 @@ export function AutomationsGroupsPage() {
         void qc.invalidateQueries({ queryKey: ["automations-groups-edit"] });
         void qc.invalidateQueries({ queryKey: ["automations-groups"] });
         void qc.invalidateQueries({ queryKey: ["automations-builder"] });
+        void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
       }}
     />
   );

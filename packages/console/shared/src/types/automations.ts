@@ -1393,3 +1393,47 @@ export interface AutomationConditions {
   /** Closes modelled rather than measured among the trades it reads, by kind (#1686); absent where none. */
   modelled?: ModelledCounts;
 }
+
+/** Whether a finished explore run tested the automation as it is saved now (`cli readiness`). `withheld`
+ *  is the console's: a licensed run exists and licensed results are not shown. */
+export interface ReadinessRun {
+  state: "ready" | "earlier_edit" | "none" | "study" | "unknown" | "withheld";
+  run: string | null;
+  generated_at: string | null;
+  /** With `earlier_edit`: the blocks that differ from the newest run's. */
+  blocks: string[];
+}
+
+export interface ReadinessReference {
+  state: "pinned" | "none" | "unknown";
+  run: string | null;
+}
+
+/** One label an automation's skips read, asked of the module's calendar for today. */
+export interface ReadinessLabel {
+  label: string;
+  known: boolean;
+  /** The end of the covered range holding today, for a label kept as data. */
+  through: string | null;
+}
+
+export interface ReadinessEvents {
+  state: "covered" | "uncovered" | "none_read" | "unknown";
+  labels: ReadinessLabel[];
+}
+
+/** Three things worth knowing before an automation is switched on. Warnings only: nothing reads them to
+ *  refuse a switch. */
+export interface AutomationReadiness {
+  run: ReadinessRun;
+  reference: ReadinessReference;
+  events: ReadinessEvents;
+}
+
+/** `GET /api/automations/readiness`: every automation's readiness as the automations module gave it. */
+export interface AutomationsReadiness {
+  /** The date the events were judged for. */
+  date: string | null;
+  automations: Record<string, AutomationReadiness>;
+  error: string | null;
+}

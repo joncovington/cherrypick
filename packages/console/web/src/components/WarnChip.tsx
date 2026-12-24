@@ -10,7 +10,8 @@ const EDGE_PX = 8;
  * hover). Escape, a second press or a press outside closes it, and it stays closed while the chip
  * keeps focus or the pointer, until the pointer or focus leaves. `tone` is the chip's color: `warn`
  * (amber) for a caveat on a reading, `bad` (red) for something that breaks a figure, `plain` for a
- * reading that is not a warning, `hold` (accent blue) for what a reading is judged on. Cards carry
+ * reading that is not a warning, `hold` (accent blue) for what a reading is judged on, `ok` (green)
+ * for a check that is met, shown beside the ones that are not. Cards carry
  * these in their `warnings` slot, at the head's top right.
  */
 export function WarnChip({
@@ -20,7 +21,7 @@ export function WarnChip({
   children,
   initiallyOpen = false,
 }: {
-  tone?: "warn" | "bad" | "plain" | "hold";
+  tone?: "warn" | "bad" | "plain" | "hold" | "ok";
   label: ReactNode;
   /** The hover card's heading; none draws the body alone. */
   title?: ReactNode;

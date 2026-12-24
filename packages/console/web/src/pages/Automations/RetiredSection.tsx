@@ -60,6 +60,7 @@ export function RetiredSection({ m, open }: { m: GroupsEditMember; open: number 
     void qc.invalidateQueries({ queryKey: ["automations-groups-edit"] });
     void qc.invalidateQueries({ queryKey: ["automations-groups"] });
     void qc.invalidateQueries({ queryKey: ["automations-builder"] });
+    void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
   };
   return (
     <Section id="automation-retired" concept="stand" tag="retired" question="Is it retired, and should it be?">

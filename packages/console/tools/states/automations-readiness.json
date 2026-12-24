@@ -1,0 +1,136 @@
+{
+  "route": "/automations/automation/xyz-put-spread-1030",
+  "note": "Readiness chips on made-up automations: one with all three items missing, one ready, one whose run is of an earlier edit and whose references could not be read. The same file serves /automations/groups?group=testing (the Readiness column) and &automation= (the switch card).",
+  "widths": [1440, 768, 390],
+  "expect": [
+    "no finished run",
+    "no reference pinned",
+    "FOMC not covered today"
+  ],
+  "api": {
+    "/api/automations/groups/edit": {
+      "today": "2030-01-02",
+      "next_session": "2030-01-03",
+      "counts": {
+        "on": 1,
+        "waiting": 0,
+        "off_group": 0,
+        "off_own": 2,
+        "retired": 0
+      },
+      "groups": [
+        {
+          "name": "testing",
+          "enabled": true,
+          "members": [
+            {
+              "name": "xyz-put-spread-1030",
+              "enabled": false,
+              "start": null,
+              "state": "off_own",
+              "from": null,
+              "verdict": null,
+              "symbol": "XYZ",
+              "shipped": false,
+              "forward": false
+            },
+            {
+              "name": "xyz-condor-1345",
+              "enabled": true,
+              "start": null,
+              "state": "on",
+              "from": "2030-01-02",
+              "verdict": null,
+              "symbol": "XYZ",
+              "shipped": false,
+              "forward": false
+            },
+            {
+              "name": "xyz-call-spread-1dte",
+              "enabled": false,
+              "start": null,
+              "state": "off_own",
+              "from": null,
+              "verdict": null,
+              "symbol": "XYZ",
+              "shipped": false,
+              "forward": false
+            }
+          ]
+        }
+      ],
+      "ungrouped": []
+    },
+    "/api/automations/readiness": {
+      "date": "2030-01-02",
+      "error": null,
+      "automations": {
+        "xyz-put-spread-1030": {
+          "run": {
+            "state": "none",
+            "run": null,
+            "generated_at": null,
+            "blocks": []
+          },
+          "reference": {
+            "state": "none",
+            "run": null
+          },
+          "events": {
+            "state": "uncovered",
+            "labels": [
+              {
+                "label": "CPI",
+                "known": true,
+                "through": "2030-01-31"
+              },
+              {
+                "label": "FOMC",
+                "known": false,
+                "through": null
+              }
+            ]
+          }
+        },
+        "xyz-condor-1345": {
+          "run": {
+            "state": "ready",
+            "run": "builder-xyz-condor-1345-3001010900",
+            "generated_at": "3001010900",
+            "blocks": []
+          },
+          "reference": {
+            "state": "pinned",
+            "run": "builder-xyz-condor-1345-3001010900"
+          },
+          "events": {
+            "state": "covered",
+            "labels": [
+              {
+                "label": "OPEX",
+                "known": true,
+                "through": null
+              }
+            ]
+          }
+        },
+        "xyz-call-spread-1dte": {
+          "run": {
+            "state": "earlier_edit",
+            "run": "builder-xyz-call-spread-1dte-2912200900",
+            "generated_at": "2912200900",
+            "blocks": ["entry"]
+          },
+          "reference": {
+            "state": "unknown",
+            "run": null
+          },
+          "events": {
+            "state": "none_read",
+            "labels": []
+          }
+        }
+      }
+    }
+  }
+}
