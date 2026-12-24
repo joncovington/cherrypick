@@ -21,6 +21,10 @@ beyond the latest release.
   chips at the top right: explore run, reference, events. A group's members table has a readiness column,
   and saving a switch-on lists what is not ready for each automation it starts. They warn and never stop
   a save.
+- **Backtest › library lists hand-built automations and tests them.** A Hand-built tab shows every saved
+  automation with no register row, its last run and where its testing stands. A row opens a Test it
+  panel: the window, the four starts the Builder has, every run of it in one list and the newest ideas,
+  settings and variants. `?tab=hand-built&automation=<name>` opens one. No new write.
 - **Arming refuses while the halt flag is up, on every route.** `live_loop --arm` and `--install-task`
   in every live module now refuse under a halt, as the console already did, and `/live-meic-start`,
   `/live-flies-start`, `/live-bwb-start` and `/live-ladder-start` stop instead of clearing it. Clear the
