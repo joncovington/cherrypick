@@ -2712,7 +2712,8 @@ def derive_jobs(
             # The CPI and Sentiment dates the arms' event rules read, folded from the calendar files
             # market-files fetched (`data/public/item75/events.json`). Sentiment's coverage ends on the
             # build day, so without a daily run every later session reads it as unknown. Local files
-            # only. After the 07:45 market-files retry, before any entry window.
+            # only, though `needs_network` still holds it for DNS as it does any scripts/ file. After
+            # the 07:45 market-files retry, before any entry window.
             argv=(
                 pythonw,
                 os.path.join(

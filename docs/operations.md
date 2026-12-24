@@ -271,7 +271,8 @@ that runs long delays the later ones instead of leaving them to read yesterday's
 - **Left as jobs of their own** because nothing in the chain reads them or they read nothing from it:
   `earnings-moves`, `universe-daily` and `-watchlist`, `backtest-fetch`, the vendor collector's jobs,
   `technicals-income-lists`, `report-income-chains`, `vol-curve-bars`, `profile-bars`, `gold-bars`,
-  `sources-inventory` and `symbol-events` (so they run with every data job off), `pmcc-earnings-refresh`, the
+  `sources-inventory` and `symbol-events` (so they run with every data job off), `automations-events`,
+  `pmcc-earnings-refresh`, the
   morning `market-files` retry and the late `technicals-earnings-calendar` pass.
 
 ## Dependency order and the clock
