@@ -1,11 +1,6 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import type { VariantBatch, VariantBatches, VariantRow } from "@console/shared";
-import { builderSuggestVariants, useVariantBatch, useVariantBatches, variantDeclare, variantHoldout } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
-import { useFeatures } from "../../lib/useFeatures";
-import { variantsOffReason } from "../../lib/visibility";
-import { heldOutUsed, useBuilderAct } from "./BuilderResult";
+import { heldOutUsed } from "./BuilderResult";
 import { BaseMismatchNote, RowAction, gridRowState, plateauWords } from "./BuilderGrid";
 import { DeclaredItems } from "./BuilderDeclare";
 
@@ -172,77 +167,6 @@ export function VariantView({
       <p className="muted builder-variant-hindsight">
         A held-out pass is a reason to try a variant in paper, saved as an automation and switched off, never a verdict.
       </p>
-    </div>
-  );
-}
-
-function BatchPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
-  const q = useVariantBatch(name, id);
-  const { busy, error, act } = useBuilderAct([
-    ["automations-builder-variant", name, id],
-    ["automations-builder-variants", name],
-  ]);
-  return (
-    <div>
-      <button type="button" className="link-button" onClick={onClose}>
-        ← all batches
-      </button>
-      {q.isLoading && <div className="muted">Reading the batch…</div>}
-      {(q.error || (!q.isLoading && !q.data)) && <div className="error">Could not read the batch.</div>}
-      {error && <div className="error">{error}</div>}
-      {q.data && (
-        <VariantView
-          batch={q.data}
-          busy={busy}
-          onDeclare={(variant, mechanism) => void act(() => variantDeclare(name, id, variant, mechanism))}
-          onTest={(variant) => {
-            if (window.confirm("Test this variant on the held-out sessions? Each variant gets one test, and every use is logged.")) {
-              void act(() => variantHoldout(name, id, variant));
-            }
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** "Suggest variants" and the automation's batches, one opened whole when asked. */
-export function VariantsPanel({ name }: { name: string }) {
-  const qc = useQueryClient();
-  const q = useVariantBatches(name);
-  const features = useFeatures();
-  const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  if (open !== null) return <BatchPanel name={name} id={open} onClose={() => setOpen(null)} />;
-  const off = variantsOffReason(features);
-  const run = async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      const out = await builderSuggestVariants(name);
-      setNote(
-        out.ok
-          ? `Queued: the model's call, then the replay of what it proposes, split fixed at ${out.split ?? "?"}.`
-          : (out.error ?? "refused"),
-      );
-      await qc.invalidateQueries({ queryKey: ["automations-builder-variants", name] });
-    } catch (e) {
-      setNote((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div>
-      <button type="button" className="btn" disabled={busy || off !== null} onClick={() => void run()} title={off?.reason}>
-        {busy ? "Queuing…" : "Suggest variants"}
-      </button>
-      {off && <p className="muted builder-check">{off.reason}</p>}
-      {note && <p className="builder-check">{note}</p>}
-      {q.isLoading && <div className="muted">Reading the batches…</div>}
-      {q.error && <div className="error">Could not read the batches.</div>}
-      {q.data && <VariantList data={q.data} onOpen={setOpen} />}
     </div>
   );
 }

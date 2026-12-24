@@ -220,7 +220,7 @@ Only if you set them up:
 - Discord, Slack or Telegram messages. Everything sent is logged by webhook name in
   `data/outbound/`, and `python packages/orchestrator/run.py sent` reads it back.
 - If you use Claude Code with the written narratives switched on, a summary of the day's numbers is
-  sent to Claude to write about. Suggest variants in the Builder sends one automation's settings and
+  sent to Claude to write about. Suggest variants in Backtest › library sends one automation's settings and
   what was tried on it, never a figure from any run.
 
 ### Can I share a backtest result, or a screenshot of the Backtest page?

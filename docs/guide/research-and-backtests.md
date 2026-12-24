@@ -43,7 +43,7 @@ The register and the results live on your machine only, never in the repo, under
 A new study is declared in one PR: its item file, with its register row in a fenced `register-row`
 block inside it, and its heading in the plan's list (`tools/study_new.py` prints one to fill). The register imports that row the first time
 it is read after the PR lands, and never changes a row it already holds. An idea, a setting or a
-variant the Builder found, or a library setting, is declared from its result instead: Declare writes
+variant found for a saved automation, or a library setting, is declared from its result instead: Declare writes
 its register row on this machine, the next free item number, with the mechanism the person typed (the
 library's scout gives its own) and a pointer back to the result in place of a declaration. Its one
 held-out test is run from that tool, never by a script of the chain, and it is never re-run by year. A commit that puts

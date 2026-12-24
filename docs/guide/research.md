@@ -1,6 +1,6 @@
 # Research pages
 
-Two pages look across the suite rather than at one module: Compare at `/compare` and Backtest at `/backtest`. Compare is always there. Backtest is off by default and does not appear until you switch it on. The AI advisor has no page of its own: it proposes variants of a saved automation from the Builder (see [Suggest variants](strategy-pages.md)).
+Two pages look across the suite rather than at one module: Compare at `/compare` and Backtest at `/backtest`. Compare is always there. Backtest is off by default and does not appear until you switch it on. The AI advisor has no page of its own: it proposes variants of a saved automation from Backtest › library's Hand-built tab (see [Suggest variants](strategy-pages.md)).
 
 ## Compare (`/compare`)
 

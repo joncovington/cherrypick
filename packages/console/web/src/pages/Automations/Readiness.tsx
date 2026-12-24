@@ -95,7 +95,7 @@ function referenceItem(reference: AutomationReadiness["reference"]): Item {
       tone: "warn",
       label: "no reference pinned",
       title: "No backtest reference",
-      body: "No Builder run is pinned, so its paper record has nothing to be set against. Pin one from its runs in the Builder.",
+      body: "No Builder run is pinned, so its paper record has nothing to be set against. Pin one from its runs in Backtest › library.",
     };
   return {
     key,

@@ -5600,23 +5600,6 @@ select.text-input {
   background: var(--accent);
 }
 
-/* The Builder's window picker, beside Explore run: it takes the row's spare width and shrinks with it,
-   so the button stays beside it and a phone never runs it past the card. */
-.builder-window {
-  display: flex;
-  flex: 1 1 18rem;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.builder-window select {
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  font-family: inherit;
-  font-size: 13px;
-}
-
 /* The full set's progress (Backtest -> data): one meter per underlying and part. Its own prefix:
    `fs-` is FilterSort's. */
 .fullset-head {
@@ -12657,13 +12640,6 @@ svg.vol-curve text {
 .builder-closes-table td {
   white-space: nowrap;
 }
-.builder-one-contract {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.75rem;
-  white-space: nowrap;
-}
 .builder-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -12971,9 +12947,6 @@ svg.vol-curve text {
   gap: 0.1rem;
   margin-top: 0.2rem;
   overflow-wrap: anywhere;
-}
-.b-panels > .b-variants {
-  grid-column: 1 / -1;
 }
 .builder-variant-change {
   font-family: var(--num-face);
@@ -14374,14 +14347,6 @@ svg.vol-curve text {
   white-space: pre;
   overflow-x: auto;
 }
-.builder-actions .btn-primary {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  font-weight: 600;
-}
-.builder-actions-gap {
-  flex: 1;
-}
 .builder-suggestion {
   font-size: 0.85rem;
 }
@@ -15025,13 +14990,6 @@ select.ctl {
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   padding: 0.05rem 0.3rem;
-}
-.b-panels {
-  display: grid;
-  /* min(…, 100%): a phone's column is narrower than 22rem, and a fixed minimum ran every panel off it. */
-  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
-  gap: 0.8rem;
-  margin-top: 0.8rem;
 }
 .b-start {
   max-width: 72ch;
@@ -16962,6 +16920,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .hb-sym { font-family: var(--num-face); }
 .hb-name a { white-space: nowrap; }
 .hb-entry-under { display: none; }
+.hb-from-under { display: none; }
 .hb-state .chip { white-space: normal; }
 .hb-open { padding: 0 10px 14px; }
 .hb-panel { border: 1px solid var(--accent); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--surface-sunken); min-width: 0; }
@@ -16994,6 +16953,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
   .hb-row { grid-template-columns: minmax(0, 1.8fr) 64px minmax(0, 1.1fr) minmax(0, 1fr) 132px; }
   .hb-from, .hb-entry { display: none; }
   .hb-entry-under { display: block; }
+  .hb-from-under { display: inline; }
   .hb-run { grid-template-columns: 104px minmax(0, 1.2fr) 48px 84px minmax(0, 1fr); }
   .hb-run-head > :last-child { display: none; }
   .hb-acts { grid-column: 1 / -1; }

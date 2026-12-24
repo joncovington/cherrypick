@@ -67,7 +67,7 @@ describe("the not-covered review", () => {
 
   it("lists an add-to-full-set fix without an estimate when none could be had", () => {
     expect(fixWords({ kind: "add_to_full_set", symbol: "ZZZ", spends_vendor: true })).toBe(
-      "Add ZZZ to the full set: a vendor fetch, from the Builder or by hand.",
+      "Add ZZZ to the full set: a vendor fetch, from the Hand-built tab or by hand.",
     );
   });
 

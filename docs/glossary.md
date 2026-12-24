@@ -97,7 +97,7 @@ stale streamer is the failure mode the watchdog guards against.
 **Variance testing** — Running many one-parameter-apart arms in parallel against the same market
 snapshots to measure which entry rules add edge. The suite's distinguishing capability.
 
-**Variant** — A change to one saved automation that the AI advisor proposes from the Builder (Suggest
+**Variant** — A change to one saved automation that the AI advisor proposes from Backtest › library's Hand-built tab (Suggest
 variants), replayed beside the automation and judged by the settings grid's rules. A hypothesis, never a
 change: a pass is a reason to save it as an automation and paper-test it. Older books also hold
 `advised:<name>` rows from the retired advisor loop, kept as history and read by nothing.

@@ -3,7 +3,7 @@
 The deterministic half of the advisor: a model proposes variants of one saved automation, or scouts
 the web for new ones, and the backtest replays and judges them.
 
-From an automation's Builder page, **Suggest variants** queues two research-queue rows. The first runs
+From an automation's Test it panel in Backtest › library's Hand-built tab, **Suggest variants** queues two research-queue rows. The first runs
 `scripts/advisor_variants.py`, which gathers the inputs, has this package build a sealed **brief**
 (`variant-brief`), hands it to the model with no tools, and has this package turn the reply into a
 write-once **batch** (`variant-admit`). The second runs the backtest's `variant_replay.py`, which

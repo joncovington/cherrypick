@@ -36,7 +36,8 @@ settles what it holds.
 | **Check** | Reads. Asks the automations module whether the paper loop would accept the automation. |
 | The trade's shape and chain example | Reads. Drawn from the rules, no order. |
 | **Today, live** | Reads. Decides the automation as the paper loop would, writes no decision, no record and no order. |
-| **Explore run**, **Find ideas**, **Try settings**, **Suggest variants** | Queue a backtest or a search on the research queue. They write results under `~/.cherrypick`, never the config, and turn nothing on. |
+| **Test it ›** | A link. It opens the automation's row in Backtest › library, where it is tested. |
+| **Explore run**, **Find ideas**, **Try settings**, **Suggest variants** (in Backtest › library) | Queue a backtest or a search on the research queue. They write results under `~/.cherrypick`, never the config, and turn nothing on. |
 | **Add and backtest** (an underlying outside the full set) | Queues data fetches, then this automation's run. Writes data and results, not the config. |
 | **Use as reference** and **Unpin** | Write the `references` block of `automations.json` only. The paper loop reads nothing from it. |
 | **Declare** | Writes a research register row. Not the automation. |
@@ -65,8 +66,9 @@ every section** and **Close every section** open and close the five numbered sec
 
 Under the bar is **This automation**: the whole automation in one paragraph, each value you set marked,
 with the trade's shape beside it. Under that paragraph: **Check**, **Save (off)**, **Today, live** and
-**Edit as JSON** (a saved automation shows **View as JSON**). For a new automation, a strip reads "After
-you save: Explore run, Add to a group, Switched on from its next entry".
+**Edit as JSON** (a saved automation shows **View as JSON**, and **Test it ›** where it has no research
+item). A saved automation's readiness chips sit at the right of the bar. For a new automation, a strip
+reads "After you save: Test it, Add to a group, Switched on from its next entry".
 
 ## How the form reads
 
@@ -471,9 +473,15 @@ A backtest replays the saved automation through the same engine paper runs, over
 possible past, not a forecast. The suite judges an idea only through a research item whose test and pass
 bar are written down before it runs.
 
+A saved automation is tested in Backtest › library, not in the Builder. **Test it ›**, under its
+paragraph, opens the library's **Hand-built** tab with the automation's row open
+(`/backtest/library?tab=hand-built&automation=<name>`). The tab lists every saved automation that is
+not retired. Everything from here to "Declare a change as
+research" is on that row's **Test it** panel.
+
 ### Is there data for it?
 
-For a saved automation, a line above the summary says whether our data covers a backtest over the last
+For a saved automation, a line at the top of the panel says whether our data covers a backtest over the last
 year, or names the nearest store and why it falls short, or that none of our stores holds that kind of
 expiry. A time entry whose window holds 15:59 reads the end-of-day chains; any other reads minute data. A
 store written the next morning is a session or two behind; up to five trading days behind still covers, and
@@ -507,7 +515,7 @@ licensed.
   is never offered as the reference or read for a group's budget, Find ideas, Try settings or variants.
 
 Explore run is not offered until the automation is saved and unedited, and when every block is already
-backtested or our data does not cover it; the line under the buttons says which. It is descriptive: no
+backtested or our data does not cover it; hovering the button says which. It is descriptive: no
 verdict, no label moves, nothing turns on.
 
 **Declare…** and **Promote to paper** sit beside it, disabled. A study is declared from a result (below),
@@ -533,10 +541,13 @@ inputs on the same code carries on from where it stopped. If the code changed in
 
 ## Read the result
 
-Under **Explore runs · this automation** is a count of the versions tried on this data. It is there on
-purpose: explore runs are not trials, so a study declared later should name how many versions were looked
-at first. Each finished run shows its time, what it changed from the run before, its trades, P&L and a
-small curve. Click one to open its card.
+The panel's **versions tried** chip counts the versions tried on this data. It is there on purpose:
+explore runs are not trials, so a study declared later should name how many versions were looked at
+first. One list holds every run of the automation, newest first: explore runs, idea searches, settings
+grids and variant batches, each with its status. A finished explore run shows its time, what it changed
+from the run before, its trades and its net after fees and slippage. **Open result** opens its card.
+On a finished idea search, settings grid or variant batch, **Open result** shows that one in its block
+under the list in place of the newest.
 
 The card opens with chips (explore, descriptive, not a verdict; one contract; licensed) and warnings:
 
@@ -573,7 +584,7 @@ over licensed data shows only while licensed results may.
 
 **Use as reference**, on a finished run in the list, pins that run as the automation's backtest reference.
 Its own page then sets each paper trade and the running net against it ("Is it working?" on the page for
-`/automations/automation/<name>`). The pinned run is marked **reference**, with **Unpin** beside it. The
+`/automations/automation/<name>`). The pinned run has **Unpin** in place of the button, and its row in the Hand-built tab reads "reference pinned". The
 yardstick moves only when you pin another run, never when a new run lands. Pinning changes nothing the
 automation trades.
 
@@ -647,7 +658,8 @@ never a verdict. Declaring changes nothing the automation trades. See [Research]
 ## Save it, then switch it on
 
 1. **Save (off).** The automation is in `automations.json`, off, with a backup.
-2. **Explore run**, over one contract first, to see whether the trade works at all.
+2. **Test it ›**, then **Explore run** in Backtest › library, over one contract first, to see whether
+   the trade works at all.
 3. **Add it to a group.** Open `/automations/groups` (the strip's **Add to a group** link goes there). In
    the group's drill-in, **+ Add automations** brings it in. A new group starts off.
 4. **Switch it on.** Switch the automation on in its group, and the group on if it is off, then **Review**
@@ -699,7 +711,6 @@ earning its place.
 | "Not saved as it stands:" with a list | **Check** or **Save** refused it. Each line names the setting and why. Fix each and check again. |
 | "The automation is not a JSON object." | The JSON text under **Edit as JSON** does not parse as an object. |
 | "Could not read the saved NAME to compare, so nothing was changed." | The page could not read the saved copy to show what a replace would change, so it saved nothing. |
-| "save the automation first" / "save the edit first: a run reads the saved automation" | **Explore run** reads the saved file. Save, then run. |
 | "every block is backtested already" | No block is unbacktested, so there is nothing for an explore run to add. |
 | "our data does not cover it (see the coverage above)" | No store holds the data this automation reads. The coverage line names the nearest store and why it falls short. Switch to monthlies, change the entry time, or add the underlying to the full set. |
 | `needs intraday` | A time entry outside 15:59 on end-of-day chains: the store cannot price it. Paper is not affected. |

@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import type { BuilderAutomation, BuilderSchema, BuilderWindow } from "@console/shared";
-import { ActionRow, firstOpen, NEW_SPEC, runBlocked, SuggestionLine, windowLabel, Workspace } from "../src/pages/Builder/BuilderPage";
+import type { AutomationsReadiness, BuilderAutomation, BuilderSchema, BuilderWindow } from "@console/shared";
+import { firstOpen, NEW_SPEC, runBlocked, SuggestionLine, windowLabel, Workspace } from "../src/pages/Builder/BuilderPage";
 import FIXTURE from "./fixtures/builderSchema.json";
 
 const html = (el: React.ReactElement) =>
@@ -77,8 +77,90 @@ describe("the workspace", () => {
     expect(out).toContain("item 75: no verdict");
     expect(out).toContain(">View as JSON</button>");
     expect(out).toContain('aria-expanded="false">Today, live</button>');
-    expect(out).toContain("Explore runs · this automation");
-    expect(out).toContain('aria-label="About Explore runs"');
+  });
+
+  it("tests nothing itself: a saved automation has no run, search or declare control (#1774)", () => {
+    const a = { ...BASE, suggestion: { ...POSSIBLE, windows: [DOLT_YEAR, DOLT_ALL] } };
+    const out = html(<Workspace a={a} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} onCopy={() => {}} />);
+    for (const gone of [
+      "Explore run",
+      "one contract",
+      "builder-window",
+      "Find ideas",
+      "Try settings",
+      "Suggest variants",
+      "Ideas · entry filters",
+      "Settings · exits and width",
+      "Variants · changes a model",
+      "Declare…",
+      "Promote to paper",
+      "Our own data covers a backtest",
+    ]) {
+      expect(out).not.toContain(gone);
+    }
+    // What stays: the read-only note and its copy, the paragraph's card, today and the JSON view.
+    expect(out).toContain(">Copy as new</button>");
+    expect(out).toContain("This automation");
+    expect(out).toContain(">Today, live</button>");
+    expect(out).toContain(">View as JSON</button>");
+  });
+
+  it("links a saved automation to its tests in Backtest › library, and no draft, copy or retired one", () => {
+    const hand = { ...BASE, register: null };
+    const out = html(<Workspace a={hand} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />);
+    expect(out).toMatch(/<a class="btn"[^>]*href="\/backtest\/library\?tab=hand-built&amp;automation=mine"[^>]*>Test it ›<\/a>/);
+    expect(out.match(/Test it ›/g)).toHaveLength(1);
+    // One with a register row is on that tab too.
+    expect(html(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />)).toContain("Test it ›");
+    // A retired one is not: the tab lists none.
+    const client = new QueryClient();
+    client.setQueryData(["automations-groups-edit"], { groups: [], ungrouped: [{ name: "mine", state: "retired" }] });
+    const retired = renderToString(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <Workspace a={hand} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    expect(retired).not.toContain("Test it ›");
+    for (const mode of [
+      { kind: "new" as const, n: 1 },
+      { kind: "copy" as const, from: "mine" },
+    ]) {
+      expect(html(<Workspace a={hand} schema={SCHEMA} mode={mode} onSaved={() => {}} />)).not.toContain("Test it ›");
+    }
+  });
+
+  it("shows a saved automation's readiness at the top right, and none on a draft or a copy", () => {
+    const read: AutomationsReadiness = {
+      date: "2030-01-02",
+      error: null,
+      automations: {
+        mine: {
+          run: { state: "none", run: null, generated_at: null, blocks: [] },
+          reference: { state: "none", run: null },
+          events: { state: "none_read", labels: [] },
+        },
+      },
+    };
+    const withRead = (el: React.ReactElement) => {
+      const client = new QueryClient();
+      client.setQueryData(["automations-readiness"], read);
+      return renderToString(
+        <MemoryRouter>
+          <QueryClientProvider client={client}>{el}</QueryClientProvider>
+        </MemoryRouter>,
+      );
+    };
+    const out = withRead(<Workspace a={BASE} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />);
+    expect(out).toContain("no finished run");
+    expect(out).toContain("no reference pinned");
+    for (const mode of [
+      { kind: "new" as const, n: 1 },
+      { kind: "copy" as const, from: "mine" },
+    ]) {
+      expect(withRead(<Workspace a={BASE} schema={SCHEMA} mode={mode} onSaved={() => {}} />)).not.toContain("no finished run");
+    }
   });
 
   it("starts a new automation from the keys the loop requires, and has no runs yet", () => {
@@ -87,8 +169,10 @@ describe("the workspace", () => {
     expect(out).toContain('class="chip">draft · off</span>');
     expect(out).toContain("This automation");
     expect(out).toContain("After you save:");
+    expect(out).toMatch(/After you save:<\/span><span class="b-step">Test it<\/span>/);
+    expect(out).toContain("Switched on from its next entry");
     expect(out).toMatch(/<a class="b-step" href="\/automations\/groups"[^>]*>Add to a group<\/a>/);
-    expect(out).not.toContain("Explore runs · this automation");
+    expect(out).not.toContain("Explore run");
     expect(Object.keys(NEW_SPEC).sort()).toEqual(["entry", "expiry", "legs", "limits", "size", "symbol", "weekdays"]);
   });
 
@@ -98,7 +182,6 @@ describe("the workspace", () => {
     expect(out).toContain(">Copy as new</button>");
     expect(out).not.toContain(">Check</button>");
     expect(out).not.toContain(">Save (off)</button>");
-    expect(out).toContain(">Explore run");
   });
 
   it("keeps a new automation and a copy editable", () => {
@@ -135,27 +218,7 @@ describe("the sections a workspace opens with", () => {
   });
 });
 
-describe("the action row", () => {
-  it("checks and saves off; declaring and switching on are never buttons that work", () => {
-    const out = html(
-      <ActionRow
-        busy={false}
-        canCheck
-        canRun={false}
-        runWhy="save the automation first"
-        onCheck={() => {}}
-        onSave={() => {}}
-        onRun={() => {}}
-      />,
-    );
-    expect(out).toContain(">Check</button>");
-    expect(out).toContain(">Save (off)</button>");
-    expect(out).toMatch(/<button[^>]*disabled[^>]*>Explore run<\/button>/);
-    expect(out).toMatch(/<button[^>]*disabled[^>]*>Declare…<\/button>/);
-    expect(out).toMatch(/<button[^>]*disabled[^>]*>Promote to paper<\/button>/);
-    expect(out).toContain("Explore run: save the automation first");
-  });
-
+describe("whether an explore run is offered", () => {
   it("offers Explore run only for a saved, unedited automation our data covers", () => {
     const saved = { kind: "saved", name: "mine" } as const;
     expect(runBlocked({ ...BASE, suggestion: POSSIBLE }, false, saved)).toBeNull();
@@ -173,39 +236,10 @@ describe("the action row", () => {
   });
 });
 
-describe("the window picker", () => {
-  it("lists each window with its store, a thin span's share and a licensed one, the chosen one explained", () => {
-    const out = html(
-      <ActionRow
-        busy={false}
-        canCheck
-        canRun
-        runWhy={null}
-        windows={[DOLT_YEAR, DOLT_ALL, VENDOR]}
-        chosen={DOLT_ALL.key}
-        onCheck={() => {}}
-        onSave={() => {}}
-        onRun={() => {}}
-      />,
-    );
-    expect(out).toContain(">2025-11-13 → 2026-11-13 · dolt-chains</option>");
-    expect(out).toContain(
-      `<option value="${DOLT_ALL.key}" selected="">2019-02-11 → 2026-11-13 · dolt-chains · thin: 67% of sessions</option>`,
-    );
-    expect(out).toContain(">2016-01-04 → 2026-11-13 · vendor-eod-chains · licensed</option>");
-    expect(out).toContain("A thin span: sessions it lacks are skipped, not filled.");
+describe("a window's label", () => {
+  it("names its store, a thin span's share and a licensed one", () => {
+    expect(windowLabel(DOLT_ALL)).toBe("2019-02-11 → 2026-11-13 · dolt-chains · thin: 67% of sessions");
     expect(windowLabel(VENDOR)).toBe("2016-01-04 → 2026-11-13 · vendor-eod-chains · licensed");
-  });
-
-  it("shows no picker without windows (an older module)", () => {
-    const out = html(<ActionRow busy={false} canCheck canRun runWhy={null} onCheck={() => {}} onSave={() => {}} onRun={() => {}} />);
-    expect(out).not.toContain("builder-window");
-  });
-
-  it("chooses the first window for a saved automation", () => {
-    const a = { ...BASE, suggestion: { ...POSSIBLE, windows: [DOLT_YEAR, DOLT_ALL] } };
-    const out = html(<Workspace a={a} schema={SCHEMA} mode={{ kind: "saved", name: "mine" }} onSaved={() => {}} />);
-    expect(out).toContain(`<option value="${DOLT_YEAR.key}" selected="">`);
   });
 });
 

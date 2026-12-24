@@ -113,6 +113,13 @@ describe("the hand-built list", () => {
     expect(out).toContain("not run");
   });
 
+  it("says which register item one came from", () => {
+    const listed = handBuilt([saved("xyz-item", { register: { item: 7, verdict: "no_verdict" } })], new Set(), [], undefined);
+    const out = html(<HandBuiltList rows={listed} schema={null} open={null} onOpen={() => {}} panel={() => null} />);
+    expect(out).toContain("item 7: no verdict");
+    expect(out).not.toContain("hand-built ·");
+  });
+
   it("opens one row's panel in place", () => {
     const out = html(<HandBuiltList rows={rows} schema={null} open="xyz-b" onOpen={() => {}} panel={(r) => <p>panel of {r.name}</p>} />);
     expect(out).toContain("panel of xyz-b");
@@ -175,6 +182,14 @@ describe("the Test it panel", () => {
     for (const never of ["Retry", "Dismiss", "Stop", "Cancel", "Release"]) expect(out).not.toMatch(new RegExp(`>${never}</button>`));
   });
 
+  it("opens any finished search, grid or batch from its row, and says which one is shown", () => {
+    const grids = { ...GRIDS, grids: [{ name: "grid-xyz-a-3001010500" }, { name: "grid-xyz-a-3001010400" }] as unknown as Grids["grids"] };
+    const out = panel({ rows: panelRuns(RUNS, IDEAS, grids, VARIANTS), shown: ["grid-xyz-a-3001010500"], onShow: () => {} });
+    // Two finished explore runs and the older grid open; the grid shown below says so.
+    expect(out.match(/>Open result<\/button>/g)).toHaveLength(3);
+    expect(out.match(/>shown below<\/span>/g)).toHaveLength(1);
+  });
+
   it("shows a withheld licensed result as a count alone", () => {
     const shut: BuilderRuns = { ...RUNS, runs: [], withheld: 2 };
     const out = panel({ rows: panelRuns(shut, IDEAS, GRIDS, VARIANTS), versions: 0, withheld: 2 });
@@ -222,6 +237,14 @@ describe("the address", () => {
     expect(out).toMatch(/aria-selected="true"[^>]*>Hand-built 2</);
     expect(out).toContain("2 hand-built.");
     expect(out).not.toContain('aria-expanded="true"');
+  });
+
+  it("says so when the address names an automation the tab does not list", () => {
+    const out = html(<LibraryBody board={BOARD} schema={null} hand={rows} />, "/backtest/library?tab=hand-built&automation=xyz-gone");
+    expect(out).toContain("xyz-gone is not listed here: it is retired or no longer saved.");
+    expect(html(<LibraryBody board={BOARD} schema={null} hand={rows} />, "/backtest/library?tab=hand-built")).not.toContain(
+      "not listed here",
+    );
   });
 
   it("opens the automation it names, and none for a name the tab does not have", () => {

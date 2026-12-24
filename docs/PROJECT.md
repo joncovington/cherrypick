@@ -51,7 +51,7 @@ console's **Config** page, or `modules.<name>.enabled` in `~/.cherrypick/config.
 - **End-of-day review** — one deterministic fact set per session across every module.
 - **Technicals** — the market report's end-of-day store and technical engines. Needs Dolt.
 - **The advisor** — variants of one saved automation proposed by an AI model from its rules alone,
-  then replayed and judged by the backtest. Runs only when you ask, from the Builder. Needs Claude Code.
+  then replayed and judged by the backtest. Runs only when you ask, from Backtest › library's Hand-built tab. Needs Claude Code.
 - **The console** — the web page at <http://127.0.0.1:5070> where you look at all of it.
 
 By default everything runs in **paper mode**: simulated fills, none of your money. Live trading is off

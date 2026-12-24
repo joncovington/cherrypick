@@ -12,16 +12,13 @@ import type {
 } from "@console/shared";
 import { changedParts, replaceKey } from "./replaceDiff";
 import {
-  builderBacktest,
   builderDraft,
-  builderReference,
   builderSave,
   builderToday,
   fullSetAdd,
   fullSetPlan,
   useAutomationsBuilder,
   useAutomationsPerformance,
-  useBuilderRuns,
   useBuilderSchema,
   useGroupsEdit,
   type FullSetAdded,
@@ -33,22 +30,21 @@ import { Marked } from "./sentence";
 import { automationWords } from "./specWords";
 import { groupAllocationOf } from "./sizeNotes";
 import { ShapeZoom, usePayoff } from "./TradeShape";
-import { ExploreRunsList, RunCardPanel } from "./BuilderRunCard";
-import { GridsPanel } from "./BuilderGrid";
-import { IdeasPanel } from "./BuilderIdeas";
-import { VariantsPanel } from "./BuilderVariants";
 import { TodayView } from "./BuilderToday";
 import { CardHelpButton } from "../../components/CardHelp";
 import { SECTION_HELP } from "./BuilderHelp";
+import { ReadinessFor } from "../Automations/Readiness";
+import { retiredNames } from "../Backtest/libraryView";
 
 /**
  * The Builder (Automations' Builder tab, 2026-11-20): one automation at a time on one page. A summary
  * paragraph in the module's own words sits above the five sections (the trade, the entry, the filters,
  * the exits, the size and limits; `BuilderForm`), with Check, Save (off) and the engine's decision of
  * it today. Every line writes the spec the paper loop reads; Check is the module's own rule, Save goes
- * through the orchestrator's config editor and is always off, Explore run queues the saved automation
- * where our data covers it, and Find ideas and Try settings search its runs for what to declare. Adding
- * a register row and turning an automation on happen outside the page: on the Groups tab beside it.
+ * through the orchestrator's config editor and is always off. A saved automation is tested from
+ * Backtest › library's Hand-built tab, which its "Test it" link opens: the coverage line, the window
+ * picker and the label of a window below are that panel's, kept here beside what they read. Adding a
+ * register row and turning an automation on happen outside the page: on the Groups tab beside it.
  */
 
 /** What each block label says, in words. */
@@ -228,8 +224,7 @@ type Outcome =
   | { kind: "error"; text: string; problems?: string[] }
   | { kind: "checked"; isNew: boolean; replaces?: Replaces | null }
   | { kind: "replace"; replaces: Replaces; key: string }
-  | { kind: "saved"; added: boolean; backup: string | null }
-  | { kind: "queued"; text: string };
+  | { kind: "saved"; added: boolean; backup: string | null };
 
 /** What the workspace holds: a saved automation (read-only), a copy of one, or a new one (`n` counts
  *  New presses, so each starts afresh). */
@@ -258,44 +253,6 @@ function ReplaceNote({ name, replaces }: { name: string; replaces: Replaces }) {
         <p className="muted">Nothing in it differs from what is saved.</p>
       )}
     </div>
-  );
-}
-
-/** The automation's explore runs, and one run's card when opened. `onRunAnyway` queues the run again
- *  past the pre-flight, over the window and sizing chosen above. */
-function RunsPanel({ name, onRunAnyway, busy = false }: { name: string; onRunAnyway?: () => void; busy?: boolean }) {
-  const q = useBuilderRuns(name, true);
-  const builder = useAutomationsBuilder();
-  const qc = useQueryClient();
-  const [open, setOpen] = useState<string | null>(null);
-  const [pinning, setPinning] = useState(false);
-  const [pinError, setPinError] = useState<string | null>(null);
-  const reference = builder.data?.automations.find((a) => a.name === name)?.reference ?? null;
-  const pin = async (run: string | null) => {
-    setPinning(true);
-    setPinError(null);
-    const r = await builderReference(name, run);
-    setPinning(false);
-    if (!r.ok) setPinError(r.problems?.join("; ") ?? r.error ?? "The pin was not saved.");
-    void qc.invalidateQueries({ queryKey: ["automations-builder"] });
-    void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
-  };
-  if (open !== null) return <RunCardPanel name={name} run={open} onClose={() => setOpen(null)} />;
-  if (q.isLoading) return <div className="muted">Reading the runs…</div>;
-  if (q.error || !q.data) return <div className="error">Could not read the runs.</div>;
-  return (
-    <>
-      <ExploreRunsList
-        data={q.data}
-        onOpen={setOpen}
-        reference={reference}
-        onPin={(run) => void pin(run)}
-        pinning={pinning}
-        onRunAnyway={onRunAnyway}
-        busy={busy}
-      />
-      {pinError && <p className="error">{pinError}</p>}
-    </>
   );
 }
 
@@ -334,112 +291,6 @@ export function windowLabel(w: BuilderWindow): string {
   if (w.thin && w.density !== null) bits.push(`thin: ${String(Math.round(w.density * 100))}% of sessions`);
   if (w.licensed) bits.push("licensed");
   return bits.join(" · ");
-}
-
-/** The action row: check, save off, explore run over a chosen window; declaring and switching on are
- *  outside the page. */
-export function ActionRow({
-  busy,
-  canCheck,
-  canRun,
-  runWhy,
-  windows = [],
-  chosen = null,
-  onChoose = () => {},
-  oneContract = false,
-  onOneContract = () => {},
-  onCheck,
-  onSave,
-  onRun,
-  editable = true,
-}: {
-  busy: boolean;
-  /** False for a saved automation: no Check or Save, only its runs. */
-  editable?: boolean;
-  canCheck: boolean;
-  canRun: boolean;
-  runWhy: string | null;
-  windows?: BuilderWindow[];
-  chosen?: string | null;
-  onChoose?: (key: string) => void;
-  /** Run at one contract, the group's caps set aside, without saving a copy. */
-  oneContract?: boolean;
-  onOneContract?: (on: boolean) => void;
-  onCheck: () => void;
-  onSave: () => void;
-  onRun: () => void;
-}) {
-  const pick = windows.find((w) => w.key === chosen) ?? null;
-  return (
-    <div className="builder-section builder-actions">
-      <div className="builder-editor-actions">
-        {editable && (
-          <>
-            <button type="button" className="btn" disabled={busy || !canCheck} onClick={onCheck}>
-              Check
-            </button>
-            <button type="button" className="btn" disabled={busy || !canCheck} onClick={onSave}>
-              Save (off)
-            </button>
-          </>
-        )}
-        {windows.length > 0 && (
-          <span className="builder-window">
-            <label className="builder-lbl" htmlFor="builder-window">
-              over
-            </label>
-            <select
-              id="builder-window"
-              className="builder-input"
-              value={chosen ?? ""}
-              disabled={busy}
-              onChange={(e) => onChoose(e.currentTarget.value)}
-            >
-              {windows.map((w) => (
-                <option key={w.key} value={w.key}>
-                  {windowLabel(w)}
-                </option>
-              ))}
-            </select>
-          </span>
-        )}
-        <label className="builder-one-contract" title="Replays at one contract, its group's caps set aside, without saving a copy">
-          <input type="checkbox" checked={oneContract} disabled={busy} onChange={(e) => onOneContract(e.currentTarget.checked)} />
-          one contract
-        </label>
-        <button type="button" className="btn btn-primary" disabled={busy || !canRun} title={runWhy ?? undefined} onClick={onRun}>
-          Explore run
-        </button>
-        <span className="builder-actions-gap" />
-        <button
-          type="button"
-          className="btn"
-          disabled
-          title="A study declaration (RULE, CHAIN, the register row) is written and reviewed outside the page"
-        >
-          Declare…
-        </button>
-        <button type="button" className="btn" disabled title="Turning an automation on is a hand edit or its group's switch">
-          Promote to paper
-        </button>
-      </div>
-      {runWhy && <p className="muted">Explore run: {runWhy}</p>}
-      {pick && (
-        <p className="muted builder-window-note">
-          {pick.source}: {pick.holds}.{pick.thin ? " A thin span: sessions it lacks are skipped, not filled." : ""}
-          {pick.licensed ? " Its result is licensed: it stays on this machine and shows only while licensed results may." : ""}
-        </p>
-      )}
-      <p className="muted">
-        Explore run queues the saved automation over the window you pick, each a span one of our stores holds for every block (the
-        vendor&apos;s only where it reaches further back than ours). It is descriptive, never a trial or a verdict, and moves no label. Read
-        an automation at one contract first: whether the trade works, before how its sizing behaves. A one-contract run is never pinned as
-        the reference or read for a budget. Before it replays, a pre-flight reads a few sessions for whether the store can price it, and
-        stops a run it cannot. Declare is a study declaration made and reviewed outside the page. Promote turns the automation on, which
-        stays a hand edit or its group's switch.
-      </p>
-    </div>
-  );
 }
 
 /** Why Explore run is not offered, or null when it is. */
@@ -492,17 +343,16 @@ export function Workspace({
     mode.kind === "new" ? { name: "custom", entry: JSON.stringify(NEW_SPEC["entry"]), gates: [] } : null,
   );
   const [today, setToday] = useState(false);
-  const windows = mode.kind === "saved" ? (a?.suggestion?.windows ?? []) : [];
-  const [windowKey, setWindowKey] = useState<string | null>(null);
-  const [oneContract, setOneContract] = useState(false);
-  const chosen = windows.some((w) => w.key === windowKey) ? windowKey : (windows[0]?.key ?? null);
   // The note on turning compounding on counts the trades this name has closed. It is for the saved
   // automation being edited (not another name typed over a copy) and not once it compounds as saved.
   // null until the saved automation of this name has been read: unknown is not "not compounding".
   const [wasCompounding, setWasCompounding] = useState<boolean | null>(null);
   const traded = useAutomationsPerformance().data?.arms?.[name]?.trades ?? null;
   const closedTrades = name === source && wasCompounding === false ? traded : null;
-  const groupAllocation = groupAllocationOf(useGroupsEdit().data?.groups, spec?.["group"]);
+  const groupsRead = useGroupsEdit().data;
+  const groupAllocation = groupAllocationOf(groupsRead?.groups, spec?.["group"]);
+  // Backtest › library lists every saved automation but a retired one, so only those link there.
+  const tested = mode.kind === "saved" && a !== null && !retiredNames(groupsRead).has(a.name);
   const payoff = usePayoff(name, dirty && spec ? spec : undefined);
 
   useEffect(() => {
@@ -610,22 +460,6 @@ export function Workspace({
     }
   };
 
-  const run = async (goOn = false) => {
-    setBusy(true);
-    const r = await builderBacktest(name, chosen ?? undefined, { oneContract, goOn });
-    setBusy(false);
-    if (!r.ok) setOutcome({ kind: "error", text: `Not queued: ${r.error}` });
-    else {
-      const how = [r.one_contract ? "at one contract" : null, r.go_on ? "past the pre-flight" : null].filter(Boolean).join(", ");
-      setOutcome({
-        kind: "queued",
-        text: `Queued ${r.run} (task ${r.task ?? "?"}), ${r.window?.[0]} to ${r.window?.[1]}${how ? `, ${how}` : ""}.`,
-      });
-      void qc.invalidateQueries({ queryKey: ["automations-builder-runs", name] });
-    }
-  };
-
-  const why = runBlocked(a, dirty, mode);
   const W = schema.words;
   const paragraph = W && spec ? automationWords(W, schema, spec, strategy).paragraph : null;
   const sketch = (payoff.data ?? payoff.last)?.sketch;
@@ -652,6 +486,7 @@ export function Workspace({
           )}
         </div>
         <div className="b-tools">
+          {mode.kind === "saved" && <span className="card-warns">{<ReadinessFor name={mode.name} />}</span>}
           <button type="button" className="btn" disabled={json !== null} onClick={() => setOpen(all(true))}>
             Open every section
           </button>
@@ -671,8 +506,6 @@ export function Workspace({
           )}
         </p>
       )}
-      {mode.kind === "saved" && a?.suggestion && <SuggestionLine s={a.suggestion} />}
-      {mode.kind === "saved" && a?.suggestion && <AddToFullSet name={a.name} symbol={a.symbol} s={a.suggestion} />}
 
       <section className="b-summary" aria-label="This automation">
         <div>
@@ -695,6 +528,11 @@ export function Workspace({
             <button type="button" className="btn btn-quiet" onClick={() => setJson(json === null ? editorText(spec ?? {}) : null)}>
               {json === null ? (readOnly ? "View as JSON" : "Edit as JSON") : "Back to the sections"}
             </button>
+            {tested && a !== null && (
+              <Link className="btn" to={`/backtest/library?tab=hand-built&automation=${encodeURIComponent(a.name)}`}>
+                Test it ›
+              </Link>
+            )}
           </div>
           {outcome.kind === "error" && (
             <div className="error" role="alert">
@@ -737,15 +575,10 @@ export function Workspace({
               Saved {name} off ({outcome.added ? "added" : "replaced"}){outcome.backup ? "; the previous file is backed up" : ""}.
             </div>
           )}
-          {outcome.kind === "queued" && (
-            <div className="builder-check" role="status">
-              {outcome.text}
-            </div>
-          )}
           {mode.kind !== "saved" && (
             <div className="b-after">
               <span>After you save:</span>
-              <span className="b-step">Explore run</span>→
+              <span className="b-step">Test it</span>→
               <Link className="b-step" to="/automations/groups">
                 Add to a group
               </Link>
@@ -798,56 +631,6 @@ export function Workspace({
           closedTrades={closedTrades}
           groupAllocation={groupAllocation}
         />
-      )}
-
-      {mode.kind === "saved" && (
-        <>
-          <ActionRow
-            busy={busy}
-            editable={false}
-            canCheck={false}
-            canRun={why === null}
-            runWhy={why}
-            windows={windows}
-            chosen={chosen}
-            onChoose={setWindowKey}
-            oneContract={oneContract}
-            onOneContract={setOneContract}
-            onCheck={() => {}}
-            onSave={() => {}}
-            onRun={() => void run()}
-          />
-          <div className="b-panels">
-            <div className="builder-section">
-              <div className="builder-run-section-head">
-                <h4>Explore runs · this automation</h4>
-                <CardHelpButton cardTitle="Explore runs" help={SECTION_HELP["runs"]!} />
-              </div>
-              <RunsPanel name={mode.name} onRunAnyway={why === null ? () => void run(true) : undefined} busy={busy} />
-            </div>
-            <div className="builder-section">
-              <div className="builder-run-section-head">
-                <h4>Ideas · entry filters to declare</h4>
-                <CardHelpButton cardTitle="Ideas" help={SECTION_HELP["ideas"]!} />
-              </div>
-              <IdeasPanel name={mode.name} />
-            </div>
-            <div className="builder-section">
-              <div className="builder-run-section-head">
-                <h4>Settings · exits and width to declare</h4>
-                <CardHelpButton cardTitle="Settings" help={SECTION_HELP["grid"]!} />
-              </div>
-              <GridsPanel name={mode.name} />
-            </div>
-            <div className="builder-section b-variants">
-              <div className="builder-run-section-head">
-                <h4>Variants · changes a model proposes</h4>
-                <CardHelpButton cardTitle="Variants" help={SECTION_HELP["variants"]!} />
-              </div>
-              <VariantsPanel name={mode.name} />
-            </div>
-          </div>
-        </>
       )}
     </>
   );

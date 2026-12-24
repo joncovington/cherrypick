@@ -606,6 +606,8 @@ export function LibraryBody({
     hand.map((h) => h.name),
   );
   const setOpen = (name: string | null) => setParams((was) => withAutomation(was, name), { replace: true });
+  /** An automation the address names that the tab does not list. */
+  const unlisted = tab === HAND_BUILT && open === null ? params.get("automation") : null;
   const uncovered = useLibraryUncovered();
   const [f, setF] = useState<LibraryFilters>(NO_FILTERS);
   const [sort, setSort] = useState<LibrarySort>("rank");
@@ -677,7 +679,7 @@ export function LibraryBody({
       ) : null}
       {tab === HAND_BUILT ? (
         hand.length === 0 ? (
-          <p className="muted">{handNote ?? "No saved automation is hand-built: save one in the Builder and it is tested from here."}</p>
+          <p className="muted">{handNote ?? "No saved automation to test: save one in the Builder and it is tested from here."}</p>
         ) : (
           <>
             <div className="lib-bar">
@@ -685,6 +687,7 @@ export function LibraryBody({
                 {hand.length} {hand.length === 1 ? "automation" : "automations"} shown, newest run first
               </span>
             </div>
+            {unlisted !== null ? <p className="muted">{unlisted} is not listed here: it is retired or no longer saved.</p> : null}
             <HandBuiltList rows={hand} schema={schema} open={open} onOpen={setOpen} panel={(r) => <TestPanel key={r.name} a={r.saved} />} />
           </>
         )

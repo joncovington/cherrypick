@@ -24,8 +24,8 @@ const HELP: CardHelpContent = {
     <>
       <HelpSection title="The yardstick">
         <p>
-          The run pinned as this automation's backtest reference (Builder, Use as reference). Paper is set against that run only, so the
-          yardstick moves only when another run is pinned.
+          The run pinned as this automation's backtest reference (Backtest › library, Use as reference). Paper is set against that run only,
+          so the yardstick moves only when another run is pinned.
         </p>
       </HelpSection>
       <HelpSection title="The usual range">
@@ -201,17 +201,17 @@ function Empty({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export function WorkingBody({ name, data }: { name: string; data: AutomationReading }) {
-  const builder = `/automations/builder?automation=${encodeURIComponent(name)}`;
+  const runs = `/backtest/library?tab=hand-built&automation=${encodeURIComponent(name)}`;
   if (data.error !== null) return <Empty title="is it working?">{<p className="error">{data.error}</p>}</Empty>;
   if (data.pinned === null) {
     return (
       <Empty title="no backtest reference">
         <p className="muted">
           No Builder run is pinned as this automation's backtest reference, so its paper has nothing to be set against. Pin one of its
-          explore runs in the Builder (Use as reference).
+          explore runs in Backtest › library (Use as reference).
         </p>
-        <Link className="btn" to={builder}>
-          Open in Builder ›
+        <Link className="btn" to={runs}>
+          Its runs in Backtest ›
         </Link>
       </Empty>
     );
@@ -232,8 +232,8 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
         <p className="muted">
           The pinned run, {runLabel(data.pinned)}, has {ref.trades} trades; a reference needs {ref.min_trades ?? 30}. Pin a longer run.
         </p>
-        <Link className="btn" to={builder}>
-          Open in Builder ›
+        <Link className="btn" to={runs}>
+          Its runs in Backtest ›
         </Link>
       </Empty>
     );
@@ -347,8 +347,8 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
           <dt>data</dt>
           <dd>{r.licensed ? <span className="chip">licensed</span> : "our own"}</dd>
         </dl>
-        <Link className="btn" to={builder}>
-          View in Builder ›
+        <Link className="btn" to={runs}>
+          Its runs in Backtest ›
         </Link>
       </Card>
       {rows.length > 0 && (

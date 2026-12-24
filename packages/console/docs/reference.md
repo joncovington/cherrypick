@@ -135,10 +135,12 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   and the filters' gates (`entrypresets.py`); the page sets the entry and adds the gates, and a
   second fill swaps out only the gates the last one added that still stand as added
   (`withFilterGates`). The lists and settings are the schema's (`entry_presets`). It writes no config.
-- **Backtest › library's Hand-built tab starts the same tests** (`pages/Backtest/LibraryHandBuilt.tsx`,
-  #1774). A hand-built automation's Test it panel calls the Builder's own routes below with the same
-  bodies: the backtest, the reference pin, the idea search, the settings grid, the variants and the
-  full-set addition. It adds no route and no write, and reads every result through the same gated reads.
+- **A saved automation is tested from Backtest › library's Hand-built tab**
+  (`pages/Backtest/LibraryHandBuilt.tsx`, #1774). The page that calls each
+  `/api/automations/builder/*` route below for the backtest, the reference pin, the idea search, the
+  settings grid, the variants and the full-set addition is that tab's Test it panel; the routes keep the
+  Builder's name. The Builder itself calls only its draft, save, schema, payoff, strategy, entry and today routes, and
+  links a saved automation that is not retired to its row there (`?tab=hand-built&automation=<name>`).
 - **The Builder's backtest queues; it writes no config** (`/api/automations/builder/backtest`,
   configcli `automation_backtest`). The route sends the name, at most one window key, the
   module's own token for one of the suggestion's `windows` (checked by shape here, `WINDOW_KEY`),
@@ -151,7 +153,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   a run is not possible or one is already live, and adds one
   research-queue `script` row of the automation backtest driver. The run is an explore run: no
   trial, no verdict, no label moved. The explore-runs list (`/api/automations/builder/runs`,
-  configcli `automation_runs`) shows its rows and results, each with its net curve and what it
+  configcli `automation_runs`) shows its rows and results, each with what it
   changed; one run's card (`/api/automations/builder/run`, configcli `automation_run`) is read
   whole by the backtest package. A licensed result is shown only while `backtestResultsOn`
   (fail closed: one not plainly unlicensed is withheld and counted, and its card refused 403).
@@ -161,7 +163,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   Builder runs (`builder-<name>-<10 digits>`, checked by shape here), or null to unpin; the
   module checks the pin (`cli reference-check`), the backtest package confirms the run exists,
   and only the block is written. A pin changes nothing an automation trades. The explore-runs
-  list marks the pinned run and offers **Use as reference** on the others; the automation page
+  list offers **Unpin** on the pinned run and **Use as reference** on the others; the automation page
   sets paper against the pinned run.
 - **The Builder's idea search queues, declares and tests; it writes no config**
   (`/api/automations/builder/ideas`, configcli `automation_ideas` and `automation_idea_searches`;
@@ -237,7 +239,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   portfolio picker never defaults to it), the flies forest (a history arm is the twin, never the
   base) and pmcc's arm cells (its history arms listed on their own). No surface checks a name's prefix, and none reads the advisor's
   store. `/advisor`
-  and its old deep links redirect home. The advisor's one surface is the Builder's Variants panel.
+  and its old deep links redirect home. The advisor's one surface is Suggest variants in Backtest › library's Hand-built tab.
 
 - **The ladder's Live mode (the header's Paper/Live selector, paper by default) reads the live path, marked at paper's recorded bids.** It shows `live_loop --status` through
   `services/ladderLiveBridge.ts` (the gates, mode, arm, halt flag, held submissions and the last tick's

@@ -1,9 +1,6 @@
-import { useState } from "react";
-import { heldOutUsed, useBuilderAct } from "./BuilderResult";
+import { heldOutUsed } from "./BuilderResult";
 import { DeclareButton, DeclaredItems } from "./BuilderDeclare";
-import { useQueryClient } from "@tanstack/react-query";
 import type { IdeaGate, IdeaRow, IdeaSearch, IdeaSearches } from "@console/shared";
-import { builderFindIdeas, ideaDeclare, ideaHoldout, useIdeaSearch, useIdeaSearches } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
 
 /**
@@ -164,70 +161,6 @@ export function IdeaSearchView({
         ))}
       </ol>
       <DeclaredItems rows={declared} label={(r) => r.idea} items={search.items} busy={busy} onDeclare={onDeclare} />
-    </div>
-  );
-}
-
-function SearchPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
-  const q = useIdeaSearch(name, id);
-  const { busy, error, act } = useBuilderAct([
-    ["automations-builder-idea-search", name, id],
-    ["automations-builder-ideas", name],
-  ]);
-  return (
-    <div>
-      <button type="button" className="link-button" onClick={onClose}>
-        ← all searches
-      </button>
-      {q.isLoading && <div className="muted">Reading the search…</div>}
-      {(q.error || (!q.isLoading && !q.data)) && <div className="error">Could not read the search.</div>}
-      {error && <div className="error">{error}</div>}
-      {q.data && (
-        <IdeaSearchView
-          search={q.data}
-          busy={busy}
-          onDeclare={(idea, mechanism) => void act(() => ideaDeclare(name, id, idea, mechanism))}
-          onTest={(idea) => {
-            if (window.confirm("Test this idea on the held-out sessions? Each idea gets one test, and every use is logged.")) {
-              void act(() => ideaHoldout(name, id, idea));
-            }
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** "Find ideas" and the automation's searches, one opened whole when asked. */
-export function IdeasPanel({ name }: { name: string }) {
-  const qc = useQueryClient();
-  const q = useIdeaSearches(name);
-  const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  if (open !== null) return <SearchPanel name={name} id={open} onClose={() => setOpen(null)} />;
-  const find = async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      const out = await builderFindIdeas(name);
-      setNote(out.ok ? `Queued (task ${String(out.task ?? "?")}), split fixed at ${out.split ?? "?"}.` : (out.error ?? "refused"));
-      await qc.invalidateQueries({ queryKey: ["automations-builder-ideas", name] });
-    } catch (e) {
-      setNote((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div>
-      <button type="button" className="btn" disabled={busy} onClick={() => void find()}>
-        {busy ? "Queuing…" : "Find ideas"}
-      </button>
-      {note && <p className="builder-check">{note}</p>}
-      {q.isLoading && <div className="muted">Reading the searches…</div>}
-      {q.error && <div className="error">Could not read the searches.</div>}
-      {q.data && <IdeaSearchList data={q.data} onOpen={setOpen} />}
     </div>
   );
 }

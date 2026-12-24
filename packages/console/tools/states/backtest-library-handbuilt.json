@@ -1,13 +1,13 @@
 {
   "route": "/backtest/library?tab=hand-built&automation=xyz-put-spread",
-  "note": "Backtest › library's Hand-built tab on made-up automations, one open on its Test it panel: a run going, one the pre-flight stopped, two finished (no figures: every count and net is zero), an idea search with one idea to declare, a settings grid whose run failed and no variants. One automation with a register row and one retired are in the read and must not be listed.",
+  "note": "Backtest › library's Hand-built tab on made-up automations, one open on its Test it panel: a run going, one the pre-flight stopped, two finished (no figures: every count and net is zero), two idea searches (the newest shown, the older opened from its row) with one idea to declare, a settings grid whose run failed and no variants. One automation with a register row is listed by its item; one retired is in the read and must not be listed.",
   "widths": [
     1440,
     768,
     390
   ],
   "expect": [
-    "Hand-built 4",
+    "Hand-built 5",
     "Test it",
     "versions tried",
     "Explore run",
@@ -17,7 +17,9 @@
     "Ideas · entry filters to declare",
     "Settings · exits and width to declare",
     "Variants · changes a model proposes",
-    "1 failed run"
+    "1 failed run",
+    "item 900: passed",
+    "shown below"
   ],
   "api": {
     "/api/backtest/library": {
@@ -1057,6 +1059,36 @@
       "searches": [
         {
           "name": "ideas-xyz-put-spread-3001011500",
+          "automation": "xyz-put-spread",
+          "run": "builder-xyz-put-spread-3001011200",
+          "symbol": "XYZ",
+          "source": "our own store",
+          "sessions": [
+            "2029-01-02",
+            "2030-01-02"
+          ],
+          "split": "2029-09-01",
+          "base": {
+            "sessions": 0,
+            "trades": 0,
+            "net": 0,
+            "mean_session": 0,
+            "held_out_sessions": 0
+          },
+          "tried": 2,
+          "survivors": 1,
+          "holm_survivors": 0,
+          "bh_survivors": 0,
+          "generated_at": "2030-01-01T15:00:00",
+          "licensed": false,
+          "declared": [],
+          "held_out_used": 0,
+          "held_out_used_here": 0,
+          "held_out_by_tool": {},
+          "held_out_unreadable": 0
+        },
+        {
+          "name": "ideas-xyz-put-spread-3001010600",
           "automation": "xyz-put-spread",
           "run": "builder-xyz-put-spread-3001011200",
           "symbol": "XYZ",

@@ -1,0 +1,868 @@
+{
+  "route": "/automations/builder?automation=xyz-put-spread",
+  "note": "The Builder on a made-up saved automation: read-only, with its readiness chips and one Test it link to Backtest › library, and no run, search or declare control. Its form reads the module's own draft and payoff, which a fixture run refuses as writes, so the sections stay on their reading line; the same file serves a new draft (click New).",
+  "widths": [
+    1440,
+    768,
+    390
+  ],
+  "expect": [
+    "This automation",
+    "Test it",
+    "no reference pinned",
+    "Copy as new"
+  ],
+  "api": {
+    "/api/automations/builder": {
+      "date": "2030-01-02",
+      "automations": [
+        {
+          "name": "xyz-put-spread",
+          "group": null,
+          "symbol": "XYZ",
+          "enabled": false,
+          "note": null,
+          "start": null,
+          "register": null,
+          "summary": "structure, entry, gates, exit, size not backtested",
+          "blocks": [
+            {
+              "block": "structure",
+              "state": "not_backtested",
+              "keys": {
+                "symbol": "XYZ",
+                "expiry": {
+                  "kind": "dte",
+                  "days": 0
+                },
+                "legs": [
+                  {
+                    "name": "L",
+                    "action": "STO",
+                    "qty": 1,
+                    "side": "put",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  },
+                  {
+                    "name": "L",
+                    "action": "BTO",
+                    "qty": 1,
+                    "side": "put",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "block": "entry",
+              "state": "not_backtested",
+              "keys": {
+                "entry": {
+                  "kind": "time",
+                  "at": "10:15"
+                },
+                "weekdays": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              }
+            },
+            {
+              "block": "gates",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "exit",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "size",
+              "state": "not_backtested",
+              "keys": {
+                "size": {
+                  "contracts": 1
+                },
+                "limits": {
+                  "max_open": 1,
+                  "per_day": 1
+                }
+              }
+            }
+          ],
+          "forward": null,
+          "suggestion": {
+            "blocks": [
+              "structure",
+              "entry",
+              "gates",
+              "exit",
+              "size"
+            ],
+            "window": [
+              "2029-01-02",
+              "2030-01-02"
+            ],
+            "needs": [],
+            "possible": true,
+            "licensed": false,
+            "full_set": true,
+            "windows": [
+              {
+                "key": "own:2029-01-02:2030-01-02",
+                "start": "2029-01-02",
+                "end": "2030-01-02",
+                "source": "our own store",
+                "licensed": false,
+                "density": 1,
+                "thin": false,
+                "holds": "minute quotes for every listed strike"
+              }
+            ]
+          },
+          "reference": null
+        },
+        {
+          "name": "xyz-call-spread",
+          "group": null,
+          "symbol": "XYZ",
+          "enabled": false,
+          "note": null,
+          "start": null,
+          "register": null,
+          "summary": "structure, entry, gates, exit, size not backtested",
+          "blocks": [
+            {
+              "block": "structure",
+              "state": "not_backtested",
+              "keys": {
+                "symbol": "XYZ",
+                "expiry": {
+                  "kind": "dte",
+                  "days": 1
+                },
+                "legs": [
+                  {
+                    "name": "L",
+                    "action": "STO",
+                    "qty": 1,
+                    "side": "call",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  },
+                  {
+                    "name": "L",
+                    "action": "BTO",
+                    "qty": 1,
+                    "side": "call",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "block": "entry",
+              "state": "not_backtested",
+              "keys": {
+                "entry": {
+                  "kind": "time",
+                  "at": "15:30"
+                },
+                "weekdays": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              }
+            },
+            {
+              "block": "gates",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "exit",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "size",
+              "state": "not_backtested",
+              "keys": {
+                "size": {
+                  "contracts": 1
+                },
+                "limits": {
+                  "max_open": 1,
+                  "per_day": 1
+                }
+              }
+            }
+          ],
+          "forward": null,
+          "suggestion": {
+            "blocks": [
+              "structure",
+              "entry",
+              "gates",
+              "exit",
+              "size"
+            ],
+            "window": [
+              "2029-01-02",
+              "2030-01-02"
+            ],
+            "needs": [],
+            "possible": true,
+            "licensed": false,
+            "full_set": true,
+            "windows": [
+              {
+                "key": "own:2029-01-02:2030-01-02",
+                "start": "2029-01-02",
+                "end": "2030-01-02",
+                "source": "our own store",
+                "licensed": false,
+                "density": 1,
+                "thin": false,
+                "holds": "minute quotes for every listed strike"
+              }
+            ]
+          },
+          "reference": "builder-xyz-call-spread-3001011200"
+        },
+        {
+          "name": "xyz-iron-condor",
+          "group": null,
+          "symbol": "ABC",
+          "enabled": false,
+          "note": null,
+          "start": null,
+          "register": null,
+          "summary": "structure, entry, gates, exit, size not backtested",
+          "blocks": [
+            {
+              "block": "structure",
+              "state": "not_backtested",
+              "keys": {
+                "symbol": "ABC",
+                "expiry": {
+                  "kind": "dte",
+                  "days": 0
+                },
+                "legs": [
+                  {
+                    "name": "L",
+                    "action": "STO",
+                    "qty": 1,
+                    "side": "put",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  },
+                  {
+                    "name": "L",
+                    "action": "BTO",
+                    "qty": 1,
+                    "side": "put",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  },
+                  {
+                    "name": "L",
+                    "action": "STO",
+                    "qty": 1,
+                    "side": "call",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  },
+                  {
+                    "name": "L",
+                    "action": "BTO",
+                    "qty": 1,
+                    "side": "call",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "block": "entry",
+              "state": "not_backtested",
+              "keys": {
+                "entry": {
+                  "kind": "time",
+                  "at": "09:45"
+                },
+                "weekdays": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              }
+            },
+            {
+              "block": "gates",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "exit",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "size",
+              "state": "not_backtested",
+              "keys": {
+                "size": {
+                  "contracts": 1
+                },
+                "limits": {
+                  "max_open": 1,
+                  "per_day": 1
+                }
+              }
+            }
+          ],
+          "forward": null,
+          "suggestion": {
+            "blocks": [
+              "structure",
+              "entry",
+              "gates",
+              "exit",
+              "size"
+            ],
+            "window": [
+              "2029-01-02",
+              "2030-01-02"
+            ],
+            "needs": [],
+            "possible": true,
+            "licensed": false,
+            "full_set": true,
+            "windows": [
+              {
+                "key": "own:2029-01-02:2030-01-02",
+                "start": "2029-01-02",
+                "end": "2030-01-02",
+                "source": "our own store",
+                "licensed": false,
+                "density": 1,
+                "thin": false,
+                "holds": "minute quotes for every listed strike"
+              }
+            ]
+          },
+          "reference": null
+        },
+        {
+          "name": "xyz-weekly-put",
+          "group": null,
+          "symbol": "ABC",
+          "enabled": false,
+          "note": null,
+          "start": null,
+          "register": null,
+          "summary": "structure, entry, gates, exit, size not backtested",
+          "blocks": [
+            {
+              "block": "structure",
+              "state": "not_backtested",
+              "keys": {
+                "symbol": "ABC",
+                "expiry": {
+                  "kind": "dte",
+                  "days": 7
+                },
+                "legs": [
+                  {
+                    "name": "L",
+                    "action": "STO",
+                    "qty": 1,
+                    "side": "put",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "block": "entry",
+              "state": "not_backtested",
+              "keys": {
+                "entry": {
+                  "kind": "time",
+                  "at": "15:45"
+                },
+                "weekdays": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              }
+            },
+            {
+              "block": "gates",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "exit",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "size",
+              "state": "not_backtested",
+              "keys": {
+                "size": {
+                  "contracts": 1
+                },
+                "limits": {
+                  "max_open": 1,
+                  "per_day": 1
+                }
+              }
+            }
+          ],
+          "forward": null,
+          "suggestion": {
+            "blocks": [
+              "structure",
+              "entry",
+              "gates",
+              "exit",
+              "size"
+            ],
+            "window": [
+              "2029-01-02",
+              "2030-01-02"
+            ],
+            "needs": [],
+            "possible": true,
+            "licensed": false,
+            "full_set": true,
+            "windows": [
+              {
+                "key": "own:2029-01-02:2030-01-02",
+                "start": "2029-01-02",
+                "end": "2030-01-02",
+                "source": "our own store",
+                "licensed": false,
+                "density": 1,
+                "thin": false,
+                "holds": "minute quotes for every listed strike"
+              }
+            ]
+          },
+          "reference": null
+        },
+        {
+          "name": "xyz-registered",
+          "group": null,
+          "symbol": "XYZ",
+          "enabled": false,
+          "note": null,
+          "start": null,
+          "register": {
+            "item": 900,
+            "verdict": "passed"
+          },
+          "summary": "structure, entry, gates, exit, size not backtested",
+          "blocks": [
+            {
+              "block": "structure",
+              "state": "not_backtested",
+              "keys": {
+                "symbol": "XYZ",
+                "expiry": {
+                  "kind": "dte",
+                  "days": 7
+                },
+                "legs": [
+                  {
+                    "name": "L",
+                    "action": "STO",
+                    "qty": 1,
+                    "side": "put",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "block": "entry",
+              "state": "not_backtested",
+              "keys": {
+                "entry": {
+                  "kind": "time",
+                  "at": "15:45"
+                },
+                "weekdays": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              }
+            },
+            {
+              "block": "gates",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "exit",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "size",
+              "state": "not_backtested",
+              "keys": {
+                "size": {
+                  "contracts": 1
+                },
+                "limits": {
+                  "max_open": 1,
+                  "per_day": 1
+                }
+              }
+            }
+          ],
+          "forward": null,
+          "suggestion": {
+            "blocks": [
+              "structure",
+              "entry",
+              "gates",
+              "exit",
+              "size"
+            ],
+            "window": [
+              "2029-01-02",
+              "2030-01-02"
+            ],
+            "needs": [],
+            "possible": true,
+            "licensed": false,
+            "full_set": true,
+            "windows": [
+              {
+                "key": "own:2029-01-02:2030-01-02",
+                "start": "2029-01-02",
+                "end": "2030-01-02",
+                "source": "our own store",
+                "licensed": false,
+                "density": 1,
+                "thin": false,
+                "holds": "minute quotes for every listed strike"
+              }
+            ]
+          },
+          "reference": null
+        },
+        {
+          "name": "xyz-retired",
+          "group": null,
+          "symbol": "XYZ",
+          "enabled": false,
+          "note": null,
+          "start": null,
+          "register": null,
+          "summary": "structure, entry, gates, exit, size not backtested",
+          "blocks": [
+            {
+              "block": "structure",
+              "state": "not_backtested",
+              "keys": {
+                "symbol": "XYZ",
+                "expiry": {
+                  "kind": "dte",
+                  "days": 7
+                },
+                "legs": [
+                  {
+                    "name": "L",
+                    "action": "STO",
+                    "qty": 1,
+                    "side": "put",
+                    "strike": {
+                      "rule": "delta",
+                      "target": 0.2
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "block": "entry",
+              "state": "not_backtested",
+              "keys": {
+                "entry": {
+                  "kind": "time",
+                  "at": "15:45"
+                },
+                "weekdays": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              }
+            },
+            {
+              "block": "gates",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "exit",
+              "state": "not_backtested",
+              "keys": {}
+            },
+            {
+              "block": "size",
+              "state": "not_backtested",
+              "keys": {
+                "size": {
+                  "contracts": 1
+                },
+                "limits": {
+                  "max_open": 1,
+                  "per_day": 1
+                }
+              }
+            }
+          ],
+          "forward": null,
+          "suggestion": {
+            "blocks": [
+              "structure",
+              "entry",
+              "gates",
+              "exit",
+              "size"
+            ],
+            "window": [
+              "2029-01-02",
+              "2030-01-02"
+            ],
+            "needs": [],
+            "possible": true,
+            "licensed": false,
+            "full_set": true,
+            "windows": [
+              {
+                "key": "own:2029-01-02:2030-01-02",
+                "start": "2029-01-02",
+                "end": "2030-01-02",
+                "source": "our own store",
+                "licensed": false,
+                "density": 1,
+                "thin": false,
+                "holds": "minute quotes for every listed strike"
+              }
+            ]
+          },
+          "reference": null
+        }
+      ],
+      "error": null
+    },
+    "/api/automations/groups/edit": {
+      "today": "2030-01-02",
+      "next_session": "2030-01-03",
+      "counts": {
+        "on": 0,
+        "waiting": 0,
+        "off_group": 0,
+        "off_own": 5,
+        "retired": 1
+      },
+      "groups": [],
+      "ungrouped": [
+        {
+          "name": "xyz-put-spread",
+          "enabled": false,
+          "start": null,
+          "state": "off_own",
+          "from": null,
+          "verdict": null,
+          "symbol": "XYZ",
+          "shipped": false,
+          "forward": false,
+          "retired": null
+        },
+        {
+          "name": "xyz-call-spread",
+          "enabled": false,
+          "start": null,
+          "state": "off_own",
+          "from": null,
+          "verdict": null,
+          "symbol": "XYZ",
+          "shipped": false,
+          "forward": false,
+          "retired": null
+        },
+        {
+          "name": "xyz-iron-condor",
+          "enabled": false,
+          "start": null,
+          "state": "off_own",
+          "from": null,
+          "verdict": null,
+          "symbol": "XYZ",
+          "shipped": false,
+          "forward": false,
+          "retired": null
+        },
+        {
+          "name": "xyz-weekly-put",
+          "enabled": false,
+          "start": null,
+          "state": "off_own",
+          "from": null,
+          "verdict": null,
+          "symbol": "XYZ",
+          "shipped": false,
+          "forward": false,
+          "retired": null
+        },
+        {
+          "name": "xyz-registered",
+          "enabled": false,
+          "start": null,
+          "state": "off_own",
+          "from": null,
+          "verdict": null,
+          "symbol": "XYZ",
+          "shipped": false,
+          "forward": false,
+          "retired": null
+        },
+        {
+          "name": "xyz-retired",
+          "enabled": false,
+          "start": null,
+          "state": "retired",
+          "from": null,
+          "verdict": null,
+          "symbol": "XYZ",
+          "shipped": false,
+          "forward": false,
+          "retired": "2030-01-01"
+        }
+      ]
+    },
+    "/api/automations/readiness": {
+      "date": "2030-01-02",
+      "error": null,
+      "automations": {
+        "xyz-put-spread": {
+          "run": {
+            "state": "ready",
+            "run": "builder-xyz-put-spread-3001011200",
+            "generated_at": null,
+            "blocks": []
+          },
+          "reference": {
+            "state": "none",
+            "run": null
+          },
+          "events": {
+            "state": "none_read",
+            "labels": []
+          }
+        },
+        "xyz-call-spread": {
+          "run": {
+            "state": "ready",
+            "run": "builder-xyz-call-spread-3001011200",
+            "generated_at": null,
+            "blocks": []
+          },
+          "reference": {
+            "state": "pinned",
+            "run": "builder-xyz-call-spread-3001011200"
+          },
+          "events": {
+            "state": "none_read",
+            "labels": []
+          }
+        },
+        "xyz-iron-condor": {
+          "run": {
+            "state": "none",
+            "run": null,
+            "generated_at": null,
+            "blocks": []
+          },
+          "reference": {
+            "state": "none",
+            "run": null
+          },
+          "events": {
+            "state": "none_read",
+            "labels": []
+          }
+        },
+        "xyz-weekly-put": {
+          "run": {
+            "state": "none",
+            "run": null,
+            "generated_at": null,
+            "blocks": []
+          },
+          "reference": {
+            "state": "none",
+            "run": null
+          },
+          "events": {
+            "state": "none_read",
+            "labels": []
+          }
+        }
+      }
+    }
+  }
+}

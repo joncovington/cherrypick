@@ -1,9 +1,6 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import type { BaseMismatch, GridGate, GridHeldOutRead, GridResult, GridRow, Grids } from "@console/shared";
-import { builderTrySettings, gridDeclare, gridHoldout, useGridResult, useGrids } from "../../lib/api";
 import { fmtMoney } from "../../lib/format";
-import { heldOutUsed, useBuilderAct } from "./BuilderResult";
+import { heldOutUsed } from "./BuilderResult";
 import { DeclareButton, DeclaredItems } from "./BuilderDeclare";
 
 /**
@@ -211,74 +208,6 @@ export function GridView({
         </p>
       )}
       <DeclaredItems rows={declared} label={(r) => r.setting} items={grid.items} busy={busy} onDeclare={onDeclare} />
-    </div>
-  );
-}
-
-function GridPanel({ name, id, onClose }: { name: string; id: string; onClose: () => void }) {
-  const q = useGridResult(name, id);
-  const { busy, error, act } = useBuilderAct([
-    ["automations-builder-grid", name, id],
-    ["automations-builder-grids", name],
-  ]);
-  return (
-    <div>
-      <button type="button" className="link-button" onClick={onClose}>
-        ← all grids
-      </button>
-      {q.isLoading && <div className="muted">Reading the grid…</div>}
-      {(q.error || (!q.isLoading && !q.data)) && <div className="error">Could not read the grid.</div>}
-      {error && <div className="error">{error}</div>}
-      {q.data && (
-        <GridView
-          grid={q.data}
-          busy={busy}
-          onDeclare={(setting, mechanism) => void act(() => gridDeclare(name, id, setting, mechanism))}
-          onTest={(setting) => {
-            if (window.confirm("Test this setting on the held-out sessions? Each setting gets one test, and every use is logged.")) {
-              void act(() => gridHoldout(name, id, setting));
-            }
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** "Try settings" and the automation's grids, one opened whole when asked. */
-export function GridsPanel({ name }: { name: string }) {
-  const qc = useQueryClient();
-  const q = useGrids(name);
-  const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  if (open !== null) return <GridPanel name={name} id={open} onClose={() => setOpen(null)} />;
-  const run = async () => {
-    setBusy(true);
-    setNote(null);
-    try {
-      const out = await builderTrySettings(name);
-      setNote(
-        out.ok
-          ? `Queued (task ${String(out.task ?? "?")}), split fixed at ${out.split ?? "?"}. Each setting is a full replay.`
-          : (out.error ?? "refused"),
-      );
-      await qc.invalidateQueries({ queryKey: ["automations-builder-grids", name] });
-    } catch (e) {
-      setNote((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div>
-      <button type="button" className="btn" disabled={busy} onClick={() => void run()}>
-        {busy ? "Queuing…" : "Try settings"}
-      </button>
-      {note && <p className="builder-check">{note}</p>}
-      {q.isLoading && <div className="muted">Reading the grids…</div>}
-      {q.error && <div className="error">Could not read the grids.</div>}
-      {q.data && <GridList data={q.data} onOpen={setOpen} />}
     </div>
   );
 }
