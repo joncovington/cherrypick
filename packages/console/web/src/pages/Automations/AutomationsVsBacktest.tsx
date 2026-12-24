@@ -31,8 +31,8 @@ const HELP: CardHelpContent = {
       </HelpSection>
       <HelpSection title="No reference">
         <p>
-          An automation with no run pinned has nothing to be set against. Pin one of its explore runs in the Builder (Use as reference); a
-          run with fewer than thirty trades is too short to serve.
+          An automation with no run pinned has nothing to be set against. Pin one of its explore runs in Backtest › library (Use as
+          reference); a run with fewer than thirty trades is too short to serve.
         </p>
       </HelpSection>
       <HelpSection title="A forward read">
@@ -131,7 +131,7 @@ export function AutomationsVsBacktestPage() {
         {q.data !== undefined && pinned === 0 && rows.length > 0 && (
           <p className="muted lv-12">
             No automation has a run pinned as its backtest reference yet, so none can be read. Pin one of an automation&apos;s explore runs
-            in the <Link to="/automations/builder">Builder</Link> (Use as reference).
+            in <Link to="/backtest/library?tab=hand-built">Backtest › library</Link> (Use as reference).
           </p>
         )}
         <VsBacktestTable data={q.data} />

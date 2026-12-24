@@ -30,7 +30,7 @@ A page the suite has switched off is not shown (see *What is off is not shown* b
 | MEIC | `/meic` | today, arms, forest, attempts, positions, history, sessions, exits, regime cuts, performance, report, costs, changes, help | Active; live behind its own gate. |
 | BWB | `/bwb` | today, positions, history, decisions, arms, entry vol, live vs paper, performance, analysis, help | Retired; ships off. |
 | Earnings | `/earnings` | today, positions, history, decisions, screening, performance, costs, report, changes, help | Active; paper only. |
-| Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them, and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
+| Automations | `/automations` | today, builder, groups, positions, history, decisions, entries, vs backtest, performance, costs, changes, help (12 tabs) | Paper only. The automations are whatever the ledger names; the Builder writes them (a saved one is tested from Backtest › library's Hand-built tab, which its Test it link opens, and shows its readiness chips), and `groups` (every group › one group › one automation, staged in the save bar) switches, budgets and groups them; an automation's own page retires it. |
 | Ladder | `/ladder` | today, open lots, history, arms, decisions, performance, costs, changes, help (9 tabs) | Experimental. Paper by default; the header's Paper/Live selector (`?mode=live`) swaps today, open lots, history, arms, decisions, performance and costs for the live path's read, which only reads and ships in dry-run and off. Not a tested edge; the help tab says so. |
 | Experiments | `/experiments` | experiments | The comparison page for the paper-only experiments and the retired modules below. |
 | PMCC | `/pmcc` | today, by arm, positions, tracker, history, decisions, arms, performance, costs, help | Retired; ships off. |
@@ -1024,7 +1024,7 @@ licensed run counts by its status alone; the queue read keeps its newest rows on
 run nothing has retried, dismissed or resolved counts as failed (a batch whose model call failed too,
 though its replay still waits), and puts a chip at the card's top right. A row opens its Test it panel in place: the window
 picker and one contract, the four starts (Explore run, Find ideas, Try settings, Suggest variants, each
-the Builder's own route with the Builder's own body), Declare… and Promote to paper (never buttons that
+a `/api/automations/builder/*` route; this panel is the one place they are called from), Declare… and Promote to paper (never buttons that
 work), the coverage line and the full-set offer, and one runs list merged from the four list reads,
 newest first. A row is made from an unfinished or failed queue row or from a result the server sent,
 never from a finished queue row, so a withheld licensed result has no row; trades and net after fees and

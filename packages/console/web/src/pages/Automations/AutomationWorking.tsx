@@ -208,10 +208,10 @@ export function WorkingBody({ name, data }: { name: string; data: AutomationRead
       <Empty title="no backtest reference">
         <p className="muted">
           No Builder run is pinned as this automation's backtest reference, so its paper has nothing to be set against. Pin one of its
-          explore runs in the Builder (Use as reference).
+          explore runs in Backtest › library (Use as reference).
         </p>
-        <Link className="btn" to={builder}>
-          Open in Builder ›
+        <Link className="btn" to={`/backtest/library?tab=hand-built&automation=${encodeURIComponent(name)}`}>
+          Its runs in Backtest ›
         </Link>
       </Empty>
     );

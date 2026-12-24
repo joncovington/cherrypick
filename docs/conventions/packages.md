@@ -144,20 +144,21 @@ what it may write. The package's own CLAUDE.md holds the detail.
   (own store `~/.cherrypick/data/console/`); reads the shared credential, never writes one. The one
   bounded exception is the **Config page**: the live-trading halt toggle, the arm each live loop runs (its own orchestrator operation, MEIC only, typed phrase, flat and settled) and a short allow-list of
   settings, applied through the orchestrator's config editor as a subprocess, so the guarded
-  live-trading fields stay unreachable. The Builder adds four more, each through the orchestrator:
-  saving one automation (always off), queueing its explore backtest, adding an underlying to the
+  live-trading fields stay unreachable. The Builder and Backtest › library's Hand-built tab add four
+  more, each through the orchestrator: the Builder saves one automation (always off), and the tab, where
+  a saved automation is tested, has the other three: queueing its explore backtest, adding an underlying to the
   full set (its vendor fetches queued, capped per click, only while the licence allows new work),
   and pinning one of an automation's Builder runs as its backtest reference (the `references` block
   alone, which nothing the automation trades reads). Its backtest runs only where our data covers it
   (our own stores first, the vendor's only while the licence allows new work, its result then
   licensed), and adding an underlying is up to 300 sessions a click, with that automation's run after
-  the fetches. The Builder also queues, on the research queue through the orchestrator, one idea
+  the fetches. The Hand-built tab also queues, on the research queue through the orchestrator, one idea
   search of one saved automation's newest long run, its settings grid (one replay of that run's
   automation and each exit and width setting beside it) and its advisor variants (one batch of a
   model's proposed changes and its replay, queued together, needing the `claude` capability); each
   has a Declare (one surviving row drafted into its result, then written into the register on this
   machine with the mechanism the person typed) and one held-out test per declared item, logged there.
-  The Backtest › library tab adds two, through the orchestrator: Declare on one library setting (its
+  The library's scout tabs add two, through the orchestrator: Declare on one library setting (its
   row drafted into its result and written into the register; the backtest refuses a signal entry its random-entry placebo has
   not answered yes for, and a signal with filters until its filtered control has too) and saving one library setting as a new automation, always off, under a name
   not yet taken (the automation the library tested, never one the page sends). Neither is offered on a

@@ -64,10 +64,10 @@ const FULL: AutomationReading = {
 };
 
 describe("Is it working?", () => {
-  it("asks for a pin when none is set, with the way to the Builder", () => {
+  it("asks for a pin when none is set, with the way to its runs in Backtest › library", () => {
     const out = html(<WorkingBody name="mine" data={{ ...BASE, pinned: null }} />);
     expect(out).toContain("No Builder run is pinned as this automation&#x27;s backtest reference");
-    expect(out).toContain('href="/automations/builder?automation=mine"');
+    expect(out).toContain('href="/backtest/library?tab=hand-built&amp;automation=mine"');
   });
 
   it("says a licensed reference is withheld, and shows no figure", () => {
