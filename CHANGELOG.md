@@ -17,6 +17,10 @@ beyond the latest release.
   in every live module now refuse under a halt, as the console already did, and `/live-meic-start`,
   `/live-flies-start`, `/live-bwb-start` and `/live-ladder-start` stop instead of clearing it. Clear the
   halt yourself first, with the typed `RESUME LIVE` on the Config page, then arm. Disarming works either way.
+- **The automations' CPI and Sentiment dates are rebuilt daily.** The `automations-events` job writes the
+  event file at 08:40 ET while the automations module is on. CPI is no longer covered as far ahead as FRED
+  was asked, only to the later of the build day and 21 days past the last listed release.
+
 - **Earnings has a trade-analysis report.** `python -m cherrypick.earnings.trade_report --write`
   writes one report per paper arm (never pooled) from trades entered since 2026-11-06, on a new
   `report` tab of the earnings page. Credit arms show losses held to 1x credit; debit arms read it

@@ -450,7 +450,7 @@ describe("guard: refused while halted, and arming never clears the halt", () => 
     expect(fs.existsSync(HALT())).toBe(true);
   });
 
-  it("the ladder too: the module refuses under a halt, and the console refuses before it runs", async () => {
+  it("the ladder too: its own arm refuses under a halt, and so does the console", async () => {
     installRunner(() => outcome({ ok: true }));
     const r = await readout("ladder");
     fs.mkdirSync(path.join(tmp, "state"), { recursive: true });

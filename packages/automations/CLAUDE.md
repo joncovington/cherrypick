@@ -191,8 +191,9 @@ an arm, only for what an arm reads (`feed.reads`).
   `stream_lead_minutes` before its entry window to two minutes after it, the expiry a held position's
   roll moves to while it can fire (`rolls_due`), and every open position's legs through a ledger
   `leg_source`.
-- **Events** (`events.load_calendar`): the file `packages/backtest/scripts/event_history_item75.py` writes.
-  Without coverage for a date a data label passes its gate and is recorded `unknown`.
+- **Events** (`events.load_calendar`): the file `packages/backtest/scripts/event_history_item75.py` writes,
+  rebuilt daily at 08:40 ET by the orchestrator's `automations-events` job. CPI is covered up to the later of
+  the build day and 21 days past the last listed release, Sentiment up to the build day. Without coverage for a date a data label passes its gate and is recorded `unknown`.
 
 `automations_positions` holds the whole money layout on the row: `entry_value` + `exit_value` = `gross_pnl`;
 `gross_pnl` - `fees` (open plus close) - `settlement` - `slippage` = `net_pnl`. `exit_reason` is `touch`,
