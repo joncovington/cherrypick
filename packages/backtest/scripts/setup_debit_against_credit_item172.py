@@ -26,6 +26,7 @@ from datetime import date, timedelta
 
 from cherrypick.core import bs, fees, legbars, robustness
 from cherrypick.core import calendar as cal
+from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
 from cherrypick.backtest.study import chainsource, cli, common
@@ -740,7 +741,9 @@ def meets_floor(quality: dict | None, entries: list[dict]) -> tuple[list[dict], 
     return kept, sorted(r for rs in short.values() for r in rs)
 
 
-def trades(inputs: chainsource.Inputs, conn, rep, *, quality="read", rate=None) -> common.Fills:
+def trades(
+    inputs: chainsource.Inputs, conn, rep: core_progress.Reporter, *, quality="read", rate=None
+) -> common.Fills:
     """Every planned entry priced as each debit spread and as the credit spread, with its rank: each
     debit spread's low-rank entries as a judged arm, the rest and the credit spread as extras. Reads
     the store only through `inputs`, and reports each chain read, overall and per name."""
