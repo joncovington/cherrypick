@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -43,6 +44,10 @@ if mode == "flip-again":
     doc["arms"]["A"]["mean"] = 3
 if mode.startswith("flip"):
     out.with_name("report.md").write_text("new report")
+if mode == "new-field":
+    doc["arms"]["A"]["n"] = 5
+if mode == "lost-field":
+    del doc["arms"]["A"]["mean"]
 if mode == "words":
     doc["reading"] = "moved"
 if mode == "own-ids":
@@ -864,15 +869,27 @@ def test_an_explained_move_of_numbers_alone_is_recorded_with_the_old_folder_kept
 
 
 @pytest.mark.parametrize(
-    "mode, why", [("words", "more than numbers"), ("moved", "step(s) kill"), ("moved", "not on")]
+    "mode, why",
+    [
+        ("words", "more than numbers"),
+        ("new-field", "more than numbers"),
+        ("lost-field", "more than numbers"),
+        ("moved", "step(s) kill"),
+        ("moved", "not on"),
+        ("moved", "uncommitted"),
+        ("moved", "could not be stamped"),
+    ],
 )
 def test_an_explained_move_that_is_not_safe_leaves_the_recorded_folder(on_main, monkeypatch, mode, why):
     before = _snapshot(on_main["folder"])
     _queue(on_main, mode)
     if "kill" in why:
         _queue(on_main, "same", step="kill", rid=2)
-    if why == "not on":
-        monkeypatch.setattr(m, "restamp_refusal", lambda: "HEAD is not on origin/main")
+    if why in ("not on", "uncommitted"):
+        said = {"not on": "HEAD is not on origin/main", "uncommitted": "uncommitted changes"}[why]
+        monkeypatch.setattr(m, "restamp_refusal", lambda: said)
+    if why == "could not be stamped":  # a malformed log must not lose the whole run's report
+        monkeypatch.setattr(m, "_stamp_rerun", lambda *a: (_ for _ in ()).throw(ValueError("bad log")))
     out = _rerun(on_main)
     assert out["status"] == "expected" and why in out["rerecord_skipped"]
     assert _snapshot(on_main["folder"]) == before
@@ -935,6 +952,22 @@ def test_a_re_record_cut_short_is_put_back_whole(on_main, monkeypatch):
             _rerun(on_main)
     assert _mean(on_main) == 2
     assert m.recover() == ["item90"] and _snapshot(on_main["folder"]) == before
+
+
+def test_a_re_record_cut_after_its_commit_is_the_new_result_with_a_whole_backup(on_main, monkeypatch):
+    before = _snapshot(on_main["folder"])
+    _queue(on_main, "moved")
+
+    def cut(*a, **kw):  # the power goes before the re-run's own record is written
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as mp:
+        mp.setattr(m, "write_json_atomic", cut)
+        with pytest.raises(KeyboardInterrupt):
+            _rerun(on_main)
+    assert m.recover() == [] and _mean(on_main) == 2
+    assert _snapshot(on_main["out"] / "item90.recorded") == before
+    assert _rerun(on_main)["status"] == "identical"
 
 
 def _rename_but(path, cut):
@@ -1025,6 +1058,44 @@ def test_accept_records_the_kept_re_run_and_sets_its_row_aside(on_main, capsys, 
     assert (on_main["folder"] / "report.md").read_text() == "new report", "all the run wrote, not only JSON"
     assert dismissals[0][dismissals[0].index("--task-id") + 1] == "10"
     assert m.main(["accept", "--study", "item90"]) == 1, "once"
+
+
+def _another_kept(world, at, **over):
+    """A later kept re-run than the one a row asked about, holding other figures."""
+    first = next((m.results_dir() / "reproduce").glob("*/item90/reproduce-entry.json")).parent
+    later = m.results_dir() / "reproduce" / at / "item90"
+    shutil.copytree(first, later)
+    doc = json.loads((later / "results.json").read_text(encoding="utf-8"))
+    doc["arms"]["A"]["mean"] = 99
+    (later / "results.json").write_text(json.dumps(doc), encoding="utf-8")
+    entry = json.loads((later / m.ENTRY).read_text(encoding="utf-8"))
+    (later / m.ENTRY).write_text(json.dumps({**entry, "digest": "other", **over}), encoding="utf-8")
+
+
+def test_accept_records_the_re_run_the_row_asked_about_not_a_later_one(on_main, capsys, dismissals):
+    os.utime(on_main["folder"] / "notes.md", (1, 1))  # there long before the run
+    _, said = _decide(on_main, capsys)
+    _row(on_main, 10, result={"decision": said["decision"]})
+    _another_kept(on_main, "99990101-000000")
+    assert m.main(["accept", "--study", "item90"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["rerun"] != "99990101-000000" and out["flips"] == "A fail to pass" and _mean(on_main) == 1
+    assert out["not_rewritten"] == ["notes.md"]
+
+
+def test_with_no_row_asking_accept_passes_over_a_worktrees_run(on_main, capsys, dismissals):
+    _decide(on_main, capsys)
+    _another_kept(on_main, "99990101-000000", unstamped="HEAD is not on origin/main")
+    assert m.main(["accept", "--study", "item90"]) == 0
+    assert _mean(on_main) == 1 and dismissals == []
+
+
+def test_a_declined_re_run_can_still_be_accepted(on_main, capsys, dismissals):
+    _, said = _decide(on_main, capsys)
+    _row(on_main, 10, result={"decision": said["decision"]}, dismissed="2026-12-24T09:00:00")
+    assert m.main(["run", "--studies", "item90"]) == 0  # kept
+    capsys.readouterr()
+    assert m.main(["accept", "--study", "item90"]) == 0
 
 
 @pytest.mark.parametrize("change", ["recorded", "code", "copy", "nothing kept"])

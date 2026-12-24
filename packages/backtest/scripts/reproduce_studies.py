@@ -66,7 +66,8 @@ non-zero, with its last line), `held` (an older run's copy of its folder needs a
 - Any other `differs` waits to be read. `accept` records it too, once it is.
 
 `accept` refuses when the recorded result or the code changed since the re-run. It never writes the
-register, where a recorded study's verdict is written once.
+register, where a recorded study's verdict is written once. While a row asks, it records the re-run
+that row asked about, whatever ran since. A declined re-run can still be accepted later.
 
 **A failed study's reason outlives the report.** The report is replaced by the next run's, so each
 start that fails a study also writes `reproduce/<stamp>/<study>/failed-<start>.json` (the step, its
@@ -841,8 +842,16 @@ def _settle(out, study, script: Path, folder: Path, keep: Path, dest: Path, code
     if refusal:
         out["unstamped"] = refusal
     else:
-        _stamp_rerun(dest, folder, out["files"], script)
+        try:
+            _stamp_rerun(dest, folder, out["files"], script)
+        except Exception as exc:  # noqa: BLE001 -- a malformed log or a full disk: say so, keep the report
+            refusal = out["unstamped"] = f"its files could not be stamped ({type(exc).__name__}: {exc})"
     out["later_steps"] = later_steps(study, db)
+    out["not_rewritten"] = sorted(
+        n for p in keep.rglob("*")
+        if p.is_file() and not p.name.endswith(".version.json")
+        and (n := str(p.relative_to(keep))) not in out["written"]
+    )  # fmt: skip
     if out["status"] == "expected":
         why = refusal or _not_only_numbers(out)
         if why:
@@ -895,7 +904,7 @@ def _take_place(dest: Path, folder: Path, keep: Path, backup: Path, names: list[
 
 
 #: What a kept re-run may be for the owner to record it.
-ACCEPTABLE = ("differs", "expected", "needs_decision")
+ACCEPTABLE = ("differs", "expected", "needs_decision", "kept")
 
 
 def _accept_refusal(study: str, entry: dict | None, dest: Path | None, folder: Path) -> str | None:
@@ -903,7 +912,7 @@ def _accept_refusal(study: str, entry: dict | None, dest: Path | None, folder: P
     from cherrypick.orchestrator import studyversion
 
     if entry is None or entry.get("status") not in ACCEPTABLE:
-        return f"its newest re-run is {entry['status'] if entry else 'not kept'}: nothing to record"
+        return f"its re-run is {entry['status'] if entry else 'not kept'}: nothing to record"
     again = f"set its row aside (`queue-dismiss`) and queue it again (`queue --studies {study}`)"
     if entry.get("unstamped"):
         return f"that re-run cannot be stamped ({entry['unstamped']}): {again}"
@@ -925,16 +934,22 @@ def _accept_refusal(study: str, entry: dict | None, dest: Path | None, folder: P
 
 
 def _accept(study: str) -> int:
-    """Record a study's newest kept re-run over its recorded result, on the owner's word, and set its
-    queue row aside. The register is not touched: a recorded study's verdict there is written once."""
+    """Record a study's kept re-run over its recorded result, on the owner's word, and set its queue
+    row aside. The re-run is the one the open row asks about, by its digest: a later one, from a PR's
+    worktree or another day's code, may say something else. With no row asking, it is the newest that
+    can be recorded. The register is not touched: a recorded study's verdict there is written once."""
     recover()
     folder = results_dir() / study
-    kept = sorted((results_dir() / "reproduce").glob(f"*/{study}/{ENTRY}"), key=lambda p: p.parts[-3])
-    dest = kept[-1].parent if kept else None
-    entry = _load(kept[-1]) if kept else None
-    if why := _accept_refusal(study, entry, dest, folder):
+    row, digest = _open_row(study)
+    paths = sorted((results_dir() / "reproduce").glob(f"*/{study}/{ENTRY}"), key=lambda p: p.parts[-3])
+    kept = [(p, e) for p in reversed(paths) if (e := _load(p)) and digest in (None, e.get("digest"))]
+    refusals = [_accept_refusal(study, e, p.parent, folder) for p, e in kept]
+    if None not in refusals:
+        why = refusals[0] if refusals else _accept_refusal(study, None, None, folder)
         print(json.dumps({"ok": False, "study": study, "error": why}))
         return 1
+    path, entry = kept[refusals.index(None)]
+    dest = path.parent
     backup = dest.with_name(f"{study}.recorded")
     keep = _put_aside(study, folder)
     try:
@@ -942,11 +957,13 @@ def _accept(study: str) -> int:
     finally:
         if keep.exists():
             _put_back(keep, folder)
-    write_json_atomic(kept[-1], {**entry, "status": "accepted", "backup": str(backup)}, indent=1)
-    out = {"ok": True, "study": study, "backup": str(backup), "rerun_steps": entry["later_steps"]}
-    if entry.get("flips"):
-        out["register"] = f"the register keeps {study}'s old verdict: its row and Result are edited by hand"
-    if (row := _open_row(study)) is not None:
+    write_json_atomic(path, {**entry, "status": "accepted", "backup": str(backup)}, indent=1)
+    out = {"ok": True, "study": study, "rerun": dest.parent.name, "backup": str(backup)}
+    out.update(rerun_steps=entry["later_steps"], not_rewritten=entry["not_rewritten"])
+    if entry["flips"]:
+        out["flips"] = _said(entry["flips"])
+        out["register"] = f"still reads {_register_status(study)}: its row and Result are edited by hand"
+    if row is not None:
         why = f"accepted: recorded from the re-run of {dest.parent.name}"
         done = subprocess.run(
             [sys.executable, str(REPO / "packages" / "orchestrator" / "run.py"), "queue-dismiss",
@@ -958,18 +975,33 @@ def _accept(study: str) -> int:
     return 0
 
 
-def _open_row(study: str) -> int | None:
-    """The newest `reproduce/<study>` row, when it failed and is not set aside."""
+def _register_status(study: str) -> str:
+    """The verdict the register records for a study, or why it is not known."""
+    from cherrypick.orchestrator import hypotheses
+
+    try:
+        rows = hypotheses.load().get("hypotheses", [])
+    except (OSError, ValueError):
+        return "unknown (it could not be read)"
+    return next((str(h.get("status")) for h in rows if h.get("study") == study), "nothing (no row)")
+
+
+def _open_row(study: str) -> tuple[int | None, str | None]:
+    """The newest `reproduce/<study>` row, when it failed and is not set aside, and the digest of the
+    re-run it asks about."""
     conn = sqlite3.connect(f"file:{queue_db()}?mode=ro", uri=True)
     try:
         row = conn.execute(
-            "SELECT id, status, dismissed_at FROM tasks WHERE study = 'reproduce' AND step = ? "
+            "SELECT id, status, dismissed_at, result FROM tasks WHERE study = 'reproduce' AND step = ? "
             "AND status != 'cancelled' ORDER BY id DESC LIMIT 1",
             (study,),
         ).fetchone()
     finally:
         conn.close()
-    return row[0] if row and row[1] == "failed" and not row[2] else None
+    if row is None or row[1] != "failed" or row[2]:
+        return None, None
+    asked = (json.loads(row[3] or "{}") or {}).get("decision") or {}
+    return row[0], (asked.get(study) or {}).get("digest")
 
 
 def main(argv: list[str] | None = None) -> int:

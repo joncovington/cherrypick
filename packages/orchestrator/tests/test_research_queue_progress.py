@@ -95,3 +95,28 @@ def test_queue_list_says_a_row_waits_for_the_running_one_that_writes_its_output(
     waits = {t["name"]: t.get("waits") for t in out["tasks"]}
     assert waits["item19/rerun"] == "waits for item19/study, which writes the same output"
     assert waits["item20/study"] == "ready"
+
+
+def test_queue_list_keeps_an_open_decision_past_its_newest_rows(db, monkeypatch, capsys):
+    from cherrypick import cli
+
+    asked = json.dumps({"log": "x", "decision": {"item72": {"said": "a1 fail to pass", "digest": "d"}}})
+    with rq.connect(db) as conn:
+        for step, result, aside in (
+            ("item72", asked, None),
+            ("item43", asked, "2026-12-01"),
+            ("item9", None, None),
+        ):
+            conn.execute(
+                "INSERT INTO tasks (study, step, kind, args, status, created_at, result, dismissed_at)"
+                " VALUES ('reproduce', ?, 'script', '{}', 'failed', '2026-10-25T10:00:00', ?, ?)",
+                (step, result, aside),
+            )
+        conn.executemany(
+            "INSERT INTO tasks (study, step, kind, args, status, created_at)"
+            " VALUES ('item1', ?, 'script', '{}', 'done', '2026-10-25T10:00:00')",
+            [(f"s{i}",) for i in range(200)],
+        )
+    cli.cmd_queue_list({}, SimpleNamespace(study=None))
+    tasks = json.loads(capsys.readouterr().out)["tasks"]
+    assert len(tasks) == 201 and [t["step"] for t in tasks if t["study"] == "reproduce"] == ["item72"]

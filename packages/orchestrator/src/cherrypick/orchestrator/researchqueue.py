@@ -1116,6 +1116,11 @@ def name(row: dict) -> str:
     return f"{row['study']}/{row['step']}"
 
 
+def asks_decision(row: dict) -> bool:
+    """Whether a row failed asking for the owner's decision (`result.decision`)."""
+    return row["status"] in FAILED and bool(json.loads(row["result"] or "{}").get("decision"))
+
+
 def _open_decision(conn: sqlite3.Connection, study: str, step: str) -> int | None:
     """The newest row of this name when it failed asking for the owner's decision (`result.decision`,
     a reproduce run whose verdict changed) and is not set aside: running it again asks the same."""
@@ -1124,9 +1129,7 @@ def _open_decision(conn: sqlite3.Connection, study: str, step: str) -> int | Non
         " AND status != 'cancelled' ORDER BY id DESC LIMIT 1",
         (study, step),
     ).fetchone()
-    if row is None or row["status"] not in FAILED or row["dismissed_at"]:
-        return None
-    return row["id"] if json.loads(row["result"] or "{}").get("decision") else None
+    return row["id"] if row and not row["dismissed_at"] and asks_decision(row) else None
 
 
 def add(

@@ -1168,6 +1168,13 @@ export function BacktestQueueTab() {
                 <code>run.py queue-stop --task-id N</code>. Read-only here.
               </p>
             </HelpSection>
+            <HelpSection title="Needs your decision">
+              <p>
+                A study&apos;s re-run changed its verdict. Record the new result with{" "}
+                <code>reproduce_studies.py accept --study &lt;study&gt;</code>, or keep the old one with{" "}
+                <code>run.py queue-dismiss --task-id N --why &quot;…&quot;</code>. The study is not queued again until you do one.
+              </p>
+            </HelpSection>
             <HelpSection title="Where results are">
               <p>
                 A study&apos;s finished rows, with their results and logs, are on its card on the studies tab. A run outside the queue (a

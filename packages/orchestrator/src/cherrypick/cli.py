@@ -2041,9 +2041,12 @@ def cmd_queue_list(cfg, args) -> None:
     window = rq.blackout(cfg)
     out = []
     # The whole table is read so a chain of `after` rows is followed past the 200 the list shows; the
-    # list itself keeps its 200 newest, or one study's.
+    # list itself keeps its 200 newest, or one study's, and any older one still waiting for a decision.
     universe = rq.rows(limit=1_000_000)
-    tasks = [r for r in universe if not args.study or r["study"] == args.study][:200]
+    mine = [r for r in universe if not args.study or r["study"] == args.study]
+    unsettled = {"state": "open", "by": None}
+    tasks = mine[:200]
+    tasks += [r for r in mine[200:] if rq.asks_decision(r) and rq.failure_state(r, universe) == unsettled]
     with rq.connect() as conn:
         # Per row, not per prerequisite name: whether a chain is a cycle depends on where it starts.
         status_of = {
