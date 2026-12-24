@@ -54,6 +54,17 @@ describe("a job's progress (core.progress)", () => {
     expect(toProgress(view)?.bySymbol).toEqual([]);
   });
 
+  it("carries where a failure stands and what the owner is asked, and neither from an older orchestrator", () => {
+    const row = { id: 7, kind: "script", study: "reproduce", step: "item72", status: "failed" };
+    const asked = { item72: { said: "a1 fail to pass", digest: "d" } };
+    const shaped = (more: object) => shapeQueue({ ok: true, error: null, json: { ok: true, tasks: [{ ...row, ...more }] } }).data?.tasks[0];
+    const now = shaped({ failure: { state: "open", by: null }, result: { log: "x", decision: asked } });
+    expect([now?.failure, now?.result?.decision]).toEqual([{ state: "open", by: null }, "a1 fail to pass"]);
+    const old = shaped({ result: { log: "x" } });
+    expect([old?.failure, old?.result?.decision]).toEqual([null, null]);
+    expect(shaped({ failure: { state: "odd" } })?.failure).toBeNull();
+  });
+
   it("carries runs started by hand beside the queue's tasks", () => {
     const res = shapeQueue({
       ok: true,

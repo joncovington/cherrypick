@@ -19,6 +19,14 @@ export interface ResearchTaskResult {
   /** A script: the conclusion file it declared, and whether it exists. */
   output: string | null;
   outputExists: boolean | null;
+  /** What the owner is asked, in words by study: a reproduce run whose verdict changed (`reproduce_studies.py`). */
+  decision?: string | null;
+}
+
+/** Where a failed or stopped row stands (`researchqueue.failure_state`); `by` is the later run that says so. */
+export interface ResearchFailure {
+  state: "open" | "retrying" | "dismissed" | "resolved";
+  by: number | null;
 }
 
 export interface ResearchTask {
@@ -50,6 +58,8 @@ export interface ResearchTask {
   runs: number;
   exitCode: number | null;
   note: string | null;
+  /** A failed or stopped row only. Null from an older orchestrator. */
+  failure?: ResearchFailure | null;
   /** A queued row only: "ready", or why it waits now. */
   waits: string | null;
   /** The lane that runs it (`researchqueue.lane_of`): "vendor" for a fetch on the vendor's one

@@ -98,10 +98,15 @@ expunged within 30 days of termination** (§8(e)). Two consequences shape the wh
 - **A change to shared study code is reproduced before it merges.** From the PR's worktree (its
   packages first on `PYTHONPATH`), `python packages/backtest/scripts/reproduce_studies.py run`
   re-runs the standing sample (`SAMPLE`; `--studies` for others) by each study's last queue command
-  and compares every result file with the recorded one, restoring the recorded folder whatever
-  happens. Merge on `identical`, or on `expected` (the study's correction log grew, or a package it
-  rests on logged one); a `differs` is read before anything merges, and so is a `window_grew` (it
-  read its store to a later day, so nothing was compared). **A change to a package's shared replay
+  and compares every result file with the recorded one, restoring the recorded folder. Merge on
+  `identical`, or on `expected` (the study's correction log grew, or a package it rests on logged
+  one); a `differs` is read before anything merges, and so is a `window_grew` (it read its store to a
+  later day, so nothing was compared) and a `needs_decision` (a verdict or check changed).
+  **On main, an `expected` run that moved only numbers is recorded by itself** (`rerecorded`; the old
+  folder is kept beside the re-run). A changed verdict never is: the owner runs
+  `reproduce_studies.py accept --study X`, or keeps the recorded result with `queue-dismiss`, and until
+  then the queue takes no new row for that study. `accept` leaves the register's verdict as it was.
+  The conditions are in the script's docstring. **A change to a package's shared replay
   that moves results** (the automations engine's half-day rule) gets an entry in that package's
   `corrections.py` once its moves are read and put down to it, so each study it moved reads
   `expected`, not `differs`. An entry explains every later move in that package's studies stamped

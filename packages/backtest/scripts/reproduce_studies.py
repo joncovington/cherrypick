@@ -12,8 +12,9 @@ with the one recorded:
 3. each JSON file the study wrote is compared field by field with its recorded copy, run-time fields
    ignored (`VOLATILE`, and a top-level `run_id`, new on every run), and an old validation mark the
    re-run no longer writes (`readout.OLD_MARKS`) left out of the recorded copy, as the readout does;
-4. the folder is put back exactly as it was, whatever happened, and the re-run's files are kept beside
-   it under `reproduce/<stamp>/<study>/` for a look.
+4. the folder is put back exactly as it was, unless the re-run is one that takes its place
+   (`rerecorded`, below), and the re-run's files are kept beside it under `reproduce/<stamp>/<study>/`,
+   stamped where the recorded ones are, with what was found about them (`reproduce-entry.json`).
 
 **A run can be stopped anywhere** (a reboot, a power cut, a cancelled queue row) and the next one
 loses nothing recorded and redoes only the study it was in:
@@ -51,6 +52,22 @@ other data now, so its code is not what changed; the study kit's `Inputs`), `fai
 non-zero, with its last line), `held` (an older run's copy of its folder needs a person, below) or
 `skipped` (why).
 
+**What becomes of a difference** (`_settle`):
+
+- An `expected` one whose moves are only numbers is recorded by itself (`rerecorded`, exit 0): the
+  re-run's files take the folder, and the recorded folder is kept at `reproduce/<stamp>/<study>.recorded`.
+  Not when a word, a yes or no, a field or a file moved, an input may have, a file read its store to a
+  later day, a finished step after the study reads the result (`later_steps`), the checkout is not
+  clean on main, or the code changed meanwhile; `rerecord_skipped` says which.
+- A `differs` or `expected` one with a changed verdict or check is `needs_decision` (exit 1), naming the
+  arms that flipped. `accept --study X` records the kept re-run, with the same backup, and sets the
+  queue row aside; `queue-dismiss --why` keeps the recorded result, and the same re-run is then `kept`
+  (exit 0), not asked about again. The queue takes no new row for the study until one is done.
+- Any other `differs` waits to be read. `accept` records it too, once it is.
+
+`accept` refuses when the recorded result or the code changed since the re-run. It never writes the
+register, where a recorded study's verdict is written once.
+
 **A failed study's reason outlives the report.** The report is replaced by the next run's, so each
 start that fails a study also writes `reproduce/<stamp>/<study>/failed-<start>.json` (the step, its
 exit, its last line and the commit). A reproduce process that is itself killed writes none: its study
@@ -73,7 +90,7 @@ has each result file's stamp brought to the code now (`studyversion.restamp`, li
 `restamped`), so the studies board stops reading it as stale, but only from a clean checkout whose
 HEAD is on `origin/main` (a PR's worktree says why in `restamp_skipped`).
 The report goes under the backtest results directory, like every result here, and the script exits
-1 when any study differs, failed or is held, so a research-queue row notifies.
+1 when any study differs, needs a decision, failed or is held, so a research-queue row notifies.
 
 **Before merging a change to shared code**, run it from the PR's worktree (its packages first on
 `PYTHONPATH`), so the studies run on the new code against results the old code wrote. After the merge,
@@ -113,6 +130,9 @@ VOLATILE = frozenset({"at", "written", "written_at", "generated", "generated_at"
                       "run_at", "started_at", "finished_at", "elapsed_s", "seconds",
                       "code_note"})  # fmt: skip
 MAX_PATHS = 20
+#: A MEIC study's copy of the home arm registry, saved beside its result: an arm added there since is
+#: not the result moving, so it is listed in `config_copies` and never compared.
+CONFIG_COPY = "meic.risk*.json"
 
 
 def results_dir() -> Path:
@@ -366,14 +386,22 @@ VERDICT_WORDS = frozenset({"pass", "fail", "history pass", "no verdict", "not re
 JUDGED_KEYS = frozenset({"verdict", "verdicts", "checks"})
 
 
+def _old_marks() -> tuple[str, ...]:
+    try:
+        from cherrypick.backtest.readout import OLD_MARKS
+    except ImportError:
+        return ()
+    return OLD_MARKS
+
+
 def _number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def _judged(path: str, was, now) -> bool:
     """Whether a move changes what the study concluded: a verdict word, a yes or no, or anything but a
-    number in a block that holds them."""
-    if _number(was) and _number(now):
+    number in a block that holds them. An old validation mark says nothing of an arm."""
+    if (_number(was) and _number(now)) or path in _old_marks():
         return False
     return (
         any(isinstance(v, bool) or (isinstance(v, str) and v in VERDICT_WORDS) for v in (was, now))
@@ -469,17 +497,21 @@ def _under(path: str, prefix: str) -> bool:
 def compare_folders(before: Path, after: Path, since: float) -> dict:
     """Compare the JSON files the run wrote (modified at or after `since`) with their recorded copies.
     A file whose recorded fingerprint is an older method has that fingerprint left out, the rest of
-    its `inputs` still compared, and is listed in `older_fingerprint`."""
+    its `inputs` still compared, and is listed in `older_fingerprint`. A file whose `inputs` moved is
+    listed in `inputs_moved`, read from all its moved paths, since `moved` keeps only the first."""
     written = {k: p for k, p in _json_files(after).items() if p.stat().st_mtime >= since}
+    copies = sorted(k for k in written if Path(k).match(CONFIG_COPY))
+    written = {k: p for k, p in written.items() if k not in copies}
     if not written:
         return {"status": "skipped", "why": "the run wrote no JSON file"}
     judged: list[str] = []
     flips: dict[str, dict] = {}
-    only_numbers, inputs_moved = True, False
+    only_numbers = True
     was_docs, now_docs = {}, {}
     moved: dict[str, list[str]] = {}
     older: list[str] = []
     grew: list[str] = []
+    inputs_moved: list[str] = []
     for name, p in written.items():
         old = before / name
         if not old.is_file():
@@ -496,26 +528,31 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
             full = [x for x in full if not any(_under(x[0], prefix) for prefix in stale)]
         # Read off every move, before the list below is cut to MAX_PATHS.
         only_numbers = only_numbers and all(_number(a) and _number(b) for _, a, b in full)
-        inputs_moved = inputs_moved or any(_under(x[0], "inputs") for x in full)
         if any(_judged(*x) for x in full):
             judged.append(name)
             if f := _flips(recorded, now):
                 flips[name] = f
         d = [x[0] for x in full]
         if d:
+            if any(x.startswith("inputs.") for x in d):
+                inputs_moved.append(name)
             moved[name] = d[:MAX_PATHS] + ([f"... {len(d) - MAX_PATHS} more"] if len(d) > MAX_PATHS else [])
             if _window_grew(recorded, now):
                 grew.append(name)
     out = {"status": "differs" if moved else "identical", "files": sorted(written), "moved": moved}
     if moved:
         # What a re-record or the owner's decision rests on (`_settle`).
-        out.update(only_numbers=only_numbers, inputs_moved=inputs_moved, judged=judged, flips=flips)
+        out.update(only_numbers=only_numbers, judged=judged, flips=flips)
         out["recorded_sha"] = canonical_sha256(was_docs)
         out["digest"] = canonical_sha256([was_docs, now_docs])
     if older:
         out["older_fingerprint"] = sorted(older)
     if grew:
         out["window_grew"] = sorted(grew)
+    if inputs_moved:
+        out["inputs_moved"] = sorted(inputs_moved)
+    if copies:
+        out["config_copies"] = copies
     return out
 
 
@@ -527,10 +564,7 @@ def _as_read_now(recorded, now):
     re-run still writes is compared."""
     if not isinstance(recorded, dict) or not isinstance(now, dict):
         return recorded, now
-    try:
-        from cherrypick.backtest.readout import OLD_MARKS
-    except ImportError:
-        OLD_MARKS = ()
+    marks = _old_marks()
 
     def own_id(doc, k):
         return doc.get("run_id") is not None and doc.get(k) == doc["run_id"]
@@ -539,7 +573,7 @@ def _as_read_now(recorded, now):
     ids.add("run_id")
 
     def gone(k):
-        return k in ids or (k in OLD_MARKS and k not in now)
+        return k in ids or (k in marks and k not in now)
 
     return {k: v for k, v in recorded.items() if not gone(k)}, {k: v for k, v in now.items() if k not in ids}
 
@@ -700,7 +734,7 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python, db: 
                 )
             elif now is not None and recorded is not None and now > recorded:
                 out.update(status="expected", why=f"its correction log grew from version {recorded} to {now}")
-            elif out["inputs_moved"]:
+            elif out.get("inputs_moved"):
                 # The study's own `inputs` fingerprint (the kit's `Inputs`) moved: its declared paths
                 # hold more or other data than when it ran, so the code is not what changed.
                 out.update(status="inputs_changed", why="the inputs it declared hold different data now")
@@ -724,11 +758,25 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python, db: 
             (dest / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(folder / name, dest / name)
         if out.get("moved"):
+            # `accept` puts back all the run wrote, not only the JSON compared (a report, a registry copy).
+            out["written"] = _written(folder, since)
+            for name in set(out["written"]) - set(out["files"]):
+                (dest / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(folder / name, dest / name)
             _settle(out, study, scripts[-1], folder, keep, dest, code, db)
         return out
     finally:
         if keep.exists():  # gone once the re-run took the folder's place (`_settle`)
             _put_back(keep, folder)
+
+
+def _written(folder: Path, since: float) -> list[str]:
+    """Every file the run wrote in the study's folder, stamps aside."""
+    return sorted(
+        str(p.relative_to(folder))
+        for p in folder.rglob("*")
+        if p.is_file() and not p.name.endswith(".version.json") and p.stat().st_mtime >= since
+    )
 
 
 #: A kept re-run's own record, beside its files: what `accept` reads.
@@ -801,7 +849,7 @@ def _settle(out, study, script: Path, folder: Path, keep: Path, dest: Path, code
             out["rerecord_skipped"] = why
         else:
             backup = dest.with_name(f"{study}.recorded")
-            _take_place(dest, folder, keep, backup, out["files"])
+            _take_place(dest, folder, keep, backup, out["written"])
             out.update(status="rerecorded", backup=str(backup))
     write_json_atomic(dest / ENTRY, {"study": study, "commit": _head(), **out}, indent=1)
 
@@ -810,7 +858,7 @@ def _not_only_numbers(out: dict) -> str | None:
     """Why an explained difference may not be recorded by itself, or None."""
     if not out["only_numbers"]:
         return "more than numbers moved"
-    if out["inputs_moved"] or out.get("older_fingerprint"):
+    if out.get("inputs_moved") or out.get("older_fingerprint"):
         return "whether its inputs moved is not known, or they did"
     if out.get("window_grew"):
         return "a file read its store to a later day"
@@ -861,6 +909,8 @@ def _accept_refusal(study: str, entry: dict | None, dest: Path | None, folder: P
         return f"that re-run cannot be stamped ({entry['unstamped']}): {again}"
     if why := restamp_refusal():
         return why
+    if gone := [n for n in entry["written"] if not (dest / n).is_file()]:
+        return f"that re-run's copy is not whole ({', '.join(gone)} is gone): {again}"
     recorded = {}
     for name in entry["files"]:
         was, now = _load(folder / name), _load(dest / name)
@@ -888,7 +938,7 @@ def _accept(study: str) -> int:
     backup = dest.with_name(f"{study}.recorded")
     keep = _put_aside(study, folder)
     try:
-        _take_place(dest, folder, keep, backup, entry["files"])
+        _take_place(dest, folder, keep, backup, entry["written"])
     finally:
         if keep.exists():
             _put_back(keep, folder)

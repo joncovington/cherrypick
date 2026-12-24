@@ -25,7 +25,7 @@ mode = sys.argv[2]
 if mode == "crash":
     raise SystemExit("TypeError: a chain had no forward")
 value = 2 if mode in ("moved", "moved-two", "more-data", "new-method-moved") else 1
-inputs = {"sha256": "b" if mode == "more-data" else "a"}
+inputs = {"sha256": "b" if mode.startswith("more-data") else "a"}
 if mode.startswith("new-method"):
     inputs = {"method": "read", "sha256": "c", "sessions": 3}
 if mode.startswith("nested"):
@@ -41,6 +41,8 @@ if mode in ("flip", "flip-again"):
     doc["verdict"]["A"] = "pass"
 if mode == "flip-again":
     doc["arms"]["A"]["mean"] = 3
+if mode.startswith("flip"):
+    out.with_name("report.md").write_text("new report")
 if mode == "words":
     doc["reading"] = "moved"
 if mode == "own-ids":
@@ -51,6 +53,10 @@ if mode == "still-provisional":
     doc["provisional"] = False
 if mode.startswith("window"):
     doc["window"] = ["2022-05-16", "2026-11-27" if mode == "window-grew" else "2026-11-13"]
+if mode == "registry-grew":
+    out.with_name("meic.risk.holdout.json").write_text(json.dumps({"profiles": {"a": {}, "new": {}}}))
+if mode == "more-data-wide":
+    doc["arms"].update({f"B{i:02d}": i for i in range(25)})
 out.write_text(json.dumps(doc))
 if mode == "moved-two":
     out.with_name("extra.json").write_text(json.dumps(doc))
@@ -97,7 +103,8 @@ def _queue(w, mode, step="study", rid=1, path="packages/backtest/scripts/fake_it
     conn = sqlite3.connect(w["db"])
     args = {"path": path, "args": [str(w["folder"] / "results.json"), mode]}
     conn.execute(
-        "INSERT INTO tasks (id, study, step, kind, status, args) VALUES (?, 'item90', ?, 'script', 'done', ?)",
+        "INSERT INTO tasks (id, study, step, kind, status, args)"
+        " VALUES (?, 'item90', ?, 'script', 'done', ?)",
         (rid, step, json.dumps(args)),
     )
     conn.commit()
@@ -188,6 +195,27 @@ def test_a_difference_with_its_declared_inputs_moved_is_inputs_changed(world):
     _queue(world, "more-data")
     out = _run(world)
     assert out["status"] == "inputs_changed" and "inputs.sha256" in out["moved"]["results.json"]
+
+
+def test_inputs_moved_past_the_reported_paths_is_still_inputs_changed(world):
+    # The report keeps the first paths of each file; the label reads every path, so an `inputs` move
+    # that sorts after many others (item160's came 327th) is not read as `differs`.
+    _queue(world, "more-data-wide")
+    out = _run(world)
+    assert "inputs.sha256" not in out["moved"]["results.json"]
+    assert out["status"] == "inputs_changed"
+
+
+def test_a_copy_of_the_meic_registry_is_not_compared(world):
+    # A MEIC study saves the home registry beside its result; an arm added there since (item72's
+    # `pm1400-n1`) is not a result moving, and its unstamped copy kept a logged correction from
+    # explaining the study.
+    (world["folder"] / "meic.risk.holdout.json").write_text(
+        json.dumps({"profiles": {"a": {}}}), encoding="utf-8"
+    )
+    _queue(world, "registry-grew")
+    out = _run(world)
+    assert out["status"] == "identical" and out["config_copies"] == ["meic.risk.holdout.json"]
 
 
 def test_a_result_fingerprinted_by_the_older_method_is_compared_without_its_inputs(world):
@@ -850,6 +878,28 @@ def test_an_explained_move_that_is_not_safe_leaves_the_recorded_folder(on_main, 
     assert _snapshot(on_main["folder"]) == before
 
 
+@pytest.mark.parametrize(
+    "mode, why", [("more-data", "more than numbers"), ("moved-two", "more than numbers")]
+)
+def test_a_moved_input_or_a_new_file_under_a_grown_script_log_is_not_recorded(
+    on_main, monkeypatch, mode, why
+):
+    monkeypatch.setattr(m, "_corrections", lambda script: 1)
+    before = _snapshot(on_main["folder"])
+    _queue(on_main, mode)
+    out = _rerun(on_main)
+    assert out["status"] == "expected" and why in out["rerecord_skipped"]
+    assert _snapshot(on_main["folder"]) == before
+
+
+@pytest.mark.parametrize("key", ["inputs_moved", "older_fingerprint", "window_grew", "later_steps"])
+def test_each_doubt_alone_stops_a_re_record(key):
+    safe = {"only_numbers": True, "later_steps": []}
+    assert m._not_only_numbers(safe) is None
+    assert m._not_only_numbers({**safe, key: ["x"]}) is not None
+    assert m._not_only_numbers({**safe, "only_numbers": False}) is not None
+
+
 def test_a_step_before_the_study_does_not_hold_a_re_record(on_main):
     _queue(on_main, "same", step="smoke", rid=1)
     _queue(on_main, "moved", rid=2)
@@ -970,12 +1020,14 @@ def test_accept_records_the_kept_re_run_and_sets_its_row_aside(on_main, capsys, 
     assert m.main(["accept", "--study", "item90"]) == 0
     said = json.loads(capsys.readouterr().out)
     assert said["row"] == 10 and "register" in said and _snapshot(Path(said["backup"])) == before
-    assert _mean(on_main) == 2 and _stamp(on_main)["stamped_at"][:10] > "2026-11-27"
+    now = json.loads((on_main["folder"] / "results.json").read_text(encoding="utf-8"))
+    assert now["verdict"] == {"A": "pass"} and _stamp(on_main)["stamped_at"][:10] > "2026-11-27"
+    assert (on_main["folder"] / "report.md").read_text() == "new report", "all the run wrote, not only JSON"
     assert dismissals[0][dismissals[0].index("--task-id") + 1] == "10"
     assert m.main(["accept", "--study", "item90"]) == 1, "once"
 
 
-@pytest.mark.parametrize("change", ["recorded", "code", "nothing kept"])
+@pytest.mark.parametrize("change", ["recorded", "code", "copy", "nothing kept"])
 def test_accept_refuses_a_re_run_that_no_longer_stands(on_main, capsys, dismissals, change):
     if change != "nothing kept":
         _decide(on_main, capsys)
@@ -984,9 +1036,8 @@ def test_accept_refuses_a_re_run_that_no_longer_stands(on_main, capsys, dismissa
     if change == "code":
         script = on_main["repo"] / "packages/backtest/scripts/fake_item90.py"
         script.write_text(STUDY + "# changed\n", encoding="utf-8")
-        kept = next((m.results_dir() / "reproduce").glob("*/item90/results.version.json"))
-        doc = json.loads(kept.read_text(encoding="utf-8"))
-        assert doc["depends"]
+    if change == "copy":
+        next((m.results_dir() / "reproduce").glob("*/item90/report.md")).unlink()
     before = _snapshot(on_main["folder"])
     assert m.main(["accept", "--study", "item90"]) == 1
     assert not json.loads(capsys.readouterr().out)["ok"]

@@ -298,6 +298,42 @@ describe("the research queue tab: sections", () => {
     expect(html.indexOf("Failed or stopped")).toBeLessThan(html.indexOf("Fixed by a later run"));
   });
 
+  it("lists each job's newest failure only, and none that was set aside", () => {
+    const failed = { status: "failed", waits: null, exitCode: 1 } as const;
+    const tasks = [
+      task({ ...failed, id: 10, step: "twice", finishedAt: "2026-10-26T10:00:00", failure: { state: "open", by: 11 } }),
+      task({ ...failed, id: 11, step: "twice", finishedAt: "2026-10-26T11:00:00", failure: { state: "open", by: null } }),
+      task({ ...failed, id: 20, step: "aside", finishedAt: "2026-10-26T10:00:00", failure: { state: "dismissed", by: 21 } }),
+      task({ ...failed, id: 21, step: "aside", finishedAt: "2026-10-26T11:00:00", failure: { state: "dismissed", by: null } }),
+    ].map((t) => ({ ...t, name: `${t.study}/${t.step}` }));
+    expect(plan(queue(tasks), undefined, NOW).attention.map((t) => t.id)).toEqual([11]);
+  });
+
+  it("puts a verdict that changed under its own heading, however old, until it is decided", () => {
+    const asked = (id: number, state: "open" | "dismissed") =>
+      task({
+        id,
+        study: "reproduce",
+        step: `item${String(id)}`,
+        name: `reproduce/item${String(id)}`,
+        status: "failed",
+        finishedAt: "2026-10-01T10:00:00",
+        waits: null,
+        exitCode: 1,
+        failure: { state, by: null },
+        result: { log: "x.log", report: null, input: null, store: null, output: null, outputExists: null, decision: "a1 fail to pass" },
+      });
+    const p = plan(queue([asked(72, "open"), asked(43, "dismissed")]), undefined, NOW);
+    expect(p.decisions.map((t) => t.id)).toEqual([72]);
+    expect(p.attention).toEqual([]);
+    const html = render(queue([asked(72, "open"), asked(43, "dismissed")]));
+    expect(html).toContain("Needs your decision");
+    expect(html).toContain(">needs your decision<");
+    expect(html).toContain("a1 fail to pass");
+    expect(html).not.toContain("Failed or stopped");
+    expect(html).not.toContain("item43");
+  });
+
   it("counts a failure fixed by any later finished run of its step, even one that failed again after", () => {
     const tasks = [
       task({ id: 10, step: "study", status: "failed", finishedAt: "2026-10-26T10:00:00", waits: null, exitCode: 1 }),
