@@ -105,7 +105,8 @@ decisions per symbol, one shared account-wide risk budget.
 - **The arm gates new ICs only, one day at a time.** `/live-meic-start` (`--install-task`) or a person's
   `--arm --confirm YES` writes the record; a stale one is deleted before any broker read. Unarmed, a tick
   still manages what the book holds, so `meic-live` runs every trading day. `--status`'s `arm_ready` is
-  the one answer to "may live arm", and arming refuses while a blocker stands.
+  the one answer to "may live arm", and arming refuses while a blocker stands. The halt flag is one:
+  arming never clears a halt.
 - **What blocks new ICs only** (never a fill confirmation, stop or force-close): the halt flag,
   `live.daily_loss_halt_dollars` (sums gross `pnl`, so it trips on gross), `live.max_structures_per_day`,
   and the kill criteria (`live.kill` through `core.killcriteria.gate`: reduced halves the quantity,

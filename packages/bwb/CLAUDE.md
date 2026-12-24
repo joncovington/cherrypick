@@ -4,7 +4,7 @@
 kept so it can be reinstated. To reinstate: set `modules.bwb.enabled` to true in the suite config and
 `enabled` to true on the `control` arm (and on `bounce` or `flip` if wanted) in `bwb.json`; the supervisor
 derives the bwb jobs from the module switch. Live trading stays behind its own gate and per-day arm
-(`/live-bwb-start` and `--arm` refuse while the module is off).
+(`/live-bwb-start` and `--arm` refuse while the module is off, and while the suite halt flag is up).
 
 The module's `books` config key is the root's `arm`; the ledger column is `bwb_positions.arm`.
 

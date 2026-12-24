@@ -47,8 +47,10 @@ arms nothing, writing no record, unless the confirmation is exactly `YES`. Flies
 `modules.<m>.enabled` is false in the suite config (both are retired and ship off), and the ladder refuses
 while that or `live.enabled` or `live.gate0_confirmed` is off. `--disarm` removes the
 record. The slash commands call `--install-task` after their own fresh YES: the same arm without a prompt
-(the agent path), with the same module-off refusal. Neither flag opens any other gate; readiness, the halt
-flag and the supervisor check still apply.
+(the agent path), with the same module-off refusal. Both flags refuse while the suite halt flag is up, in
+every module: arming never clears a halt, and a person clears it as its own step, the typed `RESUME LIVE`.
+`--disarm` works under a halt. Neither flag opens any other gate; readiness and the supervisor check
+still apply.
 
 **What "the orchestrator never places an order" does and doesn't mean.** The orchestrator process
 genuinely never calls a place-order path. But its supervisor derives a `<module>-live` job for *any*

@@ -237,7 +237,8 @@ asks you anything. It reports:
 
 It then prints the disclaimer and asks for a fresh, explicit **YES**. An earlier YES, in this
 conversation or any other, covers nothing. Anything but YES cancels with nothing done. If the halt flag
-is up, a YES also clears it, and the command says so. After a YES it arms, checks the result and tells
+is up, the command stops before asking: arming never clears a halt, so you clear it yourself first (see
+[the halt flag](#the-halt-flag)) and run the command again. After a YES it arms, checks the result and tells
 you the armed-for date, the entry window, the self-disarm time and where to watch the log
 (`~/.cherrypick/logs/meic/meic_live.log`).
 
@@ -267,10 +268,12 @@ capitals. Without `--confirm YES` it prints the disclaimer, says it armed nothin
 python -m cherrypick.meic.live_loop --disarm
 ```
 
-Two things differ from the slash command. The command line does not clear the halt flag for you; if
-it is up, new entries stay blocked until you clear it (see [the halt flag](#the-halt-flag)). And
-`--install-task`, the flag the slash command uses after its own YES, prompts for nothing. Never type it
-yourself to skip the disclaimer.
+While the halt flag is up the command line refuses to arm, as the slash command and the console do:
+it prints the refusal, exits 1 and writes no record. Clear the halt first (see
+[the halt flag](#the-halt-flag)), then arm. `--disarm` works whether or not the halt is up.
+
+One thing differs from the slash command: `--install-task`, the flag the slash command uses after its
+own YES, prompts for nothing. Never type it yourself to skip the disclaimer.
 
 The flies, bwb and ladder loops have the same `--arm` and `--disarm` flags. While those modules are off, which
 is how they ship, `--arm` refuses and writes nothing.
@@ -325,7 +328,7 @@ module's own checks and refusals apply unchanged.
 3. **Switch off.** A plain confirmation, then `--disarm`. It stops new entries and places no order; what
    the loop holds stays managed. A standing ladder arm ends for good: the next one needs a fresh YES.
 
-Rules that differ from the slash command on purpose: **the console never clears the halt flag.** While
+As on every arm route, **the console never clears the halt flag.** While
 it is up the switches are locked ("Clear the halt first. Arming never undoes a halt.") and the server
 refuses an arm, but an armed loop can still be switched off. If anything the dialog showed changes
 before you confirm (a new open order, the halt raised, readiness lost), the server refuses and shows the

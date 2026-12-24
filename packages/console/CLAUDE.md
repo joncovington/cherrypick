@@ -129,8 +129,8 @@ alone):
     arm record. Rules the route adds, each pinned by `live-arming.test.ts` (and shown to fail):
     the body's `confirm` is the literal `YES` (strict equality, no trimming or folding), the arm needs
     the one-use `dialogId` issued with a readout (spent before anything else is looked at, ten minutes
-    at most), the loop must be ready and NOT halted when the confirm arrives (the module itself only
-    warns about a halt, and the ladder's arm does not check it), and the readout must hash the same as
+    at most), the loop must be ready and NOT halted when the confirm arrives (the module's own arm
+    refuses under a halt too; the console refuses first, before a process starts), and the readout must hash the same as
     the one the person read (a new open order, a halt, lost readiness is a 409 with the fresh readout).
     **The console never clears the halt flag**: nothing in the arm route, bridge or attempts touches
     `halt-live.flag` or the config editor, and `live-arming-surface.test.ts` scans for it. An arm runs

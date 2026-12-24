@@ -157,7 +157,8 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   than the lot caps can ever hold open, and says so in its reason (`live_gates.unreachable_ceiling`).
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
-  (`/live-ladder-start`). Both need a running supervisor. `live.disarm_at` (20:00 ET) ends each
+  (`/live-ladder-start`). Both need a running supervisor and refuse while the suite halt flag is up
+  (arming never clears a halt; one raised later leaves a standing arm and blocks new buys only). `live.disarm_at` (20:00 ET) ends each
   session's buys, and the supervisor job's `disarm_time` must match it. Every arm and disarm is a row in
   `data/live/arm_events.jsonl`.
 - **Per-day or standing (`live.arm_persists`, guarded, ships false).** Per-day: the record is good for

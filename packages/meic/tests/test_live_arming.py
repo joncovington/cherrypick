@@ -190,6 +190,7 @@ def test_a_clear_status_is_ready_to_arm():
         ({"overdue_settlement": [{"session": "2026-11-02"}]}, "past session 2026-11-02 still open"),
         ({"supervisor_fresh": False}, "the supervisor is not running"),
         ({"kill": {"state": "blocked", "reasons": ["drawdown"]}}, "kill criteria blocked: drawdown"),
+        ({"halt_flag": True}, "RESUME LIVE"),
     ],
 )
 def test_each_stop_here_state_blocks_arming(change, says):
@@ -202,14 +203,13 @@ def test_what_a_yes_may_pass_is_a_warning_not_a_blocker():
     verdict = live_loop.arm_verdict(
         {
             **_CLEAR,
-            "halt_flag": True,
             "breaker_tripped": True,
             "daily_loss_halt_dollars": None,
             "open_positions": 1,
         }
     )
-    assert verdict["ready"] and len(verdict["warnings"]) == 4
-    assert verdict["warnings"][0] == "halt flag set: arming with a YES clears it"
+    assert verdict["ready"] and len(verdict["warnings"]) == 3
+    assert verdict["warnings"][0] == "today's daily-loss breaker has tripped: no new IC today"
 
 
 def test_arming_is_refused_while_a_blocker_stands(monkeypatch):

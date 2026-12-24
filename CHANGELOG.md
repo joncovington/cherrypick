@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Arming refuses while the halt flag is up, on every route.** `live_loop --arm` and `--install-task`
+  in every live module now refuse under a halt, as the console already did, and `/live-meic-start`,
+  `/live-flies-start`, `/live-bwb-start` and `/live-ladder-start` stop instead of clearing it. Clear the
+  halt yourself first, with the typed `RESUME LIVE` on the Config page, then arm. Disarming works either way.
 - **Earnings has a trade-analysis report.** `python -m cherrypick.earnings.trade_report --write`
   writes one report per paper arm (never pooled) from trades entered since 2026-11-06, on a new
   `report` tab of the earnings page. Credit arms show losses held to 1x credit; debit arms read it

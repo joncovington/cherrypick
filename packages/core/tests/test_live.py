@@ -201,3 +201,50 @@ def test_suite_module_switch_keeps_off_apart_from_unreadable():
     assert live.suite_module_switch("ladder") is False
     path.write_text(json.dumps({"modules": {"ladder": {"enabled": True}}}), encoding="utf-8")
     assert live.suite_module_switch("ladder") is True
+
+
+# --------------------------------------------------------------------------- arming while halted
+def _raise_halt():
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    return flag
+
+
+def test_arm_refuses_while_the_halt_flag_is_up_and_leaves_the_flag():
+    """Arming never clears a halt: no record, no journal row, no first tick, the flag untouched.
+    Shown to fail by dropping `halt_refusal` from `arm` (the record is written)."""
+    _fresh_heartbeat()
+    flag = _raise_halt()
+    spawned = []
+    out = live.arm(
+        "meic", date="2026-12-23", at="t", armed_by="test", spawn_first_tick=lambda: spawned.append(1)
+    )
+    assert out["ok"] is False
+    assert "halt flag" in out["error"] and "never clears" in out["error"] and "RESUME LIVE" in out["error"]
+    assert not live.arm_record_path("meic").exists() and not spawned
+    assert live.arm_events("meic") == []
+    assert flag.exists()
+
+    flag.unlink()
+    assert live.arm("meic", date="2026-12-23", at="t", armed_by="test")["ok"] is True
+
+
+def test_a_refused_arm_leaves_a_standing_record_as_it_was():
+    _fresh_heartbeat()
+    path = live.write_arm_record(
+        "ladder", date="2026-12-22", at="t", armed_by="test", stamp={"persists": True, "dry_run": True}
+    )
+    before = path.read_bytes()
+    _raise_halt()
+    assert live.arm("ladder", date="2026-12-23", at="t2", armed_by="test")["ok"] is False
+    assert path.read_bytes() == before
+
+
+def test_disarm_works_while_halted_and_leaves_the_flag():
+    """Shown to fail by making `disarm` consult `halt_refusal` and return early."""
+    live.write_arm_record("bwb", date="2026-12-23", at="t", armed_by="test")
+    flag = _raise_halt()
+    out = live.disarm("bwb", actor="test")
+    assert out["arm_record_removed"] is True
+    assert not live.arm_record_path("bwb").exists() and flag.exists()

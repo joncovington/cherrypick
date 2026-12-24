@@ -241,6 +241,19 @@ def arm_events(module: str | None = None, *, date: str | None = None) -> list[di
     return rows
 
 
+def halt_refusal() -> str | None:
+    """Why nothing may be armed right now, or None: the suite halt flag is up. Every arm route goes
+    through ``arm``, so this is the one place the rule lives. Arming never clears the flag; a person
+    clears it as its own step, the typed ``RESUME LIVE`` (the orchestrator's ``liveops.set_halt``).
+    Disarming does not come here: a halt never keeps a record from being removed."""
+    if not _home.halt_flag_path().exists():
+        return None
+    return (
+        "the halt flag is up -- arming never clears it. Clear it first with the typed RESUME LIVE "
+        "(the console's Config page or the settings tool), then arm again"
+    )
+
+
 def arm(
     module: str,
     *,
@@ -255,13 +268,17 @@ def arm(
     """Arm ``module`` for ``date`` under a live supervisor: write the record, fire one immediate
     tick so arming does not wait a full interval, and say so. Refuses (``ok: False``) when no
     supervisor heartbeat is fresh -- the supervisor is what turns the record into ticks, so a
-    record without one arms nothing and must not claim to."""
+    record without one arms nothing and must not claim to. Refuses too while the suite halt flag is
+    up (``halt_refusal``): arming never clears a halt."""
     fresh = heartbeat_fresh() if heartbeat_fresh is not None else supervisor_heartbeat_fresh()
     if not fresh:
         return {
             "ok": False,
             "error": "no supervisor running -- the arm record only arms when the supervisor derives the job",
         }
+    halted = halt_refusal()
+    if halted is not None:
+        return {"ok": False, "error": halted}
     path = write_arm_record(module, date=date, at=at, armed_by=armed_by, companions=companions, stamp=stamp)
     _record_event(module, "arm", armed_for=date, actor=armed_by, **(stamp or {}))
     if spawn_first_tick is not None:

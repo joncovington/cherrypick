@@ -374,9 +374,10 @@ The full text behind the condensed rules in CLAUDE.md. The rules there are the s
   command's and the watchdog's read (no broker). Its `arm_ready` (`arm_verdict`) is the
   one answer to "may live arm": `blockers` are the arming command's stop-here states (an unmet
   gate, orphans, a held submission, an overdue session, an unreadable ledger, no supervisor, kill
-  criteria blocked, read with `killcriteria.peek` so a readout never latches) and `warnings` what
-  a YES may pass (the halt flag, a tripped or unset breaker, positions held). `--install-task` and
-  `--arm` refuse while a blocker stands. `live.max_structures_per_day` (default 1) caps new
+  criteria blocked, read with `killcriteria.peek` so a readout never latches, and the halt flag:
+  arming never clears a halt) and `warnings` what
+  a YES may pass (a tripped or unset breaker, positions held). `--install-task` and
+  `--arm` refuse while a blocker stands, and `core.live.arm` refuses a halted arm on its own. `live.max_structures_per_day` (default 1) caps new
   ICs a session (`null` lifts the count cap, so buying power alone sizes); a one-tick lock keeps a
   slow tick from overlapping the next. `live.daily_loss_halt_dollars` and the halt flag block NEW ICs
   only: fills are still confirmed and open ICs still stopped and force-closed. The breaker sums

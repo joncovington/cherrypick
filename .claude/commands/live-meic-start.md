@@ -66,9 +66,12 @@ holds is refused.
      There is nothing to arm if every tick would refuse.
    - **Kill criteria** (`kill`): `blocked` stops here; the reasons say why (a latched drawdown, a
      closed IC with no net recorded, unwritten criteria).
-   - **Halt flag**: if `halt_flag` is true, surface it PROMINENTLY. The watchdog backstop may have
-     set it after a failed self-disarm, which is worth understanding before re-arming. Only a
-     fresh YES may clear it (step 4).
+   - **Halt flag**: `halt_flag` true **stops here**. Report it and why it may be up (the watchdog
+     backstop sets it after a failed self-disarm; the loop sets it when a placed entry could not be
+     saved), ask nothing and arm nothing. Arming never clears a halt and the module refuses to arm
+     under one. The person clears it themselves, with the typed `RESUME LIVE` on the console's
+     Config page or in the settings tool, and runs this command again. Never delete the file, and
+     never send the clearing phrase on their behalf.
    - **What live trades, said out loud**: `symbol`, `arm` (null = the top level), `entry_window`,
      `max_open_bp_dollars`, `max_structures_per_day`, `per_side_stop_management` and `stop_trigger_ratio`, the width from
      the `live` block's `wing_widths_by_symbol` (else the arm's or the top level's), and the `daily_loss_halt_dollars` breaker from the
@@ -112,8 +115,6 @@ holds is refused.
    no action taken.
 
 4. **Arm.** Once YES is confirmed:
-   - If the halt flag exists, delete it now (`~/.cherrypick/state/halt-live.flag`). The YES covers
-     this explicitly; say that it was cleared, and why it existed if known.
    - ```bash
      python -m cherrypick.meic.live_loop --install-task
      ```

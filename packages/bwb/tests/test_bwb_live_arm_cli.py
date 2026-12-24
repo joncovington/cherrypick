@@ -104,3 +104,30 @@ def test_status_carries_the_suite_switch(supervised, capsys):
     _suite_config(True)
     assert live_loop.main(["--status"]) == 0
     assert json.loads(capsys.readouterr().out)["module_enabled"] is True
+
+
+# --------------------------------------------------------------------------- arming while halted
+def _raise_halt():
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    return flag
+
+
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arm_refuses_while_halted_on_both_flags(supervised, capsys, flags):
+    """Shown to fail before the change: both flags exited 0 and wrote the record."""
+    _suite_config(True)
+    flag = _raise_halt()
+    assert live_loop.main(list(flags)) == 1
+    out = capsys.readouterr().out
+    assert '"ok": false' in out and "RESUME LIVE" in out
+    assert not _armed() and flag.exists()
+
+
+def test_disarm_works_while_halted_and_leaves_the_flag(supervised):
+    _suite_config(True)
+    assert live_loop.main(["--install-task"]) == 0
+    flag = _raise_halt()
+    assert live_loop.main(["--disarm"]) == 0
+    assert not _armed() and flag.exists()

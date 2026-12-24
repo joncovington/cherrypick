@@ -457,12 +457,15 @@ def arm_verdict(status: dict) -> dict:
         blockers.append(
             f"live quantity {status['quantity']} is over {MAX_LIVE_QUANTITY}: partial fills are not modelled"
         )
+    if status.get("halt_flag"):
+        blockers.append(
+            "the halt flag is up: arming never clears it. Clear it first with the typed RESUME LIVE "
+            "(the console's Config page or the settings tool)"
+        )
     if status.get("dry_run"):
         warnings.append(
             "live.dry_run is true: new entries are preflighted and none is sent (a held book is still managed)"
         )
-    if status.get("halt_flag"):
-        warnings.append("halt flag set: arming with a YES clears it")
     if status.get("breaker_tripped"):
         warnings.append("today's daily-loss breaker has tripped: no new IC today")
     if status.get("daily_loss_halt_dollars") is None:

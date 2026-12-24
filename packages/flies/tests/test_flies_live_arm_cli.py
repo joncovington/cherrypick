@@ -113,3 +113,30 @@ def test_the_suite_switch_is_read_from_the_suite_config(managed_home):
     assert _live.suite_module_enabled("flies") is False
     _suite_config(True)
     assert _live.suite_module_enabled("flies") is True
+
+
+# --------------------------------------------------------------------------- arming while halted
+def _raise_halt():
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    return flag
+
+
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arm_refuses_while_halted_on_both_flags(supervised, monkeypatch, capsys, flags):
+    """Shown to fail before the change: both flags exited 0 and wrote the record."""
+    _suite_config(True)
+    flag = _raise_halt()
+    assert _run(monkeypatch, *flags) == 1
+    out = capsys.readouterr().out
+    assert '"ok": false' in out and "RESUME LIVE" in out
+    assert not _armed() and flag.exists()
+
+
+def test_disarm_works_while_halted_and_leaves_the_flag(supervised, monkeypatch):
+    _suite_config(True)
+    assert _run(monkeypatch, "--install-task") == 0
+    flag = _raise_halt()
+    assert _run(monkeypatch, "--disarm") == 0
+    assert not _armed() and flag.exists()
