@@ -24,11 +24,12 @@ import sys
 from collections import defaultdict
 from datetime import date, timedelta
 
-from cherrypick.core import bs, fees, legbars, robustness
+from cherrypick.core import bs, fees, legbars, robustness, volindex
 from cherrypick.core import calendar as cal
 from cherrypick.core import progress as core_progress
 from cherrypick.core.jsonio import write_text_atomic
 
+from cherrypick.backtest.study import bands as kit_bands
 from cherrypick.backtest.study import chainsource, cli, common
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
@@ -459,6 +460,26 @@ def compare(pairs: list[tuple[float, str, dict]]) -> dict:
     return {"whole": whole, **halves, "verdict": word}
 
 
+def by_vix_band(items: list, vix: dict[str, float], figure, day=lambda x: x["date"]) -> dict:
+    """`figure` of the items in each of MEIC's VIX bands (`study.bands`), each tagged by the last Cboe
+    VIX close before its entry session; the ones entered before the series' first close apart."""
+    if not vix:
+        return {"words": kit_bands.NO_VIX}
+    prior = kit_bands.prior_closes(dict(vix), {day(x) for x in items})
+    groups: dict[str, list] = {name: [] for name, _ in kit_bands.MEIC_BANDS}
+    for x in items:
+        close = prior[day(x)]
+        groups.setdefault(kit_bands.NO_PRIOR if close is None else kit_bands.band_of(close), []).append(x)
+    return {name: figure(got) for name, got in groups.items()}
+
+
+def paired_by_vix_band(pairs: list[tuple[float, str, dict]], vix: dict[str, float]) -> dict:
+    """The paired difference, debit less credit, in each VIX band: its mean and clustered t, no word."""
+    return by_vix_band(
+        pairs, vix, lambda got: clustered_mean([(x, g) for x, g, _ in got]), day=lambda p: p[2]["date"]
+    )
+
+
 def combine(bars: str, test: str) -> str:
     """A pass needs both rules; a failure of either fails it."""
     if ck.FAIL in (bars, test):
@@ -516,27 +537,35 @@ def cuts(rows: list[dict]) -> dict:
     }
 
 
-def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
+def result_doc(arms: dict[str, list[dict]], extra: dict | None = None, vix: dict | None = None) -> dict:
     """The kit's verdict block on each debit spread's low-rank entries by RULE (the floor), then the
     declared test: a pass also needs COMPARE_RULE against the credit spread on the same entries.
     Beside it, never judged: the same comparison at any other rank, the credit spread and each debit
-    spread at any other rank under the same bars, the cuts, the cost stress and the skips."""
+    spread at any other rank under the same bars, the cuts (by VIX band too, from `vix`, Cboe's closes
+    in the market files when None), the cost stress and the skips."""
     extra = extra or {}
+    vix = volindex.closes("VIX") if vix is None else vix
     credit = extra.get(CREDIT) or {}
     rest = extra.get("rest") or {}
     judged = {a: arms.get(a, []) for a in arms}
     block = study_run.with_reasons(kit_rule.evaluate(RULE, judged))
     doc = {"licence": common.LICENSE, "item": 172, **block}
-    doc["comparison"], doc["comparison_at_other_ranks"] = {}, {}
+    doc["comparison"], doc["comparison_at_other_ranks"], doc["comparison_by_vix_band"] = {}, {}, {}
     for a, rows in judged.items():
-        test = compare(paired(rows, credit.get("low") or []))
+        low_pairs = paired(rows, credit.get("low") or [])
+        rest_pairs = paired(rest.get(a) or [], credit.get("rest") or [])
+        test = compare(low_pairs)
         arm = block["arms"][a]
         bars = arm["verdict"]
         arm["bars_verdict"] = bars
         arm["why"] = explain(arm.get("why", ""), bars, test["verdict"])
         arm["verdict"] = block["verdict"][a] = combine(bars, test["verdict"])
         doc["comparison"][a] = test
-        doc["comparison_at_other_ranks"][a] = compare(paired(rest.get(a) or [], credit.get("rest") or []))
+        doc["comparison_at_other_ranks"][a] = compare(rest_pairs)
+        doc["comparison_by_vix_band"][a] = {
+            "low_rank": paired_by_vix_band(low_pairs, vix),
+            "other_ranks": paired_by_vix_band(rest_pairs, vix),
+        }
     doc["verdict"], doc["arms"] = block["verdict"], block["arms"]
     doc["compare_rule"] = COMPARE_RULE
     doc["spec"] = SPEC
@@ -552,6 +581,7 @@ def result_doc(arms: dict[str, list[dict]], extra: dict | None = None) -> dict:
             for k, v in own["arms"].items()
         }
     doc["cuts"] = {a: cuts(rows) for a, rows in {**judged, **side}.items()}
+    doc["cuts_by_vix_band"] = {a: by_vix_band(rows, vix, report) for a, rows in {**judged, **side}.items()}
     doc["cost_stress"] = {
         a: robustness.cost_stress([r["net"] for r in rows], [r["fees"] + r["slippage"] for r in rows])
         for a, rows in judged.items()

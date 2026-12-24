@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from cherrypick.core import bs, progress, studyresult
 from cherrypick.core import calendar as cal
 from stall_guard import STEP, StallGuard
@@ -195,6 +196,23 @@ def test_a_pass_needs_the_bars_and_the_comparison():
     )
     assert rest["comparison_at_other_ranks"]["debit45"]["verdict"] == "fail"
     assert set(rest["beside"]) == {"debit45-rest", "credit-low", "credit-rest"}
+
+
+def test_the_comparison_is_split_by_the_vix_close_before_the_entry():
+    rows = _series(lambda i: 10.0, n=4)
+    credit = _series(lambda i: 1.0, n=4)
+    days = [r["date"] for r in rows]
+    # each entry day's own close is a crisis; the close before it is what tags the entry
+    vix = {"2016-12-30": 12.0, days[0]: 90.0, days[1]: 90.0, days[2]: 20.0, days[3]: 90.0}
+    got = m.paired_by_vix_band(m.paired(rows, credit), vix)
+    assert [got[b]["n"] for b in ("low", "elevated", "high", "crisis")] == [1, 1, 0, 2]
+    assert got["crisis"]["mean"] == pytest.approx(0.09)
+    early = m.by_vix_band(rows, {days[1]: 15.0}, m.report)
+    assert early[m.kit_bands.NO_PRIOR]["n"] == 2 and early["low"]["n"] == 2
+    assert m.by_vix_band(rows, {}, m.report) == {"words": m.kit_bands.NO_VIX}
+    doc = m.result_doc({"debit45": rows}, extra={"credit": {"low": credit}}, vix=vix)
+    assert doc["comparison_by_vix_band"]["debit45"]["low_rank"]["crisis"]["n"] == 2
+    assert doc["cuts_by_vix_band"]["credit-low"]["low"]["n"] == 1
 
 
 def test_combine_fails_on_either_rule():

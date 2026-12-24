@@ -104,6 +104,8 @@ deltas proposed, and chose the names the same day. Declared before any option pr
   - each debit spread at 20 or more and the credit spread in both bands, under the same bars;
   - every group by direction, with a report inside the trade and without (the list's "earnings in
     cycle" filter), funds apart from stocks, by name and by year;
+  - the paired comparison in both rank bands, and every group, by MEIC's VIX bands (`study.bands`),
+    each entry tagged by the last Cboe VIX close before it, from the market files;
   - each judged arm by VIX band and year by year (`long_run`), and its costs at 1.5 and 2 times.
 - **Rival explanations, each with its check:**
   - *The direction call, not the structure:* both structures are priced on the same entries and the
