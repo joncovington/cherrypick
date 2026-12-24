@@ -16,7 +16,7 @@ export function splashHtml(status: ConsoleStatus, url: string): string {
   // Palette lifted from the console's own styles.css so the shell does not flash a different app.
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>cherrypick console</title><style>
-  :root { --canvas:#0f1115; --surface:#1a1d23; --border:#262a32; --text:#ffffff; --muted:#9ca3af; --accent-live:#d23f57; }
+  :root { --canvas:#0b0c0e; --surface:#131416; --border:#1f2125; --text:#f1f2f4; --muted:#9a9fa8; --accent-live:#d23f57; }
   * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #3d4653 transparent; }
   body { margin:0; height:100vh; display:flex; align-items:center; justify-content:center;
          background:var(--canvas); color:var(--text);

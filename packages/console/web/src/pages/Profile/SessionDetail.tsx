@@ -83,7 +83,7 @@ export function SessionDetail({
     >
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
         <strong>{DAY.format(Date.parse(`${p.session}T12:00:00Z`))}</strong>
-        {live && <span style={{ color: "var(--accent)" }}>live</span>}
+        {live && <span style={{ color: "var(--accent-text)" }}>live</span>}
         <button type="button" className="mode-btn" onClick={onClose} style={{ marginLeft: "auto" }} aria-label="Close the session detail">
           close
         </button>
@@ -153,7 +153,7 @@ export function SessionDetail({
                     />
                   )}
                   {i === openRow && (
-                    <text x={lettersX - 11} y={y(i) + ROW_H * 0.75} fontSize={11} fill="var(--accent)">
+                    <text x={lettersX - 11} y={y(i) + ROW_H * 0.75} fontSize={11} fill="var(--accent-text)">
                       ▸
                     </text>
                   )}
@@ -165,13 +165,13 @@ export function SessionDetail({
                       fontSize={12}
                       fontFamily="var(--num-face)"
                       fontWeight={poc ? 700 : 400}
-                      fill={poc ? "var(--amber-line)" : ch === "A" || ch === "B" ? "var(--accent)" : "var(--text)"}
+                      fill={poc ? "var(--amber-line)" : ch === "A" || ch === "B" ? "var(--accent-text)" : "var(--text)"}
                     >
                       {ch}
                     </text>
                   ))}
                   {i === closeRow && (
-                    <text x={lettersX + r.letters.length * CELL_W + 4} y={y(i) + ROW_H * 0.75} fontSize={11} fill="var(--accent)">
+                    <text x={lettersX + r.letters.length * CELL_W + 4} y={y(i) + ROW_H * 0.75} fontSize={11} fill="var(--accent-text)">
                       ◂
                     </text>
                   )}

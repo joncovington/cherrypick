@@ -266,7 +266,7 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
         {niceTicks(pMin, pMax, 4).map((v) => (
           <g key={`p${v}`}>
             <line x1={pad.l} y1={PY(v)} x2={width - pad.r} y2={PY(v)} stroke={CHART_GRID} />
-            <text x={4} y={PY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
+            <text x={4} y={PY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="var(--num-face)">
               {v.toFixed(0)}
             </text>
           </g>
@@ -274,7 +274,7 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
         {niceTicks(vMin, vMax, 3).map((v) => (
           <g key={`v${v}`}>
             <line x1={pad.l} y1={VY(v)} x2={width - pad.r} y2={VY(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
-            <text x={4} y={VY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
+            <text x={4} y={VY(v) + 3} fontSize={9} fill={AXIS_MUTED} fontFamily="var(--num-face)">
               {fmtMoney(v)}
             </text>
           </g>
@@ -282,7 +282,7 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
         {niceTicks(tMin, tMax, 7).map((m) => (
           <g key={`t${m}`}>
             <line x1={X(m)} y1={pad.t} x2={X(m)} y2={height - pad.b} stroke={CHART_GRID} />
-            <text x={X(m)} y={height - 7} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="Consolas, monospace">
+            <text x={X(m)} y={height - 7} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="var(--num-face)">
               {hhmm(m)}
             </text>
           </g>

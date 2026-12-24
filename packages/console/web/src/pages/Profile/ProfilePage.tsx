@@ -336,10 +336,10 @@ function SessionColumn({
           />
         );
       })}
-      <text x={x} y={plotH + 14} fontSize={11} fill={selected ? "var(--accent)" : "var(--text)"} fontWeight={selected ? 700 : 400}>
+      <text x={x} y={plotH + 14} fontSize={11} fill={selected ? "var(--accent-text)" : "var(--text)"} fontWeight={selected ? 700 : 400}>
         {dayLabel(p.session)}
       </text>
-      <text x={x} y={plotH + 27} fontSize={10} fill={live ? "var(--accent)" : "var(--text-muted)"}>
+      <text x={x} y={plotH + 27} fontSize={10} fill={live ? "var(--accent-text)" : "var(--text-muted)"}>
         {live ? "live" : monthDay(p.session).split(" ")[0]}
         {partialPeriods(p) !== null && ` ${partialPeriods(p)}`}
       </text>

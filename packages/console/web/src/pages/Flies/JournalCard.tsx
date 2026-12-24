@@ -148,7 +148,7 @@ function Gantt({ rows }: { rows: JournalRow[] }) {
       {timeTicks(tMin, tMax, 8).map((m) => (
         <g key={m}>
           <line x1={X(m)} y1={pad.t} x2={X(m)} y2={height - pad.b} stroke={CHART_GRID} />
-          <text x={X(m)} y={height - 5} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="Consolas, monospace">
+          <text x={X(m)} y={height - 5} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="var(--num-face)">
             {hhmm(m)}
           </text>
         </g>

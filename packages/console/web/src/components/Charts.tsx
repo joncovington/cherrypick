@@ -13,7 +13,7 @@ export const CHART_GRID_STRONG = "var(--chart-grid-strong)";
 export const CHART_GRID_MID = "var(--chart-grid-mid)";
 
 /** House chart typography: 9px mono, muted, matching the flies/GEX SVGs. */
-export const AXIS_FONT = { fontSize: 9, fill: AXIS_MUTED, fontFamily: "Consolas, monospace" } as const;
+export const AXIS_FONT = { fontSize: 9, fill: AXIS_MUTED, fontFamily: "var(--num-face)" } as const;
 // No brand accent (#d23f57) in a general-purpose categorical palette -- that color is reserved
 // for brand/live/alert moments elsewhere in the app, and a rotating series palette would spend it
 // on "just the first series," shown constantly and neutrally. The first four are the theme's own

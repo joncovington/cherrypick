@@ -132,7 +132,7 @@ function PnlBars({ series, cumulative }: { series: Performance["series"]; cumula
     >
       <line x1={m.l} y1={Y(0)} x2={width - m.r} y2={Y(0)} stroke="var(--chart-grid-strong)" />
       {[yMax, 0, yMin].map((v, i) => (
-        <text key={i} x={4} y={Y(v) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+        <text key={i} x={4} y={Y(v) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="var(--num-face)">
           {fmtMoney(v)}
         </text>
       ))}
@@ -158,10 +158,10 @@ function PnlBars({ series, cumulative }: { series: Performance["series"]; cumula
       )}
       {series.length > 0 && (
         <>
-          <text x={m.l} y={height - 6} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+          <text x={m.l} y={height - 6} fontSize={9} fill="var(--text-muted)" fontFamily="var(--num-face)">
             {series[0]!.bucket}
           </text>
-          <text x={width - m.r} y={height - 6} fontSize={9} fill="var(--text-muted)" textAnchor="end" fontFamily="Consolas, monospace">
+          <text x={width - m.r} y={height - 6} fontSize={9} fill="var(--text-muted)" textAnchor="end" fontFamily="var(--num-face)">
             {series[series.length - 1]!.bucket}
           </text>
         </>
@@ -188,7 +188,7 @@ export function CompletionTrend({ trend }: { trend: Performance["completionTrend
       {[0, 50, 100].map((p) => (
         <g key={p}>
           <line x1={m.l} y1={Y(p)} x2={width - m.r} y2={Y(p)} stroke="var(--chart-grid)" />
-          <text x={4} y={Y(p) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+          <text x={4} y={Y(p) + 3} fontSize={9} fill="var(--text-muted)" fontFamily="var(--num-face)">
             {p}%
           </text>
         </g>
@@ -209,10 +209,10 @@ export function CompletionTrend({ trend }: { trend: Performance["completionTrend
           </circle>
         ) : null,
       )}
-      <text x={m.l} y={height - 4} fontSize={9} fill="var(--text-muted)" fontFamily="Consolas, monospace">
+      <text x={m.l} y={height - 4} fontSize={9} fill="var(--text-muted)" fontFamily="var(--num-face)">
         {trend[0]!.day}
       </text>
-      <text x={width - m.r} y={height - 4} fontSize={9} fill="var(--text-muted)" textAnchor="end" fontFamily="Consolas, monospace">
+      <text x={width - m.r} y={height - 4} fontSize={9} fill="var(--text-muted)" textAnchor="end" fontFamily="var(--num-face)">
         {trend[trend.length - 1]!.day}
       </text>
     </svg>

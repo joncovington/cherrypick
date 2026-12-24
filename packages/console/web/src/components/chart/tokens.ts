@@ -62,4 +62,4 @@ export const OUTCOME_REASON_OF: Record<string, string> = Object.fromEntries(
 );
 
 export const AXIS_MUTED_HEX = "var(--text-muted)";
-export const AXIS_FONT_FAMILY = "Consolas, monospace";
+export const AXIS_FONT_FAMILY = "var(--num-face)";

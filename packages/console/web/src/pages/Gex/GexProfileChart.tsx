@@ -268,7 +268,7 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
                   textAnchor="end"
                   fontSize={rowH >= 18 ? 12.5 : 11.5}
                   fill={AXIS_MUTED}
-                  fontFamily="Consolas, monospace"
+                  fontFamily="var(--num-face)"
                 >
                   {r.strike}
                 </text>
@@ -348,14 +348,14 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
                           textAnchor={frac === 0 ? "start" : frac === 1 ? "end" : "middle"}
                           fontSize={11.5}
                           fill={AXIS_MUTED}
-                          fontFamily="Consolas, monospace"
+                          fontFamily="var(--num-face)"
                         >
                           {label}
                         </text>
                       </g>
                     );
                   })}
-                  <text x={m.l + 4} y={m.t + 12} fontSize={11.5} fill="var(--accent)" opacity={0.8}>
+                  <text x={m.l + 4} y={m.t + 12} fontSize={11.5} fill="var(--accent-text)" opacity={0.8}>
                     spot trail — {spotSession!.date} ET
                   </text>
                 </>
@@ -386,7 +386,7 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
                   fontSize={11.5}
                   fontWeight={700}
                   fill={o.filled ? "var(--canvas)" : o.color}
-                  fontFamily="Consolas, monospace"
+                  fontFamily="var(--num-face)"
                 >
                   {o.label}
                 </text>
@@ -409,7 +409,7 @@ export function GexProfileChart({ series, view, spot, zeroGamma, callWall, putWa
               padding: "6px 10px",
               pointerEvents: "none",
               fontSize: 13,
-              fontFamily: "Consolas, monospace",
+              fontFamily: "var(--num-face)",
               whiteSpace: "nowrap",
               zIndex: 5,
             }}
@@ -498,7 +498,7 @@ export function StrikeBarsChart({
         return (
           <g key={r.strike}>
             {rowH >= 11 && (
-              <text x={m.l - 6} y={yMid + 3} textAnchor="end" fontSize={10} fill={AXIS_MUTED} fontFamily="Consolas, monospace">
+              <text x={m.l - 6} y={yMid + 3} textAnchor="end" fontSize={10} fill={AXIS_MUTED} fontFamily="var(--num-face)">
                 {r.strike}
               </text>
             )}

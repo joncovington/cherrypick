@@ -19,11 +19,11 @@ export function getHex(name: string, fallback: string): string {
 /** The canvas-chart palette, read through getHex. Import `CANVAS` and destructure. */
 export function canvasPalette() {
   return {
-    textMuted: getHex("--text-muted", "#9ca3af"),
-    grid: getHex("--chart-grid", "#15181e"),
-    gridMid: getHex("--chart-grid-mid", "#23262d"),
-    pos: getHex("--pos", "#3af3a0"),
-    neg: getHex("--neg", "#ee6760"),
+    textMuted: getHex("--text-muted", "#9a9fa8"),
+    grid: getHex("--chart-grid", "#1a1c1f"),
+    gridMid: getHex("--chart-grid-mid", "#25272c"),
+    pos: getHex("--pos", "#4ccf94"),
+    neg: getHex("--neg", "#f07d74"),
     amber: getHex("--amber-line", "#f59e0b"),
     accent: getHex("--accent", "#3761e1"),
   };
