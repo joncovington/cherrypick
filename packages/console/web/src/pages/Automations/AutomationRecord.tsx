@@ -239,9 +239,7 @@ export function AutomationRecordPage({ name }: { name: string }) {
           {" / "}
           <b>{name}</b>
         </nav>
-        <span className="card-warns">
-          <ReadinessFor name={name} />
-        </span>
+        <span className="card-warns">{!m.retired && <ReadinessFor name={name} />}</span>
       </div>
       {reading?.standing !== undefined && <StandingLine s={reading.standing} />}
       <nav className="ar-jump" aria-label="On this page">

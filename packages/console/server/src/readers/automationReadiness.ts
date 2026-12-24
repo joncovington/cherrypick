@@ -110,7 +110,8 @@ async function read(open: boolean): Promise<AutomationsReadiness> {
     for (const [name, rows] of Object.entries(obj(specs.json!["specs"]))) {
       const all = Array.isArray(rows) ? (rows as unknown[]) : [];
       runs[name] = all.filter((r) => open || obj(r)["licensed"] === false);
-      if (runs[name].length < all.length) withheld.add(name);
+      // Only a withheld run the module would have counted hides the answer: it never counts a one-contract run.
+      if (all.some((r) => !runs[name]!.includes(r) && obj(r)["sizing"] !== "one_contract")) withheld.add(name);
     }
     for (const file of Array.isArray(specs.json!["unreadable"]) ? (specs.json!["unreadable"] as unknown[]) : []) {
       const m = typeof file === "string" ? RESULT_FILE.exec(file) : null;

@@ -1513,7 +1513,7 @@ function AutomationPage({
           collapseKey="automations-automation-switches"
           className="lv-8"
           help={HELP}
-          warnings={<ReadinessFor name={name} />}
+          warnings={r.m.retired ? undefined : <ReadinessFor name={name} />}
         >
           <ul className="grp-checks">
             <Check ok={groupOn}>
@@ -1892,6 +1892,7 @@ export function AutomationsGroupsPage() {
         void qc.invalidateQueries({ queryKey: ["automations-groups-edit"] });
         void qc.invalidateQueries({ queryKey: ["automations-groups"] });
         void qc.invalidateQueries({ queryKey: ["automations-builder"] });
+        void qc.invalidateQueries({ queryKey: ["automations-readiness"] });
       }}
     />
   );

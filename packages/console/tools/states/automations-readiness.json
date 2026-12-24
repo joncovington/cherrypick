@@ -1,6 +1,6 @@
 {
   "route": "/automations/automation/xyz-put-spread-1030",
-  "note": "Readiness chips on made-up automations: one with all three items missing, one ready, one whose run is of an earlier edit and whose licensed run is not shown. The same file serves /automations/groups?group=testing (the Readiness column) and &automation= (the switch card).",
+  "note": "Readiness chips on made-up automations: one with all three items missing, one ready, one whose run is of an earlier edit and whose references could not be read. The same file serves /automations/groups?group=testing (the Readiness column) and &automation= (the switch card).",
   "widths": [1440, 768, 390],
   "expect": [
     "no finished run",

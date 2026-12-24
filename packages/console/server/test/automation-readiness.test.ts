@@ -125,6 +125,12 @@ describe("the readiness read", () => {
     expect(out.automations["mine"]!.run.state).toBe("withheld");
   });
 
+  it("a withheld one-contract run hides nothing: the module would not have counted it", async () => {
+    features(false);
+    callers(specs([{ ...SPEC("builder-mine-3001010900", true), sizing: "one_contract" }]));
+    expect((await readAutomationsReadiness()).automations["mine"]!.run.state).toBe("none");
+  });
+
   it("counts a licensed run when licensed results are shown", async () => {
     features(true);
     callers(specs([SPEC("builder-mine-3001010900", true)]));

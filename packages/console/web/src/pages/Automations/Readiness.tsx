@@ -174,6 +174,18 @@ export function ReadinessChips({ r }: { r: AutomationReadiness | undefined }) {
 export function ReadinessCount({ r }: { r: AutomationReadiness | undefined }) {
   if (r === undefined) return null;
   const missing = notReady(r);
+  // Ready is said only when every item is met: one that could not be read is neither.
+  const unread = items(r).filter((i) => i.tone === "plain");
+  if (missing.length === 0 && unread.length > 0)
+    return (
+      <WarnChip tone="plain" label={`${unread.length} not read`} title="Not known to be ready">
+        <ul className="rdy-list">
+          {items(r).map((i) => (
+            <li key={i.key}>{i.label}</li>
+          ))}
+        </ul>
+      </WarnChip>
+    );
   if (missing.length === 0)
     return (
       <WarnChip tone="ok" label="ready" title="Ready to switch on">
@@ -187,7 +199,7 @@ export function ReadinessCount({ r }: { r: AutomationReadiness | undefined }) {
   return (
     <WarnChip tone="warn" label={`${missing.length} not ready`} title="Before it is switched on">
       <ul className="rdy-list">
-        {missing.map((m) => (
+        {[...missing, ...unread.map((i) => i.label)].map((m) => (
           <li key={m}>{m}</li>
         ))}
       </ul>
@@ -251,7 +263,15 @@ export function StartsReadiness({
 
 /** One automation's chips, read here so a page need not carry the read down. */
 export function ReadinessFor({ name, fold = false }: { name: string; fold?: boolean }) {
-  const r = useAutomationsReadiness().data?.automations[name];
+  const read = useAutomationsReadiness().data;
+  const r = read?.automations[name];
+  // A read that failed says so: no chip at all would look the same as nothing to warn of.
+  if (read !== undefined && r === undefined && read.error !== null)
+    return (
+      <WarnChip tone="plain" label="readiness unknown" title="The readiness read failed">
+        {read.error}
+      </WarnChip>
+    );
   return fold ? <ReadinessCount r={r} /> : <ReadinessChips r={r} />;
 }
 

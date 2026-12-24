@@ -104,6 +104,22 @@ describe("one chip in a table row", () => {
   });
 });
 
+describe("ready is said only when every item is met", () => {
+  it("a row with an item that could not be read is neither ready nor not ready", () => {
+    const out = html(<ReadinessCount r={r({ run: { state: "withheld" } })} />);
+    expect(out).toContain("1 not read");
+    expect(out).toContain("run not shown");
+    expect(out).not.toContain("chip-ok");
+    expect(out).not.toContain("Ready to switch on");
+  });
+
+  it("with something missing too, the count is of what is missing and the card lists both", () => {
+    const out = html(<ReadinessCount r={r({ run: { state: "unknown" }, reference: { state: "none" } })} />);
+    expect(out).toContain("1 not ready");
+    expect(out).toContain("run unknown");
+  });
+});
+
 describe("at the save step", () => {
   const all = { mine: MISSING, fine: r(), other: r({ reference: { state: "none" } }) };
 
