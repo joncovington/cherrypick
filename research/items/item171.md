@@ -24,8 +24,9 @@ day. Declared before any option price is read for it.*
   - Item 46 found implied above realised across names and tenors, so the prior is that a straddle
     bought at any rank loses.
   - The store's path dates for the 32 names (which monthly expiries hold a path, from when, and that
-    each session holds calls and puts across the same strikes), and the store's quality report's
-    name-years. No quote, price or outcome was read for this item.
+    each session holds calls and puts across the same strikes), its strike ladders either side of
+    known split dates, and the store's quality report's name-years. No quote, price or outcome was
+    read for this item.
   - The screener's readings on 2026-12-23 and 2026-12-24 (today's IV ranks and quotes, from the
     broker), which prompted the question. They are not in the study's window.
 - **Look-alikes (`hypotheses --similar`, 2026-12-24):** none returned. Named by hand: items 92 and 127
@@ -38,8 +39,10 @@ day. Declared before any option price is read for it.*
     127's 28 and item 92's four funds.
   - AAPL, AMD, AMZN, BAC, CAT, COST, CVX, DIS, GOOGL, HD, JPM, KO, MCD, MSFT, NVDA, PEP, PG, TJX, TSLA,
     UNH, V, WMT and XOM are stocks. GLD, IWM, QQQ, SLV, SMH, SOXL, SPY, TLT and TQQQ are funds.
-  - All are on the options-tradable list. Today's list is hindsight (B11), and a point-in-time bar is
-    applied at each entry (below).
+  - Item 127's 28 read `tradable` on the technicals liquidity verdict of 2026-12-09, and the four
+    funds do on 2026-12-24's. On 2026-12-24's verdict MCD, PEP, PG, TJX and TQQQ do not: the verdict
+    moves from day to day, and the names are kept as the owner chose them. A verdict is hindsight
+    either way (B11), and a point-in-time bar is applied at each entry (below).
 - **The trade (`SPEC`):**
   - **Cycle:** each monthly expiry from 2016-03-18 to 2026-12-18 (when the third Friday is a holiday,
     the Thursday before it, the date the store holds it under).
@@ -53,6 +56,10 @@ day. Declared before any option price is read for it.*
   - **Exit:** sold at the first close at or inside 21 days to the expiry on which both legs quote
     two-sided. No target and no stop. A straddle with no such close is settled at the expiry close's
     parity forward, each leg in the money charged its exercise.
+  - **Splits:** an entry with a split's ex-date after it and on or before its expiry is skipped and
+    counted. The store restates a path's strikes from the ex-date, so a straddle opened before it
+    cannot be marked on the strikes it was bought at. Ex-dates are the kit's calendar
+    (`study/splits.csv`) and one it lacks, TJX's of 2018-11-07, seen in the store's strike ladder.
   - **Money:** mid with core's slippage model (the verdict fill), core's option fees, settlement fees,
     every column apart. Buying power is the debit paid.
 - **The reading (`SPEC["iv"]`), read on the session before entry, item 127's and copied from it:**

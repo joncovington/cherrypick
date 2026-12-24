@@ -28,6 +28,7 @@ from cherrypick.backtest.study import chainsource, cli, common
 from cherrypick.backtest.study import checks as ck
 from cherrypick.backtest.study import rule as kit_rule
 from cherrypick.backtest.study import run as study_run
+from cherrypick.backtest.study import splits as kit_splits
 
 #: The correction log: one entry per fix to this replay, oldest first (orchestrator/studyversion.py).
 REPLAY_CORRECTIONS = ()
@@ -90,6 +91,7 @@ SPEC = {
     "reported_ranks_under": [10, 30],
     "liquidity": "each leg's bid-ask within core.legbars' spread bar (10% of mid or a nickel) at entry;"
     " open interest is not in the store",
+    "splits": "an entry with a split's ex-date after it and on or before its expiry is skipped",
     "coverage": {"min_two_sided": 0.60, "min_strikes": 15},
 }
 
@@ -199,6 +201,21 @@ def iv_rank(series: dict[str, float], entry: str) -> float | None:
         return None
     lo, hi = min(window), max(window)
     return None if hi == lo else 100.0 * (last - lo) / (hi - lo)
+
+
+#: A split the kit's calendar (`study/splits.csv`) does not hold, seen in the store's strike ladder
+#: (dates and strikes only) and named in the declaration.
+SPLITS_BESIDE_THE_CALENDAR = {"TJX": ("2018-11-07",)}
+
+
+def split_inside(symbol: str, entry: str, expiry: str, known=None) -> bool:
+    """Whether a split's ex-date falls after `entry` and on or before `expiry`: the store restates a
+    path's strikes from the ex-date, so a position opened before it cannot be marked or settled on
+    the strikes it was opened at. `known` (a test's own ex-dates) replaces the calendar."""
+    if known is None:
+        known = [s.ex_date for s in kit_splits.splits_for(symbol)]
+        known += SPLITS_BESIDE_THE_CALENDAR.get(symbol, ())
+    return any(entry < d <= expiry for d in known)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -640,6 +657,8 @@ def trades(inputs: chainsource.Inputs, conn, rep, *, quality="read", rate=None) 
             sessions = days[(sym, exp)]
             if day is None or day not in sessions:
                 skips["no entry session"] += 1
+            elif split_inside(sym, day, exp):
+                skips["a split inside the trade"] += 1
             elif (rank := iv_rank(series, day)) is None:
                 skips["no IV rank"] += 1
             else:
