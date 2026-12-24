@@ -23,6 +23,7 @@ from datetime import date, timedelta
 
 from cherrypick.core import bs, fees, legbars, robustness
 from cherrypick.core import calendar as cal
+from cherrypick.core import progress as core_progress
 
 from cherrypick.backtest.study import chainsource, cli, common
 from cherrypick.backtest.study import checks as ck
@@ -624,7 +625,9 @@ def meets_floor(quality: dict | None, entries: list[dict]) -> tuple[list[dict], 
     return kept, sorted(r for rs in short.values() for r in rs)
 
 
-def trades(inputs: chainsource.Inputs, conn, rep, *, quality="read", rate=None) -> common.Fills:
+def trades(
+    inputs: chainsource.Inputs, conn, rep: core_progress.Reporter, *, quality="read", rate=None
+) -> common.Fills:
     """Every declared name's straddle on every declared monthly path, each with its rank: the low-rank
     ones as the judged arm, the others and the counts as extras. Reads the store only through
     `inputs`, and reports each chain read, overall and per name."""
