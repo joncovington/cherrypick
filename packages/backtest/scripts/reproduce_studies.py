@@ -331,28 +331,82 @@ def script_path(rel: str, repo: Path | None = None) -> Path | None:
     return None
 
 
-def diff_paths(a, b, path: str = "") -> list[str]:
-    """The JSON paths where `a` and `b` differ, `VOLATILE` keys ignored. Floats compare exactly: the
-    same code on the same data writes the same digits."""
+_GONE = object()  # a key only one side has
+
+
+def _moves(a, b, path: str = ""):
+    """Each place `a` and `b` differ, `VOLATILE` keys ignored, as (JSON path, recorded, now). Floats
+    compare exactly: the same code on the same data writes the same digits."""
     if isinstance(a, dict) and isinstance(b, dict):
-        out = []
         for k in sorted(set(a) | set(b)):
             if k in VOLATILE:
                 continue
             p = f"{path}.{k}" if path else str(k)
             if k not in a or k not in b:
-                out.append(p)
+                yield p, a.get(k, _GONE), b.get(k, _GONE)
             else:
-                out += diff_paths(a[k], b[k], p)
-        return out
-    if isinstance(a, list) and isinstance(b, list):
+                yield from _moves(a[k], b[k], p)
+    elif isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
-            return [f"{path}[len]"]
-        out = []
-        for i, (x, y) in enumerate(zip(a, b, strict=True)):
-            out += diff_paths(x, y, f"{path}[{i}]")
-        return out
-    return [] if a == b else [path or "."]
+            yield f"{path}[len]", a, b
+        else:
+            for i, (x, y) in enumerate(zip(a, b, strict=True)):
+                yield from _moves(x, y, f"{path}[{i}]")
+    elif a != b:
+        yield path or ".", a, b
+
+
+def diff_paths(a, b) -> list[str]:
+    """The JSON paths where `a` and `b` differ (`_moves`), never their values."""
+    return [p for p, _, _ in _moves(a, b)]
+
+
+#: The words a study judges an arm by, and the blocks it writes them in.
+VERDICT_WORDS = frozenset({"pass", "fail", "history pass", "no verdict", "not read"})
+JUDGED_KEYS = frozenset({"verdict", "verdicts", "checks"})
+
+
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _judged(path: str, was, now) -> bool:
+    """Whether a move changes what the study concluded: a verdict word, a yes or no, or anything but a
+    number in a block that holds them."""
+    if _number(was) and _number(now):
+        return False
+    return (
+        any(isinstance(v, bool) or (isinstance(v, str) and v in VERDICT_WORDS) for v in (was, now))
+        or not JUDGED_KEYS.isdisjoint(re.split(r"[.\[\]]+", path))
+    )  # fmt: skip
+
+
+def _arm_verdicts(doc) -> dict[str, str]:
+    """Each arm's verdict word, from the top-level `verdict` block or each arm's own."""
+    if not isinstance(doc, dict):
+        return {}
+    top = doc.get("verdict")
+    if isinstance(top, dict) and top and all(isinstance(w, str) for w in top.values()):
+        return dict(top)
+    arms = doc.get("arms")
+    if not isinstance(arms, dict):
+        return {}
+    return {
+        a: v["verdict"] for a, v in arms.items() if isinstance(v, dict) and isinstance(v.get("verdict"), str)
+    }
+
+
+def _flips(recorded, now) -> dict[str, list[str]]:
+    """Each arm whose verdict word moved, as [recorded, now]; an arm only one side has reads `none`."""
+    a, b = _arm_verdicts(recorded), _arm_verdicts(now)
+    return {k: [a.get(k, "none"), b.get(k, "none")] for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)}
+
+
+def _still(doc):
+    """`doc` without its run-time fields, for a digest that two equal runs share."""
+    if isinstance(doc, dict):
+        return {k: _still(v) for k, v in doc.items() if k not in VOLATILE}
+    return [_still(v) for v in doc] if isinstance(doc, list) else doc
 
 
 def _json_files(d: Path) -> dict[str, Path]:
@@ -419,6 +473,10 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
     written = {k: p for k, p in _json_files(after).items() if p.stat().st_mtime >= since}
     if not written:
         return {"status": "skipped", "why": "the run wrote no JSON file"}
+    judged: list[str] = []
+    flips: dict[str, dict] = {}
+    only_numbers, inputs_moved = True, False
+    was_docs, now_docs = {}, {}
     moved: dict[str, list[str]] = {}
     older: list[str] = []
     grew: list[str] = []
@@ -426,18 +484,34 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
         old = before / name
         if not old.is_file():
             moved[name] = ["(new file)"]
+            only_numbers = False
+            now_docs[name] = _still(_load(p))
             continue
         recorded, now = _as_read_now(_load(old), _load(p))
-        d = diff_paths(recorded, now)
+        was_docs[name], now_docs[name] = _still(recorded), _still(now)
+        full = list(_moves(recorded, now))
         stale = _older_fingerprints(recorded, now)
         if stale:
             older.append(name)
-            d = [x for x in d if not any(_under(x, prefix) for prefix in stale)]
+            full = [x for x in full if not any(_under(x[0], prefix) for prefix in stale)]
+        # Read off every move, before the list below is cut to MAX_PATHS.
+        only_numbers = only_numbers and all(_number(a) and _number(b) for _, a, b in full)
+        inputs_moved = inputs_moved or any(_under(x[0], "inputs") for x in full)
+        if any(_judged(*x) for x in full):
+            judged.append(name)
+            if f := _flips(recorded, now):
+                flips[name] = f
+        d = [x[0] for x in full]
         if d:
             moved[name] = d[:MAX_PATHS] + ([f"... {len(d) - MAX_PATHS} more"] if len(d) > MAX_PATHS else [])
             if _window_grew(recorded, now):
                 grew.append(name)
     out = {"status": "differs" if moved else "identical", "files": sorted(written), "moved": moved}
+    if moved:
+        # What a re-record or the owner's decision rests on (`_settle`).
+        out.update(only_numbers=only_numbers, inputs_moved=inputs_moved, judged=judged, flips=flips)
+        out["recorded_sha"] = canonical_sha256(was_docs)
+        out["digest"] = canonical_sha256([was_docs, now_docs])
     if older:
         out["older_fingerprint"] = sorted(older)
     if grew:
@@ -447,8 +521,10 @@ def compare_folders(before: Path, after: Path, since: float) -> dict:
 
 def _as_read_now(recorded, now):
     """Both results as a reader takes them now: a top-level `run_id` (new on every run) left out of
-    each, and an old validation mark (`readout.OLD_MARKS`) left out of the recorded one where the
-    re-run no longer writes it. A mark the re-run still writes is compared."""
+    each, with any top-level `*_run_id` that repeats it on both sides (item 50's `live_1400_run_id`
+    names the run itself; one that names another run is compared), and an old validation mark
+    (`readout.OLD_MARKS`) left out of the recorded one where the re-run no longer writes it. A mark the
+    re-run still writes is compared."""
     if not isinstance(recorded, dict) or not isinstance(now, dict):
         return recorded, now
     try:
@@ -456,10 +532,16 @@ def _as_read_now(recorded, now):
     except ImportError:
         OLD_MARKS = ()
 
-    def gone(k):
-        return k == "run_id" or (k in OLD_MARKS and k not in now)
+    def own_id(doc, k):
+        return doc.get("run_id") is not None and doc.get(k) == doc["run_id"]
 
-    return {k: v for k, v in recorded.items() if not gone(k)}, {k: v for k, v in now.items() if k != "run_id"}
+    ids = {k for k in recorded if k.endswith("_run_id") and own_id(recorded, k) and own_id(now, k)}
+    ids.add("run_id")
+
+    def gone(k):
+        return k in ids or (k in OLD_MARKS and k not in now)
+
+    return {k: v for k, v in recorded.items() if not gone(k)}, {k: v for k, v in now.items() if k not in ids}
 
 
 def _window(doc) -> tuple[str, str] | None:
@@ -529,8 +611,8 @@ def _last_line(text: str) -> str | None:
 def reproduce(
     study: str, *, db: Path, out_root: Path, run=subprocess.run, python: str = sys.executable
 ) -> dict:
-    """Re-run one study and compare; its result folder is always restored, and the stamps of an
-    identical one brought to the code now."""
+    """Re-run one study and compare. Its result folder is restored, unless the re-run is one that may
+    take its place (`_settle`); the stamps of an identical one are brought to the code now."""
     folder = results_dir() / study
     if why := legacy_hold(study, folder):  # first: a stopped run may have taken the folder with it
         return {"status": "held", "why": why}
@@ -542,7 +624,7 @@ def reproduce(
     scripts = [script_path(r["path"]) for r in rows]
     if any(s is None for s in scripts):
         return {"status": "skipped", "why": "a script its rows ran is no longer in the repo"}
-    out = _rerun(study, rows, scripts, folder, out_root, run, python)
+    out = _rerun(study, rows, scripts, folder, out_root, run, python, db)
     if out.get("status") == "identical":
         why_not = restamp_refusal()
         if why_not:
@@ -594,7 +676,8 @@ def restamp(folder: Path, names: list[str], fallback: Path) -> tuple[list[str], 
     return done, failed
 
 
-def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> dict:
+def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python, db: Path) -> dict:
+    code = code_fingerprint()
     keep = _put_aside(study, folder)
     since = datetime.now().timestamp() - 1
     out = {"rows": [r["id"] for r in rows]}
@@ -608,7 +691,6 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
         out.update(compare_folders(keep, folder, since))
         if out["status"] == "differs":
             now, recorded = _corrections(scripts[-1]), _recorded_version(keep)
-            moved = [p for ps in out["moved"].values() for p in ps]
             # Most specific first. A grown window compared nothing, so no log explains it; a package's
             # log is the broadest explanation, so it is read last and never over a moved input.
             if out.get("window_grew") == sorted(out["moved"]):
@@ -618,7 +700,7 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
                 )
             elif now is not None and recorded is not None and now > recorded:
                 out.update(status="expected", why=f"its correction log grew from version {recorded} to {now}")
-            elif any(p.startswith("inputs.") for p in moved):
+            elif out["inputs_moved"]:
                 # The study's own `inputs` fingerprint (the kit's `Inputs`) moved: its declared paths
                 # hold more or other data than when it ran, so the code is not what changed.
                 out.update(status="inputs_changed", why="the inputs it declared hold different data now")
@@ -641,9 +723,203 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python) -> d
         for name in out.get("files", []):
             (dest / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(folder / name, dest / name)
+        if out.get("moved"):
+            _settle(out, study, scripts[-1], folder, keep, dest, code, db)
         return out
     finally:
-        _put_back(keep, folder)
+        if keep.exists():  # gone once the re-run took the folder's place (`_settle`)
+            _put_back(keep, folder)
+
+
+#: A kept re-run's own record, beside its files: what `accept` reads.
+ENTRY = "reproduce-entry.json"
+
+
+def later_steps(study: str, db: Path) -> list[str]:
+    """The study's finished script steps queued after its newest `study*` one (item 72's `kill`): they
+    read the recorded result, and a reproduce run does not run them."""
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT step FROM tasks WHERE study = ? AND kind = 'script' AND status = 'done' "
+            "AND step NOT LIKE 'study%' AND id > (SELECT MAX(id) FROM tasks WHERE study = ? "
+            "AND kind = 'script' AND status = 'done' AND step LIKE 'study%') ORDER BY id",
+            (study, study),
+        ).fetchall()
+    finally:
+        conn.close()
+    return list(dict.fromkeys(r[0] for r in rows))
+
+
+def declined(study: str, db: Path) -> set[str]:
+    """The digest of each re-run the owner turned down: a `reproduce/<study>` row that asked for a
+    decision and was dismissed."""
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT result FROM tasks WHERE study = 'reproduce' AND step = ? AND dismissed_at IS NOT NULL",
+            (study,),
+        ).fetchall()
+    finally:
+        conn.close()
+    found = (((json.loads(r[0]) if r[0] else {}).get("decision") or {}).get(study) or {} for r in rows)
+    return {d["digest"] for d in found if d.get("digest")}
+
+
+def _said(flips: dict[str, dict]) -> str:
+    """The arms that flipped, in words: `s15-w3 fail to pass`, by file when more than one moved."""
+    parts = []
+    for name, arms in sorted(flips.items()):
+        words = ", ".join(f"{a} {was} to {now}" for a, (was, now) in arms.items())
+        parts.append(f"{Path(name).stem}: {words}" if len(flips) > 1 else words)
+    return "; ".join(parts) or "a check changed, no arm's verdict did"
+
+
+def _settle(out, study, script: Path, folder: Path, keep: Path, dest: Path, code: str, db: Path) -> None:
+    """Say what becomes of a re-run that came out different, and keep its record beside its files.
+
+    A verdict or check that changed is the owner's: `needs_decision`, or `kept` when the owner already
+    turned down this same re-run. It is asked of a `differs` or an `expected` only: a grown window or a
+    moved input is other data, not another answer on the same data. An `expected` whose moves are only
+    numbers takes the recorded folder's place (`rerecorded`)."""
+    asks = out["status"] in ("differs", "expected") and out["judged"]
+    if asks and out["digest"] in declined(study, db):
+        out.update(status="kept", why="the owner kept the recorded result over this same re-run")
+    elif asks:
+        out.update(was=out["status"], status="needs_decision", decision=_said(out["flips"]))
+    refusal = restamp_refusal()
+    if refusal is None and code_fingerprint() != code:
+        refusal = "the code changed while the study ran"
+    if refusal:
+        out["unstamped"] = refusal
+    else:
+        _stamp_rerun(dest, folder, out["files"], script)
+    out["later_steps"] = later_steps(study, db)
+    if out["status"] == "expected":
+        why = refusal or _not_only_numbers(out)
+        if why:
+            out["rerecord_skipped"] = why
+        else:
+            backup = dest.with_name(f"{study}.recorded")
+            _take_place(dest, folder, keep, backup, out["files"])
+            out.update(status="rerecorded", backup=str(backup))
+    write_json_atomic(dest / ENTRY, {"study": study, "commit": _head(), **out}, indent=1)
+
+
+def _not_only_numbers(out: dict) -> str | None:
+    """Why an explained difference may not be recorded by itself, or None."""
+    if not out["only_numbers"]:
+        return "more than numbers moved"
+    if out["inputs_moved"] or out.get("older_fingerprint"):
+        return "whether its inputs moved is not known, or they did"
+    if out.get("window_grew"):
+        return "a file read its store to a later day"
+    if out["later_steps"]:
+        return f"step(s) {', '.join(out['later_steps'])} read the recorded result and would need a re-run"
+    return None
+
+
+def _stamp_rerun(dest: Path, folder: Path, names: list[str], fallback: Path) -> None:
+    """Stamp each kept file whose recorded copy has a stamp, on the code the re-run ran on."""
+    from cherrypick.orchestrator import studyversion
+
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    for name in names:
+        old = studyversion.read_stamp(folder / name)
+        if old is not None:
+            script = script_path(str(old["script"])) if old.get("script") else None
+            studyversion.stamp(dest / name, script or fallback, REPO, now=now)
+
+
+def _take_place(dest: Path, folder: Path, keep: Path, backup: Path, names: list[str]) -> None:
+    """Put a kept re-run's files and stamps in the study's folder and keep the recorded folder as
+    `backup`. `keep` is the whole recorded folder, aside; renaming it is the one step that commits, so
+    a stop before it leaves a copy the next run puts back, and one after it leaves the new result."""
+    from cherrypick.orchestrator import studyversion
+
+    for name in names:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dest / name, folder / name)
+        stamp = studyversion.stamp_path(dest / name)
+        if stamp.is_file():
+            shutil.copy2(stamp, studyversion.stamp_path(folder / name))
+    keep.rename(backup)
+
+
+#: What a kept re-run may be for the owner to record it.
+ACCEPTABLE = ("differs", "expected", "needs_decision")
+
+
+def _accept_refusal(study: str, entry: dict | None, dest: Path | None, folder: Path) -> str | None:
+    """Why a kept re-run cannot be recorded now, or None."""
+    from cherrypick.orchestrator import studyversion
+
+    if entry is None or entry.get("status") not in ACCEPTABLE:
+        return f"its newest re-run is {entry['status'] if entry else 'not kept'}: nothing to record"
+    again = f"set its row aside (`queue-dismiss`) and queue it again (`queue --studies {study}`)"
+    if entry.get("unstamped"):
+        return f"that re-run cannot be stamped ({entry['unstamped']}): {again}"
+    if why := restamp_refusal():
+        return why
+    recorded = {}
+    for name in entry["files"]:
+        was, now = _load(folder / name), _load(dest / name)
+        if was is not None:
+            recorded[name] = _still(_as_read_now(was, now)[0])
+        stamped = studyversion.read_stamp(dest / name)
+        if stamped and (studyversion.state(stamped, None, REPO) or {}).get("changed_files"):
+            return f"code it rests on changed since that re-run: {again}"
+    if canonical_sha256(recorded) != entry["recorded_sha"]:
+        return f"the recorded result changed since that re-run: {again}"
+    return None
+
+
+def _accept(study: str) -> int:
+    """Record a study's newest kept re-run over its recorded result, on the owner's word, and set its
+    queue row aside. The register is not touched: a recorded study's verdict there is written once."""
+    recover()
+    folder = results_dir() / study
+    kept = sorted((results_dir() / "reproduce").glob(f"*/{study}/{ENTRY}"), key=lambda p: p.parts[-3])
+    dest = kept[-1].parent if kept else None
+    entry = _load(kept[-1]) if kept else None
+    if why := _accept_refusal(study, entry, dest, folder):
+        print(json.dumps({"ok": False, "study": study, "error": why}))
+        return 1
+    backup = dest.with_name(f"{study}.recorded")
+    keep = _put_aside(study, folder)
+    try:
+        _take_place(dest, folder, keep, backup, entry["files"])
+    finally:
+        if keep.exists():
+            _put_back(keep, folder)
+    write_json_atomic(kept[-1], {**entry, "status": "accepted", "backup": str(backup)}, indent=1)
+    out = {"ok": True, "study": study, "backup": str(backup), "rerun_steps": entry["later_steps"]}
+    if entry.get("flips"):
+        out["register"] = f"the register keeps {study}'s old verdict: its row and Result are edited by hand"
+    if (row := _open_row(study)) is not None:
+        why = f"accepted: recorded from the re-run of {dest.parent.name}"
+        done = subprocess.run(
+            [sys.executable, str(REPO / "packages" / "orchestrator" / "run.py"), "queue-dismiss",
+             "--task-id", str(row), "--why", why],
+            cwd=str(REPO), capture_output=True, text=True,
+        )  # fmt: skip
+        out["row" if done.returncode == 0 else "row_not_dismissed"] = row
+    print(json.dumps(out))
+    return 0
+
+
+def _open_row(study: str) -> int | None:
+    """The newest `reproduce/<study>` row, when it failed and is not set aside."""
+    conn = sqlite3.connect(f"file:{queue_db()}?mode=ro", uri=True)
+    try:
+        row = conn.execute(
+            "SELECT id, status, dismissed_at FROM tasks WHERE study = 'reproduce' AND step = ? "
+            "AND status != 'cancelled' ORDER BY id DESC LIMIT 1",
+            (study,),
+        ).fetchone()
+    finally:
+        conn.close()
+    return row[0] if row and row[1] == "failed" and not row[2] else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -658,6 +934,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument(
         "--studies", nargs="*", default=None, help=f"default: the standing sample {', '.join(SAMPLE)}"
     )
+    a = sub.add_parser("accept", help="record a study's newest kept re-run, on the owner's word")
+    a.add_argument("--study", required=True)
     args = ap.parse_args(argv)
     if args.step == "queue":
         return _queue(list(args.studies or SAMPLE))
@@ -665,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"refused: another reproduce run holds {lock_path()}", file=sys.stderr)
         return 2
     try:
-        return _run(args)
+        return _accept(args.study) if args.step == "accept" else _run(args)
     finally:
         looplock.release(lock_path())
 
@@ -780,8 +1058,14 @@ def _run(args) -> int:
     if not failures:  # kept otherwise, so a retry runs only the studies that failed
         progress.unlink(missing_ok=True)
     statuses = {s: r["status"] for s, r in report["studies"].items()}
-    print(json.dumps({"written": str(path), "counts": counts, "studies": statuses}))
-    return 1 if counts.get("differs") or counts.get("failed") or counts.get("held") else 0
+    said = {"written": str(path), "counts": counts, "studies": statuses}
+    asked = {s: r for s, r in report["studies"].items() if r["status"] == "needs_decision"}
+    if asked:
+        # The queue keeps `decision` in the row's result and `error` as its note (`researchqueue`).
+        said["decision"] = {s: {"said": r["decision"], "digest": r["digest"]} for s, r in asked.items()}
+        said["error"] = "needs your decision: " + "; ".join(f"{s}: {r['decision']}" for s, r in asked.items())
+    print(json.dumps(said))
+    return 1 if any(counts.get(s) for s in ("differs", "failed", "held", "needs_decision")) else 0
 
 
 if __name__ == "__main__":
