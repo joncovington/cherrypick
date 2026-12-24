@@ -37,7 +37,9 @@ deltas proposed, and chose the names the same day. Declared before any option pr
   - AAPL, AMD, AMZN, BAC, CAT, COST, CVX, DIS, GOOGL, HD, JPM, KO, MCD, MSFT, NVDA, PEP, PG, TJX, TSLA,
     UNH, V, WMT and XOM are stocks. GLD, IWM, QQQ, SLV, SMH, SOXL, SPY, TLT and TQQQ are funds.
   - Item 17 left leveraged funds out; SOXL and TQQQ are in here, and reported by name.
-  - Today's list is hindsight (B11), and a point-in-time bar is applied at each entry (below).
+  - On the technicals liquidity verdict of 2026-12-24, MCD, PEP, PG, TJX and TQQQ do not read
+    `tradable` (they did on 2026-12-09's, item 127's); the names are kept as the owner chose them.
+    A verdict is hindsight either way (B11), and a point-in-time bar is applied at each entry (below).
 - **The entries (`SPEC`):**
   - **Signals:** the technicals chart setups exactly as [setups.md](../../packages/technicals/docs/setups.md)
     states them, parameters unchanged: trend following, pullback, mean reversion and breakout are
@@ -46,6 +48,10 @@ deltas proposed, and chose the names the same day. Declared before any option pr
   - **Entry:** the close of the session after the signal. One entry per name, session and direction,
     however many setups signalled it; a name signalling both directions on one session gives two.
   - **Expiry:** the latest monthly expiry 30 to 45 days after entry; no trade when there is none.
+  - **Splits:** an entry with a split's ex-date after it and on or before its expiry is skipped and
+    counted. The store restates a path's strikes from the ex-date, so a spread opened before it
+    cannot be settled on the strikes it was opened at. Ex-dates are the kit's calendar
+    (`study/splits.csv`) and one it lacks, TJX's of 2018-11-07, seen in the store's strike ladder.
 - **The structures, each one contract a leg, opened on the same entry chain:**
   - **Debit spread, three judged arms:** a vertical in the setup's direction (calls when bullish, puts
     when bearish), long the strike nearest **0.30, 0.45 or 0.60** delta and short the strike nearest
@@ -137,8 +143,11 @@ deltas proposed, and chose the names the same day. Declared before any option pr
     fetch rows fetch only the few the store lacks.
   - The register, the Result and every result file stay under the home's data directory.
 - **Decides:**
-  - **An arm passes:** the debit-spread list takes that long delta and keeps the low rank as its gate,
-    its "no tested edge" label gives way to this item, and its forward check is declared with it.
+  - **An arm passes:** that long delta and the low-rank gate are proposed for the debit-spread list,
+    with a forward check declared before anything changes. The list is not the tested trade as it
+    stands: it reads the broker's rank, sizes its short leg to the account, and cannot build a
+    0.60-delta long until its chain fetch quotes in-the-money strikes. So its "no tested edge"
+    label stays until the list's own rule matches the passing arm.
   - **Every arm fails or has no verdict:** the debit-spread list keeps its "no tested edge" label and
     its rank becomes a shown column, not a claim; no long delta is preferred on evidence.
 
@@ -159,7 +168,7 @@ deltas proposed, and chose the names the same day. Declared before any option pr
     "purpose": "Find out whether a debit spread is the better way to trade a chart setup when a name's IV rank is low, and which long strike to use, before the debit-spread list makes that claim.",
     "hypothesis": "On setup entries where a name's own IV rank is low, a debit spread in the setup's direction earns more on its risk than the credit spread the list would sell on the same entry.",
     "hope": "At least one long delta beats the credit spread in the whole run, both time-halves and both name-halves, and clears the three bars.",
-    "if_pass": "The debit-spread list takes the passing long delta and keeps the low rank as its gate, with its forward check declared, and its no-tested-edge label gives way to this item.",
+    "if_pass": "The passing long delta and the low-rank gate are proposed for the debit-spread list with a forward check, and the list keeps its no-tested-edge label until its own rule matches the passing arm.",
     "if_fail": "The debit-spread list keeps its no-tested-edge label, its rank becomes a shown column and not a claim, and no long delta is preferred on evidence."
   },
   "rivals": [

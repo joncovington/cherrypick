@@ -296,3 +296,27 @@ def test_the_whole_study_writes_a_result_the_queue_can_record(tmp_path):
     rule = studyresult.declared_rule(Path(m.__file__).read_text(encoding="utf-8"))
     assert studyresult.problems(doc, rule) == []
     assert doc["verdict"] == {a: "no verdict" for a in m.ARMS}
+
+
+def test_a_split_inside_the_trade_is_skipped():
+    assert m.split_inside("AAPL", "2020-07-20", "2020-09-18")  # the kit's calendar: 2020-08-31
+    assert m.split_inside("TJX", "2018-09-17", "2018-11-16")  # beside the calendar
+    assert not m.split_inside("AAPL", "2020-08-31", "2020-10-16")  # entered on the ex-date: already new
+    assert not m.split_inside("KO", "2020-07-20", "2020-09-18")
+    assert m.split_inside("KO", ENTRY, EXPIRY, known=[EXPIRY])
+
+
+def test_the_run_skips_an_entry_that_spans_a_split(tmp_path, monkeypatch):
+    inputs, db = _small_store(tmp_path)
+    spanned = "2024-02-20"
+    monkeypatch.setitem(m.SPLITS_BESIDE_THE_CALENDAR, "AMD", (spanned,))
+    conn = sqlite3.connect(db)
+    try:
+        with progress.Reporter("item172-split") as rep:
+            got = m.trades(inputs, conn, rep, quality=None, rate=lambda d: 0.01)
+    finally:
+        conn.close()
+    rows = [*got.model["debit45"], *got.extra["rest"]["debit45"]]
+    assert got.extra["skips"]["a split inside the trade"] >= 1
+    assert not [r for r in rows if r["symbol"] == "AMD" and r["date"] < spanned <= r["cycle"]]
+    assert [r for r in rows if r["symbol"] == "AAPL" and r["date"] < spanned <= r["cycle"]]
