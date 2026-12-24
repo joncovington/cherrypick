@@ -98,7 +98,7 @@ function EraScope({ era, onChange }: { era: string | null; onChange: (v: string 
 export function EarningsLightbox({ slide }: { slide: string }) {
   // `/<module>/arm/<name>`: the arm's own page.
   const armPage = useParams()["name"] ?? null;
-  // Paper only since v0.12.0: earnings places no live order, so the page has no mode toggle.
+  // The page shows the paper record: the live path sends no order yet, so there is no mode toggle.
   const mode: TradingMode = "paper";
   const [era, setEra] = useState<string | null>(null);
   // The history's date range, in the page address; it bounds the history table and its totals only.

@@ -539,6 +539,17 @@ def first_check_pending(events: list[dict], policy: dict, now: datetime) -> bool
     return True
 
 
+def spread_patience_spent(events: list[dict], policy: dict, now: datetime) -> int | None:
+    """Minutes the spread gate has held this position's close in one session's `events`, once that
+    reaches the policy's `spread_gate_patience_minutes`; None before that, or when it never held."""
+    limit = policy.get("spread_gate_patience_minutes")
+    held = [e["occurred_at"] for e in events if e.get("gate") == "spread_too_wide" and e.get("occurred_at")]
+    if limit is None or not held:
+        return None
+    waited = int((now.timestamp() - min(held)) // 60)
+    return waited if waited >= int(limit) else None
+
+
 # Closes that must not wait for a better market. The expiry close's whole point is to be flat
 # before the bell; a spread too wide to take a profit at is still a spread to pay, and refusing it
 # is exactly how the 2026-08-28 positions ended up settling instead.

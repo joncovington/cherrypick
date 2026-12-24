@@ -33,7 +33,17 @@ secrets_present = store.secrets_present
 missing_secrets = store.missing_secrets
 secrets_status = store.secrets_status
 
+
+def live_account() -> str | None:
+    """The account a live condor would trade: the suite-wide designated one, from the shared login only.
+
+    `earningsagent` may still hold a number set before v0.12.0. Nothing sets that entry now, so it is
+    never read here: a live loop must not trade an account nobody chose lately."""
+    return CredentialStore(SHARED_SERVICE).designated_account()
+
+
 __all__ = [
+    "live_account",
     "CredentialError",
     "CredentialStore",
     "store",

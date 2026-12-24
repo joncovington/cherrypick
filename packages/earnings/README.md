@@ -1,7 +1,7 @@
 # cherrypick-earnings
 
 > **⚠️ Experimental, educational software — not financial advice.** cherrypick is a prototype for
-> learning about and researching options strategies. This module is **paper-only**: it places no order. Paper results are simulated and do not represent actual trading; options trading
+> learning about and researching options strategies. This module trades on **paper**: its live path ships off and sends no order yet. Paper results are simulated and do not represent actual trading; options trading
 > involves substantial risk of loss and is not suitable for all investors. Provided "as is", without
 > warranty. **Read [DISCLAIMER.md](../../DISCLAIMER.md) before use.**
 
@@ -163,14 +163,20 @@ spec this system runs against; commands and config options are in [docs/referenc
 
 ---
 
-## Paper only
+## Paper, and a live path that sends nothing yet
 
-Persistence is `cherrypick/earnings/db_paper.py`, and nothing
-submits an order: the module builds the order spec and records the simulated fill. It still sources
+Paper persistence is `cherrypick/earnings/db_paper.py`, and nothing
+submits an order: the paper loop builds the order spec and records the simulated fill. It still sources
 live quotes, chains and greeks from the real tastytrade session (needed to size and price orders
-realistically). A leftover `enable_live_trading` or `live` key in `~/.cherrypick/config/earnings.json`
+realistically). A leftover `enable_live_trading` key in `~/.cherrypick/config/earnings.json`
 is ignored; `python run.py doctor` flags it and it can be deleted. `earnings_trades.db` holds the
 orders placed before v0.12.0; nothing writes it.
+
+The live path takes iron condors from the paper arm `filtered:iron_condor`, one contract each. It
+ships off and in dry-run with its limits unset. Switched on, it asks the broker for a dry run of each
+order and keeps the answer in `live_trades.db`; it sends none. See
+[docs/reference.md](docs/reference.md#the-live-path) and the `live` block in
+[docs/03-configuration.md](docs/03-configuration.md#live).
 
 Two commands, writing to isolated books:
 

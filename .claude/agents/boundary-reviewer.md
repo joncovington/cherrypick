@@ -34,7 +34,8 @@ finding.
 ## The boundaries
 
 1. **Live orders.** Only meic, flies and bwb hold a live order path, plus ladder's, which ships in
-   dry-run and off. flies and bwb are retired and refuse to arm while off. Flag any new route to a
+   dry-run and off. earnings has a live path that must send no order: its one submit is
+   `live_tick.dry_run_place`, and its broker adapter's live gate never opens. flies and bwb are retired and refuse to arm while off. Flag any new route to a
    real order anywhere else, and any change inside those four that weakens a gate: a gate removed,
    skipped or defaulted open, a per-day arm made implicit, `live.dry_run` or `live_arming` shipped
    true, a guarded config field made reachable, a halt check dropped from an opening path.

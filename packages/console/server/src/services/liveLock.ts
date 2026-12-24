@@ -37,10 +37,13 @@ export interface ModuleGate {
  * test there keeps equal to the packages that ship a `live_loop.py`; `test/live-path-mirror.test.ts`
  * pins this copy to that one. Kept here rather than bridged because the lock is polled.
  */
-export const LIVE_PATH_MODULES: readonly string[] = ["bwb", "flies", "ladder", "meic"];
+export const LIVE_PATH_MODULES: readonly string[] = ["bwb", "earnings", "flies", "ladder", "meic"];
 
-/** Read from the module's own file and ignored there: earnings went paper-only in v0.12.0. */
-const PAPER_ONLY_MODULES: readonly string[] = ["earnings"];
+/**
+ * Modules whose only live switch is `live.enabled` (the orchestrator's `NESTED_SWITCH_MODULES`). An
+ * earnings file may still carry the top-level key from before v0.12.0, which its loop never reads.
+ */
+const NESTED_SWITCH_MODULES: readonly string[] = ["earnings"];
 
 function readSwitch(doc: Record<string, unknown> | null): { live: boolean | null; gate0Confirmed?: boolean } {
   if (doc === null) return { live: null };
@@ -83,14 +86,19 @@ export interface LockStatus {
  *
  * Whether the module has a live path decides what a missing switch means. With one, a switch that
  * cannot be read is unknown; without one, the module is paper by construction and reads false.
- * The switch is still read for every module except earnings, so one found ON outside the live-path
- * set is reported as on, never hidden behind "no live path".
+ * The switch is still read for every module, so one found ON outside the live-path set is reported
+ * as on, never hidden behind "no live path".
  */
 export function readModuleGate(config: ConsoleConfig, id: string): ModuleGate {
   const livePath = LIVE_PATH_MODULES.includes(id);
   const moduleEnabled = moduleSwitch(config, id);
-  if (PAPER_ONLY_MODULES.includes(id)) return { id, liveEnabled: false, livePath, moduleEnabled };
-  const { live, gate0Confirmed } = readSwitch(readJson(path.join(config.paths.cherrypick, "config", `${id}.json`)));
+  const doc = readJson(path.join(config.paths.cherrypick, "config", `${id}.json`));
+  if (NESTED_SWITCH_MODULES.includes(id)) {
+    // A file with no `live` block is off, not unknown: the loop acts only on a literal true.
+    const block = doc?.["live"] as Record<string, unknown> | null | undefined;
+    return { id, liveEnabled: doc === null ? null : block?.["enabled"] === true, livePath, moduleEnabled };
+  }
+  const { live, gate0Confirmed } = readSwitch(doc);
   const liveEnabled = live === true ? true : livePath ? live : false;
   return { id, liveEnabled, livePath, moduleEnabled, ...(gate0Confirmed === undefined ? {} : { gate0Confirmed }) };
 }

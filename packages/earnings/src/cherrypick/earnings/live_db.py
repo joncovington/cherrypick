@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS live_decisions (
     session_date  TEXT NOT NULL,
     mode          TEXT NOT NULL,
     symbol        TEXT,
+    trade_id      TEXT,
     twin_order_id TEXT,
     action        TEXT NOT NULL,
     reason        TEXT,
@@ -154,6 +155,29 @@ def open_trades(conn) -> list[dict]:
     return _rows(conn, "SELECT * FROM trades WHERE closed_at IS NULL ORDER BY opened_at, order_id")
 
 
+def save_mark(conn, spec: dict) -> int:
+    with conn:
+        return _paper.insert_mark(conn, spec)
+
+
+def save_event(conn, spec: dict) -> int:
+    with conn:
+        return _paper.insert_management_event(conn, {**spec, "arm": ARM})
+
+
+def save_iteration(conn, spec: dict) -> None:
+    with conn:
+        _paper.insert_iteration(conn, spec)
+
+
+def events(conn, order_id: str, session: str | None = None) -> list[dict]:
+    """A position's management events, oldest first; one session's when it is given."""
+    sql, args = "SELECT * FROM management_events WHERE order_id = ?", (order_id,)
+    if session is not None:
+        sql, args = sql + " AND session_date = ?", (*args, session)
+    return _rows(conn, sql + " ORDER BY id", args)
+
+
 # --------------------------------------------------------------------------- orders
 def save_order(conn, row: dict) -> None:
     """Write an order, or the changed columns of one. A client id names one broker order for good:
@@ -185,6 +209,30 @@ def known_order_ids(conn) -> list[str]:
 
 
 # --------------------------------------------------------------------------- decisions and the selection
+def decisions(conn, session: str, *, action: str | None = None) -> list[dict]:
+    """One session's decisions, oldest first, their `detail` read back."""
+    sql, args = "SELECT * FROM live_decisions WHERE session_date = ?", (session,)
+    if action is not None:
+        sql, args = sql + " AND action = ?", (*args, action)
+    rows = _rows(conn, sql + " ORDER BY id", args)
+    return [{**r, "detail": json.loads(r.pop("detail_json") or "{}")} for r in rows]
+
+
+def record_once(conn, *, session: str, action: str, **fields) -> bool:
+    """`record_decision`, unless this session already holds the same action, trade and reason. A loop
+    that meets one refusal every minute writes it once."""
+    key = [fields.get(name) for name in ("twin_order_id", "symbol", "reason")]
+    found = conn.execute(
+        "SELECT 1 FROM live_decisions WHERE session_date = ? AND action = ? AND twin_order_id IS ? "
+        "AND symbol IS ? AND reason IS ?",
+        (session, action, key[0], key[1], _clean(key[2])),
+    ).fetchone()
+    if found:
+        return False
+    record_decision(conn, session=session, action=action, **fields)
+    return True
+
+
 def record_decision(
     conn,
     *,
@@ -192,6 +240,7 @@ def record_decision(
     mode: str,
     action: str,
     symbol: str | None = None,
+    trade_id: str | None = None,
     twin_order_id: str | None = None,
     reason: str | None = None,
     detail: dict | None = None,
@@ -199,13 +248,14 @@ def record_decision(
 ) -> None:
     with conn:
         conn.execute(
-            "INSERT INTO live_decisions (decided_at, session_date, mode, symbol, twin_order_id, action, "
-            "reason, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO live_decisions (decided_at, session_date, mode, symbol, trade_id, twin_order_id, "
+            "action, reason, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 time.time() if at is None else at,
                 session,
                 mode,
                 symbol,
+                trade_id,
                 twin_order_id,
                 action,
                 _clean(reason),

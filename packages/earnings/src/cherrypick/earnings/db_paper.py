@@ -714,6 +714,42 @@ def cmd_record_close_failure(args) -> dict:
     }
 
 
+def insert_mark(conn: sqlite3.Connection, spec: dict) -> int:
+    """Write one mark on `conn` and carry the excursion onto its trade. No commit. The live ledger, which
+    has the same tables, writes through this too."""
+    order_id = spec["order_id"]
+    marked_at = spec.get("marked_at", time.time())
+    unrealized = spec.get("unrealized_pnl")
+    cur = conn.execute(
+        "INSERT INTO position_marks (order_id, marked_at, session_date, exit_debit, "
+        " unrealized_pnl, spot, source, quotes_fresh, quotes_stale, max_leg_spread_pct, "
+        " usable, refusal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            order_id,
+            marked_at,
+            spec.get("session_date") or _date.fromtimestamp(marked_at).isoformat(),
+            spec.get("exit_debit"),
+            unrealized,
+            spec.get("spot"),
+            spec.get("source"),
+            spec.get("quotes_fresh"),
+            spec.get("quotes_stale"),
+            spec.get("max_leg_spread_pct"),
+            1 if spec.get("usable") else 0,
+            spec.get("refusal"),
+        ),
+    )
+    # Only a usable mark moves the excursion: a refused mark carries no price to speak of, and
+    # letting one set a new low would invent a drawdown the position never had.
+    if spec.get("usable") and unrealized is not None:
+        conn.execute(
+            "UPDATE trades SET max_unrealized_pnl = MAX(COALESCE(max_unrealized_pnl, ?), ?), "
+            "min_unrealized_pnl = MIN(COALESCE(min_unrealized_pnl, ?), ?) WHERE order_id = ?",
+            (unrealized, unrealized, unrealized, unrealized, order_id),
+        )
+    return cur.lastrowid
+
+
 def cmd_record_mark(args) -> dict:
     """One monitoring tick's valuation of one open position.
 
@@ -727,42 +763,39 @@ def cmd_record_mark(args) -> dict:
     if not order_id:
         return {"ok": False, "error": "missing required field: order_id"}
 
-    marked_at = spec.get("marked_at", time.time())
-    unrealized = spec.get("unrealized_pnl")
     conn = _conn()
     try:
-        cur = conn.execute(
-            "INSERT INTO position_marks (order_id, marked_at, session_date, exit_debit, "
-            " unrealized_pnl, spot, source, quotes_fresh, quotes_stale, max_leg_spread_pct, "
-            " usable, refusal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                order_id,
-                marked_at,
-                spec.get("session_date") or _date.fromtimestamp(marked_at).isoformat(),
-                spec.get("exit_debit"),
-                unrealized,
-                spec.get("spot"),
-                spec.get("source"),
-                spec.get("quotes_fresh"),
-                spec.get("quotes_stale"),
-                spec.get("max_leg_spread_pct"),
-                1 if spec.get("usable") else 0,
-                spec.get("refusal"),
-            ),
-        )
-        # Only a usable mark moves the excursion: a refused mark carries no price to speak of, and
-        # letting one set a new low would invent a drawdown the position never had.
-        if spec.get("usable") and unrealized is not None:
-            conn.execute(
-                "UPDATE trades SET max_unrealized_pnl = MAX(COALESCE(max_unrealized_pnl, ?), ?), "
-                "min_unrealized_pnl = MIN(COALESCE(min_unrealized_pnl, ?), ?) WHERE order_id = ?",
-                (unrealized, unrealized, unrealized, unrealized, order_id),
-            )
+        mark_id = insert_mark(conn, spec)
         conn.commit()
-        mark_id = cur.lastrowid
     finally:
         conn.close()
     return {"ok": True, "order_id": order_id, "mark_id": mark_id}
+
+
+def insert_management_event(conn: sqlite3.Connection, spec: dict) -> int:
+    """Write one management verdict on `conn`. No commit; shared with the live ledger, as `insert_mark` is."""
+    order_id, action, reason = spec["order_id"], spec["action"], spec["reason"]
+    occurred_at = spec.get("occurred_at", time.time())
+    detail = spec.get("detail")
+    cur = conn.execute(
+        "INSERT INTO management_events (order_id, occurred_at, session_date, phase, action, "
+        " reason, executed, gate, detail_json, mark_id, arm)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            order_id,
+            occurred_at,
+            spec.get("session_date") or _date.fromtimestamp(occurred_at).isoformat(),
+            spec.get("phase"),
+            action,
+            reason,
+            1 if spec.get("executed") else 0,
+            spec.get("gate"),
+            json.dumps(detail) if detail is not None else None,
+            spec.get("mark_id"),
+            _arm_of(spec, default=None),
+        ),
+    )
+    return cur.lastrowid
 
 
 def cmd_record_management_event(args) -> dict:
@@ -775,30 +808,10 @@ def cmd_record_management_event(args) -> dict:
     if not order_id or not action or not reason:
         return {"ok": False, "error": "missing required field(s): order_id, action, reason"}
 
-    occurred_at = spec.get("occurred_at", time.time())
-    detail = spec.get("detail")
     conn = _conn()
     try:
-        cur = conn.execute(
-            "INSERT INTO management_events (order_id, occurred_at, session_date, phase, action, "
-            " reason, executed, gate, detail_json, mark_id, arm)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                order_id,
-                occurred_at,
-                spec.get("session_date") or _date.fromtimestamp(occurred_at).isoformat(),
-                spec.get("phase"),
-                action,
-                reason,
-                1 if spec.get("executed") else 0,
-                spec.get("gate"),
-                json.dumps(detail) if detail is not None else None,
-                spec.get("mark_id"),
-                _arm_of(spec, default=None),
-            ),
-        )
+        event_id = insert_management_event(conn, spec)
         conn.commit()
-        event_id = cur.lastrowid
     finally:
         conn.close()
     return {"ok": True, "order_id": order_id, "event_id": event_id}
@@ -843,6 +856,31 @@ def cmd_backfill_hold_days(args) -> dict:
     }
 
 
+def insert_iteration(conn: sqlite3.Connection, spec: dict) -> None:
+    """Write one loop tick's row on `conn`. No commit; shared with the live ledger."""
+    phase, status = spec["phase"], spec["status"]
+    ran_at = spec.get("ran_at", time.time())
+    conn.execute(
+        "INSERT INTO loop_iterations (ran_at, session_date, phase, status, open_positions, "
+        " marks_written, actions_taken, quotes_fresh, quotes_stale, open_capital, duration_ms, "
+        " note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            ran_at,
+            spec.get("session_date") or _date.fromtimestamp(ran_at).isoformat(),
+            phase,
+            status,
+            spec.get("open_positions"),
+            spec.get("marks_written"),
+            spec.get("actions_taken"),
+            spec.get("quotes_fresh"),
+            spec.get("quotes_stale"),
+            spec.get("open_capital"),
+            spec.get("duration_ms"),
+            spec.get("note"),
+        ),
+    )
+
+
 def cmd_record_iteration(args) -> dict:
     """One loop tick's own vital signs. Lets a reader tell a live-but-quiet loop from a dead one
     without parsing logs, which is the whole reason flies records the equivalent per tick."""
@@ -851,28 +889,9 @@ def cmd_record_iteration(args) -> dict:
     if not phase or not status:
         return {"ok": False, "error": "missing required field(s): phase, status"}
 
-    ran_at = spec.get("ran_at", time.time())
     conn = _conn()
     try:
-        conn.execute(
-            "INSERT INTO loop_iterations (ran_at, session_date, phase, status, open_positions, "
-            " marks_written, actions_taken, quotes_fresh, quotes_stale, open_capital, duration_ms, "
-            " note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                ran_at,
-                spec.get("session_date") or _date.fromtimestamp(ran_at).isoformat(),
-                phase,
-                status,
-                spec.get("open_positions"),
-                spec.get("marks_written"),
-                spec.get("actions_taken"),
-                spec.get("quotes_fresh"),
-                spec.get("quotes_stale"),
-                spec.get("open_capital"),
-                spec.get("duration_ms"),
-                spec.get("note"),
-            ),
-        )
+        insert_iteration(conn, spec)
         conn.commit()
     finally:
         conn.close()

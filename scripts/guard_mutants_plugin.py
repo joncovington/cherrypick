@@ -97,6 +97,19 @@ def _latch_overwrites(conn, session, selection, *, at=None):
     return True
 
 
+class _OpenAdapter:
+    """An adapter whose live gate is open: it takes every submission."""
+
+    def place(self, *_args):
+        return {"ok": True}
+
+    replace = place
+
+
+def _empty_paper_scan(_path, _day):
+    return {"trades": [], "reviews": []}
+
+
 def _ledger_follows_paper():
     from cherrypick.earnings import paths
 
@@ -538,6 +551,8 @@ def _blowout_reference_never_stale(trade, _now_s):
 REPLACEMENTS = {
     "no_payoff_bound": lambda: _no_payoff_bound,
     "latch_overwrites": lambda: _latch_overwrites,
+    "open_adapter": lambda: _OpenAdapter,
+    "empty_paper_scan": lambda: _empty_paper_scan,
     "ledger_follows_paper": lambda: _ledger_follows_paper,
     "session_only": lambda: _session_only,
     "refuses_only_a_skip": lambda: _refuses_only_a_skip,
@@ -907,6 +922,162 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.earnings.live_db",
         attr="ledger_path",
         replacement="ledger_follows_paper",
+    ),
+    Mutant(
+        id="earnings-live-stale-scan",
+        breaks="live earnings selects on a day the paper scan did not run",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_no_paper_scan_today_enters_nothing",),
+        module="cherrypick.earnings.live_tick",
+        attr="read_paper",
+        replacement="empty_paper_scan",
+    ),
+    Mutant(
+        id="earnings-live-kill-criteria",
+        breaks="live earnings enters past its kill criteria",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_a_kill_block_refuses_the_entry",),
+        module="cherrypick.earnings.live_tick",
+        attr="kill_verdict",
+        replacement="kill_never_blocks",
+    ),
+    Mutant(
+        id="earnings-arm-record",
+        breaks="an earnings arm holds with a stale record or past disarm_at",
+        package="earnings",
+        tests=(
+            "tests/test_live_gates.py::test_a_missing_disarm_time_reads_as_passed",
+            "tests/test_live_tick.py::test_a_stale_or_finished_arm_is_removed_before_any_read",
+        ),
+        module="cherrypick.core.live",
+        attr="should_disarm",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-live-arm-refuses-halted",
+        breaks="live earnings arms under the halt flag",
+        package="earnings",
+        tests=("tests/test_live_loop.py::test_arm_refuses_while_halted",),
+        module="cherrypick.core.live",
+        attr="halt_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="earnings-arm-needs-a-job",
+        breaks="live earnings arms with no supervisor job to tick or disarm it",
+        package="earnings",
+        tests=("tests/test_live_loop.py::test_arm_refuses_when_no_supervisor_job_would_tick_the_loop",),
+        module="cherrypick.earnings.live_loop",
+        attr="suite_job_declared",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="earnings-arm-config-gates",
+        breaks="live earnings arms with its switch, attestation or module off",
+        package="earnings",
+        tests=("tests/test_live_loop.py::test_each_config_gate_refuses_the_arm",),
+        module="cherrypick.earnings.live_gates",
+        attr="unmet",
+        replacement="no_blockers",
+    ),
+    Mutant(
+        id="earnings-live-adapter-open",
+        breaks="the live earnings broker adapter lets a live submission through",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_the_adapter_refuses_a_live_submission",),
+        module="cherrypick.earnings.live_tick",
+        attr="BrokerAdapter",
+        replacement="open_adapter",
+    ),
+    Mutant(
+        id="earnings-module-switch",
+        breaks="live earnings reads a module switch that is not a literal true as on",
+        package="earnings",
+        tests=(
+            "tests/test_live_loop.py::test_a_switch_written_as_text_leaves_the_module_gate_unmet",
+            "tests/test_live_loop.py::test_each_config_gate_refuses_the_arm",
+        ),
+        module="cherrypick.earnings.live_loop",
+        attr="module_on",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="earnings-live-entry-cutoff",
+        breaks="live earnings enters at or after its cutoff",
+        package="earnings",
+        tests=(
+            "tests/test_live_tick.py::test_nothing_enters_at_the_cutoff_and_working_entries_are_due_a_cancel",
+        ),
+        module="cherrypick.earnings.live_tick",
+        attr="past_cutoff",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="earnings-entries-blocked",
+        breaks="live earnings enters unarmed, halted, on a half day or with no limits",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_entries_stop_and_exits_do_not",),
+        module="cherrypick.earnings.live_gates",
+        attr="entry_blockers",
+        replacement="no_blockers",
+    ),
+    Mutant(
+        id="earnings-exits-run-unarmed",
+        breaks="an unarmed earnings loop leaves an open live position unmanaged",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_entries_stop_and_exits_do_not",),
+        module="cherrypick.earnings.live_tick",
+        attr="holding",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="earnings-tick-gates-unmet",
+        breaks="the earnings tick reads the broker with the live switch off",
+        package="earnings",
+        tests=(
+            "tests/test_live_tick.py::test_a_blocking_gate_reads_no_broker_and_calls_a_held_position_critical",
+        ),
+        module="cherrypick.earnings.live_gates",
+        attr="blockers",
+        replacement="no_blockers",
+    ),
+    Mutant(
+        id="earnings-live-orphan-sweep",
+        breaks="an earnings orphan sweep that cannot read the broker reads as clean",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_a_sweep_that_cannot_read_stops_every_order",),
+        module="cherrypick.earnings.live_tick",
+        attr="sweep_orphans",
+        replacement="always_false",
+    ),
+    Mutant(
+        id="earnings-live-no-adoption",
+        breaks="live earnings takes another module's order for its own",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_another_modules_order_is_left_alone",),
+        module="cherrypick.earnings.live_tick",
+        attr="ours",
+        replacement="always_true",
+    ),
+    Mutant(
+        id="earnings-live-position-mismatch",
+        breaks="live earnings trusts its ledger over the positions the broker holds",
+        package="earnings",
+        tests=(
+            "tests/test_live_tick.py::test_a_position_the_broker_does_not_hold_stops_entries_and_its_close",
+        ),
+        module="cherrypick.earnings.live_tick",
+        attr="position_problems",
+        replacement="no_groups",
+    ),
+    Mutant(
+        id="earnings-live-sends-nothing",
+        breaks="the earnings tick submits an order instead of asking for the broker's dry run",
+        package="earnings",
+        tests=("tests/test_live_tick.py::test_an_armed_tick_selects_once_and_asks_for_a_dry_run",),
+        module="cherrypick.earnings.live_tick",
+        attr="dry_run_place",
+        replacement="places_live",
     ),
     Mutant(
         id="ladder-sell-only-at-target",

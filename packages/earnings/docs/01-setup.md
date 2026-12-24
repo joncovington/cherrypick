@@ -88,7 +88,7 @@ cp config/config.example.json config/config.json
 > (see `cherrypick/earnings/paths.py`); `cherrypick migrate-home` moves an in-repo config up to the home. The keys are the
 > same either way — edit whichever `paths.config_path()` resolves to.
 
-The example ships with sane, documented defaults (earnings is paper-only since v0.12.0,
+The example ships with sane, documented defaults (paper trading,
 with an `available_capital_paper_mode` simulated capital basis rather than a real balance). Open
 your config and review at minimum:
 
@@ -199,10 +199,11 @@ python -m cherrypick.earnings.strategy_report
 
 ## Step 8: Let the supervisor run it
 
-Earnings is paper-only. Once `cherrypick install` has registered the supervisor, its
+Earnings trades on paper. Once `cherrypick install` has registered the supervisor, its
 `earnings-paper` job runs the whole day from its own clock; there is no separate agent session to
-start. A leftover `enable_live_trading` or `live` key in your config is ignored, and
-`python run.py doctor` says it can be deleted.
+start. A leftover `enable_live_trading` key in your config is ignored, and `python run.py doctor`
+says it can be deleted. The `live` block is the live path's: it ships off and sends no order yet, so
+leave it as it is.
 
 ---
 

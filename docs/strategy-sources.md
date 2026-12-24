@@ -161,7 +161,7 @@ genre. The experiment is the suite's; the structure is the genre's.
 
 | File | What it holds |
 |---|---|
-| [`packages/earnings/README.md`](../packages/earnings/README.md) | Plain-language start: what the module does (paper-only), the Dolt dependency. |
+| [`packages/earnings/README.md`](../packages/earnings/README.md) | Plain-language start: what the module does, the Dolt dependency. |
 | [`packages/earnings/CLAUDE.md`](../packages/earnings/CLAUDE.md) | The operating contract: the seven strategies, the engine-vs-strategy split, the unattended paper loop's clock-derived phases. |
 | [`packages/earnings/docs/screening-criteria.md`](../packages/earnings/docs/screening-criteria.md) | **The declared source of truth for the screen**: Layer 0 (which names reach the screen at all — the AMC-never-BMO assumption for Dolt's mostly-NULL `when` column), the seven hard filters, the five soft criteria with their three strictness levels. |
 | [`packages/earnings/docs/05-strategies.md`](../packages/earnings/docs/05-strategies.md) | Each strategy's structure, entry gates and exits with worked examples — and, unusually, a house-rules admission wherever no published study exists. |

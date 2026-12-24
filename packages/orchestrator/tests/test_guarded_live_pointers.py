@@ -201,6 +201,17 @@ def test_bwb_keeps_every_live_sizing_and_admission_rule_guarded():
     } <= set(GUARDED["bwb"])
 
 
+def test_earnings_guards_its_whole_live_block():
+    """Every key of the shipped block, so a key added without a guard fails here, in both directions."""
+    from cherrypick.orchestrator.configedit import guard_violations
+
+    doc = json.loads((REPO / MODULE_CONFIGS["earnings"]).read_text(encoding="utf-8"))
+    for key, value in doc["live"].items():
+        changed = {"live": {**doc["live"], key: "changed"}}
+        assert guard_violations("earnings", doc, changed) == [f"/live/{key}"], (key, value)
+        assert guard_violations("earnings", changed, doc) == [f"/live/{key}"], (key, value)
+
+
 def test_discovery_finds_every_module_with_a_live_gate():
     """The discovery itself, pinned: the five the hand-kept list named plus the two it missed."""
     assert {"meic", "earnings", "flies", "calendars", "pmcc", "bwb", "curve"} <= set(MODULE_CONFIGS)

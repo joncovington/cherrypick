@@ -10,7 +10,7 @@ Runs the real earnings-candidate scan for tonight's/tomorrow-morning's entry win
 
 Runs `cherrypick.earnings.late_day_earnings_ranked`, a thin CLI over `rank_strategies get_ranked_symbols` — the production cross-strategy ranking engine (`rank_strategies.py`): fetches today's real AMC + tomorrow's real BMO earnings calendar from DoltHub, evaluates every registered strategy against live tastytrade/DoltHub data per symbol, and picks each symbol's single best-ranked viable strategy. For each selected symbol, builds a concrete tradeable order via that strategy's own `get_order`.
 
-This is a **one-shot analysis**, not the trading loop — it does not check today's account status, does not submit orders, and does not schedule any wakeup. Earnings is paper-only since v0.12.0: the supervisor's own jobs run the paper book.
+This is a **one-shot analysis**, not the trading loop — it does not check today's account status, does not submit orders, and does not schedule any wakeup. The supervisor's own jobs run the paper arms.
 
 ## Usage
 

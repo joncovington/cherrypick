@@ -422,9 +422,13 @@ def module_logs_dir(name: str) -> Path:
     return LOGS_DIR / name
 
 
-# Modules that place no live order and ignore a live switch in their config. Earnings went
-# paper-only in v0.12.0; a leftover `enable_live_trading: true` in its file must not show it as live.
-PAPER_ONLY_MODULES: frozenset[str] = frozenset({"earnings"})
+# Modules whose live loop trades the suite-wide designated account and never one of its own, so
+# `account --module <m> --set` refuses for them.
+SHARED_ACCOUNT_MODULES: frozenset[str] = frozenset({"earnings"})
+
+# Modules whose only live switch is `live.enabled`. An earnings file from before v0.12.0 may still say
+# `enable_live_trading: true`; the loop never reads it, so no surface may show it as live.
+NESTED_SWITCH_MODULES: frozenset[str] = frozenset({"earnings"})
 
 # Modules that have a live path at all: a `live_loop` that can place an order behind its own gate.
 # Every other module is paper by construction, so a surface can say "no live path" instead of
@@ -432,7 +436,7 @@ PAPER_ONLY_MODULES: frozenset[str] = frozenset({"earnings"})
 # `live_trading_enabled` still reads every module's switch as before, so a switch found on outside
 # this set is shown, never hidden. `tests/test_live_path_modules.py` fails when a package gains or
 # loses a `live_loop.py` without this set following, and the console mirrors it (`liveLock.ts`).
-LIVE_PATH_MODULES: frozenset[str] = frozenset({"bwb", "flies", "ladder", "meic"})
+LIVE_PATH_MODULES: frozenset[str] = frozenset({"bwb", "earnings", "flies", "ladder", "meic"})
 
 
 def has_live_path(module: str) -> bool:
@@ -447,11 +451,9 @@ def live_trading_enabled(module_cfg_doc: dict[str, Any], module: str | None = No
     flag). Checking only the first convention left every flies-specific safety surface (the Live Ops
     card, `cherrypick account`'s live warning) blind to flies actually being armed — it always read
     as PAPER ONLY regardless of `live.enabled`. Either flag being true means true; a future module
-    could use either shape without a code change here. A paper-only module (`PAPER_ONLY_MODULES`)
-    is never live, whatever its file says."""
-    if module in PAPER_ONLY_MODULES:
-        return False
-    if bool(module_cfg_doc.get("enable_live_trading", False)):
+    could use either shape without a code change here. For `NESTED_SWITCH_MODULES` the top-level key
+    is a leftover that switches nothing, and only `live.enabled` counts."""
+    if module not in NESTED_SWITCH_MODULES and bool(module_cfg_doc.get("enable_live_trading", False)):
         return True
     live = module_cfg_doc.get("live")
     return bool(isinstance(live, dict) and live.get("enabled", False))

@@ -2,7 +2,7 @@
 
 **What this covers:** a suite-level overview of what each trading strategy actually does, so you
 can decide which one(s) fit your goals before diving into an individual module's own docs. The suite
-ships these strategy modules: MEIC, and Earnings (paper-only), which are on in a fresh install
+ships these strategy modules: MEIC and Earnings, which are on in a fresh install
 (Earnings only where Dolt is set up); Weeklyput, Automations and Ladder, which are
 **EXPERIMENTAL and off by default**; and Flies, BWB, PMCC, Curve, Calendars and Contango, which are **retired and off by default** (kept so each can be reinstated) — plus the GEX engine the console renders. MEIC, Earnings and Flies get a full
 section below; the others a short one. Each module's own docs (linked) are the source of truth for its
@@ -11,7 +11,7 @@ internals.
 | Module | Structure | Default | Live path |
 |---|---|---|---|
 | MEIC | 0DTE iron condors, multiple entries | on | per-day armed loop (`/live-meic-start`, the `meic-live` job) behind `enable_live_trading`; also an agent session |
-| Earnings | defined-risk earnings plays, held overnight | on with the `dolt` capability | none: paper-only |
+| Earnings | defined-risk earnings plays, held overnight | on with the `dolt` capability | ships off and sends no order yet: a per-day armed loop for iron condors that journals the broker's dry run |
 | Flies | 0DTE net-credit butterflies | **off** (retired 2026-10-19) | per-day armed pilot (refuses while the module is off) |
 | BWB | ~7 DTE SPX put broken-wing butterflies, laddered daily | **off** (retired 2026-11-08) | per-day armed pilot (refuses while the module is off) |
 | Calendars | weekly SPY double calendars | **off** (retired 2026-11-21) | none |
