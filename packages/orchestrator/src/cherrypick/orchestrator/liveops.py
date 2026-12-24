@@ -33,7 +33,7 @@ HALT_FLAG_NAME = _home.HALT_FLAG_NAME
 
 def halt_flag_path() -> Path:
     """`~/.cherrypick/state/halt-live.flag` — the suite-wide live kill switch. Its *presence* is
-    the signal (contents ignored), so `touch` halts and `del` re-arms with no parser in between.
+    the signal (contents ignored), so `touch` halts and `del` clears with no parser in between.
     Same file as `cherrypick.core.home.halt_flag_path()`, resolved off this package's patchable
     `STATE_DIR`."""
     return cfgmod.state_file(HALT_FLAG_NAME)

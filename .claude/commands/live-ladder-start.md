@@ -40,7 +40,12 @@ the live config's `arm_persists`, which `--status` reports:
    Present in plain language: every gate with its verdict and reason; the designated account (masked,
    `****1234`); `mode` (`dry-run` or `live`, from `live.dry_run`); `arm_persists` (per-day or standing,
    as above; if a standing arm is already in force, `standing` and `armed_since` say so); `held` (anything an uncertain
-   submit is holding); `halt_flag` (it blocks new buys only and never touches resting sells); the
+   submit is holding); `halt_flag` (it blocks new buys only and never touches resting sells; while it
+   is true, **stop here**: arm nothing and ask nothing, since the module refuses to arm under a halt
+   and arming never clears one. The person clears it themselves, with the typed `RESUME LIVE` on the
+   console's Config page or in the settings tool, and runs this command again. Never delete the file,
+   and never send the clearing phrase on their behalf. A standing arm already in force is not ended
+   by a halt); the
    live block's `arm`, `symbols`, `lot_dollars`, the lot caps, `max_open_dollars`
    and the drawdown breaker. A failing config gate, an unset account or an unknown arm is not
    fixed here: report it.

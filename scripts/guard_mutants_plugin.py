@@ -1165,6 +1165,41 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="nothing",
     ),
     Mutant(
+        id="core-live-arm-refuses-halted",
+        breaks="an arm is written while the halt flag is up, so arming undoes a halt nobody cleared",
+        package="core",
+        tests=(
+            "tests/test_live.py::test_arm_refuses_while_the_halt_flag_is_up_and_leaves_the_flag",
+            "tests/test_live.py::test_a_refused_arm_leaves_a_standing_record_as_it_was",
+        ),
+        module="cherrypick.core.live",
+        attr="halt_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="meic-live-arm-refuses-halted",
+        breaks="MEIC arms under the halt flag whenever its own verdict is clear",
+        package="meic",
+        tests=(
+            "tests/test_meic_live_arm_cli.py::test_the_shared_refusal_holds_with_the_verdict_patched_clear",
+        ),
+        module="cherrypick.core.live",
+        attr="halt_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
+        id="ladder-live-arm-refuses-halted",
+        breaks="the ladder arms, per day or standing, under the halt flag",
+        package="ladder",
+        tests=(
+            "tests/test_live_loop.py::test_arm_refuses_while_halted_per_day_and_standing",
+            "tests/test_live_loop.py::test_a_halt_raised_later_leaves_a_standing_arm_standing",
+        ),
+        module="cherrypick.core.live",
+        attr="halt_refusal",
+        replacement="nothing",
+    ),
+    Mutant(
         id="meic-live-entry-blockers",
         breaks="the tick applies no entry blocker, so neither the halt flag nor the breaker stops a new IC",
         package="meic",

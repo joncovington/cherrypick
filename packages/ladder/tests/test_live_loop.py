@@ -386,3 +386,43 @@ def test_disarm_removes_a_standing_arm(capsys, suite, write_config):
     assert code == 0 and not armed_file().exists()
     [row] = [r for r in _live.arm_events("ladder") if r["event"] == "disarm"]
     assert (row["actor"], row["record_date"]) == ("live-loop-disarm", "2026-11-18")
+
+
+# --------------------------------------------------------------------------- arming while halted
+def _raise_halt() -> pathlib.Path:
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    return flag
+
+
+@pytest.mark.parametrize("persists", [False, True])
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arm_refuses_while_halted_per_day_and_standing(capsys, suite, write_config, flags, persists):
+    """Shown to fail before the change: the ladder's arm never looked at the flag."""
+    flag = _raise_halt()
+    code, out = run(capsys, "--config", write_config(live_config(arm_persists=persists)), *flags)
+    assert code == 1 and parse(out)["ok"] is False and "RESUME LIVE" in out
+    assert not armed_file().exists() and flag.exists()
+
+
+def test_a_halt_raised_later_leaves_a_standing_arm_standing(capsys, suite, write_config):
+    """The refusal is on the act of arming. A standing record is untouched by a second, refused
+    attempt, and the status still reads it as standing with only new buys blocked."""
+    path = write_config(live_config(arm_persists=True))
+    assert run(capsys, "--config", path, "--install-task")[0] == 0
+    before = armed_file().read_bytes()
+    _raise_halt()
+    assert run(capsys, "--config", path, "--install-task")[0] == 1
+    assert armed_file().read_bytes() == before
+    status = json.loads(run(capsys, "--config", path, "--status")[1])
+    assert (status["standing"], status["armed_today"]) == (True, True)
+    assert [g for g in status["gates"] if g["name"] == "halt.flag"][0]["blocks"] == "new_buys"
+
+
+def test_disarm_works_while_halted_and_leaves_the_flag(capsys, suite, write_config):
+    path = write_config(live_config())
+    assert run(capsys, "--config", path, "--install-task")[0] == 0
+    flag = _raise_halt()
+    assert run(capsys, "--disarm")[0] == 0
+    assert not armed_file().exists() and flag.exists()

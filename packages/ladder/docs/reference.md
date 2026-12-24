@@ -21,8 +21,10 @@ import (`orders.py` may import the one pure id reader). The `live` block in the 
   what the lot caps can hold open passes the gate and is named in its reason.
 - **Arm:** `live_loop --arm --confirm YES` prints `DISCLAIMER.md` and writes the day's record only on
   exactly `YES` while the first three gates hold; `--install-task` is the same without the prompt
-  (`/live-ladder-start`). Both need a running supervisor, as every module's arm does. `--disarm` removes
-  the record. Every arm and every disarm that removes a record is a row in
+  (`/live-ladder-start`). Both need a running supervisor, as every module's arm does, and both refuse
+  while the suite halt flag is up (`core.live.halt_refusal`): arming never clears a halt. A halt raised
+  after an arm leaves the record, a standing one included, and blocks new buys only. `--disarm` removes
+  the record, halted or not. Every arm and every disarm that removes a record is a row in
   `data/live/arm_events.jsonl` (`core.live.arm_events`), with the time and the actor:
   `live-ladder-start` for an arm, `live-loop-disarm` for `--disarm`, `ladder-tick` with a reason
   (`past_disarm_at`, `past_disarm_at_gates_unmet`, `record_not_today`, `gate_off`,

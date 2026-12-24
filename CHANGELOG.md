@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Arming refuses while the halt flag is up, on every route.** `live_loop --arm` and `--install-task`
+  in every live module now refuse under a halt, as the console already did, and `/live-meic-start`,
+  `/live-flies-start`, `/live-bwb-start` and `/live-ladder-start` stop instead of clearing it. Clear the
+  halt yourself first, with the typed `RESUME LIVE` on the Config page, then arm. Disarming works either way.
 - **The automations' CPI and Sentiment dates are rebuilt daily.** The `automations-events` job writes the
   event file at 08:40 ET while the automations module is on. CPI is no longer covered as far ahead as FRED
   was asked, only to the later of the build day and 21 days past the last listed release.

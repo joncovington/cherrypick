@@ -103,7 +103,8 @@ follows is real) and adds only the parts that talk to the broker.
 
 Live is armed one day at a time. `/live-flies-start` with a fresh confirmation (or, without Claude Code,
 `python -m cherrypick.flies.live_loop --arm --confirm YES`, which prints `DISCLAIMER.md` first) writes the
-day's arm record; both refuse while `modules.flies.enabled` is false. While the record is valid the
+day's arm record; both refuse while `modules.flies.enabled` is false, and while the suite halt flag is
+up (arming never clears a halt). While the record is valid the
 supervisor runs the `flies-live` job once a minute. It turns itself off at `live.disarm_time` (17:00 ET
 by default), so the next day needs a fresh confirmation. `--readiness` lists unmet gates, `--status` shows
 the state, `--disarm` and `/live-flies-start --stop` stop it, and setting the suite halt flag stops new

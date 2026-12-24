@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from cherrypick.core import home as _home
 from cherrypick.core import live as _live
 from test_live_arming import _config, _empty_live_ledger
 
@@ -71,3 +72,45 @@ def test_a_blocked_arm_still_refuses_after_a_correct_confirmation(armable, monke
     monkeypatch.setattr(_live, "supervisor_heartbeat_fresh", lambda *a, **k: False)
     assert live_loop.main(["--arm", "--confirm", "YES"]) == 1
     assert live_loop.arm_stamp_date() is None
+
+
+# --------------------------------------------------------------------------- arming while halted
+@pytest.fixture
+def halted():
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    yield flag
+    flag.unlink(missing_ok=True)
+
+
+@pytest.mark.parametrize("flags", [("--arm", "--confirm", "YES"), ("--install-task",)])
+def test_arm_refuses_while_halted_on_both_flags(armable, halted, capsys, flags):
+    """Shown to fail before the change: both flags exited 0 and wrote the record."""
+    assert live_loop.main(list(flags)) == 1
+    out = capsys.readouterr().out
+    assert '"ok": false' in out and "RESUME LIVE" in out
+    assert live_loop.arm_stamp_date() is None
+    assert halted.exists()
+
+
+def test_the_shared_refusal_holds_with_the_verdict_patched_clear(armable, halted, monkeypatch):
+    """MEIC's own verdict blocks a halted arm first; this pins `core.live.arm`'s check on its own."""
+    monkeypatch.setattr(
+        live_loop, "arm_verdict", lambda status: {"ready": True, "blockers": [], "warnings": []}
+    )
+    out = live_loop.install_task()
+    assert out["ok"] is False and "RESUME LIVE" in out["error"]
+    assert live_loop.arm_stamp_date() is None and halted.exists()
+
+
+def test_disarm_works_while_halted_and_leaves_the_flag(armable, capsys):
+    assert live_loop.main(["--install-task"]) == 0
+    flag = _home.halt_flag_path()
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.write_text("", encoding="utf-8")
+    try:
+        assert live_loop.main(["--disarm"]) == 0
+        assert live_loop.arm_stamp_date() is None and flag.exists()
+    finally:
+        flag.unlink(missing_ok=True)

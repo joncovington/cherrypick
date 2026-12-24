@@ -64,7 +64,9 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   mirrors it). It writes **exactly one thing: the halt flag**, via `set_halt` (create to halt, in one
   call; delete to clear, only with `confirm` the typed `RESUME LIVE`, checked there so the settings
   tool and the console's bridge are both held to it), so a stop is reachable from a surface a human is looking at; the console's halt toggle
-  routes through it. It never writes `enable_live_trading`, a module's config or code, or an order.
+  routes through it. No arm route clears the flag (`core.live.arm` refuses while it is up), and `set_halt`
+  is the only code that deletes it: `tests/test_halt_flag_deletion.py` scans every package for another.
+  It never writes `enable_live_trading`, a module's config or code, or an order.
   **The halt stops new live risk only**: every live loop refuses new entries (and bwb
   add-ons) while it is up, and still confirms fills, manages working orders, stops and closes, and
   settles. Stopping the whole tick would leave open positions unmanaged.

@@ -51,9 +51,12 @@ means several live positions ride at once under `max_open_margin_dollars`.
      ```
      If any gate is unmet, **stop here** and report — there is nothing to arm if every tick would
      refuse. (The halt flag is not a readiness gate; it stops new entries and add-ons only.)
-   - **Halt flag**: if `--status` shows `halt_flag: true`, surface it PROMINENTLY — the watchdog
-     backstop may have set it after a failed self-disarm, which is worth understanding before
-     re-arming. Only a fresh YES may clear it (step 4).
+   - **Halt flag**: `halt_flag: true` in `--status` **stops here**. Report it and why it may be up
+     (the watchdog backstop sets it after a failed self-disarm), ask nothing and arm nothing.
+     Arming never clears a halt and the module refuses to arm under one. The person clears it
+     themselves, with the typed `RESUME LIVE` on the console's Config page or in the settings
+     tool, and runs this command again. Never delete the file, and never send the clearing phrase
+     on their behalf.
    - **The arm, the caps and the floor** from the module config's `live` block: `arm`,
      `max_structures_per_day`, `max_open_margin_dollars` (and the per-expiration cap if set),
      `min_net_credit_dollars`, `mark_drawdown_halt_dollars`, `vix9d_vix_max`. Say them out loud.
@@ -91,8 +94,6 @@ means several live positions ride at once under `max_open_margin_dollars`.
    **"No, cancel"**. Anything but the literal YES option stops here with no action taken.
 
 4. **Arm.** Once YES is confirmed:
-   - If the halt flag exists, delete it now (`~/.cherrypick/state/halt-live.flag`) — the YES
-     covers this explicitly; say that it was cleared and why it existed if known.
    - ```bash
      python -m cherrypick.bwb.live_loop --install-task
      ```

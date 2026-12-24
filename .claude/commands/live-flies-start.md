@@ -40,9 +40,12 @@ confirmation, a current status readout, and a visible way to stop.
      ```
      If any gate is unmet, **stop here** and report — there is nothing to arm if every tick
      would refuse. (The halt flag is not a readiness gate; it blocks new entries only.)
-   - **Halt flag**: if `--status` shows `halt_flag: true`, surface it PROMINENTLY — the watchdog
-     backstop may have set it after a failed self-disarm, which is worth understanding before
-     re-arming. Only a fresh YES may clear it (step 4).
+   - **Halt flag**: `halt_flag: true` in `--status` **stops here**. Report it and why it may be up
+     (the watchdog backstop sets it after a failed self-disarm), ask nothing and arm nothing.
+     Arming never clears a halt and the module refuses to arm under one. The person clears it
+     themselves, with the typed `RESUME LIVE` on the console's Config page or in the settings
+     tool, and runs this command again. Never delete the file, and never send the clearing phrase
+     on their behalf.
    - **Open live positions / pending orders / breaker state** from the `--status` JSON, plus
      whether today's session is already settled.
    - **Orphaned orders**: if `--status` shows `orphaned_orders > 0`, **stop here** — the last
@@ -84,8 +87,6 @@ confirmation, a current status readout, and a visible way to stop.
    option stops here with no action taken.
 
 4. **Arm.** Once YES is confirmed:
-   - If the halt flag exists, delete it now (`~/.cherrypick/state/halt-live.flag`) — the YES
-     covers this explicitly; say that it was cleared and why it existed if known.
    - **Only if `live.use_order_alert_daemon` is true**, first stop any daemon left running by
      hand, so the supervisor's own start is not refused as "already running":
      ```bash
