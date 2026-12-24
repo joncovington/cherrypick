@@ -17,7 +17,7 @@ export function TimeSpreadsCard({ t }: { t: ManageTimeSpreads | null }) {
   if (!t) return null;
   return (
     <Card title="time spreads, sized to the account">
-      <TimeSpreadsBody t={t} capDollars={null} cards={false} />
+      <TimeSpreadsBody t={t} capFor={() => null} cards={false} />
     </Card>
   );
 }
@@ -26,12 +26,13 @@ export function TimeSpreadsCard({ t }: { t: ManageTimeSpreads | null }) {
  *  adding-trades card) or as the table, and the too-big table. */
 export function TimeSpreadsBody({
   t,
-  capDollars,
+  capFor,
   cards = true,
   captions = true,
 }: {
   t: ManageTimeSpreads;
-  capDollars: number | null;
+  /** A row's per-trade cap in dollars, from the share it was sized under. */
+  capFor: (own: number | null | undefined) => number | null;
   cards?: boolean;
   /** False where the card's ? holds the explanation (`timeSpreadsHelp`); what is held back today still shows. */
   captions?: boolean;
@@ -64,7 +65,7 @@ export function TimeSpreadsBody({
           {t.fits.length === 0 ? (
             <p className="muted">nothing fits today</p>
           ) : cards ? (
-            <TradeCards models={t.fits.map((s) => timeSpreadModel(s, capDollars))} />
+            <TradeCards models={t.fits.map((s) => timeSpreadModel(s, capFor(s.riskCapPct)))} />
           ) : (
             <TimeSpreadTable rows={t.fits} sized />
           )}

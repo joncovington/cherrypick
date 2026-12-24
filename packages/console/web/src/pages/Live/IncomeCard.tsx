@@ -54,6 +54,12 @@ function capPct(v: number | null | undefined): string {
   return v === null || v === undefined ? "" : ` ${Math.round(v * 1000) / 10}%`;
 }
 
+/** The shapes with their own per-trade cap, after the shared one: " (debit spread 1%)". */
+function shapeCaps(caps: ManageCandidates["caps"] | undefined): string {
+  const own = Object.entries(caps?.riskByShape ?? {}).map(([shape, share]) => `${shape}${capPct(share)}`);
+  return own.length === 0 ? "" : ` (${own.join(", ")})`;
+}
+
 /** The underlying, badged when it is a declared daily-reset fund (the Screeners tabs' own badge). */
 function Name({ c, chipsOnly = false }: { c: ManageCandidate; chipsOnly?: boolean }) {
   return (
@@ -138,14 +144,17 @@ function altVerb(c: ManageCandidate, alt: ManageCandidate): string {
   return a !== null && b !== null && a > b ? "widened to" : "narrowed to";
 }
 
+/** A row's per-trade cap in dollars, from the share it was sized under. */
+type CapFor = (own: number | null | undefined) => number | null;
+
 /** The trades that fit, each as a position-style card (2026-11-06: they were a table's rows). */
-function FitCards({ rows, capDollars }: { rows: ManageCandidate[]; capDollars: number | null }) {
+function FitCards({ rows, capFor }: { rows: ManageCandidate[]; capFor: CapFor }) {
   return (
     <TradeCards
       models={rows.map((c) =>
         candidateModel(
           c,
-          capDollars,
+          capFor(c.riskCapPct),
           <>
             <span className="chip chip-ok" title={`contracts that fit; the next stops at ${c.binding ?? "max contracts"}`}>
               fits ×{c.units}
@@ -165,7 +174,7 @@ const BP_WORD: Record<ManageBpLevel, string> = { ok: "under the cap", over: "ove
 
 /** Trades stopped only by how full the book is, sized as if there were room. The chip is where
  *  taking one TODAY would leave buying power against the VIX-scaled cap, graded by the package. */
-function WaitingCards({ c, capDollars }: { c: ManageCandidates; capDollars: number | null }) {
+function WaitingCards({ c, capFor }: { c: ManageCandidates; capFor: CapFor }) {
   if (c.waiting.length === 0) return null;
   const warn = c.bpWarnOver === null ? "" : ` (amber within ${fmtFrac(c.bpWarnOver, 0)} of it, red past that)`;
   return (
@@ -184,7 +193,7 @@ function WaitingCards({ c, capDollars }: { c: ManageCandidates; capDollars: numb
           const level = room?.bpLevel ?? null;
           return candidateModel(
             w,
-            capDollars,
+            capFor(w.riskCapPct),
             <>
               {level ? (
                 <span className={BP_CHIP[level]} title={`buying power after taking it today: ${BP_WORD[level]}`}>
@@ -312,9 +321,10 @@ function IncomeControls({ l }: { l: IncomeList }) {
   );
 }
 
-/** The per-trade cap in dollars: the ruleset's share of net liq, where both are known. */
-export function perTradeCap(caps: ManageCandidates["caps"] | undefined, netLiq: number | null): number | null {
-  const share = caps?.perTradeRiskPct ?? null;
+/** The per-trade cap in dollars: the share the row was sized under (`own`), else the ruleset's shared
+ *  one, of net liq, where both are known. */
+export function perTradeCap(caps: ManageCandidates["caps"] | undefined, netLiq: number | null, own?: number | null): number | null {
+  const share = own ?? caps?.perTradeRiskPct ?? null;
   return share === null || netLiq === null ? null : share * netLiq;
 }
 
@@ -356,7 +366,7 @@ function IncomeBody({ l, netLiq, captions = true }: { l: IncomeList; netLiq: num
             </p>
           ) : null}
           {c.fits.length > 0 ? (
-            <FitCards rows={c.fits} capDollars={perTradeCap(c.caps, netLiq)} />
+            <FitCards rows={c.fits} capFor={(own) => perTradeCap(c.caps, netLiq, own)} />
           ) : (
             <p className="muted">
               {c.waitingTotal > 0
@@ -369,13 +379,13 @@ function IncomeBody({ l, netLiq, captions = true }: { l: IncomeList; netLiq: num
               the first {c.fits.length} of {c.fitsTotal} that fit, by symbol
             </p>
           )}
-          <WaitingCards c={c} capDollars={perTradeCap(c.caps, netLiq)} />
+          <WaitingCards c={c} capFor={(own) => perTradeCap(c.caps, netLiq, own)} />
           <TooBig rows={c.tooBig} total={c.tooBigTotal} />
         </>
       )}
       {captions ? (
         <p className="muted pf-caption">
-          caps: one trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq · a short put's strike
+          caps: one trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq{shapeCaps(c.caps)} · a short put's strike
           {capPct(c.caps?.notionalPerNamePct)} of net liq ({c.accountBasis === "cash" ? "cash" : "margin"}) · buying power under the VIX cap
           · delta in band · theta under its ceiling · no name over{capPct(c.caps?.maxNameThetaShare) || " its share"} of the theta the
           account may carry. Retail heuristics, modelled at mid: nothing here is placed.
@@ -470,7 +480,7 @@ export function AddingTradesCard({ c, t, netLiq }: { c: ManageCandidates | null;
         ) : spreads ? (
           <>
             <FilterSummary parts={[sortWords(SPREAD_SORTS, spreadSort)]} changed={changed} onOpen={() => setPanel(true)} onReset={reset} />
-            <TimeSpreadsBody t={spreads} capDollars={perTradeCap(c?.caps, netLiq)} captions={false} />
+            <TimeSpreadsBody t={spreads} capFor={(own) => perTradeCap(c?.caps, netLiq, own)} captions={false} />
           </>
         ) : null}
       </ListViewContext.Provider>
@@ -587,8 +597,9 @@ export function incomeHelp(c: ManageCandidates): CardHelpContent {
         ) : null}
         <HelpSection title="Caps">
           <p>
-            One trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq, a short put's strike{capPct(c.caps?.notionalPerNamePct)} of net
-            liq, buying power under the VIX cap, delta in band, theta under its ceiling, and no name over
+            One trade's risk{capPct(c.caps?.perTradeRiskPct)} of net liq{shapeCaps(c.caps)}, a short put's strike
+            {capPct(c.caps?.notionalPerNamePct)} of net liq, buying power under the VIX cap, delta in band, theta under its ceiling, and no
+            name over
             {capPct(c.caps?.maxNameThetaShare) || " its share"} of the theta the account may carry. Retail heuristics, modelled at mid:
             nothing here is placed.
           </p>

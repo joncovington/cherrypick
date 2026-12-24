@@ -104,6 +104,7 @@ export function structureOf(v: unknown): TimeSpreadStructure {
     maxLoss: num(r["max_loss"]),
     units: num(r["units"]),
     binding: str(r["binding"]),
+    riskCapPct: num(r["risk_cap_pct"]),
     heldName: r["held_name"] === true,
     heldSector: r["held_sector"] === true,
     bpAfterPct: num(r["bp_after_pct"]),

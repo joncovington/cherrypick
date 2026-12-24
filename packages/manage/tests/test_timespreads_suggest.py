@@ -101,3 +101,15 @@ def test_show_cuts_the_rows_that_fit_but_every_row_too_big_is_listed():
     assert all(r["binding"] for r in out["too_big"])
     wide = run(book(net_liq=60000.0), rules=one)
     assert wide["fits_total"] > 1 and len(wide["fits"]) == 1
+
+
+def test_a_calendars_own_risk_cap_leaves_the_diagonals_on_the_shared_one():
+    over = {"per_trade_risk_pct_by_shape": {"calendar": 0.0001}}
+    rules, warnings = _rules.effective({"portfolio": {"candidates": over}})
+    assert warnings == []
+    out = run(book(net_liq=60000.0), rules=rules)
+    rows = out["fits"] + out["too_big"]
+    cals = [r for r in rows if r["kind"].endswith("calendar")]
+    diags = [r for r in rows if r["kind"].endswith("diagonal")]
+    assert cals and all(r["units"] == 0 and r["binding"] == "per-trade risk" for r in cals)
+    assert diags and all(r["risk_cap_pct"] == 0.03 for r in diags) and any(r["units"] for r in diags)

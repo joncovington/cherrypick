@@ -895,16 +895,30 @@ describe("readManage", () => {
         breakeven: { confidence: 55 },
         buying_power: { confidence: 60 },
         concentration: { confidence: 55 },
-        candidates: { per_trade_risk_pct: 0.02, notional_per_name_pct: { cash: 0.25, margin: 0.5 }, max_name_theta_share: 0.2 },
+        candidates: {
+          per_trade_risk_pct: 0.02,
+          per_trade_risk_pct_by_shape: { "debit spread": 0.01, calendar: null },
+          notional_per_name_pct: { cash: 0.25, margin: 0.5 },
+          max_name_theta_share: 0.2,
+        },
       },
     };
     const acct = (doc["accounts"] as Array<Record<string, unknown>>)[0]!;
-    acct["portfolio"] = { benchmark: "SPY", candidates: { account_basis: "margin", fits: [], too_big: [] } };
+    acct["portfolio"] = {
+      benchmark: "SPY",
+      candidates: { account_basis: "margin", fits: [{ underlying: "AAA", kind: "put_spread", risk_cap_pct: 0.015 }], too_big: [] },
+    };
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-19.json"), JSON.stringify(doc));
     const p = readManage(config).accounts[0]!.portfolio!;
     expect(p.ruleConfidence).toEqual({ low: 50, high: 60 });
+    expect(p.candidates!.fits[0]!.riskCapPct).toBe(0.015);
     // A margin account is held to the margin notional cap, not the cash one.
-    expect(p.candidates!.caps).toEqual({ perTradeRiskPct: 0.02, notionalPerNamePct: 0.5, maxNameThetaShare: 0.2 });
+    expect(p.candidates!.caps).toEqual({
+      perTradeRiskPct: 0.02,
+      riskByShape: { "debit spread": 0.01 },
+      notionalPerNamePct: 0.5,
+      maxNameThetaShare: 0.2,
+    });
 
     (acct["portfolio"] as Record<string, unknown>)["candidates"] = { account_basis: "cash", fits: [], too_big: [] };
     fs.writeFileSync(path.join(tmp, "manage", "eval-2026-10-19.json"), JSON.stringify(doc));

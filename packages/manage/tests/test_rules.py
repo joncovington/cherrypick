@@ -148,3 +148,38 @@ def test_disabled_honours_section_switches_and_position_lists():
     assert _rules.disabled(rules, "ANY", "risk.oversize")
     assert _rules.disabled(rules, "KO", "debit.stop")
     assert not _rules.disabled(rules, "SPY", "debit.stop")
+
+
+def test_a_shapes_own_risk_cap_beats_the_shared_one_and_the_rest_keep_it():
+    over = {"per_trade_risk_pct": 0.04, "per_trade_risk_pct_by_shape": {"debit spread": 0.01}}
+    rules, warnings = _rules.effective({"portfolio": {"candidates": over}})
+    cands = rules["portfolio"]["candidates"]
+    assert warnings == []
+    assert _rules.per_trade_risk_pct(cands, "debit spread") == 0.01
+    assert _rules.per_trade_risk_pct(cands, "credit spread") == 0.04
+    assert _rules.per_trade_risk_pct(cands, None) == 0.04
+
+
+def test_a_shapes_risk_cap_covers_its_named_variants_unless_they_have_their_own():
+    cands = {"per_trade_risk_pct": 0.03, "per_trade_risk_pct_by_shape": {"jade lizard": 0.02}}
+    assert _rules.per_trade_risk_pct(cands, "jade lizard (put wing)") == 0.02
+    assert _rules.per_trade_risk_pct(cands, "reverse jade lizard") == 0.03
+    cands["per_trade_risk_pct_by_shape"]["jade lizard (put wing)"] = 0.05
+    assert _rules.per_trade_risk_pct(cands, "jade lizard (put wing)") == 0.05
+
+
+def test_a_bad_shape_or_share_is_reported_and_the_shared_cap_stands():
+    over = {"debit sprad": 0.01, "calendar": 2, "diagonal": 0, "naked put": "3%", "credit spread": None}
+    rules, warnings = _rules.effective({"portfolio": {"candidates": {"per_trade_risk_pct_by_shape": over}}})
+    cands = rules["portfolio"]["candidates"]
+    where = "portfolio.candidates.per_trade_risk_pct_by_shape"
+    assert f"{where}.debit sprad: unknown shape, ignored" in warnings and len(warnings) == 4
+    assert all(
+        any(w.startswith(f"{where}.{s}:") for w in warnings) for s in ("calendar", "diagonal", "naked put")
+    )
+    for shape in ("calendar", "diagonal", "naked put", "credit spread"):
+        assert _rules.per_trade_risk_pct(cands, shape) == cands["per_trade_risk_pct"]
+
+
+def test_a_ruleset_from_before_the_shape_caps_reads_the_shared_one():
+    assert _rules.per_trade_risk_pct({"per_trade_risk_pct": 0.03}, "debit spread") == 0.03

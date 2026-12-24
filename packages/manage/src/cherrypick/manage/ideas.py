@@ -15,8 +15,8 @@ Five kinds, each its own `portfolio.ideas` block, one card each:
 - **short_dated_theta**: one trade paying over `max_share` of the book's theta from a short leg
   `within_days` or less from expiry: income that ends with the leg, paid for by its gamma. Modelled:
   closing it.
-- **trade_size**: trades whose downside is over the candidates' per-trade cap. Modelled: each resized
-  to the cap, which is the change it asks for.
+- **trade_size**: trades whose downside is over the candidates' per-trade cap (their shape's own where it
+  has one). Modelled: each resized to the cap, which is the change it asks for.
 - **call_side**: credit trades selling both sides where the short calls' IV is at most
   `max_call_put_iv` of the short puts': the cheap side sold for a like-sized loss. The suite's own
   credit-spread studies (2026-10-22, items 14-16) found call spreads lost at every delta. Modelled:
@@ -35,6 +35,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 from typing import Any
+
+from cherrypick.manage import rules as _rules
 
 ORDER = ("index_bucket", "short_dated_theta", "trade_size", "call_side", "expiry_cluster")
 WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
@@ -123,8 +125,13 @@ def suggest(
     if not cfg["enabled"] or not nlv or nlv <= 0:
         return []
     base = price({})
-    cap_pct = float(pcfg["candidates"]["per_trade_risk_pct"])
-    cap = cap_pct * nlv
+
+    def cap_pct(t: dict[str, Any]) -> float:
+        return _rules.per_trade_risk_pct(pcfg["candidates"], t.get("shape"))
+
+    def cap(t: dict[str, Any]) -> float:
+        return cap_pct(t) * nlv
+
     found: dict[str, dict[str, Any]] = {}
     closed: set[str] = set()  # trades an earlier card already models closing
 
@@ -142,7 +149,7 @@ def suggest(
             big = held[0]
             also = (
                 f" The {_what(big)} is over the per-trade cap on its own as well."
-                if -_down(big) > cap
+                if -_down(big) > cap(big)
                 else ""
             )
             n = _count(len(held))
@@ -211,23 +218,32 @@ def suggest(
     c = cfg["trade_size"]
     if c["enabled"]:
         over = sorted(
-            (t for t in trades if _down(t) is not None and -_down(t) > cap and _tid(t) not in closed),
+            (t for t in trades if _down(t) is not None and -_down(t) > cap(t) and _tid(t) not in closed),
             key=lambda t: _down(t),
         )
         if over:
-            scale = {id(leg): cap / -_down(t) for t in over for leg in t.get("legs") or []}
+            scale = {id(leg): cap(t) / -_down(t) for t in over for leg in t.get("legs") or []}
             sizes = [f"{_money(-_down(t))} ({_pct(-_down(t) / nlv)})" for t in over]
             each = f"the {_what(over[0])} can lose {sizes[0]}" + "".join(
                 f"{' and' if i == len(over) - 1 else ','} the {_what(t)} {s}"
                 for i, (t, s) in enumerate(zip(over[1:], sizes[1:], strict=True), start=1)
             )
             one = len(over) == 1
+            shares = {cap_pct(t) for t in over}
+            if len(shares) == 1:
+                limit = (
+                    f"over the cap of {_pct(cap_pct(over[0]))} of net liq a trade ({_money(cap(over[0]))})"
+                )
+                target = _money(cap(over[0]))
+            else:
+                own = ", ".join(f"{_pct(cap_pct(t))} for the {_what(t)} ({_money(cap(t))})" for t in over)
+                limit, target = f"over their caps as a share of net liq: {own}", "its own cap"
             found["trade_size"] = {
                 "key": "trade_size",
                 "header": f"The {_what(over[0])} is bigger than one trade should be"
                 if one
                 else f"{_count(len(over), True)} trades are bigger than one trade should be",
-                "subheader": f"{each}: over the cap of {_pct(cap_pct)} of net liq a trade ({_money(cap)})",
+                "subheader": f"{each}: {limit}",
                 "explanation": (
                     f"If {'this trade goes' if one else 'one of these goes'} fully wrong it costs "
                     "more than the plan allows any single idea to cost. Trading smaller (fewer "
@@ -237,7 +253,7 @@ def suggest(
                 ),
                 "trades": [_tid(t) for t in over],
                 "effect": _effect(
-                    base, price, scale, f"{'it' if one else 'each'} sized down to {_money(cap)}", moves, basis
+                    base, price, scale, f"{'it' if one else 'each'} sized down to {target}", moves, basis
                 ),
             }
 

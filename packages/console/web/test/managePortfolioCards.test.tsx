@@ -10,7 +10,7 @@ import type {
   ManageDeltaIdeas,
   ManagePortfolio,
 } from "@console/shared";
-import { AddingTradesCard, IncomeCard, netPrice } from "../src/pages/Live/IncomeCard";
+import { AddingTradesCard, IncomeCard, netPrice, perTradeCap } from "../src/pages/Live/IncomeCard";
 import {
   BandDial,
   BrokerCheckBody,
@@ -799,6 +799,14 @@ describe("IncomeCard", () => {
     expect(html).not.toContain("$1,067.00"); // never as risk, and no buying-power column (2026-10-21)
   });
 
+  it("draws a trade against the cap it was sized under, the shared one where the row carries none", () => {
+    const caps = income().caps;
+    expect(perTradeCap(caps, 10_000, 0.01)).toBe(100);
+    expect(perTradeCap(caps, 10_000, null)).toBe(300);
+    expect(perTradeCap(caps, 10_000)).toBe(300);
+    expect(perTradeCap(caps, null, 0.01)).toBeNull();
+  });
+
   it("states the caps the evaluation's ruleset set for this account, not fixed numbers", () => {
     const margin = render(
       <IncomeCard
@@ -809,6 +817,14 @@ describe("IncomeCard", () => {
     expect(margin).toContain("a short put&#x27;s strike 50% of net liq (margin)");
     expect(margin).toContain("no name over 20% of the theta");
     expect(margin).not.toContain("25%");
+    const shaped = render(
+      <IncomeCard
+        c={income({
+          caps: { perTradeRiskPct: 0.03, riskByShape: { "debit spread": 0.01 }, notionalPerNamePct: 0.25, maxNameThetaShare: 0.25 },
+        })}
+      />,
+    );
+    expect(shaped).toContain("one trade&#x27;s risk 3% of net liq (debit spread 1%)");
     // An evaluation with no ruleset embedded names no number rather than a default.
     const bare = render(<IncomeCard c={income({ caps: null })} />);
     expect(bare).toContain("a short put&#x27;s strike of net liq (cash)");
