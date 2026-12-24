@@ -282,7 +282,14 @@ export function TimelineCard({ mode, filter, arm }: { mode: TradingMode; filter:
         {niceTicks(tMin, tMax, 7).map((m) => (
           <g key={`t${m}`}>
             <line x1={X(m)} y1={pad.t} x2={X(m)} y2={height - pad.b} stroke={CHART_GRID} />
-            <text x={X(m)} y={height - 7} fontSize={9} fill={AXIS_MUTED} textAnchor="middle" fontFamily="var(--num-face)">
+            <text
+              x={X(m)}
+              y={height - 7}
+              fontSize={9}
+              fill={AXIS_MUTED}
+              textAnchor={m >= tMax ? "end" : "middle"}
+              fontFamily="var(--num-face)"
+            >
               {hhmm(m)}
             </text>
           </g>

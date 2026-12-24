@@ -2803,6 +2803,7 @@ select.text-input {
 
 .lock-gate {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-6);
 }
@@ -10634,6 +10635,12 @@ button.chip[aria-pressed][data-hue="special"],
   gap: var(--sp-4);
 }
 
+/* A phone-width card is narrower than the longest signal name, and the bar than its own date line. */
+.sb-chips .chip,
+.sb-bar .card-asof {
+  white-space: normal;
+}
+
 /* a trade card's spot slot can hold a company name, which wraps rather than running under the chips */
 .pos-card.tc-card .pos-card-spot {
   white-space: normal;
@@ -16887,7 +16894,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .bk-note { margin: 0.4rem 0 0; font-size: var(--fs-12); }
 .bk-grid + .bk-note { margin-top: 0.9rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
 @media (max-width: 520px) {
-  .sc-grid { grid-template-columns: 32px repeat(var(--sc-weeks), 82px); gap: var(--sp-4); }
+  .sc-grid { grid-template-columns: 32px repeat(var(--sc-weeks), 88px); gap: var(--sp-4); }
   .sc-wd, .sc-grid > .sc-hd:first-child { margin-right: -4px; }
   .sc-v { font-size: var(--fs-11); }
   .sc-t { font-size: var(--fs-11); padding: 2px 4px; }

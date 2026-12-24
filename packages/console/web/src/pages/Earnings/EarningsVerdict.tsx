@@ -179,7 +179,7 @@ function EdgeChart({ arms, hrefFor }: { arms: VerdictArm[]; hrefFor: (arm: strin
                 <text x={8} y={textY} fontSize={13} fill="var(--text)">
                   {armLabel(a)}
                   {narrow && (
-                    <tspan {...AXIS_FONT} fontSize={11} dx={8}>
+                    <tspan {...AXIS_FONT} fontFamily="var(--text-face)" fontSize={11} dx={8}>
                       {count}
                     </tspan>
                   )}
