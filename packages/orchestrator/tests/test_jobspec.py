@@ -8,6 +8,7 @@ conservative catchup after sleep/hibernate, and interval jobs that never burst-c
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -446,6 +447,7 @@ def test_derive_full_suite_job_table():
         "symbol-events",
         "excursions-meic",
         "attribution-meic",
+        "automations-events",
         "automations-replay",
         "earnings-moves",
         "fetch-headlines",
@@ -1962,6 +1964,26 @@ def test_symbol_events_run_daily_before_the_inventory_and_read_dolt_only_where_i
     cfg["capabilities"]["dolt"] = False
     no_dolt = {j.id: j for j in derive(cfg)[0]}["symbol-events"]
     assert no_dolt.enabled and no_dolt.argv[-1] == "--no-dolt"
+
+
+def test_automations_events_are_rebuilt_daily_between_the_fred_fetch_and_the_entry_windows():
+    """scripts/fetch_market_files.py writes FRED's history; the event file is folded from it, and its
+    Sentiment coverage ends on the build day."""
+    cfg = suite_cfg()
+    cfg["modules"]["automations"] = {"enabled": True, "path": "C:/repo/packages/automations"}
+    launcher = str(Path(__file__).resolve().parents[1] / "run.py")  # a real one, to find the script
+    now = datetime(2026, 11, 18, 8, 0, tzinfo=ZoneInfo("America/New_York"))
+    derived, errors = jobspec.derive_jobs(cfg, pythonw="pythonw", launcher=launcher, now=now, pipelines=False)
+    assert errors == {}
+    jobs = {j.id: j for j in derived}
+    job = jobs["automations-events"]
+    assert job.enabled and job.kind == jobspec.KIND_DAILY and not job.trading_days_only
+    assert Path(job.argv[1]).parts[-4:] == ("packages", "backtest", "scripts", "event_history_item75.py")
+    assert Path(job.argv[1]).is_file() and len(job.argv) == 2
+    assert jobs["market-files"].at_et < job.at_et < "09:30"  # the morning FRED fetch, then the windows
+    assert jobspec.RETRY_ON_FAILURE["automations-events"] == 1
+    off = {j.id: j for j in derive(suite_cfg())[0]}["automations-events"]
+    assert not off.enabled and off.enabled_reason == "automations module disabled"
 
 
 def test_income_chains_keeps_its_stdout():
