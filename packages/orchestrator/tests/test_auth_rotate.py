@@ -106,22 +106,37 @@ def test_a_resident_outside_its_window_reports_no_new_pid(monkeypatch):
     assert out["targets"][0]["new_pid"] is None and out["targets"][0]["state"] == "outside window"
 
 
-def test_the_job_table_is_derived_with_today_s_arm_records(monkeypatch):
-    """A resident that runs only beside a valid arm record holds the old token too."""
-    seen = {}
+def test_an_armed_live_companion_is_named_and_never_restarted(monkeypatch):
+    """MEIC's order-alert daemon spawns a live tick as its child, and a restart ends the whole tree:
+    restarting it could kill a tick mid-order. It keeps the old token, so the answer says so."""
+    companion = NS(
+        id="meic-alert-daemon.margin",
+        argv=("py", "-m", "cherrypick.meic.alert_daemon", "--login", "margin"),
+        kind=js.KIND_RESIDENT,
+        enabled=True,
+    )
+    records = {"meic.margin": {"companions": {"alert-daemon": {}}}}
     monkeypatch.setattr(holds, "is_held", lambda name: None)
-    monkeypatch.setattr(authops.supervisor, "read_arm_records", lambda cfg: {"ladder": {"date": "x"}})
-    monkeypatch.setattr(authops.jobspec, "derive_jobs", lambda cfg, **kw: seen.update(kw) or (JOBS, {}))
+    monkeypatch.setattr(authops.supervisor, "read_arm_records", lambda cfg: records)
+    monkeypatch.setattr(
+        authops.jobspec,
+        "derive_jobs",
+        lambda cfg, arm_records=None, **kw: ([*JOBS, companion] if arm_records else JOBS, {}),
+    )
+    restarted = []
     out = authops.rotate(
         {},
         "margin",
         child=lambda lg: OK,
         streamers=[],
-        restart_job=lambda name: {"ok": True, "old_pid": 1, "new_pid": 2},
+        restart_job=lambda name: restarted.append(name) or {"ok": True, "old_pid": 1, "new_pid": 2},
         restart_daemon=lambda name: {},
     )
-    assert seen["arm_records"] == {"ladder": {"date": "x"}}
-    assert [t["name"] for t in out["targets"]] == ["account-alerts.margin"]
+    assert restarted == ["account-alerts.margin"]
+    assert out["ok"] is True
+    (left,) = [t for t in out["targets"] if t.get("not_restarted")]
+    assert left["name"] == "meic-alert-daemon.margin"
+    assert "restart meic-alert-daemon.margin" in left["not_restarted"]
 
 
 def test_the_rotate_child_inherits_the_terminal_and_only_its_answer_is_read(monkeypatch):

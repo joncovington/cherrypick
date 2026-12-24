@@ -99,7 +99,8 @@ lines through `core.redact` and puts them in `supervisor.log` and the registry a
   `core.auth check` per login and reports under the hold's key, `auth.<login>`. `auth-rotate` runs
   `core.auth rotate` with the terminal inherited, so no value reaches this process, and on a saved,
   verified pair restarts the login's enabled residents (`authhold.login_of`) and streamer
-  (`login_of_streamer`), never an interval or daily job, skipping a non-auth hold.
+  (`login_of_streamer`), never an interval or daily job, skipping a non-auth hold and naming, not
+  restarting, an arm record's companion.
 - **Duplicates**: the watchdog reads the OS process list and reports two instances of one job's
   command line (WARN; CRITICAL for a `--live` argv). A launcher and its child are one instance.
   `doctor` (`orchestrator/procscan.py`, not under `--fast`) adds two copies of a streamer (FAIL) and

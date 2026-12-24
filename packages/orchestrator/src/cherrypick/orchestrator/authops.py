@@ -12,7 +12,9 @@ refused login is one conversation however it was found.
 before anything is saved, then restarts what runs on that login: each enabled resident job whose
 command names it (`main` = no `--login`) and that login's streamer. Interval and daily jobs get no
 restart (owner's call, 2026-12-23): a `<module>-live` tick is a new process that reads the new token
-on its next run, and a restart would force a tick. A job held on purpose stays held; an auth hold
+on its next run, and a restart would force a tick. A resident that runs only beside an armed live
+loop (an arm record's companion, MEIC's order-alert daemon) is named and left alone too: it starts
+live ticks as its children, and a restart ends its whole tree. A job held on purpose stays held; an auth hold
 for the login is released by the restart.
 """
 
@@ -118,6 +120,17 @@ def targets(login: str, jobs: Iterable[Any], streamers: Iterable[str]) -> list[t
     return out
 
 
+def _derive(cfg: dict[str, Any], arm_records: dict[str, Any] | None) -> list[Any]:
+    jobs, _ = jobspec.derive_jobs(
+        cfg,
+        pythonw=cfgmod.pythonw_exe(),
+        launcher=str(cfgmod.ROOT / "run.py"),
+        now=timeutil.now_et(cfg.get("timezone", "America/New_York")),
+        arm_records=arm_records,
+    )
+    return jobs
+
+
 def rotate(
     cfg: dict[str, Any],
     login: str,
@@ -135,14 +148,12 @@ def rotate(
     ans = child(login)
     if not (ans.get("ok") and ans.get("saved")):
         return {"ok": False, "login": login, "child": ans, "targets": []}
+    companions: list[str] = []
     if jobs is None:
-        jobs, _ = jobspec.derive_jobs(
-            cfg,
-            pythonw=cfgmod.pythonw_exe(),
-            launcher=str(cfgmod.ROOT / "run.py"),
-            now=timeutil.now_et(cfg.get("timezone", "America/New_York")),
-            arm_records=supervisor.read_arm_records(cfg),
-        )
+        jobs = _derive(cfg, None)
+        known = {j.id for j in jobs}
+        armed = _derive(cfg, supervisor.read_arm_records(cfg))
+        companions = [n for _, n in targets(login, (j for j in armed if j.id not in known), ())]
     if streamers is None:
         streamers = list(cfgmod.streamer_specs(cfg))
     done: list[dict[str, Any]] = []
@@ -153,6 +164,14 @@ def rotate(
             continue
         rec = restart_job(name) if kind == "job" else restart_daemon(name)
         done.append({"name": name, **{k: rec.get(k) for k in ("ok", "old_pid", "new_pid", "state", "error")}})
+    done += [
+        {
+            "name": name,
+            "not_restarted": "beside an armed live loop, and a restart could end a live tick it started; "
+            f"it holds the old token until `cherrypick restart {name}`",
+        }
+        for name in companions
+    ]
     return {
         "ok": all(t.get("ok", True) for t in done),
         "login": login,
