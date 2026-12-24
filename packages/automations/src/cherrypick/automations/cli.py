@@ -40,6 +40,9 @@ is read-only.
     builder   every automation block by block, each block's backtest label, its start, forward rule,
                backtest suggestion and pinned reference run (the console's Builder page). Config and the
                registry's cache only
+    readiness  each automation's three readiness items (JSON on stdin: runs, the finished Builder results
+               by automation): a run of it as saved, a pinned reference, the calendar speaking today
+               for the labels its skips read. A warning only. Writes nothing
     draft      the Builder's check of one edited automation (JSON on stdin: name, automation): its
                problems, the entry a save would write (always off, its register label kept as stored)
                and its Builder row. Without `automation`, the automation as an editor starts from it.
@@ -423,6 +426,32 @@ def cmd_builder(args) -> int:
     )
 
 
+def cmd_readiness(args) -> int:
+    """Each automation's readiness (JSON on stdin: {runs: {automation: [finished Builder results, each
+    with the automation it stored]}}; without `runs` the run item reads unknown). Reads only."""
+    import sys
+
+    from cherrypick.core.clock import now_et
+
+    from . import events, readiness, references
+
+    try:
+        req = json.loads(sys.stdin.read() or "{}")
+    except ValueError as e:
+        return _print({"ok": False, "error": f"stdin is not JSON: {e}"}) or 1
+    runs = req.get("runs") if isinstance(req, dict) else None
+    config = config_mod.load_config(args.config)
+    arms = config_mod.load_arms(config)
+    try:
+        pinned = references.references(config)
+    except ValueError:
+        pinned = None
+    calendar = events.load_calendar((config.get("events") or {}).get("path"))
+    today = now_et().date()
+    rows = readiness.read(arms, runs if isinstance(runs, dict) else None, pinned, calendar, today)
+    return _print({"ok": True, "date": today.isoformat(), "automations": rows})
+
+
 def cmd_draft(args) -> int:
     import sys
 
@@ -634,6 +663,7 @@ def main(argv=None) -> int:
     p.add_argument("file")
     p.set_defaults(fn=cmd_replay)
     sub.add_parser("builder").set_defaults(fn=cmd_builder)
+    sub.add_parser("readiness").set_defaults(fn=cmd_readiness)
     sub.add_parser("draft").set_defaults(fn=cmd_draft)
     sub.add_parser("builder-schema").set_defaults(fn=cmd_builder_schema)
     sub.add_parser("scout-catalog").set_defaults(fn=cmd_scout_catalog)

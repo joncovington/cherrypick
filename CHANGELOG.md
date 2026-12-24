@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **Automations can say whether one is ready to switch on.** `automations cli readiness` answers three
+  things per automation: a finished explore run of it as saved, a pinned reference, and the calendar
+  speaking today for the labels its skips read. `backtest read automation-specs` gives it the finished
+  runs. A read only: nothing is blocked, and no page shows it yet.
 - **Arming refuses while the halt flag is up, on every route.** `live_loop --arm` and `--install-task`
   in every live module now refuse under a halt, as the console already did, and `/live-meic-start`,
   `/live-flies-start`, `/live-bwb-start` and `/live-ladder-start` stop instead of clearing it. Clear the
