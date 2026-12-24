@@ -1,6 +1,19 @@
-import type { LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
+import type {
+  AutomationReadiness,
+  BuilderAutomation,
+  BuilderRuns,
+  BuilderSchema,
+  Grids,
+  IdeaSearches,
+  LibraryBoard,
+  LibraryResult,
+  LibraryRow,
+  ResearchTask,
+  VariantBatches,
+} from "@console/shared";
+import { changeLine, stoppedByPreflight } from "../Builder/BuilderRunCard";
 import { ordinal } from "../../lib/format";
-import { list, obj } from "../Builder/specWords";
+import { entrySegs, list, obj } from "../Builder/specWords";
 import { runParam } from "../../lib/runRef";
 
 /**
@@ -250,6 +263,17 @@ export function shapeWords(a: Obj | null): string {
   return days === "" ? structureOf(a) : `${structureOf(a)} · ${days}`;
 }
 
+/** The entry in the Builder's own sentence, without its leading verb: the column already says it is the entry. */
+export function entryWords(schema: BuilderSchema | null, a: Obj | null): string {
+  if (a === null) return "—";
+  const words = schema?.words;
+  if (schema === null || words === undefined) return "—";
+  const text = entrySegs(words, schema, obj(a["entry"]))
+    .map((s) => s.t)
+    .join("");
+  return text.replace(/^Enters? /, "");
+}
+
 export function firstSentence(text: string): string {
   const m = /^(.+?[.!?])(\s|$)/.exec(text);
   return m ? m[1]! : text;
@@ -293,4 +317,275 @@ export function selectionOf(board: LibraryBoard, picked: Set<string>): { count: 
     .join("; ");
   const href = `/compare/settings?${picks.map((p) => `r=${encodeURIComponent(runParam({ kind: "library", result: p.r.name, point: p.row.id }))}`).join("&")}`;
   return { count: picks.length, named, href };
+}
+
+// ---------------------------------------------------------------------------------- hand-built
+/**
+ * The Hand-built tab (#1774): the saved automations no register row names, each with its last run and
+ * where its testing stands. Nothing here is a figure: a run is its kind, its status and its time, read
+ * from the research queue's rows and the readiness read, so a licensed run counts by its status alone.
+ */
+
+/** The tab's id, in the address too. */
+export const HAND_BUILT = "hand-built";
+/** The tab of candidates our data did not cover. */
+export const UNCOVERED = "uncovered";
+export type ShownTab = LibraryTab | typeof HAND_BUILT | typeof UNCOVERED;
+const SHOWN_TABS: readonly ShownTab[] = ["worth", "declared", "out", HAND_BUILT, UNCOVERED];
+
+/** The tab the address names; the first tab where it names none we have. */
+export function tabOf(params: URLSearchParams): ShownTab {
+  const asked = params.get("tab");
+  return SHOWN_TABS.find((t) => t === asked) ?? "worth";
+}
+
+/** The address on another tab: every other parameter kept, the open automation dropped. */
+export function withTab(params: URLSearchParams, tab: ShownTab): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete("automation");
+  if (tab === "worth") next.delete("tab");
+  else next.set("tab", tab);
+  return next;
+}
+
+/** The address with one hand-built automation open, or none. */
+export function withAutomation(params: URLSearchParams, name: string | null): URLSearchParams {
+  const next = new URLSearchParams(params);
+  if (name === null) next.delete("automation");
+  else next.set("automation", name);
+  return next;
+}
+
+/** The hand-built automation the address opens: one on the tab, by its exact name, or none. */
+export function openOf(params: URLSearchParams, names: string[]): string | null {
+  const asked = params.get("automation");
+  return tabOf(params) === HAND_BUILT && asked !== null && names.includes(asked) ? asked : null;
+}
+
+/** A saved automation's rule as its blocks hold it, for the structure and entry words. */
+export function ruleOf(a: BuilderAutomation): Obj {
+  return Object.assign({ symbol: a.symbol }, ...a.blocks.map((b) => b.keys)) as Obj;
+}
+
+/** The queue's study of each kind of test, and the word the tab uses for it. */
+const RUN_KINDS: Record<string, string> = { builder: "explore", ideas: "ideas", grid: "settings", variants: "variants" };
+
+/** The ten digits that end a run's name: when it was queued, and the order the tab sorts on. */
+const stampOf = (name: string): string => /(\d{10})(-ask)?$/.exec(name)?.[1] ?? "";
+
+export interface HandRun {
+  kind: string;
+  status: string;
+  stamp: string;
+}
+
+export type HandState = "testing" | "failed" | "reference" | "run" | "none";
+
+export interface HandBuilt {
+  name: string;
+  symbol: string;
+  /** The automation as the Builder read gave it, for its panel. */
+  saved: BuilderAutomation;
+  /** Its rule, for the structure and entry words. */
+  automation: Obj;
+  last: HandRun | null;
+  state: HandState;
+  /** Failed runs nothing has retried, dismissed or resolved. */
+  failed: number;
+}
+
+const LIVE = new Set(["queued", "running"]);
+/** A run that ended without finishing and that nothing has retried, dismissed or resolved. */
+const unresolved = (t: ResearchTask): boolean =>
+  (t.status === "failed" || t.status === "stopped") && (t.failure == null || t.failure.state === "open");
+/** A queue row's run: its step without the suffix of a batch's model call, so a batch's two rows are one. */
+const runOf = (step: string): string => step.replace(/-ask$/, "");
+
+/** The saved automations with no register row and not retired, newest run first. `tasks` are the research
+ *  queue's rows (it keeps the newest only), `readiness` says whether a finished run exists. */
+export function handBuilt(
+  automations: BuilderAutomation[],
+  retired: Set<string>,
+  tasks: ResearchTask[],
+  readiness: Record<string, AutomationReadiness> | undefined,
+): HandBuilt[] {
+  const mine = automations.filter((a) => a.register === null && !retired.has(a.name));
+  const names = new Set(mine.map((a) => a.name));
+  const byName = new Map<string, ResearchTask[]>();
+  for (const t of tasks) {
+    if (!(t.study in RUN_KINDS)) continue;
+    const m = /^(.+)-\d{10}(-ask)?$/.exec(t.step);
+    if (m === null || !names.has(m[1]!)) continue;
+    byName.set(m[1]!, [...(byName.get(m[1]!) ?? []), t]);
+  }
+  const rows = mine.map((a): HandBuilt => {
+    const own = byName.get(a.name) ?? [];
+    const failedRuns = new Set(own.filter(unresolved).map((t) => `${t.study} ${runOf(t.step)}`));
+    // A batch's replay waits behind its model call for good once that call has failed: not a test going.
+    const live = own.filter((t) => LIVE.has(t.status) && !failedRuns.has(`${t.study} ${runOf(t.step)}`));
+    const runs: HandRun[] = own
+      .filter((t) => t.status !== "cancelled" && (!LIVE.has(t.status) || live.includes(t)))
+      .map((t) => ({ kind: RUN_KINDS[t.study]!, status: t.status, stamp: stampOf(t.step) }));
+    // A finished explore run the queue may no longer hold. A licensed one withheld has no name to
+    // read a time from, and still counts by its status.
+    const read = readiness?.[a.name]?.run;
+    if (read !== undefined && (read.run !== null || read.state === "withheld")) {
+      runs.push({ kind: "explore", status: "done", stamp: read.run === null ? "" : stampOf(read.run) });
+    }
+    // Newest first; at one stamp a queue row (it comes first) says more than the finished run it became.
+    const last = runs.reduce<HandRun | null>((best, r) => (best === null || r.stamp > best.stamp ? r : best), null);
+    const failed = failedRuns.size;
+    const state: HandState =
+      live.length > 0
+        ? "testing"
+        : failed > 0
+          ? "failed"
+          : a.reference !== null
+            ? "reference"
+            : runs.some((r) => r.status === "done")
+              ? "run"
+              : "none";
+    return { name: a.name, symbol: a.symbol, saved: a, automation: ruleOf(a), last, state, failed };
+  });
+  return rows.sort((x, y) => {
+    const a = x.last?.stamp ?? "";
+    const b = y.last?.stamp ?? "";
+    return a === b ? x.name.localeCompare(y.name) : a < b ? 1 : -1;
+  });
+}
+
+/** "explore · running"; "none yet" for an automation never run. */
+export function lastRunWords(last: HandRun | null): string {
+  return last === null ? "none yet" : `${last.kind} · ${last.status}`;
+}
+
+export function stateWords(h: HandBuilt): string {
+  if (h.state === "testing") return "testing";
+  if (h.state === "failed") return `${h.failed} failed ${h.failed === 1 ? "run" : "runs"}`;
+  if (h.state === "reference") return "reference pinned";
+  return h.state === "run" ? "run, no reference" : "not run";
+}
+
+/** The failed runs across the tab that nothing has answered yet. */
+export function failedRuns(rows: HandBuilt[]): number {
+  return rows.reduce((n, r) => n + r.failed, 0);
+}
+
+// ---------------------------------------------------------------------------------- the panel's runs
+export interface PanelRun {
+  key: string;
+  stamp: string;
+  kind: "explore run" | "find ideas" | "try settings" | "suggest variants";
+  /** What an explore run changed from the one before; null for another kind or an unfinished run. */
+  change: string | null;
+  sizing: "one contract" | "as saved" | null;
+  status: string;
+  note: string | null;
+  /** A finished explore run's own figures; null on every other row. */
+  trades: number | null;
+  net: number | null;
+  /** The finished explore run this row opens, or null. */
+  run: string | null;
+  /** A failed explore run the pre-flight stopped: Run anyway is offered. */
+  preflight: boolean;
+}
+
+/** Failed rows listed per kind, as each kind's own list showed. */
+const FAILED_SHOWN = 3;
+
+interface AnyTask {
+  id: number | null;
+  status: string;
+  note: string | null;
+  /** A variant batch's part: its model call, or the replay that waits behind it. */
+  part?: "ask" | "replay";
+}
+
+/** A kind's unfinished and failed queue rows, one row a run. A finished row makes none: its result does,
+ *  where the server sent one, so a licensed result withheld has no row here. A run whose result arrived
+ *  has none either: it was retried and finished. */
+function taskRows(kind: PanelRun["kind"], tasks: Array<AnyTask & { name: string }>, finished: string[] = []): PanelRun[] {
+  const row = (t: AnyTask & { name: string }): PanelRun => ({
+    key: `${kind} ${t.name} ${String(t.id ?? "")}`,
+    stamp: stampOf(t.name),
+    kind,
+    change: null,
+    sizing: null,
+    status: t.status,
+    note: t.note,
+    trades: null,
+    net: null,
+    run: null,
+    preflight: kind === "explore run" && t.status === "failed" && stoppedByPreflight(t.note),
+  });
+  const ended = (t: AnyTask) => t.status === "failed" || t.status === "stopped";
+  // A batch's replay stays queued behind a model call that failed: the failure is what happened.
+  const askFailed = new Set(tasks.filter((t) => t.part === "ask" && ended(t)).map((t) => t.name));
+  const live = tasks.filter((t) => LIVE.has(t.status) && !askFailed.has(t.name));
+  const liveNames = new Set(live.map((t) => t.name));
+  const failed = tasks.filter((t) => ended(t) && !liveNames.has(t.name) && !finished.includes(t.name));
+  const seen = new Set<string>();
+  const once = (t: { name: string }) => !seen.has(t.name) && seen.add(t.name) !== undefined;
+  return [...live.filter(once), ...failed.filter(once).slice(0, FAILED_SHOWN)].map(row);
+}
+
+function doneRow(kind: PanelRun["kind"], name: string): PanelRun {
+  return {
+    key: `${kind} ${name}`,
+    stamp: stampOf(name),
+    kind,
+    change: null,
+    sizing: null,
+    status: "done",
+    note: null,
+    trades: null,
+    net: null,
+    run: null,
+    preflight: false,
+  };
+}
+
+/** One automation's explore runs, idea searches, settings grids and variant batches as one list, newest
+ *  first, from the four list reads as the server sent them. */
+export function panelRuns(
+  runs: BuilderRuns | undefined,
+  ideas: IdeaSearches | undefined,
+  grids: Grids | undefined,
+  variants: VariantBatches | undefined,
+): PanelRun[] {
+  const finished = (runs?.runs ?? []).map((r, i, all): PanelRun => ({
+    ...doneRow("explore run", r.run),
+    change: changeLine(r.changes, i < all.length - 1),
+    sizing: r.sizing === "one_contract" ? "one contract" : "as saved",
+    trades: Object.values(r.summary)[0]?.trades ?? null,
+    net: r.net,
+    run: r.run,
+  }));
+  const rows = [
+    ...taskRows(
+      "explore run",
+      (runs?.tasks ?? []).map((t) => ({ ...t, name: t.run })),
+      runs?.runs.map((r) => r.run),
+    ),
+    ...finished,
+    ...taskRows(
+      "find ideas",
+      (ideas?.tasks ?? []).map((t) => ({ ...t, name: t.search })),
+      ideas?.searches.map((s) => s.name),
+    ),
+    ...(ideas?.searches ?? []).map((s) => doneRow("find ideas", s.name)),
+    ...taskRows(
+      "try settings",
+      (grids?.tasks ?? []).map((t) => ({ ...t, name: t.grid })),
+      grids?.grids.map((g) => g.name),
+    ),
+    ...(grids?.grids ?? []).map((g) => doneRow("try settings", g.name)),
+    ...taskRows(
+      "suggest variants",
+      (variants?.tasks ?? []).map((t) => ({ ...t, name: t.batch })),
+      variants?.batches.map((b) => b.name),
+    ),
+    ...(variants?.batches ?? []).map((b) => doneRow("suggest variants", b.name)),
+  ];
+  return rows.sort((a, b) => (a.stamp === b.stamp ? a.key.localeCompare(b.key) : a.stamp < b.stamp ? 1 : -1));
 }

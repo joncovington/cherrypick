@@ -70,7 +70,7 @@ export function IdeaSearchList({ data, onOpen }: { data: IdeaSearches; onOpen: (
   );
 }
 
-function Action({
+export function Action({
   row,
   busy,
   onDeclare,
