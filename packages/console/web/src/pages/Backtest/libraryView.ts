@@ -559,6 +559,20 @@ function doneRow(kind: PanelRun["kind"], name: string): PanelRun {
   };
 }
 
+/** The result of one kind the panel draws: the one a row opened while the list still holds it, else the
+ *  newest. */
+export function shownResult(all: Array<{ name: string }>, picked: string[]): string | null {
+  const opened = all.find((x) => picked.includes(x.name));
+  if (opened !== undefined) return opened.name;
+  return all.reduce<string | null>((best, x) => (best === null || stampOf(x.name) > stampOf(best) ? x.name : best), null);
+}
+
+/** The picks once a row opens `result`: one a kind, so an earlier pick of its kind gives way. */
+export function withPicked(picked: string[], kinds: Array<Array<{ name: string }> | undefined>, result: string): string[] {
+  const kind = kinds.find((all) => all?.some((x) => x.name === result)) ?? [];
+  return [...picked.filter((p) => !kind.some((x) => x.name === p)), result];
+}
+
 /** One automation's explore runs, idea searches, settings grids and variant batches as one list, newest
  *  first, from the four list reads as the server sent them. */
 export function panelRuns(

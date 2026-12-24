@@ -46,7 +46,9 @@ import {
   panelRuns,
   retiredNames,
   shapeWords,
+  shownResult,
   stateWords,
+  withPicked,
   type HandBuilt,
   type PanelRun,
 } from "./libraryView";
@@ -163,7 +165,7 @@ export function HandBuiltList({
                   <b>{r.name}</b>
                 </button>
                 <div className="muted lib-sm lib-under">
-                  {r.saved.register === null ? "hand-built" : r.from} ·{" "}
+                  {r.saved.register === null ? "hand-built · " : <span className="hb-from-under">{r.from} · </span>}
                   <Link to={`/automations/builder?automation=${encodeURIComponent(r.name)}`}>open in builder ›</Link>
                 </div>
               </div>
@@ -596,9 +598,6 @@ function Whole({ onClose, children }: { onClose: () => void; children: ReactNode
   );
 }
 
-const newestName = <T extends { name: string }>(all: T[]): string | null =>
-  all.reduce<string | null>((best, x) => (best === null || x.name.slice(-10) > best.slice(-10) ? x.name : best), null);
-
 const HOLDOUT = (what: string) => `Test this ${what} on the held-out sessions? Each ${what} gets one test, and every use is logged.`;
 const survive = (n: number) => `${n} survive${n === 1 ? "s" : ""}`;
 
@@ -764,15 +763,10 @@ export function TestPanel({ a }: { a: BuilderAutomation }) {
       </div>
     );
   }
-  const shownOf = (all: Array<{ name: string }>) => all.find((x) => picked.includes(x.name))?.name ?? newestName(all);
-  const idea = shownOf(ideas?.searches ?? []);
-  const grid = shownOf(grids?.grids ?? []);
-  const batch = shownOf(variants?.batches ?? []);
-  // One picked result a kind: opening another of the same kind replaces it.
-  const show = (result: string) => {
-    const kind = [ideas?.searches, grids?.grids, variants?.batches].find((all) => all?.some((x) => x.name === result)) ?? [];
-    setPicked((was) => [...was.filter((p) => !kind.some((x) => x.name === p)), result]);
-  };
+  const idea = shownResult(ideas?.searches ?? [], picked);
+  const grid = shownResult(grids?.grids ?? [], picked);
+  const batch = shownResult(variants?.batches ?? [], picked);
+  const show = (result: string) => setPicked((was) => withPicked(was, [ideas?.searches, grids?.grids, variants?.batches], result));
   const state = (l: { tasks: Array<{ status: string }>; withheld: number; results_unavailable: boolean } | undefined, results: number) =>
     l === undefined ? undefined : { tasks: l.tasks, results, withheld: l.withheld, unavailable: l.results_unavailable };
   return (

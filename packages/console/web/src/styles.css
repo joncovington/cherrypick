@@ -16920,6 +16920,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .hb-sym { font-family: var(--num-face); }
 .hb-name a { white-space: nowrap; }
 .hb-entry-under { display: none; }
+.hb-from-under { display: none; }
 .hb-state .chip { white-space: normal; }
 .hb-open { padding: 0 10px 14px; }
 .hb-panel { border: 1px solid var(--accent); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--surface-sunken); min-width: 0; }
@@ -16952,6 +16953,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
   .hb-row { grid-template-columns: minmax(0, 1.8fr) 64px minmax(0, 1.1fr) minmax(0, 1fr) 132px; }
   .hb-from, .hb-entry { display: none; }
   .hb-entry-under { display: block; }
+  .hb-from-under { display: inline; }
   .hb-run { grid-template-columns: 104px minmax(0, 1.2fr) 48px 84px minmax(0, 1fr); }
   .hb-run-head > :last-child { display: none; }
   .hb-acts { grid-column: 1 / -1; }

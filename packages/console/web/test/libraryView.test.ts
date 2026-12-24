@@ -39,6 +39,8 @@ import {
   withAutomation,
   openOf,
   panelRuns,
+  shownResult,
+  withPicked,
   type LibraryFilters,
 } from "../src/pages/Backtest/libraryView";
 import { ordinal } from "../src/lib/format";
@@ -367,7 +369,7 @@ describe("the tabs, the filters and the sort", () => {
   });
 });
 
-/** The Hand-built tab (#1774): saved automations with no register row, on invented names only. */
+/** The Hand-built tab (#1774): every saved automation not retired, on invented names only. */
 describe("the hand-built tab", () => {
   const saved = (name: string, extra: Partial<BuilderAutomation> = {}): BuilderAutomation => ({
     name,
@@ -559,6 +561,24 @@ describe("the panel's runs", () => {
       "try settings: grid-xyz-a-3001010500",
       "try settings: grid-xyz-a-3001010400",
     ]);
+  });
+
+  it("draws the newest result of a kind until a row opens an older one, one pick a kind", () => {
+    const grids = [{ name: "grid-xyz-a-3001010400" }, { name: "grid-xyz-a-3001010500" }];
+    const batches = [{ name: "variants-xyz-a-3001010600" }, { name: "variants-xyz-a-3001010700" }];
+    expect(shownResult(grids, [])).toBe("grid-xyz-a-3001010500");
+    expect(shownResult([], ["grid-xyz-a-3001010400"])).toBeNull();
+    let picked = withPicked([], [grids, batches, undefined], "grid-xyz-a-3001010400");
+    expect(shownResult(grids, picked)).toBe("grid-xyz-a-3001010400");
+    // The other kind still draws its newest, and its own pick leaves the grid's alone.
+    expect(shownResult(batches, picked)).toBe("variants-xyz-a-3001010700");
+    picked = withPicked(picked, [grids, batches], "variants-xyz-a-3001010600");
+    expect(picked).toEqual(["grid-xyz-a-3001010400", "variants-xyz-a-3001010600"]);
+    // Opening the newest again replaces the older pick of its kind.
+    picked = withPicked(picked, [grids, batches], "grid-xyz-a-3001010500");
+    expect(picked).toEqual(["variants-xyz-a-3001010600", "grid-xyz-a-3001010500"]);
+    // A pick the list no longer holds gives way to the newest.
+    expect(shownResult([grids[1]!], ["grid-xyz-a-3001010400"])).toBe("grid-xyz-a-3001010500");
   });
 
   it("makes no row from a finished task: a withheld licensed result has none", () => {
