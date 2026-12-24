@@ -890,3 +890,7 @@ file. The early items' provisional looks and pass tests are in
 ### 170. A PMCC on liquid equity ETFs entered only when the daily RSI dips below 30, against the same PMCC every month
 
 [Declaration](items/item170.md)
+
+### 172. A debit spread against the credit spread on the same chart-setup entries, when a name's own IV rank is low
+
+[Declaration](items/item172.md)
