@@ -7,8 +7,11 @@ Public dates only, nothing licensed, and no network: it folds the calendar files
 (`<home>/data/market-files/calendar/`, written by `scripts/fetch_market_files.py`) into
 `<home>/data/public/item75/events.json` with, per label, the date ranges it speaks for:
 
-- **CPI**: the release dates FRED has given the suite (`fred_history.json`), covering exactly the ranges
-  that file covers. Before them the label is unknown. To extend it, seed the history once with
+- **CPI**: the release dates FRED has given the suite (`fred_history.json`), covering the ranges that file
+  covers, except ahead of the build day: FRED lists a release only once it is scheduled, so the fetch window
+  can run past the last listed date. Coverage ends at the later of the build day and the last listed CPI date
+  plus 21 days (releases are never that close together), and never past the fetch's own range. Beyond it, and
+  before the history, the label is unknown. To extend the history, seed the history once with
   `python scripts/fetch_market_files.py fred-history --since 2022-05-01` (needs the FRED key; a read-only
   GET of FRED's release calendar). BLS refuses scripted access to its own schedule, and this does not work
   around it.
@@ -36,6 +39,8 @@ from cherrypick.core.jsonio import write_text_atomic
 
 FIRST_YEAR = 2022
 CPI_NAME = "Consumer Price Index"
+#: Days past the last listed CPI release that no further one can fall in.
+CPI_CLEAR_DAYS = 21
 
 
 def _read(path: Path):
@@ -45,8 +50,10 @@ def _read(path: Path):
         return None
 
 
-def cpi(fred_history: dict | None) -> tuple[list[str], list[list[str]]]:
-    """(release dates, covered ranges) from FRED's history file."""
+def cpi(fred_history: dict | None, today: date) -> tuple[list[str], list[list[str]]]:
+    """(release dates, covered ranges) from FRED's history file. A range ends no later than the later of
+    `today` and the last listed release plus `CPI_CLEAR_DAYS`; a range wholly after that is dropped. Days
+    up to `today` are covered exactly as the fetch covered them."""
     if not isinstance(fred_history, dict):
         return [], []
     days = sorted(
@@ -56,7 +63,9 @@ def cpi(fred_history: dict | None) -> tuple[list[str], list[list[str]]]:
             if isinstance(r, dict) and r.get("name") == CPI_NAME and r.get("at")
         }
     )
-    return days, [list(r) for r in fred_history.get("coverage") or []]
+    listed = date.fromisoformat(days[-1]) + timedelta(days=CPI_CLEAR_DAYS) if days else today
+    cap = max(today, listed).isoformat()
+    return days, [[a, min(b, cap)] for a, b in fred_history.get("coverage") or [] if a <= cap]
 
 
 def sentiment(first_year: int, last_year: int, umich: dict | None) -> list[str]:
@@ -81,7 +90,7 @@ def sentiment(first_year: int, last_year: int, umich: dict | None) -> list[str]:
 
 
 def build(calendar_dir: Path, today: date) -> dict:
-    days, covered = cpi(_read(calendar_dir / "fred_history.json"))
+    days, covered = cpi(_read(calendar_dir / "fred_history.json"), today)
     start = f"{FIRST_YEAR}-01-01"
     umich = _read(calendar_dir / "umich.json")
     return {

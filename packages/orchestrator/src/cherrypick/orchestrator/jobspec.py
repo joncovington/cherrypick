@@ -133,6 +133,8 @@ CATCHUP_MINUTES = {
     "sources-inventory": 12 * 60,
     # Each symbol's earnings and ex-dividend dates, replaced whole from local stores: a late run is the same.
     "symbol-events": 12 * 60,
+    # The event-date file, rebuilt whole from the calendar files: a late run is the same file.
+    "automations-events": 12 * 60,
     # Prices whatever the store lacks, so a late run is the same run; the next night covers a missed one.
     "excursions-meic": 12 * 60,
     # Prices what the store lacks, in time-budgeted chunks: a late run is the same run, and the next
@@ -310,6 +312,7 @@ RETRY_ON_FAILURE = {
     "gold-bars": 2,
     "sources-inventory": 1,
     "symbol-events": 1,
+    "automations-events": 1,
     "technicals-iv-rank": 2,
     "technicals-dollar-volume": 2,
     "technicals-dividends": 2,
@@ -2702,6 +2705,31 @@ def derive_jobs(
         ),
     )
     auto = cfgmod.enabled_modules(cfg).get("automations")
+    add(
+        "automations-events",
+        lambda: JobSpec(
+            id="automations-events",
+            # The CPI and Sentiment dates the arms' event rules read, folded from the calendar files
+            # market-files fetched (`data/public/item75/events.json`). Sentiment's coverage ends on the
+            # build day, so without a daily run every later session reads it as unknown. Local files
+            # only. After the 07:45 market-files retry, before any entry window.
+            argv=(
+                pythonw,
+                os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.abspath(launcher))),
+                    "backtest",
+                    "scripts",
+                    "event_history_item75.py",
+                ),
+            ),
+            kind=KIND_DAILY,
+            at_et="08:40",
+            catchup_minutes=CATCHUP_MINUTES["automations-events"],
+            trading_days_only=False,
+            enabled=auto is not None,
+            enabled_reason="" if auto is not None else "automations module disabled",
+        ),
+    )
     add(
         "automations-replay",
         lambda: JobSpec(
