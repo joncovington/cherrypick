@@ -102,6 +102,10 @@ others lower the odds.
   expensive underlying. A module can also price its request before writing it
   (`streamrequests.fits`, its own file replaced by the candidate): automations does, and sheds its
   entry chains rather than write a request over the ceiling.
+- **Failed connections are recorded on the status row.** Each failed attempt adds to
+  `consecutive_failures` and keeps `failing_since` (read from the row, so a restart carries them on),
+  with `last_error_class` (`outage` for the broker's HTML error page, `auth_dead`, `other`) and
+  `last_error`; a connect clears them. An outage keeps the backoff; only a refused login exits.
 - **Reconnect churn is a finding of its own.** The watchdog reads the `reconnect_count` that
   `--status` reports and warns when it climbs faster than a healthy day (0-2 a day): a process that
   keeps coming back looks healthy at every instant and is not.

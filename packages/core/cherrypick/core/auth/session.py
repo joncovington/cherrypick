@@ -94,11 +94,11 @@ def _raise_for_token_response(
         body = response.json()
     except Exception:  # noqa: BLE001 -- an unparsable body is the outage signal itself
         body = None
-    text = (json.dumps(body) if body is not None else str(getattr(response, "text", "") or ""))[:300]
+    text = json.dumps(body) if body is not None else str(getattr(response, "text", "") or "")
     if "invalid_grant" in text:
-        raise dead(f"HTTP {status}: {text}")
+        raise dead(f"HTTP {status}: {text[:300]}")
     if status >= 500 or body is None:
-        raise outage(f"HTTP {status}: {text}")
+        raise outage(f"HTTP {status}: {text[:300]}")
 
 
 def user_agent() -> str:

@@ -324,8 +324,7 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   (`watchdog.run_streamer_health`, 60s, 09:00–16:00 ET trading days) exists because a producer dead
   at the open loses the opening range for good (and a restart still needs a 240s settle). Tighter watching means a tighter cadence on THIS job,
   never a faster full tick. It **reuses** `_check_streamer_health` (never a copy), writes **no
-  heartbeat** (the full tick owns that), and stops at the door on a non-trading day. `run_preopen`
-  stays a deprecated alias.
+  heartbeat** (the full tick owns that), and stops at the door on a non-trading day.
 - **The watchdog's only trading-adjacent action is benign remediation**, gated on `auto_restart`; it
   never places, cancels or closes an order:
   - restart the **streamer** (top-level `streamer` block, gated on `streamer.session_start`, default 09:15 ET,

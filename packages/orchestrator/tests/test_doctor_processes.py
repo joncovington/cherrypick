@@ -120,3 +120,25 @@ def test_no_detail_holds_a_command_line_or_a_path():
     ]
     for c in _run(procs):
         assert HOME not in c.detail and "python.exe" not in c.detail
+
+
+def test_another_program_s_run_py_is_not_a_streamer():
+    procs = [
+        _p(10, "pythonw.exe run.py"),
+        _p(50, f"python.exe {HOME}/packages/other/run.py"),
+        _p(51, f"python.exe {HOME}/scripts/library_run.py"),
+    ]
+    assert set(_by(_run(procs, daemon_pids={"streamer": 10}))) == {"processes"}
+
+
+def test_a_streamer_started_by_its_full_path_still_counts():
+    procs = [_p(10, "pythonw.exe run.py"), _p(11, f"python.exe {HOME}/packages/streamer/run.py")]
+    assert _by(_run(procs, daemon_pids={"streamer": 10}))["processes.streamer"].status == doctor.FAIL
+
+
+def test_a_dead_parent_whose_pid_was_reused_does_not_cover_its_child():
+    """The accounted process now holding the parent's number started after the child did."""
+    procs = [_p(30, "pythonw.exe run.py console"), _p(10, "pythonw.exe run.py", ppid=30)]
+    reg = {"console": {"running_pid": 30, "pid_started_at": 9000.0}}
+    c = _by(_run(procs, registry=reg, started={30: 9000.0, 10: 100.0}))
+    assert "streamer pid 10" in c["processes.orphans"].detail

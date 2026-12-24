@@ -80,3 +80,14 @@ def test_the_child_argv_is_the_core_check(monkeypatch):
     out = authops._check_child("margin")
     assert calls[0][1:] == ["-m", "cherrypick.core.auth", "check", "--login", "margin"]
     assert out["class"] == "auth_dead"
+
+
+def test_the_child_opens_no_console_window(monkeypatch):
+    seen = {}
+
+    class R:
+        returncode, stdout = 0, '{"ok": true, "login": "main", "class": "ok", "error": null}'
+
+    monkeypatch.setattr(authops.subprocess, "run", lambda argv, **kw: seen.update(kw) or R())
+    authops._check_child("main")
+    assert seen["creationflags"] == authops.CREATE_NO_WINDOW

@@ -95,8 +95,20 @@ lines through `core.redact` and puts them in `supervisor.log` and the registry a
   `doctor` shows one FAIL per login. `restart <name>` releases an auth hold (a `stop` hold still
   needs `start`); a login still refused is held and announced again on the next exit. The `--live`
   ticks never exit 78: they keep their cadence so open positions stay managed.
+- **Pre-open login check and rotation** (`orchestrator/authops.py`): `preopen-check` runs
+  `core.auth check` per login and reports under the hold's key, `auth.<login>`. `auth-rotate` runs
+  `core.auth rotate` with the terminal inherited, so no value reaches this process, and on a saved,
+  verified pair restarts the login's enabled residents (`authhold.login_of`) and streamer
+  (`login_of_streamer`), never an interval or daily job, skipping a non-auth hold.
 - **Duplicates**: the watchdog reads the OS process list and reports two instances of one job's
   command line (WARN; CRITICAL for a `--live` argv). A launcher and its child are one instance.
+  `doctor` (`orchestrator/procscan.py`, not under `--fast`) adds two copies of a streamer (FAIL) and
+  any job or streamer process nothing accounts for (WARN): accounted is a registry PID with the same
+  creation time, a streamer's `--status` PID, the supervisor, doctor itself, or a descendant of one.
+  Command lines it cannot read are a WARN, never OK.
+- **A streamer that cannot connect** raises `<label>.reconnects` (WARN) once its `--status`
+  `consecutive_failures` reaches `streamer.reconnect_alert_failures` (default 5); the text says when
+  the broker is serving an error page.
 
 Do not add a path that kills a supervised child by PID from outside the supervisor; it is the one
 process that knows whether the old one is gone.

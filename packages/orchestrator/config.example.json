@@ -541,6 +541,11 @@
     "task_name": "cherrypick-watchdog",
     "interval_minutes": 10,
     "renotify_minutes": 60,
+    "_login_check_note": "The pre-open login check (preopen-check): one forced token refresh per broker login at 'at' ET on trading days, through a core child that sees the secrets; a refused login raises one CRITICAL under auth.<login>.",
+    "login_check": {
+      "enabled": true,
+      "at": "08:30"
+    },
     "_streamer_health_note": "The dedicated STREAMER-ONLY liveness job: every interval_seconds across the whole session (start-end, ET, trading days), as its own supervisor job so the full 10-minute tick above never has to speed up to protect the streamer. Successor to the retired cherrypick-preopen windowed task (whose reasons all survive: a producer dead overnight must be caught before the unrecoverable 09:30-09:35 opening range, and a restart still needs the 240s settling window) with strictly broader coverage -- silence is now caught within ~5 min all session, not just pre-open. ON by default for the same reason preopen was.",
     "streamer_health": {
       "enabled": true,
@@ -586,6 +591,8 @@
   },
   "streamer_header": "x",
   "streamer": {
+    "_reconnect_alert_note": "reconnect_alert_failures: consecutive failed connections before the watchdog raises <label>.reconnects (about a minute of backoff at 5).",
+    "reconnect_alert_failures": 5,
     "_comment": "The suite's standalone market-data producer (packages/streamer) — the single streamer that writes the shared cache ~/.cherrypick/data/marketdata/stream_cache.db, which every module reads. THE sole producer since the 2026-07-21 cutover, and since 2026-10-18 the only one there is (MEIC's in-module rollback streamer was removed). Session-gated and silence-restarted by the watchdog. Located by 'path' (relative to this file). Modules declare which symbols they need via ~/.cherrypick/state/stream_requests/<module>.json — every module regenerates its own file on each run — and the streamer streams the union.",
     "enabled": true,
     "path": "../streamer",

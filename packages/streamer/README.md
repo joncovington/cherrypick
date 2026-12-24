@@ -118,7 +118,7 @@ Development guidance and the full invariant list: [CLAUDE.md](CLAUDE.md).
 
 ```bash
 python run.py               # run the daemon in the foreground (Ctrl-C / SIGTERM to stop)
-python run.py --status      # print one JSON health object (running, pid, oldest_event_age_s, ...) and exit
+python run.py --status      # print one JSON health object (running, pid, oldest_event_age_s, consecutive_failures, ...) and exit
 python run.py --stop        # SIGTERM a running daemon
 python run.py --instance <name>   # a further producer for another broker login (streamer.instances); its own cache, requests and config
 python run.py --symbol SPX --symbol XSP   # override the configured symbols for this run

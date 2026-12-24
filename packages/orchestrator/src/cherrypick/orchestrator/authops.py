@@ -22,10 +22,10 @@ import subprocess
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from . import authhold, jobspec, timeutil
+from . import authhold, jobspec, supervisor, timeutil
 from . import config as cfgmod
 from . import holds as _holds
-from .util import first_json
+from .util import CREATE_NO_WINDOW, first_json
 
 CHECK_TIMEOUT_S = 60
 
@@ -44,6 +44,7 @@ def _check_child(login: str) -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=CHECK_TIMEOUT_S,
+            creationflags=CREATE_NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return {"ok": False, "class": "other", "error": f"check did not run: {exc}"[:300]}
@@ -144,6 +145,7 @@ def rotate(
             pythonw=cfgmod.pythonw_exe(),
             launcher=str(cfgmod.ROOT / "run.py"),
             now=timeutil.now_et(cfg.get("timezone", "America/New_York")),
+            arm_records=supervisor.read_arm_records(cfg),
         )
     if streamers is None:
         streamers = list(cfgmod.streamer_specs(cfg))

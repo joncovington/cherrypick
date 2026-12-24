@@ -124,7 +124,8 @@ python run.py watchdog           # one watchdog pass (the supervisor's 10-minute
 python run.py supervise          # supervisor daemon loop, foreground (--stop asks a running one to exit)
 python run.py ensure-supervisor  # the anchor's probe: restart a dead/stale supervisor; one CRITICAL after 3 failed probes
 python run.py streamer-health    # one streamer-liveness pass (the 60s in-session job)
-python run.py preopen-check      # deprecated alias for streamer-health (honours the legacy preopen flag)
+python run.py preopen-check      # one token refresh per broker login; notices a refused one
+python run.py auth-rotate --login margin   # new values, proven before saving, then restart what uses them
 python run.py report             # cross-module paper P&L; --eod / --date YYYY-MM-DD for one session; --live reads the live-tagged ledgers (never feeds calibrate/promotion)
 python run.py calibrate          # per-arm calibration readings + promotion recommendations
 python run.py positions          # live P/L of the REAL broker account (read-only, on demand); --detail / --account <last4> / --json

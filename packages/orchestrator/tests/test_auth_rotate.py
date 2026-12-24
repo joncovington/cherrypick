@@ -104,3 +104,21 @@ def test_a_resident_outside_its_window_reports_no_new_pid(monkeypatch):
         restart_daemon=lambda name: {},
     )
     assert out["targets"][0]["new_pid"] is None and out["targets"][0]["state"] == "outside window"
+
+
+def test_the_job_table_is_derived_with_today_s_arm_records(monkeypatch):
+    """A resident that runs only beside a valid arm record holds the old token too."""
+    seen = {}
+    monkeypatch.setattr(holds, "is_held", lambda name: None)
+    monkeypatch.setattr(authops.supervisor, "read_arm_records", lambda cfg: {"ladder": {"date": "x"}})
+    monkeypatch.setattr(authops.jobspec, "derive_jobs", lambda cfg, **kw: seen.update(kw) or (JOBS, {}))
+    out = authops.rotate(
+        {},
+        "margin",
+        child=lambda lg: OK,
+        streamers=[],
+        restart_job=lambda name: {"ok": True, "old_pid": 1, "new_pid": 2},
+        restart_daemon=lambda name: {},
+    )
+    assert seen["arm_records"] == {"ladder": {"date": "x"}}
+    assert [t["name"] for t in out["targets"]] == ["account-alerts.margin"]

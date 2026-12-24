@@ -36,10 +36,17 @@ def _when(ts: float | None) -> str:
     return "started " + datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
 
 
-def _owner(cmd: str, signatures: dict[str, str]) -> str | None:
+def _runs_streamer(norm: str, sig: str) -> bool:
+    """A streamer is launched as a bare `run.py` from its own folder, so its argv alone would also
+    match any other program's `.../run.py`: the argv must stand on its own or sit in `streamer/`."""
+    return bool(sig) and (norm.endswith(f" {sig}") or norm.endswith(f"streamer/{sig}"))
+
+
+def _owner(cmd: str, jobs: dict[str, str], streamers: dict[str, str]) -> str | None:
     """The job or streamer this command line runs, by the longest matching ending."""
     norm = _norm(cmd)
-    hits = [(len(sig), name) for name, sig in signatures.items() if sig and norm.endswith(sig)]
+    hits = [(len(sig), name) for name, sig in jobs.items() if sig and norm.endswith(sig)]
+    hits += [(len(sig), name) for name, sig in streamers.items() if _runs_streamer(norm, sig)]
     return max(hits)[1] if hits else None
 
 
@@ -65,9 +72,10 @@ def process_checks(
     unreadable = [p for p in processes if not (p.get("cmd") or "").strip()]
     readable = [p for p in processes if (p.get("cmd") or "").strip()]
 
-    for label, pids in sorted(
-        _duplicate_groups(readable, {k: _norm(v) for k, v in streamers.items()}).items()
-    ):
+    jobs = {k: _norm(v) for k, v in jobs.items()}
+    streamers = {k: _norm(v) for k, v in streamers.items()}
+    streaming = [p for p in readable if any(_runs_streamer(_norm(p["cmd"]), s) for s in streamers.values())]
+    for label, pids in sorted(_duplicate_groups(streaming, streamers).items()):
         listed = ", ".join(f"pid {pid} ({_when(start_time(pid))})" for pid in pids)
         checks.append(
             Check(
@@ -97,14 +105,16 @@ def process_checks(
             if pid in accounted:
                 return True
             seen.add(pid)
-            parent = by_pid.get(pid, {}).get("ppid")
-            pid = int(parent) if parent else 0
+            parent = int(by_pid.get(pid, {}).get("ppid") or 0)
+            born, parent_born = start_time(pid), start_time(parent) if parent else None
+            if born is not None and parent_born is not None and parent_born > born:
+                return False  # the parent is gone and its PID now belongs to a later process
+            pid = parent
         return False
 
-    signatures = {**{k: _norm(v) for k, v in jobs.items()}, **{k: _norm(v) for k, v in streamers.items()}}
     orphans = []
     for p in readable:
-        name = _owner(p["cmd"], signatures)
+        name = _owner(p["cmd"], jobs, streamers)
         if name is None or _covered(int(p["pid"])):
             continue
         orphans.append(f"{name} pid {p['pid']} ({_when(start_time(int(p['pid'])))})")
@@ -142,7 +152,7 @@ def doctor_process_checks(cfg: dict[str, Any]) -> list[Check]:
     from . import config as cfgmod
     from . import jobspec, supersnap, supervisor, timeutil
     from . import watchdog as wd
-    from .util import first_json
+    from .util import first_json, read_json
 
     processes = wd._list_processes()
     jobs_list, _ = jobspec.derive_jobs(
@@ -162,8 +172,6 @@ def doctor_process_checks(cfg: dict[str, Any]) -> list[Check]:
             daemon_pids[label] = (first_json(r.stdout) or {}).get("pid")
         except Exception:  # noqa: BLE001 -- a status we cannot read accounts for nothing
             daemon_pids[label] = None
-    from .util import read_json
-
     hb = read_json(supervisor.heartbeat_path()) or {}
     me = {os.getpid(), os.getppid()}
     return process_checks(
@@ -172,7 +180,7 @@ def doctor_process_checks(cfg: dict[str, Any]) -> list[Check]:
         streamers=streamers,
         registry=supersnap.all_job_states(),
         daemon_pids=daemon_pids,
-        supervisor_pid=(hb or {}).get("pid"),
+        supervisor_pid=hb.get("pid"),
         self_pids=me,
         start_time=looplock.process_start_time,
     )
