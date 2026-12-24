@@ -890,3 +890,7 @@ file. The early items' provisional looks and pass tests are in
 ### 170. A PMCC on liquid equity ETFs entered only when the daily RSI dips below 30, against the same PMCC every month
 
 [Declaration](items/item170.md)
+
+### 171. A monthly at-the-money straddle bought when a name's own IV rank is low, against one bought when it is not
+
+[Declaration](items/item171.md)
