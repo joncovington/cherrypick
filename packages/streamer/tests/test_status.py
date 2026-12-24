@@ -335,3 +335,22 @@ def test_status_reports_each_underlyings_quote_age(home):
 
 def test_status_quote_ages_empty_without_a_cache(home):
     assert _daemon.status({})["underlying_quote_ages_s"] == {}
+
+
+def test_status_carries_the_failed_connection_record(home):
+    from cherrypick.core import streamcache
+
+    conn = streamcache.connect(_config.cache_path({}))
+    streamcache.upsert_status(
+        conn,
+        consecutive_failures=6,
+        failing_since="2026-12-23T14:00:00+00:00",
+        last_error_class="outage",
+        last_error="Couldn't parse response: <HTML>",
+    )
+    conn.close()
+    st = _daemon.status({})
+    assert st["consecutive_failures"] == 6
+    assert st["failing_since"] == "2026-12-23T14:00:00+00:00"
+    assert st["last_error_class"] == "outage"
+    assert st["last_error"].startswith("Couldn't parse")

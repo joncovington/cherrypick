@@ -110,7 +110,11 @@ CREATE TABLE IF NOT EXISTS stream_status (
     connected_since     TEXT,
     last_event_at       TEXT,
     subscribed_symbols  INTEGER DEFAULT 0,
-    reconnect_count     INTEGER DEFAULT 0
+    reconnect_count     INTEGER DEFAULT 0,
+    consecutive_failures INTEGER DEFAULT 0,
+    failing_since       TEXT,
+    last_error_class    TEXT,
+    last_error          TEXT
 );
 -- Per-symbol chain-fetch health. A daemon-wide staleness check (stream_status/the freshest-of-any-
 -- event age) can stay healthy while ONE symbol's 0DTE chain fetch keeps failing and its window sits
@@ -302,6 +306,14 @@ def checkpoint(conn: sqlite3.Connection) -> tuple[bool, int]:
     return (reset, max(0, before - _wal_size(conn)) if reset else 0)
 
 
+STATUS_FAILURE_COLUMNS = (
+    ("consecutive_failures", "INTEGER DEFAULT 0"),
+    ("failing_since", "TEXT"),
+    ("last_error_class", "TEXT"),
+    ("last_error", "TEXT"),
+)
+
+
 def connect(db_path: Path | str) -> sqlite3.Connection:
     """Open (creating + migrating) the write-side cache. WAL + NORMAL for a daemon that commits often
     while readers open the same file read-only. `check_same_thread=False`: MEIC's daemon touches the
@@ -343,6 +355,12 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
     for column in ("day_close_type", "prev_day_close_type"):
         if column not in summary_cols:
             conn.execute(f"ALTER TABLE stream_summary ADD COLUMN {column} TEXT")
+    # Additive migration: the failed-connection record (#2186), written on every failed attempt and
+    # cleared on a connect, so a producer that never connects is visible to the watchdog.
+    status_cols = {row[1] for row in conn.execute("PRAGMA table_info(stream_status)")}
+    for column, kind in STATUS_FAILURE_COLUMNS:
+        if column not in status_cols:
+            conn.execute(f"ALTER TABLE stream_status ADD COLUMN {column} {kind}")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_chain_underlying ON stream_chain(underlying_symbol, expiration)"
     )

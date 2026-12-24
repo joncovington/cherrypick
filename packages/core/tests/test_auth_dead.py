@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from cherrypick.core.auth import EXIT_AUTH_DEAD, is_invalid_grant
+from cherrypick.core.auth import EXIT_AUTH_DEAD, BrokerAuthDead, BrokerOutage, error_class, is_invalid_grant
 
 
 class TastytradeError(Exception):
@@ -68,3 +68,58 @@ def test_a_cycle_in_the_chain_ends():
     a, b = RuntimeError("a"), RuntimeError("b")
     a.__context__, b.__context__ = b, a
     assert not is_invalid_grant(a)
+
+
+# --------------------------------------------------------------------------- error_class
+OUTAGE_PAGE = TastytradeError(
+    "Couldn't parse response: <HTML><HEAD><TITLE>Error</TITLE></HEAD><BODY>\n"
+    "An error occurred while processing your request.<p>\nReference&#32;&#35;102"
+)
+
+OTHER = [
+    TastytradeError(
+        "Fatal streamer error: Your authentication token has expired, reauthentication is required"
+    ),
+    TastytradeError("Fatal streamer error: The number of user sessions has exceeded the configured limit"),
+    TastytradeError("Fatal streamer error: The timeout for KEEPALIVE has been reached."),
+    TimeoutError("timed out"),
+    TastytradeError("429 Too Many Requests"),
+]
+
+
+@pytest.mark.parametrize("exc", OTHER)
+def test_a_streamer_session_error_is_not_dead(exc):
+    assert not is_invalid_grant(exc)
+
+
+@pytest.mark.parametrize("exc", DEAD)
+def test_error_class_names_a_dead_login(exc):
+    assert error_class(exc) == "auth_dead"
+
+
+def test_error_class_names_an_html_error_page_an_outage():
+    assert error_class(OUTAGE_PAGE) == "outage"
+    assert error_class(RuntimeError("wrapped")) == "other"
+    try:
+        try:
+            raise OUTAGE_PAGE
+        except TastytradeError as inner:
+            raise RuntimeError("chain fetch failed") from inner
+    except RuntimeError as outer:
+        assert error_class(outer) == "outage"
+
+
+def test_error_class_names_a_typed_outage_and_a_typed_auth_error():
+    assert error_class(BrokerOutage("HTTP 503: upstream")) == "outage"
+    assert error_class(BrokerAuthDead("HTTP 400: {'error_code': 'invalid_grant'}")) == "auth_dead"
+    assert is_invalid_grant(BrokerAuthDead("HTTP 400: {'error_code': 'invalid_grant'}"))
+
+
+@pytest.mark.parametrize("exc", OTHER)
+def test_error_class_leaves_the_rest_other(exc):
+    assert error_class(exc) == "other"
+
+
+def test_dead_outranks_outage_in_one_chain():
+    group = BaseExceptionGroup("g", [OUTAGE_PAGE, DEAD[0]])  # noqa: F821
+    assert error_class(group) == "auth_dead"

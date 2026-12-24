@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from cherrypick.core import streamcache
-from cherrypick.core.auth.dead import is_invalid_grant
+from cherrypick.core.auth.dead import error_class, is_invalid_grant
 
 # One ET for the suite — see cherrypick.core.clock.
 from cherrypick.core.clock import ET as _ET
@@ -430,6 +430,7 @@ class ChainStreamer:
                 reconnect_count=state.reconnect_count,
             )
             state.connected_at = self._clock()
+            self._note_connected(state)
             self.log.info("DXLinkStreamer connected (reconnects: %d)", state.reconnect_count)
             # This socket is subscribed to nothing yet, whatever the last one was carrying.
             state.reset_for_new_connection()
@@ -1536,6 +1537,36 @@ class ChainStreamer:
             if watcher is not None:
                 watcher.cancel()
 
+    def _note_failure(self, state: _State, exc: BaseException) -> None:
+        """Record one failed connection on the status row: the running count, when the run of
+        failures began, and its class and text. Read from the row, not memory, so the count carries
+        across a restart of the process (the watchdog's silence restart would otherwise zero it).
+        Telemetry: a write that fails is logged and the reconnect loop goes on."""
+        try:
+            row = state.conn.execute(
+                "SELECT consecutive_failures, failing_since FROM stream_status WHERE id = 1"
+            ).fetchone()
+            count = int((row[0] if row else 0) or 0) + 1
+            since = (row[1] if row else None) or datetime.now(UTC).isoformat()
+            streamcache.upsert_status(
+                state.conn,
+                consecutive_failures=count,
+                failing_since=since,
+                last_error_class=error_class(exc),
+                last_error=str(exc)[:300],
+            )
+        except Exception as write_exc:  # noqa: BLE001
+            self.log.warning("Could not record the failed connection: %s", write_exc)
+
+    def _note_connected(self, state: _State) -> None:
+        """Clear the failed-connection record once a socket is up."""
+        try:
+            streamcache.upsert_status(
+                state.conn, consecutive_failures=0, failing_since=None, last_error_class=None, last_error=None
+            )
+        except Exception as write_exc:  # noqa: BLE001
+            self.log.warning("Could not clear the failed-connection record: %s", write_exc)
+
     # -- public entrypoints ----------------------------------------------------------------------
     def stop(self) -> None:
         if self.state is not None:
@@ -1577,6 +1608,7 @@ class ChainStreamer:
                             len(exc.exceptions),
                             "".join(traceback.format_exception(type(sub), sub, sub.__traceback__)),
                         )
+                self._note_failure(state, exc)
                 cut = _is_rate_cut(exc)
                 if cut:
                     self._note_rate_cut()
