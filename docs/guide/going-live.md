@@ -287,8 +287,9 @@ Its presence is the signal; its contents are ignored. Every live loop checks it 
   click), or by creating the file yourself.
 - **It stops new entries only.** A condor already open keeps its stops and is force-closed and settled
   by the usual rules. Halting closes nothing.
-- **Clear it** with "Resume live entries..." on the Config page: type `RESUME LIVE` exactly. Or delete
-  the file. Clearing it does not arm anything; the locks above still decide whether the loop trades.
+- **Clear it** with "Resume live entries..." on the Config page: type `RESUME LIVE` exactly. That
+  typed step is the only way to clear it: arming refuses while it is up. Clearing it does not arm
+  anything; the locks above still decide whether the loop trades.
 - The orchestrator's watchdog can raise it too, as a backstop after a failed self-disarm. If it is up
   when you did not raise it, find out why before clearing it.
 

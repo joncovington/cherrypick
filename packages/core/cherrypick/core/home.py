@@ -126,8 +126,8 @@ HALT_FLAG_NAME = "halt-live.flag"
 
 def halt_flag_path() -> Path:
     """The suite-wide live kill switch (``home()/state/halt-live.flag``). Its *presence* is the
-    signal and its contents are ignored, so ``touch`` halts and ``del`` re-arms with no parser in
-    between.
+    signal and its contents are ignored, so ``touch`` halts and ``del`` clears with no parser in
+    between. Clearing arms nothing.
 
     Same reasoning as :func:`heartbeat_path`: the orchestrator writes and reports it, every live
     loop polls it, and none of them can import each other. Until 2026-09-18 the name lived in the
