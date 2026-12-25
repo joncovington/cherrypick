@@ -25,7 +25,7 @@ Two controls sit in the page header of most modules. The simple and detail switc
 
 Here is the MEIC `today` tab as a worked example.
 
-![MEIC today tab: net on the session, positions, costs and evaluations tiles, then a trade summary with net P&L, premium capture, return on risk and win rate](../images/meic-summary.png)
+![MEIC today tab: the session, its result and what made it](../images/meic-summary.png)
 
 The first card picks what the page reads: paper or live, a day, week, month, year or all time, the session, and the symbol, arm and era. **Net and costs** shows how the net was reached: premium sold, less what stopped legs cost to buy back and what legs in the money cost at settlement, is the gross; less fees and settlement fees, it is the net. A **closed early** line appears when condors were closed before the bell without a stop. Beside it are net per condor with its 95% interval, return on risk, the share of premium kept, and the share fees took. A chip counts trades still open: on today's session they are "settling at the close", and on a past day they read "still open", a trade a settle missed.
 
