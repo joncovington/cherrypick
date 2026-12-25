@@ -7,7 +7,7 @@ import { fmtCash } from "../../lib/format";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { BandChip, BandDial, asPercent } from "./PortfolioCards";
 import { dayMonth } from "./TradeCard";
-import { BoxButton, BoxButtons, expiryBoxId } from "./portfolioBoxContext";
+import { BoxButton, BoxButtons, expiryBoxId, usePortfolioBox } from "./portfolioBoxContext";
 import { WarnChip } from "../../components/WarnChip";
 
 /**
@@ -74,63 +74,137 @@ export const LADDER_HELP: CardHelpContent = {
       <HelpSection title="Each bar">
         <p>What the trades whose nearest short expires that day can still lose, modelled from today's marks.</p>
       </HelpSection>
-      <HelpSection title="θ beside each date">
+      <HelpSection title="Theta under each date">
         <p>
           The theta of the legs expiring that day, so a long leg that outlasts its trade's short shows on its own date. A date with only
           such legs says "long legs only"; its downside is counted under the trade's short.
         </p>
       </HelpSection>
       <HelpSection title="Earnings">
-        <p>Trades whose name reports before their short expires are named under the bars, with their share of theta and downside.</p>
+        <p>
+          Trades whose name reports before their short expires are listed under the bars by report date. The earnings chip has their share
+          of theta and downside.
+        </p>
       </HelpSection>
     </>
   ),
 };
 
+/** "15 Jan", with its year once the list runs past the first date's. */
+function expiryDay(iso: string, firstYear: string): string {
+  const year = iso.slice(0, 4);
+  return year === firstYear ? dayMonth(iso) : `${dayMonth(iso)} ${year}`;
+}
+
+function count(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** The name in a trade's ID, `KO-261216-1`; an ID in another shape reads as it is. */
+function tradeName(id: string): string {
+  return id.replace(/-\d{6}-\d+$/, "");
+}
+
+/** An expiry's date: opens its trades where the tab has them, plain text elsewhere. */
+function ExpiryDate({ expiration, children }: { expiration: string; children: ReactNode }) {
+  const box = usePortfolioBox();
+  const id = expiryBoxId(expiration);
+  if (!box.has(id)) return <span>{children}</span>;
+  return (
+    <button type="button" className="pa-date" onClick={() => box.open(id)}>
+      {children}
+    </button>
+  );
+}
+
+/** What each expiry can still lose, then the trades whose name reports before their short expires. */
 export function LadderCard({ ladder, warnings }: { ladder: ManageLadder | null; warnings?: ReactNode }) {
   if (!ladder) return null;
   const e = ladder.earnings;
-  const rows = ladder.expiries
-    .filter((x) => x.trades.length > 0 || (x.theta ?? 0) !== 0)
-    .map((x) => ({
-      // A date where only long legs of trades filed under an earlier short expire has no trades of its own.
-      label:
-        x.trades.length > 0
-          ? `${x.expiration} · ${x.trades.length} trade${x.trades.length === 1 ? "" : "s"} · θ ${fmtCash(x.theta)}`
-          : `${x.expiration} · long legs only · θ ${fmtCash(x.theta)}`,
-      value: x.trades.length > 0 ? x.downside : null,
-      title:
-        x.trades.length > 0
-          ? `${x.trades.join(", ")} · can still lose ${wholeCash(x.downside)}${
-              x.downsideUnknown ? ` (+${x.downsideUnknown} not modelled)` : ""
-            } · theta of the legs expiring then ${fmtCash(x.theta)}/day`
-          : `no trade's nearest short expires then: these are the later legs of trades listed under their short, whose downside is counted there · their theta ${fmtCash(x.theta)}/day`,
-    }));
+  const rows = ladder.expiries.filter((x) => x.trades.length > 0 || (x.theta ?? 0) !== 0);
+  const most = Math.max(1, ...rows.map((x) => Math.abs(x.downside ?? 0)));
+  const firstYear = rows[0]?.expiration.slice(0, 4) ?? "";
+  const withTrades = ladder.expiries.filter((x) => x.trades.length > 0);
+  const chips = (
+    <>
+      {warnings}
+      {e.trades.length > 0 ? (
+        <WarnChip label="earnings" title="Reports before the short expires">
+          {count(e.trades.length, "trade")} {e.trades.length === 1 ? "reports" : "report"} before the short expires:{" "}
+          {e.thetaShare === null ? "—" : `${Math.round(e.thetaShare * 100)}%`} of theta, {wholeCash(e.downside)} of downside (
+          {e.trades.join(", ")}).
+        </WarnChip>
+      ) : null}
+    </>
+  );
+  const hasChips = e.trades.length > 0 || (Array.isArray(warnings) ? warnings.length > 0 : Boolean(warnings));
   return (
-    <Card title="what expires when" help={LADDER_HELP} warnings={warnings}>
-      <DivergingBars rows={rows} format={wholeCash} emptyText="no expiries" />
-      {e.trades.length > 0 && (
-        <p className="pf-earnings">
-          <span className="chip pf-out">earnings</span> {e.trades.length} trade{e.trades.length === 1 ? "" : "s"} report before their short
-          expires: {e.thetaShare === null ? "—" : `${Math.round(e.thetaShare * 100)}%`} of theta, {wholeCash(e.downside)} of downside{" "}
-          <span className="muted">· {e.trades.join(", ")}</span>
-        </p>
+    <Card title="What expires when" collapseKey="what expires when" help={LADDER_HELP} warnings={hasChips ? chips : undefined}>
+      {rows.length === 0 ? (
+        <p className="muted">no expiries</p>
+      ) : (
+        <>
+          <div className="pa-cols" aria-hidden="true">
+            <span>Expiry</span>
+            <span>Downside</span>
+          </div>
+          <ul className="pa-bars pa-expiries">
+            {rows.map((x) => {
+              const own = x.trades.length > 0;
+              return (
+                <li
+                  key={x.expiration}
+                  title={
+                    own
+                      ? `${x.trades.join(", ")} · can still lose ${wholeCash(x.downside)}${
+                          x.downsideUnknown ? ` (+${x.downsideUnknown} not modelled)` : ""
+                        } · theta of the legs expiring then ${fmtCash(x.theta)}/day`
+                      : `no trade's nearest short expires then: these are the later legs of trades listed under their short, whose downside is counted there · their theta ${fmtCash(x.theta)}/day`
+                  }
+                >
+                  <span className="pa-bars-name">
+                    <ExpiryDate expiration={x.expiration}>{expiryDay(x.expiration, firstYear)}</ExpiryDate>
+                    <small>
+                      {own ? count(x.trades.length, "trade") : "long legs only"}, theta {fmtCash(x.theta)}
+                    </small>
+                  </span>
+                  <span className="pa-track is-loss" aria-hidden="true">
+                    {own ? <span style={{ right: 0, width: `${((Math.abs(x.downside ?? 0) / most) * 100).toFixed(1)}%` }} /> : null}
+                  </span>
+                  <span className={`pa-bars-num ${own && x.downside !== null && Math.round(x.downside) < 0 ? "pnl-neg" : "muted"}`}>
+                    {own ? wholeCash(x.downside) : "—"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
-      {e.byDate.length > 0 && (
-        <p className="muted pf-caption">
-          by report date: {e.byDate.map((d) => `${d.date} ${wholeCash(d.downside)} (${d.trades.join(", ")})`).join(" · ")}
-        </p>
-      )}
-      {/* Each expiry's trades as position cards, in a lightbox (the portfolio tab's; none elsewhere). */}
-      <BoxButtons>
-        {ladder.expiries
-          .filter((x) => x.trades.length > 0)
-          .map((x) => (
-            <BoxButton key={x.expiration} id={expiryBoxId(x.expiration)}>
-              {dayMonth(x.expiration)}
-            </BoxButton>
-          ))}
-      </BoxButtons>
+      {e.byDate.length > 0 ? (
+        <>
+          <div className="pa-cols" aria-hidden="true">
+            <span>Reports before its short expires</span>
+            <span>Downside</span>
+          </div>
+          <ul className="pa-bars pa-reports">
+            {e.byDate.map((d) => (
+              <li key={d.date}>
+                <span className="pa-bars-name">
+                  {[...new Set(d.trades.map(tradeName))].join(", ")}
+                  <small>
+                    {expiryDay(d.date, firstYear)}, {count(d.trades.length, "trade")}
+                  </small>
+                </span>
+                <span className={`pa-bars-num ${d.downside !== null && Math.round(d.downside) < 0 ? "pnl-neg" : "muted"}`}>
+                  {wholeCash(d.downside)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {/* Each expiry's trades as position cards, in a lightbox that steps from one expiry to the next. */}
+      <BoxButtons>{withTrades[0] ? <BoxButton id={expiryBoxId(withTrades[0].expiration)}>Each expiry</BoxButton> : null}</BoxButtons>
     </Card>
   );
 }
@@ -138,22 +212,24 @@ export function LadderCard({ ladder, warnings }: { ladder: ManageLadder | null; 
 /* ---------------------------------------------------------------- risk graph */
 
 const RG_FULL = { w: 1150, h: 260, l: 64, r: 96, t: 14, b: 26 };
-// The card's small copy: a narrower box, so its labels stay legible at a third of the width.
-const RG_SMALL = { w: 560, h: 190, l: 58, r: 44, t: 10, b: 24 };
-const CURVE_COLOR = ["var(--accent)", "var(--chart-special)"];
+// The card's copy, and the one a phone draws in its place: each a box near the width it is shown at, so
+// its labels keep their size. The legend under them names the curves.
+const RG_CARD = { w: 560, h: 236, l: 58, r: 14, t: 12, b: 30 };
+const RG_PHONE = { w: 290, h: 220, l: 54, r: 8, t: 12, b: 28 };
+const CURVE_COLOR = ["var(--text-muted)", "var(--accent-text)"];
 
 export function RiskGraph({
   s,
   benchmark,
   spot,
-  small = false,
+  size = "full",
 }: {
   s: ManageScenarios;
   benchmark: string;
   spot: number | null;
-  small?: boolean;
+  size?: "full" | "card" | "phone";
 }) {
-  const RG = small ? RG_SMALL : RG_FULL;
+  const RG = size === "full" ? RG_FULL : size === "card" ? RG_CARD : RG_PHONE;
   const { moves, curves } = s.graph;
   const ys = curves.flatMap((c) => c.pnl.filter((v): v is number => v !== null));
   if (moves.length < 2 || ys.length === 0) return <p className="muted">no curve to draw</p>;
@@ -167,16 +243,16 @@ export function RiskGraph({
   const X = (m: number) => RG.l + ((m - x0) / (x1 - x0)) * (RG.w - RG.l - RG.r);
   const Y = (v: number) => RG.t + ((hi - v) / (hi - lo)) * (RG.h - RG.t - RG.b);
   const label = (c: { horizonDays: number }) => (c.horizonDays === 0 ? "now" : `at nearest expiry (+${c.horizonDays}d)`);
-  const xTicks = moves.filter((m) => Math.abs(Math.round(m * 100) % 5) === 0);
+  const xTicks = moves.filter((m) => (size === "phone" ? m === x0 || m === 0 || m === x1 : Math.abs(Math.round(m * 100) % 5) === 0));
   const step = moves.length > 1 ? moves[1]! - moves[0]! : 0.01;
   return (
     <svg
       viewBox={`0 0 ${RG.w} ${RG.h}`}
       role="img"
       aria-label={`${benchmark} risk graph`}
-      className={small ? "pf-graph pf-graph-small" : "pf-graph"}
+      className={size === "full" ? "pf-graph" : `pf-graph pa-graph-${size}`}
     >
-      {niceTicks(lo, hi, 5).map((v) => (
+      {niceTicks(lo, hi, size === "phone" ? 4 : 5).map((v) => (
         <g key={v}>
           <line x1={RG.l} y1={Y(v)} x2={RG.w - RG.r} y2={Y(v)} stroke={Math.abs(v) < 1e-9 ? CHART_GRID_STRONG : CHART_GRID} />
           <text x={RG.l - 6} y={Y(v) + 3} textAnchor="end" {...AXIS_FONT}>
@@ -186,8 +262,14 @@ export function RiskGraph({
       ))}
       <line x1={X(0)} y1={RG.t} x2={X(0)} y2={RG.h - RG.b} stroke={CHART_GRID_STRONG} strokeDasharray="3 3" />
       {xTicks.map((m) => (
-        <text key={m} x={X(m)} y={RG.h - 8} textAnchor="middle" {...AXIS_FONT}>
-          {movePct(m)}
+        <text
+          key={m}
+          x={X(m)}
+          y={RG.h - 8}
+          textAnchor={size === "full" ? "middle" : m === x0 ? "start" : m === x1 ? "end" : "middle"}
+          {...AXIS_FONT}
+        >
+          {size !== "full" && m === 0 ? `${benchmark} now` : movePct(m)}
         </text>
       ))}
       {curves.map((c, i) => {
@@ -199,7 +281,7 @@ export function RiskGraph({
         return (
           <g key={c.horizonDays}>
             <polyline points={pts} fill="none" stroke={CURVE_COLOR[i % 2]} strokeWidth={2} strokeLinejoin="round" />
-            {last != null && (
+            {size === "full" && last != null && (
               <text x={RG.w - RG.r + 6} y={Y(last) + 3} className="pf-graph-label">
                 {c.horizonDays === 0 ? "now" : `+${c.horizonDays}d`}
               </text>
@@ -244,7 +326,7 @@ export function RiskLegend({ s, small = false }: { s: ManageScenarios; small?: b
       {s.graph.curves.map((c, i) => (
         <span key={c.horizonDays}>
           <span className="pf-swatch" style={{ background: CURVE_COLOR[i % 2] }} />
-          {c.horizonDays === 0 ? "now" : `at the nearest expiry, ${c.horizonDays} days on`}
+          {c.horizonDays === 0 ? "Now" : `Nearest expiry, ${c.horizonDays} days on`}
         </span>
       ))}
     </div>
@@ -315,11 +397,10 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
   const shade = (v: number | null) => {
     // A zero (rounded to the dollar) has no sign, so no tone: it is neither a gain nor a loss.
     if (v === null || Math.round(v) === 0) return undefined;
-    const alpha = Math.round((0.08 + 0.62 * (Math.abs(v) / maxAbs)) * 100);
+    const alpha = Math.round((0.03 + 0.42 * (Math.abs(v) / maxAbs) ** 0.6) * 100);
     return `color-mix(in srgb, var(${v >= 0 ? "--pos" : "--neg"}) ${alpha}%, transparent)`;
   };
   const ofNetLiq = (v: number | null) => (p.netLiq != null && v !== null ? ` (${((v / p.netLiq) * 100).toFixed(1)}% of net liq)` : "");
-  const rows = [...h.matrix].sort((a, b) => b.ivShift - a.ivShift);
   const since = s.realistic?.since?.slice(0, 4) ?? null;
   const realTitle = (j: number) => {
     const m = s.moves[j]!;
@@ -331,20 +412,41 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
     if (mult === null || shift === null) return `${head}: too few ${h.windowDays}-day windows with a move this size (${n ?? 0})`;
     return `${head}: over ${n} windows of ${h.windowDays} trading days${since ? ` since ${since}` : ""} with a move this size, VIX ended ×${mult.toFixed(2)} (median), so ${ivText(shift)} · ${wholeCash(real?.pnl[j] ?? null)}${ofNetLiq(real?.pnl[j] ?? null)}`;
   };
+  const lines: MatrixLine[] = [...h.matrix]
+    .sort((a, b) => b.ivShift - a.ivShift)
+    .map((r) => ({
+      key: String(r.ivShift),
+      label: ivText(r.ivShift),
+      short: Math.abs(r.ivShift) < 0.0005 ? "same" : ivText(r.ivShift).replace(" pts", ""),
+      real: false,
+      pnl: r.pnl,
+      title: (j) =>
+        `${benchmark} ${movePct(s.moves[j]!)}, ${ivText(r.ivShift)}: ${wholeCash(r.pnl[j] ?? null)}${ofNetLiq(r.pnl[j] ?? null)}`,
+    }));
+  if (real) {
+    lines.push({
+      key: "history",
+      label: "IV as history moves it",
+      short: "history",
+      about: "IV moved with the market as VIX has moved over past windows like this one",
+      real: true,
+      pnl: real.pnl,
+      title: realTitle,
+    });
+  }
   return (
     <Card
-      title="risk matrix"
+      title="Risk matrix"
+      collapseKey="risk matrix"
+      className="pf-cq"
       help={matrixHelp(s, h, since, p.ideas.length > 0)}
       warnings={
-        !real && s.realistic?.error ? (
-          <WarnChip label="no history row" title="No history row">
-            {s.realistic.error}
-          </WarnChip>
-        ) : undefined
-      }
-      controls={
         <>
-          {p.ideas.length > 0 && <BoxButton id="ideas">ideas ({p.ideas.length})</BoxButton>}
+          {!real && s.realistic?.error ? (
+            <WarnChip label="no history row" title="No history row">
+              {s.realistic.error}
+            </WarnChip>
+          ) : null}
           {/* With one horizon there is no toggle to say which the grid is: a chip says it. */}
           {horizons.length === 1 && (
             <span className="chip" title={h.horizonDays === 0 ? "time held still" : `${h.horizonDays} days on, nothing done meanwhile`}>
@@ -374,46 +476,87 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
         </>
       }
     >
-      <div className="table-scroll">
+      <div className="table-scroll pa-matrix-wide">
         <table className="pf-matrix">
           <thead>
             <tr>
-              <th>{benchmark} →</th>
+              <th scope="col">{benchmark} moves</th>
               {s.moves.map((m) => (
-                <th key={m}>{movePct(m)}</th>
+                <th key={m} scope="col">
+                  {movePct(m)}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.ivShift}>
-                <th>{ivText(r.ivShift)}</th>
-                {r.pnl.map((v, j) => (
-                  <td
-                    key={j}
-                    style={{ background: shade(v) }}
-                    className={s.moves[j] === 0 && r.ivShift === 0 ? "pf-matrix-origin" : undefined}
-                    title={`${benchmark} ${movePct(s.moves[j]!)}, ${ivText(r.ivShift)}: ${wholeCash(v)}${ofNetLiq(v)}`}
-                  >
-                    {wholeCash(v)}
-                  </td>
+            {lines.map((r) => (
+              <tr key={r.key} className={r.real ? "pf-matrix-real" : undefined}>
+                <th scope="row" title={r.about}>
+                  {r.label}
+                </th>
+                {s.moves.map((m, j) => (
+                  <MatrixCell key={m} line={r} j={j} still={m === 0} shade={shade} />
                 ))}
               </tr>
             ))}
-            {real && (
-              <tr className="pf-matrix-real">
-                <th title="IV moved with the market as VIX has moved over past windows like this one">IV as history moves it</th>
-                {real.pnl.map((v, j) => (
-                  <td key={j} style={{ background: shade(v) }} title={realTitle(j)}>
-                    {wholeCash(v)}
-                  </td>
-                ))}
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
+      {/* On a phone the grid turns on its side: a move a line, an IV shift a column, so it all fits. */}
+      <table className="pf-matrix pa-matrix-narrow">
+        <thead>
+          <tr>
+            <th scope="col">{benchmark}</th>
+            {lines.map((r) => (
+              <th key={r.key} scope="col" title={r.about}>
+                {r.short}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {s.moves.map((m, j) => (
+            <tr key={m}>
+              <th scope="row">{movePct(m)}</th>
+              {lines.map((r) => (
+                <MatrixCell key={r.key} line={r} j={j} still={m === 0} shade={shade} />
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <BoxButtons>{p.ideas.length > 0 ? <BoxButton id="ideas">Ideas ({p.ideas.length})</BoxButton> : null}</BoxButtons>
     </Card>
+  );
+}
+
+/** One IV shift across the moves: a row of the grid, a column of it on a phone. */
+interface MatrixLine {
+  key: string;
+  label: string;
+  short: string;
+  about?: string;
+  real: boolean;
+  pnl: Array<number | null>;
+  title: (j: number) => string;
+}
+
+function MatrixCell({
+  line,
+  j,
+  still,
+  shade,
+}: {
+  line: MatrixLine;
+  j: number;
+  still: boolean;
+  shade: (v: number | null) => string | undefined;
+}) {
+  const v = line.pnl[j] ?? null;
+  return (
+    <td style={{ background: shade(v) }} className={still ? "pf-matrix-origin" : undefined} title={line.title(j)}>
+      {wholeCash(v)}
+    </td>
   );
 }
 

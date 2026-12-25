@@ -159,9 +159,9 @@ describe("the portfolio's live greeks", () => {
     const live = payload({ accounts: [acct] });
     expect(liveAccountOf(live, "****1234")).toBe(acct);
     expect(liveAccountOf(live, "****9999")).toBeNull();
-    expect(liveGreekLine("theta", acct, "SPY")).toContain("live: $41.50 theta per day");
-    expect(liveGreekLine("bwd", acct, "SPY")).toContain("SPY sh beta-weighted delta");
-    expect(liveGreekLine("bwd", acct, "SPY")).toContain("the band above is the evaluation's");
+    expect(liveGreekLine("theta", acct, "SPY")).toMatchObject({ label: "live now", value: "+$41.50 per day" });
+    expect(liveGreekLine("bwd", acct, "SPY")?.value).toBe("−12.3 SPY sh");
+    expect(liveGreekLine("bwd", acct, "SPY")?.title).toContain("the band is the evaluation's");
   });
 
   it("says nothing while a leg has no fresh greeks", () => {

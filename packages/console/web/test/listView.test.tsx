@@ -8,7 +8,7 @@ import { writePref } from "../src/lib/prefs";
 
 /**
  * Cards or rows (2026-11-06): a list draws cards unless the card around it chose rows; a row is drawn
- * from the same model as its card, and the choice is remembered per card.
+ * from the same model as its card. Adding trades is always rows.
  */
 
 function candidate(over: Partial<ManageCandidate>): ManageCandidate {
@@ -71,7 +71,7 @@ describe("cards or rows", () => {
     expect(html).toMatch(/aria-pressed="false" aria-label="Cards"/);
   });
 
-  it("remembers the adding-trades card's choice", () => {
+  it("draws adding trades as rows, whatever view an older console remembered", () => {
     void writePref("minPremium.live-income", 0);
     const c: ManageCandidates = {
       sourceSession: "2026-11-06",
@@ -92,9 +92,9 @@ describe("cards or rows", () => {
       caps: { perTradeRiskPct: 0.03, notionalPerNamePct: 0.25, maxNameThetaShare: 0.25 },
       exEarnings: null,
     };
-    expect(renderToString(<AddingTradesCard c={c} t={null} netLiq={10000} />)).toContain("tc-card");
-    void writePref("view.adding-trades", "rows");
+    void writePref("view.adding-trades", "cards");
     const rows = renderToString(<AddingTradesCard c={c} t={null} netLiq={10000} />);
+    expect(rows).not.toContain('aria-label="Cards"');
     expect(rows).toContain('class="tr-row"');
     expect(rows).not.toContain("tc-card");
   });

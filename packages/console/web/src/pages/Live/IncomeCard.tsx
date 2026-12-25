@@ -15,7 +15,7 @@ import {
   type SortOption,
 } from "../../components/FilterSort";
 import { writePref } from "../../lib/prefs";
-import { ListViewContext, ViewSwitch, useViewChoice } from "../../components/ViewSwitch";
+import { ListViewContext } from "../../components/ViewSwitch";
 import { fmtMoney, fmtFrac } from "../../lib/format";
 import { TimeSpreadsBody, timeSpreadsHelp } from "./TimeSpreadsCard";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -172,21 +172,30 @@ const BP_CHIP: Record<ManageBpLevel, string> = { ok: "chip chip-ok", over: "chip
 
 const BP_WORD: Record<ManageBpLevel, string> = { ok: "under the cap", over: "over the cap", far_over: "far over the cap" };
 
+/** What the waiting list is and how its chips are graded. */
+function waitingWords(c: ManageCandidates): string {
+  const warn = c.bpWarnOver === null ? "" : ` (amber within ${fmtFrac(c.bpWarnOver, 0)} of it, red past that)`;
+  return `buying power used ${fmtFrac(c.bpUsedPct, 0)} · cap ${fmtFrac(c.bpCapPct, 0)} at today's VIX${warn}. Each is sized as if the book had room; the chip is where taking it today would leave you. Close positions to make the room, or take one knowing it runs the book past its cap.`;
+}
+
 /** Trades stopped only by how full the book is, sized as if there were room. The chip is where
  *  taking one TODAY would leave buying power against the VIX-scaled cap, graded by the package. */
-function WaitingCards({ c, capFor }: { c: ManageCandidates; capFor: CapFor }) {
+function WaitingCards({ c, capFor, captions }: { c: ManageCandidates; capFor: CapFor; captions: boolean }) {
   if (c.waiting.length === 0) return null;
-  const warn = c.bpWarnOver === null ? "" : ` (amber within ${fmtFrac(c.bpWarnOver, 0)} of it, red past that)`;
   return (
     <>
-      <div className="card-subhead">
-        waiting for room: {c.waitingTotal} stopped only by buying power, the theta ceiling or the expiry's concentration
-      </div>
-      <p className="muted pf-caption" style={{ marginTop: 0 }}>
-        buying power used {fmtFrac(c.bpUsedPct, 0)} · cap {fmtFrac(c.bpCapPct, 0)} at today's VIX{warn}. Each is sized as if the book had
-        room; the chip is where taking it today would leave you. Close positions to make the room, or take one knowing it runs the book past
-        its cap.
-      </p>
+      {captions ? (
+        <>
+          <div className="card-subhead">
+            waiting for room: {c.waitingTotal} stopped only by buying power, the theta ceiling or the expiry's concentration
+          </div>
+          <p className="muted pf-caption" style={{ marginTop: 0 }}>
+            {waitingWords(c)}
+          </p>
+        </>
+      ) : (
+        <h4 className="pa-cols">Waiting for room</h4>
+      )}
       <TradeCards
         models={c.waiting.map((w) => {
           const room = w.ifRoom;
@@ -197,7 +206,7 @@ function WaitingCards({ c, capFor }: { c: ManageCandidates; capFor: CapFor }) {
             <>
               {level ? (
                 <span className={BP_CHIP[level]} title={`buying power after taking it today: ${BP_WORD[level]}`}>
-                  BP after {fmtFrac(room?.bpAfterPct ?? null, 0)}
+                  buying power after {fmtFrac(room?.bpAfterPct ?? null, 0)}
                 </span>
               ) : null}
               {room?.thetaOver ? (
@@ -370,7 +379,7 @@ function IncomeBody({ l, netLiq, captions = true }: { l: IncomeList; netLiq: num
           ) : (
             <p className="muted">
               {c.waitingTotal > 0
-                ? `nothing fits today: ${c.waitingTotal} are waiting for room below`
+                ? `nothing fits today: ${c.waitingTotal} ${c.waitingTotal === 1 ? "is" : "are"} waiting for room below`
                 : "nothing fits today: every candidate is stopped by a cap below"}
             </p>
           )}
@@ -379,7 +388,7 @@ function IncomeBody({ l, netLiq, captions = true }: { l: IncomeList; netLiq: num
               the first {c.fits.length} of {c.fitsTotal} that fit, by symbol
             </p>
           )}
-          <WaitingCards c={c} capFor={(own) => perTradeCap(c.caps, netLiq, own)} />
+          <WaitingCards c={c} capFor={(own) => perTradeCap(c.caps, netLiq, own)} captions={captions} />
           <TooBig rows={c.tooBig} total={c.tooBigTotal} />
         </>
       )}
@@ -407,7 +416,7 @@ export function IncomeCard({ c: whole, netLiq = null }: { c: ManageCandidates | 
 
 /**
  * Adding trades (2026-11-06): the income candidates and the time spreads in one card, a tab each,
- * every trade that fits drawn as a position card on the page. The income tab keeps its premium floor
+ * every trade that fits a row that opens its card in place. The income tab keeps its premium floor
  * and ex-earnings toggle.
  */
 export function AddingTradesCard({ c, t, netLiq }: { c: ManageCandidates | null; t: ManageTimeSpreads | null; netLiq: number | null }) {
@@ -418,7 +427,6 @@ export function AddingTradesCard({ c, t, netLiq }: { c: ManageCandidates | null;
   const [spreadSort, setSpreadSort] = useSortChoice("adding-spreads", "ratio");
   const [panel, setPanel] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
-  const [view, setView] = useViewChoice("adding-trades");
   if (!c && !t) return null;
   const onIncome = tab === "income" && l !== null;
   const income = onIncome && l ? sortedIncome(l, incomeSort) : null;
@@ -442,26 +450,27 @@ export function AddingTradesCard({ c, t, netLiq }: { c: ManageCandidates | null;
   const btn = (id: "income" | "spreads", label: string, n: number | null) => (
     <button type="button" className={tab === id ? "mode-btn active" : "mode-btn"} aria-pressed={tab === id} onClick={() => setTab(id)}>
       {label}
-      {n !== null ? ` · ${n}` : ""}
+      {n !== null ? ` ${n}` : ""}
     </button>
   );
   return (
     <Card
-      title="adding trades"
+      title="Adding trades"
+      collapseKey="adding trades"
+      className="pa-add"
       help={onIncome && l ? incomeHelp(l.c) : t ? timeSpreadsHelp(t) : undefined}
       flag="no tested edge"
-      controls={
-        <>
-          <span className="mode-toggle" role="group" aria-label="list">
-            {c ? btn("income", "income", l ? l.c.fits.length + l.c.waiting.length : null) : null}
-            {t ? btn("spreads", "time spreads", t.fits.length) : null}
-          </span>
-          <ViewSwitch view={view} onChange={setView} />
-          <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />
-        </>
-      }
     >
-      <ListViewContext.Provider value={view}>
+      <div className="pos-controls">
+        <span className="mode-toggle" role="group" aria-label="list">
+          {c ? btn("income", "income", l ? l.c.fits.length + l.c.waiting.length : null) : null}
+          {t ? btn("spreads", "time spreads", t.fits.length) : null}
+        </span>
+        <span className="pos-tools">
+          <FilterSortButton changed={changed} open={panel} onOpen={() => setPanel(!panel)} anchor={anchor} />
+        </span>
+      </div>
+      <ListViewContext.Provider value="rows">
         {onIncome && l && income ? (
           <>
             <FilterSummary
@@ -604,6 +613,11 @@ export function incomeHelp(c: ManageCandidates): CardHelpContent {
             nothing here is placed.
           </p>
         </HelpSection>
+        {c.waiting.length > 0 ? (
+          <HelpSection title="Waiting for room">
+            <p>{capitalised(waitingWords(c))}</p>
+          </HelpSection>
+        ) : null}
         <HelpSection title="How they are listed">
           <p>By symbol, never ranked. Call spreads are off: short delta comes from the hedge when the book needs it.</p>
         </HelpSection>
