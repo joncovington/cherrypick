@@ -205,7 +205,7 @@ Every surface binds to loopback only.
   be re-armed by hand every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `python -m cherrypick.<module>.live_loop --arm --confirm YES` from a terminal; flies and bwb are retired and refuse while switched off; the ladder's arm can stand until you disarm it when `live.arm_persists` is true),
   one arm at a time, under a buying-power cap; while armed, the supervisor runs their live loop as a job
   ([the flies live rules](packages/flies/docs/live.md)). MEIC's loop also runs unarmed on trading days, only to
-  manage and settle what it already holds.
+  manage and settle what it already holds, and so does earnings', which sends no order yet.
 
 Credentials live in your operating system's secure keyring — never in a file — and paper and live books are
 kept strictly separate.

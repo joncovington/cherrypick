@@ -2476,6 +2476,11 @@ def _check_live(
     # A loop whose positions are held for several sessions (earnings) says so: open after the close is
     # then its normal state, and only a position past its expiration is late.
     multi_session = bool((status or {}).get("holds_overnight"))
+    # Its unarmed job's day starts at the open, so until its first ticks are due every record on file is
+    # the day before's, and says nothing about today.
+    h, m = (int(x) for x in jobspec.MANAGE_WINDOW_START.split(":"))
+    since_open = now_minute - (h * 60 + m)
+    day_starting = multi_session and not registered and since_open <= int(live.get("freshness_minutes", 5))
     watched = "live is armed" if registered else "the live book holds positions"
     if registered or (holding and name in MANAGES_WHILE_DISARMED):
         # (b) freshness while armed (or holding) and in session: the ticks must actually be RUNNING.
@@ -2528,16 +2533,7 @@ def _check_live(
                 except ValueError:
                     age_min = None
                 failed = _tick_failed(info)
-                # Unarmed, the job's day starts at the open: until its first tick is due, the last run
-                # on record is the day before's, which says nothing about today.
-                h, m = (int(x) for x in jobspec.MANAGE_WINDOW_START.split(":"))
-                since_open = now_minute - (h * 60 + m)
-                if (
-                    not registered
-                    and age_min is not None
-                    and age_min > since_open + 1
-                    and 0 <= since_open <= fresh_minutes
-                ):
+                if day_starting and age_min is not None and age_min > since_open + 1:
                     findings.append(
                         Finding(
                             f"{key}.live_fresh", OK, f"{label} live loop", "first tick of the day pending"
@@ -2760,13 +2756,15 @@ def _check_live(
     # (c4) the broker unreachable while armed and in session (2026-10-08). The seam swallows every
     # broker failure and the tick exits 0, so neither the supervisor nor the freshness check above
     # can see an expired login, a dead network or a broker outage -- only this record can.
-    if registered and in_session:
+    # A condor held unarmed needs the broker as much as an armed loop does.
+    if in_session and (registered or (holding and multi_session and not day_starting)):
         outage = _broker_outage_finding(
             key,
             label,
             (status or {}).get("broker_health") or {},
             now_et,
             int(live.get("broker_outage_minutes", 3)),
+            watched,
         )
         if outage is not None:
             findings.append(outage)
@@ -2981,7 +2979,7 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
 
 
 def _broker_outage_finding(
-    name: str, label: str, health: dict[str, Any], now_et: datetime, minutes: int
+    name: str, label: str, health: dict[str, Any], now_et: datetime, minutes: int, watched: str
 ) -> Finding | None:
     """CRITICAL when every broker call has failed for `minutes` or more (`failing_since` survives
     from the first failure to the next success), else None. One failed call is not an outage: the
@@ -3003,7 +3001,7 @@ def _broker_outage_finding(
         CRITICAL,
         f"{label} LIVE loop cannot reach the broker",
         f"every broker call has failed for {age_min:.0f} min ({health.get('failures')} failures; last: "
-        f"{health.get('last_error')}) while live is armed and the market is open -- fills are not "
+        f"{health.get('last_error')}) while {watched} and the market is open -- fills are not "
         "being confirmed and resting orders are unwatched. Check the login (`cherrypick.core.auth "
         "status`), the network and the broker's status page.",
     )

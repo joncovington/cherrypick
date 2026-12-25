@@ -165,8 +165,11 @@ says:** each order goes to the broker's dry run and the answer into the journal.
   with the live switch off, a tick ends without a broker call. A config from before the block existed
   needs it copied from `packages/orchestrator/config.example.json`.
 - **The watchdog** reads `--status`. It is critical when a held position's job goes quiet, when a gate
-  that stops management is off (`manage_blockers`), when a position is open past its expiration, and
-  for each critical the loop recorded today. A condor held overnight raises nothing.
+  that stops management is off (`manage_blockers`), when the broker cannot be reached, when a position
+  is open past its expiration, and for each critical the loop recorded today. A condor held overnight
+  raises nothing. **It does not watch a module that is off:** with `modules.earnings.enabled` false, or the
+  `dolt` capability off, there is no job and no alert, so close a held position before switching either
+  off.
 - **A tick** checks the gates, sweeps the broker for working orders of its own (client id `ern.`) it has no
   record of, compares its open positions with the broker's, works exits, then selects and enters. A
   sweep that cannot be read, or finds an order it does not know, stops every order of that tick.

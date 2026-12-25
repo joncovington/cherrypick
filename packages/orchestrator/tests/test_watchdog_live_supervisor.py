@@ -321,12 +321,33 @@ def test_a_silent_earnings_job_is_critical_while_a_condor_is_held(monkeypatch, t
     assert fresh.status == CRITICAL and "the live book holds positions" in fresh.message
 
 
-@pytest.mark.parametrize(("minute", "status"), [(31, OK), (34, OK), (37, CRITICAL)])
+@pytest.mark.parametrize(("minute", "status"), [(20, OK), (31, OK), (34, OK), (37, CRITICAL)])
 def test_the_open_waits_for_the_first_tick_of_the_day(monkeypatch, tmp_path, minute, status):
-    """The last run on record at 09:31 is yesterday's; that is not a silent loop until a tick is late."""
+    """The watchdog's session starts at 09:15 and the unarmed job's at 09:30, so the last run on record is
+    yesterday's; that is not a silent loop until a tick is late."""
     now = datetime(2026, 7, 30, 9, minute)
     _jobs({"earnings-live": {"enabled": True, "last_start": _iso_ago(17 * 60, now), "last_exit_code": 0}})
     assert _earnings(monkeypatch, tmp_path, now, True)["live_fresh"].status == status
+
+
+def test_the_open_wait_is_not_meics(monkeypatch, tmp_path):
+    now = datetime(2026, 7, 30, 9, 31)
+    _setup(monkeypatch, tmp_path, status_obj=_HOLDING)
+    _jobs({"meic-live": {"enabled": True, "last_start": _iso_ago(17 * 60, now), "last_exit_code": 0}})
+    out = wd._check_live("meic", _mcfg(), now, True)
+    assert next(f for f in out if f.key == "meic.live_fresh").status == CRITICAL
+
+
+def test_a_broker_outage_is_critical_while_a_condor_is_held_unarmed(monkeypatch, tmp_path):
+    """Shown to fail while the check needed an arm: a dead login left a held condor unpriced, silently."""
+    _jobs({"earnings-live": {"enabled": True, "last_start": _iso_ago(1), "last_exit_code": 0}})
+    down = {"failing_since": _iso_ago(30), "failures": 30, "last_error": "x"}
+    found = _earnings(monkeypatch, tmp_path, _MIDDAY, True, broker_health=down)["live_broker"]
+    assert found.status == CRITICAL and "the live book holds positions" in found.message
+    early = datetime(2026, 7, 30, 9, 20)  # yesterday's record; no tick has tried today
+    assert "live_broker" not in _earnings(monkeypatch, tmp_path, early, True, broker_health=down)
+    flat = {"session_settled": True, "open_positions": 0, "broker_health": down}
+    assert "live_broker" not in _earnings(monkeypatch, tmp_path, _MIDDAY, True, **flat)
 
 
 def test_a_condor_held_with_the_live_switch_off_is_unmanaged(monkeypatch, tmp_path):
