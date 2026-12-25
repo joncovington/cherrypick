@@ -79,7 +79,7 @@ import { readLadderLive } from "./ladderLive.js";
 import { readLiveHandAll } from "./liveHand.js";
 import { meicLoopState } from "./meic.js";
 import { LIVE_BOOKS } from "./liveBooks.js";
-import { readLockStatus, readModuleGate } from "../services/liveLock.js";
+import { armStands, readLockStatus, readModuleGate } from "../services/liveLock.js";
 import { MAX_PAGE } from "./paging.js";
 import { moduleIds } from "./system.js";
 
@@ -600,14 +600,6 @@ const LADDER_LIVE_WITHIN_SECONDS = 180;
  * no limit is stated here and the live tab shows the module's own gates; and the live ledger keeps no mark
  * on a held lot, so what it holds is unmarked and the suite's unrealised total says so rather than part-summing.
  */
-/** Mirrors the ladder's `live_gates.standing_arm`: the record was stamped `persists` at the YES, the
- *  config's `live.arm_persists` is still a literal true, and the arm was not given in dry-run with the
- *  loop now live (`dry_run_went_live`). */
-export function ladderArmStands(live: Record<string, unknown>, record: Record<string, unknown> | null): boolean {
-  if (record === null || record["persists"] !== true || live["arm_persists"] !== true) return false;
-  return !(record["dry_run"] !== false && live["dry_run"] === false);
-}
-
 /** The ladder's held lots at mark, net of fees to date as every loop's mark: each lot's change at the
  *  paper loop's recorded bid (the module's `summary --live`; the live loop stores no quote), or off the
  *  loop's session at its fund's overnight bid when fresher, less its buy's fees. `overnight` and the
@@ -658,7 +650,7 @@ function readLadderToday(config: ConsoleConfig, now: Date, session: string, minu
     readModuleGate(config, "ladder").liveEnabled,
     symbols.length === 0 ? null : symbols.join("/"),
   );
-  arm.standing = ladderArmStands(live, record);
+  arm.standing = armStands("ladder", live, record);
   if (arm.standing) {
     // A standing arm holds every trading day until a person disarms it: never stale on its date, and
     // never past disarm (`disarm_at` cancels the session's buys and keeps the record).

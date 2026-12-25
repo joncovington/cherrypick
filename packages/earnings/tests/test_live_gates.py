@@ -76,6 +76,42 @@ def test_a_missing_disarm_time_reads_as_passed():
     assert "arm.record" in closed(config(disarm_at=None), now_min=600)
 
 
+STAMPED = {"date": "2027-01-11", "persists": True, "dry_run": True}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(True, True), (False, False), ("true", False), (1, False), (None, False)]
+)
+def test_arm_persists_is_true_only_for_a_literal_true(value, expected):
+    assert lg.arm_persists(config(arm_persists=value)) is expected
+    assert lg.arm_persists(json.loads(EXAMPLE.read_text(encoding="utf-8"))) is False
+
+
+@pytest.mark.parametrize(
+    ("record", "live", "reason"),
+    [
+        (None, {}, "not_armed"),
+        ({"date": TODAY}, {}, "not_stamped"),
+        ({**STAMPED, "persists": "true"}, {}, "not_stamped"),
+        (STAMPED, {"arm_persists": False}, "arm_persists_off"),
+        (STAMPED, {"dry_run": False}, "dry_run_went_live"),
+        ({**STAMPED, "dry_run": False}, {"dry_run": False}, "standing"),
+        (STAMPED, {}, "standing"),
+    ],
+)
+def test_an_arm_stands_only_when_stamped_and_the_key_is_on(record, live, reason):
+    cfg = config(**{"arm_persists": True, **live})
+    assert lg.standing_reason(cfg, record) == reason
+    assert lg.standing_arm(cfg, record) is (reason == "standing")
+
+
+def test_a_standing_arm_skips_the_date_and_keeps_the_hours():
+    old = {"armed_for": "2027-01-11", "standing": True}
+    assert closed(**old) == {}
+    assert closed(**old, now_min=16 * 60) == {"arm.record": "entries"}
+    assert closed(went_live=True) == {"arm.record": "entries"}
+
+
 def test_a_live_block_from_before_v0_12_opens_nothing():
     old = {
         "enable_live_trading": True,

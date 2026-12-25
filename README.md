@@ -202,7 +202,7 @@ Every surface binds to loopback only.
   path, each behind its own gate (`enable_live_trading` for MEIC; the others have their
   own `live` gates instead). MEIC's and the ladder's ship with `live.dry_run` true: an armed loop sends no
   new entry until you set it false by hand. They are loops that must
-  be re-armed by hand every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `python -m cherrypick.<module>.live_loop --arm --confirm YES` from a terminal; flies and bwb are retired and refuse while switched off; the ladder's arm can stand until you disarm it when `live.arm_persists` is true),
+  be re-armed by hand every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `python -m cherrypick.<module>.live_loop --arm --confirm YES` from a terminal; flies and bwb are retired and refuse while switched off; the ladder's and earnings' arms can stand until you disarm them when `live.arm_persists` is true),
   one arm at a time, under a buying-power cap; while armed, the supervisor runs their live loop as a job
   ([the flies live rules](packages/flies/docs/live.md)). MEIC's loop also runs unarmed on trading days, only to
   manage and settle what it already holds, and so does earnings', which sends no order yet.
@@ -223,7 +223,7 @@ kept strictly separate.
 > own. MEIC has a second path: the interactive agent session (`/meic-start`), which can place orders once
 > `enable_live_trading` is true. It is never scheduled. The four are *loops* — once the gate is open, they act on
 > their own schedule without asking again (as supervisor jobs while that day's
-> arm is valid). A person arms each loop for one day (the ladder's arm can stand until disarmed, when its guarded `live.arm_persists` is true), with its slash command or with `--arm --confirm YES` on the module's live loop; flies and bwb refuse to arm while the module is off (both ship retired and off). Earnings trades on paper: its live path, for iron condors, ships off and sends no order yet, only the broker's dry run of one. The orchestrator itself
+> arm is valid). A person arms each loop for one day (the ladder's and earnings' arms can stand until disarmed, when their guarded `live.arm_persists` is true), with its slash command or with `--arm --confirm YES` on the module's live loop; flies and bwb refuse to arm while the module is off (both ship retired and off). Earnings trades on paper: its live path, for iron condors, ships off and sends no order yet, only the broker's dry run of one. The orchestrator itself
 > never places an order, but "the automation won't trade for you" stops being true the moment you open
 > one of those gates.
 >

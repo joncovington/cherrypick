@@ -5,15 +5,17 @@ version sends no order.** `live_tick` holds the broker adapter and asks the brok
 run of each order, whatever `live.dry_run` says. This file imports nothing that trades (a source scan in
 the tests holds that), so arming, disarming and reading the status never reach a broker.
 
-    --arm --confirm YES   print DISCLAIMER.md; write today's arm record on exactly YES, only while the
-                          three config gates hold, a supervisor runs, it has a job for this loop and no
-                          halt flag is up
+    --arm --confirm YES   print DISCLAIMER.md; write the arm record on exactly YES, only while the three
+                          config gates hold, a supervisor runs, it has a job for this loop and no halt
+                          flag is up
     --disarm              remove the arm record
     --status              one JSON object: gates, arm, masked account, what is held; no broker call
     --once                one tick (`live_tick.run_once`)
 
-The arm is for one day and for entries only: an open position is managed with or without it. The tick
-removes a record dated another day before it reads anything, and removes today's at `live.disarm_at`.
+The arm is for entries only: an open position is managed with or without it. It is for one day unless
+`live.arm_persists` is a literal true when it is given. The tick removes a per-day record dated another
+day before it reads anything, and removes today's at `live.disarm_at`. A standing arm keeps its record:
+entries end at `live.disarm_at` and open again the next trading day, until a person disarms it.
 """
 
 from __future__ import annotations
@@ -40,6 +42,9 @@ ARMED_BY = "earnings-live-arm"
 LEDGER_SCHEMA = "earnings"
 NOTE = "this version sends no order: the tick asks the broker for a dry run of each order and journals it"
 
+STANDING_NOTE = "the arm stands every trading day until a person disarms it (`--disarm`)"
+PER_DAY_NOTE = "the arm is for today; tomorrow needs a fresh arm"
+
 _logger = logging.getLogger("earnings_live_loop")
 
 
@@ -51,6 +56,15 @@ def log(message: str) -> None:
 # --------------------------------------------------------------------------- the machine's state
 def arm_date() -> str | None:
     return _live.arm_record_date(MODULE)
+
+
+def arm_record() -> dict | None:
+    return _live.read_arm_record(MODULE)
+
+
+def suite_switch() -> bool | None:
+    """`modules.earnings.enabled`, or None when the suite config could not be read."""
+    return _live.suite_module_switch(MODULE)
 
 
 def module_on() -> bool:
@@ -72,10 +86,13 @@ def suite_job_declared() -> bool:
 def gates_now(config: dict, *, designated: str | None = None, when=None) -> list[live_gates.Gate]:
     """Every gate against the machine's state right now. Reads files and the keyring, never a broker."""
     when = when or now_et()
+    record = arm_record()
     return live_gates.evaluate(
         config,
         module_enabled=module_on(),
-        armed_for=arm_date(),
+        armed_for=(record or {}).get("date"),
+        standing=live_gates.standing_arm(config, record),
+        went_live=live_gates.dry_run_went_live(config, record),
         today=when.date().isoformat(),
         now_min=minute_of_day(when),
         designated=designated if designated is not None else credentials.live_account(),
@@ -122,7 +139,9 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
     held = book(today)
     unknown = held["unreadable"] is not None
     kill = _kill.peek(MODULE, live_db.ARM, held["records"], live_gates.live_block(config).get("kill"))
-    armed_for = arm_date()
+    record = arm_record()
+    armed_since = (record or {}).get("date")
+    standing = live_gates.standing_arm(config, record)
     return {
         "ok": True,
         "module": MODULE,
@@ -136,8 +155,12 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         # and are unmet on every ordinary unarmed day.
         "manage_blockers": [g.name for g in live_gates.blockers(gates)],
         "gates": [g.as_dict() for g in gates],
-        "armed_for": armed_for,
-        "armed_today": armed_for == today,
+        "armed_for": today if standing else armed_since,
+        "armed_today": standing or armed_since == today,
+        "armed_since": armed_since,
+        "arm_persists": live_gates.arm_persists(config),
+        "standing": standing,
+        "standing_reason": live_gates.standing_reason(config, record),
         "account": _redact.mask_account(account) if account else None,
         "halt_flag": os.path.exists(_home.halt_flag_path()),
         "kill": {"state": kill.get("state"), "reasons": kill.get("reasons") or []},
@@ -169,8 +192,10 @@ def _iso(epoch: float) -> str:
 
 # --------------------------------------------------------------------------- arm and disarm
 def arm(config: dict) -> dict:
-    """Write today's arm record. Refuses, writing nothing, unless the three config gates hold and the
-    supervisor has a job to tick this loop (`core.live.arm` adds: a supervisor running, no halt flag)."""
+    """Write the arm record, for today, or standing while `live.arm_persists` is a literal true (stamped
+    `persists`, and `dry_run` true because this version sends nothing). Refuses, writing nothing, unless
+    the three config gates hold and the supervisor has a job to tick this loop (`core.live.arm` adds: a
+    supervisor running, no halt flag)."""
     gates = live_gates.config_gates(config, module_enabled=module_on())
     unmet = live_gates.unmet(gates)
     if unmet:
@@ -186,9 +211,22 @@ def arm(config: dict) -> dict:
             "was armed. Copy the `live` block of modules.earnings from "
             "packages/orchestrator/config.example.json into your suite config",
         }
-    out = _live.arm(MODULE, date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY)
+    # With `live.dry_run` already false a dry-run stamp would not stand, so the arm is for today.
+    persists = live_gates.arm_persists(config) and live_gates.live_block(config).get("dry_run") is not False
+    out = _live.arm(
+        MODULE,
+        date=now_et().date().isoformat(),
+        at=now_iso(),
+        armed_by=ARMED_BY,
+        stamp={"persists": True, "dry_run": True} if persists else None,
+    )
     if out.get("ok"):
-        out.update(order_path=True, dry_run=True, note=NOTE)
+        out.update(
+            order_path=True,
+            dry_run=True,
+            standing=persists,
+            note=NOTE + "; " + (STANDING_NOTE if persists else PER_DAY_NOTE),
+        )
     return out
 
 
@@ -202,7 +240,7 @@ def main(argv=None) -> int:
     ap.add_argument("--once", action="store_true", help="one tick; sends no order")
     ap.add_argument("--live", action="store_true", help="passed by a supervisor job; changes nothing")
     ap.add_argument("--status", action="store_true", help="one JSON readiness object")
-    ap.add_argument("--arm", action="store_true", help="arm for today: prints DISCLAIMER.md")
+    ap.add_argument("--arm", action="store_true", help="arm: prints DISCLAIMER.md")
     ap.add_argument("--confirm", help="with --arm: the word YES, exactly")
     ap.add_argument("--disarm", "--uninstall-task", dest="disarm", action="store_true", help="disarm now")
     args = ap.parse_args(argv)

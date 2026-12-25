@@ -143,11 +143,58 @@ def config_gates(config: dict, *, module_enabled: bool) -> list[Gate]:
     ]
 
 
-def arm_problem(config: dict, *, armed_for: str | None, today: str, now_min: int) -> str | None:
-    """Why the arm record does not hold right now, or None. `disarm_at` missing counts as passed."""
+def arm_persists(config: dict) -> bool:
+    """Whether the next arm stands across days. Only a literal `true` counts: a missing key, a string or
+    a number keep the per-day arm."""
+    return live_block(config).get("arm_persists") is True
+
+
+def dry_run_went_live(config: dict, record: dict | None) -> bool:
+    """A standing arm given in dry-run, with `live.dry_run` now false. That YES was for orders that send
+    nothing, so it never holds for real ones, whatever its date."""
+    return bool(
+        record
+        and record.get("persists") is True
+        and record.get("dry_run") is not False
+        and live_block(config).get("dry_run") is False
+    )
+
+
+def standing_reason(config: dict, record: dict | None) -> str:
+    """Why the arm record does or does not stand across days: `standing`, or `not_armed`, `not_stamped`
+    (given as a per-day arm), `arm_persists_off` or `dry_run_went_live`."""
+    if not record:
+        return "not_armed"
+    if record.get("persists") is not True:
+        return "not_stamped"
+    if not arm_persists(config):
+        return "arm_persists_off"
+    if dry_run_went_live(config, record):
+        return "dry_run_went_live"
+    return "standing"
+
+
+def standing_arm(config: dict, record: dict | None) -> bool:
+    """The arm holds every trading day until a person disarms it: it was stamped `persists` at the YES
+    and `live.arm_persists` is still a literal true. Otherwise the arm is for its own day."""
+    return standing_reason(config, record) == "standing"
+
+
+def switched_off(config: dict, *, suite_switch: bool | None) -> list[str]:
+    """The switches a person turned off, by gate name: what ends a standing arm, so switching back on
+    needs a fresh YES. `suite_switch` None means the suite config could not be read, which ends nothing."""
+    gates = config_gates(config, module_enabled=suite_switch is not False)
+    return [g.name for g in unmet(gates)]
+
+
+def arm_problem(
+    config: dict, *, armed_for: str | None, today: str, now_min: int, standing: bool = False
+) -> str | None:
+    """Why the arm record does not hold right now, or None. `disarm_at` missing counts as passed. A
+    standing arm skips the date check and keeps the hours."""
     end = times(config)["disarm_at"]
     return _live.should_disarm(
-        armed_for,
+        today if standing else armed_for,
         today=today,
         now_min=now_min,
         disarm_min=0 if end is None else end,
@@ -164,14 +211,19 @@ def evaluate(
     now_min: int,
     designated: str | None,
     halted: bool,
+    standing: bool = False,
+    went_live: bool = False,
 ) -> list[Gate]:
-    """Every gate, in the order a reader should fix them."""
+    """Every gate, in the order a reader should fix them. `standing` is `standing_arm`'s answer;
+    `went_live` (`dry_run_went_live`) fails the arm whatever its date."""
     return [
         *config_gates(config, module_enabled=module_enabled),
         _gate(
             "arm.record",
-            arm_problem(config, armed_for=armed_for, today=today, now_min=now_min),
-            f"armed for {today}",
+            "armed in dry-run and live.dry_run is now false: real orders need a fresh arm"
+            if went_live
+            else arm_problem(config, armed_for=armed_for, today=today, now_min=now_min, standing=standing),
+            f"armed for {today}" + (" (standing)" if standing else ""),
             "entries",
         ),
         _gate(

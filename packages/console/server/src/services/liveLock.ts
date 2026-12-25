@@ -103,6 +103,18 @@ export function readModuleGate(config: ConsoleConfig, id: string): ModuleGate {
   return { id, liveEnabled, livePath, moduleEnabled, ...(gate0Confirmed === undefined ? {} : { gate0Confirmed }) };
 }
 
+/** The modules whose arm may stand across days (the orchestrator's `jobspec.ARM_PERSISTS`). */
+const STANDING_ARM_MODULES: readonly string[] = ["earnings", "ladder"];
+
+/** Mirrors those modules' `live_gates.standing_arm`: the record was stamped `persists` at the YES, the
+ *  config's `live.arm_persists` is still a literal true, and the arm was not given in dry-run with the
+ *  loop now live (`dry_run_went_live`). */
+export function armStands(id: string, live: Record<string, unknown>, record: Record<string, unknown> | null): boolean {
+  if (!STANDING_ARM_MODULES.includes(id)) return false;
+  if (record === null || record["persists"] !== true || live["arm_persists"] !== true) return false;
+  return !(record["dry_run"] !== false && live["dry_run"] === false);
+}
+
 /** Today in ET — the session date every per-day gate is measured against. */
 export function sessionDateEt(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });

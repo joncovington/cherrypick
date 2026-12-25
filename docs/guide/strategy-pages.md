@@ -49,7 +49,7 @@ The first card says which arms are entering and which are held back. The timelin
 - **P&L means net.** Gross less fees, settlement and slippage, with each in its own column. Money is whole-position dollars, and a credit is positive. See [money layout](../conventions/money-layout.md).
 - **Provisional.** A trade that is not settled yet shows a `provisional` badge on its net: that figure is a mark, not a settlement, and it can still move.
 - **Too few to read.** A row built on few trades or sessions is marked thin or "too few to read". It is shown, but it is never evidence. A handful of trades says nothing about an edge.
-- **Live versus paper.** Only MEIC, flies, bwb and the ladder have live loops, and each sits behind its own gate and an arm (per day, or standing for the ladder when `live.arm_persists` is true). Flies and bwb are retired, and the ladder ships in dry-run and off. Every other module is paper-only or read-only. If a module has a Paper and Live switch, check which one you are looking at before you read a number; `/live` is where real positions are. See [live.md](live.md).
+- **Live versus paper.** Only MEIC, flies, bwb, the ladder and earnings have live loops, and each sits behind its own gate and an arm (per day, or standing for the ladder and earnings when `live.arm_persists` is true). Flies and bwb are retired, the ladder ships in dry-run and off, and earnings ships off and sends no order yet. Every other module is paper-only or read-only. If a module has a Paper and Live switch, check which one you are looking at before you read a number; `/live` is where real positions are. See [live.md](live.md).
 
 ## What to do
 

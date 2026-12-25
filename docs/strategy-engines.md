@@ -11,7 +11,7 @@ internals.
 | Module | Structure | Default | Live path |
 |---|---|---|---|
 | MEIC | 0DTE iron condors, multiple entries | on | per-day armed loop (`/live-meic-start`, the `meic-live` job) behind `enable_live_trading`; also an agent session |
-| Earnings | defined-risk earnings plays, held overnight | on with the `dolt` capability | ships off and sends no order yet: a per-day armed loop for iron condors that journals the broker's dry run |
+| Earnings | defined-risk earnings plays, held overnight | on with the `dolt` capability | ships off and sends no order yet: a loop for iron condors, armed per day or standing (guarded `live.arm_persists`), that journals the broker's dry run |
 | Flies | 0DTE net-credit butterflies | **off** (retired 2026-10-19) | per-day armed pilot (refuses while the module is off) |
 | BWB | ~7 DTE SPX put broken-wing butterflies, laddered daily | **off** (retired 2026-11-08) | per-day armed pilot (refuses while the module is off) |
 | Calendars | weekly SPY double calendars | **off** (retired 2026-11-21) | none |

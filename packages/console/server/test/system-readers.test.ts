@@ -37,6 +37,27 @@ function write(root: string, rel: string, body: unknown): void {
 
 const NOW_ISO = () => new Date().toISOString();
 
+describe("armed today", () => {
+  it("a standing arm given on an earlier day reads as armed, a per-day one does not", () => {
+    const { config, root } = home();
+    write(root, "config.json", { modules: { earnings: { enabled: true }, ladder: { enabled: true }, meic: { enabled: true } } });
+    const armed = (live: unknown) => {
+      for (const id of ["earnings", "ladder", "meic"]) {
+        write(root, `state/${id}-live-arm.json`, { date: "2026-01-05", persists: true, dry_run: true });
+        write(root, `config/${id}.json`, { live });
+      }
+      return readSystemHealth(config)
+        .live.modules.filter((m) => m.armedToday)
+        .map((m) => m.id)
+        .sort();
+    };
+    // MEIC's arm never stands, whatever its record says.
+    expect(armed({ enabled: true, arm_persists: true, dry_run: true })).toEqual(["earnings", "ladder"]);
+    expect(armed({ enabled: true, arm_persists: false, dry_run: true })).toEqual([]);
+    expect(armed({ enabled: true, arm_persists: true, dry_run: false })).toEqual([]);
+  });
+});
+
 describe("supervisor jobs", () => {
   it("each job's state is what its registry row recorded", () => {
     const { config, root } = home();

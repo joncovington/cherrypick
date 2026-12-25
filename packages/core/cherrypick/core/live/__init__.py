@@ -6,10 +6,10 @@ whole armed signal, read by three parties that cannot import each other -- the m
 (self-disarm), the orchestrator's supervisor (job enablement, within one pass) and its watchdog
 (the dead-man backstop). Nothing here places an order or reads a broker; it is file arithmetic.
 
-One module may let an arm stand across days: the ladder, while its `live.arm_persists` is set. Its
-arm command stamps the record (``stamp``: ``persists`` and the ``dry_run`` the YES was given under),
-the ladder's tick decides whether the stamped record still stands, and the orchestrator honours the
-stamp for that module only. Every other module's arm is for one day, as above.
+Two modules may let an arm stand across days, while their `live.arm_persists` is set: the ladder and
+earnings. The arm command stamps the record (``stamp``: ``persists`` and the ``dry_run`` the YES was
+given under), the module's tick decides whether the stamped record still stands, and the orchestrator
+honours the stamp for those modules only. Every other module's arm is for one day, as above.
 
 Hoisted from flies' live loop on 2026-09-18 when bwb became the second module to arm this way.
 Everything the record MEANS lives here so the second module cannot drift from the first: the
@@ -113,7 +113,7 @@ def write_arm_record(
     anything -- the alert daemon's shape, a hint whose death costs latency and nothing else.
 
     ``stamp`` is extra fields the module reads back to know the terms the YES was given under
-    (ladder's standing arm: ``persists`` and ``dry_run``). It never replaces the record's own fields."""
+    (a standing arm: ``persists`` and ``dry_run``). It never replaces the record's own fields."""
     record = {"date": date, "at": at, "armed_by": armed_by, "confirmation": confirmation}
     if stamp:
         clash = sorted(set(stamp) & {*record, "companions"})
@@ -357,7 +357,7 @@ def suite_module_switch(module: str) -> bool | None:
     """``modules.<module>.enabled`` as the suite config states it, or None when the config cannot be
     read (missing, unparseable, caught mid-write) or does not name the module. Unlike
     ``suite_module_enabled`` it keeps "switched off" apart from "could not tell", for a caller that
-    must act only on a person's switch (the ladder's standing arm)."""
+    must act only on a person's switch (a standing arm)."""
     try:
         with open(_home.config_path(), encoding="utf-8") as f:
             cfg = json.load(f)

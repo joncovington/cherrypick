@@ -260,7 +260,7 @@ python run.py notify-test                        # check that alerts actually re
 
 Paper and live books are kept strictly separate, and credentials stay in your OS keyring. The MEIC,
 flies, bwb and ladder live loops add an extra safeguard: each has to be armed with a fresh, explicit
-confirmation every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `--arm --confirm YES` on the loop from a terminal), and the arm is valid for that day only (the ladder's can stand until disarmed, when its guarded `live.arm_persists` is true), so one day's confirmation never carries into the
+confirmation every trading day (`/live-meic-start`, `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, or `--arm --confirm YES` on the loop from a terminal), and the arm is valid for that day only (the ladder's and earnings' can stand until disarmed, when their guarded `live.arm_persists` is true), so one day's confirmation never carries into the
 next.
 
 > ### ⚠️ If you are thinking about trading live

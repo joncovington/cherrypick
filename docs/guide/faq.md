@@ -13,9 +13,10 @@ whether they make money after costs, and helps you manage the trades in your own
 
 No. Everything is paper unless you turn live trading on for a module, and even then it only trades
 while you have armed it by typing YES. An arm lasts one trading day and switches itself off at the
-module's `disarm_time` (5 pm Eastern for MEIC). The one exception is the ladder, and only if you set its
-guarded `live.arm_persists`: its arm then stands every trading day until you disarm it. Only MEIC, flies,
-bwb and the ladder carry live code; flies and bwb are retired, and the ladder ships in dry-run and off.
+module's `disarm_time` (5 pm Eastern for MEIC). The ladder and earnings are the exceptions, and only if you
+set their guarded `live.arm_persists`: the arm then stands every trading day until you disarm it. Only MEIC, flies,
+bwb and the ladder can send an order; flies and bwb are retired, and the ladder ships in dry-run and off.
+Earnings has a live path that sends none yet.
 
 ### What do I need?
 

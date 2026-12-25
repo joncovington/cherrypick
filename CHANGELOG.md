@@ -19,6 +19,9 @@ beyond the latest release.
   and the `live` block of `modules.earnings` from `packages/orchestrator/config.example.json` into your
   suite config; without the block nothing runs and `--arm` refuses. It does not change which account
   the account alerts watch.
+- **The earnings arm can stand.** With `live.arm_persists` true in the earnings config, the next
+  `--arm --confirm YES` holds every trading day until you disarm it. It ships false, so an arm stays
+  per-day; only a hand edit changes it. A standing arm given in dry-run ends if `live.dry_run` goes false.
 - **Automations can say whether one is ready to switch on.** `automations cli readiness` answers three
   things per automation: a finished explore run of it as saved, a pinned reference, and the calendar
   speaking today for the labels its skips read. `backtest read automation-specs` gives it the finished

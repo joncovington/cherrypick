@@ -439,6 +439,20 @@ def test_a_standing_ladder_arm_off_hours_is_kept_and_raises_nothing(monkeypatch,
     assert not any(f.status == CRITICAL for f in out), [(f.key, f.message) for f in out]
 
 
+def test_a_standing_earnings_arm_holding_overnight_is_kept_and_raises_nothing(monkeypatch, tmp_path):
+    """Past its cutoff with a condor held: both the arm and the position are meant to outlive the day."""
+    past = datetime(2026, 7, 30, 16, 45)
+    status = {"armed_for": _TODAY, "standing": True, "holds_overnight": True, "session_settled": False}
+    _setup(monkeypatch, tmp_path, status_obj={**status, "manage_blockers": [], "overdue_settlement": []})
+    supervisor.arm_record_path("earnings").write_text(json.dumps(_STANDING), encoding="utf-8")
+    _jobs({"earnings-live": {"enabled": True, "last_start": _iso_ago(15, past), "last_exit_code": 0}})
+    mcfg = _mcfg(task_name="cherrypick-earnings-live-loop", disarm_time="16:00", log="earnings_live.log")
+    out = wd._check_live("earnings", mcfg, past, False)
+    assert supervisor.arm_record_path("earnings").exists()
+    assert not (tmp_path / "halt-live.flag").exists()
+    assert not any(f.status == CRITICAL for f in out), [(f.key, f.message) for f in out]
+
+
 def test_a_standing_arm_stamp_on_another_module_is_not_honoured(monkeypatch, tmp_path):
     _setup(monkeypatch, tmp_path, status_obj={"armed_for": "2026-07-27"})
     supervisor.arm_record_path("flies").write_text(

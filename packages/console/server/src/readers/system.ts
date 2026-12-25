@@ -25,7 +25,7 @@ import type { ConsoleConfig } from "../config.js";
 import { readJson } from "./db.js";
 import { tailFile } from "./logs.js";
 import { pidAlive, readAlertDaemonHealth } from "../services/alertDaemon.js";
-import { LIVE_PATH_MODULES, readLockStatus, sessionDateEt } from "../services/liveLock.js";
+import { LIVE_PATH_MODULES, armStands, readLockStatus, sessionDateEt } from "../services/liveLock.js";
 import { streamerFreshness } from "./streamcache.js";
 import { meicLiveAccounts, meicLiveBlock } from "./meicLive.js";
 import { streamerInstances } from "./logins.js";
@@ -316,8 +316,11 @@ function liveAccountRows<T extends { id: string; liveEnabled: boolean | null }>(
 function armedToday(config: ConsoleConfig, id: string): { armed: boolean; date: string | null } {
   const arm = readJson(state(config, `${id}-live-arm.json`));
   const date = str(arm?.["date"]);
-  // Armed means armed FOR TODAY, the Live page's rule: an older record is one the loop disarms on.
-  return { armed: date !== null && date === sessionDateEt(), date };
+  // Armed means armed FOR TODAY, the Live page's rule: an older record is one the loop disarms on,
+  // unless it is a standing arm, which holds until a person ends it.
+  const live = readJson(path.join(config.paths.cherrypick, "config", `${id}.json`))?.["live"];
+  const stands = armStands(id, (live ?? {}) as Record<string, unknown>, arm);
+  return { armed: date !== null && (stands || date === sessionDateEt()), date };
 }
 
 export function readSystemModules(config: ConsoleConfig): SystemModulesPayload {
