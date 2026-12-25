@@ -989,7 +989,11 @@ name) and the log's tail. A study's finished rows are on its card in the studies
 line (`run.py queue-add`), never from here. `library` (`pages/Backtest/LibraryTab.tsx`,
 `libraryView.ts`, `routes/library.ts`, #1733): every candidate the scout admitted and the library
 screened, through `GET /api/backtest/library` → configcli `library_results` → `backtest library
-results`. Each idea with its settings: structure, days to expiry and entry (read from the setting's
+results`. The read has 45 s at the config bridge and is asked again once when it
+fails. A failed read is a red chip at the card's top right, "library read failed", with the server's
+reason in its hover card (`LibraryCard`, `heldReason`): the last good board stays drawn under it with
+its own "as of", and with no board yet the body says there is no read to show. The chip stays while
+the page asks again and goes with the next good read. Each idea with its settings: structure, days to expiry and entry (read from the setting's
 automation, the entry in the Builder's own words), trades, net after fees and slippage on the design
 sessions only, the random-entry answer and the rank across every try. Tabs: worth a look (a setting
 passed and is not declared), declared, screened out; an idea with a declared setting and another to

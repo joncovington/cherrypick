@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import type { BuilderSchema, LibraryBoard, LibraryResult, LibraryRow } from "@console/shared";
 import { Card } from "../../components/DataTable";
+import { WarnChip } from "../../components/WarnChip";
 import { toneOf } from "../../lib/attribution";
 import { fmtCash } from "../../lib/format";
 import { libraryDeclare, librarySave, useBuilderSchema, useLibraryBoard, useLibraryUncovered } from "../../lib/api";
@@ -761,27 +762,71 @@ export function LibraryBody({
   );
 }
 
+/**
+ * Why the library's read last failed, held across the page's next ask. A failed read with nothing
+ * kept goes back to pending when it is asked again and its error is cleared, so the reason is carried
+ * here until a read succeeds.
+ */
+export function heldReason(held: string | null, q: { error: unknown; isSuccess: boolean }): string | null {
+  if (q.error) return q.error instanceof Error ? q.error.message : "library unavailable";
+  return q.isSuccess ? null : held;
+}
+
+/**
+ * The library's card from one state of its read. A failed read is a chip at the head with the
+ * server's reason, never a line in the body, and the last good board stays drawn under it.
+ */
+export function LibraryCard({
+  board,
+  reason,
+  updatedAt,
+  schema,
+  hand,
+  handNote,
+}: {
+  board: LibraryBoard | undefined;
+  /** Why the last read failed; null while none has. */
+  reason: string | null;
+  /** When the board on screen was read. */
+  updatedAt?: number;
+  schema: BuilderSchema | null;
+  hand: HandBuilt[];
+  handNote: string | null;
+}) {
+  const failedRuns = hand.some((r) => r.failed > 0) ? <FailedRunsChip key="runs" rows={hand} /> : null;
+  const failedRead =
+    reason !== null ? (
+      <WarnChip key="read" tone="bad" label="library read failed" title="The library could not be read">
+        {reason}
+      </WarnChip>
+    ) : null;
+  const warnings = [failedRead, failedRuns].filter((w) => w !== null);
+  return (
+    <Card title="Automations under test" updatedAt={updatedAt || undefined} isError={reason !== null} warnings={warnings}>
+      {board !== undefined ? (
+        <LibraryBody board={board} schema={schema} hand={hand} handNote={handNote} />
+      ) : reason !== null ? (
+        <p className="muted">No read of the library to show yet.</p>
+      ) : (
+        <p className="muted">Reading the library…</p>
+      )}
+    </Card>
+  );
+}
+
+/** Held outside the component: leaving the page and coming back mounts the failed read as pending
+ *  again, and the reason must still be on the chip. */
+let lastReason: string | null = null;
+
 export function BacktestLibraryTab() {
   const q = useLibraryBoard();
   const schema = useBuilderSchema().data?.schema ?? null;
   const hand = useHandBuilt();
+  lastReason = heldReason(lastReason, q);
   return (
     <>
       <p className="lib-q">Which automations are under test, and which survived?</p>
-      <Card
-        title="Automations under test"
-        updatedAt={q.dataUpdatedAt || undefined}
-        isError={q.isError}
-        warnings={hand.rows.some((r) => r.failed > 0) ? <FailedRunsChip rows={hand.rows} /> : null}
-      >
-        {q.isLoading ? (
-          <p className="muted">Reading the library…</p>
-        ) : q.error || q.data === undefined ? (
-          <p className="pnl-neg">{q.error instanceof Error ? q.error.message : "library unavailable"}</p>
-        ) : (
-          <LibraryBody board={q.data} schema={schema} hand={hand.rows} handNote={hand.note} />
-        )}
-      </Card>
+      <LibraryCard board={q.data} reason={lastReason} updatedAt={q.dataUpdatedAt} schema={schema} hand={hand.rows} handNote={hand.note} />
     </>
   );
 }

@@ -143,6 +143,22 @@ export async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * `getJson` for a read whose failure the page explains: a non-2xx answer throws the body's own
+ * `error` where it carries one (a bridge's "timed out after 45 s"), else `<url>: HTTP <status>`.
+ */
+export async function getJsonWithReason<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (res.ok) return (await res.json()) as T;
+  let reason: unknown;
+  try {
+    reason = ((await res.json()) as Record<string, unknown>)["error"];
+  } catch {
+    reason = undefined;
+  }
+  throw new Error(typeof reason === "string" && reason !== "" ? reason : `${url}: HTTP ${res.status}`);
+}
+
 let csrfToken: string | null = null;
 
 export async function getCsrf(): Promise<string> {
@@ -1684,12 +1700,15 @@ export function builderDraft(name: string, automation?: Record<string, unknown>)
 }
 
 /** The library (#1733): every candidate screened, a licensed one withheld by the server while licensed
- *  results are. One read for the library tab and Compare › settings. */
+ *  results are. One read for the library tab and Compare › settings. A failure carries the server's
+ *  reason, and is asked again once, not three times: the read is the page's heaviest and may run to
+ *  its 45 s limit, so three more tries would hold the loading text for minutes. */
 export function useLibraryBoard() {
   return useQuery<LibraryBoard>({
     queryKey: ["backtest-library"],
-    queryFn: () => getJson<LibraryBoard>("/api/backtest/library"),
+    queryFn: () => getJsonWithReason<LibraryBoard>("/api/backtest/library"),
     refetchInterval: 120_000,
+    retry: 1,
   });
 }
 
