@@ -16,7 +16,7 @@ import { ActionChip, DetailCard, Kv, Money, Upside, VerdictsHeld, ageText, etSta
 import { PortfolioBoxes, type Box } from "./PortfolioBox";
 import { PortfolioLayout } from "./PortfolioLayout";
 import { Section } from "../../components/Section";
-import { LiveBoxes, StateLine } from "./liveParts";
+import { LiveBoxes, StateLine, dayTone } from "./liveParts";
 import { BoxButton } from "./portfolioBoxContext";
 import { PmccCards, notPmccBox, notPmccSpreads } from "./PmccCards";
 import { WheelCards } from "./WheelCards";
@@ -394,7 +394,6 @@ export function IvCell({ l }: { l: ManageTrade["legs"][number] }) {
 /** Actions that ask a person to do nothing today: a hold waits on its levels, a settling trade on the print. */
 const PASSIVE = new Set(["HOLD", "SETTLES", "LADDER"]);
 
-/** The account strip both tabs open with: the book's size and what today asks of it. */
 /** The ruleset's `risk.oversize_multiple`: how many budgets of modelled downside flag a trade. */
 function oversizeMultiple(rules: Record<string, unknown> | null | undefined): number | null {
   const risk = rules?.["risk"];
@@ -402,14 +401,16 @@ function oversizeMultiple(rules: Record<string, unknown> | null | undefined): nu
   return typeof m === "number" && Number.isFinite(m) ? m : null;
 }
 
-export function AccountTiles({ a, oversize }: { a: ManageAccount; oversize: number | null }) {
+/** The account strip both tabs open with: the book's size and what today asks of it. `named` puts the account
+ *  in the net liq label, for a strip with no title or account picker to say whose it is. */
+export function AccountTiles({ a, oversize, named = true }: { a: ManageAccount; oversize: number | null; named?: boolean }) {
   const acting = a.trades.filter((t) => !PASSIVE.has(t.action)).length;
   const flagAt = a.riskBudget !== null && oversize !== null ? a.riskBudget * oversize : null;
   // The budget and its review line are the ruleset's working, in the detail view. No "holding" count:
   // it is the holding table's row count. The P&L stays gross because the evaluation writes no
   // account net (the tables' P&L is each trade's net); the label and hover say so.
   const tiles = useColumns([
-    { key: "liq", node: <Tile key="liq" label={`net liq · ${accountTitle(a)}`} value={fmtMoney(a.netLiq)} /> },
+    { key: "liq", node: <Tile key="liq" label={named ? `net liq · ${accountTitle(a)}` : "net liq"} value={fmtMoney(a.netLiq)} /> },
     {
       key: "budget",
       detailOnly: true,
@@ -440,8 +441,8 @@ export function AccountTiles({ a, oversize }: { a: ManageAccount; oversize: numb
         <Tile
           key="pnl"
           label="mark P&L (gross, before fees)"
-          value={fmtMoney(a.pnlGross)}
-          tone={a.pnlGross === null ? "dim" : a.pnlGross >= 0 ? "pos" : "neg"}
+          value={fmtCash(a.pnlGross)}
+          tone={a.pnlGross === null || a.pnlGross === 0 ? "dim" : a.pnlGross > 0 ? "pos" : "neg"}
           title="every trade's mark P&L at mid, before fees: the evaluation writes no account-wide net. Each trade's net is in the tables."
         />
       ),
@@ -478,21 +479,38 @@ export function notEvaluatedWords(excluded: ManageAccount["excluded"]): string |
   return `not evaluated: ${excluded.map((e) => `${e.underlying} (${e.legs} leg${e.legs === 1 ? "" : "s"}, ${e.reason})`).join("; ")}`;
 }
 
-/** Positions: a card per trade with its broker order chain (PositionCards), sorted by P&L. */
-function PositionsAccount({ a, loading, oversize }: { a: ManageAccount; loading: boolean; oversize: number | null }) {
+/** Positions: a card per trade with its broker order chain (PositionCards), sorted by P&L. The account's
+ *  figures are in the evaluation card when it is the only account drawn; with several, each has its own. */
+function PositionsAccount({
+  a,
+  loading,
+  oversize,
+  alone,
+}: {
+  a: ManageAccount;
+  loading: boolean;
+  oversize: number | null;
+  alone: boolean;
+}) {
   // The watchdog's word on the session: out of it, each card shows the last session's close.
   const inSession = useOverview().data?.watchdog?.inSession ?? true;
   const left = notEvaluatedWords(a.excluded);
   return (
-    <div className="pf-layout">
-      <AccountTiles a={a} oversize={oversize} />
+    <div className="pf-layout pf-plain">
+      {alone ? null : (
+        <div className="pf-row">
+          <Card title={accountTitle(a)} collapseKey={`positions-account-${a.account ?? "?"}`} className="lv-12">
+            <AccountTiles a={a} oversize={oversize} named={false} />
+          </Card>
+        </div>
+      )}
       {a.error ? (
         <StateLine tone="warn">
           {a.account ?? "this account"} could not be read: {a.error}
         </StateLine>
       ) : null}
-      <Section concept="dir" question="What does each trade need?">
-        <Card title="positions" collapseKey={`positions-board-${a.account ?? "?"}`} className="lv-12" help={POSITIONS_HELP}>
+      <Section tag={null} concept="dir" question="What does each trade need?">
+        <Card title="Positions" collapseKey={`positions-board-${a.account ?? "?"}`} className="lv-12" help={POSITIONS_HELP}>
           <PositionCards trades={a.trades} loading={loading} inSession={inSession} detail={(t) => <TradeDetail t={t} />} />
           {left !== null && <StateLine tone="warn">{left}</StateLine>}
         </Card>
@@ -588,8 +606,8 @@ export function snapshotLate(snapMs: number | null, nowMs: number, tradingDay: b
 function EvalHead({ card, wrap }: { card: ReactNode; wrap: boolean }) {
   if (!wrap) return <>{card}</>;
   return (
-    <div className="pf-layout">
-      <Section concept="stand" question="Is the reading current?">
+    <div className="pf-layout pf-plain">
+      <Section tag={null} concept="stand" question="Is the reading current?">
         {card}
       </Section>
     </div>
@@ -625,7 +643,7 @@ function evalHelp(view: keyof typeof VIEW_TITLE, data: ManagePayload | undefined
           <p>
             Values and P&amp;L are the broker&apos;s mids. Payoffs, price stops, roll costs and greeks are modelled from each leg&apos;s own
             implied volatility, at the ruleset&apos;s interest rate and the name&apos;s dividend yield.
-            {view === "positions" ? " The pricing button above has the method and the yield each name was modelled at." : ""}
+            {view === "positions" ? " The pricing link on the card has the method and the yield each name was modelled at." : ""}
           </p>
         </HelpSection>
       </>
@@ -716,6 +734,8 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
   const [params, setParams] = useSearchParams();
   const chosen = pickAccount(accounts.map(accountKey), params.get(ACCOUNT_PARAM));
   const shown = chosen === ALL_ACCOUNTS ? accounts : accounts.filter((a) => accountKey(a) === chosen);
+  const alone = shown.length === 1 ? shown[0]! : null;
+  const oversize = oversizeMultiple(data?.rules);
   const accountPicker =
     accounts.length > 1 ? (
       <select
@@ -776,7 +796,9 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
             wrap={view === "positions"}
             card={
               <Card
-                title={title}
+                title={view === "positions" ? "Position evaluation" : title}
+                collapseKey={title}
+                className={view === "positions" ? "lv-12" : undefined}
                 updatedAt={snapMs ?? undefined}
                 isError={isError}
                 help={evalHelp(view, data)}
@@ -784,8 +806,6 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                   <>
                     {accountPicker}
                     {picker}
-                    <BoxButton id="ruleset">ruleset</BoxButton>
-                    <BoxButton id="pricing">pricing</BoxButton>
                     <BoxButton id="notpmcc">not PMCCs ({notPmccSpreads(shown).length})</BoxButton>
                   </>
                 }
@@ -857,16 +877,24 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                   </>
                 }
               >
-                {null}
+                {view === "positions" ? (
+                  <>
+                    {alone !== null && <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} />}
+                    <div className="lt-foot pe-foot">
+                      <BoxButton id="ruleset">Ruleset</BoxButton>
+                      <BoxButton id="pricing">Pricing</BoxButton>
+                    </div>
+                  </>
+                ) : null}
               </Card>
             }
           />
           <VerdictsHeld.Provider value={data?.early ? (data.early.verdictsFrom ?? "10:00") : null}>
             {shown.map((a) =>
               view === "positions" ? (
-                <PositionsAccount key={a.account ?? "?"} a={a} loading={isLoading} oversize={oversizeMultiple(data?.rules)} />
+                <PositionsAccount key={a.account ?? "?"} a={a} loading={isLoading} oversize={oversize} alone={alone !== null} />
               ) : view === "portfolio" ? (
-                <PortfolioAccount key={a.account ?? "?"} a={a} oversize={oversizeMultiple(data?.rules)} rules={data?.rules} />
+                <PortfolioAccount key={a.account ?? "?"} a={a} oversize={oversize} rules={data?.rules} />
               ) : view === "wheel" ? (
                 <WheelCards key={a.account ?? "?"} a={a} />
               ) : (

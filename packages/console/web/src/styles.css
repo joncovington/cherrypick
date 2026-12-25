@@ -11702,6 +11702,139 @@ button.att-go {
   gap: var(--sp-12);
 }
 
+/* A verdict of hold asks for nothing, so on a plain page it carries no color: what does is what needs a look. */
+.pf-plain .chip.chip-hold {
+  color: var(--text-muted);
+}
+.pf-plain .review-session-select {
+  width: auto;
+  max-width: 12rem;
+  flex: none;
+  padding: 4px 10px;
+  font-size: var(--fs-12);
+}
+/* Rows on the card itself: a rule between them, no box around them. */
+.pf-plain .tr-list {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+.pf-plain .tr-row {
+  padding: 10px 0;
+  column-gap: var(--sp-16);
+}
+.pf-plain .tr-caret,
+.pf-plain .tr-caret-glyph {
+  display: flex;
+  align-items: center;
+}
+.pf-plain .pos-board {
+  gap: var(--sp-8);
+}
+@container trlist (max-width: 640px) {
+  /* The verdict sits under the money, so a trade is two lines. */
+  .pf-plain .pos-rows .tr-row {
+    grid-template-areas:
+      "c s m"
+      "c d h";
+    column-gap: var(--sp-8);
+    row-gap: var(--sp-6);
+  }
+  .pf-plain .pos-rows .tr-chips {
+    justify-content: flex-end;
+  }
+}
+/* The account's figures: three to a row on a tablet, two on a phone. */
+@container (max-width: 44.99rem) {
+  .pf-plain .stats-grid.tile-grid-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: var(--sp-16);
+  }
+  .pf-plain .stats-grid.tile-grid-5 > :nth-child(5) {
+    grid-column: auto;
+  }
+}
+@container (max-width: 26.99rem) {
+  .pf-plain .stats-grid.tile-grid-5,
+  .pf-plain .stats-grid.tile-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--sp-16);
+  }
+}
+.pf-plain .tr-chips .chip {
+  font-size: var(--fs-12);
+}
+.pf-plain .tr-open {
+  margin-bottom: 12px;
+  border-top: 0;
+  border-radius: var(--r-l);
+  padding: 12px;
+}
+.pf-plain .fs-part {
+  border: 0;
+  padding: 0;
+  color: var(--text-muted);
+}
+.pf-plain .fs-part:hover {
+  color: var(--text);
+}
+.pf-plain .fs-part::first-letter {
+  text-transform: uppercase;
+}
+.pf-plain .fs-btn {
+  border-color: transparent;
+  background: var(--surface-hover);
+}
+.pf-plain .fs-btn:hover,
+.pf-plain .fs-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+/* Live > positions: a trade's card. Its figure says it is losing; the card's edge does not say it again. */
+.pf-plain .pos-card {
+  border-radius: var(--r-m);
+}
+.pf-plain .pos-card.is-neg {
+  border-color: var(--border);
+  background: var(--surface);
+}
+.pf-plain .pos-card.is-neg:hover {
+  border-color: var(--chart-grid-strong);
+}
+.pf-plain .pos-card .pos-bar {
+  height: 4px;
+}
+.pf-plain .pos-chain-label {
+  font-size: var(--fs-12);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.pf-plain .pos-chain-label::first-letter,
+.pf-plain .pos-card-shape::first-letter,
+.pf-plain .tr-shape::first-letter,
+.pf-plain .pos-card-reason::first-letter {
+  text-transform: uppercase;
+}
+.pf-plain .pos-role {
+  font-family: var(--text-face);
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.lt-foot.pe-foot {
+  justify-content: flex-start;
+  gap: var(--sp-20);
+  margin-top: 16px;
+}
+.pe-foot .pf-more {
+  padding: 0;
+  border: 0;
+  font-size: var(--fs-12);
+}
+.pe-foot .pf-more:hover {
+  background: none;
+  text-decoration: underline;
+}
+
 /* Live > today's cards: the net's parts as rows, a loop's breaker line, and what sits on a card's floor. */
 .lt-chips {
   margin-left: auto;

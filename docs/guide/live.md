@@ -80,9 +80,10 @@ the net reads `n/r` and the MEIC card says `no ledger`, because no live session 
 The header says which evaluation you are reading: the session, the snapshot time and how old it is,
 and the ruleset (the header names the ruleset only when it is the shipped default; the rest is under
 its `?`, "This reading"). A line about live marks appears only when some trade has no live mark.
-Below it, tiles show net liquidating value (the account number is masked), the
+In the same card are net liquidating value (the account number is masked), the
 per-trade budget, the size at which a trade is flagged for review, mark P&L and how many trades need
-action. The per-trade budget and review tiles show in detail view only.
+action. The per-trade budget and review figures show in detail view only. Asked for all accounts, the
+page gives each one a card of its own.
 
 Then a card per trade, such as `IWM-261019-1`: its action chip (`take profit`, `roll for credit`,
 `hold`, `review`), its net P&L, how much of the credit is captured, days to the nearest short leg, and
@@ -94,8 +95,9 @@ study supports it), `contested` (tests point against it or are mixed), `practice
 doctrine, no test) or `ours` (our own rule, no test). It is not a probability. When two rules name the
 same action, a fixed order decides: safety, sizing, stops, targets, time, then rolls. Filters are
 `all`, `needs action`, `rolled` and `time spreads` (every calendar and diagonal, calls or puts); sorts
-include P&L, days to the nearest short and needs action first. A `ruleset` button opens the settings
-the evaluation used.
+include P&L, days to the nearest short and needs action first. `Ruleset`, at the foot of the top card, opens the
+settings the evaluation used, and `Pricing` beside it how trades are modelled. A gray `hold` asks
+nothing of you; amber and red ask for a look.
 
 Where a trade's legs cannot say what it is for, its card has a question under it: a naked short put
 is asked "Is this put a wheel?" and a call diagonal "Is this diagonal a PMCC?". Each answer shows the
