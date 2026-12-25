@@ -1,10 +1,10 @@
 # Screeners
 
 Screeners is where the suite lists candidates: names and option trades that fit a rule, shown for you to
-judge. The page is `/screeners`, with eight tabs: `/screeners/earnings`,
+judge. The page is `/screeners`, with nine tabs: `/screeners/earnings`,
 `/screeners/board`, `/screeners/skate`, `/screeners/income`, `/screeners/credit-spreads`,
-`/screeners/time-spreads`, `/screeners/jade-lizards` and `/screeners/valuation`. The first three are screens
-of our own. The next five are lists of option trades, with fair value as the odd one out. (The older addresses
+`/screeners/time-spreads`, `/screeners/jade-lizards`, `/screeners/debit-spreads` and `/screeners/valuation`. The first three are screens
+of our own. The next six are lists of option trades, with fair value as the odd one out. (The older addresses
 `/screeners/short-puts` and `/screeners/covered-calls` open the income tab on its own list.)
 
 ## What you see
@@ -61,6 +61,20 @@ thresholds.
   A card shows the credit, max loss, capital required, return on that capital and the breakeven; the other
   form opens from the blue chip. With no account sizing for the session the card is marked `unmarked` and
   shows both forms. A half-day session builds no rows.
+- **debit spreads** (`/screeners/debit-spreads`): the credit-spread tab's chart setups bought instead of
+  sold, on names whose own IV rank is under 20, when options are cheap for that name. A long setup buys a
+  call spread and a short one a put spread. The bought option is the one nearest 0.45 delta on the 30 to 45
+  day monthly, and the sold one goes no further out than the strike nearest 0.25 delta. Each width's most it
+  can make is at least what it costs.
+  - **Size.** A card shows the widest spread your account can take: one contract costing at most your
+    per-trade share of net liq (3% unless you set another) and never more than the buying power available.
+    The filter line names the account and the dollars. `Fits the account` hides a name whose narrowest width
+    costs more; turn it off and those show with a `too big` chip. With no account reading for the session
+    every card shows its narrowest width, marked `not sized`. How full the account already is is not judged.
+  - **Earnings.** `Earnings in the cycle` picks `without` (the default), `with` or `any`. The cycle runs to
+    this spread's expiry. A name with no known date stays shown under `without`, marked `earnings unknown`.
+  - The blue chip opens every width, with its cost at the mid and at the natural fill. A half-day session
+    builds no rows.
 - **fair value** (`/screeners/valuation`): one DCF estimate per name from the company's own annual
   statements, in views `valued`, `pmcc` and `all`. Each row shows price, fair value, **reach** and
   **stretch**. Opening a name shows the whole model.
@@ -74,7 +88,7 @@ quotes are taken at 12:00 and 15:05 ET, the income chains at 14:45 ET (list buil
 ### Which tabs need Dolt
 
 Dolt is the free local market-data store the installer can set up. **earnings**,
-**signal board**, **skate**, **credit spreads** and **fair value** are built from it. If the technicals
+**signal board**, **skate**, **credit spreads**, **debit spreads** and **fair value** are built from it. If the technicals
 engines are off because Dolt is not set up, those tabs say "The ... tab needs Dolt" and how to set it up:
 run the installer again and say yes to the Dolt step, then the tab fills after the next evening's technicals
 run. **puts & calls**, **time spreads** and **jade lizards** do not need Dolt (time spreads use broker reads
@@ -90,7 +104,7 @@ only; jade lizards use the afternoon income chains).
 | signal board | `not a tested signal` |
 | skate | `not a tested edge` |
 | puts & calls | `no tested edge` (short puts), `not refuted, not an edge` (covered calls) |
-| credit spreads, time spreads, jade lizards | `no tested edge` |
+| credit spreads, time spreads, jade lizards, debit spreads | `no tested edge` |
 | fair value | `no edge` |
 
 The `?` behind each flag gives the study it rests on. For example, the earnings screen's suggested spread

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type {
   EarningsHistoryPayload,
   CreditSpreadPayload,
+  DebitSpreadPayload,
   JadeLizardPayload,
   EarningsCalendarPayload,
   IncomeList,
@@ -17,9 +18,11 @@ import { readEarningsCalendar } from "../readers/earningsCalendar.js";
 import { readEarningsHistory } from "../readers/earningsHistory.js";
 import {
   CREDIT_SPREADS,
+  DEBIT_SPREADS,
   INCOME_LISTS,
   JADE_LIZARDS,
   readCreditSpreadList,
+  readDebitSpreadList,
   readIncomeList,
   readJadeLizardList,
 } from "../readers/incomeLists.js";
@@ -43,8 +46,9 @@ export function registerScreenerRoutes(app: FastifyInstance, config: ConsoleConf
   // subscription ended 2026-10-24.
   app.get<{ Params: { list: string }; Querystring: { day?: string } }>(
     "/api/screeners/own/:list",
-    async (req, reply): Promise<IncomeListPayload | CreditSpreadPayload | JadeLizardPayload | undefined> => {
+    async (req, reply): Promise<IncomeListPayload | CreditSpreadPayload | DebitSpreadPayload | JadeLizardPayload | undefined> => {
       if (req.params.list === CREDIT_SPREADS) return readCreditSpreadList(config, req.query.day ?? null);
+      if (req.params.list === DEBIT_SPREADS) return readDebitSpreadList(config, req.query.day ?? null);
       if (req.params.list === JADE_LIZARDS) return readJadeLizardList(config, req.query.day ?? null);
       const which = req.params.list as IncomeList;
       if (!INCOME_LISTS.includes(which)) {

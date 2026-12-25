@@ -98,6 +98,7 @@ import type {
   IncomeList,
   IncomeListPayload,
   CreditSpreadPayload,
+  DebitSpreadPayload,
   JadeLizardPayload,
   ValuationPayload,
   TimeSpreadsPayload,
@@ -2140,6 +2141,15 @@ export function useModuleCosts(module: "meic" | "flies", mode: TradingMode, era:
   return useQuery<ArmCostsPayload>({
     queryKey: [`${module}-costs`, mode, era],
     queryFn: () => getJson<ArmCostsPayload>(`/api/${module}/costs?${params.toString()}`),
+    staleTime: 60_000,
+  });
+}
+
+/** The debit-spread list (income-lists version 5), beside what manage says one may cost. */
+export function useDebitSpreadList(day: string | null) {
+  return useQuery<DebitSpreadPayload>({
+    queryKey: ["income-list", "debit-spreads", day],
+    queryFn: () => getJson<DebitSpreadPayload>(`/api/screeners/own/debit-spreads${day ? `?day=${encodeURIComponent(day)}` : ""}`),
     staleTime: 60_000,
   });
 }
