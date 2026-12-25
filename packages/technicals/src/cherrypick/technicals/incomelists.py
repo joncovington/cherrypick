@@ -40,6 +40,10 @@ fair-value file (packages/fundamentals `valuation.py`, `cherrypick.core.valuatio
 `unbuilt` when no file has been built). A model estimate of value, tested 2018-26 with no edge, shown
 beside the row's own figures and never ordering the list.
 
+**Debit spreads** (version 5): the same fresh entries bought instead of sold, on names whose own IV
+rank is low -- see `debitspreads.py`. Needs the history store (signals), the nightly
+store (IV rank) and the `cs` block.
+
     python -m cherrypick.technicals income-lists [--day YYYY-MM-DD] [--source FILE]
 
 Network-free: it reads the chain file, the security list, the history store and the fair-value file,
@@ -62,9 +66,10 @@ from . import paths, securities
 LISTS = ("short-puts", "covered-calls")
 CREDIT_SPREADS = "credit-spreads"
 JADE_LIZARDS = "jade-lizards"
+DEBIT_SPREADS = "debit-spreads"
 # 2: the credit-spread list (2026-10-24). 3: the fair-value fields on every row (2026-10-27).
-# 4: the jade lizard list.
-LIST_VERSION = 4
+# 4: the jade lizard list. 5: the debit-spread list.
+LIST_VERSION = 5
 FAIR_FIELDS = ("fair_value", "fair_low", "fair_high", "fair_gap", "fair_state", "fair_flags")
 
 
@@ -246,19 +251,22 @@ def build_lists(
     signals: dict[str, list[dict]] | None = None,
     fair: dict[str, dict] | None = None,
     allowed: set[str] | None = None,
+    iv_ranks: dict[str, dict] | None = None,
 ) -> dict[str, Any]:
     """{"lists": {list: [rows by symbol]}, "dropped": {list: {reason: count}}} from one income reading.
     `leveraged` is {symbol: kind} for the declared leveraged, inverse and volatility funds. `signals`
     is each name's fresh setup entries (`creditspreads.fresh_entries`); None builds no credit-spread
     list at all, an empty one an empty list. `fair` is the fair-value file's rows by symbol; None
     marks every row `unbuilt`. `allowed` is the names the liquidity verdict calls tradable
-    (`liquidity.tradable_names` and the reference funds); None lists every name read.
+    (`liquidity.tradable_names` and the reference funds); None lists every name read. `iv_ranks` is
+    each name's IV rank as of the session (`iv_ranks()`); without it, or without `signals`, there is no
+    debit-spread list.
 
     A row whose own option fails the leg bars (`passes` false) is no row, counted: the user never
     trades it (2026-10-27). A reading from before the bars carries no verdict and keeps its rows."""
     from cherrypick.core import calendar
 
-    from . import creditspreads, jadelizards
+    from . import creditspreads, debitspreads, jadelizards
 
     session = str(doc.get("session") or "")
     kinds = kinds or {}
@@ -275,6 +283,8 @@ def build_lists(
     # list, so an empty day keeps its drop counts; only a reading from before `cs` existed has none.
     if any("cs" in e for e in symbols.values()):
         names = (*names, JADE_LIZARDS)
+        if signals is not None and iv_ranks is not None:
+            names = (*names, DEBIT_SPREADS)
     half_day = bool(session) and calendar.is_early_close(date.fromisoformat(session))
     lists: dict[str, list] = {name: [] for name in names}
     dropped: dict[str, dict[str, int]] = {name: {} for name in names}
@@ -315,6 +325,34 @@ def build_lists(
                     lists[JADE_LIZARDS].append(jrow)
                 else:
                     drop(JADE_LIZARDS, str(why))
+        if DEBIT_SPREADS in names:
+            entries = (signals or {}).get(sym) or []
+            rank = (iv_ranks or {}).get(sym)
+            cs = entry.get("cs")
+            if half_day:
+                drop(DEBIT_SPREADS, debitspreads.HALF_DAY)
+            elif not entries:
+                drop(DEBIT_SPREADS, "no fresh setup entry")
+            elif (high := debitspreads.rank_drop(rank)) is not None:
+                drop(DEBIT_SPREADS, high)
+            elif not cs:
+                drop(DEBIT_SPREADS, "no 30-45 or 28-63 day monthly")
+            else:
+                drows, whys = debitspreads.build_rows(
+                    sym,
+                    entry,
+                    entries,
+                    rank or {},
+                    priced(cs.get("options") or [], spot, cs.get("dte")),
+                    session,
+                    kind,
+                    doc.get("bars"),
+                    lev,
+                    fair_of(sym),
+                )
+                lists[DEBIT_SPREADS].extend(drows)
+                for w in whys:
+                    drop(DEBIT_SPREADS, w)
         if signals is not None:
             fresh = signals.get(sym) or []
             cs = entry.get("cs")
@@ -405,6 +443,22 @@ def setup_signals(names: list[str], session: str) -> dict[str, list[dict]] | Non
         conn.close()
 
 
+def iv_ranks(names: list[str], session: str) -> dict[str, dict] | None:
+    """Each name's IV rank on or before the session (`store.iv_rank`), from the nightly store: the
+    history store carries no IV. None when there is no store. A name with no rank is left out."""
+    from . import store
+
+    path = paths.eod_db()
+    if not path.exists():
+        return None
+    conn = store.connect(path)
+    try:
+        ranks = {sym: store.iv_rank(conn, sym, session) for sym in names}
+        return {sym: r for sym, r in ranks.items() if r is not None}
+    finally:
+        conn.close()
+
+
 def latest_reading(day: str | None = None) -> Path | None:
     """The newest day's income file (never a trial or provisional one) on or before `day`."""
     day = day or date.today().isoformat()
@@ -426,9 +480,13 @@ def build(day: str | None = None, source: Path | None = None) -> dict[str, Any]:
     from .skate import leveraged_funds
 
     lev = {s: str(f.get("kind") or "leveraged") for s, f in leveraged_funds().items()}
-    from . import creditspreads, jadelizards, liquidity
+    from . import creditspreads, debitspreads, jadelizards, liquidity
 
     signals = setup_signals(sorted(doc.get("symbols") or {}), session)
+    allowed = liquidity.tradable_names() | liquidity.reference_tradable()
+    # Only a tradable name with a fresh entry can be a debit-spread row, and a lookup that falls back to
+    # the broker's file reads the whole file each time.
+    ranks = None if signals is None else iv_ranks(sorted(set(signals) & allowed), session)
     fair_doc = fair_value_file(session)
     built = build_lists(
         doc,
@@ -436,7 +494,8 @@ def build(day: str | None = None, source: Path | None = None) -> dict[str, Any]:
         lev,
         signals,
         None if fair_doc is None else fair_doc.get("rows"),
-        allowed=liquidity.tradable_names() | liquidity.reference_tradable(),
+        allowed=allowed,
+        iv_ranks=ranks,
     )
     out = {
         "version": LIST_VERSION,
@@ -456,6 +515,7 @@ def build(day: str | None = None, source: Path | None = None) -> dict[str, Any]:
             "bars": doc.get("bars"),
             "credit_spreads": creditspreads.rule(),
             "jade_lizards": jadelizards.rule(),
+            "debit_spreads": debitspreads.rule(),
             "fair_value": None if fair_doc is None else fair_doc.get("rule"),
         },
         "fair_value_session": None if fair_doc is None else fair_doc.get("session"),
