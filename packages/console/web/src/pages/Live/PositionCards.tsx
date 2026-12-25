@@ -16,8 +16,7 @@ import type { CandleBar, ManageChainOrder, ManageLadderHolding, ManageTrade } fr
 import { useCandles } from "../../lib/useCandles";
 import { fmtCash, fmtMoney } from "../../lib/format";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
-import { ACTION_LABEL, ActionChip, Kv, Money, tone } from "./manageParts";
-import { dayTone } from "./liveParts";
+import { ACTION_LABEL, ActionChip, Kv, dayTone, tone } from "./manageParts";
 import { TrRow } from "./CardRows";
 import { useLiveMarks } from "./LiveMarks";
 import { IntentStrip, RowIntentChip } from "./IntentStrip";
@@ -227,11 +226,16 @@ function Timeline({ t, full }: { t: ManageTrade; full: boolean }) {
   );
 }
 
+/** Signed whole-position dollars, a gain with its plus. */
+function Signed({ v }: { v: number | null }) {
+  return <span className={dayTone(v)}>{fmtCash(v)}</span>;
+}
+
 function PnlFigure({ t }: { t: ManageTrade }) {
   return (
     <span
       className={`pos-card-pnl ${dayTone(t.pnlNet)}`}
-      title={t.pnlNet === null ? `fees not read, so no net; gross ${fmtMoney(t.pnlGross)}` : `net of fees · gross ${fmtCash(t.pnlGross)}`}
+      title={t.pnlNet === null ? `fees not read, so no net; gross ${fmtCash(t.pnlGross)}` : `net of fees · gross ${fmtCash(t.pnlGross)}`}
     >
       {fmtCash(t.pnlNet)}
     </span>
@@ -429,7 +433,7 @@ export function LadderLots({ l, compact = false }: { l: ManageLadderHolding; com
                   {fmtMoney(lot.target)} <span className="muted">· {lot.sell ? "working" : "no order"}</span>
                 </td>
                 <td className="num">{pct1(lot.toTarget)}</td>
-                <td className={`num ${tone(lot.pnl)}`}>{fmtCash(lot.pnl)}</td>
+                <td className={`num ${dayTone(lot.pnl)}`}>{fmtCash(lot.pnl)}</td>
               </tr>
             ))}
           </tbody>
@@ -440,7 +444,7 @@ export function LadderLots({ l, compact = false }: { l: ManageLadderHolding; com
               <td className="num">{fmtMoney(l.cost)}</td>
               <td />
               <td />
-              <td className={`num ${tone(l.pnl)}`}>{fmtCash(l.pnl)}</td>
+              <td className={`num ${dayTone(l.pnl)}`}>{fmtCash(l.pnl)}</td>
             </tr>
           </tfoot>
         </table>
@@ -495,7 +499,7 @@ function LadderLotsCompact({ l }: { l: ManageLadderHolding }) {
                   <br />
                   <span className="muted">{pct1(lot.toTarget)}</span>
                 </td>
-                <td className={`num ${tone(lot.pnl)}`}>{fmtCash(lot.pnl)}</td>
+                <td className={`num ${dayTone(lot.pnl)}`}>{fmtCash(lot.pnl)}</td>
               </tr>
             ))}
           </tbody>
@@ -505,7 +509,7 @@ function LadderLotsCompact({ l }: { l: ManageLadderHolding }) {
               <td className="num">{l.shares ?? "—"}</td>
               <td className="num c-cost">{fmtMoney(l.cost)}</td>
               <td />
-              <td className={`num ${tone(l.pnl)}`}>{fmtCash(l.pnl)}</td>
+              <td className={`num ${dayTone(l.pnl)}`}>{fmtCash(l.pnl)}</td>
             </tr>
           </tfoot>
         </table>
@@ -535,7 +539,7 @@ function LadderCard({ t, onOpen }: { t: ManageTrade; onOpen: () => void }) {
         type="button"
         className="pos-card-ladder-open"
         onClick={onOpen}
-        aria-label={`${tradeTitle(t)}: ladder lots, mark P&L ${fmtMoney(l.pnl)} before fees`}
+        aria-label={`${tradeTitle(t)}: ladder lots, mark P&L ${fmtCash(l.pnl)} before fees`}
       >
         <span className="pos-card-head">
           <span className="pos-card-titles">
@@ -583,7 +587,7 @@ export function PositionCard({ t: evaluated, onOpen, inSession = true }: { t: Ma
       type="button"
       className={losing ? "pos-card is-neg" : "pos-card"}
       onClick={onOpen}
-      aria-label={`${t.tradeId}: ${ACTION_LABEL[t.action] ?? t.action}, P&L ${fmtMoney(t.pnlNet)}`}
+      aria-label={`${t.tradeId}: ${ACTION_LABEL[t.action] ?? t.action}, P&L ${fmtCash(t.pnlNet)}`}
     >
       <span className="pos-card-head">
         <span className="pos-card-titles">
@@ -656,13 +660,13 @@ function ChainTab({ t: evaluated }: { t: ManageTrade }) {
           rows={[
             [
               t.chain && t.chain.cash !== null && t.chain.cash < 0 ? "net paid in" : "net taken in",
-              <Money key="c" v={t.chain?.cash ?? t.opening?.net ?? null} />,
+              <Signed key="c" v={t.chain?.cash ?? t.opening?.net ?? null} />,
             ],
-            [live ? "close at mid, live" : "close at mid", <Money key="m" v={t.value} />],
-            ["P&L gross", <Money key="g" v={t.pnlGross} />],
+            [live ? "close at mid, live" : "close at mid", <Signed key="m" v={t.value} />],
+            ["P&L gross", <Signed key="g" v={t.pnlGross} />],
             ["fees paid", fmtMoney(fees)],
-            ["P&L net of fees", <Money key="n" v={t.pnlNet} />],
-            ...(live ? [["P&L net, as evaluated", <Money key="e" v={evaluatedNet} />] as [string, ReactNode]] : []),
+            ["P&L net of fees", <Signed key="n" v={t.pnlNet} />],
+            ...(live ? [["P&L net, as evaluated", <Signed key="e" v={evaluatedNet} />] as [string, ReactNode]] : []),
           ]}
         />
       </aside>

@@ -16,7 +16,7 @@ import { ActionChip, DetailCard, Kv, Money, Upside, VerdictsHeld, ageText, etSta
 import { PortfolioBoxes, type Box } from "./PortfolioBox";
 import { PortfolioLayout } from "./PortfolioLayout";
 import { Section } from "../../components/Section";
-import { LiveBoxes, StateLine, dayTone } from "./liveParts";
+import { LiveBoxes, StateLine } from "./liveParts";
 import { BoxButton } from "./portfolioBoxContext";
 import { PmccCards, notPmccBox, notPmccSpreads } from "./PmccCards";
 import { WheelCards } from "./WheelCards";
@@ -574,7 +574,7 @@ const VIEW_TITLE = { positions: "position evaluation", portfolio: "portfolio", w
 
 /** What each tab's money is, for the header: the tabs do not share one P&L figure. */
 const VIEW_MONEY: Record<keyof typeof VIEW_TITLE, string> = {
-  positions: "table P&L is net of fees (the header's mark P&L is gross)",
+  positions: "table P&L is net of fees (the account's mark P&L is gross)",
   portfolio: "mark P&L is gross; the stress and income figures are modelled",
   wheel: "a cycle's P&L net is after fees; its option and stock P&L are gross",
   pmcc: "P&L if assigned is shown gross and net of fees; the skate yield is net",
@@ -797,7 +797,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
             card={
               <Card
                 title={view === "positions" ? "Position evaluation" : title}
-                collapseKey={title}
+                collapseKey={view === "positions" ? "positions-evaluation" : title}
                 className={view === "positions" ? "lv-12" : undefined}
                 updatedAt={snapMs ?? undefined}
                 isError={isError}

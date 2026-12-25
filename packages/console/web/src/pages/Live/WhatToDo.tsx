@@ -5,7 +5,7 @@ import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { ACTION_PRIORITY, earningsInLife } from "./ManagePage";
 import { GuideLink } from "../../components/GuideLink";
 import { fmtCash } from "../../lib/format";
-import { dayTone } from "./liveParts";
+import { dayTone } from "./manageParts";
 
 /**
  * The broker positions card on Live > today: a summary of the position evaluation (packages/manage) with

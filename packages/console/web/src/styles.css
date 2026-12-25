@@ -11743,6 +11743,16 @@ button.att-go {
   .pf-plain .pos-rows .tr-chips {
     justify-content: flex-end;
   }
+  /* More than the verdict: the chips take a line of their own, so they never squeeze the trade's name. */
+  .pf-plain .pos-rows .tr-row:has(.tr-chips > :nth-child(2)) {
+    grid-template-areas:
+      "c s m"
+      "c d d"
+      "c h h";
+  }
+  .pf-plain .pos-rows .tr-chips:has(> :nth-child(2)) {
+    justify-content: flex-start;
+  }
 }
 /* The account's figures: three to a row on a tablet, two on a phone. */
 @container (max-width: 44.99rem) {
@@ -11942,7 +11952,8 @@ button.att-go {
 }
 @media (max-width: 1000px) {
   .lt-foot > a,
-  .lt-link {
+  .lt-link,
+  .pe-foot .pf-more {
     padding: 12px 0;
     margin: -12px 0;
   }
