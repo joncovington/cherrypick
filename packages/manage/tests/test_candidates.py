@@ -676,3 +676,43 @@ def test_a_narrowed_spread_is_held_to_the_credit_spreads_cap():
     out = _suggest({"AAA": entry}, _book(net_liq=2_000.0), rules=_capped(credit_spread=0.05))
     alt = next(r["alternative"] for r in out["too_big"] if r["kind"] == "short_put" and r.get("alternative"))
     assert alt["risk_cap_pct"] == 0.05 and 60.0 < alt["per_unit"]["max_loss"] <= 100.0
+
+
+# --------------------------------------------------------------------------- the debit-spread budget
+def _budget(net_liq=14_000.0, available=5_000.0, rules=RULES, income=None):
+    income = income or {"session": "2026-10-16", "complete": True, "symbols": {"AAA": _entry()}}
+    return candidates.suggest(
+        income, _book(net_liq=net_liq), [], SESSION, rules, None, 500.0, available_bp=available
+    )["debit_spread_budget"]
+
+
+def test_a_debit_spreads_budget_is_the_shared_cap_until_it_has_its_own():
+    assert _budget() == {"cap_pct": 0.03, "cap": 420.0, "available_bp": 5_000.0, "dollars": 420.0}
+    own = _budget(rules=_capped(debit_spread=0.02))
+    assert (own["cap_pct"], own["dollars"]) == (0.02, 280.0)
+    # Another shape's cap is not a debit spread's.
+    assert _budget(rules=_capped(credit_spread=0.01))["dollars"] == 420.0
+
+
+def test_a_debit_spreads_budget_is_never_more_than_the_buying_power_available():
+    low = _budget(available=150.0)
+    assert (low["cap"], low["dollars"]) == (420.0, 150.0)
+    assert _budget(available=0.0)["dollars"] == 0.0
+    assert _budget(available=-75.0)["dollars"] == 0.0
+
+
+def test_an_unknown_net_liq_or_buying_power_is_no_budget():
+    no_bp = _budget(available=None)
+    assert (no_bp["cap"], no_bp["dollars"]) == (420.0, None)
+    no_nl = _budget(net_liq=None)
+    assert (no_nl["cap"], no_nl["dollars"]) == (None, None)
+    # A known zero is an account that affords nothing, not an unknown one.
+    empty = _budget(net_liq=0.0)
+    assert (empty["cap"], empty["dollars"]) == (0.0, 0.0)
+
+
+def test_the_budget_needs_no_income_reading_and_is_stated_once():
+    assert _budget(income={"error": "no income reading yet"})["dollars"] == 420.0
+    out = _suggest({"AAA": _entry()}, _book(used=1_000.0), trades=[_earnings_trade("NFLX", -500.0)])
+    assert out["ex_earnings"]["trades"] == ["NFLX"]
+    assert "debit_spread_budget" not in out["ex_earnings"]
