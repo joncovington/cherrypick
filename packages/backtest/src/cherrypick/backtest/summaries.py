@@ -30,7 +30,7 @@ from . import ideafiles
 KIND = "library-summary"
 FOLDER = "summaries"
 #: The modules of this package whose code decides what a summary holds, beside core's two in `code_key`.
-BUILT_BY = ("exitgrid", "ideafiles", "library", "placebo", "splitrule", "summaries", "variantgrid")
+BUILT_BY = ("exitgrid", "ideafiles", "library", "paths", "placebo", "splitrule", "summaries", "variantgrid")
 
 
 @functools.cache
