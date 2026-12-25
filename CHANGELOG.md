@@ -13,6 +13,10 @@ beyond the latest release.
 
 ### In detail
 
+- **A merge no longer spoils a study's re-run unless it touches that study's code.** `reproduce_studies.py`
+  refused to record a re-run when any package changed while it ran. It now reads which packages the
+  study reaches and asks only about those, and `accept` takes a run refused that way when the code it
+  runs on never moved. A study whose reach cannot be read still counts every package.
 - **Earnings has a live path for iron condors that sends no order.** It ships off and in dry-run: switched
   on and armed for the day, it asks the broker for a dry run of each condor it would trade and journals
   the answer. The supervisor's `earnings-live` job runs it. **Config to add by hand:** copy `live_db`

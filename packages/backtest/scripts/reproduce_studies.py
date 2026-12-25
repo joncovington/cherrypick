@@ -58,14 +58,21 @@ non-zero, with its last line), `held` (an older run's copy of its folder needs a
   re-run's files take the folder, and the recorded folder is kept at `reproduce/<stamp>/<study>.recorded`.
   Not when a word, a yes or no, a field or a file moved, an input may have, a file read its store to a
   later day, a finished step after the study reads the result (`later_steps`), the checkout is not
-  clean on main, or the code changed meanwhile; `rerecord_skipped` says which.
+  clean on main, or the code it runs on changed meanwhile; `rerecord_skipped` says which.
 - A `differs` or `expected` one with a changed verdict or check is `needs_decision` (exit 1), naming the
   arms that flipped. `accept --study X` records the kept re-run, with the same backup, and sets the
   queue row aside; `queue-dismiss --why` keeps the recorded result, and the same re-run is then `kept`
   (exit 0), not asked about again. The queue takes no new row for the study until one is done.
 - Any other `differs` waits to be read. `accept` records it too, once it is.
 
-`accept` refuses when the recorded result or the code changed since the re-run. It never writes the
+**The code a study runs on** (`study_code`) is its own scripts and the whole of each package they
+reach: imports followed to the end, and the modules a subprocess is started with
+(`studyversion.reached`). A merge elsewhere while a study runs does not touch its result. A study whose
+reach cannot be read runs on everything. The commit it began at is kept as `started`.
+
+`accept` refuses when the recorded result or the code changed since the re-run. A re-run set down as
+"the code changed while the study ran" is read again: it is taken when no step main took since the
+commit it began at touched the code it runs on. `accept` never writes the
 register, where a recorded study's verdict is written once. While a row asks, it records the re-run
 that row asked about, whatever ran since. A declined re-run can still be accepted later.
 
@@ -274,14 +281,52 @@ CODE_SUFFIXES = (
 )
 
 
-def code_fingerprint() -> str:
+def _is_code(rel: str) -> bool:
+    """Whether a repo-relative path is one of the files a study could run on (`CODE_ROOTS`)."""
+    *dirs, name = rel.split("/")
+    return (
+        bool(dirs)
+        and (dirs[0] == "scripts" or (dirs[0] == "packages" and len(dirs) > 1))
+        and not (dirs[0] == "packages" and dirs[1] in NOT_CODE_PACKAGES)
+        and not any(d in NOT_CODE or d.startswith(".") or d.endswith(".egg-info") for d in dirs[1:])
+        and Path(name).suffix in CODE_SUFFIXES
+    )
+
+
+def _in_reach(rel: str, reach: list[str] | None) -> bool:
+    """Whether a code file is in what a study reaches (`studyversion.reached`): any file of a package it
+    reaches, but of the study scripts only the ones it loads. A reach of None is everything."""
+    if reach is None or rel in reach:
+        return True
+    if rel.endswith(".py") and any(rel.startswith(f"{home}/") for home in SCRIPT_HOMES):
+        return False
+    top = rel.split("/")
+    return top[0] != "packages" or any(r.split("/")[:2] == top[:2] for r in reach)
+
+
+def study_reach(scripts: list[Path]) -> list[str] | None:
+    """The repo files a study's scripts reach, or None for everything."""
+    try:
+        from cherrypick.orchestrator import studyversion
+    except ImportError:
+        return None
+    return studyversion.reached(scripts, REPO)
+
+
+def study_code(scripts: list[Path]) -> str:
+    """One hash of the code a study runs on: `code_fingerprint` over what its scripts reach."""
+    return code_fingerprint(study_reach(scripts))
+
+
+def code_fingerprint(reach: list[str] | None = None) -> str:
     """One hash of all the code a study could run on, path and bytes: each code, config and data
     file (`CODE_SUFFIXES`) of every package but the console, its config examples, tools and launcher
     included, and of the root scripts. A study can reach any of them (a module imports another, the
     runner starts a replay by subprocess, a config falls back to its example), so a finished entry
     carries on into a later start only while this is unchanged: a merge of docs, tests or the
     console leaves it, one that touched code does not. Outside it: the Python and the installed
-    libraries, and the data under `~/.cherrypick` (`inputs_changed` reports a study's own inputs)."""
+    libraries, and the data under `~/.cherrypick` (`inputs_changed` reports a study's own inputs).
+    `reach` narrows it to what one study reaches (`_in_reach`)."""
     h = hashlib.sha256()
     roots = sorted(
         p
@@ -297,7 +342,10 @@ def code_fingerprint() -> str:
             ]
             files += [Path(here) / n for n in names if Path(n).suffix in CODE_SUFFIXES]
     for p in sorted(files):
-        h.update(p.relative_to(REPO).as_posix().encode("utf-8") + b"\0")
+        rel = p.relative_to(REPO).as_posix()
+        if not _in_reach(rel, reach):
+            continue
+        h.update(rel.encode("utf-8") + b"\0")
         try:
             h.update(hashlib.sha256(p.read_bytes()).digest())
         except OSError:
@@ -712,10 +760,10 @@ def restamp(folder: Path, names: list[str], fallback: Path) -> tuple[list[str], 
 
 
 def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python, db: Path) -> dict:
-    code = code_fingerprint()
+    code, started = study_code(scripts), _head()
     keep = _put_aside(study, folder)
     since = datetime.now().timestamp() - 1
-    out = {"rows": [r["id"] for r in rows]}
+    out = {"rows": [r["id"] for r in rows], "started": started}
     try:
         for r, script in zip(rows, scripts, strict=True):
             argv = [python, str(script), *r.get("args", [])]
@@ -764,7 +812,7 @@ def _rerun(study, rows, scripts, folder: Path, out_root: Path, run, python, db: 
             for name in set(out["written"]) - set(out["files"]):
                 (dest / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(folder / name, dest / name)
-            _settle(out, study, scripts[-1], folder, keep, dest, code, db)
+            _settle(out, study, scripts, folder, keep, dest, code, db)
         return out
     finally:
         if keep.exists():  # gone once the re-run took the folder's place (`_settle`)
@@ -824,7 +872,11 @@ def _said(flips: dict[str, dict]) -> str:
     return "; ".join(parts) or "a check changed, no arm's verdict did"
 
 
-def _settle(out, study, script: Path, folder: Path, keep: Path, dest: Path, code: str, db: Path) -> None:
+#: Why a re-run was not stamped when the code it runs on moved under it. `accept` reads it again.
+CODE_CHANGED = "the code changed while the study ran"
+
+
+def _settle(out, study, scripts: list, folder: Path, keep: Path, dest: Path, code: str, db: Path) -> None:
     """Say what becomes of a re-run that came out different, and keep its record beside its files.
 
     A verdict or check that changed is the owner's: `needs_decision`, or `kept` when the owner already
@@ -837,13 +889,13 @@ def _settle(out, study, script: Path, folder: Path, keep: Path, dest: Path, code
     elif asks:
         out.update(was=out["status"], status="needs_decision", decision=_said(out["flips"]))
     refusal = restamp_refusal()
-    if refusal is None and code_fingerprint() != code:
-        refusal = "the code changed while the study ran"
+    if refusal is None and study_code(scripts) != code:
+        refusal = CODE_CHANGED
     if refusal:
         out["unstamped"] = refusal
     else:
         try:
-            _stamp_rerun(dest, folder, out["files"], script)
+            _stamp_rerun(dest, folder, out["files"], scripts[-1])
         except Exception as exc:  # noqa: BLE001 -- a malformed log or a full disk: say so, keep the report
             refusal = out["unstamped"] = f"its files could not be stamped ({type(exc).__name__}: {exc})"
     out["later_steps"] = later_steps(study, db)
@@ -907,6 +959,40 @@ def _take_place(dest: Path, folder: Path, keep: Path, backup: Path, names: list[
 ACCEPTABLE = ("differs", "expected", "needs_decision", "kept")
 
 
+def _study_scripts(study: str) -> list[Path]:
+    """The scripts a re-run of the study runs, where they live now; empty when one is gone."""
+    found = [script_path(r["path"]) for r in last_study_rows(study, queue_db())]
+    return [] if None in found else found
+
+
+def _untouched_since_start(study: str, entry: dict, dest: Path) -> bool:
+    """Whether a re-run set down as `CODE_CHANGED` ran on one version of its own code after all: no step
+    main took from the commit it began at to the one here touched a file it reaches. Each step is read,
+    not the two ends, so a change put back since still counts. False whenever that cannot be told."""
+    started = entry.get("started")
+    if not started:  # kept before `started` was: the report of that run says it, until the next one
+        report = _load(results_dir() / "reproduce" / "latest.json") or {}
+        if report.get("at") == dest.parent.name:
+            started = (report.get("studies", {}).get(study) or {}).get("commit")
+    scripts = _study_scripts(study)
+    if entry.get("unstamped") != CODE_CHANGED or not started or not scripts:
+        return False
+
+    def git(*a):
+        return subprocess.run(["git", "-C", str(REPO), *a], capture_output=True, text=True, encoding="utf-8")
+
+    if git("merge-base", "--is-ancestor", started, "HEAD").returncode != 0:
+        return False
+    steps = git(
+        "-c", "core.quotePath=false", "log", "--first-parent", "-m", "--no-renames", "--name-only",
+        "--format=", f"{started}..HEAD",
+    )  # fmt: skip
+    if steps.returncode != 0:
+        return False
+    reach = study_reach(scripts)
+    return not any(_is_code(f) and _in_reach(f, reach) for f in steps.stdout.splitlines() if f)
+
+
 def _accept_refusal(study: str, entry: dict | None, dest: Path | None, folder: Path) -> str | None:
     """Why a kept re-run cannot be recorded now, or None."""
     from cherrypick.orchestrator import studyversion
@@ -914,7 +1000,7 @@ def _accept_refusal(study: str, entry: dict | None, dest: Path | None, folder: P
     if entry is None or entry.get("status") not in ACCEPTABLE:
         return f"its re-run is {entry['status'] if entry else 'not kept'}: nothing to record"
     again = f"set its row aside (`queue-dismiss`) and queue it again (`queue --studies {study}`)"
-    if entry.get("unstamped"):
+    if entry.get("unstamped") and not _untouched_since_start(study, entry, dest):
         return f"that re-run cannot be stamped ({entry['unstamped']}): {again}"
     if why := restamp_refusal():
         return why
@@ -950,6 +1036,8 @@ def _accept(study: str) -> int:
         return 1
     path, entry = kept[refusals.index(None)]
     dest = path.parent
+    if entry.pop("unstamped", None):  # its own code never moved (`_untouched_since_start`)
+        _stamp_rerun(dest, folder, entry["files"], _study_scripts(study)[-1])
     backup = dest.with_name(f"{study}.recorded")
     keep = _put_aside(study, folder)
     try:
