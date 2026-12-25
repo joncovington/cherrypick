@@ -96,7 +96,7 @@ def _designated(cfg: dict[str, Any], module: str) -> str | None:
     base, _, login = module.partition(".")
     if login:
         return accounts._designated_number(accounts.login_designation_store(login, base))
-    return accounts._designated_number(accounts.keyring_store(cfg, module))
+    return accounts.designated_number(cfg, module)
 
 
 def _broker_positions(cfg: dict[str, Any], number: str, login: str | None = None) -> dict[str, Any]:

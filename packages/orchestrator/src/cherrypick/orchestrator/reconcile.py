@@ -135,8 +135,7 @@ def _designated_numbers(cfg: dict[str, Any]) -> set[str]:
 
     out: set[str] = set()
     for name in cfgmod.enabled_modules(cfg):
-        store = accounts.keyring_store(cfg, name)
-        number = accounts._designated_number(store)
+        number = accounts.designated_number(cfg, name)
         if number:
             out.add(number)
     return out

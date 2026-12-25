@@ -7,6 +7,7 @@ conservative catchup after sleep/hibernate, and interval jobs that never burst-c
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -546,7 +547,7 @@ def test_meic_live_armed_keeps_its_unwindowed_schedule():
 
 def test_only_a_loop_that_manages_unarmed_runs_unarmed():
     # flies' tick still ends at the disarm, so its job stays off without an arm.
-    assert jobspec.MANAGES_WHILE_DISARMED == frozenset({"meic"})
+    assert jobspec.MANAGES_WHILE_DISARMED == frozenset({"earnings", "meic"})
     jobs, _ = derive(_with_meic_live(suite_cfg()), now=et(2026, 8, 10, 10, 0), arm_records={})
     assert not next(j for j in jobs if j.id == "flies-live").enabled
 
@@ -1315,8 +1316,11 @@ def test_every_module_with_a_live_ledger_declares_the_reconcile_job():
     live_modules = sorted(
         name
         for name, mod in example["modules"].items()
-        if (mod.get("live") or {}).get("task_name") and name != "ladder"
+        if (mod.get("live") or {}).get("task_name") and name not in ("earnings", "ladder")
     )
+    # Earnings is excused only while it sends no order, so it has no cash to confirm.
+    tick = Path(__file__).resolve().parents[2] / "earnings/src/cherrypick/earnings/live_tick.py"
+    assert "live_gates=lambda: [SENDS_NOTHING]" in tick.read_text(encoding="utf-8")
     assert {"flies", "bwb", "meic"} <= set(live_modules), live_modules
     for module in live_modules:
         paper = example["modules"][module]["paper"]
@@ -2061,3 +2065,60 @@ def test_the_preopen_login_check_is_a_daily_trading_day_job_before_the_open():
     cfg = suite_cfg(watchdog={"login_check": {"enabled": False, "at": "08:00"}})
     off = next(j for j in derive(cfg)[0] if j.id == "preopen-check")
     assert not off.enabled and off.at_et == "08:00"
+
+
+# --------------------------------------------------------------------------- earnings' live job
+_EXAMPLE = Path(__file__).resolve().parents[1] / "config.example.json"
+
+
+def _example() -> dict:
+    """The shipped config with Dolt on: earnings counts as enabled only with it."""
+    cfg = json.loads(_EXAMPLE.read_text(encoding="utf-8"))
+    cfg["capabilities"] = {**(cfg.get("capabilities") or {}), "dolt": True}
+    assert "earnings" in jobspec.cfgmod.enabled_modules(cfg)
+    return cfg
+
+
+def test_the_shipped_earnings_live_job_manages_unarmed_from_the_open_to_the_cutoff():
+    jobs, errors = derive(_example(), now=et(2026, 8, 10, 10, 0), arm_records={})
+    live = next(j for j in jobs if j.id == "earnings-live")
+    assert "earnings-live" not in errors
+    assert live.enabled and "not armed" in live.enabled_reason and "managing" in live.enabled_reason
+    assert (live.window_start, live.window_end, live.trading_days_only) == ("09:30", "16:30", True)
+    assert live.argv[1:] == ("-m", "cherrypick.earnings.live_loop", "--once")
+    assert live.interval_seconds == 60
+
+
+def test_the_shipped_earnings_live_job_runs_while_armed():
+    armed = {"earnings": {"date": "2026-08-10"}}
+    jobs, _ = derive(_example(), now=et(2026, 8, 10, 10, 0), arm_records=armed)
+    live = next(j for j in jobs if j.id == "earnings-live")
+    assert live.enabled and live.enabled_reason == "armed for 2026-08-10" and live.window_start is None
+
+
+def test_the_suite_block_ends_when_the_loop_disarms():
+    """The job and the watchdog's backstop read the suite's `disarm_time`, the loop its own `disarm_at`."""
+    module = _EXAMPLE.parents[1] / "earnings" / "config" / "config.example.json"
+    own = json.loads(module.read_text(encoding="utf-8"))["live"]["disarm_at"]
+    assert _example()["modules"]["earnings"]["live"]["disarm_time"] == own
+
+
+def test_an_earnings_live_block_does_not_move_the_account_alerts():
+    """Shown to fail while the pick was the first module by name: earnings sorts before flies and meic."""
+    cfg = _example()
+    with_block = jobspec.account_alerts_settings(cfg)
+    del cfg["modules"]["earnings"]["live"]
+    assert with_block == jobspec.account_alerts_settings(cfg)
+    assert with_block["module"] == "meic"
+
+
+def test_alerts_named_on_earnings_watch_the_shared_account_and_it_is_never_the_default():
+    from cherrypick.core.auth import SHARED_SERVICE
+
+    cfg = _example()
+    cfg["modules"] = {"earnings": cfg["modules"]["earnings"]}
+    cfg["account_alerts"] = {}
+    assert jobspec.account_alerts_settings(cfg)["reason"] == "no live module"
+    cfg["account_alerts"] = {"module": "earnings"}
+    named = jobspec.account_alerts_settings(cfg)
+    assert named["enabled"] and named["keyring_service"] == SHARED_SERVICE

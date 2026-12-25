@@ -267,7 +267,7 @@ next.
 >
 > **Know every way an order can be placed.** There are four: **MEIC**, **flies**, **bwb** and the **ladder** (flies and bwb retired and off by default; the ladder in dry-run and off) each have a live loop behind gates of their own. The
 > loops trade on their own once started, without asking again: they are
-> supervisor jobs that run for as long as that day's arm is valid. Earnings has a live path that ships off and sends no order yet. The orchestrator never places an order
+> supervisor jobs that run for as long as that day's arm is valid. Earnings has a live path that ships off and sends no order yet; its job also runs unarmed, to manage what it holds. The orchestrator never places an order
 > itself, but "the automation won't trade for me" stops being true the moment one of those gates is
 > open.
 >

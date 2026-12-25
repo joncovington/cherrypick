@@ -28,6 +28,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cherrypick.core.auth import SHARED_SERVICE
+
 from . import config as cfgmod
 from . import external_reports as extrep
 from . import timeutil
@@ -1061,9 +1063,9 @@ def _module_tick_argv(paper: dict[str, Any]) -> list[str] | None:
     return None
 
 
-# Live loops whose tick manages what the book holds without today's arm (meic, 2026-11-02): the arm
+# Live loops whose tick manages what the book holds without today's arm (meic, earnings): the arm
 # gates new entries only, so their job runs every trading day from the open to the disarm cutoff.
-MANAGES_WHILE_DISARMED = frozenset({"meic"})
+MANAGES_WHILE_DISARMED = frozenset({"earnings", "meic"})
 MANAGE_WINDOW_START = "09:30"
 
 
@@ -1091,11 +1093,15 @@ def account_alerts_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     """The `account_alerts` block resolved: which keyring service designates the account (the named
     `module`'s, else the first enabled module with a live loop and a keyring service; flies, bwb and
     meic trade one account), the session window, and whether it runs. Off with no such module: there
-    is no live account to watch."""
+    is no live account to watch.
+
+    A module on the suite-wide account (`config.SHARED_ACCOUNT_MODULES`) is never the default pick, so
+    giving it a live block does not move the alerts off the account they watch. Named, it is watched on
+    the shared service: its own service may hold an old number that its loop never trades."""
     block = cfg.get("account_alerts") or {}
     modules = cfgmod.enabled_modules(cfg)
     named = block.get("module")
-    candidates = [named] if named else sorted(modules)
+    candidates = [named] if named else sorted(set(modules) - cfgmod.SHARED_ACCOUNT_MODULES)
     module = next(
         (
             m
@@ -1105,6 +1111,12 @@ def account_alerts_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         ),
         None,
     )
+    if module is None:
+        service = None
+    elif module in cfgmod.SHARED_ACCOUNT_MODULES:
+        service = SHARED_SERVICE
+    else:
+        service = (modules.get(module) or {}).get("keyring_service")
     if not block.get("enabled", True):
         reason = "disabled in config (account_alerts.enabled)"
     elif module is None:
@@ -1119,7 +1131,7 @@ def account_alerts_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "enabled": not reason,
         "reason": reason,
         "module": module,
-        "keyring_service": (modules.get(module) or {}).get("keyring_service") if module else None,
+        "keyring_service": service,
         "start": str(block.get("start", "09:00")),
         "end": str(block.get("end", "18:00")),
         "silence_seconds": int(block.get("silence_seconds", 180)),
