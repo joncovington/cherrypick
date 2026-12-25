@@ -5,7 +5,7 @@ import { readJson } from "./db.js";
 
 /**
  * The stock universe (`scripts/build_stock_universe.py`): is its nightly build current, and did the
- * watchlist sync land? The status bar shows a chip only when one of them is not.
+ * watchlist sync land? The top bar shows a warning only when one of them is not.
  *
  * "A night was missed" is judged against the liquidity verdict's day (`liquidity/verdicts.json`,
  * `updated_on`). The verdict runs at 18:57 ET, after the build (18:00) and the sync (18:30), and only on

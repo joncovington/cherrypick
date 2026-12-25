@@ -76,7 +76,7 @@ OAuth Applications → Manage → Create Grant), it must include **`trade`** as 
 
 Sessions ask the token endpoint for `read trade`. A grant without `trade` is detected and falls back
 to a read-only token, so nothing places. The console reports the detected scope when it starts: a
-read-only grant shows a warning chip in its status bar.
+read-only grant shows a warning in its top bar.
 
 The order path the live loop actually uses is exercised by MEIC's dry-run smoke, during regular
 trading hours. It prints a real 0DTE condor, asks for `DRY-RUN`, and places nothing:

@@ -17,7 +17,7 @@ run on trading days; on a weekend or an exchange holiday they do nothing, and th
 | Overnight | The nightly backup (01:30). With Dolt: the data pull (05:30), then the technicals jobs from 06:00 to about 07:00. | System → data |
 | 07:45 | The market files are fetched again, so the pack has the previous session's volume. | Reports → morning |
 | 08:30 | **The morning pack** is built: the overview's readings, the gamma levels and the GREEN, YELLOW or RED phase. Headlines and the futures contract table follow at 08:45. | Reports → morning |
-| 09:15 | The streamer (the live quote feed) must be running. The watchdog starts looking after it from here. | Status bar, `streamer` chip |
+| 09:15 | The streamer (the live quote feed) must be running. The watchdog starts looking after it from here. | Top bar: no `streamer` reading |
 | 09:30 | **The open.** The paper loops of the modules you have switched on start looking for entries. MEIC's paper entries fall between 10:00 and 14:30. | Each module's page |
 | 10:00 onward | If you turned on the account evaluation, the manage package judges your own account at 10:00 and at any further times you set. Between those runs it re-marks every minute until 16:10. | Live → positions |
 | 15:35 | Earnings' entry scan starts, if the earnings module is on. | Earnings page |
@@ -59,8 +59,8 @@ It takes about five minutes. You can skip days.
 
 ### Each morning, before the open
 
-1. **Glance at the status bar** along the bottom of any page. Small ages and green chips mean every
-   producer is working. `watchdog OK` is the one to look for.
+1. **Glance at the top bar** of any page. An empty left side means every producer is working and the
+   watchdog is happy.
 2. **Open Reports → morning** (`g r`). Read the phase and, if it is not GREEN, the gate that blocked
    it. The phase is a summary of conditions, not an order. See [reports.md](reports.md).
 3. **If you use the account pages,** open Live → today (`g l`) for the list of what needs attention.
@@ -120,11 +120,10 @@ You do not need to do anything else. Do not judge an arm on one day.
 - **A stale warning between about 09:15 and 09:32.** The paper loops first write after 09:30, so a
   check in that gap says the data is stale and clears itself on the first tick after the open. Look
   again only if it is still there at 09:35.
-- **`dxlink idle`** in the status bar. It means no page is watching live quotes.
 - **A job shown as disabled with a reason** naming a config switch or a missing capability.
 - **A quiet day with no entries.**
 - **Retired modules listed as "could not be read"** on the review. They have no ledger.
-- **An amber version chip.** Update when it suits you.
+- **An amber version** at the end of the status bar. Update when it suits you.
 
 ## When to worry
 

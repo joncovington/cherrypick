@@ -34,7 +34,7 @@ export function useFeaturesPending(): boolean {
 
 /**
  * Why the console could not learn what is on, or null when it could (or is still asking). The
- * status bar shows this as a warning chip: everything is being shown because nothing could be hidden
+ * top bar shows this as a warning: everything is being shown because nothing could be hidden
  * safely, which is worth saying but never worth blanking a page over.
  */
 export function useFeaturesFailure(): string | null {

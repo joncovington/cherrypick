@@ -1,7 +1,7 @@
 # Upgrading
 
 How to move an installed cherrypick to a newer release, and how to move back if the new one does not
-suit you. The console's version chip (right end of the status bar) turns amber when a newer release is
+suit you. The console's version (right end of the status bar) turns amber when a newer release is
 out; this page is what you do about it.
 
 ## The short version

@@ -39,7 +39,7 @@ Under the page name, a chip sums up trading status. On the account tabs and `tod
 `none armed` or, say, `1 armed`, with `HALTED` added when the halt flag is up, and `needs attention`
 when something wants you. On a loop's card it is that loop's own arm record, such as `not armed`. MEIC's and the ladder's cards also carry a `dry run`, `live` or `unknown` chip, armed or not: a dry run builds each entry and checks it against the real account and sends nothing (a position already held is still managed), `live` sends real entries, and `unknown` means the loop's status could not be read. The card's ? explains it. The setting is `live.dry_run`, changed by hand in the module's config, never from the console.
 On `flies` it is the pilot's. Hover for the detail. Each live loop is armed separately, which is why
-one chip does not cover all of them. On the right sits the alert-daemon chip.
+one chip does not cover all of them.
 
 ![Live today: the loops' net, the broker positions, and a card for each live loop](../images/live-today.png)
 
@@ -248,16 +248,15 @@ the rail once its module's live switch is off and nothing is open, working or ow
   small red dot on the Live link (on the collapsed icon strip too), so a halt is visible from every
   page. It blocks new entries on every loop; open positions are still managed and closed. Clearing it
   arms nothing.
-- **The alert-daemon chip** is the flies order-alert daemon's health: `alert daemon ok`, `stale`,
-  `down` or `off`. Amber means fills are noticed later, by the loop's own poll, not that anything is
-  lost. `off` is normal when nothing is armed, and with flies retired it is the usual state.
+- **The flies order-alert daemon** shows in the top bar only when it needs a look: `alert daemon stale` or
+  `down`, in amber. Fills are then noticed later, by the loop's own poll; nothing is lost.
 
 ## What to do
 
 - **Most days, nothing.** If `today` says `none armed` and nothing needs attention, you are done.
 - **When a trade is marked `take profit`, `roll for credit` or `review`,** open its card, read the
   explanation and the rule that fired, and decide. The suite will not do it for you.
-- **If the snapshot is old,** check the status bar's watchdog and manage chips before trusting any
+- **If the snapshot is old,** check the top bar for the watchdog or manage before trusting any
   verdict.
 - **To stop new live entries,** use the Halt button on the Config page (see
   [faq.md](faq.md#how-do-i-stop-everything-right-now)). The Live header will show `HALTED`.
