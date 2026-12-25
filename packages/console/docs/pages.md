@@ -1702,12 +1702,12 @@ chip on the name.
 `active` by default (open, waiting and unreconciled: what is running), then open, waiting, complete and
 all, each with manage's count, and an amber unreconciled choice only while one exists. Live -> pmcc
 lists manage's PMCCs and its undecided candidates (`splitPmccs`: every position whose `recognition` is
-not `diagonal`); a decided non-PMCC is a time spread, judged by the time-spread rules, so it is one
-line (`TimeSpreadStrip`, named by manage's `structure`, calendar or diagonal) that opens the positions
-board's time spreads, and the lightbox steps through the listed PMCCs only. Above them a needs-a-look
-section (`pages/Live/IntentLook.tsx`, `DiagonalIntentLook`) lists the call diagonals manage still asks whether
-they are a PMCC (`attention.intent`, one item per open `intent_ask`; the wheel's puts are on Live -> wheel),
-each with its legs, manage's suggestion and why, and a link to the trade's Intent tab on positions that
+not `diagonal`); a decided non-PMCC is a time spread, judged by the time-spread rules, so it is a
+line in the box the head's `Not PMCCs` link opens (`notPmccBox`, named by manage's `structure`, calendar or
+diagonal), which links to the positions board's time spreads, and the lightbox steps through the listed PMCCs only. Above them, after any PMCC that
+needs action, a list (`pages/Live/IntentLook.tsx`, `DiagonalIntentLook`) has a line for each call diagonal manage still asks whether
+it is a PMCC (`attention.intent`, one item per open `intent_ask`; the wheel's puts are on Live -> wheel),
+with its legs, manage's suggestion and why, and a link to the trade's Intent tab on positions that
 carries the account. It shows with or without a recognised PMCC and is left out when nothing is asked
 (`web/test/intentLook.test.tsx`, `web/test/pmccCards.test.tsx`). A listed PMCC's lightbox `recognised` tab
 has an intent row (`pages/Live/PmccIntent.tsx`): where manage still asks the PMCC's long (the ask under
@@ -1800,8 +1800,15 @@ stays the closed-results comparison.
 **The Live page's `pmcc` tab** (`pages/Live/PmccCards.tsx`) is the fourth view: the
 account's `pmcc` (packages/manage `pmcc.py`), one card per name whose calls
 have a PMCC's shape, recognised or not, in the wheel cards' columns wherever they mean the same thing.
-Each card's title, visible while collapsed, carries manage's `recognition` as a chip: `PMCC`,
-`diagonal`, or `PMCC? not yet decided` (the delta at entry could not be solved yet, for example a long
+A card leads with its net (`pmccNet`, the trades holding its legs added up, unknown unless each is
+priced) and what being called away would lock in (`assignedWords`, manage's net figure), over the width check
+as a line (`WidthLine`; amber is manage's failed or thin flag, never where the marker sits). One that needs
+action takes the full width, its action a chip and the proposed roll (`ProposedRoll`) beside its figures. The
+shorts sold, the long and width, the rules, the roll candidates and the recognition each open from a link
+(`?pm=<key>`, with `:rolls`, `:long`, `:rules` or `:recognised` for those tabs). With several accounts shown, each
+one's PMCCs are headed by its name and one with nothing to say is left out (`pmccHasContent`). A card's chips,
+visible while collapsed, carry manage's action on a recognised one, else its `recognition`: `diagonal`, or
+`not decided yet` (the delta at entry could not be solved yet, for example a long
 bought today before its close is in). An undecided candidate is never called a diagonal; an
 evaluation written before the field says only `not a PMCC`. The position card's `intent` row says
 what intent is set and where (on this long, or on the name for every PMCC on it) and gives the
@@ -1817,7 +1824,7 @@ passes `pmcc` and each trade's `pmcc` note (or its `error`) through, nulls kept;
 before the view has `pmcc: null` and says so, and an empty one says how a PMCC is recognised (a long
 call entered at 0.70 delta or more, or `intent: "pmcc"`; an evaluation from before the field
 also names its day limits). The width card says "passes, thin" where manage flags a passing cost over
-three quarters of the width, with the cost's share beside it. A card shows the long (delta at entry
+three quarters of the width, with the cost's share beside it. The lightbox shows the long (delta at entry
 with its source, "recorded N s after the fill" with the band the underlying's likely move puts on it
 or "from the <date> close", or "delta at entry unknown" with manage's reason, today's delta, extrinsic share, days left, the roll
 flag: amber "roll the long" only on a recognised PMCC, since manage raises that rule on no other; on

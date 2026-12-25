@@ -12487,6 +12487,16 @@ button.att-go {
 .pf-plain .card.is-head .collapse-toggle {
   display: none;
 }
+.pf-plain .card.is-head .pf-more,
+.pf-plain .card.is-head .pf-more:hover {
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  font-size: var(--fs-12);
+}
+.pf-plain .card.is-head .pf-more:hover {
+  text-decoration: underline;
+}
 .wh-alone {
   font-size: var(--fs-13);
 }
@@ -12689,6 +12699,84 @@ button.att-go {
   .wh-look-why,
   .wh-look-near {
     grid-column: 1 / -1;
+  }
+}
+
+/* Live > pmcc: a card a PMCC, its width check on the line, and the proposed roll beside the figures of
+   one that needs action. The frame, the list and the cards' columns are the wheel's. */
+.pm-card .pa-line {
+  margin-bottom: 36px;
+}
+.pm-card .pa-line + .pa-sums {
+  margin-top: 0;
+}
+.pm-none {
+  margin: 0 0 8px;
+  max-width: 80ch;
+}
+.pm-act {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-24);
+  align-items: start;
+}
+.pm-roll {
+  padding-left: var(--sp-24);
+  border-left: 1px solid var(--border);
+}
+.pm-roll > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  margin-bottom: 8px;
+}
+.pm-roll h3 {
+  margin: 0;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-strong);
+}
+.pm-roll .pf-hero {
+  font-size: var(--fs-20);
+}
+.pm-legs {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+.pm-legs li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.pm-leg {
+  flex: 1;
+  min-width: 0;
+}
+.pm-leg,
+.pm-leg-price {
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.pm-leg small {
+  display: block;
+  font-family: var(--text-face);
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+@container pfcard (max-width: 760px) {
+  .pm-act {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .pm-roll {
+    padding: 20px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
   }
 }
 

@@ -50,9 +50,12 @@ const text = (h: string) =>
 describe("the diagonals asked", () => {
   it("lists each with its legs, manage's suggestion and why", () => {
     const t = text(raw(account([item(), item({ tradeId: "DEF-261001-1", underlying: "DEF", suggested: null, evidence: [] })])));
-    expect(t).toContain("Which diagonals ask if they are a PMCC?");
-    expect(t).toContain("ABC +1 2028-01-21 40C, -1 2026-12-18 55C");
-    expect(t).toContain("looks like: Just a diagonal (entered at a delta under 0.70)");
+    expect(t).toContain("Is it a PMCC?");
+    expect(t).toContain(
+      "ABC 2028-01-21 40C no intent yet diagonal, short 2026-12-18 55C, looks like: Just a diagonal, entered at a delta under 0.70",
+    );
+    const two = text(raw(account([item({ legs: ["+2 2028-01-21 40C", "-2 2026-12-18 55C"] })])));
+    expect(two).toContain("ABC 2028-01-21 40C ×2 no intent yet diagonal, short 2026-12-18 55C ×2");
     expect(t).toContain("DEF");
     expect(t).toContain("no suggestion");
   });
@@ -91,18 +94,18 @@ describe("on the PMCC tab", () => {
   const view = { positions: [], recognize: null, error: null, underlyingHistoryError: null, bandsMissing: null };
 
   it("shows the question even when no PMCC was recognised", () => {
-    expect(tab(account([item()], view))).toContain("Which diagonals ask if they are a PMCC?");
-    expect(tab(account([], view))).not.toContain("Which diagonals ask");
+    expect(tab(account([item()], view))).toContain("Is it a PMCC?");
+    expect(tab(account([], view))).not.toContain("Is it a PMCC?");
   });
 
-  it("gives the section its own layout where no PMCC was recognised, and none when nothing is asked", () => {
+  it("heads the question only when something is asked", () => {
     const html = (a: ManageAccount) =>
       renderToString(
         <MemoryRouter>
           <PmccCards a={a} />
         </MemoryRouter>,
       );
-    expect(html(account([item()], view))).toMatch(/<div class="pf-layout"><section[^>]*aria-label="needs a look"/);
-    expect(html(account([], view))).not.toContain("pf-layout");
+    expect(html(account([item()], view))).toContain("What needs a look?");
+    expect(html(account([], view))).not.toContain("What needs a look?");
   });
 });

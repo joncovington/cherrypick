@@ -18,7 +18,7 @@ import { PortfolioLayout } from "./PortfolioLayout";
 import { Section } from "../../components/Section";
 import { LiveBoxes, StateLine } from "./liveParts";
 import { BoxButton } from "./portfolioBoxContext";
-import { PmccCards, notPmccBox, notPmccSpreads } from "./PmccCards";
+import { PmccCards, notPmccBox, notPmccSpreads, pmccHasContent } from "./PmccCards";
 import { WheelCards } from "./WheelCards";
 import { PositionCards } from "./PositionCards";
 import { pricingBox } from "./PricingBox";
@@ -614,7 +614,9 @@ export function snapshotLate(snapMs: number | null, nowMs: number, tradingDay: b
 }
 
 /** The tabs in the plain look: the evaluation header sits under its question. */
-const PLAIN_VIEWS: ReadonlyArray<string> = ["positions", "portfolio", "wheel"];
+const PLAIN_VIEWS: ReadonlyArray<string> = ["positions", "portfolio", "wheel", "pmcc"];
+/** The plain tabs whose evaluation card is a head alone, with no account figures under it. */
+const HEAD_ONLY: ReadonlyArray<string> = ["wheel", "pmcc"];
 
 /** The evaluation header, under its question on the plain tabs (the other tabs draw it bare). */
 function EvalHead({ card, wrap }: { card: ReactNode; wrap: boolean }) {
@@ -750,6 +752,9 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
   const chosen = pickAccount(accounts.map(accountKey), params.get(ACCOUNT_PARAM));
   const shown = chosen === ALL_ACCOUNTS ? accounts : accounts.filter((a) => accountKey(a) === chosen);
   const alone = shown.length === 1 ? shown[0]! : null;
+  // Several accounts and no PMCC in any: the one explanation, once, under no account's name.
+  const withPmcc = view === "pmcc" ? shown.filter(pmccHasContent) : [];
+  const drawn = view !== "pmcc" || alone !== null ? shown : withPmcc.length > 0 ? withPmcc : shown.slice(0, 1);
   const oversize = oversizeMultiple(data?.rules);
   const accountPicker =
     accounts.length > 1 ? (
@@ -812,19 +817,29 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
             card={
               <Card
                 title={
-                  view === "positions" ? "Position evaluation" : view === "portfolio" ? "Portfolio" : view === "wheel" ? "Wheel" : title
+                  view === "positions"
+                    ? "Position evaluation"
+                    : view === "portfolio"
+                      ? "Portfolio"
+                      : view === "wheel"
+                        ? "Wheel"
+                        : view === "pmcc"
+                          ? "PMCC"
+                          : title
                 }
                 collapseKey={view === "positions" ? "positions-evaluation" : title}
-                className={plain ? (view === "wheel" ? "lv-12 is-head" : "lv-12") : undefined}
+                className={plain ? (HEAD_ONLY.includes(view) ? "lv-12 is-head" : "lv-12") : undefined}
                 updatedAt={snapMs ?? undefined}
                 isError={isError}
                 help={evalHelp(view, data)}
                 controls={
                   <>
                     {accountPicker ??
-                      (view === "wheel" && alone !== null ? <span className="muted wh-alone">{accountTitle(alone)}</span> : null)}
+                      (HEAD_ONLY.includes(view) && alone !== null ? <span className="muted wh-alone">{accountTitle(alone)}</span> : null)}
                     {picker}
-                    <BoxButton id="notpmcc">not PMCCs ({notPmccSpreads(shown).length})</BoxButton>
+                    <BoxButton id="notpmcc">
+                      Not PMCCs <span className="pf-more-k">{notPmccSpreads(shown).length}</span>
+                    </BoxButton>
                   </>
                 }
                 warnings={
@@ -895,7 +910,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                   </>
                 }
               >
-                {plain && view !== "wheel" && alone !== null ? (
+                {plain && !HEAD_ONLY.includes(view) && alone !== null ? (
                   <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} />
                 ) : null}
                 {view === "positions" ? (
@@ -908,7 +923,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
             }
           />
           <VerdictsHeld.Provider value={data?.early ? (data.early.verdictsFrom ?? "10:00") : null}>
-            {shown.map((a) =>
+            {drawn.map((a) =>
               view === "positions" ? (
                 <PositionsAccount key={a.account ?? "?"} a={a} loading={isLoading} oversize={oversize} alone={alone !== null} />
               ) : view === "portfolio" ? (
@@ -916,7 +931,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
               ) : view === "wheel" ? (
                 <WheelCards key={a.account ?? "?"} a={a} named={alone === null} />
               ) : (
-                <PmccCards key={a.account ?? "?"} a={a} rules={data?.rules} />
+                <PmccCards key={a.account ?? "?"} a={a} rules={data?.rules} named={alone === null && withPmcc.length > 0} />
               ),
             )}
           </VerdictsHeld.Provider>

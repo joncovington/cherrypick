@@ -1,9 +1,9 @@
 import { EvidenceTag } from "../../components/EvidenceTag";
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, type ReactNode } from "react";
 import type {
   ManageAccount,
-  ManageBand,
   ManageFired,
+  ManagePmcc,
   ManagePmccPosition,
   ManagePmccRecognize,
   ManagePmccRoll,
@@ -14,10 +14,10 @@ import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/Ca
 import { WarnChip } from "../../components/WarnChip";
 import { EVIDENCE_WORDS, evidenceText } from "../../components/EvidenceTag";
 import { CardLightbox, LightboxFrame, useOpenParam } from "../Backtest/CardLightbox";
-import { Tile } from "../Flies/PerformanceTab";
-import { BandDial } from "./PortfolioCards";
+import { Lead, Sums } from "./PortfolioCards";
 import { chainLegs } from "./PositionCards";
 import { Section } from "../../components/Section";
+import { expiryWords } from "./AttentionCard";
 import { DiagonalIntentLook, diagonalsAsked } from "./IntentLook";
 import { PmccAccount, PmccIntentChoice, askFor } from "./PmccIntent";
 import { pruneIntentAnswers } from "./intentAnswers";
@@ -32,6 +32,7 @@ import {
   DetailCard,
   Kv,
   Money,
+  Signed,
   StatusChip,
   TestedChip,
   VerdictsHeld,
@@ -42,6 +43,7 @@ import {
   px,
   etStamp,
   share,
+  strike,
 } from "./manageParts";
 import { GuideLink } from "../../components/GuideLink";
 import { Link } from "react-router-dom";
@@ -63,7 +65,7 @@ import type { Box } from "./PortfolioBox";
  * per-share figure says so.
  */
 
-export const NO_PMCC = "no PMCC: one is recognised when";
+export const NO_PMCC = "One is recognized when";
 
 /** Why there is no PMCC, in the evaluation's own recognition limits (`pmcc.recognize`); where the
  *  evaluation embeds no ruleset, the conditions without their numbers rather than numbers it was not
@@ -75,8 +77,8 @@ export function noPmccText(rc: ManagePmccRecognize | null | undefined): string {
   const short = rc?.maxShortDays != null ? ` with at most ${rc.maxShortDays} days left` : "";
   return (
     `${NO_PMCC} a long call entered at ${delta} delta or more${long} (or a name given intent: "pmcc" in ` +
-    `the ruleset), has one shorter-dated call of the same size sold against it${short}, at or above the ` +
-    "long's strike, and no shares on the name"
+    `the ruleset) has one shorter-dated call of the same size sold against it${short}, at or above the ` +
+    "long's strike, and no shares on the name."
   );
 }
 
@@ -586,62 +588,63 @@ export function proposedRoll(p: ManagePmccPosition): ManagePmccRoll | null {
   return cs.find((c) => c.check?.verdict === "ok" && c.legs.length > 0) ?? cs.find((c) => c.legs.length > 0) ?? null;
 }
 
-/** A leg line's quote, split off its text: "STO 1 2026-12-18 48C @ 0.80 (quoted 0.75/0.85)". */
-function splitQuote(text: string): { text: string; quote: string | null } {
-  const m = /^(.*?)\s*\(quoted ([^)]*)\)\s*$/.exec(text);
-  return m ? { text: m[1] ?? text, quote: (m[2] ?? "").replace("/", " / ") } : { text, quote: null };
+/** A leg line in its parts: "STO 1 2026-12-18 48C @ 0.80 (quoted 0.75/0.85)". A line in any other shape
+ *  is kept whole, with no price. */
+export function splitLeg(text: string): { leg: string; price: string | null; quote: string | null } {
+  const m = /^(.*?)\s*@\s*([\d.]+)\s*(?:\(quoted ([^)]*)\))?\s*$/.exec(text);
+  if (!m) return { leg: text, price: null, quote: null };
+  return { leg: m[1]!, price: m[2]!, quote: m[3] ? m[3].replace("/", " / ") : null };
 }
 
-/** The proposed roll as an order chain, the way the positions tab draws a roll: its legs under a
- *  "proposed · roll" step and its price, then what manage's check-roll says it leaves. */
-export function RollChain({ roll }: { roll: ManagePmccRoll }) {
-  const legs = chainLegs(roll.legs);
-  const price = fmtPrice(roll.net);
+/** The proposed roll as an order: its net price, each leg at manage's price, and what check-roll says of
+ *  it. Advice only: nothing here sends an order. */
+export function ProposedRoll({ p, roll }: { p: ManagePmccPosition; roll: ManagePmccRoll }) {
+  const c = roll.check;
+  const verdict = c?.verdict ?? null;
   return (
-    <ol className="pos-chain" aria-label="the proposed roll">
-      <li className="pos-step pos-step-roll">
-        <span className="pos-dot" aria-hidden="true" />
-        <div className="pos-step-body">
-          <div className="pos-step-head">
-            <span className="pos-step-date">proposed</span>
-            <span className="pos-role">roll</span>
-            <span className="pos-step-price">{price}</span>
-          </div>
-          <ul className="pos-legs">
-            {legs.map((l, j) => {
-              const q = splitQuote(l.text);
-              const opens = l.action === "STO" || l.action === "BTO";
-              return (
-                <li key={j} className="pos-leg">
-                  {l.action ? <span className={`pos-leg-act ${l.buy ? "is-buy" : "is-sell"}`}>{l.action}</span> : null}
-                  <span>{q.text}</span>
-                  {q.quote || (opens && roll.delta !== null) ? (
-                    <span className="tc-leg-quote">
-                      {[q.quote, opens && roll.delta !== null ? `Δ ${delta(roll.delta)}` : null].filter(Boolean).join(" · ")}
-                    </span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </li>
-      <li className="pos-step pos-step-now">
-        <span className="pos-dot" aria-hidden="true" />
-        <div className="pos-step-body">
-          <div className="pos-step-now-line">
-            <span>
-              after: short {roll.open?.strike ?? "?"}C, {roll.expiration ?? "?"}
-            </span>
-            {roll.check ? (
-              <span>
-                max loss {fmtMoney(roll.check.maxLossBefore)} → {fmtMoney(roll.check.maxLossAfter)}
+    <section className="pm-roll" aria-label="the proposed roll">
+      <header>
+        <h3>Proposed roll</h3>
+        {verdict === null ? (
+          <span className="chip muted" title={roll.checkError ?? undefined}>
+            unchecked
+          </span>
+        ) : (
+          <span
+            className={verdict === "ok" ? "chip chip-ok" : (VERDICT_CHIP[verdict] ?? "chip")}
+            title={c?.problems.join("; ") || undefined}
+          >
+            check-roll {verdict}
+          </span>
+        )}
+      </header>
+      <Lead value={fmtPrice(roll.net)} unit="a share">
+        Out to {roll.expiration ?? "?"}, from the {strike(p.short.strike)} strike to the {strike(roll.open?.strike ?? null)}
+      </Lead>
+      <ul className="pm-legs">
+        {chainLegs(roll.legs).map((l, i) => {
+          const { leg, price, quote } = splitLeg(l.text);
+          return (
+            <li key={i}>
+              {l.action ? <span className={`pos-leg-act ${l.buy ? "is-buy" : "is-sell"}`}>{l.action}</span> : null}
+              <span className="pm-leg">
+                {leg}
+                {quote ? <small>quoted {quote}</small> : null}
               </span>
-            ) : null}
-          </div>
-        </div>
-      </li>
-    </ol>
+              {price === null ? null : <span className="pm-leg-price">{price}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      <Sums
+        rows={[
+          c ? { label: c.credit !== null && c.credit < 0 ? "debit" : "credit", value: <Signed v={c.credit} /> } : null,
+          { label: "new short's delta", value: delta(roll.delta) },
+          c ? { label: "max loss before", value: fmtMoney(c.maxLossBefore) } : null,
+          c ? { label: "max loss after", value: fmtMoney(c.maxLossAfter) } : null,
+        ]}
+      />
+    </section>
   );
 }
 
@@ -695,12 +698,17 @@ export function PmccBody({ p, trades, tab }: { p: ManagePmccPosition; trades: Ma
   );
 }
 
-/** A PMCC's id in the URL (`?pm=`), with `:rolls` where a link opens it on the roll candidates. */
+/** A PMCC's id in the URL (`?pm=`). */
 export function pmccKey(p: ManagePmccPosition): string {
   return `${p.underlying}-${p.long.symbol}`;
 }
 
-function pmccHelp(p: ManagePmccPosition): CardHelpContent {
+/** A PMCC's lightbox on one tab, as `?pm=` carries it: its key alone on the first tab, else `<key>:rolls`. */
+export function pmccBoxId(p: ManagePmccPosition, tab: PmccTab): string {
+  return tab === "shorts" ? pmccKey(p) : `${pmccKey(p)}:${tab}`;
+}
+
+function pmccHelp(p: ManagePmccPosition, floor: number | null): CardHelpContent {
   const twoOrder = twoOrderRollWords(p);
   return {
     title: "Reading a PMCC",
@@ -711,16 +719,22 @@ function pmccHelp(p: ManagePmccPosition): CardHelpContent {
             <p>{twoOrder}</p>
           </HelpWarn>
         ) : null}
-        <HelpSection title="The long">
+        <HelpSection title="Net">
+          <p>What the position has made so far, after fees, at the evaluation's marks: the trades holding its legs, added up.</p>
+        </HelpSection>
+        <HelpSection title="Called away">
+          <p>What an assignment at the short strike would leave, net of fees, whatever the net is today.</p>
+        </HelpSection>
+        <HelpSection title="The line">
           <p>
-            Delta today against delta at entry; a deep long keeps its delta, a fading one needs a roll. The dial's band starts at the
-            ruleset's roll floor.
+            The width check: the long's net cost after premiums, as a share of the width between the strikes. Past the ruleset's thin line a
+            deep move through the short leaves little to make. The marker is amber when manage flags the check as thin or failed.
           </p>
         </HelpSection>
-        <HelpSection title="Width check">
+        <HelpSection title="The long's delta">
           <p>
-            The net cost against the width between the strikes. Past the ruleset's thin line a deep move through the short leaves little to
-            make.
+            Today against entry; a deep long keeps its delta, a fading one needs a roll
+            {floor === null ? "." : ` (the ruleset's floor is ${delta(floor)}).`}
           </p>
         </HelpSection>
         <HelpSection title="A roll">
@@ -735,12 +749,6 @@ function pmccHelp(p: ManagePmccPosition): CardHelpContent {
   };
 }
 
-/** The reading of today's short in one line. */
-function shortLine(p: ManagePmccPosition): string {
-  const s = p.short;
-  return `short ${s.leg} · ${s.dte ?? "—"} dte · extrinsic ${px(s.extrinsic)} a share`;
-}
-
 /** What a PMCC needs, as a chip: the action and the rule in a word or two, the full reason, the
  *  evidence grade and any other rule that fired in its hover card. Advice only. */
 function PmccActionChip({ acts }: { acts: ReturnType<typeof pmccActions> }) {
@@ -748,7 +756,7 @@ function PmccActionChip({ acts }: { acts: ReturnType<typeof pmccActions> }) {
   const rule = top.rule.replace(/^pmcc\./, "").replace(/_/g, " ");
   const ev = evidenceText(top.evidence, top.confidence);
   return (
-    <WarnChip label={`${ACTION_LABEL[top.action] ?? top.action} · ${rule}`} title={top.rule}>
+    <WarnChip label={`${ACTION_LABEL[top.action] ?? top.action}, ${rule}`} title={top.rule}>
       <p>{top.reason}</p>
       {acts.length > 1 ? (
         <p>
@@ -769,39 +777,132 @@ function PmccActionChip({ acts }: { acts: ReturnType<typeof pmccActions> }) {
   );
 }
 
-/**
- * A PMCC as a parent card: the long's delta as a dial, the width check as a meter, today's short as
- * one line. Shorts sold, the roll candidates, the long and width, the rules and the recognition open
- * from it. A PMCC that needs action carries the action as an amber chip at its head's top right, its
- * rule, reason and evidence in the chip's hover card; a proposed roll sits above its figures.
- */
-export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; trades: ManageTrade[]; floor?: number | null }) {
-  const k = kindOf(p);
-  const acts = useContext(VerdictsHeld) === null ? pmccActions(p, trades) : [];
-  const top = acts[0] ?? null;
-  const roll = top ? proposedRoll(p) : null;
+/** What the PMCC has made, net: the trades holding its legs added up; null unless every one is priced. */
+export function pmccNet(p: ManagePmccPosition, trades: ManageTrade[]): number | null {
+  const mine = trades.filter((t) => p.tradeIds.includes(t.tradeId));
+  return mine.length > 0 && mine.every((t) => t.pnlNet !== null) ? mine.reduce((sum, t) => sum + (t.pnlNet ?? 0), 0) : null;
+}
+
+/** What an assignment at the short strike would leave, in manage's figure. */
+export function assignedWords(p: ManagePmccPosition): string {
+  const v = p.width.pnlIfAssignedNet;
+  const at = `Called away at ${strike(p.short.strike)}`;
+  return v === null ? `${at}, what it would lock in is not known` : `${at}, it would lock in ${fmtCash(v)} net`;
+}
+
+function costWords(p: ManagePmccPosition): string {
+  return p.width.costShare === null ? "no cost to judge" : `cost ${fmtFrac(p.width.costShare, 0)} of the width`;
+}
+
+/** The long's net cost on a line from nothing to the whole width, green up to the ruleset's thin mark.
+ *  Amber is manage's verdict (failed or thin), never worked out from where the marker sits. */
+export function WidthLine({ p }: { p: ManagePmccPosition }) {
+  const w = p.width;
+  if (w.costShare === null) return null;
+  const cost = Math.max(0, w.costShare);
+  const past = cost > 1;
+  const max = past ? cost * 1.18 : 1;
+  const pc = (v: number) => `${((v / max) * 100).toFixed(2)}%`;
+  const verdict = w.passes === null ? "not judged" : !w.passes ? "fails" : w.thin ? "passes, thin" : "passes";
+  const said = `width check ${verdict}: ${costWords(p)}${w.warnShare === null ? "" : `, thin over ${fmtFrac(w.warnShare, 0)}`}`;
+  return (
+    <div className="pa-line pm-line" role="img" aria-label={said} title={said}>
+      <span className="pa-line-zone" style={{ left: 0, width: pc(w.warnShare ?? 1) }} />
+      <span className="pa-tick is-start">0</span>
+      {w.warnShare === null ? null : (
+        <span className={past ? "pa-tick is-low" : "pa-tick"} style={{ left: pc(w.warnShare) }}>
+          thin at {fmtFrac(w.warnShare, 0)}
+        </span>
+      )}
+      {past ? (
+        <span className="pa-tick is-high" style={{ left: pc(1) }}>
+          100%
+        </span>
+      ) : null}
+      <span className={w.passes === false || w.thin ? "pa-line-mark is-out" : "pa-line-mark"} style={{ left: pc(cost) }} />
+    </div>
+  );
+}
+
+const days = (n: number | null) => (n === null ? "—" : `${n} day${n === 1 ? "" : "s"}`);
+const sized = (leg: string, quantity: number | null) => (Math.abs(quantity ?? 1) === 1 ? leg : `${leg} ×${Math.abs(quantity!)}`);
+
+/** The chips at a PMCC's top right: the short tested, what the PMCC needs or its width's verdict, then
+ *  what manage decided it is, or the action on a recognized one. */
+function PmccChips({ p, trades, acts }: { p: ManagePmccPosition; trades: ManageTrade[]; acts: ReturnType<typeof pmccActions> }) {
   const mine = trades.filter((t) => p.tradeIds.includes(t.tradeId));
   const held = mine.find((t) => !QUIET.has(t.action)) ?? mine[0] ?? null;
+  const k = kindOf(p);
   const w = p.width;
-  const share = w.costShare;
-  const dial: ManageBand | null =
-    floor !== null && p.long.delta !== null ? { low: floor, high: 1, value: p.long.delta, inside: null } : null;
-  const flag = twoOrderRollWords(p) ? "two-order roll" : undefined;
+  return (
+    <>
+      {p.short.tested === false ? null : <TestedChip tested={p.short.tested} />}
+      {acts.length > 0 ? (
+        <PmccActionChip acts={acts} />
+      ) : (
+        <>
+          {w.passes === false ? (
+            <span className="chip chip-warn">width fails</span>
+          ) : w.thin ? (
+            <span className="chip chip-warn">thin</span>
+          ) : null}
+          {p.reconciled === false ? (
+            <StatusChip status="unreconciled" />
+          ) : p.recognized === true && held ? (
+            <ActionChip action={held.action} />
+          ) : (
+            <span className={k.chipClass}>{p.recognition === "unknown" ? "not decided yet" : k.kind}</span>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * A PMCC as a card: its net, what being called away would lock in, the width check as a line, and the
+ * two legs. One that needs action carries it as an amber chip (the rule, why and its evidence in the
+ * chip's hover card) and the proposed roll beside its figures. The shorts sold, the roll candidates,
+ * the long and width, the rules and the recognition open from the foot.
+ */
+export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; trades: ManageTrade[]; floor?: number | null }) {
+  const acts = useContext(VerdictsHeld) === null ? pmccActions(p, trades) : [];
+  const roll = acts.length > 0 ? proposedRoll(p) : null;
+  const net = pmccNet(p, trades);
+  const { long, short } = p;
+  const candidates = p.rolls?.candidates.length ?? 0;
+  const entry = long.deltaAtEntry === null ? "entry not known" : `was ${delta(long.deltaAtEntry)} at entry`;
+  const figures = (
+    <>
+      <Lead value={<Signed v={net} />} unit={net === null ? "net unknown" : "net"}>
+        {assignedWords(p)}
+      </Lead>
+      <WidthLine p={p} />
+      <Sums
+        rows={[
+          { label: "width check", value: costWords(p) },
+          { label: "short option", value: sized(short.leg, short.quantity) },
+          short.dte === 0 ? { label: "expires", value: "today" } : { label: "expires in", value: days(short.dte) },
+          { label: "time value left", value: share(short.extrinsic) },
+          { label: "long option", value: sized(long.leg, long.quantity) },
+          { label: "long expires in", value: days(long.dte) },
+          { label: "long's delta", value: `${delta(long.delta)}, ${entry}` },
+        ]}
+      />
+    </>
+  );
   return (
     <Card
-      title={p.recognition === "pmcc" || p.recognition === null ? `${p.underlying} · PMCC` : `${p.underlying} · ${k.kind}`}
+      title={p.underlying}
       collapseKey={`pmcc-${pmccKey(p)}`}
-      className={`pf-cq${top ? " wh-wide" : ""}`}
-      help={pmccHelp(p)}
-      flag={flag}
-      warnings={top ? <PmccActionChip acts={acts} /> : null}
-      controls={
-        top ? null : p.recognized === true && held ? <ActionChip action={held.action} /> : <span className={k.chipClass}>{k.kind}</span>
-      }
+      className={`pf-cq pm-card ${roll ? "wh-wide" : "wh-cycle"}`}
+      help={pmccHelp(p, floor)}
+      flag={twoOrderRollWords(p) ? "two-order roll" : undefined}
+      warnings={<PmccChips p={p} trades={trades} acts={acts} />}
     >
       {p.reconciled === false && (
-        <div className="pnl-neg">
-          <p style={{ margin: 0 }}>does not reconcile: its money is shown as far as the rows go, not a basis to trade on</p>
+        <div className="pnl-neg wh-problems">
+          <p>does not reconcile: its money is shown as far as the rows go, not a basis to trade on</p>
           <ul>
             {p.problems.map((x) => (
               <li key={x}>{x}</li>
@@ -809,67 +910,24 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
           </ul>
         </div>
       )}
-      {top && (roll || (p.rolls && p.rolls.candidates.length > 0)) ? (
-        <div className="pmcc-roll">
-          {roll ? <RollChain roll={roll} /> : null}
-          {p.rolls && p.rolls.candidates.length > 0 ? (
-            <BoxButtons>
-              <BoxButton id={`${pmccKey(p)}:rolls`} hot>
-                roll candidates
-              </BoxButton>
-            </BoxButtons>
-          ) : null}
+      {roll ? (
+        <div className="pm-act">
+          <div>{figures}</div>
+          <ProposedRoll p={p} roll={roll} />
         </div>
-      ) : null}
-      <div className="pf-dwrap">
-        <div className="pf-dv">
-          {dial ? (
-            <BandDial
-              band={dial}
-              unit="long delta today"
-              label="long delta"
-              signedScale={false}
-              reach={1}
-              fmt={(v) => v.toFixed(2)}
-              tick={(v) => v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}
-            />
-          ) : (
-            <div className="pf-hero">
-              {p.long.delta === null ? "—" : delta(p.long.delta)}
-              <span className="pf-unit"> long delta today</span>
-            </div>
-          )}
-        </div>
-        <div className="pf-dside">
-          <span className="pf-lab">
-            width check · {share === null ? "no cost to judge" : `cost ${fmtFrac(share, 0)} of the width`}{" "}
-            <WidthChip passes={w.passes} thin={w.thin} />
-          </span>
-          <div className="pf-meter" title="the long's net cost as a share of the strike width">
-            <span
-              className={w.passes === false || w.thin ? "is-warn" : ""}
-              style={{ width: `${Math.min(100, Math.max(0, (share ?? 0) * 100))}%` }}
-            />
-          </div>
-          <div className="pf-tiles pf-tiles-3">
-            <Tile
-              label="if assigned, net"
-              value={w.pnlIfAssignedNet === null ? "—" : fmtMoney(w.pnlIfAssignedNet)}
-              tone={w.pnlIfAssignedNet === null ? "dim" : w.pnlIfAssignedNet >= 0 ? "pos" : "neg"}
-            />
-            <Tile label="long days left" value={p.long.dte === null ? "—" : String(p.long.dte)} />
-            <Tile label="delta at entry" value={p.long.deltaAtEntry === null ? "—" : delta(p.long.deltaAtEntry)} />
-          </div>
-        </div>
-      </div>
-      <ul className="lk-list">
-        <li className="lk-li lk-li-flat">
-          <span className="lk-leg">{shortLine(p)}</span>
-          <TestedChip tested={p.short.tested} />
-        </li>
-      </ul>
+      ) : (
+        figures
+      )}
       <BoxButtons>
-        <BoxButton id={pmccKey(p)}>shorts sold</BoxButton>
+        {acts.length > 0 && candidates > 0 ? (
+          <BoxButton id={pmccBoxId(p, "rolls")}>
+            Roll candidates <span className="pf-more-k">{candidates}</span>
+          </BoxButton>
+        ) : null}
+        <BoxButton id={pmccBoxId(p, "shorts")}>Shorts sold</BoxButton>
+        <BoxButton id={pmccBoxId(p, "long")}>Long and width</BoxButton>
+        <BoxButton id={pmccBoxId(p, "rules")}>Rules</BoxButton>
+        {acts.length > 0 ? <BoxButton id={pmccBoxId(p, "recognised")}>Recognition</BoxButton> : null}
       </BoxButtons>
     </Card>
   );
@@ -881,23 +939,21 @@ function PmccDialog({
   ps,
   trades,
   index,
-  open,
+  tab,
+  onTab,
   onStep,
   onClose,
 }: {
   ps: ManagePmccPosition[];
   trades: ManageTrade[];
   index: number;
-  open: string;
+  tab: PmccTab;
+  onTab: (tab: PmccTab) => void;
   onStep: (to: number) => void;
   onClose: () => void;
 }) {
   const p = ps[index]!;
   const tabs = pmccTabs(p);
-  const wanted = open.endsWith(":rolls") && tabs.some((t) => t.id === "rolls") ? "rolls" : "shorts";
-  const [state, setTab] = useState<{ id: string; tab: PmccTab }>({ id: open, tab: wanted });
-  // A step to another PMCC, or a new link, opens on its own first tab.
-  const tab = state.id === open ? state.tab : wanted;
   const k = kindOf(p);
   return (
     <CardLightbox count={ps.length} index={index} onStep={onStep} onClose={onClose} wide>
@@ -908,7 +964,7 @@ function PmccDialog({
           chips={<span className={k.chipClass}>{k.kind}</span>}
           tabs={tabs}
           tab={tab}
-          onTab={(t) => setTab({ id: open, tab: t })}
+          onTab={onTab}
           position={nav.position}
           onPrev={nav.prev}
           onNext={nav.next}
@@ -929,18 +985,20 @@ function PmccBoxes({ a, children }: { a: ManageAccount; children: ReactNode }) {
   const lb = useOpenParam("pm");
   // Only what the tab lists steps in the lightbox: the time spreads open on the positions board.
   const ps = splitPmccs(a.pmcc?.positions ?? []).pmccs;
-  const ids = new Set(ps.map(pmccKey));
-  const base = (id: string) => id.replace(/:rolls$/, "");
-  const index = lb.open === null ? -1 : ps.findIndex((p) => pmccKey(p) === base(lb.open!));
+  const ids = new Set(ps.flatMap((p) => pmccTabs(p).map((t) => pmccBoxId(p, t.id))));
+  const [key, named] = (lb.open ?? "").split(":");
+  const index = ps.findIndex((p) => pmccKey(p) === key);
+  const p = ps[index];
   return (
-    <PortfolioBoxContext.Provider value={{ open: lb.show, has: (id) => ids.has(base(id)) }}>
+    <PortfolioBoxContext.Provider value={{ open: lb.show, has: (id) => ids.has(id) }}>
       {children}
-      {index >= 0 ? (
+      {p ? (
         <PmccDialog
           ps={ps}
           trades={a.trades}
           index={index}
-          open={lb.open!}
+          tab={pmccTabs(p).find((t) => t.id === named)?.id ?? "shorts"}
+          onTab={(t) => lb.step(pmccBoxId(p, t))}
           onStep={(to) => lb.step(ps[to] ? pmccKey(ps[to]!) : "")}
           onClose={lb.close}
         />
@@ -957,53 +1015,90 @@ export function longDeltaFloor(rules: Record<string, unknown> | null | undefined
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-/** One account's PMCCs: the ones that need action first, then each PMCC as a parent card, or a plain
- *  statement of why there is none. */
-export function PmccCards({ a: evaluated, rules = null }: { a: ManageAccount; rules?: Record<string, unknown> | null }) {
+/** The page's frame for one account, headed by the account's name where the page shows several. */
+function PmccFrame({ a, named, children }: { a: ManageAccount; named: boolean; children: ReactNode }) {
+  return (
+    <div className="pf-layout pf-plain pa-layout">
+      {named ? <h2 className="wh-account">{accountTitle(a)}</h2> : null}
+      {children}
+    </div>
+  );
+}
+
+/** Whether an account has anything of its own to say here. Where the page shows several, one with no PMCC,
+ *  nothing asked and no failed reading is left out, so the same explanation is not repeated. */
+export function pmccHasContent(a: ManageAccount): boolean {
+  const v = a.pmcc;
+  if (v === null || v.error !== null || pmccWarnings(v) !== null) return true;
+  return splitPmccs(v.positions).pmccs.length > 0 || diagonalsAsked(a).length > 0;
+}
+
+/** One account's PMCCs: what needs a look first, then each PMCC as a card, or a plain statement of why
+ *  there is none. */
+export function PmccCards({
+  a: evaluated,
+  rules = null,
+  named = false,
+}: {
+  a: ManageAccount;
+  rules?: Record<string, unknown> | null;
+  named?: boolean;
+}) {
   // The spot and both legs' mids on live quotes where they are fresh (liveLegs.ts); the evaluation's otherwise.
   const a = livePmccs(evaluated, useLiveMarks()?.payload ?? null);
   // An answer manage has since read is dropped, so it cannot come back if the question reopens.
   useEffect(() => pruneIntentAnswers(a.trades), [a.trades]);
   const v = a.pmcc;
-  if (v === null) {
+  const pmccs = splitPmccs(v?.positions ?? []).pmccs;
+  if (v !== null && pmccs.length > 0) {
     return (
-      <Card title={`pmcc · ${accountTitle(a)}`}>
-        <p className="muted" style={{ margin: 0 }}>
-          this evaluation was written before the PMCC view: it has no PMCC for the account
-        </p>
-      </Card>
-    );
-  }
-  const notes = [
-    v.underlyingHistoryError ? `deltas at entry: ${v.underlyingHistoryError}` : null,
-    v.bandsMissing ? `skate bands: ${v.bandsMissing}` : null,
-  ].filter((x): x is string => x !== null);
-  const { pmccs, spreads } = splitPmccs(v.positions);
-  // The diagonals manage still asks about (a PMCC or not), above whatever else the tab shows.
-  const look = <DiagonalIntentLook a={a} />;
-  if (pmccs.length === 0) {
-    return (
-      <>
-        {/* Where no PMCC was recognised the tab has no layout of its own: the section brings the one it needs. */}
-        {diagonalsAsked(a).length > 0 ? <div className="pf-layout">{look}</div> : null}
-        <Card title={`pmcc · ${accountTitle(a)}`}>
-          <p className="muted" style={{ margin: 0 }}>
-            {noPmccText(v.recognize)}
-          </p>
-          {v.error && <p className="muted">no PMCC view for this account: {v.error}</p>}
-          {notes.map((n) => (
-            <p key={n} className="muted">
-              {n}
-            </p>
-          ))}
-        </Card>
-      </>
+      <PmccAccount.Provider value={a.account}>
+        <PmccBoxes a={a}>
+          <PmccLayout a={a} v={v} pmccs={pmccs} floor={longDeltaFloor(rules)} named={named} />
+        </PmccBoxes>
+      </PmccAccount.Provider>
     );
   }
   return (
-    <PmccAccount.Provider value={a.account}>
-      <PmccLayout a={a} pmccs={pmccs} spreads={spreads} floor={longDeltaFloor(rules)} notes={notes} look={look} />
-    </PmccAccount.Provider>
+    <PmccFrame a={a} named={named}>
+      {diagonalsAsked(a).length > 0 ? (
+        <Section tag={null} concept="risk" question="What needs a look?">
+          <DiagonalIntentLook a={a} />
+        </Section>
+      ) : null}
+      <Section tag={null} concept="dir" question="Is each PMCC healthy?">
+        <Card
+          title={v === null ? "No PMCC reading" : "No PMCC"}
+          collapseKey="pmcc-none"
+          className="wh-wide"
+          warnings={v === null ? null : pmccWarnings(v)}
+        >
+          <p className="muted pm-none">
+            {v === null ? "This evaluation was written before the PMCC view, so it has none for the account." : noPmccText(v.recognize)}
+          </p>
+          {v?.error ? <p className="muted pm-none">No PMCC view for this account: {v.error}</p> : null}
+        </Card>
+      </Section>
+    </PmccFrame>
+  );
+}
+
+/** What the view could not read, as chips. */
+function pmccWarnings(v: ManagePmcc): ReactNode {
+  if (!v.underlyingHistoryError && !v.bandsMissing) return null;
+  return (
+    <>
+      {v.underlyingHistoryError ? (
+        <WarnChip label="no entry deltas" title="Deltas at entry not solved">
+          <p>deltas at entry: {v.underlyingHistoryError}</p>
+        </WarnChip>
+      ) : null}
+      {v.bandsMissing ? (
+        <WarnChip label="no skate bands" title="Skate bands not read">
+          <p>skate bands: {v.bandsMissing}</p>
+        </WarnChip>
+      ) : null}
+    </>
   );
 }
 
@@ -1064,73 +1159,68 @@ export function notPmccBox(accounts: ManageAccount[]): Box | null {
   };
 }
 
-/** One PMCC as a row: the same figures its card leads with, and the card itself when it opens. */
+/** One PMCC as a row: the figures its card leads with, and the card itself when it opens. */
 function pmccRow(p: ManagePmccPosition, trades: ManageTrade[], floor: number | null): CardRow {
-  const k = kindOf(p);
-  const mine = trades.filter((t) => p.tradeIds.includes(t.tradeId));
-  const pnl = mine.length && mine.every((t) => t.pnlNet !== null) ? mine.reduce((s, t) => s + (t.pnlNet ?? 0), 0) : null;
-  const w = p.width;
   return {
     key: pmccKey(p),
     symbol: p.underlying,
-    shape: `${k.kind} · ${p.long.leg} / ${p.short.leg}`,
-    cash: pnl,
-    label: `width ${w.passes === null ? "—" : w.passes ? "holds" : "fails"}${w.costShare === null ? "" : ` · cost ${fmtFrac(w.costShare, 0)} of it`}`,
-    after: `long ${p.long.delta === null ? "—" : delta(p.long.delta)} delta · short ${p.short.dte ?? "—"} dte`,
-    chips: <span className={k.chipClass}>{k.kind}</span>,
+    shape: `${p.long.leg} / ${p.short.leg}`,
+    cash: pmccNet(p, trades),
+    label: assignedWords(p),
+    after: `${costWords(p)}, short ${expiryWords(p.short.dte)}`,
+    chips: <PmccChips p={p} trades={trades} acts={[]} />,
     card: <PmccCard p={p} trades={trades} floor={floor} />,
   };
 }
 
 function PmccLayout({
   a,
+  v,
   pmccs,
-  spreads,
   floor,
-  notes,
-  look,
+  named,
 }: {
   a: ManageAccount;
+  v: ManagePmcc;
   pmccs: ManagePmccPosition[];
-  spreads: ManagePmccPosition[];
   floor: number | null;
-  notes: string[];
-  look: ReactNode;
+  named: boolean;
 }) {
   const held = useContext(VerdictsHeld);
   const [view, setView] = useViewChoice("pmcc");
   const needs = held === null ? pmccs.filter((p) => pmccActions(p, a.trades).length > 0) : [];
   const rest = pmccs.filter((p) => !needs.includes(p));
+  const warnings = pmccWarnings(v);
+  const chips = warnings ? <span className="card-warns">{warnings}</span> : null;
+  const bandsDay = v.bandsMissing ? null : (a.wheel?.bandsDay ?? null);
   return (
-    <PmccBoxes a={a}>
-      <div className="pf-layout">
-        {look}
-        {needs.length > 0 ? (
-          <Section concept="risk" tag="needs action" question="Which PMCC needs action?">
-            {needs.map((p) => (
-              <PmccCard key={pmccKey(p)} p={p} trades={a.trades} floor={floor} />
-            ))}
-          </Section>
-        ) : null}
-        {rest.length > 0 ? (
-          <Section concept="dir" tag="each pmcc" question="Is each PMCC healthy?">
-            <div className="pos-controls">
-              <p className="muted" style={{ margin: 0 }}>
-                {a.account ?? "?"} · {pmccs.length} {pmccs.length === 1 ? "PMCC" : "PMCCs"}
-                {notes.length ? ` · ${notes.join(" · ")}` : ""}
-              </p>
-              <span className="pos-tools">
-                <ViewSwitch view={view} onChange={setView} />
-              </span>
-            </div>
-            {view === "rows" ? (
-              <CardRows rows={rest.map((p) => pmccRow(p, a.trades, floor))} />
-            ) : (
-              rest.map((p) => <PmccCard key={pmccKey(p)} p={p} trades={a.trades} floor={floor} />)
-            )}
-          </Section>
-        ) : null}
-      </div>
-    </PmccBoxes>
+    <PmccFrame a={a} named={named}>
+      {needs.length > 0 || diagonalsAsked(a).length > 0 ? (
+        <Section tag={null} concept="risk" question="What needs a look?">
+          {/* The chips sit over the cards below; with none there, they sit here rather than nowhere. */}
+          {rest.length === 0 && chips ? <div className="pos-controls">{chips}</div> : null}
+          {needs.map((p) => (
+            <PmccCard key={pmccKey(p)} p={p} trades={a.trades} floor={floor} />
+          ))}
+          <DiagonalIntentLook a={a} />
+        </Section>
+      ) : null}
+      {rest.length > 0 ? (
+        <Section tag={null} concept="dir" question="Is each PMCC healthy?">
+          <div className="pos-controls">
+            {chips}
+            {bandsDay ? <span className="card-asof">skate bands from {bandsDay}</span> : null}
+            <span className="pos-tools">
+              <ViewSwitch view={view} onChange={setView} />
+            </span>
+          </div>
+          {view === "rows" ? (
+            <CardRows rows={rest.map((p) => pmccRow(p, a.trades, floor))} />
+          ) : (
+            rest.map((p) => <PmccCard key={pmccKey(p)} p={p} trades={a.trades} floor={floor} />)
+          )}
+        </Section>
+      ) : null}
+    </PmccFrame>
   );
 }
