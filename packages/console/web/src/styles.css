@@ -512,7 +512,7 @@ a.chip:hover {
 }
 
 /* The top bar's futures ticker: symbol, price and the day's change per contract, on one line with no
-   frame. The change carries the day's direction in its colour; the tick flash (.flash-up/.flash-down)
+   frame. The change carries the day's direction in its color; the tick flash (.flash-up/.flash-down)
    rides over the entry. */
 .futures-ticker {
   display: flex;
@@ -576,7 +576,7 @@ a.chip:hover {
     display: inline;
   }
 }
-/* A bar under 860px (a tablet in portrait) has no room for the change, so the price takes its colour. */
+/* A bar under 860px (a tablet in portrait) has no room for the change, so the price takes its color. */
 @container topbar (max-width: 860px) {
   .futures-ticker {
     gap: var(--sp-12);
@@ -3616,8 +3616,8 @@ select.text-input {
   color: var(--text-dim);
 }
 
-/* A dot and its words: grey while a part is well, amber or red when it is not, so a problem is the only
-   colour in the bar. */
+/* A dot and its words: gray while a part is well, amber or red when it is not, so a problem is the only
+   color in the bar. */
 .statusbar .chip {
   display: inline-flex;
   align-items: center;
@@ -11650,6 +11650,16 @@ button.att-go {
   border-color: transparent;
   color: var(--accent-live-text);
   background-color: color-mix(in srgb, var(--accent-live) 20%, var(--surface));
+}
+.pf-plain .help-q:hover,
+.pf-plain .help-q.is-open {
+  border-color: var(--accent);
+}
+.pf-plain .help-flag:hover {
+  background: var(--border-strong);
+}
+.pf-plain .att-chip:hover {
+  border-color: var(--neg);
 }
 .pf-plain .chip.chip-bad {
   background-color: color-mix(in srgb, var(--neg) 16%, var(--surface));

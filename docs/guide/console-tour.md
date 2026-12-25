@@ -55,7 +55,7 @@ does anything to your account.
 | --- | --- |
 | `dxlink` | The console's own live-quote connection. `idle` is normal when no page is watching live quotes: the console then reads the shared stream cache. `error` is red and worth a look. |
 | `read-only credential` | Amber. The saved broker credential cannot place orders, so the broker dry-run check is off. Nothing else is affected. |
-| One chip per producer | `streamer`, `meic`, `earnings`, `ladder`, `gex` and so on, each with the age of its last event, for example `streamer 13s`. Grey is on time against that producer's own schedule; red with a warning mark is over its limit. Click one to open its page. |
+| One chip per producer | `streamer`, `meic`, `earnings`, `ladder`, `gex` and so on, each with the age of its last event, for example `streamer 13s`. Gray is on time against that producer's own schedule; red with a warning mark is over its limit. Click one to open its page. |
 | `module switches unknown` | Amber. The console could not read which modules are on, so it shows every page, including any that are off. |
 | `watchdog OK` | The watchdog's verdict and how many minutes since it last ran. Anything other than OK is amber. |
 | `morning GREEN`, `YELLOW` or `RED` | The morning report's phase, with how many of its measured gates were met. |
@@ -91,7 +91,7 @@ places an order, and its results are a reason to look, not a reason to trust.
 
 ## What to do
 
-- **Glance at the status bar first.** Green chips with small ages mean everything is producing. A red
+- **Glance at the status bar first.** Gray chips with small ages mean everything is producing. A red
   chip with a warning mark means that producer has stopped; click it to see why.
 - **Do nothing about `dxlink idle`**, or about an amber version chip. Update when it suits you, after
   reading the release notes.

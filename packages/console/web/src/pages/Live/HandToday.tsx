@@ -177,7 +177,7 @@ export function HandCard({
   const expired = expiredWords(h.expiredHeld);
   const ok = h.status === "ok";
   const where = showAccount && h.account ? ` · ${h.account}` : "";
-  const title = (h.underlyings.length > 0 ? `by hand · ${h.underlyings.join(", ")} 0DTE` : "by hand · 0DTE") + where;
+  const title = (h.underlyings.length > 0 ? `By hand, ${h.underlyings.join(", ")} 0DTE` : "By hand, 0DTE") + where;
   const underlying = h.underlyings[0] ?? "?";
   return (
     <Card
@@ -197,13 +197,13 @@ export function HandCard({
         <div className="pf-tiles pf-tiles-4">
           <Tile
             label="net"
-            value={h.net === null ? "n/r" : fmtMoney(h.net)}
-            tone={h.net === null ? "dim" : h.net >= 0 ? "pos" : "neg"}
+            value={h.net === null ? "n/r" : fmtCash(h.net)}
+            tone={h.net === null || h.net === 0 ? "dim" : h.net > 0 ? "pos" : "neg"}
             title={h.netBasis ?? undefined}
           />
           <Tile
             label="gross"
-            value={h.gross === null ? "—" : fmtMoney(h.gross)}
+            value={h.gross === null ? "—" : fmtCash(h.gross)}
             title="signed cash from today's hand fills, plus the held legs at mid"
           />
           <Tile label="fees" value={h.fees === null ? "—" : fmtMoney(h.fees)} />

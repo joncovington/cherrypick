@@ -47,8 +47,8 @@ Keyboard: `g` plus the page's key for suite pages, a bare digit for the six modu
 The sections below are the working notes for each page. Read the section for a page before changing it.
 
 **Shell.** A grid, not a stack: the brand head and the top bar are row 1's two
-halves (ticker, session chip, the simple/detail view switch, clock; the top bar is a size container,
-so as it narrows the session chip shortens to one word and the clock drops the date (under 1010px), the
+halves (ticker, the session in words, the simple/detail view switch, clock; the top bar is a size container,
+so as it narrows the session shortens to one word and the clock drops the date (under 1010px), the
 ticker drops the day's change and colors the price by it (under 860px), and on a phone the ticker takes
 rows of its own, three contracts to a row), the rail and the content pane are row
 2's, the status bar (health chips, watchdog/session/morning phase, logs, and the suite version
@@ -60,7 +60,7 @@ when the stock universe's nightly build or its watchlist sync missed the night t
 ran (four days at most), or the sync was refused or did not read back as sent; a switch that is off is
 never judged. The rail and its
 brand head sit on the page's own near-black, with no rule beside the content; the open tab is a filled
-row, and hairlines part the groups on the icon strip. A status chip is a dot and its words: grey while
+row, and hairlines part the groups on the icon strip. A status chip is a dot and its words: gray while
 that part is well, amber or red when it is not. **The rail is the one nav** (mounted in
 the shell, on every page; collapsed to a 64px icon strip by default, its own
 toggle at its foot — the top bar holds no menu and never opens one). Below 1000px the rail's
@@ -1518,7 +1518,7 @@ ladder's `mode`), read by the route through the same memoised bridges as the arm
 (`dryRunOfMeic`, `dryRunOfLadder`), never derived from the config here; a status that omits `dry_run` is `unknown`.
 The card's ? (`DryRunTip`) says in plain words what a dry run is, that a held position is still managed, that
 `live.dry_run` changes by hand in the module's config and never from the console, and what the other states mean.
-Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, sentence-case titles, filled chips, figures without boxes, a zero in grey. Header badge: `2 armed · HALTED`. It **composes** the
+Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, sentence-case titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
 per-loop readers (`fliesLive`/`flies`, `readMeicLive`, `readBwb`/`readBwbHistory` in live mode,
 `liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder) and adds only each loop's own `daily_loss_tripped` and
 flies' `overdue_settlement` queries, mirrored and named. Attention: orphaned orders, held

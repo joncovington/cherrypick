@@ -19,7 +19,7 @@ export function StateLine({ tone = "note", title, children }: { tone?: "bad" | "
   );
 }
 
-/** A day's figure in its sign's colour: green up, red down, and grey at nothing, which is neither. */
+/** A day's figure in its sign's color: green up, red down, and gray at nothing, which is neither. */
 export function dayTone(v: number | null | undefined): string {
   return v === null || v === undefined || v === 0 ? "muted" : v > 0 ? "pnl-pos" : "pnl-neg";
 }

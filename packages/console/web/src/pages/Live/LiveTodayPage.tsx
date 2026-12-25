@@ -10,7 +10,7 @@ import type {
   ManagePayload,
 } from "@console/shared";
 import { latestAttempt, useLiveArming } from "../../lib/liveArming";
-import { ArmStrip } from "./ArmSwitch";
+import { stripNamesArm, ArmStrip } from "./ArmSwitch";
 import { Card, PnlCell, fmtNum } from "../../components/DataTable";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { type Column } from "../../components/columns";
@@ -20,7 +20,6 @@ import { useLiveToday } from "../../lib/useLiveToday";
 import { Tile } from "../Flies/PerformanceTab";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
 import { useManage } from "./ManagePage";
-import { tone } from "./manageParts";
 import { BrokerSummaryCard } from "./WhatToDo";
 import { AttentionChip, kindWords } from "./AttentionChip";
 import { HandCard, handHasContent, handHasTrades } from "./HandToday";
@@ -129,8 +128,10 @@ export function dayParts(l: LiveTodayLoop): string {
     t.trades === 0
       ? ["nothing closed today"]
       : [`gross ${fmtCash(t.gross)}`, `fees ${cost(t.fees)}`, ...(t.settlementFees === 0 ? [] : [`settlement ${cost(t.settlementFees)}`])];
+  // A loop with no counts of its own (MEIC) says how many positions resolved.
+  const resolved = t.trades > 0 && l.dayLines === undefined ? [`${t.trades} resolved`] : [];
   const counts = (l.dayLines ?? []).filter((d) => /^\d+$/.test(d.value)).map((d) => `${d.label.toLowerCase()} ${d.value}`);
-  return [...parts, ...counts].join(", ");
+  return [...parts, ...resolved, ...counts].join(", ");
 }
 
 /** The hand row's net, stated beside the suite total and never in it. */
@@ -484,7 +485,7 @@ function LoopDialog({
             <>
               <span className={`chip ${l.arm.armed && !l.arm.pastDisarm ? "chip-cherry" : ""}`}>{arm.text}</span>
               <span className="chip">{loopStateWords(l)}</span>
-              <span className={`chip ${tone(net)}`}>net today {l.today !== null && net === null ? "n/r" : fmtMoney(net)}</span>
+              <span className={`chip ${dayTone(net)}`}>net today {l.today !== null && net === null ? "n/r" : fmtCash(net)}</span>
             </>
           }
           tabs={tabs}
@@ -614,7 +615,13 @@ function LoopParentCard({
   const lines = (l.dayLines ?? []).filter((d) => !/^\d+$/.test(d.value));
   // One line per arm and symbol, unless the day's one pair is what the arm strip already names.
   const only = l.pairs.length === 1 ? l.pairs[0]! : null;
-  const pairs = armSwitch !== undefined && only !== null && only.arm === l.arm.arm && only.symbol === l.arm.symbol ? [] : l.pairs;
+  const named =
+    armSwitch !== undefined &&
+    only !== null &&
+    only.arm === l.arm.arm &&
+    only.symbol === l.arm.symbol &&
+    stripNamesArm(l, armSwitch.sw, armSwitch.attempt, armSwitch.halted);
+  const pairs = named ? [] : l.pairs;
   return (
     <Card
       id={loopCardId(l.loop)}
@@ -694,10 +701,13 @@ export function overnightNote(u: LiveTodayPayload["suite"]["unrealised"]): strin
 }
 
 /** The net's parts as rows that add up to it (each cost with its sign), then what is open at mark: the
- *  loops' unrealised total, each loop's part in its own tone with its basis on hover, and the hand trades. */
+ *  loops' unrealised total, each loop's part in its own tone with its basis on hover. The hand trades are a row
+ *  of their own that says it is outside both. */
 function SuiteSums({ d }: { d: LiveTodayPayload }) {
   const s = d.suite;
-  const items = openAtMark(d);
+  const open = openAtMark(d);
+  const items = open.filter((i) => i.key !== "hand");
+  const hand = open.find((i) => i.key === "hand");
   const total = s.unrealised;
   const cost = (v: number | null) => (v === null ? "n/r" : fmtCash(-v));
   const note = items.length === 0 ? null : overnightNote(total);
@@ -730,6 +740,12 @@ function SuiteSums({ d }: { d: LiveTodayPayload }) {
       {note !== null && (
         <div className="lt-sums-note">
           <dt>{note}</dt>
+        </div>
+      )}
+      {hand !== undefined && (
+        <div title={hand.title}>
+          <dt>By hand, not in the totals</dt>
+          <dd className={dayTone(hand.value)}>{hand.value === null ? "n/r" : fmtCash(hand.value)}</dd>
         </div>
       )}
     </dl>
@@ -783,7 +799,10 @@ export function LiveTodayView({ data: d, manage, arming }: { data: LiveTodayPayl
         <Card title="Net today, all loops" collapseKey="today-net" className="lv-4 lt-summary" help={NET_HELP} flag="realised, not marked">
           <div className={`pf-hero ${dayTone(s.net)}`} title={netTitle}>
             {s.net === null ? "n/r" : fmtCash(s.net)}
-            <span className="pf-unit"> {s.trades === null ? "n/r" : String(s.trades)} resolved</span>
+            <span className="pf-unit">
+              {" "}
+              {s.trades === null ? "n/r" : String(s.trades)} resolved, {d.session}
+            </span>
           </div>
           {d.attention.length > 0 && (
             <span className="lt-hero-chips">

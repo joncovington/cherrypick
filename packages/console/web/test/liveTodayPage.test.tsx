@@ -350,9 +350,9 @@ describe("LiveTodayView", () => {
 
   it("the line under a net adds up to it: settlement is named when there was any, or when it was not recorded", () => {
     const day = (over: object) => loop("meic", { today: { ...loop("meic").today!, trades: 1, gross: 10, fees: 2, net: 8, ...over } });
-    expect(dayParts(day({}))).toBe("gross +$10.00, fees -$2.00");
-    expect(dayParts(day({ settlementFees: 5, net: 3 }))).toBe("gross +$10.00, fees -$2.00, settlement -$5.00");
-    expect(dayParts(day({ settlementFees: null, net: null }))).toBe("gross +$10.00, fees -$2.00, settlement n/r");
+    expect(dayParts(day({}))).toBe("gross +$10.00, fees -$2.00, 1 resolved");
+    expect(dayParts(day({ settlementFees: 5, net: 3 }))).toBe("gross +$10.00, fees -$2.00, settlement -$5.00, 1 resolved");
+    expect(dayParts(day({ settlementFees: null, net: null }))).toBe("gross +$10.00, fees -$2.00, settlement n/r, 1 resolved");
     expect(dayParts(day({ fees: null, net: null }))).toContain("fees n/r");
     expect(dayParts(loop("meic"))).toBe("nothing closed today");
   });
@@ -365,7 +365,7 @@ describe("LiveTodayView", () => {
     expect(at("no-data", null)).toBe("no iterations");
   });
 
-  it("a net of nothing is grey, not a gain", () => {
+  it("a net of nothing is gray, not a gain", () => {
     const html = render(payload());
     expect(html).toContain('class="pf-hero muted"');
     expect(html).not.toContain("pnl-pos");
@@ -669,7 +669,7 @@ describe("the loop order chains", () => {
 describe("the hand row", () => {
   it("states the hand net beside the loops' total and never adds it in", () => {
     const html = render(payload({ hand: hand(HAND_IC) }));
-    expect(html).toContain("by hand");
+    expect(html).toMatch(/<dt>By hand, not in the totals<\/dt><dd class="pnl-pos">\+\$168\.00/);
     expect(html).toContain("By hand: $168.00 at mark, not in the loops&#x27; total.");
     // the loops' total is still the loops' alone
     expect(html).toMatch(/Net today, all loops[\s\S]*?class="pf-hero muted"[^>]*>\$0\.00</);
@@ -677,7 +677,7 @@ describe("the hand row", () => {
 
   it("lists each hand order with its legs, net price, cash and fees", () => {
     const html = render(payload({ hand: hand(HAND_IC) }));
-    expect(html).toContain("by hand · SPX 0DTE");
+    expect(html).toContain("By hand, SPX 0DTE");
     // one trade card, its legs in the order-chain look
     expect(html.match(/tc-card/g)?.length).toBe(1);
     for (const leg of ["1 4980P @ 2.50", "1 4970P @ 1.20", "1 5080C @ 1.30", "1 5090C @ 0.40"]) expect(html).toContain(leg);
@@ -720,7 +720,7 @@ describe("the hand row", () => {
         }),
       }),
     );
-    expect(html).toContain("by hand ·");
+    expect(html).toContain("By hand, ");
     expect(html).toMatch(
       /class="lv-state"[^>]*>2 expired legs still listed by the broker until it processes the expiry, not counted here \(2026-10-14: −1 4950P \+1 4940P\)/,
     );
@@ -738,7 +738,7 @@ describe("the hand row", () => {
   it("draws no by-hand section on a day with nothing by hand, whatever its general notes say", () => {
     const html = render(payload());
     expect(html).not.toContain("What was traded by hand?");
-    expect(html).not.toContain("by hand ·");
+    expect(html).not.toContain("By hand, ");
     expect(html).not.toContain("tc-card");
     const noted = render(payload({ hand: hand({ caveats: ["the account history holds nothing older than today"] }) }));
     expect(noted).not.toContain("What was traded by hand?");

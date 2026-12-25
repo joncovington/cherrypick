@@ -94,6 +94,12 @@ function stripState(
   };
 }
 
+/** Whether the strip's own line says which arm and symbol the loop runs: a pending, halted or locked one
+ *  says something else, so the card must name them itself. */
+export function stripNamesArm(l: LiveTodayLoop, sw: LiveLoopSwitch, attempt: ArmAttempt | null, halted: boolean): boolean {
+  return stripModel(l, sw, attempt, halted).sub.startsWith(pinned(l));
+}
+
 /** The attempt that finished badly, while it is still worth reading. */
 export function failedAttempt(a: ArmAttempt | null, now = Date.now()): ArmAttempt | null {
   if (a === null || a.state !== "failed" || a.finishedAt === null) return null;

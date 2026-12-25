@@ -221,6 +221,16 @@ describe("guard: the switches are absent when live_arming is off", () => {
     expect(armFor(bwb, d, ON)).toBeUndefined();
     expect(armFor(loop("meic", { retired: true }), d, ON)).toBeUndefined();
   });
+  it("the card names the day's one arm and symbol itself whenever the strip's line does not", () => {
+    const base = loop("meic");
+    const day = loop("meic", {
+      pairs: [{ arm: base.arm.arm, symbol: base.arm.symbol, open: 0, today: { ...base.today!, trades: 1, gross: 10, net: 10 } }],
+    } as Partial<LiveTodayLoop>);
+    const line = 'class="lt-pairs';
+    expect(html(payload([day]), ON)).not.toContain(line); // "SPX, arm x. Disarms itself at ..." says it
+    expect(html(payload([day], true), ON)).toContain(line); // halted: the strip says only how to clear it
+    expect(html(payload([day]), undefined)).toContain(line); // no strip
+  });
   it("sits under the loop's figures, above the card's foot", () => {
     const out = html(payload([loop("meic")]), ON);
     const at = ["pf-hero", "stat-label", "lt-brk", "live-arm-strip", "Orders and detail"].map((s) => out.lastIndexOf(s));

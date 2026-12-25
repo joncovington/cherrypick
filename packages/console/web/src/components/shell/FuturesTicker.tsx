@@ -9,7 +9,7 @@ import type { QuoteState } from "../../lib/wsClient";
  * The top bar's futures ticker: /ES /NQ /CL /GC /ZB as chips, each with its live price and its
  * change on the day in percent, green when up and red when down, flashing on every tick; the change in
  * points is on the hover. In a top bar under 860px (styles.css) the percent goes and the price takes its
- * colour; on a phone the ticker takes its own rows, three contracts to a row.
+ * color; on a phone the ticker takes its own rows, three contracts to a row.
  *
  * The contract for each product comes from the server (`state/futures_contracts.json`, the broker's
  * own answer, never assembled here); the prices ride the ordinary quote socket, so a contract the

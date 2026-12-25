@@ -20,7 +20,7 @@ const NAME: Record<Concept, string> = {
   edge: "edge",
 };
 
-/** `tag` names the section in the colour of `concept`, where another tab's own words fit better; null draws
+/** `tag` names the section in the color of `concept`, where another tab's own words fit better; null draws
  *  the question alone. */
 export function Section({
   concept,
