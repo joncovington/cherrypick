@@ -418,6 +418,29 @@ def test_another_modules_order_is_left_alone(broker, paper):
     assert ledger("SELECT * FROM live_orders") == []
 
 
+def test_the_tick_publishes_its_order_ids_for_the_fill_alerts(broker):
+    """`live-fill-alerts` names an order by the loop that published it."""
+    conn = live_db.connect()
+    live_db.save_order(
+        conn,
+        {
+            "client_id": "ern.c.AAA",
+            "broker_order_id": "71",
+            "side": "close",
+            "symbol": "AAA",
+            "session_date": DAY,
+            "limit_price": 1.0,
+            "state": "filled",
+            "final": 1,
+        },
+    )
+    conn.close()
+    arm()
+    tick(broker)
+    published = home.state_dir() / "live_known_orders" / "earnings.json"
+    assert json.loads(published.read_text(encoding="utf-8"))["order_ids"] == ["71"]
+
+
 def test_a_sweep_that_cannot_read_stops_every_order(broker, paper):
     paper(row("AAA"))
     arm()

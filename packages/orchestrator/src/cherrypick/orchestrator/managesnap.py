@@ -148,6 +148,7 @@ fatal. A snapshot without the field has no cost-strike reading.
 Version 22 carries `live_ledger_positions`: per live loop (`meic`, `meic.<login>`, `flies`, `bwb`,
 `ladder`, `earnings`), every position its live ledger has recorded, each with its key, arm, session and
 the broker order ids it placed with each one's role (`entry`, `completion`, `addon`, `close`, `stop`).
+Earnings' block joins its live loop's ledger to the hand orders from before v0.12.0.
 manage's trade record tells a loop's trade from a hand trade by these, and groups a loop's fills by the
 loop's own position. Local files read with `connect_ro`, never the broker; a missing ledger is no
 positions, an unreadable one is that loop's `error`. It also carries `entry_closes`: each name's close
@@ -1459,14 +1460,45 @@ def _ledger_positions_earnings(conn) -> list[dict[str, Any]]:
     ]
 
 
+def _ledger_positions_earnings_live(conn) -> list[dict[str, Any]]:
+    """The live loop's own ledger (`earnings.live_db`): each position with every order placed for it."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    eastern = ZoneInfo("America/New_York")
+    out: dict[str, dict[str, Any]] = {}
+    for r in conn.execute(
+        "SELECT order_id, arm, opened_at, entry_order_id, exit_order_id FROM trades ORDER BY rowid"
+    ):
+        opened = r["opened_at"]  # epoch seconds, unlike the historic ledger's text
+        out[r["order_id"]] = {
+            "key": str(r["order_id"]),
+            "arm": r["arm"],
+            "session": datetime.fromtimestamp(float(opened), eastern).date().isoformat() if opened else "",
+            "orders": _orders(r, {"entry_order_id": "entry", "exit_order_id": "close"}, set(r.keys())),
+        }
+    for r in conn.execute(
+        "SELECT broker_order_id, trade_id, side FROM live_orders"
+        " WHERE broker_order_id IS NOT NULL AND trade_id IS NOT NULL ORDER BY rowid"
+    ):
+        pos = out.get(r["trade_id"])
+        if pos is not None and str(r["broker_order_id"]) not in {o["order_id"] for o in pos["orders"]}:
+            role = "entry" if r["side"] == "entry" else "close"
+            pos["orders"].append({"order_id": str(r["broker_order_id"]), "role": role})
+    return list(out.values())
+
+
 def _live_ledgers(data_dir) -> list[tuple[str, Any, Any]]:
-    """(loop key, ledger path, reader) for every live ledger, retired loops included."""
+    """(loop key, ledger path, reader) for every live ledger, retired loops included. A loop with two
+    ledgers (earnings: the hand orders from before v0.12.0, and the live loop's own) is listed twice and
+    read as one."""
     out = [
         ("meic", data_dir("meic") / "meic_trades.db", _ledger_positions_meic),
         ("flies", data_dir("flies") / "live_trades.db", _ledger_positions_flies),
         ("bwb", data_dir("bwb") / "live_trades.db", _ledger_positions_bwb),
         ("ladder", data_dir("ladder") / "live_trades.db", _ledger_positions_ladder),
         ("earnings", data_dir("earnings") / "earnings_trades.db", _ledger_positions_earnings),
+        ("earnings", data_dir("earnings") / "live_trades.db", _ledger_positions_earnings_live),
     ]
     meic = data_dir("meic")
     if meic.is_dir():
@@ -1488,20 +1520,17 @@ def live_ledger_positions(data_dir=None) -> tuple[dict[str, dict[str, Any]], str
     except Exception as exc:  # noqa: BLE001 -- a missing piece of the snapshot, never the end of it
         return {}, f"the live ledgers could not be listed: {type(exc).__name__}: {exc}"[:300]
     for loop, path, reader in ledgers:
+        block = out.setdefault(loop, {"positions": [], "error": None})
         if not path.exists():
-            out[loop] = {"positions": [], "error": None}
             continue
         try:
             conn = connect_ro(path)
             try:
-                out[loop] = {"positions": reader(conn), "error": None}
+                block["positions"] += reader(conn)
             finally:
                 conn.close()
         except Exception as exc:  # noqa: BLE001
-            out[loop] = {
-                "positions": [],
-                "error": f"{loop}'s live ledger is unreadable: {type(exc).__name__}: {exc}"[:300],
-            }
+            block["error"] = f"{loop}'s live ledger is unreadable: {type(exc).__name__}: {exc}"[:300]
     return out, None
 
 

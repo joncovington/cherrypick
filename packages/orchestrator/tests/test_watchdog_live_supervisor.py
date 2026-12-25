@@ -281,6 +281,74 @@ def test_gates_met_or_a_flat_book_is_not_unmanaged(monkeypatch, tmp_path):
     assert next(f for f in out if f.key == "meic.live_unmanaged").status == OK
 
 
+# --------------------------------------------------------------------------- earnings: held overnight
+_CONDOR = {
+    "ok": True,
+    "armed_for": None,
+    "session_settled": False,
+    "holds_overnight": True,
+    "open_positions": 1,
+    "working_orders": 0,
+    "unmet_gates": ["arm.record", "live.limits", "halt.flag"],  # an ordinary unarmed day: entries only
+    "manage_blockers": [],
+    "overdue_settlement": [],
+    "criticals_today": [],
+}
+
+
+def _earnings_mcfg():
+    return _mcfg(task_name="cherrypick-earnings-live-loop", disarm_time="16:00", log="earnings_live.log")
+
+
+def _earnings(monkeypatch, tmp_path, now, in_session, **status):
+    _setup(monkeypatch, tmp_path, status_obj={**_CONDOR, **status})
+    return {f.key.split(".")[1]: f for f in wd._check_live("earnings", _earnings_mcfg(), now, in_session)}
+
+
+def test_a_condor_held_overnight_raises_nothing(monkeypatch, tmp_path):
+    """Shown to fail twice over before: the arm gate read as unmanaged, and open past the close as
+    overdue, on every evening of an ordinary hold."""
+    _jobs({"earnings-live": {"enabled": True, "last_start": _iso_ago(1), "last_exit_code": 0}})
+    midday = _earnings(monkeypatch, tmp_path, _MIDDAY, True)
+    evening = _earnings(monkeypatch, tmp_path, _PAST_DISARM, False)
+    assert midday["live_fresh"].status == OK
+    assert {f.status for f in [*midday.values(), *evening.values()]} == {OK}
+
+
+def test_a_silent_earnings_job_is_critical_while_a_condor_is_held(monkeypatch, tmp_path):
+    _jobs({"earnings-live": {"enabled": True, "last_start": _iso_ago(20), "last_exit_code": 0}})
+    fresh = _earnings(monkeypatch, tmp_path, _MIDDAY, True)["live_fresh"]
+    assert fresh.status == CRITICAL and "the live book holds positions" in fresh.message
+
+
+@pytest.mark.parametrize(("minute", "status"), [(31, OK), (34, OK), (37, CRITICAL)])
+def test_the_open_waits_for_the_first_tick_of_the_day(monkeypatch, tmp_path, minute, status):
+    """The last run on record at 09:31 is yesterday's; that is not a silent loop until a tick is late."""
+    now = datetime(2026, 7, 30, 9, minute)
+    _jobs({"earnings-live": {"enabled": True, "last_start": _iso_ago(17 * 60, now), "last_exit_code": 0}})
+    assert _earnings(monkeypatch, tmp_path, now, True)["live_fresh"].status == status
+
+
+def test_a_condor_held_with_the_live_switch_off_is_unmanaged(monkeypatch, tmp_path):
+    found = _earnings(monkeypatch, tmp_path, _MIDDAY, False, manage_blockers=["live.enabled"])
+    message = found["live_unmanaged"].message
+    assert found["live_unmanaged"].status == CRITICAL
+    assert "live.enabled" in message and "arm.record" not in message and "Stops resting" not in message
+
+
+def test_a_condor_past_its_expiration_is_overdue_in_its_own_words(monkeypatch, tmp_path):
+    late = [{"session": "2026-07-29", "symbol": "AAA", "order_id": "1"}]
+    found = _earnings(monkeypatch, tmp_path, _MIDDAY, False, overdue_settlement=late)["live_overdue"]
+    assert found.status == CRITICAL and "AAA (expired 2026-07-29)" in found.message
+    assert "--settle" not in found.message and "settle-overdue-live" not in found.message
+
+
+def test_the_earnings_loops_criticals_are_pushed(monkeypatch, tmp_path):
+    told = [{"at": "2026-07-30T14:22:05-04:00", "message": "AAA: close refused"}]
+    found = _earnings(monkeypatch, tmp_path, _MIDDAY, False, criticals_today=told)["live_critical"]
+    assert found.status == CRITICAL and "AAA: close refused" in found.message
+
+
 # --------------------------------------------------------------------------- ladder's standing arm
 _LADDER_PAST = datetime(2026, 7, 30, 20, 45)  # past 20:00 + 30m grace
 _STANDING = {"date": "2026-07-27", "armed_by": "live-ladder-start", "persists": True, "dry_run": False}

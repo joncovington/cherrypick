@@ -47,7 +47,8 @@ order it builds goes to the broker's dry run and into the journal, whatever `liv
 gates are in place. `live.enabled`, a `live.gate0_confirmed` attestation, `modules.earnings.enabled`
 and a designated account block everything. The per-day arm record, the four limits, the kill block,
 the halt flag and a half day block new entries only, so an open position is managed without them.
-Nothing schedules it, and `--arm` refuses until the suite config declares a job for it.
+The `earnings-live` job ticks it every minute while armed, and unarmed on trading days from the open to
+the cutoff; `--arm` refuses while the suite config has no `live` block for it.
 
 **Arming from a terminal.** The live loops arm the same way, with or without Claude Code. A person runs
 `python -m cherrypick.<meic|flies|bwb|ladder>.live_loop --arm --confirm YES`: it prints `DISCLAIMER.md` verbatim and

@@ -116,8 +116,7 @@ def run(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         mcfg = cfg.get("modules", {}).get(name) or {}
         root = cfgmod.module_root(mcfg, name)
         flag, source = _live_enabled(name, root) if root.exists() else (None, None)
-        store = accounts.keyring_store(cfg, name)
-        designated = accounts._designated_number(store)
+        designated = accounts.designated_number(cfg, name)
         modules.append(
             {
                 "module": name,

@@ -79,12 +79,14 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   stamped `persists`: then the job runs every trading day from 08:00 to the disarm cutoff until a
   person disarms. The module decides whether its record stands; the watchdog ends a standing arm
   whose module is switched off, never removes one for its date or the hour, and halts only on its
-  tick stuck 5 minutes past the cutoff. The exception is `MANAGES_WHILE_DISARMED` (meic): that job
+  tick stuck 5 minutes past the cutoff. The exception is `MANAGES_WHILE_DISARMED` (meic, earnings): that job
   also runs unarmed on trading days from the open to the disarm cutoff, because its tick manages
   what the book holds and refuses only new entries without the arm; with a flat book it ends
   without a broker call. The watchdog watches it for freshness while the book holds positions, and
   `live_unmanaged` is CRITICAL when positions are held and a live gate (the master switch) is
-  unmet. Its live safeguards are read-only at the broker (`live-positions`,
+  unmet; a status with `manage_blockers` (earnings) is judged on those alone, because its other gates
+  stop entries only. A status with `holds_overnight` is never `live_settle_overdue`: a condor open past
+  the close is its normal state, and `live_overdue` is one open past its expiration. Its live safeguards are read-only at the broker (`live-positions`,
   `live-fill-alerts`); the one that writes a live ledger, `settle-overdue-live`, does it through the
   module's own `live_loop --settle-overdue` at the official close and announces every write. Anything
   advisory (`calibrate`, the drawdown alert) never mutates a config or switches live risk. Live P&L is
@@ -289,9 +291,11 @@ The architecture (the namespace layout, the supervisor and its jobs, the data pi
   (console onboarding and `connect` too), while a live loop the designation reaches is armed today or
   holds a position or working order.** No override. A module's own designation is judged by that
   module's `live_loop --status`; a login's by `--status --login`; the suite-wide one by every live
-  module that inherits it (one with no designation of its own). "Armed" is the arm record or the
+  module that inherits it (one with no designation of its own, and every `SHARED_ACCOUNT_MODULES` one
+  whatever old number its service holds; read an account with `accounts.designated_number`, which
+  knows the rule). "Armed" is the arm record or the
   status's own armed field, and "holds" is its open positions (the ladder's `open_lots`) and working
-  orders, an unresolved broker submission or an orphaned order. MEIC's main account manages its book
+  orders, an unresolved broker submission or an orphaned order. MEIC's main account and earnings manage their books
   unarmed, so armed alone is not the test. A status that cannot be read, or that does not say what the
   book holds, refuses: unknown is not flat. The one exception is a retired module (switched off in the
   suite config and its own live switch known off): armed or holding still refuses, but a status of its

@@ -133,6 +133,16 @@ def test_an_open_position_is_not_settled_and_is_overdue_only_after_it_expires():
     assert [o["symbol"] for o in live_loop.status(config(), when=NOW)["overdue_settlement"]] == ["AAA"]
 
 
+def test_status_tells_the_watchdog_which_gates_leave_a_position_unmanaged():
+    """Unarmed is every ordinary day, so it is no blocker; the live switch off is."""
+    doc = live_loop.status(config(), when=NOW)
+    assert "arm.record" in doc["unmet_gates"] and doc["manage_blockers"] == []
+    assert doc["holds_overnight"] is True
+    off = config()
+    off["live"]["enabled"] = False
+    assert live_loop.status(off, when=NOW)["manage_blockers"] == ["live.enabled"]
+
+
 def test_an_unreadable_ledger_is_unknown_never_flat():
     path = Path(live_db.ledger_path())
     path.parent.mkdir(parents=True)

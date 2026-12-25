@@ -9,7 +9,8 @@ their internals, and **never places a live order** itself. Its live-adjacent con
 onboarding (picking which account a module would trade in if you ever enabled live trading) and choosing
 which arm MEIC's live loop runs; neither arms anything.
 (It does run a module's own live loop as a job while a human has armed that module for the day: MEIC,
-the ladder, and flies or bwb if you reinstate them. Earnings' live path sends no order yet and has no job. A person arms a loop with `--arm
+the ladder, and flies or bwb if you reinstate them. Two of those jobs also run unarmed on
+trading days, to manage what their book holds: MEIC's and earnings', whose live path sends no order yet. A person arms a loop with `--arm
 --confirm YES` on its CLI; see [guardrails-and-modes.md](../../docs/guardrails-and-modes.md).)
 
 New to the suite? Start with [QUICKSTART.md](../../QUICKSTART.md) or the

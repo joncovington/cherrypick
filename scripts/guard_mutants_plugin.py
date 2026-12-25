@@ -116,6 +116,13 @@ def _ledger_follows_paper():
     return str(paths.data_path("live_trades.db"))
 
 
+def _old_earnings_account():
+    """earnings' live account read from its own service first, where an old number may still sit."""
+    from cherrypick.earnings import credentials as c
+
+    return c.CredentialStore(c.SERVICE_NAME, legacy_service_names=(c.SHARED_SERVICE,)).designated_account()
+
+
 def _no_blockers(*_args, **_kwargs):
     return []
 
@@ -602,6 +609,8 @@ REPLACEMENTS = {
     "control_reads_ahead": _control_reads_ahead,
     "em_reads_entry_close": _em_reads_entry_close,
     "no_blockers": lambda: _no_blockers,
+    "old_earnings_account": lambda: _old_earnings_account,
+    "no_modules": lambda: frozenset(),
     "no_orphans": lambda: lambda *_a, **_k: 0,
     "every_blocker_a_switch": lambda: lambda *_a, **_k: ["live.enabled"],
     "kill_never_blocks": lambda: _kill_never_blocks,
@@ -1078,6 +1087,44 @@ MUTANTS: tuple[Mutant, ...] = (
         module="cherrypick.earnings.live_tick",
         attr="dry_run_place",
         replacement="places_live",
+    ),
+    Mutant(
+        id="earnings-designated-account",
+        breaks="live earnings trades an old number of its own instead of the suite's designated account",
+        package="earnings",
+        tests=("tests/test_live_loop.py::test_the_live_account_is_the_suites_never_an_old_earnings_one",),
+        module="cherrypick.earnings.credentials",
+        attr="live_account",
+        replacement="old_earnings_account",
+    ),
+    Mutant(
+        id="earnings-shared-account-guard",
+        breaks="an old earnings number unguards the shared account, or moves the account alerts",
+        package="orchestrator",
+        tests=(
+            "tests/test_account_guard.py::"
+            "test_the_shared_account_refuses_on_the_earnings_book_whatever_its_old_number",
+            "tests/test_account_guard.py::"
+            "test_every_reader_names_the_shared_account_for_earnings_never_its_old_one",
+            "tests/test_jobspec.py::test_an_earnings_live_block_does_not_move_the_account_alerts",
+        ),
+        module="cherrypick.orchestrator.config",
+        attr="SHARED_ACCOUNT_MODULES",
+        replacement="no_modules",
+    ),
+    Mutant(
+        id="live-job-manages-unarmed",
+        breaks="the job of a loop that manages what it holds stops, unwatched, when its arm ends",
+        package="orchestrator",
+        tests=(
+            "tests/test_jobspec.py::"
+            "test_the_shipped_earnings_live_job_manages_unarmed_from_the_open_to_the_cutoff",
+            "tests/test_watchdog_live_supervisor.py::"
+            "test_a_silent_earnings_job_is_critical_while_a_condor_is_held",
+        ),
+        module="cherrypick.orchestrator.jobspec",
+        attr="MANAGES_WHILE_DISARMED",
+        replacement="no_modules",
     ),
     Mutant(
         id="ladder-sell-only-at-target",

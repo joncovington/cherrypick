@@ -157,9 +157,16 @@ says:** each order goes to the broker's dry run and the answer into the journal.
   the kill block, the halt flag and a half day block new entries only. `--status` lists each one.
 - **The arm** lasts one day, needs a literal `YES`, and ends at `disarm_at`. `--arm` refuses while the
   halt flag is up, while the live switch, its attestation or `modules.earnings.enabled` is unmet, and
-  while the suite config declares no `live` job for earnings,
-  since nothing would tend the arm. No such job ships; do not add one by hand, because the account
-  alerts would start watching the account earnings names.
+  while the suite config has no `live` block for earnings,
+  since nothing would tend the arm.
+- **The job** is the supervisor's `earnings-live`, from the `live` block of `modules.earnings` in the
+  suite config. It ticks once a minute while armed, and unarmed on trading days from the open to 30
+  minutes past `disarm_at`, because an open position is managed without the arm. Flat and unarmed, or
+  with the live switch off, a tick ends without a broker call. A config from before the block existed
+  needs it copied from `packages/orchestrator/config.example.json`.
+- **The watchdog** reads `--status`. It is critical when a held position's job goes quiet, when a gate
+  that stops management is off (`manage_blockers`), when a position is open past its expiration, and
+  for each critical the loop recorded today. A condor held overnight raises nothing.
 - **A tick** checks the gates, sweeps the broker for working orders of its own (client id `ern.`) it has no
   record of, compares its open positions with the broker's, works exits, then selects and enters. A
   sweep that cannot be read, or finds an order it does not know, stops every order of that tick.
