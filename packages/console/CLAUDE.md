@@ -174,7 +174,7 @@ alone):
     read it), so an answer given in one shows in the other and a stale one drops once manage re-evaluates.
     A trade manage does not ask has no such tab. `web/test/intentStrip.test.tsx` and
     `web/test/intentTab.test.tsx` pin them. Nothing else stages a trade's intent: the wheel tab's chip and
-    its "no intent yet" card only link to the position (`?trade=<ID>&tab=intent&acct=<account>` opens its
+    its "no intent yet" lines only link to the position (`?trade=<ID>&tab=intent&acct=<account>` opens its
     Intent tab, read once and then dropped from the URL), and Config › Intents lists the trades with a link
     and a clear (the narrow save with null, which is how an entry a closed trade left is removed); a name's
     intent is still edited there, staged and saved as the whole `positions` object. A put with no stable ID

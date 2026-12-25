@@ -613,8 +613,8 @@ export function snapshotLate(snapMs: number | null, nowMs: number, tradingDay: b
   return age > LATE_AFTER_MIN ? age : null;
 }
 
-/** The tabs in the plain look: the evaluation header sits under its question and holds the account's figures. */
-const PLAIN_VIEWS: ReadonlyArray<string> = ["positions", "portfolio"];
+/** The tabs in the plain look: the evaluation header sits under its question. */
+const PLAIN_VIEWS: ReadonlyArray<string> = ["positions", "portfolio", "wheel"];
 
 /** The evaluation header, under its question on the plain tabs (the other tabs draw it bare). */
 function EvalHead({ card, wrap }: { card: ReactNode; wrap: boolean }) {
@@ -811,9 +811,11 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
             wrap={plain}
             card={
               <Card
-                title={view === "positions" ? "Position evaluation" : view === "portfolio" ? "Portfolio" : title}
+                title={
+                  view === "positions" ? "Position evaluation" : view === "portfolio" ? "Portfolio" : view === "wheel" ? "Wheel" : title
+                }
                 collapseKey={view === "positions" ? "positions-evaluation" : title}
-                className={plain ? "lv-12" : undefined}
+                className={plain ? (view === "wheel" ? "lv-12 is-head" : "lv-12") : undefined}
                 updatedAt={snapMs ?? undefined}
                 isError={isError}
                 help={evalHelp(view, data)}
@@ -892,7 +894,9 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                   </>
                 }
               >
-                {plain && alone !== null ? <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} /> : null}
+                {plain && view !== "wheel" && alone !== null ? (
+                  <AccountTiles a={alone} oversize={oversize} named={accounts.length === 1} />
+                ) : null}
                 {view === "positions" ? (
                   <div className="lt-foot pe-foot">
                     <BoxButton id="ruleset">Ruleset</BoxButton>
@@ -909,7 +913,7 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
               ) : view === "portfolio" ? (
                 <PortfolioAccount key={a.account ?? "?"} a={a} oversize={oversize} rules={data?.rules} alone={alone !== null} />
               ) : view === "wheel" ? (
-                <WheelCards key={a.account ?? "?"} a={a} />
+                <WheelCards key={a.account ?? "?"} a={a} named={alone === null} />
               ) : (
                 <PmccCards key={a.account ?? "?"} a={a} rules={data?.rules} />
               ),

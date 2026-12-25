@@ -167,10 +167,19 @@ re-check them before you trade; nothing here places an order.
 ![Live wheel: the ledger and a card for each wheel cycle](../images/live-wheel.png)
 
 Each wheel cycle on the account (puts sold, shares assigned, calls sold against them). The questions
-are what needs a look (shorts near their strike, anything expiring within 7 days, the call at the cost strike where assigned shares have none written, and any short put
-whose name has no intent yet, each a link to the trade's `intent` tab on positions where it is answered), how much the
-wheel has made (a ledger of puts, calls, shares and dividends), how each cycle stands (a card per name
-with its net, breakeven, days, shares and the short it holds now). In the
+are what needs a look, how much the wheel has made, and how each cycle stands.
+
+What needs a look is one list: shorts near their strike, anything expiring within 7 days, the call at the
+cost strike where assigned shares have none written, and any short put with no intent yet, which links to
+the trade's `intent` tab on positions where it is answered. Each line says why it is there and how close it
+is to the strike; the bar is full at the strike.
+
+The ledger leads with the net, then the puts, calls, shares and dividends in it, with each month as a bar
+beside them. A name at its foot opens that name's closed legs.
+
+A cycle's card leads with its net. The line under it marks the stock's price against the breakeven (green
+is above it) and the short's strike; the marker turns amber when the short is tested. Its history, money
+and rules open from the links at its foot. In the
 demo the ledger reads `$0.00` because no cycle has closed; the three cards below show the open ones.
 
 The cycles open on `active`: what is running now (open, waiting for the next put, and any that does

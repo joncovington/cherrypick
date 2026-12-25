@@ -4,8 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ConfigModelPayload, ManageAccount, ManageAttentionItem, ManageIntentCandidate, ManageWheel } from "@console/shared";
 import { WheelCards } from "../src/pages/Live/WheelCards";
-import { ExpiringCard, NearStrikeCard } from "../src/pages/Live/AttentionCard";
-import { IntentChip, NoIntentCard, candidateFor, candidateKey } from "../src/pages/Live/IntentChoice";
+import { NeedsLookCard } from "../src/pages/Live/AttentionCard";
+import { IntentChip, candidateFor } from "../src/pages/Live/IntentChoice";
 import { IntentsCard } from "../src/pages/Config/IntentsCard";
 import { POSITIONS, intentEdits, intentOf, pendingIntents, stageIntent, tradeIntents } from "../src/pages/Config/intents";
 import { clearAllStaged, getStaged, sameValue } from "../src/pages/Config/stagedStore";
@@ -307,11 +307,11 @@ describe("which row a candidate belongs to", () => {
 
 describe("the wheel tab's needs a look", () => {
   it("puts the chip on the put's own row, and only there", () => {
-    // The card as the tab draws it, the tab's own `extra`; a call on the same name gets nothing.
+    // A call on the same name gets nothing.
     const cands = [cand()];
     const html = renderToString(
       <MemoryRouter>
-        <NearStrikeCard
+        <NeedsLookCard
           a={{
             nearPct: 0.03,
             expiringDays: 7,
@@ -326,11 +326,7 @@ describe("the wheel tab's needs a look", () => {
             ],
             expiring: [],
           }}
-          hideEmpty
-          extra={(leg) => {
-            const c = candidateFor(cands, leg);
-            return c === null ? null : <IntentChip c={c} />;
-          }}
+          cands={cands}
         />
       </MemoryRouter>,
     );
@@ -384,39 +380,12 @@ describe("the wheel tab's needs a look", () => {
     const card = text(
       renderToString(
         <MemoryRouter>
-          <NoIntentCard cands={[held]} shown={new Set()} />
+          <NeedsLookCard a={null} cands={[held]} />
         </MemoryRouter>,
       ),
     );
     expect(card).toContain("waits for a stable trade ID");
-    expect(card).not.toContain("answer on Config");
-  });
-
-  it("lists only the puts no needs-a-look row shows", () => {
-    const shown = cand();
-    const other = cand({
-      tradeId: "FFF-261001-1",
-      underlying: "FFF",
-      legs: ["-1 2026-12-18 30P"],
-      strikes: [30],
-      key: "trades.FFF-261001-1.intent",
-    });
-    const out = text(
-      renderToString(
-        <MemoryRouter>
-          <NoIntentCard cands={[shown, other]} shown={new Set([candidateKey(shown)])} />
-        </MemoryRouter>,
-      ),
-    );
-    expect(out).toContain("FFF");
-    expect(out).not.toContain("XYZ");
-    expect(
-      renderToString(
-        <MemoryRouter>
-          <NoIntentCard cands={[shown]} shown={new Set([candidateKey(shown)])} />
-        </MemoryRouter>,
-      ),
-    ).toBe("");
+    expect(card).not.toContain("Answer ›");
   });
 
   it("stages and saves nothing: a wheel tab with candidates leaves the staged edits empty", () => {
@@ -424,51 +393,36 @@ describe("the wheel tab's needs a look", () => {
     expect(getStaged("manage", POSITIONS).has).toBe(false);
   });
 
-  it("a put a row shows gets no card of its own", () => {
-    // No running cycle holds it here, so no row shows it and the card does: the two never both.
-    const out = page(account(wheel({ intentCandidates: [cand()] }), [item()]));
-    expect(out.match(/answer on positions/g)).toHaveLength(1);
-    expect(out).not.toContain("no intent ›");
+  it("a put a line already shows gets the chip there and no line of its own", () => {
+    const near = { nearPct: 0.03, expiringDays: 7, items: [item()], expiring: [] };
+    const draw = (cands: ManageIntentCandidate[]) =>
+      text(
+        renderToString(
+          <MemoryRouter>
+            <NeedsLookCard a={near} cands={cands} />
+          </MemoryRouter>,
+        ),
+      );
+    const out = draw([cand()]);
+    expect(out).toContain("no intent ›");
+    expect(out).not.toContain("no intent yet");
+    const other = cand({ underlying: "FFF", legs: ["-1 2026-12-18 30P"], strikes: [30] });
+    expect(draw([cand(), other])).toMatch(/no intent › .*FFF 2026-12-18 30P no intent yet/);
   });
 
-  it("lists a put no row shows in its own card, with a link to answer it", () => {
+  it("lists a put nothing else flags on its own line, with a link to answer it", () => {
     const html = renderToString(
       <MemoryRouter>
-        <WheelCards
-          a={account(
-            wheel({
-              intentCandidates: [
-                cand({
-                  underlying: "FFF",
-                  legs: ["-1 2026-12-18 30P"],
-                  strikes: [30],
-                }),
-              ],
-            }),
-          )}
-        />
+        <WheelCards a={account(wheel({ intentCandidates: [cand({ underlying: "FFF", legs: ["-1 2026-12-18 30P"], strikes: [30] })] }))} />
       </MemoryRouter>,
     ).replace(/<!-- -->/g, "");
     const out = text(html);
-    expect(out).toContain("no intent yet");
-    expect(out).toContain("answer on positions");
-    expect(out).toContain("$5,000 cash secured");
+    expect(out).toContain("FFF 2026-12-18 30P no intent yet $5,000 cash secured");
     expect(html).toContain('href="/live/positions?trade=XYZ-261001-1&amp;tab=intent&amp;acct=****1234"');
-    // Nothing near and nothing expiring: those two cards are left out.
-    expect(out).not.toContain("shorts near their strike");
-    expect(out).not.toContain("expiring in");
+    expect(html).toContain('aria-label="FFF: answer on positions"');
   });
 
   it("leaves the whole section out when nothing in it has anything to show", () => {
     expect(page(account(wheel()))).not.toContain("What needs a look?");
-  });
-});
-
-describe("a needs-a-look card with nothing to show", () => {
-  const empty = { nearPct: 0.03, expiringDays: 7, items: [], expiring: [] };
-  it("is left out where the tab asks for it, and still says all clear elsewhere", () => {
-    expect(renderToString(<NearStrikeCard a={empty} hideEmpty />)).toBe("");
-    expect(renderToString(<ExpiringCard a={empty} hideEmpty />)).toBe("");
-    expect(text(renderToString(<NearStrikeCard a={empty} />))).toContain("nothing");
   });
 });

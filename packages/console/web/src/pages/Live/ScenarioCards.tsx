@@ -424,7 +424,6 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
       label: ivText(r.ivShift),
       short: Math.abs(r.ivShift) < 0.0005 ? "same" : ivText(r.ivShift).replace(" pts", ""),
       real: false,
-      ivStill: r.ivShift === 0,
       pnl: r.pnl,
       title: (j) =>
         `${benchmark} ${movePct(s.moves[j]!)}, ${ivText(r.ivShift)}: ${wholeCash(r.pnl[j] ?? null)}${ofNetLiq(r.pnl[j] ?? null)}`,
@@ -436,7 +435,6 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
       short: "history",
       about: "IV moved with the market as VIX has moved over past windows like this one",
       real: true,
-      ivStill: false,
       pnl: real.pnl,
       title: realTitle,
     });
@@ -502,7 +500,7 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
                   {r.label}
                 </th>
                 {s.moves.map((m, j) => (
-                  <MatrixCell key={m} line={r} j={j} still={m === 0 && r.ivStill} shade={shade} />
+                  <MatrixCell key={m} line={r} j={j} still={m === 0} shade={shade} />
                 ))}
               </tr>
             ))}
@@ -526,7 +524,7 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
             <tr key={m}>
               <th scope="row">{movePct(m)}</th>
               {lines.map((r) => (
-                <MatrixCell key={r.key} line={r} j={j} still={m === 0 && r.ivStill} shade={shade} />
+                <MatrixCell key={r.key} line={r} j={j} still={m === 0} shade={shade} />
               ))}
             </tr>
           ))}
@@ -544,8 +542,6 @@ interface MatrixLine {
   short: string;
   about?: string;
   real: boolean;
-  /** The row with IV unchanged, whose cell at no move is the origin. */
-  ivStill: boolean;
   pnl: Array<number | null>;
   title: (j: number) => string;
 }

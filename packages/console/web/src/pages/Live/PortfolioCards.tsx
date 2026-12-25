@@ -208,7 +208,7 @@ export function BandLine({
 }
 
 /** A card's one figure, what it is, and the sentence that places it. */
-function Lead({ value, unit, children }: { value: string; unit: string; children?: ReactNode }) {
+export function Lead({ value, unit, children }: { value: ReactNode; unit: string; children?: ReactNode }) {
   return (
     <div className="pa-lead">
       <div className="pf-hero">
@@ -221,7 +221,7 @@ function Lead({ value, unit, children }: { value: string; unit: string; children
 }
 
 /** Label and figure on a ruled line each; a row given null is left out. */
-function Sums({ rows }: { rows: Array<{ label: string; value: string; title?: string } | null> }) {
+export function Sums({ rows }: { rows: Array<{ label: string; value: ReactNode; title?: string } | null> }) {
   return (
     <dl className="lt-sums pa-sums">
       {rows.map((r) =>

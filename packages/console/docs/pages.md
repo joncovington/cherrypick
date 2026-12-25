@@ -1702,14 +1702,15 @@ header), with another trade's closed legs stated apart (`excluded.outsideWheel`)
 card says when it went flat and that it holds nothing. An evaluation with no wheel view shows the
 whole account as it did.
 
-**Live -> wheel's needs a look** (`pages/Live/AttentionCard.tsx`) heads the tab: manage's
+**Live -> wheel's needs a look** (`NeedsLookCard`, `pages/Live/AttentionCard.tsx`) heads the tab: one list,
+a line a position (`lookLines`). First manage's
 `attention` items worst first, each with its level and why, a meter of its distance against the alert
-threshold (full at the strike or through it), spot and time value; and every leg expiring within the
-ruleset's days. The level is manage's, never worked out from the distance beside it
+threshold (full at the strike or through it), spot and time value; then every leg expiring within the
+ruleset's days (one line where a leg is both). The level is manage's, never worked out from the distance beside it
 (`web/test/attentionCard.test.tsx`). A short put with no intent of its own (manage's
 `wheel.intent_candidates`; a name's intent counts only for the trades it describes, so a name marked `pmcc`
 for its diagonal does not answer for a put on the same name) carries a dashed `no intent` chip on its row,
-and the puts no row shows sit in a `no intent yet` card (`pages/Live/IntentChoice.tsx`). Neither asks the
+and the puts no line shows get a `no intent yet` line of their own (`pages/Live/IntentChoice.tsx` says where each is answered). Neither asks the
 question: each is a link to where it is answered, the trade's Intent tab on Live › positions (the verdict
 under each answer, manage's suggestion and evidence, its note when the name's own intent is for another
 trade, one-tap save; the link carries the account), or Config for a put whose ID is still provisional,
@@ -1719,20 +1720,20 @@ this tab stages or saves an intent. Config › Position rules
 (`pages/Config/IntentsCard.tsx`) lists every name's intent, which is edited there in the save bar (the
 whole `positions` object of manage.json, every other entry kept), and every trade's intent, a PMCC's by its
 long contract, each with a link to the position that changes it and a *clear* that removes the entry (through the
-same narrow save, so an entry a closed trade left behind can go). A `cost-strike calls`
-card (`CostCallCard`) sits beside them: manage's
+same narrow save, so an entry a closed trade left behind can go). Between them come the
+cost-strike calls (`no call written`): manage's
 `attention.cost_call` rows, one per cycle holding assigned shares with no call written, each with the call's
 strike, expiry, bid, the bid as a share of the price, the whole-position credit and whose quote it is. A bid
 at the ruleset's bar reads `bids 2.3%`, one under it `below`, and a missing quote `no quote` with why, never
-`below`. Nothing is placed. On this tab a card with nothing to show is left out, and so is a
-section whose cards all are (`web/test/wheelIntents.test.tsx`).
+`below`. Nothing is placed. On this tab a list with no line is left out, and so is a
+section with nothing in it (`web/test/wheelIntents.test.tsx`).
 
 **Live -> wheel's ledger** (`pages/Live/LedgerDesk.tsx`) sits above the cycles: manage's
-`ledger` for the window in `?lw=` (1M, 3M, 6M, 1Y, YTD, ALL; ALL by default) as tiles (net, puts,
-calls, shares, dividends, fees), each month's net as a bar about zero (its sources in the bar's
-title), the 0DTE legs left out with their count and net, and a card per name with something closed
-in the window. A card opens the name's closed spans and what it still holds (`?ledger=`), with a CSV
-of the spans; the header's CSV is every name's. Every figure is manage's for the window shown, never
+`ledger` for the window in `?lw=` (1M, 3M, 6M, 1Y, YTD, ALL; ALL by default): the net and its fees, then puts,
+calls, shares and dividends as rows, each month's net as a bar about zero beside them (its sources in the bar's
+title; `monthLabel` adds the year once a history spans two), the 0DTE legs left out with their count and net, and a link per name with something closed
+in the window. A link opens the name's closed spans and what it still holds (`?ledger=`), with a CSV
+of the spans; the CSV under filter and sort is every name's. Every figure is manage's for the window shown, never
 a sum worked out on the page (`web/test/ledgerDesk.test.tsx` gives a net its parts do not add to).
 
 **The Live page's `wheel` tab** (`pages/Live/WheelCards.tsx`) is the third view of the
@@ -1741,9 +1742,13 @@ card per cycle. Like its siblings it never leaves the rail (there is no manage s
 reply; the shared header says when no evaluation exists). The reader passes `wheel` and each trade's
 `wheel` notes through with every null kept null; an evaluation written before the view has
 `wheel: null` and the tab says so, and an account with no cycle states "no wheel running" with the
-view's `error` when it has one. The line above the cards counts them by status (open, waiting for
-a put, complete), and the cash-settled index names manage left out are said once below them. A card
-shows status ("flat · waiting for a put" for a cycle flat at a loss with nothing held; an unreconciled cycle lists its problems and
+view's `error` when it has one. The choices above the cards count them by status (open, waiting for
+a put, complete), and the cash-settled index names manage left out are a chip beside them. A card leads
+with its net and a sentence placing the stock against the breakeven (`standWords`), over a line marking both and
+the short's strike (`PriceLine`; amber is manage's tested flag), and its history, money and rules each open
+from a link (`?wb=<name>-<start>`, with `:money` or `:rules` for those tabs). With several accounts shown, each one's
+wheel is headed by its name. A card and its lightbox
+show status ("waiting for a put" for a cycle flat at a loss with nothing held; an unreconciled cycle lists its problems and
 gets **no wheel rule**, only "check it by hand"), days, the money in the suite's layout (signed cash,
 fees a cost shown once, the bases and breakeven per share and labelled so), option and stock P&L
 apart, realised and unrealised apart, `pnl_net`, the skate yield as a comparison figure, today's

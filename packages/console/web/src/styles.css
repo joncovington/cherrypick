@@ -5003,8 +5003,8 @@ select.text-input {
   margin-right: 0.4rem;
   vertical-align: middle;
 }
-/* The risk matrix: P&L cells tinted by sign, darker the larger; the origin (no move, no IV change)
-   is outlined so the eye has a zero to start from. */
+/* The risk matrix: P&L cells tinted by sign, darker the larger; the column at no move is
+   outlined so the eye has a zero to start from. */
 .pf-matrix {
   width: 100%;
   border-collapse: separate;
@@ -8389,25 +8389,9 @@ select.text-input {
 }
 
 /* Live -> wheel's ledger (2026-11-04, pages/Live/LedgerDesk.tsx): what each name has earned, by
-   window. Tiles for the window, the months as bars about zero, a card per name opening its spans. */
-.ldg-board {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-12);
-  margin-bottom: 18px;
-}
+   window. The months as bars about zero, a link a name opening its spans; its table and window buttons. */
 
-.ldg-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-8) var(--sp-12);
-}
 
-.ldg-title {
-  font-size: var(--fs-16);
-  font-weight: var(--fw-strong);
-}
 
 .ldg-windows {
   display: flex;
@@ -8433,45 +8417,12 @@ select.text-input {
   color: var(--accent-text);
 }
 
-.ldg-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--sp-8);
-}
 
-.ldg-tile {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-l);
-  background: var(--surface-sunken);
-}
 
-.ldg-tile.is-big {
-  grid-column: span 2;
-}
 
-.ldg-tile-label {
-  font-size: var(--fs-12);
-  color: var(--text-dim);
-}
 
-.ldg-tile-value {
-  font-family: var(--num-face);
-  font-size: var(--fs-20);
-  font-weight: var(--fw-strong);
-}
 
-.ldg-tile.is-big .ldg-tile-value {
-  font-size: var(--fs-28);
-}
 
-.ldg-tile-sub {
-  font-size: var(--fs-12);
-  color: var(--text-dim);
-}
 
 .ldg-months {
   display: block;
@@ -8516,10 +8467,6 @@ select.text-input {
   font-size: var(--fs-11);
 }
 
-.ldg-note {
-  margin: 0;
-  font-size: var(--fs-12);
-}
 
 .ldg-actions {
   display: flex;
@@ -8560,117 +8507,26 @@ select.text-input {
 }
 
 @media (max-width: 560px) {
-  .ldg-tile.is-big {
-    grid-column: 1 / -1;
-  }
 
   .ldg-windows {
     margin-left: 0;
   }
 }
 
-/* Live -> wheel's needs a look (2026-11-04, pages/Live/AttentionCard.tsx): manage's attention list,
-   worst first, with a meter of the distance against the alert threshold, and what expires soon. */
-.att-board {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-12);
-  margin-bottom: 18px;
-}
 
-.att-col {
-  flex: 2 1 520px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-8);
-  padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-l);
-  background: var(--surface-sunken);
-}
 
-.att-side {
-  flex: 1 1 300px;
-}
 
-.att-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-6) var(--sp-12);
-}
 
-.att-title {
-  font-size: var(--fs-16);
-  font-weight: var(--fw-strong);
-}
 
-.att-list,
-.att-exp {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-8);
-}
 
-.att-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(80px, 1fr) minmax(0, 1fr) auto;
-  gap: var(--sp-12);
-  align-items: center;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-l);
-  background: var(--surface);
-}
 
-.att-leg {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-2) var(--sp-8);
-  min-width: 0;
-}
 
-.att-name {
-  font-family: var(--num-face);
-  font-weight: var(--fw-strong);
-}
 
-.att-why {
-  flex-basis: 100%;
-  font-size: var(--fs-12);
-  color: var(--text-dim);
-}
 
-.att-meter {
-  height: 8px;
-  border-radius: var(--r-s);
-  background: var(--border);
-  overflow: hidden;
-}
 
-.att-fill {
-  display: block;
-  height: 100%;
-}
 
-.att-fill.is-warn {
-  background: var(--verdict-fail);
-}
 
-.att-fill.is-bad {
-  background: var(--neg);
-}
 
-.att-nums {
-  font-family: var(--num-face);
-  font-size: var(--fs-12);
-  color: var(--text-dim);
-}
 
 .att-chip {
   font-size: var(--fs-12);
@@ -8697,20 +8553,7 @@ select.text-input {
   color: var(--neg);
 }
 
-.att-exp li {
-  font-size: var(--fs-13);
-}
 
-@media (max-width: 640px) {
-  .att-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .att-meter,
-  .att-nums {
-    grid-column: 1 / -1;
-  }
-}
 
 /* Live -> wheel's payoff (2026-11-04, pages/Live/PayoffCard.tsx): a strip of held names, each opening
    its P&L across its price at expiry and on dates before it. */
@@ -12340,6 +12183,216 @@ button.att-go {
   }
   .pa-limits .pa-allowed {
     text-align: left;
+  }
+}
+
+/* Live > wheel: the needs-a-look list, the ledger's months beside its figures, and a card a cycle. */
+.wh-account {
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: var(--fw-strong);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+.pf-plain .card.is-head .view-fade:empty {
+  display: none;
+}
+.pf-plain .card.is-head .card-head {
+  margin-bottom: 0;
+}
+.wh-look {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+.wh-look th,
+.wh-look td {
+  padding: 12px 0 12px 20px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+}
+.wh-look tr > :first-child {
+  padding-left: 0;
+}
+.wh-look thead th {
+  padding-top: 0;
+  padding-bottom: 6px;
+  border-top: 0;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.wh-look tbody th {
+  width: 24%;
+  font-family: var(--num-face);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+.wh-look-why {
+  width: 24%;
+  color: var(--text-muted);
+}
+.wh-look-why::first-letter,
+.wh-look-near small::first-letter {
+  text-transform: uppercase;
+}
+.wh-look-near small {
+  display: block;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.wh-look .wh-look-chip {
+  text-align: right;
+  white-space: nowrap;
+}
+.wh-look-chip > * + * {
+  margin-left: 6px;
+}
+/* The pill stays the size of the chip beside it; where fingers tap, its hit area still reaches 44px. */
+.wh-look .int-chip:not(.is-static) {
+  position: relative;
+  min-height: 28px;
+}
+.wh-look .int-chip:not(.is-static)::after {
+  content: "";
+  position: absolute;
+  inset: -9px 0;
+}
+.wh-meter {
+  display: block;
+  height: 4px;
+  margin-bottom: 4px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  overflow: hidden;
+}
+.wh-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--warn);
+}
+.wh-meter > .is-bad {
+  background: var(--neg);
+}
+.ldg-body {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: var(--sp-24);
+  align-items: start;
+  margin-bottom: 12px;
+}
+.ldg-body .pa-sums,
+.wh-cycle .pa-sums {
+  margin-top: 16px;
+}
+.ldg-months.is-phone {
+  display: none;
+}
+.wh-cycle .pa-line {
+  margin-bottom: 36px;
+}
+.wh-cycle .pa-line + .pa-sums {
+  margin-top: 0;
+}
+.wh-cycle .pa-sums dd > span {
+  display: block;
+}
+.pa-tick.is-low {
+  transform: translateX(calc(-100% + 8px));
+}
+.pa-tick.is-high {
+  transform: translateX(-8px);
+}
+.wh-problems p,
+.wh-problems ul {
+  margin: 0 0 8px;
+}
+.pf-row > .pos-controls .card-asof {
+  margin-left: auto;
+}
+@container pf (min-width: 560px) and (max-width: 760px) {
+  .pf-plain .pf-row > .card.wh-cycle {
+    grid-column: span 6;
+  }
+}
+@container pfcard (min-width: 440px) and (max-width: 760px) {
+  .wh-look tbody th {
+    width: auto;
+    white-space: nowrap;
+  }
+  .wh-look-why {
+    width: 20%;
+  }
+  .wh-look-near {
+    width: 40%;
+  }
+  /* Two chips stack, so the bar keeps its width. */
+  .wh-look .wh-look-chip > * {
+    display: flex;
+    width: fit-content;
+    margin-left: auto;
+  }
+  .wh-look .wh-look-chip > * + * {
+    margin: 6px 0 0 auto;
+  }
+}
+@container pfcard (max-width: 760px) {
+  .ldg-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container pfcard (max-width: 439.99px) {
+  .ldg-months.is-card {
+    display: none;
+  }
+  .ldg-months.is-phone {
+    display: block;
+  }
+}
+@media (max-width: 600px) {
+  /* The five states stay on one line. */
+  .wh-states {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .wh-states > button.chip[aria-pressed] {
+    flex: 1 1 auto;
+    padding-inline: 2px;
+    font-size: var(--fs-11);
+    white-space: nowrap;
+  }
+  /* A line of the list: the position and its chip, why, then how close. */
+  .wh-look,
+  .wh-look tbody {
+    display: block;
+  }
+  .wh-look thead {
+    display: none;
+  }
+  .wh-look tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-4) var(--sp-12);
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+  .wh-look tr:first-child {
+    border-top: 0;
+  }
+  .wh-look tbody tr > * {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .wh-look .wh-look-chip {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .wh-look-why,
+  .wh-look-near {
+    grid-column: 1 / -1;
   }
 }
 
