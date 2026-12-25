@@ -1,8 +1,9 @@
 import type { TradingMode } from "./status.js";
 
 /**
- * The Overview's per-producer liveness strip: age of the last event/iteration against the
- * producer's own declared cadence, so a stalled feed cannot look like a quiet market.
+ * One producer's liveness: the age of its last event or iteration, judged against the module's own
+ * freshness limit while the market is open, so a stalled feed cannot look like a quiet market. The
+ * market's days and early closes are core's calendar's; while it is closed nothing is judged.
  *
  * `cadenceSeconds` is `null` when the producer's cadence could not be read (no config path wired
  * for this producer yet, or the field was absent) -- the row still renders its age, with no
@@ -15,7 +16,11 @@ export interface DeskLiveness {
   kind: "streamer" | "loop" | "recorder";
   ageSeconds: number | null;
   cadenceSeconds: number | null;
-  /** `ageSeconds - cadenceSeconds` when positive and both are known; null otherwise. */
+  /** How long it may go quiet in session: the module's `freshness_minutes`, the watchdog's own limit.
+   *  Null with no cadence. */
+  limitSeconds: number | null;
+  /** How far past `limitSeconds` it is, counted from the open at the earliest; null when it is within the
+   *  limit, the market is closed or nothing can be judged. */
   overBy: number | null;
 }
 

@@ -110,7 +110,7 @@ export function listProblems(p: ProblemInput): Problem[] {
       key: `producer-${l.id}`,
       tone: "error",
       text: `${l.label} ${ageLabel(l.ageSeconds, true)}`,
-      detail: `${l.kind} · cadence ${String(l.cadenceSeconds)}s · ${ageLabel(l.overBy)} over`,
+      detail: `${l.kind} · quiet ${ageLabel(l.overBy)} past its limit while the market is open`,
       module: l.id,
     });
   }

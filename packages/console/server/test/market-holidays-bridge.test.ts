@@ -26,12 +26,21 @@ describe("market holidays bridge", () => {
       calls += 1;
       return {
         ok: true,
-        json: { ok: true, holidays: { [years[1]!]: ["2027-01-01"], [years[0]!]: ["2026-12-25", "2026-11-26"] } },
+        json: {
+          ok: true,
+          holidays: { [years[1]!]: ["2027-01-01"], [years[0]!]: ["2026-12-25", "2026-11-26"] },
+          early_closes: { [years[0]!]: ["2026-12-24", "2026-11-27"] },
+        },
         error: null,
       };
     });
     const out = await readMarketHolidays(JAN_2027);
-    expect(out).toEqual({ available: true, years: [2026, 2027, 2028], holidays: ["2026-11-26", "2026-12-25", "2027-01-01"] });
+    expect(out).toEqual({
+      available: true,
+      years: [2026, 2027, 2028],
+      holidays: ["2026-11-26", "2026-12-25", "2027-01-01"],
+      earlyCloses: ["2026-11-27", "2026-12-24"],
+    });
     await readMarketHolidays(JAN_2027 + 60_000);
     expect(calls).toBe(1);
   });

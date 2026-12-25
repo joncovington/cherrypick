@@ -67,7 +67,7 @@ describe("market holidays", () => {
   });
 
   it("gives a cash symbol the calendar's holidays and a future none", () => {
-    const cal = { available: true, years: [2025, 2026, 2027], holidays: ["2026-11-26", "2026-12-25"] };
+    const cal = { available: true, years: [2025, 2026, 2027], holidays: ["2026-11-26", "2026-12-25"], earlyCloses: [] };
     expect([...sessionHolidaysFor("SPY", cal)]).toEqual(["2026-11-26", "2026-12-25"]);
     expect(sessionHolidaysFor("/ESH27:XCME", cal).size).toBe(0);
     expect(sessionHolidaysFor("/ES", cal).size).toBe(0);
@@ -75,6 +75,6 @@ describe("market holidays", () => {
 
   it("falls back to no holidays while the calendar loads or when its bridge fails", () => {
     expect(sessionHolidaysFor("SPY", undefined).size).toBe(0);
-    expect(sessionHolidaysFor("SPY", { available: false, years: [], holidays: ["2026-12-25"], error: "x" }).size).toBe(0);
+    expect(sessionHolidaysFor("SPY", { available: false, years: [], holidays: ["2026-12-25"], earlyCloses: [], error: "x" }).size).toBe(0);
   });
 });

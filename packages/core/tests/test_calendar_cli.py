@@ -32,3 +32,9 @@ def test_holidays_dates_are_sorted_iso_strings():
     dates = out["holidays"]["2026"]
     assert dates == sorted(dates)
     assert all(len(d) == 10 and d[4] == "-" and d[7] == "-" for d in dates)
+
+
+def test_early_closes_come_beside_the_holidays():
+    out = cli.cmd_holidays(_args(year=[2026, 2027]))
+    assert out["early_closes"]["2026"] == ["2026-11-27", "2026-12-24"]
+    assert set(out["early_closes"]) == {"2026", "2027"}
