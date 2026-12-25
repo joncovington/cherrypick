@@ -18,7 +18,7 @@ import { TileGrid } from "../../components/performance/TileGrid";
 import { fmtCash, fmtMoney, fmtFrac } from "../../lib/format";
 import { Tile } from "../Flies/PerformanceTab";
 import { limitText, limitValue } from "./LimitsCard";
-import { RiskGraph, RiskLegend } from "./ScenarioCards";
+import { curvePoints, RiskGraph, RiskLegend } from "./ScenarioCards";
 import { TradeCards, deltaIdeaModel, hedgeModel } from "./TradeCard";
 import { BoxButton, BoxButtons } from "./portfolioBoxContext";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
@@ -194,7 +194,11 @@ export function BandLine({
         </span>
       )}
       {edges.map((e) => (
-        <span key={e.text} className="pa-tick" style={{ left: `${e.at.toFixed(2)}%` }}>
+        <span
+          key={e.text}
+          className={edges.length === 1 && e.at < ZERO_GAP ? "pa-tick is-edge" : "pa-tick"}
+          style={{ left: edges.length === 1 && e.at < ZERO_GAP ? 0 : `${e.at.toFixed(2)}%` }}
+        >
           {e.text}
         </span>
       ))}
@@ -532,7 +536,7 @@ export function StressCard({ p }: { p: ManagePortfolio }) {
     >
       <div className="pf-stress">
         <div className={`pf-tiles pf-tiles-${tiles.length}`}>{tiles}</div>
-        {p.scenarios ? (
+        {p.scenarios && curvePoints(p.scenarios).length > 0 ? (
           <div className="pf-graph-wrap">
             <RiskGraph s={p.scenarios} benchmark={p.benchmark ?? "SPY"} spot={p.benchmarkSpot} size="card" />
             <RiskGraph s={p.scenarios} benchmark={p.benchmark ?? "SPY"} spot={p.benchmarkSpot} size="phone" />
@@ -640,7 +644,7 @@ export function ContributionCard({ p, figure }: { p: ManagePortfolio; figure: "b
         : `${signed(c.bwdGap)} sh`
       : c.thetaGap === null
         ? null
-        : fmtCash(c.thetaGap)
+        : `${fmtCash(c.thetaGap)} per day`
     : null;
   return (
     <Card
@@ -652,7 +656,7 @@ export function ContributionCard({ p, figure }: { p: ManagePortfolio; figure: "b
       <ContributionBars p={p} figure={figure} />
       <BoxButtons>
         <BoxButton id={figure === "bwd" ? "deltaAll" : "thetaAll"}>Every name</BoxButton>
-        <BoxButton id="broker">Against the broker's model{gap ? <span className="pf-more-k"> {gap}</span> : null}</BoxButton>
+        <BoxButton id="broker">Against the broker's model{gap ? <span className="pf-more-k"> gap {gap}</span> : null}</BoxButton>
       </BoxButtons>
     </Card>
   );
@@ -951,7 +955,7 @@ export function HedgeBody({ p }: { p: ManagePortfolio }) {
   );
 }
 
-/** One limit as the room card lists it. `past` is manage's judgement that the figure is outside it;
+/** One limit as the room card lists it. `past` is manage's judgment that the figure is outside it;
  *  `note` is its quieter word (near the limit, or no figure to judge). */
 export interface RoomRow {
   label: string;
@@ -969,21 +973,30 @@ function byBand(label: string, now: string, allowed: string, inside: boolean | n
 export function cashRoomRows(p: ManagePortfolio): RoomRow[] {
   const b = p.bands;
   if (!b || b.buyingPower?.basis !== "cash") return [];
-  const share = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`.replace("-", "−"));
+  // Whole percents, or more places where a figure would print the same as the bound it is past.
+  const shares = (value: number | null, bound: number | null) => {
+    const x = (v: number | null) => (v === null ? null : v * 100);
+    const places = placesApart(x(value), [x(bound)], 0);
+    const word = (v: number | null) => (v === null ? "—" : `${v.toFixed(places)}%`.replace("-", "−"));
+    return { now: word(x(value)), bound: word(x(bound)) };
+  };
   const rows: RoomRow[] = [];
   if (b.stockExposure) {
     const x = b.stockExposure;
-    rows.push(byBand("stock: short puts at strike, and shares", share(x.value), `up to ${share(x.high)}`, x.inside));
+    const at = shares(x.value, x.high);
+    rows.push(byBand("stock: short puts at strike, and shares", at.now, `up to ${at.bound}`, x.inside));
   }
   if (b.spreadRisk) {
     const x = b.spreadRisk;
-    rows.push(byBand("spreads, the most they can lose", share(x.value), `up to ${share(x.high)}`, x.inside));
+    const at = shares(x.value, x.high);
+    rows.push(byBand("spreads, the most they can lose", at.now, `up to ${at.bound}`, x.inside));
   }
   const s = b.cashStress;
   if (s) {
     const shock = s.move === null ? "fall" : `${p.benchmark ?? "SPY"} ${s.move > 0 ? "+" : "−"}${Math.abs(Math.round(s.move * 100))}%`;
     const vol = s.ivShift === null ? "" : `, IV +${Math.round(s.ivShift * 100)}`;
-    rows.push(byBand(`${shock}${vol}`, share(s.value), `${share(s.low)} or better`, s.inside));
+    const at = shares(s.value, s.low);
+    rows.push(byBand(`${shock}${vol}`, at.now, `${at.bound} or better`, s.inside));
   }
   return rows;
 }
@@ -993,10 +1006,11 @@ function limitLabel(label: string): string {
   return label.replace(" / net liq", "").replace(/ \(([^)]+)\)$/, ", $1");
 }
 
-/** Your limits, those with one set, as the room card's rows. Buying power is the card's own figure. */
-function limitRoomRows(limits: ManageLimits | null): RoomRow[] {
+/** Your limits, those with one set, as the room card's rows. Buying power is the card's own figure, so
+ *  its limit is a row only where it is not the `cap` the card already sets it against. */
+function limitRoomRows(limits: ManageLimits | null, cap: number | null): RoomRow[] {
   return (limits?.rows ?? [])
-    .filter((r) => r.id !== "buying_power" && (r.low !== null || r.high !== null))
+    .filter((r) => (r.low !== null || r.high !== null) && (r.id !== "buying_power" || Math.abs((r.high ?? 0) - (cap ?? 0)) > 1e-9))
     .map((r) => ({
       label: limitLabel(r.label),
       now: limitValue(r.value, r.unit),
@@ -1014,9 +1028,11 @@ function limitRoomRows(limits: ManageLimits | null): RoomRow[] {
 export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimits | null }) {
   const band = p.bands?.buyingPower ?? null;
   const cash = band?.basis === "cash";
-  const cap = band?.high == null ? null : `${Math.round(band.high * 100)}%`;
+  const pctBand = band ? asPercent(band) : null;
+  const places = placesApart(pctBand?.value ?? null, [pctBand?.high ?? null], 0);
+  const cap = pctBand?.high == null ? null : `${pctBand.high.toFixed(places)}%`;
   const used = band?.value ?? p.buyingPowerUsedPct;
-  const rows = [...cashRoomRows(p), ...limitRoomRows(limits)];
+  const rows = [...cashRoomRows(p), ...limitRoomRows(limits, band?.high ?? null)];
   const listed = [...rows.filter((r) => r.past), ...rows.filter((r) => !r.past)];
   const unset = (limits?.rows ?? []).filter((r) => r.id !== "buying_power" && r.low === null && r.high === null).length;
   const past = rows.filter((r) => r.past).length + (band?.inside === false ? 1 : 0);
@@ -1030,11 +1046,10 @@ export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimi
       : []),
     ...guidanceChips(p, "room"),
   ];
-  const pctBand = band ? asPercent(band) : null;
   const full = Math.max(pctBand?.value ?? 0, pctBand?.high ?? 0) > 100 ? undefined : 100;
   return (
     <Card title="Room to act" collapseKey="room to act" help={ROOM_HELP} warnings={chips.length ? chips : undefined}>
-      <Lead value={used === null ? "—" : `${Math.round(used * 100)}%`} unit="of net liq used">
+      <Lead value={used === null ? "—" : `${(used * 100).toFixed(places)}%`} unit="of net liq used">
         {cap === null
           ? "no VIX reading, so no cap to set it against"
           : `${band?.inside == null ? "against" : band.inside ? "under" : "over"} the ${cap} cap ${
@@ -1047,7 +1062,7 @@ export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimi
           label="buying power, percent of net liq used"
           signedScale={false}
           reach={full}
-          fmt={(v) => `${v.toFixed(0)}%`}
+          fmt={(v) => `${v.toFixed(places)}%`}
           highTick={`${cap} cap`}
         />
       ) : null}

@@ -39,11 +39,6 @@ export function barFill(r: ManageLimitRow): number {
   return Math.max(0, Math.min(100, (r.value / edge) * 100));
 }
 
-/** The state chip's class, for the room card's stacked rows. */
-export function limitChip(state: string): string {
-  return STATE_CHIP[state] ?? "chip";
-}
-
 export { fmt as limitValue, limitText };
 
 export function LimitsCard({ limits }: { limits: ManageLimits }) {

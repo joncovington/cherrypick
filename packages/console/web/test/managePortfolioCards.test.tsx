@@ -680,6 +680,31 @@ describe("ScenarioCards", () => {
     expect(html).not.toContain("vega, per vol point");
   });
 
+  it("shows a buying-power limit of your own where it is not the cap the card uses, and counts it", () => {
+    const own = {
+      id: "buying_power",
+      label: "buying power used / net liq",
+      unit: "share",
+      value: 0.5,
+      low: null,
+      high: 0.25,
+      source: "yours",
+      state: "over",
+    };
+    const limits = { rows: [own], unknownNames: [], dayLoss: { pnl: null, alert: null, crossed: null, why: null } };
+    const html = render(<RoomCard p={reading()} limits={limits} />);
+    expect(html).toContain(">buying power used<");
+    expect(html).toContain("2 outside");
+  });
+
+  it("never prints buying power the same as a cap it is over", () => {
+    const p = reading();
+    const band = { ...p.bands!.buyingPower!, value: 0.304, high: 0.3, inside: false };
+    const html = render(<RoomCard p={{ ...p, bands: { ...p.bands!, buyingPower: band } }} limits={null} />);
+    expect(html).toContain("30.4%");
+    expect(html).toContain("over the 30.0% cap");
+  });
+
   it("names a reporting trade by its symbol, not its ID", () => {
     const l = reading().ladder!;
     const byDate = [{ date: "2026-10-21", trades: ["KO-261216-1", "KO-261217-1"], downside: -10 }];
@@ -691,7 +716,8 @@ describe("ScenarioCards", () => {
     const html = render(<RiskMatrixCard p={reading()} />);
     expect(html.indexOf("IV +5 pts")).toBeLessThan(html.indexOf("IV unchanged"));
     expect(html.indexOf("IV unchanged")).toBeLessThan(html.indexOf("IV −5 pts"));
-    expect(html).toContain("pf-matrix-origin");
+    // One cell is the origin (no move, IV unchanged), in the wide grid and in the phone's.
+    expect(html.match(/pf-matrix-origin/g)).toHaveLength(2);
     expect(html).toContain("var(--neg)");
     expect(html).toContain("-$1,437");
     // How the IV rows are weighted is behind the ?.

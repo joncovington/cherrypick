@@ -133,8 +133,8 @@ What needs attention sits on the cards themselves, as chips at the top right of 
 portfolio rule the book is outside of today is an amber chip on the card whose figure it judges:
 theta and break-even on income, delta on direction, concentration on where the delta comes from,
 buying power on room to act, a crowded expiry on what expires when, and stress, volatility expansion,
-names moved apart and earnings on if the market moves. "outside band" joins them. A card with nothing
-wrong has no chip. Hover a chip, tab to it, or tap it for its hover card: the rule's reason, its evidence
+names moved apart and earnings on if the market moves. "outside band" joins them, and
+room to act counts the limits you are outside of. A card with nothing wrong has no chip. Hover a chip, tab to it, or tap it for its hover card: the rule's reason, its evidence
 grade, the names driving it, and the caveat that no published evidence stands behind these bands. The evaluation card's head does the same
 for what qualifies the reading: closing marks, trades without a live mark, legs with no quote (red,
 since they dash the day's P&L and net liq), a late or pre-open snapshot, a default ruleset or a rule

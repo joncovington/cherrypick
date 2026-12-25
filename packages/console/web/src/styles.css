@@ -9501,10 +9501,6 @@ select.text-input {
   .pf-tiles-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pf-tiles-8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.pf-graph-small {
-  width: 100%;
-  max-height: 240px;
-}
 /* The small graph and its legend, one cell of the stress card's grid. */
 .pf-graph-wrap {
   min-width: 0;
@@ -12032,6 +12028,10 @@ button.att-go {
 }
 .pa-tick.is-start {
   left: 0;
+  transform: none;
+}
+/* An edge label whose middle is too near the start to centre on. */
+.pa-tick.is-edge {
   transform: none;
 }
 .pa-tick.is-end {

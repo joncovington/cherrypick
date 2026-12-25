@@ -175,7 +175,7 @@ const BP_WORD: Record<ManageBpLevel, string> = { ok: "under the cap", over: "ove
 /** What the waiting list is and how its chips are graded. */
 function waitingWords(c: ManageCandidates): string {
   const warn = c.bpWarnOver === null ? "" : ` (amber within ${fmtFrac(c.bpWarnOver, 0)} of it, red past that)`;
-  return `buying power used ${fmtFrac(c.bpUsedPct, 0)} · cap ${fmtFrac(c.bpCapPct, 0)} at today's VIX${warn}. Each is sized as if the book had room; the chip is where taking it today would leave you. Close positions to make the room, or take one knowing it runs the book past its cap.`;
+  return `buying power used ${fmtFrac(c.bpUsedPct, 0)} · cap ${fmtFrac(c.bpCapPct, 0)} at today's VIX${warn}. Each is sized as if the book had room; the chip is where taking it today would leave you. They are stopped only by buying power, the theta ceiling or the expiry's concentration. Close positions to make the room, or take one knowing it runs the book past its cap.`;
 }
 
 /** Trades stopped only by how full the book is, sized as if there were room. The chip is where

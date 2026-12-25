@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import type { ManageIdea, ManageLadder, ManageMatrixHorizon, ManagePortfolio, ManageScenarios } from "@console/shared";
 import { AXIS_FONT, CHART_GRID, CHART_GRID_STRONG, niceTicks } from "../../components/Charts";
 import { Card } from "../../components/DataTable";
-import { DivergingBars } from "../../components/grid/DivergingBars";
 import { fmtCash } from "../../lib/format";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { BandChip, BandDial, asPercent } from "./PortfolioCards";
@@ -218,6 +217,12 @@ const RG_CARD = { w: 560, h: 236, l: 58, r: 14, t: 12, b: 30 };
 const RG_PHONE = { w: 290, h: 220, l: 54, r: 8, t: 12, b: 28 };
 const CURVE_COLOR = ["var(--text-muted)", "var(--accent-text)"];
 
+/** Every figure the graph has to draw; none when it has fewer than two moves. */
+export function curvePoints(s: ManageScenarios): number[] {
+  if (s.graph.moves.length < 2) return [];
+  return s.graph.curves.flatMap((c) => c.pnl.filter((v): v is number => v !== null));
+}
+
 export function RiskGraph({
   s,
   benchmark,
@@ -231,8 +236,8 @@ export function RiskGraph({
 }) {
   const RG = size === "full" ? RG_FULL : size === "card" ? RG_CARD : RG_PHONE;
   const { moves, curves } = s.graph;
-  const ys = curves.flatMap((c) => c.pnl.filter((v): v is number => v !== null));
-  if (moves.length < 2 || ys.length === 0) return <p className="muted">no curve to draw</p>;
+  const ys = curvePoints(s);
+  if (ys.length === 0) return <p className="muted">no curve to draw</p>;
   const lo0 = Math.min(0, ...ys);
   const hi0 = Math.max(0, ...ys);
   const pad = (hi0 - lo0 || 1) * 0.08;
@@ -419,6 +424,7 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
       label: ivText(r.ivShift),
       short: Math.abs(r.ivShift) < 0.0005 ? "same" : ivText(r.ivShift).replace(" pts", ""),
       real: false,
+      ivStill: r.ivShift === 0,
       pnl: r.pnl,
       title: (j) =>
         `${benchmark} ${movePct(s.moves[j]!)}, ${ivText(r.ivShift)}: ${wholeCash(r.pnl[j] ?? null)}${ofNetLiq(r.pnl[j] ?? null)}`,
@@ -430,6 +436,7 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
       short: "history",
       about: "IV moved with the market as VIX has moved over past windows like this one",
       real: true,
+      ivStill: false,
       pnl: real.pnl,
       title: realTitle,
     });
@@ -495,7 +502,7 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
                   {r.label}
                 </th>
                 {s.moves.map((m, j) => (
-                  <MatrixCell key={m} line={r} j={j} still={m === 0} shade={shade} />
+                  <MatrixCell key={m} line={r} j={j} still={m === 0 && r.ivStill} shade={shade} />
                 ))}
               </tr>
             ))}
@@ -519,7 +526,7 @@ export function RiskMatrixCard({ p }: { p: ManagePortfolio }) {
             <tr key={m}>
               <th scope="row">{movePct(m)}</th>
               {lines.map((r) => (
-                <MatrixCell key={r.key} line={r} j={j} still={m === 0} shade={shade} />
+                <MatrixCell key={r.key} line={r} j={j} still={m === 0 && r.ivStill} shade={shade} />
               ))}
             </tr>
           ))}
@@ -537,6 +544,8 @@ interface MatrixLine {
   short: string;
   about?: string;
   real: boolean;
+  /** The row with IV unchanged, whose cell at no move is the origin. */
+  ivStill: boolean;
   pnl: Array<number | null>;
   title: (j: number) => string;
 }
