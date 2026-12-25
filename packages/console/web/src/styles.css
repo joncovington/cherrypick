@@ -138,6 +138,10 @@
   --fs-20: 20px; /* page title, tile figures */
   --fs-28: 28px; /* the one hero figure */
   --fw-strong: 560; /* the heaviest weight; the rest is 400 or 500 */
+  --t-hover: 150ms; /* a border, fill or word that changes under the pointer */
+  --t-slide: 200ms; /* the tab underline */
+  --t-flash: 650ms; /* a live value's flash; FLASH_MS in lib/useTickFlash.ts is the same number */
+  --t-beam: 4s; /* one lap of the light round a running job's card */
   --r-bar: 2px; /* bars, swatches, ticks */
   --r-s: 4px; /* small controls */
   --r-m: 6px; /* controls and insets */
@@ -155,6 +159,18 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* The one focus ring. It has no transition, so it is there the moment the keyboard lands. A control
+   that sits in a box that clips draws it inside its own edge; nothing else sets an outline
+   (test/motion.test.ts). */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:is(.study-tab, .bt-row, .vr-row, .al-row, .al-fold, .th-sort, .row-open, .ga-over-row, .sc-c, .er-slot, .b-sec > summary):focus-visible {
+  outline-offset: -2px;
 }
 
 /* One scrollbar for every scrolling box: a thin rounded thumb on an invisible track, in the
@@ -966,11 +982,6 @@ a.futures-chip:hover {
   background: transparent;
 }
 
-.warn-chip-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 /* The hover card opens under the chip, its right edge on the chip's. Fixed, placed by WarnChip from the
    chip's position, so no scroll box (a table's included) clips it. */
 .warn-card {
@@ -1321,7 +1332,7 @@ h2 {
   line-height: 1;
   padding: 0.28rem 0.45rem;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color var(--t-hover) ease, border-color var(--t-hover) ease;
 }
 
 .pager-btn:hover:not(:disabled) {
@@ -1572,12 +1583,6 @@ h2 {
   color: var(--accent-live-text);
 }
 
-.mode-btn:focus-visible,
-.brand-block:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .btn {
   font: inherit;
   font-size: var(--fs-12);
@@ -1587,7 +1592,7 @@ h2 {
   border: 1px solid var(--border);
   border-radius: var(--r-m);
   padding: 0.28rem 0.8rem;
-  transition: border-color 0.15s ease;
+  transition: border-color var(--t-hover) ease;
 }
 
 .btn:hover {
@@ -1608,13 +1613,6 @@ h2 {
 .btn-quiet:hover {
   color: var(--neg);
   border-color: transparent;
-}
-
-.btn:focus-visible,
-.text-input:focus-visible,
-.review-session-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 .text-input {
@@ -2209,11 +2207,11 @@ select.text-input {
 }
 
 .flash-up {
-  animation: flash-up 0.5s ease-out;
+  animation: flash-up var(--t-flash) ease-out;
 }
 
 .flash-down {
-  animation: flash-down 0.5s ease-out;
+  animation: flash-down var(--t-flash) ease-out;
 }
 
 @keyframes roll-in {
@@ -2331,7 +2329,106 @@ select.text-input {
   }
 }
 
+/* A card or control whose edge brightens under the pointer fades there and back. */
+.study-tile,
+.pos-card,
+.pmcc-sym,
+.mb-tile,
+a.chip,
+.att-chip,
+.pf-more,
+.fs-btn,
+.fs-part,
+.help-q,
+.wiz-q,
+.ld-step,
+.ar-jump a,
+button.sc-c {
+  transition:
+    border-color var(--t-hover) ease,
+    background-color var(--t-hover) ease,
+    color var(--t-hover) ease;
+}
+
+/* The light round a running job's card (components/Beam.tsx). The mask keeps only the edge, and a
+   gradient turns behind it. The turn is a transform, which the compositor runs by itself; a light that
+   follows an `offset-path` looks the same and costs the page a style pass every frame. */
+.beam {
+  position: absolute;
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: var(--r-l);
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(black 0 0) content-box exclude,
+    linear-gradient(black 0 0);
+  animation: view-fade-in 300ms ease-out;
+}
+
+.beam::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 200%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(transparent 0 75%, var(--accent) 92%, var(--accent-text) 99%, transparent);
+  animation: beam-turn var(--t-beam) linear infinite;
+}
+
+@keyframes beam-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* The card clips its text at its padding; the light sits on its border, a pixel further out. */
+.study-tile:has(> .beam) {
+  position: relative;
+  overflow: clip;
+  overflow-clip-margin: 1px;
+}
+
+@supports not (overflow-clip-margin: 1px) {
+  .beam {
+    inset: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .beam {
+    display: none;
+  }
+
+  .study-tile:has(> .beam) {
+    border-color: var(--accent);
+  }
+
+  .btn,
+  .pager-btn,
+  .study-tile,
+  .pos-card,
+  .pmcc-sym,
+  .mb-tile,
+  a.chip,
+  .att-chip,
+  .pf-more,
+  .fs-btn,
+  .fs-part,
+  .help-q,
+  .wiz-q,
+  .ld-step,
+  .ar-jump a,
+  button.sc-c {
+    transition: none;
+  }
+
   .skeleton,
   .flash-up,
   .flash-down,
@@ -2552,12 +2649,6 @@ select.text-input {
   font: inherit;
   font-weight: var(--fw-strong);
   cursor: pointer;
-}
-.rv-toggle:focus-visible,
-.rv-jump:focus-visible,
-.rv-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .rv-caret {
   width: 0.7rem;
@@ -4209,8 +4300,6 @@ select.text-input {
   border-top: 1px solid var(--border);
 }
 .mf-nav-ic-wrap:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
   color: var(--text);
 }
 .mf-nav-link:hover {
@@ -4976,8 +5065,6 @@ select.text-input {
   text-align: left;
 }
 .ts-flip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
   border-radius: var(--r-m);
 }
 .ts-hero-sub {
@@ -5469,8 +5556,6 @@ select.text-input {
   cursor: pointer;
 }
 .ts-rings:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
   border-radius: 50%;
 }
 .ts-rings svg {
@@ -6152,11 +6237,6 @@ select.text-input {
   border-color: var(--chart-grid-strong);
 }
 
-.study-tile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .study-tile-skeleton {
   cursor: default;
 }
@@ -6460,6 +6540,7 @@ select.text-input {
 .study-tabs {
   display: flex;
   gap: var(--sp-4);
+  position: relative;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
 }
@@ -6467,25 +6548,38 @@ select.text-input {
 .study-tab {
   height: 44px;
   padding: 0 14px;
-  margin-bottom: -1px;
   border: 0;
-  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: color var(--t-hover) ease;
 }
 
 .study-tab.is-on {
   color: var(--text);
-  border-bottom-color: var(--text);
 }
 
-.study-tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+/* One line for the whole strip, a pixel wide and scaled to the tab it is under (components/TabStrip.tsx). */
+.study-tab-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--text);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  transition: transform var(--t-slide) ease-out;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-tab-line {
+    transition: none;
+  }
 }
 
 .study-dialog-body {
@@ -7601,11 +7695,6 @@ select.text-input {
   border-color: var(--chart-grid-strong);
 }
 
-.pos-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .pos-card.is-neg {
   border-color: color-mix(in srgb, var(--neg) 45%, var(--border));
   background: color-mix(in srgb, var(--neg) 4%, var(--surface));
@@ -8235,11 +8324,6 @@ select.text-input {
   border-color: var(--neg);
 }
 
-.lt-loop:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .lt-loop-name {
   font-family: var(--num-face);
   font-size: var(--fs-16);
@@ -8486,11 +8570,6 @@ select.text-input {
 
 .pmcc-sym:hover {
   border-color: var(--chart-grid-strong);
-}
-
-.pmcc-sym:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .pmcc-sym.is-neg {
@@ -9806,12 +9885,6 @@ button.chip[aria-pressed][data-hue="special"],
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.help-q:focus-visible,
-.help-flag:focus-visible,
-.help-x:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .help-flag {
   flex: none;
   display: inline-flex;
@@ -10004,13 +10077,6 @@ button.chip[aria-pressed][data-hue="special"],
 .fs-btn[aria-expanded="true"] {
   color: var(--text);
   border-color: var(--accent);
-}
-.fs-btn:focus-visible,
-.fs-part:focus-visible,
-.fs-sort:focus-visible,
-.fs-switch:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .fs-badge {
   min-width: 17px;
@@ -10506,10 +10572,6 @@ button.chip[aria-pressed][data-hue="special"],
 .bt-row:hover {
   background: var(--surface-hover);
 }
-.bt-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 .bt-item.is-attn {
   box-shadow: inset 3px 0 0 var(--warn);
 }
@@ -10819,10 +10881,6 @@ a.lk-sub {
 .int-chip.is-static {
   cursor: default;
 }
-.int-chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .int-panel {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -11063,7 +11121,6 @@ a.lk-sub {
 .ad-stepper { display: inline-flex; align-items: center; gap: var(--sp-6); margin-left: auto; }
 .ad-step { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 1px solid var(--border-strong); border-radius: var(--r-m); color: var(--text); text-decoration: none; font-size: var(--fs-16); }
 .ad-step:hover { background: var(--surface-hover); }
-.ad-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ad-step-off { opacity: 0.35; }
 .ad-step-day { display: inline-flex; flex-direction: column; align-items: center; min-width: 7.5rem; font-weight: var(--fw-strong); font-size: var(--fs-13); }
 .ad-step-day .mono { font-size: var(--fs-11); font-weight: 400; }
@@ -11294,10 +11351,6 @@ a.lk-sub {
 }
 .vr-row:hover {
   background: var(--surface-hover);
-}
-.vr-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 .vr-sym {
   display: flex;
@@ -12027,10 +12080,6 @@ button.att-go {
 .lt-link:hover {
   text-decoration: underline;
 }
-.lt-link:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-}
 @media (max-width: 1000px) {
   .lt-foot > a,
   .lt-link,
@@ -12338,8 +12387,6 @@ button.att-go {
   margin: 0 auto 0 0;
 }
 .pa-layout :is(.pf-more, .pa-date, summary):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
   border-radius: var(--r-s);
 }
 .pa-add .pos-controls {
@@ -13083,8 +13130,6 @@ button.att-go {
   display: block;
 }
 .guide-img-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
   border-radius: var(--r-m);
 }
 .guide-img-dialog {
@@ -13418,10 +13463,6 @@ button.att-go {
 .mb-tile:hover {
   border-color: var(--chart-grid-strong);
 }
-.mb-tile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .mb-big {
   font-family: var(--num-face);
   font-size: var(--fs-16);
@@ -13482,10 +13523,6 @@ button.att-go {
   text-transform: none;
   letter-spacing: 0;
   cursor: pointer;
-}
-.mb-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .mb-table-head {
   display: flex;
@@ -14880,10 +14917,6 @@ svg.vol-curve text {
   opacity: 0.6;
   cursor: default;
 }
-.tgl:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .tgl-locked {
   display: inline-flex;
   align-items: center;
@@ -15606,10 +15639,6 @@ input.ctl[type="number"]::-webkit-outer-spin-button {
 select.ctl {
   max-width: 13rem;
 }
-.ctl:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
 .b-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
@@ -15687,8 +15716,6 @@ select.ctl {
   width: 100%;
 }
 .tshape-zoom:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
   border-radius: var(--r-m);
 }
 .tshape-dialog {
@@ -15741,8 +15768,6 @@ select.ctl {
   display: none;
 }
 .b-sec > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
   border-radius: var(--r-m);
 }
 .b-sec-n {
@@ -16302,10 +16327,6 @@ span.b-start {
 .b-sw.is-on::after {
   left: calc(100% - 0.8rem - 2px);
 }
-.b-sw:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .b-flag {
   display: flex;
   gap: var(--sp-8);
@@ -16419,10 +16440,6 @@ span.b-start {
 }
 .live-arm-switch.locked {
   opacity: 0.4;
-}
-.live-arm-switch-btn:focus-visible .live-arm-switch {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .live-arm-progress,
 .live-arm-failed {
@@ -16726,10 +16743,6 @@ span.b-start {
 .ld-step-off {
   opacity: 0.35;
 }
-.ld-step:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .ld-step-day {
   display: flex;
   flex-direction: column;
@@ -16818,7 +16831,6 @@ span.b-start {
 .ld-step-pick:hover,
 .ld-step-pick:focus-visible {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
-  outline: none;
 }
 .ld-cal-pop {
   position: absolute;
@@ -17364,11 +17376,6 @@ span.b-start {
 }
 .al-row:hover {
   background: var(--surface-hover);
-}
-.al-row:focus-visible,
-.al-fold:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 .al-row.is-picked {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -17934,7 +17941,7 @@ a.ga-over-row:focus-visible {
 .sc-partial { border: 1px dashed var(--warn); }
 /* A session that opens on a click (`onPick`): a button that keeps the cell's look. */
 button.sc-c { font: inherit; color: inherit; text-align: left; cursor: pointer; }
-button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outline: none; }
+button.sc-c:hover { border-color: var(--accent); }
 .sc-t { font-family: var(--num-face); font-size: var(--fs-12); padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-t.pos { color: var(--pos); }
 .sc-t.neg { color: var(--neg); }
@@ -18451,7 +18458,7 @@ button.sc-c:hover, button.sc-c:focus-visible { border-color: var(--accent); outl
 .er-axis { font-size: var(--fs-11); fill: var(--text-dim); font-family: var(--num-face); }
 .er-label { font-size: var(--fs-11); fill: var(--text-muted); }
 .er-upcoming { font-size: var(--fs-11); font-weight: var(--fw-strong); fill: var(--chart-special); }
-.er-slot { cursor: pointer; outline: none; }
+.er-slot { cursor: pointer; }
 .er-slot-bg { fill: transparent; }
 .er-slot:hover .er-slot-bg, .er-slot:focus-visible .er-slot-bg { fill: var(--surface-hover); }
 .er-slot-bg.is-selected { fill: var(--accent); fill-opacity: 0.12; }
