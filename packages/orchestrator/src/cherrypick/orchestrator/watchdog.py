@@ -2979,7 +2979,12 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
 
 
 def _broker_outage_finding(
-    name: str, label: str, health: dict[str, Any], now_et: datetime, minutes: int, watched: str
+    name: str,
+    label: str,
+    health: dict[str, Any],
+    now_et: datetime,
+    minutes: int,
+    watched: str = "live is armed",
 ) -> Finding | None:
     """CRITICAL when every broker call has failed for `minutes` or more (`failing_since` survives
     from the first failure to the next success), else None. One failed call is not an outage: the
