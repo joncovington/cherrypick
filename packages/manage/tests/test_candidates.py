@@ -706,6 +706,9 @@ def test_an_unknown_net_liq_or_buying_power_is_no_budget():
     assert (no_bp["cap"], no_bp["dollars"]) == (420.0, None)
     no_nl = _budget(net_liq=None)
     assert (no_nl["cap"], no_nl["dollars"]) == (None, None)
+    # A known zero is an account that affords nothing, not an unknown one.
+    empty = _budget(net_liq=0.0)
+    assert (empty["cap"], empty["dollars"]) == (0.0, 0.0)
 
 
 def test_the_budget_needs_no_income_reading_and_is_stated_once():

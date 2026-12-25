@@ -683,7 +683,7 @@ def debit_spread_budget(
     so the two caps are read against one figure. One trade's size only: how full the book is, the delta
     and theta bands and a name already held are not judged."""
     pct = _rules.per_trade_risk_pct(cfg, "debit spread")
-    cap = round(pct * net_liq, 2) if net_liq else None
+    cap = None if net_liq is None else round(pct * net_liq, 2)
     dollars = None if cap is None or available is None else round(max(min(cap, available), 0.0), 2)
     return {"cap_pct": pct, "cap": cap, "available_bp": available, "dollars": dollars}
 

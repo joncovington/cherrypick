@@ -715,12 +715,14 @@ its own 30-45 day chain (`candidates.lizard_fit`, written as `screen_fit[sym].ja
 put within the delta tolerance of 0.25, a margin account always takes `defined` (the put-spread form:
 the broker's hold on a naked put is stricter than Reg T); a cash account or an IRA takes `classic` when
 the cash-secured hold, (strike - credit + call width) x 100 on the call spread the list picks
-(`cherrypick.core.jadelizard`), is within the buying power available, else `defined`. The debit-spread list writes every width of a
+(`cherrypick.core.jadelizard`), is within the buying power available, else `defined`. An
+unjudged row stays shown.
+The debit-spread list writes every width of a
 spread, so it is given an amount rather than a verdict per row: `debit_spread_budget`, whose `dollars` is
 the `debit spread` per-trade cap of net liq (its own in `per_trade_risk_pct_by_shape`, else the shared
 one) and never more than the buying power available. It sizes that one trade; how full the book is, the
-delta and theta bands and a name already held are not judged. An
-unjudged row stays shown. The same
+delta and theta bands and a name already held are not judged.
+The same
 reading marks a candidate `leveraged`, `inverse` or `volatility` when the name is on the declared fund
 list the skate screen leaves out (`technicals/leveraged_funds.json`): a badge, not an exclusion, since
 a daily-reset fund decays and gaps in ways its delta does not price. A candidate on a name that already
