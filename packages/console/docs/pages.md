@@ -47,18 +47,37 @@ Keyboard: `g` plus the page's key for suite pages, a bare digit for the six modu
 The sections below are the working notes for each page. Read the section for a page before changing it.
 
 **Shell.** A grid, not a stack: the brand head and the top bar are row 1's two
-halves (ticker, the session in words, the simple/detail view switch, clock; the top bar is a size container,
-so as it narrows the session shortens to one word and the clock drops the date (under 1010px), the
-ticker drops the day's change and colors the price by it (under 860px), and on a phone the ticker takes
-rows of its own, three contracts to a row), the rail and the content pane are row
-2's, the status bar (health chips, watchdog/session/morning phase, logs, and the suite version
-last) is row 3. The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
+halves (what is wrong with the suite, the session in words, the simple/detail view switch, clock; the top
+bar is a size container, so under 1010px the session shortens to one word, the clock drops the date and two
+problems show instead of three, and on a phone they take a row of their own and show one), the rail and the
+content pane are row 2's, the status bar (the fixed futures, the scrolling tape and the suite version last)
+is row 3.
+
+The problem list (`shell/HeaderProblems.tsx`) draws only what is in error or warning, errors first: the
+console API, its own DXLink session, a read-only credential, a paper loop gone quiet (past its
+`freshness_minutes` while the market is open by the suite's calendar, the watchdog's rule), unknown module switches, the watchdog, a yellow or red morning, the stock universe and the flies alert daemon. A part that
+is well, idle or loading has no reading and no count, so an empty left side is the good one. What does not
+fit folds behind "+N more", which opens the whole list. The universe's problems (`readers/universeAge.ts`,
+`/api/universe/age`, polled every five minutes) are there only when the nightly build or its watchlist sync
+missed the night the liquidity verdict ran (four days at most), or the sync was refused or did not read back
+as sent; a switch that is off is never judged.
+
+The tape (`shell/TickerTape.tsx`, `/api/tape`, `readers/tape.ts`) lists what the streamer's request files ask
+for now, options left out, never what the cache still holds, and prices it from the cache in one keyed read
+every five seconds. A change is drawn only while the trade's own time (`event_at`) is within 15 minutes: an
+index's stored change is reset to 0 overnight, which is not an unchanged market. The fixed futures
+(`shell/FuturesTicker.tsx`) stay on the quote socket; under 1320px they drop the percent and color the price,
+and under 1100px /GC and /ZB move into the tape. Which symbols are indexes, volatility, funds and sectors is
+a list in the reader, so a new fund reads as a stock until it is named there. The speed is
+`tape.speed_px_per_second` in console.json, read on every request; the page applies it as the animation's
+playback rate, because changing an animation's length moves it to another place mid-lap. The tape stops on
+hover, on keyboard focus and on its pause button, and under reduced motion it is one still lap that scrolls
+by hand.
+
+The version chip (`shell/VersionChip.tsx`, `/api/version`) is plain while this
 checkout is at or past GitHub's latest release, and an amber link to the release notes, "vX · vY
-available", once a newer one is out — the one place a release is announced. The universe chip
-(`UniverseAgeChip`, `readers/universeAge.ts`, `/api/universe/age`, polled every five minutes) shows only
-when the stock universe's nightly build or its watchlist sync missed the night the liquidity verdict
-ran (four days at most), or the sync was refused or did not read back as sent; a switch that is off is
-never judged. The rail and its
+available", once a newer one is out — the one place a release is announced. On a phone it shows only then.
+The rail and its
 brand head sit on the page's own near-black, with no rule beside the content; the open tab is a filled
 row, and hairlines part the groups on the icon strip. A status chip is a dot and its words: gray while
 that part is well, amber or red when it is not. **The rail is the one nav** (mounted in
@@ -159,7 +178,7 @@ the technicals cards or a narrative is on comes **only** from the orchestrator's
 toggle; `GET /api/features`), never from reading the config here — `enabled` already folds in
 capabilities like Dolt and Claude Code. Every web rule is in `lib/visibility.ts`; the desk
 rows and the default log sources are filtered on the server with the same answer. **Fail open:**
-loading, `{ok: false}` or an id the reply does not name all show the thing, with a status-bar chip on
+loading, `{ok: false}` or an id the reply does not name all show the thing, with a warning in the top bar on
 failure. A Live tab named for a module (flies) follows that module's live master switch,
 which the same reply carries as `live`, but only once that loop is idle: it hides on an
 explicit `false` AND a read Live Today payload reporting nothing for the loop (no open position,
@@ -242,6 +261,13 @@ a page added to `moduleOrder.ts` without both does not compile.
 - **A tab change is a handoff, not a remount.** The frame body stays mounted, the slide subtree is
   keyed with a 120ms settle, scroll resets explicitly, and `Shell` keys its outlet on the module
   segment, not the whole pathname (or every tab change refetches the module).
+- **Motion means something changed, and each effect is written once** (`styles.css`, the `--t-*` steps).
+  A border fades under the pointer (150 ms). The keyboard's focus ring is one global rule and appears at
+  once; a page adds none of its own (`web/test/motion.test.ts`). The underline of a `TabStrip` slides to
+  the picked tab (200 ms). A live value flashes for 650 ms, on the few figures that call `useTickFlash` or
+  `useFlashOnChange`. A light goes round a card (`Beam`) only while its job runs now: the running tiles of
+  the Backtest queue and studies. With reduced motion set, none of it moves, and a running tile has a plain
+  blue edge.
 - **Nothing opens an overlay; cards link to pages.** A card with a denser form sets `to`
   (`GridCard`/`StatTile`): title and ⤢ link there **carrying the current query string** (mode, date,
   arm, era). Dense tables are rail pages (flies' `tables` group), reloadable and shareable.
@@ -1308,10 +1334,10 @@ net per period, the intraday series and the broker account. Rules, stated on the
   `resolveLiveSession`), and says so. "Opened" is evidence, not a calendar — the rule
   `sessionPeakWorst` holds by: a `fly_snapshots` row at or past 09:30 ET in either ledger, or a live
   position dated today.
-- **The flies order-alert daemon's health** is a chip in the Live page's header, on every tab
-  (`components/AlertDaemonChip.tsx`, `services/alertDaemon.ts`, on `/api/system`), read off the daemon's own pid and status
-  files: ok, stale (alive but no heartbeat for three 30 s slices — the silent-websocket case), down
-  (dead on an armed day) or off. Amber at worst, never red: a dead daemon costs fill latency only.
+- **The flies order-alert daemon** (`services/alertDaemon.ts`, on `/api/system`), read off its own pid and
+  status files, is ok, stale (alive but no heartbeat for three 30 s slices — the silent-websocket case), down
+  (dead on an armed day) or off. Stale and down are warnings in the top bar's problem list; ok and off show
+  nothing. Never an error: a dead daemon costs fill latency only.
 - **Return on session peak risk** is settled net over the session's peak open worst case — the
   gate's own figure, so a day that recycles its budget can exceed 100%. Never call it "max risk":
   that reads as the buying-power cap, which is a limit, not a use. One implementation,
@@ -1496,18 +1522,23 @@ in the reader whatever the ledger holds. Pinned by `server/test/ladder-live-read
 `ladder-live-no-write.test.ts` and `web/test/ladderLive.test.tsx`.
 
 **The Live page's `today` tab** (`pages/Live/LiveTodayPage.tsx` over `GET /api/live/today` →
-`readers/liveToday.ts`) opens `/live`. It is a mosaic: two summary cards and a card per live loop. The loops card
+`readers/liveToday.ts`) opens `/live`. It is two summary cards, then the list of live loops with the picked loop's card beside it. The loops card
 (the suite's net, its parts as rows that add up to it, what is open at mark, armed and the halt flag)
 is the loops' report; with attention items it carries a `needs attention` chip, a button that opens their list in place, over the
 cards below (`AttentionChip.tsx`): each item is the loop, the condition and the module's own sentence, in
-the order the reader gave them, with a link that scrolls to and outlines that loop's card, or goes to the
-loop's own page when the module is off and has no card. A loop's card carries its own count as a badge.
+the order the reader gave them, with a link that picks that loop, scrolls to its card and outlines it, or goes to the
+loop's own page when the module is off and has no card. A loop's row and card carry its own count as a badge.
 The broker positions card (`WhatToDo.tsx`) summarizes the position evaluation: counts of the trades it
 says to act on, of held shorts expiring within a week and of reports before expiry (and the income
 trades that fit, to Portfolio), each opening Live → positions; the first three to act on in manage's own
 urgency order with its reason and net P&L, and "All N on Positions". It re-ranks nothing and says so
-when the evaluation has not been read. A card per live loop has the simple view's fields (arm, state, open,
-worst case, mark, net, loss breaker, working when any is). **Live results are read per arm and per
+when the evaluation has not been read. **The list** (`LoopList`) has every module with a live path but the retired: name, what it trades, arm and
+dry-run chips, attention count, net today. The pick is `?show=` (replaced, not pushed; `?loop=` is the
+lightbox's), and with none the page opens on the first loop that needs attention, else the first armed, else
+the first (`firstPick`), chosen once so a poll never swaps the card or an arm dialog open on it. **The card**
+(`LoopCard`) has net today with the day's counts, open, worst case, mark, the loss breaker and the arm switch;
+beside them the net's parts as rows, entries, working orders and the live switch (`loopFacts`). The list sits
+above the card from tablet width down. **Live results are read per arm and per
 symbol, never pooled** (a loop may run a different arm from day to day, and one figure over two arms
 describes neither): each loop read carries `pairs` (`LiveTodayPair`, built by `pairsOf` in
 `readers/liveToday.ts`): today's resolved rows grouped by (arm, symbol) in the loop's own money layout,
@@ -1522,21 +1553,21 @@ the split loses nothing. A loop's card opens the shared lightbox
 (`pages/Live/LiveTodayOrders.tsx`: MEIC's `/api/live/meic` open rows and today's resolved rows; bwb's
 live payload and its history for the session; the ladder's `/api/ladder/live`, each held lot with the
 sell resting at the broker, then the lots sold today; entry, a stopped side or the add-on, then how it ended
-or "now"), and *detail*, every field the old table's detail view carried plus what on the loop needs
+or "now"; earnings' own journal for the day, from the loop's `journal`), and *detail*, every field the old table's detail view carried plus what on the loop needs
 attention. A tripped breaker or a failed read gives the card a red border. The hand
 trades are a card of their own beside the loops (never in the total) with their orders card below, shown
 only for an account that has something to say (`handHasContent`: trades, a warning, or a view that could
-not be read; an empty day has no section); a retired loop (module off, holding nothing) has no card and
-no line. Beside the armed chip, MEIC's and the ladder's cards carry a **dry-run chip**, shown whether or not the loop
+not be read; an empty day has no section); a retired loop (module off, holding nothing) is not
+listed. Beside the armed chip, MEIC's, the ladder's and earnings' rows and cards carry a **dry-run chip**, shown whether or not the loop
 is armed: `dry run` (no entry is sent), `live` (cherry: entries are sent) or `unknown` when the loop's status could
 not be read, which is never shown as dry run. It is the loop's own `--status` answer (MEIC's `dry_run`, per login; the
-ladder's `mode`), read by the route through the same memoised bridges as the arm switch
+ladder's `mode`; earnings' `dry_run`, `services/earningsLiveBridge.ts`), read by the route through the same memoised bridges as the arm switch
 (`dryRunOfMeic`, `dryRunOfLadder`), never derived from the config here; a status that omits `dry_run` is `unknown`.
 The card's ? (`DryRunTip`) says in plain words what a dry run is, that a held position is still managed, that
 `live.dry_run` changes by hand in the module's config and never from the console, and what the other states mean.
-Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, plain titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
+Flies and bwb have no such setting and no chip. The arm switch (`ArmSwitch.tsx`, only while `live_arming` is on) sits under the figures, above the card's foot, working on every enabled loop. The page takes the plain look (`.pf-plain` on its `.pf-layout`, `tag={null}` on its sections): no section tags, plain titles, filled chips, figures without boxes, a zero in gray. Header badge: `2 armed · HALTED`. It **composes** the
 per-loop readers (`fliesLive`/`flies`, `readMeicLive`, `readBwb`/`readBwbHistory` in live mode,
-`liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder) and adds only each loop's own `daily_loss_tripped` and
+`liveBooks`' bwb read for absent-vs-failed, `readLadderLive` for the ladder; `readEarningsToday` reads earnings' `live_trades.db` itself: fees are the entry and exit cost less the settlement part the exit cost holds, the worst case the capital at risk, the mark the loop's latest usable one less the entry cost, and it has no daily-loss breaker) and adds only each loop's own `daily_loss_tripped` and
 flies' `overdue_settlement` queries, mirrored and named. Attention: orphaned orders, held
 submissions, a tripped breaker, overdue settlement, failing broker contact, an unreadable ledger;
 "no limit" is never shown as a clear breaker. The suite total sums **only today's realised net**
@@ -1583,34 +1614,36 @@ and its broker order chain down the card (open, rolls, then "now, close at mid" 
 took in), from manage's own `chain`. A trade with no reconciled chain shows its opening alone and
 wears an amber "no chain" chip (the dialog's says earlier rolls are not counted). The ladder's shares
 are one card and row a name, `SOXL · ladder` (an opened row shows the lots' table straight under it, the
-card's five columns on a tablet or phone), from manage's `ladder` block: a blue `ladder` chip in place
+card's five columns on a tablet or phone), from manage's `ladder` block: a gray `ladder` chip in place
 of a verdict, the lots' mark P&L at the bid before fees (so labelled; at the last session's closing bid, named with its time, when there is no bid) where a trade shows its net, the
 next target and how far the bid is from it, and in place of the chain a table of the lots (cost, sell to
 close limit, to target, mark P&L) whose total row adds them up, with the broker's share count against the
 ladder's (amber when they differ, on the leftover shares' own row too). A minute re-mark of the cache's
 mids never moves it: its figures are the evaluation's, which manage's minute re-mark moves. The evaluation's
 closing order, proposed roll and "what it can still do" cards carry their basis as a chip at the
-card head ("at mid", "modelled", "modelled at <date>") with the caveat in its hover card. A losing trade is red, edge included. Chips filter (all, needs action, rolled, and time
+card head ("at mid", "modelled", "modelled at <date>") with the caveat in its hover card. Both sections take the plain look (`.pf-plain`): a trade's P&L carries its sign and color and its card's edge does not repeat it, a zero is gray, and `hold` and `ladder` chips are gray so that only a trade that needs something has a colored chip. With one account drawn its figures (`AccountTiles`) are in the evaluation card, whose foot links the ruleset and the pricing; with every account, each has a card of its own. Chips filter (all, needs action, rolled, and time
 spreads: every trade manage shapes `calendar` or `diagonal`, `TIME_SPREAD_SHAPES`) and sort by
 P&L net either way (`?show=`, `?pnl=asc`), a trade with no net last; a card opens the shared
 lightbox (`?trade=`) with the whole chain, every leg, each order's fees and the chain's running total
 (the sum of its own signed cash, nothing re-priced), and the evaluation's detail. The ruleset follows;
 `portfolio` is
 the account as one book. Both open with the same evaluation
-header (its caveats qualify both) and the same six-tile account strip. **The portfolio
-tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): am I paid enough (an income card, theta's dial beside the premium pace's target, and where
-the theta comes from), which way am I leaning (a direction card, delta's dial with what 1% is worth and,
-while delta is outside its band, the sized hedge's headline, with an ideas button, and where the delta
-comes from), what if
-it moves (the stress tiles with break-even and the small risk graph with its legend under it, then the
-risk matrix), do I have
-room (a buying-power dial with your limits stacked under it, and what expires when), and what could I
-add (one card, a tab each for the income trades and the time spreads; it opens on income, whose premium floor starts at $50 until one is set). Its sort, premium floor and ex-earnings switch sit behind a filter & sort button (``components/FilterSort.tsx``) that counts what is not at its default, with a line under the head saying what is on; the positions board's sort moved behind the same button (``?sort=`` in the URL). Sorts are on size, timing and fit, never credit or yield. Adding trades and the positions board also switch between cards and rows (``components/ViewSwitch.tsx``, two icons, remembered per card): a row is one line a trade drawn from the same figures as its card, and opens that card in place. Cards in a row share its height
+header (its caveats qualify both) and the same account figures, in the header's card when one account is drawn and in a card each when several are. **The portfolio
+tab is laid out by question** (`pages/Live/PortfolioLayout.tsx`): am I paid enough (an income card, theta over a line that marks it against its band, then the premium
+pace's target, and where the theta comes from), which way am I leaning (a direction card, delta over the
+same line with what 1% is worth and, while delta is outside its band, the sized hedge's headline, with an
+ideas link, and where the delta comes from), what if
+it moves (the stress figures with break-even beside the small risk graph with its legend under it, then the
+risk matrix, which turns on its side on a phone so every move fits), do I have
+room (buying power over its line, your limits in a table of now against allowed with those past their
+limit first and the only ones in amber, a link counting those with no limit set, and what expires when
+with the trades that report before their short expires under it), and what could I
+add (one card, a tab each for the income trades and the time spreads; it opens on income, whose premium floor starts at $50 until one is set). Its sort, premium floor and ex-earnings switch sit behind a filter & sort button (``components/FilterSort.tsx``) that counts what is not at its default, with a line under the head saying what is on; the positions board's sort moved behind the same button (``?sort=`` in the URL). Sorts are on size, timing and fit, never credit or yield. Adding trades is rows; the positions board switches between cards and rows (``components/ViewSwitch.tsx``, two icons, remembered per card): a row is one line a trade drawn from the same figures as its card, and opens that card in place. Cards in a row share its height
 and fold from two a row to one by the width the tab has (container queries). **What explains or
 audits a card opens from it as a lightbox** (`pages/Live/PortfolioBox.tsx`, the Backtest page's
 `CardLightbox`, wide; `?pf=<id>` in the URL, ← → step through them): the premium pace by month, the
 bands over time (all three strips or one), every name's delta or theta, the check against the
-broker's model (its button carries the delta gap), the delta ideas, the sized hedges, the full risk
+broker's model (its link carries the gap), the delta ideas, the sized hedges, the full risk
 graph, your limits and the ruleset, and each expiry's trades as position cards that open on the
 positions tab. **The delta ideas** (`DeltaIdeasBody`, `?pf=deltaIdeas`) draw manage's
 `portfolio.delta_ideas` in two tabs, add delta and cut delta, the one moving delta toward the band's
@@ -1618,15 +1651,15 @@ middle first (`deltaIdeasFirst`): the drivers with manage's reason line (a recog
 a stock substitute), the rolls summed under "together", each idea a trade card (`deltaIdeaModel`)
 whose order lists the closing legs first with their BTC / STC tags, and a line for each roll manage
 could not quote. A flag is an amber chip with its sentence on the card, except a PMCC roll's "width
-holds", which is green. Every figure is manage's; the console ranks, prices and filters nothing. Each card's explanation (where its figures come from, how they are made, what was left out, the caps) sits behind a ? beside its title (`components/CardHelp.tsx`, the card's `help`): a small lightbox, a sheet on a phone. A caveat that must not be missed keeps an amber flag beside the ? (no tested edge on adding trades). **Warnings are chips at the top right of a card's head** (`components/WarnChip.tsx`, the card's `warnings`), each with a hover card holding the full text: it shows on hover and keyboard focus, a press pins it (a touch screen), and Escape, a second press or a press outside closes it. Amber is a caveat on a reading, red something that breaks a figure. Each portfolio guidance item is such a chip on the card whose figure it judges (`guidanceHome`: theta and break-even on income, delta on direction, concentration on where the delta comes from, buying power on room to act, a crowded expiry on what expires when, and the rest, an unknown rule included, on if the market moves); two items of one rule share a chip. Its hover card holds the rule's evidence grade, its reason, its drivers and the ruleset's no-published-evidence caveat. "outside band" joins the warnings; "in band" stays beside the title. A missing history row and a book read in part are chips too. The matrix's ideas open from an ideas button in its head as a lightbox (`?pf=ideas`), the no-published-evidence flag beside its title. The rest of the suite follows the same pattern as each page is next worked on. A trade not
+holds", which is green. Every figure is manage's; the console ranks, prices and filters nothing. Each card's explanation (where its figures come from, how they are made, what was left out, the caps) sits behind a ? beside its title (`components/CardHelp.tsx`, the card's `help`): a small lightbox, a sheet on a phone. A caveat that must not be missed keeps an amber flag beside the ? (no tested edge on adding trades). **Warnings are chips at the top right of a card's head** (`components/WarnChip.tsx`, the card's `warnings`), each with a hover card holding the full text: it shows on hover and keyboard focus, a press pins it (a touch screen), and Escape, a second press or a press outside closes it. Amber is a caveat on a reading, red something that breaks a figure. Each portfolio guidance item is such a chip on the card whose figure it judges (`guidanceHome`: theta and break-even on income, delta on direction, concentration on where the delta comes from, buying power on room to act, a crowded expiry on what expires when, and the rest, an unknown rule included, on if the market moves); two items of one rule share a chip. Its hover card holds the rule's evidence grade, its reason, its drivers and the ruleset's no-published-evidence caveat. "outside band" (on room to act, how many limits are outside) joins the warnings; inside its band, a card says so in the sentence under its figure and carries no chip. A name whose beta is in doubt has a ⚠ and a "beta check" chip on where the delta comes from. A missing history row and a book read in part are chips too. The matrix's ideas open from an ideas link at its foot as a lightbox (`?pf=ideas`), the no-published-evidence flag beside its title. The rest of the suite follows the same pattern as each page is next worked on. A trade not
 held yet (a hedge, an income trade or a time spread that fits) is a position-style card
 (`pages/Live/TradeCard.tsx`): legs as the order that would open it, the cash, the loss the per-trade
 cap is applied to as its bar, and what it does to the book. The check against the
 broker's model is manage's `broker_check`, our delta and theta beside the same sums on the broker's own
 greeks with the gap, untoned because neither side is the right answer; legs expiring today are
 manage's own `expiring` line beneath it, never in its totals. **Every band and every in/out flag is
-the reading's `bands`**: the dial draws manage's band and takes amber only from its `inside` flag,
-never from where the needle sits (`web/test/managePortfolioCards.test.tsx` shows a needle inside its
+the reading's `bands`**: the line (`BandLine`) draws manage's band and takes amber only from its `inside` flag,
+never from where the marker sits (`web/test/managePortfolioCards.test.tsx` shows a marker inside its
 band drawn as outside when the flag says so). Long and short delta carry no tone. An evaluation
 written before the reading has `portfolio: null` and draws no cards. **Premium pace** (
 `pages/Live/PremiumPace.tsx`, the income card's lightbox): manage's `premium` (theta against its target on the
@@ -1649,8 +1682,8 @@ the page through `pages/Live/liveLegs.ts`, pure overlays that swap a mid or a sp
 and redo what manage derives from them by arithmetic its own way: a position card's headline P&L,
 capture bar and "close at mid" (and its chain tab's rows, which still add up), with the evaluation's
 net in the small print; the wheel's check on each short (spot, mid, extrinsic, mark at or under a
-resting buy-to-close); a PMCC's spot and both legs' mid, intrinsic and extrinsic; and a live delta and
-theta line under the portfolio's dials. Display only: no verdict is re-judged, `tested` and the levels
+resting buy-to-close); a PMCC's spot and both legs' mid, intrinsic and extrinsic; and a "live now"
+row for delta and theta on the portfolio's cards. Display only: no verdict is re-judged, `tested` and the levels
 stay manage's, and no in/out-of-band flag is drawn for a live figure (that stays the evaluation's). A
 trade or book figure with any quote over 120 s old reads the evaluation's, never part-marked. A past
 session shows none. In the evaluation head's chips, each account's day P&L (each leg's mark less the broker's
@@ -1660,20 +1693,20 @@ legs the stream is not carrying in a red one: either figure is a dash while one 
 the plain chip is left out. The head's other caveats (closing marks, trades without a live mark, a late,
 stale or pre-open snapshot, an evaluation error, a default ruleset, a rule warning) are chips beside them. While manage's evaluation
 is `early` (marks from 09:30-10:00 ET) the page says so and every action chip reads "held until
-10:00", the action in its title (`VerdictsHeld`). `ScenarioCards.tsx` adds a
-buying-power dial (the cap is manage's: set by VIX on margin, a flat total on a cash account or IRA,
-whose stock, spread and stress parts the room card lists, each with its chip), the expiry ladder with the earnings exposure,
-the risk graph and the risk matrix. Every figure is manage's repricing; the matrix states which IV
+10:00", the action in its title (`VerdictsHeld`). The room card draws
+buying power against its cap on a line (the cap is manage's: set by VIX on margin, a flat total on a cash account or IRA,
+whose stock, spread and stress parts are rows of the room card's table). `ScenarioCards.tsx`
+adds the expiry ladder with the earnings exposure, the risk graph and the risk matrix. Every figure is manage's repricing; the matrix states which IV
 weighting manage used, and a card manage wrote no reading for is not drawn. The matrix has a horizon
 toggle (now, +7, +21 days: manage's `horizons`; it opens on +7, or the first when there is no 7-day
 horizon), a last row moving IV as history has (its cell titles
 say how many windows and what VIX did; when manage has no history a "no history row" chip says why), and,
-in a lightbox from its ideas button, manage's ideas for the matrix: header, subheader, explanation, and
+in a lightbox from its ideas link, manage's ideas for the matrix: header, subheader, explanation, and
 what the change does to the worst cell, the two end columns and theta, green where better than now and red where worse. `IncomeCard.tsx` lists
 manage's sized income trades in the package's own ranking (never re-sorted here), money in the suite's
 layout. Risk is the figure the per-trade cap was applied to: a short put's stress loss, never its
 strike. The card always says the prices are a day old and to re-quote before sending. Its "waiting
-for room" list is manage's `waiting` list, drawn as trade cards like the fits: each at its `if_room` size, with a chip coloured by
+for room" list is manage's `waiting` list, drawn as rows that open trade cards, like the fits: each at its `if_room` size, with a chip colored by
 manage's own `bp_level` (ok / over / far over, never graded here) and a theta-over chip; the too-big
 list leaves out a row already shown as waiting. An "ex earnings buying power" checkbox swaps in
 manage's `ex_earnings` list, the same candidates sized with the earnings trades' buying power freed;
@@ -1712,14 +1745,15 @@ header), with another trade's closed legs stated apart (`excluded.outsideWheel`)
 card says when it went flat and that it holds nothing. An evaluation with no wheel view shows the
 whole account as it did.
 
-**Live -> wheel's needs a look** (`pages/Live/AttentionCard.tsx`) heads the tab: manage's
+**Live -> wheel's needs a look** (`NeedsLookCard`, `pages/Live/AttentionCard.tsx`) heads the tab: one list,
+a line a position (`lookLines`). First manage's
 `attention` items worst first, each with its level and why, a meter of its distance against the alert
-threshold (full at the strike or through it), spot and time value; and every leg expiring within the
-ruleset's days. The level is manage's, never worked out from the distance beside it
+threshold (full at the strike or through it), spot and time value; then every leg expiring within the
+ruleset's days (one line where a leg is both). The level is manage's, never worked out from the distance beside it
 (`web/test/attentionCard.test.tsx`). A short put with no intent of its own (manage's
 `wheel.intent_candidates`; a name's intent counts only for the trades it describes, so a name marked `pmcc`
 for its diagonal does not answer for a put on the same name) carries a dashed `no intent` chip on its row,
-and the puts no row shows sit in a `no intent yet` card (`pages/Live/IntentChoice.tsx`). Neither asks the
+and the puts no line shows get a `no intent yet` line of their own (`pages/Live/IntentChoice.tsx` says where each is answered). Neither asks the
 question: each is a link to where it is answered, the trade's Intent tab on Live › positions (the verdict
 under each answer, manage's suggestion and evidence, its note when the name's own intent is for another
 trade, one-tap save; the link carries the account), or Config for a put whose ID is still provisional,
@@ -1729,20 +1763,20 @@ this tab stages or saves an intent. Config › Position rules
 (`pages/Config/IntentsCard.tsx`) lists every name's intent, which is edited there in the save bar (the
 whole `positions` object of manage.json, every other entry kept), and every trade's intent, a PMCC's by its
 long contract, each with a link to the position that changes it and a *clear* that removes the entry (through the
-same narrow save, so an entry a closed trade left behind can go). A `cost-strike calls`
-card (`CostCallCard`) sits beside them: manage's
+same narrow save, so an entry a closed trade left behind can go). Between them come the
+cost-strike calls (`no call written`): manage's
 `attention.cost_call` rows, one per cycle holding assigned shares with no call written, each with the call's
 strike, expiry, bid, the bid as a share of the price, the whole-position credit and whose quote it is. A bid
 at the ruleset's bar reads `bids 2.3%`, one under it `below`, and a missing quote `no quote` with why, never
-`below`. Nothing is placed. On this tab a card with nothing to show is left out, and so is a
-section whose cards all are (`web/test/wheelIntents.test.tsx`).
+`below`. Nothing is placed. On this tab a list with no line is left out, and so is a
+section with nothing in it (`web/test/wheelIntents.test.tsx`).
 
 **Live -> wheel's ledger** (`pages/Live/LedgerDesk.tsx`) sits above the cycles: manage's
-`ledger` for the window in `?lw=` (1M, 3M, 6M, 1Y, YTD, ALL; ALL by default) as tiles (net, puts,
-calls, shares, dividends, fees), each month's net as a bar about zero (its sources in the bar's
-title), the 0DTE legs left out with their count and net, and a card per name with something closed
-in the window. A card opens the name's closed spans and what it still holds (`?ledger=`), with a CSV
-of the spans; the header's CSV is every name's. Every figure is manage's for the window shown, never
+`ledger` for the window in `?lw=` (1M, 3M, 6M, 1Y, YTD, ALL; ALL by default): the net and its fees, then puts,
+calls, shares and dividends as rows, each month's net as a bar about zero beside them (its sources in the bar's
+title; `monthLabel` adds the year once a history spans two), the 0DTE legs left out with their count and net, and a link per name with something closed
+in the window. A link opens the name's closed spans and what it still holds (`?ledger=`), with a CSV
+of the spans; the CSV under filter and sort is every name's. Every figure is manage's for the window shown, never
 a sum worked out on the page (`web/test/ledgerDesk.test.tsx` gives a net its parts do not add to).
 
 **The Live page's `wheel` tab** (`pages/Live/WheelCards.tsx`) is the third view of the
@@ -1751,9 +1785,13 @@ card per cycle. Like its siblings it never leaves the rail (there is no manage s
 reply; the shared header says when no evaluation exists). The reader passes `wheel` and each trade's
 `wheel` notes through with every null kept null; an evaluation written before the view has
 `wheel: null` and the tab says so, and an account with no cycle states "no wheel running" with the
-view's `error` when it has one. The line above the cards counts them by status (open, waiting for
-a put, complete), and the cash-settled index names manage left out are said once below them. A card
-shows status ("flat · waiting for a put" for a cycle flat at a loss with nothing held; an unreconciled cycle lists its problems and
+view's `error` when it has one. The choices above the cards count them by status (open, waiting for
+a put, complete), and the cash-settled index names manage left out are a chip beside them. A card leads
+with its net and a sentence placing the stock against the breakeven (`standWords`), over a line marking both and
+the short's strike (`PriceLine`; amber is manage's tested flag), and its history, money and rules each open
+from a link (`?wb=<name>-<start>`, with `:money` or `:rules` for those tabs). With several accounts shown, each one's
+wheel is headed by its name. A card and its lightbox
+show status ("waiting for a put" for a cycle flat at a loss with nothing held; an unreconciled cycle lists its problems and
 gets **no wheel rule**, only "check it by hand"), days, the money in the suite's layout (signed cash,
 fees a cost shown once, the bases and breakeven per share and labelled so), option and stock P&L
 apart, realised and unrealised apart, `pnl_net`, the skate yield as a comparison figure, today's
@@ -1810,8 +1848,8 @@ each a flag that disagrees with the figures beside it, both ways, and was shown 
 re-derived from them.
 
 **There is no Overview page**: `/` redirects to `/live`, whose `today` tab is
-the every-loop summary. The morning phase chip is in the status bar and the alert-daemon chip in
-the Live header. `readers/liveBooks.ts` stays, because `liveToday`
+the every-loop summary. A yellow or red morning phase and a stale or down alert daemon are in the
+top bar's problem list. `readers/liveBooks.ts` stays, because `liveToday`
 reads bwb's ledger status through its `LIVE_BOOKS` specs and `live-books.test.ts` covers them.
 
 **Flies intraday agent tab** (`/flies/agent`, `pages/Flies/AgentSlide.tsx` over

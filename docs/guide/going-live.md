@@ -7,7 +7,8 @@ all before you arm anything.
 Only MEIC has a live loop that ships on. Flies and bwb have live code too, but both are retired and
 switched off, and their live loops refuse to arm while the module is off. The ladder has a live path
 too; it ships in dry-run and off, and its arm can stand every trading day until you disarm it when the
-guarded `live.arm_persists` is true. Every other module is paper-only or read-only. The rest of this
+guarded `live.arm_persists` is true. Earnings has a live path that ships off and sends no order yet; its
+arm can stand the same way. Every other module is paper-only or read-only. The rest of this
 page is about MEIC.
 
 ## What live means here
@@ -75,7 +76,7 @@ OAuth Applications → Manage → Create Grant), it must include **`trade`** as 
 
 Sessions ask the token endpoint for `read trade`. A grant without `trade` is detected and falls back
 to a read-only token, so nothing places. The console reports the detected scope when it starts: a
-read-only grant shows a warning chip in its status bar.
+read-only grant shows a warning in its top bar.
 
 The order path the live loop actually uses is exercised by MEIC's dry-run smoke, during regular
 trading hours. It prints a real 0DTE condor, asks for `DRY-RUN`, and places nothing:
@@ -299,14 +300,15 @@ When in doubt, halt first. Halting is free and reversible.
 
 A third way to the same record, **off by default**. Set `"live_arming": true` in
 `~/.cherrypick/config/console.json` and restart the console. Each live loop's card on the Live page's
-`today` tab then has an "Armed for today / Not armed today" strip with a switch, for MEIC's main account
-and the ladder. A standing ladder arm reads "Armed until switched off", with the time its buys end each
-session, and stays armed past that time; switching it off says it ends the standing arm. A second broker login's MEIC account shows a locked switch with the reason it cannot arm
-(arm it from the command line); flies and bwb show none. With the setting off or absent, the cards are
+`today` tab then has an "Armed for today / Not armed today" strip with a switch: MEIC's, each further MEIC
+login's, the ladder's and earnings'. A standing arm (the ladder's or earnings') reads "Armed until switched
+off", with the time its buys or entries end each session, and stays armed past that time; switching it off
+says it ends the standing arm. A loop whose module or live switch is off, or a login that is not enabled,
+shows a locked switch with the reason; flies and bwb are retired and show none. With the setting off or absent, the cards are
 exactly as they were and the console cannot arm anything.
 
 This is the one place the Live page writes. It does not arm by itself: it runs the same
-`python -m cherrypick.meic.live_loop --arm --confirm YES` (or the ladder's) that you would type, so the
+`python -m cherrypick.meic.live_loop --arm --confirm YES` (or the ladder's, or earnings', or with `--login <name>` for a further login) that you would type, so the
 module's own checks and refusals apply unchanged.
 
 1. **Switch on.** The switch does not move on a click. A dialog opens and first asks the loop's own
@@ -316,18 +318,18 @@ module's own checks and refusals apply unchanged.
    when it self-disarms, the daily-loss breaker, today's open and pending counts, whether the supervisor
    is running), then `DISCLAIMER.md` in full, read by the server and never shortened, then a box for the
    word `YES` in capitals. The box starts empty every time, and the server checks the word again. For the
-   ladder the dialog says whether it is in dry-run (it places nothing) or live, and, when the ladder's
-   `live.arm_persists` is true, that the arm stands every trading day until you switch it off rather
+   ladder and earnings the dialog says whether it is in dry-run (it places nothing) or live, and, when the
+   arm would stand (`live.arm_persists`), that the arm stands every trading day until you switch it off rather
    than for today only.
 2. **It runs on the server.** After the YES the console answers at once and finishes the arm in the
    background: the arm record is written, the supervisor gets up to a minute to enable the job, and the
-   loop is checked the way the slash command checks it (armed for today, `meic-live` enabled with a
-   future next run). You can leave the page. An amber dot stays on Live in the rail until it finishes,
+   loop is checked the way the slash command checks it (armed for today, and for MEIC its own job,
+   `meic-live` or the login's, enabled with a future next run). You can leave the page. An amber dot stays on Live in the rail until it finishes,
    and a notice appears on whichever page you are on. A failure says what the loop reports. If the record
    was written but the supervisor never started the job, it says the loop **is armed** and nothing is
    ticking yet; switch it off, or fix the supervisor.
 3. **Switch off.** A plain confirmation, then `--disarm`. It stops new entries and places no order; what
-   the loop holds stays managed. A standing ladder arm ends for good: the next one needs a fresh YES.
+   the loop holds stays managed. A standing arm ends for good: the next one needs a fresh YES.
 
 As on every arm route, **the console never clears the halt flag.** While
 it is up the switches are locked ("Clear the halt first. Arming never undoes a halt.") and the server

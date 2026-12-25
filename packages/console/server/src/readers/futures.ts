@@ -3,7 +3,7 @@ import path from "node:path";
 import type { FuturesTickerEntry, FuturesTickerPayload } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
 
-/** The Overview's futures ticker, in display order. */
+/** The status bar's fixed futures, in display order. */
 const TICKER: { product: string; name: string }[] = [
   { product: "ES", name: "S&P 500 e-mini" },
   { product: "NQ", name: "Nasdaq-100 e-mini" },
@@ -33,6 +33,26 @@ function readMap(config: ConsoleConfig): ContractMap | null {
   } catch {
     return null;
   }
+}
+
+/** The products this ticker draws, which the tape beside it leaves out. */
+export const TICKER_PRODUCTS: readonly string[] = TICKER.map((t) => t.product);
+
+/** Every contract the map names, by its streamer symbol: a contract's own name and expiry do not go stale. */
+export function readContracts(config: ConsoleConfig): { streamerSymbol: string; contract: string | null; expiration: string | null }[] {
+  return Object.values(readMap(config)?.contracts ?? {}).flatMap((rows) =>
+    (Array.isArray(rows) ? rows : []).flatMap((r) =>
+      typeof r.streamer_symbol === "string"
+        ? [
+            {
+              streamerSymbol: r.streamer_symbol,
+              contract: typeof r.symbol === "string" ? r.symbol : null,
+              expiration: typeof r.expiration === "string" ? r.expiration : null,
+            },
+          ]
+        : [],
+    ),
+  );
 }
 
 /** Product → contract for the ticker, from `state/futures_contracts.json`. Never assembles a symbol:

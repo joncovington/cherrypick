@@ -79,6 +79,9 @@ ships off and in dry-run, for iron condors only, one contract each. Full text:
 - **A limit, a missing arm or the halt flag stops entries, never management.** Only the live switch,
   its attestation, `modules.earnings.enabled` and the account stop everything, and a position held
   while one of those is unmet is `critical`.
+- **The arm is per-day, or standing with `live.arm_persists` true** (guarded, ships false; only a
+  literal `true` counts). A standing arm keeps the hours and ends when a person disarms it, a switch
+  goes off, or `dry_run` goes false under an arm given in dry-run.
 - **The four limits ship unset, and unset means no entry.** Never give one a default.
 - **It touches only its own orders** (client id `ern.`) and never adopts a position.
 - **The account is the shared one** (`credentials.live_account`); earnings takes no designation.

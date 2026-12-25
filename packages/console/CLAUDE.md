@@ -119,9 +119,11 @@ alone):
   with the module's message and writes nothing (the page shows the refusal like any other).
   - **The Live page's arm switch is the one write that is not paper, and it ships off.** `live_arming`
     must be a literal `true` in `config/console.json` (unreadable is off), checked on every route
-    (`routes/liveArming.ts`), not only by hiding the switch. The loops with a working switch are `meic`
-    (main account) and `ladder`; anything else, flies and bwb included, is refused before a process
-    starts, and a second login's account (`meic.<login>`) shows a locked switch with its blocker.
+    (`routes/liveArming.ts`), not only by hiding the switch. The loops with a switch are `meic`,
+    `meic.<login>` for each login the config names, `ladder` and `earnings`; anything else, flies and bwb
+    included, is refused before a process starts. A loop known to be off (module, live switch, a login
+    not `enabled`) shows its switch locked with the reason; one whose config cannot be read stays usable,
+    because the dialog asks the module itself. `--login` comes from the loop's id only.
     `services/liveArmingBridge.ts` is the one file that names the arm verbs: it reads the module's own
     `--status` fresh (never the memoised card readouts), and runs `live_loop --arm --confirm YES`, the
     person's command, never `--install-task`, which prompts for nothing because a slash command stands
@@ -136,7 +138,7 @@ alone):
     `halt-live.flag` or the config editor, and `live-arming-surface.test.ts` scans for it. An arm runs
     in the background (`services/liveArmAttempts.ts`, state in `data/console/live-arming.json`) so the
     person may leave the page: the module's command, then the slash command's own check (the loop reads
-    armed today, and for MEIC the supervisor's `meic-live` job is enabled with a future `next_run`).
+    armed today, and for MEIC the supervisor's `meic-live` job, or that login's, is enabled with a future `next_run`).
     A failure reports what a fresh status says, never an assumption: a record that is written but whose
     job never starts says the loop IS armed and nothing is ticking. A console that restarts mid-arm
     resolves the attempt from the status and never runs the command again. The journal records the
@@ -174,7 +176,7 @@ alone):
     read it), so an answer given in one shows in the other and a stale one drops once manage re-evaluates.
     A trade manage does not ask has no such tab. `web/test/intentStrip.test.tsx` and
     `web/test/intentTab.test.tsx` pin them. Nothing else stages a trade's intent: the wheel tab's chip and
-    its "no intent yet" card only link to the position (`?trade=<ID>&tab=intent&acct=<account>` opens its
+    its "no intent yet" lines only link to the position (`?trade=<ID>&tab=intent&acct=<account>` opens its
     Intent tab, read once and then dropped from the URL), and Config › Intents lists the trades with a link
     and a clear (the narrow save with null, which is how an entry a closed trade left is removed); a name's
     intent is still edited there, staged and saved as the whole `positions` object. A put with no stable ID
@@ -231,7 +233,7 @@ alone):
   credentials** — the one setting path is `python -m cherrypick.core.auth setup`; the console CLI's
   `set` prints that pointer, `probe` re-validates, `clear` touches only the pre-unification Node
   slots. Scope is detected per process by a dry-run probe, never persisted; a **read-only** refresh
-  token gets a loud warning, a read-only status-bar chip, and every write-oriented function disables
+  token gets a loud warning, a warning in the top bar, and every write-oriented function disables
   itself. **No order-placement code path exists here**, and it never touches any module's
   `enable_live_trading`.
 - **Detail lives in [docs/reference.md](docs/reference.md):** the Builder's save, groups, backtest, idea-search, settings-grid and variant routes, the changes and costs tabs, the MEIC arm page, the retired advisor loop, the ladder's Live mode, the screen bridge, the preferences mirror and the market-data session. Read the entry before changing one; the rules here outrank it.

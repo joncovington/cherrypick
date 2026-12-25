@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { BridgedResult, ResearchProgress, ResearchQueue, ResearchTask } from "@console/shared";
 import { VERDICT_STATUSES, indexStudies, splitTitle, statusWord, studyHref, useStudies, verdictChip, type StudyIndex } from "./studyIndex";
+import { Beam } from "../../components/Beam";
 import { HelpSection } from "../../components/CardHelp";
 import { Card } from "../../components/DataTable";
 import { ListViewContext, ViewSwitch, useListView, useViewChoice } from "../../components/ViewSwitch";
@@ -514,6 +515,7 @@ function RunningTile({ t, studies, nowMs, onOpen }: { t: ResearchTask; studies?:
   const pct = t.progress?.fraction !== null && t.progress?.fraction !== undefined ? Math.round(t.progress.fraction * 100) : null;
   return (
     <button type="button" className="study-tile study-hero q-hero" data-task={t.id} aria-label={`Open ${t.name}`} onClick={onOpen}>
+      <Beam />
       <span className="study-tile-top">
         <span className="study-tile-status">
           <span className="study-dot is-running" />
@@ -552,6 +554,7 @@ export function originLabel(p: ResearchProgress, lower = false): string {
 function HandTile({ p, nowMs, onOpen, live }: { p: ResearchProgress; nowMs: number; onOpen: () => void; live: boolean }) {
   return (
     <button type="button" className="study-tile q-hand" data-task={`hand:${p.file}`} aria-label={`Open ${p.job}`} onClick={onOpen}>
+      {live && p.state === "running" ? <Beam /> : null}
       <span className="study-tile-top">
         <span className="study-tile-sub">{originLabel(p)}</span>
         <span className={PROGRESS_CHIP[p.state]}>{p.state}</span>

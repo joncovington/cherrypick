@@ -17,18 +17,18 @@ import { useColumns } from "../../components/columns";
 import { TileGrid } from "../../components/performance/TileGrid";
 import { fmtCash, fmtMoney, fmtFrac } from "../../lib/format";
 import { Tile } from "../Flies/PerformanceTab";
-import { limitChip, limitText, limitValue } from "./LimitsCard";
-import { RiskGraph, RiskLegend } from "./ScenarioCards";
+import { limitText, limitValue } from "./LimitsCard";
+import { curvePoints, RiskGraph, RiskLegend } from "./ScenarioCards";
 import { TradeCards, deltaIdeaModel, hedgeModel } from "./TradeCard";
 import { BoxButton, BoxButtons } from "./portfolioBoxContext";
 import { HelpSection, HelpWarn, type CardHelpContent } from "../../components/CardHelp";
 import { GuideLink } from "../../components/GuideLink";
 /**
- * The account read as one book (packages/manage `portfolio.py`), as cards: a dial for beta-weighted
- * delta against its band, meters for theta and the break-even move, the stress line, where the delta
- * and theta come from, the guidance, and a sized hedge when the delta band is breached.
+ * The account read as one book (packages/manage `portfolio.py`), as cards: beta-weighted delta, theta
+ * and buying power each as one figure over a line that marks it against its band, the stress figures,
+ * where the delta and theta come from, the guidance, and a sized hedge when the delta band is breached.
  *
- * It computes nothing. Every band and every "inside" is the reading's own (`bands`), so the dial
+ * It computes nothing. Every band and every "inside" is the reading's own (`bands`), so the line
  * draws the band manage judged by and cannot disagree with it. The one tone that is not a number's
  * sign is in-band against out-of-band, and that is a flag manage set. Long and short delta carry no
  * tone: neither sign is a verdict. Every figure is modelled (Black-Scholes at each leg's own IV), and
@@ -43,7 +43,7 @@ function signed(v: number | null, digits = 1): string {
 /** The chip a band reading earns. Null (nothing to place) reads as such, never as "in band". */
 export function BandChip({ inside }: { inside: boolean | null }) {
   if (inside === null) return <span className="chip muted">no reading</span>;
-  return inside ? <span className="chip">in band</span> : <span className="chip pf-out">outside band</span>;
+  return inside ? <span className="chip">in band</span> : <span className="chip chip-warn">outside band</span>;
 }
 
 /* ---------------------------------------------------------------- the dial */
@@ -138,6 +138,109 @@ export function BandDial({
   );
 }
 
+/* ---------------------------------------------------------------- the band line */
+
+/** Ticks no closer than their labels are wide, in percent of the line: ends against an edge, and zero. */
+const END_GAP = 9;
+const ZERO_GAP = 13;
+
+/**
+ * A figure against a band on one straight line: the band as a zone, a marker at the value, and the
+ * band's edges and the scale's ends under it. The marker clamps to the scale; the figure the card
+ * leads with never does. Amber comes from the reading's own flag, never from where the marker sits.
+ */
+export function BandLine({
+  band,
+  label,
+  signedScale = true,
+  reach: fixedReach,
+  fmt = (v: number) => signed(v),
+  tick = fmt,
+  highTick,
+}: {
+  band: ManageBand;
+  label: string;
+  signedScale?: boolean;
+  /** The scale's top, where the figure has a natural one; else a round number above the data. */
+  reach?: number;
+  fmt?: (v: number) => string;
+  tick?: (v: number) => string;
+  /** The words for the band's top, where it is a cap and says so. */
+  highTick?: string;
+}) {
+  const { low, high, value } = band;
+  if (value === null || low === null || high === null) return <p className="muted">no {label} to place</p>;
+  const reach = fixedReach ?? niceCeil(Math.max(Math.abs(low), Math.abs(high), Math.abs(value)) * (signedScale ? 1.15 : 1.4));
+  const lo = signedScale ? -reach : 0;
+  const at = (v: number) => ((Math.min(Math.max(v, lo), reach) - lo) / (reach - lo)) * 100;
+  const pc = (v: number) => `${at(v).toFixed(2)}%`;
+  const top = highTick ?? tick(high);
+  // The edges come first: two too close to print apart share a label, and an end or a zero that would
+  // run into an edge is left out.
+  const edges =
+    at(high) - at(low) < ZERO_GAP && low !== lo
+      ? [{ at: (at(low) + at(high)) / 2, text: `${tick(low)} to ${top}` }]
+      : [...(low === lo ? [] : [{ at: at(low), text: tick(low) }]), ...(high === reach ? [] : [{ at: at(high), text: top }])];
+  const clear = (x: number, gap: number) => edges.every((e) => Math.abs(e.at - x) >= gap);
+  const said = `${label} ${fmt(value)}, band ${fmt(low)} to ${fmt(high)}`;
+  return (
+    <div className="pa-line" role="img" aria-label={said} title={said}>
+      <span className="pa-line-zone" style={{ left: pc(low), width: `${(at(high) - at(low)).toFixed(2)}%` }} />
+      <span className={band.inside === false ? "pa-line-mark is-out" : "pa-line-mark"} style={{ left: pc(value) }} />
+      {clear(0, END_GAP) && <span className="pa-tick is-start">{signedScale ? tick(lo) : "0"}</span>}
+      {signedScale && clear(50, ZERO_GAP) && (
+        <span className="pa-tick" style={{ left: "50%" }}>
+          0
+        </span>
+      )}
+      {edges.map((e) => (
+        <span
+          key={e.text}
+          className={edges.length === 1 && e.at < ZERO_GAP ? "pa-tick is-edge" : "pa-tick"}
+          style={{ left: edges.length === 1 && e.at < ZERO_GAP ? 0 : `${e.at.toFixed(2)}%` }}
+        >
+          {e.text}
+        </span>
+      ))}
+      {clear(100, END_GAP) && <span className="pa-tick is-end">{high === reach ? top : tick(reach)}</span>}
+    </div>
+  );
+}
+
+/** A card's one figure, what it is, and the sentence that places it. */
+export function Lead({ value, unit, children }: { value: ReactNode; unit: string; children?: ReactNode }) {
+  return (
+    <div className="pa-lead">
+      <div className="pf-hero">
+        {value}
+        <span className="pf-unit"> {unit}</span>
+      </div>
+      {children ? <p className="pa-sub">{children}</p> : null}
+    </div>
+  );
+}
+
+/** Label and figure on a ruled line each; a row given null is left out. */
+export function Sums({ rows }: { rows: Array<{ label: string; value: ReactNode; title?: string } | null> }) {
+  return (
+    <dl className="lt-sums pa-sums">
+      {rows.map((r) =>
+        r ? (
+          <div key={r.label} title={r.title}>
+            <dt>{r.label}</dt>
+            <dd>{r.value}</dd>
+          </div>
+        ) : null,
+      )}
+    </dl>
+  );
+}
+
+/** "inside the A to B band", in manage's word for it. */
+function placed(inside: boolean | null, low: string, high: string): string {
+  return inside === null ? `band ${low} to ${high}, not judged` : `${inside ? "inside" : "outside"} the ${low} to ${high} band`;
+}
+
 /* ---------------------------------------------------------------- the cards */
 
 /** A band's fractions as percentages, for a dial whose ticks read "0.3" rather than "0.003". */
@@ -159,30 +262,27 @@ export function placesApart(value: number | null, bounds: Array<number | null>, 
   return base + 4;
 }
 
-/** A dial beside its figures once the card is wide enough; stacked above them on a phone. */
-function DialBeside({ dial, children }: { dial: ReactNode; children: ReactNode }) {
-  return (
-    <div className="pf-dwrap">
-      <div className="pf-dv">{dial}</div>
-      <div className="pf-dside">{children}</div>
-    </div>
-  );
-}
-
-/**
- * Income: theta against its band, beside the premium pace (theta against its target). The months
- * collected and kept, and theta over time, open from it.
- */
-/** The live figure beside a dial: what the stream says now, with the band's verdict left the
+/** The live figure beside the evaluation's: what the stream says now, with the band's verdict left the
  *  evaluation's. Null when the payload has no whole figure (a leg without fresh greeks). */
-export function liveGreekLine(kind: "theta" | "bwd", live: ManageLiveAccount | null, benchmark: string | null): string | null {
+export function liveGreekLine(
+  kind: "theta" | "bwd",
+  live: ManageLiveAccount | null,
+  benchmark: string | null,
+): { label: string; value: string; title: string } | null {
   if (live === null) return null;
   const v = kind === "theta" ? live.theta : live.bwd;
   if (v === null) return null;
-  const figure = kind === "theta" ? `${fmtMoney(v)} theta per day` : `${signed(v)} ${benchmark ?? "SPY"} sh beta-weighted delta`;
-  return `live: ${figure} (${live.legsWithGreeks} of ${live.legsTotal} legs streaming greeks; the band above is the evaluation's)`;
+  return {
+    label: "live now",
+    value: kind === "theta" ? `${fmtCash(v)} per day` : `${signed(v)} ${benchmark ?? "SPY"} sh`,
+    title: `${live.legsWithGreeks} of ${live.legsTotal} legs streaming greeks; the band is the evaluation's, and so is its verdict`,
+  };
 }
 
+/**
+ * Income: theta against its band, then the premium target and how far along it is. The months
+ * collected and kept, and theta over time, open from it.
+ */
 export function IncomeParentCard({
   p,
   premium,
@@ -192,63 +292,52 @@ export function IncomeParentCard({
   premium: ManagePremium | null;
   live?: ManageLiveAccount | null;
 }) {
-  const liveLine = liveGreekLine("theta", live, p.benchmark);
   const band = p.bands?.theta ?? null;
-  const short = (v: number) =>
-    v === 0
-      ? "0"
-      : v
-          .toFixed(v < 1 ? 2 : 1)
-          .replace(/0+$/, "")
-          .replace(/\.$/, "");
   const pctBand = band ? asPercent(band) : null;
   const places = pctBand ? placesApart(pctBand.value, [pctBand.low, pctBand.high]) : 2;
+  const pct = (v: number) => `${v.toFixed(places)}%`;
   const target = premium?.target ?? null;
   const ratio = target?.ratio ?? null;
+  // The band reads theta without the legs about to expire; said only where that is another figure.
+  const apart = p.thetaExFront !== null && p.frontDte !== null && p.thetaExFront !== p.theta;
   return (
-    <Card title="income" className="pf-cq" help={INCOME_HELP} {...headChips(band, guidanceChips(p, "income"))}>
-      <DialBeside
-        dial={
-          pctBand ? (
-            <BandDial
-              band={pctBand}
-              unit="% of net liq per day"
-              label="theta"
-              signedScale={false}
-              fmt={(v) => v.toFixed(places)}
-              tick={short}
-            />
-          ) : (
-            <p className="muted">no band recorded</p>
-          )
-        }
-      >
-        <div className="pf-hero">
-          {fmtMoney(p.theta)}
-          <span className="pf-unit"> theta per day</span>
-        </div>
-        {target && target.dollars !== null ? (
-          <>
-            <div className="pf-meter" title={`theta against the premium target of ${fmtMoney(target.dollars)} per day`}>
-              <span style={{ width: `${Math.min(100, Math.max(0, (ratio ?? 0) * 100))}%` }} />
-            </div>
-            <p className="muted pf-caption">
-              {ratio === null ? "—" : `${(ratio * 100).toFixed(0)}%`} of the {fmtMoney(target.dollars)} per day target (
-              {fmtFrac(target.pctNlv, 2)} of net liq)
-            </p>
-          </>
-        ) : null}
-        <p className="muted pf-caption">
-          {p.thetaExFront !== null && p.frontDte !== null
-            ? `${fmtMoney(p.thetaExFront)} per day without legs ${p.frontDte} days or less from expiry`
-            : `${fmtMoney(p.theta)} per day`}{" "}
-          · band {fmtFrac(band?.low ?? null, places)}–{fmtFrac(band?.high ?? null, places)}
-        </p>
-        {liveLine ? <p className="muted pf-caption">{liveLine}</p> : null}
-      </DialBeside>
+    <Card title="Income" collapseKey="income" help={INCOME_HELP} {...headChips(band, guidanceChips(p, "income"))}>
+      <Lead value={fmtCash(p.theta)} unit="theta per day">
+        {pctBand && pctBand.value !== null && pctBand.low !== null && pctBand.high !== null
+          ? `${pct(pctBand.value)} of net liq per day${apart ? " without the legs about to expire" : ""}, ${placed(pctBand.inside, pct(pctBand.low), pct(pctBand.high))}`
+          : null}
+      </Lead>
+      {pctBand ? (
+        <BandLine
+          band={pctBand}
+          label="theta, percent of net liq per day"
+          signedScale={false}
+          fmt={pct}
+          tick={(v) => (Number.isInteger(v) ? `${v}%` : pct(v))}
+        />
+      ) : (
+        <p className="muted">no band recorded</p>
+      )}
+      <Sums
+        rows={[
+          target && target.dollars !== null
+            ? {
+                label: `target, ${fmtFrac(target.pctNlv, 2)} of net liq`,
+                value: `${fmtMoney(target.dollars)} per day`,
+              }
+            : null,
+          target && target.dollars !== null
+            ? { label: "reached", value: ratio === null ? "—" : `${(ratio * 100).toFixed(0)}%`, title: "theta against the target" }
+            : null,
+          p.thetaExFront !== null && p.frontDte !== null
+            ? { label: `without legs ${p.frontDte} days or less from expiry`, value: `${fmtCash(p.thetaExFront)} per day` }
+            : null,
+          liveGreekLine("theta", live, p.benchmark),
+        ]}
+      />
       <BoxButtons>
-        <BoxButton id="overTime">over time</BoxButton>
-        <BoxButton id="pace">premium by month</BoxButton>
+        <BoxButton id="overTime">Over time</BoxButton>
+        <BoxButton id="pace">Premium by month</BoxButton>
       </BoxButtons>
     </Card>
   );
@@ -259,59 +348,55 @@ export function IncomeParentCard({
  * headline while delta is outside the band (manage sizes one only then).
  */
 export function DirectionCard({ p, live = null }: { p: ManagePortfolio; live?: ManageLiveAccount | null }) {
-  const liveLine = liveGreekLine("bwd", live, p.benchmark);
   const band = p.bands?.delta ?? null;
+  const bench = p.benchmark ?? "SPY";
   const places = band ? placesApart(band.value, [band.low, band.high], 1) : 1;
   const first = p.hedges?.suggestions.find((s) => !s.error) ?? null;
+  const times = band && band.leverageLow != null && band.leverageHigh != null;
   return (
-    <Card title="direction" className="pf-cq" help={directionHelp(p)} {...headChips(band, guidanceChips(p, "direction"))}>
-      <DialBeside
-        dial={
-          band ? (
-            <BandDial band={band} unit={`${p.benchmark ?? "SPY"} sh`} label="beta-weighted delta" fmt={(v) => signed(v, places)} />
-          ) : (
-            <p className="muted">no band recorded</p>
-          )
-        }
-      >
-        <div className="pf-tiles">
-          <Tile label={`per 1% ${p.benchmark ?? "SPY"} move`} value={fmtCash(p.bwdDollarsPer1pct)} />
-          <Tile
-            label="times the account"
-            value={timesAccount(p.leverage)}
-            title={`beta-weighted delta × ${p.benchmark ?? "SPY"} price ÷ net liq: 1.00× moves like an account held all in ${p.benchmark ?? "SPY"}${
-              band && band.leverageLow != null && band.leverageHigh != null
-                ? ` · the band is ${timesAccount(band.leverageLow)} to ${timesAccount(band.leverageHigh)}`
-                : ""
-            }`}
-          />
-          <Tile label="band" value={band ? `${signed(band.low, places)} to ${signed(band.high, places)}` : "—"} />
-          <Tile
-            label="band, times the account"
-            value={
-              band && band.leverageLow != null && band.leverageHigh != null
-                ? `${timesAccount(band.leverageLow)} to ${timesAccount(band.leverageHigh)}`
-                : "—"
-            }
-          />
-        </div>
-        {liveLine ? <p className="muted pf-caption">{liveLine}</p> : null}
-        {first && p.hedges ? (
-          <p className="pf-hint">
-            <span className="chip pf-out">hedge</span>
-            <span>
-              <strong>
-                {p.hedges.root ?? ""} {first.structure} × {first.units}
-              </strong>{" "}
-              brings it to {signed(first.after?.bwd ?? null)} sh for {fmtMoney(first.maxLoss)} max loss
-            </span>
-          </p>
-        ) : null}
-      </DialBeside>
+    <Card title="Direction" collapseKey="direction" help={directionHelp(p)} {...headChips(band, guidanceChips(p, "direction"))}>
+      <Lead value={signed(band?.value ?? p.bwd, places)} unit={`${bench} shares, beta-weighted`}>
+        {band && band.low !== null && band.high !== null ? placed(band.inside, signed(band.low, places), signed(band.high, places)) : null}
+      </Lead>
+      {band ? (
+        <BandLine
+          band={band}
+          label={`beta-weighted delta, ${bench} shares`}
+          fmt={(v) => signed(v, places)}
+          tick={(v) => (Number.isInteger(v) ? signed(v, 0) : signed(v, 1))}
+        />
+      ) : (
+        <p className="muted">no band recorded</p>
+      )}
+      <Sums
+        rows={[
+          { label: `per 1% ${bench} move`, value: fmtCash(p.bwdDollarsPer1pct) },
+          {
+            label: "times the account",
+            value: timesAccount(p.leverage),
+            title: `beta-weighted delta × ${bench} price ÷ net liq: 1.00× moves like an account held all in ${bench}`,
+          },
+          times
+            ? { label: "band, times the account", value: `${timesAccount(band.leverageLow)} to ${timesAccount(band.leverageHigh)}` }
+            : null,
+          liveGreekLine("bwd", live, p.benchmark),
+        ]}
+      />
+      {first && p.hedges ? (
+        <p className="pf-hint pa-hint">
+          <span className="chip chip-warn">hedge</span>
+          <span>
+            <strong>
+              {p.hedges.root ?? ""} {first.structure} × {first.units}
+            </strong>{" "}
+            brings it to {signed(first.after?.bwd ?? null)} sh for {fmtMoney(first.maxLoss)} max loss
+          </span>
+        </p>
+      ) : null}
       <BoxButtons>
-        <BoxButton id="overTime">over time</BoxButton>
-        <BoxButton id="deltaIdeas">ideas</BoxButton>
-        <BoxButton id="hedge">a hedge, sized</BoxButton>
+        <BoxButton id="overTime">Over time</BoxButton>
+        <BoxButton id="deltaIdeas">Ideas</BoxButton>
+        <BoxButton id="hedge">A hedge, sized</BoxButton>
       </BoxButtons>
     </Card>
   );
@@ -349,41 +434,14 @@ function timesAccount(v: number | null | undefined): string {
 }
 
 /**
- * If the market moves: the stress shocks, the break-even move (a tile, with the implied and realised
+ * If the market moves: the stress shocks, the break-even move (a tile, with the implied and realized
  * moves on its hover), the implied move, and the risk graph drawn small; the full graph opens from it.
  */
 export function StressCard({ p }: { p: ManagePortfolio }) {
   const be = p.breakeven;
   const realised = p.realisedMove !== null && p.benchmarkSpot ? p.realisedMove / p.benchmarkSpot : null;
   const framing = useColumns([
-    {
-      key: "be",
-      node: (
-        <Tile
-          key="be"
-          label="break-even move"
-          value={be && be.pct !== null ? fmtFrac(be.pct, 2) : "—"}
-          title={
-            be && be.pct !== null
-              ? `${be.kind === "short_gamma" ? `a ${fmtFrac(be.pct, 2)} move in a day wipes out a day's theta` : `the book needs a ${fmtFrac(be.pct, 2)} move in a day to earn back its theta`} · implied one-day move ${fmtFrac(p.expectedMovePct, 2)}${realised !== null ? ` · realised (30-day) ${fmtFrac(realised, 2)}` : ""}`
-              : "theta and gamma do not oppose each other, so there is no break-even move"
-          }
-        />
-      ),
-    },
-    {
-      key: "em",
-      detailOnly: true,
-      node: (
-        <Tile
-          key="em"
-          label={`${p.benchmark ?? "SPY"} implied 1-day move`}
-          value={p.expectedMove === null ? "—" : `±${p.expectedMove.toFixed(2)}`}
-          title="points, from its implied volatility index, per calendar day"
-        />
-      ),
-    },
-    // The detail view's rest, so the tiles stay even: four in simple, eight in detail.
+    // Detail-only figures keep the tiles even: four in simple, eight in detail.
     {
       key: "volexp",
       detailOnly: true,
@@ -402,14 +460,41 @@ export function StressCard({ p }: { p: ManagePortfolio }) {
       ),
     },
     {
+      key: "be",
+      node: (
+        <Tile
+          key="be"
+          label="break-even move"
+          value={be && be.pct !== null ? fmtFrac(be.pct, 2) : "—"}
+          title={
+            be && be.pct !== null
+              ? `${be.kind === "short_gamma" ? `a ${fmtFrac(be.pct, 2)} move in a day wipes out a day's theta` : `the book needs a ${fmtFrac(be.pct, 2)} move in a day to earn back its theta`} · implied one-day move ${fmtFrac(p.expectedMovePct, 2)}${realised !== null ? ` · realized (30-day) ${fmtFrac(realised, 2)}` : ""}`
+              : "theta and gamma do not oppose each other, so there is no break-even move"
+          }
+        />
+      ),
+    },
+    {
+      key: "em",
+      detailOnly: true,
+      node: (
+        <Tile
+          key="em"
+          label={`${p.benchmark ?? "SPY"} implied 1-day move`}
+          value={p.expectedMove === null ? "—" : `±${p.expectedMove.toFixed(2)}`}
+          title="points, from its implied volatility index, per calendar day"
+        />
+      ),
+    },
+    {
       key: "realised",
       detailOnly: true,
       node: (
         <Tile
           key="realised"
-          label="realised move (30-day)"
+          label="realized move, 30 days"
           value={fmtFrac(realised, 2)}
-          title={`${p.benchmark ?? "SPY"}'s realised daily move over 30 days, beside the implied`}
+          title={`${p.benchmark ?? "SPY"}'s realized daily move over 30 days, beside the implied`}
         />
       ),
     },
@@ -419,7 +504,7 @@ export function StressCard({ p }: { p: ManagePortfolio }) {
       node: (
         <Tile
           key="vega"
-          label="vega (30-day weighted)"
+          label="vega, 30-day weighted"
           value={fmtCash(p.vega30)}
           title="dollars per volatility point, front months weighted up"
         />
@@ -442,18 +527,25 @@ export function StressCard({ p }: { p: ManagePortfolio }) {
     ...framing.map((f) => f.node),
   ].slice(0, 8);
   return (
-    <Card title="if the market moves" className="pf-cq" help={STRESS_HELP} {...headChips(null, guidanceChips(p, "stress"))}>
+    <Card
+      title="If the market moves"
+      collapseKey="if the market moves"
+      className="pf-cq"
+      help={STRESS_HELP}
+      {...headChips(null, guidanceChips(p, "stress"))}
+    >
       <div className="pf-stress">
         <div className={`pf-tiles pf-tiles-${tiles.length}`}>{tiles}</div>
-        {p.scenarios ? (
+        {p.scenarios && curvePoints(p.scenarios).length > 0 ? (
           <div className="pf-graph-wrap">
-            <RiskGraph s={p.scenarios} benchmark={p.benchmark ?? "SPY"} spot={p.benchmarkSpot} small />
+            <RiskGraph s={p.scenarios} benchmark={p.benchmark ?? "SPY"} spot={p.benchmarkSpot} size="card" />
+            <RiskGraph s={p.scenarios} benchmark={p.benchmark ?? "SPY"} spot={p.benchmarkSpot} size="phone" />
             <RiskLegend s={p.scenarios} small />
           </div>
         ) : null}
       </div>
       <BoxButtons>
-        <BoxButton id="graph">risk graph</BoxButton>
+        <BoxButton id="graph">Risk graph</BoxButton>
       </BoxButtons>
     </Card>
   );
@@ -475,8 +567,9 @@ export function ContributionBars({
   const sorted = [...p.underlyings].filter((u) => u[figure] !== null).sort((a, b) => Math.abs(b[figure] ?? 0) - Math.abs(a[figure] ?? 0));
   const cut = limit === null ? sorted.length : limit;
   const rows = sorted.slice(0, cut).map((u) => ({
-    label: u.betaDoubt && figure === "bwd" ? `${u.underlying} ⚠` : u.underlying,
-    value: u[figure],
+    label: u.underlying,
+    doubt: figure === "bwd" && u.betaDoubt !== null,
+    value: u[figure] ?? 0,
     title: `${u.underlying}: beta ${u.beta === null ? "—" : u.beta.toFixed(2)} · ${fmtFrac(figure === "bwd" ? u.bwdShare : u.thetaShare, 0)} of the book's gross ${
       figure === "bwd" ? "delta" : "theta without the legs about to expire"
     }${u.betaDoubt ? ` · ${u.betaDoubt}` : ""}`,
@@ -485,25 +578,59 @@ export function ContributionBars({
   if (rest.length > 0) {
     rows.push({
       label: `${rest.length} other${rest.length === 1 ? "" : "s"}`,
+      doubt: false,
       value: rest.reduce((s, u) => s + (u[figure] ?? 0), 0),
       title: rest.map((u) => u.underlying).join(", "),
     });
   }
+  if (rows.length === 0) return <p className="muted">no modelled positions</p>;
+  const most = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
+  // With nothing below zero the bars start at the left; else both signs grow from a shared middle.
+  const oneWay = rows.every((r) => r.value >= 0);
   return (
-    <>
-      <DivergingBars
-        rows={rows}
-        tone="none"
-        format={(v) => (figure === "bwd" ? `${signed(v)} sh` : `${fmtCash(v)}/day`)}
-        emptyText="no modelled positions"
-      />
-      {figure === "bwd" && p.underlyings.some((u) => u.betaDoubt) && (
-        <p className="muted pf-caption">
-          ⚠ the broker's beta disagrees with its own correlation for this name, so its delta may be misstated
-        </p>
-      )}
-    </>
+    <ul className={oneWay ? "pa-bars" : "pa-bars is-split"}>
+      {rows.map((r) => {
+        const w = (Math.abs(r.value) / most) * (oneWay ? 100 : 50);
+        const from = oneWay ? { left: 0 } : r.value >= 0 ? { left: "50%" } : { right: "50%" };
+        return (
+          <li key={r.label} title={r.title}>
+            <span className="pa-bars-name">
+              {r.label}
+              {r.doubt ? (
+                <span className="pa-doubt" title="its beta is in doubt">
+                  {" "}
+                  ⚠
+                </span>
+              ) : null}
+            </span>
+            <span className="pa-track" aria-hidden="true">
+              <span style={{ ...from, width: `${w.toFixed(1)}%` }} />
+            </span>
+            <span className="pa-bars-num">{figure === "bwd" ? `${signed(r.value)} sh` : fmtCash(r.value)}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
+}
+
+/** The names whose broker beta disagrees with its own correlation, as the delta card's chip. */
+function betaChip(p: ManagePortfolio): ReactNode[] {
+  const names = p.underlyings.filter((u) => u.betaDoubt);
+  if (names.length === 0) return [];
+  return [
+    <WarnChip key="beta" label="beta check" title="A beta in doubt">
+      <p>The broker's beta disagrees with its own correlation, so the delta of a name marked ⚠ may be misstated.</p>
+      <ul className="pf-guide-drivers">
+        {names.map((u) => (
+          <li key={u.underlying}>
+            <span>{u.underlying}</span>
+            <span>{u.betaDoubt}</span>
+          </li>
+        ))}
+      </ul>
+    </WarnChip>,
+  ];
 }
 
 /** Where the delta (or theta) comes from: the biggest names, with every name and the broker's model
@@ -517,20 +644,19 @@ export function ContributionCard({ p, figure }: { p: ManagePortfolio; figure: "b
         : `${signed(c.bwdGap)} sh`
       : c.thetaGap === null
         ? null
-        : `${fmtCash(c.thetaGap)}/day`
+        : fmtCash(c.thetaGap)
     : null;
   return (
     <Card
-      title={figure === "bwd" ? "where the delta comes from" : "where the theta comes from"}
+      title={figure === "bwd" ? "Where the delta comes from" : "Where the theta comes from"}
+      collapseKey={figure === "bwd" ? "where the delta comes from" : "where the theta comes from"}
       help={contributionHelp(figure)}
-      {...headChips(null, figure === "bwd" ? guidanceChips(p, "deltaFrom") : [])}
+      {...headChips(null, figure === "bwd" ? [...betaChip(p), ...guidanceChips(p, "deltaFrom")] : [])}
     >
       <ContributionBars p={p} figure={figure} />
       <BoxButtons>
-        <BoxButton id={figure === "bwd" ? "deltaAll" : "thetaAll"}>every name</BoxButton>
-        <BoxButton id="broker" hot={figure === "bwd"}>
-          against the broker's model{gap ? <span className="pf-more-k"> gap {gap}</span> : null}
-        </BoxButton>
+        <BoxButton id={figure === "bwd" ? "deltaAll" : "thetaAll"}>Every name</BoxButton>
+        <BoxButton id="broker">Against the broker's model{gap ? <span className="pf-more-k"> gap {gap}</span> : null}</BoxButton>
       </BoxButtons>
     </Card>
   );
@@ -731,17 +857,11 @@ export function guidanceChips(p: ManagePortfolio, home: GuidanceHome): ReactNode
   return chips;
 }
 
-/**
- * A card head's chips around a band: "outside band" is a warning, so it joins the guidance chips at the
- * top right; "in band" and "no reading" stay beside the title.
- */
-export function headChips(band: { inside: boolean | null } | null, chips: ReactNode[]): { controls?: ReactNode; warnings?: ReactNode } {
-  const out = band?.inside === false;
-  const warnings = out ? [<BandChip key="band" inside={false} />, ...chips] : chips;
-  return {
-    controls: band && !out ? <BandChip inside={band.inside} /> : undefined,
-    warnings: warnings.length ? warnings : undefined,
-  };
+/** A card head's chips around a band: "outside band" joins the guidance chips at the top right. Inside
+ *  is the sentence under the card's figure, so a card with nothing wrong carries no chip. */
+export function headChips(band: { inside: boolean | null } | null, chips: ReactNode[]): { warnings?: ReactNode } {
+  const all = band?.inside === false ? [<BandChip key="band" inside={false} />, ...chips] : chips;
+  return { warnings: all.length ? all : undefined };
 }
 
 /** Which delta-ideas tab opens first: the direction that moves delta toward the band's middle. */
@@ -835,105 +955,147 @@ export function HedgeBody({ p }: { p: ManagePortfolio }) {
   );
 }
 
-/**
- * Room to act: buying power used against its VIX-scaled cap, with your limits stacked under it, each
- * at its value, its limit and manage's state. The full list and the ruleset open from it.
- */
-/** A cash account's parts of buying power, each a row: its value against its cap, and its chip. */
-export function cashRoomRows(p: ManagePortfolio): Array<{ label: string; value: string; inside: boolean | null }> {
+/** One limit as the room card lists it. `past` is manage's judgment that the figure is outside it;
+ *  `note` is its quieter word (near the limit, or no figure to judge). */
+export interface RoomRow {
+  label: string;
+  now: string;
+  allowed: string;
+  past: boolean;
+  note: string | null;
+}
+
+function byBand(label: string, now: string, allowed: string, inside: boolean | null): RoomRow {
+  return { label, now, allowed, past: inside === false, note: inside === null ? "no reading" : null };
+}
+
+/** A cash account's parts of buying power, each judged by its own band. */
+export function cashRoomRows(p: ManagePortfolio): RoomRow[] {
   const b = p.bands;
   if (!b || b.buyingPower?.basis !== "cash") return [];
-  const share = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
-  const rows: Array<{ label: string; value: string; inside: boolean | null }> = [];
+  // Whole percents, or more places where a figure would print the same as the bound it is past.
+  const shares = (value: number | null, bound: number | null) => {
+    const x = (v: number | null) => (v === null ? null : v * 100);
+    const places = placesApart(x(value), [x(bound)], 0);
+    const word = (v: number | null) => (v === null ? "—" : `${v.toFixed(places)}%`.replace("-", "−"));
+    return { now: word(x(value)), bound: word(x(bound)) };
+  };
+  const rows: RoomRow[] = [];
   if (b.stockExposure) {
-    rows.push({
-      label: "stock: short puts at strike + shares",
-      value: `${share(b.stockExposure.value)} / ${share(b.stockExposure.high)}`,
-      inside: b.stockExposure.inside,
-    });
+    const x = b.stockExposure;
+    const at = shares(x.value, x.high);
+    rows.push(byBand("stock: short puts at strike, and shares", at.now, `up to ${at.bound}`, x.inside));
   }
   if (b.spreadRisk) {
-    rows.push({
-      label: "spreads' most they can lose",
-      value: `${share(b.spreadRisk.value)} / ${share(b.spreadRisk.high)}`,
-      inside: b.spreadRisk.inside,
-    });
+    const x = b.spreadRisk;
+    const at = shares(x.value, x.high);
+    rows.push(byBand("spreads, the most they can lose", at.now, `up to ${at.bound}`, x.inside));
   }
   const s = b.cashStress;
   if (s) {
     const shock = s.move === null ? "fall" : `${p.benchmark ?? "SPY"} ${s.move > 0 ? "+" : "−"}${Math.abs(Math.round(s.move * 100))}%`;
     const vol = s.ivShift === null ? "" : `, IV +${Math.round(s.ivShift * 100)}`;
-    rows.push({ label: `${shock}${vol}`, value: `${share(s.value)} / ${share(s.low)}`, inside: s.inside });
+    const at = shares(s.value, s.low);
+    rows.push(byBand(`${shock}${vol}`, at.now, `${at.bound} or better`, s.inside));
   }
   return rows;
 }
 
-/** The card's chip: on a cash account every part must be inside, and any part outside puts it out. */
-function roomInside(p: ManagePortfolio): boolean | null {
-  const band = p.bands?.buyingPower ?? null;
-  if (!band) return null;
-  const all = [band.inside, ...cashRoomRows(p).map((r) => r.inside)];
-  if (all.includes(false)) return false;
-  return all.includes(null) ? null : true;
+/** A limit's label without the divisor its percentage already says: "one name's worst case, KO". */
+function limitLabel(label: string): string {
+  return label.replace(" / net liq", "").replace(/ \(([^)]+)\)$/, ", $1");
 }
 
+/** Your limits, those with one set, as the room card's rows. Buying power is the card's own figure, so
+ *  its limit is a row only where it is not the `cap` the card already sets it against. */
+function limitRoomRows(limits: ManageLimits | null, cap: number | null): RoomRow[] {
+  return (limits?.rows ?? [])
+    .filter((r) => (r.low !== null || r.high !== null) && (r.id !== "buying_power" || Math.abs((r.high ?? 0) - (cap ?? 0)) > 1e-9))
+    .map((r) => ({
+      label: limitLabel(r.label),
+      now: limitValue(r.value, r.unit),
+      allowed: limitText(r),
+      past: r.state === "over" || r.state === "under",
+      note: r.state === "near" || r.state === "unknown" ? r.state : null,
+    }));
+}
+
+/**
+ * Room to act: buying power used against its cap, then every limit in a table: the measure, where it is
+ * and what is allowed, the ones past their limit first and the only ones in amber. On a cash account
+ * the parts its buying power is judged in are rows too. The full list and the ruleset open from it.
+ */
 export function RoomCard({ p, limits }: { p: ManagePortfolio; limits: ManageLimits | null }) {
   const band = p.bands?.buyingPower ?? null;
   const cash = band?.basis === "cash";
-  const short = (v: number) => `${Math.round(v)}`;
-  const rows = (limits?.rows ?? []).filter((r) => r.id !== "buying_power");
+  const pctBand = band ? asPercent(band) : null;
+  const places = placesApart(pctBand?.value ?? null, [pctBand?.high ?? null], 0);
+  const cap = pctBand?.high == null ? null : `${pctBand.high.toFixed(places)}%`;
+  const used = band?.value ?? p.buyingPowerUsedPct;
+  const rows = [...cashRoomRows(p), ...limitRoomRows(limits, band?.high ?? null)];
+  const listed = [...rows.filter((r) => r.past), ...rows.filter((r) => !r.past)];
+  const unset = (limits?.rows ?? []).filter((r) => r.id !== "buying_power" && r.low === null && r.high === null).length;
+  const past = rows.filter((r) => r.past).length + (band?.inside === false ? 1 : 0);
+  const chips = [
+    ...(past > 0
+      ? [
+          <span key="past" className="chip chip-warn">
+            {past} outside
+          </span>,
+        ]
+      : []),
+    ...guidanceChips(p, "room"),
+  ];
+  const full = Math.max(pctBand?.value ?? 0, pctBand?.high ?? 0) > 100 ? undefined : 100;
   return (
-    <Card
-      title="room to act"
-      className="pf-cq"
-      help={ROOM_HELP}
-      {...headChips(band && { inside: roomInside(p) }, guidanceChips(p, "room"))}
-    >
-      <DialBeside
-        dial={
-          band && band.high !== null ? (
-            <BandDial
-              band={asPercent(band)}
-              unit="% of net liq used"
-              label="buying power"
-              signedScale={false}
-              fmt={(v) => v.toFixed(0)}
-              tick={short}
-            />
-          ) : (
-            <p className="muted">no VIX reading, so no cap to set it against</p>
-          )
-        }
-      >
-        <ul className="pf-targets">
-          <li>
-            <span>buying power cap</span>
-            <span className="num">
-              {band?.high == null ? "—" : `${Math.round(band.high * 100)}%`}
-              {cash ? " · cash account" : band?.vix != null ? ` · VIX ${band.vix.toFixed(1)}` : ""}
-            </span>
-          </li>
-          {cashRoomRows(p).map((r) => (
-            <li key={r.label}>
-              <span>{r.label}</span>
-              <span className="num">
-                {r.value} <BandChip inside={r.inside} />
-              </span>
-            </li>
-          ))}
-          {rows.map((r) => (
-            <li key={r.id}>
-              <span>{r.label}</span>
-              <span className="num">
-                {limitValue(r.value, r.unit)} / {limitText(r)} <span className={limitChip(r.state)}>{r.state}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </DialBeside>
+    <Card title="Room to act" collapseKey="room to act" help={ROOM_HELP} warnings={chips.length ? chips : undefined}>
+      <Lead value={used === null ? "—" : `${(used * 100).toFixed(places)}%`} unit="of net liq used">
+        {cap === null
+          ? "no VIX reading, so no cap to set it against"
+          : `${band?.inside == null ? "against" : band.inside ? "under" : "over"} the ${cap} cap ${
+              cash ? "for a cash account" : band?.vix != null ? `at VIX ${band.vix.toFixed(1)}` : ""
+            }`.trimEnd()}
+      </Lead>
+      {pctBand && cap !== null ? (
+        <BandLine
+          band={pctBand}
+          label="buying power, percent of net liq used"
+          signedScale={false}
+          reach={full}
+          fmt={(v) => `${v.toFixed(places)}%`}
+          highTick={`${cap} cap`}
+        />
+      ) : null}
+      {listed.length > 0 ? (
+        <table className="pa-limits">
+          <thead>
+            <tr>
+              <th scope="col">Your limits</th>
+              <th scope="col">Now</th>
+              <th scope="col">Allowed</th>
+              <th scope="col">
+                <span className="visually-hidden">State</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {listed.map((r) => (
+              <tr key={r.label}>
+                <th scope="row">{r.label}</th>
+                <td>{r.now}</td>
+                <td className="pa-allowed">{r.allowed}</td>
+                <td className="pa-state">
+                  {r.past ? <span className="chip chip-warn">outside</span> : r.note ? <span className="chip muted">{r.note}</span> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
       <BoxButtons>
-        <BoxButton id="overTime">over time</BoxButton>
-        <BoxButton id="limits">your limits and ruleset</BoxButton>
+        <BoxButton id="overTime">Over time</BoxButton>
+        {unset > 0 ? <BoxButton id="limits">{unset} with no limit set</BoxButton> : null}
+        <BoxButton id="limits">Your limits and ruleset</BoxButton>
       </BoxButtons>
     </Card>
   );
@@ -945,7 +1107,7 @@ export const INCOME_HELP: CardHelpContent = {
   title: "Reading income",
   body: (
     <>
-      <HelpSection title="The dial">
+      <HelpSection title="The line">
         <p>
           Theta as a share of net liq per day, against the theta band. The band reads theta without the legs about to expire, so a leg's
           last days do not make the book look better paid than it is.
@@ -971,10 +1133,10 @@ export function directionHelp(p: ManagePortfolio): CardHelpContent {
     title: "Reading direction",
     body: (
       <>
-        <HelpSection title="The dial">
+        <HelpSection title="The line">
           <p>
             Beta-weighted delta: each position's delta times its name's beta, in {p.benchmark ?? "SPY"} shares, using the broker's beta.
-            Long and short carry no colour, since neither is a verdict.
+            Long and short carry no color, since neither is a verdict.
           </p>
         </HelpSection>
         <HelpSection title="The band">
@@ -982,7 +1144,7 @@ export function directionHelp(p: ManagePortfolio): CardHelpContent {
             {basis === "theta"
               ? "Scaled by theta, so a book paid more may lean further."
               : "Scaled by net liq: its floor, used when there is too little theta to scale by."}{" "}
-            Amber comes only from manage's own in/out flag, never from where the needle sits.
+            Amber comes only from manage's own in/out flag, never from where the marker sits.
           </p>
         </HelpSection>
         <HelpSection title="Times the account">
@@ -1029,7 +1191,7 @@ export const STRESS_HELP: CardHelpContent = {
       <HelpSection title="Break-even move">
         <p>
           The move in a day at which a day's theta is gone (short gamma), or that the book needs to earn its theta back (long gamma). Hover
-          it for the implied and realised moves.
+          it for the implied and realized moves.
         </p>
       </HelpSection>
       <HelpSection title="The graph">
@@ -1048,7 +1210,7 @@ export function contributionHelp(figure: "bwd" | "theta"): CardHelpContent {
         <HelpSection title="The bars">
           <p>
             {figure === "bwd"
-              ? "Each name's beta-weighted delta, biggest first. A ⚠ marks a name whose broker beta disagrees with its own correlation, so its delta may be misstated."
+              ? "Each name's beta-weighted delta, biggest first. A ⚠, and the beta check chip, mark a name whose broker beta disagrees with its own correlation, so its delta may be misstated."
               : "Each name's theta per day, biggest first, without the legs about to expire."}
           </p>
         </HelpSection>
@@ -1056,7 +1218,7 @@ export function contributionHelp(figure: "bwd" | "theta"): CardHelpContent {
           <p>The names past the first five are summed into one row, so the rows add up to the book. Every name opens under every name.</p>
         </HelpSection>
         <HelpSection title="Against the broker's model">
-          <p>Our figures beside the same sums on the broker's own greeks; its button carries the gap.</p>
+          <p>Our figures beside the same sums on the broker's own greeks; its link carries the gap.</p>
         </HelpSection>
       </>
     ),
@@ -1067,21 +1229,21 @@ export const ROOM_HELP: CardHelpContent = {
   title: "Reading room to act",
   body: (
     <>
-      <HelpSection title="The dial">
+      <HelpSection title="The line">
         <p>
           Buying power used as a share of net liq. On margin the cap rises with VIX, since premium is richer then, and less room means less
           to adjust with when the market moves.
         </p>
         <p>
           A cash account or IRA holds each short put's full strike and each spread's most it can lose, and neither grows when the market
-          moves, so it has a flat total cap that keeps cash free to sell after a volatility spike. It is judged in parts beside the dial:
-          the stock the short puts and shares amount to, what the spreads can lose, and a fall with volatility up.
+          moves, so it has a flat total cap that keeps cash free to sell after a volatility spike. It is judged in parts under the line: the
+          stock the short puts and shares amount to, what the spreads can lose, and a fall with volatility up.
         </p>
       </HelpSection>
       <HelpSection title="Your limits">
         <p>
-          Each measure beside the limit it is judged against, and manage's word on it. The full list and the ruleset open under your limits
-          and ruleset.
+          Each measure, where it is now and what is allowed, the ones past their limit first and in amber. A measure with no limit set is
+          left to the full list, which opens with the ruleset under your limits and ruleset.
         </p>
       </HelpSection>
       <GuideLink to="/help/live#portfolio" />

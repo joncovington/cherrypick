@@ -2,7 +2,6 @@ import { LivePage, useLiveFlies } from "../../pages/Live/LivePage";
 import { PmccPage, PortfolioPage, PositionsPage, WheelPage } from "../../pages/Live/ManagePage";
 import { LiveTodayPage, suiteBadgeText, useLiveToday } from "../../pages/Live/LiveTodayPage";
 import { LoopPill } from "../../components/ScopeBar";
-import { AlertDaemonChip } from "../../components/AlertDaemonChip";
 import { LIVE_ACCOUNT_WIDE } from "../../lib/visibility";
 import { ModuleFrame } from "../ModuleFrame";
 import type { SlideDef } from "../types";
@@ -20,9 +19,6 @@ import type { LiveFliesPayload } from "@console/shared";
  * the only live loop, beside `meic`. The same day `today` became the all-loops summary, first: one row
  * per live loop (flies, meic, bwb), the attention list and the suite totals, with a suite badge in
  * the header ("2 armed · HALTED") rather than one loop's.
- *
- * The flies order-alert daemon's chip sits in the header on every tab (2026-10-16), moved here
- * when the Overview page that carried it was removed and `/` began redirecting to this page.
  *
  * 2026-10-18: the `manage` tab split in two, after `today`: `positions` (each trade's action, actions
  * first) and `portfolio` (the account as one book). Both are account-wide, so they carry the suite
@@ -124,7 +120,6 @@ export function LiveLightbox({ slide }: { slide: string }) {
       session={null}
       badge={today ? <SuiteBadge /> : <ArmBadge />}
       loopPill={today ? undefined : <LivePill />}
-      headerControls={<AlertDaemonChip />}
     />
   );
 }

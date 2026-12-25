@@ -101,8 +101,8 @@ Live › positions (the same question sits on its card, and a table row carries 
 evaluation says today beside what it would say if the put were a wheel, and you choose *Wheel* or *Not a
 wheel*. The answer is saved at once for that trade and read at the next evaluation. Until then the put keeps
 its stop.
-A card with nothing to show is left off the tab. **How much has it made?** is a ledger of puts, calls, shares and dividends. **How does
-each cycle stand?** is a card per name with its net, breakeven, days, shares and the short it holds. **What
+A section with nothing to show is left off the tab. **How much has it made?** is a ledger of puts, calls, shares and dividends. **How does
+each cycle stand?** is a card per name with its net, a line marking the price against the breakeven and the strike, the short it holds, and its shares and days. **What
 would a trade do?** is a payoff for a trade you are thinking of.
 
 A cycle that cannot be rebuilt from your history is `unreconciled`. Its figures are shown as far as the

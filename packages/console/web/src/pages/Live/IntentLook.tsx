@@ -10,7 +10,7 @@ import { intentLabel } from "./stripAnswer";
  * Live → pmcc's needs a look: the call diagonals manage still asks whether they are a PMCC
  * (`attention.intent`, one per open question), one row each with its legs, manage's suggestion and why, and
  * a link to the trade's Intent tab on positions (the account rides along, so the trade is found on a
- * multi-account page). The wheel's puts are surfaced on Live → wheel (the chip and the "no intent yet" card),
+ * multi-account page). The wheel's puts are surfaced on Live → wheel (the needs-a-look list's chip and "no intent yet" lines),
  * which carries their cash and days; this is the diagonals' counterpart. The console works out none of it,
  * and nothing here saves or applies an answer.
  */

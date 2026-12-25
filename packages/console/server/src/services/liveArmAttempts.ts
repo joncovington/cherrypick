@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ArmAttempt, ArmableLoop } from "@console/shared";
 import type { ConsoleConfig } from "../config.js";
-import { readArmedToday, runArm, type CommandOutcome } from "./liveArmingBridge.js";
+import { loginOf, readArmedToday, runArm, type CommandOutcome } from "./liveArmingBridge.js";
 
 /**
  * An arm, run by the server and not by the request, so the person may leave the page.
@@ -128,8 +128,16 @@ export function jobTicking(job: SupervisorJob | null, now: number): boolean {
   return !Number.isNaN(t) && t > now;
 }
 
-const needsSupervisor = (loop: ArmableLoop): boolean => loop === "meic";
-const JOB_OF: Record<ArmableLoop, string | null> = { meic: "meic-live", ladder: null };
+/** The supervisor job an arm waits for: `meic-live`, or `meic-live.<login>`. The ladder's and earnings'
+ *  arms wait for none: earnings' `--arm` refuses by itself with no supervisor or no declared job, and its
+ *  registry row has no `next_run` until the job's first tick, so waiting on one would report a good arm
+ *  as a failure. */
+function jobOf(loop: ArmableLoop): string | null {
+  if (loop === "meic") return "meic-live";
+  const login = loginOf(loop);
+  return login === null ? null : `meic-live.${login}`;
+}
+const needsSupervisor = (loop: ArmableLoop): boolean => jobOf(loop) !== null;
 
 /** Open an attempt, or hand back the one already running for this loop. */
 export function beginAttempt(
@@ -189,7 +197,7 @@ export async function runAttempt(config: ConsoleConfig, a: ArmAttempt): Promise<
       message: needsSupervisor(a.loop) ? "Arm record written. Waiting for the supervisor." : "Arm record written. Checking the loop.",
       detail: out.warning === null ? [] : [out.warning],
     });
-    const job = JOB_OF[a.loop];
+    const job = jobOf(a.loop);
     const deadline = deps.now().getTime() + deps.waitMs;
     let last: Awaited<ReturnType<typeof readArmedToday>> = { ok: false, armed: false, session: a.session, error: null };
     for (;;) {

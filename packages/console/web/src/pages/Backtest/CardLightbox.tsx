@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type TouchEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ModalShell } from "../../components/ModalShell";
+import { TabStrip } from "../../components/TabStrip";
 
 /**
  * The Backtest page's lightbox (2026-11-03): every tab's cards open one. A fixed head (kicker, title,
@@ -69,7 +70,7 @@ export function LightboxFrame<T extends string>({
           <IconButton label="Close" onClick={onClose} path="M6 6l12 12M18 6L6 18" />
         </div>
         {tabs.length > 1 ? (
-          <div className="study-tabs" role="tablist" aria-label="Detail">
+          <TabStrip label="Detail">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -85,7 +86,7 @@ export function LightboxFrame<T extends string>({
                 {t.badge ? <span className="chip chip-warn study-tab-badge">{t.badge}</span> : null}
               </button>
             ))}
-          </div>
+          </TabStrip>
         ) : (
           <div className="study-tabs" />
         )}

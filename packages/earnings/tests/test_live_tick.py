@@ -357,6 +357,48 @@ def test_a_stale_or_finished_arm_is_removed_before_any_read(broker, day, hhmm):
     assert out.get("disarmed") is True and live_loop.arm_date() is None and broker.calls == []
 
 
+def stand(day="2027-01-11"):
+    stamp = {"persists": True, "dry_run": True}
+    live.write_arm_record("earnings", date=day, at=f"{day}T09:00:00-05:00", armed_by="test", stamp=stamp)
+
+
+def test_a_standing_arm_enters_on_a_later_day_and_outlives_the_close(broker, paper):
+    paper(row("AAA"))
+    stand()
+    cfg = config(arm_persists=True)
+    assert tick(broker, cfg=cfg, paper=paper)["armed_today"] is True and len(broker.placed) == 1
+    broker.calls.clear()
+    out = tick(broker, "16:00", cfg=cfg, paper=paper)
+    assert out["armed_today"] is False and "disarmed" not in out and broker.calls == []
+    assert live_loop.arm_date() == "2027-01-11" and len(broker.placed) == 1
+    assert tick(broker, "10:00", day=NEXT, cfg=cfg)["armed_today"] is True
+
+
+@pytest.mark.parametrize(
+    ("live_keys", "day", "reason"),
+    [
+        ({"arm_persists": False}, "2027-01-11", "record_not_today"),
+        ({"arm_persists": True, "dry_run": False}, "2027-01-11", "dry_run_went_live"),
+        ({"arm_persists": True, "dry_run": False}, DAY, "dry_run_went_live"),
+        ({"arm_persists": True, "enabled": False}, "2027-01-11", "switched_off"),
+        ({"arm_persists": True, "gate0_confirmed": ""}, "2027-01-11", "switched_off"),
+    ],
+)
+def test_a_standing_arm_ends_when_a_person_changes_what_it_was_given_for(broker, live_keys, day, reason):
+    stand(day)
+    out = tick(broker, "10:00", cfg=config(**live_keys))
+    assert out.get("disarmed") is True and live_loop.arm_date() is None and broker.calls == []
+    assert live.arm_events("earnings")[-1]["reason"] == reason
+
+
+def test_a_bad_limit_or_an_unreadable_suite_config_does_not_end_a_standing_arm(broker):
+    stand()
+    tick(broker, "10:00", cfg=config(arm_persists=True, max_trade_dollars=None))
+    home.config_path().write_text("{", encoding="utf-8")
+    tick(broker, "10:01", cfg=config(arm_persists=True))
+    assert live_loop.arm_date() == "2027-01-11"
+
+
 @pytest.mark.parametrize("why", ["unarmed", "halted", "half_day", "no_limits"])
 def test_entries_stop_and_exits_do_not(broker, paper, why):
     """Each entry-only gate, closed while a position is held whose profit target is met."""

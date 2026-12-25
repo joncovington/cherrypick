@@ -148,7 +148,7 @@ changes its next scheduled run. To stop it happening again, see [always-on-machi
 
 ### The broker login has expired
 
-Signs: `doctor` shows `broker/keyring` as `FAIL`, the `streamer` chip goes red and stays red, or
+Signs: `doctor` shows `broker/keyring` as `FAIL`, a red `streamer` reading stays in the top bar, or
 `logs/streamer/streamer.log` says `Missing credentials`. Store the login again:
 
 ```

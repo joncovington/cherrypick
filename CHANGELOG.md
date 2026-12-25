@@ -13,12 +13,23 @@ beyond the latest release.
 
 ### In detail
 
+- **Live today lists the live loops, with the picked one's card beside the list.** Every module with a live
+  path that is switched on is a row: its arm, dry-run state and net today. Earnings is new there, with its
+  journal of dry runs as its orders. With `live_arming` on, every enabled live loop has a working arm
+  switch, earnings and further MEIC logins included; one that is off shows its switch locked, and why.
+- **A merge no longer spoils a study's re-run unless it touches that study's code.** `reproduce_studies.py`
+  refused to record a re-run when any package changed while it ran. It now reads which packages the
+  study reaches and asks only about those, and `accept` takes a run refused that way when the code it
+  runs on never moved. A study whose reach cannot be read still counts every package.
 - **Earnings has a live path for iron condors that sends no order.** It ships off and in dry-run: switched
   on and armed for the day, it asks the broker for a dry run of each condor it would trade and journals
   the answer. The supervisor's `earnings-live` job runs it. **Config to add by hand:** copy `live_db`
   and the `live` block of `modules.earnings` from `packages/orchestrator/config.example.json` into your
   suite config; without the block nothing runs and `--arm` refuses. It does not change which account
   the account alerts watch.
+- **The earnings arm can stand.** With `live.arm_persists` true in the earnings config, the next
+  `--arm --confirm YES` holds every trading day until you disarm it. It ships false, so an arm stays
+  per-day; only a hand edit changes it. A standing arm given in dry-run ends if `live.dry_run` goes false.
 - **Automations can say whether one is ready to switch on.** `automations cli readiness` answers three
   things per automation: a finished explore run of it as saved, a pinned reference, and the calendar
   speaking today for the labels its skips read. `backtest read automation-specs` gives it the finished

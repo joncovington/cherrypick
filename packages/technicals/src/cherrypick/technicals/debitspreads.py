@@ -10,9 +10,11 @@ rank.
 - **Expiry:** the 30-45 day monthly (the income chains' `cs` block, the 28-63 fallback marked).
 - **Long:** the out-of-the-money option nearest `LONG_DELTA`, within the lists' delta tolerance. The
   chains quote no in-the-money strike.
-- **The width ladder** (`widths`, narrowest first): every listed strike beyond the long whose max
-  profit is at least `MIN_REWARD` times the debit. This file cannot see an account, so no width is
-  dropped for its dollar size: a reader picks the widest that fits manage's `debit_spread_budget`.
+- **The width ladder** (`widths`, narrowest first): every listed strike beyond the long, out to the one
+  nearest `SHORT_DELTA`, whose max profit is at least `MIN_REWARD` times the debit. A short further out
+  pays for almost none of the long, so its spread is a plain option in all but name. This
+  file cannot see an account, so no width is dropped for its dollar size: a reader picks the widest that
+  fits manage's `debit_spread_budget`.
 
 Prices are per share at the WORKING price (`legbars.structure_prices`), mid and natural beside it,
 before fees. `debit` is what is paid, stored positive. `max_loss` and `max_profit_dollars` are
@@ -30,6 +32,7 @@ from . import creditspreads
 
 IV_RANK_MAX = 20.0
 LONG_DELTA = 0.45
+SHORT_DELTA = 0.25  # the furthest short: item 172's, 0.20 under the long
 MIN_REWARD = 1.0
 TESTED = (
     "no tested edge: no setup passed item 17 (2026-10-25); item 172 is the test of these entries by IV rank"
@@ -64,9 +67,21 @@ def rung(long: dict, short: dict, bars: dict | None) -> dict | None:
     }
 
 
+def shorts(long: dict, pool: list[dict]) -> list[dict]:
+    """The strikes the long may be sold against, nearest first: out to the one nearest `SHORT_DELTA`,
+    and none under it when that one is outside the delta tolerance."""
+    from . import incomelists
+
+    out = creditspreads.beyond(pool, long)
+    last = min(out, key=lambda o: abs(abs(o["delta"]) - SHORT_DELTA), default=None)
+    end = incomelists.within(last, SHORT_DELTA)
+    floor = min(SHORT_DELTA, abs(end["delta"])) if end else SHORT_DELTA
+    return [o for o in out if abs(o["delta"]) >= floor]
+
+
 def ladder(long: dict, pool: list[dict], bars: dict | None) -> list[dict]:
-    """Every width beyond the long that pays the reward floor, narrowest first."""
-    rungs = (rung(long, o, bars) for o in creditspreads.beyond(pool, long))
+    """Every width to one of `pool`'s shorts that pays the reward floor, narrowest first."""
+    rungs = (rung(long, o, bars) for o in pool)
     return [r for r in rungs if r is not None and r["max_profit"] >= MIN_REWARD * r["debit"]]
 
 
@@ -119,7 +134,11 @@ def build_rows(
         if long is None:
             drops.append("no priced option out of the money")
             continue
-        widths = ladder(long, priced, bars)
+        pool = shorts(long, priced)
+        if not pool:
+            drops.append(f"no short near {SHORT_DELTA:g} delta or over")
+            continue
+        widths = ladder(long, pool, bars)
         if not widths:
             drops.append("no width pays the reward floor")
             continue
@@ -169,9 +188,11 @@ def rule() -> dict[str, Any]:
         "recent_sessions": creditspreads.RECENT,
         "iv_rank_max": IV_RANK_MAX,
         "long_delta": LONG_DELTA,
+        "short_delta": SHORT_DELTA,
         "delta_tolerance": incomerules.DELTA_TOLERANCE,
         "min_reward": MIN_REWARD,
-        "widths": "every listed strike beyond the long whose max profit is at least the reward floor",
+        "widths": "every listed strike beyond the long, out to the one nearest the short delta, whose "
+        "max profit is at least the reward floor",
         "price": "working (halfway between the mid and the natural fill), before fees",
         "half_days": "no rows on an early-close session",
         "tested": TESTED,

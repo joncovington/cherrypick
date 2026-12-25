@@ -147,6 +147,30 @@ def test_a_width_paying_less_than_the_reward_floor_is_no_rung(monkeypatch):
     assert _drops() == {"no width pays the reward floor": 1}
 
 
+def _shorts(chain=None, signals=LONG):
+    return [abs(w["short"]["delta"]) for w in _row(_entry(chain), signals=signals)["widths"]]
+
+
+@pytest.mark.parametrize("signals", [LONG, SHORT])
+def test_the_ladder_ends_at_the_short_nearest_its_delta(signals):
+    right = "C" if signals is LONG else "P"
+    row = _row(signals=signals)
+    from cherrypick.technicals.incomelists import nearest, priced
+
+    want = nearest(priced(_chain(), 100.0, DTE), right, debitspreads.SHORT_DELTA, 100.0)
+    assert row["widths"][-1]["short"]["strike"] == want["strike"]
+    assert min(_shorts(signals=signals)) >= debitspreads.SHORT_DELTA - incomerules.DELTA_TOLERANCE
+
+
+def test_a_short_far_under_its_delta_is_no_rung_even_when_it_is_the_nearest_listed():
+    full = [k for k in range(60, 141)]
+    row = _row()
+    long = row["long"]["strike"]
+    # Only far strikes listed beyond the long: the nearest to 0.25 delta is well under it.
+    coarse = _chain(strikes=[k for k in full if k <= long or k >= long + 12])
+    assert _drops(_entry(coarse)) == {"no short near 0.25 delta or over": 1}
+
+
 def test_no_rung_is_dropped_for_its_dollar_size():
     # A $1,000 stock: every rung costs far more than a small account could pay, and all are written.
     chain = _chain(spot=1000.0, strikes=range(700, 1301, 20))
@@ -254,4 +278,5 @@ def test_the_file_states_the_rule(tmp_path, monkeypatch):
     rule = out["rule"]["debit_spreads"]
     assert out["version"] == 5 and done["rows"][LIST] == 1
     assert (rule["iv_rank_max"], rule["long_delta"], rule["min_reward"]) == (20, 0.45, 1.0)
+    assert rule["short_delta"] == 0.25
     assert "item 17" in rule["tested"] and "item 172" in rule["tested"]

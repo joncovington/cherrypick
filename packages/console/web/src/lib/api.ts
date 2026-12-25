@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { sessionHolidaysFor } from "./marketProfile";
 import type {
+  AlertDaemonHealth,
   AutomationsReadiness,
   EarningsHistoryPayload,
   MarketHolidaysPayload,
@@ -128,6 +129,7 @@ import type {
   FuturesTickerPayload,
   SystemDataPayload,
   SystemEnvironmentPayload,
+  TapePayload,
   SystemHealthPayload,
   SystemLogSource,
   SystemModulesPayload,
@@ -211,6 +213,15 @@ export function useStatus() {
   });
 }
 
+/** The flies order-alert daemon's health, off `/api/system`; null where the daemon is not configured. */
+export function useAlertDaemon() {
+  return useQuery<AlertDaemonHealth | null>({
+    queryKey: ["system", "alert-daemon"],
+    queryFn: async () => (await getJson<{ alertDaemon: AlertDaemonHealth | null }>("/api/system")).alertDaemon,
+    refetchInterval: 60_000,
+  });
+}
+
 /** The installed version and the cached release check. Polling asks only the console: the server
  *  asks GitHub at most every six hours, in the background, so the first answer lands a poll later. */
 /** The stock universe's build and watchlist sync, judged; a daily job, so a slow poll. */
@@ -257,7 +268,7 @@ export function useOverview() {
   });
 }
 
-/** The suite matrix (liveness, exposure, entries, evidence clock, EOD) the shell's liveness chips
+/** The suite matrix (liveness, exposure, entries, evidence clock, EOD) the top bar's problem list
  *  read -- same cadence as the per-module dashboards, since it composes their own readers. */
 export function useDesk() {
   return useQuery<DeskPayload>({
@@ -283,6 +294,15 @@ export function useFuturesTicker() {
     queryKey: ["futures-ticker"],
     queryFn: () => getJson<FuturesTickerPayload>("/api/futures-ticker"),
     refetchInterval: 300_000,
+  });
+}
+
+/** The status bar's scrolling tape: the streamer's symbols, priced from its cache, and the tape's speed. */
+export function useTape() {
+  return useQuery<TapePayload>({
+    queryKey: ["tape"],
+    queryFn: () => getJson<TapePayload>("/api/tape"),
+    refetchInterval: 5_000,
   });
 }
 

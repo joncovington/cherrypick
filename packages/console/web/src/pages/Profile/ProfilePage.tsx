@@ -291,7 +291,7 @@ function SessionColumn({
           onSelect(p.session);
         }
       }}
-      style={{ cursor: "pointer", outline: "none" }}
+      style={{ cursor: "pointer" }}
     >
       <title>{`${dayLabel(p.session)} ${monthDay(p.session)} · POC ${p.poc} · click for the letters`}</title>
       {/* the whole column is the hit area, empty rows included */}

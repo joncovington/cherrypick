@@ -273,7 +273,7 @@ Detail moved out of CLAUDE.md's Data rules. The rules there outrank it.
   reconciled once per session via `usePrefsSync`), never a react-query hook. A `?mode=` in the URL
   always outranks the preference; `useMode` states both directions.
 
-- **Market data**: the console opens its own DXLink session via the official `@tastytrade/api` SDK
+- **Market data**: the status bar's ticker tape reads the streamer's cache through `/api/tape`. For the rest, the console opens its own DXLink session via the official `@tastytrade/api` SDK
   (`quoteStreamer`). The Python streamer and `stream_cache.db` are untouched; the cache is read
   read-only as the off-hours / disconnected fallback.
   - **The feed aggregates at 1s** (`FEED_AGGREGATION_S`), not the SDK's 10s, which held every event

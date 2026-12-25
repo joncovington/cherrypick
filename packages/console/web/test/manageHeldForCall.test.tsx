@@ -240,6 +240,10 @@ describe("the positions cards", () => {
     const unread = renderToString(<PositionCard t={trade({ pnlGross: -57, pnlNet: null })} onOpen={() => undefined} />);
     expect(text(unread)).not.toContain("-$57.00");
     expect(unread).not.toContain("pos-card is-neg");
+    // A gain carries its sign, and nothing either way is gray.
+    const at = (net: number) => renderToString(<PositionCard t={trade({ pnlGross: net, pnlNet: net })} onOpen={() => undefined} />);
+    expect(at(12)).toMatch(/pos-card-pnl pnl-pos"[^>]*>\+\$12\.00/);
+    expect(at(0)).toMatch(/pos-card-pnl muted"[^>]*>\$0\.00/);
   });
 
   it("a trade's ID says when it is provisional or the survivor of a join, and nothing when settled", () => {

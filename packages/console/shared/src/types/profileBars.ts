@@ -37,7 +37,7 @@ export interface ProfileBarsPayload {
 }
 
 /**
- * NYSE full holidays from core's calendar (`python -m cherrypick.core.calendar holidays`), for the ET
+ * NYSE full holidays and 13:00 closes from core's calendar (`python -m cherrypick.core.calendar holidays`), for the ET
  * years before, of and after today. `available: false` means the bridge failed: the browser then
  * falls back to the weekend rule alone, never to "no holidays known" passed off as an answer.
  */
@@ -45,5 +45,6 @@ export interface MarketHolidaysPayload {
   available: boolean;
   years: number[];
   holidays: string[];
+  earlyCloses: string[];
   error?: string;
 }

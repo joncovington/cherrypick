@@ -12,7 +12,7 @@ order there, and a page that is not listed here is not served.
 
 ## The console
 
-- [The console at a glance](console-tour.md): the rail, the top bar, the status bar's chips, and how pages and tabs work.
+- [The console at a glance](console-tour.md): the rail, the top bar, the status bar's ticker tape, and how pages and tabs work.
 - [Live](live.md): your real account and the live loops: today, positions, portfolio, wheel and the rest.
 - [Reports](reports.md): the morning pack and its phase, the end-of-day review, and your own reports.
 - [Charts and GEX](charts-and-gex.md): the intraday and technical charts, gamma exposure, and the experimental GEX panel.

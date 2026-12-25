@@ -89,3 +89,93 @@ def test_the_queue_stamps_a_script_row_s_output(tmp_path, monkeypatch):
     assert sv.read_stamp(out)["script"] == "packages/backtest/scripts/pmcc_item36.py"
     monkeypatch.setattr(sv, "stamp", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
     assert rq.stamp_output(row) == "not stamped: disk full"
+
+
+def _tree(root: Path, files: dict[str, str]) -> list[Path]:
+    for rel, text in {"packages/earnings/src/cherrypick/earnings/db.py": "", **files}.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    return [root / "packages/backtest/scripts/x_item99.py"]
+
+
+STUDY = "packages/backtest/scripts/x_item99.py"
+CORE = "packages/core/cherrypick/core"
+MEIC = "packages/meic/src/cherrypick/meic"
+
+
+@pytest.mark.parametrize(
+    "files, found",
+    [
+        # an import of an import, absolute and relative
+        (
+            {
+                STUDY: "import cherrypick.core.a\n",
+                f"{CORE}/a.py": "from cherrypick.core import b\n",
+                f"{CORE}/b.py": "from . import c\n",
+                f"{CORE}/c.py": "from .d import X\n",
+                f"{CORE}/d.py": "X = 1\n",
+            },
+            f"{CORE}/d.py",
+        ),
+        # a module a subprocess is started with, from a module two steps in
+        (
+            {
+                STUDY: "from cherrypick.core import a\n",
+                f"{CORE}/a.py": "R = ['-m', 'cherrypick.meic.replay']\n",
+                f"{MEIC}/replay.py": "def f():\n    from cherrypick.meic import paper\n",
+                f"{MEIC}/paper.py": "",
+            },
+            f"{MEIC}/paper.py",
+        ),
+        # any module of the package a built name is written in
+        ({STUDY: "n = 1\nM = f'cherrypick.meic.arms.{n}'\n", f"{MEIC}/other.py": ""}, f"{MEIC}/other.py"),
+        # a script a script loads by name, and one a package's module names by file
+        (
+            {
+                STUDY: "B = _load('y_item98')\n",
+                "packages/backtest/scripts/y_item98.py": "import cherrypick.core.a\n",
+                f"{CORE}/a.py": "S = 'z_item97.py'\n",
+                "packages/backtest/scripts/z_item97.py": "",
+            },
+            "packages/backtest/scripts/z_item97.py",
+        ),
+        # a package named by its path
+        (
+            {
+                STUDY: "P = ROOT / 'packages' / 'meic' / 'config.example.json'\n",
+                "packages/meic/pyproject.toml": "",
+            },
+            "packages/meic/pyproject.toml",
+        ),
+    ],
+)
+def test_what_a_study_reaches_is_followed_to_the_end(tmp_path, files, found):
+    reach = sv.reached(_tree(tmp_path, files), tmp_path)
+    assert found in reach and not [f for f in reach if "earnings" in f]
+
+
+@pytest.mark.parametrize("built", ["f'cherrypick.{n}.db'", "'cherrypick.' + n"])
+def test_a_module_name_built_from_nothing_known_reaches_everything(tmp_path, built):
+    files = {STUDY: "import cherrypick.core.a\n", f"{CORE}/a.py": f"n = 'x'\nM = {built}\n"}
+    assert sv.reached(_tree(tmp_path, files), tmp_path) is None
+
+
+def test_a_progress_label_in_a_package_is_not_a_script(tmp_path):
+    files = {
+        STUDY: "import cherrypick.core.a\n",
+        f"{CORE}/a.py": "L = 'y_item98'\n",
+        "packages/backtest/scripts/y_item98.py": "",
+    }
+    assert sv.reached(_tree(tmp_path, files), tmp_path) == [STUDY, f"{CORE}/a.py"]
+
+
+def test_the_meic_studies_reach_the_replay_and_the_engine_but_no_live_module_elsewhere():
+    root = Path(__file__).resolve().parents[3]
+    reach = sv.reached([root / "packages/backtest/scripts/meic_wing_width_item43.py"], root)
+    assert {f.split("/")[1] for f in reach} == {"backtest", "core", "flies", "meic"}
+    assert {
+        f"{MEIC}/replay.py",
+        f"{MEIC}/tt.py",
+        "packages/backtest/src/cherrypick/backtest/runner.py",
+    } <= set(reach)

@@ -11,7 +11,19 @@ import type {
   ManageWheelCheck,
   ManageWheelCycle,
 } from "@console/shared";
-import { CYCLE_TABS, CycleBody, cycleKey, cyclesIn, NO_WHEEL, WheelCards, wheelHolding } from "../src/pages/Live/WheelCards";
+import {
+  CYCLE_TABS,
+  CycleBody,
+  cycleKey,
+  CycleCard,
+  cyclesIn,
+  cycleBoxId,
+  NO_WHEEL,
+  PriceLine,
+  standWords,
+  WheelCards,
+  wheelHolding,
+} from "../src/pages/Live/WheelCards";
 import { writePref } from "../src/lib/prefs";
 import { scoped } from "../src/pages/Live/AttentionCard";
 import { aligned, inView, tables } from "./viewTables";
@@ -272,25 +284,25 @@ describe("the wheel tab", () => {
     for (const w of [wheel({ cycles: [] }), wheel({ cycles: [], error: "the trade history is the designated account's" })]) {
       const out = render(account(w));
       expect(out).not.toContain(NO_WHEEL);
-      expect(out).not.toContain("each cycle");
+      expect(out).not.toContain("How does each cycle stand?");
     }
   });
 
   it("an evaluation from before the wheel view shows no cycles section either", () => {
     const out = render(account(null));
     expect(out).not.toContain("written before the wheel view");
-    expect(out).not.toContain("each cycle");
+    expect(out).not.toContain("How does each cycle stand?");
   });
 
   it("keeps the cycles section for a name left out or a flagged delivery, with no cycle", () => {
     const out = render(account(wheel({ cycles: [], leftOut: ["SPX"] })));
-    expect(out).toContain("each cycle");
+    expect(out).toContain("How does each cycle stand?");
     expect(out).toContain("left out, cash-settled");
   });
 
   it("an open cycle shows manage's money in the suite's layout, its check and its wheel rules", () => {
     const out = render(account(wheel()));
-    expect(out).toContain("XYZ · wheel");
+    expect(out).toContain("XYZ ? ");
     expect(out).toContain("net cash +$100.00");
     expect(out).toContain("fees paid $1.10");
     expect(out).toContain("breakeven 49.01 a share (put strike less net cash)");
@@ -410,10 +422,10 @@ describe("the wheel tab", () => {
 
   it("lists history rows outside any cycle, and nothing when there are none", () => {
     const out = render(account(wheel({ outside: { ABC: ["2026-10-02 sold 1 2026-11-20 60C, no shares behind it"], DEF: [] } })));
-    expect(out).toContain("history outside any cycle");
+    expect(out).toContain("History outside any cycle");
     expect(out).toContain("ABC: 2026-10-02 sold 1 2026-11-20 60C, no shares behind it");
     expect(out).not.toContain("DEF:");
-    expect(render(account(wheel()))).not.toContain("history outside any cycle");
+    expect(render(account(wheel()))).not.toContain("History outside any cycle");
   });
 
   it("a cycle flat at a loss reads as waiting for a put, counted apart from the open ones", () => {
@@ -422,7 +434,7 @@ describe("the wheel tab", () => {
     expect(out).toContain("open 1");
     expect(out).toContain("waiting 1");
     // When it went flat (its last event), and that it holds nothing: it is not a live position.
-    expect(out).toContain("flat since 2026-10-01 · holds nothing · waiting for a put");
+    expect(out).toContain("Flat since 2026-10-01, holds nothing");
   });
 
   it("says once which cash-settled index names were left out, and nothing when none were", () => {
@@ -502,18 +514,18 @@ describe("the wheel tab, laid out by question", () => {
       names: [{ underlying: "XYZ", pnlNow: 5, breakevens: [49], grid: [], curves: [], legs: [], spot: 50, iv: null, model: null } as never],
     };
     const out = text(page(a));
-    expect(out.indexOf("needs a look")).toBeLessThan(out.indexOf("each cycle"));
+    expect(out.indexOf("What needs a look?")).toBeLessThan(out.indexOf("How does each cycle stand?"));
     expect(out).not.toContain("what if");
     expect(out).not.toContain("payoff");
-    expect(out).toContain("shorts near their strike");
+    expect(out).toContain("near its strike");
   });
 
   it("a cycle is a parent card: net, breakeven, days and today's short, with its history behind a button", () => {
     const html = page(account(wheel()));
     const out = text(html);
-    expect(out).toContain("XYZ · wheel");
-    expect(out).toContain("-$21.10 net · breakeven 49.01 a share");
-    expect(out).toContain("short 2026-11-20 50P · 38 dte");
+    expect(out).toContain("XYZ ? ");
+    expect(out).toContain("-$21.10 net XYZ at ");
+    expect(out).toContain("short option 2026-11-20 50P expires in 38 days");
     // What moved into the lightbox: the history table, the money and the rules are not on the page.
     expect(html).not.toContain("<table");
     expect(out).not.toContain("wheel.tested");
@@ -530,6 +542,74 @@ describe("the wheel tab, laid out by question", () => {
   it("a cycle's lightbox has history, money and P&L, and rules", () => {
     expect(CYCLE_TABS.map((t) => t.label)).toEqual(["history", "money & P&L", "wheel rules"]);
     expect(cycleKey(cycle())).toBe("XYZ-2026-10-01");
+  });
+
+  it("opens each of the three from its own link, the tab in the address", () => {
+    const at = (route: string) =>
+      text(
+        renderToString(
+          <MemoryRouter initialEntries={[route]}>
+            <WheelCards a={account(wheel())} />
+          </MemoryRouter>,
+        ),
+      );
+    const out = at("/live/wheel");
+    for (const l of ["History ›", "Money ›", "Rules ›"]) expect(out).toContain(l);
+    expect(cycleBoxId(cycle(), "history")).toBe("XYZ-2026-10-01");
+    expect(cycleBoxId(cycle(), "money")).toBe("XYZ-2026-10-01:money");
+  });
+
+  it("marks the price against the breakeven, amber on manage's flag alone", () => {
+    const line = (over: Partial<ManageWheelCheck>) => renderToString(<PriceLine c={cycle({ today: [check(over)] })} />);
+    // Over the strike and flagged; under it and not: the flag decides.
+    expect(line({ spot: 60, tested: true })).toContain("pa-line-mark is-out");
+    expect(line({ spot: 45, tested: false })).not.toContain("is-out");
+    expect(line({ spot: 60, tested: false })).toContain("49.01 even");
+    // Nothing to place: no price, or no breakeven.
+    expect(line({ spot: null })).toBe("");
+    expect(renderToString(<PriceLine c={cycle({ breakeven: null })} />)).toBe("");
+  });
+
+  it("draws the tested short's strike, else the nearest one's", () => {
+    const line = (...today: ManageWheelCheck[]) => renderToString(<PriceLine c={cycle({ today })} />);
+    const far = check({ strike: 40, spot: 61, tested: false });
+    const near = check({ strike: 65, spot: 61, tested: false });
+    expect(line(far, near)).toContain("65 strike");
+    const tested = line(near, { ...far, tested: true });
+    expect(tested).toContain("40 strike");
+    expect(tested).toContain("is-out");
+  });
+
+  it("says a short manage could not judge has no price, beside one it could", () => {
+    const card = (...flags: Array<boolean | null>) =>
+      text(
+        renderToString(
+          <MemoryRouter>
+            <CycleCard c={cycle({ today: flags.map((tested) => check({ tested })) })} />
+          </MemoryRouter>,
+        ),
+      );
+    expect(card(false, null)).toContain("no price");
+    expect(card(false, false)).not.toContain("no price");
+    expect(card(true, null)).not.toContain("no price");
+  });
+
+  it("says where the stock is against the breakeven, and why there is none", () => {
+    expect(standWords(cycle({ today: [check({ spot: 45 })] }))).toBe("XYZ at 45.00, below its 49.01 breakeven");
+    expect(standWords(cycle({ today: [check({ spot: 60 })] }))).toBe("XYZ at 60.00, above its 49.01 breakeven");
+    expect(standWords(cycle({ today: [] }))).toBe("Breakeven 49.01 a share");
+    expect(standWords(cycle({ status: "complete", calledAway: 100, end: "2026-11-20" }))).toBe("Called away 2026-11-20");
+  });
+
+  it("heads each account's wheel with its name only where the page shows several", () => {
+    const draw = (named: boolean) =>
+      renderToString(
+        <MemoryRouter>
+          <WheelCards a={account(wheel())} named={named} />
+        </MemoryRouter>,
+      );
+    expect(draw(true)).toContain('class="wh-account"');
+    expect(draw(false)).not.toContain('class="wh-account"');
   });
 });
 
@@ -551,9 +631,9 @@ describe("the wheel tab's state choice and rows", () => {
 
   it("opens on what is running now, with every state counted", () => {
     const out = page("/live/wheel");
-    expect(out).toContain("AAA · wheel");
-    expect(out).toContain("BBB · wheel");
-    expect(out).not.toContain("CCC · wheel");
+    expect(out).toContain("AAA ? ");
+    expect(out).toContain("BBB ? ");
+    expect(out).not.toContain("CCC ? ");
     for (const s of ["active 2", "open 1", "waiting 1", "complete 1", "all 3"]) expect(out).toContain(s);
     // No unreconciled cycle, so no choice for one.
     expect(out).not.toContain("unreconciled 0");
@@ -561,9 +641,9 @@ describe("the wheel tab's state choice and rows", () => {
 
   it("takes the state from the URL", () => {
     const out = page("/live/wheel?state=complete");
-    expect(out).toContain("CCC · wheel");
-    expect(out).not.toContain("AAA · wheel");
-    expect(page("/live/wheel?state=all")).toContain("CCC · wheel");
+    expect(out).toContain("CCC ? ");
+    expect(out).not.toContain("AAA ? ");
+    expect(page("/live/wheel?state=all")).toContain("CCC ? ");
     expect(page("/live/wheel?state=waiting", [cycles[0]!])).toContain("No waiting cycles.");
   });
 
@@ -582,9 +662,9 @@ describe("the wheel tab's state choice and rows", () => {
         </MemoryRouter>,
       );
       expect(html.match(/class="tr-row"/g)?.length).toBe(2);
-      expect(text(html)).toContain("wheel · since 2026-10-01");
+      expect(text(html)).toContain("since 2026-10-01");
       // Closed rows hold no card.
-      expect(text(html)).not.toContain("AAA · wheel");
+      expect(text(html)).not.toContain("AAA ? ");
     } finally {
       void writePref("view.wheel", "cards");
     }

@@ -248,6 +248,10 @@ describe("studies tab", () => {
     expect(out.match(/study-segment is-done/g)).toHaveLength(1);
     expect(out.match(/study-segment is-queued/g)).toHaveLength(1);
     expect(out).not.toContain(" running<");
+    // The light round the edge is for a job running now, so a queued one has none.
+    expect(out).not.toContain('class="beam"');
+    const started = waiting.tasks.map((t) => (t.status === "queued" ? { ...t, status: "running" as const } : t));
+    expect(tiles([{ ...waiting, tasks: started }])).toContain('class="beam"');
   });
 
   it("a declared tile shows what it expects instead of a verdict", () => {

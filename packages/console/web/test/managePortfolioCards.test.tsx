@@ -13,6 +13,7 @@ import type {
 import { AddingTradesCard, IncomeCard, netPrice, perTradeCap } from "../src/pages/Live/IncomeCard";
 import {
   BandDial,
+  BandLine,
   BrokerCheckBody,
   ContributionBars,
   DeltaIdeasBody,
@@ -193,6 +194,37 @@ describe("BandDial", () => {
   });
 });
 
+describe("BandLine", () => {
+  const line = (band: Parameters<typeof BandLine>[0]["band"], over = {}) => render(<BandLine band={band} label="delta" {...over} />);
+
+  it("takes amber from the reading's flag, never from where the marker sits", () => {
+    // 5.85 sits inside -21.84..32.76 numerically; the flag says outside, and the flag wins.
+    expect(line({ low: -21.84, high: 32.76, value: 5.85, inside: false })).toContain("pa-line-mark is-out");
+    expect(line({ low: -21.84, high: 32.76, value: 99, inside: true })).not.toContain("is-out");
+  });
+
+  it("holds the marker on the scale and says the true figure", () => {
+    const html = line({ low: -5, high: 5, value: 1e6, inside: false }, { reach: 10 });
+    expect(html).toContain("left:100.00%");
+    expect(html).toContain('aria-label="delta +1000000.0, band −5.0 to +5.0"');
+  });
+
+  it("gives two edges too close to print apart one label, and leaves out an end that would run into an edge", () => {
+    const html = line({ low: -1, high: 1, value: 0, inside: true }, { reach: 50 });
+    expect(html).toContain("−1.0 to +1.0");
+    expect(html).not.toContain(">0<"); // zero sits under that label
+    const cap = line({ low: 0, high: 95, value: 20, inside: true }, { reach: 100, signedScale: false, highTick: "95% cap" });
+    expect(cap).toContain("95% cap");
+    expect(cap).not.toContain("is-end");
+  });
+
+  it("says there is nothing to place rather than marking zero", () => {
+    const html = line({ low: -5, high: 5, value: null, inside: null });
+    expect(html).toContain("no delta to place");
+    expect(html).not.toContain("pa-line-mark");
+  });
+});
+
 describe("the portfolio layout", () => {
   it("draws nothing for an evaluation written before the reading existed", () => {
     expect(cards(null)).toBe("");
@@ -262,7 +294,7 @@ describe("the portfolio layout", () => {
 
   it("shows each band's chip from the reading and the guidance it fired", () => {
     const html = cards(reading());
-    expect(html).toContain("in band"); // delta
+    expect(html).toContain("inside the −21.8 to +32.8 band"); // delta
     expect(html).toContain("outside band"); // theta
     expect(html).toContain("portfolio.theta");
     expect(html).toContain("SPY −10%");
@@ -271,11 +303,14 @@ describe("the portfolio layout", () => {
 
   it("states the theta the band reads beside the whole book's, and only the whole on an older reading", () => {
     const split = cards(reading({ theta: 213.02, thetaExFront: 1.63, frontDte: 2 }));
-    expect(split).toContain("$1.63 per day without legs 2 days or less from expiry");
-    expect(split).toContain("$213.02");
+    expect(split).toContain("<dt>without legs 2 days or less from expiry</dt><dd>+$1.63 per day</dd>");
+    expect(split).toContain("+$213.02");
+    // The band's share is of the smaller figure, and the sentence says so.
+    expect(split).toContain("of net liq per day without the legs about to expire");
     const old = cards(reading({ thetaExFront: null, frontDte: null }));
-    expect(old).toContain("$43.68 per day");
+    expect(old).toContain("+$43.68<");
     expect(old).not.toContain("without legs");
+    expect(old).not.toContain("per day without the legs");
   });
 
   it("states each guidance driver in its own unit, and a concentration driver as both shares", () => {
@@ -354,13 +389,13 @@ describe("the portfolio layout", () => {
       const at = html.indexOf(`<h2>${title}</h2>`);
       return html.slice(at, html.indexOf("view-fade", at));
     };
-    expect(head("income")).toContain("card-warns");
-    expect(head("income")).toContain("theta under the floor");
-    expect(head("direction")).toContain("delta outside");
-    expect(head("where the delta comes from")).toContain("concentration");
-    expect(head("room to act")).toContain("buying power");
-    expect(head("what expires when")).toContain("one expiry ×2");
-    expect(head("if the market moves")).toContain("something new");
+    expect(head("Income")).toContain("card-warns");
+    expect(head("Income")).toContain("theta under the floor");
+    expect(head("Direction")).toContain("delta outside");
+    expect(head("Where the delta comes from")).toContain("concentration");
+    expect(head("Room to act")).toContain("buying power");
+    expect(head("What expires when")).toContain("one expiry ×2");
+    expect(head("If the market moves")).toContain("something new");
   });
 
   it("states the ruleset's own confidence in each guidance chip's hover card", () => {
@@ -372,13 +407,12 @@ describe("the portfolio layout", () => {
     expect(hover(reading())).toContain('class="chip chip-warn warn-chip-btn"');
   });
 
-  it("moves 'outside band' to the warnings at the top right, and leaves 'in band' beside the title", () => {
+  it("puts 'outside band' at the top right, and says inside in the card's own sentence with no chip", () => {
     const html = cards(reading());
-    const income = html.slice(html.indexOf("<h2>income</h2>"), html.indexOf("view-fade", html.indexOf("<h2>income</h2>")));
-    expect(income).toMatch(/card-warns">.*outside band/);
-    const direction = html.slice(html.indexOf("<h2>direction</h2>"), html.indexOf("view-fade", html.indexOf("<h2>direction</h2>")));
-    expect(direction).toContain("in band");
-    expect(direction).not.toMatch(/card-warns">.*in band/);
+    const head = (title: string) =>
+      html.slice(html.indexOf(`<h2>${title}</h2>`), html.indexOf("view-fade", html.indexOf(`<h2>${title}</h2>`)));
+    expect(head("Income")).toMatch(/card-warns">.*outside band/);
+    expect(head("Direction")).not.toContain("chip");
   });
 
   it("puts a book read in part in a chip on the stress card", () => {
@@ -389,17 +423,20 @@ describe("the portfolio layout", () => {
 
   it("draws long and short delta without a sign tone", () => {
     const html = cards(reading());
-    const delta = html.slice(html.indexOf("where the delta comes from"), html.indexOf("What happens if it moves?"));
-    expect(delta).toContain("diverge-neutral");
+    const delta = html.slice(html.indexOf("Where the delta comes from"), html.indexOf("What happens if it moves?"));
+    expect(delta).toContain("pa-bars is-split");
+    expect(delta).not.toContain("pnl-pos");
     expect(delta).not.toContain("pnl-neg");
-    expect(delta).toContain("FXI ⚠");
+    expect(delta).toMatch(/>FXI<span class="pa-doubt"[^>]*> ⚠</);
+    // Whose beta, and why, is on the chip at the card's top right.
+    expect(delta).toMatch(/card-warns">.*>beta check<.*opposite signs/);
   });
 
   it("sums the names past the cut into one row, so the rows add up to the book", () => {
     const base = reading();
     const extra = Array.from({ length: 14 }, (_, i) => ({ ...base.underlyings[0]!, underlying: `N${i}`, bwd: 14 - i, betaDoubt: null }));
     const html = cards(reading({ underlyings: extra }));
-    const delta = html.slice(html.indexOf("where the delta comes from"), html.indexOf("What happens if it moves?"));
+    const delta = html.slice(html.indexOf("Where the delta comes from"), html.indexOf("What happens if it moves?"));
     // Five names on the card (14 down to 10), the other nine (9 down to 1) as one row of +45.
     expect(delta).toContain("9 others");
     expect(delta).toContain("+45.0 sh");
@@ -595,25 +632,94 @@ describe("ScenarioCards", () => {
     const bp = render(<BuyingPowerCard p={cash(true)} />);
     expect(bp).toContain("cash account: up to 80% in use");
     expect(bp).not.toContain("VIX 20.0 allows");
-    const rows = cashRoomRows(cash(true)).map((r) => `${r.label} ${r.value}`);
+    const rows = cashRoomRows(cash(true)).map((r) => `${r.label}: ${r.now}, ${r.allowed}`);
     expect(rows).toEqual([
-      "stock: short puts at strike + shares 30% / 65%",
-      "spreads' most they can lose 25% / 35%",
-      "SPY −20%, IV +10 -17% / -20%",
+      "stock: short puts at strike, and shares: 30%, up to 65%",
+      "spreads, the most they can lose: 25%, up to 35%",
+      "SPY −20%, IV +10: −17%, −20% or better",
     ]);
     const inside = render(<RoomCard p={cash(true)} limits={null} />);
-    expect(inside).toContain("cash account");
-    expect(inside).not.toContain("outside band");
-    expect(render(<RoomCard p={cash(false)} limits={null} />)).toContain("outside band");
+    expect(inside).toContain("under the 80% cap for a cash account");
+    expect(inside).not.toContain("chip-warn");
+    const out = render(<RoomCard p={cash(false)} limits={null} />);
+    expect(out).toContain("1 outside");
+    // The one past its limit leads the table and is the only one flagged.
+    expect(out.indexOf("stock: short puts")).toBeLessThan(out.indexOf("spreads, the most"));
+    expect(out.match(/chip chip-warn">outside</g)).toHaveLength(1);
     // Margin shows none of the parts.
     expect(cashRoomRows(reading())).toEqual([]);
   });
 
-  it("tints the matrix by sign, outlines its origin and orders IV-up on top", () => {
+  it("lists your limits past first in amber, a near one quietly, and counts those with none set", () => {
+    const row = (id: string, label: string, state: string, value: number | null, high: number | null) => ({
+      id,
+      label,
+      unit: "share",
+      value,
+      low: null,
+      high,
+      source: high === null ? "none" : "yours",
+      state,
+    });
+    const limits = {
+      rows: [
+        row("delta", "delta, beta-weighted", "near", 0.09, 0.1),
+        row("vega", "vega, per vol point", "no limit", 1, null),
+        row("per_name", "one name's worst case / net liq (KO)", "over", 0.3, 0.25),
+        row("buying_power", "buying power used / net liq", "over", 0.5, 0.3),
+      ],
+      unknownNames: [],
+      dayLoss: { pnl: null, alert: null, crossed: null, why: null },
+    };
+    const html = render(<RoomCard p={reading()} limits={limits} />);
+    // Buying power itself is over its cap here, so it counts beside the one-name limit.
+    expect(html).toContain("2 outside");
+    expect(html).toContain("over the 30% cap at VIX 20.0");
+    expect(html.indexOf("one name&#x27;s worst case, KO")).toBeLessThan(html.indexOf("delta, beta-weighted"));
+    expect(html).toContain('<span class="chip muted">near</span>');
+    expect(html).not.toContain("vega, per vol point");
+  });
+
+  it("shows a buying-power limit of your own where it is not the cap the card uses, and counts it", () => {
+    const own = {
+      id: "buying_power",
+      label: "buying power used / net liq",
+      unit: "share",
+      value: 0.5,
+      low: null,
+      high: 0.25,
+      source: "yours",
+      state: "over",
+    };
+    const limits = { rows: [own], unknownNames: [], dayLoss: { pnl: null, alert: null, crossed: null, why: null } };
+    const html = render(<RoomCard p={reading()} limits={limits} />);
+    expect(html).toContain(">buying power used<");
+    expect(html).toContain("2 outside");
+  });
+
+  it("never prints buying power the same as a cap it is over", () => {
+    const p = reading();
+    const band = { ...p.bands!.buyingPower!, value: 0.304, high: 0.3, inside: false };
+    const html = render(<RoomCard p={{ ...p, bands: { ...p.bands!, buyingPower: band } }} limits={null} />);
+    expect(html).toContain("30.4%");
+    expect(html).toContain("over the 30.0% cap");
+  });
+
+  it("names a reporting trade by its symbol, not its ID", () => {
+    const l = reading().ladder!;
+    const byDate = [{ date: "2026-10-21", trades: ["KO-261216-1", "KO-261217-1"], downside: -10 }];
+    const html = render(<LadderCard ladder={{ ...l, earnings: { ...l.earnings, byDate } }} />);
+    expect(html).toMatch(/>KO<small>21 Oct, 2 trades</);
+  });
+
+  it("tints the matrix by sign, outlines the column at no move and orders IV-up on top", () => {
     const html = render(<RiskMatrixCard p={reading()} />);
     expect(html.indexOf("IV +5 pts")).toBeLessThan(html.indexOf("IV unchanged"));
     expect(html.indexOf("IV unchanged")).toBeLessThan(html.indexOf("IV −5 pts"));
-    expect(html).toContain("pf-matrix-origin");
+    // The whole column at no move is outlined: a cell a line, in the wide grid and in the phone's.
+    const lines = html.match(/<th scope="row"[^>]*>IV /g)!.length;
+    expect(lines).toBeGreaterThan(2);
+    expect(html.match(/pf-matrix-origin/g)).toHaveLength(lines * 2);
     expect(html).toContain("var(--neg)");
     expect(html).toContain("-$1,437");
     // How the IV rows are weighted is behind the ?.
@@ -632,12 +738,11 @@ describe("ScenarioCards", () => {
 
   it("lists what expires when and calls out the earnings exposure", () => {
     const html = render(<LadderCard ladder={reading().ladder} />);
-    expect(html).toContain("2026-11-20 · 2 trades");
+    expect(html).toMatch(/20 Nov<\/span><small>2 trades, theta \+\$77\.27/);
     expect(html).toContain("(+1 not modelled)");
     expect(html).toContain("72% of theta");
-    expect(html).toContain("by report date:");
-    expect(html).toContain("(RTX)");
-    expect(html).toContain("(META)");
+    expect(html).toMatch(/>RTX<small>21 Oct, 1 trade</);
+    expect(html).toMatch(/>META<small>28 Oct, 1 trade</);
     expect(render(<LadderCard ladder={null} />)).toBe("");
   });
 
@@ -645,13 +750,14 @@ describe("ScenarioCards", () => {
     const l = reading().ladder!;
     const lone = { expiration: "2029-01-19", trades: [], downside: 0, downsideUnknown: 0, theta: -0.77 };
     const html = render(<LadderCard ladder={{ ...l, expiries: [...l.expiries, lone] }} />);
-    expect(html).toContain("2029-01-19 · long legs only");
+    // Past the first date's year, the year is said.
+    expect(html).toMatch(/19 Jan 2029<\/span><small>long legs only/);
     expect(html).not.toContain("0 trades");
   });
 
   it("draws nothing it has no reading for", () => {
     const html = render(<ScenarioCards p={reading({ scenarios: null, ladder: null })} />);
-    expect(html).not.toContain("risk matrix");
+    expect(html).not.toContain("Risk matrix");
     expect(html).not.toContain("risk graph");
     expect(html).toContain("buying power");
   });
@@ -858,8 +964,8 @@ describe("IncomeCard", () => {
     expect(html).toContain("waiting for room: 2 stopped only by buying power, the theta ceiling or the expiry&#x27;s concentration");
     expect(html).toContain("buying power used 43% · cap 30% at today&#x27;s VIX (amber within 10% of it, red past that)");
     // Each waiting trade is a card at its if-room size, its chip graded by where taking it today leaves buying power.
-    expect(html).toContain('class="chip chip-warn" title="buying power after taking it today: over the cap">BP after 35%');
-    expect(html).toContain('class="chip chip-bad" title="buying power after taking it today: far over the cap">BP after 45%');
+    expect(html).toContain('class="chip chip-warn" title="buying power after taking it today: over the cap">buying power after 35%');
+    expect(html).toContain('class="chip chip-bad" title="buying power after taking it today: far over the cap">buying power after 45%');
     expect(html).toContain("income · waiting for room");
     expect(html).toContain("next stops at: per-trade risk"); // the if-room binding, not today's
     expect(html).toContain("θ over");
@@ -1050,10 +1156,10 @@ describe("a reading and its bounds never print alike", () => {
     });
     const html = cards(p);
     expect(html).toContain("0.304");
-    expect(html).toContain("band 0.100%–0.300%");
+    expect(html).toContain("outside the 0.100% to 0.300% band");
     expect(html).toContain("outside band");
     // Two places where two already differ.
-    expect(cards(reading())).toContain("band 0.10%–0.30%");
+    expect(cards(reading())).toContain("outside the 0.10% to 0.30% band");
   });
 
   it("adds places only until the value and a bound it does not equal differ", () => {
@@ -1127,10 +1233,10 @@ describe("the portfolio tab, simple and detail", () => {
   };
   const both = () => cards(reading({ brokerCheck: check }));
 
-  it("keeps the vega and realised tiles to detail, shows the matrix in both, and the broker check in neither", () => {
+  it("keeps the vega and realized tiles to detail, shows the matrix in both, and the broker check in neither", () => {
     const simple = inView("simple", both);
     const detail = inView("detail", both);
-    for (const hidden of ["vega (30-day weighted)", "realised move (30-day)", "implied 1-day move", "vol expansion"]) {
+    for (const hidden of ["vega, 30-day weighted", "realized move, 30 days", "implied 1-day move", "vol expansion"]) {
       expect(simple).not.toContain(hidden);
       expect(detail).toContain(hidden);
     }
@@ -1140,7 +1246,7 @@ describe("the portfolio tab, simple and detail", () => {
     expect(simple).toContain("times the account");
     expect(simple).not.toContain("NaN");
     for (const html of [simple, detail]) {
-      expect(html).toContain("risk matrix");
+      expect(html).toContain("Risk matrix");
       // A lightbox's, opened from where the delta comes from.
       expect(html).not.toContain("delta, broker&#x27;s greeks");
       expect(html).not.toContain("Traditional IRA");
@@ -1257,14 +1363,14 @@ describe("the portfolio tab, simple and detail", () => {
       ],
       fitsTotal: 1,
     };
-    const pressed = (html: string) => html.match(/aria-pressed="true"[^>]*>([^<·]+)/)?.[1]?.trim();
+    const pressed = (html: string) => html.match(/aria-pressed="true"[^>]*>([^<\d]+)/)?.[1]?.trim();
     expect(pressed(render(<AddingTradesCard c={income()} t={one} netLiq={10000} />))).toBe("income");
     expect(pressed(render(<AddingTradesCard c={none} t={one} netLiq={10000} />))).toBe("income");
     expect(pressed(render(<AddingTradesCard c={null} t={one} netLiq={10000} />))).toBe("time spreads");
     const html = render(<AddingTradesCard c={null} t={one} netLiq={10000} />);
     // A time spread's theta and profits are one unit's dollars (TimeSpreadTable), not per share.
     expect(html).toContain("theta +$3.00 per day");
-    expect(html).toMatch(/pos-card-pnl pnl-neg">[-−]\$120\.00</); // the debit for one unit: 1.20 a share
+    expect(html).toMatch(/tr-cash pnl-neg">[-−]\$120\.00</); // the debit for one unit: 1.20 a share
   });
 });
 
@@ -1272,7 +1378,7 @@ describe("card help: the explanation behind the ?", () => {
   it("draws the adding-trades card with its ? and amber flag, and its explanation only in the help", () => {
     const c = income();
     const html = render(<AddingTradesCard c={c} t={null} netLiq={10000} />);
-    expect(html).toContain('aria-label="About adding trades"');
+    expect(html).toContain('aria-label="About Adding trades"');
     expect(html).toContain("no tested edge</button>");
     expect(html).not.toContain("No tested edge.");
     expect(html).not.toContain("re-quote before sending ·");

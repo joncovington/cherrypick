@@ -21,8 +21,8 @@ what it may write. The package's own CLAUDE.md holds the detail.
   (`live_loop.py`) takes one contract of each iron condor picked from the paper arm
   `filtered:iron_condor`. It ships off and in dry-run, and **it sends no order whatever
   `live.dry_run` says**: it asks the broker for a dry run of each order and journals the answer in
-  its own ledger, `live_trades.db`. The gate is `live.enabled` with `live.gate0_confirmed`, a per-day
-  arm, a designated account (the shared one only) and four limits with no default. The supervisor's
+  its own ledger, `live_trades.db`. The gate is `live.enabled` with `live.gate0_confirmed`, an arm
+  (per-day, or standing until disarmed when the guarded `live.arm_persists` is true), a designated account (the shared one only) and four limits with no default. The supervisor's
   `earnings-live` job runs it, unarmed too on trading days, since the arm gates new entries only;
   `--arm` refuses while the suite config has no `live` block for it. A leftover
   `enable_live_trading` in its config is ignored and `run.py doctor` flags it. `earnings_trades.db`
@@ -177,11 +177,12 @@ what it may write. The package's own CLAUDE.md holds the detail.
   once a group has run a budget change, its limits included, is dated from the next session not yet open. An automation's page adds the last: retiring
   or reinstating it (`retired` and `enabled` false), after the module's check. Paper only.
   **One live exception, off by default:** with `live_arming` true in `config/console.json`, the Live
-  page's today tab has an arm-for-today switch on each live loop's card (MEIC's main account and the
-  ladder; a second login's account shows a locked switch, flies and bwb none). Switching on shows the
+  page's today tab has an arm switch on each live loop's card: MEIC, each further MEIC login, the ladder
+  and earnings. One whose module, live switch or login is off is locked with the reason; flies and bwb
+  have none. Switching on shows the
   module's own readiness and `DISCLAIMER.md`, then needs a typed `YES` that the server checks again
   against a one-use token for what was shown; it then runs the module's `live_loop --arm --confirm YES`
-  in the background. Switching off runs `live_loop --disarm`. The console writes no arm record itself,
+  (with `--login` for a further login) in the background. Switching off runs `live_loop --disarm`. The console writes no arm record itself,
   never clears the halt flag (arming is refused while it is up) and places no order.
 - **packages/review** — the cross-module end-of-day review: one versioned fact set per session, read
   via `cherrypick.core.ledgers` (the single home for per-schema net/risk rules), written only to its own

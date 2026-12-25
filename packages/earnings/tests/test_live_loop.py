@@ -101,6 +101,34 @@ def test_arm_refuses_with_no_supervisor(capsys, tmp_path, monkeypatch):
     assert code == 1 and live_loop.arm_date() is None
 
 
+def test_the_arm_stands_only_while_arm_persists_is_true(capsys, tmp_path):
+    _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES")
+    assert doc["standing"] is False and "tomorrow needs a fresh arm" in doc["note"]
+    assert "persists" not in live_loop.arm_record()
+    _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=config(arm_persists=True))
+    record = live_loop.arm_record()
+    assert doc["standing"] is True and "until a person disarms" in doc["note"]
+    assert (record["persists"], record["dry_run"], record["date"]) == (True, True, TODAY)
+
+
+def test_with_dry_run_already_false_the_arm_is_for_today(capsys, tmp_path):
+    """This version's YES covers a dry run only, so it never becomes a standing arm for real orders."""
+    cfg = config(arm_persists=True, dry_run=False)
+    _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=cfg)
+    assert doc["standing"] is False and "persists" not in live_loop.arm_record()
+
+
+def test_status_reads_a_standing_arm_as_armed_today():
+    stamp = {"persists": True, "dry_run": True}
+    live.write_arm_record("earnings", date="2027-01-11", at="x", armed_by="test", stamp=stamp)
+    doc = live_loop.status(config(arm_persists=True), when=NOW)
+    assert (doc["standing"], doc["armed_today"], doc["armed_for"]) == (True, True, TODAY)
+    assert doc["armed_since"] == "2027-01-11" and "arm.record" not in doc["unmet_gates"]
+    doc = live_loop.status(config(), when=NOW)
+    assert (doc["standing"], doc["armed_today"], doc["armed_for"]) == (False, False, "2027-01-11")
+    assert doc["standing_reason"] == "arm_persists_off" and "arm.record" in doc["unmet_gates"]
+
+
 def test_disarm_removes_the_record(capsys, tmp_path):
     run(capsys, tmp_path, "--arm", "--confirm", "YES")
     code, _, _ = run(capsys, tmp_path, "--disarm")
@@ -184,3 +212,12 @@ def test_only_the_tick_can_reach_a_broker(name):
 
 def test_the_fence_catches_an_import():
     assert trading_imports("from cherrypick.core import execution\n") == ["cherrypick.core.execution"]
+
+
+def test_status_says_whether_an_arm_given_now_would_stand(capsys, tmp_path):
+    """The console tells the person this before the YES, so it is the arm's own rule."""
+    for over in ({}, {"arm_persists": True}, {"arm_persists": True, "dry_run": False}):
+        said = live_loop.status(config(**over), when=NOW)["next_arm_stands"]
+        _, doc, _ = run(capsys, tmp_path, "--arm", "--confirm", "YES", cfg=config(**over))
+        assert doc["standing"] is said is (over == {"arm_persists": True})
+        live_loop.disarm()

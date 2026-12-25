@@ -772,10 +772,14 @@ export interface MeicLoopStatus {
  * null when the supervisor's registry names no such job.
  */
 export function meicLoopState(config: ConsoleConfig, now: Date, login: string | null = null): LiveTodayLoop["loopState"] {
+  // `meic-live`, or `meic-live.<login>` for a live account on another broker login.
+  return jobLoopState(config, now, !login || login === "main" ? "meic-live" : `meic-live.${login}`);
+}
+
+/** A live loop's state from its supervisor job's registry row: one tick per run. null with no such job. */
+export function jobLoopState(config: ConsoleConfig, now: Date, id: string): LiveTodayLoop["loopState"] {
   const reg = readJson(path.join(config.paths.cherrypick, "state", "supervisor-jobs.json"));
   const jobs = reg?.["jobs"];
-  // `meic-live`, or `meic-live.<login>` for a live account on another broker login.
-  const id = !login || login === "main" ? "meic-live" : `meic-live.${login}`;
   const job = typeof jobs === "object" && jobs !== null ? (jobs as Record<string, unknown>)[id] : undefined;
   if (typeof job !== "object" || job === null) return null;
   const row = job as Record<string, unknown>;

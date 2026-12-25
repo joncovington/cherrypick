@@ -69,8 +69,8 @@ a mirror with a test against the module itself. These are the current ones.
 - **Bridged, not mirrored:** calendars' exit-policy table and week anchors go through
   `services/calendarsBridge.ts` (memoised 5–10 min) — the policy replay is validated to the cent
   against the real books, and a TypeScript copy would be validating the wrong derivation; the
-  anchors are NYSE holiday arithmetic whose structure tag keys every result. The charts' NYSE holidays
-  go through `services/marketHolidaysBridge.ts` (`python -m cherrypick.core.calendar holidays`,
+  anchors are NYSE holiday arithmetic whose structure tag keys every result. The NYSE holidays and early
+  closes (the charts, and the top bar's check that a loop is ticking) go through `services/marketHolidaysBridge.ts` (`python -m cherrypick.core.calendar holidays`,
   memoised for a day; `server/test/market-holidays-bridge.test.ts` checks the real CLI and skips
   visibly without Python).
 - **MEIC live readiness is bridged** (`services/meicStatusBridge.ts`, memoised 30 s): `live_loop --status`
@@ -134,3 +134,7 @@ a mirror with a test against the module itself. These are the current ones.
   refused before a process starts. `server/test/automations-day.test.ts` pins the shape and, last,
   runs the module's own `day.read` over a ledger the paper loop's own test world writes (this checkout's
   source), skipping visibly when Python cannot.
+- **The ticker tape's symbol list** (`readers/tape.ts`, `requestedSymbols`) reads the stream request files as
+  the streamer does: `core.streamrequests.union_symbols` plus the non-option part of `union_legs`, without
+  running a `leg_sources` query. `server/test/tape-requests-mirror.test.ts` runs core's own functions (this
+  checkout's source) over the same folder and holds the two equal, skipping visibly when Python cannot.

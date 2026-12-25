@@ -138,6 +138,7 @@ editor shows the block and refuses to write it.
 | Key | Shipped | Meaning |
 |---|---|---|
 | `enabled` | `false` | The live switch. Only a literal `true` turns it on. |
+| `arm_persists` | `false` | `false`: each arm is for its own day. `true`: the next arm stands every trading day until you disarm it. Only a literal `true` counts, and it applies to arms given after it is set. |
 | `gate0_confirmed` | `""` | Who checked the gate, and when. Empty reads as not attested. |
 | `dry_run` | `true` | A missing key reads as true. No order is sent in either case. |
 | `validate_dry_run` | `true` | Ask the broker for a dry run of each order. `false` journals the order alone. |
@@ -148,7 +149,7 @@ editor shows the block and refuses to write it.
 | `kill` | `null` | `hand_limit_dollars`, the drawdown that stops new entries, and `written`, the date it was set. |
 | `select_at` | `15:45` | When the day's paper entries are read, once (ET). |
 | `entry_cutoff` | `15:57` | Nothing enters from here on. |
-| `disarm_at` | `16:00` | The arm ends. |
+| `disarm_at` | `16:00` | A per-day arm ends. A standing arm stops allowing entries until the next trading day. |
 
 Until all four limits and `kill` are set, nothing enters. Open positions are managed either way.
 

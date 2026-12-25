@@ -39,7 +39,7 @@ python -m cherrypick.core.auth setup      # THE single setting path (hidden inpu
 ```
 
 The console places no order. At boot it probes the credential's scope live (scope rides on the refresh
-token): a read-only token gets a warning and a status-bar chip. The console has no order path, so
+token): a read-only token gets a warning, there and in the top bar. The console has no order path, so
 nothing else changes until a trade-scoped token is rotated in. Inspection commands:
 
 ```

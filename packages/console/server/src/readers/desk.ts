@@ -23,6 +23,8 @@ import { buildSuiteReport, readFactSet, readModuleBreaks } from "../services/rep
 import { readModuleGate, sessionDateEt } from "../services/liveLock.js";
 import { readScreenMetrics } from "../services/screenBridge.js";
 import { moduleOn } from "../services/featuresBridge.js";
+import { judgeLiveness, secondsIntoSession } from "../services/loopLiveness.js";
+import { readMarketHolidays } from "../services/marketHolidaysBridge.js";
 
 /**
  * Drop every row for a module the suite has turned off (`configcli` `features`, decided in Python).
@@ -49,11 +51,11 @@ function onlyEnabled<T>(rows: T[], idOf: (r: T) => string, features: SuiteFeatur
  * unknown") rather than a guessed threshold.
  */
 
-/** `jobs.<module>.paper.tick_interval_seconds` from the orchestrator's own deployed config -- the
- *  one place a module's supervised cadence is declared. `null` when the config, the module's job
+/** A number from `modules.<module>.paper` in the orchestrator's own deployed config -- the one place a
+ *  module's supervised cadence and freshness limit are declared. `null` when the config, the module's
  *  entry, or the field itself is missing; a producer whose cadence cannot be read renders its age
  *  with no threshold rather than a false green. */
-function moduleCadenceSeconds(orchestratorConfigPath: string, moduleId: string): number | null {
+function paperNumber(orchestratorConfigPath: string, moduleId: string, field: string): number | null {
   const raw = readJson(orchestratorConfigPath);
   if (raw === null) return null;
   const modules = raw["modules"];
@@ -62,19 +64,8 @@ function moduleCadenceSeconds(orchestratorConfigPath: string, moduleId: string):
   if (mod === null || typeof mod !== "object") return null;
   const paper = (mod as Record<string, unknown>)["paper"];
   if (paper === null || typeof paper !== "object") return null;
-  const v = (paper as Record<string, unknown>)["tick_interval_seconds"];
+  const v = (paper as Record<string, unknown>)[field];
   return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
-function liveness(
-  id: string,
-  label: string,
-  kind: DeskLiveness["kind"],
-  ageSeconds: number | null,
-  cadenceSeconds: number | null,
-): DeskLiveness {
-  const overBy = ageSeconds !== null && cadenceSeconds !== null && ageSeconds > cadenceSeconds ? ageSeconds - cadenceSeconds : null;
-  return { id, label, kind, ageSeconds, cadenceSeconds, overBy };
 }
 
 interface EarningsLoop {
@@ -185,16 +176,25 @@ export async function readDesk(config: ConsoleConfig, features?: SuiteFeatures):
   const meicExposure = readMeicOpenExposure(config, "paper");
   const earningsDetail = readEarningsDetail(config, "paper", null);
 
+  const session = secondsIntoSession(Date.now(), await readMarketHolidays());
+  const loop = (id: string, ageSeconds: number | null): DeskLiveness =>
+    judgeLiveness(
+      { id, label: id, kind: "loop", ageSeconds, cadenceSeconds: paperNumber(orch, id, "tick_interval_seconds") },
+      paperNumber(orch, id, "freshness_minutes"),
+      session,
+    );
+  const unjudged = (id: string, kind: DeskLiveness["kind"], ageSeconds: number | null): DeskLiveness =>
+    judgeLiveness({ id, label: id, kind, ageSeconds, cadenceSeconds: null }, null, session);
   const livenessRows: DeskLiveness[] = [
-    liveness("streamer", "streamer", "streamer", streamer.ageSeconds, null),
-    liveness("meic", "meic", "loop", meicLoop.ageSeconds, moduleCadenceSeconds(orch, "meic")),
-    liveness("flies", "flies", "loop", fliesLoop.ageSeconds, moduleCadenceSeconds(orch, "flies")),
-    liveness("earnings", "earnings", "loop", earningsLoop.ageSeconds, moduleCadenceSeconds(orch, "earnings")),
-    liveness("calendars", "calendars", "loop", calendars.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "calendars")),
-    liveness("pmcc", "pmcc", "loop", pmcc.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "pmcc")),
-    liveness("curve", "curve", "loop", curve.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "curve")),
-    liveness("bwb", "bwb", "loop", bwb.today.lastIteration?.ageSeconds ?? null, moduleCadenceSeconds(orch, "bwb")),
-    liveness("gex", "gex", "recorder", gexLoop.ageSeconds, null),
+    unjudged("streamer", "streamer", streamer.ageSeconds),
+    loop("meic", meicLoop.ageSeconds),
+    loop("flies", fliesLoop.ageSeconds),
+    loop("earnings", earningsLoop.ageSeconds),
+    loop("calendars", calendars.today.lastIteration?.ageSeconds ?? null),
+    loop("pmcc", pmcc.today.lastIteration?.ageSeconds ?? null),
+    loop("curve", curve.today.lastIteration?.ageSeconds ?? null),
+    loop("bwb", bwb.today.lastIteration?.ageSeconds ?? null),
+    unjudged("gex", "recorder", gexLoop.ageSeconds),
   ];
 
   const exposure: DeskExposureRow[] = [

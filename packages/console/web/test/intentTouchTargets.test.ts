@@ -42,6 +42,12 @@ describe("the intent surfaces' touch targets", () => {
     expect(touch).not.toMatch(/\ba(\.lk-sub)?\s*\{[^}]*display:\s*inline-flex/);
   });
 
+  it("reaches 44px round the needs-a-look list's chip and answer link, which keep their size", () => {
+    expect(css).toMatch(/\.wh-look \.int-chip:not\(\.is-static\) \{\s*min-height: 28px;/);
+    expect(css).toMatch(/\.wh-look \.int-chip:not\(\.is-static\)::after,\s*\.wh-look a\.pf-more::after \{[^}]*inset: -9px 0;/);
+    expect(css).toMatch(/\.wh-look a\.pf-more::after \{\s*inset: -14px 0;/);
+  });
+
   it("stacks the answers at full width on a phone", () => {
     expect(decl(phone, "flex-direction", "column")).toBe(true);
     expect(decl(phone, "width", "100%")).toBe(true);

@@ -20,24 +20,24 @@ export function PortfolioLayout({ a }: { a: ManageAccount }) {
   const p = a.portfolio;
   if (!p) return null;
   return (
-    <div className="pf-layout">
-      <Section concept="income" question="Am I being paid enough?">
+    <div className="pf-layout pf-plain pa-layout">
+      <Section tag={null} concept="income" question="Am I being paid enough?">
         <IncomeParentCard p={p} premium={a.premium} live={live} />
         <ContributionCard p={p} figure="theta" />
       </Section>
-      <Section concept="dir" question="Which way am I leaning?">
+      <Section tag={null} concept="dir" question="Which way am I leaning?">
         <DirectionCard p={p} live={live} />
         <ContributionCard p={p} figure="bwd" />
       </Section>
-      <Section concept="risk" question="What happens if it moves?">
+      <Section tag={null} concept="risk" question="What happens if it moves?">
         <StressCard p={p} />
         <RiskMatrixCard p={p} />
       </Section>
-      <Section concept="room" question="Do I have room to act?">
+      <Section tag={null} concept="room" question="Do I have room to act?">
         <RoomCard p={p} limits={a.limits} />
         <LadderCard ladder={p.ladder} warnings={guidanceChips(p, "expiries")} />
       </Section>
-      <Section concept="add" question="What could I add?">
+      <Section tag={null} concept="add" question="What could I add?">
         <AddingTradesCard c={p.candidates} t={p.timeSpreads} netLiq={p.netLiq} />
       </Section>
     </div>

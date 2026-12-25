@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import Fastify from "fastify";
+import { resetEarningsLiveCache, setEarningsLiveCaller } from "../src/services/earningsLiveBridge.js";
 import type { ConsoleConfig } from "../src/config.js";
 import { registerSecurity } from "../src/security.js";
 import { registerLiveRoutes } from "../src/routes/live.js";
@@ -207,6 +208,7 @@ afterEach(() => {
   setMeicStatusCaller();
   setLadderLiveCaller();
   setLadderCaller();
+  setEarningsLiveCaller();
 });
 
 // The route asks each loop's own status; no test here may spawn the module's real command.
@@ -217,6 +219,8 @@ beforeEach(() => {
   resetMeicStatusCache();
   resetLadderLiveStatusCache();
   resetLadderLiveMarksCache();
+  setEarningsLiveCaller(() => ({ ok: false, json: null, error: "stubbed" }));
+  resetEarningsLiveCache();
 });
 
 describe("readLiveToday", () => {
@@ -228,13 +232,14 @@ describe("readLiveToday", () => {
       ["meic", "absent"],
       ["bwb", "absent"],
       ["ladder", "absent"],
+      ["earnings", "absent"],
     ]);
     expect(p.attention).toEqual([]);
     expect(p.halted).toBe(false);
     expect(p.suite.armed).toEqual([]);
     // Nothing read is nothing summed -- the absent loops are named, not counted as zeros.
     expect(p.suite.summed).toEqual([]);
-    expect(p.suite.excluded.map((e) => e.loop)).toEqual(["flies", "meic", "bwb", "ladder"]);
+    expect(p.suite.excluded.map((e) => e.loop)).toEqual(["flies", "meic", "bwb", "ladder", "earnings"]);
     expect(p.suite.net).toBeNull();
   });
 
@@ -661,6 +666,7 @@ describe("readLiveToday", () => {
       ["meic", true, false],
       ["bwb", null, false], // a module the config does not name is not called off
       ["ladder", null, false],
+      ["earnings", null, false],
     ]);
     const db = fliesLedger();
     fly(db, "F1", { status: "open", trade_date: DAY });
@@ -669,6 +675,102 @@ describe("readLiveToday", () => {
     const open = readLiveToday(config, NOON).loops[0]!;
     expect(open.open).toBeGreaterThan(0);
     expect(open.retired).toBe(false);
+  });
+
+  describe("earnings", () => {
+    const at = (hhmm: string, day = DAY) => Date.parse(`${day}T${hhmm}:00-04:00`) / 1000;
+    function ledger(): Database.Database {
+      fs.mkdirSync(path.join(root, "data", "earnings"), { recursive: true });
+      const db = new Database(path.join(root, "data", "earnings", "live_trades.db"));
+      db.exec(`CREATE TABLE trades (order_id TEXT PRIMARY KEY, symbol TEXT, expiration TEXT, pnl REAL, opened_at REAL, closed_at REAL,
+          capital_at_risk REAL, entry_cost REAL, exit_cost REAL, settlement_fees REAL);
+        CREATE TABLE position_marks (id INTEGER PRIMARY KEY, order_id TEXT, marked_at REAL, unrealized_pnl REAL, usable INTEGER);
+        CREATE TABLE live_orders (client_id TEXT PRIMARY KEY, final INTEGER);
+        CREATE TABLE live_decisions (id INTEGER PRIMARY KEY, decided_at REAL, session_date TEXT, symbol TEXT, action TEXT, reason TEXT, detail_json TEXT);`);
+      return db;
+    }
+    const read = () => readLiveToday(config, NOON).loops.find((l) => l.loop === "earnings")!;
+
+    it("reads its own live ledger: the day's net after fees, what is held at its last usable mark, and the journal", () => {
+      const db = ledger();
+      const trade = { symbol: "KO", expiration: "2030-01-18", capital_at_risk: 300, entry_cost: 4 };
+      insert(db, "trades", {
+        ...trade,
+        order_id: "a",
+        pnl: 60,
+        opened_at: at("15:55", "2026-10-01"),
+        closed_at: at("09:45"),
+        exit_cost: 5,
+        settlement_fees: 2,
+      });
+      insert(db, "trades", { ...trade, order_id: "b", opened_at: at("10:00") });
+      insert(db, "trades", { ...trade, order_id: "old", pnl: 999, opened_at: 1, closed_at: 2, exit_cost: 5 });
+      insert(db, "position_marks", { order_id: "b", marked_at: at("11:00"), unrealized_pnl: 20, usable: 1 });
+      insert(db, "position_marks", { order_id: "b", marked_at: at("11:30"), unrealized_pnl: -500, usable: 0 });
+      insert(db, "live_orders", { client_id: "x", final: 0 });
+      // As `live_tick` writes them: an accepted entry has a detail and no reason.
+      const said = (action: string, reason: string | null, detail: object | null) =>
+        insert(db, "live_decisions", {
+          decided_at: at("11:00"),
+          session_date: DAY,
+          symbol: "KO",
+          action,
+          reason,
+          detail_json: detail === null ? null : JSON.stringify(detail),
+        });
+      said("refused", "after_selection", null);
+      said("entry", null, { price: 1.05, worst_case: 395, ok: true, validated: true });
+      said("entry_refused", "broker_refused", { price: 1.05, ok: false, validated: true, error: "margin check failed" });
+      said("entry", null, { price: 1.05, ok: true, validated: false });
+      insert(db, "live_decisions", { decided_at: 1, session_date: "2026-01-02", symbol: "PEP", action: "dry_run", reason: "another day" });
+      db.close();
+      const l = read();
+      expect(l).toMatchObject({ ledger: "ok", open: 1, working: 1, entriesToday: 1, worstCase: -300, overdue: [] });
+      expect(l.today).toMatchObject({ trades: 1, gross: 60, fees: 7, settlementFees: 2, net: 51 });
+      expect(l.mark!.value).toBe(16);
+      expect(l.journal!.map((j) => [j.symbol, j.action, j.reason])).toEqual([
+        ["KO", "refused", "after selection"],
+        ["KO", "entry", "priced at 1.05; the broker's dry run accepted it; worst case $395.00"],
+        ["KO", "entry_refused", "broker refused; priced at 1.05; the broker's dry run refused it; margin check failed"],
+        ["KO", "entry", "priced at 1.05; the broker was not asked"],
+      ]);
+      expect(readLiveToday(config, NOON).suite).toMatchObject({ net: 51, summed: ["earnings"] });
+    });
+
+    it("an unrecorded fee, risk or mark is n/r, and a condor held past its expiry is overdue", () => {
+      const db = ledger();
+      insert(db, "trades", {
+        order_id: "a",
+        symbol: "KO",
+        expiration: "2020-01-17",
+        pnl: 60,
+        opened_at: 1,
+        closed_at: at("09:45"),
+        entry_cost: 4,
+      });
+      insert(db, "trades", { order_id: "b", symbol: "KO", expiration: "2020-01-17", opened_at: 1 });
+      db.close();
+      const l = read();
+      expect(l.today).toMatchObject({ gross: 60, fees: null, net: null });
+      expect([l.worstCase, l.mark!.value]).toEqual([null, null]);
+      expect(l.overdue).toEqual([{ session: "2020-01-17", positions: 1, pendingEntries: 0 }]);
+    });
+
+    it("a standing arm from an earlier day is armed; without arm_persists the same record is stale", () => {
+      fs.mkdirSync(path.join(root, "state"), { recursive: true });
+      writeJson("state/earnings-live-arm.json", { date: "2026-01-05", at: "x", persists: true, dry_run: true });
+      writeJson("config/earnings.json", { live: { enabled: true, arm_persists: true, dry_run: true, disarm_at: "10:00" } });
+      expect(read().arm).toMatchObject({
+        armed: true,
+        standing: true,
+        stale: false,
+        pastDisarm: false,
+        liveEnabled: true,
+        disarmTime: "10:00",
+      });
+      writeJson("config/earnings.json", { live: { enabled: true, dry_run: true, disarm_at: "10:00" } });
+      expect(read().arm).toMatchObject({ armed: false, standing: false, stale: true });
+    });
   });
 
   it("an arm record past the disarm time is not counted as armed", () => {
@@ -686,7 +788,7 @@ describe("readLiveToday", () => {
     await app.ready();
     const res = await app.inject({ method: "GET", url: "/api/live/today", headers: { host: "127.0.0.1:5070" } });
     expect(res.statusCode).toBe(200);
-    expect(res.json().loops.map((l: { loop: string }) => l.loop)).toEqual(["flies", "meic", "bwb", "ladder"]);
+    expect(res.json().loops.map((l: { loop: string }) => l.loop)).toEqual(["flies", "meic", "bwb", "ladder", "earnings"]);
     await app.close();
   });
 
@@ -741,11 +843,12 @@ describe("readLiveToday", () => {
     it("is each loop's own status answer: MEIC's dry_run, the ladder's mode; flies and bwb have none", async () => {
       setMeicStatusCaller(() => ({ ok: true, json: { ok: true, arm_ready: READY, dry_run: true }, error: null }));
       setLadderLiveCaller(() => ({ ok: true, json: { ok: true, ready: true, dry_run: false, gates: [gate] }, error: null }));
-      expect(await today()).toEqual({ flies: null, meic: "dry-run", bwb: null, ladder: "live" });
+      setEarningsLiveCaller(() => ({ ok: true, json: { ok: true, dry_run: true, gates: [gate] }, error: null }));
+      expect(await today()).toEqual({ flies: null, meic: "dry-run", bwb: null, ladder: "live", earnings: "dry-run" });
     });
 
     it("is unknown, never dry run, when a status cannot be read or does not say", async () => {
-      expect(await today()).toEqual({ flies: null, meic: "unknown", bwb: null, ladder: "unknown" });
+      expect(await today()).toEqual({ flies: null, meic: "unknown", bwb: null, ladder: "unknown", earnings: "unknown" });
       resetMeicStatusCache();
       // An older MEIC build that omits dry_run: not "false", not "true".
       setMeicStatusCaller(() => ({ ok: true, json: { ok: true, arm_ready: READY }, error: null }));
@@ -767,7 +870,7 @@ describe("readLiveToday", () => {
       setLadderLiveCaller(() => {
         throw new Error("spawn failed");
       });
-      expect(await today()).toEqual({ flies: null, meic: "unknown", bwb: null, ladder: "unknown" });
+      expect(await today()).toEqual({ flies: null, meic: "unknown", bwb: null, ladder: "unknown", earnings: "unknown" });
     });
 
     it("a second login reads its own status", async () => {

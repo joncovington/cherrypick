@@ -37,11 +37,11 @@ Nothing on the other pages is real money unless a module is live and armed.
 
 Under the page name, a chip sums up trading status. On the account tabs and `today` it reads
 `none armed` or, say, `1 armed`, with `HALTED` added when the halt flag is up, and `needs attention`
-when something wants you. On a loop's card it is that loop's own arm record, such as `not armed`. MEIC's and the ladder's cards also carry a `dry run`, `live` or `unknown` chip, armed or not: a dry run builds each entry and checks it against the real account and sends nothing (a position already held is still managed), `live` sends real entries, and `unknown` means the loop's status could not be read. The card's ? explains it. The setting is `live.dry_run`, changed by hand in the module's config, never from the console.
+when something wants you. On a loop's card it is that loop's own arm record, such as `not armed`. MEIC's, the ladder's and earnings' cards also carry a `dry run`, `live` or `unknown` chip, armed or not: a dry run builds each entry and checks it against the real account and sends nothing (a position already held is still managed), `live` sends real entries, and `unknown` means the loop's status could not be read. The card's ? explains it. The setting is `live.dry_run`, changed by hand in the module's config, never from the console.
 On `flies` it is the pilot's. Hover for the detail. Each live loop is armed separately, which is why
-one chip does not cover all of them. On the right sits the alert-daemon chip.
+one chip does not cover all of them.
 
-![Live today: the loops' net, the broker positions, and a card for each live loop](../images/live-today.png)
+![Live today: the loops' net, the broker positions, and the live loops](../images/live-today.png)
 
 ### today
 
@@ -51,38 +51,43 @@ mark, and at its foot what is armed and whether the halt flag is clear. When ite
 beside the net counts them and opens their list over the page, each with the loop, what is wrong and a link that scrolls to the loop's card.
 The second is your broker positions: how many trades the evaluation says to act on, how many shorts
 expire this week and how many report before they do, the first three to act on in the evaluation's own
-order with their net P&L, and a link to every one on the `positions` tab. **How is each loop doing?** is a card per loop: its
-net today, open count, worst case, mark, and a loss-breaker meter, with a button to its orders and
-every detail. Live results are read per arm and per symbol, never pooled: under the net, each arm and
+order with their net P&L, and a link to every one on the `positions` tab. **How is each loop doing?** lists
+every module with a live path that is switched on, each with its arm, its dry-run state and its net today.
+Pick one and its card shows beside the list: net today and the gross, fees and settlement that add up to
+it, open count, worst case, mark, a loss-breaker meter, entries and working orders, with a button to its
+orders and every detail. For earnings the orders are its journal: what it picked, what it refused and
+why, and the broker's dry run of each order. The page opens on the loop that needs attention, else the
+first armed one, and the link in the address bar keeps your pick. Live results are read per arm and per symbol, never pooled: under the net, each arm and
 symbol the loop traded or holds today is its own line with its own net, and the detail lists them in
 full. A day that ran one arm shows one line, or none when the arm switch below already names it; a loop with nothing resolved or held shows none. A loop
-that is switched off and holds nothing is not shown. **What was traded by hand?**
+that is switched off and holds nothing is not listed. **What was traded by hand?**
 shows your own 0DTE trades, stated beside the total and never in it, and only on a day you made some
 (or when something about them needs a look).
 
 **The arm switch** is on a loop's card only while `live_arming` is `true` in `console.json`; it ships
-off and the cards are then as described above. With it on, MEIC's main account and the ladder show an
-"Armed for today / Not armed today" strip with a switch; a standing ladder arm reads "Armed until switched
+off and the cards are then as described above. With it on, every enabled live loop's card shows an
+"Armed for today / Not armed today" strip with a switch; a standing arm (the ladder's or earnings') reads "Armed until switched
 off" and switching it off ends the standing arm. The strip sits at the foot of the card, under the
 loop's figures. Switching on opens a dialog that shows the
 loop's own readiness, then the disclaimer in full, then asks you to type `YES`; arming then runs on the
 server and you can leave the page (an amber dot on Live in the rail and a notice tell you when it is
 done). Switching off asks a plain question and stops new entries without placing an order. While the
-halt flag is up the switches are locked, and arming never clears the halt. A second login's account
-shows a locked switch with its blocker. How it works, and what it will not do, is in
+halt flag is up the switches are locked, and arming never clears the halt. A loop whose module or live
+switch is off, or a second MEIC login that is not enabled, shows a locked switch with the reason. How it works, and what it will not do, is in
 [going-live.md](going-live.md#from-the-console-the-live-pages-switches). In the demo above, nothing is armed,
 the net reads `n/r` and the MEIC card says `no ledger`, because no live session has been recorded.
 
 ### positions
 
-![Live positions: the evaluation header, four tiles, and a card for each trade](../images/live-positions.png)
+![Live positions: the evaluation card with the account's figures, and a card for each trade](../images/live-positions.png)
 
 The header says which evaluation you are reading: the session, the snapshot time and how old it is,
 and the ruleset (the header names the ruleset only when it is the shipped default; the rest is under
 its `?`, "This reading"). A line about live marks appears only when some trade has no live mark.
-Below it, tiles show net liquidating value (the account number is masked), the
+In the same card are net liquidating value (the account number is masked), the
 per-trade budget, the size at which a trade is flagged for review, mark P&L and how many trades need
-action. The per-trade budget and review tiles show in detail view only.
+action. The per-trade budget and review figures show in detail view only. Asked for all accounts, the
+page gives each one a card of its own.
 
 Then a card per trade, such as `IWM-261019-1`: its action chip (`take profit`, `roll for credit`,
 `hold`, `review`), its net P&L, how much of the credit is captured, days to the nearest short leg, and
@@ -94,8 +99,9 @@ study supports it), `contested` (tests point against it or are mixed), `practice
 doctrine, no test) or `ours` (our own rule, no test). It is not a probability. When two rules name the
 same action, a fixed order decides: safety, sizing, stops, targets, time, then rolls. Filters are
 `all`, `needs action`, `rolled` and `time spreads` (every calendar and diagonal, calls or puts); sorts
-include P&L, days to the nearest short and needs action first. A `ruleset` button opens the settings
-the evaluation used.
+include P&L, days to the nearest short and needs action first. `Ruleset`, at the foot of the top card, opens the
+settings the evaluation used, and `Pricing` beside it how trades are modeled. A gray `hold` asks
+nothing of you; amber and red ask for a look.
 
 Where a trade's legs cannot say what it is for, its card has a question under it: a naked short put
 is asked "Is this put a wheel?" and a call diagonal "Is this diagonal a PMCC?". Each answer shows the
@@ -113,30 +119,35 @@ the first time.
 
 ### portfolio
 
-![Live portfolio: the account tiles and the income dial](../images/live-portfolio.png)
+![Live portfolio: the account figures and the income card](../images/live-portfolio.png)
 
-The same evaluation read as one book, in five questions: am I being paid enough (the income dial and
-where the theta comes from), which way am I leaning (the direction dial and where the delta comes
-from), what happens if it moves (a stress table, a graph with its legend under it, and the risk
-matrix), do I have room to act (buying power against a limit that rises with VIX on margin; on a cash
-account or IRA a flat total, with its stock, spread and stress parts listed, and what expires when),
-and what could I add. A card compares the suite's greeks with the broker's own.
+The same evaluation read as one book, in five questions: am I being paid enough (theta and
+where it comes from), which way am I leaning (delta and where it comes
+from), what happens if it moves (what the book loses on set moves, a graph with its legend under it, and
+the risk matrix), do I have room to act (buying power, your limits, and what expires when),
+and what could I add. Theta, delta and buying power each sit over a line: the green part is where your
+band allows it, the marker is where it is now, and the marker turns amber when it is outside.
+
+Buying power is held to a limit that rises with VIX on margin; on a cash account or IRA it is a flat
+total, and its stock, spread and stress parts are judged one by one. The table under it lists each limit
+as what it is now against what is allowed, the ones you are outside of first and in amber. Click a date
+under what expires when for the trades behind it. A card compares the suite's greeks with the broker's own.
 
 What needs attention sits on the cards themselves, as chips at the top right of a card's head. Each
 portfolio rule the book is outside of today is an amber chip on the card whose figure it judges:
 theta and break-even on income, delta on direction, concentration on where the delta comes from,
 buying power on room to act, a crowded expiry on what expires when, and stress, volatility expansion,
-names moved apart and earnings on if the market moves. "outside band" joins them. Hover a chip, tab to
-it, or tap it for its hover card: the rule's reason, its evidence grade, the names driving it, and the
-caveat that no published evidence stands behind these bands. The evaluation card's head does the same
+names moved apart and earnings on if the market moves. "outside band" joins them, and
+room to act counts the limits you are outside of. A card with nothing wrong has no chip. Hover a chip, tab to it, or tap it for its hover card: the rule's reason, its evidence
+grade, the names driving it, and the caveat that no published evidence stands behind these bands. The evaluation card's head does the same
 for what qualifies the reading: closing marks, trades without a live mark, legs with no quote (red,
 since they dash the day's P&L and net liq), a late or pre-open snapshot, a default ruleset or a rule
 warning.
 
-The risk matrix's **ideas** button opens the ideas for the matrix in a lightbox, flagged there as
+The risk matrix's **Ideas** link opens the ideas for the matrix in a lightbox, flagged there as
 having no published evidence.
 
-The direction card's **ideas** button answers "how do I move delta without closing anything?". It
+The direction card's **Ideas** link answers "how do I move delta without closing anything?". It
 opens on two tabs, add delta and cut delta, with the one that moves you toward the middle of your band
 first. Each tab lists the trades that drive your delta, then the rolls that would move it, largest
 first, each drawn as the order you would enter:
@@ -160,10 +171,19 @@ re-check them before you trade; nothing here places an order.
 ![Live wheel: the ledger and a card for each wheel cycle](../images/live-wheel.png)
 
 Each wheel cycle on the account (puts sold, shares assigned, calls sold against them). The questions
-are what needs a look (shorts near their strike, anything expiring within 7 days, the call at the cost strike where assigned shares have none written, and any short put
-whose name has no intent yet, each a link to the trade's `intent` tab on positions where it is answered), how much the
-wheel has made (a ledger of puts, calls, shares and dividends), how each cycle stands (a card per name
-with its net, breakeven, days, shares and the short it holds now). In the
+are what needs a look, how much the wheel has made, and how each cycle stands.
+
+What needs a look is one list: shorts near their strike, anything expiring within 7 days, the call at the
+cost strike where assigned shares have none written, and any short put with no intent yet, which links to
+the trade's `intent` tab on positions where it is answered. Each line says why it is there and how close it
+is to the strike; the bar is full at the strike.
+
+The ledger leads with the net, then the puts, calls, shares and dividends in it, with each month as a bar
+beside them. A name at its foot opens that name's closed legs.
+
+A cycle's card leads with its net. The line under it marks the stock's price against the breakeven (green
+is above it) and the short's strike; the marker turns amber when the short is tested. Its history, money
+and rules open from the links at its foot. In the
 demo the ledger reads `$0.00` because no cycle has closed; the three cards below show the open ones.
 
 The cycles open on `active`: what is running now (open, waiting for the next put, and any that does
@@ -232,16 +252,15 @@ the rail once its module's live switch is off and nothing is open, working or ow
   small red dot on the Live link (on the collapsed icon strip too), so a halt is visible from every
   page. It blocks new entries on every loop; open positions are still managed and closed. Clearing it
   arms nothing.
-- **The alert-daemon chip** is the flies order-alert daemon's health: `alert daemon ok`, `stale`,
-  `down` or `off`. Amber means fills are noticed later, by the loop's own poll, not that anything is
-  lost. `off` is normal when nothing is armed, and with flies retired it is the usual state.
+- **The flies order-alert daemon** shows in the top bar only when it needs a look: `alert daemon stale` or
+  `down`, in amber. Fills are then noticed later, by the loop's own poll; nothing is lost.
 
 ## What to do
 
 - **Most days, nothing.** If `today` says `none armed` and nothing needs attention, you are done.
 - **When a trade is marked `take profit`, `roll for credit` or `review`,** open its card, read the
   explanation and the rule that fired, and decide. The suite will not do it for you.
-- **If the snapshot is old,** check the status bar's watchdog and manage chips before trusting any
+- **If the snapshot is old,** check the top bar for the watchdog or manage before trusting any
   verdict.
 - **To stop new live entries,** use the Halt button on the Config page (see
   [faq.md](faq.md#how-do-i-stop-everything-right-now)). The Live header will show `HALTED`.

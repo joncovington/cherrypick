@@ -1,8 +1,8 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { QuoteState } from "./wsClient";
 
-/** The flash's length in styles.css (`.flash-up`, `.flash-down`). */
-export const FLASH_MS = 500;
+/** The flash's length in styles.css (`--t-flash`), which test/motion.test.ts holds to this number. */
+export const FLASH_MS = 650;
 /** A tick older than this is a backlog, not the tape: the server stamps each tick as it sends it,
  *  so a quote that arrives later than this sat in a queue (a sleeping tab) and has no move to show. */
 export const STALE_TICK_MS = 2_000;
@@ -25,7 +25,7 @@ export function flashFor(input: { q: QuoteState; now: number; lastFlashAt: numbe
 
 /**
  * Flash `ref`'s element green or red on each new tick of `q`, by `flashFor`'s rules. `enabled`
- * false (a position card out of the session) never flashes. Used by the top bar's futures chips
+ * false (a position card out of the session) never flashes. Used by the status bar's fixed futures
  * and the position cards' spot.
  */
 export function useTickFlash(ref: RefObject<HTMLElement | null>, q: QuoteState | undefined, enabled = true): void {

@@ -108,7 +108,7 @@ configure their own engine and nothing else:
 | `~/.cherrypick/config/gex.json` | GEX | `symbols`, the shared stream-cache source path, serve host/port, history DB path. |
 | *(orchestrator `morning`, `technicals` blocks)* | Overview, Technicals | Neither has a config file of its own: the orchestrator's `morning` block schedules the overview's fact pack (and its optional narrative), and `technicals` schedules the end-of-day landing and report. Technicals reads the Dolt clones the earnings module's `paper.dolt_service` serves. |
 | `~/.cherrypick/config/streamer.json` | Streamer | Broker session settings and the stream-cache path it writes; the symbol set is not configured here — it is the union of every module's `state/stream_requests/` file. |
-| `~/.cherrypick/config/console.json` | Console | `serve.port` (the console binds `127.0.0.1` only; default 5070), and `update_check` (default on; `false` stops the six-hourly request to GitHub for the latest release that the status bar's version chip shows), and `live_arming` (default **off**; only a literal `true` shows the arm-for-today switches on the Live page's today tab and answers their routes, see [going-live.md](guide/going-live.md#from-the-console-the-live-pages-switches)). No credential of its own — it reads the shared suite entry and never writes one. Every key is optional; `packages/console/config.example.json` lists them with their defaults. |
+| `~/.cherrypick/config/console.json` | Console | `serve.port` (the console binds `127.0.0.1` only; default 5070), and `update_check` (default on; `false` stops the six-hourly request to GitHub for the latest release that the status bar's version chip shows), `tape.speed_px_per_second` (how fast the ticker tape scrolls; default 65, from 10 to 300, anything else means the default, no restart needed), and `live_arming` (default **off**; only a literal `true` shows the arm switches on the Live page's today tab and answers their routes, see [going-live.md](guide/going-live.md#from-the-console-the-live-pages-switches)). No credential of its own — it reads the shared suite entry and never writes one. Every key is optional; `packages/console/config.example.json` lists them with their defaults. |
 
 **Resolution rules:**
 - A module `path` in the orchestrator config is resolved **relative to the config file's directory** /
@@ -245,7 +245,7 @@ are conservative by design:
   tmp-then-`os.replace`).
 - **Guarded fields are read-only, in both directions.** `enable_live_trading` (meic),
   flies' and bwb's `live.enabled` and `live.gate0_confirmed` (a human attestation string), bwb's
-  `live.arm`, floor, caps and breakers, the ladder's `live.enabled`, `live.gate0_confirmed`, `live.dry_run` and `live.arm_persists`, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps
+  `live.arm`, floor, caps and breakers, the ladder's `live.enabled`, `live.gate0_confirmed`, `live.dry_run` and `live.arm_persists`, earnings' whole `live` block, MEIC's `live.symbol`, `live.gate0_confirmed`, `live.arm`, caps
   and breakers, and every live loss/deploy-limit field cannot be changed from this surface — arming or
   de-risking live trading stays on its existing deliberate path (`/live-meic-start`,
   `/live-flies-start`, `/live-bwb-start`, `/live-ladder-start`, hand-editing the live gates with the plan doc open). The UI shows each locked field with a pointer to where it's actually changed; a direct API

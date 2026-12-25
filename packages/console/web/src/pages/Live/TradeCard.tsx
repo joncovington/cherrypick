@@ -29,6 +29,8 @@ export interface TradeCardModel {
   symbolHref?: string;
   spot: string | null;
   shape: string;
+  /** The shape as a row says it, where the list around it already says the rest. */
+  rowShape?: string;
   chips: ReactNode;
   /** Whole-position cash, signed: a credit is +, a debit −. */
   cash: number | null;
@@ -171,7 +173,7 @@ function TradeRows({ models }: { models: TradeCardModel[] }) {
               {m.spot ? <span className="tr-spot">{m.spot}</span> : null}
             </span>
             <span className="tr-shape">
-              {m.shape}
+              {m.rowShape ?? m.shape}
               {/* Every proposal says "proposed": on a row it is noise, so only another date is shown. */}
               {m.open.date === "proposed" ? null : ` · ${m.open.date}`}
             </span>
@@ -254,6 +256,7 @@ export function candidateModel(
     symbol: c.underlying,
     spot: null,
     shape: `${KIND[c.kind] ?? c.kind.replace(/_/g, " ")} · income${said.narrowed ? ` · ${said.narrowed}` : ""}${said.waiting ? " · waiting for room" : ""}`,
+    rowShape: `${KIND[c.kind] ?? c.kind.replace(/_/g, " ")}${said.narrowed ? ` · ${said.narrowed}` : ""}`,
     chips,
     cash,
     side: [`${price} at mid${n > 1 ? ` × ${n}` : ""}`, `${c.dte ?? "—"} days · ${dayMonth(c.expiry)}`],
