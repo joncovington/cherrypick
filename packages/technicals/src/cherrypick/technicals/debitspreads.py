@@ -127,7 +127,8 @@ def build_rows(
         if bars and not any(w["passes"] for w in widths):
             drops.append("no width passes the leg bars")
             continue
-        mine = [s for s in signals if BUYS[s["side"]] == right]
+        # `side` is the right the credit-spread list sells, the opposite of this row's: left out.
+        mine = [{k: v for k, v in s.items() if k != "side"} for s in signals if BUYS[s["side"]] == right]
         call = right == "C"
         rows.append(
             {

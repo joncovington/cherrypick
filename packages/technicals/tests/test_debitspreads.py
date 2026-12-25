@@ -93,6 +93,8 @@ def test_a_long_setup_buys_a_call_spread_and_a_short_setup_a_put_spread():
     )
     assert call["setups"] == ["pullback"] and put["setups"] == ["reversion-short"]
     assert not call["conflict"]
+    # The credit-spread list's side would contradict the row's own, so it is not carried.
+    assert call["signals"] == [{"setup": "pullback", "date": "2026-10-19", "ago": 0}]
 
 
 def test_a_name_signalling_both_sides_gets_both_rows_marked_and_rows_are_by_symbol():
