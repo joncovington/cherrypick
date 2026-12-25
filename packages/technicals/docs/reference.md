@@ -156,8 +156,8 @@ behind CLAUDE.md's condensed rules, under the same headings.
   credit-spread list's fresh setup entries bought instead of sold, a call spread on a long setup and a
   put spread on a short one, on names whose own IV rank as of the session is under 20. The long is the
   out-of-the-money option nearest 0.45 delta on the 30-45 day monthly (28-63 fallback, marked). A row
-  carries every width beyond it whose max profit is at least the debit, at the working price and before
-  fees, and drops none for its dollar size: the list cannot see an account, and manage states what one
+  carries every width out to the short strike nearest 0.25 delta (item 172's short leg) whose max profit
+  is at least the debit, at the working price and before fees, and drops none for its dollar size: the list cannot see an account, and manage states what one
   debit spread may cost (`debit_spread_budget`). Earnings in the trade are flagged, not dropped. No rows
   on a half day. No tested edge: no setup passed item 17, and item 172 is the test by IV rank.
 - **Our credit-spread list** (`creditspreads.py`, in the same `income-lists` file from version 2): the four chart setups' open positions entered on one of the last 5 closes, walked over
