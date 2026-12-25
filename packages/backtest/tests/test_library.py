@@ -1446,11 +1446,13 @@ def test_the_results_verb_prints_its_answer_on_one_line(world, monkeypatch):
     assert answer["results"] and json.loads(printed) == json.loads(json.dumps(answer, default=str))
 
 
-def test_the_other_verbs_keep_their_indented_answer(capsys):
+def test_declare_keeps_its_indented_answer(capsys):
+    """Shown to fail: with `declare` printed through `_emit_compact`."""
     from cherrypick.backtest import __main__ as cli
 
-    cli._emit({"a": {"b": 1}})
-    assert capsys.readouterr().out == '{\n "a": {\n  "b": 1\n }\n}\n'
+    assert cli.cmd_library(types.SimpleNamespace(verb="declare", id=None, point=None)) == 1
+    printed = capsys.readouterr().out
+    assert printed == json.dumps(json.loads(printed), indent=1) + "\n" and printed.count("\n") > 1
 
 
 def test_a_sidecar_or_placebo_file_is_never_parsed_as_a_candidate_result(world, monkeypatch):
