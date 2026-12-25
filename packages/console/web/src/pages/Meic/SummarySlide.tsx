@@ -1,10 +1,8 @@
 /**
- * MEIC's today tab (#1739): one window of the ledger, its range picked by the segments and its session
- * by the day arrows. One read-window line at the top says what is read; the session's five figures sit
- * in one strip, with the cost line under it that adds up to the net and the rates in one collapsed
- * statistics line; then the trades, how they were built and why the rest were refused; the entries
- * table behind a fold. A window with nothing closed or held says so in one waiting line instead of a
- * card per empty slice.
+ * MEIC's today tab (#1739): one window of the ledger. Its head card holds every control of the tab (the
+ * ledger, the range, the session and the pickers) in place of the module header's; under it the money
+ * from premium sold down to the net, the arms and entry hours that made it, how the legs ended and why
+ * the rest were refused. A range wider than a day adds the wing, delta and weekday splits.
  *
  * The slide reads `useMeicSummary`, the one-read endpoint (`/api/meic/summary`, readers/meic.ts "The
  * summary slide's one read"). Every figure arrives computed; the slide derives nothing beyond
@@ -12,62 +10,56 @@
  * carries). Money is the suite's one layout, computed server-side: gross − fees − settlement = net,
  * signed cash flow, whole-position dollars. Tone is sign-only, never a verdict.
  *
- * The scope is the PAGE's (the manifest header's symbol/arm/era selects): one scope per MEIC page, so
- * the slide cannot disagree with the tabs beside it. "day" scopes to the page's resolved session; the
+ * The scope is the PAGE's (the manifest's symbol/arm/era selects): one scope per MEIC page, so the
+ * slide cannot disagree with the tabs beside it. "day" scopes to the page's resolved session; the
  * other ranges widen from it, ET-anchored server-side.
- *
- * The `.ts-` class names are the trade-summary block of styles.css, pinned by the tests.
  */
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMeicSummary } from "../../lib/api";
-import { fmtCount, fmtDollarsShort, plural } from "../../lib/format";
+import { fmtCash, fmtCount, fmtDollarsShort, plural } from "../../lib/format";
 import { etClock } from "../../lib/etTime";
 import { feeDragPct, meicSetApartGroup, type MeicSummarySlice } from "@console/shared";
 import type { TradingMode } from "@console/shared";
 import type { MeicScope } from "./MeicTables";
 import { Section } from "../../components/Section";
-import { tone } from "../../components/performance/ArmStrip";
-import { Tile } from "../../components/performance/Tile";
-import { TileGrid } from "../../components/performance/TileGrid";
+import { Card } from "../../components/DataTable";
+import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
+import { WarnChip } from "../../components/WarnChip";
+import { ModeToggle } from "../../components/ModeToggle";
+import { Lead } from "../Live/PortfolioCards";
+import { Signed } from "../Live/manageParts";
 import { TESTED_STATUS } from "../../lib/testedStatus";
 import { etToday } from "../../components/table/DateRange";
-import { SortTh, sortRows, useSort } from "../../components/DataTable";
-import {
-  RANGES,
-  type Range,
-  fmtUsd,
-  fmtUsdPlain,
-  intervalLine,
-  sessionLabel,
-  TsCard,
-  TsEmpty,
-  FaceSwitch,
-  useFace,
-} from "../../components/summary/kit";
+import { OUTCOME_LABEL_OF } from "../../components/chart/tokens";
+import { RANGES, type Range, fmtUsd, fmtUsdPlain, useFace } from "../../components/summary/kit";
 
 export interface MeicSummaryProps {
-  /** The page's mode (the PaperLiveBadge toggle) and scope, from the manifest header. Defaults
-   *  to every arm and symbol together; the header narrows. One scope per MEIC page. */
+  /** The page's mode and scope. Defaults to every arm and symbol together; the pickers narrow. */
   mode: TradingMode;
+  onMode: (mode: TradingMode) => void;
   scope?: Partial<MeicScope>;
-  /** The page's session (the header's day select) — "day" scopes to it. Null = latest session. */
+  /** The page's session: "day" scopes to it. Null = latest session. */
   day: string | null;
-  /** Step the page's session back/forward a day (the header's select follows). Null when the
-   *  manifest carries no day list, in which case the arrows sit disabled. */
+  onDay: (day: string | null) => void;
+  /** The sessions the day picker offers, newest first, and the session a null `day` resolves to. */
+  sessions: readonly string[];
+  session: string | null;
+  /** Step the page's session back/forward a day. */
   onDayStep: (delta: -1 | 1) => void;
-  /** Whether the arrows can move at all (the manifest has a session list to step through). */
-  canStepDay: boolean;
+  /** The symbol, arm and era pickers, shared with the module's other tabs. */
+  pickers?: ReactNode;
+  /** The measurement-integrity strip, opened from the head card. */
+  integrity?: ReactNode;
+  integrityAttention?: boolean;
 }
 
 /* ---------------------------------------------------------------------------
- * The session: five figures in one strip, the cost line under it, the rates folded away
+ * Words
  * ------------------------------------------------------------------------- */
 
-/**
- * What the pooled figures left out, in words (#1738): each set-apart group's net and trades over the
- * window, from the reader's own lines, which the by-arm card's rows foot to.
- */
+/** What the pooled figures left out, in words (#1738): each set-apart group's net and trades over the
+ *  window, from the reader's own lines, which the by-arm card's rows foot to. */
 export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>): string[] {
   return lines.map((l) => {
     const who = l.group === "control" ? "control" : plural(l.arms, "past advisor arm");
@@ -75,799 +67,1120 @@ export function setApartWords(lines: NonNullable<MeicSummarySlice["setApart"]>):
   });
 }
 
-/** The set-apart line under the strip: what every figure on the slide but the by-arm card leaves out. */
-function SetApartLine({ s }: { s: MeicSummarySlice }) {
-  const words = setApartWords(s.setApart ?? []);
-  if (words.length === 0) return null;
-  return (
-    <p className="muted ts-setapart">
-      Left out of every figure here, and on its own row in by arm: {words.join(" · ")}. Pick one in the arm picker to read it alone.
-    </p>
-  );
-}
-
-/** The window's rates in one line, each with what it is over: the figures the three gauges drew. */
-function statisticsLine(s: MeicSummarySlice): string {
-  const h = s.hero;
-  const r = s.returnOnRisk;
-  // The recorded fees alone would understate the drag while any went unrecorded.
-  const drag = h.net === null ? null : feeDragPct(h.fees, h.credit);
-  return [
-    `premium capture ${s.captureRawPct === null ? "n/r" : `${s.captureRawPct.toFixed(1)}%`}`,
-    r.rorRawPct === null || r.capitalAtRisk === null
-      ? `return on risk n/r: ${h.net === null ? "fees not recorded on every condor" : "no capital at risk recorded"}`
-      : `return on risk ${r.rorRawPct.toFixed(1)}% of ${fmtUsdPlain(r.capitalAtRisk)} at risk (${r.coverage ?? "n/r"} settled rows)`,
-    `fee drag ${drag === null ? "n/r" : `${drag.toFixed(1)}%`}`,
-    `open risk ${fmtUsdPlain(h.openRisk)}`,
-  ].join(" · ");
-}
-
-/**
- * The session's strip: closed net, what is held, net per condor with its interval, condors won, and
- * evaluations filled. Each figure appears once on the slide. A net over condors whose fees were never
- * recorded is n/r (the reader counts those fees at $0). While the window reaches today and something is
- * held, the reader marks it (`hero.openMark`, the Live page's MEIC mark): the open tile shows the mark
- * and the third tile the marked net, closed plus open before closing costs, in place of net per
- * condor. A held condor it could not mark makes both n/r, and the tile says how many. Held in a past
- * window, it is counted with its risk and not marked.
- */
-function SessionCard({ s }: { s: MeicSummarySlice }) {
-  const h = s.hero;
-  const noCloses = h.trades === 0;
-  const mean = h.shape?.mean ?? null;
-  const ev = s.evaluations;
-  const settlement = h.settlement === null ? "n/r" : fmtUsdPlain(h.settlement);
-  // Marked only while something is held and the window reaches today (the reader's rule).
-  const mark = h.openMark ?? null;
-  const markedNet = mark === null || mark.value === null || h.net === null ? null : Math.round((h.net + mark.value) * 100) / 100;
-  const netNote = noCloses
-    ? "nothing settled in this window"
-    : h.feesMissing > 0
-      ? `fees not recorded on ${h.feesMissing} of ${plural(h.trades, "condor")}`
-      : `${plural(h.trades, "condor")} · after every cost`;
-  return (
-    <TsCard title="net and costs" className="lv-12">
-      <TileGrid count={5}>
-        <Tile
-          label="closed net"
-          value={noCloses ? "no closes" : h.net === null ? "n/r" : fmtUsd(h.net)}
-          tone={noCloses ? "dim" : tone(h.net)}
-          note={netNote}
-        />
-        {mark === null ? (
-          <>
-            <Tile
-              label="open"
-              value={h.openTrades === 0 ? "none" : `${h.openTrades} held`}
-              tone="dim"
-              note={h.openTrades === 0 ? "nothing held" : `open risk ${fmtUsdPlain(h.openRisk)} · not marked here`}
-            />
-            <Tile
-              label="net per condor"
-              value={mean === null ? "—" : fmtUsd(mean)}
-              tone={tone(mean)}
-              note={intervalLine(h.shape) ?? (noCloses ? "no closed condors" : "too few to state an interval")}
-            />
-          </>
-        ) : (
-          <>
-            <Tile
-              label="open, marked"
-              value={mark.value === null ? "n/r" : fmtUsd(mark.value)}
-              tone={mark.value === null ? "dim" : tone(mark.value)}
-              note={
-                mark.value === null
-                  ? `${mark.unmarked} of ${plural(h.openTrades, "condor")} held could not be marked or have no fees recorded`
-                  : `${plural(h.openTrades, "condor")} held · marked ${etClock(mark.at)}`
-              }
-            />
-            <Tile
-              label="marked net"
-              value={markedNet === null ? "n/r" : fmtUsd(markedNet)}
-              tone={markedNet === null ? "dim" : tone(markedNet)}
-              note="closed + open, before closing costs"
-            />
-          </>
-        )}
-        <Tile
-          label="won"
-          value={noCloses ? "—" : h.net === null ? "n/r" : `${h.wins} of ${h.trades}`}
-          tone="dim"
-          note={
-            noCloses
-              ? "no closed condors"
-              : h.net === null || h.winPct === null
-                ? "fees not recorded on every condor"
-                : `${Math.round(h.winPct)}% of condors · ${h.daysWon} of ${plural(h.sessions, "session")}`
-          }
-        />
-        <Tile
-          label="filled"
-          value={ev.evaluated === 0 ? "—" : `${fmtCount(ev.filled)} of ${fmtCount(ev.evaluated)}`}
-          tone="dim"
-          note={ev.evaluated === 0 ? "no evaluations recorded" : `${fmtCount(ev.refused)} evaluations refused`}
-        />
-      </TileGrid>
-      {!noCloses && (
-        <p className="ts-num ts-costline">
-          <span>gross {fmtUsd(h.gross)}</span> <span>− fees {h.net === null ? "n/r" : fmtUsdPlain(h.fees)}</span>{" "}
-          <span>− settlement {settlement}</span> <span>= net {h.net === null ? "n/r" : fmtUsd(h.net)}</span>{" "}
-          <span className="ts-muted">slippage {fmtUsdPlain(h.slippage)}, already in the fills</span>
-        </p>
-      )}
-      <p className="ts-muted ts-costline">
-        <Link to="/meic/history">the closed trades</Link> · <Link to="/meic/positions">every position</Link> ·{" "}
-        <Link to="/meic/attempts">every attempt</Link>
-      </p>
-      <details className="ts-stats">
-        <summary>
-          statistics <span className="ts-muted">· {statisticsLine(s)}</span>
-        </summary>
-        <p className="ts-muted">
-          Premium capture is net over premium sold; return on risk is net over the wings&apos; capital at risk; fee drag is fees over
-          premium sold.
-        </p>
-      </details>
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * Leg outcomes — `ic_spread_legs` per side: credit the wing SOLD (per-side net is not a ledger
- * fact), the leg state counts, and the stop cost the wing charged. The header carries the
- * leg-pair identity the module's margin read is built on; the footer line, the fee bar.
- * ------------------------------------------------------------------------- */
-
-function BySide({ s, className }: { s: MeicSummarySlice; className?: string }) {
-  const known = s.legs.filter((l) => l.credit > 0 || l.expired + l.stopped + l.settled + l.other > 0);
-  if (s.pairs.trades === 0 && known.length === 0) return <TsEmpty what="leg outcomes" className={className} />;
-  const max = Math.max(...s.legs.map((l) => l.credit), 1);
-  const p = s.pairs;
-  return (
-    <TsCard
-      title="leg outcomes"
-      className={className}
-      aside={
-        <span className="ts-muted">
-          {p.trades} pairs · clean {p.cleanPct === null ? "n/r" : `${p.cleanPct.toFixed(1)}%`} · double-stop{" "}
-          {p.doubleStopPct === null ? "n/r" : `${p.doubleStopPct.toFixed(1)}%`}
-        </span>
-      }
-    >
-      {s.legs.map((l) => (
-        <div className="ts-side" key={l.side}>
-          <div className="ts-side-head">
-            <span>{l.side}</span>
-            <span className="ts-num ts-pos">credit {fmtUsd(l.credit)}</span>
-          </div>
-          <div className="ts-hbar">
-            <div className="ts-hbar-fill ts-pos" style={{ width: `${((l.credit / max) * 100).toFixed(1)}%` }} />
-          </div>
-          <div className="ts-side-sub">
-            {l.expired} expired · {l.stopped} stopped · {l.settled} settled{l.other > 0 ? ` · ${l.other} other` : ""} · stop debits −
-            {fmtUsd(l.stopCost).slice(1)}
-          </div>
-        </div>
-      ))}
-      <div className="ts-side-sub">
-        fee bar {p.breakevenBarPct === null ? "n/r" : `${p.breakevenBarPct.toFixed(1)}%`} of credit — avg fee over avg credit sold, the
-        module's breakeven identity
-      </div>
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * By entry time — two stacked bar rows on one shared hour axis, because "where we trade most"
- * and "where the trade pays" are different questions the old single bar conflated: total net
- * scales with opportunity, so a busy-but-thin hour out-towered the hour that actually pays.
- *
- *   performance row — avg net per trade, tone by sign, losses as short markers;
- *   evidence row — a slim muted bar per hour, scaled on ITS OWN scale: activity at a glance,
- *   and thin buckets read thin twice (an average without its n is a coincidence, not a finding).
- *
- * Win % and the bucket's total net travel in the tooltip, verbatim — a number, never a tint:
- * colour carries sign, never a verdict, and nobody distinguishes 83% from 87% of green.
- * ------------------------------------------------------------------------- */
-
-/** The MEIC breakdowns' faces: per trade by default (an edge question), total (what the bucket
- *  contributed). A total is the payload's own (entry time) or avg × trades (weekday, wing, delta),
- *  presentation arithmetic over figures the payload carries. */
-const PER_FACES = ["per trade", "total"] as const;
-
-function ByEntryTime({ s, className }: { s: MeicSummarySlice; className?: string }) {
-  const [face, , setFace] = useFace("breakdown:by entry time", PER_FACES);
-  const rows = s.entryTime;
-  if (rows.length === 0) return <TsEmpty what="by entry time" className={className} />;
-  // An hour whose net is n/r (a condor there has no fees recorded) draws no bar.
-  const valueOf = (b: (typeof rows)[number]) => (b.net === null ? null : face === "total" ? b.net : (b.avg ?? 0));
-  const maxAvg = Math.max(...rows.map((b) => Math.abs(valueOf(b) ?? 0)), 1);
-  const maxCount = Math.max(...rows.map((b) => b.count), 1);
-  return (
-    <TsCard
-      title="by entry time"
-      className={className}
-      aside={
-        <span className="ts-muted">
-          entries beneath <FaceSwitch faces={PER_FACES} face={face} onFace={setFace} />
-        </span>
-      }
-    >
-      <div className="ts-times">
-        {rows.map((b) => {
-          const avg = valueOf(b);
-          const h = `${((Math.abs(avg ?? 0) / maxAvg) * 100).toFixed(1)}%`;
-          const evidence = `${((b.count / maxCount) * 100).toFixed(1)}%`;
-          const tip = [
-            b.label + (b.offSession ? " (off-session)" : ""),
-            b.net === null ? "n/r: fees not recorded on a condor here" : `avg ${fmtUsd(b.avg ?? 0)}/trade`,
-            `${b.count} ${b.count === 1 ? "entry" : "entries"}`,
-            ...(b.net === null ? [] : [b.winPct === null ? "nothing settled" : `win ${b.winPct.toFixed(1)}%`, `total ${fmtUsd(b.net)}`]),
-          ].join(" · ");
-          return (
-            <div className="ts-time" key={b.hour} title={tip}>
-              <div className="ts-time-area">
-                {avg === null ? (
-                  <span className="ts-muted">n/r</span>
-                ) : avg >= 0 ? (
-                  <div className="ts-vbar ts-pos" style={{ height: h }} />
-                ) : (
-                  <div className="ts-vbar ts-neg ts-marker" style={{ height: h }} />
-                )}
-              </div>
-              <div className="ts-evidence">
-                <div className="ts-evidence-fill" style={{ width: evidence }} />
-                <span className="ts-evidence-n">{b.count}</span>
-              </div>
-              <div className={`ts-time-label${b.offSession ? " ts-off" : ""}`}>{b.hour}h</div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="ts-timescale">
-        <span className="ts-muted">
-          Above the line: net {face === "total" ? "in total" : "per condor"} entered in that hour. Below it, in gray: how many condors were
-          entered, with the count under each bar (most {maxCount}).
-        </span>
-      </div>
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * Entries table — the trade-table standard's columns, cut to what a window summary shows. The
- * rows come from the same reader the session/history tables use, so they cannot disagree.
- * ------------------------------------------------------------------------- */
-
-function EntriesTable({ s, onPage }: { s: MeicSummarySlice; onPage: (p: number) => void }) {
-  if (s.entries.rows.length === 0) return <TsEmpty what="entries" />;
-  const multi = s.entries.pages > 1;
-  // The pager reads the PAYLOAD's resolved page — the reader clamped the URL's ask onto
-  // 1..pages, and the card says what it shows. The URL is the request, not the display.
-  const p = s.entries.page;
-  return (
-    <TsCard
-      title="entries"
-      aside={
-        <span className="ts-muted">
-          {multi ? (
-            <span className="ts-pager">
-              <button aria-label="previous page" disabled={p <= 1} onClick={() => onPage(p - 1)} title="newer entries">
-                ‹
-              </button>
-              page {p} of {s.entries.pages}
-              <button aria-label="next page" disabled={p >= s.entries.pages} onClick={() => onPage(p + 1)} title="older entries">
-                ›
-              </button>
-            </span>
-          ) : null}
-          {s.entries.total} filled in window
-        </span>
-      }
-    >
-      <div className="table-scroll">
-        <table className="ts-table">
-          <thead>
-            <tr>
-              <th>time</th>
-              <th>arm</th>
-              <th>sym</th>
-              <th className="num">credit</th>
-              <th>structure</th>
-              <th className="num">net</th>
-            </tr>
-          </thead>
-          <tbody>
-            {s.entries.rows.map((e, i) => (
-              <tr key={`p${s.entries.page}-${e.time ?? "?"}-${e.arm}-${i}`}>
-                <td>{e.time ?? "—"}</td>
-                <td>{e.arm}</td>
-                <td>{e.symbol}</td>
-                <td className="num ts-pos">{fmtUsd(e.credit)}</td>
-                <td className="ts-muted">{e.structure}</td>
-                <td className="num">
-                  {e.net === null ? (
-                    <span className="ts-muted" title="fees not recorded">
-                      n/r
-                    </span>
-                  ) : (
-                    <span className={e.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(e.net)}</span>
-                  )}
-                  {e.provisional && <span className="ts-badge ts-badge-warn">provisional</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * Evaluations — the refusal ledger, told twice. A thin funnel bar for the top line (filled share
- * is a proportion of a whole: a bar, not a gauge), then one horizontal bar per
- * `entry_attempts.outcome`, the payload's order (the taxonomy's own order, count-descending
- * inside), each labelled with its dominant `block_detail`. Bars are NEUTRAL — no tone — because
- * a refusal count has no sign: standing aside is a decision, not a loss. The market line carries
- * the ledger's other half, aggregated server-side over exactly the refused rows the outcomes
- * count: is a gate refusing the regime it was built to refuse?
- * ------------------------------------------------------------------------- */
-
-function Evaluations({ s, className }: { s: MeicSummarySlice; className?: string }) {
-  const ev = s.evaluations;
-  if (ev.evaluated === 0) return <TsEmpty what="evaluations" className={className} />;
-  const maxN = Math.max(...ev.outcomes.map((r) => r.n), 1);
-  const passPct = (ev.filled / ev.evaluated) * 100;
-  const m = ev.market;
-  const marketBits = [
-    m.gexNegPct !== null ? `GEX− ${m.gexNegPct.toFixed(0)}% of refusals` : null,
-    m.medianIvRank !== null ? `median IV rank ${m.medianIvRank.toFixed(2)}` : null,
-    m.quality !== null ? `session quality ${m.quality}` : null,
-  ].filter((x) => x !== null);
-  return (
-    <TsCard title="evaluations" className={className}>
-      <div className="ts-funnel-head">
-        <span>
-          <strong className="ts-num">{ev.filled.toLocaleString("en-US")}</strong> filled of{" "}
-          <strong className="ts-num">{ev.evaluated.toLocaleString("en-US")}</strong> evaluated
-        </span>
-        <span className="ts-muted">{ev.refused.toLocaleString("en-US")} refused</span>
-      </div>
-      <div className="ts-hbar ts-funnel">
-        <div className="ts-funnel-fill" style={{ width: `${passPct.toFixed(2)}%` }} />
-      </div>
-      <div className="ts-refusal-bars">
-        {ev.outcomes.map((r) => (
-          <div className="ts-refusal" key={r.outcome} title={r.dominantDetail ?? r.outcome}>
-            <div className="ts-refusal-head">
-              <span>{r.outcome.replace(/_/g, " ")}</span>
-              <span className="ts-num">{r.n.toLocaleString("en-US")}</span>
-            </div>
-            <div className="ts-hbar">
-              <div className="ts-hbar-fill ts-neutral" style={{ width: `${((r.n / maxN) * 100).toFixed(1)}%` }} />
-            </div>
-            {r.dominantDetail && <div className="ts-side-sub">{r.dominantDetail}</div>}
-          </div>
-        ))}
-      </div>
-      <p className="ts-muted ts-market">
-        {marketBits.length > 0 ? `at refusal: ${marketBits.join(" · ")}` : "at refusal: no context recorded"}
-      </p>
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * By weekday — the week as a calendar, not a sorted list: Mon→Fri, every day present, a bar
- * per day of avg net per trade. The axis is a real ZERO baseline, so a danger day DROPS
- * beneath it (tone by sign only — red is where a number is negative, not a verdict the card
- * invented); the trade count and the win % ride as small pills beside the day label, numbers
- * first. Volume is deliberately NOT the bar: a 303-trade Friday would flatten Monday's −$406
- * into invisibility, and volume has its own honest row in the entry-time card.
- * ------------------------------------------------------------------------- */
-
-/** A weekday column's figure at $1,000 or more, short enough for a narrow card's column: whole
- *  dollars (`-$1,235`), exact to the dollar since a phone has no hover to read the title by, and
- *  from $100,000 thousands (`+$124K`). Null below $1,000, where the full figure fits. */
-export function weekdayShort(v: number): string | null {
-  const a = Math.abs(v);
-  if (a < 1000) return null;
-  const sign = v < 0 ? "-" : "+";
-  return a < 100_000 ? `${sign}$${Math.round(a).toLocaleString("en-US")}` : `${sign}${fmtDollarsShort(v)}`;
-}
-
-/** The figure under a weekday column: in full, and where it has a short form, that too, which a
- *  narrow card shows in its place (`.ts-wday-short`). */
-function WeekdayFigure({ v }: { v: number }) {
-  const short = weekdayShort(v);
-  if (short === null) return <>{fmtUsd(v)}</>;
-  return (
-    <>
-      <span className="ts-wday-full">{fmtUsd(v)}</span>
-      <span className="ts-wday-short">{short}</span>
-    </>
-  );
-}
-
 /** The window is one session: its by-wing, by-delta and by-weekday splits say nothing yet. */
 export function oneDay(s: Pick<MeicSummarySlice, "window">): boolean {
   return s.window.from !== null && s.window.from === s.window.to;
 }
 
-function ByWeekday({ s, windowLabel, className }: { s: MeicSummarySlice; windowLabel: string; className?: string }) {
-  const [face, , setFace] = useFace("breakdown:by weekday", PER_FACES);
-  const rows = s.weekday;
-  if (rows.length === 0) return <TsEmpty what="by weekday" className={className} />;
-  // A day that traded with no average has a condor without fees: n/r, no bar. A day that did not trade is $0.
-  const unrecorded = (r: (typeof rows)[number]) => r.trades > 0 && r.avgNet === null;
-  const valueOf = (r: (typeof rows)[number]) => (unrecorded(r) ? null : face === "total" ? (r.avgNet ?? 0) * r.trades : (r.avgNet ?? 0));
-  const max = Math.max(...rows.map((r) => Math.abs(valueOf(r) ?? 0)), 1);
-  return (
-    <TsCard
-      title="by weekday"
-      className={className}
-      aside={
-        <span className="ts-muted">
-          {windowLabel} <FaceSwitch faces={PER_FACES} face={face} onFace={setFace} />
-        </span>
-      }
-    >
-      <div className="ts-week-box">
-        <div className="ts-week">
-          {rows.map((r) => {
-            const v = valueOf(r);
-            const h = `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%`;
-            const tip = [
-              r.bucket,
-              ...(v === null
-                ? ["n/r: fees not recorded on a condor here"]
-                : [`avg ${fmtUsd(r.avgNet ?? 0)}/trade`, `total ${fmtUsd((r.avgNet ?? 0) * r.trades)}`]),
-              `${r.trades} ${r.trades === 1 ? "trade" : "trades"}`,
-              r.winPct === null ? "nothing settled" : `win ${r.winPct.toFixed(1)}%`,
-            ].join(" · ");
-            return (
-              <div className="ts-wday" key={r.bucket} title={tip}>
-                {/* Fixed half-height in px; the bar is a percentage of it, up or down from zero. */}
-                <div className="ts-wday-axis" style={{ height: "90px" }}>
-                  {v === null ? null : v >= 0 ? (
-                    <div className="ts-vbar ts-pos" style={{ height: h }} />
-                  ) : (
-                    <div className="ts-vbar ts-neg" style={{ height: h }} />
-                  )}
-                </div>
-                <div className="ts-wday-label">
-                  <span className="ts-wday-day">{r.bucket}</span>
-                  <span className="ts-wday-pill">{r.trades}</span>
-                  <span className={`ts-wday-pill ${r.winPct === null ? "" : r.winPct >= 50 ? "ts-wday-win" : "ts-wday-lose"}`}>
-                    {r.winPct === null ? "n/r" : `${Math.round(r.winPct)}%`}
-                  </span>
-                </div>
-                <div className="ts-wday-sub">{v === null ? "n/r" : <WeekdayFigure v={v} />}</div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * Signal breakdown — meic/sessions' deep-analytics block in the summary's bar style. The
- * module's own buckets, the module's own measures (trades, win %, avg net), rendered as one
- * horizontal bar per bucket, scaled by trades, with the money measure beside it. Window-scoped
- * (the toolbar's range), said on the card; a too-thin window would make every band a coin toss,
- * which is why the range label travels with the numbers.
- * ------------------------------------------------------------------------- */
-
-function SignalBreakdown({
-  title,
-  rows,
-  windowLabel,
-  className,
-}: {
-  title: string;
-  rows: MeicSummarySlice["delta"];
-  windowLabel: string;
-  className?: string;
-}) {
-  const [face, , setFace] = useFace(`breakdown:${title}`, PER_FACES);
-  if (rows.length === 0) return <TsEmpty what={title} className={className} />;
-  const valueOf = (r: (typeof rows)[number]) => (r.avgNet === null ? null : face === "total" ? r.avgNet * r.trades : r.avgNet);
-  const max = Math.max(...rows.map((r) => Math.abs(valueOf(r) ?? 0)), 1);
-  return (
-    <TsCard
-      title={title}
-      className={className}
-      aside={
-        <span className="ts-muted">
-          {windowLabel} <FaceSwitch faces={PER_FACES} face={face} onFace={setFace} />
-        </span>
-      }
-    >
-      {rows.map((r) => {
-        const v = valueOf(r);
-        return (
-          <div className="ts-side" key={r.bucket} title={`avg net per trade ${r.avgNet === null ? "n/r" : fmtUsd(r.avgNet)}`}>
-            <div className="ts-side-head">
-              <span className="ts-num">{r.bucket}</span>
-              <span className={`ts-num ${v === null ? "ts-muted" : v >= 0 ? "ts-pos" : "ts-neg"}`}>
-                {v === null ? "n/r" : `${fmtUsd(v)}${face === "per trade" ? "/trade" : ""}`}
-              </span>
-            </div>
-            <div className="ts-hbar">
-              <div
-                className={`ts-hbar-fill ${v === null ? "ts-neutral" : v >= 0 ? "ts-pos" : "ts-neg"}`}
-                style={{ width: `${((Math.abs(v ?? 0) / max) * 100).toFixed(1)}%` }}
-              />
-            </div>
-            <div className="ts-side-sub">
-              {r.trades} trades · win {r.winPct === null ? "n/r" : `${r.winPct.toFixed(1)}%`}
-              {face === "total" && r.avgNet !== null ? ` · avg ${fmtUsd(r.avgNet)}/trade` : ""}
-            </div>
-          </div>
-        );
-      })}
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * By arm — one row per arm, its own window across the slide's other cards. The hero is one row
- * of this table. The comparison card does NOT narrow when an arm is selected — comparing one arm
- * to itself is meaningless — and says so.
- * ------------------------------------------------------------------------- */
-
-function ByArm({ s, className }: { s: MeicSummarySlice; className?: string }) {
-  const sort = useSort();
-  if (s.arms.length === 0) return <TsEmpty what="by arm" className={className} />;
-  const arms = sortRows(s.arms, sort, {
-    arm: (a) => a.arm,
-    sym: (a) => a.symbol,
-    eval: (a) => a.evaluated,
-    filled: (a) => a.filled,
-    net: (a) => a.net,
-  });
-  return (
-    <TsCard title="by arm" className={className} aside={<span className="ts-muted">every arm — the comparison card does not narrow</span>}>
-      <div className="table-scroll">
-        <table className="ts-table">
-          <thead>
-            <tr>
-              <SortTh label="arm" k="arm" sort={sort} />
-              <SortTh label="sym" k="sym" sort={sort} />
-              <SortTh label="eval" k="eval" sort={sort} className="num" />
-              <SortTh label="filled" k="filled" sort={sort} className="num" />
-              <th>dominant refusal</th>
-              <SortTh label="net" k="net" sort={sort} className="num" />
-            </tr>
-          </thead>
-          <tbody>
-            {arms.map((a) => (
-              <tr key={`${a.arm}|${a.symbol}`}>
-                <td>
-                  {a.arm}
-                  {meicSetApartGroup(a.arm) !== null && <span className="ts-muted"> · set apart</span>}
-                </td>
-                <td>{a.symbol}</td>
-                <td className="num">{a.evaluated.toLocaleString("en-US")}</td>
-                <td className="num">{a.filled}</td>
-                <td className="ts-muted">{a.dominant === null ? "—" : a.dominant.replace(/_/g, " ")}</td>
-                <td className="num">
-                  {a.net === null ? (
-                    <span className="ts-muted">n/r</span>
-                  ) : (
-                    <span className={a.net >= 0 ? "ts-pos" : "ts-neg"}>{fmtUsd(a.net)}</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {s.arms.some((a) => a.net === null) && <p className="ts-muted">n/r: fees not recorded on one of that row's condors.</p>}
-    </TsCard>
-  );
-}
-
-/* ---------------------------------------------------------------------------
- * Toolbar: the range segments and day arrows drive the read; the read-window line under them says
- * what is read, in one sentence.
- * ------------------------------------------------------------------------- */
-
 /**
- * What the read line says of the window's open trades. "Settling at the close" is true only while that
- * close is still ahead, i.e. the window reaches today's session; on a past day an open row is one a
- * settle missed, and the wording says so.
+ * What is said of the window's open trades. "Settling at the close" is true only while that close is
+ * still ahead, i.e. the window reaches today's session; on a past day an open row is one a settle
+ * missed, and the wording says so.
  */
 export function openSuffix(openTrades: number, windowEnd: string | null, today: string = etToday()): string {
   const live = windowEnd === null || windowEnd >= today;
   return live ? `${openTrades} open, settling at the close` : `${openTrades} still open`;
 }
 
-/**
- * The read-window line: mode, the arm (or the arms), the symbol, the era, then what the window holds
- * that the figures alone do not say: that it is the latest session rather than today, and what is
- * still open. MEIC's tested status follows it.
- */
-export function readLine(s: MeicSummarySlice, scope: Partial<MeicScope> | undefined, lastTraded: string | null): string {
-  const era = s.era ?? scope?.era ?? null;
-  const parts = [
-    s.mode === "live" ? "Live" : "Paper",
-    scope?.profile ?? "the arms",
-    ...(scope?.symbol ? [scope.symbol] : []),
-    era === null || era === "ALL" ? "every era" : `era ${era}`,
-  ];
-  const notes = [
-    ...(lastTraded !== null ? [`Nothing traded today; ${sessionLabel(lastTraded)} is the latest session.`] : []),
-    ...(s.hero.openTrades > 0 ? [`${openSuffix(s.hero.openTrades, s.window.to ?? s.window.from)}.`] : []),
-    ...(TESTED_STATUS["meic"] ? [TESTED_STATUS["meic"].words] : []),
-  ];
-  return `${parts.join(" · ")}. ${notes.join(" ")}`.trim();
+/** "Tue, Dec 22", with the year once it is not this one. */
+export function dayLabel(iso: string, today: string = etToday()): string {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    ...(iso.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+    timeZone: "UTC",
+  });
 }
 
-function Toolbar({
-  range,
-  onRange,
+/** The reader's window label with its date in words: "week of 2026-10-05" → "Week of Oct 5",
+ *  "month of 2026-10" → "October 2026". */
+export function windowWords(label: string): string {
+  const words = label
+    .replace(/\d{4}-\d{2}-\d{2}/, (iso) => dayLabel(iso).replace(/^\w+, /, ""))
+    .replace(/^month of (\d{4}-\d{2})$/, (_, month: string) =>
+      new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
+    );
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A refusal by its outcome, in the words the attempts tab uses for what each one collects. */
+const REFUSAL_WORDS: Record<string, string> = {
+  window_blocked: "Outside the entry window",
+  cadence_blocked: "Waiting between entries",
+  sign_rule_blocked: "Sign rule conflict",
+  gate_blocked: "Stopped by a gate",
+  no_candidate: "No candidate to enter",
+  no_fill: "Not filled",
+};
+/** Details the outcome's own words already say. */
+const SAID = new Set([
+  "outside_entry_window",
+  "entry_cadence_wait",
+  "entry_spacing_wait",
+  "sign_rule_conflict",
+  "no_candidate_cleared_all_gates",
+]);
+const plain = (code: string) => code.replace(/_/g, " ");
+
+const condors = (n: number) => `${fmtCount(n)} condor${n === 1 ? "" : "s"}`;
+
+/** A column's figure for a narrow card, where the full one does not fit. Up to five columns it is exact
+ *  to the dollar; with more it is in thousands from $1,000. */
+export function columnShort(v: number, columns: number): string {
+  const a = Math.abs(v);
+  const sign = v < 0 ? "-" : v > 0 ? "+" : "";
+  // Whole dollars would print a small loss as "-$0".
+  if (a > 0 && a < 1) return fmtCash(v);
+  if (a >= 100_000 || (columns > 5 && Math.round(a) >= 1000)) return `${sign}${fmtDollarsShort(v)}`;
+  return `${sign}$${Math.round(a).toLocaleString("en-US")}`;
+}
+
+/* ---------------------------------------------------------------------------
+ * Small parts
+ * ------------------------------------------------------------------------- */
+
+const NR = <span className="muted">n/r</span>;
+
+/** Signed cash, or n/r. */
+function Cash({ v }: { v: number | null }) {
+  return v === null ? NR : <Signed v={v} />;
+}
+
+/** A cost, held as a positive figure, as the cash that left. */
+function Cost({ v }: { v: number | null }) {
+  return v === null ? NR : <Signed v={v === 0 ? 0 : -v} />;
+}
+
+function Pick<F extends string>({
   label,
-  canStepDay,
-  onDayStep,
+  options,
+  value,
+  onPick,
 }: {
-  range: Range;
-  onRange: (r: Range) => void;
   label: string;
-  canStepDay: boolean;
-  onDayStep: (delta: -1 | 1) => void;
+  options: readonly F[];
+  value: F;
+  onPick: (f: F) => void;
 }) {
   return (
-    <div className="ts-toolbar">
-      <div className="ts-seg" role="tablist" aria-label="range">
-        {RANGES.map((r) => (
-          <button key={r} role="tab" aria-selected={range === r} className={range === r ? "ts-seg-on" : ""} onClick={() => onRange(r)}>
-            {r}
-          </button>
-        ))}
-      </div>
-      <div className="ts-daynav">
+    <div className="mode-toggle mt-pick" role="group" aria-label={label}>
+      {options.map((o) => (
         <button
-          aria-label="previous day"
-          disabled={!canStepDay || range !== "day"}
-          onClick={() => onDayStep(-1)}
-          title={range !== "day" ? "day stepping applies to the day range" : undefined}
+          key={o}
+          type="button"
+          className={o === value ? "mode-btn active" : "mode-btn"}
+          aria-pressed={o === value}
+          onClick={() => onPick(o)}
         >
-          ‹
+          {o}
         </button>
-        <span>{label}</span>
-        <button
-          aria-label="next day"
-          disabled={!canStepDay || range !== "day"}
-          onClick={() => onDayStep(1)}
-          title={range !== "day" ? "day stepping applies to the day range" : undefined}
-        >
-          ›
-        </button>
-      </div>
+      ))}
     </div>
   );
 }
 
+function More({ to, n, children }: { to: string; n?: number; children: ReactNode }) {
+  return (
+    <Link className="pf-more" to={to}>
+      {children} {n === undefined ? null : <span className="pf-more-k">{fmtCount(n)}</span>} <span aria-hidden="true">›</span>
+    </Link>
+  );
+}
+
+function Foot({ children }: { children: ReactNode }) {
+  return <div className="pf-mores pf-push">{children}</div>;
+}
+
+/** The breakdowns' faces: per condor by default (an edge question), total (what the bucket contributed).
+ *  A total is the payload's own (entry time) or avg × trades (weekday, wing, delta), presentation
+ *  arithmetic over figures the payload carries. */
+const FACES = ["per condor", "total"] as const;
+
+/** One bar of a chart: `value` null is n/r (a condor there has no fees recorded), which draws no bar. */
+interface Bar {
+  key: string;
+  label: string;
+  notes: string[];
+  value: number | null;
+  /** What stands in the figure's place when there is none. */
+  blank?: string;
+  tip: string;
+}
+
+/** The column chart's bars share this many pixels between the tallest one up and the tallest one down. */
+const BARS_PX = 118;
+/** Room for the figure on a bar's end. */
+const FIGURE_PX = 28;
+
+/** Net as columns over and under one zero line, on one scale: a losing hour drops as far as it lost. */
+function Columns({ bars, label }: { bars: Bar[]; label: string }) {
+  const up = Math.max(0, ...bars.map((b) => b.value ?? 0));
+  const down = Math.max(0, ...bars.map((b) => -(b.value ?? 0)));
+  const px = (v: number) => Math.round((v / (up + down || 1)) * BARS_PX);
+  const zone = (v: number) => (v > 0 ? px(v) + FIGURE_PX : 0);
+  const rows = `${Math.max(zone(up), FIGURE_PX)}px ${zone(down)}px`;
+  const figure = (v: number) => (
+    <span className={`mt-col-v ${v > 0 ? "pnl-pos" : v < 0 ? "pnl-neg" : ""}`}>
+      <span className="mt-full">{fmtCash(v)}</span>
+      <span className="mt-short">{columnShort(v, bars.length)}</span>
+    </span>
+  );
+  return (
+    <ul className={`mt-cols ${bars.length > 5 ? "is-many" : ""}`} aria-label={label}>
+      {bars.map((b) => (
+        <li key={b.key} title={b.tip}>
+          <div className="mt-col" style={{ gridTemplateRows: rows }}>
+            <div className="mt-col-up">
+              {b.value === null ? <span className="mt-col-v muted">{b.blank ?? "n/r"}</span> : null}
+              {b.value !== null && b.value >= 0 ? (
+                <>
+                  {figure(b.value)}
+                  <i style={{ height: `${px(b.value)}px` }} />
+                </>
+              ) : null}
+            </div>
+            <div className="mt-col-down">
+              {b.value !== null && b.value < 0 ? (
+                <>
+                  <i style={{ height: `${px(-b.value)}px` }} />
+                  {figure(b.value)}
+                </>
+              ) : null}
+            </div>
+          </div>
+          <b>{b.label}</b>
+          {b.notes.map((n) => (
+            <small key={n}>{n}</small>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A bar out from the middle of its track: right for a gain, left for a loss, `max` filling half. */
+function ZeroBar({ v, max }: { v: number | null; max: number }) {
+  if (v === null || v === 0) return <span className="mt-zero" />;
+  const width = `${((Math.abs(v) / max) * 50).toFixed(1)}%`;
+  return (
+    <span className="mt-zero">
+      <i className={v > 0 ? "is-pos" : "is-neg"} style={v > 0 ? { left: "50%", width } : { right: "50%", width }} />
+    </span>
+  );
+}
+
+/** The mean's 95% interval on one line: the interval as a zone, the mean as a marker, zero ticked where
+ *  it does not run into an end. Blue, not green: a range is not a gain. */
+function IntervalLine({ mean, lo, hi }: { mean: number; lo: number; hi: number }) {
+  const a = Math.min(lo, 0);
+  const b = Math.max(hi, 0);
+  const pad = (b - a || 1) * 0.12;
+  const at = (v: number) => ((v - a + pad) / (b - a + 2 * pad)) * 100;
+  const pc = (v: number) => `${at(v).toFixed(2)}%`;
+  const whole = (v: number) => `${v < 0 ? "-" : v > 0 ? "+" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
+  const said = `net per condor ${fmtUsd(mean)}, 95% interval ${fmtUsd(lo)} to ${fmtUsd(hi)}`;
+  const zero = Math.abs(at(0) - at(lo)) >= 12 && Math.abs(at(0) - at(hi)) >= 12;
+  // Two ends too close to print apart share one label.
+  const together = at(hi) - at(lo) < 24;
+  return (
+    <div className="pa-line mt-interval" role="img" aria-label={said} title={said}>
+      <span className="pa-line-zone" style={{ left: pc(lo), width: `${(at(hi) - at(lo)).toFixed(2)}%` }} />
+      <span className="pa-line-mark" style={{ left: pc(mean) }} />
+      {together ? (
+        <span className="pa-tick" style={{ left: `${Math.min(82, Math.max(18, (at(lo) + at(hi)) / 2)).toFixed(2)}%` }}>
+          {whole(lo)} to {whole(hi)}
+        </span>
+      ) : (
+        <>
+          <span className="pa-tick" style={{ left: pc(lo) }}>
+            {whole(lo)}
+          </span>
+          <span className="pa-tick" style={{ left: pc(hi) }}>
+            {whole(hi)}
+          </span>
+        </>
+      )}
+      {zero && (
+        <span className="pa-tick" style={{ left: pc(0) }}>
+          0
+        </span>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * The head card: every control of the tab
+ * ------------------------------------------------------------------------- */
+
+const HEAD_HELP: CardHelpContent = {
+  title: "What this page reads",
+  body: (
+    <>
+      <HelpSection title="One window">
+        <p>
+          Every figure below reads the ledger, range, session, symbol, arm and era chosen here. The arrows step a session at a time; a week,
+          month or year is the one that holds the session.
+        </p>
+      </HelpSection>
+      <HelpSection title="Which arms">
+        <p>
+          With no arm picked, the figures are the arms&apos; alone. The control arm and past advisor arms trade far more often, so they are
+          set apart: each has its row in By arm, and picking one reads it alone.
+        </p>
+      </HelpSection>
+      <HelpSection title="Wing width, delta and weekday">
+        <p>
+          One session cannot say anything about these, so they show for a week or longer. The <Link to="/meic/sessions">sessions</Link> tab
+          and each arm&apos;s page read them over the whole era.
+        </p>
+      </HelpSection>
+    </>
+  ),
+};
+
+function HeadCard({
+  p,
+  range,
+  onRange,
+  s,
+  lastTraded,
+}: {
+  p: MeicSummaryProps;
+  range: Range;
+  onRange: (r: Range) => void;
+  s: MeicSummarySlice | null;
+  lastTraded: string | null;
+}) {
+  const [integrityOpen, setIntegrityOpen] = useState(false);
+  const isDay = range === "day";
+  const canStep = isDay && p.sessions.length > 0;
+  const latest = p.day === null ? (p.session ?? s?.window.from ?? null) : null;
+  const tested = TESTED_STATUS["meic"];
+  return (
+    <Card
+      title="MEIC"
+      collapseKey="meic-today-head"
+      className="is-head lv-12 mt-head"
+      help={HEAD_HELP}
+      controls={
+        <>
+          <ModeToggle mode={p.mode} onChange={p.onMode} underlined />
+          <Pick label="range" options={RANGES} value={range} onPick={onRange} />
+          <span className="mt-day">
+            {!isDay && <b>{s === null ? "…" : windowWords(s.window.label)}</b>}
+            {isDay && (
+              <button type="button" aria-label="previous day" disabled={!canStep} onClick={() => p.onDayStep(-1)}>
+                ‹
+              </button>
+            )}
+            {/* A week, month or year is the one holding the session, so the session is picked there too. */}
+            {range === "all" ? null : p.sessions.length > 0 ? (
+              <select
+                className={isDay ? undefined : "is-pick"}
+                aria-label="session"
+                value={p.day ?? ""}
+                onChange={(e) => p.onDay(e.target.value === "" ? null : e.target.value)}
+                title={isDay ? "The session every MEIC tab reads" : `The session whose ${range} this reads`}
+              >
+                <option value="">{latest === null ? "latest session" : dayLabel(latest)}</option>
+                {p.sessions
+                  .filter((d) => d !== latest)
+                  .map((d) => (
+                    <option key={d} value={d}>
+                      {dayLabel(d)}
+                    </option>
+                  ))}
+              </select>
+            ) : isDay ? (
+              <b>{latest === null ? "no session yet" : dayLabel(latest)}</b>
+            ) : null}
+            {isDay && (
+              <button type="button" aria-label="next day" disabled={!canStep} onClick={() => p.onDayStep(1)}>
+                ›
+              </button>
+            )}
+          </span>
+        </>
+      }
+      warnings={
+        <>
+          {lastTraded !== null && (
+            <WarnChip tone="plain" label="latest session" title="Nothing traded today">
+              <p>{dayLabel(lastTraded)} is the latest session with a trade, so the page reads it until one opens today.</p>
+            </WarnChip>
+          )}
+          {tested && (
+            <WarnChip label="no tested edge" title="What history says">
+              <p>{tested.words}</p>
+            </WarnChip>
+          )}
+          {p.integrity !== undefined && (
+            <button
+              type="button"
+              className={`chip mt-integrity ${p.integrityAttention === true ? "chip-warn" : ""}`}
+              aria-expanded={integrityOpen}
+              onClick={() => setIntegrityOpen((v) => !v)}
+            >
+              measurement integrity
+            </button>
+          )}
+        </>
+      }
+    >
+      {p.pickers === undefined ? null : <div className="mt-pickers">{p.pickers}</div>}
+      {integrityOpen ? <div className="mt-integrity-body">{p.integrity}</div> : null}
+    </Card>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Net and costs: the net, how sure it is, and the column from premium sold down to it
+ * ------------------------------------------------------------------------- */
+
+const NET_HELP: CardHelpContent = {
+  title: "How the net is reached",
+  body: (
+    <>
+      <HelpSection title="The column">
+        <p>
+          Premium sold, less what stopped legs cost to buy back and what legs in the money cost when they settled, is the gross. Less
+          trading fees and settlement fees, it is the net. The rows add up to the cent.
+        </p>
+        <p>
+          <strong>Closed early</strong> shows only when a condor was closed before the bell without a stop, such as before a Fed decision.
+          The ledger keeps what such a condor made, not what each side cost, so that cost has its own line. A few old rows that never split
+          their exits by side are in it too.
+        </p>
+      </HelpSection>
+      <HelpSection title="The interval">
+        <p>
+          The mean net per condor and its 95% interval. It treats condors as independent; those opened in one session share a market, so the
+          true range is wider.
+        </p>
+      </HelpSection>
+      <HelpSection title="The rates">
+        <p>
+          Return on risk is the net over the wings&apos; capital at risk. Premium kept is the net over premium sold. Fee drag is trading
+          fees over premium sold; settlement fees are outside it.
+        </p>
+      </HelpSection>
+      <HelpSection title="Open condors">
+        <p>
+          Held condors are marked at the middle of their quotes, less fees so far, and before closing costs. The marked net adds that to the
+          closed net. One that cannot be marked makes both n/r.
+        </p>
+      </HelpSection>
+    </>
+  ),
+};
+
+const pct = (v: number | null) => (v === null ? "n/r" : `${v.toFixed(1)}%`);
+
+function Fig({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+  return (
+    <div title={title}>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** The chips of what is still held: what it is waiting on, and its mark or why it has none. */
+function OpenChips({ s }: { s: MeicSummarySlice }) {
+  const h = s.hero;
+  if (h.openTrades === 0) return null;
+  const words = openSuffix(h.openTrades, s.window.to ?? s.window.from);
+  const missed = words.endsWith("still open");
+  const mark = h.openMark ?? null;
+  return (
+    <>
+      <WarnChip tone={missed ? "warn" : "plain"} label={words} title={missed ? "Past their close" : "Still held"}>
+        <p>
+          {missed
+            ? "These condors' session is over and nothing settled them in the ledger. Their result is in none of the figures here."
+            : "These condors settle at today's close. Until then their result is not in the closed net."}
+        </p>
+      </WarnChip>
+      {mark !== null && mark.value !== null && (
+        <WarnChip tone="plain" label={`marked ${etClock(mark.at)}`} title="The open mark">
+          <p>The oldest quote behind it is from {etClock(mark.at)} ET. It is before closing costs.</p>
+        </WarnChip>
+      )}
+      {mark !== null && mark.value === null && (
+        <WarnChip label={`${mark.unmarked} not marked`} title="No mark">
+          <p>
+            {mark.unmarked} of {condors(h.openTrades)} held could not be marked or have no fees recorded, so the open mark and the marked
+            net are n/r.
+          </p>
+        </WarnChip>
+      )}
+    </>
+  );
+}
+
+function NetCard({ s, waiting }: { s: MeicSummarySlice; waiting: string | null }) {
+  const h = s.hero;
+  const e = s.exits;
+  const r = s.returnOnRisk;
+  const none = h.trades === 0;
+  // Those tabs read one session, so a wider window's count is not what they list.
+  const day = oneDay(s);
+  const mean = h.shape?.mean ?? null;
+  const ci = h.shape?.ci95 ?? null;
+  const mark = h.openMark ?? null;
+  const markedNet = mark === null || mark.value === null || h.net === null ? null : Math.round((h.net + mark.value) * 100) / 100;
+  const days = h.sessions > 1 && h.daysWon !== null ? `; ${h.daysWon} of ${h.sessions} sessions up` : "";
+  const rows: Array<{ label: string; value: ReactNode; total?: boolean; title?: string } | null> = [
+    ...(e === undefined
+      ? []
+      : [
+          { label: "Premium sold", value: <Cash v={e.premium} /> },
+          { label: "Stopped legs bought back", value: <Cost v={e.stops} /> },
+          { label: "Settled in the money", value: <Cost v={e.settled} /> },
+          e.early === 0 && e.earlyTrades === 0
+            ? null
+            : { label: "Closed early", value: <Cost v={e.early} />, title: `${condors(e.earlyTrades)} closed before the bell` },
+        ]),
+    { label: "Gross", value: <Cash v={h.gross} />, total: true },
+    {
+      label: h.net !== null && h.settlement === null ? "Fees, settlement included" : "Fees",
+      // A partial fee sum is never shown as the total.
+      value: <Cost v={h.net === null ? null : h.fees} />,
+    },
+    { label: "Settlement fees", value: <Cost v={h.net === null ? null : h.settlement} /> },
+    { label: "Net", value: <Cash v={h.net} />, total: true },
+  ];
+  const figures = (
+    <dl className="mt-figs">
+      <Fig label="Still open">{h.openTrades === 0 ? "none" : fmtCount(h.openTrades)}</Fig>
+      {h.openTrades > 0 && mark === null && <Fig label="Open risk">{fmtUsdPlain(h.openRisk)}</Fig>}
+      {mark !== null && (
+        <>
+          <Fig label="Open, marked">
+            <Cash v={mark.value} />
+          </Fig>
+          <Fig label="Marked net" title="closed plus open, before closing costs">
+            <Cash v={markedNet} />
+          </Fig>
+        </>
+      )}
+      {!none && (
+        <>
+          <Fig
+            label="Return on risk"
+            title={
+              r.capitalAtRisk === null
+                ? "no capital at risk recorded"
+                : `net over ${fmtUsdPlain(r.capitalAtRisk)} at risk, ${r.coverage ?? "n/r"} condors with it recorded`
+            }
+          >
+            {pct(r.rorRawPct)}
+          </Fig>
+          <Fig label="Premium kept">{pct(s.captureRawPct)}</Fig>
+          {/* The recorded fees alone would understate it while any went unrecorded. */}
+          <Fig label="Fee drag">{pct(h.net === null ? null : feeDragPct(h.fees, h.credit))}</Fig>
+        </>
+      )}
+    </dl>
+  );
+  return (
+    <Card
+      title="Net and costs"
+      collapseKey="meic-today-net"
+      className="lv-12 pf-cq"
+      help={NET_HELP}
+      warnings={
+        <>
+          <OpenChips s={s} />
+          {!none && <span className="chip">slippage {fmtUsdPlain(h.slippage)}, in the fills</span>}
+        </>
+      }
+    >
+      {none ? (
+        <div className="mt-net-none">
+          <Lead value="No closes" unit="">
+            {waiting}
+          </Lead>
+          {figures}
+        </div>
+      ) : (
+        <div className="mt-net">
+          <div>
+            <Lead value={<Cash v={h.net} />} unit="net">
+              {h.net === null
+                ? `fees not recorded on ${h.feesMissing} of ${condors(h.trades)}`
+                : `${fmtCount(h.wins)} of ${condors(h.trades)} won, after every cost${days}`}
+            </Lead>
+            <div className="mt-line-head">
+              <span>Net per condor{ci === null ? "" : ", 95% interval"}</span>
+              <b>
+                <Cash v={mean} />
+              </b>
+            </div>
+            {ci !== null && mean !== null ? (
+              <IntervalLine mean={mean} lo={ci[0]} hi={ci[1]} />
+            ) : (
+              <p className="pa-sub mt-no-interval">
+                {h.net === null ? "No interval without every fee" : "Too few condors for an interval"}
+              </p>
+            )}
+            {figures}
+          </div>
+          <dl className="lt-sums mt-sums">
+            {rows.map((x) =>
+              x === null ? null : (
+                <div key={x.label} className={x.total ? "is-total" : undefined} title={x.title}>
+                  <dt>{x.label}</dt>
+                  <dd>{x.value}</dd>
+                </div>
+              ),
+            )}
+          </dl>
+        </div>
+      )}
+      <Foot>
+        <More to="/meic/history" n={day ? h.trades : undefined}>
+          Closed trades
+        </More>
+        <More to="/meic/positions">Every position</More>
+        <More to="/meic/attempts" n={day ? s.evaluations.evaluated : undefined}>
+          Every attempt
+        </More>
+      </Foot>
+    </Card>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * By arm and by entry time
+ * ------------------------------------------------------------------------- */
+
+const ARM_HELP: CardHelpContent = {
+  title: "Each arm over this window",
+  body: (
+    <>
+      <HelpSection title="The rows">
+        <p>
+          Condors filled out of the times the arm was evaluated, the refusal it met most often, and its net. The bars share one scale, with
+          zero in the middle. This card lists every arm even when one is picked, so there is something to compare it with.
+        </p>
+      </HelpSection>
+      <HelpSection title="Set apart">
+        <p>Control and past advisor arms are in none of the other figures on this page. They keep a row here, without a bar.</p>
+      </HelpSection>
+      <HelpSection title="n/r">
+        <p>One of that arm&apos;s condors has no fees recorded, so its net is not known.</p>
+      </HelpSection>
+    </>
+  ),
+};
+
+/** Rows shown before the rest are asked for. */
+const ARM_ROWS = 8;
+
+type ArmRow = MeicSummarySlice["arms"][number];
+
+/** The rows of a long list worth showing first: the arms that moved the net most, whichever way, and
+ *  `control`, and the arm picked, in the list's own order. A cut from the top would show the gains and hide the losses. */
+export function leadingArms(rows: ArmRow[], picked: string | null = null, keep: number = ARM_ROWS): ArmRow[] {
+  if (rows.length <= keep) return rows;
+  const size = (a: ArmRow) => (a.net === null ? Infinity : Math.abs(a.net));
+  const control = rows.filter((a) => meicSetApartGroup(a.arm) === "control").slice(0, 1);
+  const own = rows.filter((a) => meicSetApartGroup(a.arm) === null).sort((a, b) => (size(a) === size(b) ? 0 : size(b) - size(a)));
+  const kept = new Set([...control, ...own.slice(0, keep - control.length), ...rows.filter((a) => a.arm === picked)]);
+  return rows.filter((a) => kept.has(a));
+}
+
+function ByArm({ s, picked, className }: { s: MeicSummarySlice; picked: string | null; className: string }) {
+  const [all, setAll] = useState(false);
+  const own = s.arms.filter((a) => meicSetApartGroup(a.arm) === null);
+  const rows = [...own, ...s.arms.filter((a) => meicSetApartGroup(a.arm) !== null)];
+  const max = Math.max(...own.map((a) => Math.abs(a.net ?? 0)), 1);
+  const symbols = new Set(rows.map((a) => a.symbol)).size > 1;
+  const groups = setApartWords(s.setApart ?? []);
+  const shown = all ? rows : leadingArms(rows, picked);
+  return (
+    <Card title="By arm" collapseKey="meic-today-arms" className={`pf-cq ${className}`} help={ARM_HELP}>
+      {rows.length === 0 ? (
+        <p className="muted">no rows in this window</p>
+      ) : (
+        <table className="mt-arms">
+          <thead>
+            <tr>
+              <th scope="col">Arm</th>
+              <th scope="col">Filled</th>
+              <th scope="col">Main refusal</th>
+              <th aria-hidden="true" />
+              <th scope="col">Net</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((a) => {
+              const apart = meicSetApartGroup(a.arm) !== null;
+              return (
+                <tr key={`${a.arm}|${a.symbol}`} className={apart ? "is-apart" : undefined}>
+                  <th scope="row">
+                    <Link to={`/meic/arm/${encodeURIComponent(a.arm)}`}>{a.arm}</Link>
+                    {symbols && <small> {a.symbol}</small>}
+                  </th>
+                  <td className="mt-arm-filled">
+                    <b>{fmtCount(a.filled)}</b> of {fmtCount(a.evaluated)}
+                  </td>
+                  <td className="mt-arm-why">{a.dominant === null ? "—" : (OUTCOME_LABEL_OF[a.dominant] ?? plain(a.dominant))}</td>
+                  <td className="mt-arm-bar">
+                    {apart ? (
+                      <WarnChip tone="plain" label="set apart" title="In none of the other figures">
+                        {groups.length > 0 ? <p>{groups.join("; ")}.</p> : null}
+                        <p>Pick it in the arm picker to read it alone.</p>
+                      </WarnChip>
+                    ) : (
+                      <ZeroBar v={a.net} max={max} />
+                    )}
+                  </td>
+                  <td className="mt-arm-net">
+                    <Cash v={a.net} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <Foot>
+        {(all || shown.length < rows.length) && rows.length > ARM_ROWS && (
+          <button type="button" className="pf-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            {all ? "Fewer rows" : `${rows.length - shown.length} more rows`}
+          </button>
+        )}
+        <More to="/meic/arms">Every arm</More>
+        <More to="/meic/forest">Forest</More>
+      </Foot>
+    </Card>
+  );
+}
+
+const TIME_HELP: CardHelpContent = {
+  title: "When the condors were entered",
+  body: (
+    <HelpSection title="The columns">
+      <p>
+        Net of the condors entered in each hour (ET), above the line for a gain and below it for a loss, on one scale. Per condor says where
+        a trade pays; total says how much the hour brought, which grows with how many were entered. The count under each hour includes
+        condors still open.
+      </p>
+    </HelpSection>
+  ),
+};
+
+function ByEntryTime({ s }: { s: MeicSummarySlice }) {
+  const [face, , setFace] = useFace("breakdown:by entry time", FACES);
+  const bars = s.entryTime.map((b): Bar => {
+    // Entered and not yet closed: $0.00 would read as broke even.
+    const allOpen = b.net !== null && b.winPct === null;
+    const value = b.net === null || allOpen ? null : face === "total" ? b.net : (b.avg ?? 0);
+    return {
+      key: b.hour,
+      label: `${b.hour.padStart(2, "0")}:00`,
+      notes: [condors(b.count), ...(b.offSession ? ["off session"] : [])],
+      value,
+      ...(allOpen ? { blank: "open" } : {}),
+      tip: [
+        b.label,
+        b.net === null
+          ? "n/r: fees not recorded on a condor here"
+          : b.winPct === null
+            ? "nothing closed yet"
+            : `${fmtUsd(b.avg ?? 0)} a condor, ${fmtUsd(b.net)} in total, ${b.winPct.toFixed(0)}% won`,
+        condors(b.count),
+      ].join(" · "),
+    };
+  });
+  return (
+    <Card
+      title="By entry time"
+      collapseKey="meic-today-hours"
+      className="pf-cq fl-w6"
+      help={TIME_HELP}
+      controls={<Pick label="by entry time" options={FACES} value={face} onPick={setFace} />}
+    >
+      {bars.length === 0 ? (
+        <p className="muted">no rows in this window</p>
+      ) : (
+        <Columns bars={bars} label={`net ${face} by the hour entered`} />
+      )}
+    </Card>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Wing width, delta and weekday, over a range wider than a day
+ * ------------------------------------------------------------------------- */
+
+type Bucket = MeicSummarySlice["delta"][number];
+
+/** A bucket's figure on a face. One that traded with no average has a condor without fees: n/r. */
+const faceOf = (r: Bucket, face: string) =>
+  r.trades > 0 && r.avgNet === null ? null : face === "total" ? (r.avgNet ?? 0) * r.trades : (r.avgNet ?? 0);
+
+const wonWords = (r: Bucket) => (r.winPct === null ? "" : `${Math.round(r.winPct)}% won`);
+
+/** The buckets as sizes: "2-wide" before "10-wide". */
+const bySize = (rows: Bucket[]) => [...rows].sort((a, b) => (parseFloat(a.bucket) || 0) - (parseFloat(b.bucket) || 0));
+
+function Split({ title, rows, help }: { title: string; rows: Bucket[]; help: CardHelpContent }) {
+  const [face, , setFace] = useFace(`breakdown:${title.toLowerCase()}`, FACES);
+  const max = Math.max(...rows.map((r) => Math.abs(faceOf(r, face) ?? 0)), 1);
+  return (
+    <Card
+      title={title}
+      collapseKey={`meic-today-${title}`}
+      className="pf-cq fl-w6"
+      help={help}
+      controls={<Pick label={title.toLowerCase()} options={FACES} value={face} onPick={setFace} />}
+    >
+      {rows.length === 0 ? (
+        <p className="muted">no rows in this window</p>
+      ) : (
+        <ul className="mt-split">
+          {bySize(rows).map((r) => {
+            const v = faceOf(r, face);
+            return (
+              <li key={r.bucket}>
+                <span className="mt-split-name">
+                  {r.bucket}
+                  <small>{[condors(r.trades), wonWords(r)].filter(Boolean).join(", ")}</small>
+                </span>
+                <ZeroBar v={v} max={max} />
+                <span className="mt-split-net">
+                  <Cash v={v} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function ByWeekday({ s }: { s: MeicSummarySlice }) {
+  const [face, , setFace] = useFace("breakdown:by weekday", FACES);
+  const bars = s.weekday.map((r): Bar => {
+    const value = r.trades === 0 ? null : faceOf(r, face);
+    return {
+      key: r.bucket,
+      label: r.bucket,
+      notes: [condors(r.trades), ...(r.winPct === null ? [] : [wonWords(r)])],
+      value,
+      ...(r.trades === 0 ? { blank: "—" } : {}),
+      tip: [
+        r.bucket,
+        r.trades === 0
+          ? "none entered"
+          : value === null
+            ? "n/r: fees not recorded on a condor here"
+            : `${fmtUsd(r.avgNet ?? 0)} a condor, ${fmtUsd((r.avgNet ?? 0) * r.trades)} in total`,
+        condors(r.trades),
+      ].join(" · "),
+    };
+  });
+  return (
+    <Card
+      title="By weekday"
+      collapseKey="meic-today-weekday"
+      className="pf-cq lv-12"
+      help={splitHelp("The weekday the condors were entered", "A holiday week has a day with no condors.")}
+      controls={<Pick label="by weekday" options={FACES} value={face} onPick={setFace} />}
+    >
+      {bars.length === 0 ? <p className="muted">no rows in this window</p> : <Columns bars={bars} label={`net ${face} by weekday`} />}
+    </Card>
+  );
+}
+
+function splitHelp(title: string, what: string): CardHelpContent {
+  return {
+    title,
+    body: (
+      <HelpSection title="Reading it">
+        <p>
+          {what} Per condor says where a trade pays; total says how much each group brought. A group of a few condors is noise, so read the
+          count beside it first.
+        </p>
+      </HelpSection>
+    ),
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * How the legs ended
+ * ------------------------------------------------------------------------- */
+
+function legHelp(s: MeicSummarySlice): CardHelpContent {
+  const p = s.pairs;
+  return {
+    title: "How each side ended",
+    body: (
+      <>
+        <HelpSection title="The endings">
+          <p>
+            A side <strong>expired worthless</strong> when it reached the close out of the money, was <strong>stopped</strong> when it was
+            bought back at its stop, and <strong>settled in the money</strong> when it reached the close past its short strike. That last
+            one costs the difference in cash, up to the width of the wing. A side <strong>closed early</strong> was closed before the bell
+            without a stop.
+          </p>
+        </HelpSection>
+        <HelpSection title="Paid back">
+          <p>
+            What the side&apos;s stops and settlements cost together. A result per side is not on record: the ledger books a condor whole.
+          </p>
+        </HelpSection>
+        {p.trades > 0 && (
+          <HelpSection title="Both sides together">
+            <p>
+              Of {condors(p.trades)}, {pct(p.cleanPct)} had both sides expire worthless and {pct(p.doubleStopPct)} had both stopped. Fees
+              are {pct(p.breakevenBarPct)} of the premium of an average one, which is what it must keep to break even.
+            </p>
+          </HelpSection>
+        )}
+      </>
+    ),
+  };
+}
+
+const ENDINGS = [
+  { key: "expired", cls: "is-worthless", legend: "expired worthless", word: "worthless" },
+  { key: "stopped", cls: "is-stopped", legend: "stopped", word: "stopped" },
+  { key: "settled", cls: "is-settled", legend: "settled in the money", word: "settled" },
+  { key: "other", cls: "is-other", legend: "closed early", word: "closed early" },
+] as const;
+
+function LegOutcomes({ s }: { s: MeicSummarySlice }) {
+  const legs = s.legs.filter((l) => l.credit > 0 || l.expired + l.stopped + l.settled + l.other > 0);
+  const legend = ENDINGS.filter((e) => e.key !== "other" || legs.some((l) => l.other > 0));
+  return (
+    <Card title="Leg outcomes" collapseKey="meic-today-legs" className="pf-cq fl-w6" help={legHelp(s)}>
+      {legs.length === 0 ? (
+        <p className="muted">no rows in this window</p>
+      ) : (
+        <>
+          <ul className="mt-legend" aria-label="legend">
+            {legend.map((e) => (
+              <li key={e.key}>
+                <i className={e.cls} />
+                {e.legend}
+              </li>
+            ))}
+          </ul>
+          {legs.map((l) => {
+            const parts = ENDINGS.filter((e) => l[e.key] > 0);
+            const words = parts.map((e) => `${fmtCount(l[e.key])} ${e.word}`).join(", ");
+            const name = l.side === "put" ? "Put side" : "Call side";
+            return (
+              <div className="mt-side" key={l.side}>
+                <p className="mt-side-head">
+                  <b>{name}</b> {words}
+                </p>
+                <div className="mt-stack" role="img" aria-label={`${name}: ${words || "no legs recorded"}`}>
+                  {parts.map((e) => (
+                    <i key={e.key} className={e.cls} style={{ flexGrow: l[e.key] }} />
+                  ))}
+                </div>
+                <dl className="lt-sums mt-side-sums">
+                  <div>
+                    <dt>Premium sold</dt>
+                    <dd>
+                      <Cash v={l.credit} />
+                    </dd>
+                  </div>
+                  <div
+                    title={
+                      l.settleCost === undefined
+                        ? undefined
+                        : `stops ${fmtUsdPlain(l.stopCost)}, settled in the money ${fmtUsdPlain(l.settleCost)}`
+                    }
+                  >
+                    {/* What closing early cost is on record for the condor, not for the side. */}
+                    <dt>{l.other > 0 ? "Paid back at stops and settlement" : "Paid back"}</dt>
+                    <dd>
+                      <Cost v={l.paidBack ?? null} />
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            );
+          })}
+        </>
+      )}
+      <Foot>
+        <More to="/meic/exits">Exits</More>
+      </Foot>
+    </Card>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Entries refused: one neutral bar per outcome. A refusal count has no sign: standing aside is a
+ * decision, not a loss. The market figures are aggregated server-side over exactly the refused rows.
+ * ------------------------------------------------------------------------- */
+
+const REFUSED_HELP: CardHelpContent = {
+  title: "Why a check did not become a condor",
+  body: (
+    <>
+      <HelpSection title="An evaluation">
+        <p>
+          Each arm is checked on every tick of the loop, so one quiet hour is hundreds of refusals. Most are the clock: outside its entry
+          times, on a no-entry day, at an entry limit, or too soon after its last entry.
+        </p>
+      </HelpSection>
+      <HelpSection title="The market when refused">
+        <p>
+          The share of refusals made with dealer gamma negative, and the middle IV rank among them. They show whether a gate refuses the
+          market it was built to refuse.
+        </p>
+      </HelpSection>
+    </>
+  ),
+};
+
+function Refused({ s, className }: { s: MeicSummarySlice; className: string }) {
+  const ev = s.evaluations;
+  const outcomes = [...ev.outcomes].sort((a, b) => b.n - a.n);
+  const max = Math.max(...outcomes.map((r) => r.n), 1);
+  const m = ev.market;
+  const facts: Array<[string, string]> = [
+    ...(m.gexNegPct === null ? [] : [["Negative gamma at refusal", `${m.gexNegPct.toFixed(0)}%`] as [string, string]]),
+    ...(m.medianIvRank === null ? [] : [["Median IV rank at refusal", m.medianIvRank.toFixed(2)] as [string, string]]),
+    ...(m.quality === null ? [] : [["Session quality", plain(m.quality)] as [string, string]]),
+  ];
+  return (
+    <Card title="Entries refused" collapseKey="meic-today-refused" className={`pf-cq ${className}`} help={REFUSED_HELP}>
+      {ev.evaluated === 0 ? (
+        <p className="muted">no evaluations recorded in this window</p>
+      ) : (
+        <>
+          <Lead value={fmtCount(ev.refused)} unit="refused">
+            {fmtCount(ev.filled)} of {fmtCount(ev.evaluated)} evaluations filled
+          </Lead>
+          <ul className="mt-refused">
+            {outcomes.map((r) => (
+              <li key={r.outcome}>
+                <span>
+                  {REFUSAL_WORDS[r.outcome] ?? plain(r.outcome)}
+                  {r.dominantDetail !== null && !SAID.has(r.dominantDetail) && <small>mostly {plain(r.dominantDetail)}</small>}
+                </span>
+                <span className="pa-track">
+                  <span style={{ left: 0, width: `${((r.n / max) * 100).toFixed(1)}%` }} />
+                </span>
+                <b>{fmtCount(r.n)}</b>
+              </li>
+            ))}
+          </ul>
+          {facts.length > 0 && (
+            <dl className="lt-sums mt-facts">
+              {facts.map(([k, v]) => (
+                <Fragment key={k}>
+                  <div>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                </Fragment>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
+      <Foot>
+        <More to="/meic/attempts">Every attempt</More>
+      </Foot>
+    </Card>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * The tab
+ * ------------------------------------------------------------------------- */
+
 /**
- * The today tab. One fetch, one payload; loading and error are stated, never faked: an error page must
- * not look like an empty window, and an empty window must not look like a loading page.
+ * One fetch, one payload; loading and error are stated, never faked: an error page must not look like an
+ * empty window, and an empty window must not look like a loading page. The head card stands in every
+ * state, so a window that reads nothing can be left again.
  */
-export function MeicSummary({ mode, scope, day, onDayStep, canStepDay }: MeicSummaryProps) {
+export function MeicSummary(p: MeicSummaryProps) {
   // The range rides the URL (?range=week): a link to a page is a link to the range it names, the
-  // console's own convention for mode. Anything unstated or unrecognised falls through to the day,
-  // like the header's day select.
+  // console's own convention for mode. Anything unstated or unrecognised falls through to the day.
   const [params, setParams] = useSearchParams();
-  // The entries fold opens on a link to a page past the first, then is the reader's: paging back to
-  // the first page must not shut it under them.
-  const [entriesOpen, setEntriesOpen] = useState(() => /^[1-9][0-9]*$/.test(params.get("page") ?? "") && params.get("page") !== "1");
   const stated = params.get("range");
   const range: Range = (RANGES as readonly string[]).includes(stated ?? "") ? (stated as Range) : "day";
   const setRange = (r: Range) => {
     const next = new URLSearchParams(params);
     if (r === "day") next.delete("range");
     else next.set("range", r);
-    // A new window restarts the entries at page 1: page 3 of the old window means nothing there.
-    next.delete("page");
-    setParams(next, { replace: true });
-  };
-  // The page rides the URL beside the range (?page=2), unstated = first, non-numeric falls through
-  // to the first the same way an unknown range falls through to the day.
-  const page = /^[1-9][0-9]*$/.test(params.get("page") ?? "") ? Number(params.get("page")) : 1;
-  const setPage = (p: number) => {
-    const next = new URLSearchParams(params);
-    if (p <= 1) next.delete("page");
-    else next.set("page", String(p));
     setParams(next, { replace: true });
   };
   const q = useMeicSummary({
-    mode,
-    symbol: scope?.symbol ?? null,
-    profile: scope?.profile ?? null,
-    era: scope?.era ?? null,
-    day,
+    mode: p.mode,
+    symbol: p.scope?.symbol ?? null,
+    profile: p.scope?.profile ?? null,
+    era: p.scope?.era ?? null,
+    day: p.day,
     range,
-    page,
   });
-  if (q.isError) {
-    return (
-      <div className="ts-root">
-        <p className="ts-empty">the summary read failed — {q.error instanceof Error ? q.error.message : "unknown error"}</p>
-      </div>
-    );
-  }
-  const s = q.data ?? null;
+  const s = q.isError ? null : (q.data ?? null);
   const lastTraded =
-    s !== null && (day ?? null) === null && s.window.label === "day" && s.window.from !== null && s.window.from < etToday()
-      ? s.window.from
-      : null;
+    s !== null && p.day === null && s.window.label === "day" && s.window.from !== null && s.window.from < etToday() ? s.window.from : null;
   const held = s !== null && (s.hero.trades > 0 || s.hero.openTrades > 0);
-  // The by-arm card also stands when only the set-apart arms traded: the set-apart line points to it.
+  // The by-arm card also stands when only the set-apart arms traded.
   const armsShown = held || (s?.setApart?.length ?? 0) > 0;
-  const waitingFor = ["leg outcomes", ...(armsShown ? [] : ["by arm"]), "by entry time"];
-  const waitingOn = `${waitingFor.join(", ")} and the entries`;
   const closeAhead = s !== null && (s.window.to ?? s.window.from ?? etToday()) >= etToday();
-  const windowLabel =
-    s === null
-      ? "…"
-      : `${s.window.label === "day" && s.window.from !== null ? sessionLabel(s.window.from) : s.window.label}${held ? "" : " · no closes"}`;
+  const who = p.scope?.profile ?? "an arm";
+  const waiting = closeAhead ? `The figures fill in when ${who} settles a condor.` : "Nothing closed in this window.";
   return (
-    <div className="ts-root">
-      <Toolbar range={range} onRange={setRange} label={windowLabel} canStepDay={canStepDay} onDayStep={onDayStep} />
+    <div className="pf-layout pf-plain pa-layout mt-layout">
+      <Section concept="stand" tag={null} question="Which session is this?">
+        <HeadCard p={p} range={range} onRange={setRange} s={s} lastTraded={lastTraded} />
+      </Section>
+      {q.isError && <p className="ts-empty">the summary read failed: {q.error instanceof Error ? q.error.message : "unknown error"}</p>}
       {q.isLoading && <p className="ts-empty">reading the ledger…</p>}
-      {/* No payload at all (a scope with no ledger rows): one statement, not a wall of empty cards
-          or, worse, a wall of zeros. */}
-      {s === null && !q.isLoading && <p className="ts-empty">no rows in this window</p>}
+      {/* No payload at all (a scope with no ledger rows): one statement, not a wall of zeros. */}
+      {s === null && !q.isLoading && !q.isError && <p className="ts-empty">no rows in this window</p>}
       {s !== null && (
-        <div className="pf-layout">
-          <p className="ts-muted ts-status" role="note">
-            {readLine(s, scope, lastTraded)}
-          </p>
-          <Section concept="stand" tag="the session" question="How did it go?">
-            <SessionCard s={s} />
+        <>
+          <Section concept="stand" tag={null} question="How did it go?">
+            <NetCard s={s} waiting={waiting} />
           </Section>
-          <SetApartLine s={s} />
-          {!held && (
-            <p className="ts-waiting">
-              {closeAhead
-                ? `Waiting on a close: ${waitingOn} fill in when ${scope?.profile ?? "an arm"} settles a condor in this window.`
-                : `Nothing closed in this window: ${waitingOn} have nothing to show.`}
-            </p>
+          {armsShown && (
+            <Section concept="edge" tag={null} question={held ? "Which arms and hours made it?" : "What did the arms do?"}>
+              <ByArm s={s} picked={p.scope?.profile ?? null} className={held ? "fl-w6" : "lv-12"} />
+              {held && <ByEntryTime s={s} />}
+            </Section>
           )}
-          <Section concept="edge" tag="the trades" question="How were they built, and why were the rest refused?">
-            {held && <BySide s={s} className="fl-w6" />}
-            <Evaluations s={s} className={held ? "fl-w6" : "lv-12"} />
-            {armsShown && <ByArm s={s} className={held ? "fl-w6" : "lv-12"} />}
-            {held && <ByEntryTime s={s} className="fl-w6" />}
-            {held && !oneDay(s) && (
-              <>
-                <SignalBreakdown title="by wing width" rows={s.wing} windowLabel={s.window.label} className="fl-w6" />
-                <SignalBreakdown title="by short-call delta" rows={s.delta} windowLabel={s.window.label} className="fl-w6" />
-                <ByWeekday s={s} windowLabel={s.window.label} className="lv-12" />
-              </>
-            )}
+          {held && !oneDay(s) && (
+            <Section concept="edge" tag={null} question="Which condors paid?">
+              <Split
+                title="By wing width"
+                rows={s.wing}
+                help={splitHelp("The width of the wings", "How far each long strike sits from its short.")}
+              />
+              <Split
+                title="By short-call delta"
+                rows={s.delta}
+                help={splitHelp("The short call's delta at entry", "A higher delta sells a call closer to the market.")}
+              />
+              <ByWeekday s={s} />
+            </Section>
+          )}
+          <Section
+            concept="hist"
+            tag={null}
+            question={held ? "How did the legs end, and why were the rest refused?" : "Why were the entries refused?"}
+          >
+            {held && <LegOutcomes s={s} />}
+            <Refused s={s} className={held ? "fl-w6" : "lv-12"} />
           </Section>
-          {held && oneDay(s) && (
-            // One session's split by wing, delta or weekday is one day's noise (and one weekday): those
-            // read over the whole era, on the sessions tab and each arm's page.
-            <p className="muted ts-oneday">
-              By wing width, short-call delta and weekday read over the whole era, on the <Link to="/meic/sessions">sessions</Link> tab and
-              each arm&apos;s page; widen the window above to see them here.
-            </p>
-          )}
-          {held && (
-            <details className="ts-fold" open={entriesOpen} onToggle={(e) => setEntriesOpen(e.currentTarget.open)}>
-              <summary>
-                entries · {plural(s.entries.total, "condor")}
-                {s.entries.pages > 1 ? `, ${s.entries.pages} pages` : ""} <span className="ts-muted">· show the table</span>
-              </summary>
-              <EntriesTable s={s} onPage={setPage} />
-            </details>
-          )}
-        </div>
+        </>
       )}
     </div>
   );

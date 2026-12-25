@@ -42,13 +42,13 @@ describe("MEIC's memoised page reads", () => {
     const trades = () => readMeicPerformance(config, "paper", "daily", null, null, "ALL").arms.reduce((s, a) => s + a.trades, 0);
     expect(readMeicScope(config, "paper", "ALL").symbols).toEqual(["SPX"]);
     expect(trades()).toBe(1);
-    expect(readMeicSummary(config, "paper", ALL, "all", DAY, undefined).hero.trades).toBe(1);
+    expect(readMeicSummary(config, "paper", ALL, "all", DAY).hero.trades).toBe(1);
     expect(readMeicDeepAnalytics(config, "paper", ALL).bySymbol.map((r) => r.bucket)).toEqual(["SPX"]);
 
     trade(db, "t2", "XSP", 20);
     expect(readMeicScope(config, "paper", "ALL").symbols).toEqual(["SPX", "XSP"]);
     expect(trades()).toBe(2);
-    expect(readMeicSummary(config, "paper", ALL, "all", DAY, undefined).hero.trades).toBe(2);
+    expect(readMeicSummary(config, "paper", ALL, "all", DAY).hero.trades).toBe(2);
     expect(
       readMeicDeepAnalytics(config, "paper", ALL)
         .bySymbol.map((r) => r.bucket)
@@ -65,7 +65,7 @@ describe("MEIC's memoised page reads", () => {
       readMeicPerformance(config, "paper", "daily", symbol, null, "ALL").arms.reduce((s, a) => s + a.trades, 0);
     expect(perf(null)).toBe(2);
     expect(perf("SPX")).toBe(1);
-    const summary = (symbol: string | null) => readMeicSummary(config, "paper", { ...ALL, symbol }, "all", DAY, undefined).hero.trades;
+    const summary = (symbol: string | null) => readMeicSummary(config, "paper", { ...ALL, symbol }, "all", DAY).hero.trades;
     expect(summary(null)).toBe(2);
     expect(summary("XSP")).toBe(1);
     const deep = (symbol: string | null) => readMeicDeepAnalytics(config, "paper", { ...ALL, symbol }).bySymbol.length;

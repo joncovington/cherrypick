@@ -29,7 +29,7 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
   it.each(["day", "week", "month", "year", "all"] as const)(
     "hero equals the sum of the arms it pools, and the set-apart lines the rest, over the window: %s",
     (range) => {
-      const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, range, null, 1);
+      const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, range, null);
       const cents = (rows: Array<{ net: number }>) => Math.round(rows.reduce((sum, a) => sum + a.net, 0) * 100);
       expect(cents(s.arms.filter((a) => meicSetApartGroup(a.arm) === null))).toBe(Math.round(s.hero.net * 100));
       for (const line of s.setApart ?? []) {
@@ -39,7 +39,7 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
   );
 
   it("hero agrees with readMeic's totals for the same day window", () => {
-    const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "day", null, 1);
+    const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "day", null);
     if (s.window.from === null) return; // no resolved session — nothing to compare
     const m = readMeic(config, "paper", {
       ...{ symbol: null, profile: null, era: null },
@@ -64,7 +64,7 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
     // The review artifact is the validated derivation (core.ledgers._meic_closed._capital);
     // the mirror is checked against it where their windows coincide: the "day" range resolves
     // to the review artifact's own session whenever the review has written one for it.
-    const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "day", null, 1);
+    const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "day", null);
     if (s.window.from === null || s.window.from !== s.window.to) return; // open window — nothing to compare
     const dir = path.join(os.homedir(), ".cherrypick", "data", "review");
     let raw: string;
@@ -91,7 +91,7 @@ describe.skipIf(!available)("readMeicSummary reconciles", { timeout: 30_000 }, (
   });
 
   it("the refusal ledger's parts account for every evaluation", () => {
-    const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "all", null, 1);
+    const s = readMeicSummary(config, "paper", { symbol: null, profile: null, era: null }, "all", null);
     const outcomeSum = s.evaluations.outcomes.reduce((sum, o) => sum + o.n, 0);
     expect(outcomeSum).toBe(s.evaluations.refused);
     expect(s.evaluations.filled + s.evaluations.refused).toBe(s.evaluations.evaluated);

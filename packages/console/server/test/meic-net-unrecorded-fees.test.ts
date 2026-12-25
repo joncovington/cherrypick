@@ -67,8 +67,8 @@ function figures(fees: number | null) {
   const deep = readMeicDeepAnalytics(config, "paper", ALL);
   const analytics = readMeicAnalytics(config, "paper", ALL);
   const forest = readMeicForest(config, "paper", TODAY, ALL);
-  const summary = readMeicSummary(config, "paper", ALL, "day", TODAY, 1);
-  const allTime = readMeicSummary(config, "paper", ALL, "all", null, 1);
+  const summary = readMeicSummary(config, "paper", ALL, "day", TODAY);
+  const allTime = readMeicSummary(config, "paper", ALL, "all", null);
   return {
     sessionNet: meic.summaries[0]?.netPnl,
     sessionWin: meic.summaries[0]?.winRatePct,
@@ -100,7 +100,6 @@ function figures(fees: number | null) {
     daysLost: summary.hero.daysLost,
     summaryArmNet: summary.arms[0]?.net,
     weekdayAvg: allTime.weekday.find((d) => d.trades > 0)?.avgNet,
-    entryNets: summary.entries.rows.map((r) => r.net),
     feeBar: summary.pairs.breakevenBarPct,
   };
 }
@@ -111,8 +110,7 @@ describe("a settled condor without recorded fees has no net (#1829)", () => {
   it("reads every net-built figure with the fees recorded", () => {
     const f = figures(3);
     for (const [name, v] of Object.entries(f)) {
-      if (name === "entryNets") expect(v).toEqual([-13, -203, 47, 77]);
-      else expect([name, v]).toEqual([name, expect.any(Number)]);
+      expect([name, v]).toEqual([name, expect.any(Number)]);
     }
     expect(f.winsListed).toBe(2);
     expect(f.lossesListed).toBe(2);
@@ -120,10 +118,8 @@ describe("a settled condor without recorded fees has no net (#1829)", () => {
 
   it("reads each of them n/r while one condor's fees are unrecorded", () => {
     const f = figures(null);
-    const { winsListed, lossesListed, entryNets, ...gated } = f;
+    const { winsListed, lossesListed, ...gated } = f;
     for (const [name, v] of Object.entries(gated)) expect([name, v]).toEqual([name, null]);
-    // The row itself is n/r; the one with fees keeps its net.
-    expect(entryNets).toEqual([null, -203, null, 77]);
     // A row with no net is neither a win nor a loss.
     expect(winsListed).toBe(1);
     expect(lossesListed).toBe(1);

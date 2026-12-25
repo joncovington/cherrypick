@@ -249,10 +249,13 @@ export function LoopPill({
   state,
   ageSeconds,
   detail,
+  plain = false,
 }: {
   state: "live" | "idle" | "no-data" | undefined;
   ageSeconds: number | null | undefined;
   detail?: string;
+  /** In words and colored only when something is off, for a page in the plain look. */
+  plain?: boolean;
 }) {
   if (state === undefined) return null;
   const age =
@@ -263,6 +266,14 @@ export function LoopPill({
         : ageSeconds < 5400
           ? ` · ${Math.round(ageSeconds / 60)}m ago`
           : ` · ${(ageSeconds / 3600).toFixed(1)}h ago`;
+  if (plain) {
+    const ran = age.replace(" · ", " ran ");
+    return (
+      <span className={`chip ${state === "live" ? "" : "chip-warn"}`} title={detail}>
+        {state === "no-data" ? "no loop data" : state === "idle" ? `loop idle${ran && `, last${ran}`}` : `loop${ran || " live"}`}
+      </span>
+    );
+  }
   const cls = state === "live" ? "chip-ok" : state === "idle" ? "chip-warn" : "chip-missing";
   return (
     <span className={`chip ${cls}`} title={detail}>

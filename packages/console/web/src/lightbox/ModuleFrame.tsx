@@ -102,6 +102,7 @@ export function ModuleFrame({
   const view = useViewMode();
   const activeId = resolveSlide(module, slide, slides, viewSlides(module, slides, view));
   const active = slides.find((s) => s.id === activeId);
+  const own = active?.ownControls === true;
   // A URL naming a fail-closed tab waits for the features answer: nothing is drawn and the URL is kept.
   const hold = holdsForFeatures(module, slide, useFeaturesPending());
 
@@ -139,10 +140,11 @@ export function ModuleFrame({
         module={module}
         slideLabel={active?.label ?? activeId}
         badge={badge}
-        loopPill={loopPill}
-        session={session}
-        headerControls={headerControls}
+        loopPill={own ? undefined : loopPill}
+        session={own ? null : session}
+        headerControls={own ? loopPill : headerControls}
         trailing={
+          !own &&
           integrity !== undefined && (
             <button
               type="button"
@@ -161,7 +163,7 @@ export function ModuleFrame({
           {undeclared.length === 1 ? " it is" : " they are"} unreachable from the rail: {undeclared.map((s) => s.id).join(", ")}
         </div>
       )}
-      {integrityOpen && integrity !== undefined && <div className="mf-integrity-drawer">{integrity}</div>}
+      {!own && integrityOpen && integrity !== undefined && <div className="mf-integrity-drawer">{integrity}</div>}
       {persistentTop}
       <div className="mf-body" ref={bodyRef}>
         <div className="mf-slide" key={activeId}>

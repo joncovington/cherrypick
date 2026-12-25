@@ -70,10 +70,9 @@ describe("MEIC's pooled figures set control and the advised arms apart", () => {
   it("headlines the arms alone on today, with each set-apart group on its own line", () => {
     const { db, config } = ledger();
     seed(db);
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY);
     expect(s.hero.trades).toBe(2);
     expect(s.hero.net).toBe(30);
-    expect(s.entries.total).toBe(2);
     expect(s.evaluations.evaluated).toBe(2);
     expect(s.setApart).toEqual([
       { group: "control", arms: 1, trades: 3, net: 600 },
@@ -87,7 +86,7 @@ describe("MEIC's pooled figures set control and the advised arms apart", () => {
   it("reads control alone when it is picked, with nothing set apart", () => {
     const { db, config } = ledger();
     seed(db);
-    const s = readMeicSummary(config, "paper", { ...ALL, profile: "control" }, "day", DAY, undefined);
+    const s = readMeicSummary(config, "paper", { ...ALL, profile: "control" }, "day", DAY);
     expect(s.hero.trades).toBe(3);
     expect(s.hero.net).toBe(600);
     expect(s.setApart).toEqual([]);
@@ -126,7 +125,7 @@ describe("MEIC's pooled figures, edge cases", () => {
     const { db, config } = ledger();
     seed(db);
     trade(db, null, 5); // net 4
-    expect(readMeicSummary(config, "paper", ALL, "day", DAY, undefined).hero.net).toBe(34);
+    expect(readMeicSummary(config, "paper", ALL, "day", DAY).hero.net).toBe(34);
     expect(readMeicAnalytics(config, "paper", ALL).periods.find((p) => p.label === "all")?.net).toBe(34);
     db.close();
   });
@@ -138,7 +137,7 @@ describe("MEIC's pooled figures, edge cases", () => {
     trade(db, "bp-10k", 10.004, "SPX", 0);
     trade(db, "control", 10.004, "SPX", 0);
     trade(db, "control", 10.004, "XSP", 0);
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY);
     const cents = (arms: string[]) => Math.round(s.arms.filter((a) => arms.includes(a.arm)).reduce((t, a) => t + a.net!, 0) * 100);
     expect(s.hero.net).toBe(20.01);
     expect(cents(["bp-25k", "bp-10k"])).toBe(2001);
@@ -151,7 +150,7 @@ describe("MEIC's pooled figures, edge cases", () => {
     const { db, config } = ledger();
     seed(db);
     trade(db, "control", 50, "SPX", null);
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY);
     expect(s.hero.net).toBe(30); // the pooled arms recorded every fee
     expect(s.setApart?.find((l) => l.group === "control")).toEqual({ group: "control", arms: 1, trades: 4, net: null });
     expect(s.arms.find((a) => a.arm === "control")?.net).toBeNull();
@@ -164,7 +163,7 @@ describe("MEIC's pooled figures, edge cases", () => {
     trade(db, "bp-25k", 10.004, "SPX", 0);
     trade(db, "bp-10k", 10.004, "SPX", 0);
     trade(db, "bp-5k", 20, "SPX", null); // settled without its fees
-    const s = readMeicSummary(config, "paper", { ...ALL, profile: "bp-25k" }, "day", DAY, undefined);
+    const s = readMeicSummary(config, "paper", { ...ALL, profile: "bp-25k" }, "day", DAY);
     expect(s.arms.map((a) => [a.arm, a.net])).toEqual([
       ["bp-10k", 10],
       ["bp-25k", 10],
@@ -181,7 +180,7 @@ describe("MEIC's pooled figures, edge cases", () => {
          wing_width, entry_time, call_delta_at_entry, created_at, updated_at)
        VALUES ('held', ?, 'bp-25k', 'SPX', 'open', NULL, NULL, 1.0, 1, 5, ?, 0.1, ?, ?)`,
     ).run(DAY, `${DAY}T13:00:00`, `${DAY}T13:00:00`, `${DAY}T13:00:00`);
-    const s = readMeicSummary(config, "paper", ALL, "day", DAY, undefined);
+    const s = readMeicSummary(config, "paper", ALL, "day", DAY);
     expect(s.arms.find((a) => a.arm === "bp-25k")?.net).toBe(10);
     db.close();
   });
