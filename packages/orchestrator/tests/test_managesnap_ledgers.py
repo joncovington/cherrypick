@@ -82,6 +82,43 @@ def test_every_loops_positions_and_order_ids_are_copied(tmp_path):
     assert "****" not in repr(out) and not any(re.search(r"\d{8}", k) for k in out)
 
 
+_EARNINGS_LIVE = (
+    "CREATE TABLE trades (order_id TEXT, arm TEXT, opened_at REAL, entry_order_id TEXT, exit_order_id TEXT)",
+    "CREATE TABLE live_orders (client_id TEXT, broker_order_id TEXT, trade_id TEXT, side TEXT)",
+    # 2027-01-15 01:00 UTC is the evening of the 14th in New York
+    "INSERT INTO trades VALUES ('E1', 'live:iron_condor', 1799974800.0, '71', NULL)",
+    "INSERT INTO live_orders VALUES ('ern.a', '71', 'E1', 'entry')",
+    "INSERT INTO live_orders VALUES ('ern.b', '72', 'E1', 'close')",
+    "INSERT INTO live_orders VALUES ('ern.c', '73', NULL, 'entry')",
+)
+
+
+def test_the_earnings_live_ledger_is_read_beside_its_historic_one(tmp_path):
+    _ledgers(tmp_path)
+    _db(tmp_path / "earnings" / "live_trades.db", *_EARNINGS_LIVE)
+    out, error = managesnap.live_ledger_positions(lambda name: tmp_path / name)
+    assert error is None and out["earnings"]["error"] is None
+    assert _ids(out["earnings"]) == {("61", "61", "entry"), ("E1", "71", "entry"), ("E1", "72", "close")}
+    live = next(p for p in out["earnings"]["positions"] if p["key"] == "E1")
+    assert (live["session"], live["arm"]) == ("2027-01-14", "live:iron_condor")
+
+
+def test_an_unreadable_earnings_live_ledger_is_an_error_beside_the_history(tmp_path):
+    _ledgers(tmp_path)
+    (tmp_path / "earnings" / "live_trades.db").write_text("not a database")
+    out, _ = managesnap.live_ledger_positions(lambda name: tmp_path / name)
+    assert "unreadable" in out["earnings"]["error"]
+    assert _ids(out["earnings"]) == {("61", "61", "entry")}
+
+
+def test_the_earnings_live_columns_exist_in_the_loops_own_ledger():
+    source = (REPO / "packages/earnings/src/cherrypick/earnings/live_db.py").read_text(encoding="utf-8")
+    orders = source[source.index("CREATE TABLE IF NOT EXISTS live_orders") :].split(");")[0]
+    assert all(re.search(rf"\b{c}\b", orders) for c in ("broker_order_id", "trade_id", "side"))
+    added = source[source.index("_LIVE_COLUMNS = {") :].split("}")[0]
+    assert '"entry_order_id"' in added and '"exit_order_id"' in added
+
+
 def test_a_missing_ledger_is_none_and_an_unreadable_one_is_its_own_error(tmp_path):
     _ledgers(tmp_path)
     (tmp_path / "bwb" / "live_trades.db").unlink()

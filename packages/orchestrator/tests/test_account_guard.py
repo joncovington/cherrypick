@@ -385,3 +385,71 @@ def test_the_onboarding_step_reports_the_refusal(world):
     assert out["ok"] is False and out["changed"] is False
     assert "armed for today" in out["error"]
     assert _designated() == FULL
+
+
+# --------------------------------------------------------------------------- a module on the shared account
+@pytest.fixture
+def with_earnings(world, tmp_path):
+    """Earnings beside meic and the ladder, with an old number still under its own service."""
+    cfg, statuses = world
+    (tmp_path / "earnings").mkdir()
+    cfg["capabilities"] = {"dolt": True}  # earnings counts as enabled only with it
+    cfg["modules"]["earnings"] = {
+        "enabled": True,
+        "path": str(tmp_path / "earnings"),
+        "keyring_service": "earningsagent",
+    }
+    _Store.mem[("earningsagent", None)] = {"account_number": "5WU222226666"}
+    _Store.mem[(accounts.SHARED_SERVICE, None)] = {"account_number": FULL}
+    statuses[("earnings", None)] = {
+        "ok": True,
+        "armed_for": None,
+        "armed_today": False,
+        "open_positions": 0,
+        "working_orders": 0,
+    }
+    return cfg, statuses
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"armed_today": True}, "armed for today"),
+        ({"open_positions": 1}, "1 open position(s)"),
+        ({"working_orders": 1}, "1 working order(s)"),
+        ({"open_positions": None, "ledger_unreadable": "x"}, "cannot be read"),
+        (None, "cannot be read"),
+    ],
+)
+def test_the_shared_account_refuses_on_the_earnings_book_whatever_its_old_number(with_earnings, change, said):
+    """Shown to fail while an old `earningsagent` number read as earnings' own designation: the shared
+    account then changed under an armed or holding loop that trades it."""
+    cfg, statuses = with_earnings
+    key = ("earnings", None)
+    statuses[key] = None if change is None else {**statuses[key], **change}
+    _refused(accounts.set_shared_account(cfg, "6666"), "earnings", said)
+    _refused(accounts.clear_shared_account(cfg), "earnings", said)
+    assert _Store.mem[(accounts.SHARED_SERVICE, None)]["account_number"] == FULL
+
+
+def test_a_flat_earnings_loop_does_not_hold_the_shared_account(with_earnings):
+    cfg, _ = with_earnings
+    assert accounts.set_shared_account(cfg, "6666")["ok"] is True
+
+
+def test_every_reader_names_the_shared_account_for_earnings_never_its_old_one(with_earnings):
+    from cherrypick.orchestrator import livepositions, reconcile
+
+    cfg, _ = with_earnings
+    assert accounts.designated_number(cfg, "earnings") == FULL
+    assert accounts.list_accounts(cfg, "earnings")["designated"] == "****7777"
+    assert reconcile._designated_numbers(cfg) == {FULL}
+    assert livepositions._designated(cfg, "earnings") == FULL
+    row = next(m for m in accounts.onboarding_status(cfg, _Store)["modules"] if m["module"] == "earnings")
+    assert (row["account"], row["account_source"]) == ("****7777", "shared")
+
+
+def test_clearing_earnings_never_clears_the_shared_account(with_earnings):
+    cfg, _ = with_earnings
+    accounts.clear_account(cfg, "earnings")
+    assert _Store.mem[(accounts.SHARED_SERVICE, None)]["account_number"] == FULL

@@ -188,7 +188,7 @@ effect on the next pass, with no `install` step and no scheduled task to registe
 | `manage` | **off** (`enabled`), daily at `at` (10:00 ET), at each `also_at` time, and Sundays at `sunday_at` (18:15 ET, after the futures open; null for off); the minute re-mark (`marks`) follows it, and `on_change` (on) makes a fill or a change in held positions start an extra evaluation and posts follow the list, not the clock | `manage-eval`, `manage-eval-sunday`, `manage-marks` |
 | `backtest` | **off** (`fetch`), daily at `fetch_at` (18:45 ET); the store count follows `fetch` unless `inventory` is set | `backtest-fetch`, `backtest-inventory` |
 | `live_positions` | **on** | `live-positions` |
-| `account_alerts` | **on** whenever a module has a live loop and a keyring service; trading days 09:00–18:00, armed or not | `account-alerts` |
+| `account_alerts` | **on** whenever a module other than earnings has a live loop and a keyring service (earnings trades the suite-wide account, watched only when `account_alerts.module` names it); trading days 09:00–18:00, armed or not | `account-alerts` |
 | `broker.logins` | one entry per extra broker login; each with `alerts` (default on) gets its own order-event service | `account-alerts.<name>` |
 | `live_fill_alerts` | **on**, while `account_alerts` runs | `live-fill-alerts` |
 | `live_settle_overdue` | **on**, hourly | `settle-overdue-live` |

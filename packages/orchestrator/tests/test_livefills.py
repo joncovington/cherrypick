@@ -144,3 +144,23 @@ def test_a_ladder_order_is_named_ladder_whether_or_not_its_ledger_has_published_
     rec2 = _Recorder()
     livefills.run({}, notifier=rec2, today=DAY, inbox=inbox)
     assert rec2.sent[0]["title"] == "LIVE fill: ladder"
+
+
+def test_an_earnings_order_is_named_earnings_and_its_fill_wakes_its_loop(tmp_path, monkeypatch):
+    """Named by the `ern.` client id until its ledger publishes it, then by the ledger. Shown to fail
+    without the prefix: the first notice read 'a live loop' and woke nothing."""
+    from cherrypick.core import execution as _execution
+
+    ern = {"external_identifier": "ern.e.AAA.20270114.0"}
+    inbox = _setup(tmp_path, monkeypatch, [("E1", "Filled", ern), ("E2", "Live", {})])
+    monkeypatch.setattr(
+        _execution, "_known_orders_dir", lambda: livefills._home.state_dir() / "live_known_orders"
+    )
+    _execution.publish_known_orders("earnings", ["E2"], now_iso="2026-11-02T10:00:00-05:00")
+    cfg = {
+        "capabilities": {"dolt": True},
+        "modules": {"earnings": {"enabled": True, "live": {"task_name": "x"}}},
+    }
+    out = livefills.run(cfg, notifier=_Recorder(), today=DAY, inbox=inbox)
+    assert [(s["order_id"], s["module"]) for s in out["sent"]] == [("E1", "earnings"), ("E2", "earnings")]
+    assert out["woken"] == ["earnings"]

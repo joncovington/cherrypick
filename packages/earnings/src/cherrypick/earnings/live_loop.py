@@ -132,6 +132,9 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         "note": NOTE,
         "ready": not live_gates.entry_blockers(gates),
         "unmet_gates": [g.name for g in live_gates.unmet(gates)],
+        # The gates that leave a held position unmanaged. The rest of `unmet_gates` stop entries only,
+        # and are unmet on every ordinary unarmed day.
+        "manage_blockers": [g.name for g in live_gates.blockers(gates)],
         "gates": [g.as_dict() for g in gates],
         "armed_for": armed_for,
         "armed_today": armed_for == today,
@@ -148,7 +151,8 @@ def status(config: dict, *, designated: str | None = None, when=None) -> dict:
         # The watchdog's shape: an ISO time and a message.
         "criticals_today": [{"at": _iso(c["decided_at"]), "message": c["reason"]} for c in held["criticals"]],
         # A position is meant to be held for several sessions, so open is not settled, and it is overdue
-        # only once its options have expired.
+        # only once its options have expired. `holds_overnight` tells the watchdog so.
+        "holds_overnight": True,
         "session_settled": not unknown and not held["trades"] and not held["orders"],
         "overdue_settlement": [
             {"session": t["expiration"], "symbol": t["symbol"], "order_id": t["order_id"]}
@@ -178,9 +182,9 @@ def arm(config: dict) -> dict:
     if not suite_job_declared():
         return {
             "ok": False,
-            "error": "no supervisor job runs this loop yet, so nothing would tick it or disarm it; "
-            "nothing was armed. Do not add modules.earnings.live by hand: account alerts would "
-            "start watching the account earnings names",
+            "error": "no supervisor job runs this loop, so nothing would tick it or disarm it; nothing "
+            "was armed. Copy the `live` block of modules.earnings from "
+            "packages/orchestrator/config.example.json into your suite config",
         }
     out = _live.arm(MODULE, date=now_et().date().isoformat(), at=now_iso(), armed_by=ARMED_BY)
     if out.get("ok"):

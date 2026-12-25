@@ -13,6 +13,12 @@ beyond the latest release.
 
 ### In detail
 
+- **Earnings has a live path for iron condors that sends no order.** It ships off and in dry-run: switched
+  on and armed for the day, it asks the broker for a dry run of each condor it would trade and journals
+  the answer. The supervisor's `earnings-live` job runs it. **Config to add by hand:** copy `live_db`
+  and the `live` block of `modules.earnings` from `packages/orchestrator/config.example.json` into your
+  suite config; without the block nothing runs and `--arm` refuses. It does not change which account
+  the account alerts watch.
 - **Automations can say whether one is ready to switch on.** `automations cli readiness` answers three
   things per automation: a finished explore run of it as saved, a pinned reference, and the calendar
   speaking today for the labels its skips read. `backtest read automation-specs` gives it the finished

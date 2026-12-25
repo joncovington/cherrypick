@@ -2473,6 +2473,14 @@ def _check_live(
     from .jobspec import MANAGES_WHILE_DISARMED
 
     holding = bool(status) and status.get("session_settled") is False
+    # A loop whose positions are held for several sessions (earnings) says so: open after the close is
+    # then its normal state, and only a position past its expiration is late.
+    multi_session = bool((status or {}).get("holds_overnight"))
+    # Its unarmed job's day starts at the open, so until its first ticks are due every record on file is
+    # the day before's, and says nothing about today.
+    h, m = (int(x) for x in jobspec.MANAGE_WINDOW_START.split(":"))
+    since_open = now_minute - (h * 60 + m)
+    day_starting = multi_session and not registered and since_open <= int(live.get("freshness_minutes", 5))
     watched = "live is armed" if registered else "the live book holds positions"
     if registered or (holding and name in MANAGES_WHILE_DISARMED):
         # (b) freshness while armed (or holding) and in session: the ticks must actually be RUNNING.
@@ -2525,7 +2533,13 @@ def _check_live(
                 except ValueError:
                     age_min = None
                 failed = _tick_failed(info)
-                if age_min is None or age_min > fresh_minutes or failed:
+                if day_starting and age_min is not None and age_min > since_open + 1:
+                    findings.append(
+                        Finding(
+                            f"{key}.live_fresh", OK, f"{label} live loop", "first tick of the day pending"
+                        )
+                    )
+                elif age_min is None or age_min > fresh_minutes or failed:
                     if age_min is None:
                         shown = "unparseable last-start time"
                     elif failed:
@@ -2631,17 +2645,24 @@ def _check_live(
     # (c7) positions held and a live gate unmet (2026-11-02): the master switch off, the designation
     # unreadable. Every broker act is refused, so nothing stops, closes or settles what is open --
     # turning live off must be a choice someone is told about. Not gated on arming or the session.
-    unmet = (status or {}).get("unmet_gates") or []
+    # A loop whose gates include some that stop only entries (earnings: the arm, the limits) names the
+    # ones that stop management in `manage_blockers`; the others leave what is held managed.
+    unmet = (status or {}).get("manage_blockers", (status or {}).get("unmet_gates")) or []
     if holding and unmet:
-        pending = len((status or {}).get("pending_orders") or [])
+        pending = len((status or {}).get("pending_orders") or []) or (status or {}).get("working_orders") or 0
+        left = (
+            "Nothing rests at the broker to protect them"
+            if multi_session
+            else "Stops resting at the broker are the only protection"
+        )
         findings.append(
             Finding(
                 f"{key}.live_unmanaged",
                 CRITICAL,
                 f"{label} LIVE positions UNMANAGED",
                 f"{status.get('open_positions') or 0} open live position(s) and {pending} pending order(s), "
-                f"and the loop cannot act: unmet {unmet}. Stops resting at the broker are the only "
-                "protection -- restore the gate, or manage them in the broker UI." + _held(status),
+                f"and the loop cannot act: unmet {unmet}. {left} -- restore the gate, or manage them in "
+                "the broker UI." + _held(status),
             )
         )
     elif status and "unmet_gates" in status:
@@ -2686,7 +2707,18 @@ def _check_live(
     # day's ticks, so a machine down between the close and the disarm left it open, silently. Not
     # gated on arming or the session -- the point is that nothing is running to notice.
     overdue = (status or {}).get("overdue_settlement") or []
-    if overdue:
+    if overdue and multi_session:
+        late = ", ".join(f"{o.get('symbol')} (expired {o.get('session')})" for o in overdue)
+        findings.append(
+            Finding(
+                f"{key}.live_overdue",
+                CRITICAL,
+                f"{label} LIVE position open past its expiration",
+                f"{late}. The loop never settles one itself: check at the broker what it became, assigned "
+                "shares included, and what the ledger should say.",
+            )
+        )
+    elif overdue:
         days = ", ".join(
             f"{o.get('session')} ({o.get('positions', 0)} open, "
             f"{o.get('pending_entries', 0)} pending entries)"
@@ -2724,13 +2756,15 @@ def _check_live(
     # (c4) the broker unreachable while armed and in session (2026-10-08). The seam swallows every
     # broker failure and the tick exits 0, so neither the supervisor nor the freshness check above
     # can see an expired login, a dead network or a broker outage -- only this record can.
-    if registered and in_session:
+    # A condor held unarmed needs the broker as much as an armed loop does.
+    if in_session and (registered or (holding and multi_session and not day_starting)):
         outage = _broker_outage_finding(
             key,
             label,
             (status or {}).get("broker_health") or {},
             now_et,
             int(live.get("broker_outage_minutes", 3)),
+            watched,
         )
         if outage is not None:
             findings.append(outage)
@@ -2740,7 +2774,11 @@ def _check_live(
     close_min = close.hour * 60 + close.minute
     settle_grace = int(live.get("settlement_grace_minutes", 30))
     if status and now_minute >= close_min + settle_grace:
-        if status.get("session_settled") is False and (status.get("open_positions") or 0) > 0:
+        if (
+            not multi_session
+            and status.get("session_settled") is False
+            and (status.get("open_positions") or 0) > 0
+        ):
             findings.append(
                 Finding(
                     f"{key}.live_settle_overdue",
@@ -2941,7 +2979,12 @@ def _check_duplicate_processes(cfg: dict[str, Any]) -> list[Finding]:
 
 
 def _broker_outage_finding(
-    name: str, label: str, health: dict[str, Any], now_et: datetime, minutes: int
+    name: str,
+    label: str,
+    health: dict[str, Any],
+    now_et: datetime,
+    minutes: int,
+    watched: str = "live is armed",
 ) -> Finding | None:
     """CRITICAL when every broker call has failed for `minutes` or more (`failing_since` survives
     from the first failure to the next success), else None. One failed call is not an outage: the
@@ -2963,7 +3006,7 @@ def _broker_outage_finding(
         CRITICAL,
         f"{label} LIVE loop cannot reach the broker",
         f"every broker call has failed for {age_min:.0f} min ({health.get('failures')} failures; last: "
-        f"{health.get('last_error')}) while live is armed and the market is open -- fills are not "
+        f"{health.get('last_error')}) while {watched} and the market is open -- fills are not "
         "being confirmed and resting orders are unwatched. Check the login (`cherrypick.core.auth "
         "status`), the network and the broker's status page.",
     )

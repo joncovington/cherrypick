@@ -172,14 +172,15 @@ def _with_warnings(result: dict[str, Any], warnings: list[str]) -> dict[str, Any
 def _inheriting_modules(cfg: dict[str, Any]) -> list[str]:
     """The live-path modules that read the shared designation through: those with no designation of
     their own. A module with no keyring service of its own, or whose own entry cannot be read, counts
-    as inheriting."""
+    as inheriting. So does one on the suite-wide account by rule (`config.SHARED_ACCOUNT_MODULES`),
+    whatever old number its own service still holds: its loop trades the shared one."""
     out = []
     for name, mcfg in (cfg.get("modules") or {}).items():
         if not cfgmod.has_live_path(name):
             continue
         service = cfgmod.module_keyring_service(mcfg, name)
         own = None
-        if service:
+        if service and name not in cfgmod.SHARED_ACCOUNT_MODULES:
             try:
                 own = CredentialStore(service).get_secret(ACCOUNT_NUMBER)
             except CredentialError:
@@ -248,6 +249,15 @@ def _designated_number(store: CredentialStore | None) -> str | None:
         return store.get_secret(ACCOUNT_NUMBER)
     except CredentialError:
         return None
+
+
+def designated_number(cfg: dict[str, Any], module: str) -> str | None:
+    """The full number of the account `module`'s live loop would trade, or None. For a module on the
+    suite-wide account that is the shared designation alone, never an old number under its own service.
+    For reading only: nothing may write or clear the shared entry on one module's behalf."""
+    if module in cfgmod.SHARED_ACCOUNT_MODULES:
+        return _designated_number(_shared_store())
+    return _designated_number(keyring_store(cfg, module))
 
 
 def _resolve(accounts: list[dict], selector: str) -> str | None:
@@ -540,6 +550,8 @@ def onboarding_status(cfg: dict[str, Any], store_factory=CredentialStore) -> dic
                 {"module": name, "credentials": f"error: {exc}", "account": None, "account_source": None}
             )
             continue
+        if name in cfgmod.SHARED_ACCOUNT_MODULES:
+            own_acct = None  # an old number there is never traded
         acct = own_acct or shared_acct
         modules.append(
             {
@@ -562,13 +574,13 @@ def onboarding_status(cfg: dict[str, Any], store_factory=CredentialStore) -> dic
 
 def list_accounts(cfg: dict[str, Any], module: str) -> dict[str, Any]:
     """List the login's accounts (masked) with which one this module has designated for live trading."""
-    _mcfg, root, store, err = _context(cfg, module)
+    _mcfg, root, _store, err = _context(cfg, module)
     if err:
         return err
     accounts, aerr = _broker_accounts(root, cfgmod.broker_tool(_mcfg or {}, module))
     if aerr:
         return {"ok": False, "error": aerr}
-    designated_full = _designated_number(store)
+    designated_full = designated_number(cfg, module)
     rows = [
         {
             "account": mask_account(a.get("account_number")),

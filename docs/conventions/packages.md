@@ -22,8 +22,9 @@ what it may write. The package's own CLAUDE.md holds the detail.
   `filtered:iron_condor`. It ships off and in dry-run, and **it sends no order whatever
   `live.dry_run` says**: it asks the broker for a dry run of each order and journals the answer in
   its own ledger, `live_trades.db`. The gate is `live.enabled` with `live.gate0_confirmed`, a per-day
-  arm, a designated account (the shared one only) and four limits with no default. Nothing schedules
-  it, and `--arm` refuses until the suite config declares a job for it. A leftover
+  arm, a designated account (the shared one only) and four limits with no default. The supervisor's
+  `earnings-live` job runs it, unarmed too on trading days, since the arm gates new entries only;
+  `--arm` refuses while the suite config has no `live` block for it. A leftover
   `enable_live_trading` in its config is ignored and `run.py doctor` flags it. `earnings_trades.db`
   is the history of the orders placed before v0.12.0.
 - **packages/gex** — the live GEX engine and spot-trail recorder; it computes and records, the console
