@@ -821,7 +821,8 @@ function EvaluationPage({ view }: { view: keyof typeof VIEW_TITLE }) {
                 help={evalHelp(view, data)}
                 controls={
                   <>
-                    {accountPicker}
+                    {accountPicker ??
+                      (view === "wheel" && alone !== null ? <span className="muted wh-alone">{accountTitle(alone)}</span> : null)}
                     {picker}
                     <BoxButton id="notpmcc">not PMCCs ({notPmccSpreads(shown).length})</BoxButton>
                   </>

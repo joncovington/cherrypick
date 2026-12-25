@@ -77,11 +77,11 @@ function Cash({ v }: { v: number }): ReactNode {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** "Aug" from `2026-08`; January, and the first bar, carry their year ("Jan 27") once a history spans two. */
+/** "Aug" from `2026-08`; the first label of each year carries it ("Jan 27") once the labels span two. */
 export function monthLabel(month: string, i: number, months: string[]): string {
   const name = MONTHS[Number(month.slice(5, 7)) - 1] ?? month;
   const years = new Set(months.map((m) => m.slice(0, 4))).size;
-  return years > 1 && (i === 0 || month.endsWith("-01")) ? `${name} ${month.slice(2, 4)}` : name;
+  return years > 1 && month.slice(0, 4) !== months[i - 1]?.slice(0, 4) ? `${name} ${month.slice(2, 4)}` : name;
 }
 
 // The bars' box beside the figures, and the one a phone draws: each near the width it is shown at, so
@@ -101,8 +101,10 @@ function MonthBars({ months, size }: { months: ManageLedger["months"]; size: "ca
   const bw = Math.min(44, slot * 0.62);
   // A month takes about 34 units: with less room the months thin out and a bar's figure is left to its title.
   const every = Math.ceil(34 / slot);
-  const figures = slot >= 34;
-  const names = months.map((m) => m.month);
+  const figure = (net: number) => fmtCash(Math.round(net)).replace(".00", "");
+  // The figures stand in 11px mono, about 6.7 units a character.
+  const figures = slot >= Math.max(34, 6.7 * Math.max(...months.map((m) => figure(m.net).length)) + 2);
+  const named = months.filter((_, i) => i % every === 0).map((m) => m.month);
   return (
     <svg className={`ldg-months is-${size}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Net by month">
       <line x1={0} x2={W} y1={y(0)} y2={y(0)} className="ldg-zero" />
@@ -120,12 +122,12 @@ function MonthBars({ months, size }: { months: ManageLedger["months"]; size: "ca
             )}
             {m.net === 0 || !figures ? null : (
               <text x={x} y={m.net < 0 ? at + h + 14 : at - 6} textAnchor="middle" className="ldg-bar-label">
-                {fmtCash(Math.round(m.net)).replace(".00", "")}
+                {figure(m.net)}
               </text>
             )}
             {i % every === 0 ? (
               <text x={x} y={H - 4} textAnchor="middle" className="ldg-axis">
-                {monthLabel(m.month, i, names)}
+                {monthLabel(m.month, i / every, named)}
               </text>
             ) : null}
           </g>

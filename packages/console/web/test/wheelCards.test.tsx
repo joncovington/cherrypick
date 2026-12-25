@@ -15,6 +15,7 @@ import {
   CYCLE_TABS,
   CycleBody,
   cycleKey,
+  CycleCard,
   cyclesIn,
   cycleBoxId,
   NO_WHEEL,
@@ -567,6 +568,30 @@ describe("the wheel tab, laid out by question", () => {
     // Nothing to place: no price, or no breakeven.
     expect(line({ spot: null })).toBe("");
     expect(renderToString(<PriceLine c={cycle({ breakeven: null })} />)).toBe("");
+  });
+
+  it("draws the tested short's strike, else the nearest one's", () => {
+    const line = (...today: ManageWheelCheck[]) => renderToString(<PriceLine c={cycle({ today })} />);
+    const far = check({ strike: 40, spot: 61, tested: false });
+    const near = check({ strike: 65, spot: 61, tested: false });
+    expect(line(far, near)).toContain("65 strike");
+    const tested = line(near, { ...far, tested: true });
+    expect(tested).toContain("40 strike");
+    expect(tested).toContain("is-out");
+  });
+
+  it("says a short manage could not judge has no price, beside one it could", () => {
+    const card = (...flags: Array<boolean | null>) =>
+      text(
+        renderToString(
+          <MemoryRouter>
+            <CycleCard c={cycle({ today: flags.map((tested) => check({ tested })) })} />
+          </MemoryRouter>,
+        ),
+      );
+    expect(card(false, null)).toContain("no price");
+    expect(card(false, false)).not.toContain("no price");
+    expect(card(true, null)).not.toContain("no price");
   });
 
   it("says where the stock is against the breakeven, and why there is none", () => {

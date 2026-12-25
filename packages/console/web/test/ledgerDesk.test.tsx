@@ -153,6 +153,9 @@ describe("the ledger", () => {
     expect(one.map((m, i) => monthLabel(m, i, one))).toEqual(["Nov", "Dec"]);
     const two = ["2026-11", "2026-12", "2027-01", "2027-02"];
     expect(two.map((m, i) => monthLabel(m, i, two))).toEqual(["Nov 26", "Dec", "Jan 27", "Feb"]);
+    // Thinned to every other month, January is not drawn: the next label carries the year.
+    const thin = ["2026-10", "2026-12", "2027-02", "2027-04"];
+    expect(thin.map((m, i) => monthLabel(m, i, thin))).toEqual(["Oct 26", "Dec", "Feb 27", "Apr"]);
   });
 
   it("names a leg and writes the CSV as manage wrote the spans", () => {

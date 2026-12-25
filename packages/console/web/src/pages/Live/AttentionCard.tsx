@@ -97,7 +97,7 @@ interface LookLine {
   chip: ReactNode;
 }
 
-function expiryWords(dte: number | null): string {
+export function expiryWords(dte: number | null): string {
   return dte === null ? "expiring" : dte === 0 ? "expires today" : `expires in ${days(dte)}`;
 }
 
@@ -135,7 +135,7 @@ export function lookLines(
       why: says.join(", "),
       title: item?.why,
       meter:
-        leg.distance === null
+        leg.distance === null || leg.quantity > 0
           ? null
           : {
               fill,
@@ -173,7 +173,7 @@ export function lookLines(
     const done = c.history.cyclesComplete;
     lines.push({
       key: `intent-${candidateKey(c)}`,
-      name: `${c.underlying} ${c.legs.map((l) => l.replace(/^-1 /, "")).join(", ")}`,
+      name: `${c.underlying} ${c.legs.map((l) => l.replace(/^-(\d+) (.*)$/, (_, n, leg) => (n === "1" ? leg : `${leg} ×${n}`))).join(", ")}`,
       why: "no intent yet",
       meter: null,
       figures: [

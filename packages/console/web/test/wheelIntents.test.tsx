@@ -422,6 +422,11 @@ describe("the wheel tab's needs a look", () => {
     expect(html).toContain('aria-label="FFF: answer on positions"');
   });
 
+  it("names a put of several contracts as the other lines do", () => {
+    const two = cand({ underlying: "FFF", legs: ["-2 2026-12-18 30P"], strikes: [30], contracts: 2 });
+    expect(page(account(wheel({ intentCandidates: [two] })))).toContain("FFF 2026-12-18 30P ×2 no intent yet");
+  });
+
   it("leaves the whole section out when nothing in it has anything to show", () => {
     expect(page(account(wheel()))).not.toContain("What needs a look?");
   });

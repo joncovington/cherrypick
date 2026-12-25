@@ -16,7 +16,7 @@ import { HelpSection, type CardHelpContent } from "../../components/CardHelp";
 import { CardLightbox, LightboxFrame, useOpenParam, type LightboxTab } from "../Backtest/CardLightbox";
 import { Cells, HeadRow, useColumns, type Column } from "../../components/columns";
 import { fmtCash, fmtMoney, fmtPrice } from "../../lib/format";
-import { NeedsLookCard, contractKey, lookLines } from "./AttentionCard";
+import { NeedsLookCard, contractKey, expiryWords, lookLines } from "./AttentionCard";
 import { LedgerDesk } from "./LedgerDesk";
 import { useLiveMarks } from "./LiveMarks";
 import { Lead, Sums } from "./PortfolioCards";
@@ -405,7 +405,7 @@ export const CYCLE_TABS: Array<{ id: CycleTab; label: string }> = [
   { id: "rules", label: "wheel rules" },
 ];
 
-/** A cycle's lightbox on one tab, as `?wb=` carries it: `KO-2026-09-11`, or `KO-2026-09-11:money`. */
+/** A cycle's lightbox on one tab, as `?wb=` carries it: `XYZ-2026-03-02`, or `XYZ-2026-03-02:money`. */
 export function cycleBoxId(c: ManageWheelCycle, tab: CycleTab): string {
   return tab === "history" ? cycleKey(c) : `${cycleKey(c)}:${tab}`;
 }
@@ -460,8 +460,8 @@ function cycleHelp(): CardHelpContent {
         </HelpSection>
         <HelpSection title="Today's check">
           <p>
-            Each short the cycle holds, with manage's tested flag. How far it is from its strike is shown where the needs-a-look list has
-            it.
+            A chip says when manage flags a short the cycle holds as tested, or has no price to judge one by. How far a short is from its
+            strike is in the needs-a-look list, once it is near.
           </p>
         </HelpSection>
         <HelpSection title="The line">
@@ -506,10 +506,20 @@ export function standWords(c: ManageWheelCycle): string {
   return `${c.underlying} at ${px(spot)}, ${spot < even ? "below" : spot > even ? "above" : "at"} its ${px(even)} breakeven`;
 }
 
-/** The stock's price on a line with the breakeven and the nearest short's strike. The two labels sit on
+/** The short a cycle's line is about: a tested one first, else the one whose strike is nearest the price. */
+function lineShort(c: ManageWheelCycle) {
+  const gap = (r: ManageWheelCheck) => Math.abs(r.strike! - r.spot!);
+  return (
+    c.today
+      .filter((r) => r.spot !== null && r.strike !== null)
+      .sort((x, y) => Number(y.tested === true) - Number(x.tested === true) || gap(x) - gap(y))[0] ?? null
+  );
+}
+
+/** The stock's price on a line with the breakeven and one short's strike (`lineShort`). The two labels sit on
  *  the outer sides of their marks, so they never run into each other. Amber is manage's tested flag. */
 export function PriceLine({ c }: { c: ManageWheelCycle }) {
-  const short = c.today.find((r) => r.spot !== null) ?? null;
+  const short = lineShort(c);
   const even = breakevenOf(c);
   if (short === null || short.spot === null || short.strike === null || even === null) return null;
   const { spot } = short;
@@ -539,10 +549,10 @@ function timesText(n: number | null): string {
   return n === null ? "—" : n === 0 ? "never" : n === 1 ? "once" : `${n} times`;
 }
 
-/** Manage's tested flag across the cycle's shorts: tested if any is, "no price" if none has one. */
+/** Manage's tested flag across the cycle's shorts: tested if any is, else "no price" if any could not be judged. */
 function CycleTested({ c }: { c: ManageWheelCycle }) {
   if (c.today.some((r) => r.tested)) return <TestedChip tested />;
-  return c.today.length > 0 && c.today.every((r) => r.tested === null) ? <TestedChip tested={null} /> : null;
+  return c.today.some((r) => r.tested === null) ? <TestedChip tested={null} /> : null;
 }
 
 /** A cycle as a card: its net, where the stock stands, what it holds; its history, money and rules open
@@ -588,7 +598,9 @@ export function CycleCard({ c }: { c: ManageWheelCycle }) {
           },
           dtes.length === 0
             ? null
-            : { label: "expires in", value: `${dtes.join(" and ")} day${dtes.length === 1 && dtes[0] === 1 ? "" : "s"}` },
+            : dtes.length === 1 && dtes[0] === 0
+              ? { label: "expires", value: "today" }
+              : { label: "expires in", value: `${dtes.join(" and ")} day${dtes.length === 1 && dtes[0] === 1 ? "" : "s"}` },
           { label: "shares held", value: c.shares === null ? "—" : String(c.shares) },
           { label: "assigned", value: timesText(c.assignments) },
           {
@@ -818,7 +830,7 @@ function cycleRow(c: ManageWheelCycle): CardRow {
     shape: `since ${c.start ?? "—"}${c.end ? ` to ${c.end}` : ""}`,
     cash: c.pnlNet,
     label: standWords(c),
-    after: short ? `short ${short.leg}, ${short.dte ?? "—"} days` : `${c.shares ?? 0} shares, ${daysText(c)}`,
+    after: short ? `short ${short.leg}, ${expiryWords(short.dte)}` : `${c.shares ?? 0} shares, ${daysText(c)}`,
     chips: (
       <>
         <CycleTested c={c} />

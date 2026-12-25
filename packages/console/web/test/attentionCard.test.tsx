@@ -102,6 +102,15 @@ describe("needs a look", () => {
     expect(meterFill(null, 0.03)).toBe(0);
   });
 
+  it("draws no breach bar for an option held long that expires in the money", () => {
+    const { spot: _s, extrinsic: _e, level: _l, why: _w, ...leg } = item({ quantity: 1, distance: -0.1, dte: 3 });
+    const draw = (quantity: number) =>
+      renderToString(<NeedsLookCard a={attention({ items: [], expiring: [{ ...leg, quantity }] })} scope={null} />);
+    expect(draw(1)).toContain("held long, expires in 3 days");
+    expect(draw(1)).not.toContain("wh-meter");
+    expect(draw(-1)).toContain("wh-meter");
+  });
+
   it("draws nothing when nothing needs a look, and lists what expires with no level of its own", () => {
     expect(list(attention({ items: [] }))).toBe("");
     const leg = { ...item(), leg: "2026-11-06 45P", expiration: "2026-11-06", dte: 2, quantity: -2, distance: 0.08 };

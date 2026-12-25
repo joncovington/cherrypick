@@ -12201,6 +12201,13 @@ button.att-go {
 .pf-plain .card.is-head .card-head {
   margin-bottom: 0;
 }
+/* Nothing under this head to fold away. */
+.pf-plain .card.is-head .collapse-toggle {
+  display: none;
+}
+.wh-alone {
+  font-size: var(--fs-13);
+}
 .wh-look {
   width: 100%;
   border-collapse: collapse;
@@ -12250,14 +12257,21 @@ button.att-go {
   margin-left: 6px;
 }
 /* The pill stays the size of the chip beside it; where fingers tap, its hit area still reaches 44px. */
-.wh-look .int-chip:not(.is-static) {
+.wh-look .int-chip:not(.is-static),
+.wh-look a.pf-more {
   position: relative;
+}
+.wh-look .int-chip:not(.is-static) {
   min-height: 28px;
 }
-.wh-look .int-chip:not(.is-static)::after {
+.wh-look .int-chip:not(.is-static)::after,
+.wh-look a.pf-more::after {
   content: "";
   position: absolute;
   inset: -9px 0;
+}
+.wh-look a.pf-more::after {
+  inset: -14px 0;
 }
 .wh-meter {
   display: block;
