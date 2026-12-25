@@ -11838,6 +11838,10 @@ button.att-go {
   padding: 10px 0;
   column-gap: var(--sp-16);
 }
+/* A figure cut off mid-number reads as another figure, so the label wraps instead. */
+.pf-plain .tr-cap-label {
+  white-space: normal;
+}
 .pf-plain .tr-caret,
 .pf-plain .tr-caret-glyph {
   display: flex;

@@ -1800,14 +1800,14 @@ stays the closed-results comparison.
 **The Live page's `pmcc` tab** (`pages/Live/PmccCards.tsx`) is the fourth view: the
 account's `pmcc` (packages/manage `pmcc.py`), one card per name whose calls
 have a PMCC's shape, recognised or not, in the wheel cards' columns wherever they mean the same thing.
-A card leads with its net (`pmccNet`, the trades holding its legs added up, unknown unless each is
-priced) and what being called away would lock in (`assignedWords`, manage's net figure), over the width check
+A card leads with its net (`pmccNet`, the linked orders' cash and fees with both legs at
+their marks, unknown unless they reconcile; a trade's own net misses a short that ended before its chain) and what being called away would lock in (`assignedWords`, manage's net figure), over the width check
 as a line (`WidthLine`; amber is manage's failed or thin flag, never where the marker sits). One that needs
 action takes the full width, its action a chip and the proposed roll (`ProposedRoll`) beside its figures. The
 shorts sold, the long and width, the rules, the roll candidates and the recognition each open from a link
 (`?pm=<key>`, with `:rolls`, `:long`, `:rules` or `:recognised` for those tabs). With several accounts shown, each
 one's PMCCs are headed by its name and one with nothing to say is left out (`pmccHasContent`). A card's chips,
-visible while collapsed, carry manage's action on a recognised one, else its `recognition`: `diagonal`, or
+visible while collapsed, carry manage's action on a recognized one, else its `recognition`: `diagonal`, or
 `not decided yet` (the delta at entry could not be solved yet, for example a long
 bought today before its close is in). An undecided candidate is never called a diagonal; an
 evaluation written before the field says only `not a PMCC`. The position card's `intent` row says

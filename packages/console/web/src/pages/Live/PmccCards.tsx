@@ -601,21 +601,20 @@ export function splitLeg(text: string): { leg: string; price: string | null; quo
 export function ProposedRoll({ p, roll }: { p: ManagePmccPosition; roll: ManagePmccRoll }) {
   const c = roll.check;
   const verdict = c?.verdict ?? null;
+  const said = verdict === null ? "unchecked" : `check-roll ${verdict}`;
+  const why = c ? c.problems : roll.checkError ? [roll.checkError] : [];
   return (
     <section className="pm-roll" aria-label="the proposed roll">
       <header>
         <h3>Proposed roll</h3>
-        {verdict === null ? (
-          <span className="chip muted" title={roll.checkError ?? undefined}>
-            unchecked
-          </span>
+        {why.length > 0 ? (
+          <WarnChip tone={verdict === "ok" ? "ok" : verdict === null ? "plain" : "warn"} label={said} title={said}>
+            {why.map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+          </WarnChip>
         ) : (
-          <span
-            className={verdict === "ok" ? "chip chip-ok" : (VERDICT_CHIP[verdict] ?? "chip")}
-            title={c?.problems.join("; ") || undefined}
-          >
-            check-roll {verdict}
-          </span>
+          <span className={verdict === "ok" ? "chip chip-ok" : ((verdict && VERDICT_CHIP[verdict]) ?? "chip muted")}>{said}</span>
         )}
       </header>
       <Lead value={fmtPrice(roll.net)} unit="a share">
@@ -720,7 +719,10 @@ function pmccHelp(p: ManagePmccPosition, floor: number | null): CardHelpContent 
           </HelpWarn>
         ) : null}
         <HelpSection title="Net">
-          <p>What the position has made so far, after fees, at the evaluation's marks: the trades holding its legs, added up.</p>
+          <p>
+            What the position has made so far, after fees: every order linked to it, shorts already closed included, with both legs at their
+            marks. A trade on the positions tab counts its own orders only, so its net can differ.
+          </p>
         </HelpSection>
         <HelpSection title="Called away">
           <p>What an assignment at the short strike would leave, net of fees, whatever the net is today.</p>
@@ -777,10 +779,15 @@ function PmccActionChip({ acts }: { acts: ReturnType<typeof pmccActions> }) {
   );
 }
 
-/** What the PMCC has made, net: the trades holding its legs added up; null unless every one is priced. */
-export function pmccNet(p: ManagePmccPosition, trades: ManageTrade[]): number | null {
-  const mine = trades.filter((t) => p.tradeIds.includes(t.tradeId));
-  return mine.length > 0 && mine.every((t) => t.pnlNet !== null) ? mine.reduce((sum, t) => sum + (t.pnlNet ?? 0), 0) : null;
+/** What the PMCC has made, net: every linked order's cash and fees, and both legs at their marks. The same
+ *  orders the called-away figure rests on, so a short sold and closed earlier counts in both. A trade's own
+ *  net would miss it: a short sold after the last one ended starts its own chain. Null where the orders do
+ *  not reconcile or a figure is missing. */
+export function pmccNet(p: ManagePmccPosition): number | null {
+  const { mid: long, quantity } = p.long;
+  const short = p.short.mid;
+  if (p.reconciled !== true || p.netCash === null || p.fees === null || long === null || short === null || quantity === null) return null;
+  return p.netCash + p.fees + (long - short) * 100 * Math.abs(quantity);
 }
 
 /** What an assignment at the short strike would leave, in manage's figure. */
@@ -809,7 +816,8 @@ export function WidthLine({ p }: { p: ManagePmccPosition }) {
     <div className="pa-line pm-line" role="img" aria-label={said} title={said}>
       <span className="pa-line-zone" style={{ left: 0, width: pc(w.warnShare ?? 1) }} />
       <span className="pa-tick is-start">0</span>
-      {w.warnShare === null ? null : (
+      {/* A cost of several widths pushes the mark up against the 0, where its words do not fit. */}
+      {w.warnShare === null || w.warnShare / max < 0.35 ? null : (
         <span className={past ? "pa-tick is-low" : "pa-tick"} style={{ left: pc(w.warnShare) }}>
           thin at {fmtFrac(w.warnShare, 0)}
         </span>
@@ -868,7 +876,7 @@ function PmccChips({ p, trades, acts }: { p: ManagePmccPosition; trades: ManageT
 export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; trades: ManageTrade[]; floor?: number | null }) {
   const acts = useContext(VerdictsHeld) === null ? pmccActions(p, trades) : [];
   const roll = acts.length > 0 ? proposedRoll(p) : null;
-  const net = pmccNet(p, trades);
+  const net = pmccNet(p);
   const { long, short } = p;
   const candidates = p.rolls?.candidates.length ?? 0;
   const entry = long.deltaAtEntry === null ? "entry not known" : `was ${delta(long.deltaAtEntry)} at entry`;
@@ -895,7 +903,7 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
     <Card
       title={p.underlying}
       collapseKey={`pmcc-${pmccKey(p)}`}
-      className={`pf-cq pm-card ${roll ? "wh-wide" : "wh-cycle"}`}
+      className={`pf-cq pm-card ${acts.length > 0 ? "wh-wide" : "wh-cycle"}`}
       help={pmccHelp(p, floor)}
       flag={twoOrderRollWords(p) ? "two-order roll" : undefined}
       warnings={<PmccChips p={p} trades={trades} acts={acts} />}
@@ -927,7 +935,7 @@ export function PmccCard({ p, trades, floor = null }: { p: ManagePmccPosition; t
         <BoxButton id={pmccBoxId(p, "shorts")}>Shorts sold</BoxButton>
         <BoxButton id={pmccBoxId(p, "long")}>Long and width</BoxButton>
         <BoxButton id={pmccBoxId(p, "rules")}>Rules</BoxButton>
-        {acts.length > 0 ? <BoxButton id={pmccBoxId(p, "recognised")}>Recognition</BoxButton> : null}
+        {acts.length > 0 || p.recognized !== true ? <BoxButton id={pmccBoxId(p, "recognised")}>Recognition</BoxButton> : null}
       </BoxButtons>
     </Card>
   );
@@ -1029,7 +1037,7 @@ function PmccFrame({ a, named, children }: { a: ManageAccount; named: boolean; c
  *  nothing asked and no failed reading is left out, so the same explanation is not repeated. */
 export function pmccHasContent(a: ManageAccount): boolean {
   const v = a.pmcc;
-  if (v === null || v.error !== null || pmccWarnings(v) !== null) return true;
+  if (v === null || v.error !== null) return true;
   return splitPmccs(v.positions).pmccs.length > 0 || diagonalsAsked(a).length > 0;
 }
 
@@ -1165,7 +1173,7 @@ function pmccRow(p: ManagePmccPosition, trades: ManageTrade[], floor: number | n
     key: pmccKey(p),
     symbol: p.underlying,
     shape: `${p.long.leg} / ${p.short.leg}`,
-    cash: pmccNet(p, trades),
+    cash: pmccNet(p),
     label: p.width.pnlIfAssignedNet === null ? "if called: not known" : `if called: ${fmtCash(p.width.pnlIfAssignedNet)}`,
     after: `${costWords(p)}, short ${expiryWords(p.short.dte)}`,
     chips: <PmccChips p={p} trades={trades} acts={[]} />,

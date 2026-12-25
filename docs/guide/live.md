@@ -195,12 +195,12 @@ spans entered mid-position; beside the cycle choices, cash-settled names such as
 ### pmcc
 
 Each poor man's covered call on the account: what needs a look, then a card per position. A card leads
-with its net and what being called away would lock in. The line under them is the width check: the long's
+with its net, every short sold against the long included, and what being called away would lock in. The line under them is the width check: the long's
 net cost as a share of the width between the strikes, green up to the ruleset's thin mark, its marker
 amber once the check is thin or fails. The shorts sold, the long and width, and the rules open from the
 links at its foot. A position counts once its long
 call was bought deep enough (the entry delta in your ruleset, 0.70 by default); one whose entry delta
-is not known yet is listed as `PMCC? not yet decided` until it is. A call calendar or diagonal that is
+is not known yet carries a `not decided yet` chip until it is. A call calendar or diagonal that is
 not a PMCC is judged as a time spread, not by the PMCC rules, so it is not drawn here: the
 `Not PMCCs` link in the header names them and opens the positions tab's `time spreads` filter. A
 PMCC that needs action carries the action as an amber chip at its card's top right; hover or tap it

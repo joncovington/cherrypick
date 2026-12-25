@@ -670,14 +670,35 @@ describe("the pmcc tab, what needs action", () => {
     expect(pmccTabs(position({ rolls: null })).map((t) => t.id)).not.toContain("rolls");
   });
 
-  it("leads with the trades' net added up, and says it is unknown where one is not priced", () => {
-    const p = position({ tradeIds: ["a", "b"] });
-    const t = (tradeId: string, pnlNet: number | null) => trade({ tradeId, pnlNet, fired: [], action: "HOLD" });
-    expect(pmccNet(p, [t("a", 10), t("b", -4.5), t("other", 900)])).toBe(5.5);
-    expect(pmccNet(p, [t("a", 10), t("b", null)])).toBeNull();
-    expect(pmccNet(p, [])).toBeNull();
-    expect(text(page(account(view({ positions: [p] }), [t("a", 10), t("b", -4.5)])))).toContain("+$5.50 net Called away at 45");
-    expect(text(page(account(view({ positions: [p] }), [t("a", 10), t("b", null)])))).toContain("— net unknown");
+  it("leads with the net of every linked order, not of the open trades alone", () => {
+    // -762 cash, -3.30 fees, and the legs worth (8 - 0.80) x 100. The expired May short is in the cash.
+    expect(pmccNet(position())).toBeCloseTo(-45.3, 6);
+    expect(text(page(account(view(), [trade({ pnlNet: 999 })])))).toContain("-$45.30 net Called away at 45");
+    const two = position({ netCash: -1524, fees: -6.6 });
+    two.long = { ...two.long, quantity: 2 };
+    expect(pmccNet(two)).toBeCloseTo(-90.6, 6);
+  });
+
+  it("says the net is unknown where the orders do not reconcile or a figure is missing", () => {
+    const p = position();
+    expect(pmccNet(position({ reconciled: false }))).toBeNull();
+    expect(pmccNet(position({ netCash: null }))).toBeNull();
+    expect(pmccNet(position({ fees: null }))).toBeNull();
+    expect(pmccNet({ ...p, long: { ...p.long, mid: null } })).toBeNull();
+    const noShort = { ...p, short: { ...p.short, mid: null } };
+    expect(pmccNet(noShort)).toBeNull();
+    expect(text(page(account(view({ positions: [noShort] }))))).toContain("— net unknown");
+  });
+
+  it("an undecided PMCC links to its recognition, where its question is answered", () => {
+    const html = page(account(view({ positions: [position({ recognized: null, recognition: "unknown", rolls: null })] }), []));
+    expect(text(html)).toContain("Recognition");
+  });
+
+  it("leaves the thin label off where a cost of several widths would push it into the 0", () => {
+    const p = position();
+    expect(text(renderToString(<WidthLine p={p} />))).toContain("thin at 75%");
+    expect(text(renderToString(<WidthLine p={{ ...p, width: { ...p.width, costShare: 5 } }} />))).not.toContain("thin at 75%");
   });
 
   it("says what being called away would lock in, in manage's net figure, never the gross one", () => {
@@ -742,6 +763,7 @@ describe("the pmcc tab, what needs action", () => {
     expect(pmccHasContent(account(null))).toBe(true);
     const none = view({ positions: [], bandsMissing: null });
     expect(pmccHasContent(account(none))).toBe(false);
+    expect(pmccHasContent(account({ ...none, bandsMissing: "no bands" }))).toBe(false);
     expect(pmccHasContent(account({ ...none, error: "no history" }))).toBe(true);
     const named = (on: boolean) =>
       renderToString(
